@@ -455,7 +455,14 @@ watch(shownApps, reset, { immediate: true });
    notch takes one edge. Upright both side insets are 0 and this is 50%. */
 .app-dock {
   bottom: max(1rem, var(--safe-bottom));
-  left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+  left: calc(50% + (var(--safe-left) - var(--safe-right) - var(--inspector-pad, 0px)) / 2);
+}
+/* A docked inspector (≥1280px) takes the right of the window; the dock centres
+   on what is left, so it never sits under the column. */
+@media (prefers-reduced-motion: no-preference) {
+  .app-dock {
+    transition: left 400ms var(--spring);
+  }
 }
 /* The pill and the Apps card above it, one column. The column is as wide as
    the pill: the card asks for no width of its own (`width: 0`) and fills the

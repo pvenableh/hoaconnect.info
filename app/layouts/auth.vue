@@ -122,7 +122,7 @@ onMounted(() => {
 
     <!-- Secondary sub-nav: the section's child pages as pills. -->
     <ClientOnly>
-      <AppSubNav />
+      <AppSubNav class="app-inspector-pad" />
     </ClientOnly>
 
     <!-- Persistent "previewing member view" banner (admins only) — rides every
@@ -165,7 +165,7 @@ onMounted(() => {
     <!-- The page's ONE title. Here — outside <slot />, so it survives every
          navigation and changes in place while the page slides — and pages
          register into it with <AppPageHeader> (composables/usePageTitle.ts). -->
-    <AppHeaderOutlet />
+    <AppHeaderOutlet class="app-inspector-pad" />
 
     <main
       class="app-main flex-1"
@@ -248,6 +248,19 @@ onMounted(() => {
    page's own gutter starts inside them. 0 upright, so nothing moves there. */
 .app-main {
   padding-left: var(--safe-left);
-  padding-right: var(--safe-right);
+  padding-right: calc(var(--safe-right) + var(--inspector-pad, 0px));
+}
+/* A docked inspector (≥1280px, App/SlideOverStack.vue) sets --inspector-pad on
+   <html>: the column's width plus a 24px gap, 0 otherwise. The page, its title
+   and the sub-nav step in by it so the list stays readable and clickable beside
+   the record; the Nav and the dock read it themselves. */
+.app-inspector-pad {
+  padding-right: var(--inspector-pad, 0px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-main,
+  .app-inspector-pad {
+    transition: padding-right 400ms var(--spring);
+  }
 }
 </style>

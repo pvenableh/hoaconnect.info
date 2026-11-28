@@ -6,18 +6,22 @@ import {
   useAppSlideOverStackUrlSync,
   useSlideOverFocusTrapSuspend,
   useSlideOverFlips,
+  useSlideOverDocked,
 } from "#core/app/composables/useAppSlideOverStack";
 
 let route: { query: Record<string, unknown> };
 let pushes: Array<{ query: Record<string, unknown> }>;
 let replaces: Array<{ query: Record<string, unknown> }>;
 let backs: number;
+let gos: number[];
 
 beforeEach(() => {
   route = reactive({ query: {} as Record<string, unknown> });
   pushes = [];
   replaces = [];
   backs = 0;
+  gos = [];
+  history.replaceState(null, "");
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("useRouter", () => ({
     push: async (to: { query: Record<string, unknown> }) => {
@@ -30,6 +34,9 @@ beforeEach(() => {
     },
     back: () => {
       backs++;
+    },
+    go: (n: number) => {
+      gos.push(n);
     },
   }));
 });
@@ -165,5 +172,77 @@ describe("useSlideOverFocusTrapSuspend", () => {
     expect(count.value).toBe(1);
     release2();
     expect(count.value).toBe(0);
+  });
+});
+
+describe("docked inspector (plan-apple-platform-direction session 8)", () => {
+  const marker = () => (history.state as Record<string, unknown> | null)?.__slide_pushed;
+
+  beforeEach(() => {
+    useSlideOverDocked().value = false;
+  });
+
+  it("counts the slide entries above the page in the history marker", async () => {
+    const { push } = useAppSlideOverStack();
+    useAppSlideOverStackUrlSync();
+    await push("project", "p1");
+    await nextTick();
+    expect(marker()).toBe(1);
+    await push("task", "t1");
+    await nextTick();
+    expect(marker()).toBe(2);
+  });
+
+  it("re-points a same-type row with replace, not a new history entry", async () => {
+    const { push } = useAppSlideOverStack();
+    useAppSlideOverStackUrlSync();
+    await push("request", "a");
+    await nextTick();
+    useSlideOverDocked().value = true;
+    await push("request", "b");
+    await nextTick();
+    expect(pushes).toHaveLength(1);
+    expect(replaces).toHaveLength(1);
+    expect(route.query.slide).toBe("request:b");
+    expect(marker()).toBe(1);
+  });
+
+  it("undocked, a same-type row still pushes", async () => {
+    const { push } = useAppSlideOverStack();
+    useAppSlideOverStackUrlSync();
+    await push("request", "a");
+    await nextTick();
+    await push("request", "b");
+    expect(pushes).toHaveLength(2);
+    expect(replaces).toHaveLength(0);
+  });
+
+  it("a bottom-type row clicked two deep starts the inspector over, and Close steps past both", async () => {
+    const { push, pop } = useAppSlideOverStack();
+    useAppSlideOverStackUrlSync();
+    await push("project", "p1");
+    await nextTick();
+    await push("task", "t1");
+    await nextTick();
+    useSlideOverDocked().value = true;
+    await push("project", "p2");
+    await nextTick();
+    expect(route.query.slide).toBe("project:p2");
+    expect(replaces).toHaveLength(1);
+    expect(marker()).toBe(2);
+    await pop();
+    expect(gos).toEqual([-2]);
+    expect(backs).toBe(0);
+  });
+
+  it("reads the old boolean marker as one entry", async () => {
+    route.query = { slide: "request:a" };
+    useAppSlideOverStackUrlSync();
+    history.replaceState({ __slide_pushed: true }, "");
+    useSlideOverDocked().value = true;
+    const { pop } = useAppSlideOverStack();
+    await pop();
+    expect(backs).toBe(1);
+    expect(gos).toEqual([]);
   });
 });

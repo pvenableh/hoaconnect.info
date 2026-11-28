@@ -48,6 +48,25 @@ defineEmits<{
 
 const { depth } = useAppSlideOverStack();
 
+// The inspector (plan-apple-platform-direction session 8): a fullscreen panel
+// keeps the stack modal at every width. Keyed by this instance's uid, not its
+// depth, so a panel leaving at depth 1 cannot clear the flag its replacement
+// at depth 1 has just set.
+const fullscreenPanels = useSlideOverFullscreenPanels();
+const shellUid = getCurrentInstance()?.uid ?? -1;
+function setFullscreenFlag(on: boolean) {
+  if (on === !!fullscreenPanels.value[shellUid]) return;
+  const { [shellUid]: _had, ...rest } = fullscreenPanels.value;
+  fullscreenPanels.value = on ? { ...rest, [shellUid]: true } : rest;
+}
+// A page presentation is not in the stack, so it never holds the stack modal.
+watch(
+  () => !!props.fullscreen && !props.page,
+  (on) => setFullscreenFlag(on),
+  { immediate: true }
+);
+onBeforeUnmount(() => setFullscreenFlag(false));
+
 // Back chevron when there's a panel beneath, X close when this panel IS the
 // stack's bottom — iOS convention.
 const isBack = computed(() => depth.value > 1);

@@ -30,6 +30,11 @@
       teleported modal is open above — see useSlideOverFocusTrapSuspend).
     - aria-modal + role=dialog on the top panel only.
     - Body scroll lock while the stack has depth; Escape/backdrop → pop().
+
+  Inspector (plan-apple-platform-direction session 8, Earnest E§6g): from
+  1280px none of the modal behaviour above applies — the stack docks as a
+  column down the right edge beside the list (see "Inspector" in the
+  script). A fullscreen panel stays modal at every width.
 -->
 <script setup lang="ts">
 import { FocusScope } from "reka-ui";
@@ -37,6 +42,7 @@ import { usePreferredReducedMotion, useScrollLock } from "@vueuse/core";
 import { DURATION } from "#core/shared/motion";
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import { getPanelComponent } from "~/components/panels/registry";
+import { INSPECTOR_GAP, INSPECTOR_WIDTH } from "#core/app/composables/useAppSlideOverStack";
 
 // This component is the stack's single owner: it also runs the URL → stack
 // reconciliation so layouts only need to mount it.
@@ -45,6 +51,31 @@ useAppSlideOverStackUrlSync();
 const { stack, depth, pop } = useAppSlideOverStack();
 const flips = useSlideOverFlips();
 const { count: trapSuspend } = useSlideOverFocusTrapSuspend();
+
+// ── Inspector ────────────────────────────────────────────────────────────────
+// From 1280px (`useWidthClass().inspector`) the stack docks beside the list:
+// no scrim, no focus trap, no `aria-modal`, no scroll lock. The page makes
+// room through `--inspector-pad` on <html> (read by the layout's chrome and by
+// the dock, which is teleported to <body> and so inherits nothing from the
+// layout). A fullscreen panel keeps the modal stack at any width. Dragging a
+// window across 1280 switches it live, open or not.
+const { inspector: inspectorWidth } = useWidthClass();
+const fullscreenPanels = useSlideOverFullscreenPanels();
+const docked = computed(
+  () => inspectorWidth.value && Object.keys(fullscreenPanels.value).length === 0
+);
+const dockedOpen = useSlideOverDocked();
+watchEffect(() => {
+  dockedOpen.value = docked.value && depth.value > 0;
+});
+watchEffect(() => {
+  if (!import.meta.client) return;
+  document.documentElement.style.setProperty(
+    "--inspector-pad",
+    dockedOpen.value ? `calc(${INSPECTOR_WIDTH} + ${INSPECTOR_GAP})` : "0px"
+  );
+});
+const stackRootEl = useTemplateRef<HTMLElement>("stackRootEl");
 
 const SPRING_EASE_FN = "var(--spring)";
 const ANIM_MS = 400;
@@ -187,9 +218,10 @@ const renderable = computed(() => {
       // opaque, the one behind keeps its dimming.
       pose = {
         transform: "translate3d(0, 0, 0)",
-        opacity: !r.visible || r.leaving ? 0 : isTop ? 1 : inSettled ? 0.6 : 0,
+        opacity: !r.visible || r.leaving ? 0 : isTop ? 1 : inSettled && !docked.value ? 0.6 : 0,
         boxShadow: "-12px 0 24px -8px rgb(0 0 0 / 0.18)",
         zIndex: !r.visible || r.leaving ? 3 : isTop ? 2 : 1,
+        ...(!isTop && docked.value ? { pointerEvents: "none" } : {}),
       };
     } else if (!r.visible) {
       pose = {
@@ -204,6 +236,17 @@ const renderable = computed(() => {
         opacity: 1,
         boxShadow: "-12px 0 24px -8px rgb(0 0 0 / 0.18)",
         zIndex: 2,
+      };
+    } else if (inSettled && docked.value) {
+      // Docked behind: the inspector pushes within its own column, so the
+      // panel beneath steps a little left and fades out under the top one
+      // instead of sliding over the list (the column clips it).
+      pose = {
+        transform: "translate3d(-6%, 0, 0)",
+        opacity: 0,
+        boxShadow: "-12px 0 24px -8px rgb(0 0 0 / 0.12)",
+        zIndex: 1,
+        pointerEvents: "none",
       };
     } else if (inSettled) {
       pose = {
@@ -277,7 +320,10 @@ watch(
 );
 
 const backdropStyle = computed(() => ({
-  opacity: backdropVisible.value ? 1 : 0,
+  // Docked: no scrim. The element stays mounted so a window narrowed below
+  // 1280 fades it back in rather than snapping it on.
+  opacity: backdropVisible.value && !docked.value ? 1 : 0,
+  pointerEvents: docked.value ? ("none" as const) : undefined,
   background: settledDepth.value >= 2 ? "rgb(0 0 0 / 0.5)" : "rgb(0 0 0 / 0.35)",
   transition: reduced.value
     ? `opacity ${FADE}, background ${FADE}`
@@ -288,11 +334,21 @@ const backdropStyle = computed(() => ({
 // releases the moment the user pops, not after the slide-out.
 const scrollLocked = import.meta.client ? useScrollLock(document.body) : ref(false);
 watchEffect(() => {
-  scrollLocked.value = depth.value > 0;
+  // Docked, the list beside the inspector has to keep scrolling.
+  scrollLocked.value = depth.value > 0 && !docked.value;
 });
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === "Escape" && depth.value > 0) {
+    if (event.defaultPrevented) return;
+    // Docked, the page is live too: Escape in the list's search field belongs
+    // to that field. Close only from inside the inspector or with nothing
+    // focused.
+    if (docked.value) {
+      const active = document.activeElement;
+      const inStack = !!active && !!stackRootEl.value?.contains(active);
+      if (!inStack && active && active !== document.body) return;
+    }
     event.preventDefault();
     pop();
   }
@@ -310,14 +366,19 @@ onBeforeUnmount(() => {
   for (const t of leaveTimers.values()) clearTimeout(t);
   if (backdropLeaveTimer) clearTimeout(backdropLeaveTimer);
   if (backdropEnterTimer) clearTimeout(backdropEnterTimer);
+  dockedOpen.value = false;
+  document.documentElement.style.setProperty("--inspector-pad", "0px");
 });
 </script>
 
 <template>
   <Teleport to="body">
     <div
+      ref="stackRootEl"
       class="app-slide-over-stack"
+      :class="{ 'app-slide-over-stack--docked': docked }"
       :data-depth="depth"
+      :style="{ '--inspector-w': INSPECTOR_WIDTH }"
       :aria-hidden="depth === 0 ? 'true' : null"
     >
       <!-- Shared backdrop. One element; opacity bumps with depth so a second
@@ -337,10 +398,12 @@ onBeforeUnmount(() => {
           :key="panel.key"
           class="app-slide-over-stack__panel"
           :style="panel.style"
-          :role="panel.isTop ? 'dialog' : undefined"
-          :aria-modal="panel.isTop ? 'true' : undefined"
+          :role="panel.isTop ? (docked ? 'complementary' : 'dialog') : undefined"
+          :aria-modal="panel.isTop && !docked ? 'true' : undefined"
+          :aria-label="panel.isTop && docked ? 'Inspector' : undefined"
+          :aria-hidden="!panel.isTop && docked ? 'true' : undefined"
         >
-          <FocusScope :trapped="panel.isTop && trapSuspend === 0" :loop="true" as-child>
+          <FocusScope :trapped="panel.isTop && trapSuspend === 0 && !docked" :loop="true" as-child>
             <div class="app-slide-over-stack__panel-inner">
               <component
                 :is="panel.component"
@@ -447,5 +510,19 @@ onBeforeUnmount(() => {
     ) {
     max-width: 100vw;
   }
+}
+
+/* ── Inspector (session 8) ────────────────────────────────────────────────
+ * ≥1280px: the panel is a column of `--inspector-w` down the right edge, and
+ * the panel layer clips to that column (plus room for its left shadow) so a
+ * panel stepping behind on a push never paints over the live list. Gated on
+ * the class the script sets, not a media query, because a fullscreen panel
+ * keeps the modal layout at this width too. */
+.app-slide-over-stack--docked .app-slide-over-stack__panels {
+  clip-path: inset(0 0 0 calc(100% - var(--inspector-w) - 40px));
+}
+.app-slide-over-stack--docked .app-slide-over-stack__panel {
+  width: var(--inspector-w);
+  max-width: var(--inspector-w);
 }
 </style>

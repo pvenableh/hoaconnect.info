@@ -463,12 +463,19 @@ const userAvatarUrl = computed(() => {
 .app-nav {
   padding-top: var(--safe-top);
   padding-left: calc(1rem + var(--safe-left));
-  padding-right: calc(1rem + var(--safe-right));
+  padding-right: calc(1rem + var(--safe-right) + var(--inspector-pad, 0px));
 }
 @media (min-width: 640px) {
   .app-nav {
     padding-left: calc(1.5rem + var(--safe-left));
-    padding-right: calc(1.5rem + var(--safe-right));
+    padding-right: calc(1.5rem + var(--safe-right) + var(--inspector-pad, 0px));
+  }
+}
+/* A docked inspector (≥1280, App/SlideOverStack.vue) sets --inspector-pad on
+   <html>; the bar keeps running edge to edge under it, its content steps in. */
+@media (prefers-reduced-motion: no-preference) {
+  .app-nav {
+    transition: padding-right 400ms var(--spring);
   }
 }
 

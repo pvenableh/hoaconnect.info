@@ -18,6 +18,13 @@
  *     `router.back()` (iOS back). If the user pasted a slide URL directly
  *     (no marker), `pop()` strips the param in-place with `router.replace()`
  *     so we don't dump them off the page.
+ *   - The marker counts the slide entries above the page (1 or 2), so a
+ *     docked inspector reset from two deep to one still closes in one step.
+ *
+ * Inspector (plan-apple-platform-direction session 8, Earnest E§6g): from
+ * 1280px the stack docks beside the list. A row of the same type then
+ * re-points it with `router.replace` (selection, not navigation), so Close
+ * closes it rather than stepping back through every row looked at.
  *
  * Render side: `<AppSlideOverStack>` (mounted ONCE from layouts/auth.vue)
  * reads the stack, resolves each entry in `components/panels/registry.ts`,
@@ -47,11 +54,61 @@ export type SlideOpenOptions = {
 const STACK_KEY = "app-slide-over-stack";
 const FLIP_KEY = "app-slide-over-flips";
 const TRAP_SUSPEND_KEY = "app-slide-over-trap-suspend";
+const DOCKED_KEY = "app-slide-over-docked";
+const FULLSCREEN_KEY = "app-slide-over-fullscreen";
 const HISTORY_MARKER = "__slide_pushed";
 const MAX_DEPTH = 2;
 
+/**
+ * Inspector width. The stack sizes its panels to it and the layout pads the
+ * page by it plus a 24px gap; one string so the two cannot drift.
+ * 1280 → 448px, 1440 → 490px, 1920+ → 640px.
+ */
+export const INSPECTOR_WIDTH = "min(40rem, max(28rem, 34vw))";
+/** Gap between the padded page and the docked column. */
+export const INSPECTOR_GAP = "24px";
+
 function useGlobalStack() {
   return useState<SlidePanel[]>(STACK_KEY, () => []);
+}
+
+/**
+ * True while the stack is open AND docked as an inspector (≥1280px, no
+ * fullscreen panel). Written by `AppSlideOverStack` only; read by `push()`
+ * (re-point in place) and `pop()` (close in one step).
+ */
+export function useSlideOverDocked() {
+  return useState<boolean>(DOCKED_KEY, () => false);
+}
+
+/**
+ * Fullscreen panels by shell instance. `AppSlideOverShell` registers itself
+ * while `fullscreen` is set; the stack will not dock while any is present,
+ * since a surface that owns its whole chrome cannot live in a 28rem column.
+ */
+export function useSlideOverFullscreenPanels() {
+  return useState<Record<number, true>>(FULLSCREEN_KEY, () => ({}));
+}
+
+/**
+ * How many slide entries this history entry sits above the page: 1 or 2, 0
+ * when the entry was not pushed here (the slide URL was pasted or reloaded).
+ * The marker was `true` before session 8, read as 1.
+ */
+// Gated on `history` alone: the server has none, and vitest has no
+// `import.meta.client`, so the counting stays under test.
+function slideEntriesAbovePage(): number {
+  if (typeof history === "undefined") return 0;
+  const v = (history.state as Record<string, unknown> | null)?.[HISTORY_MARKER];
+  if (typeof v === "number") return v;
+  return v ? 1 : 0;
+}
+
+/** Re-stamp the marker after a router navigation, which swaps `history.state`. */
+function stampSlideEntries(n: number) {
+  if (n > 0 && typeof history !== "undefined") {
+    history.replaceState({ ...history.state, [HISTORY_MARKER]: n }, "");
+  }
 }
 
 /**
@@ -127,11 +184,20 @@ export function useAppSlideOverStack() {
     const mode = opts.mode;
     const next: SlidePanel = { type, id: String(id), ...(mode ? { mode } : {}) };
     const existingTop = stack.value[stack.value.length - 1];
+    const docked = useSlideOverDocked().value;
 
     let newStack: SlidePanel[];
-    if (existingTop?.type === type) {
+    let swapInPlace = false;
+    if (docked && stack.value.length >= MAX_DEPTH && stack.value[0]!.type === type) {
+      // Inspector: the list is live beside the stack, so a row of the bottom
+      // panel's type clicked while two deep is a new selection, not a deeper
+      // push. Start the inspector over on it.
+      newStack = [next];
+      swapInPlace = true;
+    } else if (existingTop?.type === type) {
       // Same type already on top — replace, don't deepen.
       newStack = [...stack.value.slice(0, -1), next];
+      swapInPlace = docked;
     } else if (stack.value.length >= MAX_DEPTH) {
       // Stack is full — replace the top, keep the bottom (page context).
       newStack = [stack.value[0]!, next];
@@ -146,22 +212,32 @@ export function useAppSlideOverStack() {
       flips.value = { ...flips.value, [flipKey(type, String(id))]: opts.flipFrom };
     }
 
-    await router.push({
-      query: { ...route.query, slide: serializeStack(newStack) },
-    });
+    const query = { ...route.query, slide: serializeStack(newStack) };
+    const above = stack.value.length > 0 ? slideEntriesAbovePage() : 0;
 
-    if (import.meta.client && typeof history !== "undefined") {
-      // Mark the new history entry so pop() knows it's safe to use back().
-      history.replaceState({ ...history.state, [HISTORY_MARKER]: true }, "");
+    if (swapInPlace) {
+      // Docked: picking another row re-points the inspector without a
+      // history entry. Carry the marker's count over.
+      await router.replace({ query });
+      stampSlideEntries(above);
+      return;
     }
+
+    await router.push({ query });
+    // Mark the new history entry so pop() knows it's safe to use back().
+    stampSlideEntries(above + 1);
   }
 
   async function pop() {
-    if (
-      import.meta.client &&
-      typeof history !== "undefined" &&
-      (history.state as Record<string, unknown> | null)?.[HISTORY_MARKER]
-    ) {
+    const above = slideEntriesAbovePage();
+    // Docked, Close on the last panel closes the inspector. After a list
+    // click reset it from two deep, the entry beneath still holds the old
+    // bottom panel, so step back past every slide entry at once.
+    if (above > 1 && stack.value.length <= 1 && useSlideOverDocked().value) {
+      router.go(-above);
+      return;
+    }
+    if (above > 0) {
       router.back();
       return;
     }

@@ -19,6 +19,7 @@
 import { shallowRef, type Ref } from "vue";
 import {
   COMPACT_QUERY,
+  INSPECTOR_QUERY,
   POINTER_COARSE_QUERY,
   POINTER_FINE_QUERY,
   WIDE_QUERY,
@@ -30,6 +31,9 @@ import {
 
 const widthClass: Ref<WidthClass> = shallowRef("wide");
 const pointer: Ref<PointerKind> = shallowRef("fine");
+// SSR says false: the stack is client-only, and a modal first frame that then
+// docks is safer than a docked one that pads a phone's page.
+const inspector: Ref<boolean> = shallowRef(false);
 
 let attached = false;
 let readNow: (() => void) | null = null;
@@ -40,9 +44,14 @@ function attach() {
 
   const compact = window.matchMedia(COMPACT_QUERY);
   const wide = window.matchMedia(WIDE_QUERY);
-  const syncWidth = () => (widthClass.value = widthClassFor(compact.matches, wide.matches));
+  const large = window.matchMedia(INSPECTOR_QUERY);
+  const syncWidth = () => {
+    widthClass.value = widthClassFor(compact.matches, wide.matches);
+    inspector.value = large.matches;
+  };
   compact.addEventListener("change", syncWidth);
   wide.addEventListener("change", syncWidth);
+  large.addEventListener("change", syncWidth);
 
   const fine = window.matchMedia(POINTER_FINE_QUERY);
   const coarse = window.matchMedia(POINTER_COARSE_QUERY);
@@ -85,6 +94,8 @@ export function useWidthClass() {
     /** Primary pointer: fine (mouse, trackpad) · coarse (touch) · none. SSR says `fine`. */
     pointer,
     isCompact: computed(() => widthClass.value === "compact"),
+    /** ≥ 1280: room for the slide-over to dock beside the list. SSR says false. */
+    inspector,
     /** Re-read the window now (see `refresh`). */
     refresh,
   };

@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6 and 7 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6, 7 and 8 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -99,7 +99,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 5       | **The dock gets out of the way.** Compact only: fold on scroll, return on scroll up, tap, focus or route change; a soft scroll edge above it. Hold the page's bottom padding while folded (E§6e "two heights").                                                                       | H6      | Opus 5.5   | E§6e; `App/Dock.vue`; `layouts/auth.vue:225-241`                                                       | [x]   |
 | 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [x]   |
 | 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [x]   |
-| 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [ ]   |
+| 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [x]   |
 | 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; an iOS haptic path if §8's item checks out. Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [ ]   |
 | 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [ ]   |
 
@@ -564,6 +564,67 @@ ESLint on the edited files (two old warnings in `Nav.vue`). The console's only e
 - Not swept: other controls under 44px on touch. `.hit-target` is the tool, applied where a control is found short.
 - ⌘N for a board member or manager: `useCreateVerbs` gives verbs to admins only today, so for them ⌘N is the browser's.
 
+### Session 8 — Inspector (2026-11-28)
+
+**What changed.**
+
+- **The gate.** `INSPECTOR_MIN_PX = 1280` and `INSPECTOR_QUERY` in `core/shared/layout/width-class.ts`: a line inside
+  `wide`, not a fourth class. `useWidthClass()` returns `inspector` from the same listeners (SSR says false, so a cold
+  `?slide=` paints modal for a frame and then docks, as in Earnest). The width-class ratchet still holds.
+- **Docking** (`App/SlideOverStack.vue`, ported from E§6g). From 1280, with no fullscreen panel open: no scrim (it stays
+  mounted at opacity 0 with no pointer events, so narrowing fades it back), no focus trap, no `aria-modal`, no body
+  scroll lock. The top panel is `role="complementary"` named "Inspector"; the one beneath is `aria-hidden`, steps to
+  `translate3d(-6%)` at opacity 0 with no pointer events, and the panel layer clips to the column plus 40px for the
+  shadow. Escape closes only from inside the inspector or with nothing focused, and leaves an already-handled key
+  alone. Crossing 1280 switches it live, open or not.
+- **Fullscreen stays modal.** `App/SlideOverShell.vue` registers itself in `useSlideOverFullscreenPanels()` while
+  `fullscreen` is set, keyed by instance uid; the page presentation never registers.
+- **Width and room.** `INSPECTOR_WIDTH` (`min(40rem, max(28rem, 34vw))`) and `INSPECTOR_GAP` (24px) in
+  `useAppSlideOverStack.ts`. The stack owns `--inspector-pad` on `<html>` (the width plus the gap while docked and open,
+  `0px` otherwise, reset on unmount), because the dock is teleported to `<body>` and inherits nothing from the layout.
+  Readers: `.app-main` and the footer (after `--safe-right`), the title outlet and sub-nav (`.app-inspector-pad` in
+  `layouts/auth.vue`), the Nav's content (the glass bar still runs edge to edge), and the dock, which centres on what is
+  left. Each moves on the spring, and not at all under reduced motion.
+- **Selection, not navigation** (`useAppSlideOverStack.ts`). Docked, a same-type row re-points the inspector with
+  `router.replace`; a row of the bottom panel's type clicked two deep starts it over on that row. The history marker
+  now counts the slide entries above the page (the old `true` reads as 1), so after that reset Close steps back
+  `go(-n)` past all of them. The marker helpers check for `history` alone (the server has none, and vitest has no
+  `import.meta.client`), so the counting is under test.
+- **Tests.** Five more in `tests/composables/useAppSlideOverStack.test.ts`: the count, docked re-point by replace,
+  undocked still pushes, the reset from two deep and its `go(-2)`, the old boolean marker.
+
+**Checked, and how.** In the Browser pane (hidden), this session's own dev server on 3007 (a throwaway launch entry,
+removed afterwards), Harborview Lofts as the admin, Money → Charges. Transitions were switched off through the CSSOM
+before reading geometry, as §8 warns.
+
+- **1440 light**: a charge opened as a 490px complementary column from x=942, scrim opacity 0 with no pointer events,
+  body not locked; `--inspector-pad` 514px on `main`, the title outlet and the sub-nav, 536px on the Nav's content; the
+  table ran 30–888; the dock sat at 245–673, clear of the column. Another charge re-pointed it with `history.length`
+  unchanged (3) and the marker at 1. Escape with focus in the page's search field left it open. One Close returned to
+  `/demo/admin/payments` with the padding back to 0.
+- **1279**: the same row opened the 630px modal (`role="dialog"`, `aria-modal`, scrim 1, body overflow hidden).
+  Widening to 1280 while open docked it (435px, scrim 0, scroll unlocked); Escape with nothing focused closed it.
+- **Depth 2**, through the router (no panel pushes another, and the board's approvals list is not on the admin home):
+  `?slide=charge:…/task:none` drew the charge at -6%, opacity 0, `aria-hidden`, no pointer events, its left edge at 913
+  inside the clip at 902; clicking a charge row then reset the stack to one panel with `history.length` unchanged.
+- **1440 dark**: screenshot; the panel is `rgb(11 16 21)` with a visible seam. **375**: unchanged, a full-width modal
+  dialog, no padding.
+
+Also run: `audit:all` (22 green, every count at baseline), `pnpm test` (314 files, 5068 tests), `typecheck` (exit 0),
+ESLint on the changed files (the two old warnings in `Nav.vue`).
+
+**Not checked.**
+
+- The real two-deep path through `push()` in the pane: the marker's count and the `go(-2)` Close are covered by the unit
+  tests only. A board member's home (approvals that open both `approval` and `charge`) is where it happens for real.
+- A real keyboard and screen reader on the complementary region; focus is no longer trapped, so where it lands on open
+  was not walked.
+- Pages with their own right-side fixed chrome (the channels and assistant panels, toasts, `UpdatePrompt.vue`): none
+  read `--inspector-pad`. They sit at z-indexes of their own and were not opened beside the inspector.
+- A fullscreen panel: none of the five registered panels sets `fullscreen` today, so the modal fallback is untested in
+  the pane.
+- Motion was not watched (hidden pane); only end states were read.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -585,6 +646,9 @@ Carry these over; each cost Earnest a round.
 - The shadcn `Button` / `AppButton` has no default `type`; `sheet-form-buttons.test.ts` gates it in sheet forms
   (session 6).
 - A docked inspector that pushes history per row makes Close step back through every row looked at (E§6g).
+- Teleported chrome (the dock) inherits nothing from the layout; a value both need goes on `<html>` (session 8).
+- A dev server started from `.claude/launch.json` with a pinned `NUXT_PORT` lands on whatever port Nuxt finds free, not
+  the one the pane was given, and the pane may only open its own port. Pin both to the same free port (session 8).
 - ↩ (U+21A9) draws as an emoji tile on Android and some Windows fonts; key caps add U+FE0E (session 7).
 
 Not verified:

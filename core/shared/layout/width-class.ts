@@ -18,9 +18,16 @@ export type PointerKind = "fine" | "coarse" | "none";
 
 export const REGULAR_MIN_PX = 640;
 export const WIDE_MIN_PX = 1024;
+/**
+ * Not a fourth class: the line inside `wide` from which the slide-over docks
+ * as an inspector beside the list (session 8, E§6g). At 1024 a 28rem column
+ * would leave the list about 550px; from 1280 it leaves 800.
+ */
+export const INSPECTOR_MIN_PX = 1280;
 
 export const COMPACT_QUERY = `(max-width: ${REGULAR_MIN_PX - 1}px)`;
 export const WIDE_QUERY = `(min-width: ${WIDE_MIN_PX}px)`;
+export const INSPECTOR_QUERY = `(min-width: ${INSPECTOR_MIN_PX}px)`;
 export const POINTER_FINE_QUERY = "(pointer: fine)";
 export const POINTER_COARSE_QUERY = "(pointer: coarse)";
 
