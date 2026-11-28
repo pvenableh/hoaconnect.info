@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2, 3 and 4 done · **Author:** Peter + Claude · **Date:** 2026-11-27
+**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4 and 5 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -96,7 +96,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 2       | **Solid surfaces.** Every `backdrop-filter` rule answers Reduce Transparency and Increase Contrast. Appearance gains a per-device Solid surfaces switch that applies the same rules by attribute, stamped before first paint. Port Earnest's PostCSS copy so rules stay written once. | H2      | Sonnet 5.5 | E§7 third bullet; Earnest `scripts/postcss-solid-surfaces.ts`, `useSolidSurfaces`; `useAppearance.ts`  | [[x]   |
 | 3       | **Motion that degrades.** Under reduced motion, slides become 150ms fades (sheet, slide-over, page push). Add `audit:easing` to `audit:all` at today's count and lower it.                                                                                                            | H4      | Sonnet 5.5 | E§6b; `variables.css:50-85`; `core/shared/motion/index.ts`; Earnest `scripts/audit-easing.ts`          | [[x]   |
 | 4       | **Width classes and orientation.** One composable returns `widthClass` and `pointer`; the three `matchMedia` sites read it. Add left, right and top safe-area insets to the shell, dock and sheet, then drop `orientation` from the manifest. No visual change at a phone upright.    | H3, H5  | Opus 5.5   | E§6c first bullet; Earnest `app/composables/useAppsMode.ts`; `Dock.vue:30-45`; `BottomSheet.vue:60-75` | [x]   |
-| 5       | **The dock gets out of the way.** Compact only: fold on scroll, return on scroll up, tap, focus or route change; a soft scroll edge above it. Hold the page's bottom padding while folded (E§6e "two heights").                                                                       | H6      | Opus 5.5   | E§6e; `App/Dock.vue`; `layouts/auth.vue:225-241`                                                       | [ ]   |
+| 5       | **The dock gets out of the way.** Compact only: fold on scroll, return on scroll up, tap, focus or route change; a soft scroll edge above it. Hold the page's bottom padding while folded (E§6e "two heights").                                                                       | H6      | Opus 5.5   | E§6e; `App/Dock.vue`; `layouts/auth.vue:225-241`                                                       | [x]   |
 | 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [ ]   |
 | 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [ ]   |
 | 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [ ]   |
@@ -344,6 +344,76 @@ files (two old warnings in `Nav.vue`). The demo user's Show app names was turned
   sheet rises were stalled mid-animation (as §8 warns) and only geometry was read.
 - `pointer` is not read by anything yet but the dock's magnifier; session 7's `--target-min` is its first real user.
 
+### Session 5 — The dock gets out of the way (2026-11-28)
+
+**What changed.**
+
+- **The fold** (`App/Dock.vue`, compact only). Scrolling the page down folds the dock to one 52px circle, centred where
+  the pill was, showing the app you are in (its icon and the active ring; with no active app, the grid icon and no
+  ring) and a dot when anything is unread. It folds after 48px of downward travel, only past the top 40px and only on a
+  page with at least 160px of scroll. It returns on 24px of upward travel, within 40px of the top, on a tap on the
+  circle, on keyboard focus reaching the circle, on a route change and when the width leaves compact. It never folds
+  while the Apps card is open. The scroll is clamped to the page, so the rubber band at either end is not travel.
+  Folded, the pill is `inert` and the circle is the only stop; unfolded, the circle is `inert`.
+- **Only the document's scroll counts.** One passive `scroll` listener on `window`, not Earnest's capture listener on
+  the document. Channels (the immersive pages) scroll inside themselves, so the dock there never folds, which keeps the
+  way across to the rest of the app.
+- **Focus.** A tap or Enter on the circle opens the dock and focuses the open app's chip (`preventScroll`). Focus that
+  arrives by keyboard (`:focus-visible`) does the same on its own; a pointer's focus waits for its click.
+- **Two heights.** The fold is a transform, so the pill keeps its layout box and `--app-dock-h` holds while folded:
+  the immersive page's foot padding reads it, and other pages pad by a fixed `pb-28`. `--app-dock-live-h` is new, set
+  on `<html>` to 52px only while folded. The phone's toasts (`app.vue`'s `Toaster` offset) and the soft edge read it
+  first, so they ride down with the circle.
+- **The soft scroll edge** (`.app-scroll-edge` in `earnest-ui.css`, the one file allowed a blur). Compact only, not on
+  immersive pages. A fixed band, full width, behind the dock (z 49), from the screen's foot to 28px above the dock's
+  live top: the page blurs `--mat-blur-scrim` (6px) under a 72% wash of `--background`, both masked to nothing at the
+  top, and the band's height eases with the fold. Under Reduce Transparency, Increase Contrast and the Solid surfaces
+  switch it is a plain fade of `--background` with no blur. Earnest drops the edge under Increase Contrast; here one
+  combined block keeps it as a fade, so the switch and the coverage test need nothing new.
+- **Motion.** The pill shrinks into the circle (scale 0.3, the quick exit) while the circle grows out of it (from 1.6,
+  on `--spring`). Under reduced motion they cross-fade in place on `--motion-fade`. No `requestAnimationFrame`
+  anywhere (§8).
+
+**Checked, and how.** In the Browser pane (hidden throughout), signed in through "Try the live demo" on Harborview
+Lofts. Scroll events are throttled in a hidden pane, so each check scrolled with `behavior: 'instant'` and dispatched
+the `scroll` event itself; CSS transitions were finished through `getAnimations()` before reading geometry.
+
+- **375, the Dashboard (4,518px of scroll).** Folds at 200 on the way down. Up 10 and up 20 stay folded; up 25 opens.
+  Down 55 folds again. At the end, a push 40px past it changes nothing. Up 200 opens; down 50 folds; 35 from the top
+  opens.
+- **Geometry, folded.** The circle is 162–214 × 745–797 (centred on 187.5, 15px off the bottom, as the pill was); the
+  pill at opacity 0 still measures 59px, so `--app-dock-h` stays 59px while `--app-dock-live-h` is 52px. The edge goes
+  102px → 95px. `main`'s bottom padding stays 105px throughout.
+- **Tap.** Unfolds without moving the page (scroll stays at 300), the pill back at 51–325, and focus on the Dashboard
+  chip. **Keyboard.** With the last input a key, focus on the circle unfolds it and lands, focus-visible, on the open
+  app's chip. A real Tab could not reach the circle: the Nuxt devtools frame, between the footer and the dock in the
+  DOM, takes Tab in dev.
+- **Route change.** Folded on the Dashboard, then People from the dock: on `/demo/admin/members` the dock is open.
+- **Apps card open.** 300px of scroll does not fold it.
+- **A short page.** Vendors trimmed to 120px of scroll: no fold. Restored to 859: folds.
+- **Channels** (`/demo/admin/channels`): no edge; the document does not scroll, so no fold.
+- **820 and the desktop pane (724 wide).** Scrolled 600: no fold, no circle, no edge, no live height. Leaving 375 while
+  folded unfolds it.
+- **Light and dark** at 375, folded on the Dashboard: the circle wears the sheet material, its ring and dot. The "What
+  needs you" cards soften into the edge above it.
+- **Solid surfaces** (`data-a11y-solid` set on `<html>`): the edge's `backdrop-filter` goes from `blur(6px)` to `none`
+  and it paints the plain fade.
+
+Also run: `audit:all` (22 green, materials 0, css-colors 181, raw-buttons 288), `pnpm test` (311 files, 5038 tests,
+the solid-surfaces coverage test included), `typecheck` (exit 0), ESLint on `Dock.vue` and `app.vue` (clean).
+
+**Not checked.**
+
+- A real iPhone: momentum scroll, Safari's own toolbar collapsing at the same moment, and whether the 48 / 24px
+  thresholds feel right under a thumb. The scroll logic was driven by dispatched events, not a finger.
+- The fold animating. The pane was hidden, so transitions were finished by hand and only end states were read;
+  neither the shrink nor the reduced-motion cross-fade was watched.
+- A toast while folded: the offset reads the live height, but no toast was raised.
+- 1440: only 820 and the pane's own 724 were scrolled. Nothing in the fold runs above compact, and the edge and circle
+  are not rendered there.
+- No unit test pins the thresholds; they live in the component. If a later session moves the dock's logic into a
+  composable, that is the place for one.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -356,6 +426,10 @@ Carry these over; each cost Earnest a round.
 - Shrinking the page's bottom padding mid-scroll reads as a scroll up and reopens a folded bar (E§6e).
 - Deferring work to `requestAnimationFrame` stalls it in a hidden pane or background tab; `useWidthClass` waits on
   Nuxt's hydration hook instead (session 4).
+- A hidden pane also throttles `scroll` events and plays `scrollTo` smoothly (the app sets smooth scrolling). Scroll
+  with `behavior: 'instant'` and dispatch `scroll` yourself to test scroll logic (session 5).
+- In dev, the Nuxt devtools frame sits between the page and teleported chrome in the DOM and takes Tab; focus by
+  script right after a real key press to get `:focus-visible` (session 5).
 - A docked inspector that pushes history per row makes Close step back through every row looked at (E§6g).
 
 Not verified:

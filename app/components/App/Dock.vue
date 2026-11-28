@@ -141,6 +141,112 @@ onBeforeUnmount(() => {
   }
 });
 
+// ---- Folding out of the way (compact only) ---------------------------------
+// Plan-apple-platform-direction session 5, after Earnest (E§6e). Scrolling the
+// page down folds the dock to one circle, the app you are in, the way iOS
+// minimises its tab bar. It comes back on 24px of upward travel, near the top
+// (≤ 40px), on a tap or keyboard focus on the circle, on a route change, and
+// when the width leaves compact. It folds after 48px of downward travel and
+// only on a page with at least 160px of scroll, so a page that nearly fits
+// never folds. Only the document's own scroll counts: an immersive page
+// (Channels) scrolls inside itself and keeps its dock.
+//
+// Two heights: the fold is a transform, so the pill keeps its layout box and
+// `--app-dock-h` (measured above) holds while folded — the immersive page's
+// foot padding reads it, and shrinking that padding mid-scroll would clamp the
+// scroll at the end, read as a scroll up and reopen the dock. What rides the
+// dock (the phone's toasts, the soft edge) reads `--app-dock-live-h`, which
+// drops to the circle while folded.
+const FOLD_AFTER = 48;
+const UNFOLD_AFTER = 24;
+const NEAR_TOP = 40;
+const MIN_SCROLL = 160;
+const FOLDED_H = "52px"; // the 44px chip and 4px of glass around it
+
+const folded = ref(false);
+const foldChip = ref<HTMLElement | null>(null);
+const immersive = computed(() => !!route.meta.immersive);
+const showEdge = computed(() => isCompact.value && !immersive.value);
+const activeApp = computed(() => apps.value.find((a) => a.key === activeKey.value) ?? null);
+const totalUnread = computed(() => Object.values(badges.value).reduce((n, v) => n + (v || 0), 0));
+const foldLabel = computed(() =>
+  totalUnread.value > 0 ? `Show app navigation, ${totalUnread.value} unread` : "Show app navigation"
+);
+
+let lastY: number | null = null;
+let down = 0;
+let up = 0;
+function resetTravel() {
+  lastY = null;
+  down = 0;
+  up = 0;
+}
+function onScroll() {
+  if (!isCompact.value || cardRendered.value) return;
+  const root = document.documentElement;
+  const max = root.scrollHeight - window.innerHeight;
+  // Clamp: the rubber band past either end must not read as travel.
+  const y = Math.min(Math.max(window.scrollY, 0), Math.max(max, 0));
+  if (lastY === null) {
+    lastY = y;
+    return;
+  }
+  const dy = y - lastY;
+  lastY = y;
+  if (y <= NEAR_TOP) {
+    folded.value = false;
+    down = up = 0;
+    return;
+  }
+  if (dy > 0) {
+    down += dy;
+    up = 0;
+    if (!folded.value && down >= FOLD_AFTER && max >= MIN_SCROLL) folded.value = true;
+  } else if (dy < 0) {
+    up -= dy;
+    down = 0;
+    if (folded.value && up >= UNFOLD_AFTER) folded.value = false;
+  }
+}
+function unfold(opts?: { focus?: boolean }) {
+  if (!folded.value) return;
+  folded.value = false;
+  down = up = 0;
+  if (opts?.focus) {
+    nextTick(() => {
+      const i = shownApps.value.findIndex((a) => a.key === activeKey.value);
+      (chipEls.value[i >= 0 ? i : 0] ?? moreButton.value)?.focus({ preventScroll: true });
+    });
+  }
+}
+// A keyboard reaching the circle opens the dock and lands on the open app; a
+// pointer's focus waits for its click.
+function onFoldFocus(e: FocusEvent) {
+  if ((e.target as HTMLElement).matches(":focus-visible")) unfold({ focus: true });
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    folded.value = false;
+    resetTravel();
+  }
+);
+watch(isCompact, (c) => {
+  if (!c) folded.value = false;
+  resetTravel();
+});
+watch(folded, (f) => {
+  if (!import.meta.client) return;
+  if (f) document.documentElement.style.setProperty("--app-dock-live-h", FOLDED_H);
+  else document.documentElement.style.removeProperty("--app-dock-live-h");
+});
+onMounted(() => window.addEventListener("scroll", onScroll, { passive: true }));
+onBeforeUnmount(() => {
+  window.removeEventListener("scroll", onScroll);
+  document.documentElement.style.removeProperty("--app-dock-live-h");
+});
+
 const onAppClick = go;
 const onVerb = (id: Parameters<typeof run>[0]) => {
   hideCard();
@@ -197,11 +303,14 @@ watch(shownApps, reset, { immediate: true });
 
 <template>
   <Teleport to="body">
+    <!-- The soft scroll edge (earnest-ui.css): compact only, behind the dock. -->
+    <div v-if="user && isOnOrgPage && showEdge" class="app-scroll-edge" aria-hidden="true" data-dock-edge />
     <nav
       v-if="user && isOnOrgPage"
       class="app-dock ui-kit"
-      :class="{ 'app-dock--names': dockNames }"
+      :class="{ 'app-dock--names': dockNames, 'app-dock--folded': folded }"
       aria-label="App navigation"
+      :data-dock-folded="folded ? '' : undefined"
     >
       <div class="app-dock__stack">
         <!-- The Apps card: as wide as the dock under it (it never widens it). -->
@@ -250,6 +359,7 @@ watch(shownApps, reset, { immediate: true });
         <div
           ref="pillEl"
           class="app-dock__pill glass-surface glass-surface--strong"
+          :inert="folded || undefined"
           @pointermove="onPointerMove"
           @pointerleave="reset"
         >
@@ -306,6 +416,26 @@ watch(shownApps, reset, { immediate: true });
             <span v-if="dockNames" class="dock-item__label">{{ cardOpen ? "Close" : "Apps" }}</span>
           </button>
         </div>
+
+        <!-- Folded: one circle, the app you are in. A tap brings the dock back. -->
+        <button
+          v-if="isCompact"
+          ref="foldChip"
+          type="button"
+          class="app-dock__fold glass-surface glass-surface--strong"
+          :inert="!folded || undefined"
+          :aria-label="foldLabel"
+          data-dock-fold
+          @focus="onFoldFocus"
+          @click="unfold({ focus: true })"
+        >
+          <span class="dock-item" :class="{ 'dock-item--active': activeApp }">
+            <span class="dock-item__chip">
+              <Icon :name="activeApp ? 'i-lucide-' + activeApp.icon : 'i-lucide-layout-grid'" class="dock-item__icon" />
+              <span v-if="totalUnread > 0" class="dock-item__dot" aria-hidden="true" />
+            </span>
+          </span>
+        </button>
       </div>
     </nav>
   </Teleport>
@@ -469,7 +599,65 @@ watch(shownApps, reset, { immediate: true });
   /* Visible overflow so magnified icons rise above the pill (macOS dock),
      and the flex row + glass background grow with the chips' margins. */
   overflow: visible;
-  transition: padding 90ms ease-out;
+  transform-origin: bottom center;
+  transition:
+    padding 90ms ease-out,
+    opacity var(--motion-base, 240ms) var(--spring-out),
+    transform var(--motion-panel, 460ms) var(--spring);
+}
+
+/* ---- Folded (compact) ----
+   The pill shrinks into the circle and keeps its layout box (the held
+   --app-dock-h); the circle grows out of the pill's foot. Both stay mounted,
+   so either way is one transition. */
+.app-dock__stack {
+  position: relative;
+}
+.app-dock--folded .app-dock__pill {
+  opacity: 0;
+  transform: translateY(4px) scale(0.3);
+  pointer-events: none;
+  transition:
+    opacity var(--motion-fast, 160ms) var(--ease-exit),
+    transform var(--motion-base, 240ms) var(--spring-out);
+}
+.app-dock__fold {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 9999px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) scale(1.6);
+  transition:
+    opacity var(--motion-fast, 160ms) var(--ease-exit),
+    transform var(--motion-base, 240ms) var(--spring-out);
+}
+.app-dock--folded .app-dock__fold {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) scale(1);
+  transition:
+    opacity var(--motion-base, 240ms) var(--spring-out),
+    transform var(--motion-panel, 460ms) var(--spring);
+}
+.app-dock__fold:focus-visible {
+  outline: 2px solid var(--theme-accent-primary);
+  outline-offset: 2px;
+}
+.app-dock__fold:active {
+  scale: 0.92;
+}
+/* The circle holds a chip, not a button of its own: no press scale twice. */
+.app-dock__fold .dock-item {
+  pointer-events: none;
 }
 
 /* Every chip wears the person's tint; Tint off (--glass-tint 0) drains its
@@ -620,6 +808,20 @@ watch(shownApps, reset, { immediate: true });
   }
   .dock-item__badge {
     animation: none;
+  }
+  /* Reduced motion: the pill and the circle cross-fade in place. */
+  .app-dock__pill,
+  .app-dock--folded .app-dock__pill {
+    transform: none;
+    transition: opacity var(--motion-fade, 150ms) linear;
+  }
+  .app-dock__fold,
+  .app-dock--folded .app-dock__fold {
+    transform: translateX(-50%);
+    transition: opacity var(--motion-fade, 150ms) linear;
+  }
+  .app-dock__fold:active {
+    scale: 1;
   }
 }
 </style>
