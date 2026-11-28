@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6, 7 and 8 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6, 7, 8 and 10 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -101,7 +101,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [x]   |
 | 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [x]   |
 | 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; an iOS haptic path if §8's item checks out. Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [ ]   |
-| 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [ ]   |
+| 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -624,6 +624,54 @@ ESLint on the changed files (the two old warnings in `Nav.vue`).
 - A fullscreen panel: none of the five registered panels sets `fullscreen` today, so the modal fallback is untested in
   the pane.
 - Motion was not watched (hidden pane); only end states were read.
+
+### Session 10 — Glass as a layer (2026-11-28)
+
+**The list.** Every glass class in a template or `cn()` string under `app/` (`glass-surface`, `--strong`, `glass-ultra`,
+`glass-bar`, bare `glass`, `glass-body`, `material-bar/-menu/-sheet`, `mat-blur-*`), plus every `earnest-ui.css`
+selector that sets a `backdrop-filter`. No `.vue` file names `material-*` (as §1 said); the four materials reach
+templates through their aliases. Of 36 uses, 34 are chrome and 2 are content, so the short path: fix, then gate. No
+mockup, and nothing here needed Peter's yes.
+
+- **Chrome, kept** (21 in `App/`): the shadcn wrappers (dialog, confirm, dropdown and its sub-menu, popover, select,
+  combobox, sheet, tooltip), the bottom sheet, the channels panel, the dock's card, pill and fold, the update prompt, the
+  Nav's `glass-bar`, the large-title bar, the sub-nav capsule, the slide-over's header, footer and scrim.
+- **Chrome outside `App/`, kept and tagged** (13): the four auth cards (over the auth backdrop, as Earnest left its
+  own), `LoadingOverlay` and the report dialog's scrims, the AI assistant panel (`glass-ultra`), the channel thread's
+  search popover, Storage's floating bulk-action bar, and three swatches and the "+ New" menu in `ui-kit.vue`.
+- **Content, fixed** (2): the Responsibilities map's Holders rail (`Map.vue`, a sticky grid column beside the map) and
+  its "As of" slider (`MapSlider.vue`, a block above it) wore `.glass-surface` (menu glass) in the page. Both are
+  `.ios-card` now; their scoped radius (1.25rem) still wins. Comments in both say why.
+- **CSS-side.** Nothing content-shaped blurs from the stylesheet: `.ios-card` is opaque; `.glass-body` and `.glass`
+  have no template users outside the kit; `.glass-widget` and `.landing-*` are the landing's own (`audit:materials`
+  gates them by token).
+- **Gate.** `audit:glass-content` (`scripts/audit-glass-content.ts`, in `audit:all`, so pre-commit) at 0: a glass
+  class in a quoted string of an `app/**` .vue or .ts file, outside `components/ui/`, `components/App/` (the chrome
+  primitives) and the landing scope, not tagged `allow-glass-chrome: <why>` on the line or up to five above (five, so
+  a tag above a multi-line opening tag reaches its `class`). Comments are blanked; a string that reads as a sentence
+  (a comma, a full stop, a capital first) is copy, not a class list. Run against the unfixed map files it reports the
+  two. Earnest exempts `--strong` instead of a folder; here `--strong` also dresses popovers and bars, so the tag says
+  what the surface is. `docs/ux-standards.md` gains a Glass row.
+
+**Checked, and how.** In the Browser pane, a throwaway `hoa-s10` launch entry with Nuxt and the pane pinned to 3011
+(removed afterwards), Harborview Lofts as the admin, `/demo/admin/responsibilities?view=map`.
+
+- **1440 light**: rail and slider `rgb(255 255 255)`, `backdrop-filter: none`, radius 18.75px, the card ring and lift;
+  the dock pill (`blur(20px) saturate(1.6)`) and the Nav (`saturate(1.8)`) keep theirs. Screenshot.
+- **1440 dark**: both `rgb(21 29 37)` (the card ground) on the `rgb(11 16 21)` page, no blur. Screenshot.
+- **820**: the rail a 255px column beside the map, the slider full width, no blur, no sideways scroll. **375**: both
+  stacked at 345px, no blur, no sideways scroll.
+
+Also run: `audit:all` (23 green, every count at baseline), `pnpm test` (314 files, 5068 tests), `typecheck` (exit 0),
+ESLint on the changed files (clean).
+
+**Not checked.**
+
+- The member-side map (`/demo/responsibilities`) uses the same component and was not opened.
+- The tagged chrome was classified by reading where each one sits, not opened one by one in the pane.
+- Reduce Transparency and Solid surfaces on the two cards: they no longer blur, so those rules no longer reach them;
+  not switched on to look.
+- The rail is sticky under the chrome; it was not scrolled to see it pass under the Nav now that it is opaque.
 
 ## 8. Lessons from Earnest, and what is not verified
 

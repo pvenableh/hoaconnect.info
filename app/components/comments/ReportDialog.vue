@@ -24,6 +24,7 @@ const submit = () => {
 
 <template>
   <Teleport to="body">
+    <!-- allow-glass-chrome: the modal's scrim -->
     <div
       class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 mat-blur-modal"
       @click.self="emit('cancel')"

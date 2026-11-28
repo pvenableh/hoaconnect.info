@@ -3,8 +3,8 @@
   native range over the days the register changes (`changeDays`), with the date
   field beside it as the same state. Dragging emits each snap day it crosses;
   the page sets the as-of day from it without a request. A typed date is the
-  page's to place (it may refetch once). Glass: it floats over the page, never
-  over another glass surface.
+  page's to place (it may refetch once). It sits in the page above the map, so it
+  is content and wears the flat material (`ios-card`), not glass.
 
   Keyboard is the native range's: arrows step one change, Home and End jump to
   the ends; `aria-valuetext` reads "As of 12 October 2026".
@@ -42,7 +42,7 @@ const short = (d: string) => {
 </script>
 
 <template>
-  <div class="rmap-slider glass-surface">
+  <div class="rmap-slider ios-card">
     <div class="rmap-slider__head">
       <Label for="rmap-slider-range" class="type-label">As of</Label>
       <span class="type-body font-semibold t-text tabular-nums">{{ longDay(modelValue) }}</span>

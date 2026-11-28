@@ -37,6 +37,7 @@ const props = withDefaults(defineProps<Props>(), {
       leave-from-class="opacity-100"
       leave-to-class="opacity-0"
     >
+      <!-- allow-glass-chrome: a scrim over whatever is loading -->
       <div
         v-if="show"
         :class="

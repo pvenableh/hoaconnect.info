@@ -368,13 +368,14 @@ const kitSearch = async (q: string) => {
   return items.length ? [{ key: "members" as const, label: "Members", icon: "lucide:users-round", items }] : [];
 };
 
+// allow-glass-chrome: the kit's swatches of each material, glass ones included
 const materials = [
   { cls: "glass-surface", label: "glass-surface" },
   { cls: "glass-surface glass-surface--strong", label: "--strong" },
   { cls: "ios-card", label: "ios-card (solid)" },
   { cls: "ios-card card-attention", label: "card-attention" },
   { cls: "glass-edge", label: "glass-edge" },
-  { cls: "glass glass-edge", label: "glass" },
+  { cls: "glass glass-edge", label: "glass" }, // allow-glass-chrome: a swatch
   { cls: "glass-active-thumb", label: "active-thumb" },
 ];
 </script>
@@ -675,6 +676,7 @@ const materials = [
               there: admins of the org being viewed, module on. Each opens the
               page's own form via <code>?new=</code>.
             </p>
+            <!-- allow-glass-chrome: the kit draws the "+ New" menu as it appears -->
             <ul class="glass-surface glass-surface--strong rounded-2xl p-2 grid grid-cols-2 gap-0.5" data-kit="create-verbs">
               <li v-for="v in kitVerbs" :key="v.id" class="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
                 <Icon :name="v.icon" class="size-4 text-muted-foreground" />

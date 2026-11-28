@@ -658,6 +658,7 @@ onBeforeUnmount(() => {
           >
             <Icon name="lucide:search" class="w-4 h-4" />
           </button>
+          <!-- allow-glass-chrome: a popover over the thread -->
           <div
             v-if="showSearch"
             class="glass-surface glass-surface--strong absolute right-0 top-11 z-20 w-80 p-3"

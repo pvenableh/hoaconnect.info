@@ -239,6 +239,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           leave-to-class="opacity-0 scale-[0.99]"
           appear
         >
+          <!-- allow-glass-chrome: the assistant is a panel over the page -->
           <aside
             v-if="isOpen"
             class="absolute inset-0 flex flex-col glass-ultra"

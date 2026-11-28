@@ -770,7 +770,7 @@ async function loadFolderSize(id: string) {
       </div>
     </div>
 
-    <!-- bulk action bar -->
+    <!-- bulk action bar · allow-glass-chrome: it floats over the list -->
     <Transition name="fade">
       <div
         v-if="selected.size"

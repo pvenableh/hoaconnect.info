@@ -105,6 +105,7 @@ const onSubmit = handleSubmit(async (values) => {
 
 <template>
   <div :class="cn('flex flex-col gap-6', props.class)">
+    <!-- allow-glass-chrome: the card floats over the auth backdrop, nothing else on the page -->
     <div ref="cardRef" class="glass-surface glass-surface--strong enter-rise p-8 sm:p-10">
       <div class="mb-7 space-y-1.5">
         <h1 class="type-section">

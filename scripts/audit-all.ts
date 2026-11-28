@@ -41,6 +41,8 @@ export const AUDITS = [
   "filter-pills",
   // Motion reads the house curves (docs/plan-apple-platform-direction.md, session 3).
   "easing",
+  // Glass is for chrome, not content (session 10).
+  "glass-content",
 ] as const;
 
 const verbose = process.argv.includes("--list");

@@ -191,8 +191,9 @@ const jobClasses = (j: MapJob) => ({
   <div class="rmap" :class="{ 'rmap--picking': !!lit }" data-register-view="map" @keydown="onKeydown">
     <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
 
-    <!-- The rail: everyone who holds a job that day. Glass, over the page. -->
-    <nav class="rmap-rail glass-surface" aria-label="Holders">
+    <!-- The rail: everyone who holds a job that day. Content beside the map, so the
+         flat material (ios-card), not glass. -->
+    <nav class="rmap-rail ios-card" aria-label="Holders">
       <p class="type-micro t-text-muted rmap-rail__title" id="rmap-rail-label">Holders · {{ longDay(model.day) }}</p>
       <div
         ref="railEl"
