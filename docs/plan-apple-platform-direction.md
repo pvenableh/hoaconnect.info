@@ -156,9 +156,14 @@ refused the localhost tab this session, so checks were by `curl`; nothing here c
 
 - [ ] Media probe, Safari tab and Home Screen, with Reduce Transparency, Increase Contrast and Reduce Motion each
       toggled. Needs this commit deployed. Record per query: supported or not, and whether it changes live.
-- [ ] `docs/push-verification.md`: "Before you start" and the iPhone row. Record in its Record table.
+- [x] `docs/push-verification.md`: the iPhone row passed on 2026-11-28 (subscribe, received closed, tap opens, badge
+      sets and clears; the in-place second tap not tried). Desktop Chrome receives with a tab open once subscribed. Long-press shows no
+      shortcuts on iOS, so session 9's launch intents are checkable only on Android or desktop Chrome. Found on the way and
+      fixed in `68657de9`: a community reached as a path got the platform's manifest, and every static icon was missing.
 - [ ] Add to Home Screen on a community host offers the community's name, not "HOA Connect".
-- [ ] The haptic switch-checkbox from §8, if convenient: it decides whether session 9 builds an iOS haptic path.
+- [ ] The haptic switch-checkbox from §8: it decides whether session 9 builds an iOS haptic path. Open
+      `/haptic-probe.html` on the iPhone (tab and Home Screen, System Haptics on) and note which of its seven rows tick;
+      rows 5 and 7 (script-driven, and from a timer) are the ones `useHaptic` would need.
 
 When those are in, write the results here, tick session 1 in §6, and move the §8 items they settle.
 

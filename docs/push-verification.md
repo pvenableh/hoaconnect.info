@@ -29,9 +29,9 @@ Each row: **subscribe → test → received → click routes → badge clears.**
 
 | Device | Install first? | Subscribe → test | Received (app closed) | Click routes in-app | Badge clears on open |
 |---|---|---|---|---|---|
-| **iPhone / iPad, iOS 17+, Safari, installed (standalone)** | Yes — Share → Add to Home Screen; open from the Home Screen icon | [ ] | [ ] | [ ] | [ ] |
+| **iPhone / iPad, iOS 17+, Safari, installed (standalone)** | Yes — Share → Add to Home Screen; open from the Home Screen icon | [x] | [x] | [x] | [x] |
 | **Android, Chrome** | Optional (a tab works); the install card or ⋮ → Install app | [ ] | [ ] | [ ] | [ ] |
-| **Desktop Chrome (macOS)** | Optional | [ ] | [ ] | [ ] | [ ] |
+| **Desktop Chrome (macOS)** | Optional | [x] | [ ] | [ ] | [ ] |
 | Desktop Safari / Firefox (spot check) | No | [ ] | [ ] | [ ] | [ ] |
 
 iOS delivers web push **only** to the installed Home Screen app (16.4+, so 17+ is the supported floor) —
@@ -107,4 +107,5 @@ should still receive the test. A device that stops receiving is the signal.
 
 | Date | Device / OS / browser | Result | Notes |
 |---|---|---|---|
-| | | | |
+| 2026-11-28 | iPhone, installed from `app.hoaconnect.info/1033-lenox` (iOS version not noted) | Pass | Subscribed from Account; test sent from the Mac with the app swiped away arrived; tapping opened the app; the icon badge showed and cleared on open. Not tried: the second tap with the app open on another page (in-place `push-navigate`). Long-press on the icon shows no shortcuts (iOS does not offer manifest shortcuts). |
+| 2026-11-28 | macOS, Chrome (tab) | Pass (tab open) | First test showed nothing: this browser was not yet subscribed (the worker had logged `showNotification` rejected for lack of permission). After Account → Turn on: permission `granted`, an `fcm.googleapis.com` endpoint, a page-shown notification displayed, and the server test arrived on the Mac and the iPhone together. Not tried: with the tab closed (Chrome still running), the click, the Dock badge. |
