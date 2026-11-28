@@ -111,7 +111,7 @@ const scrollToTop = () => {
 // the user actually has. Client-only (navigator), so SSR renders the neutral form.
 const spotlightShortcut = ref("Ctrl K");
 onMounted(() => {
-  if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) spotlightShortcut.value = "⌘K";
+  if (isMacPlatform()) spotlightShortcut.value = "⌘K";
 });
 const { hasChannelMembership, refresh: refreshChannelAccess } = useChannelAccess();
 onMounted(refreshChannelAccess);
@@ -562,8 +562,10 @@ const userAvatarUrl = computed(() => {
   border-radius: 999px;
   color: var(--theme-text-secondary);
 }
-.app-nav__icon-btn:hover {
-  color: var(--theme-text-primary);
+@media (hover: hover) and (pointer: fine) {
+  .app-nav__icon-btn:hover {
+    color: var(--theme-text-primary);
+  }
 }
 .app-nav__icon-btn:focus-visible {
   outline: 2px solid var(--theme-accent-primary);

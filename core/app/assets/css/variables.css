@@ -90,3 +90,17 @@
     --motion-panel: 1ms;
   }
 }
+
+/* The smallest target for the primary pointer (Apple-platform plan, session 7):
+   44px for a finger, 28px for a mouse or trackpad. `pointer:` not
+   `any-pointer:`, the same axis as useWidthClass().pointer, so an iPad with a
+   trackpad attached is still sized for the finger it was built for.
+   `.hit-target` (theme.css) grows a control's tap area to it. */
+:root {
+  --target-min: 44px;
+}
+@media (pointer: fine) {
+  :root {
+    --target-min: 28px;
+  }
+}

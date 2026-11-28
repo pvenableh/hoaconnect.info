@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5 and 6 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6 and 7 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -98,7 +98,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 4       | **Width classes and orientation.** One composable returns `widthClass` and `pointer`; the three `matchMedia` sites read it. Add left, right and top safe-area insets to the shell, dock and sheet, then drop `orientation` from the manifest. No visual change at a phone upright.    | H3, H5  | Opus 5.5   | E§6c first bullet; Earnest `app/composables/useAppsMode.ts`; `Dock.vue:30-45`; `BottomSheet.vue:60-75` | [x]   |
 | 5       | **The dock gets out of the way.** Compact only: fold on scroll, return on scroll up, tap, focus or route change; a soft scroll edge above it. Hold the page's bottom padding while folded (E§6e "two heights").                                                                       | H6      | Opus 5.5   | E§6e; `App/Dock.vue`; `layouts/auth.vue:225-241`                                                       | [x]   |
 | 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [x]   |
-| 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [ ]   |
+| 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [x]   |
 | 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [ ]   |
 | 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; an iOS haptic path if §8's item checks out. Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [ ]   |
 | 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [ ]   |
@@ -505,6 +505,65 @@ and kit-b (clean); the agents ran ESLint on theirs (only old warnings).
   New rule still opened as a bottom sheet at large and the class read `compact` again. The component test pins the
   call on every open.
 
+### Session 7 — Keyboard and pointer (2026-11-28)
+
+**What changed.**
+
+- **One registry**, ported from Earnest: the pure half in `core/shared/shortcuts.ts` (matching, key caps, menu-order
+  grouping, and `liveRows`, which keeps the newest row per key combination and drops rows whose `when()` is false), the
+  live half in `core/app/composables/useShortcuts.ts` (module-scope rows, one window `keydown` listener,
+  `useShortcuts([...])` for the life of a component, `useShortcutsSheet()` for the list's open state, `isMacPlatform()`).
+  ⌘ and Ctrl are both the mod key everywhere; ⌘ chords fire inside text fields, bare keys do not; a row whose `when()`
+  is false leaves the key to the browser and drops out of the list. Keys a surface owns while open (the sheet's ⌘↩ and
+  Escape, Spotlight's arrows) stay with it and are not rows.
+- **The standard set**, per D3 (`App/KeyboardShortcuts.vue`, mounted once in `layouts/auth.vue` beside Spotlight):
+  ⌘K Search (toggles Spotlight; Spotlight's own listener is gone), ⌘N New… (Spotlight on `new `, which the create verbs
+  answer with every one this person may run, so their gates hold; admins only, otherwise the key stays the browser's),
+  ⌘, Settings (`/account`, where Appearance and Notifications live; off on an org's own domain, where that page is on
+  another host), ⌘/ Keyboard Shortcuts. **⌘F stays the browser's find-in-page.** `useSpotlight()` gained `seed` and
+  `openWith(text)`; the field reads the seed once as it opens. The Nav's ⌘K hint now asks `isMacPlatform()`.
+- **The ⌘/ list** is generated from the live rows in menu order (App · File · Edit · View · Go · Help), ⌘ glyphs on
+  Apple platforms and Ctrl elsewhere, with a footnote for the form keys (⌘↩ saves, Esc closes). It is an
+  `AppBottomSheet` (large detent only, no discard confirm), so it is a bottom sheet at compact and the centred sheet
+  from regular. Rows are `--target-min` tall. ↩ carries U+FE0E: without it the pane's Android font drew a blue emoji
+  tile. The caps are tinted from the text colour; on the dark sheet `--theme-bg-secondary` all but vanished.
+- **Targets by pointer.** `--target-min` in `variables.css`: 44px, 28px under `(pointer: fine)` (the primary pointer,
+  the same axis as `useWidthClass().pointer`). `.hit-target` in `theme.css` grows an invisible centred `::after` to that
+  floor without changing the drawing. `.header-pill` carries it, so the Nav's + New, Search and Messages pills and the
+  assistant panel's pills (32px drawn, shown from 640px, so on an iPad) take a 44px tap. Their spacing (8px in the Nav,
+  6px in the panel) keeps one pill's box off its neighbour's drawn edge.
+- **Hover only where something hovers.** `.header-pill:hover` and `.app-nav__icon-btn:hover` now sit under
+  `(hover: hover) and (pointer: fine)`, so a tap does not leave them in the hover look; focus, open and active keep the
+  accent ring. Tailwind's `hover:` already did this.
+- **Tests.** `tests/shared/shortcuts.test.ts` (8): the mod key either way, extra modifiers fail, a symbol that needs
+  Shift on the layout, fields, key caps, menu order, `liveRows`.
+
+**Checked, and how.** In the Browser pane (hidden), this session's dev server on 3002, Harborview Lofts (slug `demo`) as
+the admin. Keys were dispatched as `KeyboardEvent`s, as in Earnest.
+
+- **1440 light**: ⌘/ opened the list, 420 wide, four rows in four groups (App Settings, File New…, Go Search, Help
+  Keyboard Shortcuts) and the footnote; ⌘/ closed it. ⌘N opened Spotlight holding `new `, focus in the field, rows
+  Invite Member through New Charge and Ask the assistant. ⌘K from inside the field took the dialog to `closed`, again to
+  `open`, empty. ⌘, went to `/account` and closed Spotlight. `--target-min` read 28px; the header pills' `::after` was
+  their drawn size (69×32, 180×32, 32×32). With the floor set to 44px by hand, the Messages pill's box measured 44×44 and
+  `elementFromPoint` 3px outside its drawn edge landed on it on all four sides, 7px outside did not; with 28px it did not.
+- **375 dark** (the pane emulates touch there): `--target-min` 44px; the list rose as a bottom sheet with the grabber,
+  rows 44px; screenshot read after the glyph and cap fixes.
+- **820 light**: the list centred (196–616), no grabber, focus inside; Ctrl+/ opened it; Escape closed it.
+
+Also run: `audit:all` (22 green, every count at baseline), `pnpm test` (314 files, 5063 tests), `typecheck` (exit 0),
+ESLint on the edited files (two old warnings in `Nav.vue`). The console's only error was a dev 404 for
+`_nuxt/vue-sonner/style.css`, not this work.
+
+**Not checked.**
+
+- A real keyboard: the pane's own key path was not tried; every key was a dispatched event. Which browsers hand ⌘N and
+  ⌘, to a page is still open (§8); Chrome keeps ⌘N in a tab, so ⌘N likely works only in the installed app.
+- A real iPad: the 44px floor was forced by hand at 1440 and seen only through the pane's touch emulation at 375, where
+  the header pills are hidden.
+- Not swept: other controls under 44px on touch. `.hit-target` is the tool, applied where a control is found short.
+- ⌘N for a board member or manager: `useCreateVerbs` gives verbs to admins only today, so for them ⌘N is the browser's.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -526,6 +585,7 @@ Carry these over; each cost Earnest a round.
 - The shadcn `Button` / `AppButton` has no default `type`; `sheet-form-buttons.test.ts` gates it in sheet forms
   (session 6).
 - A docked inspector that pushes history per row makes Close step back through every row looked at (E§6g).
+- ↩ (U+21A9) draws as an emoji tile on Android and some Windows fonts; key caps add U+FE0E (session 7).
 
 Not verified:
 

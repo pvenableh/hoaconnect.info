@@ -196,6 +196,12 @@ onMounted(() => {
       <AppSpotlight />
     </ClientOnly>
 
+    <!-- The app-wide keys (⌘K, ⌘N, ⌘, ⌘/) and the ⌘/ list: one listener,
+         one registry (composables/useShortcuts.ts). -->
+    <ClientOnly>
+      <AppKeyboardShortcuts />
+    </ClientOnly>
+
     <!-- Global slide-over detail-panel stack (?slide=type:id) — the single
          mount; pages open panels via useAppSlideOver(type).open(id). -->
     <ClientOnly>

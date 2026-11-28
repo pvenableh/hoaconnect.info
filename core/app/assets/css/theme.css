@@ -768,11 +768,18 @@ html.theme-modern-dark {
     scale: 1;
   }
 }
-.header-pill:hover {
-  color: var(--theme-text-primary);
-  background: color-mix(in srgb, var(--theme-accent-primary) 13%, var(--theme-bg-elevated));
+/* Hover only where there is a pointer that hovers, so a tap never leaves a
+   pill stuck in its hover look (session 7). */
+@media (hover: hover) and (pointer: fine) {
+  .header-pill:hover {
+    color: var(--theme-text-primary);
+    background: color-mix(in srgb, var(--theme-accent-primary) 13%, var(--theme-bg-elevated));
+    outline: none;
+    box-shadow:
+      0 0 0 2px var(--theme-bg-elevated),
+      0 0 0 3px var(--theme-accent-primary);
+  }
 }
-.header-pill:hover,
 .header-pill:focus-visible,
 .header-pill[data-state="open"],
 .header-pill.is-active {
@@ -780,6 +787,28 @@ html.theme-modern-dark {
   box-shadow:
     0 0 0 2px var(--theme-bg-elevated),
     0 0 0 3px var(--theme-accent-primary);
+}
+
+/* ── Hit targets (Apple-platform plan, session 7, H10) ─────────────────────
+ * `--target-min` (variables.css) is the floor for the primary pointer: 44px
+ * for a finger, 28px for a mouse or trackpad. `.hit-target` reaches it without
+ * changing the drawing: an invisible box centred on the control grows to the
+ * floor when the control is drawn smaller. It uses `::after`; do not put it on
+ * an element that draws its own. The header pills carry it: drawn at 32px,
+ * 44px to a finger on an iPad, where they show from 640px. */
+.hit-target,
+.header-pill {
+  position: relative;
+}
+.hit-target::after,
+.header-pill::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--target-min, 44px));
+  height: max(100%, var(--target-min, 44px));
+  transform: translate(-50%, -50%);
 }
 
 /* Typography */

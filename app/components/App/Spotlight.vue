@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * Spotlight — ⌘K / Ctrl-K search across the workspace.
+ * Spotlight — ⌘K / Ctrl-K search across the workspace (the key is registered
+ * in App/KeyboardShortcuts.vue, with ⌘N, which opens this on "new ").
  *
  * Two sources, one list:
  *   - DESTINATIONS, instantly and client-side: this person's dock entries and
@@ -56,7 +57,7 @@ const props = defineProps<{
   destinations?: Destination[];
 }>();
 
-const { isOpen, close, toggle } = useSpotlight();
+const { isOpen, seed, close } = useSpotlight();
 const createVerbs = useCreateVerbs();
 const router = useRouter();
 const route = useRoute();
@@ -189,7 +190,9 @@ const nothingFound = computed(
 
 watch(isOpen, (open) => {
   if (open) {
-    query.value = "";
+    // ⌘N opens on "new " (useSpotlight().openWith); every other way opens empty.
+    query.value = seed.value;
+    seed.value = "";
     recordGroups.value = [];
   }
 });
@@ -249,17 +252,8 @@ const go = (to: string) => {
   router.push(props.destinations || props.searchFn ? to : buildOrgPath(to));
 };
 
-// ⌘K on macOS, Ctrl-K elsewhere. Captured at the window so it works from inside
-// an input too — the shortcut is "search from anywhere", and a text field is
-// where you most often are when you want it.
-const onKeydown = (e: KeyboardEvent) => {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
-    e.preventDefault();
-    toggle();
-  }
-};
-onMounted(() => window.addEventListener("keydown", onKeydown));
-onUnmounted(() => window.removeEventListener("keydown", onKeydown));
+// ⌘K is a row in the shortcut registry (App/KeyboardShortcuts.vue), which
+// fires from inside a text field too: "search from anywhere".
 
 const placeholder = computed(() =>
   canAsk.value
