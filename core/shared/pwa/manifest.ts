@@ -8,6 +8,14 @@
  * menu on the installed icon. Shortcuts need the community's slug — `/requests`
  * and the channels have no slug-less twin — so a host that doesn't resolve to a
  * community (the platform's own domain) gets none rather than links that 404.
+ *
+ * Two ways a community is reached, two identities. On its own host (a custom
+ * domain or `{slug}.` subdomain) the app is the whole origin: `id` "/" and
+ * `start_url` "/?source=pwa". On the platform's host it is a path
+ * (`app.hoaconnect.info/1033-lenox`), so `pathScoped` gives it `id` "/{slug}" and
+ * a `start_url` under that path: each community installs as its own app and
+ * opens on its own home, not the platform's. `scope` stays "/" either way, so
+ * sign-in and the other platform routes stay inside the installed window.
  */
 export interface ManifestIcon {
   src: string;
@@ -31,8 +39,10 @@ export interface ManifestInput {
   themeColor: string;
   backgroundColor: string;
   icons: ManifestIcon[];
-  /** The community's slug when the host resolved to one. */
+  /** The community's slug when the host (or the `?org=` param) resolved to one. */
   slug?: string | null;
+  /** The community is a path on a shared host, not a host of its own. Needs `slug`. */
+  pathScoped?: boolean;
 }
 
 export const MANIFEST_ID = "/";
@@ -58,12 +68,13 @@ export function manifestShortcuts(slug: string | null | undefined): ManifestShor
 
 export function buildManifest(input: ManifestInput) {
   const shortcuts = manifestShortcuts(input.slug);
+  const base = input.pathScoped && input.slug ? `/${input.slug}` : null;
   return {
-    id: MANIFEST_ID,
+    id: base ?? MANIFEST_ID,
     name: input.name,
     short_name: input.shortName,
     description: input.description,
-    start_url: MANIFEST_START_URL,
+    start_url: base ? `${base}?source=pwa` : MANIFEST_START_URL,
     scope: "/",
     display: "standalone",
     // No `orientation`: the installed app turns with the device, like Safari.

@@ -114,6 +114,13 @@ export const useOrgBranding = () => {
   // unmounted, so it left a stale theme class that fought the workspace's class
   // (e.g. broke the light/dark toggle). Branding here is now meta/favicon only.
 
+  const manifestHref = computed(() => {
+    const slug = (activeHoa.value as HoaOrganization | null)?.slug;
+    return slug && !unref(isCustomDomain)
+      ? `/api/manifest.webmanifest?org=${encodeURIComponent(slug)}`
+      : "/api/manifest.webmanifest";
+  });
+
   // Apply dynamic head tags
   useHead(() => {
     const b = branding.value;
@@ -135,8 +142,10 @@ export const useOrgBranding = () => {
         { rel: "icon", type: "image/png", sizes: "32x32", href: b.faviconUrl },
         // Apple Touch Icon
         { rel: "apple-touch-icon", sizes: "180x180", href: b.appleTouchIconUrl },
-        // Dynamic manifest
-        { rel: "manifest", href: "/api/manifest.webmanifest" },
+        // Dynamic manifest. On its own host the community is found from the host;
+        // as a path on the platform's host (app.hoaconnect.info/1033-lenox) the
+        // link has to name it, or the page gets the platform's manifest.
+        { rel: "manifest", href: manifestHref.value },
       ],
     };
   });

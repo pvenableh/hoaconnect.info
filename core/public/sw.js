@@ -8,7 +8,7 @@
 
 // Bump when the logic below changes in a way worth seeing in a console log.
 // (The browser re-installs on ANY byte change; this is purely diagnostic.)
-const SW_VERSION = '2'
+const SW_VERSION = '3'
 
 self.addEventListener('install', () => self.skipWaiting())
 
@@ -111,7 +111,8 @@ self.addEventListener('push', (event) => {
   const options = {
     body: data.body || '',
     icon: '/icon-192x192.png',
-    badge: '/icon-72x72.png',
+    // Android draws the badge from its alpha alone: white on transparent, not the filled icon.
+    badge: '/badge-72x72.png',
     data: { url, actionUrls, org: data.org || null },
   }
   if (actions.length) options.actions = actions.map((a) => ({ action: a.action, title: a.title }))
@@ -128,9 +129,15 @@ self.addEventListener('push', (event) => {
   // (`badge` on the Notification API is the ICON, a different thing; a legacy
   // numeric `badge` is still honoured). Otherwise this push is worth one.
   const count = typeof data.badgeCount === 'number' ? data.badgeCount : typeof data.badge === 'number' ? data.badge : null
+  // A push can reach a worker whose origin has no notification permission (the
+  // DevTools Push button, or a permission reset after subscribing).
+  // showNotification would reject; skip it and say so. Where the worker cannot
+  // read the permission, try as before.
+  const canShow = typeof Notification === 'undefined' || Notification.permission === 'granted'
+  if (!canShow) console.info('[sw] push received without notification permission; not shown')
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(title, options),
+      canShow ? self.registration.showNotification(title, options) : Promise.resolve(),
       count !== null ? setBadge(count) : bumpBadge(1),
     ]),
   )

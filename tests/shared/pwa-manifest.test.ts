@@ -40,6 +40,19 @@ describe("buildManifest", () => {
     expect(manifestShortcuts("")).toEqual([]);
   });
 
+  it("a community that is a path on the platform's host installs as its own app, opening on its home", () => {
+    const m = buildManifest({ ...base, slug: "1033-lenox", pathScoped: true });
+    expect(m.id).toBe("/1033-lenox");
+    expect(m.start_url).toBe("/1033-lenox?source=pwa");
+    expect(m.scope).toBe("/");
+    expect(m.shortcuts!.map((s) => s.url)[0]).toBe("/1033-lenox/payments?source=shortcut");
+  });
+
+  it("pathScoped without a slug, or a community on its own host, keeps the origin identity", () => {
+    expect(buildManifest({ ...base, pathScoped: true })).toMatchObject({ id: "/", start_url: "/?source=pwa" });
+    expect(buildManifest({ ...base, slug: "oak" })).toMatchObject({ id: "/", start_url: "/?source=pwa" });
+  });
+
   it("the list is the four the plan names", () => {
     expect(MANIFEST_SHORTCUTS.map(([n]) => n)).toEqual(["Pay dues", "Requests", "Documents", "Channels"]);
   });

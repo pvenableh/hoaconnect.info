@@ -12,6 +12,12 @@
 // The slug-subdomain lookup is kept as a SECONDARY strategy so nothing that
 // relied on it regresses, but it now runs only after the custom-domain match
 // misses.
+//
+// Third: a community reached as a PATH on the platform's host
+// (app.hoaconnect.info/1033-lenox) has no host of its own, so the page's link
+// names it, `?org={slug}` (useOrgBranding). The host always wins over the param;
+// the param only fills in when the host resolved to nothing, and then the
+// manifest is path-scoped (its own id and start_url under /{slug}).
 
 import { readItem, readItems } from "@directus/sdk";
 import { resolveOrgForHost } from "../utils/host-resolver";
@@ -24,6 +30,9 @@ export default defineEventHandler(async (event) => {
   // x-forwarded-host — same as domain-detector.global.ts and origin.ts. Reading
   // the bare Host here would see the proxy, not the community's domain.
   const host = normalizeHost(getRequestHost(event, { xForwardedHost: true }));
+  const orgParam = getQuery(event).org;
+  const slugParam =
+    typeof orgParam === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(orgParam) ? orgParam : null;
 
   // Default HOA Connect branding
   const defaults = {
@@ -64,6 +73,24 @@ export default defineEventHandler(async (event) => {
     settings?: { title?: string | null; description?: string | null; colors?: any; icon?: { id?: string } | null } | null;
   };
 
+  // Statuses the slug lookups accept (the serving layer's own list).
+  const bySlug = async (slug: string) => {
+    const directus = getTypedDirectus();
+    const organizations = (await directus.request(
+      readItems("hoa_organizations", {
+        filter: {
+          _and: [
+            { slug: { _eq: slug } },
+            { status: { _in: ["active", "inactive"] as unknown as ["active"] } },
+          ],
+        },
+        fields: BRANDING_FIELDS as any,
+        limit: 1,
+      })
+    )) as BrandingRow[];
+    return toBranding(organizations?.[0]);
+  };
+
   const toBranding = (org: BrandingRow | null | undefined) => {
     if (!org) return null;
     const settings = org.settings as any;
@@ -95,22 +122,21 @@ export default defineEventHandler(async (event) => {
       // 2. Fallback: the host's first label as an org slug ({slug}.example.com).
       if (!orgBranding) {
         const potentialSlug = host.split(".")[0];
-        const organizations = (await directus.request(
-          readItems("hoa_organizations", {
-            filter: {
-              _and: [
-                { slug: { _eq: potentialSlug } },
-                { status: { _in: ["active", "inactive"] as unknown as ["active"] } },
-              ],
-            },
-            fields: BRANDING_FIELDS as any,
-            limit: 1,
-          })
-        )) as BrandingRow[];
-        orgBranding = toBranding(organizations?.[0]);
+        if (potentialSlug) orgBranding = await bySlug(potentialSlug);
       }
     } catch (error) {
       // Silently fall back to defaults on error
+      console.error("Failed to fetch org for manifest:", error);
+    }
+  }
+
+  // 3. A community that is a path on this host: the page names it.
+  let pathScoped = false;
+  if (!orgBranding && slugParam) {
+    try {
+      orgBranding = await bySlug(slugParam);
+      pathScoped = !!orgBranding;
+    } catch (error) {
       console.error("Failed to fetch org for manifest:", error);
     }
   }
@@ -168,6 +194,7 @@ export default defineEventHandler(async (event) => {
     themeColor: orgBranding?.themeColor || defaults.themeColor,
     icons,
     slug: orgBranding?.slug ?? null,
+    pathScoped,
   });
 
   // Set proper content type
