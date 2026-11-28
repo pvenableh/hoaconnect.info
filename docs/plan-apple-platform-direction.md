@@ -100,7 +100,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [x]   |
 | 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [x]   |
 | 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [x]   |
-| 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; an iOS haptic path if §8's item checks out. Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [ ]   |
+| 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; on iOS, haptics only where the tap itself lands on a label for a hidden switch (session 1: script-driven flips do not tick). Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [ ]   |
 | 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
@@ -161,9 +161,14 @@ refused the localhost tab this session, so checks were by `curl`; nothing here c
       shortcuts on iOS, so session 9's launch intents are checkable only on Android or desktop Chrome. Found on the way and
       fixed in `68657de9`: a community reached as a path got the platform's manifest, and every static icon was missing.
 - [ ] Add to Home Screen on a community host offers the community's name, not "HOA Connect".
-- [ ] The haptic switch-checkbox from §8: it decides whether session 9 builds an iOS haptic path. Open
-      `/haptic-probe.html` on the iPhone (tab and Home Screen, System Haptics on) and note which of its seven rows tick;
-      rows 5 and 7 (script-driven, and from a timer) are the ones `useHaptic` would need.
+- [x] The haptic switch-checkbox from §8, on `/haptic-probe.html` (2026-11-28, iOS version and tab vs Home Screen not
+      noted). **Ticks:** 1 (the visible switch), 3 (a `<label>` for a switch at opacity 0) and 4 (a label for a
+      `display: none` switch). **No tick:** 2 (`navigator.vibrate`), 5 (script calls `label.click()`), 6 (script calls
+      `input.click()`), 7 (row 5 from a 300ms timer). So iOS plays the haptic only when the person's own tap lands on
+      the switch or its label; a flip from script does not, inside the tap's handler or after it. `useHaptic()`, which
+      is called from script, cannot get an iOS path. What session 9 can build instead: a control whose tappable
+      surface IS a `<label>` for a hidden switch (a toggle, a segmented control, a checkbox row) ticks on its own tap.
+      Snaps, detents and swipes that land after the finger lifts cannot tick on iOS.
 
 When those are in, write the results here, tick session 1 in §6, and move the §8 items they settle.
 
@@ -708,8 +713,8 @@ Not verified:
 
 - That `prefers-contrast` and `prefers-reduced-transparency` are dead on iOS in HOA Connect too. Earnest saw it on one
   iPhone on 2026-11-27. Session 1 checks.
-- An iOS haptic path. A hidden `<input type="checkbox" switch>` toggled through its label is reported to tick on iOS
-  17.4 and later; no Apple or WebKit page was read for it. Test on a device before session 9 builds on it.
+- ~~An iOS haptic path.~~ Settled on a device 2026-11-28 (session 1): a switch ticks when the person's own tap lands on
+  it or its label, hidden or not; a flip from script never does. No Apple or WebKit page was read for it.
 - Whether iOS 26 honours `theme-color` or tints its bars from the page background (E§7). HOA Connect sets `theme-color`
   per org in `useOrgBranding.ts:118`, so this matters more here than in Earnest.
 - Which browsers hand ⌘N and ⌘, to a page outside the installed app (E§6f).
