@@ -32,6 +32,8 @@ const widthClass: Ref<WidthClass> = shallowRef("wide");
 const pointer: Ref<PointerKind> = shallowRef("fine");
 
 let attached = false;
+let readNow: (() => void) | null = null;
+
 function attach() {
   if (attached || !import.meta.client || typeof window.matchMedia !== "function") return;
   attached = true;
@@ -39,16 +41,35 @@ function attach() {
   const compact = window.matchMedia(COMPACT_QUERY);
   const wide = window.matchMedia(WIDE_QUERY);
   const syncWidth = () => (widthClass.value = widthClassFor(compact.matches, wide.matches));
-  syncWidth();
   compact.addEventListener("change", syncWidth);
   wide.addEventListener("change", syncWidth);
 
   const fine = window.matchMedia(POINTER_FINE_QUERY);
   const coarse = window.matchMedia(POINTER_COARSE_QUERY);
   const syncPointer = () => (pointer.value = pointerFor(fine.matches, coarse.matches));
-  syncPointer();
   fine.addEventListener("change", syncPointer);
   coarse.addEventListener("change", syncPointer);
+
+  readNow = () => {
+    syncWidth();
+    syncPointer();
+  };
+  readNow();
+}
+
+/**
+ * Read the window now instead of trusting the last `change` event. For a
+ * surface that decides its shape at the moment it opens (the sheet): once, at
+ * 375 after a resize from 820, the sheet still came up as the dialog until a
+ * reload, though `matchMedia` already said compact (session 6, not reproduced;
+ * either the event or the attach was missed). `.matches` is always current, so
+ * the opener asks it directly. Never during hydration: a class binding patched
+ * then is kept at the server's value.
+ */
+function refresh() {
+  if (!import.meta.client || useNuxtApp().isHydrating) return;
+  if (attached) readNow?.();
+  else attach();
 }
 
 export function useWidthClass() {
@@ -64,5 +85,7 @@ export function useWidthClass() {
     /** Primary pointer: fine (mouse, trackpad) · coarse (touch) · none. SSR says `fine`. */
     pointer,
     isCompact: computed(() => widthClass.value === "compact"),
+    /** Re-read the window now (see `refresh`). */
+    refresh,
   };
 }

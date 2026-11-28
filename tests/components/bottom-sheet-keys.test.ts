@@ -20,7 +20,8 @@ vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("useId", useId);
 vi.stubGlobal("useHaptic", () => ({ tap: vi.fn(), detentSnap: vi.fn() }));
 // Compact width with a mouse: the bottom-sheet shape, first field focused.
-vi.stubGlobal("useWidthClass", () => ({ isCompact: ref(true), pointer: ref("fine") }));
+const refreshWidth = vi.fn();
+vi.stubGlobal("useWidthClass", () => ({ isCompact: ref(true), pointer: ref("fine"), refresh: refreshWidth }));
 vi.stubGlobal("useSlideOverFocusTrapSuspend", () => ({ suspend: () => () => {} }));
 const confirmAnswer = { value: false };
 const confirmSpy = vi.fn(async () => confirmAnswer.value);
@@ -154,6 +155,19 @@ describe("AppBottomSheet — unsaved edits", () => {
     await flushPromises();
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(menu.emitted("update:open")).toEqual([[false]]);
+  });
+});
+
+describe("AppBottomSheet — shape", () => {
+  it("re-reads the width class each time it opens, not only on a change event", async () => {
+    refreshWidth.mockClear();
+    const w = await sheet(false);
+    expect(refreshWidth).not.toHaveBeenCalled();
+    await w.setProps({ open: true });
+    expect(refreshWidth).toHaveBeenCalledTimes(1);
+    await w.setProps({ open: false });
+    await w.setProps({ open: true });
+    expect(refreshWidth).toHaveBeenCalledTimes(2);
   });
 });
 

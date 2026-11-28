@@ -108,7 +108,7 @@ const DIALOG_WIDTH = { sm: "28rem", md: "32rem", lg: "42rem" } as const;
 // §4: "centred form sheet") the same content presents as a centred dialog.
 // Deciding it here means a page asks for "a surface to create or edit something
 // in" and gets the right one for the viewport.
-const { isCompact, pointer } = useWidthClass();
+const { isCompact, pointer, refresh: refreshWidthClass } = useWidthClass();
 
 /** Sheet at compact width, dialog from regular up. */
 const asDialog = computed(() => !isCompact.value && !props.alwaysSheet);
@@ -237,6 +237,8 @@ let leaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function show() {
   if (leaveTimer) clearTimeout(leaveTimer);
+  // The shape is decided now, so read the window now (useWidthClass `refresh`).
+  refreshWidthClass();
   leaving.value = false;
   dismissedByDrag.value = false;
   resetDrag();
@@ -491,9 +493,8 @@ const backdropStyle = computed(() => ({
         role="dialog"
         aria-modal="true"
         tabindex="-1"
-        :aria-labelledby="title && !$slots.header ? titleId : undefined"
-        :aria-label="$slots.header ? title : undefined"
-        :aria-describedby="description && !$slots.header ? descId : undefined"
+        :aria-labelledby="title ? titleId : undefined"
+        :aria-describedby="description ? descId : undefined"
         :data-detent="asDialog ? 'dialog' : detent"
         @input.capture="onEdit"
         @change.capture="onEdit"
@@ -514,7 +515,10 @@ const backdropStyle = computed(() => ({
           </div>
 
           <header v-if="title || $slots.header" class="sheet__header">
-            <slot name="header">
+            <!-- A custom header (the public site's own heading type) puts
+                 `titleId` on its title and `descId` on its description, so the
+                 panel stays labelled; `title` is still required for that. -->
+            <slot name="header" :title-id="titleId" :desc-id="descId">
               <h2 :id="titleId" class="type-section">{{ title }}</h2>
               <p v-if="description" :id="descId" class="type-meta">{{ description }}</p>
             </slot>

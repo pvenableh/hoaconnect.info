@@ -11,8 +11,17 @@
     size="sm"
     @update:open="(v) => emit('update:open', v)"
   >
+      <!-- The public site's own heading type, not the app's: eyebrow, display
+           title and lede, as the dialog had them. -->
+      <template #header="{ titleId, descId }">
+        <p class="landing-eyebrow mb-1">{{ organizationName || "Inquiries" }}</p>
+        <h2 :id="titleId" class="landing-heading text-3xl">Get in touch</h2>
+        <p :id="descId" class="landing-lede">
+          Tell us a little about what you're looking for and we'll be in touch.
+        </p>
+      </template>
+
       <form id="landing-inquiry-form" class="space-y-4" @submit.prevent="submit">
-        <p class="landing-eyebrow">{{ organizationName || "Inquiries" }}</p>
 
         <!-- Category -->
         <div class="space-y-1.5">

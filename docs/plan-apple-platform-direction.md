@@ -481,16 +481,29 @@ and kit-b (clean); the agents ran ESLint on theirs (only old warnings).
 - A real finger on an iPhone: drags were dispatched pointer events, and the snap was read at its end state with
   transitions finished by hand (pane hidden), so the pinned-height spring was not watched.
 - A sheet over an open slide-over in the browser; the Escape rule is covered by the component test only.
-- 17 of the 19 moved forms were not opened (New rule and, through the kit, the recipe were). The public "Get in touch"
-  title is now the sheet's plain title, so it loses the landing heading font; not looked at.
+- 17 of the 19 moved forms were not opened (New rule and, through the kit, the recipe were).
 - **Members' add/edit sheet has no `<form>`**, so ⌘↩ does nothing there. It holds child components that act on their
   own (posting pause, service history, delegation switches) whose buttons were not read for a `type`; wrapping it could
   turn one of them into Save. Same for the sheets whose body is a shared component (`RequestsRequestForm`,
   `PaymentChargeForm`, `DocumentsBatchDocumentUpload`): those components have no `<form>`. A later pass reads them.
 - `sheet-form-buttons` reads templates only; child components inside a form are not followed (DateInput, HolderPicker
   and AppSortable were read by hand and are typed).
-- A live resize in the hidden pane once left the sheet in its dialog shape at 375 while `matchMedia` already said
-  compact; after a reload it was right. Session 4 saw live resizes work, so this is noted, not chased.
+
+**Follow-up fixes (same day).**
+
+- **"Get in touch" keeps the public site's type.** The sheet's `#header` slot now passes `titleId` and `descId`, and
+  the panel is always `aria-labelledby` / `-describedby` those ids. The inquiry form fills the slot with its eyebrow
+  (the org name), a `landing-heading text-3xl` title and the `landing-lede`, as the dialog had them. Checked in Site
+  preview at 820: the title computes to the page's own heading face (Bodoni on Harborview Lofts, 28px), the panel is
+  labelled "Get in touch".
+- **The sheet reads the width when it opens.** Once, at 375 after a resize from 820, the rules editor came up as the
+  dialog until a reload, though `matchMedia` already said compact. It did not happen again on the rules page or the UI
+  kit (both times the `change` events arrived), and Nuxt sets `isHydrating` false before calling
+  `app:suspense:resolve`, so a missed attach is not shown either. Whatever missed, `useWidthClass()` now returns
+  `refresh()`, which re-reads `.matches` (or attaches if nothing has, never during hydration), and the sheet calls it
+  each time it opens. Checked by forcing the shared width class to `wide` at 375 through the composable's dev module:
+  New rule still opened as a bottom sheet at large and the class read `compact` again. The component test pins the
+  call on every open.
 
 ## 8. Lessons from Earnest, and what is not verified
 
