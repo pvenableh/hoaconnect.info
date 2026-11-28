@@ -13,7 +13,7 @@
 // production before the keys are added) — nothing to guard at call sites.
 import webpush from "web-push";
 import { readItems, deleteItem, updateItem, readUsers } from "@directus/sdk";
-import { pushAllowed, type PushPayload } from "#core/shared/notifications/push";
+import { declarativePushMessage, pushAllowed, type PushPayload } from "#core/shared/notifications/push";
 import type { NotificationCategory } from "#core/shared/notifications/preferences";
 
 interface PushSubRow {
@@ -137,7 +137,7 @@ async function deliver(sub: PushSubRow, payload: PushPayload, options?: PushDeli
   try {
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh ?? "", auth: sub.auth ?? "" } },
-      JSON.stringify(payload),
+      JSON.stringify(declarativePushMessage(payload)),
       {
         ...(options?.urgency ? { urgency: options.urgency } : {}),
         ...(options?.ttlSeconds ? { TTL: Math.max(0, Math.floor(options.ttlSeconds)) } : {}),

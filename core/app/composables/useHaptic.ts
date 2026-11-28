@@ -5,10 +5,13 @@
 // thing it is confirming.
 //
 // iOS Safari does not implement the Vibration API, so on the platform this
-// design language comes from these are no-ops. That is fine and deliberate: the
-// visual press state (scale 0.97, see earnest-ui.css) is the real feedback, and
-// haptics are a bonus where the platform allows them. Never make a haptic the
-// only signal that something worked.
+// design language comes from these are no-ops, and no script path exists: a
+// device probe (2026-11-28) found the switch control ticks only when the
+// person's own tap lands on it or its label. A tap that should tick on iPhone
+// lands on <AppHapticTick> instead; snaps, detents and swipes cannot tick
+// there. The visual press state (scale 0.97, see earnest-ui.css) is the real
+// feedback, and haptics are a bonus where the platform allows them. Never make
+// a haptic the only signal that something worked.
 
 const PATTERNS = {
   /** A tap landed. */

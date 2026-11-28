@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6, 7, 8 and 10 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6, 7, 8, 9 (device checks pending) and 10 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -100,7 +100,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [x]   |
 | 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [x]   |
 | 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [x]   |
-| 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; on iOS, haptics only where the tap itself lands on a label for a hidden switch (session 1: script-driven flips do not tick). Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [ ]   |
+| 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; on iOS, haptics only where the tap itself lands on a label for a hidden switch (session 1: script-driven flips do not tick). Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [x]   |
 | 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
@@ -635,6 +635,72 @@ ESLint on the changed files (the two old warnings in `Nav.vue`).
   the pane.
 - Motion was not watched (hidden pane); only end states were read.
 
+### Session 9 — Installed app (2026-11-28; device checks pending)
+
+**What changed.**
+
+- **Declarative push.** `declarativePushMessage()` in `core/shared/notifications/push.ts` wraps the payload as WebKit's
+  Declarative Web Push: `web_push: 8030`, `mutable: true` and a `notification` (`title`, `navigate`, `body`, `tag`),
+  with the legacy top-level fields kept beside it. `sendPushToUser` sends that (`core/server/utils/push.ts`, `deliver`).
+  Earnest builds `navigate` from one `appUrl`; HOA Connect has no single origin (each community has its own host), so the
+  payload's own `url` decides: absolute (the caller passed an origin to `buildPushPayload`) → declarative, relative →
+  the legacy shape alone, which Safari would otherwise reject. The declared body leads with the community's name, as
+  `sw.js` does, so a notification Safari shows without the worker still says which building. `sw.js` (version 4) reads
+  `notification` first and falls back to the legacy fields; it adds the name only to a legacy body, so it is never
+  doubled. No `app_badge` field: the badge stays the worker's, as in Earnest. The subscription path is unchanged.
+- **Launch intents.** Every shortcut's path already is its surface (Pay dues → `/{slug}/payments`, Requests, Documents,
+  Channels → `/{slug}/admin/channels`), so the intent is only the param. `consumeLaunchParam()`
+  (`core/shared/pwa/launch.ts`) reads `?source=pwa` / `?source=shortcut` and returns the query without it; a `source`
+  that is not one of the two is left alone. `plugins/pwa-launch.client.ts` runs it once on the first page: it stamps
+  `<html data-launch>` and drops the param with `router.replace`, so a reload, Back or a shared link carries no launch.
+  Nothing read `source` before (grep).
+- **Haptics on iPhone.** `App/HapticTick.vue`: a transparent `<label>` over its wrapper for a `display: none`
+  `<input type="checkbox" switch>`, drawn only under `pointer: coarse`, emitting `tap`. Used by `AppSegmentedControl`,
+  the one control that already called `haptic.selection()` on a tap: each item now sits in a `segmented__cell`
+  (`role="none"`, what the thumb measures), with the button and, beside it, the tick. The selected item's tick is
+  `idle` (no pointer events), so tapping it does nothing, as before. `useHaptic.ts`'s header now says there is no
+  script path on iOS and points here. Detents, snaps and swipes (bottom sheet, map) keep `useHaptic()` alone: they
+  land after the finger lifts and cannot tick on iOS.
+
+**Two wrong turns, both found in the pane.**
+
+- The launch `router.replace` sent on `router.isReady()` was dropped: Nuxt was still hydrating, and the URL kept its
+  param. It now waits on `app:suspense:resolve`, as `useWidthClass` does.
+- The first tick was `v-if`'d onto unselected items only. The switch never flipped (0 clicks reached it): the label's
+  click listener selects, Vue re-renders in the microtask after that listener, the `v-if` removes the switch, and only
+  then does the label hand the click to its switch. It stays mounted now (`idle`, not `v-if`). The first version also
+  sat inside the `<button>`, invalid HTML, so the cell came in with the fix; whether a label in a button activates was
+  not tested apart from the `v-if`.
+
+**Checked, and how.** Dev server on 3000, Browser pane, signed in to Harborview Lofts.
+
+- Launch: cold loads of `/demo/payments`, `/demo/requests`, `/demo/documents` and `/demo/admin/channels` with
+  `?source=shortcut`, and `/demo?source=pwa`: each page renders (Documents, My Requests, Channels, Dashboard headings),
+  the address ends without the param, and `data-launch` is set. `/demo/documents?source=email` keeps its param and no
+  `data-launch`. The requests page took longer than 6s to hydrate in dev before the param went.
+- Tick, at 375 (`pointer: coarse` emulated) on `/ui-kit`'s Tint control: the label is the top element over the
+  unselected item; one tap flips its switch once (one `click`, one `change`), selects it once (one `vibrate` call,
+  counted by a stub), and slides the thumb (3px → 57px). A second tap on the now-selected item lands on its text, not
+  a label: no flip, no select. Tapping back works the same.
+- Desktop (`pointer: fine`): the label is `display: none`; a click selects; ←, with the button focused, selects the
+  first item and moves focus with it. Cell widths equal button widths on all five kit controls, fill mode included
+  (three 292px cells); 375 dark screenshot: thumbs sit under the selected items.
+- `pnpm test` (316 files, 5077 tests; new: `tests/shared/push-declarative.test.ts` 3, `tests/shared/pwa-launch.test.ts`
+  4, the last checking that `start_url` and all four shortcuts carry a consumable param), `typecheck` (exit 0),
+  `audit:all` (23 green), ESLint on the changed files (clean), `node --check` on `sw.js`.
+
+**Not checked.**
+
+- [ ] **The tick on an iPhone.** The pane has no haptics; it proves the switch flips from a real tap, which is what row
+  4 of the probe needed. Tap Tint off on `/ui-kit`, or any segmented control, on the phone once deployed.
+- [ ] **A declarative push on an iPhone.** WebKit taking the extra keys, and which path showed it, as in Earnest. The
+  test push (`/api/user/push/test`) goes through `sendPushToUser` with `url` set to `safeRequestOrigin(event)`, so on a
+  deployed host it sends the declarative shape; Send test on the phone is the check.
+- [ ] **Shortcuts from a launcher.** iOS shows none (session 1), so Android or desktop Chrome; the URLs were loaded by
+  hand, not from a long-press.
+- The 820 and 1440 widths were not looked at for the segmented control beyond the desktop click; Beaumont not opened.
+- The shadcn switch, toggle group and checkbox rows do not tick yet; `AppHapticTick` is ready for them.
+
 ### Session 10 — Glass as a layer (2026-11-28)
 
 **The list.** Every glass class in a template or `cn()` string under `app/` (`glass-surface`, `--strong`, `glass-ultra`,
@@ -708,6 +774,9 @@ Carry these over; each cost Earnest a round.
 - A dev server started from `.claude/launch.json` with a pinned `NUXT_PORT` lands on whatever port Nuxt finds free, not
   the one the pane was given, and the pane may only open its own port. Pin both to the same free port (session 8).
 - ↩ (U+21A9) draws as an emoji tile on Android and some Windows fonts; key caps add U+FE0E (session 7).
+- A `router.replace` sent while Nuxt hydrates is dropped; wait on `app:suspense:resolve` (session 9).
+- A label hands its click to its control only after its own listeners and the microtask after them; a `v-if` that
+  removes the control in that re-render means the control never sees the click (session 9).
 
 Not verified:
 

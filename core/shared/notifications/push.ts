@@ -164,3 +164,41 @@ export function resolvePushActions(
   }
   return out;
 }
+
+/**
+ * The message that goes on the wire: the payload wrapped in Declarative Web Push
+ * (WebKit, Safari 18.4+). `web_push: 8030` + `notification` lets Safari show the
+ * notification itself even when the service worker has been evicted or fails —
+ * on iOS the worker is the fragile half. `mutable: true` still hands it to
+ * `sw.js` first where one runs, which shows its own notification (icon, badge
+ * glyph, buttons, the badge count) in place of Safari's. Browsers without
+ * declarative support only ever see a `push` event; the worker reads
+ * `notification` and falls back to the top-level fields, which stay for a
+ * worker still on an older version.
+ *
+ * `navigate` must be absolute, and HOA Connect has no single app origin (each
+ * community has its own host), so the payload's own `url` decides: absolute
+ * (the caller knew the origin) → declarative; relative → the legacy shape alone,
+ * rather than a declarative message Safari would reject.
+ *
+ * The community's name leads the body here as it does in `sw.js`, so a
+ * notification Safari shows on its own still says which building it is from.
+ */
+export type PushMessage = PushPayload & {
+  web_push?: 8030;
+  mutable?: true;
+  notification?: { title: string; navigate: string; body?: string; tag?: string };
+};
+
+export function declarativePushMessage(payload: PushPayload): PushMessage {
+  if (!/^https?:\/\//.test(payload.url || "")) return { ...payload };
+  const orgName = payload.org?.name;
+  const body = orgName ? (payload.body ? `${orgName} · ${payload.body}` : orgName) : payload.body;
+  const notification: NonNullable<PushMessage["notification"]> = {
+    title: payload.title || "HOA Connect",
+    navigate: payload.url,
+  };
+  if (body) notification.body = body;
+  if (payload.tag) notification.tag = payload.tag;
+  return { web_push: 8030, mutable: true, notification, ...payload };
+}

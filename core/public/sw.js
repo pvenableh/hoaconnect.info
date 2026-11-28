@@ -8,7 +8,7 @@
 
 // Bump when the logic below changes in a way worth seeing in a console log.
 // (The browser re-installs on ANY byte change; this is purely diagnostic.)
-const SW_VERSION = '3'
+const SW_VERSION = '4'
 
 self.addEventListener('install', () => self.skipWaiting())
 
@@ -92,11 +92,19 @@ self.addEventListener('push', (event) => {
   } catch (e) {
     data = { title: 'HOA Connect', body: event.data ? event.data.text() : '' }
   }
+  // Declarative Web Push (`declarativePushMessage` in shared/notifications/push):
+  // the message may carry `web_push: 8030` and a `notification` that Safari
+  // 18.4+ can show with no worker at all. `mutable` sends it here first where
+  // this worker runs; read the declared fields, fall back to the legacy top
+  // level, and the notification shown below replaces Safari's proposed one.
+  // The declared body already leads with the community's name, so it is only
+  // added below when the body came from the legacy field.
+  const declared = data.web_push === 8030 && data.notification ? data.notification : null
   // Notifications are org-scoped: a member can belong to several communities, so
-  // the community's name leads the title when we have it.
+  // the community's name leads the body when we have it.
   const orgName = data.org && data.org.name
-  const title = data.title || 'HOA Connect'
-  const url = data.url || '/'
+  const title = (declared && declared.title) || data.title || 'HOA Connect'
+  const url = data.url || (declared && declared.navigate) || '/'
 
   // Buttons: the payload's `actions` are { action, title, url }. The browser only
   // takes { action, title } (and shows at most `Notification.maxActions`), so the
@@ -108,8 +116,9 @@ self.addEventListener('push', (event) => {
   const actionUrls = {}
   for (const a of actions) if (a.url) actionUrls[a.action] = a.url
 
+  const declaredBody = declared && typeof declared.body === 'string' ? declared.body : null
   const options = {
-    body: data.body || '',
+    body: declaredBody ?? (data.body || ''),
     icon: '/icon-192x192.png',
     // Android draws the badge from its alpha alone: white on transparent, not the filled icon.
     badge: '/badge-72x72.png',
@@ -119,11 +128,12 @@ self.addEventListener('push', (event) => {
   // A tag makes a newer notification REPLACE the older one with that tag, and
   // `renotify` makes the replacement buzz again. `renotify` without a tag throws
   // in some browsers, so they only ever go together.
-  if (data.tag) {
-    options.tag = data.tag
+  const tag = data.tag || (declared && declared.tag)
+  if (tag) {
+    options.tag = tag
     options.renotify = true
   }
-  if (orgName) options.body = options.body ? `${orgName} · ${options.body}` : orgName
+  if (orgName && declaredBody === null) options.body = options.body ? `${orgName} · ${options.body}` : orgName
 
   // `badgeCount` is the server's authoritative unread total when it has one
   // (`badge` on the Notification API is the ICON, a different thing; a legacy

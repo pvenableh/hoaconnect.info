@@ -53,6 +53,8 @@ const { trackEl, setItemRef, thumbStyle } = useSlidingThumb(activeIndex, {
 
 function select(item: SegmentedItem) {
   if (item.disabled || item.value === props.modelValue) return;
+  // Android and other vibrate() browsers; on iPhone the tick comes from the
+  // AppHapticTick label the tap landed on (vibrate() is a no-op there).
   haptic.selection();
   emit("update:modelValue", item.value);
 }
@@ -87,7 +89,6 @@ const itemButtons = ref<HTMLButtonElement[]>([]);
 function setButtonRef(index: number) {
   return (el: Element | ComponentPublicInstance | null) => {
     itemButtons.value[index] = el as HTMLButtonElement;
-    setItemRef(index)(el);
   };
 }
 </script>
@@ -108,23 +109,33 @@ function setButtonRef(index: number) {
          travel between items instead of appearing and disappearing. -->
     <span class="segmented__thumb glass-active-thumb" :style="thumbStyle" aria-hidden="true" />
 
-    <button
+    <!-- Each item sits in a cell so a tap on an unselected one can land on a
+         label for a hidden switch beside it: that is how a selection change
+         ticks on iPhone (see AppHapticTick). The cell is what the thumb measures. -->
+    <span
       v-for="(item, i) in items"
       :key="item.value"
-      :ref="setButtonRef(i)"
-      type="button"
-      role="tab"
-      :aria-selected="item.value === modelValue"
-      :tabindex="item.value === modelValue ? 0 : -1"
-      :disabled="item.disabled"
-      class="segmented__item"
-      :class="{ 'segmented__item--active': item.value === modelValue }"
-      @click="select(item)"
+      :ref="setItemRef(i)"
+      role="none"
+      class="segmented__cell"
     >
-      <Icon v-if="item.icon" :name="item.icon" class="segmented__icon" />
-      <span class="segmented__label">{{ item.label }}</span>
-      <span v-if="item.count" class="segmented__count">{{ item.count }}</span>
-    </button>
+      <button
+        :ref="setButtonRef(i)"
+        type="button"
+        role="tab"
+        :aria-selected="item.value === modelValue"
+        :tabindex="item.value === modelValue ? 0 : -1"
+        :disabled="item.disabled"
+        class="segmented__item"
+        :class="{ 'segmented__item--active': item.value === modelValue }"
+        @click="select(item)"
+      >
+        <Icon v-if="item.icon" :name="item.icon" class="segmented__icon" />
+        <span class="segmented__label">{{ item.label }}</span>
+        <span v-if="item.count" class="segmented__count">{{ item.count }}</span>
+      </button>
+      <AppHapticTick v-if="!item.disabled" :idle="item.value === modelValue" @tap="select(item)" />
+    </span>
   </div>
 </template>
 
@@ -149,6 +160,15 @@ function setButtonRef(index: number) {
 .segmented--fill {
   display: flex;
   width: 100%;
+}
+.segmented__cell {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  border-radius: 999px;
+}
+.segmented--fill .segmented__cell {
+  flex: 1 1 0;
 }
 .segmented--fill .segmented__item {
   flex: 1 1 0;
