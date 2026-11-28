@@ -23,23 +23,15 @@ useChromeHeight(pillEl, "--app-dock-h");
 const nav = useNavContext();
 const { verbs, run } = useCreateVerbs();
 
-// ---- The phone's dock (below md) -------------------------------------------
-// A row of nine chips does not fit a phone, so below md the dock keeps four
+// ---- The phone's dock (compact width) --------------------------------------
+// A row of nine chips does not fit a phone, so at compact width (< 640, the
+// shared width class) the dock keeps four
 // apps and an Apps button (plan §2.4, "The dock on a phone"). The app you are
 // in is always one of the four. Apps opens a card exactly as wide as the dock
 // with the rest of the apps and the create verbs ("+ New" has no room in a
 // phone's header). The card is the floating layer, like the dock.
 const COMPACT_SLOTS = 4;
-const isCompact = ref(false);
-let mq: MediaQueryList | null = null;
-const onMq = (e: MediaQueryListEvent) => (isCompact.value = e.matches);
-onMounted(() => {
-  if (!window.matchMedia) return;
-  mq = window.matchMedia("(max-width: 767px)");
-  isCompact.value = mq.matches;
-  mq.addEventListener("change", onMq);
-});
-onBeforeUnmount(() => mq?.removeEventListener("change", onMq));
+const { isCompact, pointer } = useWidthClass();
 
 // Destinations a phone used to reach only from the old menu sheet (a member's
 // Vendors): the registry's `sheet` layout, minus what the dock already holds
@@ -155,7 +147,7 @@ const onVerb = (id: Parameters<typeof run>[0]) => {
   run(id);
 };
 
-// ---- macOS-style magnification (pointer devices, md and up) ----
+// ---- macOS-style magnification (a fine pointer, regular width and up) ----
 const REACH = 170; // px of influence on each side of the cursor
 const MAX = 0.5; // peak extra scale (1.5x at the cursor)
 const SPREAD = 18; // px of layout margin per unit of growth (expands the pill)
@@ -165,9 +157,9 @@ const setChipRef = (el: any, i: number) => {
   if (el) chipEls.value[i] = el as HTMLElement;
 };
 
-const canMagnify = () =>
-  import.meta.client &&
-  window.matchMedia("(min-width: 768px) and (any-hover: hover) and (any-pointer: fine)").matches;
+// The full row and a mouse: the same width line as the row itself, so the
+// two never disagree between 640 and 767.
+const canMagnify = () => !isCompact.value && pointer.value === "fine";
 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
@@ -329,8 +321,11 @@ watch(shownApps, reset, { immediate: true });
   display: flex;
   justify-content: center;
 }
+/* Centred in the safe area, not the screen: on a phone on its side the
+   notch takes one edge. Upright both side insets are 0 and this is 50%. */
 .app-dock {
-  bottom: max(1rem, env(safe-area-inset-bottom));
+  bottom: max(1rem, var(--safe-bottom));
+  left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
 }
 /* The pill and the Apps card above it, one column. The column is as wide as
    the pill: the card asks for no width of its own (`width: 0`) and fills the

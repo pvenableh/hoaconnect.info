@@ -18,6 +18,10 @@ describe("buildManifest", () => {
     expect(m).toMatchObject({ display: "standalone", name: "Oak Court", theme_color: "#123456", icons: base.icons });
   });
 
+  it("turns with the device: no orientation lock (plan session 4)", () => {
+    expect(buildManifest(base)).not.toHaveProperty("orientation");
+  });
+
   it("shortcuts: Pay dues, Requests, Documents, Channels — under the community's slug", () => {
     const m = buildManifest({ ...base, slug: "oak" });
     expect(m.shortcuts!.map((s) => s.name)).toEqual(["Pay dues", "Requests", "Documents", "Channels"]);

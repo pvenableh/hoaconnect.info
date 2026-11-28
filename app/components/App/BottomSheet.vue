@@ -36,7 +36,7 @@ const props = withDefaults(
      */
     alwaysSheet?: boolean;
     /**
-     * Width of the centred-dialog presentation (≥ md). The sheet is always full
+     * Width of the centred-dialog presentation (≥ 640). The sheet is always full
      * width. sm 28rem · md 32rem · lg 42rem — the same steps as Earnest's
      * ResponsiveModal, so a converted create flow keeps its proportions.
      */
@@ -54,24 +54,15 @@ const DIALOG_WIDTH = { sm: "28rem", md: "32rem", lg: "42rem" } as const;
 // A bottom sheet is a THUMB-REACH affordance: it rises to where your hand
 // already is on a phone. On a large pointer-driven screen that reasoning does
 // not apply, and a full-width slab pinned to the bottom edge just looks like a
-// phone UI someone stretched — so above `md` the same content presents as a
+// phone UI someone stretched — so from regular width (640, the shared width
+// class; plan §4: "centred form sheet") the same content presents as a
 // centered dialog. Deciding it here rather than at the call site means a page
 // asks for "a surface to create or edit something in" and gets the right one
 // for the viewport, instead of every page branching on width itself.
-const isWide = ref(false);
-let mq: MediaQueryList | null = null;
-const onMq = (e: MediaQueryListEvent) => (isWide.value = e.matches);
+const { isCompact } = useWidthClass();
 
-onMounted(() => {
-  if (!window.matchMedia) return;
-  mq = window.matchMedia("(min-width: 768px)");
-  isWide.value = mq.matches;
-  mq.addEventListener("change", onMq);
-});
-onUnmounted(() => mq?.removeEventListener("change", onMq));
-
-/** Sheet on phones, dialog on desktop. */
-const asDialog = computed(() => isWide.value && !props.alwaysSheet);
+/** Sheet at compact width, dialog from regular up. */
+const asDialog = computed(() => !isCompact.value && !props.alwaysSheet);
 
 const sheetEl = ref<HTMLElement | null>(null);
 
@@ -237,6 +228,9 @@ const backdropStyle = computed(() => ({
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  /* The panel stays inside the safe area; the scrim (absolute, inset 0)
+     still covers the padding, so it reaches every edge. */
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 }
 .sheet__backdrop {
   position: absolute;
@@ -253,7 +247,7 @@ const backdropStyle = computed(() => ({
   /* Rounded at the top only — the sheet is attached to the bottom edge. */
   border-radius: 1rem 1rem 0 0;
   animation: sheet-rise 400ms var(--spring-out) both;
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-bottom: var(--safe-bottom);
   overflow: hidden;
 }
 
@@ -295,13 +289,16 @@ const backdropStyle = computed(() => ({
   border-top: 1px solid var(--theme-border-light);
 }
 
-/* ---- Dialog presentation (>= md) ---------------------------------------- */
+/* ---- Dialog presentation (regular and wide) ------------------------------ */
 .sheet--dialog {
   justify-content: center;
   align-items: center;
-  padding: 1.5rem;
+  padding: calc(1.5rem + var(--safe-top)) calc(1.5rem + var(--safe-right)) calc(1.5rem + var(--safe-bottom))
+    calc(1.5rem + var(--safe-left));
 }
 .sheet--dialog .sheet__panel {
+  /* Off the bottom edge, so the frame clears the inset and the panel does not. */
+  padding-bottom: 0;
   max-width: 32rem;
   /* Concentric all the way round, since it is no longer attached to an edge. */
   border-radius: 1rem;

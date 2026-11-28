@@ -168,12 +168,12 @@ onMounted(() => {
     <AppHeaderOutlet />
 
     <main
-      class="flex-1"
+      class="app-main flex-1"
       :class="immersive ? ['min-h-0', immersiveDockPad] : 'pb-28'"
     >
       <slot />
     </main>
-    <AppFooter v-if="!immersive" />
+    <AppFooter v-if="!immersive" class="app-main" />
 
     <!-- Floating app dock (macOS-style); additive alongside the top nav. -->
     <ClientOnly>
@@ -236,6 +236,12 @@ onMounted(() => {
    height (--app-dock-h, App/Dock.vue), its 1rem offset and a 1rem breath.
    The fallback is the tallest pill (names on). */
 .app-main--dock-pad {
-  padding-bottom: calc(var(--app-dock-h, 4.5rem) + 2rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--app-dock-h, 4.5rem) + 2rem + var(--safe-bottom));
+}
+/* A phone on its side has a notch and rounded corners at left and right; the
+   page's own gutter starts inside them. 0 upright, so nothing moves there. */
+.app-main {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
 }
 </style>

@@ -40,17 +40,8 @@ const label = computed(() =>
 );
 const initials = computed(() => `${props.user?.firstName?.[0] ?? ""}${props.user?.lastName?.[0] ?? ""}`);
 
-// Below sm the header is the phone's: the menu rises from the bottom.
-const isPhone = ref(false);
-let mq: MediaQueryList | null = null;
-const onMq = (e: MediaQueryListEvent) => (isPhone.value = e.matches);
-onMounted(() => {
-  if (!window.matchMedia) return;
-  mq = window.matchMedia("(max-width: 639px)");
-  isPhone.value = mq.matches;
-  mq.addEventListener("change", onMq);
-});
-onBeforeUnmount(() => mq?.removeEventListener("change", onMq));
+// At compact width the header is the phone's: the menu rises from the bottom.
+const { isCompact: isPhone } = useWidthClass();
 
 const open = ref(false);
 watch(

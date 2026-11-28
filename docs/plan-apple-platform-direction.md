@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2 and 3 done · **Author:** Peter + Claude · **Date:** 2026-11-27
+**Status:** Sessions 1 (code side; device walk pending), 2, 3 and 4 done · **Author:** Peter + Claude · **Date:** 2026-11-27
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -95,7 +95,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 1       | **Truth on a device.** Peter walks `push-verification.md` on his iPhone. Copy Earnest's `public/media-probe.html` and read what iOS reports with Increase Contrast and Reduce Transparency on. Find where `material-*` is applied. Add `apple-mobile-web-app-title`.                  | H1 part | Sonnet 5.5 | `docs/push-verification.md`; `earnest-ui.css:1298-1413`; `core/nuxt.config.ts:385-400`                 | [[~]   |
 | 2       | **Solid surfaces.** Every `backdrop-filter` rule answers Reduce Transparency and Increase Contrast. Appearance gains a per-device Solid surfaces switch that applies the same rules by attribute, stamped before first paint. Port Earnest's PostCSS copy so rules stay written once. | H2      | Sonnet 5.5 | E§7 third bullet; Earnest `scripts/postcss-solid-surfaces.ts`, `useSolidSurfaces`; `useAppearance.ts`  | [[x]   |
 | 3       | **Motion that degrades.** Under reduced motion, slides become 150ms fades (sheet, slide-over, page push). Add `audit:easing` to `audit:all` at today's count and lower it.                                                                                                            | H4      | Sonnet 5.5 | E§6b; `variables.css:50-85`; `core/shared/motion/index.ts`; Earnest `scripts/audit-easing.ts`          | [[x]   |
-| 4       | **Width classes and orientation.** One composable returns `widthClass` and `pointer`; the three `matchMedia` sites read it. Add left, right and top safe-area insets to the shell, dock and sheet, then drop `orientation` from the manifest. No visual change at a phone upright.    | H3, H5  | Opus 5.5   | E§6c first bullet; Earnest `app/composables/useAppsMode.ts`; `Dock.vue:30-45`; `BottomSheet.vue:60-75` | [ ]   |
+| 4       | **Width classes and orientation.** One composable returns `widthClass` and `pointer`; the three `matchMedia` sites read it. Add left, right and top safe-area insets to the shell, dock and sheet, then drop `orientation` from the manifest. No visual change at a phone upright.    | H3, H5  | Opus 5.5   | E§6c first bullet; Earnest `app/composables/useAppsMode.ts`; `Dock.vue:30-45`; `BottomSheet.vue:60-75` | [x]   |
 | 5       | **The dock gets out of the way.** Compact only: fold on scroll, return on scroll up, tap, focus or route change; a soft scroll edge above it. Hold the page's bottom padding while folded (E§6e "two heights").                                                                       | H6      | Opus 5.5   | E§6e; `App/Dock.vue`; `layouts/auth.vue:225-241`                                                       | [ ]   |
 | 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [ ]   |
 | 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [ ]   |
@@ -278,6 +278,72 @@ Also run: `audit:all` (22 green, easing at 16), `pnpm test` (310 files, 5034 tes
 - The bottom sheet opened under reduced motion: only its CSS was read.
 - The charts on the new curve were not looked at; the change is a near-identical expo-out.
 
+### Session 4 — Width classes and orientation (2026-11-27)
+
+**What changed.**
+
+- **One width decision.** `core/shared/layout/width-class.ts` holds the classes (`compact` < 640, `regular` 640–1023,
+  `wide` ≥ 1024, Tailwind's `sm` and `lg`), the pointer kinds and their queries. `useWidthClass()`
+  (`core/app/composables`) returns `widthClass`, `pointer` (primary `pointer:`, fine / coarse / none) and `isCompact`.
+  The refs are module-level with one set of listeners, as in Earnest's `useAppsMode`; SSR says `wide` and `fine`.
+- **One change from Earnest: no animation frame.** Earnest attaches one `requestAnimationFrame` after mount, to stay
+  clear of hydration. A hidden pane (and a background tab) never runs that frame, so the dock stayed at `wide` until the
+  tab was shown. Here a caller set up during hydration attaches on Nuxt's `app:suspense:resolve` plus a `setTimeout(0)`;
+  a caller set up later (a sheet, anything under `<ClientOnly>`) attaches in setup and renders right on its first frame.
+  No hydration warnings in the console.
+- **The three sites read it**, and the 768 line is gone:
+  - `Dock.vue`: four apps and an Apps button at compact only. From 640 to 767 the full row now shows (it was the phone
+    dock). Magnification was a fourth width query (768 with `any-hover` and `any-pointer: fine`); it is now
+    `!isCompact && pointer === "fine"`, the same line as the row.
+  - `BottomSheet.vue`: the centred dialog from regular (640), per §4's "centred form sheet"; was 768.
+  - `AccountMenu.vue`: the bottom sheet at compact, the popover above; unchanged at 639/640.
+- **Safe-area tokens.** `--safe-top`, `--safe-right`, `--safe-bottom`, `--safe-left` on `:root` (`variables.css`), each
+  `env(safe-area-inset-*, 0px)`. Chrome reads the tokens, not `env()`, so a check can set them to a phone on its side.
+- **The insets, applied.** `App/Nav.vue`: the bar takes `--safe-top` and its 1rem / 1.5rem gutter is added to the side
+  insets (`px-4 sm:px-6` moved into scoped CSS), so the glass still runs edge to edge. `layouts/auth.vue`: `main` and
+  the footer pad by the side insets. `Dock.vue`: centred in the safe area (`left: calc(50% + (left − right) / 2)`) and
+  `bottom: max(1rem, --safe-bottom)`. `BottomSheet.vue`: the frame pads by top and side insets, the scrim still covers
+  every edge; the sheet panel keeps its bottom-inset padding; the dialog frame adds all four insets to its 1.5rem and
+  the dialog panel drops its own bottom padding (it is off the edge).
+- **The manifest turns.** `orientation: "portrait"` is gone from `buildManifest`; `pwa-manifest.test.ts` pins its
+  absence.
+- **A ratchet.** `tests/shared/width-class.test.ts` checks the classes and fails if any `.vue` or `.ts` under `app/` or
+  `core/app` (outside `ui/`) opens a `matchMedia` on `min-width` / `max-width`, other than `useWidthClass`.
+  `Org/Landing/LandingDock.vue` (the public site's dock, a 768 magnify gate) is listed as the one exception, not moved.
+
+**Checked, and how.** In the Browser pane (hidden throughout), signed in as the demo admin on Harborview Lofts.
+
+- **Upright phone, against HEAD.** At 375 × 812 the changes were stashed and the page probed, then restored and probed
+  again. Both: dock 51–325 with five items and the Apps button, 15px off the bottom; bar padding 0 / 15 / 15, height 63;
+  `main` padding 0; no horizontal overflow. No visual change, as the session asked.
+- **The lines.** 639: phone dock. 640: the full row, eight apps, 106–534, with 106px either side; with Show app names
+  on, 104–536, so D2 holds at 640 and nothing crowds. HEAD at 700 still showed the phone dock; this commit shows the
+  row. Resizing live from 375 to 820 swapped the account menu from sheet to popover with no reload.
+- **A phone on its side**, simulated: 844 × 390 with `--safe-left` / `-right` 47px and `--safe-bottom` 21px set on
+  `<html>`. The bar box runs 0–836 while its content starts at 70; the page heading starts at 70; the dock is centred
+  at 418 and 21px up. The UI kit's two sheets open as dialogs (regular width), padded 22.5 / 69.5 / 43.5, panels at
+  185–651 and within 49–336 of 390 tall; the scrim covers 0–836 × 0–390.
+- **Compact sheet**, with `--safe-bottom` 34px: bottom presentation, grabber, panel padding-bottom 34px, frame padding
+  0.
+- **1440**: popover account menu, full row, and a pointer move over the first chip magnifies the row.
+
+Also run: `audit:all` (22 green), `pnpm test` (311 files, 5038 tests), `typecheck` (exit 0), ESLint on the changed
+files (two old warnings in `Nav.vue`). The demo user's Show app names was turned on for the check and back off.
+
+**Not checked.**
+
+- A real device on its side, installed or in Safari. The insets were simulated through the tokens; whether iOS reports
+  `safe-area-inset-top` above 0 with `apple-mobile-web-app-status-bar-style: default` was not read for. Turning the
+  installed app needs the manifest change deployed and the app re-added; iOS may cache the old orientation.
+- Pages and chrome outside the shell, dock and sheet: `SubNav.vue`, the slide-over stack, Spotlight, the channels and
+  assistant panels, toasts, `UpdatePrompt.vue`, and the public landing site and `LandingDock.vue`. Those still read
+  `env()` or nothing; a phone on its side may put their edges under the notch. Session 8 (inspector) and 5 (dock fold)
+  touch some of them.
+- The phone dialog at 390 tall with a long form: the UI kit's sheets fit, a real create form was not opened.
+- Light and dark were not compared; nothing here touches colour. Screenshots were not taken; the pane was hidden, so
+  sheet rises were stalled mid-animation (as §8 warns) and only geometry was read.
+- `pointer` is not read by anything yet but the dock's magnifier; session 7's `--target-min` is its first real user.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -288,6 +354,8 @@ Carry these over; each cost Earnest a round.
 - Escape aimed at a teleported menu closed the menu and the sheet under it; keys from outside the sheet belong to that
   layer. The shadcn `Button` has no default `type`, so inside a new `<form>` it submits (E§6d).
 - Shrinking the page's bottom padding mid-scroll reads as a scroll up and reopens a folded bar (E§6e).
+- Deferring work to `requestAnimationFrame` stalls it in a hidden pane or background tab; `useWidthClass` waits on
+  Nuxt's hydration hook instead (session 4).
 - A docked inspector that pushes history per row makes Close step back through every row looked at (E§6g).
 
 Not verified:

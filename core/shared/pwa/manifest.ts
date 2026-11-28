@@ -66,7 +66,9 @@ export function buildManifest(input: ManifestInput) {
     start_url: MANIFEST_START_URL,
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
+    // No `orientation`: the installed app turns with the device, like Safari.
+    // Layout follows the width class (#core/shared/layout/width-class), and
+    // the shell clears the side safe-area insets a phone on its side has.
     background_color: input.backgroundColor,
     theme_color: input.themeColor,
     icons: input.icons,

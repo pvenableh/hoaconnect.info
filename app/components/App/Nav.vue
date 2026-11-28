@@ -251,7 +251,7 @@ const userAvatarUrl = computed(() => {
 <template>
   <nav
     ref="navEl"
-    class="app-nav glass-bar sticky top-0 z-40 border-b px-4 sm:px-6"
+    class="app-nav glass-bar sticky top-0 z-40 border-b"
     :class="earnedRule ? ['app-nav--earned', { 'app-nav--ruled': titleCollapsed }] : 't-border'"
     data-app-nav
   >
@@ -458,6 +458,20 @@ const userAvatarUrl = computed(() => {
 </template>
 
 <style scoped>
+/* The bar runs edge to edge under the status bar and a side notch; its
+   content keeps the 1rem / 1.5rem gutter inside the safe area. */
+.app-nav {
+  padding-top: var(--safe-top);
+  padding-left: calc(1rem + var(--safe-left));
+  padding-right: calc(1rem + var(--safe-right));
+}
+@media (min-width: 640px) {
+  .app-nav {
+    padding-left: calc(1.5rem + var(--safe-left));
+    padding-right: calc(1.5rem + var(--safe-right));
+  }
+}
+
 /* The earned rule: in the workspace the hairline appears only once content is
    scrolling under the bar. `border-b` stays on so the box never changes size —
    only the colour moves. */
