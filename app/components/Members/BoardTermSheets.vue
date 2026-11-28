@@ -160,7 +160,7 @@ async function save() {
 
 <template>
   <AppBottomSheet v-model:open="open" :title="heading" :description="description" size="md">
-    <div class="grid gap-4 py-4">
+    <form id="board-term-form" class="grid gap-4 py-4" @submit.prevent="save">
       <template v-if="action === 'end'">
         <div class="grid gap-2">
           <Label for="end-last-day">Last day served</Label>
@@ -233,10 +233,10 @@ async function save() {
           </select>
         </div>
       </template>
-    </div>
+    </form>
     <template #footer>
-      <AppButton variant="outline" @click="open = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" @click="save">
+      <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
+      <AppButton :disabled="!canSave" type="submit" form="board-term-form">
         {{ action === "end" ? "End term" : action === "change-office" ? "Change office" : "Save correction" }}
       </AppButton>
     </template>

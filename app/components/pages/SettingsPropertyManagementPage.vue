@@ -17,13 +17,6 @@
  *  - Routing: inquiry type → management role + "always notify the board".
  */
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { requestTypeList } from "#core/app/config/requestWorkflows";
 import { GRANT_PRESETS, matchPreset, presetFor } from "#core/shared/transition/grants";
 import type { HoaVendor } from "#core/types/directus";
@@ -623,13 +616,13 @@ watch(orgId, () => {
     </PageContainer>
 
     <!-- Vendor dialog -->
-    <Dialog v-model:open="dialogOpen">
-      <AppDialogContent class="ui-kit max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{{ editing.id ? "Edit vendor" : "Add vendor" }}</DialogTitle>
-          <DialogDescription>A service provider for this community.</DialogDescription>
-        </DialogHeader>
-        <div class="space-y-4">
+    <AppBottomSheet
+      v-model:open="dialogOpen"
+      :title="editing.id ? 'Edit vendor' : 'Add vendor'"
+      description="A service provider for this community."
+      size="md"
+    >
+        <form id="vendor-form" class="ui-kit space-y-4" @submit.prevent="saveVendor">
           <div class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Category</Label>
@@ -732,24 +725,23 @@ watch(orgId, () => {
             <Label>Notes</Label>
             <textarea v-model="editing.notes" rows="3" class="flex w-full rounded-md border bg-transparent px-3 py-2 text-sm" placeholder="Contract terms, account number, etc." />
           </div>
-        </div>
-        <DialogFooter>
-          <AppButton variant="outline" class="rounded-full" @click="dialogOpen = false">Cancel</AppButton>
-          <AppButton class="rounded-full" :disabled="savingVendor" @click="saveVendor">
+        </form>
+        <template #footer>
+          <AppButton type="button" variant="outline" class="rounded-full" @click="dialogOpen = false">Cancel</AppButton>
+          <AppButton type="submit" form="vendor-form" class="rounded-full" :disabled="savingVendor">
             {{ savingVendor ? "Saving…" : "Save vendor" }}
           </AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+        </template>
+    </AppBottomSheet>
 
     <!-- Invite dialog -->
-    <Dialog v-model:open="inviteOpen">
-      <AppDialogContent class="ui-kit">
-        <DialogHeader>
-          <DialogTitle>Invite property manager</DialogTitle>
-          <DialogDescription>Pick what they can do now — it takes effect the moment they accept.</DialogDescription>
-        </DialogHeader>
-        <div class="space-y-4">
+    <AppBottomSheet
+      v-model:open="inviteOpen"
+      title="Invite property manager"
+      description="Pick what they can do now — it takes effect the moment they accept."
+      size="md"
+    >
+        <form id="invite-property-manager-form" class="ui-kit space-y-4" @submit.prevent="sendInvite">
           <div class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>First name</Label>
@@ -789,14 +781,13 @@ watch(orgId, () => {
             </div>
             <p class="text-xs t-text-muted">You can change any of this later, per manager.</p>
           </div>
-        </div>
-        <DialogFooter>
-          <AppButton variant="outline" class="rounded-full" @click="inviteOpen = false">Cancel</AppButton>
-          <AppButton class="rounded-full" :disabled="inviting" @click="sendInvite">
+        </form>
+        <template #footer>
+          <AppButton type="button" variant="outline" class="rounded-full" @click="inviteOpen = false">Cancel</AppButton>
+          <AppButton type="submit" form="invite-property-manager-form" class="rounded-full" :disabled="inviting">
             {{ inviting ? "Sending…" : "Send invitation" }}
           </AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+        </template>
+    </AppBottomSheet>
   </div>
 </template>

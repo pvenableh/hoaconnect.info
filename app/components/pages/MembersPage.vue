@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { useDirectusAuth, useDirectusItems } from "#imports";
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { residencyFor } from "#core/shared/members/residency";
 import { isCurrentBoardTerm } from "#core/shared/roles/role-context";
 import { endReasonLabel, officeLabel } from "#core/shared/responsibilities/config";
@@ -1716,15 +1709,13 @@ useSeoMeta({
         </AppBottomSheet>
 
         <!-- Add Board Position. Correct, End term and Change office are MembersBoardTermSheets. -->
-        <Dialog v-model:open="showBoardModal">
-          <AppDialogContent class="sm:max-w-[500px]">
-            <DialogHeader>
-              <DialogTitle>Add Board Position</DialogTitle>
-              <DialogDescription>
-                Assign a board position to a member. Active positions will be displayed on the public Board page.
-              </DialogDescription>
-            </DialogHeader>
-            <div class="grid gap-4 py-4">
+        <AppBottomSheet
+          v-model:open="showBoardModal"
+          title="Add Board Position"
+          description="Assign a board position to a member. Active positions will be displayed on the public Board page."
+          size="md"
+        >
+            <form id="board-position-form" class="grid gap-4 py-4" @submit.prevent="handleSubmitBoardTerm">
               <div class="grid gap-2">
                 <Label for="board-member">Member</Label>
                 <select
@@ -1803,9 +1794,10 @@ useSeoMeta({
                   <option value="archived">Archived</option>
                 </select>
               </div>
-            </div>
-            <DialogFooter>
+            </form>
+            <template #footer>
               <AppButton
+                type="button"
                 @click="
                   showBoardModal = false;
                   resetBoardForm();
@@ -1814,10 +1806,9 @@ useSeoMeta({
               >
                 Cancel
               </AppButton>
-              <AppButton @click="handleSubmitBoardTerm">Save Position</AppButton>
-            </DialogFooter>
-          </AppDialogContent>
-        </Dialog>
+              <AppButton type="submit" form="board-position-form">Save Position</AppButton>
+            </template>
+        </AppBottomSheet>
 
         <MembersBoardTermSheets
           v-if="orgId"

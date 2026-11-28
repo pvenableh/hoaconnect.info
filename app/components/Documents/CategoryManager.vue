@@ -1,12 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import type { HoaDocumentCategory } from "#core/types/directus";
 
 const { confirm } = useConfirm();
@@ -385,16 +378,13 @@ async function createAllPredefinedCategories() {
   </AppCard>
 
   <!-- Add/Edit Dialog -->
-  <Dialog v-model:open="showDialog">
-    <AppDialogContent class="sm:max-w-[500px]">
-      <DialogHeader>
-        <DialogTitle>{{ isEditing ? 'Edit Category' : 'New Category' }}</DialogTitle>
-        <DialogDescription>
-          {{ isEditing ? 'Update the category details.' : 'Create a new document category.' }}
-        </DialogDescription>
-      </DialogHeader>
-
-      <div class="grid gap-4 py-4">
+  <AppBottomSheet
+    v-model:open="showDialog"
+    :title="isEditing ? 'Edit Category' : 'New Category'"
+    :description="isEditing ? 'Update the category details.' : 'Create a new document category.'"
+    size="sm"
+  >
+      <form id="category-form" class="grid gap-4 py-4" @submit.prevent="saveCategory">
         <!-- Name -->
         <div class="grid gap-2">
           <Label for="cat-name">Name</Label>
@@ -452,16 +442,15 @@ async function createAllPredefinedCategories() {
             </span>
           </Label>
         </div>
-      </div>
+      </form>
 
-      <DialogFooter>
-        <AppButton variant="outline" @click="showDialog = false" :disabled="saving">
+      <template #footer>
+        <AppButton type="button" variant="outline" @click="showDialog = false" :disabled="saving">
           Cancel
         </AppButton>
-        <AppButton @click="saveCategory" :disabled="saving">
+        <AppButton type="submit" form="category-form" :disabled="saving">
           {{ saving ? 'Saving...' : (isEditing ? 'Update' : 'Create') }}
         </AppButton>
-      </DialogFooter>
-    </AppDialogContent>
-  </Dialog>
+      </template>
+  </AppBottomSheet>
 </template>

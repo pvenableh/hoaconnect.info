@@ -1,10 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import type { GovernanceItem } from "#core/app/composables/useGovernance";
 
 const { confirm } = useConfirm();
@@ -268,12 +263,8 @@ const fmtDate = (v?: string | null) =>
     </PageContainer>
 
     <!-- Admin editor -->
-    <Dialog v-model:open="showEditor">
-      <AppDialogContent class="sm:max-w-[680px] max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{{ form.id ? "Edit rule" : "New rule" }}</DialogTitle>
-        </DialogHeader>
-        <div class="space-y-4">
+    <AppBottomSheet v-model:open="showEditor" :title="form.id ? 'Edit rule' : 'New rule'" size="lg">
+        <form id="rule-editor-form" class="space-y-4" @submit.prevent="save">
           <div class="grid grid-cols-3 gap-3">
             <div class="col-span-2">
               <label class="block text-sm font-medium t-text-secondary mb-1.5">Title *</label>
@@ -319,17 +310,15 @@ const fmtDate = (v?: string | null) =>
             <label class="block text-sm font-medium t-text-secondary mb-1.5">Tags <span class="t-text-muted font-normal">(comma-separated)</span></label>
             <AppInput v-model="tagsInput" placeholder="pets, noise, parking" />
           </div>
-
-          <div class="flex justify-end gap-2 pt-1">
-            <AppButton variant="ghost" class="rounded-full" @click="showEditor = false">Cancel</AppButton>
-            <AppButton class="rounded-full" :disabled="saving" @click="save">
-              <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-              {{ form.id ? "Save" : "Publish" }}
-            </AppButton>
-          </div>
-        </div>
-      </AppDialogContent>
-    </Dialog>
+        </form>
+        <template #footer>
+          <AppButton type="button" variant="ghost" class="rounded-full" @click="showEditor = false">Cancel</AppButton>
+          <AppButton type="submit" form="rule-editor-form" class="rounded-full" :disabled="saving">
+            <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+            {{ form.id ? "Save" : "Publish" }}
+          </AppButton>
+        </template>
+    </AppBottomSheet>
   </div>
 </template>
 

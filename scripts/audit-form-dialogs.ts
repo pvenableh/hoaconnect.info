@@ -19,8 +19,10 @@ import { findFormDialogs } from "./lib/audit-matchers";
  * ⚠️ NEVER raise this — see scripts/lib/audit-kit.ts.
  *
  * 2026-11-14 (role-first Session 3) — measured **27**.
+ * 2026-11-28 (Apple platform session 6) — 19 record forms moved to the sheet,
+ * 8 pickers, wizards and prompts tagged: **0**.
  */
-const BASELINE = 27;
+const BASELINE = 0;
 
 runFileAudit({
   name: "form-dialogs",

@@ -785,33 +785,36 @@ async function loadFolderSize(id: string) {
     </Transition>
 
     <!-- New folder dialog -->
-    <Dialog v-model:open="showNewFolder">
-      <AppDialogContent>
-        <DialogHeader>
-          <DialogTitle>New folder</DialogTitle>
-          <DialogDescription>Create a folder in the current location.</DialogDescription>
-        </DialogHeader>
-        <AppInput v-model="newFolderName" placeholder="Folder name" autofocus @keyup.enter="createFolder" />
-        <DialogFooter>
-          <AppButton variant="ghost" @click="showNewFolder = false">Cancel</AppButton>
-          <AppButton :disabled="busy || !newFolderName.trim()" @click="createFolder">Create</AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+    <AppBottomSheet
+      v-model:open="showNewFolder"
+      title="New folder"
+      description="Create a folder in the current location."
+      size="md"
+    >
+      <form id="storage-new-folder" @submit.prevent="createFolder">
+        <AppInput v-model="newFolderName" placeholder="Folder name" autofocus />
+      </form>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="showNewFolder = false">Cancel</AppButton>
+        <AppButton type="submit" form="storage-new-folder" :disabled="busy || !newFolderName.trim()">Create</AppButton>
+      </template>
+    </AppBottomSheet>
 
     <!-- Rename dialog -->
-    <Dialog :open="!!renameTarget" @update:open="(v) => !v && (renameTarget = null)">
-      <AppDialogContent>
-        <DialogHeader>
-          <DialogTitle>Rename {{ renameTarget?.type }}</DialogTitle>
-        </DialogHeader>
-        <AppInput v-model="renameValue" autofocus @keyup.enter="confirmRename" />
-        <DialogFooter>
-          <AppButton variant="ghost" @click="renameTarget = null">Cancel</AppButton>
-          <AppButton :disabled="busy || !renameValue.trim()" @click="confirmRename">Save</AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+    <AppBottomSheet
+      :open="!!renameTarget"
+      :title="`Rename ${renameTarget?.type ?? ''}`"
+      size="md"
+      @update:open="(v) => !v && (renameTarget = null)"
+    >
+      <form id="storage-rename" @submit.prevent="confirmRename">
+        <AppInput v-model="renameValue" autofocus />
+      </form>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="renameTarget = null">Cancel</AppButton>
+        <AppButton type="submit" form="storage-rename" :disabled="busy || !renameValue.trim()">Save</AppButton>
+      </template>
+    </AppBottomSheet>
 
     <!-- Delete confirm -->
     <Dialog :open="!!deleteTarget" @update:open="(v) => !v && (deleteTarget = null)">
@@ -1007,13 +1010,13 @@ async function loadFolderSize(id: string) {
     </Dialog>
 
     <!-- Sharing dialog -->
-    <Dialog v-model:open="showSharing">
-      <AppDialogContent>
-        <DialogHeader>
-          <DialogTitle>Library sharing</DialogTitle>
-          <DialogDescription>Choose who can browse the organization's file library. Members can always see files they uploaded themselves.</DialogDescription>
-        </DialogHeader>
-        <div class="space-y-2">
+    <AppBottomSheet
+      v-model:open="showSharing"
+      title="Library sharing"
+      description="Choose who can browse the organization's file library. Members can always see files they uploaded themselves."
+      size="md"
+    >
+        <form id="storage-sharing" class="space-y-2" @submit.prevent="saveSharing">
           <label
             v-for="opt in SHARING_OPTIONS"
             :key="opt.value"
@@ -1026,13 +1029,12 @@ async function loadFolderSize(id: string) {
               <p class="text-xs text-muted-foreground">{{ opt.hint }}</p>
             </div>
           </label>
-        </div>
-        <DialogFooter>
-          <AppButton variant="ghost" @click="showSharing = false">Cancel</AppButton>
-          <AppButton :disabled="busy" @click="saveSharing">Save</AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+        </form>
+        <template #footer>
+          <AppButton type="button" variant="ghost" @click="showSharing = false">Cancel</AppButton>
+          <AppButton type="submit" form="storage-sharing" :disabled="busy">Save</AppButton>
+        </template>
+    </AppBottomSheet>
 
     <!-- Preview drawer -->
     <Sheet :open="!!previewFile" @update:open="(v) => !v && (previewFile = null)">

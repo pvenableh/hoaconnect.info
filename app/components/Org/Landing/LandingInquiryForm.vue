@@ -4,17 +4,16 @@
   the admin-configured recipient. Controlled via v-model:open by the parent.
 -->
 <template>
-  <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
-    <AppDialogContent class="sm:max-w-md rounded-3xl sm:rounded-3xl border t-border">
-      <DialogHeader>
-        <p class="landing-eyebrow mb-1">{{ organizationName || "Inquiries" }}</p>
-        <DialogTitle class="landing-heading text-3xl">Get in touch</DialogTitle>
-        <DialogDescription class="landing-lede">
-          Tell us a little about what you're looking for and we'll be in touch.
-        </DialogDescription>
-      </DialogHeader>
+  <AppBottomSheet
+    :open="open"
+    title="Get in touch"
+    description="Tell us a little about what you're looking for and we'll be in touch."
+    size="sm"
+    @update:open="(v) => emit('update:open', v)"
+  >
+      <form id="landing-inquiry-form" class="space-y-4" @submit.prevent="submit">
+        <p class="landing-eyebrow">{{ organizationName || "Inquiries" }}</p>
 
-      <form class="space-y-4" @submit.prevent="submit">
         <!-- Category -->
         <div class="space-y-1.5">
           <Label>I'm interested in</Label>
@@ -68,29 +67,22 @@
           aria-hidden="true"
         />
 
-        <DialogFooter class="gap-2">
-          <AppButton type="button" variant="outline" :disabled="submitting" @click="emit('update:open', false)">
-            Cancel
-          </AppButton>
-          <AppButton type="submit" :disabled="submitting">
-            <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
-            Send inquiry
-          </AppButton>
-        </DialogFooter>
       </form>
-    </AppDialogContent>
-  </Dialog>
+
+      <template #footer>
+        <AppButton type="button" variant="outline" :disabled="submitting" @click="emit('update:open', false)">
+          Cancel
+        </AppButton>
+        <AppButton type="submit" form="landing-inquiry-form" :disabled="submitting">
+          <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
+          Send inquiry
+        </AppButton>
+      </template>
+  </AppBottomSheet>
 </template>
 
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import type { InquiryCategory } from "#core/shared/utils/landing";
 
 const props = defineProps<{

@@ -73,6 +73,7 @@ function skip() {
     :open="open"
     :title="title"
     description="One card at a time. Leaving is fine — nothing is lost."
+    :confirm-discard="false"
     @update:open="open = $event"
   >
     <div class="space-y-4 p-1">

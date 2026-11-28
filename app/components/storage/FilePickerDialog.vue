@@ -222,6 +222,7 @@ function thumbUrl(f: StorageFile, size = 160) {
 </script>
 
 <template>
+  <!-- allow-form-dialog: a file picker (its search box filters), not a record form -->
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <AppDialogContent class="max-w-2xl">
       <DialogHeader>

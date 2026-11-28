@@ -501,7 +501,7 @@ const agendaList = computed<AgendaItem[]>({
       description="Notice, agenda, minutes, recording and attendees."
       size="lg"
     >
-      <div class="space-y-4 py-2">
+      <form id="meeting-form" class="space-y-4 py-2" @submit.prevent="handleSubmit">
         <div>
           <label class="text-sm font-medium t-text">Title</label>
           <input
@@ -559,10 +559,10 @@ const agendaList = computed<AgendaItem[]>({
                 <div class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm t-text">
                   <span class="agenda-grip cursor-grab t-text-muted" aria-hidden="true"><Icon name="lucide:grip-vertical" class="h-4 w-4" /></span>
                   <span class="min-w-0 flex-1 truncate">{{ element.text }}</span>
-                  <AppButton size="icon" variant="ghost" class="h-7 w-7" :disabled="index === 0" :aria-label="`Move ${element.text} up`" @click="moveTo(index - 1)">
+                  <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :disabled="index === 0" :aria-label="`Move ${element.text} up`" @click="moveTo(index - 1)">
                     <Icon name="lucide:chevron-up" class="h-4 w-4" />
                   </AppButton>
-                  <AppButton size="icon" variant="ghost" class="h-7 w-7" :disabled="index === count - 1" :aria-label="`Move ${element.text} down`" @click="moveTo(index + 1)">
+                  <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :disabled="index === count - 1" :aria-label="`Move ${element.text} down`" @click="moveTo(index + 1)">
                     <Icon name="lucide:chevron-down" class="h-4 w-4" />
                   </AppButton>
                 </div>
@@ -629,10 +629,10 @@ const agendaList = computed<AgendaItem[]>({
           <input v-model="form.is_published" type="checkbox" class="rounded" />
           Published (visible to members)
         </label>
-      </div>
+      </form>
       <template #footer>
-        <AppButton variant="outline" @click="showModal = false">Cancel</AppButton>
-        <AppButton :disabled="saving" @click="handleSubmit">
+        <AppButton type="button" variant="outline" @click="showModal = false">Cancel</AppButton>
+        <AppButton type="submit" form="meeting-form" :disabled="saving">
           <span v-if="saving" class="spinner-ios spinner-ios--sm mr-1.5" />
           {{ editingId ? "Save changes" : "Create meeting" }}
         </AppButton>

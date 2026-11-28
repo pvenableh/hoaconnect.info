@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   sharedElementPlan,
   sheetDragOffset,
-  sheetRelease,
+  sheetDetentRelease,
   swipeIntent,
   swipeOffset,
   swipeSettle,
@@ -32,10 +32,23 @@ describe("sheet drag", () => {
     expect(sheetDragOffset(80)).toBe(80);
     expect(sheetDragOffset(-100)).toBeCloseTo(-30);
   });
-  it("dismisses past the distance or the velocity, else springs back", () => {
-    expect(sheetRelease({ offset: 140, velocity: 0, height: 400 })).toEqual({ dismiss: true, to: 440 });
-    expect(sheetRelease({ offset: 30, velocity: 0.9, height: 400 }).dismiss).toBe(true);
-    expect(sheetRelease({ offset: 60, velocity: 0.1, height: 400 })).toEqual({ dismiss: false, to: 0 });
+  it("settles large at medium on a short pull, when medium differs", () => {
+    expect(sheetDetentRelease({ from: "large", offset: 140, velocity: 0, canMedium: true })).toBe("medium");
+    expect(sheetDetentRelease({ from: "large", offset: 140, velocity: 0, canMedium: false })).toBe("dismiss");
+  });
+  it("skips medium on a long pull or a fling", () => {
+    expect(sheetDetentRelease({ from: "large", offset: 300, velocity: 0, canMedium: true })).toBe("dismiss");
+    expect(sheetDetentRelease({ from: "large", offset: 40, velocity: 1.8, canMedium: true })).toBe("dismiss");
+  });
+  it("stays put short of every threshold", () => {
+    expect(sheetDetentRelease({ from: "large", offset: 60, velocity: 0.1, canMedium: true })).toBe("large");
+    expect(sheetDetentRelease({ from: "medium", offset: 60, velocity: 0.1, canMedium: true })).toBe("medium");
+    expect(sheetDetentRelease({ from: "medium", offset: -40, velocity: -0.1, canMedium: true })).toBe("medium");
+  });
+  it("dismisses from medium and raises back to large", () => {
+    expect(sheetDetentRelease({ from: "medium", offset: 120, velocity: 0, canMedium: true })).toBe("dismiss");
+    expect(sheetDetentRelease({ from: "medium", offset: -80, velocity: 0, canMedium: true })).toBe("large");
+    expect(sheetDetentRelease({ from: "medium", offset: -20, velocity: -0.9, canMedium: true })).toBe("large");
   });
 });
 

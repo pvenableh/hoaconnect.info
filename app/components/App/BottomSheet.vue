@@ -1,34 +1,69 @@
+<script lang="ts">
+// Open sheets, oldest first. Keys go to the last one only: every sheet listens
+// on `document`, and same-target listeners run in registration order, so
+// without this the sheet UNDER a nested one would answer Escape first.
+const openSheets: symbol[] = [];
+</script>
+
 <script setup lang="ts">
 /**
- * A sheet that rises from the bottom edge.
+ * THE create / edit surface (plan §4, session 6; Earnest's E§6d).
  *
  * This is the app's create/edit surface, and one of the four navigation patterns
  * the workspace teaches: push/pop for drilling in, slide-over for inspecting a
  * row, segmented control for sibling views, and this for making or changing
- * something. Because the pattern is consistent, "a sheet came up" always means
- * "you are entering something, and dismissing loses it".
+ * something. "A sheet came up" always means "you are entering something".
  *
- * Dismissal follows the entry path — you drag it back down the way it came —
- * which is what makes it feel attached to your finger rather than to a modal
- * system.
+ * Two shapes, by width class, never by device:
+ *   compact        A bottom sheet with two detents, medium (50dvh) and large
+ *                  (88dvh, or the content's height if shorter). It opens at large.
+ *                  Drag anywhere on the header — the grabber, the title, empty
+ *                  space; not its buttons or fields — down from large to settle
+ *                  at medium (when the content is taller than medium), down from
+ *                  medium to dismiss, up from medium to return to large. A long
+ *                  or fast pull from large dismisses outright.
+ *   regular, wide  A centred form sheet: no grabber, no detents, a ✕.
  *
- * MOTION NOTE: the drag is driven by inline style + a compositor transition, not
- * Vue's <Transition> classes and not a JS ticker. <Transition> swaps its enter
- * classes inside a requestAnimationFrame callback, which stalls in a background
- * tab and leaves the sheet parked half-open; every transition here therefore
- * also carries a setTimeout settle as a belt-and-braces fallback.
+ * Both shapes:
+ *   - Unsaved edits are tracked from `input` / `change` inside the sheet (not
+ *     `type="search"`, not under `[data-sheet-no-dirty]`); `:dirty` overrides.
+ *     Escape, a backdrop click, the ✕ and a dismissing drag ask "Discard
+ *     changes?" through useConfirm() first. The consumer's own Cancel and Save
+ *     set `open` directly and never ask. `:confirm-discard="false"` for sheets
+ *     with no record behind them (a menu, a picker).
+ *   - ⌘↩ / Ctrl+↩ submits the form the focused field belongs to, else the
+ *     sheet's first form, unless every submit button of that form is disabled.
+ *   - Only the topmost open sheet answers keys, and a key aimed at a layer
+ *     teleported above it (a Select's listbox) is left to that layer. Escape
+ *     stops at the sheet, so the slide-over under it stays.
+ *   - Focus is trapped and returns to the opener. With a fine pointer the first
+ *     field takes focus; with touch the dialog does, so the keyboard does not
+ *     rise over a sheet that is still moving.
+ *
+ * MOTION NOTE: the rise is a CSS keyframe and the drag an inline transform on a
+ * compositor transition — no Vue <Transition>, no requestAnimationFrame, both of
+ * which stall in a background tab. The enter keyframe fills `backwards` only,
+ * so once it ends the inline transform (the drag) governs.
  */
 import { FocusScope } from "reka-ui";
-import { transition as motionTransition } from "#core/shared/motion";
+import {
+  SHEET_LARGE_VH,
+  SHEET_MEDIUM_SLACK,
+  SHEET_MEDIUM_VH,
+  sheetDetentRelease,
+  sheetDragOffset,
+  transition as motionTransition,
+  type SheetDetent,
+} from "#core/shared/motion";
 
 const props = withDefaults(
   defineProps<{
     open: boolean;
     title?: string;
     description?: string;
-    /** Lets the sheet grow to fit; capped so the page behind stays visible. */
+    /** The large detent's height (vh or dvh). Lets the sheet grow to fit; capped so the page behind stays visible. */
     maxHeight?: string;
-    /** Disables drag + backdrop dismissal for destructive/irreversible forms. */
+    /** Disables drag, Escape and backdrop dismissal for destructive/irreversible forms. */
     persistent?: boolean;
     /**
      * Stay a bottom sheet at every width. Only for surfaces that are genuinely
@@ -41,114 +76,390 @@ const props = withDefaults(
      * ResponsiveModal, so a converted create flow keeps its proportions.
      */
     size?: "sm" | "md" | "lg";
+    /** Unsaved edits. null (default) = tracked from input/change events inside the sheet. */
+    dirty?: boolean | null;
+    /** Ask before a gesture, Escape, the backdrop or the ✕ throws edits away. */
+    confirmDiscard?: boolean;
+    /** Compact-width resting heights. The sheet opens at the largest. */
+    detents?: SheetDetent[];
   }>(),
-  { maxHeight: "88vh", persistent: false, alwaysSheet: false, size: "md" },
+  {
+    maxHeight: `${SHEET_LARGE_VH * 100}dvh`,
+    persistent: false,
+    alwaysSheet: false,
+    size: "md",
+    dirty: null,
+    confirmDiscard: true,
+    detents: () => ["medium", "large"],
+  },
 );
 
 const emit = defineEmits<{ "update:open": [value: boolean]; close: [] }>();
 
 const haptic = useHaptic();
+const { confirm } = useConfirm();
+const { suspend: suspendSlideOverTrap } = useSlideOverFocusTrapSuspend();
+let releaseTrap: (() => void) | null = null;
 
 const DIALOG_WIDTH = { sm: "28rem", md: "32rem", lg: "42rem" } as const;
 
 // A bottom sheet is a THUMB-REACH affordance: it rises to where your hand
-// already is on a phone. On a large pointer-driven screen that reasoning does
-// not apply, and a full-width slab pinned to the bottom edge just looks like a
-// phone UI someone stretched — so from regular width (640, the shared width
-// class; plan §4: "centred form sheet") the same content presents as a
-// centered dialog. Deciding it here rather than at the call site means a page
-// asks for "a surface to create or edit something in" and gets the right one
-// for the viewport, instead of every page branching on width itself.
-const { isCompact } = useWidthClass();
+// already is on a phone. From regular width (640, the shared width class; plan
+// §4: "centred form sheet") the same content presents as a centred dialog.
+// Deciding it here means a page asks for "a surface to create or edit something
+// in" and gets the right one for the viewport.
+const { isCompact, pointer } = useWidthClass();
 
 /** Sheet at compact width, dialog from regular up. */
 const asDialog = computed(() => !isCompact.value && !props.alwaysSheet);
 
 const sheetEl = ref<HTMLElement | null>(null);
+const bodyEl = ref<HTMLElement | null>(null);
 
-// Dragging is useSheetDrag; only the grabber binds its handlers. A throw
-// carries through instead of snapping back to 0 and replaying a canned drop.
-const {
-  dragY,
-  dragging,
-  thrown: dragDismissed,
-  reset: resetDrag,
-  handlers: grabHandlers,
-} = useSheetDrag({
-  enabled: () => !props.persistent && !asDialog.value,
-  height: () => sheetEl.value?.offsetHeight ?? 400,
-  onDismiss: () => {
-    haptic.tap();
-    close();
-  },
-  onSnapBack: () => haptic.detentSnap(),
-});
+const uid = useId();
+const titleId = `sheet-title-${uid}`;
+const descId = `sheet-desc-${uid}`;
+const sheetKey = Symbol("sheet");
+
+// ── Edits and dismissal ─────────────────────────────────────────────────────
+
+const edited = ref(false);
+const isDirty = computed(() => (props.dirty === null ? edited.value : props.dirty));
+let asking = false;
+
+// `input` covers typing; `change` covers selects, checkboxes and pickers that
+// only fire change. Search boxes are navigation, not edits.
+function onEdit(e: Event) {
+  const target = e.target as HTMLElement | null;
+  if (!target) return;
+  if (target instanceof HTMLInputElement && target.type === "search") return;
+  if (target.closest("[data-sheet-no-dirty]")) return;
+  edited.value = true;
+}
 
 function close() {
   emit("update:open", false);
   emit("close");
 }
 
-function onBackdrop() {
-  if (!props.persistent) close();
+/**
+ * The sheet's OWN dismissals (Escape, backdrop, ✕, a dismissing drag) come
+ * through here. The consumer's Cancel / Save set `open` directly and never ask
+ * — Save closing after a successful write must not prompt.
+ */
+async function requestDismiss() {
+  if (props.persistent || asking) return;
+  if (props.confirmDiscard && isDirty.value) {
+    asking = true;
+    haptic.detentSnap();
+    const ok = await confirm({
+      title: "Discard changes?",
+      body: "What you've entered here will be lost.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+      destructive: true,
+    });
+    asking = false;
+    if (!ok || !props.open) return;
+  }
+  close();
 }
 
+function onBackdrop() {
+  requestDismiss();
+}
+
+// Escape dismisses the SHEET — and only the sheet. The slide-over stack listens
+// on `window`; this listener is on `document`, which the event reaches first,
+// so stopping it here keeps one Escape from closing the sheet AND the panel it
+// was opened from.
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" && props.open && !props.persistent) close();
+  if (!props.open || openSheets[openSheets.length - 1] !== sheetKey) return;
+  // A key aimed outside the sheet belongs to a layer above it: a Select or
+  // Popover teleports its menu to <body>, the discard confirm is its own
+  // dialog. That layer handles its own Escape. (Nothing focused — <body> — is
+  // still the sheet's.)
+  const target = e.target as Node | null;
+  if (target instanceof Element && target !== document.body && !sheetEl.value?.contains(target)) return;
+
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    e.preventDefault();
+    requestDismiss();
+    return;
+  }
+
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    const root = sheetEl.value;
+    if (!root) return;
+    // The form the focused field belongs to (`.form` follows `form="…"` too),
+    // else the sheet's first — so ⌘↩ in a small inner form does not send the
+    // big one.
+    const active = document.activeElement as HTMLInputElement | null;
+    const owned = active && root.contains(active) ? active.form : null;
+    const form = owned ?? root.querySelector("form");
+    if (!form) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // `form.elements` includes footer buttons tied in with `form="…"`. If it
+    // has submit buttons and every one is disabled, the form is not ready —
+    // the same rule Enter follows.
+    const submits = [...form.elements].filter(
+      (el): el is HTMLButtonElement | HTMLInputElement =>
+        (el instanceof HTMLButtonElement || el instanceof HTMLInputElement) && el.type === "submit",
+    );
+    const ready = submits.find((el) => !el.disabled);
+    if (submits.length && !ready) return;
+    form.requestSubmit(ready);
+  }
+}
+
+// ── Focus ───────────────────────────────────────────────────────────────────
+
+const FIELD =
+  'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable="true"]';
+
+function onMountAutoFocus(e: Event) {
+  e.preventDefault();
+  const field = pointer.value === "fine" ? bodyEl.value?.querySelector<HTMLElement>(FIELD) : null;
+  (field ?? sheetEl.value)?.focus({ preventScroll: true });
 }
 
 // ── Leaving ────────────────────────────────────────────────────────────────
 // `open` going false cannot unmount the sheet immediately or it vanishes with no
 // exit at all. `rendered` keeps it in the DOM until its leave animation has
 // played. A setTimeout — not an animationend listener — does the unmounting,
-// because animationend never fires in a background tab and the sheet would be
-// stranded in the DOM, holding the backdrop over the page.
+// because animationend never fires in a background tab.
 const LEAVE_MS = 220;
-const rendered = ref(props.open);
+const rendered = ref(false);
 const leaving = ref(false);
 let leaveTimer: ReturnType<typeof setTimeout> | null = null;
 
+function show() {
+  if (leaveTimer) clearTimeout(leaveTimer);
+  leaving.value = false;
+  dismissedByDrag.value = false;
+  resetDrag();
+  detent.value = props.detents.includes("large") ? "large" : "medium";
+  edited.value = false;
+  if (!openSheets.includes(sheetKey)) openSheets.push(sheetKey);
+  if (!releaseTrap) releaseTrap = suspendSlideOverTrap();
+  rendered.value = true;
+}
+
+function dropFromStack() {
+  const i = openSheets.indexOf(sheetKey);
+  if (i !== -1) openSheets.splice(i, 1);
+}
+
+function hide() {
+  if (leaveTimer) clearTimeout(leaveTimer);
+  dropFromStack();
+  if (!rendered.value) return;
+  leaving.value = true;
+  leaveTimer = setTimeout(() => {
+    rendered.value = false;
+    leaving.value = false;
+    resetDrag();
+    releaseTrap?.();
+    releaseTrap = null;
+  }, LEAVE_MS);
+}
+
 watch(
   () => props.open,
-  (open) => {
-    if (leaveTimer) clearTimeout(leaveTimer);
-    if (open) {
-      leaving.value = false;
-      // Reset the offset, or a sheet dismissed by a throw reopens already
-      // pushed off-screen.
-      resetDrag();
-      rendered.value = true;
-      return;
-    }
-    if (!rendered.value) return;
-    leaving.value = true;
-    leaveTimer = setTimeout(() => {
-      rendered.value = false;
-      leaving.value = false;
-      resetDrag();
-    }, LEAVE_MS);
-  },
+  (open) => (open ? show() : hide()),
 );
 
-onUnmounted(() => {
+onMounted(() => {
+  document.addEventListener("keydown", onKeydown);
+  if (props.open) show();
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("keydown", onKeydown);
   if (leaveTimer) clearTimeout(leaveTimer);
+  if (pinTimer) clearTimeout(pinTimer);
+  dropFromStack();
+  releaseTrap?.();
+  releaseTrap = null;
 });
 
-onMounted(() => document.addEventListener("keydown", onKeydown));
-onUnmounted(() => document.removeEventListener("keydown", onKeydown));
+// ── Header drag: detents and dismiss (compact only) ─────────────────────────
+// The grabber and header are one target, except their interactive controls.
+// dragY > 0 moves the sheet down 1:1; dragY < 0 from medium grows it toward
+// large; from large an upward pull rubber-bands. On release the CSS spring
+// carries it to the chosen pose.
 
-const sheetStyle = computed(() => ({
-  transform: dragY.value ? `translate3d(0, ${dragY.value}px, 0)` : "",
+const detent = ref<SheetDetent>("large");
+const dragging = ref(false);
+const dragY = ref(0);
+const dismissedByDrag = ref(false);
+/**
+ * A max-height in px that overrides the detent's dvh while a snap runs. The
+ * snap must start from the height the sheet SHOWS: a 596px form at large has
+ * max-height 88dvh (743px at 844), and springing that down spends its first
+ * stretch above 596, doing nothing, while the transform has already sprung back
+ * — so the sheet jumped up, then sank (E§6d). Cleared once the spring lands.
+ */
+const pinnedHeight = ref<number | null>(null);
+let pinTimer: ReturnType<typeof setTimeout> | null = null;
+const SNAP_MS = 400;
+
+const INTERACTIVE =
+  'button, a, input, select, textarea, label, [role="button"], [contenteditable="true"]';
+
+let startY = 0;
+let lastY = 0;
+let lastT = 0;
+let velocity = 0;
+let activePointer: number | null = null;
+let canMedium = false;
+let mediumPx = 0;
+let largePx = 0;
+
+/** The large detent as a fraction of the viewport, from `maxHeight`. */
+const largeVh = computed(() => {
+  const m = /^([\d.]+)d?vh$/.exec(props.maxHeight.trim());
+  return m ? Number(m[1]) / 100 : SHEET_LARGE_VH;
+});
+
+const canDrag = computed(() => !props.persistent && !asDialog.value);
+
+function resetDrag() {
+  dragging.value = false;
+  dragY.value = 0;
+  activePointer = null;
+}
+
+function naturalHeight() {
+  const el = sheetEl.value;
+  const body = bodyEl.value;
+  if (!el) return 0;
+  return body ? el.offsetHeight - body.clientHeight + body.scrollHeight : el.offsetHeight;
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (!canDrag.value || asking) return;
+  if (e.button !== 0 && e.pointerType === "mouse") return;
+  if ((e.target as HTMLElement).closest(INTERACTIVE)) return;
+  mediumPx = window.innerHeight * SHEET_MEDIUM_VH;
+  largePx = window.innerHeight * largeVh.value;
+  canMedium = props.detents.includes("medium") && naturalHeight() > mediumPx + SHEET_MEDIUM_SLACK;
+  dragging.value = true;
+  startY = lastY = e.clientY;
+  lastT = e.timeStamp;
+  velocity = 0;
+  activePointer = e.pointerId;
+  try {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  } catch {
+    /* a pointer that already ended */
+  }
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!dragging.value || e.pointerId !== activePointer) return;
+  const delta = e.clientY - startY;
+  // Upward only from medium, and only as far as large; from large it rubber-bands.
+  dragY.value =
+    detent.value === "medium" ? Math.max(-(largePx - mediumPx), delta) : sheetDragOffset(delta);
+  const dt = e.timeStamp - lastT;
+  if (dt > 0) velocity = (e.clientY - lastY) / dt;
+  lastY = e.clientY;
+  lastT = e.timeStamp;
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (e.pointerId !== activePointer) return;
+  activePointer = null;
+  try {
+    (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+  } catch {
+    /* never captured */
+  }
+  const d = dragY.value;
+  if (Math.abs(d) < 2) return resetDrag();
+
+  const next = sheetDetentRelease({ from: detent.value, offset: d, velocity, canMedium });
+  if (next === "dismiss") {
+    if (props.confirmDiscard && isDirty.value) {
+      // Spring back to rest under the confirm.
+      resetDrag();
+      requestDismiss();
+      return;
+    }
+    // Carry on off-screen from where the finger left it.
+    haptic.tap();
+    dragging.value = false;
+    dismissedByDrag.value = true;
+    dragY.value = (sheetEl.value?.offsetHeight ?? 400) + 40;
+    close();
+    return;
+  }
+  if (next === detent.value) {
+    haptic.detentSnap();
+    return resetDrag();
+  }
+  haptic.detentSnap();
+  snapTo(next);
+}
+
+/**
+ * Change detent from the pose the finger left. Pin max-height to the shown
+ * height with the transition still off, let that paint, then release the
+ * transform and the height together toward the new detent's px height, so the
+ * top edge moves one way.
+ */
+function snapTo(next: SheetDetent) {
+  const el = sheetEl.value;
+  if (!el) {
+    detent.value = next;
+    return resetDrag();
+  }
+  const natural = naturalHeight();
+  if (pinTimer) clearTimeout(pinTimer);
+  pinnedHeight.value = el.offsetHeight;
+  setTimeout(() => {
+    detent.value = next;
+    pinnedHeight.value = next === "medium" ? mediumPx : Math.min(natural, largePx);
+    resetDrag();
+    pinTimer = setTimeout(() => {
+      pinnedHeight.value = null;
+      pinTimer = null;
+    }, SNAP_MS + 50);
+  }, 16);
+}
+
+// ── Poses ───────────────────────────────────────────────────────────────────
+
+const sheetStyle = computed(() => {
+  if (asDialog.value) {
+    return { maxHeight: "min(85vh, 44rem)", maxWidth: DIALOG_WIDTH[props.size] };
+  }
+  const base = `${(detent.value === "medium" ? SHEET_MEDIUM_VH : largeVh.value) * 100}dvh`;
+  const maxHeight =
+    pinnedHeight.value !== null
+      ? `${pinnedHeight.value}px`
+      : dragY.value < 0 && detent.value === "medium"
+        ? `calc(${base} + ${-dragY.value}px)`
+        : base;
+  const down = detent.value === "medium" ? Math.max(0, dragY.value) : dragY.value;
   // From the motion module rather than a literal, so prefers-reduced-motion
-  // turns the spring-back off here too (it returns "none").
-  transition: dragging.value ? "none" : motionTransition("transform", 400, "spring"),
-  maxHeight: asDialog.value ? "min(85vh, 44rem)" : props.maxHeight,
-  maxWidth: asDialog.value ? DIALOG_WIDTH[props.size] : undefined,
-}));
+  // turns the spring off here too (it returns "none").
+  const spring = motionTransition("transform", SNAP_MS, "spring");
+  return {
+    maxHeight,
+    transform: down ? `translate3d(0, ${down}px, 0)` : "",
+    transition:
+      dragging.value || spring === "none"
+        ? "none"
+        : `${spring}, ${motionTransition("max-height", SNAP_MS, "spring")}`,
+  };
+});
 
 /** Backdrop fades out as the sheet is dragged away. */
 const backdropStyle = computed(() => ({
-  opacity: dragging.value ? Math.max(0, 1 - dragY.value / 300) : undefined,
+  opacity: dragging.value && dragY.value > 0 ? Math.max(0, 1 - dragY.value / 300) : undefined,
 }));
 </script>
 
@@ -160,11 +471,8 @@ const backdropStyle = computed(() => ({
       :class="{
         'sheet--dialog': asDialog,
         'sheet--leaving': leaving,
-        'sheet--dragged-out': dragDismissed,
+        'sheet--dragged-out': dismissedByDrag,
       }"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="title"
     >
       <div
         class="sheet__backdrop dialog-overlay-glass"
@@ -174,20 +482,43 @@ const backdropStyle = computed(() => ({
 
       <!-- Focus is trapped in the panel while it is up and handed back to
            whatever opened it when it goes — aria-modal promised both. -->
-      <FocusScope as-child trapped loop>
-      <div ref="sheetEl" class="sheet__panel glass-surface glass-surface--strong" :style="sheetStyle">
-        <!-- Grabber: the only drag handle, and the visual promise that this
-             thing can be pulled down. Meaningless with a pointer, so the dialog
-             presentation gets a close button instead. -->
+      <FocusScope as-child trapped loop @mount-auto-focus="onMountAutoFocus">
+      <div
+        ref="sheetEl"
+        class="sheet__panel glass-surface glass-surface--strong"
+        :class="{ 'sheet__panel--dragging': dragging }"
+        :style="sheetStyle"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        :aria-labelledby="title && !$slots.header ? titleId : undefined"
+        :aria-label="$slots.header ? title : undefined"
+        :aria-describedby="description && !$slots.header ? descId : undefined"
+        :data-detent="asDialog ? 'dialog' : detent"
+        @input.capture="onEdit"
+        @change.capture="onEdit"
+      >
+        <!-- Drag zone: the grabber AND the header (compact). Its buttons and
+             fields keep their clicks; the body below never captures, so
+             scrolling a form or selecting text never moves the sheet. -->
         <div
-          v-if="!persistent && !asDialog"
-          class="sheet__grabber-hit"
-          @pointerdown="grabHandlers.onPointerDown"
-          @pointermove="grabHandlers.onPointerMove"
-          @pointerup="grabHandlers.onPointerUp"
-          @pointercancel="grabHandlers.onPointerCancel"
+          class="sheet__drag-zone"
+          :class="{ 'sheet__drag-zone--live': canDrag }"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="onPointerUp"
+          @pointercancel="onPointerUp"
         >
-          <span class="sheet__grabber" :class="{ 'sheet__grabber--active': dragging }" />
+          <div v-if="canDrag" class="sheet__grabber-row" aria-hidden="true">
+            <span class="sheet__grabber" />
+          </div>
+
+          <header v-if="title || $slots.header" class="sheet__header">
+            <slot name="header">
+              <h2 :id="titleId" class="type-section">{{ title }}</h2>
+              <p v-if="description" :id="descId" class="type-meta">{{ description }}</p>
+            </slot>
+          </header>
         </div>
 
         <button
@@ -195,19 +526,12 @@ const backdropStyle = computed(() => ({
           type="button"
           class="sheet__close"
           aria-label="Close"
-          @click="close"
+          @click="requestDismiss"
         >
           <Icon name="lucide:x" class="size-4" />
         </button>
 
-        <header v-if="title || $slots.header" class="sheet__header">
-          <slot name="header">
-            <h2 class="type-section">{{ title }}</h2>
-            <p v-if="description" class="type-meta">{{ description }}</p>
-          </slot>
-        </header>
-
-        <div class="sheet__body">
+        <div ref="bodyEl" class="sheet__body">
           <slot />
         </div>
 
@@ -235,7 +559,7 @@ const backdropStyle = computed(() => ({
 .sheet__backdrop {
   position: absolute;
   inset: 0;
-  animation: sheet-fade 240ms ease both;
+  animation: sheet-fade 240ms ease backwards;
 }
 .sheet__panel {
   position: relative;
@@ -246,21 +570,32 @@ const backdropStyle = computed(() => ({
   flex-direction: column;
   /* Rounded at the top only — the sheet is attached to the bottom edge. */
   border-radius: 1rem 1rem 0 0;
-  animation: sheet-rise 400ms var(--spring-out) both;
+  /* `backwards`, not `both`: a filled animation outranks the inline transform,
+     so once the rise ends the drag must own `transform`. */
+  animation: sheet-rise 400ms var(--spring-out) backwards;
   padding-bottom: var(--safe-bottom);
   overflow: hidden;
+  outline: none;
 }
 
-.sheet__grabber-hit {
-  padding: 0.625rem 0 0.375rem;
-  display: flex;
-  justify-content: center;
+/* The grabber and the header are one drag target (compact only). */
+.sheet__drag-zone {
+  flex: 0 0 auto;
+}
+.sheet__drag-zone--live {
   cursor: grab;
   /* The browser must not claim the vertical gesture for scrolling. */
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.sheet__grabber-hit:active {
+.sheet__panel--dragging .sheet__drag-zone--live {
   cursor: grabbing;
+}
+.sheet__grabber-row {
+  padding: 0.625rem 0 0.375rem;
+  display: flex;
+  justify-content: center;
 }
 .sheet__grabber {
   width: 40px;
@@ -269,7 +604,7 @@ const backdropStyle = computed(() => ({
   background: color-mix(in srgb, var(--theme-text-muted) 50%, transparent);
   transition: background var(--motion-fast, 160ms) ease;
 }
-.sheet__grabber--active {
+.sheet__panel--dragging .sheet__grabber {
   background: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l));
 }
 
@@ -277,11 +612,14 @@ const backdropStyle = computed(() => ({
   padding: 0.25rem 1.25rem 0.75rem;
 }
 .sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 0 1.25rem 1.25rem;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .sheet__footer {
+  flex: 0 0 auto;
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
@@ -305,7 +643,7 @@ const backdropStyle = computed(() => ({
   /* Scale-and-fade from the center reads as "this belongs to the page you are
      on", where a rise from the bottom edge would imply a direction it did not
      come from. */
-  animation: dialog-pop 240ms var(--spring-out) both;
+  animation: dialog-pop 240ms var(--spring-out) backwards;
 }
 .sheet--dialog .sheet__header {
   padding-top: 1.25rem;

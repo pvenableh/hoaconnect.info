@@ -21,8 +21,9 @@ import { findPageH1s } from "./lib/audit-matchers";
  * `AppPageHeader` (−1 from the census).
  *
  * 2026-11-16 — **41**: the count had already dropped by one.
+ * 2026-11-28 (Apple platform session 6) — measured **40**.
  */
-const BASELINE = 41;
+const BASELINE = 40;
 
 runFileAudit({
   name: "page-h1",

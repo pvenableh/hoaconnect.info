@@ -1,12 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 const { confirm } = useConfirm();
 
@@ -838,39 +831,36 @@ const handleBatchUploadComplete = async () => {
     </PageContainer>
 
     <!-- Create Folder Dialog -->
-    <Dialog v-model:open="showCreateFolderDialog">
-      <AppDialogContent class="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>Create New Folder</DialogTitle>
-          <DialogDescription>
-            Create a subfolder in {{ organization?.name }}
-          </DialogDescription>
-        </DialogHeader>
-        <div class="grid gap-4 py-4">
-          <div class="grid gap-2">
-            <Label for="folder-name">Folder Name</Label>
-            <AppInput
-              id="folder-name"
-              v-model="newFolderName"
-              placeholder="Enter folder name"
-              @keyup.enter="createFolder"
-            />
-          </div>
+    <AppBottomSheet
+      v-model:open="showCreateFolderDialog"
+      title="Create New Folder"
+      :description="`Create a subfolder in ${organization?.name ?? ''}`"
+      size="sm"
+    >
+      <form id="documents-create-folder" class="grid gap-4 py-4" @submit.prevent="createFolder">
+        <div class="grid gap-2">
+          <Label for="folder-name">Folder Name</Label>
+          <AppInput
+            id="folder-name"
+            v-model="newFolderName"
+            placeholder="Enter folder name"
+          />
         </div>
-        <DialogFooter>
-          <AppButton
-            @click="showCreateFolderDialog = false"
-            variant="outline"
-            :disabled="creatingFolder"
-          >
-            Cancel
-          </AppButton>
-          <AppButton @click="createFolder" :disabled="creatingFolder">
-            {{ creatingFolder ? "Creating..." : "Create Folder" }}
-          </AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+      </form>
+      <template #footer>
+        <AppButton
+          type="button"
+          @click="showCreateFolderDialog = false"
+          variant="outline"
+          :disabled="creatingFolder"
+        >
+          Cancel
+        </AppButton>
+        <AppButton type="submit" form="documents-create-folder" :disabled="creatingFolder">
+          {{ creatingFolder ? "Creating..." : "Create Folder" }}
+        </AppButton>
+      </template>
+    </AppBottomSheet>
 
     <!-- Batch Upload Dialog -->
     <AppBottomSheet

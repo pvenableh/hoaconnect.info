@@ -88,7 +88,7 @@ async function save() {
 
 <template>
   <AppBottomSheet v-model:open="isOpen" :title="heading" :description="description" size="md">
-    <div class="grid gap-4 py-4">
+    <form id="holder-form" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid gap-2">
         <Label for="holder-date">{{ handing ? "The next holder starts" : "Starts" }}</Label>
         <DateInput id="holder-date" v-model="date" />
@@ -104,10 +104,10 @@ async function save() {
         </select>
         <p class="text-xs t-text-muted">Owner answers for the job; performs does it; backup covers; oversight checks.</p>
       </div>
-    </div>
+    </form>
     <template #footer>
-      <AppButton variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" @click="save">
+      <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
+      <AppButton :disabled="!canSave" type="submit" form="holder-form">
         {{ handing ? (target ? "Hand over" : "End holder") : "Add holder" }}
       </AppButton>
     </template>

@@ -4,12 +4,6 @@
 // type, and the property-management callout. Everything here shapes the landing
 // but lives outside the per-section blocks. Binds landing config + site state
 // from the builder context. Ported from the old Widgets/Inquiries tabs.
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { LANDING_WIDGET_REGISTRY, type LandingWidgetKey } from "#core/shared/utils/landing";
 import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
 
@@ -58,12 +52,15 @@ watch(
 </script>
 
 <template>
-  <Dialog v-model:open="open">
-    <AppDialogContent class="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-      <DialogHeader>
-        <DialogTitle>Site settings</DialogTitle>
-        <DialogDescription>Theme, hero widgets, inquiries, and the property-management callout.</DialogDescription>
-      </DialogHeader>
+  <!-- Edits bind live to the builder's draft (saved by the builder), so closing
+       throws nothing away: no "Discard changes?" and no Save of its own. -->
+  <AppBottomSheet
+    v-model:open="open"
+    title="Site settings"
+    description="Theme, hero widgets, inquiries, and the property-management callout."
+    size="lg"
+    :confirm-discard="false"
+  >
 
       <div class="space-y-6">
         <!-- Theme -->
@@ -291,6 +288,5 @@ watch(
           </div>
         </section>
       </div>
-    </AppDialogContent>
-  </Dialog>
+  </AppBottomSheet>
 </template>

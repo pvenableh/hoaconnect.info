@@ -185,6 +185,7 @@ watch(isOpen, (open) => {
 </script>
 
 <template>
+  <!-- allow-form-dialog: a member picker: adds and removes people as you go, no record to save -->
   <Dialog v-model:open="isOpen">
     <AppDialogContent class="sm:max-w-md">
       <DialogHeader>

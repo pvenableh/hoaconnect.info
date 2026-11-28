@@ -50,6 +50,7 @@ function onOpenChange(next: boolean) {
     :title="releaseNote.title"
     :description="`Version ${releaseNote.version} · ${dateLabel}`"
     max-height="80vh"
+    :confirm-discard="false"
     @update:open="onOpenChange"
   >
     <ul class="whats-new__list">

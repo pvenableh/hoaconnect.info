@@ -422,15 +422,13 @@ const doPromote = async () => {
     </div>
 
     <!-- Spawn channel dialog -->
-    <Dialog v-model:open="showSpawnDialog">
-      <AppDialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Start a discussion channel</DialogTitle>
-          <DialogDescription>
-            Creates an internal channel linked to this ticket. Admins and active
-            board members are added automatically.
-          </DialogDescription>
-        </DialogHeader>
+    <AppBottomSheet
+      v-model:open="showSpawnDialog"
+      title="Start a discussion channel"
+      description="Creates an internal channel linked to this ticket. Admins and active board members are added automatically."
+      size="sm"
+    >
+      <form id="spawn-channel-form" @submit.prevent="doSpawnChannel">
         <label
           v-if="authorUserId"
           class="flex items-center gap-2 text-sm t-text"
@@ -438,15 +436,17 @@ const doPromote = async () => {
           <input v-model="inviteAuthor" type="checkbox" class="rounded" />
           Invite the ticket author{{ authorName ? ` (${authorName})` : "" }}
         </label>
-        <DialogFooter class="gap-2">
+      </form>
+      <template #footer>
           <AppButton
+            type="button"
             variant="outline"
             :disabled="spawningChannel"
             @click="showSpawnDialog = false"
           >
             Cancel
           </AppButton>
-          <AppButton :disabled="spawningChannel" @click="doSpawnChannel">
+          <AppButton type="submit" form="spawn-channel-form" :disabled="spawningChannel">
             <Icon
               v-if="spawningChannel"
               name="lucide:loader-2"
@@ -454,9 +454,8 @@ const doPromote = async () => {
             />
             Create channel
           </AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+      </template>
+    </AppBottomSheet>
 
     <!-- Metadata -->
     <div v-if="metaFields.length" class="ios-card p-6">

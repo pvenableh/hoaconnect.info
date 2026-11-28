@@ -35,7 +35,7 @@ const close = () => {
 </script>
 
 <template>
-  <AppBottomSheet :open="!!pollId" :title="poll?.title ?? 'Vote'" @update:open="(v: boolean) => !v && close()">
+  <AppBottomSheet :open="!!pollId" :confirm-discard="false" :title="poll?.title ?? 'Vote'" @update:open="(v: boolean) => !v && close()">
     <div data-testid="home-vote-sheet">
       <p v-if="failed" class="text-sm t-text-muted">That poll could not be loaded. Try the Polls page.</p>
       <div v-else-if="!poll" class="flex justify-center py-8"><div class="spinner-ios" /></div>

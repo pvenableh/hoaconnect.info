@@ -127,7 +127,7 @@ async function save() {
     "
     size="md"
   >
-    <div class="grid gap-4 py-4">
+    <form id="job-form" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid gap-2">
         <Label for="job-title">Job</Label>
         <AppInput id="job-title" v-model="form.title" placeholder="Reconciles bank statements" maxlength="255" />
@@ -193,10 +193,10 @@ async function save() {
       </div>
 
       <ResponsibilitiesHolderPicker v-else v-model="first" :org-id="orgId" optional id-prefix="job-first" />
-    </div>
+    </form>
     <template #footer>
-      <AppButton variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" @click="save">{{ editing ? "Save job" : "Add job" }}</AppButton>
+      <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
+      <AppButton :disabled="!canSave" type="submit" form="job-form">{{ editing ? "Save job" : "Add job" }}</AppButton>
     </template>
   </AppBottomSheet>
 </template>

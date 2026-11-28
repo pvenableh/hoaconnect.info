@@ -102,6 +102,7 @@ async function purchase(packId: string) {
     </button>
 
     <!-- Prompt dialog -->
+    <!-- allow-form-dialog: a one-field prompt for the AI, not a record form -->
     <Dialog v-model:open="showPrompt">
       <AppDialogContent class="sm:max-w-lg">
         <DialogHeader>

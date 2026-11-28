@@ -1,5 +1,5 @@
 /**
- * Motion kit B — the pure decisions behind useSharedElement, useSheetDrag,
+ * Motion kit B — the pure decisions behind useSharedElement, AppBottomSheet's drag,
  * useSwipeRow and AppLargeTitle.
  *
  * Same rule as kit A: every function takes `reduced` (or has no motion at all),
@@ -42,27 +42,52 @@ export function sharedElementPlan(source: Rect | null, dest: Rect | null, reduce
   };
 }
 
-/* ---- useSheetDrag ------------------------------------------------------- */
+/* ---- AppBottomSheet drag ------------------------------------------------ */
 
-/** Past either of these on release, the sheet goes rather than springs back. */
+/** Past either of these on release, the sheet moves on rather than springs back. */
 export const SHEET_DISMISS_DISTANCE = 100;
 export const SHEET_DISMISS_VELOCITY = 0.5; // px per ms
 export const SHEET_RUBBER_BAND = 0.3;
+/** From large, a pull past this (or a fling past the velocity) skips medium. */
+export const SHEET_FLING_DISTANCE = 260;
+export const SHEET_FLING_VELOCITY = 1.5;
+/** From medium, an upward pull past this returns to large. */
+export const SHEET_RAISE_DISTANCE = 60;
+/** Detent heights, as fractions of the viewport. */
+export const SHEET_MEDIUM_VH = 0.5;
+export const SHEET_LARGE_VH = 0.88;
+/** Medium is offered only when the content is taller than it by this much. */
+export const SHEET_MEDIUM_SLACK = 48;
 
 /** Downward tracks the finger 1:1; upward rubber-bands. */
 export function sheetDragOffset(delta: number): number {
   return delta >= 0 ? delta : delta * SHEET_RUBBER_BAND;
 }
 
-export interface SheetRelease {
-  dismiss: boolean;
-  /** Where the panel should end up, in px from its open position. */
-  to: number;
-}
+export type SheetDetent = "medium" | "large";
 
-export function sheetRelease(opts: { offset: number; velocity: number; height: number }): SheetRelease {
-  const go = opts.offset > SHEET_DISMISS_DISTANCE || opts.velocity > SHEET_DISMISS_VELOCITY;
-  return go ? { dismiss: true, to: opts.height + 40 } : { dismiss: false, to: 0 };
+/**
+ * Where a header drag lands (E§6d). `offset` is px moved (down positive),
+ * `velocity` px/ms at release, `canMedium` whether medium differs from large
+ * for this content. Down from large settles at medium when it can, unless the
+ * pull is long or fast; down from medium dismisses; up from medium returns to
+ * large. Anything short of a threshold stays put.
+ */
+export function sheetDetentRelease(opts: {
+  from: SheetDetent;
+  offset: number;
+  velocity: number;
+  canMedium: boolean;
+}): SheetDetent | "dismiss" {
+  const { from, offset: d, velocity: v, canMedium } = opts;
+  const down = d > SHEET_DISMISS_DISTANCE || v > SHEET_DISMISS_VELOCITY;
+  if (from === "medium") {
+    if (d < -SHEET_RAISE_DISTANCE || v < -SHEET_DISMISS_VELOCITY) return "large";
+    return down ? "dismiss" : "medium";
+  }
+  if (!down) return "large";
+  if (canMedium && d < SHEET_FLING_DISTANCE && v < SHEET_FLING_VELOCITY) return "medium";
+  return "dismiss";
 }
 
 /* ---- useSwipeRow -------------------------------------------------------- */

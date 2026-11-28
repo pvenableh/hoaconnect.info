@@ -1811,16 +1811,13 @@ useSeoMeta({
         </Dialog>
 
         <!-- Save as Template -->
-        <Dialog v-model:open="showSaveTemplate">
-          <AppDialogContent class="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Save as template</DialogTitle>
-              <DialogDescription>
-                Save the current subject, content, type, greeting, and salutation as a reusable template.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div class="space-y-4">
+        <AppBottomSheet
+          v-model:open="showSaveTemplate"
+          title="Save as template"
+          description="Save the current subject, content, type, greeting, and salutation as a reusable template."
+          size="sm"
+        >
+            <form id="email-save-template" class="space-y-4" @submit.prevent="saveAsTemplate">
               <div class="space-y-2">
                 <Label for="tpl-name">Template name *</Label>
                 <AppInput id="tpl-name" v-model="newTemplate.name" placeholder="e.g. Monthly Newsletter" />
@@ -1829,18 +1826,17 @@ useSeoMeta({
                 <Label for="tpl-desc">Description</Label>
                 <AppInput id="tpl-desc" v-model="newTemplate.description" placeholder="Optional — when to use this" />
               </div>
-            </div>
+            </form>
 
-            <DialogFooter>
-              <AppButton variant="outline" @click="showSaveTemplate = false">Cancel</AppButton>
-              <AppButton :disabled="savingTemplate || !newTemplate.name.trim()" @click="saveAsTemplate">
+            <template #footer>
+              <AppButton type="button" variant="outline" @click="showSaveTemplate = false">Cancel</AppButton>
+              <AppButton type="submit" form="email-save-template" :disabled="savingTemplate || !newTemplate.name.trim()">
                 <Icon v-if="savingTemplate" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
                 <Icon v-else name="lucide:bookmark-plus" class="w-4 h-4 mr-2" />
                 Save template
               </AppButton>
-            </DialogFooter>
-          </AppDialogContent>
-        </Dialog>
+            </template>
+        </AppBottomSheet>
 
         <!-- Preview Modal -->
         <Dialog v-model:open="showPreview">
@@ -1881,6 +1877,7 @@ useSeoMeta({
         </Dialog>
 
         <!-- Attachment Browser Dialog -->
+        <!-- allow-form-dialog: an attachment picker (its search box filters), not a record form -->
         <Dialog v-model:open="showAttachmentBrowser">
           <AppDialogContent class="sm:max-w-3xl max-h-[80vh] flex flex-col">
             <DialogHeader>

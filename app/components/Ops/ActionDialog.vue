@@ -9,13 +9,6 @@
 // idempotency key and runs once. After an answer from the server (done or
 // refused) the next submit gets a new one.
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { REASON_MAX, reasonProblem } from "#core/shared/ops/actions";
 
 const props = defineProps<{
@@ -40,6 +33,8 @@ const reason = ref("");
 const requestId = ref("");
 const busy = ref(false);
 const { confirm } = useConfirm();
+// More than one of these can sit on a page, so the form id is per instance.
+const formId = `ops-action-form-${useId()}`;
 
 const newRequestId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
@@ -91,34 +86,27 @@ async function submit() {
 </script>
 
 <template>
-  <Dialog v-model:open="open">
-    <AppDialogContent class="sm:max-w-md" data-ops-action-dialog>
-      <DialogHeader>
-        <DialogTitle>{{ title }}</DialogTitle>
-        <DialogDescription v-if="description">{{ description }}</DialogDescription>
-      </DialogHeader>
-
-      <form class="space-y-4" @submit.prevent="submit">
-        <slot />
-        <div class="space-y-1.5">
-          <Label for="ops-action-reason">Reason</Label>
-          <AppTextarea
-            id="ops-action-reason"
-            v-model="reason"
-            rows="3"
-            :maxlength="REASON_MAX"
-            :disabled="busy"
-            placeholder="Why, in a sentence. It goes in the console's audit log."
-          />
-        </div>
-        <DialogFooter class="gap-2 sm:gap-0">
-          <AppButton type="button" variant="ghost" :disabled="busy" @click="open = false">Cancel</AppButton>
-          <AppButton type="submit" :variant="destructive ? 'destructive' : 'default'" :disabled="busy">
-            <Icon v-if="busy" name="lucide:loader-circle" class="mr-1.5 h-4 w-4 animate-spin" />
-            {{ busy ? "Working…" : submitLabel }}
-          </AppButton>
-        </DialogFooter>
-      </form>
-    </AppDialogContent>
-  </Dialog>
+  <AppBottomSheet v-model:open="open" :title="title" :description="description" size="sm">
+    <form :id="formId" class="space-y-4" data-ops-action-dialog @submit.prevent="submit">
+      <slot />
+      <div class="space-y-1.5">
+        <Label for="ops-action-reason">Reason</Label>
+        <AppTextarea
+          id="ops-action-reason"
+          v-model="reason"
+          rows="3"
+          :maxlength="REASON_MAX"
+          :disabled="busy"
+          placeholder="Why, in a sentence. It goes in the console's audit log."
+        />
+      </div>
+    </form>
+    <template #footer>
+      <AppButton type="button" variant="ghost" :disabled="busy" @click="open = false">Cancel</AppButton>
+      <AppButton type="submit" :form="formId" :variant="destructive ? 'destructive' : 'default'" :disabled="busy">
+        <Icon v-if="busy" name="lucide:loader-circle" class="mr-1.5 h-4 w-4 animate-spin" />
+        {{ busy ? "Working…" : submitLabel }}
+      </AppButton>
+    </template>
+  </AppBottomSheet>
 </template>

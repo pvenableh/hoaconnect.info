@@ -541,6 +541,7 @@ const materials = [
           <code>useConfirm()</code>, never <code>window.confirm()</code>.
         </p>
         <div class="ios-card p-5 mt-3 flex flex-wrap items-center gap-2" data-kit="overlays">
+          <!-- allow-form-dialog: the kit's demo of the Dialog primitive itself -->
           <Dialog>
             <DialogTrigger as-child>
               <AppButton variant="outline" data-kit-open="dialog">Dialog</AppButton>
@@ -1323,7 +1324,8 @@ class="flex items-center justify-center w-8 h-8 rounded-full shrink-0"
     </AppBottomSheet>
 
     <AppBottomSheet v-model:open="sheetOpen" title="New announcement" description="Everyone in the community will see this.">
-      <div class="space-y-3 pt-1">
+      <!-- A form, so ⌘↩ posts it; the footer's Post joins it with form="…". -->
+      <form id="kit-announce" class="space-y-3 pt-1" @submit.prevent="sheetOpen = false">
         <div>
           <Label class="type-label">Subject</Label>
           <AppInput class="glass-field mt-1" placeholder="Pool closed Tuesday" />
@@ -1332,10 +1334,10 @@ class="flex items-center justify-center w-8 h-8 rounded-full shrink-0"
           <Label class="type-label">Message</Label>
           <AppTextarea class="glass-field mt-1" placeholder="Add the details…" />
         </div>
-      </div>
+      </form>
       <template #footer>
-        <AppButton variant="ghost" @click="sheetOpen = false">Cancel</AppButton>
-        <AppButton @click="sheetOpen = false">Post</AppButton>
+        <AppButton type="button" variant="ghost" @click="sheetOpen = false">Cancel</AppButton>
+        <AppButton type="submit" form="kit-announce">Post</AppButton>
       </template>
     </AppBottomSheet>
   </div>

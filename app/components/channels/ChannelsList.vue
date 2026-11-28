@@ -521,25 +521,24 @@ const selectChannel = (channel: HoaChannel) => {
     </div>
 
     <!-- Move to folder -->
-    <Dialog :open="!!moveTarget" @update:open="(v: boolean) => { if (!v) moveTarget = null; }">
-      <AppDialogContent class="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Move #{{ moveTarget?.name }}</DialogTitle>
-          <DialogDescription>
-            Group this channel under a folder in the sidebar. Leave it empty to
-            ungroup it.
-          </DialogDescription>
-        </DialogHeader>
+    <AppBottomSheet
+      :open="!!moveTarget"
+      :title="`Move #${moveTarget?.name ?? ''}`"
+      description="Group this channel under a folder in the sidebar. Leave it empty to ungroup it."
+      size="sm"
+      @update:open="(v: boolean) => { if (!v) moveTarget = null; }"
+    >
+      <form id="move-channel-form" @submit.prevent="saveMove">
         <AppInput v-model="moveValue" list="channel-folders" placeholder="Folder name" />
         <datalist id="channel-folders">
           <option v-for="f in knownFolders" :key="f" :value="f" />
         </datalist>
-        <DialogFooter class="gap-2">
-          <AppButton variant="outline" :disabled="moving" @click="moveTarget = null">Cancel</AppButton>
-          <AppButton :disabled="moving" @click="saveMove">Move</AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+      </form>
+      <template #footer>
+        <AppButton type="button" variant="outline" :disabled="moving" @click="moveTarget = null">Cancel</AppButton>
+        <AppButton type="submit" form="move-channel-form" :disabled="moving">Move</AppButton>
+      </template>
+    </AppBottomSheet>
   </div>
 </template>
 

@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4 and 5 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5 and 6 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -97,7 +97,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 3       | **Motion that degrades.** Under reduced motion, slides become 150ms fades (sheet, slide-over, page push). Add `audit:easing` to `audit:all` at today's count and lower it.                                                                                                            | H4      | Sonnet 5.5 | E§6b; `variables.css:50-85`; `core/shared/motion/index.ts`; Earnest `scripts/audit-easing.ts`          | [[x]   |
 | 4       | **Width classes and orientation.** One composable returns `widthClass` and `pointer`; the three `matchMedia` sites read it. Add left, right and top safe-area insets to the shell, dock and sheet, then drop `orientation` from the manifest. No visual change at a phone upright.    | H3, H5  | Opus 5.5   | E§6c first bullet; Earnest `app/composables/useAppsMode.ts`; `Dock.vue:30-45`; `BottomSheet.vue:60-75` | [x]   |
 | 5       | **The dock gets out of the way.** Compact only: fold on scroll, return on scroll up, tap, focus or route change; a soft scroll edge above it. Hold the page's bottom padding while folded (E§6e "two heights").                                                                       | H6      | Opus 5.5   | E§6e; `App/Dock.vue`; `layouts/auth.vue:225-241`                                                       | [x]   |
-| 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [ ]   |
+| 6       | **Sheets.** Detents, header drag, unsaved-changes confirm through `useConfirm()`, ⌘↩ submit, only the topmost sheet hears keys. Then sort the `AppDialogContent` uses into forms, confirms and viewers, and move the forms.                                                          | H7      | Opus 5.5   | E§6d; Earnest `app/components/apps/AppBottomSheet.vue`; `App/BottomSheet.vue`; `audit-form-dialogs.ts` | [x]   |
 | 7       | **Keyboard and pointer.** A shortcut registry, the standard set per D3, a ⌘/ list generated from it, `--target-min` 44px / 28px and a `.hit-target` helper.                                                                                                                           | H9, H10 | Sonnet 5.5 | E§6f; Earnest `app/composables/useShortcuts.ts`, `shared/shortcuts.ts`; `Spotlight.vue:240-270`        | [ ]   |
 | 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [ ]   |
 | 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; an iOS haptic path if §8's item checks out. Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [ ]   |
@@ -414,6 +414,84 @@ the solid-surfaces coverage test included), `typecheck` (exit 0), ESLint on `Doc
 - No unit test pins the thresholds; they live in the component. If a later session moves the dock's logic into a
   composable, that is the place for one.
 
+### Session 6 — Sheets (2026-11-28)
+
+**What changed.**
+
+- **One sheet, upgraded in place** (`App/BottomSheet.vue`), so its 24 call sites inherit everything. Shape still follows
+  `useWidthClass()`: a bottom sheet at compact, the centred form sheet from regular.
+- **Detents** (compact): `medium` 50dvh and `large` 88dvh (or `max-height`, which now caps large); `:detents` restricts.
+  It opens at large. Drag anywhere on the header (grabber, title, empty space; its buttons, links and fields keep their
+  clicks). Down from large settles at medium when the content is taller than medium plus 48px, otherwise dismisses; a
+  pull past 260px or a 1.5px/ms fling skips medium. Down from medium dismisses; up from medium (60px or a fling) returns
+  to large; from large an upward pull rubber-bands. The decision is `sheetDetentRelease` in `core/shared/motion/kit-b.ts`
+  (unit-tested); `useSheetDrag` and `sheetRelease` are gone. Earnest's pinned-height snap is ported, so the top edge moves
+  one way (§8).
+- **A bug found on the way.** The rise keyframe filled `both`, and a filled animation outranks the inline transform, so
+  the old grabber drag probably never moved the panel. The enter keyframes (panel, dialog, scrim) now fill `backwards`.
+- **Unsaved changes.** Edits are tracked from `input` / `change` inside the panel (not `type="search"`, not under
+  `[data-sheet-no-dirty]`); `:dirty` overrides. Escape, the backdrop, the ✕ and a dismissing drag ask "Discard
+  changes?" through `useConfirm()` (Keep editing / Discard, destructive; `ConfirmDialog` is z-80 over the sheet's 70 and
+  focuses Keep editing). The consumer's own Cancel and Save close without asking. `:confirm-discard="false"` on the
+  account menu, What's new, the vote sheet, the stack-clear wizard and Site settings (its fields write straight into the
+  builder's draft, so closing loses nothing).
+- **Keys.** ⌘↩ / Ctrl+↩ submits the form the focused field belongs to, else the sheet's first, and does nothing while
+  every submit button of that form is disabled. Only the topmost open sheet answers (a module-level stack). A key whose
+  target is outside the panel (a Select's listbox, the discard confirm) is left to that layer. Escape now stops at the
+  sheet: before, the slide-over stack's `window` listener also heard it, so one Escape closed both.
+- **Focus and roles.** `role="dialog"` moved to the panel with `aria-labelledby` / `-describedby`. With a fine pointer the
+  first field takes focus on open; with touch the panel does. The sheet now suspends the slide-over's focus trap while
+  open, as Earnest's does.
+- **The dialogs, sorted.** 51 `<Dialog>` uses outside the wrapper. 19 were record forms and moved onto the sheet, each
+  with its fields in a `<form id>`, Cancel `type="button"` in the footer and the primary as `type="submit" form="…"`:
+  category and document batch edit, new folder (Documents), new folder, rename and library sharing (Storage), save as
+  template (Compose), board position (Members), vendor and invite PM (Settings › Property management), approve join
+  request, start a discussion channel, move channel, the operator-console action (per-instance form id), new violation,
+  the profile section editor, new/edit rule, the public "Get in touch" form and Site settings. 8 are not record forms
+  and are tagged `allow-form-dialog`: the channel member picker, the AI prompt, both AI wizards, the attachment and file
+  pickers, the account picker, and the UI kit's Dialog demo. The rest (about 24) are confirms and viewers and stay
+  dialogs. `@keyup.enter` save handlers on single-line fields went, since Enter now submits once.
+- **Existing sheets got forms** so ⌘↩ reaches them: expense pay, holder, holder correction, board term, charge
+  correction, job, unit and meeting. Members' add/edit sheet did not (below).
+- **Tests.** `tests/components/bottom-sheet-keys.test.ts` (11: Escape stops at the sheet, topmost only, teleported
+  layers, persistent, the discard confirm, search and no-dirty exclusions, `:dirty`, `:confirm-discard`, ⌘↩ picks the
+  focused form and respects a disabled submit). `tests/components/sheet-form-buttons.test.ts` fails if any button in a
+  sheet that holds a `<form>` has no `type` (the shadcn Button has none, so it would submit).
+- **Gates.** form-dialogs 27 → 0 (baseline lowered to 0). overlay-boxes 26 → 21, color-literals 567 → 559, page-h1
+  41 → 40, baselines lowered to match (the moved dialogs carried them; whether all of it was this session's was not
+  separated). Three agents moved the forms by file, to one recipe; each diff was read, three were opened.
+
+**Checked, and how.** In the Browser pane (hidden), the dev server on 3001 (the pane only opens localhost through
+`preview_start` with a URL; `navigate` is refused).
+
+- **UI kit, 375** (its New announcement sheet is now a form): a 60px header drag springs back, 160px dismisses. With a
+  900px spacer: large (top 97, 715 tall) → medium (top 406) → large → medium → dismissed. After typing, a drag, Escape
+  and a backdrop click each ask; Escape on the confirm keeps editing and focus returns to the field; Discard closes;
+  Cancel closes without asking; ⌘↩ submitted once. A fresh open is clean. Touch focuses the panel.
+- **UI kit, 820**: centred, no grabber, first field focused, a header drag does not move it, the ✕ asks after typing.
+- **New rule on Harborview Lofts**: 820 centred (91–721), Cancel `button`, Publish `submit`, title focused; ⌘↩ submitted
+  once (intercepted, nothing saved); Escape after typing asked, Discard closed. 375 dark: bottom sheet at large with the
+  grabber; a header drag settled at medium (top 406). 1440 light: centred 630 wide, title focused, Cancel closes.
+
+Also run: `audit:all` (22 green), `pnpm test` (313 files, 5054 tests), `typecheck` (exit 0), ESLint on the sheet
+and kit-b (clean); the agents ran ESLint on theirs (only old warnings).
+
+**Not checked.**
+
+- A real finger on an iPhone: drags were dispatched pointer events, and the snap was read at its end state with
+  transitions finished by hand (pane hidden), so the pinned-height spring was not watched.
+- A sheet over an open slide-over in the browser; the Escape rule is covered by the component test only.
+- 17 of the 19 moved forms were not opened (New rule and, through the kit, the recipe were). The public "Get in touch"
+  title is now the sheet's plain title, so it loses the landing heading font; not looked at.
+- **Members' add/edit sheet has no `<form>`**, so ⌘↩ does nothing there. It holds child components that act on their
+  own (posting pause, service history, delegation switches) whose buttons were not read for a `type`; wrapping it could
+  turn one of them into Save. Same for the sheets whose body is a shared component (`RequestsRequestForm`,
+  `PaymentChargeForm`, `DocumentsBatchDocumentUpload`): those components have no `<form>`. A later pass reads them.
+- `sheet-form-buttons` reads templates only; child components inside a form are not followed (DateInput, HolderPicker
+  and AppSortable were read by hand and are typed).
+- A live resize in the hidden pane once left the sheet in its dialog shape at 375 while `matchMedia` already said
+  compact; after a reload it was right. Session 4 saw live resizes work, so this is noted, not chased.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -430,6 +508,10 @@ Carry these over; each cost Earnest a round.
   with `behavior: 'instant'` and dispatch `scroll` yourself to test scroll logic (session 5).
 - In dev, the Nuxt devtools frame sits between the page and teleported chrome in the DOM and takes Tab; focus by
   script right after a real key press to get `:focus-visible` (session 5).
+- A filled CSS animation (`both` / `forwards`) outranks an inline style, so an enter keyframe on `transform` silently
+  freezes any later inline drag; fill `backwards` (session 6).
+- The shadcn `Button` / `AppButton` has no default `type`; `sheet-form-buttons.test.ts` gates it in sheet forms
+  (session 6).
 - A docked inspector that pushes history per row makes Close step back through every row looked at (E§6g).
 
 Not verified:
@@ -438,9 +520,6 @@ Not verified:
   iPhone on 2026-11-27. Session 1 checks.
 - An iOS haptic path. A hidden `<input type="checkbox" switch>` toggled through its label is reported to tick on iOS
   17.4 and later; no Apple or WebKit page was read for it. Test on a device before session 9 builds on it.
-- The dialog and sheet counts in H7, and which `AppDialogContent` uses are forms: from the survey, not from reading the
-  files. (`BottomSheet.vue` already has its own reduced-motion fade; H4 is about the surfaces that only read the
-  tokens.)
 - Whether iOS 26 honours `theme-color` or tints its bars from the page background (E§7). HOA Connect sets `theme-color`
   per org in `useOrgBranding.ts:118`, so this matters more here than in Earnest.
 - Which browsers hand ⌘N and ⌘, to a page outside the installed app (E§6f).

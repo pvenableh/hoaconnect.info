@@ -27,8 +27,9 @@ import { findBoxes, overlayRegion } from "./lib/audit-matchers";
  * ⚠️ NEVER raise this — see scripts/lib/audit-kit.ts.
  *
  * 2026-11-05 (Phase 8) — measured **27**. 27 boxes inside overlays (StorageManagerPage, UsersPage … the biggest).
+ * 2026-11-28 (Apple platform session 6) — measured **21**.
  */
-const BASELINE = 26;
+const BASELINE = 21;
 
 const OVERLAY_NAME = /(Modal|Sheet|SlideOver|Dialog|Drawer|Panel)\.vue$/;
 

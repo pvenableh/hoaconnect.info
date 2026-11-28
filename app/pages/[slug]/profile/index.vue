@@ -1,12 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import type { ChangeKind, ChangeAction, HouseholdLease } from "#core/app/composables/useChangeRequests";
 import { LEASE_DOCUMENT_MAX_BYTES, leaseDay, leaseRequestLine } from "#core/shared/units/lease-requests";
@@ -403,17 +396,18 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
     </PageContainer>
 
     <!-- Edit / add dialog -->
-    <Dialog :open="!!editor" @update:open="(v) => { if (!v) editor = null; }">
-      <AppDialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{{ editor?.title }}</DialogTitle>
-          <DialogDescription>
-            <template v-if="editor?.kind === 'lease'">Your community manager checks it, records it on your unit and invites your tenant.</template>
-            <template v-else>This will be sent to your community manager for review.</template>
-          </DialogDescription>
-        </DialogHeader>
-
-        <div v-if="editor" class="space-y-3">
+    <AppBottomSheet
+      :open="!!editor"
+      :title="editor?.title"
+      :description="
+        editor?.kind === 'lease'
+          ? 'Your community manager checks it, records it on your unit and invites your tenant.'
+          : 'This will be sent to your community manager for review.'
+      "
+      size="sm"
+      @update:open="(v) => { if (!v) editor = null; }"
+    >
+        <form v-if="editor" id="profile-section-form" class="space-y-3" @submit.prevent="save">
           <!-- Name on file -->
           <template v-if="editor.kind === 'name'">
             <div class="grid grid-cols-2 gap-2">
@@ -492,7 +486,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
             <div class="space-y-1.5">
               <Label>Signed lease (PDF)</Label>
               <div class="flex items-center gap-2 min-w-0">
-                <AppButton variant="outline" size="sm" class="shrink-0" :disabled="uploading" @click="leaseFileInput?.click()">
+                <AppButton type="button" variant="outline" size="sm" class="shrink-0" :disabled="uploading" @click="leaseFileInput?.click()">
                   <Icon :name="uploading ? 'i-lucide-loader-2' : 'i-lucide-paperclip'" class="size-4" :class="{ 'animate-spin': uploading }" />
                   {{ editor.fields.document ? "Replace" : "Choose the PDF" }}
                 </AppButton>
@@ -516,13 +510,12 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
             <Label>Note for the reviewer <span class="t-text-muted">(optional)</span></Label>
             <AppTextarea v-model="note" rows="2" />
           </div>
-        </div>
+        </form>
 
-        <DialogFooter>
-          <AppButton variant="ghost" @click="editor = null">Cancel</AppButton>
-          <AppButton :disabled="!canSave" @click="save">{{ saving ? "Submitting…" : "Submit for review" }}</AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+        <template #footer>
+          <AppButton type="button" variant="ghost" @click="editor = null">Cancel</AppButton>
+          <AppButton type="submit" form="profile-section-form" :disabled="!canSave">{{ saving ? "Submitting…" : "Submit for review" }}</AppButton>
+        </template>
+    </AppBottomSheet>
   </div>
 </template>

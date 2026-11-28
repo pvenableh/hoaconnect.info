@@ -58,7 +58,7 @@ const save = async () => {
 
 <template>
   <AppBottomSheet v-model:open="open" title="Record paid" :description="expense?.title" size="sm">
-    <div class="grid gap-4 py-4">
+    <form id="expense-pay-form" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid gap-2">
         <Label for="pay-date">Paid on</Label>
         <DateInput id="pay-date" v-model="form.paidDate" />
@@ -71,10 +71,10 @@ const save = async () => {
         This expense isn't approved yet. Recording it paid marks it "Paid before approval" for good, and every board
         member is told. The board still has to approve it.
       </p>
-    </div>
+    </form>
     <template #footer>
-      <AppButton variant="outline" @click="open = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" @click="save">
+      <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
+      <AppButton :disabled="!canSave" type="submit" form="expense-pay-form">
         <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         Record Paid
       </AppButton>

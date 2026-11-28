@@ -62,7 +62,7 @@ async function save() {
     description="For a wrong date, role or note. To change who holds the job, hand it over: the history stays."
     size="md"
   >
-    <div class="grid gap-4 py-4">
+    <form id="holder-correct-form" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid grid-cols-2 gap-4">
         <div class="grid gap-2">
           <Label for="correct-holder-start">Started</Label>
@@ -84,10 +84,10 @@ async function save() {
         <Label for="correct-holder-notes">Note (optional)</Label>
         <AppTextarea id="correct-holder-notes" v-model="form.notes" rows="2" placeholder="Never shown to owners" />
       </div>
-    </div>
+    </form>
     <template #footer>
-      <AppButton variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton :disabled="saving || badDates" @click="save">Save correction</AppButton>
+      <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
+      <AppButton :disabled="saving || badDates" type="submit" form="holder-correct-form">Save correction</AppButton>
     </template>
   </AppBottomSheet>
 </template>

@@ -1,12 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import type { HoaDocumentCategory } from "#core/types/directus";
 
 interface SelectedDocument {
@@ -186,26 +179,17 @@ const onDateChange = () => {
 </script>
 
 <template>
-  <Dialog v-model:open="dialogOpen">
-    <AppDialogContent class="sm:max-w-[500px]">
-      <DialogHeader>
-        <DialogTitle>
-          {{
-            isSingleDocument
-              ? "Edit Document"
-              : `Edit ${documents.length} Documents`
-          }}
-        </DialogTitle>
-        <DialogDescription>
-          {{
-            isSingleDocument
-              ? "Update the document metadata below."
-              : "Changes will be applied to all selected documents. Only modified fields will be updated."
-          }}
-        </DialogDescription>
-      </DialogHeader>
-
-      <div class="grid gap-4 py-4">
+  <AppBottomSheet
+    v-model:open="dialogOpen"
+    :title="isSingleDocument ? 'Edit Document' : `Edit ${documents.length} Documents`"
+    :description="
+      isSingleDocument
+        ? 'Update the document metadata below.'
+        : 'Changes will be applied to all selected documents. Only modified fields will be updated.'
+    "
+    size="sm"
+  >
+      <form id="document-batch-edit-form" class="grid gap-4 py-4" @submit.prevent="save">
         <!-- Title (only for single document) -->
         <div v-if="isSingleDocument" class="grid gap-2">
           <Label for="edit-title">Title</Label>
@@ -268,17 +252,18 @@ const onDateChange = () => {
             Leave empty to keep existing dates unchanged
           </p>
         </div>
-      </div>
+      </form>
 
-      <DialogFooter>
+      <template #footer>
         <AppButton
+          type="button"
           variant="outline"
           @click="dialogOpen = false"
           :disabled="saving"
         >
           Cancel
         </AppButton>
-        <AppButton @click="save" :disabled="saving">
+        <AppButton type="submit" form="document-batch-edit-form" :disabled="saving">
           <Icon
             v-if="saving"
             name="heroicons:arrow-path"
@@ -286,7 +271,6 @@ const onDateChange = () => {
           />
           {{ saving ? "Saving..." : "Save Changes" }}
         </AppButton>
-      </DialogFooter>
-    </AppDialogContent>
-  </Dialog>
+      </template>
+  </AppBottomSheet>
 </template>

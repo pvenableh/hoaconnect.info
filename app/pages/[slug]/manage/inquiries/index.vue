@@ -10,13 +10,6 @@
  */
 import { requestTypeList, getWorkflow, getStateMeta } from "#core/app/config/requestWorkflows";
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 definePageMeta({
   middleware: ["manager", "subscription"],
@@ -155,13 +148,13 @@ const createViolation = async () => {
       </div>
     </PageContainer>
 
-    <Dialog v-model:open="showNew">
-      <AppDialogContent>
-        <DialogHeader>
-          <DialogTitle>New violation</DialogTitle>
-          <DialogDescription>Record a violation for a member.</DialogDescription>
-        </DialogHeader>
-        <div class="space-y-4">
+    <AppBottomSheet
+      v-model:open="showNew"
+      title="New violation"
+      description="Record a violation for a member."
+      size="md"
+    >
+        <form id="new-violation-form" class="space-y-4" @submit.prevent="createViolation">
           <div class="space-y-1.5">
             <Label>Title</Label>
             <AppInput v-model="form.title" placeholder="e.g. Unauthorized exterior modification" />
@@ -186,14 +179,13 @@ const createViolation = async () => {
             <Label>Description</Label>
             <textarea v-model="form.description" rows="4" class="flex w-full rounded-md border bg-transparent px-3 py-2 text-sm" placeholder="Details of the violation…" />
           </div>
-        </div>
-        <DialogFooter>
-          <AppButton variant="outline" class="rounded-full" @click="showNew = false">Cancel</AppButton>
-          <AppButton class="rounded-full" :disabled="creating" @click="createViolation">
+        </form>
+        <template #footer>
+          <AppButton type="button" variant="outline" class="rounded-full" @click="showNew = false">Cancel</AppButton>
+          <AppButton type="submit" form="new-violation-form" class="rounded-full" :disabled="creating">
             {{ creating ? "Creating…" : "Create violation" }}
           </AppButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+        </template>
+    </AppBottomSheet>
   </div>
 </template>

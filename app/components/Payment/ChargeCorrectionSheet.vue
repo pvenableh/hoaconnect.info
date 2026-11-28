@@ -121,7 +121,7 @@ const memberName = (m: HoaMember) => [m.first_name, m.last_name].filter(Boolean)
 
 <template>
   <AppBottomSheet :open="open" :title="TITLES[mode]" size="md" @update:open="emit('update:open', $event)">
-    <div v-if="charge" class="space-y-4">
+    <form v-if="charge" id="charge-correction-form" class="space-y-4" @submit.prevent="send">
       <p class="text-sm t-text-muted">
         {{ charge.title }} · {{ chargeMemberName(charge.member) }} · {{ chargeCurrency(owed) }} owed
       </p>
@@ -208,12 +208,12 @@ const memberName = (m: HoaMember) => [m.first_name, m.last_name].filter(Boolean)
       </div>
 
       <div class="flex justify-end gap-2">
-        <AppButton variant="outline" class="rounded-full" @click="emit('update:open', false)">Cancel</AppButton>
-        <AppButton class="rounded-full" :disabled="!canSend || busy" @click="send">
+        <AppButton type="button" variant="outline" class="rounded-full" @click="emit('update:open', false)">Cancel</AppButton>
+        <AppButton type="submit" class="rounded-full" :disabled="!canSend || busy">
           <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           {{ mode === "edit" ? "Save" : mode === "waive" ? "Ask to Waive" : "Ask to Move" }}
         </AppButton>
       </div>
-    </div>
+    </form>
   </AppBottomSheet>
 </template>

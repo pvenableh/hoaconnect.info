@@ -278,7 +278,7 @@ const handleDelete = async (id: string) => {
             :title="`${editingId ? 'Edit' : 'Add'} Unit`"
             size="sm"
           >
-            <div class="grid gap-4 py-4">
+            <form id="unit-form" class="grid gap-4 py-4" @submit.prevent="handleSubmit">
               <div class="grid gap-2">
                 <Label for="unit-number">Unit Number *</Label>
                 <AppInput id="unit-number" v-model="form.unit_number" placeholder="101" />
@@ -295,9 +295,10 @@ const handleDelete = async (id: string) => {
                   <option value="inactive">Inactive</option>
                 </select>
               </div>
-            </div>
+            </form>
             <template #footer>
               <AppButton
+                type="button"
                 @click="
                   showModal = false;
                   resetForm();
@@ -306,7 +307,7 @@ const handleDelete = async (id: string) => {
               >
                 Cancel
               </AppButton>
-              <AppButton @click="handleSubmit">Save</AppButton>
+              <AppButton type="submit" form="unit-form">Save</AppButton>
             </template>
           </AppBottomSheet>
         </template>

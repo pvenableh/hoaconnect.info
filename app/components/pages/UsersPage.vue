@@ -790,15 +790,13 @@ useSeoMeta({
           </AppTabPanels>
 
           <!-- Approve Join Request Modal -->
-          <Dialog v-model:open="showApproveModal">
-            <AppDialogContent class="sm:max-w-[500px]">
-              <DialogHeader>
-                <DialogTitle>Approve Join Request</DialogTitle>
-                <DialogDescription>
-                  Approve this request and create a member record for the user.
-                </DialogDescription>
-              </DialogHeader>
-              <div v-if="selectedRequest" class="grid gap-4 py-4">
+          <AppBottomSheet
+            v-model:open="showApproveModal"
+            title="Approve Join Request"
+            description="Approve this request and create a member record for the user."
+            size="md"
+          >
+              <form v-if="selectedRequest" id="approve-join-request-form" class="grid gap-4 py-4" @submit.prevent="handleApproveRequest">
                 <!-- User Info -->
                 <div class="flex items-center gap-4 p-4 t-bg-subtle rounded-lg">
                   <div
@@ -865,16 +863,17 @@ useSeoMeta({
                     </option>
                   </select>
                 </div>
-              </div>
-              <DialogFooter>
+              </form>
+              <template #footer>
                 <AppButton
+                  type="button"
                   @click="showApproveModal = false"
                   variant="outline"
                   :disabled="isApproving"
                 >
                   Cancel
                 </AppButton>
-                <AppButton @click="handleApproveRequest" :disabled="isApproving">
+                <AppButton type="submit" form="approve-join-request-form" :disabled="isApproving">
                   <Icon
                     v-if="isApproving"
                     name="lucide:loader-2"
@@ -882,11 +881,11 @@ useSeoMeta({
                   />
                   Approve & Create Member
                 </AppButton>
-              </DialogFooter>
-            </AppDialogContent>
-          </Dialog>
+              </template>
+          </AppBottomSheet>
 
           <!-- Connect User Modal -->
+          <!-- allow-form-dialog: an account picker (search, then link), not a record form -->
           <Dialog v-model:open="showConnectModal">
             <AppDialogContent class="sm:max-w-[500px]">
               <DialogHeader>

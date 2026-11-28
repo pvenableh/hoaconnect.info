@@ -69,6 +69,7 @@ async function generate() {
 </script>
 
 <template>
+  <!-- allow-form-dialog: a generation wizard, not a record form -->
   <Dialog v-model:open="open">
     <AppDialogContent class="sm:max-w-lg">
       <DialogHeader>
