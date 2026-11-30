@@ -1019,7 +1019,13 @@ no icon fell back to `/favicon.ico`, while its touch icon already used its own t
 - After deploy (2026-11-30, live 19:12 UTC, about 4 minutes after the push): www.605lincolnroad.com links
   `/api/app-icon/605-lincoln/96.png` (200 `image/png`) as its one icon, and app.hoaconnect.info/auth/login keeps
   `/favicon.ico`.
-- Not checked: Search Console showing the tile once Google crawls the landing.
+- A bolder icon (session 16): the tile drew the logo's thin "605" faintly. 605 Lincoln Road now has its own icon,
+  "605 Lincoln Road Icon" (`948a79e5-5454-40da-b5d1-69ecafae8067`, in the logo's folder), set as its
+  `settings.icon`. It is the logo's own "605", strokes thickened, charcoal `#2b2b2b` on white, 1024×1024. "LINCOLN
+  ROAD" is left out because it cannot be read at favicon size. Its logo is unchanged. Live by `curl`: the landing's
+  icon link is that asset at `?width=96&height=96&format=png` (200, 96×96 PNG), and
+  `/api/app-icon/605-lincoln/180.png` renders the same mark (`max-age=3600`).
+- Not checked: Search Console showing the icon once Google crawls the landing.
 
 ## 8. Lessons from Earnest, and what is not verified
 
