@@ -282,6 +282,7 @@ const TYPE_LABEL: Record<string, string> = {
       </template>
 
       <!-- Payment modal -->
+      <!-- allow-form-dialog: Stripe checkout (card in Stripe's iframe), not a record form; its fields are Stripe's, so the sheet's dirty check and ⌘↩ cannot see them. -->
       <Dialog v-model:open="showPaymentModal">
         <AppDialogContent class="max-w-2xl">
           <DialogHeader>

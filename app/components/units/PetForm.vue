@@ -54,7 +54,7 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <form class="space-y-4" novalidate @submit.prevent="submit">
     <div class="flex items-center gap-3">
       <!-- allow-hairline-surface — a 64px photo WELL, not a card. The hairline is
            what shows the well is empty before a photo lands in it (the sibling
@@ -112,11 +112,11 @@ const submit = () => {
     </div>
 
     <div class="flex justify-end gap-2 pt-1">
-      <AppButton variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton class="rounded-full" :disabled="!canSubmit || submitting" @click="submit">
+      <AppButton type="button" variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
+      <AppButton type="submit" class="rounded-full" :disabled="!canSubmit || submitting">
         <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         {{ record ? "Save" : "Add pet" }}
       </AppButton>
     </div>
-  </div>
+  </form>
 </template>

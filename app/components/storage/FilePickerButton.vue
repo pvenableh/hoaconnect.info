@@ -46,6 +46,7 @@ function onSelect(files: PickedFile[]) {
       :size="size as any"
       type="button"
       :title="title || label"
+      :aria-label="iconOnly ? title || label || undefined : undefined"
       @click="open = true"
     >
       <Icon :name="icon" :class="iconOnly ? 'h-4 w-4' : 'mr-1.5 h-4 w-4'" />

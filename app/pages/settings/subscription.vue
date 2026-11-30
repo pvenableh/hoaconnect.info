@@ -310,6 +310,7 @@ const handleManageBilling = async () => {
     </section>
 
     <!-- Stripe checkout: the dialog is the card. -->
+    <!-- allow-form-dialog: Stripe checkout (card in Stripe's iframe), not a record form; its fields are Stripe's, so the sheet's dirty check and ⌘↩ cannot see them. -->
     <Dialog v-model:open="checkoutOpen">
       <AppDialogContent class="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>

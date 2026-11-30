@@ -402,6 +402,14 @@ describe("form-dialogs", () => {
   it("honours allow-form-dialog within two lines", () => {
     expect(findFormDialogs(sfc(`<!-- allow-form-dialog: wizard -->\n<Dialog>\n<Input />\n</Dialog>`)).allowed).toBe(1);
   });
+  it("follows child components when given them, and names the one holding the form", () => {
+    const kids = (body: string) =>
+      body.includes("<UploadPanel") ? [{ where: "", tpl: body }, { where: "UploadPanel", tpl: `<form><input /></form>` }] : [{ where: "", tpl: body }];
+    const tpl = `<Dialog>\n<AppDialogContent><UploadPanel /></AppDialogContent>\n</Dialog>`;
+    expect(findFormDialogs(sfc(tpl)).hits).toHaveLength(0);
+    expect(findFormDialogs(sfc(tpl), kids).hits[0]?.text).toMatch(/form in UploadPanel/);
+    expect(findFormDialogs(sfc(`<Dialog>\n<Viewer />\n</Dialog>`), kids).hits).toHaveLength(0);
+  });
 });
 
 describe("filter-pills", () => {

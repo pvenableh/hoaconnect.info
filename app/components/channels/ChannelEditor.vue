@@ -410,26 +410,31 @@ const toolbarButtons = computed(() => [
   {
     icon: "lucide:bold",
     command: "bold",
+    label: "Bold",
     action: () => editor.value?.chain().focus().toggleBold().run(),
   },
   {
     icon: "lucide:italic",
     command: "italic",
+    label: "Italic",
     action: () => editor.value?.chain().focus().toggleItalic().run(),
   },
   {
     icon: "lucide:strikethrough",
     command: "strike",
+    label: "Strikethrough",
     action: () => editor.value?.chain().focus().toggleStrike().run(),
   },
   {
     icon: "lucide:list",
     command: "bulletList",
+    label: "Bulleted list",
     action: () => editor.value?.chain().focus().toggleBulletList().run(),
   },
   {
     icon: "lucide:list-ordered",
     command: "orderedList",
+    label: "Numbered list",
     action: () => editor.value?.chain().focus().toggleOrderedList().run(),
   },
 ]);
@@ -539,6 +544,9 @@ defineExpose({
           size="sm"
           class="h-7 w-7 p-0"
           :class="{ 't-bg-subtle': editor.isActive(button.command) }"
+          :aria-label="button.label"
+          :title="button.label"
+          :aria-pressed="editor.isActive(button.command)"
           @click="button.action"
         >
           <Icon :name="button.icon" class="w-4 h-4" />
@@ -552,6 +560,8 @@ defineExpose({
           size="sm"
           class="h-7 w-7 p-0"
           :disabled="isUploading"
+          :aria-label="isUploading ? 'Uploading…' : 'Attach files'"
+          :title="isUploading ? 'Uploading…' : 'Attach files'"
           @click="fileInput?.click()"
         >
           <Icon
@@ -598,6 +608,8 @@ defineExpose({
           size="sm"
           class="h-7 w-7 p-0 opacity-50 hover:opacity-100"
           :disabled="isUploading"
+          :aria-label="isUploading ? 'Uploading…' : 'Attach files'"
+          :title="isUploading ? 'Uploading…' : 'Attach files'"
           @click="fileInput?.click()"
         >
           <Icon

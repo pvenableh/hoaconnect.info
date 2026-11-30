@@ -634,7 +634,16 @@ export const FORM_DIALOG_MARKER = "allow-form-dialog";
 const DIALOG_OPEN = /<Dialog(?=[\s>/]|$)/g;
 const FORM_CONTROL =
   /<(?:form|input|textarea|select|Input|AppInput|Textarea|AppTextarea|Select|DateInput|DateTimeInput|Switch|Checkbox|RadioGroup)(?=[\s>/]|$)/;
-export function findFormDialogs(src: string) {
+/**
+ * `children`, when given, returns the templates of the child components a
+ * Dialog's body reaches (scripts/lib/vue-components.ts `reachedTemplates`), so
+ * a Dialog whose form lives in a child (`<DocumentsBatchDocumentUpload>`) is
+ * found too, named by the component that holds the form (plan session 18).
+ */
+export function findFormDialogs(
+  src: string,
+  children?: (body: string) => { where: string; tpl: string }[],
+) {
   const tpl = blankComments(templateOnly(src), "vue");
   const raw = src.split("\n");
   const hits: Hit[] = [];
@@ -645,13 +654,18 @@ export function findFormDialogs(src: string) {
     if (tagEnd !== -1 && tpl[tagEnd - 1] === "/") continue; // <Dialog … /> has no body
     const close = tpl.indexOf("</Dialog>", start);
     const body = tpl.slice(start, close === -1 ? undefined : close);
-    if (!FORM_CONTROL.test(body)) continue;
+    let via = "";
+    if (!FORM_CONTROL.test(body)) {
+      const child = children?.(body).find((c) => c.where && FORM_CONTROL.test(blankComments(c.tpl, "vue")));
+      if (!child) continue;
+      via = ` (form in ${child.where})`;
+    }
     const line = tpl.slice(0, start).split("\n").length;
     if (hasMarker(raw, line - 1, FORM_DIALOG_MARKER, 2)) {
       allowed += 1;
       continue;
     }
-    hits.push({ line, text: trim(raw[line - 1] ?? "") });
+    hits.push({ line, text: trim(raw[line - 1] ?? "") + via });
   }
   return { hits, allowed };
 }

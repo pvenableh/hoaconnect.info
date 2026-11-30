@@ -1,10 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import type { UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
 
 const { confirm } = useConfirm();
@@ -257,17 +252,12 @@ const { buildOrgPath } = useOrgNavigation();
         </UnitsUnitRecordList>
       </template>
 
-      <!-- Add/Edit modal -->
-      <Dialog v-model:open="showModal">
-        <AppDialogContent class="sm:max-w-[560px]">
-          <DialogHeader>
-            <DialogTitle class="capitalize">{{ modalTitle }}</DialogTitle>
-          </DialogHeader>
-          <UnitsPetForm v-if="formKind === 'pet'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
-          <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
-          <UnitsLeaseForm v-else :members="members" :record="editing" :upload="uploadLeaseDocument" @submit="onSubmit" @cancel="showModal = false" />
-        </AppDialogContent>
-      </Dialog>
+      <!-- Add/Edit sheet -->
+      <AppBottomSheet v-model:open="showModal" :title="modalTitle">
+        <UnitsPetForm v-if="formKind === 'pet'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
+        <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
+        <UnitsLeaseForm v-else :members="members" :record="editing" :upload="uploadLeaseDocument" @submit="onSubmit" @cancel="showModal = false" />
+      </AppBottomSheet>
     </PageContainer>
   </div>
 </template>

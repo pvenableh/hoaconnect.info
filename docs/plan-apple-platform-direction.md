@@ -109,7 +109,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 15      | **The platform's own sitemap.** app.hoaconnect.info/sitemap.xml lists its public pages only, not the sign-in-only routes (`/ops/*`, `/ui-kit`, `/dashboard`, `/settings/*`…), by a `sitemap` filter in `core/nuxt.config.ts`. A community domain's sitemap is unchanged, and empty under No index. | —       | Sonnet 5.5 | `core/nuxt.config.ts`; `sitemap-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/builder/sitemap.js` | [x]   |
 | 16      | **Live checks and a community's own favicon.** No index switched on and off on www.605lincolnroad.com; both sitemaps submitted to Search Console; a community without an icon gets its tile as its favicon (96px), and 605 Lincoln Road gets a bold icon of its own. Recorded under §7 session 15. | —       | Sonnet 5.5 | `useOrgBranding.ts`; `core/shared/pwa/app-icon.ts`; `sitemap-tenant.ts` | [x]   |
 | 17      | **⌘↩ in every sheet form.** The Members add/edit sheet and the sheets whose body is a shared component (`RequestForm`, `ChargeForm`, `BatchDocumentUpload`) get a `<form>` that Save submits, so the sheet's ⌘↩ (`requestSubmit`) sends them. First read every button inside, child components too (`PostingPause`, `HelperAreaSwitches`, service history), and type each one, so none turns into Save. `sheet-form-buttons` follows child components, not just templates. | H7 part | Sonnet 5.5 | §7 session 6 Not checked; `App/BottomSheet.vue:190-215`; `pages/MembersPage.vue`; `requests/RequestForm.vue`; `Payment/ChargeForm.vue`; `Documents/BatchDocumentUpload.vue`; `tests/components/sheet-form-buttons.test.ts` | [x]   |
-| 18      | **The last upload dialog becomes a sheet.** The Categories tab's "Upload Documents" (`DocumentCategoryView`) still opens `BatchDocumentUpload` in a shadcn `Dialog`; move it onto `AppBottomSheet` as `DocumentsPage` does, so ⌘↩ and the discard confirm reach it. `audit:form-dialogs` missed it because the `<form>` lives in a child: make `findFormDialogs` follow child components the way `sheet-form-buttons` does, and move or tag what else it finds. Name the channel editor's six icon-only toolbar buttons (`aria-label` and `title`). Then press plain Enter with real keys (`computer` key action, not a dispatched event) in a single-line field of each session 17 sheet, and in the new-category field. | H7 part | Sonnet 5.5 | §7 session 17 Not checked; `Documents/DocumentCategoryView.vue:635-650`; `pages/DocumentsPage.vue:866-877`; `scripts/audit-form-dialogs.ts`; `scripts/lib/audit-matchers.ts` (`findFormDialogs`); `tests/components/sheet-form-buttons.test.ts` (`nuxtName`, `reached`); `channels/ChannelEditor.vue:534-546` | [ ]   |
+| 18      | **The last upload dialog becomes a sheet.** The Categories tab's "Upload Documents" (`DocumentCategoryView`) still opens `BatchDocumentUpload` in a shadcn `Dialog`; move it onto `AppBottomSheet` as `DocumentsPage` does, so ⌘↩ and the discard confirm reach it. `audit:form-dialogs` missed it because the `<form>` lives in a child: make `findFormDialogs` follow child components the way `sheet-form-buttons` does, and move or tag what else it finds. Name the channel editor's six icon-only toolbar buttons (`aria-label` and `title`). Then press plain Enter with real keys (`computer` key action, not a dispatched event) in a single-line field of each session 17 sheet, and in the new-category field. | H7 part | Sonnet 5.5 | §7 session 17 Not checked; `Documents/DocumentCategoryView.vue:635-650`; `pages/DocumentsPage.vue:866-877`; `scripts/audit-form-dialogs.ts`; `scripts/lib/audit-matchers.ts` (`findFormDialogs`); `tests/components/sheet-form-buttons.test.ts` (`nuxtName`, `reached`); `channels/ChannelEditor.vue:534-546` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1097,6 +1097,60 @@ components and the test (only the three old unused-variable warnings).
 - The Categories tab's "Upload Documents" is `DocumentCategoryView`'s own shadcn `Dialog`, not a sheet, so ⌘↩ does
   not reach it. It now holds a form too, so Enter in a title field uploads there as well.
 - The channel editor's six toolbar buttons have no accessible name (seen in passing; not this session's).
+
+### Session 18 — The last upload dialog becomes a sheet (2026-11-30)
+
+**What changed.**
+
+- **Categories › Upload Documents** (`DocumentCategoryView`) opens `BatchDocumentUpload` in `AppBottomSheet`
+  (`size="lg"`), as `DocumentsPage` does: title and description moved to the sheet's props. The shadcn `Dialog`
+  imports stay for the delete confirm.
+- **`audit:form-dialogs` follows child components.** The component graph that `sheet-form-buttons` walked moved to
+  `scripts/lib/vue-components.ts` (`nuxtName`, `componentIndex`, `reachedTemplates`, `inPage`); the test now imports
+  it, unchanged in behaviour. `findFormDialogs(src, children?)` reads a Dialog's body and, when it holds no control of
+  its own, every child template it reaches (each with its own teleported overlays cut), and names the child that
+  holds the form: `… (form in DocumentsBatchDocumentUpload)`. With the old `DocumentCategoryView` stashed, the audit
+  reported it at line 636. A unit case in `audit-matchers.test.ts` covers following and not following.
+- **What else it found (4), now 0, baseline unchanged at 0.**
+  - The unit page's pet / vehicle / lease form (`admin/units/[id].vue`) moved to `AppBottomSheet` (title "Add pet",
+    "Edit lease"…). `UnitsPetForm`, `UnitsVehicleForm`, `UnitsLeaseForm` have a `<form novalidate
+    @submit.prevent="submit">` root, Save/Add `type="submit"`, Cancel and the lease's "Choose the PDF" `type="button"`.
+    `sheet-form-buttons` now reads this sheet too and passes.
+  - Three Stripe checkouts (`[slug]/payments`, `payments`, `settings/subscription`) are tagged
+    `allow-form-dialog`: the card fields are Stripe's iframe, so the sheet's dirty check and ⌘↩ cannot see them, and
+    it is a payment, not a record form.
+- **Channel editor toolbar named.** Bold, Italic, Strikethrough, Bulleted list, Numbered list (`aria-label`, `title`,
+  and `aria-pressed` from `editor.isActive`), and the paperclip "Attach files" ("Uploading…" while busy), in both the
+  toolbar and the no-toolbar corner. `StorageFilePickerButton` gives an icon-only button its title as `aria-label`
+  ("Attach from library").
+
+**Checked, and how.** Browser pane (hidden, 1024×768), this session's dev server on 3003, Harborview Lofts demo. Plain
+Enter and ⌘↩ were pressed with real keys (`computer` key action) in a focused field. A capture-phase `submit` listener
+on `document` recorded and stopped each submit; on the Categories tab `fetch` was also stubbed to reject non-GET
+requests, so nothing was saved.
+
+- **Categories › Upload Documents**: opens as the sheet (centred at this width) with its `<form>`. Enter in the
+  new-category field made one category POST (blocked) and no submit. With a file queued, Enter in its title submitted
+  once ("Upload 1 File"), and ⌘↩ once more. Escape with a file queued raised "Discard changes?"; Keep editing kept it.
+- **Members › Add Member**: Enter in First name submitted `member-form` once, Save as submitter.
+- **New request (admin requests)**: Enter in the empty title did nothing (Submit disabled); with a title, once.
+- **New charge (Finances)**: Enter in the title with no member or amount did nothing; with Ava Bennett and 125.50,
+  Enter in Amount submitted once ("Create charge"); `novalidate` let the cents through.
+- **Unit 101 › Add pet**: opens as the sheet titled "Add pet"; Enter in the empty name did nothing, with "Bella" once
+  ("Add pet"); Escape raised "Discard changes?".
+- **Channel editor** (in the request sheet): the five toolbar buttons and "Attach files" read their names in the DOM.
+
+Also run: `pnpm test` (319 files, 5105 tests), `typecheck` (exit 0), `audit:all` (24 green), ESLint on the changed
+files (only six old warnings: unused vars, ternary-as-statement in the unit page).
+
+**Not checked.**
+
+- The pause form has only textareas (notes), so it has no single-line field: Enter there is a newline.
+- Members' edit sheet (Add was used; the form is the same), the vehicle and lease sheets (same shape as the pet's),
+  and the File library's batch upload (the same component as the Categories one).
+- 375, 820 and dark: only 1024 was used. A screen reader was not run over the toolbar.
+- "Attach from library" did not render in the request sheet (no upload source there), so its `aria-label` was read
+  from the source only.
 
 ## 8. Lessons from Earnest, and what is not verified
 

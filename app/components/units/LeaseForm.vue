@@ -79,7 +79,7 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <form class="space-y-4" novalidate @submit.prevent="submit">
     <div class="grid grid-cols-2 gap-3">
       <div>
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Tenant *</label>
@@ -122,7 +122,7 @@ const submit = () => {
       <div>
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Signed lease (PDF)</label>
         <div class="flex items-center gap-2 min-w-0">
-          <AppButton variant="outline" size="sm" class="shrink-0" :disabled="uploading" @click="fileInput?.click()">
+          <AppButton type="button" variant="outline" size="sm" class="shrink-0" :disabled="uploading" @click="fileInput?.click()">
             <Icon :name="uploading ? 'lucide:loader-2' : 'lucide:paperclip'" class="w-4 h-4" :class="{ 'animate-spin': uploading }" />
             {{ documentId ? "Replace" : "Choose the PDF" }}
           </AppButton>
@@ -139,11 +139,11 @@ const submit = () => {
     </div>
 
     <div class="flex justify-end gap-2 pt-1">
-      <AppButton variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton class="rounded-full" :disabled="!canSubmit || submitting" @click="submit">
+      <AppButton type="button" variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
+      <AppButton type="submit" class="rounded-full" :disabled="!canSubmit || submitting">
         <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         {{ record ? "Save" : "Add lease" }}
       </AppButton>
     </div>
-  </div>
+  </form>
 </template>

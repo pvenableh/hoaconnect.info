@@ -5,7 +5,9 @@
  *
  * A record's form is one component in `AppBottomSheet` — a sheet on phones, a
  * centred dialog on desktop — and edit opens the same form filled in. A RATCHET.
- * The vendored `ui/` parts are exempt by path.
+ * The vendored `ui/` parts are exempt by path. Child components are followed
+ * (scripts/lib/vue-components.ts), so a Dialog whose `<form>` lives in a child
+ * component is found too (session 18: the Categories tab's upload dialog was not).
  *
  * Usage:
  *   pnpm audit:form-dialogs           # report (always exits 0)
@@ -14,6 +16,7 @@
  */
 import { runFileAudit, isVendoredUi } from "./lib/audit-kit";
 import { findFormDialogs } from "./lib/audit-matchers";
+import { reachedTemplates } from "./lib/vue-components";
 
 /**
  * ⚠️ NEVER raise this — see scripts/lib/audit-kit.ts.
@@ -29,7 +32,8 @@ runFileAudit({
   script: "audit-form-dialogs.ts",
   baseline: BASELINE,
   globs: ["app/**/*.vue", "core/app/**/*.vue"],
-  scan: (src) => findFormDialogs(src),
+  // Child components are followed: a Dialog whose form lives in a child counts.
+  scan: (src) => findFormDialogs(src, (body) => reachedTemplates(body)),
   exclude: isVendoredUi,
   fix: [
     "Move the form into its own component and open it in `<AppBottomSheet>` — plan §2.3.",

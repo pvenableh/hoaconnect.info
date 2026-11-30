@@ -12,101 +12,24 @@
  * (and the components it uses, and so on), so a sheet whose <form> lives in a
  * shared component (RequestsRequestForm) counts as holding a form, and a
  * typeless button inside PostingPause fails here. A tag resolves to a file by
- * Nuxt's auto-import name (directory prefix + file name); tags that resolve to
- * nothing here (shadcn ui, NuxtLink, third-party) are not followed, and a
- * child's dialogs and menus are skipped, since they teleport out of the form.
+ * Nuxt's auto-import name (scripts/lib/vue-components.ts, shared with
+ * audit:form-dialogs); tags that resolve to nothing here (shadcn ui, NuxtLink,
+ * third-party) are not followed, and a child's dialogs and menus are skipped,
+ * since they teleport out of the form.
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { componentIndex, reachedTemplates, walkVue as walk } from "../../scripts/lib/vue-components";
 
-const walk = (d: string): string[] =>
-  readdirSync(d).flatMap((f) => {
-    const p = join(d, f);
-    if (statSync(p).isDirectory()) return p.endsWith(join("components", "ui")) ? [] : walk(p);
-    return p.endsWith(".vue") ? [p] : [];
-  });
-
-const pascal = (s: string) =>
-  s
-    .split(/[-_.\s]+/)
-    .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
-    .join("");
-
-/**
- * Nuxt's component name for a file under a components dir: each directory
- * PascalCased, then the file name, with the file name's leading words dropped
- * where they repeat the end of the prefix (Members/MembersPage → MembersPage).
- */
-function nuxtName(componentsDir: string, file: string): string {
-  const segs = relative(componentsDir, file).replace(/\.vue$/, "").split(sep).map(pascal);
-  let base = segs.pop()!;
-  if (base === "Index" && segs.length) base = "";
-  const prefix = segs.join("");
-  for (let i = 0; i < segs.length; i++) {
-    const tail = segs.slice(i).join("");
-    if (base.startsWith(tail)) return segs.slice(0, i).join("") + base;
-  }
-  return prefix + base;
-}
-
-const COMPONENT_DIRS = [join("app", "components"), join("core", "app", "components")];
-const byName = new Map<string, string>();
-for (const dir of COMPONENT_DIRS) {
-  try {
-    for (const f of walk(dir)) byName.set(nuxtName(dir, f), f);
-  } catch {
-    // core may have no components dir
-  }
-}
-
-const templateOf = (src: string) => {
-  const a = src.indexOf("<template");
-  const b = src.lastIndexOf("</template>");
-  return a < 0 || b < 0 ? "" : src.slice(a, b);
-};
-
-const COMPONENT_TAG = /<([A-Z][A-Za-z0-9]*)\b/g;
-
-// Overlays that teleport to <body>: their buttons are not inside the sheet's
-// form in the DOM, so a child component's dialog or menu is left out (and not
-// followed). The sheet's own block is read whole, as before.
-const TELEPORTED = [
-  "Teleport",
-  "AppBottomSheet",
-  "DialogContent",
-  "AppDialogContent",
-  "AlertDialogContent",
-  "SheetContent",
-  "AppSheetContent",
-  "PopoverContent",
-  "AppPopoverContent",
-  "DropdownMenuContent",
-  "AppDropdownMenuContent",
-  "SelectContent",
-  "AppSelectContent",
-];
-const inPage = (tpl: string) =>
-  TELEPORTED.reduce((t, tag) => t.replace(new RegExp(`<${tag}\\b[\\s\\S]*?<\\/${tag}>`, "g"), ""), tpl);
+const byName = componentIndex();
 
 // The button components are what this test reads, not containers of buttons.
 const NOT_FOLLOWED = new Set(["AppBottomSheet", "AppButton"]);
 
 /** The sheet's own block plus every component template it reaches, by file. */
-function reached(block: string): { where: string; tpl: string }[] {
-  const out: { where: string; tpl: string }[] = [{ where: "", tpl: block }];
-  const seen = new Set<string>();
-  for (let i = 0; i < out.length; i++) {
-    for (const m of out[i]!.tpl.matchAll(COMPONENT_TAG)) {
-      const file = byName.get(m[1]!);
-      if (!file || seen.has(file) || NOT_FOLLOWED.has(m[1]!)) continue;
-      seen.add(file);
-      out.push({ where: ` (via ${m[1]})`, tpl: inPage(templateOf(readFileSync(file, "utf8"))) });
-    }
-  }
-  return out;
-}
+const reached = (block: string) =>
+  reachedTemplates(block, NOT_FOLLOWED).map((p) => ({ ...p, where: p.where ? ` (via ${p.where})` : "" }));
 
 // A `>` inside a quoted attribute (`v-if="n > 0"`) does not end the tag.
 const BUTTON_TAG = /<(AppButton|Button|button)\b(?:[^>"']|"[^"]*"|'[^']*')*>/g;

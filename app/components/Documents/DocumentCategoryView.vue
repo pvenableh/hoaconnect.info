@@ -632,22 +632,19 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
       </div>
     </div>
 
-    <!-- Batch Upload Dialog -->
-    <Dialog v-model:open="showBatchUploadDialog">
-      <AppDialogContent class="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Upload Documents</DialogTitle>
-          <DialogDescription>
-            Upload documents to your organization. Files will be stored in the default folder.
-          </DialogDescription>
-        </DialogHeader>
-        <DocumentsBatchDocumentUpload
-          :initial-folder="orgFolder"
-          @complete="handleBatchUploadComplete"
-          @close="showBatchUploadDialog = false"
-        />
-      </AppDialogContent>
-    </Dialog>
+    <!-- Batch Upload Sheet -->
+    <AppBottomSheet
+      v-model:open="showBatchUploadDialog"
+      title="Upload Documents"
+      description="Upload documents to your organization. Files will be stored in the default folder."
+      size="lg"
+    >
+      <DocumentsBatchDocumentUpload
+        :initial-folder="orgFolder"
+        @complete="handleBatchUploadComplete"
+        @close="showBatchUploadDialog = false"
+      />
+    </AppBottomSheet>
 
     <!-- Batch Edit Dialog -->
     <DocumentsDocumentBatchEdit
