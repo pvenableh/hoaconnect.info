@@ -941,9 +941,8 @@ only (inert in dev), so it can be seen only after the next deploy.
 
 **Not checked.**
 
-- The tick itself on an iPhone: Peter, please tap a switch (Account → Preferences → Show app names) on the phone,
-  after the update fix deploys and the app has refreshed once.
-- That the banner now clears with one Refresh on the phone.
+- [x] The tick on an iPhone: Account → Preferences → Show app names ticks (Peter, 2026-11-30, on `2.1.49616e6`).
+- [x] The update banner clears: the phone reached the fixed build and stayed on it (same check).
 - A disabled switch under a coarse pointer (idle tick, tap falls through), and a switch reached through an outside
   `<Label for>` (it flips through the shadcn switch and does not tick; only the switch itself carries the tick).
 - The other 22 files' switches one by one; they are the same tag with the same props.
