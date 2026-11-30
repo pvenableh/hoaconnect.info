@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 (code side; device walk pending), 2, 3, 4, 5, 6, 7, 8, 9 (device checks pending) and 10 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1, 2, 3, 4, 5, 6, 7, 8, 9 (launcher shortcuts unchecked) and 10 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -92,7 +92,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 
 | Session | What                                                                                                                                                                                                                                                                                  | Closes  | Model      | Read first                                                                                             | State |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------- | ------------------------------------------------------------------------------------------------------ | ----- |
-| 1       | **Truth on a device.** Peter walks `push-verification.md` on his iPhone. Copy Earnest's `public/media-probe.html` and read what iOS reports with Increase Contrast and Reduce Transparency on. Find where `material-*` is applied. Add `apple-mobile-web-app-title`.                  | H1 part | Sonnet 5.5 | `docs/push-verification.md`; `earnest-ui.css:1298-1413`; `core/nuxt.config.ts:385-400`                 | [[~]   |
+| 1       | **Truth on a device.** Peter walks `push-verification.md` on his iPhone. Copy Earnest's `public/media-probe.html` and read what iOS reports with Increase Contrast and Reduce Transparency on. Find where `material-*` is applied. Add `apple-mobile-web-app-title`.                  | H1 part | Sonnet 5.5 | `docs/push-verification.md`; `earnest-ui.css:1298-1413`; `core/nuxt.config.ts:385-400`                 | [[x]   |
 | 2       | **Solid surfaces.** Every `backdrop-filter` rule answers Reduce Transparency and Increase Contrast. Appearance gains a per-device Solid surfaces switch that applies the same rules by attribute, stamped before first paint. Port Earnest's PostCSS copy so rules stay written once. | H2      | Sonnet 5.5 | E§7 third bullet; Earnest `scripts/postcss-solid-surfaces.ts`, `useSolidSurfaces`; `useAppearance.ts`  | [[x]   |
 | 3       | **Motion that degrades.** Under reduced motion, slides become 150ms fades (sheet, slide-over, page push). Add `audit:easing` to `audit:all` at today's count and lower it.                                                                                                            | H4      | Sonnet 5.5 | E§6b; `variables.css:50-85`; `core/shared/motion/index.ts`; Earnest `scripts/audit-easing.ts`          | [[x]   |
 | 4       | **Width classes and orientation.** One composable returns `widthClass` and `pointer`; the three `matchMedia` sites read it. Add left, right and top safe-area insets to the shell, dock and sheet, then drop `orientation` from the manifest. No visual change at a phone upright.    | H3, H5  | Opus 5.5   | E§6c first bullet; Earnest `app/composables/useAppsMode.ts`; `Dock.vue:30-45`; `BottomSheet.vue:60-75` | [x]   |
@@ -120,7 +120,7 @@ a list, not found mid-sweep.
 
 One subsection per session, in Earnest's form: what changed, what was checked and how, what was not checked.
 
-### Session 1 — Truth on a device (2026-11-27, code side; device walk pending)
+### Session 1 — Truth on a device (2026-11-27; device walk 2026-11-28 and 2026-11-30)
 
 **What changed.**
 
@@ -154,13 +154,24 @@ refused the localhost tab this session, so checks were by `curl`; nothing here c
 
 **Not checked — Peter's device walk.**
 
-- [ ] Media probe, Safari tab and Home Screen, with Reduce Transparency, Increase Contrast and Reduce Motion each
-      toggled. Needs this commit deployed. Record per query: supported or not, and whether it changes live.
+- [x] Media probe (2026-11-30, iPhone, after `37f7ea7f` deployed). With Reduce Transparency, Increase Contrast and
+      Reduce Motion each toggled, nothing changed: the only queries that matched were `prefers-contrast: no-preference`
+      and `display-mode: browser`. So, as in Earnest, iOS gives a page neither `prefers-reduced-transparency` nor
+      `prefers-contrast`; on iOS the Solid surfaces switch (session 2) is the only way to turn glass off. Two things
+      Peter did not note: whether the page was reloaded after each toggle, and whether one run was from the Home Screen
+      (`display-mode: browser` says the run reported was a Safari tab). WebKit does ship `prefers-reduced-motion`, so
+      Reduce Motion not matching is unexpected; that one alone is worth one recheck with a reload.
 - [x] `docs/push-verification.md`: the iPhone row passed on 2026-11-28 (subscribe, received closed, tap opens, badge
       sets and clears; the in-place second tap not tried). Desktop Chrome receives with a tab open once subscribed. Long-press shows no
       shortcuts on iOS, so session 9's launch intents are checkable only on Android or desktop Chrome. Found on the way and
       fixed in `68657de9`: a community reached as a path got the platform's manifest, and every static icon was missing.
-- [ ] Add to Home Screen on a community host offers the community's name, not "HOA Connect".
+- [x] Add to Home Screen on a community host offers the community's name, not "HOA Connect" (2026-11-30, on
+      www.605lincolnroad.com): it offered "605 Lincoln Road - Premiere Office Space…". That is `homeScreenName` working
+      as built: the org's settings title, the same string as the manifest's `name` and `short_name` (checked by `curl`).
+      Two follow-ups it shows: a settings title is a page title, too long for an icon label, so `homeScreenName` wants
+      a short name of its own (the org name, or a new field); and the icon is HOA Connect's, because
+      `apple-touch-icon.png` and the manifest icons are static platform files. The page also has two
+      `apple-touch-icon` links.
 - [x] The haptic switch-checkbox from §8, on `/haptic-probe.html` (2026-11-28, iOS version and tab vs Home Screen not
       noted). **Ticks:** 1 (the visible switch), 3 (a `<label>` for a switch at opacity 0) and 4 (a label for a
       `display: none` switch). **No tick:** 2 (`navigator.vibrate`), 5 (script calls `label.click()`), 6 (script calls
@@ -170,7 +181,7 @@ refused the localhost tab this session, so checks were by `curl`; nothing here c
       surface IS a `<label>` for a hidden switch (a toggle, a segmented control, a checkbox row) ticks on its own tap.
       Snaps, detents and swipes that land after the finger lifts cannot tick on iOS.
 
-When those are in, write the results here, tick session 1 in §6, and move the §8 items they settle.
+All in as of 2026-11-30; session 1 is ticked in §6 and §8 is updated.
 
 ### Session 2 — Solid surfaces (2026-11-27)
 
@@ -635,7 +646,7 @@ ESLint on the changed files (the two old warnings in `Nav.vue`).
   the pane.
 - Motion was not watched (hidden pane); only end states were read.
 
-### Session 9 — Installed app (2026-11-28; device checks pending)
+### Session 9 — Installed app (2026-11-28; iPhone checks 2026-11-30, launcher shortcuts pending)
 
 **What changed.**
 
@@ -691,13 +702,18 @@ ESLint on the changed files (the two old warnings in `Nav.vue`).
 
 **Not checked.**
 
-- [ ] **The tick on an iPhone.** The pane has no haptics; it proves the switch flips from a real tap, which is what row
-  4 of the probe needed. Tap Tint off on `/ui-kit`, or any segmented control, on the phone once deployed.
-- [ ] **A declarative push on an iPhone.** WebKit taking the extra keys, and which path showed it, as in Earnest. The
-  test push (`/api/user/push/test`) goes through `sendPushToUser` with `url` set to `safeRequestOrigin(event)`, so on a
-  deployed host it sends the declarative shape; Send test on the phone is the check.
+- [x] **The tick on an iPhone** (2026-11-30). The Light / Dark / Auto segmented control on Appearance ticks on each
+  tap. The switches on the same page (Tint, Show app names) do not, as expected: they are the stock shadcn `Switch`,
+  which session 9 did not wrap.
+- [x] **A declarative push on an iPhone** (2026-11-30). Send test on the deployed build arrives, and tapping it opens
+  the app, so WebKit takes the extra keys without breaking delivery. Which path showed it (WebKit's declarative
+  display or the service worker's fallback) cannot be told from the phone; the two show the same title and body.
+  The test push (`/api/user/push/test`) goes through `sendPushToUser` with `url` set to `safeRequestOrigin(event)`, so
+  on a deployed host it sends the declarative shape.
 - [ ] **Shortcuts from a launcher.** iOS shows none (session 1), so Android or desktop Chrome; the URLs were loaded by
-  hand, not from a long-press.
+  hand, not from a long-press. 2026-11-30: no Android to hand; installed as a Chrome app on the Mac, right-clicking it
+  showed no shortcuts. Not yet tried: the Dock icon's menu while the app is open, and a reinstall since the manifest
+  gained its shortcuts (Chrome reads them at install). Still open.
 - The 820 and 1440 widths were not looked at for the segmented control beyond the desktop click; Beaumont not opened.
 - The shadcn switch, toggle group and checkbox rows do not tick yet; `AppHapticTick` is ready for them.
 
@@ -780,8 +796,11 @@ Carry these over; each cost Earnest a round.
 
 Not verified:
 
-- That `prefers-contrast` and `prefers-reduced-transparency` are dead on iOS in HOA Connect too. Earnest saw it on one
-  iPhone on 2026-11-27. Session 1 checks.
+- ~~That `prefers-contrast` and `prefers-reduced-transparency` are dead on iOS in HOA Connect too.~~ Settled on a
+  device 2026-11-30 (session 1): neither changes on iOS; Solid surfaces is the iOS route. Reduce Motion not matching
+  either is unexplained and wants one recheck with a reload.
+- Which path displays a declarative push on iOS: WebKit or the service worker's fallback (session 9). Both arrive and
+  open the app.
 - ~~An iOS haptic path.~~ Settled on a device 2026-11-28 (session 1): a switch ticks when the person's own tap lands on
   it or its label, hidden or not; a flip from script never does. No Apple or WebKit page was read for it.
 - Whether iOS 26 honours `theme-color` or tints its bars from the page background (E§7). HOA Connect sets `theme-color`
