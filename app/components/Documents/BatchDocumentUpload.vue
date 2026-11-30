@@ -404,8 +404,8 @@ const allComplete = computed(
       ref="dropZoneRef"
       class="relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 cursor-pointer"
       :class="{
-        'border-blue-500 bg-blue-50 scale-[1.02]': isOverDropZone,
-        't-border t-bg-subtle hover:border-blue-400 hover:bg-blue-50/50':
+        'border-primary bg-primary/10 scale-[1.02]': isOverDropZone,
+        't-border t-bg-subtle hover:border-primary/50 hover:bg-primary/5':
           !isOverDropZone,
       }"
       @click="triggerFileInput"
@@ -414,7 +414,7 @@ const allComplete = computed(
         <div
           class="w-20 h-20 rounded-full flex items-center justify-center transition-all duration-200"
           :class="{
-            'bg-blue-100 scale-110': isOverDropZone,
+            'bg-primary/15 scale-110': isOverDropZone,
             't-bg-subtle': !isOverDropZone,
           }"
         >
@@ -422,7 +422,7 @@ const allComplete = computed(
             name="heroicons:cloud-arrow-up"
             class="h-10 w-10 transition-colors"
             :class="{
-              'text-blue-600': isOverDropZone,
+              'text-primary': isOverDropZone,
               't-text-muted': !isOverDropZone,
             }"
           />
@@ -433,7 +433,7 @@ const allComplete = computed(
             {{ isOverDropZone ? "Drop files here" : "Drag and drop files here" }}
           </p>
           <p class="text-sm t-text-muted mt-1">
-            or <span class="text-blue-600 font-medium">click to browse</span>
+            or <span class="text-primary font-medium">click to browse</span>
           </p>
         </div>
 
@@ -471,7 +471,7 @@ const allComplete = computed(
             <button
               type="button"
               @click="showNewCategoryInput = true"
-              class="text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
+              class="text-sm text-primary hover:underline font-medium flex items-center gap-1"
               :disabled="isUploading"
             >
               <Icon name="heroicons:plus" class="h-4 w-4" />
@@ -493,7 +493,7 @@ const allComplete = computed(
                 type="button"
                 @click="handleCreateCategory"
                 :disabled="creatingCategory || !newCategoryName.trim()"
-                class="flex-1 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm font-medium"
+                class="flex-1 px-3 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm font-medium"
               >
                 <Icon v-if="creatingCategory" name="heroicons:arrow-path" class="h-4 w-4 animate-spin inline mr-1" />
                 {{ creatingCategory ? 'Creating...' : 'Create Category' }}
@@ -551,7 +551,7 @@ const allComplete = computed(
           variant="ghost"
           size="sm"
           @click="clearQueue"
-          class="t-text-muted hover:text-red-600"
+          class="t-text-muted hover:text-destructive"
         >
           Clear All
         </AppButton>
@@ -560,7 +560,7 @@ const allComplete = computed(
       <!-- Progress Bar (when uploading) -->
       <div v-if="isUploading" class="t-bg-subtle rounded-full h-2 overflow-hidden">
         <div
-          class="bg-blue-500 h-full transition-all duration-300 ease-out"
+          class="bg-primary h-full transition-all duration-300 ease-out"
           :style="{
             width: `${(uploadProgress.current / uploadProgress.total) * 100}%`,
           }"
@@ -572,12 +572,12 @@ const allComplete = computed(
         <div
           v-for="queuedFile in fileQueue"
           :key="queuedFile.id"
-          class="flex items-center gap-3 p-3 bg-white border rounded-lg transition-all duration-200"
+          class="flex items-center gap-3 p-3 t-bg-elevated border rounded-lg transition-all duration-200"
           :class="{
             't-border': queuedFile.status === 'pending',
-            'border-blue-300 bg-blue-50': queuedFile.status === 'uploading',
-            'border-green-300 bg-green-50': queuedFile.status === 'success',
-            'border-red-300 bg-red-50': queuedFile.status === 'error',
+            'border-primary/50 bg-primary/10': queuedFile.status === 'uploading',
+            'border-success/50 bg-success/15': queuedFile.status === 'success',
+            'border-destructive/50 bg-destructive/15': queuedFile.status === 'error',
           }"
         >
           <!-- File Icon -->
@@ -585,28 +585,28 @@ const allComplete = computed(
             class="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
             :class="{
               't-bg-subtle': queuedFile.status === 'pending',
-              'bg-blue-100': queuedFile.status === 'uploading',
-              'bg-green-100': queuedFile.status === 'success',
-              'bg-red-100': queuedFile.status === 'error',
+              'bg-primary/15': queuedFile.status === 'uploading',
+              'bg-success/15': queuedFile.status === 'success',
+              'bg-destructive/15': queuedFile.status === 'error',
             }"
           >
             <!-- Spinner when uploading -->
             <Icon
               v-if="queuedFile.status === 'uploading'"
               name="heroicons:arrow-path"
-              class="h-5 w-5 text-blue-600 animate-spin"
+              class="h-5 w-5 text-primary animate-spin"
             />
             <!-- Checkmark when success -->
             <Icon
               v-else-if="queuedFile.status === 'success'"
               name="heroicons:check"
-              class="h-5 w-5 text-green-600"
+              class="h-5 w-5 text-success"
             />
             <!-- X when error -->
             <Icon
               v-else-if="queuedFile.status === 'error'"
               name="heroicons:x-mark"
-              class="h-5 w-5 text-red-600"
+              class="h-5 w-5 text-destructive"
             />
             <!-- File icon when pending -->
             <Icon
@@ -630,7 +630,7 @@ const allComplete = computed(
             <p class="text-xs t-text-muted truncate">
               {{ queuedFile.file.name }} · {{ formatSize(queuedFile.file.size) }}
             </p>
-            <p v-if="queuedFile.errorMessage" class="text-xs text-red-600 mt-0.5">
+            <p v-if="queuedFile.errorMessage" class="text-xs text-destructive mt-0.5">
               {{ queuedFile.errorMessage }}
             </p>
           </div>
@@ -641,7 +641,7 @@ const allComplete = computed(
             type="button"
             :aria-label="`Remove ${queuedFile.title}`"
             @click.stop="removeFromQueue(queuedFile.id)"
-            class="p-1.5 rounded-lg t-text-muted hover:text-red-600 hover:bg-red-50 transition-colors"
+            class="p-1.5 rounded-lg t-text-muted hover:text-destructive hover:bg-destructive/15 transition-colors"
             :disabled="isUploading"
           >
             <Icon name="heroicons:x-mark" class="h-5 w-5" />
@@ -654,10 +654,10 @@ const allComplete = computed(
         v-if="allComplete"
         class="flex items-center gap-4 p-3 t-bg-subtle rounded-lg text-sm"
       >
-        <span v-if="successCount > 0" class="text-green-600 font-medium">
+        <span v-if="successCount > 0" class="text-success font-medium">
           {{ successCount }} uploaded
         </span>
-        <span v-if="errorCount > 0" class="text-red-600 font-medium">
+        <span v-if="errorCount > 0" class="text-destructive font-medium">
           {{ errorCount }} failed
         </span>
       </div>

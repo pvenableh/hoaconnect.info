@@ -110,6 +110,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 16      | **Live checks and a community's own favicon.** No index switched on and off on www.605lincolnroad.com; both sitemaps submitted to Search Console; a community without an icon gets its tile as its favicon (96px), and 605 Lincoln Road gets a bold icon of its own. Recorded under §7 session 15. | —       | Sonnet 5.5 | `useOrgBranding.ts`; `core/shared/pwa/app-icon.ts`; `sitemap-tenant.ts` | [x]   |
 | 17      | **⌘↩ in every sheet form.** The Members add/edit sheet and the sheets whose body is a shared component (`RequestForm`, `ChargeForm`, `BatchDocumentUpload`) get a `<form>` that Save submits, so the sheet's ⌘↩ (`requestSubmit`) sends them. First read every button inside, child components too (`PostingPause`, `HelperAreaSwitches`, service history), and type each one, so none turns into Save. `sheet-form-buttons` follows child components, not just templates. | H7 part | Sonnet 5.5 | §7 session 6 Not checked; `App/BottomSheet.vue:190-215`; `pages/MembersPage.vue`; `requests/RequestForm.vue`; `Payment/ChargeForm.vue`; `Documents/BatchDocumentUpload.vue`; `tests/components/sheet-form-buttons.test.ts` | [x]   |
 | 18      | **The last upload dialog becomes a sheet.** The Categories tab's "Upload Documents" (`DocumentCategoryView`) still opens `BatchDocumentUpload` in a shadcn `Dialog`; move it onto `AppBottomSheet` as `DocumentsPage` does, so ⌘↩ and the discard confirm reach it. `audit:form-dialogs` missed it because the `<form>` lives in a child: make `findFormDialogs` follow child components the way `sheet-form-buttons` does, and move or tag what else it finds. Name the channel editor's six icon-only toolbar buttons (`aria-label` and `title`). Then press plain Enter with real keys (`computer` key action, not a dispatched event) in a single-line field of each session 17 sheet, and in the new-category field. | H7 part | Sonnet 5.5 | §7 session 17 Not checked; `Documents/DocumentCategoryView.vue:635-650`; `pages/DocumentsPage.vue:866-877`; `scripts/audit-form-dialogs.ts`; `scripts/lib/audit-matchers.ts` (`findFormDialogs`); `tests/components/sheet-form-buttons.test.ts` (`nuxtName`, `reached`); `channels/ChannelEditor.vue:534-546` | [x]   |
+| 19      | **Session 18's walk, finished.** In the Browser pane on Harborview Lofts at 375, 820 and 1440, light and dark: the Categories upload, the unit page's pet / vehicle / lease sheets, Members' edit (Daniel, so Helps with and Posting render), the File library's batch upload, New request and New charge. Plain Enter and ⌘↩ with real keys in a single-line field of each, submits caught so nothing saves. Confirm "Attach from library" and the five toolbar buttons' names and `aria-pressed` where they render. Fix what breaks. | H7 part | Sonnet 5.5 | §7 session 18 Not checked; `Documents/BatchDocumentUpload.vue`; `pages/MembersPage.vue`; `channels/ChannelEditor.vue` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1151,6 +1152,65 @@ files (only six old warnings: unused vars, ternary-as-statement in the unit page
 - 375, 820 and dark: only 1024 was used. A screen reader was not run over the toolbar.
 - "Attach from library" did not render in the request sheet (no upload source there), so its `aria-label` was read
   from the source only.
+
+### Session 19 — Session 18's walk, finished (2026-11-30)
+
+Session 18 left every sheet but the first unwalked at 375, 820 and dark, and four sheets unpressed. This session
+walked all seven at the three widths in both schemes and pressed plain Enter and ⌘↩ in each.
+
+**What changed.**
+
+- **The batch upload's file row was white in dark.** `BatchDocumentUpload`'s queued-file row was `bg-white`, so in
+  dark it was a white card holding the title in pale `t-text-secondary` (seen at 820, both upload sheets). It is
+  `t-bg-elevated` now. The rest of the component's literal blues, greens and reds moved to tokens at the same time:
+  the drop zone's drag and hover washes (`bg-blue-50`, a light wash on a dark sheet) to `primary/10` and `primary/5`;
+  the row's uploading / done / failed states and their icon bubbles to `primary`, `success` and `destructive` at
+  /10–/15; the progress bar, "click to browse", "Create New Category", the error line and the remove ✕'s hover to the
+  same tokens; the Create Category button to `bg-primary text-primary-foreground`.
+- **Members' edit sheet said "Adding a member".** The description was the Add copy in both modes. Editing now reads
+  "Save keeps the member's details. The sections below them save as you change them.", which is also the rule
+  session 17 built (Helps with and Posting sit outside `member-form`). Add is unchanged.
+
+**Checked, and how.** Browser pane (hidden), this session's dev server (3003, then 3001 after a restart), Harborview
+Lofts through "Try the live demo". `resize_window` set 1440×900, 820×1180 and 375×812, each with `colorScheme` light
+and dark; animations were finished (`getAnimations().finish()`) before every screenshot, since the hidden pane stalls
+transitions and the first dark frame of the upload sheet was mid-fade. Plain Enter and ⌘↩ were real keys
+(`computer` key action) in a focused single-line field; a capture-phase `submit` listener on `document` recorded and
+stopped each submit, so nothing was saved. On the Documents page `fetch` was also stubbed to reject non-GET requests.
+
+| Sheet | Field pressed | Empty / disabled | Enter | ⌘↩ | Widths × schemes |
+| ----- | ------------- | ---------------- | ----- | -- | ---------------- |
+| Categories › Upload Documents | queued file's title | — | once, "Upload 1 File" | once | all six; dark row fixed |
+| File library › Batch Upload Documents | queued file's title (at 375) | — | once | once | all six; same fix |
+| Unit › Add pet | name, breed | Enter in empty breed: nothing | once, "Add pet" | once | all six |
+| Unit › Add vehicle | make, plate (at 375) | Enter in empty make: nothing | once, "Add vehicle" | once | all six |
+| Unit › Add lease | rent, deposit | Enter with no tenant: nothing | once, "Add lease" (2450.50 accepted) | once | all six |
+| Members › Edit Daniel | company, last name (at 375) | — | once, `member-form` / Save | once | all six, scrolled to Helps with |
+| New request (admin requests) | title | Enter in empty title: nothing | once, "Submit request" | once | all six |
+| New charge (Finances) | title, amount | Enter in title with no member or amount: nothing | once in amount, "Create charge" (125.50) | once | all six |
+
+- **Toolbar** (the request sheet's description editor): Bold, Italic, Strikethrough, Bulleted list and Numbered list
+  carry `aria-label`, `title` and `aria-pressed`, all `false` at rest. A real click on Bold set it `true`, and a
+  second click `false`; clicking toolbar buttons never submitted. In the hidden pane the flip shows only after
+  ~1.4s: tiptap's Vue `Editor` updates its reactive state two `requestAnimationFrame`s after a transaction, and the
+  hidden pane runs a frame every ~700ms. Not a bug.
+- **"Attach from library"**: rendered in the channel composer (Board Room, `upload-source="message"`, no toolbar)
+  beside "Attach files"; the accessibility tree names them "Attach files" and "Attach from library" (`type="button"`).
+- The New charge "Recurring" switch has no text or `aria-label` but is named by its wrapping `<label>`.
+
+Also run: `pnpm test` (319 files, 5105 tests), `typecheck` (exit 0), `audit:all` (24 green), ESLint on the two
+changed files (only the three old unused-variable warnings in MembersPage).
+
+**Not checked.**
+
+- "Attach from library" beside a toolbar: only `CommentComposer` (non-compact) has both, and the demo has no open
+  request and no member-visible document to comment on; Board Room has no messages, so no thread composer opened.
+  The two halves were each checked (toolbar in the request sheet, library button in the channel composer).
+- A screen reader over the toolbar or the sheets.
+- The upload row's uploading / done / failed tints in dark (no upload was let through).
+- Nuxt DevTools' floating panel ("189 ms" and the Nuxt mark) sits over the sheet footer's centre at 375. It is
+  dev-only and was left alone.
+- A real phone: 375 was the pane's emulation.
 
 ## 8. Lessons from Earnest, and what is not verified
 

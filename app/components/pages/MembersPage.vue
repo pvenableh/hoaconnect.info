@@ -1587,7 +1587,11 @@ useSeoMeta({
         <AppBottomSheet
           v-model:open="showAddModal"
           :title="`${editingId ? 'Edit' : 'Add'} Member`"
-          description="Adding a member without sending an invitation. They won't have system access."
+          :description="
+            editingId
+              ? 'Save keeps the member’s details. The sections below them save as you change them.'
+              : 'Adding a member without sending an invitation. They won\'t have system access.'
+          "
           size="md"
         >
           <div class="grid gap-4 py-4">
