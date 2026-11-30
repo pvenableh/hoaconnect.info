@@ -337,7 +337,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('bold') }"
+          :class="{ 'app-btn-on': editor.isActive('bold') }"
           @click="editor.chain().focus().toggleBold().run()"
           title="Bold"
         >
@@ -347,7 +347,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('italic') }"
+          :class="{ 'app-btn-on': editor.isActive('italic') }"
           @click="editor.chain().focus().toggleItalic().run()"
           title="Italic"
         >
@@ -357,7 +357,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('underline') }"
+          :class="{ 'app-btn-on': editor.isActive('underline') }"
           @click="editor.chain().focus().toggleUnderline().run()"
           title="Underline"
         >
@@ -367,7 +367,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('strike') }"
+          :class="{ 'app-btn-on': editor.isActive('strike') }"
           @click="editor.chain().focus().toggleStrike().run()"
           title="Strikethrough"
         >
@@ -383,7 +383,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('heading', { level: 1 }) }"
+          :class="{ 'app-btn-on': editor.isActive('heading', { level: 1 }) }"
           @click="editor.chain().focus().toggleHeading({ level: 1 }).run()"
           title="Heading 1"
         >
@@ -393,7 +393,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('heading', { level: 2 }) }"
+          :class="{ 'app-btn-on': editor.isActive('heading', { level: 2 }) }"
           @click="editor.chain().focus().toggleHeading({ level: 2 }).run()"
           title="Heading 2"
         >
@@ -403,7 +403,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('heading', { level: 3 }) }"
+          :class="{ 'app-btn-on': editor.isActive('heading', { level: 3 }) }"
           @click="editor.chain().focus().toggleHeading({ level: 3 }).run()"
           title="Heading 3"
         >
@@ -419,7 +419,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('bulletList') }"
+          :class="{ 'app-btn-on': editor.isActive('bulletList') }"
           @click="editor.chain().focus().toggleBulletList().run()"
           title="Bullet List"
         >
@@ -429,7 +429,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('orderedList') }"
+          :class="{ 'app-btn-on': editor.isActive('orderedList') }"
           @click="editor.chain().focus().toggleOrderedList().run()"
           title="Numbered List"
         >
@@ -445,7 +445,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive({ textAlign: 'left' }) }"
+          :class="{ 'app-btn-on': editor.isActive({ textAlign: 'left' }) }"
           @click="editor.chain().focus().setTextAlign('left').run()"
           title="Align Left"
         >
@@ -455,7 +455,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive({ textAlign: 'center' }) }"
+          :class="{ 'app-btn-on': editor.isActive({ textAlign: 'center' }) }"
           @click="editor.chain().focus().setTextAlign('center').run()"
           title="Align Center"
         >
@@ -465,7 +465,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive({ textAlign: 'right' }) }"
+          :class="{ 'app-btn-on': editor.isActive({ textAlign: 'right' }) }"
           @click="editor.chain().focus().setTextAlign('right').run()"
           title="Align Right"
         >
@@ -481,7 +481,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('link') }"
+          :class="{ 'app-btn-on': editor.isActive('link') }"
           @click="openLinkDialog"
           title="Add Link"
         >
@@ -491,7 +491,7 @@ const getFileIcon = (file: DirectusFile): string => {
           type="button"
           variant="ghost"
           size="sm"
-          :class="{ 't-bg-subtle': editor.isActive('blockquote') }"
+          :class="{ 'app-btn-on': editor.isActive('blockquote') }"
           @click="editor.chain().focus().toggleBlockquote().run()"
           title="Quote"
         >

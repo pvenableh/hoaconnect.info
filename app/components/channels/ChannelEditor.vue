@@ -561,7 +561,7 @@ defineExpose({
           variant="ghost"
           size="sm"
           class="h-7 w-7 p-0"
-          :class="{ 't-bg-subtle': editor.isActive(button.command) }"
+          :class="{ 'app-btn-on': editor.isActive(button.command) }"
           :aria-label="button.label"
           :title="button.label"
           :aria-pressed="editor.isActive(button.command)"

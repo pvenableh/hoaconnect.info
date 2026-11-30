@@ -1374,10 +1374,37 @@ Next to this, not a Tailwind pair: the outline `AppButton`s on `pages/DocumentsP
 `earnest-ui.css` loads later. Measured: `app-btn-soft t-bg-subtle` computes to `app-btn-soft`'s colour, so the
 "Categories" and "Select" toggles never show their active state.
 
+**Fixed after, three more.**
+
+- **One "on" class for buttons.** `.app-btn-on` (`earnest-ui.css`, after `.app-btn-soft`): tertiary at rest, a mix
+  18% toward the text colour on hover. It is unlayered and repeats the soft pane's selectors, so it outranks
+  `.dark .app-btn-soft:hover`. The toolbar buttons (`TiptapEditor`, 14 bindings; `ChannelEditor`, one) and the
+  Documents "Manage categories" and "Select" toggles wear it when on. Why one class: the ghost variant's hover colour
+  `bg-accent` is `light-dark(#e2e8f0, #1b242d)`, the same as `--theme-bg-tertiary`, so an active toolbar button could
+  not show a hover even with the cascade fixed; and `.app-btn-soft` outranked `t-bg-subtle`, so the toggles never showed
+  on. "Manage categories" also gets `aria-pressed`. "Select" does not, because its label changes to "Cancel Select".
+  The dead `t-border`, `hover:t-bg-subtle` and `t-border-accent` on the outline buttons came off (`app-btn-soft` sets
+  `border: 0`).
+- **Archived channel row.** `t-text-muted` (unlayered) beat the selected `text-primary`; it now applies only when the
+  row is not selected.
+
+Checked with a real pointer, 1024×900. Bold in the request panel's composer, light: off and hovered `#e2e8f0` (the
+ghost hover); on `rgb(226, 232, 240)` at rest, about `rgb(188, 194, 202)` hovered. Dark: on `rgb(27, 36, 45)` at
+rest, about `rgb(64, 73, 81)` hovered. "Manage categories", light: off is the 62% pane, on `rgb(226, 232, 240)` , hovered about `rgb(188, 194, 202)`; dark: off the 55% pane, on `rgb(27, 36, 45)`, `aria-pressed="true"`. "Select" (File
+library), dark: the same. `typecheck`, `pnpm test` (5114), `audit:all` (24 green).
+
+**And the last of the list.**
+
+- `CategoryManager`'s rows were `bg-white`, white in the dark. They now wear `t-bg-elevated`; the unlayered
+  `hover:t-bg-subtle` still wins on hover (its `:hover` makes it more specific). `audit:color-literals` 536 -> 535.
+- Checked with a real pointer, 1024×900. "Manage categories" on, light: hovered about `rgb(188, 194, 202)`. A
+  category row: light `rgb(255, 255, 255)` at rest (the light elevated surface), `rgb(226, 232, 240)` hovered; dark
+  `rgb(21, 29, 37)` at rest (was white), `rgb(27, 36, 45)` hovered. The archived channel row, with the archived list
+  stubbed (a copy of Board Room, which was open, and "Old Committee"; no data changed): the selected row is
+  `text-primary` `rgb(0, 122, 163)` on `primary` at 10%, unchanged while hovered; the other row is `t-text-muted`.
+
 **Not checked.**
 
-- The ghost toolbar buttons' missing hover while active, `CategoryManager`'s `bg-white`, and the Documents toggles
-  that `app-btn-soft` hides were left as they are.
 - Escape in `TiptapEditor` (email compose, rules) is prevented the same way. No slide-over hosts it today.
 - Blurring leaves focus on `<body>`, not on the panel. A screen reader; a real phone; 375 and 1440 for the Escape walk.
 - The scan reads templates and script string literals. A class assembled in a way neither shows (a prop forwarded

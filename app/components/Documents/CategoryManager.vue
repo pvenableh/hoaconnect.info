@@ -288,7 +288,7 @@ async function createAllPredefinedCategories() {
         <div
           v-for="category in categories"
           :key="category.id"
-          class="flex items-center gap-4 p-3 rounded-lg border bg-white hover:t-bg-subtle transition-colors"
+          class="flex items-center gap-4 p-3 rounded-lg border t-bg-elevated hover:t-bg-subtle transition-colors"
         >
           <!-- Icon -->
           <div class="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">

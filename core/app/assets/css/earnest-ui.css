@@ -378,6 +378,23 @@ select,
 .dark .app-btn-soft:hover {
 	background: color-mix(in srgb, var(--theme-bg-elevated) 80%, transparent);
 }
+/* A button that is ON: a toolbar toggle (Bold), a pane toggle ("Manage
+   categories"). Unlayered, so it beats both the ghost variant's
+   `hover:bg-accent` and `t-bg-subtle`, neither of which could show the state:
+   the ghost hover colour IS the tertiary ground, and `.app-btn-soft` (above)
+   outranked the unlayered `t-bg-subtle` (plan session 21). Hover still answers,
+   a step toward the text colour, which reads in light and dark. The soft pane's
+   selectors are repeated so this outranks `.dark .app-btn-soft:hover`. */
+.app-btn-on,
+.app-btn-soft.app-btn-on,
+.dark .app-btn-soft.app-btn-on {
+	background: var(--theme-bg-tertiary);
+}
+.app-btn-on:hover,
+.app-btn-soft.app-btn-on:hover,
+.dark .app-btn-soft.app-btn-on:hover {
+	background: color-mix(in srgb, var(--theme-bg-tertiary) 82%, var(--theme-text-primary));
+}
 .app-btn-soft--tinted {
 	background: linear-gradient(
 			to bottom,

@@ -45,8 +45,10 @@ const PUBLIC_SURFACE =
  * 2026-11-18 (Phase 4, Session 16) — **576**: the floating View bar is one
  * small button on the public preview.
  * 2026-11-28 (Apple platform session 6) — measured **559**.
+ * 2026-11-30 (Apple platform session 21) — **535**: CategoryManager's rows
+ * stop being `bg-white` in the dark.
  */
-const BASELINE = 536;
+const BASELINE = 535;
 
 runFileAudit({
   name: "color-literals",

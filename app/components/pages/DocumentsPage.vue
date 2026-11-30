@@ -533,7 +533,8 @@ const handleBatchUploadComplete = async () => {
         <template #actions>
           <AppButton
             variant="outline"
-            :class="showCategoryManager ? 't-bg-subtle' : ''"
+            :aria-pressed="showCategoryManager"
+            :class="{ 'app-btn-on': showCategoryManager }"
             @click="showCategoryManager = !showCategoryManager"
           >
             <Icon name="lucide:tag" />
@@ -579,8 +580,7 @@ const handleBatchUploadComplete = async () => {
             <AppButton
               @click="toggleSelectionMode"
               variant="outline"
-              class="t-border hover:t-bg-subtle"
-              :class="selectionMode ? 't-bg-subtle t-border-accent' : ''"
+              :class="{ 'app-btn-on': selectionMode }"
             >
               <Icon name="heroicons:check-circle" class="h-4 w-4 mr-2" />
               {{ selectionMode ? 'Cancel Select' : 'Select' }}
@@ -588,7 +588,6 @@ const handleBatchUploadComplete = async () => {
             <AppButton
               @click="openCreateFolderDialog(orgFolder!)"
               variant="outline"
-              class="t-border hover:t-bg-subtle"
             >
               <Icon name="heroicons:plus" class="h-4 w-4 mr-2" />
               New Folder
