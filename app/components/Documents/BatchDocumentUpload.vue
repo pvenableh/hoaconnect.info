@@ -572,9 +572,11 @@ const allComplete = computed(
         <div
           v-for="queuedFile in fileQueue"
           :key="queuedFile.id"
-          class="flex items-center gap-3 p-3 t-bg-elevated border rounded-lg transition-all duration-200"
+          class="flex items-center gap-3 p-3 border rounded-lg transition-all duration-200"
           :class="{
-            't-border': queuedFile.status === 'pending',
+            // t-bg-elevated is unlayered (theme.css), so it beats a Tailwind
+            // bg-* on the same element: pending only, or the tints never show.
+            't-bg-elevated t-border': queuedFile.status === 'pending',
             'border-primary/50 bg-primary/10': queuedFile.status === 'uploading',
             'border-success/50 bg-success/15': queuedFile.status === 'success',
             'border-destructive/50 bg-destructive/15': queuedFile.status === 'error',

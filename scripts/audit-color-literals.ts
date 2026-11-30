@@ -46,7 +46,7 @@ const PUBLIC_SURFACE =
  * small button on the public preview.
  * 2026-11-28 (Apple platform session 6) — measured **559**.
  */
-const BASELINE = 559;
+const BASELINE = 536;
 
 runFileAudit({
   name: "color-literals",

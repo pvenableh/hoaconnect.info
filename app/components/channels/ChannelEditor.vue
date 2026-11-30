@@ -552,7 +552,7 @@ defineExpose({
           <Icon :name="button.icon" class="w-4 h-4" />
         </AppButton>
 
-        <Separator orientation="vertical" class="mx-1 h-5" />
+        <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-5" />
 
         <AppButton
           type="button"

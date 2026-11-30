@@ -341,14 +341,14 @@ watchEffect(() => {
 function onKeydown(event: KeyboardEvent) {
   if (event.key === "Escape" && depth.value > 0) {
     if (event.defaultPrevented) return;
+    // Close only from inside the stack or with nothing focused. A key aimed
+    // elsewhere belongs to that layer: a dialog opened from the panel (the
+    // library picker) teleports to <body> and closes itself on the same
+    // Escape without preventing it, so without this one press closed both.
     // Docked, the page is live too: Escape in the list's search field belongs
-    // to that field. Close only from inside the inspector or with nothing
-    // focused.
-    if (docked.value) {
-      const active = document.activeElement;
-      const inStack = !!active && !!stackRootEl.value?.contains(active);
-      if (!inStack && active && active !== document.body) return;
-    }
+    // to that field.
+    const target = event.target;
+    if (target instanceof Element && target !== document.body && !stackRootEl.value?.contains(target)) return;
     event.preventDefault();
     pop();
   }

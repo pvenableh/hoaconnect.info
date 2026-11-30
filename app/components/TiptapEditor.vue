@@ -375,7 +375,7 @@ const getFileIcon = (file: DirectusFile): string => {
         </AppButton>
       </div>
 
-      <Separator orientation="vertical" class="mx-1 h-6" />
+      <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-6" />
 
       <!-- Headings -->
       <div class="flex items-center gap-0.5">
@@ -411,7 +411,7 @@ const getFileIcon = (file: DirectusFile): string => {
         </AppButton>
       </div>
 
-      <Separator orientation="vertical" class="mx-1 h-6" />
+      <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-6" />
 
       <!-- Lists -->
       <div class="flex items-center gap-0.5">
@@ -437,7 +437,7 @@ const getFileIcon = (file: DirectusFile): string => {
         </AppButton>
       </div>
 
-      <Separator orientation="vertical" class="mx-1 h-6" />
+      <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-6" />
 
       <!-- Text Alignment -->
       <div class="flex items-center gap-0.5">
@@ -473,7 +473,7 @@ const getFileIcon = (file: DirectusFile): string => {
         </AppButton>
       </div>
 
-      <Separator orientation="vertical" class="mx-1 h-6" />
+      <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-6" />
 
       <!-- Link & Extras -->
       <div class="flex items-center gap-0.5">
@@ -508,7 +508,7 @@ const getFileIcon = (file: DirectusFile): string => {
         </AppButton>
       </div>
 
-      <Separator orientation="vertical" class="mx-1 h-6" />
+      <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-6" />
 
       <!-- Image & File Upload -->
       <div class="flex items-center gap-0.5">
@@ -545,7 +545,7 @@ const getFileIcon = (file: DirectusFile): string => {
         />
       </div>
 
-      <Separator orientation="vertical" class="mx-1 h-6" />
+      <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-6" />
 
       <!-- Table -->
       <div class="flex items-center gap-0.5">
@@ -590,7 +590,7 @@ const getFileIcon = (file: DirectusFile): string => {
         </AppButton>
       </div>
 
-      <Separator orientation="vertical" class="mx-1 h-6" />
+      <Separator orientation="vertical" class="mx-1 data-[orientation=vertical]:h-6" />
 
       <!-- Undo/Redo -->
       <div class="flex items-center gap-0.5">

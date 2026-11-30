@@ -111,6 +111,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 17      | **⌘↩ in every sheet form.** The Members add/edit sheet and the sheets whose body is a shared component (`RequestForm`, `ChargeForm`, `BatchDocumentUpload`) get a `<form>` that Save submits, so the sheet's ⌘↩ (`requestSubmit`) sends them. First read every button inside, child components too (`PostingPause`, `HelperAreaSwitches`, service history), and type each one, so none turns into Save. `sheet-form-buttons` follows child components, not just templates. | H7 part | Sonnet 5.5 | §7 session 6 Not checked; `App/BottomSheet.vue:190-215`; `pages/MembersPage.vue`; `requests/RequestForm.vue`; `Payment/ChargeForm.vue`; `Documents/BatchDocumentUpload.vue`; `tests/components/sheet-form-buttons.test.ts` | [x]   |
 | 18      | **The last upload dialog becomes a sheet.** The Categories tab's "Upload Documents" (`DocumentCategoryView`) still opens `BatchDocumentUpload` in a shadcn `Dialog`; move it onto `AppBottomSheet` as `DocumentsPage` does, so ⌘↩ and the discard confirm reach it. `audit:form-dialogs` missed it because the `<form>` lives in a child: make `findFormDialogs` follow child components the way `sheet-form-buttons` does, and move or tag what else it finds. Name the channel editor's six icon-only toolbar buttons (`aria-label` and `title`). Then press plain Enter with real keys (`computer` key action, not a dispatched event) in a single-line field of each session 17 sheet, and in the new-category field. | H7 part | Sonnet 5.5 | §7 session 17 Not checked; `Documents/DocumentCategoryView.vue:635-650`; `pages/DocumentsPage.vue:866-877`; `scripts/audit-form-dialogs.ts`; `scripts/lib/audit-matchers.ts` (`findFormDialogs`); `tests/components/sheet-form-buttons.test.ts` (`nuxtName`, `reached`); `channels/ChannelEditor.vue:534-546` | [x]   |
 | 19      | **Session 18's walk, finished.** In the Browser pane on Harborview Lofts at 375, 820 and 1440, light and dark: the Categories upload, the unit page's pet / vehicle / lease sheets, Members' edit (Daniel, so Helps with and Posting render), the File library's batch upload, New request and New charge. Plain Enter and ⌘↩ with real keys in a single-line field of each, submits caught so nothing saves. Confirm "Attach from library" and the five toolbar buttons' names and `aria-pressed` where they render. Fix what breaks. | H7 part | Sonnet 5.5 | §7 session 18 Not checked; `Documents/BatchDocumentUpload.vue`; `pages/MembersPage.vue`; `channels/ChannelEditor.vue` | [x]   |
+| 20      | **The toolbar and the library together.** On a published document's page and an open request's detail, `CommentComposer` shows the toolbar and "Attach from library" together: check them at 375, 820 and 1440, light and dark, read the seven names and five `aria-pressed`, open the picker and close it with Escape without closing the page's sheet, press plain Enter with a real key (posts stubbed). Show `BatchDocumentUpload`'s uploading, done and failed tints in dark with a stubbed upload. Lower `audit:color-literals` to 536. | H7 part | Sonnet 5.5 | §7 session 19 Not checked; `core/shared/demo/scenario.ts`; `comments/CommentComposer.vue`; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1211,6 +1212,71 @@ changed files (only the three old unused-variable warnings in MembersPage).
 - Nuxt DevTools' floating panel ("189 ms" and the Nuxt mark) sits over the sheet footer's centre at 375. It is
   dev-only and was left alone.
 - A real phone: 375 was the pane's emulation.
+
+### Session 20 — The toolbar and the library together (2026-11-30)
+
+Session 19 could not see "Attach from library" beside the toolbar because the demo had no open request and no
+member-visible document. It did not need new seed rows: `seedScenario` (`core/shared/demo/scenario.ts`) already makes
+three published documents (Bylaws, 2026 Operating Budget, November Board Minutes) and seven open requests on Harborview
+Lofts. They were missing because the live database had been purged since the last `pnpm seed:demo`. This session
+reseeded and used Bylaws and "Gate fob stopped working".
+
+**What changed.**
+
+- **The toolbar's divider was 0px tall.** The stock `Separator` sets `data-[orientation=vertical]:h-full`. That beats a
+  plain `h-5` from the caller (an attribute variant is more specific), and in an auto-height flex row `h-full` is 0. So
+  the line between Numbered list and "Attach files" never showed. The same thing happened with the seven `h-6`
+  separators in `TiptapEditor`. All eight now pass `data-[orientation=vertical]:h-5` / `h-6`, which tailwind-merge
+  puts in place of the stock `h-full`. `ui/` is untouched. Measured after the fix: 19px tall (rounded), between the two groups.
+- **One Escape closed the library picker and the request panel together.** `SlideOverStack` pops on any Escape at
+  `window` that has not been prevented. reka's Dialog closes on that same Escape but does not prevent it, so the
+  picker (teleported to `<body>`) and the panel under it closed together. The stack now ignores an Escape aimed
+  outside itself, the rule `BottomSheet` already uses: a key in a layer teleported above it belongs to that layer.
+  This also covers the docked case, which used to check `activeElement` for the same thing. Escape with nothing
+  focused, or from inside the panel, still closes it.
+- **The upload row's state tints never showed.** `t-bg-elevated` is unlayered CSS in `theme.css`, so it beats
+  Tailwind's layered `bg-primary/10`, `bg-success/15` and `bg-destructive/15` on the same element. Only the borders
+  changed colour. The elevated background now applies only while the row is pending.
+- `audit:color-literals` baseline lowered from 559 to 536 (session 19's token moves).
+
+**Checked, and how.** Browser pane (hidden), this session's dev server on 3002, Harborview Lofts demo admin.
+`resize_window` set 375×812, 820×1180 and 1440×900, each light and dark. Before each reading the script waited and
+finished animations. The first readings after a scheme switch still showed the previous scheme's colours (the hidden
+pane is slow), so colours were read again after ~3s. Layout was measured by script: the seven buttons' centres within
+1px of each other, all inside the toolbar's box, no toolbar or page overflow, and the divider between Numbered list
+and "Attach files".
+
+| Composer | 375 L / D | 820 L / D | 1440 L / D | Names (7) | `aria-pressed` (5) |
+| -------- | --------- | --------- | ---------- | --------- | ------------------ |
+| Bylaws (document page) | one row, no clip | one row | one row | Bold, Italic, Strikethrough, Bulleted list, Numbered list, Attach files, Attach from library | all `false` |
+| Gate fob stopped working (request slide-over; docked inspector at 1440) | one row, no clip | one row | one row | same seven | all `false` |
+
+- **Library picker**: a real click opened "Attach from library" (Library / My uploads / Upload, six folders) at 375
+  dark. On the document page, Escape closed it and focus returned to the button. In the request slide-over, before
+  the fix, one Escape closed both. After the fix, the picker closed, the panel stayed (`?slide=` kept), focus returned
+  to the button, and a second Escape (nothing in the panel focused) closed the panel. Docked at 1440, Escape with
+  focus on the list's "Table" button left the inspector open, and Escape with nothing focused closed it.
+- **Plain Enter** (real key, after typing with real keys), with a capture-phase `submit` listener and non-GET `fetch`
+  rejected: on both composers Enter sends the comment once (one `POST /api/directus/items`, blocked), fires no form
+  `submit` (the composer is not a form), adds no newline, and keeps the text after the failed post.
+- **Upload row tints** (Documents › Upload Documents, 820): two files queued; `fetch` stubbed so `will-succeed.pdf`'s
+  upload was held, then answered with an id (and its document create too), `will-fail.pdf`'s upload answered 500, and
+  everything else non-GET rejected. Before the fix, the uploading, done and failed rows were all `rgb(21, 29, 37)`
+  (elevated), with only the border tinted. After it, in dark: uploading `primary` at 10%, done `success` at 15%, failed
+  `destructive` at 15%. Light shows the same tints. Toast: "1 uploaded, 1 failed. Check errors below." Nothing was
+  saved.
+
+Also run: `pnpm test` (319 files, 5105 tests), `typecheck` (exit 0), `audit:all` (24 green, color-literals 536 at
+536), ESLint on the four changed files (only three old unused-variable warnings).
+
+**Not checked.**
+
+- Escape with focus **in** the composer's editor does not close the panel: something in the editor's key handling
+  marks it handled before the stack's listener sees it. It was not traced. This edit does not touch that path (the
+  target is inside the stack).
+- A failed row shows ofetch's raw message (`[POST] "/api/directus/files/upload": 500`), not the server's reason.
+- Other elements that pair an unlayered `t-bg-*` with a Tailwind `bg-*` were not looked for.
+- A screen reader; a real phone (375 was the pane's emulation); the picker's own layout at 820 and 1440.
 
 ## 8. Lessons from Earnest, and what is not verified
 
