@@ -83,6 +83,9 @@ export function buildManifest(input: ManifestInput) {
     background_color: input.backgroundColor,
     theme_color: input.themeColor,
     icons: input.icons,
+    // A shortcut or a link reuses the open window instead of opening a second
+    // one (Chrome on the Mac opened a new window per shortcut, 2026-11-30).
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
     ...(shortcuts.length ? { shortcuts } : {}),
   };
 }

@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1, 2, 3, 4, 5, 6, 7, 8, 9 (launcher shortcuts unchecked) and 10 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 to 11 done (11's device checks pending) · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -102,6 +102,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 8       | **Inspector.** The slide-over docks beside the list from 1280px: no scrim, no trap, no `aria-modal`; same-type rows re-point it with `router.replace`. Needs session 4.                                                                                                               | H8      | Opus 5.5   | E§6g; Earnest `app/components/apps/AppSlideOverStack.vue`; `SlideOverStack.vue`; `SlideOverShell.vue`  | [x]   |
 | 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; on iOS, haptics only where the tap itself lands on a label for a hidden switch (session 1: script-driven flips do not tick). Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [x]   |
 | 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [x]   |
+| 11      | **A community's own Home Screen.** Short name from the org's name; icon from the community's icon, else its logo on a white tile, served per community and size; shortcuts reuse the open window. From session 1's and 9's device walk.                                                | H1 part | Opus 5.5   | `core/shared/pwa/manifest.ts`; `manifest.webmanifest.get.ts`; `useOrgBranding.ts`                       | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -646,7 +647,7 @@ ESLint on the changed files (the two old warnings in `Nav.vue`).
   the pane.
 - Motion was not watched (hidden pane); only end states were read.
 
-### Session 9 — Installed app (2026-11-28; iPhone checks 2026-11-30, launcher shortcuts pending)
+### Session 9 — Installed app (2026-11-28; device checks 2026-11-30)
 
 **What changed.**
 
@@ -710,10 +711,9 @@ ESLint on the changed files (the two old warnings in `Nav.vue`).
   display or the service worker's fallback) cannot be told from the phone; the two show the same title and body.
   The test push (`/api/user/push/test`) goes through `sendPushToUser` with `url` set to `safeRequestOrigin(event)`, so
   on a deployed host it sends the declarative shape.
-- [ ] **Shortcuts from a launcher.** iOS shows none (session 1), so Android or desktop Chrome; the URLs were loaded by
-  hand, not from a long-press. 2026-11-30: no Android to hand; installed as a Chrome app on the Mac, right-clicking it
-  showed no shortcuts. Not yet tried: the Dock icon's menu while the app is open, and a reinstall since the manifest
-  gained its shortcuts (Chrome reads them at install). Still open.
+- [x] **Shortcuts from a launcher** (2026-11-30, Chrome app on the Mac). The Dock icon's menu lists the four, and each
+  opens its page. Each opened a new window beside the open one; session 11 adds `launch_handler` so the open window is
+  reused. Android not tried (none to hand).
 - The 820 and 1440 widths were not looked at for the segmented control beyond the desktop click; Beaumont not opened.
 - The shadcn switch, toggle group and checkbox rows do not tick yet; `AppHapticTick` is ready for them.
 
@@ -765,6 +765,47 @@ ESLint on the changed files (clean).
   not switched on to look.
 - The rail is sticky under the chrome; it was not scrolled to see it pass under the Nav now that it is opaque.
 
+### Session 11 — A community's own Home Screen (2026-11-30)
+
+From the device walk: Add to Home Screen on 605 Lincoln Road offered its whole settings title under HOA Connect's icon,
+and a Mac shortcut opened a second window.
+
+**What changed.**
+
+- `core/shared/pwa/app-icon.ts` (new, pure): `homeScreenName` (org name, then settings title, then `companyName`, then
+  "HOA Connect"); `appIconUrl`, `parseAppIconFile`, `appIconSource` (icon, else logo), `staticAppIcon`,
+  `communityManifestIcons`.
+- `core/server/api/app-icon/[slug]/[file].get.ts` (new): `/api/app-icon/{slug}/{size}.png` and `maskable-512.png`. An
+  icon is cropped square; a logo is trimmed and fitted to 80% of a white tile (60% for maskable, inside the safe
+  circle); the PNG has no alpha, since iOS fills transparency with black. With neither, it redirects to
+  `defaultIconId` or the static platform file. Unknown slug or size: 404. Cached an hour in the browser, a day at the
+  CDN.
+- The manifest lists a community's icons from that route and takes `short_name` from `homeScreenName`; `name` stays the
+  settings title. `useOrgBranding` points `apple-touch-icon` at the same route and uses the same name. The platform
+  host is unchanged.
+- `buildManifest` adds `launch_handler: { client_mode: ["navigate-existing", "auto"] }`.
+- `seo.metaDataFiles: false` in `core/nuxt.config.ts`: `@nuxtjs/seo` was adding an icon link for every icon file in
+  `public/`, the second `apple-touch-icon` seen on the walk.
+
+No community has `settings.icon` set today; 605 Lincoln Road and 1033 Lenox have logos, and the demo orgs neither (they
+keep HOA Connect's icon).
+
+**Checked, and how.** On the dev server by `curl`: 605 Lincoln Road's and 1033 Lenox's 180 render as opaque 180×180
+PNGs (3 channels), looked at side by side with the maskable 512; `demo/180.png` redirects to `/apple-touch-icon.png`;
+an unknown slug and `181.png` answer 404. `/605-lincoln` serves one `apple-touch-icon`
+(`/api/app-icon/605-lincoln/180.png`) and `apple-mobile-web-app-title` "605 Lincoln Road"; its manifest has
+`short_name` "605 Lincoln Road", nine route icons and the `launch_handler`. The platform host's login page keeps "HOA
+Connect" and `/apple-touch-icon.png`, one link. `pnpm test` (317 files, 5085 tests; new
+`tests/shared/pwa-app-icon.test.ts` 8), `typecheck` (exit 0), `audit:all` (23 green), ESLint on the changed files (the
+existing unused `route` warning only). No layout changed, so no 375/820/1440 pass.
+
+**Not checked.**
+
+- [ ] Add to Home Screen on 605 Lincoln Road offers "605 Lincoln Road" with its logo tile. iOS caches a touch icon per
+  site; remove the old Home Screen icon first.
+- [ ] A Dock shortcut on the Mac reuses the open window. Chrome reads the manifest at install, so reinstall first.
+- The route on Vercel: sharp is already a server dependency (`image-optimize.ts`), but the icon route has not run there.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -793,6 +834,9 @@ Carry these over; each cost Earnest a round.
 - A `router.replace` sent while Nuxt hydrates is dropped; wait on `app:suspense:resolve` (session 9).
 - A label hands its click to its control only after its own listeners and the microtask after them; a `v-if` that
   removes the control in that re-render means the control never sees the click (session 9).
+- `@nuxtjs/seo` adds head links for icon files in `public/` unless `seo.metaDataFiles` is off, which doubles any icon
+  set per host (session 11). sharp composites last in its pipeline, so `flatten` before `composite` leaves an alpha
+  channel; drop it in a second pass (session 11).
 
 Not verified:
 

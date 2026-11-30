@@ -474,6 +474,9 @@ export default defineNuxtConfig({
 
   seo: {
     fallbackTitle: false,
+    // Off: it adds icon links for every icon file in public/, a second
+    // apple-touch-icon beside the community's own from useOrgBranding.
+    metaDataFiles: false,
   },
 
   ogImage: {

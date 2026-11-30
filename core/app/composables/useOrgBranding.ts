@@ -4,12 +4,13 @@
 
 import type { DirectusFile, BlockSetting, HoaOrganization } from "#core/types/directus";
 import type { ThemeStyle } from "#core/app/composables/useTheme";
+import { appIconUrl, homeScreenName } from "#core/shared/pwa/app-icon";
 
 type ID = string | number;
 
 interface BrandingConfig {
   siteName: string;
-  /** Home Screen name: the manifest's short_name (settings title, org name, then companyName). */
+  /** Home Screen name: the manifest's short_name (org name, settings title, then companyName). */
   homeScreenName: string;
   siteDescription: string;
   themeColor: string;
@@ -75,7 +76,11 @@ export const useOrgBranding = () => {
       ? getDirectusAssetUrl(iconFileId, { width: 32, height: 32, format: "png" })!
       : "/favicon.ico";
     const logoUrl = logoFileId ? getDirectusAssetUrl(logoFileId)! : "/logo.png";
-    const appleTouchIconUrl = iconFileId
+    // A community's touch icon is its own (icon, else logo on a tile) from
+    // /api/app-icon, the same file the manifest lists.
+    const appleTouchIconUrl = org?.slug
+      ? appIconUrl(org.slug, 180)
+      : iconFileId
       ? getDirectusAssetUrl(iconFileId, { width: 180, height: 180, format: "png" })!
       : "/apple-touch-icon.png";
 
@@ -88,11 +93,11 @@ export const useOrgBranding = () => {
         org?.name ||
         config.public.siteTitle ||
         "HOA Connect",
-      homeScreenName:
-        settings?.title ||
-        org?.name ||
-        config.public.companyName ||
-        "HOA Connect",
+      homeScreenName: homeScreenName({
+        orgName: org?.name,
+        title: settings?.title,
+        fallback: config.public.companyName,
+      }),
       siteDescription:
         settings?.description ||
         settings?.seo?.meta_description ||

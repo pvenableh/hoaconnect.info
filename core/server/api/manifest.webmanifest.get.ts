@@ -23,6 +23,7 @@ import { readItem, readItems } from "@directus/sdk";
 import { resolveOrgForHost } from "../utils/host-resolver";
 import { normalizeHost } from "#core/shared/domains/host";
 import { buildManifest, type ManifestIcon } from "#core/shared/pwa/manifest";
+import { communityManifestIcons, homeScreenName } from "#core/shared/pwa/app-icon";
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
@@ -56,6 +57,8 @@ export default defineEventHandler(async (event) => {
   let orgBranding: {
     slug?: string;
     name?: string;
+    /** The org's own name: the Home Screen label. */
+    shortName?: string;
     description?: string;
     themeColor?: string;
     iconUrl?: string;
@@ -97,6 +100,7 @@ export default defineEventHandler(async (event) => {
     return {
       slug: org.slug || undefined,
       name: settings?.title || org.name || undefined,
+      shortName: homeScreenName({ orgName: org.name, title: settings?.title }),
       description: settings?.description,
       themeColor: settings?.colors?.[0]?.primary,
       iconUrl: settings?.icon?.id
@@ -146,13 +150,17 @@ export default defineEventHandler(async (event) => {
   const iconSizes = [72, 96, 128, 144, 152, 192, 384, 512];
 
   // Determine icon base URL - org-specific or default from config
-  const iconBaseUrl =
-    orgBranding?.iconUrl ||
-    (config.public.defaultIconId
+  // A community's icons all come from /api/app-icon, which picks its icon, its
+  // logo on a tile, or the platform's (session 11).
+  const iconBaseUrl = orgBranding?.slug
+    ? null
+    : (config.public.defaultIconId
       ? `${config.public.directus.url}/assets/${config.public.defaultIconId}`
       : null);
 
-  if (iconBaseUrl) {
+  if (orgBranding?.slug) {
+    icons.push(...communityManifestIcons(orgBranding.slug));
+  } else if (iconBaseUrl) {
     // Dynamic icons from Directus (org-specific or default)
     iconSizes.forEach((size) => {
       icons.push({
@@ -188,7 +196,7 @@ export default defineEventHandler(async (event) => {
   // Build manifest — the shape (id, start_url, shortcuts) lives in shared/pwa/manifest.
   const manifest = buildManifest({
     name: orgBranding?.name || defaults.name,
-    shortName: orgBranding?.name || defaults.shortName,
+    shortName: orgBranding?.shortName || defaults.shortName,
     description: orgBranding?.description || defaults.description,
     backgroundColor: defaults.backgroundColor,
     themeColor: orgBranding?.themeColor || defaults.themeColor,
