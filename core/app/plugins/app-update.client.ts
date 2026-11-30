@@ -93,13 +93,19 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   // Signal 3: every same-origin response tells us the server's build. Cross-
   // origin responses (Directus, fonts) hide the header behind CORS; we skip them.
+  //
+  // A mismatch here is a HINT, confirmed against /api/version before anything
+  // shows. A response the browser kept in its HTTP cache (the landing's weather,
+  // 30 minutes; its gallery, 10) still carries the build that served it, so
+  // trusting the header raised the banner again on the very page Refresh had
+  // just loaded, every time, until the cached copy expired (plan session 14).
   if (typeof window.fetch === "function") {
     const nativeFetch = window.fetch.bind(window);
     window.fetch = async (...args: Parameters<typeof fetch>) => {
       const res = await nativeFetch(...args);
       try {
         const served = res.headers.get("x-app-build");
-        if (served && served !== bakedBuildId) onUpdateFound(served);
+        if (served && served !== bakedBuildId) void checkLatest();
       } catch {
         /* opaque response — header not readable */
       }

@@ -12,7 +12,8 @@
 //      Gated so a backgrounded client does no network work at all.
 //   3. The `x-app-build` header on every /api response, compared in a fetch
 //      wrapper, so a stale client learns on its next request rather than on its
-//      next poll.
+//      next poll. A mismatch only triggers check 2: a browser-cached response
+//      still carries the build that served it.
 //
 // This module is just the seam between that detection and <AppUpdatePrompt>.
 // Singleton (module-level) state so every consumer shares one flag.

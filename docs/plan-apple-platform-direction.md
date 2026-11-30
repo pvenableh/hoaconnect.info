@@ -888,10 +888,15 @@ No index and other frequencies/priorities by unit test only (`tests/shared/seo-s
 (319 files, 5098 tests), `typecheck` (exit 0, after typing the hook locally: the module's hook types do not reach the
 layer), `audit:all` (green), ESLint on the changed files (clean).
 
+**After deploy (2026-11-30).** Live by `curl`: www.605lincolnroad.com/sitemap.xml lists one URL,
+`https://www.605lincolnroad.com/`, `weekly`, `0.5`; its `robots.txt` names that sitemap; app.hoaconnect.info still
+lists its 36. 1033lenox.com redirects to www.1033lenox.com, which is another app on Vercel (no `/api/version`), so
+its sitemap is not HOA Connect's.
+
 **Not checked.**
 
 - No index on a live community: no test org was switched, so `[]` is seen in the unit test only.
-- The production sitemap on www.605lincolnroad.com after deploy, and Search Console reading it.
+- Search Console reading the community's sitemap.
 - The platform's own sitemap still lists sign-in-only pages (`/ops/*`, `/ui-kit`, `/dashboard`); that is today's
   behaviour, left as it was.
 
@@ -922,9 +927,23 @@ has `@click.stop`: two taps, one input click and one flip each, on then off. At 
 `pnpm test` (319 files, 5098 tests), `typecheck` (exit 0), `audit:all` (24 green), ESLint on the changed files (two
 existing warnings: a prop mutation in `BlockCard.vue`, an unused import in `EmailComposePage.vue`).
 
+**After deploy (2026-11-30): the update banner that would not go away.** Peter's iPhone showed "A new version is
+available" again after every Refresh, so it was never on the new build to try the tick. Two causes. The deploy rolled
+over for a minute or two, with `/api/version` answering from the old deployment and `/api/landing/*` from the new one,
+which is expected and brief. The lasting one: the update plugin raised the banner on any response whose `x-app-build`
+header differed from its own build, and the landing's weather (`max-age=1800`) and gallery (`max-age=600`) answers sit
+in the browser's HTTP cache with the header of the build that served them. After Refresh the new page read the cached
+weather, saw the old build and raised the banner again, until the cached copy expired, and today's deploys came every
+40 minutes or so. Fix in `core/app/plugins/app-update.client.ts`: a mismatched header now only runs the
+`/api/version` check (never cached), and the banner shows when that check disagrees. Not reproduced on a device: the
+fix is from reading the headers live (`curl -D -` on both landing endpoints) and the plugin. It runs in production
+only (inert in dev), so it can be seen only after the next deploy.
+
 **Not checked.**
 
-- The tick itself on an iPhone: Peter, please tap a switch (Account → Preferences → Show app names) on the phone.
+- The tick itself on an iPhone: Peter, please tap a switch (Account → Preferences → Show app names) on the phone,
+  after the update fix deploys and the app has refreshed once.
+- That the banner now clears with one Refresh on the phone.
 - A disabled switch under a coarse pointer (idle tick, tap falls through), and a switch reached through an outside
   `<Label for>` (it flips through the shadcn switch and does not tick; only the switch itself carries the tick).
 - The other 22 files' switches one by one; they are the same tag with the same props.
@@ -970,6 +989,8 @@ Carry these over; each cost Earnest a round.
   control from script and stop the label's click, so ancestors that listen for clicks hear one per tap (session 14).
   In the Browser pane at the mobile preset, click by element ref: the screenshot's coordinate frame can lag the
   emulated viewport and send a coordinate click elsewhere (session 14).
+- A header that says which build served a response is stale when the browser serves the response from its cache.
+  Treat it as a hint and confirm against an uncached endpoint before telling anyone to refresh (session 14).
 
 Not verified:
 
