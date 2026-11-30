@@ -106,6 +106,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 12      | **The public site is the community's.** Canonical and og:url on a community's own domain; the SEO tab read at last (title, description, share image, robots); no platform name in the landing title; an App name field for the Home Screen label.                                         | —       | Sonnet 5.5 | `app/pages/index.vue`; `app/pages/[slug]/index.vue`; `SeoSettingsForm.vue`; `BrandingSettingsForm.vue`  | [x]   |
 | 13      | **A community's own sitemap.** On its own domain, `/sitemap.xml` lists the community's landing with the SEO tab's change frequency and priority, and nothing under No index; `robots.txt` points at it. The platform host's sitemap is unchanged. | —       | Sonnet 5.5 | `SeoSettingsForm.vue`; `site-config-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/`        | [x]   |
 | 14      | **Toggles tick on iPhone.** `AppSwitch` wraps the stock shadcn Switch with `AppHapticTick` over it (coarse pointer only), same props and events; every use moves to it and `audit:raw-switches` gates the raw one at 0. | H11 part | Sonnet 5.5 | `App/HapticTick.vue`; `App/SegmentedControl.vue`; `ui/switch/Switch.vue`; `scripts/audit-raw-buttons.ts` | [x]   |
+| 15      | **The platform's own sitemap.** app.hoaconnect.info/sitemap.xml lists its public pages only, not the sign-in-only routes (`/ops/*`, `/ui-kit`, `/dashboard`, `/settings/*`…), by a `sitemap` filter in `core/nuxt.config.ts`. A community domain's sitemap is unchanged, and empty under No index. | —       | Sonnet 5.5 | `core/nuxt.config.ts`; `sitemap-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/builder/sitemap.js` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -897,8 +898,8 @@ its sitemap is not HOA Connect's.
 
 - No index on a live community: no test org was switched, so `[]` is seen in the unit test only.
 - Search Console reading the community's sitemap.
-- The platform's own sitemap still lists sign-in-only pages (`/ops/*`, `/ui-kit`, `/dashboard`); that is today's
-  behaviour, left as it was.
+- [x] The platform's own sitemap still lists sign-in-only pages (`/ops/*`, `/ui-kit`, `/dashboard`): fixed in session 15.
+- [x] No index on a community: an empty sitemap on 1033lenox.com's host (session 15, on the dev server).
 
 ### Session 14 — Toggles tick on iPhone (2026-11-30)
 
@@ -946,6 +947,37 @@ only (inert in dev), so it can be seen only after the next deploy.
 - A disabled switch under a coarse pointer (idle tick, tap falls through), and a switch reached through an outside
   `<Label for>` (it flips through the shadcn switch and does not tick; only the switch itself carries the tick).
 - The other 22 files' switches one by one; they are the same tag with the same props.
+
+### Session 15 — The platform's own sitemap (2026-11-30)
+
+app.hoaconnect.info/sitemap.xml listed 36 URLs, every route in `app/pages` without a parameter: `/dashboard`,
+`/ops/health`, `/settings/subscription`, `/ui-kit`, `/auth/reset-password`, and the marketing pages that 404 on this
+host (`/property-managers`, `/your-data`, `/experimental`). Four of them are pages a stranger can use.
+
+**What changed.**
+
+- `core/nuxt.config.ts`: `sitemap.include` is an allowlist, `/`, `/signup`, `/auth/login`, `/auth/register`. An
+  allowlist rather than an exclude list, so a new sign-in page stays out without anyone adding it.
+  `/auth/forgot-password` is public but a utility, and `/auth/reset-password`, `/unsubscribe`, `/accept-invite` only
+  work from an emailed link, so all are left out.
+- Why `/` stays: `@nuxtjs/sitemap` applies `include`/`exclude` (and route rules' `sitemap: false`) after the
+  `sitemap:input` hook (`builder/sitemap.js`, `resolveSitemapEntries` then `nitro.js`), so it filters the URLs
+  `sitemap-tenant.ts` has already swapped in for a community's domain, and those are just `/`. Dropping `/` would
+  empty every community's sitemap. On the platform host `/` sends a visitor to `/auth/login`, so it is listed.
+- `core/server/plugins/sitemap-tenant.ts` is untouched.
+
+**Checked, and how.** On the dev server by `curl` (`[::1]:3000`): the platform host lists 4 URLs, `/`, `/signup`,
+`/auth/login`, `/auth/register`. As `X-Forwarded-Host: www.605lincolnroad.com`, one URL, its landing, `weekly`, `0.5`,
+the same as session 13. 1033 Lenox (a test org, no SEO settings) with `settings.seo` set to `{ "no_index": true }`
+in Directus: as `1033lenox.com`, an empty `<urlset>`. Its `seo` was then put back to `null`, and it lists its landing
+again. `typecheck` (exit 0), `audit:all` (24 green), ESLint on `core/nuxt.config.ts` (clean), `pnpm test` (319 files, 5098 tests).
+
+**Not checked.**
+
+- Live by `curl` after deploy: app.hoaconnect.info's 4 URLs and www.605lincolnroad.com's one. The module caches the
+  XML per host for 10 minutes in production.
+- No index on a community's live domain: 1033lenox.com is served by another app, and 605 Lincoln Road was not switched.
+- Search Console reading the shorter sitemap.
 
 ## 8. Lessons from Earnest, and what is not verified
 

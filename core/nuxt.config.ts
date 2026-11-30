@@ -365,6 +365,21 @@ export default defineNuxtConfig({
     checkOutdatedBuildInterval: 5 * 60_000,
   },
 
+  // The platform host's sitemap lists only its public pages (plan session 15).
+  // @nuxtjs/sitemap otherwise lists every route in app/pages, and nearly all of
+  // them are behind sign-in (/dashboard, /ops/*, /settings/*…) or only work from
+  // an emailed link (/auth/reset-password, /unsubscribe, /accept-invite). An
+  // allowlist rather than an exclude list, so a new sign-in page stays out
+  // without anyone remembering to add it here.
+  //
+  // `/` must stay: the module applies this filter AFTER sitemap-tenant.ts has
+  // swapped a community domain's URLs for its own landing at `/`, so dropping it
+  // would empty every community's sitemap. On the platform host `/` sends a
+  // visitor to sign-in, which is where a search result should land anyway.
+  sitemap: {
+    include: ["/", "/signup", "/auth/login", "/auth/register"],
+  },
+
   routeRules: {
     // The service worker must NEVER be served from cache: a cached sw.js pins a
     // device to an old worker, and this one is responsible for push delivery and
