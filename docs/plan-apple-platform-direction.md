@@ -107,6 +107,8 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 13      | **A community's own sitemap.** On its own domain, `/sitemap.xml` lists the community's landing with the SEO tab's change frequency and priority, and nothing under No index; `robots.txt` points at it. The platform host's sitemap is unchanged. | —       | Sonnet 5.5 | `SeoSettingsForm.vue`; `site-config-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/`        | [x]   |
 | 14      | **Toggles tick on iPhone.** `AppSwitch` wraps the stock shadcn Switch with `AppHapticTick` over it (coarse pointer only), same props and events; every use moves to it and `audit:raw-switches` gates the raw one at 0. | H11 part | Sonnet 5.5 | `App/HapticTick.vue`; `App/SegmentedControl.vue`; `ui/switch/Switch.vue`; `scripts/audit-raw-buttons.ts` | [x]   |
 | 15      | **The platform's own sitemap.** app.hoaconnect.info/sitemap.xml lists its public pages only, not the sign-in-only routes (`/ops/*`, `/ui-kit`, `/dashboard`, `/settings/*`…), by a `sitemap` filter in `core/nuxt.config.ts`. A community domain's sitemap is unchanged, and empty under No index. | —       | Sonnet 5.5 | `core/nuxt.config.ts`; `sitemap-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/builder/sitemap.js` | [x]   |
+| 16      | **Live checks and a community's own favicon.** No index switched on and off on www.605lincolnroad.com; both sitemaps submitted to Search Console; a community without an icon gets its tile as its favicon (96px), and 605 Lincoln Road gets a bold icon of its own. Recorded under §7 session 15. | —       | Sonnet 5.5 | `useOrgBranding.ts`; `core/shared/pwa/app-icon.ts`; `sitemap-tenant.ts` | [x]   |
+| 17      | **⌘↩ in every sheet form.** The Members add/edit sheet and the sheets whose body is a shared component (`RequestForm`, `ChargeForm`, `BatchDocumentUpload`) get a `<form>` that Save submits, so the sheet's ⌘↩ (`requestSubmit`) sends them. First read every button inside, child components too (`PostingPause`, `HelperAreaSwitches`, service history), and type each one, so none turns into Save. `sheet-form-buttons` follows child components, not just templates. | H7 part | Sonnet 5.5 | §7 session 6 Not checked; `App/BottomSheet.vue:190-215`; `pages/MembersPage.vue`; `requests/RequestForm.vue`; `Payment/ChargeForm.vue`; `Documents/BatchDocumentUpload.vue`; `tests/components/sheet-form-buttons.test.ts` | [ ]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -809,7 +811,7 @@ existing unused `route` warning only). No layout changed, so no 375/820/1440 pas
   `ded17ec7` deployed; the old icon removed first). Live, by `curl`: the icon route answers 200 `image/png` on Vercel.
 - [x] A Dock shortcut on the Mac reuses the open window (2026-11-30, Peter, after reinstalling 1033 Lenox's Chrome
   app on the deployed `f44c2c99`).
-- The route on Vercel: sharp is already a server dependency (`image-optimize.ts`), but the icon route has not run there.
+- [x] The route on Vercel: `/api/app-icon/605-lincoln/96.png` and `180.png` return 200 PNGs live (session 16, 2026-11-30).
 
 ### Session 12 — The public site is the community's (2026-11-30)
 
@@ -856,7 +858,9 @@ manifest reads "1033" for both, 605 Lincoln Road's "605 Lincoln Road".
 - [x] The Branding form saves App name (Peter, deployed build; the revision shows `app_name` "1033").
 - [x] After the `name` fix deployed (`f44c2c99`): 1033 Lenox's app, reinstalled, is called "1033" on the iPhone and
   on the Mac (2026-11-30, Peter).
-- `noindex` / `nofollow` from the SEO tab on a production build. Dev serves `noindex, nofollow` for the whole site
+- [x] `noindex` from the SEO tab on a production build: www.605lincolnroad.com served `noindex` in the meta and
+  `X-Robots-Tag` (session 16, 2026-11-30). `nofollow` alone was not tried.
+- `nofollow` from the SEO tab on a production build. Dev serves `noindex, nofollow` for the whole site
   (site config's non-production default), so the switches cannot be seen there.
 - ~~The SEO tab's sitemap settings are still unread.~~ Read in session 13.
 - A link shared from www.605lincolnroad.com in a messaging app, for the card.
@@ -896,8 +900,8 @@ its sitemap is not HOA Connect's.
 
 **Not checked.**
 
-- No index on a live community: no test org was switched, so `[]` is seen in the unit test only.
-- Search Console reading the community's sitemap.
+- [x] No index on a live community: 605 Lincoln Road, session 16 (§7 session 15).
+- [x] Search Console reading the community's sitemap: Success, 1 page (session 16, §7 session 15).
 - [x] The platform's own sitemap still lists sign-in-only pages (`/ops/*`, `/ui-kit`, `/dashboard`): fixed in session 15.
 - [x] No index on a community: an empty sitemap on 1033lenox.com's host (session 15, on the dev server).
 
