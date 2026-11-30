@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   APP_ICON_SIZES,
+  FAVICON_SIZE,
   appIconSource,
   appIconUrl,
   communityManifestIcons,
+  faviconLink,
   homeScreenName,
   parseAppIconFile,
   staticAppIcon,
@@ -68,5 +70,36 @@ describe("launch_handler", () => {
   it("a shortcut reuses the open window", () => {
     const m = buildManifest({ name: "n", shortName: "n", description: "d", themeColor: "#000", backgroundColor: "#fff", icons: [] });
     expect(m.launch_handler).toEqual({ client_mode: ["navigate-existing", "auto"] });
+  });
+});
+
+describe("faviconLink", () => {
+  it("a community's own icon wins, as a 96px PNG", () => {
+    expect(faviconLink({ ownIconUrl: "https://cms/assets/i?width=96", slug: "605-lincoln" })).toEqual({
+      rel: "icon",
+      href: "https://cms/assets/i?width=96",
+      type: "image/png",
+      sizes: "96x96",
+    });
+  });
+
+  it("without one, a community gets its own tile, never the platform's favicon", () => {
+    expect(faviconLink({ slug: "605-lincoln", platformIconUrl: "https://cms/assets/p" })).toEqual({
+      rel: "icon",
+      href: "/api/app-icon/605-lincoln/96.png",
+      type: "image/png",
+      sizes: "96x96",
+    });
+  });
+
+  it("its size is one the icon route renders, and a multiple of 48 for Google", () => {
+    expect(APP_ICON_SIZES).toContain(FAVICON_SIZE);
+    expect(FAVICON_SIZE % 48).toBe(0);
+    expect(parseAppIconFile(`${FAVICON_SIZE}.png`)).toEqual({ size: FAVICON_SIZE, maskable: false });
+  });
+
+  it("the platform host: its Directus icon, else /favicon.ico typed as an icon file", () => {
+    expect(faviconLink({ platformIconUrl: "https://cms/assets/p" }).href).toBe("https://cms/assets/p");
+    expect(faviconLink({})).toEqual({ rel: "icon", href: "/favicon.ico", type: "image/x-icon" });
   });
 });

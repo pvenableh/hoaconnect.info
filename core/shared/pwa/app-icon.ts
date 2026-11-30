@@ -62,6 +62,32 @@ export function staticAppIcon(size: AppIconSize, maskable: boolean): string {
   return `/icon-${size}x${size}.png`;
 }
 
+/**
+ * A favicon's size. Google shows a site's favicon in results and Search Console
+ * only when it is square and a multiple of 48px, so not the old 32.
+ */
+export const FAVICON_SIZE = 96 satisfies AppIconSize;
+
+/**
+ * The page's one `<link rel="icon">`. A community's own icon when it has one.
+ * Else, for a community, its tile from `/api/app-icon` (its logo on white, the
+ * same file as its touch icon), so its own domain never shows the platform's
+ * icon. Else the platform's.
+ */
+export function faviconLink(input: {
+  /** The community's own icon, already sized (`settings.icon`). */
+  ownIconUrl?: string | null;
+  slug?: string | null;
+  /** The platform's icon from Directus (`defaultIconId`), already sized. */
+  platformIconUrl?: string | null;
+}): { rel: "icon"; href: string; type: string; sizes?: string } {
+  const png = (href: string) => ({ rel: "icon" as const, href, type: "image/png", sizes: `${FAVICON_SIZE}x${FAVICON_SIZE}` });
+  if (input.ownIconUrl) return png(input.ownIconUrl);
+  if (input.slug) return png(appIconUrl(input.slug, FAVICON_SIZE));
+  if (input.platformIconUrl) return png(input.platformIconUrl);
+  return { rel: "icon", href: "/favicon.ico", type: "image/x-icon" };
+}
+
 /** The manifest's icon list for a community: every size, plus one maskable. */
 export function communityManifestIcons(slug: string) {
   return [

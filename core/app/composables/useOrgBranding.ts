@@ -4,7 +4,7 @@
 
 import type { DirectusFile, BlockSetting, HoaOrganization } from "#core/types/directus";
 import type { ThemeStyle } from "#core/app/composables/useTheme";
-import { appIconUrl, homeScreenName } from "#core/shared/pwa/app-icon";
+import { FAVICON_SIZE, appIconUrl, faviconLink, homeScreenName } from "#core/shared/pwa/app-icon";
 
 type ID = string | number;
 
@@ -14,7 +14,8 @@ interface BrandingConfig {
   homeScreenName: string;
   siteDescription: string;
   themeColor: string;
-  faviconUrl: string;
+  /** The page's one `<link rel="icon">` (#core/shared/pwa/app-icon faviconLink). */
+  favicon: ReturnType<typeof faviconLink>;
   logoUrl: string;
   appleTouchIconUrl: string;
   theme: ThemeStyle;
@@ -71,10 +72,14 @@ export const useOrgBranding = () => {
     // Extract primary color from colors array if available
     const primaryColor = settings?.colors?.[0]?.primary || "#2563eb";
 
-    // Generate URLs - all icons come from Directus when IDs are configured
-    const faviconUrl = iconFileId
-      ? getDirectusAssetUrl(iconFileId, { width: 32, height: 32, format: "png" })!
-      : "/favicon.ico";
+    // A community without an icon of its own gets its tile (its logo on white),
+    // never the platform's favicon on its own domain.
+    const iconPx = { width: FAVICON_SIZE, height: FAVICON_SIZE, format: "png" };
+    const favicon = faviconLink({
+      ownIconUrl: getDirectusAssetUrl(getFileId(settings?.icon), iconPx),
+      slug: org?.slug,
+      platformIconUrl: getDirectusAssetUrl(config.public.defaultIconId || null, iconPx),
+    });
     const logoUrl = logoFileId ? getDirectusAssetUrl(logoFileId)! : "/logo.png";
     // A community's touch icon is its own (icon, else logo on a tile) from
     // /api/app-icon, the same file the manifest lists.
@@ -104,7 +109,7 @@ export const useOrgBranding = () => {
         config.public.siteDescription ||
         "Premier Property Management App",
       themeColor: primaryColor,
-      faviconUrl,
+      favicon,
       logoUrl,
       appleTouchIconUrl,
       theme: orgTheme,
@@ -142,9 +147,8 @@ export const useOrgBranding = () => {
         { property: "og:description", content: b.siteDescription },
       ],
       link: [
-        // Favicon
-        { rel: "icon", type: "image/x-icon", href: b.faviconUrl },
-        { rel: "icon", type: "image/png", sizes: "32x32", href: b.faviconUrl },
+        // Favicon: one link, typed for the file it names.
+        b.favicon,
         // Apple Touch Icon
         { rel: "apple-touch-icon", sizes: "180x180", href: b.appleTouchIconUrl },
         // Dynamic manifest. On its own host the community is found from the host;

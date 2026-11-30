@@ -995,7 +995,28 @@ was set to `{ "no_index": true }` at 18:24:59 UTC. By `curl` on www.605lincolnro
 
 - [x] Live by `curl` after deploy: app.hoaconnect.info's 4 URLs and www.605lincolnroad.com's one (above).
 - [x] No index on a community's live domain: 605 Lincoln Road, session 16 (above).
-- Search Console reading the shorter sitemap.
+- Search Console reading the shorter sitemap. Session 16 (2026-11-30): domain properties `605lincolnroad.com` and
+  `hoaconnect.info` were added to Search Console, which had none before. Then `https://www.605lincolnroad.com/sitemap.xml`
+  and `https://app.hoaconnect.info/sitemap.xml` were submitted. Both first read "Couldn't fetch", 0 discovered pages,
+  which a brand-new submission often shows before Google's first real fetch. Fetched as Googlebot by `curl`, both
+  return 200 `text/xml` (605 Lincoln Road's lists 1 URL, the platform's 4). Re-check their status and discovered pages.
+
+**A community's favicon is its own (session 16).** The new `605lincolnroad.com` property showed Search Console's
+generic globe. Google's favicon service had nothing for the domain yet (404 for `605lincolnroad.com` and its `www`,
+also for `app.hoaconnect.info`; `hoaconnect.info` already had one). Worse, a first crawl would have found the
+platform's: www.605lincolnroad.com/favicon.ico was byte-for-byte HOA Connect's, because a community with a logo but
+no icon fell back to `/favicon.ico`, while its touch icon already used its own tile.
+- `faviconLink` (`core/shared/pwa/app-icon.ts`) picks one `<link rel="icon">`. It uses the community's icon if it has
+  one. Otherwise, for a community, its `/api/app-icon/{slug}/96.png` tile (its logo on white, the touch icon's
+  source). Otherwise the platform's Directus icon, then `/favicon.ico`. `useOrgBranding` emits that link alone in
+  place of the old pair, which named one URL as both `image/x-icon` and a 32px PNG.
+- 96px: Google shows a favicon only when it is square and a multiple of 48px, and 96 is a size the icon route
+  already renders. A community's own icon from Directus is asked for at 96 too, not 32.
+- Checked on the dev server by `curl`: as `X-Forwarded-Host: www.605lincolnroad.com` and at `/605-lincoln`, one
+  `<link rel="icon" href="/api/app-icon/605-lincoln/96.png" type="image/png" sizes="96x96">`; that file is a 96×96
+  PNG of its "605 / Lincoln Road" logo on white. The platform's `/auth/login` keeps `/favicon.ico` (`image/x-icon`).
+  `typecheck` (exit 0), `pnpm test` (319 files, 5102 tests), `audit:all` (24 green), ESLint (no new findings).
+- Not checked: the live domain after deploy, and Search Console showing the tile once Google crawls the landing.
 
 ## 8. Lessons from Earnest, and what is not verified
 
