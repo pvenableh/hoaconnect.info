@@ -263,7 +263,8 @@ const handleSubmit = async () => {
                 class="relative border-2 border-dashed rounded-lg p-8 text-center transition-all duration-200 cursor-pointer hover:border-primary/60 hover:bg-primary/5"
                 :class="{
                   'border-primary bg-primary/10': isOverDropZone,
-                  't-border t-bg-subtle': !isOverDropZone,
+                  // Layered t-bg-subtle, so the hover:bg-primary/5 above shows.
+                  't-border bg-[var(--theme-bg-tertiary)]': !isOverDropZone,
                 }"
                 @click="triggerFileInput"
               >

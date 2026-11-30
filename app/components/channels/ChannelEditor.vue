@@ -7,6 +7,7 @@ import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import { Mention } from "@tiptap/extension-mention";
 import { Plugin } from "@tiptap/pm/state";
+import { passEscape } from "#core/shared/escape-passthrough";
 import type { DirectusUser } from "#core/types/directus";
 import type { PickedFile, StorageSource } from "#core/app/composables/useOrgStorage";
 
@@ -479,6 +480,23 @@ onMounted(() => {
     },
     editorProps: {
       handleKeyDown: (view, event) => {
+        // ProseMirror prevents every Escape, so without a rule here the panel
+        // or sheet around the editor never sees one as unused.
+        if (event.key === "Escape") {
+          // The mention list closes on its own Escape (the suggestion plugin
+          // runs after these props).
+          if (mentionsPortal.value?.querySelector(".mentions-menu")) return false;
+          // Nothing typed: the key is the panel's.
+          if (editor.value?.isEmpty) {
+            passEscape(event);
+            return false;
+          }
+          // Text in the box: leave the field and keep it, so one key does not
+          // throw a draft away. The next Escape (nothing focused) closes.
+          view.dom.blur();
+          return true;
+        }
+
         // Submit on Enter (without shift)
         if (event.key === "Enter" && !event.shiftKey) {
           // Don't submit if mention popup is open

@@ -40,6 +40,7 @@
 import { FocusScope } from "reka-ui";
 import { usePreferredReducedMotion, useScrollLock } from "@vueuse/core";
 import { DURATION } from "#core/shared/motion";
+import { escapeClaimed } from "#core/shared/escape-passthrough";
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import { getPanelComponent } from "~/components/panels/registry";
 import { INSPECTOR_GAP, INSPECTOR_WIDTH } from "#core/app/composables/useAppSlideOverStack";
@@ -340,7 +341,10 @@ watchEffect(() => {
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === "Escape" && depth.value > 0) {
-    if (event.defaultPrevented) return;
+    // A layer that used the key (a mention list closing) prevents it.
+    // ProseMirror prevents every Escape, so an editor that did not use it
+    // marks it passed (core/shared/escape-passthrough.ts).
+    if (escapeClaimed(event)) return;
     // Close only from inside the stack or with nothing focused. A key aimed
     // elsewhere belongs to that layer: a dialog opened from the panel (the
     // library picker) teleports to <body> and closes itself on the same

@@ -112,6 +112,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 18      | **The last upload dialog becomes a sheet.** The Categories tab's "Upload Documents" (`DocumentCategoryView`) still opens `BatchDocumentUpload` in a shadcn `Dialog`; move it onto `AppBottomSheet` as `DocumentsPage` does, so ⌘↩ and the discard confirm reach it. `audit:form-dialogs` missed it because the `<form>` lives in a child: make `findFormDialogs` follow child components the way `sheet-form-buttons` does, and move or tag what else it finds. Name the channel editor's six icon-only toolbar buttons (`aria-label` and `title`). Then press plain Enter with real keys (`computer` key action, not a dispatched event) in a single-line field of each session 17 sheet, and in the new-category field. | H7 part | Sonnet 5.5 | §7 session 17 Not checked; `Documents/DocumentCategoryView.vue:635-650`; `pages/DocumentsPage.vue:866-877`; `scripts/audit-form-dialogs.ts`; `scripts/lib/audit-matchers.ts` (`findFormDialogs`); `tests/components/sheet-form-buttons.test.ts` (`nuxtName`, `reached`); `channels/ChannelEditor.vue:534-546` | [x]   |
 | 19      | **Session 18's walk, finished.** In the Browser pane on Harborview Lofts at 375, 820 and 1440, light and dark: the Categories upload, the unit page's pet / vehicle / lease sheets, Members' edit (Daniel, so Helps with and Posting render), the File library's batch upload, New request and New charge. Plain Enter and ⌘↩ with real keys in a single-line field of each, submits caught so nothing saves. Confirm "Attach from library" and the five toolbar buttons' names and `aria-pressed` where they render. Fix what breaks. | H7 part | Sonnet 5.5 | §7 session 18 Not checked; `Documents/BatchDocumentUpload.vue`; `pages/MembersPage.vue`; `channels/ChannelEditor.vue` | [x]   |
 | 20      | **The toolbar and the library together.** On a published document's page and an open request's detail, `CommentComposer` shows the toolbar and "Attach from library" together: check them at 375, 820 and 1440, light and dark, read the seven names and five `aria-pressed`, open the picker and close it with Escape without closing the page's sheet, press plain Enter with a real key (posts stubbed). Show `BatchDocumentUpload`'s uploading, done and failed tints in dark with a stubbed upload. Lower `audit:color-literals` to 536. | H7 part | Sonnet 5.5 | §7 session 19 Not checked; `core/shared/demo/scenario.ts`; `comments/CommentComposer.vue`; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue` | [x]   |
+| 21      | **Escape in the composer, the upload's reason, and the t-bg pairs.** Find why Escape in the channel editor never reaches the slide-over stack, and fix it. Show the server's reason on a failed upload row, not ofetch's line. List every element that pairs an unlayered `t-bg-*` with a Tailwind `bg-*`. | H7 part | Sonnet 5.5 | §7 session 20 Not checked; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue`; `core/app/composables/useDirectusFiles.ts`; `core/app/assets/css/theme.css` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1277,6 +1278,110 @@ Also run: `pnpm test` (319 files, 5105 tests), `typecheck` (exit 0), `audit:all`
 - A failed row shows ofetch's raw message (`[POST] "/api/directus/files/upload": 500`), not the server's reason.
 - Other elements that pair an unlayered `t-bg-*` with a Tailwind `bg-*` were not looked for.
 - A screen reader; a real phone (375 was the pane's emulation); the picker's own layout at 820 and 1440.
+
+### Session 21 — Escape in the composer, the upload's reason, and the t-bg pairs (2026-11-30)
+
+**What changed.**
+
+- **Escape in the composer never closed the panel.** ProseMirror prevents every Escape: `prosemirror-view`'s
+  `captureKeyDown` returns `true` for keyCode 27 whether or not anything used it, and `editHandlers.keydown` then calls
+  `preventDefault()`. `SlideOverStack` reads `defaultPrevented` as "a layer above used this", so it never closed.
+  A capture-phase probe in the request panel showed the `preventDefault` coming from ProseMirror's own keydown handler,
+  not from tiptap's mention plugin (which only handles Escape while its list is open). The stack now asks
+  `escapeClaimed(event)` (`core/shared/escape-passthrough.ts`) instead, and `ChannelEditor` decides what Escape means:
+  - an open mention list: the list closes, nothing else (the editor leaves it to the suggestion plugin);
+  - an empty editor: `passEscape(event)`, so the stack closes the panel;
+  - text in the editor: the editor blurs and keeps the text, so one key does not throw a draft away (nothing stores
+    comment drafts). The next Escape, with nothing focused, closes the panel.
+  `BottomSheet` never read `defaultPrevented`, so the request form's editor in a sheet was not affected.
+- **A failed upload row showed ofetch's line.** `useDirectusFiles().upload` threw `error.value.message`, which is
+  ofetch's `[POST] "/api/directus/files/upload": 500 …`; the route's reason is in the body (`data.message`). The route
+  itself turned a Directus SDK error (not an `Error`; its reason is `errors[0].message`) into "Failed to upload file".
+  `failureReason(error, fallback)` (`core/shared/failure-reason.ts`) reads the body, then a Directus error, then a
+  plain message that is not ofetch's transport line. The route, the composable and the batch row use it; the route
+  also passes on a Directus status (`response.status`).
+- `tests/shared/escape-and-failure-reason.test.ts`: pins ProseMirror's blanket prevent (a library change that drops
+  it shows up there), the pass-through, and `failureReason`'s order.
+
+**Checked, and how.** Browser pane (hidden), dev server on 3000, Harborview Lofts demo admin, 820×1180.
+
+- Request slide-over ("Gate fob stopped working"), real clicks and keys. Before: focus in the empty editor, Escape,
+  the panel stayed; the probe showed `preventDefault` from ProseMirror's `editHandlers.keydown`. After: empty editor,
+  one Escape closes (`?slide=` gone). "draft note" typed, Escape: focus to `<body>`, text kept, panel open; a second
+  Escape closes. `@` typed, mention list open, Escape: the list closes, focus stays in the editor, the panel stays.
+- Documents › Upload Documents, `fetch` stubbed. Upload answered 413 `{ message: "File is larger than 50 MB" }`: the
+  row reads "File is larger than 50 MB". Upload answered with an id and the document create 403
+  `{ message: "You can't add documents to this category" }`: the row reads that. Nothing was saved.
+- `pnpm test` (320 files, 5114 tests), `typecheck` (exit 0), `audit:all` (24 green), ESLint on the changed files (only
+  two old unused-variable warnings).
+
+**Unlayered `t-bg-*` beside a Tailwind `bg-*`.** `theme.css:646-690` defines `t-bg`, `-alt`, `-subtle`, `-elevated`,
+`-overlay`, `-accent` and `-accent/10|15|20` unlayered (and `hover:` / `group-hover:` forms at `:713-735`). Unlayered
+beats every layer, so on one element a Tailwind `bg-*` loses in every variant (`hover:`, `dark:`, `data-[…]:`), and an
+unlayered `hover:t-bg-*` beats a Tailwind `bg-*` while hovered. Measured in the pane: `t-bg-subtle bg-primary/10`
+computes to `t-bg-subtle`'s colour. Found by walking every `.vue` template's AST (static `class` and string literals
+in `:class`, `ui/` excluded), then reading each hit's binding; components whose root paints a `bg-*`; and class
+strings built in scripts.
+
+Both apply at once, so the Tailwind colour never shows (or vanishes on hover):
+
+| Element | Pair | What is lost |
+| ------- | ---- | ------------ |
+| `Documents/BatchDocumentUpload.vue:406` drop zone | `t-bg-subtle` + `hover:bg-primary/5` (same branch) | hover tint |
+| `pages/DocumentsUploadPage.vue:261` drop zone | static `hover:bg-primary/5` + `t-bg-subtle` when not dragging | hover tint |
+| `pages/EmailComposePage.vue:1129` "Merge fields" button | `t-bg-subtle hover:bg-primary/10` | hover tint (the text still turns primary) |
+| `pages/EmailComposePage.vue:1185` each merge-field chip | `t-bg-subtle hover:bg-primary/10` | hover tint |
+| `TreeNode.vue:126` | static `hover:t-bg-subtle` + `bg-blue-50` (drag over) / `bg-blue-100` (selected) | the selected / drop tint while hovered |
+| `channels/ChannelsList.vue:503` archived channel | static `hover:t-bg-subtle` + `bg-primary/10` when selected | the selected tint while hovered |
+| `pages/EmailComposePage.vue:1434` recipient row | `hover:t-bg-subtle` + `bg-primary/5` when picked | the picked tint while hovered |
+| `pages/EmailComposePage.vue:1964` attachment tile | static `hover:t-bg-subtle` + `bg-primary/5` when picked | the picked tint while hovered |
+| `[slug]/request-join.vue:256` member-type option | static `hover:t-bg-subtle` + `bg-primary/5` when chosen | the chosen tint while hovered |
+| `CategoryManager.vue:288` category row | `bg-white hover:t-bg-subtle` | nothing: the hover is meant to win (but `bg-white` is a literal that stays white in dark) |
+
+On a component whose root paints a Tailwind `bg-*`:
+
+| Element | Pair | Effect |
+| ------- | ---- | ------ |
+| `TiptapEditor.vue:336-490` (14 toolbar buttons), `channels/ChannelEditor.vue:557` (the toolbar) | ghost `AppButton` (`hover:bg-accent`, `dark:hover:bg-accent/50`) + `t-bg-subtle` when active | an active button shows no hover |
+| `Alert` at `InviteMemberForm.vue:203`, `MembersPage.vue:1040`; `AppCard` at `MembersPage.vue:987` | stock `bg-card` + `t-bg-accent/10` | the tint wins, as meant |
+
+Exclusive branches, never both at once (no conflict): `BatchDocumentUpload.vue:417, 575, 589`, `Home/UpNext.vue:35`,
+`Management/TransitionWizard.vue:255`, `Notification/Panel.vue:264`, `ai/AiAssistantPanel.vue:263, 415`,
+`ai/DraftWithAi.vue:91`, `channels/ChannelThread.vue:590`, `comments/CommentItem.vue:131`,
+`comments/ReactionBar.vue:38`, `pages/CommunityLedgerPage.vue:172, 179`, `pages/DocumentsUploadPage.vue:271`,
+`subscription-expired.vue:184`, `ChannelsList.vue:329, 363, 413, 449`, `EmailComposePage.vue:1052, 1065, 1078`,
+`[slug]/rules/index.vue:191, 198`. The 41 script-side hits (status → class maps such as `useChargesResource.ts:44`)
+hold one value per key, and no template adds a literal `bg-*` beside one.
+
+**Fixed, the nine above.** Two shapes:
+
+- Hover tint lost (`BatchDocumentUpload` and `DocumentsUploadPage` drop zones, the two merge-field controls): the base
+  is now `bg-[var(--theme-bg-tertiary)]`, the same colour as `t-bg-subtle` in the `utilities` layer, so
+  `hover:bg-primary/*` wins in Tailwind's own order.
+- Selected tint lost on hover (`TreeNode`, the archived channel, the recipient row, the attachment tile, the
+  member-type option): `hover:t-bg-subtle` moved into the unselected branch, as `ChannelsList`'s other rows already
+  do. A selected item no longer washes on hover.
+
+Checked with a real pointer (`hover`) after each transition settled: the Upload Documents drop zone is `rgb(226, 232,
+240)` at rest (same as `t-bg-subtle`) and `primary` at 5% hovered; "Insert merge field" goes to `primary` at 10%
+hovered; on `/demo/request-join` the chosen "Owner" keeps `primary` at 5% while hovered, and "Tenant" hovers to
+`t-bg-subtle`. A rescan finds only exclusive branches, plus `CategoryManager` and `TreeNode` (now guarded by a
+condition the scan cannot read). `typecheck`, `pnpm test` (5114), `audit:all` (24 green). Not hovered in the pane:
+`TreeNode`, the archived channel, the recipient row (the demo has no members to list) and the attachment tile.
+
+Next to this, not a Tailwind pair: the outline `AppButton`s on `pages/DocumentsPage.vue:534, 579, 588` add
+`t-bg-subtle` (active) and `hover:t-bg-subtle`, but they also wear `app-btn-soft`, another unlayered rule that
+`earnest-ui.css` loads later. Measured: `app-btn-soft t-bg-subtle` computes to `app-btn-soft`'s colour, so the
+"Categories" and "Select" toggles never show their active state.
+
+**Not checked.**
+
+- The ghost toolbar buttons' missing hover while active, `CategoryManager`'s `bg-white`, and the Documents toggles
+  that `app-btn-soft` hides were left as they are.
+- Escape in `TiptapEditor` (email compose, rules) is prevented the same way. No slide-over hosts it today.
+- Blurring leaves focus on `<body>`, not on the panel. A screen reader; a real phone; 375 and 1440 for the Escape walk.
+- The scan reads templates and script string literals. A class assembled in a way neither shows (a prop forwarded
+  through several components) could be missed.
 
 ## 8. Lessons from Earnest, and what is not verified
 

@@ -8,6 +8,8 @@
  * const { list, get, upload, update, remove, getUrl } = useDirectusFiles()
  */
 
+import { failureReason } from "#core/shared/failure-reason"
+
 export const useDirectusFiles = () => {
   const config = useRuntimeConfig()
   const { loggedIn } = useUserSession()
@@ -188,7 +190,9 @@ export const useDirectusFiles = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to upload file')
+      // The route's reason is in the body; error.value.message is ofetch's
+      // `[POST] "…": 500` line.
+      throw new Error(failureReason(error.value, 'Failed to upload file'))
     }
     
     return data.value

@@ -256,10 +256,8 @@ useSeoMeta({
                     <label
                       v-for="option in memberTypeOptions"
                       :key="option.value"
-                      class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer hover:t-bg-subtle transition-colors"
-                      :class="{
-                        'border-primary bg-primary/5': form.memberType === option.value,
-                      }"
+                      class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer transition-colors"
+                      :class="form.memberType === option.value ? 'border-primary bg-primary/5' : 'hover:t-bg-subtle'"
                     >
                       <input
                         type="radio"

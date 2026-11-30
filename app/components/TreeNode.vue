@@ -139,13 +139,15 @@ const displayDate = computed(() => {
       @dragleave="emit('dragLeave')"
       @drop="node.type === 'folder' ? emit('drop', node.id, $event) : null"
       :style="indentStyle"
-      class="group flex items-center gap-2 px-3 py-2 rounded hover:t-bg-subtle cursor-pointer transition-colors"
+      class="group flex items-center gap-2 px-3 py-2 rounded cursor-pointer transition-colors"
       :class="{
         'bg-blue-50 border border-blue-300':
           isDragOver && node.type === 'folder',
         'bg-blue-100 border border-blue-200':
           isSelected && node.type === 'file',
         't-bg-alt': !isDragOver && !isSelected,
+        // Unlayered, so it would replace the blue tints while hovered.
+        'hover:t-bg-subtle': !(isDragOver && node.type === 'folder') && !(isSelected && node.type === 'file'),
       }"
     >
       <!-- Expand/Collapse Button (only for folders with children) -->

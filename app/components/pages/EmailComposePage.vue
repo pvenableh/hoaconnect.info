@@ -1129,7 +1129,7 @@ useSeoMeta({
                     <button
                       v-if="form.contentMode !== 'builder'"
                       type="button"
-                      class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md t-bg-subtle hover:bg-primary/10 hover:text-primary transition-colors tappable"
+                      class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[var(--theme-bg-tertiary)] hover:bg-primary/10 hover:text-primary transition-colors tappable"
                       @click="showMergeFields = !showMergeFields"
                     >
                       <Icon name="lucide:braces" class="w-3.5 h-3.5" />
@@ -1186,7 +1186,7 @@ useSeoMeta({
                             v-for="f in grp.fields"
                             :key="f.token"
                             type="button"
-                            class="text-xs px-2 py-1 rounded-md t-bg-subtle hover:bg-primary/10 hover:text-primary transition-colors"
+                            class="text-xs px-2 py-1 rounded-md bg-[var(--theme-bg-tertiary)] hover:bg-primary/10 hover:text-primary transition-colors"
                             :title="`Insert {{${f.token}}}`"
                             @click="insertMergeField(f.token)"
                           >
@@ -1436,10 +1436,12 @@ useSeoMeta({
                     :key="member.id"
                     @click="toggleMember(member.id)"
                     :class="[
-                      'p-3 border-b last:border-b-0 cursor-pointer hover:t-bg-subtle flex items-center gap-3',
+                      'p-3 border-b last:border-b-0 cursor-pointer flex items-center gap-3',
+                      // hover:t-bg-subtle is unlayered: on a picked row it would
+                      // replace the tint while hovered.
                       form.recipientIds.includes(member.id)
                         ? 'bg-primary/5'
-                        : '',
+                        : 'hover:t-bg-subtle',
                     ]"
                   >
                     <Checkbox
@@ -1965,8 +1967,8 @@ useSeoMeta({
                   v-for="file in filteredAttachmentFiles"
                   :key="file.id"
                   type="button"
-                  class="flex flex-col items-center p-3 rounded-lg border hover:t-bg-subtle hover:border-primary transition-colors group"
-                  :class="{ 'border-primary bg-primary/5': form.attachmentIds.includes(file.id) }"
+                  class="flex flex-col items-center p-3 rounded-lg border hover:border-primary transition-colors group"
+                  :class="form.attachmentIds.includes(file.id) ? 'border-primary bg-primary/5' : 'hover:t-bg-subtle'"
                   @click="selectAttachmentFile(file)"
                 >
                   <div

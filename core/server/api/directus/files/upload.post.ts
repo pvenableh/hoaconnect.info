@@ -8,6 +8,7 @@
  */
 
 import { assertFolderInCallerLibrary, storeAsCaller } from '#core/server/utils/caller-library'
+import { failureReason } from '#core/shared/failure-reason'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -72,9 +73,11 @@ export default defineEventHandler(async (event) => {
   } catch (error: any) {
     console.error('File upload error:', error)
     
+    // A Directus SDK error carries its reason in `errors[0].message` and its
+    // status on `response`; pass both on so the row can say why.
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || 'Failed to upload file'
+      statusCode: error.statusCode || error.response?.status || 500,
+      message: failureReason(error, 'Failed to upload file')
     })
   }
 })

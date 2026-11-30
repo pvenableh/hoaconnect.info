@@ -503,8 +503,8 @@ const selectChannel = (channel: HoaChannel) => {
           <button
             v-for="channel in archived"
             :key="channel.id"
-            class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors t-text-muted hover:t-bg-subtle"
-            :class="selectedChannelSlug === channel.slug ? 'bg-primary/10 text-primary font-medium' : ''"
+            class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors t-text-muted"
+            :class="selectedChannelSlug === channel.slug ? 'bg-primary/10 text-primary font-medium' : 'hover:t-bg-subtle'"
             @click="selectChannel(channel)"
           >
             <Icon name="lucide:archive" class="w-4 h-4 shrink-0 opacity-50" />

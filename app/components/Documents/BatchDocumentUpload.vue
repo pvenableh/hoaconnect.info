@@ -2,6 +2,7 @@
 import { toast } from "vue-sonner";
 import { useDropZone } from "@vueuse/core";
 import type { HoaDocumentCategory } from "#core/types/directus";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface QueuedFile {
   id: string;
@@ -191,7 +192,9 @@ const uploadAll = async () => {
       successCount++;
     } catch (error: any) {
       queuedFile.status = "error";
-      queuedFile.errorMessage = error.message || "Upload failed";
+      // The upload throws the route's reason; the document create throws a
+      // raw FetchError, whose reason is in its body.
+      queuedFile.errorMessage = failureReason(error, "Upload failed");
       errorCount++;
     }
 
@@ -405,7 +408,9 @@ const allComplete = computed(
       class="relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 cursor-pointer"
       :class="{
         'border-primary bg-primary/10 scale-[1.02]': isOverDropZone,
-        't-border t-bg-subtle hover:border-primary/50 hover:bg-primary/5':
+        // The layered form of t-bg-subtle: the unlayered class would beat
+        // hover:bg-primary/5 and the hover tint would never show.
+        't-border bg-[var(--theme-bg-tertiary)] hover:border-primary/50 hover:bg-primary/5':
           !isOverDropZone,
       }"
       @click="triggerFileInput"
