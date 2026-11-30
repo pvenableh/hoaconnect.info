@@ -972,10 +972,14 @@ the same as session 13. 1033 Lenox (a test org, no SEO settings) with `settings.
 in Directus: as `1033lenox.com`, an empty `<urlset>`. Its `seo` was then put back to `null`, and it lists its landing
 again. `typecheck` (exit 0), `audit:all` (24 green), ESLint on `core/nuxt.config.ts` (clean), `pnpm test` (319 files, 5098 tests).
 
+**After deploy (2026-11-30).** Live by `curl` on `hoaconnect-8h3i8bs0x` (Ready 13:12 EST): app.hoaconnect.info/sitemap.xml
+lists 4 URLs, `/`, `/signup`, `/auth/login`, `/auth/register`, and www.605lincolnroad.com/sitemap.xml lists one,
+`https://www.605lincolnroad.com/`. A first `curl` a few minutes earlier still showed the 36: the deploy carrying this
+commit was building, and the previous one was serving.
+
 **Not checked.**
 
-- Live by `curl` after deploy: app.hoaconnect.info's 4 URLs and www.605lincolnroad.com's one. The module caches the
-  XML per host for 10 minutes in production.
+- [x] Live by `curl` after deploy: app.hoaconnect.info's 4 URLs and www.605lincolnroad.com's one (above).
 - No index on a community's live domain: 1033lenox.com is served by another app, and 605 Lincoln Road was not switched.
 - Search Console reading the shorter sitemap.
 
