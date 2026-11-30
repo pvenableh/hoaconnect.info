@@ -977,10 +977,24 @@ lists 4 URLs, `/`, `/signup`, `/auth/login`, `/auth/register`, and www.605lincol
 `https://www.605lincolnroad.com/`. A first `curl` a few minutes earlier still showed the 36: the deploy carrying this
 commit was building, and the previous one was serving.
 
+**No index on 605 Lincoln Road's live domain (session 16, 2026-11-30).** In Directus, its `block_settings` row's `seo`
+was set to `{ "no_index": true }` at 18:24:59 UTC. By `curl` on www.605lincolnroad.com:
+- The landing switched at once: `<meta name="robots" content="noindex">` and an `X-Robots-Tag: noindex` header.
+- `/sitemap.xml` was an empty `<urlset>` by 18:25:07 (generated 18:25:07), with no 10-minute wait. The module's
+  per-host cache lives in each function instance's memory, and that request reached an instance with no copy, so it
+  rebuilt. Repeat requests then served the same copy (`cache-control: public, max-age=600`, `x-vercel-cache: MISS`),
+  so 10 minutes is the most a stale sitemap lasts, not a fixed wait.
+- `robots.txt` stayed `# nuxt-robots (indexable)`, `Disallow:` empty, with its `Sitemap:` line. That is what noindex
+  needs: a crawler blocked by robots.txt would never fetch the page and see its noindex.
+
+`seo` was then put back as it was (title, meta description, sitemap `weekly` / `0.5`) at 18:25:33. The landing read
+`index, follow, …` straight away. The sitemap kept the cached empty copy until that copy expired. At 18:36:01 it listed
+`https://www.605lincolnroad.com/` again, `weekly`, `0.5`.
+
 **Not checked.**
 
 - [x] Live by `curl` after deploy: app.hoaconnect.info's 4 URLs and www.605lincolnroad.com's one (above).
-- No index on a community's live domain: 1033lenox.com is served by another app, and 605 Lincoln Road was not switched.
+- [x] No index on a community's live domain: 605 Lincoln Road, session 16 (above).
 - Search Console reading the shorter sitemap.
 
 ## 8. Lessons from Earnest, and what is not verified
