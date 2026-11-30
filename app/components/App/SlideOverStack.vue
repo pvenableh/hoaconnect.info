@@ -339,6 +339,111 @@ watchEffect(() => {
   scrollLocked.value = depth.value > 0 && !docked.value;
 });
 
+// ── Focus return ─────────────────────────────────────────────────────────────
+// When the stack empties, focus goes back to the control that opened it (the
+// row), not <body>, so a keyboard user carries on down the list. The opener is
+// the last control pressed outside the stack before the bottom panel changed:
+// a click on a link row does not focus it in every browser, so the press is
+// read from the pointer and key events, not from `activeElement` alone. A
+// docked inspector re-pointed from the list takes the new row as its opener.
+// A deep link has none, and focus stays where it is.
+//
+// Lists re-render while a panel is open (the request board does on close), so
+// the opener is also remembered by what finds it again: its link, or the row's
+// `data-flip-id`.
+const OPENER_SELECTOR =
+  'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+let lastPressed: Element | null = null;
+let opener: { el: HTMLElement; selector: string | null } | null = null;
+
+function notePress(event: Event) {
+  const target = event.target;
+  if (target instanceof Element && !stackRootEl.value?.contains(target)) lastPressed = target;
+}
+
+function selectorFor(el: HTMLElement): string | null {
+  const href = el.getAttribute("href");
+  if (el.tagName === "A" && href) return `a[href="${CSS.escape(href)}"]`;
+  const flipId = el.getAttribute("data-flip-id");
+  if (flipId) return `[data-flip-id="${CSS.escape(flipId)}"]`;
+  return null;
+}
+
+function openerFromPress(): HTMLElement | null {
+  const active = document.activeElement;
+  const fromFocus =
+    active instanceof HTMLElement && active !== document.body && !stackRootEl.value?.contains(active)
+      ? active
+      : null;
+  const fromPress = lastPressed?.closest<HTMLElement>(OPENER_SELECTOR) ?? null;
+  return fromPress ?? fromFocus;
+}
+
+function findOpener(o: NonNullable<typeof opener>): HTMLElement | null {
+  if (o.el.isConnected) return o.el;
+  if (!o.selector) return null;
+  const again = [...document.querySelectorAll<HTMLElement>(o.selector)].find(
+    (el) => !stackRootEl.value?.contains(el)
+  );
+  return again ?? null;
+}
+
+watch(
+  () => (stack.value[0] ? panelKey(stack.value[0]) : ""),
+  (bottom, prev) => {
+    if (!import.meta.client || !bottom) return;
+    // A change made from inside the stack (a link in the panel) keeps the
+    // row that opened the stack in the first place.
+    const fresh = openerFromPress();
+    if (fresh) opener = { el: fresh, selector: selectorFor(fresh) };
+    else if (!prev) opener = null;
+    lastPressed = null;
+  }
+);
+
+function focusIsAdrift(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || !!stackRootEl.value?.contains(active);
+}
+
+// A list that reloads after the close (to pick up what changed in the panel)
+// may not have its row back yet, so look again for a moment. Stop as soon as
+// focus lands somewhere on purpose or a panel opens.
+const RETURN_WAIT_MS = 1500;
+const RETURN_POLL_MS = 50;
+let returnTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelReturn() {
+  if (returnTimer) clearTimeout(returnTimer);
+  returnTimer = null;
+}
+
+watch(depth, async (d) => {
+  cancelReturn();
+  if (!import.meta.client || d > 0 || !opener) return;
+  const o = opener;
+  opener = null;
+  await nextTick();
+  const started = Date.now();
+  const attempt = () => {
+    returnTimer = null;
+    if (depth.value > 0 || !focusIsAdrift()) return;
+    const el = findOpener(o);
+    if (el) el.focus({ preventScroll: true });
+    else if (Date.now() - started < RETURN_WAIT_MS) returnTimer = setTimeout(attempt, RETURN_POLL_MS);
+  };
+  attempt();
+});
+
+// reka's FocusScope refocuses whatever held focus when the panel mounted (or
+// <body>) once the panel unmounts, after the slide-out. With the stack empty
+// the return above has already placed focus; with a panel still open, keep
+// reka's return (it goes back into the panel beneath) only if focus was lost.
+function onUnmountAutoFocus(event: Event) {
+  const lost = !document.activeElement || document.activeElement === document.body;
+  if (depth.value === 0 || !lost) event.preventDefault();
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === "Escape" && depth.value > 0) {
     // A layer that used the key (a mention list closing) prevents it.
@@ -361,15 +466,20 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(() => {
   if (!import.meta.client) return;
   window.addEventListener("keydown", onKeydown);
+  document.addEventListener("pointerdown", notePress, true);
+  document.addEventListener("keydown", notePress, true);
 });
 
 onBeforeUnmount(() => {
   if (!import.meta.client) return;
   window.removeEventListener("keydown", onKeydown);
+  document.removeEventListener("pointerdown", notePress, true);
+  document.removeEventListener("keydown", notePress, true);
   for (const t of enterTimers.values()) clearTimeout(t);
   for (const t of leaveTimers.values()) clearTimeout(t);
   if (backdropLeaveTimer) clearTimeout(backdropLeaveTimer);
   if (backdropEnterTimer) clearTimeout(backdropEnterTimer);
+  cancelReturn();
   dockedOpen.value = false;
   document.documentElement.style.setProperty("--inspector-pad", "0px");
 });
@@ -407,7 +517,12 @@ onBeforeUnmount(() => {
           :aria-label="panel.isTop && docked ? 'Inspector' : undefined"
           :aria-hidden="!panel.isTop && docked ? 'true' : undefined"
         >
-          <FocusScope :trapped="panel.isTop && trapSuspend === 0 && !docked" :loop="true" as-child>
+          <FocusScope
+            :trapped="panel.isTop && trapSuspend === 0 && !docked"
+            :loop="true"
+            as-child
+            @unmount-auto-focus="onUnmountAutoFocus"
+          >
             <div class="app-slide-over-stack__panel-inner" tabindex="-1" data-escape-home>
               <component
                 :is="panel.component"

@@ -114,6 +114,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 20      | **The toolbar and the library together.** On a published document's page and an open request's detail, `CommentComposer` shows the toolbar and "Attach from library" together: check them at 375, 820 and 1440, light and dark, read the seven names and five `aria-pressed`, open the picker and close it with Escape without closing the page's sheet, press plain Enter with a real key (posts stubbed). Show `BatchDocumentUpload`'s uploading, done and failed tints in dark with a stubbed upload. Lower `audit:color-literals` to 536. | H7 part | Sonnet 5.5 | §7 session 19 Not checked; `core/shared/demo/scenario.ts`; `comments/CommentComposer.vue`; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue` | [x]   |
 | 21      | **Escape in the composer, the upload's reason, and the t-bg pairs.** Find why Escape in the channel editor never reaches the slide-over stack, and fix it. Show the server's reason on a failed upload row, not ofetch's line. List every element that pairs an unlayered `t-bg-*` with a Tailwind `bg-*`. | H7 part | Sonnet 5.5 | §7 session 20 Not checked; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue`; `core/app/composables/useDirectusFiles.ts`; `core/app/assets/css/theme.css` | [x]   |
 | 22      | **Escape leaves the composer for the panel.** When Escape blurs a composer with text, move focus to the panel instead of `<body>`; give `TiptapEditor` the same Escape pass-through as `ChannelEditor`; walk Escape in the request panel at 375 and 1440 (docked inspector), light and dark, with real keys. | H7 part | Sonnet 5.5 | §7 session 21 Not checked; `core/shared/escape-passthrough.ts`; `channels/ChannelEditor.vue`; `TiptapEditor.vue`; `App/SlideOverStack.vue`; `App/BottomSheet.vue` | [x]   |
+| 23      | **Focus goes back to the row.** When the request panel closes, return focus to the row that opened it instead of `<body>`; check Escape at 820, and Escape in a page text field beside the docked inspector on a route that has one. | H7 part | Sonnet 5.5 | §7 session 22 Not checked; `App/SlideOverStack.vue`; `App/ResourceIndex.vue`; `pages/[slug]/admin/requests/index.vue` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1443,6 +1444,45 @@ Requests › "Gate fob stopped working", real clicks and keys.
 - After the panel closes, focus is on `<body>`, not the row that opened it (the row was clicked, not tabbed to).
 - `TiptapEditor` inside a panel or sheet (none hosts it); a screen reader; a real phone; 820.
 
+### Session 23 — Focus goes back to the row (2026-11-30)
+
+**What changed.**
+
+- `App/SlideOverStack.vue` returns focus when the stack empties. The opener is the last control pressed outside the
+  stack (capture-phase `pointerdown` / `keydown`, then `closest` focusable) when the bottom panel changes, so a docked
+  inspector re-pointed from the list takes the new row; a change made from inside the stack keeps the first row; a deep
+  link has no opener and focus stays put. It only moves focus that is adrift (on `<body>` or still inside the stack), and
+  it finds a re-rendered opener again by its `href` or the row's `data-flip-id`, looking for up to 1.5s while a list
+  reloads. `ResourceIndex`'s own return to its row is unchanged; the two agree.
+- Why it was `<body>`: reka's `FocusScope` refocuses whatever held focus when the panel mounted, or `<body>`, after the
+  ~430ms slide-out. The stack now prevents that `unmountAutoFocus` once the stack is empty, or whenever focus is already
+  somewhere real (a docked re-point no longer has the old panel take focus back from the new one).
+- The admin Requests page refreshes on panel close (on purpose, to pick up status changes) and its `pending` swapped
+  every row for the skeleton, so the list flashed and the opener's node was replaced. `pending` is now true only while
+  there are no rows yet.
+
+**Checked, and how.** Browser pane, own dev server on 3005, demo admin on Harborview Lofts, real clicks and keys.
+
+- 1440 light, Requests board, "Gate fob stopped working" clicked, Escape: focus on the same `<a>` node, `:focus-visible`
+  (ring), `scrollY` 669 before and after. Before the fix: `<body>` (traced: the link was focused by the click, the
+  panel took focus, nothing returned it, and the refresh replaced the link).
+- 820 light (modal, `aria-modal`): "draft note" typed in the composer, Escape: focus on the panel, text kept, panel open.
+  Escape again: panel closed, focus on the row with the ring, body scroll lock released. 820 dark: closed with a real
+  click on Close: focus on the row, no ring (pointer).
+- Escape in a page field beside the docked inspector, Responsibilities at 1440: "dep" typed in "Search job, section or
+  holder", Escape: the field cleared (the native search clear), inspector open, focus in the field. Escape in the empty
+  field: inspector still open. Close: focus on the "Deposits funds" row (`<tr>`).
+- Docked re-point: "Deposits funds" then "Records each payment" (`router.replace`, one history entry), focus in the new
+  panel; Escape: focus on "Records each payment" with the ring.
+- `pnpm test` (320 files, 5116 tests), `typecheck` (exit 0), ESLint on the changed files (clean).
+
+**Not checked.**
+
+- 375 (the same modal path as 820); a screen reader; a real phone; Safari, where a clicked link is not focused (the
+  pointer path is the one that covers it, and it was exercised only in Chromium).
+- The 1.5s look-again path: with the Requests skeleton fixed no list in the walk re-rendered on close.
+- Two deep: closing the top panel returns focus by reka's own rule into the panel beneath; not walked.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -1486,6 +1526,9 @@ Carry these over; each cost Earnest a round.
   emulated viewport and send a coordinate click elsewhere (session 14).
 - A header that says which build served a response is stale when the browser serves the response from its cache.
   Treat it as a hint and confirm against an uncached endpoint before telling anyone to refresh (session 14).
+- reka's `FocusScope` refocuses what held focus at its mount (or `<body>`) when it unmounts, after any leave
+  animation, whatever has focus by then; prevent `unmountAutoFocus` when focus is already placed. A list that shows
+  its skeleton on every refresh replaces the nodes a focus return points at (session 23).
 
 Not verified:
 

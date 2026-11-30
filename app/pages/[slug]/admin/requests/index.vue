@@ -46,7 +46,11 @@ const { data: requests, status, refresh } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// A refresh with rows already shown (the one after the panel closes) keeps them:
+// swapping in the skeleton flashed the list and replaced the row focus returns to.
+const pending = computed(
+  () => !requests.value && (status.value === "idle" || status.value === "pending")
+);
 
 const filtered = computed(() => {
   let rows = requests.value || [];
