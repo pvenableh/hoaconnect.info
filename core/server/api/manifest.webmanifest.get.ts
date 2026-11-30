@@ -23,7 +23,7 @@ import { readItem, readItems } from "@directus/sdk";
 import { resolveOrgForHost } from "../utils/host-resolver";
 import { normalizeHost } from "#core/shared/domains/host";
 import { buildManifest, type ManifestIcon } from "#core/shared/pwa/manifest";
-import { communityManifestIcons, homeScreenName, installedAppName } from "#core/shared/pwa/app-icon";
+import { communityManifestIcons, homeScreenName } from "#core/shared/pwa/app-icon";
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
@@ -99,8 +99,10 @@ export default defineEventHandler(async (event) => {
     const settings = org.settings as any;
     return {
       slug: org.slug || undefined,
-      name: installedAppName({ appName: settings?.app_name, title: settings?.title, orgName: org.name }),
-      shortName: homeScreenName({ appName: settings?.app_name, orgName: org.name, title: settings?.title }),
+      // One name, App name else org name, for the installed app and its label;
+      // the Site Title is SEO and the landing's, not the app's.
+      name: homeScreenName({ appName: settings?.app_name, orgName: org.name }),
+      shortName: homeScreenName({ appName: settings?.app_name, orgName: org.name }),
       description: settings?.description,
       themeColor: settings?.colors?.[0]?.primary,
       iconUrl: settings?.icon?.id

@@ -10,7 +10,7 @@ type ID = string | number;
 
 interface BrandingConfig {
   siteName: string;
-  /** Home Screen name: the manifest's short_name (App name, org name, settings title, then companyName). */
+  /** Home Screen name: the manifest's short_name (App name, org name, then companyName; never the Site Title). */
   homeScreenName: string;
   siteDescription: string;
   themeColor: string;
@@ -96,7 +96,6 @@ export const useOrgBranding = () => {
       homeScreenName: homeScreenName({
         appName: settings?.app_name,
         orgName: org?.name,
-        title: settings?.title,
         fallback: config.public.companyName,
       }),
       siteDescription:

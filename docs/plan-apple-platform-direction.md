@@ -843,8 +843,10 @@ unused-variable warnings in `[slug]/index.vue`).
 community's domain, `robots` is `index, follow`, the share image is the logo card. Peter saved App name "1033" with
 Site Title "Welcome to 1033 Lenox" on 1033 Lenox (one save, both fields in the Directus revision) and saw the Site
 Title win. The page and `short_name` were right ("1033"); the manifest's `name` was still the Site Title, and Chrome on a
-desktop or Android names the installed app from `name`. Fixed: `installedAppName` puts an App name first in `name` as
-well (Site Title, then org name, without one); 1033 Lenox's manifest now reads "1033" for both.
+desktop or Android names the installed app from `name`. Fixed, and settled with Peter: the Site Title is for search
+engines and the landing page and never names the app. `name`, `short_name` and `apple-mobile-web-app-title` are all
+`homeScreenName`: App name, else the org's name (the title fallback is gone from it). On the dev server 1033 Lenox's
+manifest reads "1033" for both, 605 Lincoln Road's "605 Lincoln Road".
 
 **Not checked.**
 

@@ -5,42 +5,25 @@ import {
   appIconUrl,
   communityManifestIcons,
   homeScreenName,
-  installedAppName,
   parseAppIconFile,
   staticAppIcon,
 } from "#core/shared/pwa/app-icon";
 import { buildManifest } from "#core/shared/pwa/manifest";
 
 describe("homeScreenName", () => {
-  it("is the org's name before a settings title, which is a page title", () => {
-    expect(homeScreenName({ orgName: "605 Lincoln Road", title: "605 Lincoln Road - Premiere Office Space" })).toBe(
-      "605 Lincoln Road"
-    );
+  it("an App name set on Branding wins, trimmed", () => {
+    expect(homeScreenName({ appName: " 1033 ", orgName: "1033 Lenox" })).toBe("1033");
   });
 
-  it("an App name set on Branding wins, trimmed; blank falls through to the org's name", () => {
-    expect(homeScreenName({ appName: " 605 Lincoln ", orgName: "605 Lincoln Road" })).toBe("605 Lincoln");
+  it("without one, the org's name, then the company name, then HOA Connect; blanks skip", () => {
     expect(homeScreenName({ appName: "", orgName: "605 Lincoln Road" })).toBe("605 Lincoln Road");
-  });
-
-  it("falls back through the title, the company name, then HOA Connect; blanks skip", () => {
-    expect(homeScreenName({ orgName: " ", title: "Oak Court" })).toBe("Oak Court");
-    expect(homeScreenName({ title: "", fallback: "Acme" })).toBe("Acme");
+    expect(homeScreenName({ orgName: " ", fallback: "Acme" })).toBe("Acme");
     expect(homeScreenName({})).toBe("HOA Connect");
   });
-});
 
-describe("installedAppName", () => {
-  it("an App name names the installed app too; the Site Title does not override it", () => {
-    expect(installedAppName({ appName: "1033", title: "Welcome to 1033 Lenox", orgName: "1033 Lenox" })).toBe("1033");
-  });
-
-  it("without one, the Site Title, then the org's name", () => {
-    expect(installedAppName({ appName: " ", title: "Welcome to 1033 Lenox", orgName: "1033 Lenox" })).toBe(
-      "Welcome to 1033 Lenox"
-    );
-    expect(installedAppName({ title: "", orgName: "1033 Lenox" })).toBe("1033 Lenox");
-    expect(installedAppName({})).toBeUndefined();
+  it("never takes the Site Title: that is SEO's", () => {
+    // @ts-expect-error title is not an input
+    expect(homeScreenName({ orgName: "1033 Lenox", title: "Welcome to 1033 Lenox" })).toBe("1033 Lenox");
   });
 });
 

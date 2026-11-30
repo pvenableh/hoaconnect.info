@@ -1,9 +1,10 @@
 /**
  * A community's own Home Screen name and icon (plan-apple-platform-direction, session 11).
  *
- * Name: the App name an admin set on Branding, else the org's name. The settings title is a page title ("605 Lincoln
- * Road - Premiere Office Space"), too long for the label under an icon, so it is
- * the manifest's `name` and the fallback here, not the first choice.
+ * Name: the App name an admin set on Branding, else the org's name. One name for
+ * the label under the icon (`short_name`, `apple-mobile-web-app-title`) and for
+ * the installed app (`name`, which Chrome on a desktop and Android use). The Site
+ * Title is for search engines and the landing page; it never names the app.
  *
  * Icon: every community's icon is served by `/api/app-icon/{slug}/{file}`, which
  * picks its source: the community's icon when it has one, else its logo set on a
@@ -22,24 +23,9 @@ export function homeScreenName(input: {
   /** `settings.app_name`, set by an admin on Branding; wins when set. */
   appName?: string | null;
   orgName?: string | null;
-  title?: string | null;
   fallback?: string | null;
 }): string {
-  return input.appName?.trim() || input.orgName?.trim() || input.title?.trim() || input.fallback?.trim() || "HOA Connect";
-}
-
-/**
- * The manifest's `name`: what Chrome on a desktop and Android call the installed
- * app (Dock, launcher, app list). An App name set on Branding wins there too, or
- * the Site Title would rename the installed app over it; without one, the Site
- * Title, then the org's name.
- */
-export function installedAppName(input: {
-  appName?: string | null;
-  title?: string | null;
-  orgName?: string | null;
-}): string | undefined {
-  return input.appName?.trim() || input.title?.trim() || input.orgName?.trim() || undefined;
+  return input.appName?.trim() || input.orgName?.trim() || input.fallback?.trim() || "HOA Connect";
 }
 
 export function appIconUrl(slug: string, size: AppIconSize, maskable = false): string {
