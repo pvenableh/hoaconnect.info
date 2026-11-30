@@ -10,7 +10,7 @@ type ID = string | number;
 
 interface BrandingConfig {
   siteName: string;
-  /** Home Screen name: the manifest's short_name (org name, settings title, then companyName). */
+  /** Home Screen name: the manifest's short_name (App name, org name, settings title, then companyName). */
   homeScreenName: string;
   siteDescription: string;
   themeColor: string;
@@ -94,6 +94,7 @@ export const useOrgBranding = () => {
         config.public.siteTitle ||
         "HOA Connect",
       homeScreenName: homeScreenName({
+        appName: settings?.app_name,
         orgName: org?.name,
         title: settings?.title,
         fallback: config.public.companyName,

@@ -138,19 +138,5 @@ watchEffect(() => {
   forceThemeStyle(VALID_LANDING_STYLES.includes(style) ? style : "classic", landingMode.value);
 });
 
-useSeoMeta({
-  title: () =>
-    organization.value
-      ? `${organization.value.name} - HOA Community Portal`
-      : "HOA Connect",
-  description: () =>
-    organization.value?.settings?.description || "HOA Community Portal",
-  ogTitle: () => organization.value?.name || "HOA Connect",
-  ogDescription: () =>
-    organization.value?.settings?.description || "HOA Community Portal",
-  ogImage: () =>
-    organization.value?.logo
-      ? `${config.public.directus.url}/assets/${organization.value.logo}`
-      : "/og-image.jpg",
-});
+useLandingSeo(organization, "HOA Connect");
 </script>

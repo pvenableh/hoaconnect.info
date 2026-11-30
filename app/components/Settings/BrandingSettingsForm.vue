@@ -208,6 +208,22 @@
               />
             </div>
 
+            <!-- App name: the Home Screen label -->
+            <div class="space-y-2">
+              <Label for="app-name">App Name</Label>
+              <AppInput
+                id="app-name"
+                v-model="form.appName"
+                :placeholder="organization?.name || 'Your community'"
+                maxlength="40"
+                :disabled="isSaving"
+              />
+              <p class="form-section__hint">
+                The name under the icon when someone adds your site to their Home Screen. Keep it short; about 12
+                characters show. Blank uses your organization name.
+              </p>
+            </div>
+
             <!-- Description -->
             <div class="space-y-2">
               <Label for="description">Site Description</Label>
@@ -479,6 +495,7 @@ const form = ref({
   headingFont: props.settings?.heading_font || "sans-serif",
   bodyFont: props.settings?.body_font || "sans-serif",
   title: props.settings?.title || "",
+  appName: props.settings?.app_name || "",
   description: props.settings?.description || "",
   headerText: props.settings?.header_text || "",
   homepageUrl: props.settings?.homepage_url || "",
@@ -571,6 +588,7 @@ watch(
         headingFont: newSettings.heading_font || "sans-serif",
         bodyFont: newSettings.body_font || "sans-serif",
         title: newSettings.title || "",
+        appName: newSettings.app_name || "",
         description: newSettings.description || "",
         headerText: newSettings.header_text || "",
         homepageUrl: newSettings.homepage_url || "",
@@ -717,6 +735,7 @@ const saveChanges = async () => {
     // Prepare settings data
     const settingsData: Partial<BlockSetting> = {
       title: form.value.title,
+      app_name: form.value.appName.trim() || null,
       description: form.value.description,
       heading_font: form.value.headingFont as "serif" | "sans-serif",
       body_font: form.value.bodyFont as "serif" | "sans-serif",

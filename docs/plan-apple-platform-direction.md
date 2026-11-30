@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 to 11 done (11's device checks pending) · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 to 12 done (11's and 12's device checks pending) · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -103,6 +103,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 9       | **Installed app.** Declarative push beside the service-worker path; launch intents so each manifest shortcut opens its surface and consumes its param; on iOS, haptics only where the tap itself lands on a label for a hidden switch (session 1: script-driven flips do not tick). Needs session 1's device results.                                                  | H1, H11 | Sonnet 5.5 | E§6h; `core/public/sw.js`; `core/shared/pwa/manifest.ts`; `usePush.ts`; `useHaptic.ts`                 | [x]   |
 | 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [x]   |
 | 11      | **A community's own Home Screen.** Short name from the org's name; icon from the community's icon, else its logo on a white tile, served per community and size; shortcuts reuse the open window. From session 1's and 9's device walk.                                                | H1 part | Opus 5.5   | `core/shared/pwa/manifest.ts`; `manifest.webmanifest.get.ts`; `useOrgBranding.ts`                       | [x]   |
+| 12      | **The public site is the community's.** Canonical and og:url on a community's own domain; the SEO tab read at last (title, description, share image, robots); no platform name in the landing title; an App name field for the Home Screen label.                                         | —       | Sonnet 5.5 | `app/pages/index.vue`; `app/pages/[slug]/index.vue`; `SeoSettingsForm.vue`; `BrandingSettingsForm.vue`  | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -806,6 +807,46 @@ existing unused `route` warning only). No layout changed, so no 375/820/1440 pas
 - [ ] A Dock shortcut on the Mac reuses the open window. Chrome reads the manifest at install, so reinstall first.
 - The route on Vercel: sharp is already a server dependency (`image-optimize.ts`), but the icon route has not run there.
 
+### Session 12 — The public site is the community's (2026-11-30)
+
+Asked after session 11: does the public site have its own SEO and PWA setup, and can an admin name the app? PWA and
+branding are one setup for landing and app (`useOrgBranding`, from `app.vue`); the landings set their own SEO tags. The
+check found the SEO wrong on a community's own domain and most of the SEO tab unread.
+
+**What changed.**
+
+- `core/server/plugins/site-config-tenant.ts` (new): on `site-config:init`, a host that `resolveOrgForHost` maps to a
+  community pushes its own origin and name over the site config (priority 10). Before, www.605lincolnroad.com served
+  `canonical` and `og:url` of `https://app.hoaconnect.info/`. A community reached as a path keeps the platform origin.
+- `core/shared/seo/landing.ts` (new, pure) and `useLandingSeo` (new), used by both landings in place of their own
+  `useSeoMeta`: title from the SEO tab's title, else the site title, else the org's name; description from the meta
+  description, else the site description; share image from the SEO tab's image (cropped 1200×630), else the logo
+  (fitted on white), else the platform's; `noindex` / `nofollow` from the two switches through `useRobotsRule`. The
+  landing turns the title template off, so no "| HOA Connect - Premier Property Management App" follows. The old
+  share image read `organization.logo` as a string; it never used the community's logo.
+- **App name** (`block_settings.app_name`, new Directus field, varchar 40, in the metadata group; the policies already
+  grant `*`): on Branding → Site Content, above Site Description. `homeScreenName` takes it first, then the org's name;
+  the manifest's `short_name`, `apple-mobile-web-app-title` and `PUBLIC_ORG_FIELDS` carry it.
+
+**Checked, and how.** On the dev server by `curl` (on `[::1]:3000`; Earnest's dev server holds `127.0.0.1:3000`):
+as `X-Forwarded-Host: www.605lincolnroad.com`, `canonical` and `og:url` are `https://www.605lincolnroad.com/`; the
+title is the SEO tab's own ("605 Lincoln Road - Premiere Office Space - Management Portal") with no platform suffix; the
+share image is the logo URL. `/605-lincoln` on the platform host: the same title and image, canonical under the
+platform origin. The platform host's canonical and `og:site_name` are unchanged. With `app_name` set to "605 Lincoln" by
+hand in Directus, the manifest's `short_name` and the page's `apple-mobile-web-app-title` read "605 Lincoln"; set back
+to null after. `pnpm test` (318 files, 5092 tests; new `tests/shared/seo-landing.test.ts` 6, App name cases in
+`pwa-app-icon.test.ts`), `typecheck` (exit 0), `audit:all` (23 green), ESLint on the changed files (two existing
+unused-variable warnings in `[slug]/index.vue`).
+
+**Not checked.**
+
+- The Branding form in a browser: the pane opens only its assigned port (3001) and the launch config pins 3000. The
+  field is a stock `AppInput` beside Site Title; save it once on a deployed build.
+- `noindex` / `nofollow` from the SEO tab on a production build. Dev serves `noindex, nofollow` for the whole site
+  (site config's non-production default), so the switches cannot be seen there.
+- The SEO tab's sitemap settings are still unread: the sitemap is one for the platform and has no per-community source.
+- A link shared from www.605lincolnroad.com in a messaging app, for the card.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -837,6 +878,8 @@ Carry these over; each cost Earnest a round.
 - `@nuxtjs/seo` adds head links for icon files in `public/` unless `seo.metaDataFiles` is off, which doubles any icon
   set per host (session 11). sharp composites last in its pipeline, so `flatten` before `composite` leaves an alpha
   channel; drop it in a second pass (session 11).
+- The site config is built from APP_URL, so every host shares one canonical origin until a `site-config:init` hook
+  pushes the request's own (session 12). A new Nitro plugin needs a dev server restart.
 
 Not verified:
 

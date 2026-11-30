@@ -305,6 +305,8 @@ export interface BlockSetting {
 	colors?: Array<{ primary: string; secondary: string; accent: string }> | null;
 	description?: string | null;
 	title?: string | null;
+	/** @description Name under the Home Screen icon and in the installed app. Blank uses the organization name. */
+	app_name?: string | null;
 	seo?: ExtensionSeoMetadata | null;
 	organization?: HoaOrganization | string | null;
 	theme?: 'classic' | 'modern' | null;

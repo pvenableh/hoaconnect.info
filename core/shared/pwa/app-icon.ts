@@ -1,7 +1,7 @@
 /**
  * A community's own Home Screen name and icon (plan-apple-platform-direction, session 11).
  *
- * Name: the org's name first. The settings title is a page title ("605 Lincoln
+ * Name: the App name an admin set on Branding, else the org's name. The settings title is a page title ("605 Lincoln
  * Road - Premiere Office Space"), too long for the label under an icon, so it is
  * the manifest's `name` and the fallback here, not the first choice.
  *
@@ -19,11 +19,13 @@ export type AppIconSize = (typeof APP_ICON_SIZES)[number];
 export const LOGO_FILL = { any: 0.8, maskable: 0.6 } as const;
 
 export function homeScreenName(input: {
+  /** `settings.app_name`, set by an admin on Branding; wins when set. */
+  appName?: string | null;
   orgName?: string | null;
   title?: string | null;
   fallback?: string | null;
 }): string {
-  return input.orgName?.trim() || input.title?.trim() || input.fallback?.trim() || "HOA Connect";
+  return input.appName?.trim() || input.orgName?.trim() || input.title?.trim() || input.fallback?.trim() || "HOA Connect";
 }
 
 export function appIconUrl(slug: string, size: AppIconSize, maskable = false): string {

@@ -67,13 +67,13 @@ export default defineEventHandler(async (event) => {
   const BRANDING_FIELDS = [
     "name",
     "slug",
-    { settings: ["title", "description", "colors", { icon: ["id"] }] },
+    { settings: ["title", "app_name", "description", "colors", { icon: ["id"] }] },
   ] as const;
 
   type BrandingRow = {
     name?: string | null;
     slug?: string | null;
-    settings?: { title?: string | null; description?: string | null; colors?: any; icon?: { id?: string } | null } | null;
+    settings?: { title?: string | null; app_name?: string | null; description?: string | null; colors?: any; icon?: { id?: string } | null } | null;
   };
 
   // Statuses the slug lookups accept (the serving layer's own list).
@@ -100,7 +100,7 @@ export default defineEventHandler(async (event) => {
     return {
       slug: org.slug || undefined,
       name: settings?.title || org.name || undefined,
-      shortName: homeScreenName({ orgName: org.name, title: settings?.title }),
+      shortName: homeScreenName({ appName: settings?.app_name, orgName: org.name, title: settings?.title }),
       description: settings?.description,
       themeColor: settings?.colors?.[0]?.primary,
       iconUrl: settings?.icon?.id

@@ -60,6 +60,7 @@ export const PUBLIC_ORG_FIELDS = [
     settings: [
       "id",
       "title",
+      "app_name",
       "description",
       "theme",
       "colors",

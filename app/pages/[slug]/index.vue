@@ -205,22 +205,7 @@ const isAccountExpired = computed(() => {
   return status === 'expired' || status === 'canceled';
 });
 
-// Set dynamic meta tags based on organization
-useSeoMeta({
-  title: () =>
-    organization.value
-      ? `${organization.value.name} - HOA Community Portal`
-      : "Organization Not Found",
-  description: () =>
-    organization.value?.settings?.description || "HOA Community Portal",
-  ogTitle: () => organization.value?.name || "Organization",
-  ogDescription: () =>
-    organization.value?.settings?.description || "HOA Community Portal",
-  ogImage: () =>
-    organization.value?.logo
-      ? `${config.public.directus.url}/assets/${organization.value.logo}`
-      : "/og-image.jpg",
-});
+useLandingSeo(organization, "Organization Not Found");
 
 // Helper function to get Directus file URL
 const getFileUrl = (file) => {

@@ -17,6 +17,11 @@ describe("homeScreenName", () => {
     );
   });
 
+  it("an App name set on Branding wins, trimmed; blank falls through to the org's name", () => {
+    expect(homeScreenName({ appName: " 605 Lincoln ", orgName: "605 Lincoln Road" })).toBe("605 Lincoln");
+    expect(homeScreenName({ appName: "", orgName: "605 Lincoln Road" })).toBe("605 Lincoln Road");
+  });
+
   it("falls back through the title, the company name, then HOA Connect; blanks skip", () => {
     expect(homeScreenName({ orgName: " ", title: "Oak Court" })).toBe("Oak Court");
     expect(homeScreenName({ title: "", fallback: "Acme" })).toBe("Acme");
