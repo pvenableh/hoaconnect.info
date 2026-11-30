@@ -802,9 +802,10 @@ existing unused `route` warning only). No layout changed, so no 375/820/1440 pas
 
 **Not checked.**
 
-- [ ] Add to Home Screen on 605 Lincoln Road offers "605 Lincoln Road" with its logo tile. iOS caches a touch icon per
-  site; remove the old Home Screen icon first.
+- [x] Add to Home Screen on 605 Lincoln Road offers "605 Lincoln Road" with its logo tile (2026-11-30, iPhone, after
+  `ded17ec7` deployed; the old icon removed first). Live, by `curl`: the icon route answers 200 `image/png` on Vercel.
 - [ ] A Dock shortcut on the Mac reuses the open window. Chrome reads the manifest at install, so reinstall first.
+  (The manifest serves `launch_handler` live; the device check is not in.)
 - The route on Vercel: sharp is already a server dependency (`image-optimize.ts`), but the icon route has not run there.
 
 ### Session 12 — The public site is the community's (2026-11-30)
@@ -838,10 +839,17 @@ to null after. `pnpm test` (318 files, 5092 tests; new `tests/shared/seo-landing
 `pwa-app-icon.test.ts`), `typecheck` (exit 0), `audit:all` (23 green), ESLint on the changed files (two existing
 unused-variable warnings in `[slug]/index.vue`).
 
+**After deploy (2026-11-30).** Live on www.605lincolnroad.com, by `curl`: `canonical` and `og:url` are the
+community's domain, `robots` is `index, follow`, the share image is the logo card. Peter saved App name "1033" with
+Site Title "Welcome to 1033 Lenox" on 1033 Lenox (one save, both fields in the Directus revision) and saw the Site
+Title win. The page and `short_name` were right ("1033"); the manifest's `name` was still the Site Title, and Chrome on a
+desktop or Android names the installed app from `name`. Fixed: `installedAppName` puts an App name first in `name` as
+well (Site Title, then org name, without one); 1033 Lenox's manifest now reads "1033" for both.
+
 **Not checked.**
 
-- The Branding form in a browser: the pane opens only its assigned port (3001) and the launch config pins 3000. The
-  field is a stock `AppInput` beside Site Title; save it once on a deployed build.
+- [x] The Branding form saves App name (Peter, deployed build; the revision shows `app_name` "1033").
+- [ ] After the `name` fix deploys: reinstall 1033 Lenox's app and confirm it is called "1033" (iPhone and Mac).
 - `noindex` / `nofollow` from the SEO tab on a production build. Dev serves `noindex, nofollow` for the whole site
   (site config's non-production default), so the switches cannot be seen there.
 - The SEO tab's sitemap settings are still unread: the sitemap is one for the platform and has no per-community source.

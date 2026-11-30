@@ -5,6 +5,7 @@ import {
   appIconUrl,
   communityManifestIcons,
   homeScreenName,
+  installedAppName,
   parseAppIconFile,
   staticAppIcon,
 } from "#core/shared/pwa/app-icon";
@@ -26,6 +27,20 @@ describe("homeScreenName", () => {
     expect(homeScreenName({ orgName: " ", title: "Oak Court" })).toBe("Oak Court");
     expect(homeScreenName({ title: "", fallback: "Acme" })).toBe("Acme");
     expect(homeScreenName({})).toBe("HOA Connect");
+  });
+});
+
+describe("installedAppName", () => {
+  it("an App name names the installed app too; the Site Title does not override it", () => {
+    expect(installedAppName({ appName: "1033", title: "Welcome to 1033 Lenox", orgName: "1033 Lenox" })).toBe("1033");
+  });
+
+  it("without one, the Site Title, then the org's name", () => {
+    expect(installedAppName({ appName: " ", title: "Welcome to 1033 Lenox", orgName: "1033 Lenox" })).toBe(
+      "Welcome to 1033 Lenox"
+    );
+    expect(installedAppName({ title: "", orgName: "1033 Lenox" })).toBe("1033 Lenox");
+    expect(installedAppName({})).toBeUndefined();
   });
 });
 

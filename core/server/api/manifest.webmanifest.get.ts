@@ -23,7 +23,7 @@ import { readItem, readItems } from "@directus/sdk";
 import { resolveOrgForHost } from "../utils/host-resolver";
 import { normalizeHost } from "#core/shared/domains/host";
 import { buildManifest, type ManifestIcon } from "#core/shared/pwa/manifest";
-import { communityManifestIcons, homeScreenName } from "#core/shared/pwa/app-icon";
+import { communityManifestIcons, homeScreenName, installedAppName } from "#core/shared/pwa/app-icon";
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
@@ -99,7 +99,7 @@ export default defineEventHandler(async (event) => {
     const settings = org.settings as any;
     return {
       slug: org.slug || undefined,
-      name: settings?.title || org.name || undefined,
+      name: installedAppName({ appName: settings?.app_name, title: settings?.title, orgName: org.name }),
       shortName: homeScreenName({ appName: settings?.app_name, orgName: org.name, title: settings?.title }),
       description: settings?.description,
       themeColor: settings?.colors?.[0]?.primary,

@@ -28,6 +28,20 @@ export function homeScreenName(input: {
   return input.appName?.trim() || input.orgName?.trim() || input.title?.trim() || input.fallback?.trim() || "HOA Connect";
 }
 
+/**
+ * The manifest's `name`: what Chrome on a desktop and Android call the installed
+ * app (Dock, launcher, app list). An App name set on Branding wins there too, or
+ * the Site Title would rename the installed app over it; without one, the Site
+ * Title, then the org's name.
+ */
+export function installedAppName(input: {
+  appName?: string | null;
+  title?: string | null;
+  orgName?: string | null;
+}): string | undefined {
+  return input.appName?.trim() || input.title?.trim() || input.orgName?.trim() || undefined;
+}
+
 export function appIconUrl(slug: string, size: AppIconSize, maskable = false): string {
   return `/api/app-icon/${encodeURIComponent(slug)}/${maskable ? "maskable-" : ""}${size}.png`;
 }
