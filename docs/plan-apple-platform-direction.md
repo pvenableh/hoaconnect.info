@@ -1000,6 +1000,11 @@ was set to `{ "no_index": true }` at 18:24:59 UTC. By `curl` on www.605lincolnro
   and `https://app.hoaconnect.info/sitemap.xml` were submitted. Both first read "Couldn't fetch", 0 discovered pages,
   which a brand-new submission often shows before Google's first real fetch. Fetched as Googlebot by `curl`, both
   return 200 `text/xml` (605 Lincoln Road's lists 1 URL, the platform's 4). Re-check their status and discovered pages.
+  Re-checked later the same day: `605lincolnroad.com`'s sitemap reads **Success**, last read Nov 30, 1 discovered page
+  (its landing). `hoaconnect.info`'s still reads "Couldn't fetch", 0 pages, with no "Last read" date, so Google has not
+  tried it yet. As Googlebot by `curl`, `app.hoaconnect.info/sitemap.xml` returns 200 `text/xml` with
+  `x-robots-tag: index, follow`, and its `robots.txt` (and www.hoaconnect.info's) allows all and names it. Tick this
+  once it reads Success with 4 pages. If it shows "Couldn't fetch" with a "Last read" date, that is a real failure.
 
 **A community's favicon is its own (session 16).** The new `605lincolnroad.com` property showed Search Console's
 generic globe. Google's favicon service had nothing for the domain yet (404 for `605lincolnroad.com` and its `www`,
