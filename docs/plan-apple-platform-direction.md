@@ -1,6 +1,6 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 to 12 done (11's and 12's device checks pending) · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Sessions 1 to 12 done · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -804,8 +804,8 @@ existing unused `route` warning only). No layout changed, so no 375/820/1440 pas
 
 - [x] Add to Home Screen on 605 Lincoln Road offers "605 Lincoln Road" with its logo tile (2026-11-30, iPhone, after
   `ded17ec7` deployed; the old icon removed first). Live, by `curl`: the icon route answers 200 `image/png` on Vercel.
-- [ ] A Dock shortcut on the Mac reuses the open window. Chrome reads the manifest at install, so reinstall first.
-  (The manifest serves `launch_handler` live; the device check is not in.)
+- [x] A Dock shortcut on the Mac reuses the open window (2026-11-30, Peter, after reinstalling 1033 Lenox's Chrome
+  app on the deployed `f44c2c99`).
 - The route on Vercel: sharp is already a server dependency (`image-optimize.ts`), but the icon route has not run there.
 
 ### Session 12 — The public site is the community's (2026-11-30)
@@ -851,7 +851,8 @@ manifest reads "1033" for both, 605 Lincoln Road's "605 Lincoln Road".
 **Not checked.**
 
 - [x] The Branding form saves App name (Peter, deployed build; the revision shows `app_name` "1033").
-- [ ] After the `name` fix deploys: reinstall 1033 Lenox's app and confirm it is called "1033" (iPhone and Mac).
+- [x] After the `name` fix deployed (`f44c2c99`): 1033 Lenox's app, reinstalled, is called "1033" on the iPhone and
+  on the Mac (2026-11-30, Peter).
 - `noindex` / `nofollow` from the SEO tab on a production build. Dev serves `noindex, nofollow` for the whole site
   (site config's non-production default), so the switches cannot be seen there.
 - The SEO tab's sitemap settings are still unread: the sitemap is one for the platform and has no per-community source.
