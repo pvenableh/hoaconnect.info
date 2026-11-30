@@ -113,6 +113,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 19      | **Session 18's walk, finished.** In the Browser pane on Harborview Lofts at 375, 820 and 1440, light and dark: the Categories upload, the unit page's pet / vehicle / lease sheets, Members' edit (Daniel, so Helps with and Posting render), the File library's batch upload, New request and New charge. Plain Enter and ⌘↩ with real keys in a single-line field of each, submits caught so nothing saves. Confirm "Attach from library" and the five toolbar buttons' names and `aria-pressed` where they render. Fix what breaks. | H7 part | Sonnet 5.5 | §7 session 18 Not checked; `Documents/BatchDocumentUpload.vue`; `pages/MembersPage.vue`; `channels/ChannelEditor.vue` | [x]   |
 | 20      | **The toolbar and the library together.** On a published document's page and an open request's detail, `CommentComposer` shows the toolbar and "Attach from library" together: check them at 375, 820 and 1440, light and dark, read the seven names and five `aria-pressed`, open the picker and close it with Escape without closing the page's sheet, press plain Enter with a real key (posts stubbed). Show `BatchDocumentUpload`'s uploading, done and failed tints in dark with a stubbed upload. Lower `audit:color-literals` to 536. | H7 part | Sonnet 5.5 | §7 session 19 Not checked; `core/shared/demo/scenario.ts`; `comments/CommentComposer.vue`; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue` | [x]   |
 | 21      | **Escape in the composer, the upload's reason, and the t-bg pairs.** Find why Escape in the channel editor never reaches the slide-over stack, and fix it. Show the server's reason on a failed upload row, not ofetch's line. List every element that pairs an unlayered `t-bg-*` with a Tailwind `bg-*`. | H7 part | Sonnet 5.5 | §7 session 20 Not checked; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue`; `core/app/composables/useDirectusFiles.ts`; `core/app/assets/css/theme.css` | [x]   |
+| 22      | **Escape leaves the composer for the panel.** When Escape blurs a composer with text, move focus to the panel instead of `<body>`; give `TiptapEditor` the same Escape pass-through as `ChannelEditor`; walk Escape in the request panel at 375 and 1440 (docked inspector), light and dark, with real keys. | H7 part | Sonnet 5.5 | §7 session 21 Not checked; `core/shared/escape-passthrough.ts`; `channels/ChannelEditor.vue`; `TiptapEditor.vue`; `App/SlideOverStack.vue`; `App/BottomSheet.vue` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1409,6 +1410,38 @@ library), dark: the same. `typecheck`, `pnpm test` (5114), `audit:all` (24 green
 - Blurring leaves focus on `<body>`, not on the panel. A screen reader; a real phone; 375 and 1440 for the Escape walk.
 - The scan reads templates and script string literals. A class assembled in a way neither shows (a prop forwarded
   through several components) could be missed.
+
+### Session 22 — Escape leaves the composer for the panel (2026-11-30)
+
+**What changed.**
+
+- `leaveEditor(dom)` (`core/shared/escape-passthrough.ts`) moves focus to the nearest `[data-escape-home]` surface, or
+  blurs when there is none. `ChannelEditor`'s "text in the box" Escape uses it instead of `view.dom.blur()`, so focus
+  stays in the panel: a keyboard user keeps their place, and the next Escape is aimed inside the stack, not at
+  `<body>`.
+- The slide-over panel's inner box (`.app-slide-over-stack__panel-inner`) is `tabindex="-1"` and `data-escape-home`,
+  with `outline: none` (it matches `:focus-visible` after a key, and a ring round the whole panel is noise).
+  `BottomSheet`'s panel, already `tabindex="-1"` with its own `outline: none`, is marked `data-escape-home` too.
+- `TiptapEditor` gets `ChannelEditor`'s rule: empty, `passEscape` (the surface's key); with text, `leaveEditor` and
+  keep the draft. It has no mention list. Its two hosts (email compose, rules) are pages, so today it blurs.
+- `tests/shared/escape-and-failure-reason.test.ts`: `leaveEditor` lands on the marked surface, and blurs without one.
+
+**Checked, and how.** Browser pane, dev server on 3000, demo admin ("Try the live demo"), Harborview Lofts at `/demo`,
+Requests › "Gate fob stopped working", real clicks and keys.
+
+- 375 light and dark (modal panel): "draft note" typed, Escape: focus on `.app-slide-over-stack__panel-inner`, outline
+  `none`, text kept, panel open, no scroll jump (screenshots). Second Escape: `?slide=` gone.
+- 1440 light and dark (docked inspector): the same, and the list beside it kept its scroll. Dark, empty editor: one
+  Escape closes.
+- `pnpm test` (320 files, 5116 tests), `typecheck` (exit 0), ESLint on the changed files (only the two old
+  unused-variable warnings).
+
+**Not checked.**
+
+- Escape in a page field beside the docked inspector: this route has no page-level text field (the guard is
+  unchanged).
+- After the panel closes, focus is on `<body>`, not the row that opened it (the row was clicked, not tabbed to).
+- `TiptapEditor` inside a panel or sheet (none hosts it); a screen reader; a real phone; 820.
 
 ## 8. Lessons from Earnest, and what is not verified
 

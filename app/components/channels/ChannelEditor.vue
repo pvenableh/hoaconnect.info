@@ -7,7 +7,7 @@ import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import { Mention } from "@tiptap/extension-mention";
 import { Plugin } from "@tiptap/pm/state";
-import { passEscape } from "#core/shared/escape-passthrough";
+import { leaveEditor, passEscape } from "#core/shared/escape-passthrough";
 import type { DirectusUser } from "#core/types/directus";
 import type { PickedFile, StorageSource } from "#core/app/composables/useOrgStorage";
 
@@ -492,8 +492,9 @@ onMounted(() => {
             return false;
           }
           // Text in the box: leave the field and keep it, so one key does not
-          // throw a draft away. The next Escape (nothing focused) closes.
-          view.dom.blur();
+          // throw a draft away. Focus goes to the panel or sheet around the
+          // editor, so the next Escape is aimed there and closes it.
+          leaveEditor(view.dom);
           return true;
         }
 

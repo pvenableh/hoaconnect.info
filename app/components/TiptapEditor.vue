@@ -15,6 +15,7 @@ import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
+import { leaveEditor, passEscape } from "#core/shared/escape-passthrough";
 import type { DirectusFile, DirectusFolder } from "#core/types/directus";
 
 const props = withDefaults(
@@ -84,6 +85,21 @@ const editor = useEditor({
     TableHeader,
     TableCell,
   ],
+  editorProps: {
+    // ProseMirror prevents every Escape, so the panel or sheet around the
+    // editor would never see one as unused (core/shared/escape-passthrough.ts).
+    // Same rule as ChannelEditor: empty, the key is the surface's; with text,
+    // leave the field and keep the draft, and the next Escape closes.
+    handleKeyDown: (view, event) => {
+      if (event.key !== "Escape") return false;
+      if (editor.value?.isEmpty) {
+        passEscape(event);
+        return false;
+      }
+      leaveEditor(view.dom);
+      return true;
+    },
+  },
   onUpdate: ({ editor }) => {
     emit("update:modelValue", editor.getHTML());
   },

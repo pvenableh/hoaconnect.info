@@ -13,7 +13,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { Editor } from "@tiptap/vue-3";
 import StarterKit from "@tiptap/starter-kit";
-import { escapeClaimed, passEscape } from "#core/shared/escape-passthrough";
+import { escapeClaimed, leaveEditor, passEscape } from "#core/shared/escape-passthrough";
 import { failureReason } from "#core/shared/failure-reason";
 
 const escape = () => new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true });
@@ -52,6 +52,31 @@ describe("Escape in a ProseMirror editor", () => {
 
   it("an Escape nobody prevented is not claimed", () => {
     expect(escapeClaimed(escape())).toBe(false);
+  });
+});
+
+// Session 22: leaving a composer with text dropped focus to <body>, so a
+// keyboard user lost their place and a docked inspector's next Escape was
+// aimed at nothing. It now lands on the surface around the editor.
+describe("leaveEditor", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("moves focus to the nearest data-escape-home surface", () => {
+    document.body.innerHTML = `<div id="panel" tabindex="-1" data-escape-home><div><div id="ed" contenteditable="true"></div></div></div>`;
+    const ed = document.getElementById("ed")!;
+    ed.focus();
+    leaveEditor(ed);
+    expect(document.activeElement?.id).toBe("panel");
+  });
+
+  it("blurs when no surface is marked", () => {
+    document.body.innerHTML = `<div id="ed" contenteditable="true"></div>`;
+    const ed = document.getElementById("ed")!;
+    ed.focus();
+    leaveEditor(ed);
+    expect(document.activeElement).toBe(document.body);
   });
 });
 

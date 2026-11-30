@@ -18,3 +18,17 @@ export function passEscape(event: Event): void {
 export function escapeClaimed(event: Event): boolean {
   return event.defaultPrevented && !passed.has(event);
 }
+
+/**
+ * Leave an editor on Escape without dropping focus to <body>.
+ *
+ * Focus moves to the nearest surface marked `data-escape-home` (a slide-over
+ * panel, a sheet) so the next Escape is aimed inside that layer and the
+ * keyboard user stays where they were; with no such surface the editor just
+ * blurs.
+ */
+export function leaveEditor(dom: HTMLElement): void {
+  const home = dom.closest<HTMLElement>("[data-escape-home]");
+  if (home) home.focus({ preventScroll: true });
+  else dom.blur();
+}

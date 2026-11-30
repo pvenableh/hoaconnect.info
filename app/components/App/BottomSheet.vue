@@ -493,6 +493,7 @@ const backdropStyle = computed(() => ({
         role="dialog"
         aria-modal="true"
         tabindex="-1"
+        data-escape-home
         :aria-labelledby="title ? titleId : undefined"
         :aria-describedby="description ? descId : undefined"
         :data-detent="asDialog ? 'dialog' : detent"

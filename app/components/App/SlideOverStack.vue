@@ -408,7 +408,7 @@ onBeforeUnmount(() => {
           :aria-hidden="!panel.isTop && docked ? 'true' : undefined"
         >
           <FocusScope :trapped="panel.isTop && trapSuspend === 0 && !docked" :loop="true" as-child>
-            <div class="app-slide-over-stack__panel-inner">
+            <div class="app-slide-over-stack__panel-inner" tabindex="-1" data-escape-home>
               <component
                 :is="panel.component"
                 :id="panel.id"
@@ -492,6 +492,9 @@ onBeforeUnmount(() => {
 }
 
 .app-slide-over-stack__panel-inner {
+  /* Focusable only as the place an editor's Escape leaves focus
+   * (leaveEditor in core/shared/escape-passthrough.ts); no ring on a surface. */
+  outline: none;
   width: 100%;
   height: 100%;
   display: flex;
