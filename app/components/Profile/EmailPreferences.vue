@@ -14,7 +14,6 @@
  * Client-only reads; every switch saves optimistically and reverts on failure.
  */
 import { toast } from "vue-sonner";
-import { Switch } from "@/components/ui/switch";
 import { ESSENTIAL_MAIL_EXAMPLES } from "#core/shared/email/email-class";
 import type { NotificationCategory } from "#core/shared/notifications/preferences";
 
@@ -105,7 +104,7 @@ const org = computed(() => props.orgName || "your community");
           This setting isn't available for your community yet.
         </p>
       </div>
-      <Switch
+      <AppSwitch
         :model-value="community"
         :disabled="!communityReady || savingCommunity"
         aria-label="Community email"
@@ -141,7 +140,7 @@ const org = computed(() => props.orgName || "your community");
           <p class="text-sm font-medium t-text">Notification emails</p>
           <p class="text-sm t-text-muted">Turn off to stop every notification email below.</p>
         </div>
-        <Switch :model-value="prefs.emailMaster.value" aria-label="Notification emails" @update:model-value="setMaster" />
+        <AppSwitch :model-value="prefs.emailMaster.value" aria-label="Notification emails" @update:model-value="setMaster" />
       </div>
 
       <div class="rounded-xl overflow-hidden t-bg-subtle">
@@ -158,14 +157,14 @@ const org = computed(() => props.orgName || "your community");
         >
           <span class="text-sm t-text">{{ c.label }}</span>
           <span class="flex justify-center">
-            <Switch
+            <AppSwitch
               :model-value="prefs.bellEnabled(c.key)"
               :aria-label="`${c.label} in-app`"
               @update:model-value="(v: boolean) => setBell(c.key, v)"
             />
           </span>
           <span class="flex justify-center">
-            <Switch
+            <AppSwitch
               :model-value="prefs.emailEnabled(c.key)"
               :disabled="!prefs.emailMaster.value"
               :aria-label="`${c.label} email`"

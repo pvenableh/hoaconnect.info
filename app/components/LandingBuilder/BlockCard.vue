@@ -56,7 +56,7 @@ const subtitle = computed(() =>
       </div>
 
       <div class="flex items-center gap-0.5 shrink-0">
-        <Switch v-model="block.enabled" class="mr-1" title="Show / hide" />
+        <AppSwitch v-model="block.enabled" class="mr-1" title="Show / hide" />
         <button
           type="button"
           class="p-1.5 rounded-md hover:t-bg-subtle"

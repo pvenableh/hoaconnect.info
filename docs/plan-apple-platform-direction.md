@@ -105,6 +105,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 11      | **A community's own Home Screen.** Short name from the org's name; icon from the community's icon, else its logo on a white tile, served per community and size; shortcuts reuse the open window. From session 1's and 9's device walk.                                                | H1 part | Opus 5.5   | `core/shared/pwa/manifest.ts`; `manifest.webmanifest.get.ts`; `useOrgBranding.ts`                       | [x]   |
 | 12      | **The public site is the community's.** Canonical and og:url on a community's own domain; the SEO tab read at last (title, description, share image, robots); no platform name in the landing title; an App name field for the Home Screen label.                                         | —       | Sonnet 5.5 | `app/pages/index.vue`; `app/pages/[slug]/index.vue`; `SeoSettingsForm.vue`; `BrandingSettingsForm.vue`  | [x]   |
 | 13      | **A community's own sitemap.** On its own domain, `/sitemap.xml` lists the community's landing with the SEO tab's change frequency and priority, and nothing under No index; `robots.txt` points at it. The platform host's sitemap is unchanged. | —       | Sonnet 5.5 | `SeoSettingsForm.vue`; `site-config-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/`        | [x]   |
+| 14      | **Toggles tick on iPhone.** `AppSwitch` wraps the stock shadcn Switch with `AppHapticTick` over it (coarse pointer only), same props and events; every use moves to it and `audit:raw-switches` gates the raw one at 0. | H11 part | Sonnet 5.5 | `App/HapticTick.vue`; `App/SegmentedControl.vue`; `ui/switch/Switch.vue`; `scripts/audit-raw-buttons.ts` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -894,6 +895,40 @@ layer), `audit:all` (green), ESLint on the changed files (clean).
 - The platform's own sitemap still lists sign-in-only pages (`/ops/*`, `/ui-kit`, `/dashboard`); that is today's
   behaviour, left as it was.
 
+### Session 14 — Toggles tick on iPhone (2026-11-30)
+
+Session 9 made the segmented control tick; every on/off switch (45 of them, in 24 files) was still the stock shadcn
+`Switch`, a `<button role="switch">` that iOS never ticks for.
+
+**What changed.**
+
+- `app/components/App/Switch.vue` (new, `<AppSwitch>`): the shadcn `Switch` (untouched in `ui/`) in a positioned span
+  with `AppHapticTick` beside it. Same props and emits (`SwitchRootProps`, forwarded as `ui/switch` does); attributes
+  (`aria-label`, `id`, `data-*`, a consumer's `@click.stop`) go to the switch, not the span. Under a coarse pointer the
+  tap lands on the tick's label, the hidden native switch flips and ticks, and the tap then clicks the shadcn switch from
+  script, so it flips through its own handler and its click travels up the page as before. The label's own click is
+  stopped at the span, so a row that toggles on click (Appearance) or a menu item around the switch hears one click, not
+  two. Disabled: the tick is `idle` and stays mounted.
+- Every `<Switch>` (45 tags) and the four `@/components/ui/switch` imports moved to `<AppSwitch>`.
+- `scripts/audit-raw-switches.ts` (new, in `audit:all`, gate at 0): a `<Switch>` tag or a `ui/switch` import outside
+  `ui/` and the wrapper fails the commit.
+
+**Checked, and how.** In the Browser pane at 375 (mobile preset: `pointer: coarse` matches, the tick label is drawn
+and is what `elementFromPoint` finds over the switch), counting `click` on the hidden input and `data-state` changes
+on the shadcn switch: on `/ui-kit` a tap on the v-model switch and on a module switch each gave one input click and
+one flip. On `/account` → Preferences (demo account), "Show app names", whose row toggles on click and whose switch
+has `@click.stop`: two taps, one input click and one flip each, on then off. At desktop width (`pointer: fine`, label
+`display: none`): a mouse click flipped it once with no input click; Space on the focused switch flipped it back.
+`pnpm test` (319 files, 5098 tests), `typecheck` (exit 0), `audit:all` (24 green), ESLint on the changed files (two
+existing warnings: a prop mutation in `BlockCard.vue`, an unused import in `EmailComposePage.vue`).
+
+**Not checked.**
+
+- The tick itself on an iPhone: Peter, please tap a switch (Account → Preferences → Show app names) on the phone.
+- A disabled switch under a coarse pointer (idle tick, tap falls through), and a switch reached through an outside
+  `<Label for>` (it flips through the shadcn switch and does not tick; only the switch itself carries the tick).
+- The other 22 files' switches one by one; they are the same tag with the same props.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -931,6 +966,10 @@ Carry these over; each cost Earnest a round.
   replacing the list in `sitemap:resolved` skips normalising unless the count changes, so swap in `sitemap:input`
   (session 13). A worktree's `.env` may not carry the Directus settings, and then every host resolves to no community;
   start its dev server with `pnpm dev --dotenv <main checkout>/.env` (session 13).
+- A control that ticks through AppHapticTick and also has a click handler of its own: let the tick's tap click the
+  control from script and stop the label's click, so ancestors that listen for clicks hear one per tap (session 14).
+  In the Browser pane at the mobile preset, click by element ref: the screenshot's coordinate frame can lag the
+  emulated viewport and send a coordinate click elsewhere (session 14).
 
 Not verified:
 

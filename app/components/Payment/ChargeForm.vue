@@ -102,7 +102,7 @@ const memberName = (m: HoaMember) =>
   <div class="space-y-4">
     <label class="flex items-center justify-end gap-2 text-sm t-text-muted">
       Recurring
-      <Switch v-model="recurring" />
+      <AppSwitch v-model="recurring" />
     </label>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -16,7 +16,7 @@
               <Label>{{ mod.label }}</Label>
               <p class="text-sm text-muted-foreground">{{ mod.description }}</p>
             </div>
-            <Switch v-model="form[mod.key]" :disabled="isSaving" />
+            <AppSwitch v-model="form[mod.key]" :disabled="isSaving" />
           </div>
         </div>
       </CardContent>

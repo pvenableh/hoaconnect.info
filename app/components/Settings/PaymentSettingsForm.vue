@@ -125,7 +125,7 @@
                 Automatically apply late fees to overdue payments
               </p>
             </div>
-            <Switch v-model="form.lateFeeEnabled" :disabled="isSaving" />
+            <AppSwitch v-model="form.lateFeeEnabled" :disabled="isSaving" />
           </div>
 
           <!-- Late Fee Amount -->

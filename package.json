@@ -29,6 +29,7 @@
     "audit:contrast-pairs": "tsx scripts/audit-contrast-pairs.ts",
     "audit:heading-labels": "tsx scripts/audit-heading-labels.ts",
     "audit:raw-buttons": "tsx scripts/audit-raw-buttons.ts",
+    "audit:raw-switches": "tsx scripts/audit-raw-switches.ts",
     "audit:type-scale": "tsx scripts/audit-type-scale.ts",
     "audit:overlay-boxes": "tsx scripts/audit-overlay-boxes.ts",
     "audit:settings-boxes": "tsx scripts/audit-settings-boxes.ts",

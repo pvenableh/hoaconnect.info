@@ -120,7 +120,7 @@ watch(
           </div>
 
           <label class="flex items-start gap-3 pt-2 cursor-pointer">
-            <Switch v-model="landing.hero_cta" />
+            <AppSwitch v-model="landing.hero_cta" />
             <span>
               <span class="block text-sm font-medium t-text">Hero sign-in buttons</span>
               <span class="block text-xs t-text-muted">
@@ -168,7 +168,7 @@ watch(
               <div class="font-medium t-text text-sm">{{ widgetDef(w.key)?.label || w.key }}</div>
               <div class="text-xs t-text-muted truncate">{{ widgetDef(w.key)?.description }}</div>
             </div>
-            <Switch v-model="w.enabled" />
+            <AppSwitch v-model="w.enabled" />
           </div>
         </section>
 
@@ -211,7 +211,7 @@ watch(
             <h3 class="font-semibold t-text">Community news</h3>
             <p class="text-sm t-text-muted mt-0.5">Show your most recent sent announcements on the landing. Off by default.</p>
           </div>
-          <Switch v-model="landing.show_announcements" />
+          <AppSwitch v-model="landing.show_announcements" />
         </section>
 
         <!-- Inquiries -->
@@ -221,7 +221,7 @@ watch(
               <h3 class="font-semibold t-text">Inquiry form</h3>
               <p class="text-sm t-text-muted mt-0.5">Let visitors submit purchase / rental / general interest.</p>
             </div>
-            <Switch v-model="landing.inquiry.enabled" />
+            <AppSwitch v-model="landing.inquiry.enabled" />
           </div>
           <template v-if="landing.inquiry.enabled">
             <div class="inline-flex rounded-lg border t-border p-0.5">
@@ -277,14 +277,14 @@ watch(
               <p class="font-medium t-text text-sm">Feature on landing</p>
               <p class="text-xs t-text-muted">Adds a "Professionally managed by…" callout and footer line.</p>
             </div>
-            <Switch v-model="landing.feature_pm" :disabled="!site.hasManagementVendor" />
+            <AppSwitch v-model="landing.feature_pm" :disabled="!site.hasManagementVendor" />
           </div>
           <div class="flex items-center justify-between">
             <div>
               <p class="font-medium t-text text-sm">Use manager's contact in "Get in Touch"</p>
               <p class="text-xs t-text-muted">Shows the manager's phone/email in the contact section.</p>
             </div>
-            <Switch v-model="landing.pm_contact" :disabled="!site.hasManagementVendor" />
+            <AppSwitch v-model="landing.pm_contact" :disabled="!site.hasManagementVendor" />
           </div>
         </section>
       </div>

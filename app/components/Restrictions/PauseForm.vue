@@ -54,7 +54,7 @@ async function submit() {
       <Label for="pause-ends-on">Posting resumes on</Label>
       <DateInput id="pause-ends-on" v-model="form.endsOn" :disabled="form.untilLifted" :min="tomorrow" />
       <div class="flex items-center gap-2">
-        <Switch id="pause-until-lifted" v-model="form.untilLifted" />
+        <AppSwitch id="pause-until-lifted" v-model="form.untilLifted" />
         <Label for="pause-until-lifted" class="text-sm font-normal">Until an admin lifts it</Label>
       </div>
       <p v-if="badDate" class="text-xs text-destructive">Pick a day after today.</p>

@@ -75,7 +75,7 @@ const subject = computed(() => (data.value?.holder.kind === "team" ? "this commi
           <Label :for="`helper-area-${k}`" class="text-sm font-medium">{{ HELPER_AREA_COPY[k].label }}</Label>
           <p class="text-xs t-text-muted">{{ HELPER_AREA_COPY[k].desc }}</p>
         </div>
-        <Switch
+        <AppSwitch
           :id="`helper-area-${k}`"
           :model-value="isOn(k)"
           :disabled="saving !== null"

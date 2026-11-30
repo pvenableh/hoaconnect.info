@@ -1237,7 +1237,7 @@ useSeoMeta({
                 </div>
 
                 <div class="flex items-center gap-3">
-                  <Switch
+                  <AppSwitch
                     id="include-board"
                     v-model="form.includeBoardFooter"
                   />
@@ -1591,7 +1591,7 @@ useSeoMeta({
                       <Icon name="lucide:calendar-clock" class="w-4 h-4" />
                       Schedule for later
                     </Label>
-                    <Switch v-model="scheduleEnabled" aria-label="Schedule for later" />
+                    <AppSwitch v-model="scheduleEnabled" aria-label="Schedule for later" />
                   </div>
                   <div v-if="scheduleEnabled" class="px-3 pb-3 pt-1 space-y-3 border-t t-border">
                     <div class="space-y-1.5">

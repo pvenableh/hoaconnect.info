@@ -551,7 +551,7 @@ watch(orgId, () => {
                         <Label class="text-sm font-medium">{{ g.label }}</Label>
                         <p class="text-xs t-text-muted">{{ g.desc }}</p>
                       </div>
-                      <Switch
+                      <AppSwitch
                         :model-value="grantValue(m, g.key)"
                         :disabled="savingGrants[m.id]"
                         @update:model-value="(v) => toggleGrant(m, g.key, v)"
@@ -589,7 +589,7 @@ watch(orgId, () => {
                     <Label class="text-base font-medium">Always notify the board</Label>
                     <p class="text-sm t-text-muted">The board is notified on every inquiry, in addition to the routed vendor.</p>
                   </div>
-                  <Switch v-model="routing.board_default" />
+                  <AppSwitch v-model="routing.board_default" />
                 </div>
 
                 <div class="divide-y">
@@ -699,7 +699,7 @@ watch(orgId, () => {
               <Label class="text-sm">Show to members</Label>
               <p class="text-xs t-text-muted">Appears in the member-facing vendor directory.</p>
             </div>
-            <Switch v-model="editing.show_to_members" />
+            <AppSwitch v-model="editing.show_to_members" />
           </div>
 
           <!-- Management-only routing fields -->
@@ -713,11 +713,11 @@ watch(orgId, () => {
             </div>
             <div class="flex items-center justify-between">
               <Label class="text-sm">Notify by email on routed inquiries</Label>
-              <Switch v-model="editing.notify_email" />
+              <AppSwitch v-model="editing.notify_email" />
             </div>
             <div class="flex items-center justify-between">
               <Label class="text-sm">Notify in-app (if linked to a login)</Label>
-              <Switch v-model="editing.notify_inapp" />
+              <AppSwitch v-model="editing.notify_inapp" />
             </div>
           </div>
 

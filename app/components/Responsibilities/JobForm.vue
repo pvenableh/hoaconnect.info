@@ -177,7 +177,7 @@ async function save() {
           <span class="text-sm font-medium t-text">Show to owners</span>
           <span class="text-xs t-text-muted">When the register is published. Off hides just this job.</span>
         </span>
-        <Switch v-model="form.member_visible" />
+        <AppSwitch v-model="form.member_visible" />
       </label>
 
       <div v-if="editing" class="grid gap-2">

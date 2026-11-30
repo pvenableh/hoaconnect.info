@@ -1138,7 +1138,7 @@ const materials = [
                 <p class="type-card">Email notifications</p>
                 <p class="type-meta">Send a digest every morning.</p>
               </div>
-              <Switch v-model="switchOn" />
+              <AppSwitch v-model="switchOn" />
             </div>
             <div class="flex items-center justify-between gap-4">
               <div>
@@ -1251,7 +1251,7 @@ class="flex items-center justify-center w-8 h-8 rounded-full shrink-0"
                 <Label :for="`kit-helper-${k}`" class="text-sm font-medium">{{ HELPER_AREA_COPY[k].label }}</Label>
                 <p class="text-xs t-text-muted">{{ HELPER_AREA_COPY[k].desc }}</p>
               </div>
-              <Switch :id="`kit-helper-${k}`" v-model="kitHelps[k]" />
+              <AppSwitch :id="`kit-helper-${k}`" v-model="kitHelps[k]" />
             </div>
           </div>
           <p>

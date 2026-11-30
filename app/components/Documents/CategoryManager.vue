@@ -430,7 +430,7 @@ async function createAllPredefinedCategories() {
 
         <!-- Sort by date toggle -->
         <div class="flex items-center gap-3">
-          <Switch
+          <AppSwitch
             id="sort-by-date"
             :checked="formData.sort_by_date"
             @update:checked="formData.sort_by_date = $event"

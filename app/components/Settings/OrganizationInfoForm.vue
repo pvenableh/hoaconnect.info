@@ -16,7 +16,7 @@
               When enabled, public content is hidden from visitors. Admins can still view and manage the site.
             </p>
           </div>
-          <Switch
+          <AppSwitch
             v-model="form.maintenance_mode"
             :disabled="isSaving"
           />
@@ -177,7 +177,7 @@
                   Display the board of directors section on your public site and navigation
                 </p>
               </div>
-              <Switch
+              <AppSwitch
                 v-model="form.show_board"
                 :disabled="isSaving"
               />

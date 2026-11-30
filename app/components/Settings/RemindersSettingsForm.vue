@@ -35,7 +35,7 @@
             <CardTitle>{{ RULE_LABELS[rule] }}</CardTitle>
             <CardDescription>{{ RULE_GUIDE[rule].summary }}</CardDescription>
           </div>
-          <Switch
+          <AppSwitch
             v-model="form.rules[rule].enabled"
             :disabled="saving"
             :aria-label="`${RULE_LABELS[rule]} reminders`"

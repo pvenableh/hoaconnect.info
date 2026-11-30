@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { fullName } from "#core/shared/members/display-name";
 import { toast } from "vue-sonner";
-import { Switch } from "@/components/ui/switch";
 
 const props = defineProps<{
   channelId: string;
@@ -228,7 +227,7 @@ watch(isOpen, (open) => {
             </p>
           </div>
         </div>
-        <Switch
+        <AppSwitch
           :model-value="!muted"
           :disabled="muteBusy"
           aria-label="Channel notifications"

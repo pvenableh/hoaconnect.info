@@ -43,6 +43,8 @@ export const AUDITS = [
   "easing",
   // Glass is for chrome, not content (session 10).
   "glass-content",
+  // A toggle ticks on iPhone (session 14).
+  "raw-switches",
 ] as const;
 
 const verbose = process.argv.includes("--list");

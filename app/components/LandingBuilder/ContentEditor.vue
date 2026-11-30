@@ -66,7 +66,7 @@ function moveFeature(i: number, dir: -1 | 1) {
         <Label class="block">Full width</Label>
         <p class="text-xs t-text-muted">Drop the side label column and run edge-to-edge.</p>
       </div>
-      <Switch v-model="b.full_width" />
+      <AppSwitch v-model="b.full_width" />
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -120,7 +120,7 @@ function moveFeature(i: number, dir: -1 | 1) {
           <Label class="block">Show as menu link</Label>
           <p class="text-xs t-text-muted">Add this section to the public navigation menu.</p>
         </div>
-        <Switch v-model="b.show_in_menu" />
+        <AppSwitch v-model="b.show_in_menu" />
       </div>
       <div v-if="b.show_in_menu" class="space-y-2">
         <Label>Menu icon</Label>

@@ -75,7 +75,7 @@ async function toggle(which: "published" | "showUnassigned", on: boolean) {
             published who handles what yet."
           </span>
         </span>
-        <Switch :model-value="visibility.published" :disabled="busy" @update:model-value="(v: boolean) => toggle('published', v)" />
+        <AppSwitch :model-value="visibility.published" :disabled="busy" @update:model-value="(v: boolean) => toggle('published', v)" />
       </label>
       <label class="flex items-start justify-between gap-4">
         <span class="grid gap-0.5">
@@ -85,7 +85,7 @@ async function toggle(which: "published" | "showUnassigned", on: boolean) {
             place that says so.
           </span>
         </span>
-        <Switch :model-value="visibility.showUnassigned" :disabled="busy" @update:model-value="(v: boolean) => toggle('showUnassigned', v)" />
+        <AppSwitch :model-value="visibility.showUnassigned" :disabled="busy" @update:model-value="(v: boolean) => toggle('showUnassigned', v)" />
       </label>
       <p class="text-xs t-text-muted">Only an admin can change these. Each change is written to the activity log.</p>
     </AppPopoverContent>

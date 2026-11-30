@@ -143,7 +143,7 @@
                 name="lucide:loader-2"
                 class="h-4 w-4 animate-spin text-muted-foreground"
               />
-              <Switch
+              <AppSwitch
                 :model-value="!!addonState[addon.key]"
                 :disabled="addonBusy === addon.key"
                 @update:model-value="(v: boolean) => toggleAddon(addon.key, v)"

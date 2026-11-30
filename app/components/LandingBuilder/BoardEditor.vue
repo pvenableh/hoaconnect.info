@@ -14,6 +14,6 @@ const { site } = useLandingBuilderContext();
         Display the "Meet the board" section. Edit the roster under Members → Board.
       </p>
     </div>
-    <Switch v-model="site.show_board" />
+    <AppSwitch v-model="site.show_board" />
   </div>
 </template>

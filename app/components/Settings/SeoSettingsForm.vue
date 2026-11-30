@@ -148,7 +148,7 @@
                   Prevent search engines from indexing this site
                 </p>
               </div>
-              <Switch v-model="form.noIndex" :disabled="isSaving" />
+              <AppSwitch v-model="form.noIndex" :disabled="isSaving" />
             </div>
 
             <!-- No Follow -->
@@ -159,7 +159,7 @@
                   Prevent search engines from following links on this site
                 </p>
               </div>
-              <Switch v-model="form.noFollow" :disabled="isSaving" />
+              <AppSwitch v-model="form.noFollow" :disabled="isSaving" />
             </div>
 
             <!-- Sitemap Settings -->

@@ -144,7 +144,7 @@ watch(isOpen, (open) => {
               Only invited members can view and post
             </FieldDescription>
           </div>
-          <Switch
+          <AppSwitch
             :checked="field.value"
             @update:checked="setFieldValue('is_private', $event)"
             :disabled="isSubmitting"
@@ -161,7 +161,7 @@ watch(isOpen, (open) => {
               New members automatically join this channel
             </FieldDescription>
           </div>
-          <Switch
+          <AppSwitch
             :checked="field.value"
             @update:checked="setFieldValue('is_default', $event)"
             :disabled="isSubmitting || values.is_private"
