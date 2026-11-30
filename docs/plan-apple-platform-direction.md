@@ -104,6 +104,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 10      | **Glass as a layer.** List what wears a material or blur outside chrome. If the list is short, fix it and add a content gate like Earnest's `audit:glass-content`. If it is long, mock it and get Peter's yes before any sweep.                                                       | H12     | Opus 5.5   | E§6i; `earnest-ui.css:1298-1413`; `scripts/audit-materials.ts`; `docs/ux-standards.md`                 | [x]   |
 | 11      | **A community's own Home Screen.** Short name from the org's name; icon from the community's icon, else its logo on a white tile, served per community and size; shortcuts reuse the open window. From session 1's and 9's device walk.                                                | H1 part | Opus 5.5   | `core/shared/pwa/manifest.ts`; `manifest.webmanifest.get.ts`; `useOrgBranding.ts`                       | [x]   |
 | 12      | **The public site is the community's.** Canonical and og:url on a community's own domain; the SEO tab read at last (title, description, share image, robots); no platform name in the landing title; an App name field for the Home Screen label.                                         | —       | Sonnet 5.5 | `app/pages/index.vue`; `app/pages/[slug]/index.vue`; `SeoSettingsForm.vue`; `BrandingSettingsForm.vue`  | [x]   |
+| 13      | **A community's own sitemap.** On its own domain, `/sitemap.xml` lists the community's landing with the SEO tab's change frequency and priority, and nothing under No index; `robots.txt` points at it. The platform host's sitemap is unchanged. | —       | Sonnet 5.5 | `SeoSettingsForm.vue`; `site-config-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/`        | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -855,8 +856,43 @@ manifest reads "1033" for both, 605 Lincoln Road's "605 Lincoln Road".
   on the Mac (2026-11-30, Peter).
 - `noindex` / `nofollow` from the SEO tab on a production build. Dev serves `noindex, nofollow` for the whole site
   (site config's non-production default), so the switches cannot be seen there.
-- The SEO tab's sitemap settings are still unread: the sitemap is one for the platform and has no per-community source.
+- ~~The SEO tab's sitemap settings are still unread.~~ Read in session 13.
 - A link shared from www.605lincolnroad.com in a messaging app, for the card.
+
+### Session 13 — A community's own sitemap (2026-11-30)
+
+The SEO tab saved `settings.seo.sitemap` (`change_frequency`, `priority`) and `no_index`, and nothing read the first.
+On a community's own domain `/sitemap.xml` served the platform's sitemap on the community's origin: 36 URLs such as
+`https://www.605lincolnroad.com/ops/health`, `/auth/login` and `/ui-kit`, none of them the community's.
+
+**What changed.**
+
+- `core/shared/seo/sitemap.ts` (new, pure): `communitySitemapEntries(seo)` is the landing (`/`) with the tab's change
+  frequency (else weekly) and priority (the tab's string, else 0.5; junk or out of range falls back), or `[]` under
+  No index. The landing is the only public page a community's domain has: every other slug route is behind sign-in
+  (projects, feed, documents…) or is a sign-in form (signup, request-join, accept-invite).
+- `core/server/plugins/sitemap-tenant.ts` (new): on `@nuxtjs/sitemap`'s `sitemap:input` hook (before it normalises the
+  URLs), a host `resolveOrgForHost` maps to a community replaces the URLs with that community's, reading `settings.seo`
+  in one Directus read. If that read fails, the landing with defaults, never the platform's pages. No multi-sitemap or
+  `sources` config: the module already resolves URLs against the per-request site URL that `site-config-tenant.ts`
+  pushes, and caches the XML per host (10 minutes, production only), so the hook is the whole change.
+- `robots.txt` needed nothing: its `Sitemap:` line resolves against the same per-request site URL.
+
+**Checked, and how.** On the dev server by `curl` (this worktree's server on `[::1]:3001`; see §8 for its `.env`):
+as `X-Forwarded-Host: www.605lincolnroad.com`, `/sitemap.xml` lists one URL, `https://www.605lincolnroad.com/`, with
+`weekly` and `0.5` (its saved settings); as `1033lenox.com` (no SEO settings) `https://1033lenox.com/` with the
+defaults; `robots.txt?mockProductionEnv` on the community host reads `Sitemap: https://www.605lincolnroad.com/sitemap.xml`.
+The platform host's sitemap still lists the same 36 URLs on its own origin, and its `robots.txt` the platform sitemap.
+No index and other frequencies/priorities by unit test only (`tests/shared/seo-sitemap.test.ts`, 6). `pnpm test`
+(319 files, 5098 tests), `typecheck` (exit 0, after typing the hook locally: the module's hook types do not reach the
+layer), `audit:all` (green), ESLint on the changed files (clean).
+
+**Not checked.**
+
+- No index on a live community: no test org was switched, so `[]` is seen in the unit test only.
+- The production sitemap on www.605lincolnroad.com after deploy, and Search Console reading it.
+- The platform's own sitemap still lists sign-in-only pages (`/ops/*`, `/ui-kit`, `/dashboard`); that is today's
+  behaviour, left as it was.
 
 ## 8. Lessons from Earnest, and what is not verified
 
@@ -891,6 +927,10 @@ Carry these over; each cost Earnest a round.
   channel; drop it in a second pass (session 11).
 - The site config is built from APP_URL, so every host shares one canonical origin until a `site-config:init` hook
   pushes the request's own (session 12). A new Nitro plugin needs a dev server restart.
+- `@nuxtjs/sitemap` calls `sitemap:input` with the raw URLs before it normalises them and `sitemap:resolved` after;
+  replacing the list in `sitemap:resolved` skips normalising unless the count changes, so swap in `sitemap:input`
+  (session 13). A worktree's `.env` may not carry the Directus settings, and then every host resolves to no community;
+  start its dev server with `pnpm dev --dotenv <main checkout>/.env` (session 13).
 
 Not verified:
 
