@@ -73,7 +73,9 @@ const submit = async () => {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <!-- A form so the sheet's ⌘↩ and Enter in a field submit it. novalidate: canSubmit
+       is the check, and a currency field is a number input (step 1). -->
+  <form class="space-y-5" novalidate @submit.prevent="submit">
     <!-- Type picker -->
     <div>
       <label class="block text-sm font-medium t-text-secondary mb-2">Type</label>
@@ -166,11 +168,11 @@ const submit = async () => {
 
     <!-- Actions -->
     <div class="flex justify-end gap-2 pt-2">
-      <AppButton variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton class="rounded-full" :disabled="!canSubmit || isSubmitting" @click="submit">
+      <AppButton type="button" variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
+      <AppButton type="submit" class="rounded-full" :disabled="!canSubmit || isSubmitting">
         <Icon v-if="isSubmitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         Submit request
       </AppButton>
     </div>
-  </div>
+  </form>
 </template>

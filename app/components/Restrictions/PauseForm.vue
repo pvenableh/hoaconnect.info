@@ -40,8 +40,10 @@ async function submit() {
 </script>
 
 <template>
-  <!-- A div, not a form: it sits inside the member sheet, which may be a form itself. -->
-  <div class="grid gap-4" data-pause-form>
+  <!-- A form of its own: on the member sheet it sits outside the member's form
+       (MembersPage), so Enter or ⌘↩ in a note pauses posting, never saves the
+       member. Do not mount it inside another <form>. -->
+  <form class="grid gap-4" data-pause-form novalidate @submit.prevent="submit">
     <div class="grid gap-1">
       <p class="text-sm font-medium t-text">Pause {{ name }}'s posting</p>
       <p class="text-sm t-text-muted">
@@ -72,7 +74,7 @@ async function submit() {
 
     <div class="flex justify-end gap-2">
       <AppButton type="button" variant="outline" size="sm" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton type="button" size="sm" :disabled="!canSave" @click="submit">Pause posting</AppButton>
+      <AppButton type="submit" size="sm" :disabled="!canSave">Pause posting</AppButton>
     </div>
-  </div>
+  </form>
 </template>

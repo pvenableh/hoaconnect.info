@@ -397,7 +397,8 @@ const allComplete = computed(
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!-- A form so the sheet's ⌘↩ and Enter in a title field upload the queue. -->
+  <form class="space-y-6" novalidate @submit.prevent="uploadAll">
     <!-- Drop Zone -->
     <div
       ref="dropZoneRef"
@@ -485,7 +486,7 @@ const allComplete = computed(
               placeholder="Category name"
               class="glass-field w-full p-2.5 rounded-lg transition-all"
               :disabled="creatingCategory"
-              @keyup.enter="handleCreateCategory"
+              @keydown.enter.prevent="handleCreateCategory"
             />
             <div class="flex gap-2">
               <button
@@ -546,6 +547,7 @@ const allComplete = computed(
         </h3>
         <AppButton
           v-if="!isUploading && pendingCount > 0"
+          type="button"
           variant="ghost"
           size="sm"
           @click="clearQueue"
@@ -636,6 +638,8 @@ const allComplete = computed(
           <!-- Remove Button -->
           <button
             v-if="queuedFile.status === 'pending' || queuedFile.status === 'error'"
+            type="button"
+            :aria-label="`Remove ${queuedFile.title}`"
             @click.stop="removeFromQueue(queuedFile.id)"
             class="p-1.5 rounded-lg t-text-muted hover:text-red-600 hover:bg-red-50 transition-colors"
             :disabled="isUploading"
@@ -669,13 +673,14 @@ const allComplete = computed(
 
     <!-- Action Buttons -->
     <div class="flex items-center justify-between pt-4 border-t">
-      <AppButton variant="outline" @click="emit('close')" :disabled="isUploading">
+      <AppButton type="button" variant="outline" @click="emit('close')" :disabled="isUploading">
         {{ allComplete && !hasErrors ? "Done" : "Cancel" }}
       </AppButton>
 
       <div class="flex gap-2">
         <AppButton
           v-if="hasErrors && !isUploading"
+          type="button"
           variant="outline"
           @click="retryFailed"
         >
@@ -684,7 +689,7 @@ const allComplete = computed(
         </AppButton>
 
         <AppButton
-          @click="uploadAll"
+          type="submit"
           :disabled="fileQueue.length === 0 || isUploading || (allComplete && !hasErrors)"
         >
           <Icon
@@ -701,5 +706,5 @@ const allComplete = computed(
         </AppButton>
       </div>
     </div>
-  </div>
+  </form>
 </template>

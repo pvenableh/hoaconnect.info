@@ -99,7 +99,8 @@ const memberName = (m: HoaMember) =>
 </script>
 
 <template>
-  <div class="space-y-4">
+  <!-- A form so the sheet's ⌘↩ and Enter in a field submit it. novalidate: canSave is the check. -->
+  <form class="space-y-4" novalidate @submit.prevent="save">
     <label class="flex items-center justify-end gap-2 text-sm t-text-muted">
       Recurring
       <AppSwitch v-model="recurring" />
@@ -155,11 +156,11 @@ const memberName = (m: HoaMember) =>
     </div>
 
     <div class="flex justify-end gap-2">
-      <AppButton variant="outline" class="rounded-full" @click="cancel">Cancel</AppButton>
-      <AppButton class="rounded-full" :disabled="!canSave || saving" @click="save">
+      <AppButton type="button" variant="outline" class="rounded-full" @click="cancel">Cancel</AppButton>
+      <AppButton type="submit" class="rounded-full" :disabled="!canSave || saving">
         <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         {{ recurring ? "Create recurring charge" : "Create charge" }}
       </AppButton>
     </div>
-  </div>
+  </form>
 </template>

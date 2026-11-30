@@ -108,7 +108,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 14      | **Toggles tick on iPhone.** `AppSwitch` wraps the stock shadcn Switch with `AppHapticTick` over it (coarse pointer only), same props and events; every use moves to it and `audit:raw-switches` gates the raw one at 0. | H11 part | Sonnet 5.5 | `App/HapticTick.vue`; `App/SegmentedControl.vue`; `ui/switch/Switch.vue`; `scripts/audit-raw-buttons.ts` | [x]   |
 | 15      | **The platform's own sitemap.** app.hoaconnect.info/sitemap.xml lists its public pages only, not the sign-in-only routes (`/ops/*`, `/ui-kit`, `/dashboard`, `/settings/*`…), by a `sitemap` filter in `core/nuxt.config.ts`. A community domain's sitemap is unchanged, and empty under No index. | —       | Sonnet 5.5 | `core/nuxt.config.ts`; `sitemap-tenant.ts`; `@nuxtjs/sitemap` `dist/runtime/server/sitemap/builder/sitemap.js` | [x]   |
 | 16      | **Live checks and a community's own favicon.** No index switched on and off on www.605lincolnroad.com; both sitemaps submitted to Search Console; a community without an icon gets its tile as its favicon (96px), and 605 Lincoln Road gets a bold icon of its own. Recorded under §7 session 15. | —       | Sonnet 5.5 | `useOrgBranding.ts`; `core/shared/pwa/app-icon.ts`; `sitemap-tenant.ts` | [x]   |
-| 17      | **⌘↩ in every sheet form.** The Members add/edit sheet and the sheets whose body is a shared component (`RequestForm`, `ChargeForm`, `BatchDocumentUpload`) get a `<form>` that Save submits, so the sheet's ⌘↩ (`requestSubmit`) sends them. First read every button inside, child components too (`PostingPause`, `HelperAreaSwitches`, service history), and type each one, so none turns into Save. `sheet-form-buttons` follows child components, not just templates. | H7 part | Sonnet 5.5 | §7 session 6 Not checked; `App/BottomSheet.vue:190-215`; `pages/MembersPage.vue`; `requests/RequestForm.vue`; `Payment/ChargeForm.vue`; `Documents/BatchDocumentUpload.vue`; `tests/components/sheet-form-buttons.test.ts` | [ ]   |
+| 17      | **⌘↩ in every sheet form.** The Members add/edit sheet and the sheets whose body is a shared component (`RequestForm`, `ChargeForm`, `BatchDocumentUpload`) get a `<form>` that Save submits, so the sheet's ⌘↩ (`requestSubmit`) sends them. First read every button inside, child components too (`PostingPause`, `HelperAreaSwitches`, service history), and type each one, so none turns into Save. `sheet-form-buttons` follows child components, not just templates. | H7 part | Sonnet 5.5 | §7 session 6 Not checked; `App/BottomSheet.vue:190-215`; `pages/MembersPage.vue`; `requests/RequestForm.vue`; `Payment/ChargeForm.vue`; `Documents/BatchDocumentUpload.vue`; `tests/components/sheet-form-buttons.test.ts` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -510,12 +510,12 @@ and kit-b (clean); the agents ran ESLint on theirs (only old warnings).
   transitions finished by hand (pane hidden), so the pinned-height spring was not watched.
 - A sheet over an open slide-over in the browser; the Escape rule is covered by the component test only.
 - 17 of the 19 moved forms were not opened (New rule and, through the kit, the recipe were).
-- **Members' add/edit sheet has no `<form>`**, so ⌘↩ does nothing there. It holds child components that act on their
-  own (posting pause, service history, delegation switches) whose buttons were not read for a `type`; wrapping it could
-  turn one of them into Save. Same for the sheets whose body is a shared component (`RequestsRequestForm`,
-  `PaymentChargeForm`, `DocumentsBatchDocumentUpload`): those components have no `<form>`. A later pass reads them.
-- `sheet-form-buttons` reads templates only; child components inside a form are not followed (DateInput, HolderPicker
-  and AppSortable were read by hand and are typed).
+- [x] **Members' add/edit sheet has no `<form>`**, so ⌘↩ does nothing there. It holds child components that act on
+  their own (posting pause, service history, delegation switches) whose buttons were not read for a `type`; wrapping it
+  could turn one of them into Save. Same for the sheets whose body is a shared component (`RequestsRequestForm`,
+  `PaymentChargeForm`, `DocumentsBatchDocumentUpload`): those components have no `<form>`. Done in session 17 (§7).
+- [x] `sheet-form-buttons` reads templates only; child components inside a form are not followed (DateInput,
+  HolderPicker and AppSortable were read by hand and are typed). It follows them since session 17 (§7).
 
 **Follow-up fixes (same day).**
 
@@ -1035,6 +1035,67 @@ no icon fell back to `/favicon.ico`, while its touch icon already used its own t
   icon link is that asset at `?width=96&height=96&format=png` (200, 96×96 PNG), and
   `/api/app-icon/605-lincoln/180.png` renders the same mark (`max-age=3600`).
 - Not checked: Search Console showing the icon once Google crawls the landing.
+
+### Session 17 — ⌘↩ in every sheet form (2026-11-30)
+
+Session 6 left four sheets without a `<form>`, so their ⌘↩ did nothing: Members' add/edit, and the three whose body
+is a shared component. Every button inside was read first, child components too, and typed.
+
+**What changed.**
+
+- **Members' add/edit sheet.** The member's own fields (name, email, phone, company, type, role, unit, status) are
+  `<form id="member-form">`; the footer's Save is `type="submit" form="member-form"`, Cancel `type="button"`. Service
+  history, Helps with and Posting stay **outside** that form. They save themselves, so Enter or ⌘↩ in them must not
+  save the member. What they hold: Service history has links only; Helps with is `AppSwitch`es (reka renders
+  `type="button"`); Posting's "Lift pause" and "Pause posting" were typeless and are now `type="button"`.
+- **The pause form is a form.** `RestrictionsPauseForm` was a `<div>` "because the member sheet may be a form". With
+  the member form beside it rather than around it, it is now its own `<form>`, with "Pause posting" as its submit.
+  ⌘↩ in its note pauses (the sheet picks the focused field's form) and does nothing while "Pause posting" is
+  disabled.
+- **`RequestForm`, `ChargeForm`, `BatchDocumentUpload`** have a `<form>` root, `@submit.prevent` calling the old save,
+  with the primary `type="submit"` and every other button `type="button"`. RequestForm's type pills and the channel
+  editor's toolbar, the file pickers and DateInput were already typed. In the batch upload, Clear All, Retry Failed,
+  Cancel and each file's remove ✕ (now labelled "Remove {title}") are typed. The new-category field's
+  `@keyup.enter` became `@keydown.enter.prevent`, so Enter there creates the category instead of uploading the queue.
+- **`novalidate` on all five forms.** The save handlers were the only check before, and stay so. Without it Save
+  would newly refuse a member with no email (`required` was on the field, unenforced), and a request's currency
+  field (a number input, step 1) would refuse cents.
+- **`sheet-form-buttons` follows child components.** A tag resolves to its file by Nuxt's auto-import name
+  (directory prefix + file name, a repeated leading word dropped), and the walk continues through each child's
+  template. A sheet whose `<form>` lives in a child (the requests pages) now counts as holding a form. AppButton is
+  not followed (it is the button the test reads). A child's dialogs, menus and nested sheets are skipped: they
+  teleport to `<body>`, out of the form. The tag pattern now reads past a `>` inside a quoted attribute
+  (`v-if="n > 0"` cut a tag short before its `type`). Checked by removing `type` from PostingPause's "Lift pause" and
+  ChargeForm's Cancel: both were reported, by sheet and via which component.
+- **`.claude/launch.json`**: `NUXT_PORT=${PORT:-3000}`. With Earnest on 3000 (IPv4), the pinned 3000 bound IPv6
+  `[::1]:3000` while the pane was sent to the assigned 3003, which refused. 3000 stays the default.
+
+**Checked, and how.** In the Browser pane (hidden), this session's dev server on 3003, Harborview Lofts through "Try
+the live demo". A capture-phase `submit` listener on `document` recorded and stopped each submit, so nothing was saved.
+⌘↩ was dispatched as a `keydown` on the focused field.
+
+- **Members, edit Daniel** (a non-admin, so Helps with and Posting render): 13 buttons in the sheet, all typed; the
+  member form holds the 9 fields and Save only. ⌘↩ in First name submitted `member-form` with Save as the submitter.
+  Pause posting opened its form (calendar, Until-lifted switch and Cancel `button`, Pause posting `submit`): ⌘↩ in
+  the empty note did nothing; with a note, ⌘↩ submitted the pause form, not the member.
+- **New request (admin requests)**: 15 buttons, all in the form, only Submit request `submit`. ⌘↩ in an empty title
+  did nothing (disabled); with a title it submitted once, and ⌘↩ in the description editor submitted once too.
+- **New charge (Finances)**: the Recurring switch toggled twice without submitting; ⌘↩ on the empty form did nothing;
+  with a member, title and 125.50 it submitted once ("Create charge").
+- **Batch upload (Documents › File library)**: ⌘↩ with an empty queue did nothing; after a file was added, ⌘↩ in its
+  title submitted once ("Upload 1 File").
+
+Also run: `pnpm test` (319 files, 5104 tests), `typecheck` (exit 0), `audit:all` (24 green), ESLint on the six
+components and the test (only the three old unused-variable warnings).
+
+**Not checked.**
+
+- A real keyboard: ⌘↩ was dispatched, so implicit submission by plain Enter in a single-line field (the browser's
+  own) was not exercised; nor was the new-category field's Enter.
+- 375 and dark: the sheets' layout did not change, and only 1440 (the pane's default) was used.
+- The Categories tab's "Upload Documents" is `DocumentCategoryView`'s own shadcn `Dialog`, not a sheet, so ⌘↩ does
+  not reach it. It now holds a form too, so Enter in a title field uploads there as well.
+- The channel editor's six toolbar buttons have no accessible name (seen in passing; not this session's).
 
 ## 8. Lessons from Earnest, and what is not verified
 

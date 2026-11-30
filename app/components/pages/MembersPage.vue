@@ -1591,99 +1591,104 @@ useSeoMeta({
           size="md"
         >
           <div class="grid gap-4 py-4">
-            <div class="grid grid-cols-2 gap-4">
-              <div class="grid gap-2">
-                <Label for="first-name">First Name</Label>
-                <AppInput id="first-name" v-model="form.first_name" required />
+            <!-- The member's own fields. The sections below save themselves and
+                 stay outside it, so Enter or ⌘↩ in them never saves the member.
+                 novalidate: Save has never required an email. -->
+            <form id="member-form" class="grid gap-4" novalidate @submit.prevent="handleSubmit">
+              <div class="grid grid-cols-2 gap-4">
+                <div class="grid gap-2">
+                  <Label for="first-name">First Name</Label>
+                  <AppInput id="first-name" v-model="form.first_name" required />
+                </div>
+                <div class="grid gap-2">
+                  <Label for="last-name">Last Name</Label>
+                  <AppInput id="last-name" v-model="form.last_name" required />
+                </div>
               </div>
+
               <div class="grid gap-2">
-                <Label for="last-name">Last Name</Label>
-                <AppInput id="last-name" v-model="form.last_name" required />
+                <Label for="email">Email</Label>
+                <AppInput id="email" v-model="form.email" type="email" required />
               </div>
-            </div>
 
-            <div class="grid gap-2">
-              <Label for="email">Email</Label>
-              <AppInput id="email" v-model="form.email" type="email" required />
-            </div>
-
-            <div class="grid gap-2">
-              <Label for="phone">Phone</Label>
-              <AppInput id="phone" v-model="form.phone" type="tel" />
-            </div>
-
-            <div class="grid gap-2">
-              <Label for="company">Company</Label>
-              <AppInput id="company" v-model="form.company" placeholder="Optional - for property managers" />
-            </div>
-
-            <div class="grid grid-cols-2 gap-4">
               <div class="grid gap-2">
-                <Label for="member-type">Type</Label>
-                <select
-                  id="member-type"
-                  v-model="form.member_type"
-                  class="w-full p-2 border rounded"
-                >
-                  <option value="owner">Owner</option>
-                  <option value="tenant">Tenant</option>
-                  <option value="property_manager">Property Manager</option>
-                </select>
+                <Label for="phone">Phone</Label>
+                <AppInput id="phone" v-model="form.phone" type="tel" />
               </div>
+
               <div class="grid gap-2">
-                <Label for="member-role">Role</Label>
-                <select
-                  id="member-role"
-                  v-model="form.role"
-                  class="w-full p-2 border rounded"
-                >
-                  <option
-                    v-for="role in roleOptions"
-                    :key="role.value"
-                    :value="role.value"
+                <Label for="company">Company</Label>
+                <AppInput id="company" v-model="form.company" placeholder="Optional - for property managers" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-4">
+                <div class="grid gap-2">
+                  <Label for="member-type">Type</Label>
+                  <select
+                    id="member-type"
+                    v-model="form.member_type"
+                    class="w-full p-2 border rounded"
                   >
-                    {{ role.label }}
+                    <option value="owner">Owner</option>
+                    <option value="tenant">Tenant</option>
+                    <option value="property_manager">Property Manager</option>
+                  </select>
+                </div>
+                <div class="grid gap-2">
+                  <Label for="member-role">Role</Label>
+                  <select
+                    id="member-role"
+                    v-model="form.role"
+                    class="w-full p-2 border rounded"
+                  >
+                    <option
+                      v-for="role in roleOptions"
+                      :key="role.value"
+                      :value="role.value"
+                    >
+                      {{ role.label }}
+                    </option>
+                  </select>
+                  <p class="text-xs t-text-muted">
+                    HOA Admins can manage members, documents, and settings
+                  </p>
+                </div>
+              </div>
+
+              <div class="grid gap-2">
+                <Label for="primary-unit">Primary Unit</Label>
+                <select id="primary-unit" v-model="form.unit" class="w-full p-2 border rounded">
+                  <option :value="null">No Unit</option>
+                  <option
+                    v-for="unit in units"
+                    :key="unit.id"
+                    :value="unit.id"
+                  >
+                    {{ unit.unit_number }}
                   </option>
                 </select>
-                <p class="text-xs t-text-muted">
-                  HOA Admins can manage members, documents, and settings
+                <p v-if="!units?.length" class="text-xs t-text-muted">
+                  No units available.
+                  <NuxtLink :to="buildOrgPath('/admin/units')" class="text-primary underline"
+                    >Add units first</NuxtLink
+                  >
                 </p>
               </div>
-            </div>
 
-            <div class="grid gap-2">
-              <Label for="primary-unit">Primary Unit</Label>
-              <select id="primary-unit" v-model="form.unit" class="w-full p-2 border rounded">
-                <option :value="null">No Unit</option>
-                <option
-                  v-for="unit in units"
-                  :key="unit.id"
-                  :value="unit.id"
-                >
-                  {{ unit.unit_number }}
-                </option>
-              </select>
-              <p v-if="!units?.length" class="text-xs t-text-muted">
-                No units available.
-                <NuxtLink :to="buildOrgPath('/admin/units')" class="text-primary underline"
-                  >Add units first</NuxtLink
-                >
-              </p>
-            </div>
-
-            <div class="grid gap-2">
-              <Label for="status">Status</Label>
-              <select id="status" v-model="form.status" class="w-full p-2 border rounded">
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="pending">Pending</option>
-                <option value="archived">Archived</option>
-              </select>
-              <p class="text-xs t-text-muted">
-                Standing in the community, not app usage. A member who has
-                never signed in is still active.
-              </p>
-            </div>
+              <div class="grid gap-2">
+                <Label for="status">Status</Label>
+                <select id="status" v-model="form.status" class="w-full p-2 border rounded">
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="pending">Pending</option>
+                  <option value="archived">Archived</option>
+                </select>
+                <p class="text-xs t-text-muted">
+                  Standing in the community, not app usage. A member who has
+                  never signed in is still active.
+                </p>
+              </div>
+            </form>
 
             <!-- Offices and jobs held, with dates: editors and the board only (the route says no to anyone else). -->
             <MembersServiceHistory v-if="editingId && orgId" :org-id="orgId" :member-id="editingId" />
@@ -1696,6 +1701,7 @@ useSeoMeta({
           </div>
           <template #footer>
             <AppButton
+              type="button"
               @click="
                 showAddModal = false;
                 resetForm();
@@ -1704,7 +1710,7 @@ useSeoMeta({
             >
               Cancel
             </AppButton>
-            <AppButton @click="handleSubmit">Save</AppButton>
+            <AppButton type="submit" form="member-form">Save</AppButton>
           </template>
         </AppBottomSheet>
 
