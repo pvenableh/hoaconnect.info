@@ -1016,7 +1016,10 @@ no icon fell back to `/favicon.ico`, while its touch icon already used its own t
   `<link rel="icon" href="/api/app-icon/605-lincoln/96.png" type="image/png" sizes="96x96">`; that file is a 96×96
   PNG of its "605 / Lincoln Road" logo on white. The platform's `/auth/login` keeps `/favicon.ico` (`image/x-icon`).
   `typecheck` (exit 0), `pnpm test` (319 files, 5102 tests), `audit:all` (24 green), ESLint (no new findings).
-- Not checked: the live domain after deploy, and Search Console showing the tile once Google crawls the landing.
+- After deploy (2026-11-30, live 19:12 UTC, about 4 minutes after the push): www.605lincolnroad.com links
+  `/api/app-icon/605-lincoln/96.png` (200 `image/png`) as its one icon, and app.hoaconnect.info/auth/login keeps
+  `/favicon.ico`.
+- Not checked: Search Console showing the tile once Google crawls the landing.
 
 ## 8. Lessons from Earnest, and what is not verified
 
