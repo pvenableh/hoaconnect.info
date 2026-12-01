@@ -978,13 +978,13 @@ useSeoMeta({
           <div class="lg:col-span-2 space-y-6 order-2 lg:order-1">
             <!-- Email Type -->
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle>Email Type</CardTitle>
                 <CardDescription>
                   Sets the tone and styling. Every type is delivered as email (with a
                   shareable web link) — it does not post to the resident Announcements feed.
                 </CardDescription>
-              </CardHeader>
+              </div>
               <CardContent>
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   <button
@@ -1034,7 +1034,7 @@ useSeoMeta({
 
             <!-- Subject & Content -->
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <div class="flex items-center justify-between gap-3 flex-wrap">
                   <div class="flex items-center gap-3 flex-wrap">
                     <CardTitle>Email Content</CardTitle>
@@ -1090,7 +1090,7 @@ useSeoMeta({
                     </button>
                   </div>
                 </div>
-              </CardHeader>
+              </div>
               <CardContent class="space-y-4">
                 <div class="space-y-2">
                   <Label for="subject">Subject *</Label>
@@ -1205,9 +1205,9 @@ useSeoMeta({
 
             <!-- Footer Options -->
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle>Footer Options</CardTitle>
-              </CardHeader>
+              </div>
               <CardContent class="space-y-4">
                 <div class="space-y-2">
                   <Label for="header-line">Header line (under logo)</Label>
@@ -1250,7 +1250,7 @@ useSeoMeta({
 
             <!-- Attachments -->
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle class="flex items-center gap-2">
                   <Icon name="lucide:paperclip" class="w-5 h-5" />
                   Attachments
@@ -1258,7 +1258,7 @@ useSeoMeta({
                 <CardDescription>
                   Add files to include with your email
                 </CardDescription>
-              </CardHeader>
+              </div>
               <CardContent class="space-y-4">
                 <!-- Add attachment buttons -->
                 <div class="flex gap-2">
@@ -1347,7 +1347,7 @@ useSeoMeta({
           <div class="order-1 lg:order-2 lg:sticky lg:top-[calc(var(--app-chrome-h,4rem)+1.5rem)] lg:self-start space-y-6">
             <!-- Recipients Card -->
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle>Recipients</CardTitle>
                 <CardDescription>
                   {{ recipientCount }} member{{
@@ -1355,7 +1355,7 @@ useSeoMeta({
                   }}
                   selected
                 </CardDescription>
-              </CardHeader>
+              </div>
               <CardContent class="space-y-4">
                 <!-- Recipient Filter -->
                 <div class="space-y-2">
@@ -1480,12 +1480,12 @@ useSeoMeta({
 
             <!-- CC / BCC -->
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle>Copy others</CardTitle>
                 <CardDescription>
                   Add the Board, Property Manager, or any address as CC/BCC.
                 </CardDescription>
-              </CardHeader>
+              </div>
               <CardContent class="space-y-5">
                 <template v-for="field in (['cc', 'bcc'] as const)" :key="field">
                   <div class="space-y-2">
@@ -1659,7 +1659,7 @@ useSeoMeta({
 
             <!-- Test Email -->
             <AppCard>
-              <CardHeader class="pb-3">
+              <div class="p-6pb-3">
                 <button
                   type="button"
                   class="flex items-center justify-between w-full text-left"
@@ -1677,7 +1677,7 @@ useSeoMeta({
                 <CardDescription v-if="!showTestEmailSection">
                   Send a test email before sending to all recipients
                 </CardDescription>
-              </CardHeader>
+              </div>
 
               <CardContent v-if="showTestEmailSection" class="pt-0 space-y-4">
                 <p class="text-sm t-text-secondary">
