@@ -7,6 +7,12 @@ export const useActiveHoa = () => {
   // host) must NOT flip it; app.hoaconnect.info/605-lincoln is the main host.
   const isCustomDomain = useState("isCustomDomain", () => false);
   const isLoading = useState("hoaLoading", () => false);
+  // On the server a bare $fetch drops the visitor's cookie, so an admin would
+  // get the public answer (no `admin_view`, no `launched_at`) and the nav could
+  // not tell setting up from running after a hard load. useRequestFetch forwards
+  // the request's headers there and is plain $fetch in the browser. The admin
+  // answer is `private, no-store` (api/hoa/find), and no route rule caches pages.
+  const requestFetch = useRequestFetch();
 
   const fetchActiveHoa = async (slug?: string | null) => {
     // If no slug provided, clear and return
@@ -23,7 +29,7 @@ export const useActiveHoa = () => {
     isLoading.value = true;
 
     try {
-      const response = await $fetch("/api/hoa/find", {
+      const response = await requestFetch("/api/hoa/find", {
         query: { slug },
       });
 
