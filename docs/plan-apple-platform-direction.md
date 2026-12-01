@@ -1,6 +1,7 @@
 # Plan — Apple platform direction for HOA Connect
 
-**Status:** Sessions 1 to 12 done · **Author:** Peter + Claude · **Date:** 2026-11-28
+**Status:** Closed 2026-12-01 (sessions 1 to 25 done; D1–D3 decided). One thing is open: the "For Peter, on a real
+iPhone" checklist at the end of §8, which only a device can settle. · **Author:** Peter + Claude · **Date:** 2026-11-28
 
 This plan follows Earnest's `docs/apple-platform-direction-plan.md`, whose eleven phases are all on Earnest's `main`.
 That file holds the Apple evidence (HIG and WWDC25/26 links, §2) and the as-built notes (§6–§6i); this plan cites it as
@@ -78,12 +79,16 @@ Lay out by **width class**, never by device: **compact** < 640px, **regular** 64
 
 ## 5. Decisions for Peter
 
-- **D1. Native shell.** Assumed parked, as in Earnest. Homeowners may expect a store app more than agency staff do.
-- **D2. The dock at regular and wide.** The dock is HOA Connect's design at every width (role-first plan, session 18).
-  Earnest built a tab row at regular and a rail at wide. Recommendation: keep the dock, build nothing, revisit only if
-  session 4's width classes show it crowding at 640.
-- **D3. ⌘F.** In Earnest it now opens Spotlight and takes the browser's find-in-page away (E§6f). Recommendation: leave
-  ⌘F to the browser here; governing documents are long text people search.
+All three decided 2026-12-01 (session 25), on the recommendations.
+
+- **D1. Native shell. Decided: parked.** No Capacitor or Swift shell; widgets, Live Activities, App Intents and
+  Spotlight actions stay out, as in Earnest. The installed web app (sessions 9 and 11) is the app. Homeowners may expect
+  a store app more than agency staff do; reopen only on that evidence.
+- **D2. The dock at regular and wide. Decided: keep the dock at every width.** The dock is HOA Connect's design at
+  every width (role-first plan, session 18). Earnest built a tab row at regular and a rail at wide; nothing is built
+  here. Revisit only if it crowds at 640.
+- **D3. ⌘F. Decided: left to the browser.** In Earnest it opens Spotlight and takes the browser's find-in-page away
+  (E§6f). Here ⌘F stays find-in-page; governing documents are long text people search. Spotlight keeps ⌘K.
 
 ## 6. Sessions
 
@@ -116,6 +121,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 22      | **Escape leaves the composer for the panel.** When Escape blurs a composer with text, move focus to the panel instead of `<body>`; give `TiptapEditor` the same Escape pass-through as `ChannelEditor`; walk Escape in the request panel at 375 and 1440 (docked inspector), light and dark, with real keys. | H7 part | Sonnet 5.5 | §7 session 21 Not checked; `core/shared/escape-passthrough.ts`; `channels/ChannelEditor.vue`; `TiptapEditor.vue`; `App/SlideOverStack.vue`; `App/BottomSheet.vue` | [x]   |
 | 23      | **Focus goes back to the row.** When the request panel closes, return focus to the row that opened it instead of `<body>`; check Escape at 820, and Escape in a page text field beside the docked inspector on a route that has one. | H7 part | Sonnet 5.5 | §7 session 22 Not checked; `App/SlideOverStack.vue`; `App/ResourceIndex.vue`; `pages/[slug]/admin/requests/index.vue` | [x]   |
 | 24      | **Session 23's walk, finished.** Walk the focus return at 375 light and dark; close the top of two stacked panels and confirm focus lands in the one beneath; force a list re-render on close to exercise the 1.5s look-again path. | H7 part | Sonnet 5.5 | §7 session 23 Not checked; `App/SlideOverStack.vue`; `core/app/composables/useAppSlideOverStack.ts` | [x]   |
+| 25      | **Wrap-up.** Two stacked panels opened by real clicks from a board home; every check the iOS Simulator can make (Safari and the installed app: focus return, Reduce Motion, bar colour, push, keys); D1–D3 recorded; §8's open items settled or handed to Peter as a device checklist. | —       | Sonnet 5.5 | §5; §7 session 24 Not checked; §8 Not verified; `Home/BoardNeeds.vue`; `public/media-probe.html` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1518,6 +1524,68 @@ and keys.
   and `TeamNeeds` would, docked, but the demo admin's home does not show them).
 - 1440 dark two deep; a screen reader; a real phone; Safari.
 
+### Session 25 — Wrap-up (2026-12-01)
+
+**What changed.** No code. D1–D3 recorded as decided (§5); row 25 (§6); §8's open items settled or moved to the
+device checklist at its end; the status line marks the plan closed apart from that checklist.
+
+**Checked, and how.**
+
+- **Two stacked panels, real clicks (Browser pane, dev server on 3003, 1440, docked).** No seeding was needed: the demo
+  board login (Bea Board, `demo-board@`, `core/shared/demo/scenario.ts`) opens Harborview Lofts to a home whose
+  `HomeBoardNeeds` lists four approvals. The waiver row opens a **charge** panel (its subject is a charge) and the three
+  spend rows open an **approval** panel, so two panel types sit in one list beside the inspector.
+  - Light: "Roof gutter repair" clicked (`?slide=approval:…`, `role="complementary"`), then "Waive $250.00…" clicked
+    (`?slide=approval:…/charge:…`). Escape: focus on the approval inspector's surface
+    (`.app-slide-over-stack__panel-inner`, outline `none`), URL back to one panel. Escape: focus on the "Roof gutter
+    repair" `<a>`, `:focus-visible` (ring), still connected.
+  - Dark: the same with "Elevator controller replacement" under "Waive". First Escape: the inspector; second: the
+    Elevator row with the ring (outline `rgba(48, 186, 232, 0.85)`). Before opening, `scrollY` 2803 with the row at
+    y 441; after the second Escape, 2803 and y 441.
+  - Two movements were not the app. The page steps in by `--inspector-pad` when the inspector docks and steps back
+    out on close (session 8, by design; the browser's scroll anchoring moves `scrollY` while the content holds still).
+    And the 160px scroll on the second open was the Browser pane's own `scrollIntoView({block: 'center'})` before a ref
+    click (traced by wrapping `scrollTo`, `scrollIntoView` and `focus`; the app's only calls were
+    `focus({preventScroll: true})`).
+- **iOS Simulator (iPhone 17, iOS 26; Safari, then the app added to the Home Screen; dev server on 3000).** Screenshots
+  were kept outside the repo for this session.
+  - **Tap to close (Safari).** Requests › "Garage door sensor is flaky" tapped, panel tapped Close: focus back on the
+    row with a visible ring. Again with "Pet policy question": the same. WebKit does not focus a tapped link, so this
+    is the stack's own pointer path finding the opener, which session 23 had walked only in Chromium. Unlike
+    Chromium's pointer close, WebKit shows the ring. The list sat ~6pt higher than before the tap.
+  - **Escape with a draft, Escape to close, two stacked panels.** Not walked. The Simulator runs headless behind the
+    panel (no Simulator.app window to turn on I/O › Keyboard › Connect Hardware Keyboard), and the control tool has no
+    Escape (an ESC character does not survive its text input). Two stacked panels cannot be reached by taps at compact:
+    the first panel is modal and covers the list. Both are on the device checklist.
+  - **Reduce Motion.** Turned on in Settings › Accessibility › Motion; `/media-probe.html` loaded fresh:
+    `(prefers-reduced-motion: reduce)` **yes** and the probe's CSS block applied. Whether the panel's slide becomes the
+    150ms fade could not be told. The Simulator's screen recording (`simctl io recordVideo`, frames read with
+    AVFoundation) shows the panel arrive in one or two frames with the setting on **and** off, so it does not capture
+    the CSS motion. Both recordings show a blank panel for ~370–530ms before its content, most likely the dev server
+    loading the panel's module on demand; check in a production build.
+  - **Bar colour.** Harborview's `theme-color` is `#2563eb`. Safari's status-bar and toolbar pixels read
+    `rgb(247, 249, 251)`, the page background (`rgb(246, 248, 251)`). The installed app's status bar is the light
+    `default` bar (`apple-mobile-web-app-status-bar-style`), `rgb(246, 246, 247)`, above the landing's dark hero. On
+    iOS 26 neither surface takes `theme-color`.
+  - **Installed app.** Add to Home Screen offered "Harborview Lofts" and `/demo?source=pwa`; the icon landed as
+    "Harborview Lofts" (session 11 holds). The app opened signed out on the landing (Home Screen web apps keep their
+    own storage); "Try the live demo" signed it in. The notification prompt names the community ("Harborview Lofts"
+    Would Like to Send You Notifications). After Allow, `pushManager.subscribe` never resolved (30s+), so no push was
+    sent and the declarative path was not seen.
+  - **⌘N and ⌘,.** Not tried: no key path into the headless Simulator.
+- `pnpm test` (320 files, 5116 tests) and `typecheck` (exit 0).
+
+**Found, not fixed.**
+
+- `App/Footer.vue`: the signed-in footer's headings ("HOA Connect", "Platform", "Account") and its link hovers are
+  `text-white` on the light page background (`rgb(246, 248, 251)`), so they are invisible in light mode. Seen in the
+  Simulator, confirmed in the Browser pane.
+- `usePush`: a `subscribe()` that never settles leaves "Turn on" disabled with no timeout or message.
+- Once, after a fast fling to the footer and back with Reduce Motion on, the Requests list card painted blank while
+  its rows were there (a tap opened one). Not reproduced after a reload with the setting on or off.
+
+**Not checked.** Everything on the device checklist at the end of §8.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -1565,16 +1633,71 @@ Carry these over; each cost Earnest a round.
   animation, whatever has focus by then. It fires that event before it removes the panel, so focus still inside the
   leaving panel is about to be lost, not placed; place it yourself and prevent the event (session 24). A list that
   shows its skeleton on every refresh replaces the nodes a focus return points at (session 23).
+- The Browser pane's ref click scrolls its target to the centre first, and its hidden pane leaves CSS transitions at
+  `currentTime 0`. Before calling a scroll or layout change the app's, finish the animations and wrap `scrollTo`,
+  `scrollIntoView` and `focus` to see who moved the page (session 25).
+- The iOS Simulator behind the Claude panel is headless: no hardware keyboard to turn on, no Escape or ⌘ keys, and its
+  screen recording keeps changed frames only, which misses CSS motion. Use it for media queries (`/media-probe.html`),
+  taps, bar colours and Add to Home Screen; keys and motion need a device. Its Settings deep link opens blank; launch
+  `com.apple.Preferences` with `simctl` instead (session 25).
 
 Not verified:
 
 - ~~That `prefers-contrast` and `prefers-reduced-transparency` are dead on iOS in HOA Connect too.~~ Settled on a
-  device 2026-11-30 (session 1): neither changes on iOS; Solid surfaces is the iOS route. Reduce Motion not matching
-  either is unexplained and wants one recheck with a reload.
+  device 2026-11-30 (session 1): neither changes on iOS; Solid surfaces is the iOS route. ~~Reduce Motion not matching
+  either is unexplained and wants one recheck with a reload.~~ Settled in the iOS 26 Simulator 2026-12-01 (session 25):
+  with Reduce Motion on, a fresh load of `/media-probe.html` matches `(prefers-reduced-motion: reduce)` and applies its
+  CSS. The device recheck and whether the slide becomes a fade are on the checklist below.
 - Which path displays a declarative push on iOS: WebKit or the service worker's fallback (session 9). Both arrive and
-  open the app.
+  open the app. Still open: in the Simulator `pushManager.subscribe` never resolved (session 25). On the checklist.
 - ~~An iOS haptic path.~~ Settled on a device 2026-11-28 (session 1): a switch ticks when the person's own tap lands on
   it or its label, hidden or not; a flip from script never does. No Apple or WebKit page was read for it.
-- Whether iOS 26 honours `theme-color` or tints its bars from the page background (E§7). HOA Connect sets `theme-color`
-  per org in `useOrgBranding.ts:118`, so this matters more here than in Earnest.
-- Which browsers hand ⌘N and ⌘, to a page outside the installed app (E§6f).
+- ~~Whether iOS 26 honours `theme-color` or tints its bars from the page background (E§7).~~ Settled in the iOS 26
+  Simulator 2026-12-01 (session 25), by sampling screenshot pixels: Safari's bars take the page background
+  (`rgb(247, 249, 251)` against Harborview's `#2563eb`), and the installed app's status bar is the light `default`
+  bar. `theme-color` (set per org in `useOrgBranding.ts`) colours neither.
+- Which browsers hand ⌘N and ⌘, to a page outside the installed app (E§6f). Still open: the Simulator has no key path
+  (session 25). On the checklist.
+
+### For Peter, on a real iPhone
+
+Use the deployed app, with `main` deployed first so sessions 22–24's focus work is in it. Sign in at
+<https://app.hoaconnect.info/auth/login> with **Try the live demo** unless an item says otherwise. The demo
+community is Harborview Lofts; Requests is Requests in the dock (or `/demo/admin/requests`). "The panel" is the request
+panel that opens when you tap a request row. For keyboard items, pair a Magic Keyboard or any Bluetooth keyboard first.
+
+- [ ] **VoiceOver on the request panel.** Settings › Accessibility › VoiceOver on. In Safari, open Requests and
+      double-tap "Garage door sensor is flaky". Expect: VoiceOver reads the panel as a dialog and starts inside it
+      (Close, then the title); swiping right stays inside the panel and never reaches the list behind it. Double-tap
+      Close. Expect: VoiceOver lands on the "Garage door sensor is flaky" row, not the top of the page. Turn VoiceOver
+      off.
+- [ ] **The pointer path in Safari, where a clicked link isn't focused.** On a Mac in Safari (not Chrome), open
+      Requests in a window wider than 1280px and click "Garage door sensor is flaky"; the panel docks on the right. Click
+      the panel's Close. Expect: a focus ring on that row, and the list has not scrolled. Repeat at a narrow window
+      (under 1280px, the panel covers the page): the same. (The iPhone tap version passed in the Simulator.)
+- [ ] **Escape with a draft (keyboard).** iPhone with the keyboard paired, Safari, Requests, tap a row, tap into the
+      panel's comment box, type "draft note", press Escape. Expect: the panel stays open, "draft note" is still there,
+      and the on-screen caret leaves the box.
+- [ ] **Escape to close (keyboard).** Press Escape again. Expect: the panel closes and the row you opened has a focus
+      ring; the list is where it was.
+- [ ] **Two stacked panels (keyboard, iPad or Mac wider than 1280px).** Sign in instead as the demo board member (email
+      `demo-board@hoaconnect.info`, password in `core/shared/demo/scenario.ts`). On the home, under "Needs you", click
+      "$1,800.00 to Harbor Roofing for Roof gutter repair", then "Waive $250.00 owed by Owen Owner…". Press Escape.
+      Expect: the Waive panel closes and the Roof gutter panel is still open. Press Escape. Expect: the panel closes
+      and the Roof gutter row has a focus ring. (On a phone the first panel covers the list, so this cannot be reached
+      there.)
+- [ ] **Reduce Motion matches, and the slide becomes a fade.** Settings › Accessibility › Motion › Reduce Motion on.
+      In Safari, load <https://app.hoaconnect.info/media-probe.html> fresh (pull to refresh). Expect:
+      `(prefers-reduced-motion: reduce)` reads **yes**. Then open Requests and tap a row. Expect: the panel fades in
+      place, no slide from the right; Close fades it out. Do both again from the Home Screen app. Turn Reduce Motion
+      off.
+- [ ] **Which path shows a declarative push.** In the Home Screen app (add it from Safari's Share › Add to Home Screen
+      if it is not there), sign in, open My profile › Preferences › Push notifications, tap Turn on and Allow, then tap
+      Send a test notification and lock the phone. Expect: "Notifications are on" arrives on the lock screen. Note
+      whether tapping it opens the app at the community's home, and whether the alert shows while the app is open in
+      the foreground (WebKit's declarative path shows it; the service worker fallback may not). Write down which.
+- [ ] **⌘N and ⌘, in Safari and in the installed app.** With the keyboard paired, in Safari open Requests and press
+      ⌘N, then Escape, then ⌘,. Expect, if the page receives them: ⌘N opens Spotlight with "new " typed (the demo admin
+      may create), and ⌘, goes to My profile (`/account`). If Safari keeps a key, Safari acts instead (a new tab, or
+      nothing). Press ⌘/ to confirm the page hears keys at all (the Keyboard Shortcuts list opens). Repeat in the Home
+      Screen app. Write down which keys reached the page in each.
