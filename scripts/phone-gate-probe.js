@@ -59,20 +59,23 @@
     "main ul > li",
     "main a[href*='slide=']",
   ].join(",");
-  const first = [...document.querySelectorAll(rowSel)].find((e) => {
-    const r = e.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  });
+  // The visually first match, not the first in document order (a sheet or hidden
+  // template can come earlier in the DOM than the first card on screen).
+  const topmost = (sel) =>
+    [...document.querySelectorAll(sel)]
+      .filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      })
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+  const first = topmost(rowSel);
   const firstRowTop = first ? Math.round(first.getBoundingClientRect().top) : null;
 
   const contentSel = [
     "main .ios-card", "main form", "main [data-empty]", "main section", "main [class*=card]",
     "main .app-drop-target", "main .channel-row", "main .space-y-4 > *", "main .space-y-6 > *",
   ].join(",");
-  const content = [...document.querySelectorAll(contentSel)].find((e) => {
-    const r = e.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  });
+  const content = topmost(contentSel);
   const firstContentTop = content ? Math.round(content.getBoundingClientRect().top) : null;
   const gateTop = firstRowTop ?? firstContentTop;
 
