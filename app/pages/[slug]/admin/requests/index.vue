@@ -82,7 +82,13 @@ watch(
     <PageContainer class="space-y-6">
       <AppPageHeader eyebrow="Action queue" title="Requests">
         <template #actions>
-          <!-- Secondary links: the nav reaches both, so a phone keeps the row for the one primary. -->
+          <!-- Secondary links: a phone puts both behind More and keeps the row for the one primary. -->
+          <AppHeaderMore
+            :items="[
+              { label: 'Website leads', icon: 'lucide:globe', to: buildOrgPath('/admin/leads') },
+              { label: 'Teams', icon: 'lucide:users', to: buildOrgPath('/admin/teams') },
+            ]"
+          />
           <NuxtLink :to="buildOrgPath('/admin/leads')" class="hidden sm:block">
             <AppButton variant="outline" class="rounded-full">
               <Icon name="lucide:globe" class="w-4 h-4 mr-1.5" />

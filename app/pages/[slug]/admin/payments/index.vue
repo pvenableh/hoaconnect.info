@@ -214,8 +214,11 @@ const TYPE_FILTERS = [
         <template #meta>
           <PaymentStripeModeBadge />
         </template>
-        <template v-if="canWrite" #actions>
-          <AppButton class="rounded-full" @click="openNew">
+        <template #actions>
+          <AppHeaderMore
+            :items="[{ label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') }]"
+          />
+          <AppButton v-if="canWrite" class="rounded-full" @click="openNew">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             New charge
           </AppButton>
@@ -257,7 +260,7 @@ const TYPE_FILTERS = [
       <!-- Views -->
       <div class="flex flex-wrap items-center gap-2">
         <AppSegmentedControl v-model="tab" :items="TABS" label="Finances views" />
-        <!-- The Expenses pill is in the section nav; a phone keeps this row for the tabs. -->
+        <!-- A phone has Manage expenses under the header's More; this row stays for the tabs. -->
         <NuxtLink :to="buildOrgPath('/admin/expenses')" class="ml-auto hidden sm:block">
           <AppButton variant="outline" class="rounded-full">
             <Icon name="lucide:receipt" class="w-4 h-4 mr-1.5" /> Manage expenses

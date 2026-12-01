@@ -981,6 +981,14 @@ useSeoMeta({
               <Icon name="lucide:file-up" />
               Import
             </AppButton>
+            <AppHeaderMore
+              v-if="organization?.id"
+              :items="[
+                { label: 'Import', icon: 'lucide:file-up', testid: 'members-import-more', onSelect: () => (showImport = true) },
+                { label: 'Manage Units', icon: 'lucide:building', onSelect: () => navigateToOrg('/admin/units') },
+                { label: 'Invite Member', icon: 'lucide:mail', onSelect: () => (activeTab = 'invite') },
+              ]"
+            />
             <!-- A phone's one primary, on its own row; from sm the table's toolbar has it. -->
             <AppButton v-if="organization?.id" class="sm:hidden" @click="handleAddMember">
               <Icon name="lucide:user-plus" class="w-4 h-4 mr-2" />
