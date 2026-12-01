@@ -111,11 +111,21 @@ describe("registry shape", () => {
     for (const list of Object.values(NAV_LAYOUTS)) for (const id of list) expect(ids, id).toContain(id);
   });
 
-  it("puts every pill under a hub, and no pill directly in a layout", () => {
-    const top = new Set<string>(Object.values(NAV_LAYOUTS).flat());
+  it("puts every pill under a hub, and a pill in a layout only where a layout means it", () => {
+    // Setting up, Setup's areas ARE the dock; a board seat's register is a slot
+    // of its own in the member dock and a pill of Board for an admin.
+    const pillSlots: Record<string, readonly string[]> = {
+      setup: pillsOf("settings").map((p) => p.id),
+      member: ["responsibilities-register"],
+    };
     for (const e of NAV_ENTRIES.filter((e) => e.section)) {
       expect(NAV_ENTRIES.some((h) => h.id === e.section && !h.section), e.id).toBe(true);
-      expect(top.has(e.id), `${e.id} is a pill and a dock slot`).toBe(false);
+    }
+    for (const [layout, list] of Object.entries(NAV_LAYOUTS)) {
+      for (const id of list) {
+        if (!NAV_ENTRIES.find((e) => e.id === id)?.section) continue;
+        expect(pillSlots[layout] ?? [], `${id} is a pill and a ${layout} slot`).toContain(id);
+      }
     }
   });
 
@@ -230,8 +240,8 @@ const dock = (c: NavContext, managerHat = false, previewing = false) => {
 };
 
 describe("what each role's dock shows", () => {
-  it("admin: the seven sections and the register; the queue only with the manager hat", () => {
-    expect(dock(PERSONAS.admin)).toEqual(["dashboard", "people", "responsibilities-register", "comms", "records", "payments", "requests", "settings"]);
+  it("admin of a running community: the six hubs and Setup; the queue only with the manager hat", () => {
+    expect(dock(PERSONAS.admin)).toEqual(["dashboard", "requests", "payments", "community", "people", "board-hub", "settings"]);
     expect(dock(PERSONAS.admin, true)[0]).toBe("queue");
   });
 
@@ -266,9 +276,10 @@ describe("what each role's dock shows", () => {
   });
 
   it("the responsibilities register: admins and every board seat; a manager with the grant; no owner", () => {
-    for (const who of ["admin", "director", "treasurer", "president"] as const) {
+    for (const who of ["director", "treasurer", "president"] as const) {
       expect(dock(PERSONAS[who]), who).toContain("responsibilities-register");
     }
+    expect(visiblePills("board-hub", PERSONAS.admin).map((p) => p.id)).toContain("responsibilities-register");
     expect(dock(PERSONAS["manager:responsibilities"])).toEqual(["queue", "responsibilities-mgr"]);
     for (const who of ["owner", "tenant", "manager:inquiries", "manager:directory"] as const) {
       expect(dock(PERSONAS[who]), who).not.toContain("responsibilities-register");
@@ -319,14 +330,17 @@ describe("what each role's dock shows", () => {
   it("follows the module toggles", () => {
     const off = (...m: string[]) => ctx({ admin: true, actors: ["admin"], isEnabled: (k) => !m.includes(k) });
     expect(dock(off("payments", "expenses"))).not.toContain("payments");
-    expect(dock(off("email", "channels", "polls"))).not.toContain("comms");
-    expect(dock(off("meetings", "documents", "rules", "governing", "files"))).not.toContain("records");
+    // Community holds meetings and documents too, so the three message modules alone do not hide it.
+    expect(dock(off("email", "channels", "polls"))).toContain("community");
+    expect(dock(off("email", "channels", "polls", "meetings", "documents", "files", "moderation"))).not.toContain("community");
+    // Board always has the Board Room and the ledger.
+    expect(dock(off("board", "responsibilities", "rules", "governing"))).toContain("board-hub");
     expect(dock(ctx({ orgFlag: () => false }))).not.toContain("board");
   });
 
   it("opens a hub on its first visible pill", () => {
     const es = navEntriesFor("admin", ctx({ admin: true, actors: ["admin"], isEnabled: (k) => k !== "directory" }));
-    expect(es.find((e) => e.id === "people")?.path).toBe("/board");
+    expect(es.find((e) => e.id === "people")?.path).toBe("/admin/vendors");
     expect(es.find((e) => e.id === "settings")?.path).toBe("/admin/settings");
     expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "expenses", "money-approvals-admin"]);
     expect(isHub("home")).toBe(false);

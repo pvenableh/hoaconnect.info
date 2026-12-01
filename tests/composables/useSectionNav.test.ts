@@ -13,32 +13,40 @@ const allOn = () => true;
 const off = (...keys: string[]) => (m: string) => !keys.includes(m);
 
 describe("sectionHomeFor", () => {
-  it("opens each section on its first child, not on the section root", () => {
-    expect(sectionHomeFor("people", allOn)).toBe("/admin/members");
-    expect(sectionHomeFor("records", allOn)).toBe("/admin/meetings");
-    expect(sectionHomeFor("requests", allOn)).toBe("/admin/requests");
-    expect(sectionHomeFor("comms", allOn)).toBe("/admin/communications");
-    expect(sectionHomeFor("payments", allOn)).toBe("/admin/payments");
+  it("opens each hub on its first child, not on the hub root", () => {
+    expect(sectionHomeFor("requests", allOn)).toBe("/admin/requests"); // Work
+    expect(sectionHomeFor("payments", allOn)).toBe("/admin/payments"); // Money
+    expect(sectionHomeFor("community", allOn)).toBe("/admin/communications");
+    expect(sectionHomeFor("people", allOn)).toBe("/admin/members"); // Homes
+    expect(sectionHomeFor("board-hub", allOn)).toBe("/admin/boardroom");
   });
 
   it("skips a child whose module is off", () => {
-    // Directory off takes Members AND Units with it; Board is next.
-    expect(sectionHomeFor("people", off("directory"))).toBe("/board");
-    expect(sectionHomeFor("records", off("meetings"))).toBe("/admin/documents");
+    // Directory off takes Members AND Units with it; Vendors is next.
+    expect(sectionHomeFor("people", off("directory"))).toBe("/admin/vendors");
+    expect(sectionHomeFor("community", off("email"))).toBe("/admin/channels");
     expect(sectionHomeFor("requests", off("requests"))).toBe("/admin/projects");
   });
 
   it("falls through to an ungated child when every gated one is off", () => {
-    // Teams is part of Directory ("Members, units, and teams") and its route
-    // was always gated on it, so with Directory, Board and Vendors all off
-    // People has nowhere to land and its slot hides (docs/spec-capability-nav.md).
-    // It used to land on /admin/teams, which module.global then refused.
-    expect(sectionHomeFor("people", off("directory", "board", "vendors"))).toBeNull();
-    expect(sectionHomeFor("people", off("board", "vendors"))).toBe("/admin/members");
-    // Ledger is deliberately ungated (Pillar B) — Records survives the same way.
+    // With Directory and Vendors off Homes has nowhere to land and its slot
+    // hides (docs/spec-capability-nav.md), rather than landing on a refused page.
+    expect(sectionHomeFor("people", off("directory", "vendors"))).toBeNull();
+    // Approvals and Leads have no module: Work survives every toggle.
+    expect(sectionHomeFor("requests", off("requests", "projects"))).toBe("/admin/approvals");
+    // So does Board: the Board Room is the community's, not a module's.
+    expect(sectionHomeFor("board-hub", off("board", "responsibilities", "rules", "governing"))).toBe("/admin/boardroom");
+    // Community with every module in it off: nowhere to land.
     expect(
-      sectionHomeFor("records", off("meetings", "documents", "files", "rules", "governing"))
-    ).toBe("/admin/ledger");
+      sectionHomeFor("community", off("email", "channels", "polls", "meetings", "documents", "files", "moderation"))
+    ).toBeNull();
+  });
+
+  it("opens the retired Records root on Community, where its meetings and documents went", () => {
+    expect(SECTION_ROOT_ROUTES["/admin/reporting"]).toBe("community");
+    expect(sectionHomeFor(SECTION_ROOT_ROUTES["/admin/reporting"], allOn)).toBe("/admin/communications");
+    expect(sectionHomeFor("records", allOn)).toBeNull();
+    expect(sectionHomeFor("comms", allOn)).toBeNull();
   });
 
   it("leaves the two sections that own a real landing page alone", () => {

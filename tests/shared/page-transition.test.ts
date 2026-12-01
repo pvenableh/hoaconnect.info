@@ -21,10 +21,10 @@ describe("pickPageTransition", () => {
   });
 
   it("slides across dock apps in DOCK order, whatever the history says", () => {
-    // People (1) → Money (4): later in the dock, in from the right.
-    expect(pick("/admin/members", "/admin/payments", "back")).toBe("page-forward");
-    // Money → People: earlier, in from the left — even as a history push.
-    expect(pick("/admin/payments", "/admin/members", "forward")).toBe("page-back");
+    // Money (2) → Homes (4): later in the dock, in from the right.
+    expect(pick("/admin/payments", "/admin/members", "back")).toBe("page-forward");
+    // Homes → Money: earlier, in from the left — even as a history push.
+    expect(pick("/admin/members", "/admin/payments", "forward")).toBe("page-back");
     // Home is first.
     expect(pick("/admin/requests", "/")).toBe("page-back");
   });
@@ -53,7 +53,7 @@ describe("pickPageTransition", () => {
 
 describe("appFor / floorFor", () => {
   it("longest prefix wins, root only exactly", () => {
-    expect(appFor("/admin/channels/general", ADMIN_APPS)?.key).toBe("comms");
+    expect(appFor("/admin/channels/general", ADMIN_APPS)?.key).toBe("community");
     expect(appFor("/", ADMIN_APPS)?.key).toBe("dashboard");
     expect(appFor("/admin/leads", ADMIN_APPS)?.key).toBe("requests");
   });
@@ -97,7 +97,7 @@ describe("page-transition.global middleware", () => {
   });
 
   it("names the move it would animate when nothing is loading", () => {
-    mw(route("/demo/admin/payments"), route("/demo/admin/members"));
+    mw(route("/demo/admin/members"), route("/demo/admin/payments"));
     expect(name()).toBe("page-forward");
   });
 

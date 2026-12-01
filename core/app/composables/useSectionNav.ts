@@ -115,9 +115,12 @@ export function sectionHomeFor(
 // The section-root routes that used to render an AdminSectionHub card grid.
 // Kept as real routes (bookmarks, org-redirect.global's allowlist, and the
 // custom-domain orgScopedRedirect map all point at them) but redirected onto
-// the section's home by the `section-home` middleware. Mapped to the hub id.
+// the section's home by the `section-home` middleware (`replace: true`).
+// Mapped to the hub id. Since the hubs by job (docs/plan-operate-first-ux.md
+// §3.2): People's root is Homes', Requests' is Work's, and Records is gone, so
+// its root opens Community, where its meetings and documents went.
 export const SECTION_ROOT_ROUTES: Record<string, string> = {
   "/admin/people": "people",
-  "/admin/reporting": "records",
+  "/admin/reporting": "community",
   "/admin/more": "requests",
 };

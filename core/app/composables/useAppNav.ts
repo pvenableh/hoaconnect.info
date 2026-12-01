@@ -54,15 +54,15 @@ export function pickGappy(sourceLen: number, count: number): number[] {
 
 // Map unread notifications onto per-app badge counts, keyed by app `key`. A
 // single notification type fans out to BOTH the admin hub key and the member
-// leaf key (e.g. a meeting → "records" for the admin dock AND "meetings" for the
+// leaf key (e.g. a meeting → "community" for the admin dock AND "meetings" for the
 // member dock) — extra keys are harmless since each surface only reads
 // counts[app.key] for the apps it actually renders. Keeping this in one place is
 // what stops the dock and the sidebar badge maps from drifting apart.
 const NOTIF_BADGE_KEYS: Record<string, string[]> = {
-  announcement: ["comms"],
-  email: ["comms"],
-  meeting: ["records", "meetings"],
-  document: ["records", "documents"],
+  announcement: ["community"],
+  email: ["community"],
+  meeting: ["community", "meetings"],
+  document: ["community", "documents"],
   payment: ["payments", "pay"],
   membership: ["people"],
   request: ["requests", "my-requests"],
@@ -89,9 +89,9 @@ export function badgeCountsFor(
     }
   }
   const channels = Math.max(0, Math.floor(Number(channelUnread) || 0));
-  if (channels) counts.comms = (counts.comms || 0) + channels;
+  if (channels) counts.community = (counts.community || 0) + channels;
   const sending = Math.max(0, Math.floor(Number(sendingEmails) || 0));
-  if (sending) counts.comms = (counts.comms || 0) + sending;
+  if (sending) counts.community = (counts.community || 0) + sending;
   return counts;
 }
 

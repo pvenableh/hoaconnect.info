@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NAV_LAYOUTS, meets, navEntry } from "#core/shared/nav/registry";
+import { NAV_LAYOUTS, isAdminLayout, meets, navEntry } from "#core/shared/nav/registry";
 import { toAppDef, type AppDef } from "#core/app/composables/useAppNav";
 import { afterFirstFrame, DURATION } from "#core/shared/motion";
 
@@ -39,7 +39,7 @@ const { isCompact, pointer } = useWidthClass();
 // reach the same pages (People › Board, Records › Documents), and the member
 // copies beside them read as duplicates.
 const extras = computed<AppDef[]>(() => {
-  if (nav.layout.value === "admin") return [];
+  if (isAdminLayout(nav.layout.value)) return [];
   const held = new Set(apps.value.map((a) => a.key));
   const paths = new Set(apps.value.map((a) => a.path));
   return NAV_LAYOUTS.sheet.flatMap((id) => {
