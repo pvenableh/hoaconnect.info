@@ -1337,12 +1337,12 @@ useSeoMeta({
           <!-- Pending Invitations Tab -->
           <div v-if="activeTab === 'pending'" class="space-y-4">
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle>Pending Invitations</CardTitle>
                 <CardDescription>
                   Track invitations that haven't been accepted yet
                 </CardDescription>
-              </CardHeader>
+              </div>
               <CardContent>
                 <div class="space-y-3">
                   <div
@@ -1470,7 +1470,7 @@ useSeoMeta({
 
             <!-- Current Board Members -->
             <AppCard>
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle>{{ boardAsOfIsToday ? "Current Board Members" : `Board on ${formatDay(boardDay)}` }}</CardTitle>
                 <CardDescription>
                   {{
@@ -1479,7 +1479,7 @@ useSeoMeta({
                       : "Who held a seat on that day. The public Board page shows today's board."
                   }}
                 </CardDescription>
-              </CardHeader>
+              </div>
               <CardContent>
                 <div v-if="activeBoardTerms?.length" class="space-y-3">
                   <div
@@ -1550,7 +1550,7 @@ useSeoMeta({
 
             <!-- Past Board Members -->
             <AppCard v-if="pastBoardTerms?.length">
-              <CardHeader>
+              <div class="p-6 space-y-1.5">
                 <CardTitle>{{ boardAsOfIsToday ? "Past Board Members" : "Other terms" }}</CardTitle>
                 <CardDescription>
                   {{
@@ -1559,7 +1559,7 @@ useSeoMeta({
                       : "Terms that did not include that day"
                   }}
                 </CardDescription>
-              </CardHeader>
+              </div>
               <CardContent>
                 <div class="space-y-3">
                   <div
