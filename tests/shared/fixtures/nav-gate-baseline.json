@@ -1,0 +1,1707 @@
+{
+ "needs": {
+  "queue": [
+   {
+    "area": "any"
+   }
+  ],
+  "dashboard": [
+   {
+    "admin": true
+   }
+  ],
+  "overview": [
+   {
+    "admin": true
+   }
+  ],
+  "building": [
+   {
+    "admin": true
+   },
+   {
+    "module": "feed"
+   }
+  ],
+  "boardroom": [
+   {
+    "admin": true
+   }
+  ],
+  "activity": [
+   {
+    "admin": true
+   }
+  ],
+  "ai-spend": [
+   {
+    "admin": true
+   }
+  ],
+  "people": [
+   {
+    "admin": true
+   }
+  ],
+  "members": [
+   {
+    "admin": true
+   },
+   {
+    "module": "directory"
+   }
+  ],
+  "units": [
+   {
+    "admin": true
+   },
+   {
+    "module": "directory"
+   }
+  ],
+  "board-roster": [
+   {
+    "admin": true
+   },
+   {
+    "module": "board"
+   }
+  ],
+  "teams": [
+   {
+    "admin": true
+   },
+   {
+    "module": "directory"
+   }
+  ],
+  "vendors-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "vendors"
+   }
+  ],
+  "comms": [
+   {
+    "admin": true
+   },
+   {
+    "module": [
+     "email",
+     "channels",
+     "polls"
+    ]
+   }
+  ],
+  "email": [
+   {
+    "admin": true
+   },
+   {
+    "module": "email"
+   }
+  ],
+  "channels": [
+   {
+    "admin": true
+   },
+   {
+    "module": "channels"
+   }
+  ],
+  "polls-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "polls"
+   }
+  ],
+  "records": [
+   {
+    "admin": true
+   },
+   {
+    "module": [
+     "meetings",
+     "documents",
+     "rules",
+     "governing",
+     "files"
+    ]
+   }
+  ],
+  "meetings-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "meetings"
+   }
+  ],
+  "documents-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "documents"
+   }
+  ],
+  "storage": [
+   {
+    "admin": true
+   },
+   {
+    "module": "files"
+   }
+  ],
+  "rules-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "rules"
+   }
+  ],
+  "governing-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "governing"
+   }
+  ],
+  "ledger-admin": [
+   {
+    "admin": true
+   }
+  ],
+  "payments": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": [
+     "payments",
+     "expenses"
+    ]
+   }
+  ],
+  "payments-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "payments"
+   }
+  ],
+  "expenses": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "expenses"
+   }
+  ],
+  "money-approvals-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": [
+     "payments",
+     "expenses"
+    ]
+   }
+  ],
+  "responsibilities-register": [
+   {
+    "capability": "responsibilities:read"
+   },
+   {
+    "module": "responsibilities"
+   }
+  ],
+  "requests": [
+   {
+    "admin": true
+   }
+  ],
+  "requests-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "requests"
+   }
+  ],
+  "projects-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "projects"
+   }
+  ],
+  "leads": [
+   {
+    "admin": true
+   }
+  ],
+  "approvals-admin": [
+   {
+    "admin": true
+   }
+  ],
+  "moderation": [
+   {
+    "admin": true
+   },
+   {
+    "module": "moderation"
+   }
+  ],
+  "settings": [
+   {
+    "admin": true
+   }
+  ],
+  "organization": [
+   {
+    "admin": true
+   }
+  ],
+  "domains": [
+   {
+    "admin": true
+   }
+  ],
+  "users": [
+   {
+    "admin": true
+   }
+  ],
+  "features": [
+   {
+    "admin": true
+   }
+  ],
+  "billing": [
+   {
+    "admin": true
+   }
+  ],
+  "home": [],
+  "meetings": [
+   {
+    "module": "meetings"
+   }
+  ],
+  "documents": [
+   {
+    "module": "documents"
+   }
+  ],
+  "rules": [
+   {
+    "module": "rules"
+   }
+  ],
+  "governing": [
+   {
+    "module": "governing"
+   }
+  ],
+  "board": [
+   {
+    "module": "board"
+   },
+   {
+    "orgFlag": "show_board"
+   }
+  ],
+  "responsibilities": [
+   {
+    "module": "responsibilities"
+   }
+  ],
+  "ledger": [],
+  "pay": [
+   {
+    "module": "payments"
+   }
+  ],
+  "money-approvals": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": [
+     "payments",
+     "expenses"
+    ]
+   }
+  ],
+  "my-requests": [
+   {
+    "module": "requests"
+   }
+  ],
+  "projects": [
+   {
+    "module": "projects"
+   }
+  ],
+  "polls": [
+   {
+    "module": "polls"
+   }
+  ],
+  "vendors": [
+   {
+    "module": "vendors"
+   }
+  ],
+  "inquiries": [
+   {
+    "area": [
+     "inquiries",
+     "violations"
+    ]
+   }
+  ],
+  "directory": [
+   {
+    "area": "directory"
+   }
+  ],
+  "approvals": [
+   {
+    "area": "directory"
+   }
+  ],
+  "communications": [
+   {
+    "area": "communications"
+   }
+  ],
+  "documents-mgr": [
+   {
+    "area": "documents"
+   },
+   {
+    "module": "documents"
+   }
+  ],
+  "feedback": [
+   {
+    "area": "feedback"
+   },
+   {
+    "module": "polls"
+   }
+  ],
+  "meetings-mgr": [
+   {
+    "area": "meetings"
+   },
+   {
+    "module": "meetings"
+   }
+  ],
+  "projects-mgr": [
+   {
+    "area": "projects"
+   },
+   {
+    "module": "projects"
+   }
+  ],
+  "responsibilities-mgr": [
+   {
+    "area": "responsibilities"
+   },
+   {
+    "module": "responsibilities"
+   }
+  ],
+  "activity-mgr": [
+   {
+    "area": "activity"
+   }
+  ]
+ },
+ "routes": {
+  "/accept-invite": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/admin/activity": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:activity"
+   ]
+  },
+  "/admin/ai-spend": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/announcements": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/admin/approvals": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:directory"
+   ]
+  },
+  "/admin/boardroom": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/channels/x": {
+   "module": "channels",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/channels": {
+   "module": "channels",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/communications/x": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/communications/activity": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/communications/audience": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/communications/channels": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/communications/compose": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/communications": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/communications/templates": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/documents": {
+   "module": "documents",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/documents/upload": {
+   "module": "documents",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/email/x": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/email/activity": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/email/compose": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/email": {
+   "module": "email",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/expenses": {
+   "module": "expenses",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/admin/files": {
+   "module": "files",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/admin/leads": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/ledger": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/meetings": {
+   "module": "meetings",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/meetings/minutes/x": {
+   "module": "meetings",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/members": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/moderation": {
+   "module": "moderation",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/more": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/payments/charges/x": {
+   "module": "payments",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/admin/payments": {
+   "module": "payments",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/admin/people": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/projects/x": {
+   "module": "projects",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:projects"
+   ]
+  },
+  "/admin/projects": {
+   "module": "projects",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:projects"
+   ]
+  },
+  "/admin/reporting": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/requests/x": {
+   "module": "requests",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/requests": {
+   "module": "requests",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/responsibilities/x": {
+   "module": "responsibilities",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:responsibilities"
+   ]
+  },
+  "/admin/responsibilities": {
+   "module": "responsibilities",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:responsibilities"
+   ]
+  },
+  "/admin/settings/data": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/domains": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/organization": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/property-management": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/site": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/site-preview": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/admin/teams/x": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/teams": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/units/x": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/units": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/users": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/vendors": {
+   "module": "vendors",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/announcements/email/x": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/announcements": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/approvals": {
+   "module": null,
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/board": {
+   "module": "board",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/documents/x": {
+   "module": "documents",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/documents": {
+   "module": "documents",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/feed": {
+   "module": "feed",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing/x": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing/audit": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing/overview": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing/provisions/x": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing/review/x": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing/search": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/governing/upload": {
+   "module": "governing",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/ledger": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/manage/communications/x": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:communications"
+   ]
+  },
+  "/manage/communications/activity": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:communications"
+   ]
+  },
+  "/manage/communications/compose": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:communications"
+   ]
+  },
+  "/manage/communications": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:communications"
+   ]
+  },
+  "/manage/directory": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:directory"
+   ]
+  },
+  "/manage": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/manage/inquiries/x": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations"
+   ]
+  },
+  "/manage/inquiries": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations"
+   ]
+  },
+  "/manage/meetings": {
+   "module": "meetings",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:meetings"
+   ]
+  },
+  "/meetings": {
+   "module": "meetings",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/payments": {
+   "module": "payments",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/polls": {
+   "module": "polls",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/profile": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/projects/x": {
+   "module": "projects",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/projects": {
+   "module": "projects",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/request-join": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/requests/x": {
+   "module": "requests",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/requests": {
+   "module": "requests",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/responsibilities": {
+   "module": "responsibilities",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/rules": {
+   "module": "rules",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/signup": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/support/x": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/vendors": {
+   "module": "vendors",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  }
+ }
+}
