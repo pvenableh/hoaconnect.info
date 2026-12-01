@@ -1,0 +1,273 @@
+# Plan — operate first: a clear header, phone pages that start with the work, and setup that ends
+
+Written 2026-12-01 from the existing plans, a source survey, and a browser pass on the
+demo community (Harborview Lofts, demo admin, 375 px and 1280 px, light). Nothing here is built.
+
+**This is a delta.** `plan-role-first-ux.md` (role context, one nav registry, the resource
+scaffold), `plan-unified-experience.md` (materials, motion, role homes) and
+`plan-apple-platform-direction.md` (width classes, sheets, the installed app) are shipped and
+stay the source for what exists. This plan changes three things they left alone: what the
+chrome says, what a phone shows first, and the fact that a community is set up once and then run.
+
+## 1. What Peter asked for
+
+1. The header is confusing.
+2. Page layouts, especially on small screens, need refinement and a better flow.
+3. Once a property is set up, the person should work in an operational mode: day-to-day
+   information and functions, not units and organization data.
+4. Card elements look dated, the unit cards first (added the same day). The app should feel
+   modern, liquid glass and clean.
+
+The goal behind all three: an easy, beautiful, modern tool that covers projects, community
+communications and engagement, board communications and transparency, reporting, real estate
+transactions (buying, selling, renting) and property management.
+
+## 2. What the browser and the source showed
+
+Every row was seen on the demo community or read in the file named.
+
+### The header and navigation
+
+| # | Finding | Where |
+|---|---|---|
+| H1 | A phone shows four layers of navigation at once: the top bar, the section capsule, a page's own tab row, and the dock. On Members the word "Members" appears three times in the first 320 px (the active pill, the title, the page's own tab), under a "People" eyebrow | `/demo/admin/members` at 375 px |
+| H2 | The top bar's largest element is the community's name, on every page. It answers "which community", which changes rarely, and not "where am I", which changes on every tap | `App/Nav.vue:263-310` |
+| H3 | The dock is icons only (names are off by default since role-first Session 18). An admin has eight or nine hubs behind unlabelled glyphs; on a phone four show and the rest sit behind a ninth glyph | `registry.ts:185`, `app-prefs.ts:11-14` |
+| H4 | One destination has several names. The Money hub's page is titled "Finances" and its pill is "Payments". The Settings hub's dock name is "Setup". The Dashboard's dock name is "Home". Approvals is a pill under Money and again under Requests | `registry.ts:66-138`, `/demo/admin/payments` |
+| H5 | Hubs are grouped by kind of record (People, Records, Requests), so configuration and daily work share a hub: Units, Board terms and Teams sit beside Members; Rules and Governing Docs beside Meetings | `registry.ts:78-129` |
+| H6 | Navigation hides in the community switcher ("People & members", "Preview member view"), and "+ New" leaves the header on a phone for the dock's Apps card | `OrgSelector.vue:131-145`, `Nav.vue:343-347` |
+
+### Small screens
+
+| # | Finding | Where |
+|---|---|---|
+| P1 | The page's primary button runs off the right edge: "New charge", "New request" and "Add Unit" are all clipped at 375 px | Payments, Requests, Units |
+| P2 | The list is not on the first screen. Requests shows four full-width stat cards before the first request; Members shows three stat cards and a chart; Payments shows two tiles, two stat cards and a chart | same pages |
+| P3 | Chrome takes about a third of an 812 px screen before any content: top bar and capsule about 185 px, the dock about 90 px | every page |
+| P4 | "Worth a look 24" is the same card on every page, above that page's own content | Members, Payments, Requests |
+| P5 | The admin home lists eleven names as chips under one notice, then eight under one form, before the figures (past due, open requests) that sit two screens down | `/demo` |
+| P6 | Each unit card carries a full-size red Delete button | `/demo/admin/units` |
+
+One page header component feeds 41 pages and its buttons go through one outlet
+(`App/PageHeader.vue:69`, `App/HeaderOutlet.vue`), so P1 is one fix, not 41.
+
+### Setup and operation
+
+| # | Finding | Where |
+|---|---|---|
+| S1 | Nothing records that a community is set up. `hoa_organizations` has no such field, and the layout ids are admin, manager, member and sheet only | `core/types/directus.ts:1649-1747`, `registry.ts:184-191` |
+| S2 | "Setup health" checks three things: the plan, the custom domain and payouts. It does not look at units, members, the board, features or branding | `core/shared/home/setup-health.ts:20-51` |
+| S3 | After paying, a new admin lands on the Dashboard, built for a running community, with no units and no members. There is no checklist | `OrganizationSetupForm.vue`, `dashboard.vue:17-31` |
+| S4 | Units and members are entered one at a time. No bulk entry or import exists | no import route or page in the repo |
+
+### Cards
+
+| # | Finding | Where |
+|---|---|---|
+| C1 | A unit card is the stock form card: a centred number, a centred status word, then three buttons (Records, Edit, Delete) stacked in a footer. The whole card is already a link to the same place as Records. It says nothing about the unit: no occupant, no balance, no lease | `pages/UnitsPage.vue:213-250` |
+| C2 | Every figure is its own box. A page's summary is three or four separate cards, each with an icon tile, a number and two labels, so a phone shows boxes, not information | Members, Requests, Payments |
+| C3 | The card material is an opaque white box with a 1 px grey ring and a drop shadow. Glass is on the chrome only, by a rule decided on 2026-11-18 and enforced by `audit:glass-content`, so no card carries any of the glass's light | `earnest-ui.css:763-778`, `docs/ux-standards.md` |
+| C4 | The look lives in two places that reach nearly every card: the `.ios-card` class (105 files) and the `AppCard` wrapper (54 files) | `earnest-ui.css`, `App/Card.vue` |
+
+C1 and C2 are anatomy; C3 is material. Changing the material alone would leave a glass box
+with three buttons in it, so the plan changes both.
+
+### Not checked
+
+Only the demo admin was used. Member, board and manager views were not opened. On scroll at
+375 px the community name and the page title overlapped in the top bar; the Browser pane stalls
+transitions, so that needs a real phone before it is called a bug. Nothing was seen on a device.
+
+## 3. The proposal
+
+### 3.1 A community has two states, and the app knows which
+
+**Setting up**, then **Running**. The state belongs to the community, not to the person.
+
+- `setupProgress(org, counts)` replaces the three-check `setupIssues` with the real list:
+  units entered against `declared_units`, members invited, board seated, features chosen,
+  payouts connected (when payments is on), public site and branding, first dues schedule.
+  Each step is required or optional, and done or not is derived from data, as today.
+- One stored fact: `hoa_organizations.launched_at`. It is stamped by a "Go live" button that
+  enables when the required steps are done. No community is live, so there is nothing to
+  migrate; the demo seed stamps its two.
+- **While setting up**, the admin's home is the checklist. Each step opens the page or sheet
+  that completes it and returns. The dock shows Setup's areas only.
+- **Once running**, the home is Today (§3.3) and Setup leaves the dock. It becomes one
+  workspace, reached from the community switcher and Search, with its own pills and a
+  "Back to Today" control. Entering it is deliberate and leaving it is one tap.
+
+**Why not a switch each person flips.** A personal toggle is a state people forget they are in,
+and it lets two admins of one community see different apps. `plan-unified-experience.md` §5
+already chose "both sets, not a mode switch" for people with two hats. A community state plus a
+separate Setup workspace gives the same focus with no hidden state.
+
+**Access does not change.** Every entry keeps its `needs`; the route gates read the same
+registry. This plan changes which entries a layout offers and in what order, nothing else.
+
+### 3.2 Hubs follow the job
+
+Proposed layout for a running community's admin (Session 1 confirms it with mock-ups):
+
+| Hub | Holds | Serves the goal |
+|---|---|---|
+| **Today** | Needs you, at a glance, what's new | everything, in one screen |
+| **Work** | Requests, Projects, Tasks, Approvals (one place) | project management, property management |
+| **Money** | Charges, Expenses, Ledger, Reports | reporting |
+| **Community** | Email and notices, Channels, Polls, Meetings, Documents | communications and engagement |
+| **Homes** | Directory, Units, Vendors, and later Leases and Sales | real estate transactions, property management |
+| **Board** | Board Room, Responsibilities, Rules, Governing Docs, Activity | board communications and transparency |
+
+**Setup workspace:** Organization, Building (unit structure), Member import and invitations,
+Board and terms, Teams and delegation, Features, Payment setup, Public site and domain,
+Billing, Data.
+
+A unit appears twice on purpose. In Setup it is structure you define once. In Homes it is a
+record you look up: who lives there, what they owe, its lease, its history.
+
+**Homes is where transactions land.** Sales, leases and resale certificates are not built, and
+building them is outside this plan. The hub gives them a place, and resale and estoppel
+certificates are a per-document fee most platforms charge, which fits the platform's revenue goal.
+
+### 3.3 The chrome answers one question per layer
+
+| Layer | Answers | Today | Proposed |
+|---|---|---|---|
+| Top bar, left | Which community | A round mark with no name beside it | The mark with the community's name as one labelled switcher (name hidden below 640 px) |
+| Top bar, centre | Where am I | The community's name | The page's title on a phone; the hub and page on desktop |
+| Top bar, right | Find, talk, me | Search, Messages, avatar | Unchanged; "+ New" returns on a phone as the page's own action (§3.4) |
+| Section pills | This hub's pages | A capsule under the bar | Kept, and the only pill row: a page's own tabs become a segmented control inside the page |
+| Dock | The hubs | Icons, names off | Five named tabs on a phone (Today, Work, Money, Community, More); names on at every width |
+
+One name per destination, taken from the registry: the dock, the pill, the page title and
+Search all print the entry's label. `audit:page-h1` gains a check that a page's title is its
+entry's label, so the names cannot drift again.
+
+Two of these reverse earlier choices (names off by default; the community's name centred). They
+are decisions D1 and D2 below, shown as mock-ups before anything is built.
+
+### 3.4 A phone page starts with the work
+
+A contract for every page at widths under 640 px, built into the shared components so pages
+comply without being edited one by one:
+
+1. **Nothing leaves the viewport.** The header's primary action sits on its own row, full
+   width, or as one floating button above the dock. Fixed in `AppPageHeader` and its outlet.
+2. **The first record is on the first screen.** Summary figures become one compact strip
+   (two columns or a side-scrolling row, at most 96 px tall). Charts move below the list or
+   behind a "Summary" disclosure.
+3. **One pill row.** The section capsule only.
+4. **Attention lives on Today.** Other pages show their own items, not the community's 24.
+5. **Long lists of people collapse to a count** that opens a sheet ("11 have not acknowledged").
+6. **Destructive actions sit in the overflow menu,** as role-first §2.3 already says.
+
+Two measured gates replace looking: on a fixed list of routes at 375 px, no element's right
+edge passes the viewport, and the first record row's top is above 700 px. Both are read with
+`getBoundingClientRect` in the Browser pane, which does not depend on animations finishing.
+
+### 3.5 Cards: fewer boxes, a glass finish, four patterns
+
+**Material.** Decided 2026-12-01 (Peter, D6): **option A**, solid with a glass finish. Option B is kept below as the record of what was weighed:
+
+| | A. Solid with a glass finish (chosen) | B. Translucent cards |
+|---|---|---|
+| What it is | The card stays opaque. It gains what makes glass read as glass: a bright top-edge highlight in place of the grey ring, radii that share a centre with what is inside, a softer and wider lift, and a press that sinks and springs back | The card itself is a material: blur and a 70–80% fill over the page's backdrop |
+| Legibility | Text contrast is unchanged | Every text pair on a card is regraded in light and dark; the 2026-11-20 review found translucent tiles had the lowest contrast on the screen |
+| Cost | One CSS recipe and `AppCard`; no rule changes | The same, plus reversing the content-is-solid rule, `audit:glass-content` and `audit:contrast-pairs`, and a blur per card on long lists (the reason form fields are solid today) |
+
+Apple's own Liquid Glass keeps content opaque and puts the material on what floats over it.
+Option A follows that and still changes how every card looks. The content-is-solid rule,
+`audit:glass-content` and `audit:contrast-pairs` stay as they are.
+
+**Anatomy.** Four patterns, built once in `/ui-kit`, replace hand-made cards:
+
+| Pattern | For | Rules |
+|---|---|---|
+| **Record tile** | A thing you open: a unit, a vendor, a project | The whole tile is the tap target. It shows what you would open it to learn (unit: number, who lives there, owner or tenant, balance if any, a status dot). No buttons; Edit and Delete are in a menu on the tile and on the record |
+| **Grouped list** | Many records of one kind | One surface, rows divided by hairlines, not a box per row |
+| **Summary strip** | A page's figures | One surface with the figures side by side, not one card each (this is §3.4's compact strip) |
+| **Callout** | One thing that needs attention | The existing one-line attention treatment |
+
+Left-aligned text, one weight of title, no centred card titles, no footer button stacks.
+A new ratchet, `audit:card-anatomy`, counts cards with a button stack in the footer and
+shadcn `CardHeader`/`CardFooter` used outside the four patterns, so the count only goes down.
+
+## 4. Sessions
+
+Each session is a fresh conversation, opens only the files in its row and its section here,
+and ends with three lines under §7. Per commit, run the checks for the routes it touched;
+run the full suite, typecheck and `audit:all` once at the end of the session.
+
+| # | Session | Model | Open only | Done when |
+|---|---|---|---|---|
+| 1 | **Decide with mock-ups.** One artifact: two header and dock concepts at 375 and 1280 px, the §3.2 hub map, the Setup checklist home, one phone index page before and after, and the Units page in the option A material with the four patterns. No code | Opus | §2, §3, `App/Nav.vue`, `App/Dock.vue`, `registry.ts:60-200`, `earnest-ui.css:763-778`, `pages/UnitsPage.vue:205-255` | D1–D5 answered and written into §6 |
+| 2 | **Lifecycle, spec and pure code.** `setup-progress.ts` with a table test per step, the `launched_at` script, `GET /api/org/setup-progress`, "Go live" route | Opus | §3.1, `core/shared/home/setup-health.ts`, `Home/AdminSetup.vue`, `setup-organization.post.ts` | tests pass for empty, partial, ready and launched communities |
+| 3 | **Setup home.** The checklist as the admin home until launch; each step deep-links and returns; Go live | Sonnet | §3.1, Session 2's files, `pages/DashboardPage.vue`, `[slug]/index.vue` | a new community lands on the checklist and reaches Today after Go live |
+| 4 | **Bulk entry.** Units from a pattern (floors and numbering) or pasted rows; members from pasted rows or CSV, with a preview and per-row errors | Sonnet | §2 S4, the units and members create routes, `InviteMemberForm.vue` | 40 units and 40 members entered in under two minutes on the demo |
+| 5 | **Registry: hubs by job.** A `kind` on each entry (setup or operate), the running-admin layout, the Setup workspace layout, `layoutFor` reading the state, redirects for moved hub roots | Opus | §3.2, `registry.ts`, `useNavContext.ts`, `useSectionNav.ts`, their tests | registry table tests pass; every existing route is still reachable (the walk-pages test) |
+| 6 | **Header and dock.** The concept chosen in Session 1, phone and desktop | Sonnet | §3.3, `App/Nav.vue`, `App/Dock.vue`, `App/SubNav.vue`, `OrgSelector.vue` | each layer shows what §3.3's table says, at 375 and 1280 px |
+| 7 | **One name per destination.** Titles, pills and dock names from the registry; the `audit:page-h1` check | Haiku | §3.3, the files the audit lists | the audit is at zero |
+| 7a | **Card material and patterns.** Option A's recipe in `.ios-card` and `AppCard`; Record tile, Grouped list and Summary strip as components in `/ui-kit`; `audit:card-anatomy` as a ratchet; Units rebuilt as the proof | Sonnet | §3.5, `earnest-ui.css` (the card block), `App/Card.vue`, `App/StatCard.vue`, `pages/UnitsPage.vue`, `app/pages/ui-kit.vue` | the patterns show in `/ui-kit` in light and dark; `audit:contrast-pairs` passes; a unit tile shows occupant and balance and has no buttons |
+| 7b | **Card sweep.** Every card the new audit lists, onto a pattern | Haiku | §3.5, the files the audit lists | the audit is at zero or each remaining card is tagged with a reason |
+| 8 | **Phone contract in the shared components.** Header actions, the compact summary strip, one pill row, dock clearance; the two gates as a script; proven on Requests, Payments and Members | Sonnet | §3.4, `App/PageHeader.vue`, `App/HeaderOutlet.vue`, `App/StatCard.vue`, `App/ResourceIndex.vue` | both gates pass on the three pages |
+| 9 | **Phone sweep, index pages.** Every page the gate script lists as failing | Haiku | §3.4, the failing pages only | both gates pass on every index route |
+| 10 | **Phone sweep, the rest.** Record pages, settings forms, compose, meetings, governing documents | Sonnet | §3.4, one page per commit | no clipped control at 375 px on the listed routes |
+| 11 | **Today.** The running admin's home: needs you with collapsed lists, figures on the first screen, attention removed from other pages | Sonnet | §3.4, `core/shared/home/roles.ts`, `Home/Page.vue`, `Home/Stacks.vue` | past due and open requests are visible at 375 px without scrolling |
+| 12 | **Walk-through.** One seeded login per role (`seed-demo-roles.ts`), 375 and 1280 px; output is a fix list | Haiku | §2's tables as the checklist | the list is appended to §7 |
+| 13 | **Fixes from the walk.** | Sonnet | the list | the list is closed or each open item has a reason |
+
+Order: 1 first. 2 → 3 → 4. 5 after 2; 6 and 7 after 5. 7a → 7b, and 7a before 8 (the summary
+strip is one of its patterns). 8 → 9 and 10. 11 after 5 and 8. 12 and 13 last. Sessions 2 and
+7a do not depend on each other and can run in parallel worktrees.
+
+Fifteen sessions: three on Opus, eight on Sonnet, four on Haiku, none on Fable.
+A session moves up a model only after its gate fails twice on the same cause, and then
+only for that failure.
+
+## 5. Why this plan
+
+- **It fixes causes, not pages.** The clipped buttons, the buried lists and the repeated names
+  each come from one shared component or one registry, and the card's look from one CSS block
+  and one wrapper. Four of the fifteen sessions change shared code; the sweeps after them are mechanical, which is why they run on Haiku.
+- **The expensive model is used where a wrong call costs most.** Opus decides the look once
+  (Session 1), specifies the one new piece of state (Session 2) and regroups the registry that
+  every gate reads (Session 5). Everything else is execution against a written gate.
+- **Decisions come before code.** The last two chrome rebuilds (role-first Sessions 15 and 18)
+  went from an approved mock-up to one gated commit each. Session 1 repeats that, so no build
+  session carries a design argument.
+- **Setup ends.** Today an admin sees Units, Board terms, Features and Billing beside the
+  request queue for the life of the community. After launch they are one tap away and out of sight.
+- **It is cheap to build on what exists.** The registry already drives the dock, the pills,
+  Search and the route gates. Setup health is already derived. No permission changes, one new
+  field, and one new feature (bulk entry) that needs no new collection.
+- **Every area in the goal has a hub.** Projects and property management in Work, communications
+  in Community, transparency in Board, reporting in Money, transactions in Homes.
+
+**What it costs.** Session 5 moves hub roots, so bookmarks and the custom-domain redirect map
+need redirects (the pattern exists from content-first Phase A). Named dock tabs take more
+width than glyphs. Session 4 is feature work inside a UI plan; without it the checklist's
+first two steps are still forty forms each.
+
+## 6. Decisions for Peter (Session 1 shows each as a mock-up)
+
+| # | Question | Recommended |
+|---|---|---|
+| D1 | Dock names on by default, and a five-tab named bar on a phone? | Yes. Reverses Session 18's "names off" |
+| D2 | The top bar's centre shows the page, and the community's name moves beside its mark? | Yes |
+| D3 | Setup and running as a community state with a Go live button, not a personal toggle? | Yes |
+| D4 | The six hubs in §3.2, including Homes as the place for leases and sales later? | Yes; names open to change |
+| D5 | On desktop, keep the bottom dock, or move the hubs to a left sidebar with their pages listed under them? | Keep the dock for now; the sidebar removes a layer on wide screens but rewrites chrome finished on 2026-11-28. Mock both |
+
+| D6 | Cards: solid with a glass finish (A), or translucent (B)? | **Decided 2026-12-01: A.** |
+
+## 7. Status
+
+| Session | State | Notes |
+|---|---|---|
+| 1–13, 7a, 7b | [ ] | Not started |
+
+## 8. Not in this plan
+
+Sales, leases and resale certificates as features; new reports; the public landing and
+marketing pages; member, board and manager layouts beyond what the shared components and the
+walk-through change; schema beyond `launched_at`.
