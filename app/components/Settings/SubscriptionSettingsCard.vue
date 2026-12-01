@@ -1,108 +1,75 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-8">
     <!-- Current Plan -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <div class="flex items-center justify-between">
-          <div>
-            <CardTitle>Current Plan</CardTitle>
-            <CardDescription>
-              Your active subscription details
-            </CardDescription>
-          </div>
-          <AppBadge :variant="statusVariant">
-            {{ statusLabel }}
-          </AppBadge>
+    <section class="space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="type-section">Current Plan</h2>
+          <p class="type-meta">Your active subscription details</p>
+        </div>
+        <AppBadge :variant="statusVariant">
+          {{ statusLabel }}
+        </AppBadge>
+      </div>
+
+      <!-- The transition grace window, said plainly and with its date. -->
+      <div
+        v-if="grace?.active"
+        class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900"
+      >
+        <p class="font-medium">{{ grace.headline }}</p>
+        <p>{{ grace.detail }}</p>
+      </div>
+
+      <!-- Plan Info -->
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h3 class="text-2xl font-bold">{{ planName }}</h3>
+          <p class="text-muted-foreground mt-1">
+            {{ planDescription }}
+          </p>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="text-3xl font-bold">
+            {{ formattedPrice }}
+          </p>
+          <p class="text-sm text-muted-foreground">
+            per {{ billingCycle }}
+          </p>
         </div>
       </div>
-      <CardContent>
-        <div class="space-y-6">
-          <!-- The transition grace window, said plainly and with its date. -->
-          <div
-            v-if="grace?.active"
-            class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900"
+
+      <!-- Usage -->
+      <AppSummaryStrip :items="usageItems" />
+
+      <!-- Plan Features -->
+      <div v-if="planFeatures.length > 0">
+        <h3 class="type-card mb-3">Plan Features</h3>
+        <ul class="space-y-2">
+          <li
+            v-for="(feature, index) in planFeatures"
+            :key="index"
+            class="flex items-center gap-2"
           >
-            <p class="font-medium">{{ grace.headline }}</p>
-            <p>{{ grace.detail }}</p>
-          </div>
-          <!-- Plan Info -->
-          <div class="flex items-start justify-between">
-            <div>
-              <h3 class="text-2xl font-bold">{{ planName }}</h3>
-              <p class="text-muted-foreground mt-1">
-                {{ planDescription }}
-              </p>
-            </div>
-            <div class="text-right">
-              <p class="text-3xl font-bold">
-                {{ formattedPrice }}
-              </p>
-              <p class="text-sm text-muted-foreground">
-                per {{ billingCycle }}
-              </p>
-            </div>
-          </div>
+            <Icon name="lucide:check" class="h-4 w-4 text-green-600" />
+            <span class="text-sm">{{ feature }}</span>
+          </li>
+        </ul>
+      </div>
 
-          <!-- Plan Features -->
-          <div v-if="planFeatures.length > 0" class="pt-4 border-t">
-            <h4 class="font-medium mb-3">Plan Features</h4>
-            <ul class="space-y-2">
-              <li
-                v-for="(feature, index) in planFeatures"
-                :key="index"
-                class="flex items-center gap-2"
-              >
-                <Icon name="lucide:check" class="h-4 w-4 text-green-600" />
-                <span class="text-sm">{{ feature }}</span>
-              </li>
-            </ul>
-          </div>
-
-          <!-- Usage Stats -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t">
-            <div class="p-4 rounded-lg bg-muted/50">
-              <p class="text-sm text-muted-foreground">Members</p>
-              <p class="text-2xl font-bold mt-1">
-                {{ organization.member_count || 0 }}
-                <span v-if="maxMembers" class="text-sm font-normal text-muted-foreground">
-                  / {{ maxMembers }}
-                </span>
-              </p>
-            </div>
-            <div class="p-4 rounded-lg bg-muted/50">
-              <p class="text-sm text-muted-foreground">Documents</p>
-              <p class="text-2xl font-bold mt-1">
-                -
-                <span v-if="maxDocuments" class="text-sm font-normal text-muted-foreground">
-                  / {{ maxDocuments }}
-                </span>
-              </p>
-            </div>
-            <div class="p-4 rounded-lg bg-muted/50">
-              <p class="text-sm text-muted-foreground">Storage</p>
-              <p class="text-2xl font-bold mt-1">
-                {{ storageUsedLabel }}
-                <span v-if="storageLimitLabel" class="text-sm font-normal text-muted-foreground">
-                  / {{ storageLimitLabel }}
-                </span>
-              </p>
-            </div>
-          </div>
-
-          <!-- Trial Info -->
-          <Alert v-if="isTrialing" class="bg-blue-50 border-blue-200">
-            <Icon name="lucide:clock" class="h-4 w-4 text-blue-600" />
-            <div class="ml-2">
-              <p class="font-medium text-blue-900">Trial Period</p>
-              <p class="text-sm text-blue-700">
-                Your trial ends {{ trialEndsFormatted }}.
-                Add a payment method to continue after your trial.
-              </p>
-            </div>
-          </Alert>
+      <!-- Trial Info -->
+      <Alert v-if="isTrialing" class="bg-blue-50 border-blue-200">
+        <Icon name="lucide:clock" class="h-4 w-4 text-blue-600" />
+        <div class="ml-2">
+          <p class="font-medium text-blue-900">Trial Period</p>
+          <p class="text-sm text-blue-700">
+            Your trial ends {{ trialEndsFormatted }}.
+            Add a payment method to continue after your trial.
+          </p>
         </div>
-      </CardContent>
-      <div class="p-6flex justify-between border-t pt-6">
+      </Alert>
+
+      <div class="flex flex-wrap justify-between gap-2">
         <AppButton variant="outline" disabled>
           <Icon name="lucide:arrow-up-circle" class="h-4 w-4 mr-2" />
           Upgrade Plan
@@ -111,125 +78,108 @@
           Manage Billing
         </AppButton>
       </div>
-    </AppCard>
+    </section>
 
     <!-- Add-ons -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <CardTitle>Add-ons</CardTitle>
-        <CardDescription>
-          Optional extras billed with your plan, monthly or yearly.
-        </CardDescription>
+    <section class="space-y-2">
+      <div>
+        <h2 class="type-section">Add-ons</h2>
+        <p class="type-meta">Optional extras billed with your plan, monthly or yearly.</p>
       </div>
-      <CardContent>
-        <div class="space-y-3">
-          <div
-            v-for="addon in addons"
-            :key="addon.key"
-            class="flex items-center justify-between gap-4 rounded-lg border p-4"
-          >
-            <div>
-              <div class="flex items-center gap-2">
-                <p class="font-medium">{{ addon.name }}</p>
-                <AppBadge variant="secondary">{{ addon.blurb }}</AppBadge>
-              </div>
-              <p class="text-sm text-muted-foreground mt-0.5">{{ addon.description }}</p>
-              <p v-if="billingCycle === 'yearly'" class="text-sm font-medium mt-1">${{ addon.yearlyPrice }}/yr</p>
-              <p v-else class="text-sm font-medium mt-1">${{ addon.monthlyPrice }}/mo</p>
+      <AppGroupedList>
+        <div
+          v-for="addon in addons"
+          :key="addon.key"
+          class="flex items-center justify-between gap-4 px-4 py-3"
+        >
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="type-card">{{ addon.name }}</p>
+              <AppBadge variant="secondary">{{ addon.blurb }}</AppBadge>
             </div>
-            <div class="flex items-center gap-2">
-              <Icon
-                v-if="addonBusy === addon.key"
-                name="lucide:loader-2"
-                class="h-4 w-4 animate-spin text-muted-foreground"
-              />
-              <AppSwitch
-                :model-value="!!addonState[addon.key]"
-                :disabled="addonBusy === addon.key"
-                @update:model-value="(v: boolean) => toggleAddon(addon.key, v)"
-              />
-            </div>
+            <p class="type-meta mt-0.5">{{ addon.description }}</p>
+            <p v-if="billingCycle === 'yearly'" class="text-sm font-medium mt-1">${{ addon.yearlyPrice }}/yr</p>
+            <p v-else class="text-sm font-medium mt-1">${{ addon.monthlyPrice }}/mo</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <Icon
+              v-if="addonBusy === addon.key"
+              name="lucide:loader-2"
+              class="h-4 w-4 animate-spin text-muted-foreground"
+            />
+            <AppSwitch
+              :model-value="!!addonState[addon.key]"
+              :disabled="addonBusy === addon.key"
+              @update:model-value="(v: boolean) => toggleAddon(addon.key, v)"
+            />
           </div>
         </div>
-        <p class="text-xs text-muted-foreground mt-3">
-          Add-ons require an active paid subscription. Changes are prorated on your next invoice.
-        </p>
-      </CardContent>
-    </AppCard>
+      </AppGroupedList>
+      <p class="text-xs text-muted-foreground">
+        Add-ons require an active paid subscription. Changes are prorated on your next invoice.
+      </p>
+    </section>
 
     <!-- Billing History -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <CardTitle>Billing History</CardTitle>
-        <CardDescription>
-          View your past invoices and payments
-        </CardDescription>
+    <section class="space-y-2">
+      <div>
+        <h2 class="type-section">Billing History</h2>
+        <p class="type-meta">View your past invoices and payments</p>
       </div>
-      <CardContent>
-        <div class="text-center py-8 text-muted-foreground">
-          <Icon name="lucide:receipt" class="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No billing history available</p>
-          <p class="text-sm mt-1">
-            Your invoices will appear here once you have an active subscription.
-          </p>
-        </div>
-      </CardContent>
-    </AppCard>
+      <AppGroupedList
+        empty
+        empty-icon="lucide:receipt"
+        empty-title="No billing history available"
+        empty-description="Your invoices will appear here once you have an active subscription."
+      />
+    </section>
 
     <!-- Payment Method -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <CardTitle>Payment Method</CardTitle>
-        <CardDescription>
-          Manage your payment information
-        </CardDescription>
+    <section class="space-y-2">
+      <div>
+        <h2 class="type-section">Payment Method</h2>
+        <p class="type-meta">Manage your payment information</p>
       </div>
-      <CardContent>
-        <div v-if="hasPaymentMethod" class="flex items-center justify-between p-4 border rounded-lg">
+      <AppGroupedList :empty="!hasPaymentMethod" empty-icon="lucide:credit-card" empty-title="No payment method on file">
+        <template #empty-actions>
+          <AppButton disabled>
+            <Icon name="lucide:plus" class="h-4 w-4 mr-2" />
+            Add Payment Method
+          </AppButton>
+        </template>
+        <div class="flex items-center justify-between gap-3 px-4 py-3">
           <div class="flex items-center gap-3">
             <Icon name="lucide:credit-card" class="h-8 w-8" />
             <div>
-              <p class="font-medium">**** **** **** {{ last4 }}</p>
-              <p class="text-sm text-muted-foreground">Expires {{ expiryDate }}</p>
+              <p class="type-card">**** **** **** {{ last4 }}</p>
+              <p class="type-meta">Expires {{ expiryDate }}</p>
             </div>
           </div>
           <AppButton variant="outline" size="sm" disabled>
             Update
           </AppButton>
         </div>
-        <div v-else class="text-center py-8">
-          <Icon name="lucide:credit-card" class="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-50" />
-          <p class="text-muted-foreground">No payment method on file</p>
-          <AppButton class="mt-4" disabled>
-            <Icon name="lucide:plus" class="h-4 w-4 mr-2" />
-            Add Payment Method
-          </AppButton>
-        </div>
-      </CardContent>
-    </AppCard>
+      </AppGroupedList>
+    </section>
 
     <!-- Danger Zone -->
-    <AppCard class="border-destructive/50">
-      <div class="p-6 space-y-1.5">
-        <CardTitle class="text-destructive">Danger Zone</CardTitle>
-        <CardDescription>
-          Irreversible actions for your subscription
-        </CardDescription>
+    <section class="space-y-2">
+      <div>
+        <h2 class="type-section text-destructive">Danger Zone</h2>
+        <p class="type-meta">Irreversible actions for your subscription</p>
       </div>
-      <CardContent>
-        <div class="flex items-center justify-between p-4 border border-destructive/30 rounded-lg">
-          <div>
-            <p class="font-medium">Cancel Subscription</p>
-            <p class="text-sm text-muted-foreground">
-              Cancel your subscription. You'll lose access at the end of your billing period.
-            </p>
-          </div>
-          <AppButton variant="destructive" size="sm" disabled>
-            Cancel
-          </AppButton>
+      <div class="flex items-center justify-between gap-3 border-t border-destructive/30 pt-3">
+        <div>
+          <p class="type-card">Cancel Subscription</p>
+          <p class="type-meta">
+            Cancel your subscription. You'll lose access at the end of your billing period.
+          </p>
         </div>
-      </CardContent>
-    </AppCard>
+        <AppButton variant="destructive" size="sm" disabled class="shrink-0">
+          Cancel
+        </AppButton>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -406,4 +356,16 @@ const trialEndsFormatted = computed(() => {
 const hasPaymentMethod = computed(() => false);
 const last4 = computed(() => "");
 const expiryDate = computed(() => "");
+
+const usageItems = computed(() => [
+  {
+    label: "Members",
+    value: `${props.organization.member_count || 0}${maxMembers.value ? ` / ${maxMembers.value}` : ""}`,
+  },
+  { label: "Documents", value: `-${maxDocuments.value ? ` / ${maxDocuments.value}` : ""}` },
+  {
+    label: "Storage",
+    value: `${storageUsedLabel.value}${storageLimitLabel.value ? ` / ${storageLimitLabel.value}` : ""}`,
+  },
+]);
 </script>
