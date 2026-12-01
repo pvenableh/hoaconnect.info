@@ -246,7 +246,7 @@ useSeoMeta({
               <WidgetRowSkeleton v-if="fetchStatus === 'idle' || fetchStatus === 'pending'" :rows="6" :avatar="false" />
 
               <AppGroupedList v-else-if="emails.length">
-                <div v-for="row in emails" :key="row.id" class="flex items-center gap-2 pr-3">
+                <div v-for="row in emails" :key="row.id" data-record-row class="flex items-center gap-2 pr-3">
                   <!-- allow-raw-button: the whole grouped row is the tap target that opens the email -->
                   <button
                     type="button"
