@@ -228,9 +228,10 @@ const emptyDescription = computed(() =>
           <span v-if="!asOfIsToday" class="type-meta text-warning">As of {{ registerDay(asOf) }}</span>
         </template>
         <template #actions>
-          <AppButton v-if="viewer.canEdit" variant="outline" class="rounded-full" @click="applyFlorida">
+          <AppButton v-if="viewer.canEdit" variant="outline" class="rounded-full max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" @click="applyFlorida">
             <Icon name="lucide:list-plus" class="w-4 h-4 mr-1.5" />
-            Start from the Florida condominium list
+            <span class="max-sm:hidden">Start from the Florida condominium list</span>
+            <span class="sm:hidden">Florida list</span>
           </AppButton>
           <AppButton variant="outline" class="rounded-full" as-child>
             <a :href="pdfHref" target="_blank" rel="noopener">
@@ -269,7 +270,7 @@ const emptyDescription = computed(() =>
 
       <div
         v-if="viewer.canEdit && view === 'grid' && draggable.length"
-        class="flex flex-wrap items-center gap-2"
+        class="flex flex-wrap items-center gap-2 max-sm:hidden"
         aria-label="People and offices you can drag onto a job"
       >
         <span class="type-meta t-text-muted">Drag onto a job to hand it over or add a holder:</span>
@@ -304,6 +305,29 @@ const emptyDescription = computed(() =>
         data-register-view="grid"
         @create="creating = true"
       >
+        <!-- Phone: the three figures are one strip (plan §3.4, rule 2). Same taps as the shared count strip. -->
+        <template #summary="{ activeStatus, setStatus, clear, isFiltered }">
+          <AppStatBand
+            v-if="register.statusItems.length > 1 && !(register.pending && !register.total)"
+            class="flex flex-wrap gap-3"
+          >
+            <AppButton
+              v-for="s in register.statusItems"
+              :key="s.value"
+              variant="ghost"
+              class="ios-card h-auto min-h-11 min-w-[6.5rem] flex-col items-start gap-0.5"
+              :class="{ 'is-active': activeStatus === s.value }"
+              :aria-pressed="activeStatus === s.value"
+              @click="activeStatus === s.value ? clear() : setStatus(s.value)"
+            >
+              <span class="text-xl font-semibold leading-tight tabular-nums"><AppCountUp :value="s.count" /></span>
+              <span class="text-xs t-text-muted">{{ s.label }}</span>
+            </AppButton>
+          </AppStatBand>
+          <AppButton v-if="isFiltered" variant="outline" size="sm" class="rounded-full" @click="clear()">
+            Clear filter
+          </AppButton>
+        </template>
 
         <template #filters>
           <Select v-model="register.filters.category">
