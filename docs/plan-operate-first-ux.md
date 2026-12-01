@@ -321,7 +321,8 @@ first two steps are still forty forms each.
 | 3 | [x] 2026-12-01 | Setup home and Go live; see the three lines below |
 | 4 | [x] 2026-12-01 | Bulk entry; see the three lines below |
 | 5 | [x] 2026-12-01 | Registry: hubs by job; see the three lines below |
-| 6–13, 7a, 7b | [ ] | Not started |
+| 6 | [x] 2026-12-01 | Header and dock; see the three lines below |
+| 7–13, 7a, 7b | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -353,3 +354,8 @@ Session 5 (2026-12-01):
 Sales, leases and resale certificates as features; new reports; the public landing and
 marketing pages; member, board and manager layouts beyond what the shared components and the
 walk-through change; schema beyond `launched_at`.
+
+Session 6 (2026-12-01):
+- Shipped: the bar's centre is the community's name with the page's title under it in smaller text, and from sm it reads hub › page (`App/Nav.vue`); both lines truncate inside their cell, so at 375 px a long name and a long title stay between the switcher and the buttons (measured with `getBoundingClientRect`, a stress string included, on `/demo`, `/demo/admin/requests` and `/demo/admin/members`, 375 and 1280 px, light and dark: no overlap, nothing past the viewport, pills start at the bar's bottom). Scrolling hands the title up by colour and a back-to-top tap only, so the bar's height and the line's position do not change. The dock's names are on by default (`DEFAULT_DOCK_NAMES = true`; the stored `dock.names: false` now turns them off; tests flipped); a phone shows Today, Work, Money, Community and More (More opens the Apps card with the other hubs and the create verbs); the open hub keeps its ring. Setup is out of a running admin's dock and Apps card and is "Set up <community>" first under the community in the switcher's menu; Search still finds every Setup page (registry unchanged). Gate G green (327 files, 5328 tests, 24 audits).
+- Deviated: Setup is hidden in `Dock.vue` (a filter on `SETUP_HUB` when the layout is `admin`), not removed from `NAV_LAYOUTS.admin`, so the Setup pills, section nav and Search keep reading it. The mock-up listed Setup in More; the brief put it only in the switcher and Search. Opened `OrgSelector.vue` for the menu item; `registry.ts`'s comment still says "until Session 6" (not edited, read-only here). Found, not fixed: `useActiveHoa` fetches `/api/hoa/find` on SSR without the cookie, so after a hard load `activeHoa` has no `admin_view` or `launched_at` and `useNavContext().state` is null, which reads as the running layout even for a community still setting up (a client fetch returns both); the Setup dock on a hard load therefore needs `useRequestFetch()` there, after checking no route rule caches admin HTML (note in the shared folder). Page titles still differ from hub labels ("Dashboard" under Today); Session 7.
+- Commits: 4cdda0e6, 418a102e, 3c9c7610, and this one.
