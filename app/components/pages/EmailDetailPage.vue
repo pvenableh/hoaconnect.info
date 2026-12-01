@@ -392,6 +392,19 @@ useSeoMeta({
   title: computed(() => email.value?.subject || "Email Details"),
   description: "View email details and delivery status",
 });
+
+const deliveryItems = computed(() => {
+  const e = email.value;
+  const recipients = e?.recipient_count || 0;
+  const delivered = e?.delivered_count || 0;
+  const failed = e?.failed_count || 0;
+  return [
+    { label: "Recipients", value: recipients },
+    { label: "Delivered", value: delivered },
+    { label: "Failed", value: failed, tone: failed ? ("bad" as const) : ("default" as const) },
+    { label: "Rate", value: `${recipients ? Math.round((delivered / recipients) * 100) : 0}%` },
+  ];
+});
 </script>
 
 <template>
@@ -481,37 +494,10 @@ useSeoMeta({
             </AppCard>
 
             <!-- Delivery Stats -->
-            <div
+            <AppSummaryStrip
               v-if="email.status === 'sent' || email.status === 'failed'"
-              class="grid grid-cols-4 gap-2"
-            >
-              <AppCard class="p-3">
-                <div class="text-center">
-                  <p class="text-xl font-bold">{{ email.recipient_count || 0 }}</p>
-                  <p class="text-xs t-text-muted">Recipients</p>
-                </div>
-              </AppCard>
-              <AppCard class="p-3">
-                <div class="text-center">
-                  <p class="text-xl font-bold text-success">{{ email.delivered_count || 0 }}</p>
-                  <p class="text-xs t-text-muted">Delivered</p>
-                </div>
-              </AppCard>
-              <AppCard class="p-3">
-                <div class="text-center">
-                  <p class="text-xl font-bold text-destructive">{{ email.failed_count || 0 }}</p>
-                  <p class="text-xs t-text-muted">Failed</p>
-                </div>
-              </AppCard>
-              <AppCard class="p-3">
-                <div class="text-center">
-                  <p class="text-xl font-bold text-success">
-                    {{ email.recipient_count ? Math.round(((email.delivered_count || 0) / email.recipient_count) * 100) : 0 }}%
-                  </p>
-                  <p class="text-xs t-text-muted">Rate</p>
-                </div>
-              </AppCard>
-            </div>
+              :items="deliveryItems"
+            />
 
             <!-- Why it failed, and trying again -->
             <AppCard v-if="failureReasons.length" data-testid="detail-failure-reasons">
