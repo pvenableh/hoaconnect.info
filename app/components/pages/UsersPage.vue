@@ -524,7 +524,7 @@ useSeoMeta({
             <!-- Users with Accounts Tab -->
             <div v-if="activeTab === 'users'" class="space-y-4">
               <!-- Search -->
-              <div class="flex justify-between items-center">
+              <div class="flex flex-wrap justify-between items-center gap-3">
                 <div class="relative">
                   <Icon
                     name="lucide:search"
