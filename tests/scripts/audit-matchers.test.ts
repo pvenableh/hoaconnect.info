@@ -12,6 +12,7 @@ import {
   findFormDialogs,
   findHeadingLabels,
   findHydrationPending,
+  findCardAnatomy,
   findPageH1s,
   findPageTitleMismatches,
   routeOfPageFile,
@@ -530,5 +531,24 @@ describe("findHydrationPending", () => {
     const r = findHydrationPending(page(call("data, pending"), `<!-- allow-hydration-pending: client-only -->\n<div v-if="pending" />`));
     expect(r.hits).toHaveLength(0);
     expect(r.allowed).toBe(1);
+  });
+});
+
+describe("card-anatomy", () => {
+  const cases: [string, string, number][] = [
+    ["a CardHeader", `<AppCard><CardHeader><CardTitle>x</CardTitle></CardHeader></AppCard>`, 1],
+    ["a CardFooter with one button", `<CardFooter><AppButton>Go</AppButton></CardFooter>`, 1],
+    ["a CardFooter with two buttons counts the part and the stack", `<CardFooter class="flex"><AppButton>A</AppButton><AppButton>B</AppButton></CardFooter>`, 2],
+    ["raw buttons in a footer count too", `<CardFooter><button>A</button><button>B</button></CardFooter>`, 2],
+    ["AppCard with CardContent only", `<AppCard><CardContent>x</CardContent></AppCard>`, 0],
+    ["a near miss (AppCardHeader)", `<AppCardHeader />`, 0],
+    ["a pattern component", `<AppRecordTile to="/" title="1A" />`, 0],
+    ["a tag in a comment", `<!-- <CardHeader> -->`, 0],
+  ];
+  it.each(cases)("%s", (_, tpl, count) => {
+    expect(findCardAnatomy(sfc(tpl)).hits).toHaveLength(count);
+  });
+  it("honours allow-card-anatomy within two lines", () => {
+    expect(findCardAnatomy(sfc(`<!-- allow-card-anatomy: form card -->\n<CardHeader>x</CardHeader>`)).allowed).toBe(1);
   });
 });

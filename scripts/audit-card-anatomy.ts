@@ -1,0 +1,37 @@
+#!/usr/bin/env npx tsx
+/**
+ * Card-anatomy audit — shadcn CardHeader/CardFooter used outside the card
+ * patterns, and footers holding two or more buttons (plan §3.5).
+ *
+ * A card is a Record tile, a Grouped list, a Summary strip or a Callout; the
+ * parts are what a hand-made card is built from. A RATCHET: Session 7b sweeps
+ * the list down.
+ *
+ * Usage:
+ *   pnpm audit:card-anatomy           # report (always exits 0)
+ *   pnpm audit:card-anatomy --list    # every finding
+ *   pnpm audit:card-anatomy --check   # the gate — exits 1 above the baseline
+ */
+import { runFileAudit } from "./lib/audit-kit";
+import { findCardAnatomy } from "./lib/audit-matchers";
+
+/**
+ * ⚠️ NEVER raise this — see scripts/lib/audit-kit.ts.
+ *
+ * 2026-12-01 (operate-first Session 7a) — measured **70**.
+ */
+const BASELINE = 70;
+
+runFileAudit({
+  name: "card-anatomy",
+  script: "audit-card-anatomy.ts",
+  baseline: BASELINE,
+  globs: ["app/**/*.vue"],
+  exclude: (f) => f.startsWith("app/components/ui/"),
+  scan: (src) => findCardAnatomy(src),
+  fix: [
+    "Use a pattern: <AppRecordTile>, <AppGroupedList>, <AppSummaryStrip>, or the callout (docs/plan-operate-first-ux.md §3.5).",
+    "Edit and Delete go in the tile's menu, not a footer button stack.",
+    "Tag a deliberate card `allow-card-anatomy: <why>`.",
+  ],
+});

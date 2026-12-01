@@ -843,3 +843,35 @@ export function findHydrationPending(src: string) {
   }
   return { hits, allowed };
 }
+
+/**
+ * card-anatomy — a card built from parts instead of a pattern (plan-operate-first-ux
+ * §3.5). Counts, in a page or component template:
+ *   - each shadcn `<CardHeader>` / `<CardFooter>` (the patterns — Record tile,
+ *     Grouped list, Summary strip, Callout — do not use them), and
+ *   - each `<CardFooter>` holding two or more buttons (a button stack).
+ * A RATCHET: the count only goes down. `AppCard` itself is fine; the parts inside
+ * it are what this finds. Tag a deliberate one `allow-card-anatomy: <why>`.
+ */
+export const CARD_ANATOMY_MARKER = "allow-card-anatomy";
+export function findCardAnatomy(src: string) {
+  const tpl = blankComments(templateOnly(src), "vue");
+  const raw = src.split("\n");
+  const hits: Hit[] = [];
+  let allowed = 0;
+  const lineOf = (index: number) => tpl.slice(0, index).split("\n").length - 1;
+  const add = (index: number, key: string) => {
+    const i = lineOf(index);
+    if (hasMarker(raw, i, CARD_ANATOMY_MARKER, 2)) {
+      allowed += 1;
+      return;
+    }
+    hits.push({ line: i + 1, text: trim(raw[i] ?? ""), key });
+  };
+  for (const m of tpl.matchAll(/<Card(?:Header|Footer)(?=[\s>/])/g)) add(m.index!, "card-part");
+  for (const m of tpl.matchAll(/<CardFooter(?=[\s>/])[^>]*>([\s\S]*?)<\/CardFooter>/g)) {
+    const buttons = (m[1]!.match(/<(?:App)?Button(?=[\s>/])|<button(?=[\s>/])/g) ?? []).length;
+    if (buttons >= 2) add(m.index!, "footer-buttons");
+  }
+  return { hits, allowed };
+}

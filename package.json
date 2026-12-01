@@ -39,6 +39,7 @@
     "audit:hydration-pending": "tsx scripts/audit-hydration-pending.ts",
     "audit:page-h1": "tsx scripts/audit-page-h1.ts",
     "audit:page-title": "tsx scripts/audit-page-title.ts",
+    "audit:card-anatomy": "tsx scripts/audit-card-anatomy.ts",
     "audit:form-dialogs": "tsx scripts/audit-form-dialogs.ts",
     "audit:filter-pills": "tsx scripts/audit-filter-pills.ts",
     "generate:types": "dotenv -- sh -c 'directus-sdk-typegen -u $DIRECTUS_URL -t $DIRECTUS_STATIC_TOKEN -o ./core/types/directus.ts'",
