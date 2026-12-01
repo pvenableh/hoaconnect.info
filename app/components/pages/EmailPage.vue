@@ -234,7 +234,7 @@ useSeoMeta({
         <!-- Main Content -->
         <div v-else class="space-y-6">
           <!-- Organization Info -->
-          <AppCard>
+          <AppCard class="max-sm:hidden">
             <div class="p-6 space-y-1.5">
               <CardTitle>{{ organization.name }}</CardTitle>
               <CardDescription v-if="organization.street_address">
@@ -244,7 +244,7 @@ useSeoMeta({
           </AppCard>
 
           <!-- Quick Stats -->
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <AppStatBand class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <AppCard>
               <CardContent class="pt-6">
                 <div class="flex items-center gap-3">
@@ -303,7 +303,7 @@ useSeoMeta({
                 </div>
               </CardContent>
             </AppCard>
-          </div>
+          </AppStatBand>
 
           <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Email views" />
 
