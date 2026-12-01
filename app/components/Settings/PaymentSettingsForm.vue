@@ -8,12 +8,12 @@
 
     <!-- Monthly Dues -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Monthly Dues</CardTitle>
         <CardDescription>
           Configure default monthly dues for your HOA members
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <form @submit.prevent="saveChanges" class="space-y-4">
           <!-- Default Monthly Dues -->
@@ -60,13 +60,13 @@
 
     <!-- Opening balance -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Opening Balance</CardTitle>
         <CardDescription>
           What the association had on hand when it started keeping books here.
           Reports start from this number instead of $0.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-2">
@@ -109,12 +109,12 @@
 
     <!-- Late Fees -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Late Fee Settings</CardTitle>
         <CardDescription>
           Configure late payment penalties
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="space-y-4">
           <!-- Enable Late Fees -->
@@ -172,12 +172,12 @@
 
     <!-- Payment Summary Preview -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Payment Preview</CardTitle>
         <CardDescription>
           How a typical payment request would look with these settings
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="p-4 rounded-lg border bg-muted/30">
           <div class="space-y-3">
