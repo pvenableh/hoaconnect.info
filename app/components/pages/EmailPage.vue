@@ -235,12 +235,12 @@ useSeoMeta({
         <div v-else class="space-y-6">
           <!-- Organization Info -->
           <AppCard>
-            <CardHeader>
+            <div class="p-6 space-y-1.5">
               <CardTitle>{{ organization.name }}</CardTitle>
               <CardDescription v-if="organization.street_address">
                 {{ organization.street_address }}
               </CardDescription>
-            </CardHeader>
+            </div>
           </AppCard>
 
           <!-- Quick Stats -->
