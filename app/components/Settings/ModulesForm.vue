@@ -1,10 +1,10 @@
 <template>
   <div class="space-y-6">
     <AppCard v-for="group in GROUPS" :key="group.label">
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>{{ group.label }}</CardTitle>
         <CardDescription>{{ group.description }}</CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="divide-y">
           <div
