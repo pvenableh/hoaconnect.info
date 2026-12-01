@@ -44,7 +44,7 @@ const formatDate = (dateString: string | null | undefined) => {
 
 <template>
   <AppCard>
-    <CardHeader class="pb-3">
+    <div class="p-6 pb-3">
       <div class="flex items-center justify-between">
         <div>
           <CardTitle class="text-base">Announcements</CardTitle>
@@ -52,7 +52,7 @@ const formatDate = (dateString: string | null | undefined) => {
         </div>
         <Icon name="heroicons:megaphone" class="h-5 w-5 text-muted-foreground" />
       </div>
-    </CardHeader>
+    </div>
     <CardContent>
       <div v-if="displayedAnnouncements.length > 0" class="space-y-3">
         <div
