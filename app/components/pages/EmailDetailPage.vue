@@ -434,7 +434,7 @@ useSeoMeta({
           <div class="w-full lg:w-[600px] lg:flex-shrink-0 space-y-6">
             <!-- Email Header -->
             <AppCard>
-              <CardHeader class="pb-4">
+              <div class="p-6pb-4">
                 <div class="flex justify-between items-start">
                   <div class="space-y-2">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -477,7 +477,7 @@ useSeoMeta({
                     </AppButton>
                   </div>
                 </div>
-              </CardHeader>
+              </div>
             </AppCard>
 
             <!-- Delivery Stats -->
@@ -559,9 +559,9 @@ useSeoMeta({
 
             <!-- Email Content Preview -->
             <AppCard>
-              <CardHeader class="pb-2">
+              <div class="p-6pb-2">
                 <CardTitle class="text-sm font-medium t-text-secondary">Email Preview</CardTitle>
-              </CardHeader>
+              </div>
               <CardContent class="p-0">
                 <div class="border rounded-lg overflow-hidden t-bg-subtle">
                   <div class="max-w-[600px] mx-auto bg-white">
@@ -581,12 +581,12 @@ useSeoMeta({
 
             <!-- Attachments -->
             <AppCard v-if="email.attachments && email.attachments.length > 0">
-              <CardHeader class="py-3">
+              <div class="p-6py-3">
                 <CardTitle class="text-sm font-medium flex items-center gap-2">
                   <Icon name="lucide:paperclip" class="w-4 h-4" />
                   Attachments ({{ email.attachments.length }})
                 </CardTitle>
-              </CardHeader>
+              </div>
               <CardContent class="pt-0">
                 <div class="space-y-1">
                   <div
@@ -650,11 +650,11 @@ useSeoMeta({
 
             <!-- Recipients List -->
             <AppCard v-if="email.recipients && email.recipients.length > 0">
-              <CardHeader class="py-3">
+              <div class="p-6py-3">
                 <CardTitle class="text-sm font-medium">
                   Recipients ({{ email.recipients.length }})
                 </CardTitle>
-              </CardHeader>
+              </div>
               <CardContent class="pt-0">
                 <div class="max-h-60 overflow-y-auto">
                   <AppDataTable
@@ -696,12 +696,12 @@ useSeoMeta({
           <!-- Right Column - Activity Tabs -->
           <div class="flex-1 min-w-0">
             <AppCard class="h-full">
-              <CardHeader class="pb-2">
+              <div class="p-6pb-2">
                 <CardTitle class="flex items-center gap-2">
                   <Icon name="lucide:activity" class="w-5 h-5" />
                   Email Activity
                 </CardTitle>
-              </CardHeader>
+              </div>
               <CardContent>
                 <AppSegmentedControl
                   v-model="activeTab"
