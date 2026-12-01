@@ -1575,11 +1575,13 @@ device checklist at its end; the status line marks the plan closed apart from th
   - **⌘N and ⌘,.** Not tried: no key path into the headless Simulator.
 - `pnpm test` (320 files, 5116 tests) and `typecheck` (exit 0).
 
+**Found and fixed.** `App/Footer.vue`: the signed-in footer's headings ("HOA Connect", "Platform", "Account") and its
+link hovers were `text-white` on the light page background (`rgb(246, 248, 251)`), invisible in light mode (seen in the
+Simulator). They are `t-text` / `hover:t-text` now. Browser pane at 402: light, headings `rgb(15, 21, 29)`; dark,
+`rgb(233, 239, 245)` on `rgb(11, 16, 21)`.
+
 **Found, not fixed.**
 
-- `App/Footer.vue`: the signed-in footer's headings ("HOA Connect", "Platform", "Account") and its link hovers are
-  `text-white` on the light page background (`rgb(246, 248, 251)`), so they are invisible in light mode. Seen in the
-  Simulator, confirmed in the Browser pane.
 - `usePush`: a `subscribe()` that never settles leaves "Turn on" disabled with no timeout or message.
 - Once, after a fast fling to the footer and back with Reduce Motion on, the Requests list card painted blank while
   its rows were there (a tap opened one). Not reproduced after a reload with the setting on or off.

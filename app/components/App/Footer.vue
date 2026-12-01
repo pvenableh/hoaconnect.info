@@ -95,7 +95,7 @@ const footerLinks = computed(() =>
       <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
         <!-- Brand Section -->
         <div class="md:col-span-1">
-          <h3 class="text-white text-xl font-bold mb-4">HOA Connect</h3>
+          <h3 class="t-text text-xl font-bold mb-4">HOA Connect</h3>
           <p class="text-sm t-text-muted">
             Simplifying HOA management for communities of all sizes.
           </p>
@@ -108,7 +108,7 @@ const footerLinks = computed(() =>
           class="md:col-span-1"
         >
           <h4
-            class="text-white font-semibold mb-4 uppercase text-xs tracking-wider"
+            class="t-text font-semibold mb-4 uppercase text-xs tracking-wider"
           >
             {{ section.title }}
           </h4>
@@ -120,7 +120,7 @@ const footerLinks = computed(() =>
                 :href="link.path"
                 :target="link.external ? '_blank' : undefined"
                 :rel="link.external ? 'noopener noreferrer' : undefined"
-                class="inline-flex items-center text-sm hover:text-white transition max-md:min-h-11"
+                class="inline-flex items-center text-sm hover:t-text transition max-md:min-h-11"
               >
                 {{ link.label }}
               </a>
@@ -128,7 +128,7 @@ const footerLinks = computed(() =>
               <NuxtLink
                 v-else
                 :to="link.path"
-                class="inline-flex items-center text-sm hover:text-white transition max-md:min-h-11"
+                class="inline-flex items-center text-sm hover:t-text transition max-md:min-h-11"
               >
                 {{ link.label }}
               </NuxtLink>
@@ -149,21 +149,21 @@ const footerLinks = computed(() =>
         <div class="flex gap-4 mt-4 md:mt-0 hidden">
           <a
             href="#"
-            class="t-text-muted hover:text-white transition"
+            class="t-text-muted hover:t-text transition"
             aria-label="Twitter"
           >
             <Icon name="i-lucide-twitter" class="w-5 h-5" />
           </a>
           <a
             href="#"
-            class="t-text-muted hover:text-white transition"
+            class="t-text-muted hover:t-text transition"
             aria-label="LinkedIn"
           >
             <Icon name="i-lucide-linkedin" class="w-5 h-5" />
           </a>
           <a
             href="#"
-            class="t-text-muted hover:text-white transition"
+            class="t-text-muted hover:t-text transition"
             aria-label="Facebook"
           >
             <Icon name="i-lucide-facebook" class="w-5 h-5" />
