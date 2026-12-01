@@ -112,7 +112,7 @@ const legend = [
 
 <template>
   <div class="space-y-4">
-    <div class="grid gap-4 sm:grid-cols-3">
+    <AppStatBand class="grid gap-4 sm:grid-cols-3">
       <AppStatCard
         label="Coming up"
         icon="lucide:calendar-clock"
@@ -134,8 +134,9 @@ const legend = [
         :loading="loading"
         description="Of the meetings held"
       />
-    </div>
+    </AppStatBand>
 
+    <AppPhoneFold label="The year in meetings">
     <AppChartCard
       title="The year in meetings"
       hint="Last 12 months and what's booked ahead, by type"
@@ -156,5 +157,6 @@ const legend = [
         <AppChartLegend :series="legend" />
       </template>
     </AppChartCard>
+    </AppPhoneFold>
   </div>
 </template>
