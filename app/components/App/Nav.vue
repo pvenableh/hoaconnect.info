@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { toAppDef } from "#core/app/composables/useAppNav";
 
 const { user, logout } = useDirectusAuth();
 const router = useRouter();
@@ -14,6 +15,16 @@ const canOpenOps = computed(() => isStaffAppAdmin.value || isPlatformSupport.val
 // the await below: useChromeHeight registers lifecycle hooks.
 const navEl = ref<HTMLElement | null>(null);
 useChromeHeight(navEl, "--app-nav-h");
+
+// The open hub, for the page line's "hub › page" on desktop (D2). Before the
+// await below, with the other composables that read the route.
+const navContext = useNavContext();
+const { activeKeyFor } = useAppNav();
+const activeHub = computed(() => {
+  const apps = navContext.entries.value.map(toAppDef);
+  const key = activeKeyFor(apps);
+  return apps.find((a) => a.key === key) ?? null;
+});
 
 // Check if we're on an organization page (slug route)
 const isOnOrgPage = computed(() => !!route.params.slug);
@@ -94,14 +105,22 @@ const messagesLabel = computed(() => {
 const aiPendingCount = useAiPendingCount();
 const spotlight = useSpotlight();
 
-// ── The page title, handed up on scroll (usePageTitle) ──────────────────────
-// In the workspace the large title lives in the shell's outlet; once it scrolls
-// under this bar, the bar's centre carries a compact copy where the org mark
-// was, and the bar earns its bottom hairline — a static rule under an
+// ── The page line, under the community's name (D2, plan §3.3) ──────────────
+// The bar's centre is two lines: the community's name, and the page's title
+// under it in smaller text; from sm it reads hub › page. Both lines are always
+// there, so the bar never changes height. Scrolling still hands the title up:
+// once the large title in the shell's outlet passes under the bar, the page
+// line takes the ink (colour only, nothing moves), becomes a back-to-top
+// button, and the bar earns its bottom hairline — a static rule under an
 // unscrolled page is chrome for its own sake. Outside the workspace (no
 // outlet) the bar keeps its permanent rule.
 const { pageTitle, collapsed: titleCollapsed, hasOutlet, visible: hasPageTitle } = usePageTitle();
-const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value && hasPageTitle.value);
+const pageLabel = computed(() => (hasPageTitle.value ? pageTitle.value.title : activeHub.value?.label) ?? null);
+const hubCrumb = computed(() => {
+  const hub = activeHub.value?.label;
+  return hub && pageLabel.value && hub !== pageLabel.value ? hub : null;
+});
+const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value && !!pageLabel.value);
 const earnedRule = computed(() => hasOutlet.value);
 const scrollToTop = () => {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -257,34 +276,35 @@ const userAvatarUrl = computed(() => {
   >
     <div class="max-w-7xl mx-auto py-2.5 sm:py-4">
       <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
-        <!-- Logo / Brand — centered org identity -->
-        <!-- On org page (slug route): link to org root -->
-        <!-- Otherwise (main domain or custom domain): link to home -->
+        <!-- The centre: the community's name (or logo), and under it the page
+             (hub › page from sm). One column that truncates inside its cell,
+             so neither line can run under the switcher or the buttons. -->
         <div
           class="app-nav__centre col-start-2 row-start-1 justify-self-center"
-          :class="{ 'app-nav__centre--title': showChromeTitle }"
+          :class="{ 'app-nav__centre--title': showChromeTitle, 'app-nav__centre--two': showOrgBranding && pageLabel }"
+          data-app-nav-centre
         >
         <NuxtLink
           :to="isOnOrgPage ? `/${route.params.slug}` : '/'"
-          class="app-nav__brand flex min-h-[24px] min-w-0 max-w-full items-center gap-2 hover:opacity-80 transition"
-          :tabindex="showChromeTitle ? -1 : undefined"
-          :aria-hidden="showChromeTitle ? 'true' : undefined"
+          class="app-nav__brand flex min-w-0 max-w-full items-center justify-center hover:opacity-80 transition"
+          data-app-nav-brand
         >
           <!-- Show org logo when on org page or logged in with org logo -->
           <template v-if="showOrgBranding && orgLogoUrl">
-            <!-- object-contain + a height bound makes square logos render at the
-                 height and wide/horizontal logos render larger (up to the width
-                 cap) without distortion. Bigger on desktop; bounded on mobile. -->
+            <!-- object-contain + a height bound: square logos render at the
+                 height, wide ones up to the width cap, without distortion.
+                 Smaller with the page line under it. -->
             <img
               :src="orgLogoUrl"
               :alt="orgName || 'Organization logo'"
-              class="h-9 sm:h-12 max-h-12 w-auto max-w-[9rem] sm:max-w-[280px] object-contain"
+              class="w-auto max-w-full object-contain"
+              :class="pageLabel ? 'h-6 sm:h-8 sm:max-w-[220px]' : 'h-9 sm:h-12 max-w-[9rem] sm:max-w-[280px]'"
             />
           </template>
           <!-- Show org name when on org page or logged in but no logo -->
           <template v-else-if="showOrgBranding && orgName">
             <span
-              class="block max-w-[11rem] truncate text-sm font-semibold tracking-wider uppercase t-text sm:max-w-none sm:tracking-extra-wide"
+              class="app-nav__org block max-w-full truncate text-xs font-semibold uppercase t-text sm:text-sm"
               >{{ orgName }}</span
             >
           </template>
@@ -295,17 +315,19 @@ const userAvatarUrl = computed(() => {
             >
           </template>
         </NuxtLink>
-        <!-- The page title, once its large copy has scrolled under the bar.
-             Tapping it returns to the top, as a status-bar tap does on iOS. -->
+        <!-- The page. Once the large title has scrolled under the bar it takes
+             the ink and a tap returns to the top, as a status-bar tap does on
+             iOS; before that it is a label, not a tab stop. -->
         <button
+          v-if="showOrgBranding && pageLabel"
           type="button"
-          class="app-nav__title"
+          class="app-nav__page text-xs"
           :tabindex="showChromeTitle ? undefined : -1"
-          :aria-hidden="showChromeTitle ? undefined : 'true'"
+          :aria-label="showChromeTitle ? `${pageLabel}, back to top` : undefined"
           data-chrome-title
           @click="scrollToTop"
         >
-          {{ pageTitle.title }}
+          <span v-if="hubCrumb" class="app-nav__crumb hidden sm:inline">{{ hubCrumb }} › </span>{{ pageLabel }}
         </button>
         </div>
 
@@ -490,58 +512,59 @@ const userAvatarUrl = computed(() => {
   border-bottom-color: var(--theme-border-primary);
 }
 
-/* The centre cell holds the org mark and the page title in ONE grid cell, so
-   they cross-fade in place and the cell is as wide as the wider of the two. */
+/* The centre: the name over the page line, one column as wide as its cell
+   allows and never wider, so long names and titles truncate inside it. */
 .app-nav__centre {
-  display: grid;
-  /* Never wider than its cell: on a phone the cell is what the switcher and
-     the three buttons leave, and the name truncates inside it. */
-  grid-template-columns: minmax(0, 100%);
-  max-width: 100%;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-items: center;
   min-width: 0;
+  max-width: 100%;
+  line-height: 1.25;
 }
-.app-nav__centre > * {
-  grid-area: 1 / 1;
+@media (min-width: 640px) {
+  .app-nav__centre {
+    max-width: min(36rem, 46vw);
+  }
 }
-.app-nav__brand,
-.app-nav__title {
-  transition:
-    opacity var(--motion-base, 240ms) var(--spring),
-    transform var(--motion-base, 240ms) var(--spring);
+.app-nav__org {
+  letter-spacing: 0.12em;
 }
-.app-nav__title {
-  max-width: min(60vw, 28rem);
+@media (min-width: 640px) {
+  .app-nav__org {
+    letter-spacing: 0.2em;
+  }
+}
+.app-nav__page {
+  display: block;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--theme-text-primary);
+  font-weight: 500;
+  line-height: 1.25rem;
+  color: var(--theme-text-secondary);
   background: transparent;
   border: 0;
-  padding: 0.25rem 0.5rem;
+  padding: 0 0.25rem;
+  border-radius: 0.375rem;
+  cursor: default;
+  transition: color var(--motion-base, 240ms) ease;
+}
+.app-nav__crumb {
+  color: var(--theme-text-tertiary);
+}
+/* Handed up: the large title is under the bar, so the line carries it. */
+.app-nav__centre--title .app-nav__page {
+  color: var(--theme-text-primary);
   cursor: pointer;
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
 }
-.app-nav__centre--title .app-nav__title {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
+.app-nav__page:focus-visible {
+  outline: 2px solid var(--theme-accent-primary);
+  outline-offset: 1px;
 }
-.app-nav__centre--title .app-nav__brand {
-  opacity: 0;
-  transform: translateY(-6px);
-  pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .app-nav__brand,
-  .app-nav__title {
+  .app-nav__page {
     transition: none;
   }
 }
