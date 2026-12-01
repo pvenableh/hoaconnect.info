@@ -6,6 +6,7 @@ import {
   formatBalance,
   unitsSummary,
   unitTiles,
+  type TileCharge,
   type TileLink,
 } from "#core/shared/units/unit-tiles";
 
@@ -14,6 +15,7 @@ const { confirm } = useConfirm();
 // Use useDirectusItems for list (read) operations only
 const { list: listUnits } = useDirectusItems("hoa_units");
 const { list: listLinks } = useDirectusItems("hoa_member_units");
+const { list: listCharges } = useDirectusItems("payment_requests");
 
 // Secured API functions for write operations (admin-only)
 const createUnit = async (data: { unit_number: string; status: string; organization: string }) => {
@@ -53,6 +55,7 @@ const organization = computed(() => currentOrg.value?.organization || null);
 
 // Fetch units
 const occupancy = ref<TileLink[]>([]);
+const openCharges = ref<TileCharge[]>([]);
 const {
   data: units,
   refresh,
@@ -74,9 +77,9 @@ const {
         sort: ["sort", "unit_number"],
       };
 
-      // Two reads for the whole page, never one per tile: the units, then every
-      // occupancy link in the community with the member's name and balance.
-      const [result, links] = await Promise.all([
+      // Three reads for the whole page, never one per tile: the units, every
+      // occupancy link with the member's name, and every open charge.
+      const [result, links, charges] = await Promise.all([
         listUnits(query),
         listLinks({
           fields: [
@@ -88,13 +91,21 @@ const {
             "member_id.first_name",
             "member_id.last_name",
             "member_id.member_type",
-            "member_id.outstanding_balance",
           ],
           filter: { unit_id: { organization: { _eq: orgId.value } } },
           limit: -1,
         } as any).catch(() => []),
+        listCharges({
+          fields: ["member", "unit", "amount_remaining"],
+          filter: {
+            organization: { _eq: orgId.value },
+            status: { _in: ["active", "partially_paid", "overdue"] },
+          },
+          limit: -1,
+        } as any).catch(() => []),
       ]);
       occupancy.value = (links || []) as unknown as TileLink[];
+      openCharges.value = (charges || []) as unknown as TileCharge[];
 
       return result || [];
     } catch (error) {
@@ -148,7 +159,7 @@ const handleBulkCreated = async () => {
 };
 
 const tiles = computed(() =>
-  unitTiles((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10)),
+  unitTiles((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10), openCharges.value),
 );
 const summary = computed(() => {
   const t = unitsSummary(tiles.value);

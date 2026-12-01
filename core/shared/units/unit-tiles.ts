@@ -1,6 +1,8 @@
 // What a unit's tile says (plan-operate-first-ux §3.5): who lives there, as what,
-// what they owe, and a status dot. Pure, so the Units page does ONE batched read
-// of units and ONE of occupancy links and this joins them — no read per tile.
+// what they owe, and a status dot. Pure, so the Units page does one batched read
+// each of units, occupancy links and open charges and this joins them — no read
+// per tile. What is owed comes from the charges themselves (`payment_requests.
+// amount_remaining`), not `hoa_members.outstanding_balance`, which nothing writes.
 
 export interface TileUnit {
   id: string;
@@ -8,7 +10,7 @@ export interface TileUnit {
   status?: string | null;
 }
 
-/** A `hoa_member_units` row with the member's name and balance expanded. */
+/** A `hoa_member_units` row with the member's name expanded. */
 export interface TileLink {
   unit_id?: string | { id: string } | null;
   is_primary_unit?: boolean | null;
@@ -19,9 +21,18 @@ export interface TileLink {
     first_name?: string | null;
     last_name?: string | null;
     member_type?: string | null;
-    outstanding_balance?: number | null;
   } | null;
 }
+
+/** An open `payment_requests` row (active, partially paid or overdue). */
+export interface TileCharge {
+  member?: string | { id: string } | null;
+  unit?: string | { id: string } | null;
+  amount_remaining?: number | string | null;
+}
+
+const refId = (r: string | { id: string } | null | undefined) =>
+  typeof r === "string" ? r : (r?.id ?? null);
 
 export type TileStatus = "ok" | "warn" | "bad" | "neutral";
 
@@ -60,8 +71,32 @@ function balanceOwner(links: TileLink[], today: string) {
   return owner;
 }
 
-export function unitTiles(units: TileUnit[], links: TileLink[], today: string): UnitTile[] {
-  const owner = balanceOwner(links, today);
+/**
+ * Dollars owed per unit. A charge billed to a unit counts on that unit; one billed
+ * to a member alone counts on the member's primary unit (once, however many units
+ * they hold), and one whose member has no current unit counts nowhere.
+ */
+function owedByUnit(units: TileUnit[], links: TileLink[], charges: TileCharge[], today: string) {
+  const unitIds = new Set(units.map((u) => u.id));
+  const home = new Map<string, string>();
+  for (const [memberId, l] of balanceOwner(links, today)) {
+    const uid = linkUnitId(l);
+    if (uid) home.set(memberId, uid);
+  }
+  const owed = new Map<string, number>();
+  for (const c of charges) {
+    const amount = Number(c.amount_remaining ?? 0);
+    if (!(amount > 0)) continue;
+    const billed = refId(c.unit);
+    const memberId = refId(c.member);
+    const uid = billed && unitIds.has(billed) ? billed : memberId ? home.get(memberId) : undefined;
+    if (uid) owed.set(uid, (owed.get(uid) ?? 0) + amount);
+  }
+  return owed;
+}
+
+export function unitTiles(units: TileUnit[], links: TileLink[], today: string, charges: TileCharge[] = []): UnitTile[] {
+  const owed = owedByUnit(units, links, charges, today);
   const byUnit = new Map<string, TileLink[]>();
   for (const l of links) {
     const uid = linkUnitId(l);
@@ -81,10 +116,7 @@ export function unitTiles(units: TileUnit[], links: TileLink[], today: string): 
     const occupant = first ? `${name || "Resident"}${occ.length > 1 ? ` +${occ.length - 1}` : ""}` : null;
     const type = first ? (first.member_type ?? first.member_id!.member_type) : null;
     const role = type === "owner" ? "Owner" : type === "tenant" ? "Tenant" : null;
-    const balance = occ.reduce((sum, l) => {
-      const owed = Number(l.member_id!.outstanding_balance ?? 0);
-      return owner.get(l.member_id!.id) === l && owed > 0 ? sum + owed : sum;
-    }, 0);
+    const balance = Math.round((owed.get(u.id) ?? 0) * 100) / 100;
 
     let status: TileStatus;
     let statusLabel: string;

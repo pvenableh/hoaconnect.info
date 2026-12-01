@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { unitTiles, unitsSummary, type TileLink } from "#core/shared/units/unit-tiles";
+import { unitTiles, unitsSummary, type TileCharge, type TileLink } from "#core/shared/units/unit-tiles";
 
 const TODAY = "2026-12-01";
-const member = (id: string, first: string, last: string, bal = 0, type = "owner") => ({
-  id, first_name: first, last_name: last, outstanding_balance: bal, member_type: type,
+const member = (id: string, first: string, last: string, _unused = 0, type = "owner") => ({
+  id, first_name: first, last_name: last, member_type: type,
+});
+const owes = (memberId: string, amount: number, unit: string | null = null): TileCharge => ({
+  member: memberId, unit, amount_remaining: amount,
 });
 const link = (unit: string, m: ReturnType<typeof member>, extra: Partial<TileLink> = {}): TileLink => ({
   unit_id: unit, member_id: m, is_primary_unit: true, ...extra,
@@ -28,7 +31,7 @@ describe("unitTiles", () => {
     expect(unitTiles(units, [ended], TODAY)[0]!.occupant).toBeNull();
   });
   it("a balance owed turns the dot red and is shown", () => {
-    const t = unitTiles(units, [link("u1", member("m1", "Tom", "Becker", 412))], TODAY)[0]!;
+    const t = unitTiles(units, [link("u1", member("m1", "Tom", "Becker"))], TODAY, [owes("m1", 400), owes("m1", 12)])[0]!;
     expect(t).toMatchObject({ balance: 412, status: "bad" });
   });
   it("the unit link's residency beats the member's own", () => {
@@ -43,13 +46,13 @@ describe("unitTiles", () => {
     expect(unitTiles(units, ls, TODAY)[0]!.occupant).toBe("Amy Ames +1");
   });
   it("a member's balance counts once, on their primary unit", () => {
-    const m = member("m1", "Tom", "Becker", 100);
+    const m = member("m1", "Tom", "Becker");
     const ls = [link("u1", m), link("u2", m, { is_primary_unit: false })];
-    const t = unitTiles(units, ls, TODAY);
+    const t = unitTiles(units, ls, TODAY, [owes("m1", 100)]);
     expect([t[0]!.balance, t[1]!.balance]).toEqual([100, 0]);
   });
   it("an inactive unit is grey whatever it owes", () => {
-    const t = unitTiles(units, [link("u3", member("m1", "A", "B", 50))], TODAY)[2]!;
+    const t = unitTiles(units, [link("u3", member("m1", "A", "B"))], TODAY, [owes("m1", 50)])[2]!;
     expect(t.status).toBe("neutral");
   });
   it("a unit id given as an expanded object still joins", () => {
@@ -60,7 +63,20 @@ describe("unitTiles", () => {
 
 describe("unitsSummary", () => {
   it("counts units, occupied, vacant, owing and owed", () => {
-    const tiles = unitTiles(units, [link("u1", member("m1", "A", "B", 412))], TODAY);
+    const tiles = unitTiles(units, [link("u1", member("m1", "A", "B"))], TODAY, [owes("m1", 412)]);
     expect(unitsSummary(tiles)).toEqual({ units: 3, occupied: 1, vacant: 1, owing: 1, owed: 412 });
+  });
+});
+
+describe("unitTiles: what is owed", () => {
+  it("a charge billed to a unit counts on that unit, not the member's primary", () => {
+    const m = member("m1", "Tom", "Becker");
+    const ls = [link("u1", m), link("u2", m, { is_primary_unit: false })];
+    const t = unitTiles(units, ls, TODAY, [owes("m1", 75, "u2")]);
+    expect([t[0]!.balance, t[1]!.balance]).toEqual([0, 75]);
+  });
+  it("a paid charge, or one for a member with no current unit, counts nowhere", () => {
+    const t = unitTiles(units, [link("u1", member("m1", "A", "B"))], TODAY, [owes("m1", 0), owes("m9", 300)]);
+    expect(t.map((x) => x.balance)).toEqual([0, 0, 0]);
   });
 });
