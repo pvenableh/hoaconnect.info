@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <!-- Current Plan -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <div class="flex items-center justify-between">
           <div>
             <CardTitle>Current Plan</CardTitle>
@@ -14,7 +14,7 @@
             {{ statusLabel }}
           </AppBadge>
         </div>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="space-y-6">
           <!-- The transition grace window, said plainly and with its date. -->
@@ -102,7 +102,7 @@
           </Alert>
         </div>
       </CardContent>
-      <CardFooter class="flex justify-between border-t pt-6">
+      <div class="p-6flex justify-between border-t pt-6">
         <AppButton variant="outline" disabled>
           <Icon name="lucide:arrow-up-circle" class="h-4 w-4 mr-2" />
           Upgrade Plan
@@ -110,17 +110,17 @@
         <AppButton variant="ghost" disabled>
           Manage Billing
         </AppButton>
-      </CardFooter>
+      </div>
     </AppCard>
 
     <!-- Add-ons -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Add-ons</CardTitle>
         <CardDescription>
           Optional extras billed with your plan, monthly or yearly.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="space-y-3">
           <div
@@ -159,12 +159,12 @@
 
     <!-- Billing History -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Billing History</CardTitle>
         <CardDescription>
           View your past invoices and payments
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="text-center py-8 text-muted-foreground">
           <Icon name="lucide:receipt" class="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -178,12 +178,12 @@
 
     <!-- Payment Method -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Payment Method</CardTitle>
         <CardDescription>
           Manage your payment information
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div v-if="hasPaymentMethod" class="flex items-center justify-between p-4 border rounded-lg">
           <div class="flex items-center gap-3">
@@ -210,12 +210,12 @@
 
     <!-- Danger Zone -->
     <AppCard class="border-destructive/50">
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle class="text-destructive">Danger Zone</CardTitle>
         <CardDescription>
           Irreversible actions for your subscription
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="flex items-center justify-between p-4 border border-destructive/30 rounded-lg">
           <div>
