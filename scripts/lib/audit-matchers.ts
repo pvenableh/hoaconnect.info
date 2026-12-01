@@ -10,7 +10,7 @@
  * classes (`t-bg-*`, `t-text-*`, `t-border`), the glass classes (`ios-card`,
  * `glass-*`) and the `type-*` scale — not shadcn's `bg-card` / `border-border`.
  */
-import { blankComments, hasMarker } from "./audit-kit";
+import { blankComments, hasMarker, lineAt } from "./audit-kit";
 
 export interface Hit {
   line: number;
@@ -620,6 +620,59 @@ export function findPageH1s(src: string) {
     }
   });
   return { hits, allowed };
+}
+
+/**
+ * page-title — a page on a registry route must title itself with its entry's
+ * label (plan-operate-first-ux §3.3: "one name per destination"). The route is
+ * read from the file (`routeOfPageFile`); the labels come from the registry
+ * (`NAV_ENTRIES`) in the audit script, so this matcher stays pure.
+ *
+ * Checked: a static `title="…"` on the page's `<AppPageHeader>`. A bound title
+ * (`:title="t(…)"`) or a raw `<h1>` has no static text here and is not counted
+ * (the page-h1 ratchet already covers the raw `<h1>`). A title that is in
+ * `labels` passes; any other is a hit.
+ */
+export const PAGE_TITLE_MARKER = "allow-page-title";
+
+/**
+ * `app/pages/[slug]/admin/payments.vue` → `/admin/payments`; `[slug]/index.vue`
+ * → `/`. A dynamic segment (`[id]`) is not a registry path, so it gives null.
+ */
+export function routeOfPageFile(file: string): string | null {
+  const m = /^app\/pages\/(.+)\.vue$/.exec(file);
+  if (!m) return null;
+  let segs = m[1]!.split("/");
+  if (segs[0] === "[slug]") segs = segs.slice(1);
+  if (segs[segs.length - 1] === "index") segs = segs.slice(0, -1);
+  if (segs.some((s) => s.startsWith("["))) return null;
+  return "/" + segs.join("/");
+}
+
+export function findPageTitleMismatches(src: string, labels: readonly string[]) {
+  const tpl = blankComments(templateOnly(src), "vue");
+  const raw = src.split("\n");
+  const hits: Hit[] = [];
+  let allowed = 0;
+  let checked = 0;
+  const OPEN = /<AppPageHeader\b([^>]*)>/g;
+  for (const m of tpl.matchAll(OPEN)) {
+    const title = /(?<![:\w-])title="([^"]*)"/.exec(m[1]!);
+    if (!title) continue;
+    checked += 1;
+    if (labels.includes(title[1]!)) continue;
+    const line = lineAt(tpl, m.index!);
+    const marked = [0, 1, 2].some((back) =>
+      // A reason is required: `allow-page-title: -->` on its own does not count.
+      new RegExp(`(//|<!--|/\\*|\\*|#).*?${PAGE_TITLE_MARKER}:[ \\t]*(?!-->|\\*/)\\S`).test(raw[line - 1 - back] ?? ""),
+    );
+    if (marked) {
+      allowed += 1;
+      continue;
+    }
+    hits.push({ line, text: trim(`title="${title[1]}" — expected one of: ${labels.join(" | ")}`) });
+  }
+  return { hits, allowed, checked };
 }
 
 /**

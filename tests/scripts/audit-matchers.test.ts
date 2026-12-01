@@ -13,6 +13,8 @@ import {
   findHeadingLabels,
   findHydrationPending,
   findPageH1s,
+  findPageTitleMismatches,
+  routeOfPageFile,
   findNativeDialogs,
   findRawButtons,
   findRawDateInputs,
@@ -374,6 +376,38 @@ describe("page-h1", () => {
   });
   it("honours allow-page-h1 within two lines", () => {
     expect(findPageH1s(sfc(`<!-- allow-page-h1: public landing -->\n<h1>Welcome</h1>`)).allowed).toBe(1);
+  });
+});
+
+describe("page-title", () => {
+  const labels = ["Today"];
+  const cases: [string, string, string[], number][] = [
+    ["a title that is the entry's label", `<AppPageHeader title="Today" />`, labels, 0],
+    ["a title that is another entry's label at the same path", `<AppPageHeader title="Money" />`, ["Money", "Payments"], 0],
+    ["a title that is not the label", `<AppPageHeader title="Dashboard" />`, labels, 1],
+    ["a title on its own line, not the label", `<AppPageHeader\n  eyebrow="Records"\n  title="Governing documents"\n/>`, labels, 1],
+    ["a bound title has no static text, so it is not counted", `<AppPageHeader :title="t('x')" />`, labels, 0],
+    ["a page with no AppPageHeader", `<h1>Hi</h1>`, labels, 0],
+  ];
+  it.each(cases)("%s", (_, tpl, ls, count) => {
+    expect(findPageTitleMismatches(sfc(tpl), ls).hits).toHaveLength(count);
+  });
+  it("honours allow-page-title with a reason", () => {
+    const r = findPageTitleMismatches(sfc(`<!-- allow-page-title: the link text is kept for a bookmark -->\n<AppPageHeader title="Dashboard" />`), labels);
+    expect(r.hits).toHaveLength(0);
+    expect(r.allowed).toBe(1);
+  });
+  it("does not honour allow-page-title without a reason", () => {
+    const r = findPageTitleMismatches(sfc(`<!-- allow-page-title: -->\n<AppPageHeader title="Dashboard" />`), labels);
+    expect(r.hits).toHaveLength(1);
+    expect(r.allowed).toBe(0);
+  });
+  it("maps a page file to its route", () => {
+    expect(routeOfPageFile("app/pages/[slug]/admin/payments/index.vue")).toBe("/admin/payments");
+    expect(routeOfPageFile("app/pages/[slug]/index.vue")).toBe("/");
+    expect(routeOfPageFile("app/pages/[slug]/admin/settings/data.vue")).toBe("/admin/settings/data");
+    expect(routeOfPageFile("app/pages/[slug]/admin/payments/charges/[id].vue")).toBeNull();
+    expect(routeOfPageFile("app/components/pages/DashboardPage.vue")).toBeNull();
   });
 });
 
