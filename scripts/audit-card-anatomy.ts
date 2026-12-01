@@ -26,9 +26,9 @@ import { findCardAnatomy } from "./lib/audit-matchers";
  * OrganizationInfoForm: **55**; ConnectPayoutsCard: **54**; AnnouncementsList: **53**;
  * RecentEmailsList: **52**; EmailPage: **51**; EmailSenderForm: **49**; RemindersSettingsForm: **46**;
  * PaymentSettingsForm: **42**; SettingsDataPage: **40**; request-join: **38**; UsersPage: **35**;
- * MembersPage: **32**.
+ * MembersPage: **32**; SettingsPropertyManagementPage: **29**.
  */
-const BASELINE = 32;
+const BASELINE = 29;
 
 runFileAudit({
   name: "card-anatomy",

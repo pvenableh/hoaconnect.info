@@ -447,7 +447,7 @@ watch(orgId, () => {
         <!-- ───────── Vendors ───────── -->
         <div v-if="activeTab === 'vendors'" class="space-y-6">
           <AppCard>
-            <CardHeader class="flex flex-row items-start justify-between gap-3">
+            <div class="p-6flex flex-row items-start justify-between gap-3">
               <div>
                 <CardTitle>Vendor directory</CardTitle>
                 <CardDescription>Attorney, accountant, management, elevator, landscaping, and more.</CardDescription>
@@ -461,7 +461,7 @@ watch(orgId, () => {
                   <Icon name="lucide:plus" class="h-4 w-4 mr-1.5" />Add vendor
                 </AppButton>
               </div>
-            </CardHeader>
+            </div>
             <CardContent>
               <div v-if="loadingVendors" class="py-10 text-center t-text-muted">Loading…</div>
               <div v-else-if="!visibleVendors.length" class="py-10 text-center t-text-muted">
@@ -500,7 +500,7 @@ watch(orgId, () => {
         <!-- ───────── Managers ───────── -->
         <div v-if="activeTab === 'managers'" class="space-y-6">
           <AppCard>
-            <CardHeader class="flex flex-row items-start justify-between gap-3">
+            <div class="p-6flex flex-row items-start justify-between gap-3">
               <div>
                 <CardTitle>Property managers</CardTitle>
                 <CardDescription>Management staff who can log in. Grant only the actions each manager needs.</CardDescription>
@@ -508,7 +508,7 @@ watch(orgId, () => {
               <AppButton class="rounded-full shrink-0" @click="inviteOpen = true">
                 <Icon name="lucide:user-plus" class="h-4 w-4 mr-1.5" />Invite manager
               </AppButton>
-            </CardHeader>
+            </div>
             <CardContent>
               <div v-if="loadingManagers" class="py-10 text-center t-text-muted">Loading…</div>
               <div v-else-if="!managers.length" class="py-10 text-center t-text-muted">
@@ -577,10 +577,10 @@ watch(orgId, () => {
         <!-- ───────── Routing ───────── -->
         <div v-if="activeTab === 'routing'" class="space-y-6">
           <AppCard>
-            <CardHeader>
+            <div class="p-6 space-y-1.5">
               <CardTitle>Inquiry routing</CardTitle>
               <CardDescription>Decide which management vendor is notified for each kind of inquiry.</CardDescription>
-            </CardHeader>
+            </div>
             <CardContent>
               <div v-if="loadingRouting" class="py-10 text-center t-text-muted">Loading…</div>
               <template v-else>
