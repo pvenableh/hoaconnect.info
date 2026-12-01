@@ -419,7 +419,7 @@ const isLastVisibleStep = (step: number) => {
 
 <template>
   <AppCard class="w-full max-w-2xl mx-auto">
-    <CardHeader>
+    <div class="flex flex-col space-y-1.5 p-6">
       <CardTitle>{{ title }}</CardTitle>
       <CardDescription>{{ description }}</CardDescription>
 
@@ -447,7 +447,7 @@ const isLastVisibleStep = (step: number) => {
           />
         </div>
       </div>
-    </CardHeader>
+    </div>
 
     <CardContent class="space-y-6">
       <!-- Step 1: Organization Details -->
@@ -820,7 +820,7 @@ const isLastVisibleStep = (step: number) => {
       </div>
     </CardContent>
 
-    <CardFooter class="flex justify-between">
+    <div class="flex items-center justify-between p-6 pt-0">
       <AppButton
         v-if="canGoBack"
         variant="outline"
@@ -840,6 +840,6 @@ const isLastVisibleStep = (step: number) => {
       >
         {{ loading ? "Setting up..." : (paymentIsNext ? "Continue to Payment" : "Continue") }}
       </AppButton>
-    </CardFooter>
+    </div>
   </AppCard>
 </template>
