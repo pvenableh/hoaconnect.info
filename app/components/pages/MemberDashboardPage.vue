@@ -641,7 +641,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <!-- Recent Announcements -->
           <AppCard>
-            <CardHeader>
+            <div class="p-6 space-y-1.5">
               <div class="flex items-center justify-between">
                 <div>
                   <CardTitle>Announcements</CardTitle>
@@ -656,7 +656,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                   Building feed
                 </AppButton>
               </div>
-            </CardHeader>
+            </div>
             <CardContent>
               <!-- allow-hydration-pending: annLoading is true on the server and the first client render (no data yet), so the whole condition agrees. -->
               <WidgetRowSkeleton v-if="annLoading || newsPending" :rows="4" avatar-shape="square" :trailing="false" />
@@ -710,7 +710,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
 
           <!-- Recent Documents -->
           <AppCard>
-            <CardHeader>
+            <div class="p-6 space-y-1.5">
               <div class="flex items-center justify-between">
                 <div>
                   <CardTitle>Recent Documents</CardTitle>
@@ -720,7 +720,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                   View All
                 </AppButton>
               </div>
-            </CardHeader>
+            </div>
             <CardContent>
               <WidgetRowSkeleton v-if="docsLoading" :rows="4" avatar-shape="square" :trailing="false" />
               <div v-else-if="recentDocuments && recentDocuments.length > 0" class="space-y-3">
@@ -957,7 +957,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
 
         <!-- My Household summary -->
         <AppCard>
-          <CardHeader>
+          <div class="p-6 space-y-1.5">
             <div class="flex items-center justify-between">
               <div>
                 <CardTitle>My Household</CardTitle>
@@ -967,7 +967,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 Manage
               </AppButton>
             </div>
-          </CardHeader>
+          </div>
           <CardContent>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div class="rounded-lg t-bg-subtle p-4 text-center">
@@ -996,7 +996,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
 
         <!-- Board Member Status (only shown if user is a board member) -->
         <AppCard v-if="isBoardMember && activeBoardTerms.length > 0">
-          <CardHeader>
+          <div class="p-6 space-y-1.5">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-full t-bg-accent/20 flex items-center justify-center">
                 <Icon name="i-lucide-star" class="h-5 w-5 t-text-accent" />
@@ -1006,7 +1006,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 <CardDescription>Your current board position(s)</CardDescription>
               </div>
             </div>
-          </CardHeader>
+          </div>
           <CardContent>
             <div class="space-y-3">
               <div
@@ -1038,10 +1038,10 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
 
         <!-- Contact Information -->
         <AppCard v-if="organization?.phone || organization?.email">
-          <CardHeader>
+          <div class="p-6 space-y-1.5">
             <CardTitle>Contact Management</CardTitle>
             <CardDescription>Get in touch with your HOA management team</CardDescription>
-          </CardHeader>
+          </div>
           <CardContent>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <a
