@@ -111,12 +111,6 @@ const emailOptions = computed(() => {
   ];
 });
 
-// Calculate percentage for visual indicator
-const getPercentage = (loaded: number, total: number): number => {
-  if (total === 0) return 0;
-  return Math.round((loaded / total) * 100);
-};
-
 // Methods — one route (/api/org/communications/activity, docs/spec-delegation.md)
 // reads the counts, a page of events and the sent emails with the app's token,
 // so a helper holding Communications sees what an admin sees.
@@ -329,108 +323,41 @@ useSeoMeta({
         <!-- Main Content -->
         <template v-else>
           <!-- Stats Cards with Total Counts -->
-          <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-            <AppCard class="text-center relative overflow-hidden">
-              <CardContent class="pt-6 relative z-10">
-                <div class="text-2xl font-bold">
-                  {{ totalCounts.total.toLocaleString() }}
-                </div>
-                <div class="text-xs t-text-secondary uppercase tracking-wide">
-                  Total Events
-                </div>
-                <div
-                  v-if="activities.length < totalCounts.total"
-                  class="text-[10px] t-text-muted mt-1"
-                >
-                  {{ activities.length.toLocaleString() }} loaded
-                </div>
-              </CardContent>
-              <div
-                v-if="totalCounts.total > 0"
-                class="absolute bottom-0 left-0 h-1 bg-muted-foreground/30 transition-all duration-500"
-                :style="{ width: `${getPercentage(activities.length, totalCounts.total)}%` }"
-              ></div>
-            </AppCard>
+          <AppStatBand class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+            <AppStatCard
+              label="Total events"
+              :value="totalCounts.total.toLocaleString()"
+              :description="activities.length < totalCounts.total ? `${activities.length.toLocaleString()} loaded` : undefined"
+              icon="lucide:activity"
+            />
+            <AppStatCard
+              label="Delivered"
+              :value="totalCounts.delivered.toLocaleString()"
+              :description="loadedStats.delivered < totalCounts.delivered && totalCounts.delivered > 0 ? `${loadedStats.delivered.toLocaleString()} in view` : undefined"
+              icon="lucide:mail-check"
+            />
+            <AppStatCard
+              label="Opens"
+              :value="totalCounts.open.toLocaleString()"
+              :description="totalCounts.delivered > 0 ? `${Math.round((totalCounts.open / totalCounts.delivered) * 100)}% open rate` : undefined"
+              icon="lucide:mail-open"
+            />
+            <AppStatCard
+              label="Clicks"
+              :value="totalCounts.click.toLocaleString()"
+              :description="totalCounts.open > 0 ? `${Math.round((totalCounts.click / totalCounts.open) * 100)}% click rate` : undefined"
+              icon="lucide:mouse-pointer-click"
+            />
+            <AppStatCard
+              label="Bounces"
+              :value="totalCounts.bounce.toLocaleString()"
+              :description="totalCounts.delivered > 0 ? `${Math.round((totalCounts.bounce / (totalCounts.delivered + totalCounts.bounce)) * 100)}% bounce rate` : undefined"
+              icon="lucide:mail-x"
+            />
+          </AppStatBand>
 
-            <AppCard class="text-center relative overflow-hidden">
-              <CardContent class="pt-6 relative z-10">
-                <div class="text-2xl font-bold text-success">
-                  {{ totalCounts.delivered.toLocaleString() }}
-                </div>
-                <div class="text-xs t-text-secondary uppercase tracking-wide">
-                  Delivered
-                </div>
-                <div
-                  v-if="loadedStats.delivered < totalCounts.delivered && totalCounts.delivered > 0"
-                  class="text-[10px] t-text-muted mt-1"
-                >
-                  {{ loadedStats.delivered.toLocaleString() }} in view
-                </div>
-              </CardContent>
-              <div
-                v-if="totalCounts.total > 0"
-                class="absolute bottom-0 left-0 h-1 bg-success transition-all duration-500"
-                :style="{ width: `${getPercentage(totalCounts.delivered, totalCounts.total)}%` }"
-              ></div>
-            </AppCard>
-
-            <AppCard class="text-center relative overflow-hidden">
-              <CardContent class="pt-6 relative z-10">
-                <div class="text-2xl font-bold text-blue-700 dark:text-blue-200">
-                  {{ totalCounts.open.toLocaleString() }}
-                </div>
-                <div class="text-xs t-text-secondary uppercase tracking-wide">Opens</div>
-                <div v-if="totalCounts.delivered > 0" class="text-[10px] t-text-muted mt-1">
-                  {{ Math.round((totalCounts.open / totalCounts.delivered) * 100) }}% open rate
-                </div>
-              </CardContent>
-              <div
-                v-if="totalCounts.total > 0"
-                class="absolute bottom-0 left-0 h-1 bg-blue-500 transition-all duration-500"
-                :style="{ width: `${getPercentage(totalCounts.open, totalCounts.total)}%` }"
-              ></div>
-            </AppCard>
-
-            <AppCard class="text-center relative overflow-hidden">
-              <CardContent class="pt-6 relative z-10">
-                <div class="text-2xl font-bold text-purple-700 dark:text-purple-200">
-                  {{ totalCounts.click.toLocaleString() }}
-                </div>
-                <div class="text-xs t-text-secondary uppercase tracking-wide">Clicks</div>
-                <div v-if="totalCounts.open > 0" class="text-[10px] t-text-muted mt-1">
-                  {{ Math.round((totalCounts.click / totalCounts.open) * 100) }}% click rate
-                </div>
-              </CardContent>
-              <div
-                v-if="totalCounts.total > 0"
-                class="absolute bottom-0 left-0 h-1 bg-purple-500 transition-all duration-500"
-                :style="{ width: `${getPercentage(totalCounts.click, totalCounts.total)}%` }"
-              ></div>
-            </AppCard>
-
-            <AppCard class="text-center relative overflow-hidden">
-              <CardContent class="pt-6 relative z-10">
-                <div class="text-2xl font-bold text-warning">
-                  {{ totalCounts.bounce.toLocaleString() }}
-                </div>
-                <div class="text-xs t-text-secondary uppercase tracking-wide">Bounces</div>
-                <div v-if="totalCounts.delivered > 0" class="text-[10px] t-text-muted mt-1">
-                  {{
-                    Math.round(
-                      (totalCounts.bounce / (totalCounts.delivered + totalCounts.bounce)) * 100
-                    )
-                  }}% bounce rate
-                </div>
-              </CardContent>
-              <div
-                v-if="totalCounts.total > 0"
-                class="absolute bottom-0 left-0 h-1 bg-warning transition-all duration-500"
-                :style="{ width: `${getPercentage(totalCounts.bounce, totalCounts.total)}%` }"
-              ></div>
-            </AppCard>
-          </div>
-
-          <!-- Filters -->
+          <!-- Filters (behind one row on a phone) -->
+          <AppPhoneFold label="Filters">
           <div class="flex flex-col sm:flex-row gap-4 mb-6">
             <AppInput
               v-model="searchQuery"
@@ -470,6 +397,7 @@ useSeoMeta({
               </AppSelectContent>
             </Select>
           </div>
+          </AppPhoneFold>
 
           <!-- Activity Table with Infinite Scroll -->
           <AppCard>
