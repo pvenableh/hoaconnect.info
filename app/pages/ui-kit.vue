@@ -310,6 +310,28 @@ const stats = [
   { label: "Open requests", value: "3", icon: "lucide:inbox", trend: -5, trendPositive: false },
 ];
 
+// Card patterns (plan §3.5): Record tile, Grouped list, Summary strip, Callout.
+const kitTiles = [
+  { to: "#", title: "4B", subtitle: "Maya Chen", meta: "Owner", status: "ok", statusLabel: "Active" },
+  {
+    to: "#",
+    title: "3B",
+    subtitle: "Marcus Webb",
+    meta: "Tenant",
+    status: "bad",
+    statusLabel: "Past due",
+    figure: { label: "Balance", value: "$1,180.00", tone: "bad" },
+  },
+  { to: "#", title: "2A", subtitle: "Vacant", status: "neutral", statusLabel: "Inactive" },
+] as const;
+const kitStrip = [
+  { label: "Units", value: 24 },
+  { label: "Occupied", value: 22 },
+  { label: "Owing", value: 2, tone: "bad" as const },
+  { label: "Owed", value: "$1,592" },
+];
+const kitPatternsEmpty = ref(false);
+
 const settingsRows = [
   { icon: "lucide:building-2", label: "Association profile", hint: "Name, logo, address" },
   { icon: "lucide:credit-card", label: "Billing & subscription", hint: "Studio plan" },
@@ -811,6 +833,59 @@ const materials = [
             :loading="demoLoading"
             class="stagger-item"
           />
+        </div>
+      </section>
+
+      <!-- ── Card patterns ───────────────────────────────────────────── -->
+      <section data-kit="card-patterns">
+        <h2 class="type-section">Card patterns</h2>
+        <p class="type-body">
+          Four patterns replace hand-made cards: a Record tile for a thing you open, a
+          Grouped list for many of one kind, a Summary strip for a page's figures, and
+          the Callout for one thing that needs attention. Solid, with the glass finish.
+        </p>
+        <label class="type-meta mt-3 flex items-center gap-2">
+          <input v-model="kitPatternsEmpty" type="checkbox" /> Show the empty states
+        </label>
+
+        <h3 class="type-card mt-4">Record tile</h3>
+        <p class="type-meta">The whole tile opens; Edit and Delete sit in the ⋯ menu.</p>
+        <div v-if="!kitPatternsEmpty" class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
+          <AppRecordTile v-for="t in kitTiles" :key="t.title" v-bind="t">
+            <template #menu>
+              <DropdownMenuItem>Edit</DropdownMenuItem>
+              <DropdownMenuItem class="text-destructive">Delete</DropdownMenuItem>
+            </template>
+          </AppRecordTile>
+        </div>
+        <div v-else class="ios-card mt-2">
+          <AppEmptyState size="sm" icon="lucide:door-closed" title="No units yet" description="Add a unit and it appears here as a tile." />
+        </div>
+
+        <h3 class="type-card mt-6">Grouped list</h3>
+        <p class="type-meta">One surface; rows divided by hairlines.</p>
+        <AppGroupedList
+          class="mt-2"
+          :empty="kitPatternsEmpty"
+          empty-title="No vendors yet"
+          empty-description="Add a vendor and it is listed here."
+        >
+          <template v-if="!kitPatternsEmpty">
+            <AppGroupedRow title="Bayline Electric" meta="Electrical · 3 jobs" to="#" status="ok" status-label="Active" />
+            <AppGroupedRow title="Northside Plumbing" meta="Plumbing · 1 job" to="#" status="warn" status-label="Insurance expiring" trailing="$420" />
+            <AppGroupedRow title="Clearview Windows" meta="Glazing" to="#" status="neutral" status-label="Inactive" />
+          </template>
+        </AppGroupedList>
+
+        <h3 class="type-card mt-6">Summary strip</h3>
+        <p class="type-meta">One surface; at most 96 px tall; scrolls sideways when narrow.</p>
+        <AppSummaryStrip class="mt-2" :items="kitPatternsEmpty ? [] : kitStrip" />
+
+        <h3 class="type-card mt-6">Callout</h3>
+        <p class="type-meta">The existing attention treatment: <code>card-attention</code> on a solid card.</p>
+        <div class="ios-card card-attention mt-2 flex items-center gap-3 p-4">
+          <Icon name="lucide:triangle-alert" class="size-5 shrink-0" />
+          <p class="type-card">2 units are past due</p>
         </div>
       </section>
 

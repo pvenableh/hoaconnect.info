@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  formatBalance,
+  unitsSummary,
+  unitTiles,
+  type TileLink,
+} from "#core/shared/units/unit-tiles";
 
 const { confirm } = useConfirm();
 
 // Use useDirectusItems for list (read) operations only
 const { list: listUnits } = useDirectusItems("hoa_units");
+const { list: listLinks } = useDirectusItems("hoa_member_units");
 
 // Secured API functions for write operations (admin-only)
 const createUnit = async (data: { unit_number: string; status: string; organization: string }) => {
@@ -44,6 +52,7 @@ const orgId = computed(() => selectedOrgId.value);
 const organization = computed(() => currentOrg.value?.organization || null);
 
 // Fetch units
+const occupancy = ref<TileLink[]>([]);
 const {
   data: units,
   refresh,
@@ -65,7 +74,27 @@ const {
         sort: ["sort", "unit_number"],
       };
 
-      const result = await listUnits(query);
+      // Two reads for the whole page, never one per tile: the units, then every
+      // occupancy link in the community with the member's name and balance.
+      const [result, links] = await Promise.all([
+        listUnits(query),
+        listLinks({
+          fields: [
+            "unit_id",
+            "is_primary_unit",
+            "member_type",
+            "end_date",
+            "member_id.id",
+            "member_id.first_name",
+            "member_id.last_name",
+            "member_id.member_type",
+            "member_id.outstanding_balance",
+          ],
+          filter: { unit_id: { organization: { _eq: orgId.value } } },
+          limit: -1,
+        } as any).catch(() => []),
+      ]);
+      occupancy.value = (links || []) as unknown as TileLink[];
 
       return result || [];
     } catch (error) {
@@ -117,6 +146,25 @@ const existingNumbers = computed(() => (units.value || []).map((u: any) => Strin
 const handleBulkCreated = async () => {
   await refresh();
 };
+
+const tiles = computed(() =>
+  unitTiles((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10)),
+);
+const summary = computed(() => {
+  const t = unitsSummary(tiles.value);
+  return [
+    { label: "Units", value: t.units },
+    { label: "Occupied", value: t.occupied },
+    { label: "Vacant", value: t.vacant },
+    ...(t.owing
+      ? [
+          { label: "Owing", value: t.owing, tone: "bad" as const },
+          { label: "Owed", value: formatBalance(t.owed), tone: "bad" as const },
+        ]
+      : []),
+  ];
+});
+const unitById = (id: string) => (units.value || []).find((u: any) => u.id === id);
 
 const handleEdit = (unit: any) => {
   form.unit_number = unit.unit_number;
@@ -231,45 +279,40 @@ const handleDelete = async (id: string) => {
             </template>
           </AppPageHeader>
 
-          <!-- Units Grid -->
-          <div v-if="units?.length" class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <AppCard v-for="unit in units" :key="unit.id" class="stagger-item relative">
-              <NuxtLink :to="buildOrgPath(`/admin/units/${unit.id}`)" class="block hover:opacity-80 transition-opacity">
-                <CardHeader>
-                  <CardTitle class="text-center text-2xl">{{
-                    unit.unit_number
-                  }}</CardTitle>
-                  <CardDescription class="text-center capitalize">{{
-                    unit.status
-                  }}</CardDescription>
-                </CardHeader>
-              </NuxtLink>
-              <CardFooter class="flex flex-col gap-2">
-                <AppButton as-child variant="secondary" size="sm" class="w-full">
-                  <NuxtLink :to="buildOrgPath(`/admin/units/${unit.id}`)">
-                    <Icon name="lucide:folder-open" class="w-4 h-4 mr-1.5" /> Records
-                  </NuxtLink>
-                </AppButton>
-                <div class="flex gap-2 w-full">
-                  <AppButton
-                    @click="handleEdit(unit)"
-                    variant="outline"
-                    size="sm"
-                    class="flex-1"
-                  >
-                    Edit
-                  </AppButton>
-                  <AppButton
-                    @click="handleDelete(unit.id)"
-                    variant="destructive"
-                    size="sm"
-                    class="flex-1"
-                  >
-                    Delete
-                  </AppButton>
-                </div>
-              </CardFooter>
-            </AppCard>
+          <AppSummaryStrip v-if="tiles.length" :items="summary" />
+
+          <!-- Units: Record tiles. The whole tile opens the unit; Edit and Delete
+               are in its menu (plan §3.5). -->
+          <div v-if="tiles.length" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <AppRecordTile
+              v-for="tile in tiles"
+              :key="tile.id"
+              class="stagger-item"
+              :to="buildOrgPath(`/admin/units/${tile.id}`)"
+              :title="tile.number"
+              :subtitle="tile.occupant ?? 'Vacant'"
+              :meta="tile.role ?? undefined"
+              :status="tile.status"
+              :status-label="tile.statusLabel"
+              :menu-label="`More actions for unit ${tile.number}`"
+              :figure="
+                tile.balance > 0
+                  ? { label: 'Balance', value: formatBalance(tile.balance), tone: 'bad' }
+                  : undefined
+              "
+            >
+              <template #menu>
+                <DropdownMenuItem class="cursor-pointer" @select="handleEdit(unitById(tile.id))">
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  class="cursor-pointer text-destructive"
+                  @select="handleDelete(tile.id)"
+                >
+                  Delete
+                </DropdownMenuItem>
+              </template>
+            </AppRecordTile>
           </div>
 
           <div v-else class="ios-card">

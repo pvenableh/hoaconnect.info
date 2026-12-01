@@ -822,6 +822,20 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 		}
 	}
 
+	/* STATUS DOT — the small coloured disc on a Record tile or Grouped row. The
+	   meaning is also in words (aria-label), so colour is never the only signal. */
+	.status-dot {
+		display: inline-block;
+		flex: none;
+		width: 0.5625rem;
+		height: 0.5625rem;
+		border-radius: 50%;
+		background: var(--theme-text-muted);
+	}
+	.status-dot--ok { background: var(--success); }
+	.status-dot--warn { background: var(--warning); }
+	.status-dot--bad { background: var(--destructive); }
+
 	/* ATTENTION ON A SOLID CARD — the one treatment (decided 2026-11-18): a
 	   faint warning tint across the whole card, beside the icon and words that
 	   already say why. Never a coloured strip down one side: a strip fights the
