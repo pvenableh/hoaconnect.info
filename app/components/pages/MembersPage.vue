@@ -1084,13 +1084,13 @@ useSeoMeta({
                     {{ unlinkedActiveMembers.length === 1 ? "member has" : "members have" }}
                     no unit
                   </AlertTitle>
-                  <button
-                    type="button"
-                    class="sm:hidden col-start-2 justify-self-start underline underline-offset-2 min-h-11 text-sm"
+                  <AppButton
+                    variant="link"
+                    class="sm:hidden col-start-2 justify-self-start min-h-11 px-0 text-sm"
                     @click="showUnlinkedOnly"
                   >
                     Show active members
-                  </button>
+                  </AppButton>
                   <AlertDescription class="max-sm:hidden">
                     Until a member is linked to a unit, their owner/tenant status
                     falls back to the value on their own record. Edit a member to
