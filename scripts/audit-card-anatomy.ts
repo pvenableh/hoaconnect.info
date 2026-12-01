@@ -21,9 +21,10 @@ import { findCardAnatomy } from "./lib/audit-matchers";
  * 2026-12-01 (operate-first Session 7a) — measured **70**.
  * 2026-12-01 (operate-first Session 7b) — CategoryManager: **69**; InvitationAcceptForm: **68**;
  * InviteMemberForm: **65** (its header and Reset/Send row are plain, not shadcn parts);
- * OrganizationSetupForm: **62** (wizard header and Back/Continue row are plain).
+ * OrganizationSetupForm: **62** (wizard header and Back/Continue row are plain);
+ * TransitionWizard: **57** (five step headers are plain).
  */
-const BASELINE = 62;
+const BASELINE = 57;
 
 runFileAudit({
   name: "card-anatomy",

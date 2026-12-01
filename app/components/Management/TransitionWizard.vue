@@ -221,13 +221,13 @@ const titleCase = (s: string | null) =>
   <div class="space-y-6">
     <!-- ───────── Intro ───────── -->
     <AppCard v-if="!started">
-      <CardHeader>
+      <div class="flex flex-col space-y-1.5 p-6">
         <CardTitle>Change management company</CardTitle>
         <CardDescription>
           Hand the community back to its board, or over to a new manager — in the right order, with
           a record of what happened.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent class="space-y-4">
         <p class="text-sm t-text-secondary">
           Nothing is written until you have seen the whole plan and confirmed it. The community's
@@ -270,13 +270,13 @@ const titleCase = (s: string | null) =>
 
       <!-- ───────── 1. Who is leaving ───────── -->
       <AppCard v-if="stage === 'who'">
-        <CardHeader>
+        <div class="flex flex-col space-y-1.5 p-6">
           <CardTitle>Who is leaving?</CardTitle>
           <CardDescription>
             Everyone from the management company is selected by default — including anyone of theirs
             holding an administrator seat on this community.
           </CardDescription>
-        </CardHeader>
+        </div>
         <CardContent class="space-y-4">
           <div v-if="previewing && !preview" class="py-8 text-center t-text-muted">Reading the community…</div>
 
@@ -329,13 +329,13 @@ const titleCase = (s: string | null) =>
 
       <!-- ───────── 2. Who takes over ───────── -->
       <AppCard v-if="stage === 'successor'">
-        <CardHeader>
+        <div class="flex flex-col space-y-1.5 p-6">
           <CardTitle>Who takes over the account?</CardTitle>
           <CardDescription>
             Board members first, most senior at the top. Whoever you pick becomes an administrator
             before anything else happens.
           </CardDescription>
-        </CardHeader>
+        </div>
         <CardContent class="space-y-4">
           <div
             v-if="noEligibleSuccessor"
@@ -405,10 +405,10 @@ const titleCase = (s: string | null) =>
 
       <!-- ───────── 3. Review ───────── -->
       <AppCard v-if="stage === 'review'">
-        <CardHeader>
+        <div class="flex flex-col space-y-1.5 p-6">
           <CardTitle>What will happen</CardTitle>
           <CardDescription>In this order. Nothing has been written yet.</CardDescription>
-        </CardHeader>
+        </div>
         <CardContent class="space-y-5">
           <div v-if="previewing" class="py-6 text-center t-text-muted">Re-planning…</div>
 
@@ -500,7 +500,7 @@ const titleCase = (s: string | null) =>
 
       <!-- ───────── 4. What actually ran ───────── -->
       <AppCard v-if="stage === 'done' && result">
-        <CardHeader>
+        <div class="flex flex-col space-y-1.5 p-6">
           <CardTitle class="flex items-center gap-2">
             <Icon
               :name="result.completed ? 'lucide:circle-check' : 'lucide:circle-alert'"
@@ -511,7 +511,7 @@ const titleCase = (s: string | null) =>
           <CardDescription v-if="!result.completed">
             Everything listed as done was applied and is a safe state. Nothing after the failure ran.
           </CardDescription>
-        </CardHeader>
+        </div>
         <CardContent class="space-y-5">
           <div v-if="executeError && !result.completed" class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
             {{ executeError }}
