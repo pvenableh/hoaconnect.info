@@ -334,7 +334,7 @@ useSeoMeta({ title: "Design your site" });
             update live.
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <AppButton variant="outline" size="sm" @click="showWizard = true">
             <Icon name="lucide:sparkles" class="w-4 h-4 mr-1.5" /> Generate with AI
           </AppButton>

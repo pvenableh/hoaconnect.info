@@ -73,7 +73,7 @@
 
   const contentSel = [
     "main .ios-card", "main form", "main [data-empty]", "main section", "main [class*=card]",
-    "main .app-drop-target", "main .channel-row", "main .space-y-4 > *", "main .space-y-6 > *",
+    "main .app-drop-target", "main .channel-row", "main .space-y-3 > *", "main [class*=rounded-xl]", "main .space-y-4 > *", "main .space-y-6 > *",
   ].join(",");
   const content = topmost(contentSel);
   const firstContentTop = content ? Math.round(content.getBoundingClientRect().top) : null;

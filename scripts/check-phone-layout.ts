@@ -38,6 +38,10 @@ for (const path of routes) {
     await page.addStyleTag({ content: NO_MOTION });
     await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500);
+    // A page's own loading spinner is not its content: wait for it to go (up to 10 s).
+    await page
+      .waitForFunction(() => !document.querySelector("main .spinner-ios"), undefined, { timeout: 10000 })
+      .catch(() => {});
     const r = (await page.evaluate(probe)) as ProbeResult;
     results.push(r);
     console.log(formatLine(path, r));
