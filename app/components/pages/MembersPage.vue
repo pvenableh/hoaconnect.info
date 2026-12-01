@@ -522,21 +522,6 @@ const handleRestore = (member: any) => {
 
 // Name, email and role identify a member; everything else is context, so it
 // drops away on a phone rather than forcing the table sideways.
-const memberColumns = [
-  { key: "name", label: "Name", sortable: true, value: (r: any) => `${r.first_name} ${r.last_name}` },
-  { key: "email", label: "Email", sortable: true },
-  { key: "phone", label: "Phone", hideOnMobile: true, value: (r: any) => r.phone || "—" },
-  { key: "company", label: "Company", hideOnMobile: true, value: (r: any) => r.company || "—" },
-  { key: "member_type", label: "Type", sortable: true, hideOnMobile: true },
-  { key: "role", label: "Role" },
-  { key: "units", label: "Unit(s)", hideOnMobile: true },
-  // Two DIFFERENT questions, deliberately side by side: Status is standing in
-  // the community, Portal is how far along they are on the app. Collapsing them
-  // is the mistake this workstream exists to avoid.
-  { key: "status", label: "Status", sortable: true, hideOnMobile: true },
-  { key: "onboarding", label: "Portal", hideOnMobile: true },
-  { key: "actions", label: "Actions", align: "right" as const },
-];
 
 const statusBadgeVariant = (status: string) =>
   status === "active" ? "default" : status === "archived" ? "outline" : "secondary";
@@ -1071,9 +1056,8 @@ useSeoMeta({
               </div>
             </div>
 
-            <!-- Members Table -->
-            <AppCard>
-              <CardContent class="pt-6 max-sm:pt-4 space-y-4">
+            <!-- Members: filters, then one grouped list -->
+            <div class="space-y-4">
                 <!--
                   Archived used to be unreachable from this page entirely. The
                   counts sit on the options so an admin can see that former
@@ -1164,189 +1148,150 @@ useSeoMeta({
                   </p>
                 </div>
 
-                <AppDataTable
-                  :columns="memberColumns"
-                  :rows="members || []"
-                  empty-title="No members yet"
-                  empty-description="Add members directly, or invite them to create their own login."
+                <AppGroupedList
+                  :empty="!(members || []).length"
                   empty-icon="lucide:users"
+                  :empty-title="!allMembers?.length ? 'No members yet' : 'No members match these filters'"
+                  :empty-description="
+                    !allMembers?.length
+                      ? 'Add members directly, or invite them to create their own login.'
+                      : 'Try a different Show or portal setting.'
+                  "
                 >
-                  <template #cell-name="{ row }">
-                    <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span class="font-medium t-text">
-                        {{ row.first_name }} {{ row.last_name }}
-                      </span>
-                      <MembersEmailStatusChip
-                        v-if="emailStatus.available.value"
-                        :status="emailStatus.statusFor(row.id)"
-                        :member-name="`${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email || 'this member'"
-                        @clear="(what) => clearEmailStatus(row.id, what)"
-                      />
-                    </span>
-                  </template>
-                  <template #cell-member_type="{ row }">
-                    <span class="capitalize">{{ residencyLabel(row) }}</span>
-                  </template>
-                  <template #cell-role="{ row }">
-                    <span class="inline-flex flex-wrap items-center gap-1">
-                      <span
-                        class="text-xs px-2 py-1 rounded-full font-medium"
-                        :class="getRoleBadgeClass(row.role)"
-                      >
-                        {{ getRoleDisplay(row.role) }}
-                      </span>
-                      <span
-                        v-if="helperAreasOf(row.id).length"
-                        class="rounded-full t-bg-subtle px-2 py-0.5 type-micro t-text-secondary"
-                        :title="`Helps with ${helperAreasOf(row.id).join(', ')}`"
-                        data-helper-chip
-                      >
-                        Helps · {{ helperAreasOf(row.id).join(", ") }}
-                      </span>
-                      <span
-                        v-if="isPostingPaused(row.id)"
-                        class="rounded-full bg-warning/15 px-2 py-0.5 type-micro text-warning"
-                        data-posting-paused-chip
-                      >
-                        Posting paused
-                      </span>
-                    </span>
-                  </template>
-                  <template #cell-units="{ row }">
-                    <span v-if="isUnlinked(row)" class="inline-flex items-center gap-1.5 t-text-accent">
-                      <Icon name="lucide:alert-triangle" class="w-3.5 h-3.5" />
-                      <button
-                        type="button"
-                        class="underline underline-offset-2"
-                        title="This active member has no unit. Edit them to link one."
-                        @click="handleEdit(row)"
-                      >
-                        No unit
-                      </button>
-                    </span>
-                    <span v-else>{{ formatUnits(row) }}</span>
-                  </template>
-                  <template #cell-status="{ row }">
-                    <AppBadge :variant="statusBadgeVariant(row.status)" class="capitalize">
-                      {{ row.status }}
-                    </AppBadge>
-                  </template>
-                  <!--
-                    Three states, never two: "has an account", "invited, not
-                    accepted" and "not yet invited" are different situations
-                    with different next actions, and the Yes/No badge this
-                    replaces collapsed the last two into "No".
-                  -->
-                  <template #cell-onboarding="{ row }">
-                    <AppBadge
-                      :variant="onboardingBadgeVariant(memberOnboarding(row)?.state)"
-                      :title="onboardingHint(row)"
-                    >
-                      {{ memberOnboarding(row)?.label || "—" }}
-                      <span v-if="memberOnboarding(row)?.expired" class="ml-1 opacity-70">· expired</span>
-                    </AppBadge>
-                  </template>
-                  <template #cell-actions="{ row }">
-                    <div class="flex items-center justify-end gap-2">
-                      <!-- A direct message (Phase 7.3): members with a login, not yourself. -->
-                      <AppButton
-                        v-if="canMessage(row)"
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label="Message member"
-                        title="Message"
-                        data-testid="member-message"
-                        @click="startDirectMessage(row.user.id)"
-                      >
-                        <Icon name="lucide:message-circle" />
-                      </AppButton>
-                      <AppButton
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label="Edit member"
-                        @click="handleEdit(row)"
-                      >
-                        <Icon name="lucide:pencil" />
-                      </AppButton>
-                      <!--
-                        Archive is the reversible answer and Delete is not, so an
-                        archived row offers Restore where the others offer
-                        Archive. Delete stays available but stops being the only
-                        way to take someone off the active roster.
-                      -->
-                      <AppButton
-                        v-if="row.status === 'archived'"
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label="Restore member"
-                        title="Restore member"
-                        @click="handleRestore(row)"
-                      >
-                        <Icon name="lucide:undo-2" />
-                      </AppButton>
-                      <AppButton
-                        v-else
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label="Archive member"
-                        title="Archive member"
-                        @click="handleArchive(row)"
-                      >
-                        <Icon name="lucide:archive" />
-                      </AppButton>
-                      <AppButton
-                        variant="destructive"
-                        size="icon-sm"
-                        aria-label="Delete member"
-                        @click="handleDelete(row.id)"
-                      >
-                        <Icon name="lucide:trash-2" />
-                      </AppButton>
-                    </div>
-                  </template>
-
-                  <template #empty>
+                  <template #empty-actions>
                     <!-- First run = no members at all; a filter that excludes
                          everyone is a different event and says so. -->
-                    <AppEmptyState
-                      v-if="!allMembers?.length"
-                      icon="lucide:users"
-                      title="Add your community's members"
-                      description="Add members directly, or invite them to create their own login."
-                      :steps="[
-                        'Add each member to the roster',
-                        'Link each member to their unit',
-                        'Invite them to create a portal login',
-                      ]"
-                      footnote="You can edit or archive a member at any time."
-                      size="sm"
-                    >
-                      <template #actions>
-                        <AppButton @click="handleAddMember">
-                          <Icon name="lucide:user-plus" />
-                          Add Member
-                        </AppButton>
-                        <AppButton variant="outline" @click="activeTab = 'invite'">
-                          <Icon name="lucide:mail" />
-                          Invite Member
-                        </AppButton>
-                        <AppButton variant="outline" @click="showImport = true">
-                          <Icon name="lucide:file-up" />
-                          Import
-                        </AppButton>
-                      </template>
-                    </AppEmptyState>
-                    <AppEmptyState
-                      v-else
-                      variant="search"
-                      title="No members match these filters"
-                      description="Try a different Show or portal setting."
-                      size="sm"
-                    />
+                    <template v-if="!allMembers?.length">
+                      <AppButton @click="handleAddMember">
+                        <Icon name="lucide:user-plus" />
+                        Add Member
+                      </AppButton>
+                      <AppButton variant="outline" @click="activeTab = 'invite'">
+                        <Icon name="lucide:mail" />
+                        Invite Member
+                      </AppButton>
+                      <AppButton variant="outline" @click="showImport = true">
+                        <Icon name="lucide:file-up" />
+                        Import
+                      </AppButton>
+                    </template>
                   </template>
-                </AppDataTable>
-              </CardContent>
-            </AppCard>
+                  <div
+                    v-for="row in members || []"
+                    :key="row.id"
+                    data-record-row
+                    class="flex items-center gap-2 pr-2"
+                  >
+                    <div class="min-w-0 flex-1 px-4 py-3">
+                      <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span class="type-card">{{ row.first_name }} {{ row.last_name }}</span>
+                        <MembersEmailStatusChip
+                          v-if="emailStatus.available.value"
+                          :status="emailStatus.statusFor(row.id)"
+                          :member-name="`${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email || 'this member'"
+                          @clear="(what) => clearEmailStatus(row.id, what)"
+                        />
+                      </span>
+                      <p class="type-meta truncate">
+                        <span class="capitalize">{{ residencyLabel(row) }}</span>
+                        <template v-if="isUnlinked(row)">
+                          ·
+                          <span class="inline-flex items-center gap-1 t-text-accent">
+                            <Icon name="lucide:alert-triangle" class="w-3.5 h-3.5" />
+                            <!-- allow-raw-button: an inline link-styled action inside a row's meta line -->
+                            <button
+                              type="button"
+                              class="underline underline-offset-2"
+                              title="This active member has no unit. Edit them to link one."
+                              @click="handleEdit(row)"
+                            >
+                              No unit
+                            </button>
+                          </span>
+                        </template>
+                        <template v-else-if="formatUnits(row)"> · {{ formatUnits(row) }}</template>
+                        <template v-if="row.email"> · {{ row.email }}</template>
+                      </p>
+                      <p class="mt-1 inline-flex flex-wrap items-center gap-1">
+                        <span
+                          class="text-xs px-2 py-0.5 rounded-full font-medium"
+                          :class="getRoleBadgeClass(row.role)"
+                        >
+                          {{ getRoleDisplay(row.role) }}
+                        </span>
+                        <span
+                          v-if="helperAreasOf(row.id).length"
+                          class="rounded-full t-bg-subtle px-2 py-0.5 type-micro t-text-secondary"
+                          :title="`Helps with ${helperAreasOf(row.id).join(', ')}`"
+                          data-helper-chip
+                        >
+                          Helps · {{ helperAreasOf(row.id).join(", ") }}
+                        </span>
+                        <span
+                          v-if="isPostingPaused(row.id)"
+                          class="rounded-full bg-warning/15 px-2 py-0.5 type-micro text-warning"
+                          data-posting-paused-chip
+                        >
+                          Posting paused
+                        </span>
+                        <AppBadge :variant="statusBadgeVariant(row.status)" class="capitalize">
+                          {{ row.status }}
+                        </AppBadge>
+                        <!--
+                          Three states, never two: "has an account", "invited, not
+                          accepted" and "not yet invited" are different situations
+                          with different next actions.
+                        -->
+                        <AppBadge
+                          :variant="onboardingBadgeVariant(memberOnboarding(row)?.state)"
+                          :title="onboardingHint(row)"
+                        >
+                          {{ memberOnboarding(row)?.label || "—" }}
+                          <span v-if="memberOnboarding(row)?.expired" class="ml-1 opacity-70">· expired</span>
+                        </AppBadge>
+                      </p>
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger as-child>
+                        <AppButton
+                          variant="ghost"
+                          size="icon-sm"
+                          :aria-label="`More actions for ${row.first_name} ${row.last_name}`"
+                        >
+                          <Icon name="lucide:ellipsis" />
+                        </AppButton>
+                      </DropdownMenuTrigger>
+                      <AppDropdownMenuContent align="end">
+                        <!-- A direct message (Phase 7.3): members with a login, not yourself. -->
+                        <DropdownMenuItem
+                          v-if="canMessage(row)"
+                          data-testid="member-message"
+                          @select="startDirectMessage(row.user.id)"
+                        >
+                          <Icon name="lucide:message-circle" class="w-4 h-4 mr-2" /> Message
+                        </DropdownMenuItem>
+                        <DropdownMenuItem @select="handleEdit(row)">
+                          <Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit
+                        </DropdownMenuItem>
+                        <!--
+                          Archive is the reversible answer and Delete is not, so an
+                          archived row offers Restore where the others offer Archive.
+                        -->
+                        <DropdownMenuItem v-if="row.status === 'archived'" @select="handleRestore(row)">
+                          <Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Restore
+                        </DropdownMenuItem>
+                        <DropdownMenuItem v-else @select="handleArchive(row)">
+                          <Icon name="lucide:archive" class="w-4 h-4 mr-2" /> Archive
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem class="text-destructive" @select="handleDelete(row.id)">
+                          <Icon name="lucide:trash-2" class="w-4 h-4 mr-2" /> Delete
+                        </DropdownMenuItem>
+                      </AppDropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </AppGroupedList>
+            </div>
           </div>
 
           <!-- Invite Tab -->
