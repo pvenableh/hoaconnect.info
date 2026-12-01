@@ -351,8 +351,8 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
 <template>
   <div class="space-y-6">
     <!-- Header Actions -->
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-4">
         <!-- Status Filter -->
         <div class="flex items-center gap-2">
           <label class="text-sm font-medium t-text-secondary">Status:</label>

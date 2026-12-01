@@ -566,7 +566,7 @@ const handleBatchUploadComplete = async () => {
           </div>
 
           <!-- File Library Header Actions -->
-          <div class="flex justify-end gap-3 mb-6">
+          <div class="flex flex-wrap justify-end gap-3 mb-6">
             <!-- Edit Selected button (shown when documents are selected) -->
             <AppButton
               v-if="selectedDocuments.size > 0"
