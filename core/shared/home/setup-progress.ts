@@ -187,3 +187,33 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
 export function missingRequired(p: SetupProgress): SetupStep[] {
   return p.steps.filter((s) => s.required && !s.done);
 }
+
+/**
+ * The line under a disabled Go live button: how many required steps are open
+ * and which. Null when nothing blocks it (or the community already runs).
+ */
+export function goLiveHint(p: SetupProgress): string | null {
+  if (p.launched) return null;
+  const open = missingRequired(p);
+  if (!open.length) return null;
+  return `${plural(open.length, "step")} left: ${open.map((s) => s.label).join(", ")}`;
+}
+
+export type WorkspaceHome = "checklist" | "dashboard" | "member" | "public";
+
+/**
+ * Which home `/{slug}` renders (docs/plan-operate-first-ux.md §3.1). An admin of
+ * a community that is setting up gets the checklist; once it runs, or when the
+ * progress cannot be read, the dashboard. Members and an admin previewing the
+ * member view are unaffected by the state.
+ */
+export function workspaceHome(v: {
+  workspaceUser: boolean;
+  admin: boolean;
+  previewingMember: boolean;
+  state?: SetupProgress["state"] | null;
+}): WorkspaceHome {
+  if (!v.workspaceUser) return "public";
+  if (!v.admin || v.previewingMember) return "member";
+  return v.state === "setting_up" ? "checklist" : "dashboard";
+}
