@@ -319,7 +319,8 @@ first two steps are still forty forms each.
 | 1 | [x] 2026-12-01 | D1–D5 decided; see the three lines below |
 | 2 | [x] 2026-12-01 | Lifecycle, spec and pure code; see the three lines below |
 | 3 | [x] 2026-12-01 | Setup home and Go live; see the three lines below |
-| 4–13, 7a, 7b | [ ] | Not started |
+| 4 | [x] 2026-12-01 | Bulk entry; see the three lines below |
+| 5–13, 7a, 7b | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -335,6 +336,11 @@ Session 3 (2026-12-01):
 - Shipped: while a community is setting up, an admin's `/{slug}` is `Home/SetupChecklist.vue` (required and optional groups, each step linking to its page, progress re-read on every visit to the home); Go live is enabled only when `canGoLive`, otherwise the line under it names the open steps (`goLiveHint`); it confirms with `useConfirm()`, posts `/api/org/go-live` and swaps to the dashboard in place. `workspaceHome()` in `setup-progress.ts` picks the home, with a table test (`tests/shared/setup-home.test.ts`). `/demo` still opens on the dashboard; the checklist and Go live were seen in the browser pane by stubbing both endpoints in the page (no Directus writes). Gate G green (324 files, 5160 tests, 24 audits).
 - Deviated: a step "returns" by Back or the dock, not by the completing page sending you home (that would mean editing those pages, outside this row); the home re-reads on return so the step shows done. A failed progress read falls back to the dashboard. The dock and section pills still show the running layout while setting up (Session 5), and at 375 px the long page title runs into the switcher chevron in the bar (Session 6). In the browser pane the confirm dialog ignored pointer clicks after several client navigations and needed the keyboard; not reproduced outside the pane.
 - Commits: f312722e, 64862148, and this one.
+
+Session 4 (2026-12-01):
+- Shipped: `core/shared/units/bulk-units.ts` (pattern floors × per-floor numbers with prefix and digits, or pasted rows with an optional status column) and `core/shared/members/bulk-members.ts` (pasted rows or CSV, header in any order or name/email/unit/type positional; `blockedEmails` runs the single invite's `inviteGateFor` plus pending invitations), with table tests; `POST /api/hoa/units/bulk-create` and `POST /api/hoa/invite-members` (admin of that community only, rows re-checked server-side, one `createItems` per request, per-row results), with route tests; `issueInvitations` in `invitations.ts` (one org read, one role read, one create, then the emails; `issueInvitation` wraps it). "Add several" on Units and "Import" on Members as bottom sheets (input → preview table with per-row problems → create → count and skipped-with-reason); the checklist's Units and Members steps open them (`?bulk=1`, `?import=1`) until done. On `/demo`: 40 units (floors 3–12, 01–04) and 40 pasted members at example.com in 65 s end to end, including dismissing the What's-new dialog; the server log shows all 40 invitation emails suppressed by the demo guardrail, none sent. Then deleted exactly those 40 invitations and 40 units by id (the demo is back to its 4 units); bulk invite creates no `hoa_members` rows. Gate G green (326 files, 5199 tests, 24 audits).
+- Deviated: opened `core/server/utils/invitations.ts` (to batch the single invite's logic) beyond the listed files. The pattern runs floors 3–12 because the demo already has 101, 102, 201 and 202; the sheet flagged those four as existing when tried with floors 1–10. Bulk invites always use the Member role (owners and tenants); managers and admins stay one at a time. A one-person `issueInvitations` keeps the single `createItem` so the existing invite tests are unchanged. The CSV is read in the browser (file → text), not uploaded.
+- Commits: d9e96272, e7c48573, 5657d222, 88ff6e19, and this one.
 
 ## 8. Not in this plan
 
