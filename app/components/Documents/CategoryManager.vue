@@ -269,36 +269,33 @@ async function createAllPredefinedCategories() {
 </script>
 
 <template>
-  <AppCard>
-    <div class="px-6 pt-6">
-      <div class="flex items-center justify-between">
-        <div>
-          <CardTitle>Document Categories</CardTitle>
-          <CardDescription>Organize your documents into categories</CardDescription>
+  <div class="space-y-6">
+    <section class="space-y-2">
+      <div class="flex items-center justify-between gap-3 px-1">
+        <div class="min-w-0">
+          <h2 class="type-section">Document Categories</h2>
+          <p class="type-meta">Organize your documents into categories</p>
         </div>
-        <AppButton @click="openNewDialog" size="sm">
+        <AppButton @click="openNewDialog" size="sm" class="shrink-0">
           <Icon name="heroicons:plus" class="h-4 w-4 mr-2" />
           Add Category
         </AppButton>
       </div>
-    </div>
-    <CardContent>
-      <!-- Category list -->
-      <div v-if="categories && categories.length > 0" class="space-y-2">
-        <div
-          v-for="category in categories"
-          :key="category.id"
-          class="flex items-center gap-4 p-3 rounded-lg border t-bg-elevated hover:t-bg-subtle transition-colors"
-        >
-          <!-- Icon -->
+
+      <AppGroupedList
+        :empty="!categories || categories.length === 0"
+        empty-icon="heroicons:folder"
+        empty-title="No categories yet"
+        empty-description="Create one to organize your documents."
+      >
+        <div v-for="category in categories" :key="category.id" class="flex items-center gap-3 px-4 py-3">
           <div class="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
             <Icon :name="category.icon || 'heroicons:folder'" class="h-5 w-5 text-primary" />
           </div>
 
-          <!-- Info -->
           <div class="flex-1 min-w-0">
-            <h4 class="font-medium t-text">{{ category.name }}</h4>
-            <p v-if="category.description" class="text-sm t-text-muted truncate">
+            <h3 class="type-card truncate">{{ category.name }}</h3>
+            <p v-if="category.description" class="type-meta truncate">
               {{ category.description }}
             </p>
             <div class="flex items-center gap-2 mt-1">
@@ -319,63 +316,57 @@ async function createAllPredefinedCategories() {
             </div>
           </div>
 
-          <!-- Actions -->
-          <div class="flex items-center gap-2">
-            <AppButton variant="ghost" size="sm" @click="openEditDialog(category)">
+          <div class="flex items-center gap-1">
+            <AppButton variant="ghost" size="sm" aria-label="Edit category" @click="openEditDialog(category)">
               <Icon name="heroicons:pencil" class="h-4 w-4" />
             </AppButton>
-            <AppButton variant="ghost" size="sm" @click="deleteCategory(category)">
+            <AppButton variant="ghost" size="sm" aria-label="Delete category" @click="deleteCategory(category)">
               <Icon name="heroicons:trash" class="h-4 w-4 text-red-500" />
             </AppButton>
           </div>
         </div>
+      </AppGroupedList>
+    </section>
+
+    <!-- Quick Setup Section -->
+    <section v-if="availablePredefinedCategories.length > 0" class="space-y-2">
+      <div class="flex items-center justify-between gap-3 px-1">
+        <div class="min-w-0">
+          <h2 class="type-section">Quick Setup</h2>
+          <p class="type-meta">Add common HOA document categories</p>
+        </div>
+        <AppButton
+          variant="outline"
+          size="sm"
+          class="shrink-0"
+          @click="createAllPredefinedCategories"
+          :disabled="creatingPredefined"
+        >
+          <Icon name="heroicons:sparkles" class="h-4 w-4 mr-2" />
+          {{ creatingPredefined ? 'Creating...' : 'Add All' }}
+        </AppButton>
       </div>
 
-      <!-- Empty state -->
-      <div v-else class="text-center py-8 t-text-muted">
-        <Icon name="heroicons:folder" class="h-12 w-12 mx-auto mb-3 t-text-muted opacity-60" />
-        <p>No categories yet. Create one to organize your documents.</p>
-      </div>
-
-      <!-- Quick Setup Section -->
-      <div v-if="availablePredefinedCategories.length > 0" class="mt-6 pt-6 border-t">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h4 class="font-medium t-text">Quick Setup</h4>
-            <p class="text-sm t-text-muted">Add common HOA document categories</p>
+      <AppGroupedList>
+        <button
+          v-for="template in availablePredefinedCategories"
+          :key="template.slug"
+          @click="createPredefinedCategory(template)"
+          :disabled="creatingPredefined"
+          class="flex w-full min-h-[44px] items-center gap-3 px-4 py-3 text-left transition-colors hover:t-bg-subtle disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <div class="w-8 h-8 rounded-lg t-bg-subtle flex items-center justify-center flex-shrink-0">
+            <Icon :name="template.icon" class="h-4 w-4 t-text-secondary" />
           </div>
-          <AppButton
-            variant="outline"
-            size="sm"
-            @click="createAllPredefinedCategories"
-            :disabled="creatingPredefined"
-          >
-            <Icon name="heroicons:sparkles" class="h-4 w-4 mr-2" />
-            {{ creatingPredefined ? 'Creating...' : 'Add All' }}
-          </AppButton>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-          <button
-            v-for="template in availablePredefinedCategories"
-            :key="template.slug"
-            @click="createPredefinedCategory(template)"
-            :disabled="creatingPredefined"
-            class="flex items-center gap-3 p-3 rounded-lg border border-dashed t-border hover:border-primary hover:bg-primary/5 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <div class="w-8 h-8 rounded-lg t-bg-subtle flex items-center justify-center flex-shrink-0">
-              <Icon :name="template.icon" class="h-4 w-4 t-text-secondary" />
-            </div>
-            <div class="min-w-0">
-              <p class="text-sm font-medium t-text truncate">{{ template.name }}</p>
-              <p class="text-xs t-text-muted truncate">{{ template.description }}</p>
-            </div>
-            <Icon name="heroicons:plus" class="h-4 w-4 t-text-muted ml-auto flex-shrink-0" />
-          </button>
-        </div>
-      </div>
-    </CardContent>
-  </AppCard>
+          <div class="min-w-0">
+            <p class="type-card truncate">{{ template.name }}</p>
+            <p class="type-meta truncate">{{ template.description }}</p>
+          </div>
+          <Icon name="heroicons:plus" class="h-4 w-4 t-text-muted ml-auto flex-shrink-0" />
+        </button>
+      </AppGroupedList>
+    </section>
+  </div>
 
   <!-- Add/Edit Dialog -->
   <AppBottomSheet
