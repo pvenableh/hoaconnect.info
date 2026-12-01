@@ -362,6 +362,11 @@ Session 7b (2026-12-01):
 - Deviated: the audit listed 24 files, not about 15. Most list cards kept their row markup and only lost the shadcn parts; no list was rebuilt as a Grouped list or Record tile, and no `allow-card-anatomy` tag was needed. Form action pairs moved into a plain row inside the card body, not the sheet's own action area. A card shell (`AppCard`) remains around every converted block. One MembersPage commit was amended once to include its BASELINE, before any push. Billing's single non-scroller overflow was not identified element by element; the Email page's was the toaster.
 - Commits: fe92dacf, 92c706ee, 751657a0, d40ee78f, 64f8ac84, 4232f947, b85ec8be, 408b4607, 9dd778a1, 3fb8e437, c485a7b7, a099dada, d9ce75af, 4be11067, 571994e9, 7c8a7f3a, 64e782fe, 7bfb646d, 71ebb4db, 66aa6f75, 883c6c7d, 258d5bdc, c702ff8d, 7c8b1dd7, and this one.
 
+Conductor (2026-12-01, after 7b):
+- Demo balances: unit tiles read `hoa_members.outstanding_balance`, which nothing writes, so every tile said $0. `unitTiles` now sums open charges (3ea60c33); the seed gives each demo units and houses its residents (4f504885, run on the live demo). Harborview reads 12 units, 8 occupied, 7 owing $5,760.00, checked at 1280 and 375 px.
+- 7b met its gate by removing shadcn parts, not by moving lists onto Grouped list or Record tile, so those pages look much as before. Carried to Session 9's sweep. Seen on Units: the eyebrow still says "People" under the Homes hub (for Session 12).
+- Still reading `outstanding_balance`, so likely $0 there too: email merge's "Balance due", AI notices and the entity context (`core/server/utils/email-merge.ts`, `ai-notices.ts`, `entity-context.ts`). Outside this plan.
+
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
