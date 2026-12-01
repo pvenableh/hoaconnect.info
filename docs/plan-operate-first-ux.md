@@ -324,7 +324,8 @@ first two steps are still forty forms each.
 | 6 | [x] 2026-12-01 | Header and dock; see the three lines below |
 | 7 | [x] 2026-12-01 | One name per destination; see the three lines below |
 | 7a | [x] 2026-12-01 | Card material and patterns; see the three lines below |
-| 8–13, 7b | [ ] | Not started |
+| 7b | [x] 2026-12-01 | Card sweep; see the three lines below |
+| 8–13 | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -355,6 +356,11 @@ Session 7a (2026-12-01):
 - Shipped: option A's material from one token set in `earnest-ui.css` (`--card-hl`, `--card-edge`, `--card-radius`/`-inner`; `.ios-card` composes `--card-rest` and `--card-lift` once and `AppCard` reads them), `.card-press` and `.status-dot`; plain (1 px ring) under reduced transparency and increased contrast, static under reduced motion. `AppRecordTile`, `AppGroupedList`/`AppGroupedRow`, `AppSummaryStrip` in `/ui-kit` (data and empty states, plus the existing callout). Units are Record tiles (number, occupant, owner or tenant, balance when owed, status dot; Edit and Delete in the menu, Delete still confirms) under a Summary strip, from two batched reads joined by `unitTiles()` (`core/shared/units/unit-tiles.ts`, table-tested). `audit:card-anatomy` ratchet at 70, in `audit:all`. Measured in the pane at 375 and 1280 px: light and dark box-shadow, 16.9 px card radius, 7.5 px chip radius, 57 px strip. Gate G green (26 audits).
 - Deviated: the card radius is 18 px (was 16) and the lift is wider; a balance is counted once, on the member's primary unit; the demo has no balances, so the balance chip was seen in `/ui-kit` only. Light mode was measured on `/ui-kit`; the pane kept the app's dark theme on Units. The first card commit also carried the Units page and `unit-tiles` files (an earlier hook-blocked commit had staged them).
 - Commits: b36f67b3, 0a716e50, f3a0d7f7, and this one.
+
+Session 7b (2026-12-01):
+- Shipped: `audit:card-anatomy` at 0 (from 70; 24 files, one commit each, BASELINE lowered in each). Every shadcn `CardHeader`/`CardFooter` is now a plain block with the same classes; the Settings subscription footer, the invite and organization-setup action pairs and the transition wizard keep their handlers and routes. Gate G green (329 files, 5362 tests, 26 audits), run with some unrelated uncommitted Units and demo-seed edits present in the tree (not committed here). Browser at 375 px on Members, Users, Email, Data and Billing: `scrollWidth` 375 on each, and the only elements past the viewport are inside their own scrollers or the empty toaster region; the former actions are present.
+- Deviated: the audit listed 24 files, not about 15. Most list cards kept their row markup and only lost the shadcn parts; no list was rebuilt as a Grouped list or Record tile, and no `allow-card-anatomy` tag was needed. Form action pairs moved into a plain row inside the card body, not the sheet's own action area. A card shell (`AppCard`) remains around every converted block. One MembersPage commit was amended once to include its BASELINE, before any push. Billing's single non-scroller overflow was not identified element by element; the Email page's was the toaster.
+- Commits: fe92dacf, 92c706ee, 751657a0, d40ee78f, 64f8ac84, 4232f947, b85ec8be, 408b4607, 9dd778a1, 3fb8e437, c485a7b7, a099dada, d9ce75af, 4be11067, 571994e9, 7c8a7f3a, 64e782fe, 7bfb646d, 71ebb4db, 66aa6f75, 883c6c7d, 258d5bdc, c702ff8d, 7c8b1dd7, and this one.
 
 ## 8. Not in this plan
 
