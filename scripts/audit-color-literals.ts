@@ -47,8 +47,10 @@ const PUBLIC_SURFACE =
  * 2026-11-28 (Apple platform session 6) — measured **559**.
  * 2026-11-30 (Apple platform session 21) — **535**: CategoryManager's rows
  * stop being `bg-white` in the dark.
+ * 2026-12-01 (Apple platform session 25) — **528**: the signed-in footer's
+ * headings and link hovers stop being `text-white` on the light page.
  */
-const BASELINE = 535;
+const BASELINE = 528;
 
 runFileAudit({
   name: "color-literals",
