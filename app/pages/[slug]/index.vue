@@ -50,13 +50,21 @@
       <!-- The "previewing member view" banner now lives in the auth layout so it
            persists across every workspace page (see app/layouts/auth.vue). -->
 
-      <!-- Admin workspace at the clean root (role-aware home) -->
-      <PagesDashboardPage
-        v-if="isWorkspaceUser && isAdminOfCurrentDomain && !previewAsMember"
+      <!-- Admin of a community still setting up: the checklist is the home
+           until Go live (docs/plan-operate-first-ux.md §3.1). -->
+      <HomeSetupChecklist
+        v-if="home === 'checklist'"
+        :progress="setupState"
+        :org-id="organization.id"
+        :org-name="organization.name"
+        @launched="setupState = $event"
       />
 
+      <!-- Admin workspace at the clean root (role-aware home) -->
+      <PagesDashboardPage v-else-if="home === 'dashboard'" />
+
       <!-- Member workspace at the clean root (also the admin "view as member" preview) -->
-      <PagesMemberDashboardPage v-else-if="isWorkspaceUser" />
+      <PagesMemberDashboardPage v-else-if="home === 'member'" />
 
       <!-- Public landing — visitors, and any logged-in user via ?preview -->
       <OrgPublicLanding v-else :organization="organization" :slug="slug" />
@@ -67,6 +75,7 @@
 </template>
 
 <script setup>
+import { workspaceHome } from "#core/shared/home/setup-progress";
 // The layout is data-dependent (workspace user → `auth`; visitor → `auth-blank`),
 // and that decision needs awaited membership data. Calling `setPageLayout` after
 // an await fell back to the `default` layout on cold SSR (no sidebar offset → the
@@ -164,6 +173,34 @@ if (
   // `?preview` opts out so an admin can still inspect the built-in landing.
   await navigateTo(user.value ? "/dashboard" : "/auth/login", { replace: true });
 }
+
+// Setting up or running (docs/spec-setup-progress.md). Only an admin's home
+// depends on it, so only an admin reads it. Awaited, so the right home renders
+// on the first paint (SSR and client navigation alike); not cached across
+// visits, so coming back after finishing a step shows it done. A failed read
+// leaves `null`, which keeps today's dashboard.
+const adminHome = computed(
+  () => isWorkspaceUser.value && isAdminOfCurrentDomain.value && !previewAsMember.value
+);
+const requestFetch = useRequestFetch();
+const { data: setupState } = await useAsyncData(
+  () => `setup-progress-${organization.value?.id ?? slug.value}`,
+  async () => {
+    const orgId = organization.value?.id;
+    if (!adminHome.value || !orgId) return null;
+    return requestFetch("/api/org/setup-progress", { query: { orgId } }).catch(() => null);
+  },
+  { watch: [adminHome], default: () => null }
+);
+
+const home = computed(() =>
+  workspaceHome({
+    workspaceUser: isWorkspaceUser.value,
+    admin: isAdminOfCurrentDomain.value,
+    previewingMember: previewAsMember.value,
+    state: setupState.value?.state ?? null,
+  })
+);
 
 // Apply the org's per-tenant landing style (classic | modern | luxury) and its
 // light/dark MODE. Style is `settings.theme`, mode is `settings.landing.mode` —
