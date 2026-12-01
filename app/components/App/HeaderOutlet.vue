@@ -244,6 +244,15 @@ const phaseClass = computed(() => `is-${phase.value}`);
   .page-title__actions > :deep(*:last-child) {
     flex-basis: 100%;
   }
+  /* A More menu shares the primary's row: it keeps its own width, the primary takes the rest. */
+  .page-title__actions > :deep([data-header-more]) {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  .page-title__actions > :deep([data-header-more] + *:last-child) {
+    flex: 1 1 0;
+    min-width: 8rem;
+  }
   .page-title__actions :deep(button) {
     min-height: 44px;
   }

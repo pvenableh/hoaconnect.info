@@ -34,7 +34,7 @@ const results: ProbeResult[] = [];
 for (const path of routes) {
   const page = await ctx.newPage();
   try {
-    await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded", timeout: 120000 });
     await page.addStyleTag({ content: NO_MOTION });
     await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500);

@@ -33,9 +33,9 @@ describe("results", () => {
     expect(formatLine("/x", { ...ok, firstRowTop: null, firstContentTop: 204 })).toContain("first-content=204px");
     expect(formatLine("/x", { ...ok, pass: false, firstRowTop: null })).toContain("first-none=-");
   });
-  it("overflowPx never goes negative and reads scrollWidth", () => {
+  it("overflowPx never goes negative and ignores a clipped scrollWidth", () => {
     expect(overflowPx(ok)).toBe(0);
-    expect(overflowPx({ ...ok, scrollWidth: 390 })).toBe(15);
+    expect(overflowPx({ ...ok, scrollWidth: 982 })).toBe(0);
   });
   it("exits 1 on any failure or on nothing measured", () => {
     expect(exitCode([ok, ok])).toBe(0);

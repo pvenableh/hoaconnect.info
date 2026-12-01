@@ -411,6 +411,13 @@ function rowClasses(row: Row) {
 .resource-index__filters-toggle {
   min-height: 44px;
 }
+/* On a phone the search and the Filters button share a row (the count leads it). */
+@media (max-width: 639.98px) {
+  .resource-index__search {
+    flex: 1 1 8rem;
+    max-width: none;
+  }
+}
 .resource-index__filters-body {
   display: flex;
   flex: 1 0 100%;

@@ -24,6 +24,8 @@
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
       const ox = getComputedStyle(p).overflowX;
       if ((ox === "auto" || ox === "scroll") && p.scrollWidth > p.clientWidth) return true;
+      // An ancestor that clips sideways and sits inside the viewport hides what overhangs it.
+      if ((ox === "hidden" || ox === "clip") && p.getBoundingClientRect().right <= vw + 0.5) return true;
     }
     return false;
   };
@@ -63,7 +65,10 @@
   });
   const firstRowTop = first ? Math.round(first.getBoundingClientRect().top) : null;
 
-  const contentSel = "main .ios-card, main form, main [data-empty], main section, main [class*=card]";
+  const contentSel = [
+    "main .ios-card", "main form", "main [data-empty]", "main section", "main [class*=card]",
+    "main .app-drop-target", "main .channel-row", "main .space-y-4 > *", "main .space-y-6 > *",
+  ].join(",");
   const content = [...document.querySelectorAll(contentSel)].find((e) => {
     const r = e.getBoundingClientRect();
     return r.width > 0 && r.height > 0;

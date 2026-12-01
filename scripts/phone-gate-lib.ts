@@ -59,10 +59,13 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
   return { base: base.replace(/\/+$/, ""), routes: routes.length ? routes : [...DEFAULT_ROUTES] };
 }
 
-/** The pixels that the right edge of the page content passes the viewport; 0 when nothing does. */
+/**
+ * The pixels the worst element's right edge passes the viewport; 0 when none does.
+ * `scrollWidth` is not used: the app clips the page sideways (html/body overflow-x),
+ * so a wide scroller's content can make it read 982 while nothing can scroll.
+ */
 export function overflowPx(r: ProbeResult, vw = 375): number {
-  const worst = (r.overflow ?? []).reduce((m, o) => Math.max(m, o.right - vw), 0);
-  return Math.max(0, worst, (r.scrollWidth ?? vw) - vw);
+  return Math.max(0, ...(r.overflow ?? []).map((o) => o.right - vw));
 }
 
 export function formatLine(path: string, r: ProbeResult): string {
