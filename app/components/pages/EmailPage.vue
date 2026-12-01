@@ -39,15 +39,6 @@ const tabItems = [
 
 // Columns: subject identifies the email and stays on a phone; the rest is
 // context that drops away rather than pushing the table sideways.
-const emailColumns = [
-  { key: "subject", label: "Subject", sortable: true },
-  { key: "email_type", label: "Type", hideOnMobile: true },
-  { key: "status", label: "Status" },
-  { key: "recipients", label: "Recipients", hideOnMobile: true },
-  { key: "date", label: "Date", sortable: true, hideOnMobile: true, value: (r: any) => r.sent_at || r.date_created },
-  { key: "actions", label: "Actions", align: "right" as const },
-];
-
 // Get status filter based on tab
 const statusFilter = computed(() => {
   switch (activeTab.value) {
@@ -167,22 +158,6 @@ const getStatusBadgeClass = (status: string) => {
   return classes[status] || classes.draft;
 };
 
-const getEmailTypeBadgeClass = (type: string) => {
-  const classes: Record<string, string> = {
-    basic: "t-bg-subtle t-text-secondary",
-    // CATEGORICAL — the hue names the kind of email, not how it went, so these
-    // keep arbitrary hues. `alert` is red because alerts are red, not because
-    // anything failed; it deliberately does NOT use the destructive token,
-    // which on this page means "this send failed".
-    alert: "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-200",
-    newsletter: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200",
-    announcement: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-200",
-    reminder: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200",
-    notice: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200",
-  };
-  return classes[type] || classes.basic;
-};
-
 useSeoMeta({
   title: "Email Management",
   description: "Send and manage emails to your HOA members",
@@ -245,135 +220,70 @@ useSeoMeta({
 
           <!-- Quick Stats -->
           <AppStatBand class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <AppCard>
-              <CardContent class="pt-6">
-                <div class="flex items-center gap-3">
-                  <div class="p-2 bg-primary/15 rounded-lg">
-                    <Icon name="lucide:mail" class="w-5 h-5 text-primary" />
-                  </div>
-                  <div>
-                    <p class="text-2xl font-bold">{{ pagination.total }}</p>
-                    <p class="text-sm t-text-secondary">Total Emails</p>
-                  </div>
-                </div>
-              </CardContent>
-            </AppCard>
-            <AppCard>
-              <CardContent class="pt-6">
-                <div class="flex items-center gap-3">
-                  <div class="p-2 bg-success/15 rounded-lg">
-                    <Icon name="lucide:check-circle" class="w-5 h-5 text-success" />
-                  </div>
-                  <div>
-                    <p class="text-2xl font-bold">
-                      {{ emails.filter((e: HoaEmail) => e.status === 'sent').length }}
-                    </p>
-                    <p class="text-sm t-text-secondary">Sent</p>
-                  </div>
-                </div>
-              </CardContent>
-            </AppCard>
-            <AppCard>
-              <CardContent class="pt-6">
-                <div class="flex items-center gap-3">
-                  <div class="p-2 t-bg-subtle rounded-lg">
-                    <Icon name="lucide:file-edit" class="w-5 h-5 t-text-secondary" />
-                  </div>
-                  <div>
-                    <p class="text-2xl font-bold">
-                      {{ emails.filter((e: HoaEmail) => e.status === 'draft').length }}
-                    </p>
-                    <p class="text-sm t-text-secondary">Drafts</p>
-                  </div>
-                </div>
-              </CardContent>
-            </AppCard>
-            <AppCard>
-              <CardContent class="pt-6">
-                <div class="flex items-center gap-3">
-                  <div class="p-2 bg-destructive/15 rounded-lg">
-                    <Icon name="lucide:alert-triangle" class="w-5 h-5 text-destructive" />
-                  </div>
-                  <div>
-                    <p class="text-2xl font-bold">
-                      {{ emails.filter((e: HoaEmail) => e.status === 'failed').length }}
-                    </p>
-                    <p class="text-sm t-text-secondary">Failed</p>
-                  </div>
-                </div>
-              </CardContent>
-            </AppCard>
+            <AppStatCard label="Total Emails" :value="pagination.total" icon="lucide:mail" />
+            <AppStatCard
+              label="Sent"
+              :value="emails.filter((e: HoaEmail) => e.status === 'sent').length"
+              icon="lucide:check-circle"
+            />
+            <AppStatCard
+              label="Drafts"
+              :value="emails.filter((e: HoaEmail) => e.status === 'draft').length"
+              icon="lucide:file-edit"
+            />
+            <AppStatCard
+              label="Failed"
+              :value="emails.filter((e: HoaEmail) => e.status === 'failed').length"
+              icon="lucide:alert-triangle"
+            />
           </AppStatBand>
 
           <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Email views" />
 
-          <!-- Emails List -->
-          <AppCard>
-            <CardContent class="pt-6">
+          <!-- Emails List: one grouped list, the row opens the email -->
+          <div class="space-y-4">
               <!-- Loading — content-shaped skeleton -->
               <WidgetRowSkeleton v-if="fetchStatus === 'idle' || fetchStatus === 'pending'" :rows="6" :avatar="false" />
 
-              <AppDataTable
-                v-else-if="emails.length"
-                :columns="emailColumns"
-                :rows="emails"
-                @row-click="(row) => goToEmail(row.id)"
-              >
-                <template #cell-subject="{ row }">
-                  <span class="font-medium t-text">{{ row.subject }}</span>
-                </template>
-                <template #cell-email_type="{ value }">
-                  <span
-                    class="inline-flex items-center px-2 py-1 text-xs font-medium rounded-full capitalize"
-                    :class="getEmailTypeBadgeClass(value)"
+              <AppGroupedList v-else-if="emails.length">
+                <div v-for="row in emails" :key="row.id" class="flex items-center gap-2 pr-3">
+                  <!-- allow-raw-button: the whole grouped row is the tap target that opens the email -->
+                  <button
+                    type="button"
+                    class="ios-press flex min-h-[44px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+                    @click="goToEmail(row.id)"
                   >
-                    {{ value }}
-                  </span>
-                </template>
-                <template #cell-status="{ row }">
-                  <span
-                    class="inline-flex items-center px-2 py-1 text-xs font-medium rounded-full capitalize"
-                    :class="getStatusBadgeClass(row.status || 'draft')"
-                  >
-                    {{ row.status || 'draft' }}
-                  </span>
-                </template>
-                <template #cell-recipients="{ row }">
-                  <template v-if="row.status === 'sent' || row.status === 'failed'">
-                    <span class="text-success">{{ row.delivered_count || 0 }}</span>
-                    <span class="t-text-muted">/</span>
-                    <span>{{ row.recipient_count || 0 }}</span>
-                    <span v-if="row.failed_count" class="text-destructive ml-1">
-                      ({{ row.failed_count }} failed)
+                    <span class="min-w-0 flex-1">
+                      <span class="type-card block truncate">{{ row.subject }}</span>
+                      <span class="type-meta block truncate">
+                        <span class="capitalize">{{ row.email_type }}</span>
+                        ·
+                        <template v-if="row.status === 'sent' || row.status === 'failed'">
+                          <span class="text-success">{{ row.delivered_count || 0 }}</span>/{{ row.recipient_count || 0 }}
+                          <span v-if="row.failed_count" class="text-destructive">({{ row.failed_count }} failed)</span>
+                          ·
+                        </template>
+                        {{ formatDate(row.sent_at || row.date_created) }}
+                      </span>
                     </span>
-                  </template>
-                  <span v-else class="t-text-muted">—</span>
-                </template>
-                <template #cell-date="{ value }">
-                  <span class="t-text-secondary">{{ formatDate(value) }}</span>
-                </template>
-                <template #cell-actions="{ row }">
-                  <div class="flex justify-end gap-2" @click.stop>
-                    <AppButton
-                      variant="outline"
-                      size="icon-sm"
-                      aria-label="View email"
-                      @click="goToEmail(row.id)"
+                    <span
+                      class="inline-flex shrink-0 items-center px-2 py-1 text-xs font-medium rounded-full capitalize"
+                      :class="getStatusBadgeClass(row.status || 'draft')"
                     >
-                      <Icon name="lucide:eye" />
-                    </AppButton>
-                    <AppButton
-                      v-if="row.status === 'draft' || row.status === 'failed'"
-                      variant="destructive"
-                      size="icon-sm"
-                      :aria-label="row.status === 'draft' ? 'Delete draft' : 'Remove failed email'"
-                      @click="confirmDelete(row.id)"
-                    >
-                      <Icon name="lucide:trash-2" />
-                    </AppButton>
-                  </div>
-                </template>
-              </AppDataTable>
+                      {{ row.status || 'draft' }}
+                    </span>
+                  </button>
+                  <AppButton
+                    v-if="row.status === 'draft' || row.status === 'failed'"
+                    variant="ghost"
+                    size="icon-sm"
+                    :aria-label="row.status === 'draft' ? 'Delete draft' : 'Remove failed email'"
+                    @click="confirmDelete(row.id)"
+                  >
+                    <Icon name="lucide:trash-2" class="text-destructive" />
+                  </AppButton>
+                </div>
+              </AppGroupedList>
 
               <!-- First run is only the "all" tab; the other tabs being empty just
                    means nothing has reached that state yet. -->
@@ -411,7 +321,7 @@ useSeoMeta({
               <!-- Pagination -->
               <div
                 v-if="pagination.totalPages > 1"
-                class="flex justify-between items-center mt-6 pt-4 border-t"
+                class="flex flex-wrap justify-between items-center gap-2"
               >
                 <p class="text-sm t-text-secondary">
                   Showing {{ (pagination.page - 1) * pagination.limit + 1 }} to
@@ -437,8 +347,7 @@ useSeoMeta({
                   </AppButton>
                 </div>
               </div>
-            </CardContent>
-          </AppCard>
+          </div>
         </div>
 
         <!-- Delete Confirmation Dialog -->
