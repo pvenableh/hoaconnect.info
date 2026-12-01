@@ -268,6 +268,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
       if (!String(org.id).startsWith("DRY_")) {
         await seedRound3(ctx, def, { orgId: org.id, settingsId: org.settings ?? null, adminUserId: demoUserId, roleId });
         if (def.slug === "demo") await runScenario(ctx, org.id, demoUserId);
+        await seedHomes(ctx, def, org.id, demoUserId);
       }
       continue;
     }
@@ -327,6 +328,80 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     if (def.slug === "demo") await runScenario(ctx, org.id, demoUserId);
     // The demo manager also works the second demo community.
     if (def.slug === "demo-classic") await runScenario(ctx, org.id, demoUserId, true);
+    // After the scenario, which adds the six logins' members.
+    await seedHomes(ctx, def, org.id, demoUserId);
+  }
+}
+
+// ── Homes: units and who lives in them ───────────────────────────────────────
+
+/** Each demo's units, in the order residents are housed. A few stay vacant. */
+export const DEMO_UNITS: Record<string, string[]> = {
+  demo: ["101", "102", "103", "104", "201", "202", "203", "204", "301", "302", "303", "304"],
+  "demo-classic": ["1A", "1B", "2A", "2B", "3A", "3B"],
+};
+
+/**
+ * Who gets which unit: every owner or tenant without a current unit, by name,
+ * takes the next unit nobody lives in. Pure, so the order is testable and a
+ * rerun links nobody twice. The demo admin is staff here, not a resident.
+ */
+export function planHomes(
+  units: Array<{ id: string; unit_number: string }>,
+  members: Array<{ id: string; first_name?: string | null; last_name?: string | null; member_type?: string | null; user?: string | null }>,
+  linkedMembers: Set<string>,
+  occupiedUnits: Set<string>,
+  adminUserId: string,
+): Array<{ memberId: string; unitId: string; memberType: "owner" | "tenant" }> {
+  const free = units.filter((u) => !occupiedUnits.has(u.id));
+  const residents = members
+    .filter((m) => (m.member_type === "owner" || m.member_type === "tenant") && m.user !== adminUserId && !linkedMembers.has(m.id))
+    .sort((a, b) => `${a.last_name ?? ""} ${a.first_name ?? ""}`.localeCompare(`${b.last_name ?? ""} ${b.first_name ?? ""}`));
+  return residents.slice(0, free.length).map((m, i) => ({
+    memberId: m.id,
+    unitId: free[i]!.id,
+    memberType: m.member_type as "owner" | "tenant",
+  }));
+}
+
+/** Units for the demo, and each resident linked to one, so a unit tile has a name and a balance. */
+async function seedHomes(c: Round3Ctx, def: DemoDef, orgId: string, adminUserId: string): Promise<void> {
+  const wanted = DEMO_UNITS[def.slug];
+  if (!wanted) return;
+  try {
+    const read = async (collection: string, filter: Record<string, any>, fields: string): Promise<any[]> =>
+      (await c.dx(`/items/${collection}${qs({ filter, fields, limit: -1 })}`))?.data || [];
+    c.log("  Homes:");
+    const have = await read("hoa_units", { organization: { _eq: orgId } }, "id,unit_number,status");
+    const byNumber = new Map(have.map((u) => [String(u.unit_number), u]));
+    for (const n of wanted) {
+      if (byNumber.has(n)) continue;
+      const row = await mut(c, `unit ${n}`, "POST", "/items/hoa_units", { organization: orgId, unit_number: n, status: "active" });
+      byNumber.set(n, row?.data ?? { id: `DRY_UNIT_${n}`, unit_number: n, status: "active" });
+    }
+    const units = [...byNumber.values()]
+      .filter((u) => u.status !== "archived" && u.status !== "inactive")
+      .sort((a, b) => String(a.unit_number).localeCompare(String(b.unit_number), undefined, { numeric: true }));
+    const today = c.now.toISOString().slice(0, 10);
+    const links = (await read("hoa_member_units", { unit_id: { organization: { _eq: orgId } } }, "member_id,unit_id,end_date"))
+      .filter((l) => !l.end_date || l.end_date >= today);
+    const members = await read("hoa_members", { organization: { _eq: orgId }, status: { _eq: "active" } }, "id,first_name,last_name,member_type,user");
+    const plan = planHomes(
+      units.map((u) => ({ id: u.id, unit_number: String(u.unit_number) })),
+      members,
+      new Set(links.map((l) => idOf(l.member_id)).filter(Boolean) as string[]),
+      new Set(links.map((l) => idOf(l.unit_id)).filter(Boolean) as string[]),
+      adminUserId,
+    );
+    if (!plan.length) c.log("  – everyone already has a home");
+    const since = new Date(c.now.getTime() - 365 * 86_400_000).toISOString().slice(0, 10);
+    for (const p of plan) {
+      await mut(c, `home ${p.memberType} → unit ${units.find((u) => u.id === p.unitId)?.unit_number}`, "POST", "/items/hoa_member_units", {
+        member_id: p.memberId, unit_id: p.unitId, member_type: p.memberType, is_primary_unit: true, start_date: since,
+      });
+    }
+  } catch (e) {
+    c.log(`  Homes skipped: ${(e as Error).message}`);
   }
 }
 
