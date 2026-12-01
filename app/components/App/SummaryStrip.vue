@@ -6,7 +6,8 @@
 -->
 <script setup lang="ts">
 defineProps<{
-  items: { label: string; value: string | number; tone?: "default" | "bad" }[];
+  /** `to` makes the figure a link (it taps through to the page that owns it). */
+  items: { label: string; value: string | number; tone?: "default" | "bad"; to?: string; hint?: string }[];
   loading?: boolean;
 }>();
 </script>
@@ -17,7 +18,14 @@ defineProps<{
       Nothing to total yet.
     </p>
     <template v-else>
-      <div v-for="item in items" :key="item.label" class="summary-strip__item">
+      <component
+        :is="item.to ? 'NuxtLink' : 'div'"
+        v-for="item in items"
+        :key="item.label"
+        :to="item.to"
+        class="summary-strip__item"
+        :class="{ 'summary-strip__item--link ios-press': item.to }"
+      >
         <div v-if="loading" class="river-skeleton h-6 w-12" />
         <p
           v-else
@@ -27,7 +35,8 @@ defineProps<{
           {{ item.value }}
         </p>
         <p class="type-meta truncate">{{ item.label }}</p>
-      </div>
+        <p v-if="item.hint" class="type-meta truncate summary-strip__hint">{{ item.hint }}</p>
+      </component>
     </template>
   </div>
 </template>
@@ -51,6 +60,13 @@ defineProps<{
 }
 .summary-strip__item + .summary-strip__item {
   border-left: 0.5px solid color-mix(in srgb, var(--theme-border-primary) 70%, transparent);
+}
+.summary-strip__item--link {
+  color: inherit;
+  text-decoration: none;
+}
+.summary-strip__hint {
+  font-size: 0.7rem;
 }
 .summary-strip__value {
   font-variant-numeric: tabular-nums;

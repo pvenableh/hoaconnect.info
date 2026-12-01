@@ -42,12 +42,28 @@ describe("home role config", () => {
     expect(bands.feed).toBe("whats-new");
   });
 
-  it("every role has something in each of the three bands", () => {
+  it("every role has something in Needs you and Acts, and in Glance or Lead", () => {
     for (const role of HOME_ROLE_ORDER) {
       expect(ROLE_HOMES[role].needs.length).toBeGreaterThan(0);
-      expect(ROLE_HOMES[role].glance.length).toBeGreaterThan(0);
+      expect(ROLE_HOMES[role].glance.length + ROLE_HOMES[role].lead.length).toBeGreaterThan(0);
       expect(ROLE_HOMES[role].acts.length).toBeGreaterThan(0);
     }
+  });
+
+  it("pins the admin's bands: figures lead, then Needs you; no glance rail", () => {
+    const bands = homeFor(ctx({ admin: true }));
+    expect(bands.lead).toEqual(["key-figures"]);
+    expect(bands.needs).toEqual(["setup-health", "overdue-community"]);
+    expect(bands.glance).toEqual([]);
+  });
+
+  it("no other role gets a lead band, and their glance bands are unchanged", () => {
+    for (const role of HOME_ROLE_ORDER.filter((r) => r !== "admin")) {
+      expect(ROLE_HOMES[role].lead).toEqual([]);
+      expect(ROLE_HOMES[role].glance.length).toBeGreaterThan(0);
+    }
+    expect(ROLE_HOMES.manager.glance).toEqual(["community-load", "response-sparkline"]);
+    expect(ROLE_HOMES.owner.glance).toEqual(["paid-ring", "balance-sparkline", "next-meeting"]);
   });
 
   it("two hats: every pair gets both sets, deduped, higher priority first", () => {

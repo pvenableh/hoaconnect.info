@@ -23,11 +23,16 @@ const bands = computed<HomeBands>(() => homeFor(props.roleContext));
 
 <template>
   <div class="home-page space-y-6" data-home-page :data-home-roles="bands.roles.join(' ')">
+    <section v-if="bands.lead.length" aria-label="Key figures" data-home-band="lead">
+      <slot name="lead" :keys="bands.lead" />
+    </section>
     <section v-if="bands.needs.length" aria-label="Needs you" data-home-band="needs">
       <slot name="needs" :keys="bands.needs" :acts="bands.acts">
         <HomeStacks :organization-id="organizationId" />
       </slot>
     </section>
+    <!-- A role whose glance slot is empty gets the rail; the admin's glance band
+         is the widget grid below the home, so DashboardPage fills it. -->
     <section v-if="bands.glance.length" aria-label="At a glance" data-home-band="glance">
       <slot name="glance" :keys="bands.glance">
         <HomeGlanceRail />

@@ -335,16 +335,20 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                   class="min-w-0"
                   data-testid="admin-home"
                 >
+                  <template #lead><HomeKeyFigures /></template>
                   <template #needs>
                     <HomeAdminSetup class="mb-4" />
                     <HomeAckPending class="mb-4" :organization-id="selectedOrgId" />
                     <HomeFormTracking class="mb-4" :organization-id="selectedOrgId" upgrade-prompt />
                     <HomeStacks :organization-id="selectedOrgId" :channels="channels || []" />
                   </template>
-                  <template #glance><HomeGlanceRail /></template>
                   <template #feed><HomeWhatsNew :organization-id="selectedOrgId" /></template>
                 </HomePage>
-                <HomeChartRail class="mt-4 xl:mt-0" />
+                <!-- A phone folds the charts behind "Summary"; from 640 px the fold is
+                     transparent, so the xl grid and the rail are as they were. -->
+                <AppPhoneFold label="Charts" class="mt-4 xl:mt-0">
+                  <HomeChartRail class="mt-4 xl:mt-0" />
+                </AppPhoneFold>
               </div>
             </ClientOnly>
 

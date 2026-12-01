@@ -22,6 +22,9 @@ export const HOME_ROLE_ORDER: readonly HomeRole[] = [
   "tenant",
 ];
 
+/** The figures that open a home, before Needs you (admin only). */
+export type LeadKey = "key-figures";
+
 /** Band 1: the stack of things that need this person. */
 export type NeedsKey =
   | "setup-health"
@@ -70,6 +73,8 @@ export type ActKey =
   | "swipe-acknowledge";
 
 export interface HomeConfig {
+  /** Figures shown first, above Needs you. Empty for every role but admin. */
+  lead: readonly LeadKey[];
   needs: readonly NeedsKey[];
   glance: readonly GlanceKey[];
   acts: readonly ActKey[];
@@ -78,33 +83,42 @@ export interface HomeConfig {
 /** §5's table, row for row. */
 export const ROLE_HOMES: Record<HomeRole, HomeConfig> = {
   tenant: {
+    lead: [],
     needs: ["notices", "my-requests"],
     glance: ["request-status-track", "next-event"],
     acts: ["new-request-sheet", "swipe-acknowledge"],
   },
   owner: {
+    lead: [],
     needs: ["balance-due", "votes", "forms-to-sign"],
     glance: ["paid-ring", "balance-sparkline", "next-meeting"],
     acts: ["pay-sheet", "vote-in-card", "rsvp"],
   },
   board: {
+    lead: [],
     needs: ["approvals", "votes"],
     glance: ["signature-ring", "arrears-meter", "collections-trend", "contracts-heatstrip"],
     acts: ["approve-in-card", "open-record-over-home"],
   },
   team: {
+    lead: [],
     needs: ["my-tasks", "area-queue"],
     glance: ["team-ring", "week-strip"],
     acts: ["move-task", "check-off"],
   },
   manager: {
+    lead: [],
     needs: ["delegated-queue"],
     glance: ["community-load", "response-sparkline"],
     acts: ["reassign", "reply-from-row"],
   },
   admin: {
+    // The figures (past due, open requests) lead and replace the glance rail's
+    // tiles; the widget grid is rendered by the dashboard page below the home, so
+    // the admin has no glance band of its own.
+    lead: ["key-figures"],
     needs: ["setup-health", "overdue-community"],
-    glance: ["dashboard-widgets"],
+    glance: [],
     acts: ["reorder-widgets", "reorder-dock"],
   },
 };
@@ -115,6 +129,7 @@ export const FEED_KEY = "whats-new" as const;
 export interface HomeBands {
   /** Every role this person holds here, in priority order. */
   roles: HomeRole[];
+  lead: LeadKey[];
   needs: NeedsKey[];
   glance: GlanceKey[];
   acts: ActKey[];
@@ -147,6 +162,7 @@ export function homeForRoles(roles: readonly HomeRole[]): HomeBands {
   const ordered = HOME_ROLE_ORDER.filter((r) => roles.includes(r));
   return {
     roles: ordered,
+    lead: union(ordered.map((r) => ROLE_HOMES[r].lead)),
     needs: union(ordered.map((r) => ROLE_HOMES[r].needs)),
     glance: union(ordered.map((r) => ROLE_HOMES[r].glance)),
     acts: union(ordered.map((r) => ROLE_HOMES[r].acts)),
