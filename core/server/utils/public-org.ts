@@ -90,9 +90,10 @@ export const PUBLIC_ORG_FIELD_PATHS = fieldPaths(PUBLIC_ORG_FIELDS as unknown[])
  * What only an admin of the community gets on top of the public shape — the
  * site builder (app/components/pages/LandingBuilderPage.vue) reads them:
  *  - `folder`, the library root its image uploads go into;
- *  - `settings.landing` as stored, i.e. with the inquiry recipient it edits.
+ *  - `settings.landing` as stored, i.e. with the inquiry recipient it edits;
+ *  - `launched_at`, which picks the admin's nav: Setup until Go live, then the hubs.
  */
-export const ORG_ADMIN_EXTRA_FIELDS = ["folder", { settings: ["landing"] }] as QueryFields<
+export const ORG_ADMIN_EXTRA_FIELDS = ["folder", "launched_at", { settings: ["landing"] }] as QueryFields<
   Schema,
   HoaOrganization
 >;
@@ -134,6 +135,8 @@ export const ORG_ADMIN_EXTRA_FIELD_PATHS = fieldPaths(ORG_ADMIN_EXTRA_FIELDS as 
 export function applyOrgAdminExtras(org: Record<string, any>, extra: Record<string, any> | null | undefined): void {
   if (!extra) return;
   org.folder = extra.folder ?? null;
+  // Setting up or running: the admin's nav picks its layout from it (useNavContext).
+  org.launched_at = extra.launched_at ?? null;
   const extraSettings = extra.settings;
   if (extraSettings && typeof extraSettings === "object") {
     org.settings = {

@@ -57,7 +57,7 @@
         :progress="setupState"
         :org-id="organization.id"
         :org-name="organization.name"
-        @launched="setupState = $event"
+        @launched="onLaunched"
       />
 
       <!-- Admin workspace at the clean root (role-aware home) -->
@@ -192,6 +192,14 @@ const { data: setupState } = await useAsyncData(
   },
   { watch: [adminHome], default: () => null }
 );
+
+// Go live: the home swaps to the dashboard in place, and the cached org learns
+// it runs so the dock trades Setup's areas for the six hubs (useNavContext).
+const { patchActiveHoa } = useActiveHoa();
+function onLaunched(next: NonNullable<typeof setupState.value>) {
+  setupState.value = next;
+  patchActiveHoa({ id: organization.value?.id, launched_at: next.launchedAt ?? new Date().toISOString() });
+}
 
 const home = computed(() =>
   workspaceHome({

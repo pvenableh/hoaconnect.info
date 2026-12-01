@@ -230,6 +230,7 @@ describe("GET /api/hoa/find — what the site builder needs", () => {
     expect(orgReads()).toHaveLength(1);
     expect(membershipReads()).toEqual([]);
     expect(org).not.toHaveProperty("folder");
+    expect(org).not.toHaveProperty("launched_at");
     expect(org).not.toHaveProperty("admin_view");
     expect(h.headers["cache-control"]).toBeUndefined();
   });
@@ -267,10 +268,12 @@ describe("GET /api/hoa/find — what the site builder needs", () => {
     const [publicRead] = orgReads().filter((o) => !extrasReads().includes(o));
     const [adminRead] = extrasReads();
     expect(paths(publicRead!.query.fields)).not.toContain("folder");
-    expect(paths(adminRead!.query.fields).sort()).toEqual(["folder", "settings.landing"]);
+    expect(paths(adminRead!.query.fields).sort()).toEqual(["folder", "launched_at", "settings.landing"]);
     expect(adminRead!.query.filter).toEqual(publicRead!.query.filter);
 
     expect(org.folder).toBe("folder-lenox");
+    // Setting up or running picks the admin's nav (useNavContext); no stamp yet here.
+    expect(org.launched_at).toBeNull();
     // The site builder saves only an answer marked as the admin view.
     expect(org.admin_view).toBe(true);
     expect(org.settings.landing.inquiry).toEqual(storedLanding().inquiry);

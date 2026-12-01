@@ -15,6 +15,7 @@ import {
   layoutFor,
   navEntriesFor,
   previewContext,
+  type CommunityState,
   type NavContext,
   type NavEntry,
   type NavLayoutId,
@@ -62,8 +63,24 @@ export function useNavContext() {
     () => anyArea.value && AREA_KEYS.every((k) => !ctx.value.canWork(k) || helps.value.includes(k))
   );
 
+  // Setting up or running (docs/plan-operate-first-ux.md §3.1). `launched_at`
+  // rides on the admin's copy of the org (/api/hoa/find adds it with the other
+  // admin-only fields, `admin_view`); without that copy the state is unknown and
+  // reads as running, which is today's layout.
+  const state = computed<CommunityState | null>(() => {
+    const org = activeHoa.value as { admin_view?: boolean; launched_at?: string | null } | null;
+    if (!org?.admin_view) return null;
+    return org.launched_at ? "running" : "setting_up";
+  });
+
   const layout = computed<NavLayoutId>(() =>
-    layoutFor({ admin: ctx.value.admin, anyArea: anyArea.value, helperOnly: helperOnly.value, previewing: previewing.value })
+    layoutFor({
+      admin: ctx.value.admin,
+      anyArea: anyArea.value,
+      helperOnly: helperOnly.value,
+      previewing: previewing.value,
+      state: state.value,
+    })
   );
 
   /** The dock's entries: only on an org page. */
@@ -74,5 +91,5 @@ export function useNavContext() {
   /** Load the server context (capabilities, the hat) for the selected org. */
   const ready = () => role.load();
 
-  return { isOnOrgPage, ctx, layout, entries, managerHat, anyArea, previewing, ready };
+  return { isOnOrgPage, ctx, layout, state, entries, managerHat, anyArea, previewing, ready };
 }
