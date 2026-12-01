@@ -224,6 +224,54 @@ Fifteen sessions: three on Opus, eight on Sonnet, four on Haiku, none on Fable.
 A session moves up a model only after its gate fails twice on the same cause, and then
 only for that failure.
 
+### 4a. Running the sessions in sequence (set up 2026-12-01)
+
+One session, the conductor, starts each row below as a fresh session on that row's model,
+checks the result itself, and starts the next. It writes no code.
+
+**Manifest.** `Gate` is run by the session before it finishes and again by the conductor.
+`G` = `pnpm typecheck && pnpm test && pnpm audit:all`.
+
+| # | Model | After | Stops for Peter | Gate |
+|---|---|---|---|---|
+| 1 | `claude-opus-5-5` | — | **Yes, throughout:** D1–D5 | §6 has an answer in every row |
+| 2 | `claude-opus-5-5` | 1 | **Before the `launched_at` script runs on the live Directus** (dry run first) | G; the four setup-progress cases pass |
+| 3 | `claude-sonnet-5-5` | 2 | — | G |
+| 4 | `claude-sonnet-5-5` | 3 | — | G |
+| 5 | `claude-opus-5-5` | 4 | — | G; the walk-pages reachability test passes |
+| 6 | `claude-sonnet-5-5` | 5 | — | G |
+| 7 | `claude-haiku-5-5` | 6 | — | G; `pnpm audit:page-h1 --check` |
+| 7a | `claude-sonnet-5-5` | 7 | — | G; `pnpm audit:card-anatomy --check` exists and passes |
+| 7b | `claude-haiku-5-5` | 7a | — | G; `audit:card-anatomy` at zero or every hit tagged |
+| 8 | `claude-sonnet-5-5` | 7b | — | G; the phone-gate script passes on Requests, Payments, Members |
+| 9 | `claude-haiku-5-5` | 8 | — | G; the phone-gate script passes on every index route |
+| 10 | `claude-sonnet-5-5` | 9 | — | G |
+| 11 | `claude-sonnet-5-5` | 10 | — | G |
+| 12 | `claude-haiku-5-5` | 11 | **After:** Peter prunes the fix list | the list is in §7 |
+| 13 | `claude-sonnet-5-5` | 12 | — | G |
+
+Three stretches run without Peter: 3→4, 5→11, and 13. Pushing and deploying are never part of a session.
+
+**The brief each session gets** (its whole prompt; the conductor fills the blanks):
+
+> Read `docs/plan-operate-first-ux.md` §⟨sections⟩ and the row for Session ⟨n⟩ in §4. Open only
+> the files in that row. Build it in small commits on `main` (per commit, check only the routes
+> it touched). Before finishing, run the row's gate from §4a once, then write three lines under
+> §7 (what shipped, what deviated, the commits) and commit that. Do not push, deploy, or run a
+> script against the live Directus without Peter's go-ahead. If the gate is not met within the
+> row's files, stop, write what failed, where and what was tried under §7, and end.
+
+**The conductor, after each session ends:**
+
+1. Read only that session's §7 lines and `git log --oneline` since the last session. Never its transcript.
+2. Run the row's gate itself. A session's own report is not proof.
+3. Gate passes and the tree is clean: mark the row `[x]` in §7 and start the next row on its model.
+4. Gate fails: start one retry on the next model up (Haiku → Sonnet → Opus), briefed with that
+   failure only. A second failure stops the sequence and tells Peter what failed.
+5. A row marked "Stops for Peter", an unclean tree, or a session that asked a question: stop and say so.
+
+One session at a time, in this checkout, so nothing needs merging.
+
 ## 5. Why this plan
 
 - **It fixes causes, not pages.** The clipped buttons, the buried lists and the repeated names
