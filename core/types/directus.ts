@@ -305,8 +305,6 @@ export interface BlockSetting {
 	colors?: Array<{ primary: string; secondary: string; accent: string }> | null;
 	description?: string | null;
 	title?: string | null;
-	/** @description Name under the Home Screen icon and in the installed app. Blank uses the organization name. */
-	app_name?: string | null;
 	seo?: ExtensionSeoMetadata | null;
 	organization?: HoaOrganization | string | null;
 	theme?: 'classic' | 'modern' | null;
@@ -334,6 +332,8 @@ export interface BlockSetting {
 	email_domain_dns?: Record<string, any> | null;
 	/** @description Reminder settings (core/shared/reminders/settings.ts): send_hour, and per rule enabled / stages / days / tenants / approved_at. Every rule is off until turned on. */
 	reminders?: Record<string, any> | null;
+	/** @description Name under the Home Screen icon and in the installed app. Blank uses the organization name. */
+	app_name?: string | null;
 }
 
 export interface Coupon {
@@ -1743,6 +1743,8 @@ export interface HoaOrganization {
 	responsibilities_published?: boolean;
 	/** @description Owners see published jobs nobody holds, as “Unassigned since …”. Admin only; each change is logged. */
 	responsibilities_show_unassigned?: boolean;
+	/** @description When an admin pressed Go live. Empty means the community is still setting up. Clear it here to put a community back into setup. */
+	launched_at?: string | null;
 	amenities?: HoaAmenity[] | string[];
 }
 

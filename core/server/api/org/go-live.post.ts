@@ -31,6 +31,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const launched_at = new Date().toISOString();
-  await getTypedDirectus().request(updateItem("hoa_organizations", orgId, { launched_at } as any));
+  await getTypedDirectus().request(updateItem("hoa_organizations", orgId, { launched_at }));
   return setupProgress({ ...org, launched_at }, counts);
 });
