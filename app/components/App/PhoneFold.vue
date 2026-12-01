@@ -10,15 +10,10 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{ label?: string }>(), { label: "Summary" });
 
-const phone = ref(false);
+// The app's one width decision (useWidthClass): SSR and hydration say `wide`, so the
+// server's markup and the first client render agree, and a phone folds after.
+const { isCompact: phone } = useWidthClass();
 const open = ref(false);
-onMounted(() => {
-  const mq = window.matchMedia("(max-width: 639.98px)");
-  const sync = () => (phone.value = mq.matches);
-  sync();
-  mq.addEventListener("change", sync);
-  onBeforeUnmount(() => mq.removeEventListener("change", sync));
-});
 </script>
 
 <template>
