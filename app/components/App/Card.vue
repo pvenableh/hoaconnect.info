@@ -7,7 +7,7 @@
   `ios-card` lives in `@layer components`, and the stock card's own utilities
   (`border`, `rounded-xl`, `shadow-sm`, `bg-card`) are in the utilities layer,
   which wins; so the material's radius, ring and lift are restated
-  below, unlayered, from the same tokens (earnest-ui.css, `.ios-card`).
+  below, unlayered, as a read of the one composition (earnest-ui.css, `.ios-card`).
 
   Use <AppCard> in the app; <Card> only inside ui/. CardHeader, CardTitle,
   CardContent and the rest are used as they are, inside it.
@@ -30,19 +30,14 @@ const props = defineProps<{
 
 <style scoped>
 /* The ground stays the stock `bg-card` utility, so a caller's tint
-   (`bg-info/10`) still replaces it. */
+   (`bg-info/10`) still replaces it. The composition itself is `.ios-card`'s
+   (`--card-rest`, `--card-lift`); only the property is restated here. */
 .app-card {
   border: 0;
-  border-radius: 1rem;
-  box-shadow:
-    inset 0 0 0 1px hsl(var(--card-ring)),
-    0 1px 2px -1px hsl(var(--card-shadow) / var(--card-shadow-near)),
-    0 10px 28px -18px hsl(var(--card-shadow) / var(--card-shadow-far));
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-rest);
 }
 .app-card:hover {
-  box-shadow:
-    inset 0 0 0 1px hsl(var(--card-ring)),
-    0 1px 2px -1px hsl(var(--card-shadow) / var(--card-shadow-near)),
-    0 18px 40px -18px hsl(var(--card-shadow) / var(--card-shadow-far));
+  box-shadow: var(--card-lift);
 }
 </style>

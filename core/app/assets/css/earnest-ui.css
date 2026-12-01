@@ -96,12 +96,19 @@
 	--glass-fill-strong: 84%; /* …and under glass-surface--strong */
 
 	/* THE SOLID CONTENT CARD (`.ios-card`). Not glass, and not accent-hued:
-	   content sits in the page, so its edge is a neutral hairline ring and a
-	   neutral lift. */
-	--card-ring: 220 14% 30% / 0.10;
+	   content sits in the page, so it is opaque with the finish glass has — a
+	   bright top-edge light, a hairline edge, a soft wide lift (plan §3.5,
+	   option A). The tokens below are the whole recipe; `.ios-card` composes
+	   them once and AppCard reads that composition, so nothing can drift. */
+	--card-radius: 1.125rem; /* 18px */
+	--card-inset: 0.625rem; /* the gap a child sits in from the card edge */
+	--card-radius-inner: calc(var(--card-radius) - var(--card-inset)); /* shares the card's centre */
+	--card-hl: 0 0% 100% / 0.95; /* top-edge light */
+	--card-edge: 220 14% 30% / 0.07; /* half-pixel hairline */
+	--card-ring: 220 14% 30% / 0.10; /* the plain 1px ring (reduced transparency, increased contrast) */
 	--card-shadow: 220 20% 20%;
-	--card-shadow-near: 0.06;
-	--card-shadow-far: 0.10;
+	--card-shadow-near: 0.08;
+	--card-shadow-far: 0.35;
 }
 html[data-tint='off'] {
 	--glass-tint: 0;
@@ -117,10 +124,12 @@ html[data-tint='off'] {
 	--glass-shadow-l: 4%;
 	--glass-shadow-near: 0.40;
 	--glass-shadow-far: 0.60;
+	--card-hl: 0 0% 100% / 0.09;
+	--card-edge: 0 0% 100% / 0.06;
 	--card-ring: 0 0% 100% / 0.07;
 	--card-shadow: 0 0% 0%;
 	--card-shadow-near: 0.30;
-	--card-shadow-far: 0.40;
+	--card-shadow-far: 0.50;
 }
 
 /* ⚠️ THE DECLARATION-SITE TRAP — why this is a selector LIST and not `:root`.
@@ -758,23 +767,59 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
    refracted rim (those are the floating layer's). In @layer components so
    `border: 0` stays below Tailwind utilities — deliberate state borders
    (border-warning/30, hover:border-primary/40, destructive outlines) still win.
-   A card inside a card shares its centre: inner radius = 1rem minus the gap. */
+   A card inside a card shares its centre: `--card-radius-inner`. */
 @layer components {
 	.ios-card {
+		/* The composition. AppCard restates only `box-shadow: var(--card-rest)`. */
+		--card-rest:
+			inset 0 1px 0 hsl(var(--card-hl)),
+			0 0 0 0.5px hsl(var(--card-edge)),
+			0 1px 2px -1px hsl(var(--card-shadow) / var(--card-shadow-near)),
+			0 14px 34px -22px hsl(var(--card-shadow) / var(--card-shadow-far));
+		--card-lift:
+			inset 0 1px 0 hsl(var(--card-hl)),
+			0 0 0 0.5px hsl(var(--card-edge)),
+			0 2px 4px -2px hsl(var(--card-shadow) / var(--card-shadow-near)),
+			0 22px 44px -22px hsl(var(--card-shadow) / var(--card-shadow-far));
 		background: var(--theme-card-bg, #fff);
 		border: 0;
-		border-radius: 1rem; /* rounded-2xl */
-		box-shadow:
-			inset 0 0 0 1px hsl(var(--card-ring)),
-			0 1px 2px -1px hsl(var(--card-shadow) / var(--card-shadow-near)),
-			0 10px 28px -18px hsl(var(--card-shadow) / var(--card-shadow-far));
+		border-radius: var(--card-radius);
+		box-shadow: var(--card-rest);
 		transition: box-shadow 0.2s ease, transform 0.2s ease;
 	}
 	.ios-card:hover {
-		box-shadow:
-			inset 0 0 0 1px hsl(var(--card-ring)),
-			0 1px 2px -1px hsl(var(--card-shadow) / var(--card-shadow-near)),
-			0 18px 40px -18px hsl(var(--card-shadow) / var(--card-shadow-far));
+		box-shadow: var(--card-lift);
+	}
+	/* Plain under reduced transparency and increased contrast: no light, no
+	   haze — a solid 1px ring and one near shadow. */
+	@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+		.ios-card {
+			--card-rest:
+				inset 0 0 0 1px hsl(var(--card-ring)),
+				0 1px 2px -1px hsl(var(--card-shadow) / var(--card-shadow-near));
+			--card-lift: var(--card-rest);
+		}
+	}
+
+	/* A card that is a tap target (a Record tile): it sinks on press and springs
+	   back past rest. Static under reduced motion. */
+	.card-press {
+		cursor: pointer;
+		transition:
+			transform var(--motion-fast, 180ms) var(--spring),
+			box-shadow 0.2s ease;
+	}
+	.card-press:active {
+		transform: scale(0.975);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ios-card,
+		.card-press {
+			transition: none;
+		}
+		.card-press:active {
+			transform: none;
+		}
 	}
 
 	/* ATTENTION ON A SOLID CARD — the one treatment (decided 2026-11-18): a
