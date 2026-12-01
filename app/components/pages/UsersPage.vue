@@ -448,17 +448,6 @@ const getStatusBadgeClass = (status: string) => {
   return classes[status] || "t-bg-subtle t-text-secondary";
 };
 
-// Who they are stays on the phone; role, units and last access fold away.
-const accountColumns = [
-  { key: "name", label: "Name", sortable: true, value: (m: any) => `${m.first_name || ""} ${m.last_name || ""}`.trim() },
-  { key: "email", label: "Email", sortable: true, hideOnMobile: true, value: (m: any) => m.user?.email || m.email },
-  { key: "role", label: "Role", sortable: true },
-  { key: "units", label: "Unit(s)", hideOnMobile: true, value: (m: any) => formatUnits(m) },
-  { key: "status", label: "Status", sortable: true },
-  { key: "last_access", label: "Last Access", sortable: true, hideOnMobile: true, value: (m: any) => m.user?.last_access },
-  { key: "actions", label: "Actions", align: "right" as const },
-];
-
 const getPrimaryUnit = (member: any) => {
   if (!member.units || member.units.length === 0) return null;
   const primary = member.units.find((u: any) => u.is_primary_unit);
@@ -509,7 +498,7 @@ useSeoMeta({
         <!-- Main Content -->
         <div v-else class="space-y-6">
           <!-- Organization Info -->
-          <AppCard>
+          <AppCard class="max-sm:hidden">
             <div class="p-6 space-y-1.5">
               <CardTitle>{{ organization.name }}</CardTitle>
               <CardDescription v-if="organization.street_address">
@@ -542,116 +531,96 @@ useSeoMeta({
                 </AppButton>
               </div>
 
-              <!-- Users Table -->
-              <AppCard>
-                <CardContent class="pt-6">
-                  <AppDataTable
-                    :columns="accountColumns"
-                    :rows="filteredMembersWithAccounts"
-                    :filtered="!!searchQuery"
-                    empty-title="No accounts yet"
-                    empty-description="People who can sign in appear here once a member record is linked to a login."
-                    empty-icon="lucide:users"
-                  >
-                    <template #cell-name="{ row }">
-                      <div class="flex items-center gap-2">
-                        <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium text-primary shrink-0">
-                          {{ row.first_name?.[0] || "" }}{{ row.last_name?.[0] || "" }}
-                        </div>
-                        <span>{{ row.first_name }} {{ row.last_name }}</span>
-                      </div>
-                    </template>
-
-                    <template #cell-role="{ row }">
-                      <span class="text-xs px-2 py-1 rounded-full font-medium" :class="getRoleBadgeClass(row.role)">
+              <!-- Accounts: one grouped list -->
+              <AppGroupedList
+                :empty="!filteredMembersWithAccounts.length"
+                empty-icon="lucide:users"
+                :empty-title="searchQuery ? 'No matches' : 'No accounts yet'"
+                :empty-description="
+                  searchQuery
+                    ? 'No account matches that search.'
+                    : 'People who can sign in appear here once a member record is linked to a login.'
+                "
+              >
+                <template #empty-actions>
+                  <AppButton v-if="searchQuery" variant="outline" @click="searchQuery = ''">
+                    Clear search
+                  </AppButton>
+                </template>
+                <div
+                  v-for="row in filteredMembersWithAccounts"
+                  :key="row.id"
+                  class="flex items-center gap-3 px-4 py-3"
+                >
+                  <div class="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium text-primary shrink-0">
+                    {{ row.first_name?.[0] || "" }}{{ row.last_name?.[0] || "" }}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="type-card truncate">{{ row.first_name }} {{ row.last_name }}</p>
+                    <p class="type-meta truncate">
+                      {{ row.user?.email || row.email }}<template v-if="formatUnits(row) !== 'N/A'"> · {{ formatUnits(row) }}</template>
+                    </p>
+                    <p class="type-meta mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span class="text-xs px-2 py-0.5 rounded-full font-medium" :class="getRoleBadgeClass(row.role)">
                         {{ getRoleDisplay(row.role) }}
                       </span>
-                    </template>
-
-                    <template #cell-status="{ value }">
-                      <span class="text-xs px-2 py-1 rounded-full font-medium capitalize" :class="getStatusBadgeClass(value as string)">
-                        {{ value }}
+                      <span class="text-xs px-2 py-0.5 rounded-full font-medium capitalize" :class="getStatusBadgeClass(row.status as string)">
+                        {{ row.status }}
                       </span>
-                    </template>
-
-                    <template #cell-last_access="{ value }">
-                      <span class="text-sm t-text-secondary">{{ formatLastAccess(value as string) }}</span>
-                    </template>
-
-                    <template #cell-actions="{ row }">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                          <AppButton variant="ghost" size="icon-sm" aria-label="Account actions">
-                            <Icon name="lucide:more-horizontal" />
-                          </AppButton>
-                        </DropdownMenuTrigger>
-                        <AppDropdownMenuContent align="end">
-                          <DropdownMenuItem v-if="row.status !== 'active'" @click="handleUpdateStatus(row, 'active')">
-                            <Icon name="lucide:check" class="w-4 h-4 mr-2" />
-                            Activate
-                          </DropdownMenuItem>
-                          <DropdownMenuItem v-if="row.status !== 'inactive'" @click="handleUpdateStatus(row, 'inactive')">
-                            <Icon name="lucide:pause" class="w-4 h-4 mr-2" />
-                            Deactivate
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem @click="navigateToOrg('/admin/members')">
-                            <Icon name="lucide:edit" class="w-4 h-4 mr-2" />
-                            Edit Member
-                          </DropdownMenuItem>
-                        </AppDropdownMenuContent>
-                      </DropdownMenu>
-                    </template>
-
-                    <template #empty>
-                      <AppEmptyState
-                        icon="lucide:users"
-                        :variant="searchQuery ? 'search' : 'empty'"
-                        :title="searchQuery ? 'No matches' : 'No accounts yet'"
-                        :description="
-                          searchQuery
-                            ? 'No account matches that search.'
-                            : 'People who can sign in appear here once a member record is linked to a login.'
-                        "
-                        compact
-                      >
-                        <AppButton v-if="searchQuery" variant="outline" @click="searchQuery = ''">
-                          Clear search
-                        </AppButton>
-                      </AppEmptyState>
-                    </template>
-                  </AppDataTable>
-                </CardContent>
-              </AppCard>
+                      <span>{{ formatLastAccess(row.user?.last_access as string) }}</span>
+                    </p>
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger as-child>
+                      <AppButton variant="ghost" size="icon-sm" aria-label="Account actions">
+                        <Icon name="lucide:more-horizontal" />
+                      </AppButton>
+                    </DropdownMenuTrigger>
+                    <AppDropdownMenuContent align="end">
+                      <DropdownMenuItem v-if="row.status !== 'active'" @click="handleUpdateStatus(row, 'active')">
+                        <Icon name="lucide:check" class="w-4 h-4 mr-2" />
+                        Activate
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="row.status !== 'inactive'" @click="handleUpdateStatus(row, 'inactive')">
+                        <Icon name="lucide:pause" class="w-4 h-4 mr-2" />
+                        Deactivate
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem @click="navigateToOrg('/admin/members')">
+                        <Icon name="lucide:edit" class="w-4 h-4 mr-2" />
+                        Edit Member
+                      </DropdownMenuItem>
+                    </AppDropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </AppGroupedList>
             </div>
 
             <!-- Join Requests Tab -->
             <div v-if="activeTab === 'requests'" class="space-y-4">
               <!-- Info Box -->
-              <AppCard class="bg-info/10">
-                <CardContent class="pt-6">
-                  <p class="text-sm t-text">
+              <p class="rounded-xl bg-info/10 p-4 text-sm t-text">
                     <strong>Join Requests:</strong>
                     Users who have registered and requested to join your HOA will appear here.
                     Review their details and approve or reject their request.
                   </p>
-                </CardContent>
-              </AppCard>
 
               <!-- Requests List -->
-              <AppCard>
-                <div class="p-6 space-y-1.5">
-                  <CardTitle>Pending Join Requests</CardTitle>
-                  <CardDescription>
-                    Review and process requests from users who want to join your HOA
-                  </CardDescription>
+              <section class="space-y-2">
+                <div>
+                  <h2 class="type-section">Pending Join Requests</h2>
+                  <p class="type-meta">Review and process requests from users who want to join your HOA</p>
                 </div>
-                <CardContent>
-                  <div v-if="joinRequests?.length" class="space-y-4">
+                <AppGroupedList
+                  :empty="!joinRequests?.length"
+                  empty-icon="lucide:inbox"
+                  empty-title="Nothing waiting"
+                  empty-description="Residents asking to join this community land here for your review."
+                >
                     <div
                       v-for="request in joinRequests"
                       :key="request.id"
-                      class="flex items-start justify-between p-4 border rounded-lg hover:t-bg-subtle"
+                      class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between"
                     >
                       <div class="flex-1">
                         <div class="flex items-center gap-3 mb-2">
@@ -685,7 +654,7 @@ useSeoMeta({
                           "{{ request.message }}"
                         </p>
                       </div>
-                      <div class="flex gap-2 ml-4">
+                      <div class="flex gap-2 sm:ml-4">
                         <AppButton
                           @click="openApproveModal(request)"
                           size="sm"
@@ -710,82 +679,64 @@ useSeoMeta({
                         </AppButton>
                       </div>
                     </div>
-                  </div>
-
-                  <AppEmptyState
-                    v-else
-                    icon="lucide:inbox"
-                    title="Nothing waiting"
-                    description="Residents asking to join this community land here for your review."
-                  />
-                </CardContent>
-              </AppCard>
+                </AppGroupedList>
+              </section>
             </div>
 
             <!-- Connect Users Tab -->
             <div v-if="activeTab === 'connect'" class="space-y-4">
               <!-- Info Box -->
-              <AppCard class="bg-info/10">
-                <CardContent class="pt-6">
-                  <p class="text-sm t-text">
+              <p class="rounded-xl bg-info/10 p-4 text-sm t-text">
                     <strong>Connect Users:</strong>
                     These are member records that don't have a linked user account.
                     You can connect them to existing user accounts so members can log in.
                   </p>
-                </CardContent>
-              </AppCard>
 
               <!-- Members without accounts list -->
-              <AppCard>
-                <div class="p-6 space-y-1.5">
-                  <CardTitle>Members Without Accounts</CardTitle>
-                  <CardDescription>
-                    Connect these members to existing user accounts to give them login access
-                  </CardDescription>
+              <section class="space-y-2">
+                <div>
+                  <h2 class="type-section">Members Without Accounts</h2>
+                  <p class="type-meta">Connect these members to existing user accounts to give them login access</p>
                 </div>
-                <CardContent>
-                  <div v-if="membersWithoutAccounts?.length" class="space-y-3">
-                    <div
-                      v-for="member in membersWithoutAccounts"
-                      :key="member.id"
-                      class="flex items-center justify-between p-4 border rounded-lg hover:t-bg-subtle"
-                    >
-                      <div class="flex items-center gap-3">
-                        <div
-                          class="w-10 h-10 rounded-full t-bg-alt flex items-center justify-center text-sm font-semibold t-text-secondary"
-                        >
-                          {{ member.first_name?.[0] || '' }}{{ member.last_name?.[0] || '' }}
-                        </div>
-                        <div>
-                          <p class="font-medium">
-                            {{ member.first_name }} {{ member.last_name }}
-                          </p>
-                          <p class="text-sm t-text-secondary">{{ member.email || 'No email' }}</p>
-                        </div>
+                <AppGroupedList
+                  :empty="!membersWithoutAccounts?.length"
+                  empty-icon="lucide:check-circle"
+                  empty-title="Everyone is connected"
+                  empty-description="Every member record is already linked to a login."
+                >
+                  <div
+                    v-for="member in membersWithoutAccounts"
+                    :key="member.id"
+                    class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div class="flex items-center gap-3 min-w-0">
+                      <div
+                        class="w-10 h-10 shrink-0 rounded-full t-bg-alt flex items-center justify-center text-sm font-semibold t-text-secondary"
+                      >
+                        {{ member.first_name?.[0] || '' }}{{ member.last_name?.[0] || '' }}
                       </div>
-                      <div class="flex items-center gap-4">
-                        <span
-                          class="text-xs px-2 py-1 rounded font-medium capitalize"
-                          :class="getStatusBadgeClass(member.status)"
-                        >
-                          {{ member.status }}
-                        </span>
-                        <AppButton @click="openConnectModal(member)" size="sm" variant="outline">
-                          <Icon name="lucide:link" class="w-4 h-4 mr-1" />
-                          Connect Account
-                        </AppButton>
+                      <div class="min-w-0">
+                        <p class="type-card truncate">
+                          {{ member.first_name }} {{ member.last_name }}
+                        </p>
+                        <p class="type-meta truncate">{{ member.email || 'No email' }}</p>
                       </div>
                     </div>
+                    <div class="flex items-center gap-4">
+                      <span
+                        class="text-xs px-2 py-1 rounded font-medium capitalize"
+                        :class="getStatusBadgeClass(member.status)"
+                      >
+                        {{ member.status }}
+                      </span>
+                      <AppButton @click="openConnectModal(member)" size="sm" variant="outline">
+                        <Icon name="lucide:link" class="w-4 h-4 mr-1" />
+                        Connect Account
+                      </AppButton>
+                    </div>
                   </div>
-
-                  <AppEmptyState
-                    v-else
-                    icon="lucide:check-circle"
-                    title="Everyone is connected"
-                    description="Every member record is already linked to a login."
-                  />
-                </CardContent>
-              </AppCard>
+                </AppGroupedList>
+              </section>
             </div>
           </AppTabPanels>
 
