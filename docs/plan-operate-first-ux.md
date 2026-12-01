@@ -216,7 +216,8 @@ run the full suite, typecheck and `audit:all` once at the end of the session.
 | 7b | **Card sweep.** Every card the new audit lists, onto a pattern | Haiku | §3.5, the files the audit lists | the audit is at zero or each remaining card is tagged with a reason |
 | 8 | **Phone contract in the shared components.** Header actions, the compact summary strip, one pill row, dock clearance; the two gates as a script; proven on Requests, Payments and Members | Sonnet | §3.4, `App/PageHeader.vue`, `App/HeaderOutlet.vue`, `App/StatCard.vue`, `App/ResourceIndex.vue` | both gates pass on the three pages |
 | 9 | **Phone sweep, index pages.** Every page the gate script lists as failing | Haiku | §3.4, the failing pages only | both gates pass on every index route |
-| 10 | **Phone sweep, the rest.** Record pages, settings forms, compose, meetings, governing documents | Sonnet | §3.4, one page per commit | no clipped control at 375 px on the listed routes |
+| 10 | **Phone tooling and the shared fixes.** Playwright as a dev dependency so `pnpm check:phone` signs into the demo and measures every route by itself; a "More" menu in `AppPageHeader` for the actions Session 8 hid on a phone; `ResourceIndex`'s filter rows folded on a phone (Responsibilities' first job at 830 px); Channels' split view on a phone | Sonnet | §3.4, `App/PageHeader.vue`, `App/HeaderOutlet.vue`, `App/ResourceIndex.vue`, `scripts/check-phone-layout.ts`, `scripts/phone-gate-probe.js`, the channels page | `pnpm check:phone` runs unattended over every index route and passes |
+| 10b | **Phone sweep, the rest, and the card patterns.** Record pages, settings forms, compose, meetings, governing documents; the lists Session 7b only stripped move onto Grouped list or Record tile | Sonnet | §3.4, §3.5, the routes `check:phone` lists as failing, and the 7b commits' pages | `pnpm check:phone` passes on the listed routes; each 7b list page uses a pattern or says why not in §7 |
 | 11 | **Today.** The running admin's home: needs you with collapsed lists, figures on the first screen, attention removed from other pages | Sonnet | §3.4, `core/shared/home/roles.ts`, `Home/Page.vue`, `Home/Stacks.vue` | past due and open requests are visible at 375 px without scrolling |
 | 12 | **Walk-through.** One seeded login per role (`seed-demo-roles.ts`), 375 and 1280 px; output is a fix list | Haiku | §2's tables as the checklist | the list is appended to §7 |
 | 13 | **Fixes from the walk.** | Sonnet | the list | the list is closed or each open item has a reason |
@@ -250,8 +251,9 @@ checks the result itself, and starts the next. It writes no code.
 | 7b | `claude-haiku-5-5` | 7a | — | G; `audit:card-anatomy` at zero or every hit tagged |
 | 8 | `claude-sonnet-5-5` | 7b | — | G; the phone-gate script passes on Requests, Payments, Members |
 | 9 | `claude-haiku-5-5` | 8 | — | G; the phone-gate script passes on every index route |
-| 10 | `claude-sonnet-5-5` | 9 | — | G |
-| 11 | `claude-sonnet-5-5` | 10 | — | G |
+| 10 | `claude-sonnet-5-5` | 9 | — | G; `pnpm check:phone` passes unattended on every index route |
+| 10b | `claude-sonnet-5-5` | 10 | — | G; `pnpm check:phone` on the swept routes |
+| 11 | `claude-sonnet-5-5` | 10b | — | G |
 | 12 | `claude-haiku-5-5` | 11 | **After:** Peter prunes the fix list | the list is in §7 |
 | 13 | `claude-sonnet-5-5` | 12 | — | G |
 
@@ -366,7 +368,7 @@ Session 7b (2026-12-01):
 
 Conductor (2026-12-01, after 7b):
 - Demo balances: unit tiles read `hoa_members.outstanding_balance`, which nothing writes, so every tile said $0. `unitTiles` now sums open charges (3ea60c33); the seed gives each demo units and houses its residents (4f504885, run on the live demo). Harborview reads 12 units, 8 occupied, 7 owing $5,760.00, checked at 1280 and 375 px.
-- 7b met its gate by removing shadcn parts, not by moving lists onto Grouped list or Record tile, so those pages look much as before. Carried to Session 10 (Sonnet: it needs judgment per page); Session 9 stays on the phone gates. Seen on Units: the eyebrow still says "People" under the Homes hub (for Session 12).
+- 7b met its gate by removing shadcn parts, not by moving lists onto Grouped list or Record tile, so those pages look much as before. Carried to Session 10b (Sonnet: it needs judgment per page); Session 9 stays on the phone gates. Seen on Units: the eyebrow still says "People" under the Homes hub (for Session 12).
 - Still reading `outstanding_balance`, so likely $0 there too: email merge's "Balance due", AI notices and the entity context (`core/server/utils/email-merge.ts`, `ai-notices.ts`, `entity-context.ts`). Outside this plan.
 
 Session 8 (2026-12-01):
@@ -400,6 +402,8 @@ Session 9 (2026-12-01):
 | `/demo` (Today) | `scrollWidth` 375 | — | pass; the only overflowing SVG is the ambient background, clipped by its own `overflow: hidden` |
 
 The conductor's 7b note above (Session 10 for the card pages) was uncommitted when this session started; it is included in this commit.
+
+Conductor (2026-12-01, after 9): Peter agreed to Playwright as a dev dependency (a one-time browser download) so the phone gates run unattended. Session 10 split into 10 (tooling and the shared fixes: the More menu for the actions Session 8 hid on a phone, ResourceIndex's filters, Channels) and 10b (the rest of the sweep and the 7b pages onto the card patterns).
 
 ## 8. Not in this plan
 
