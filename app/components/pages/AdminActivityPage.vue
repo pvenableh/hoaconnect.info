@@ -122,8 +122,8 @@ const fmtTime = (d?: string | null) =>
     </div>
 
     <template v-else>
-      <!-- Stat cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <!-- Figures: one strip on a phone -->
+      <AppStatBand class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <AppStatCard
           v-for="s in stats"
           :key="s.label"
@@ -132,114 +132,96 @@ const fmtTime = (d?: string | null) =>
           :icon="s.icon"
           :loading="loading"
         />
-      </div>
-
-      <!-- Trend chart -->
-      <AppCard>
-        <div class="p-6pb-2">
-          <CardTitle class="text-base">Activity over time</CardTitle>
-          <CardDescription>Events per day, last {{ rangeDays }} days</CardDescription>
-        </div>
-        <CardContent>
-          <ClientOnly>
-            <!-- Small axis labels: set here, not in ui/chart (kept stock). -->
-            <ChartContainer
-              :config="chartConfig"
-              class="h-[200px] w-full"
-              style="--vis-axis-tick-label-font-size: 10px; --vis-axis-label-font-size: 10px"
-            >
-              <VisXYContainer :data="series" :margin="{ top: 8, right: 12, bottom: 24, left: 32 }">
-                <VisArea :x="x" :y="y" color="var(--chart-1)" :opacity="0.1" />
-                <VisLine :x="x" :y="y" color="var(--chart-1)" :lineWidth="2" />
-                <VisAxis type="x" :tickFormat="tickFormat" :numTicks="6" :gridLine="false" />
-                <VisAxis type="y" :gridLine="true" />
-              </VisXYContainer>
-            </ChartContainer>
-            <template #fallback><div class="h-[200px] w-full" /></template>
-          </ClientOnly>
-        </CardContent>
-      </AppCard>
+      </AppStatBand>
 
       <!-- Type filter -->
       <AppSegmentedControl v-model="eventType" :items="TYPE_FILTERS" size="sm" label="Event type" />
 
-      <!-- Top lists -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        <AppCard>
-          <div class="p-6pb-2"><CardTitle class="text-sm">Top documents</CardTitle></div>
-          <CardContent class="space-y-2">
-            <AppEmptyState
-              v-if="!summary.topTargets.length"
-              compact
-              icon="lucide:download"
-              title="No downloads yet"
-              description="Documents residents open get counted here."
-            />
-            <div v-for="t in summary.topTargets" :key="t.key" class="flex items-center justify-between gap-2 text-sm">
-              <span class="truncate t-text">{{ t.label }}</span>
-              <span class="t-text-muted tabular-nums">{{ t.count }}</span>
-            </div>
-          </CardContent>
-        </AppCard>
-        <AppCard>
-          <div class="p-6pb-2"><CardTitle class="text-sm">Top pages</CardTitle></div>
-          <CardContent class="space-y-2">
-            <AppEmptyState
-              v-if="!summary.topPaths.length"
-              compact
-              icon="lucide:eye"
-              title="No page views yet"
-              description="The pages residents visit get counted here."
-            />
-            <div v-for="p in summary.topPaths" :key="p.key" class="flex items-center justify-between gap-2 text-sm">
-              <span class="truncate t-text-secondary">{{ p.label }}</span>
-              <span class="t-text-muted tabular-nums">{{ p.count }}</span>
-            </div>
-          </CardContent>
-        </AppCard>
-        <AppCard>
-          <div class="p-6pb-2"><CardTitle class="text-sm">Most active residents</CardTitle></div>
-          <CardContent class="space-y-2">
-            <AppEmptyState
-              v-if="!summary.topMembers.length"
-              compact
-              icon="lucide:users-round"
-              title="Nobody active yet"
-              description="Residents appear here once they use the portal."
-            />
-            <div v-for="m in summary.topMembers" :key="m.key" class="flex items-center justify-between gap-2 text-sm">
-              <span class="truncate t-text">{{ m.label }}</span>
-              <span class="t-text-muted tabular-nums">{{ m.count }}</span>
-            </div>
-          </CardContent>
-        </AppCard>
-      </div>
-
-      <!-- Timeline -->
-      <AppCard>
-        <div class="p-6pb-2"><CardTitle class="text-base">Recent activity</CardTitle></div>
-        <CardContent class="p-0">
-          <WidgetRowSkeleton v-if="loading" :rows="8" :lines="1" class="p-2" />
-          <AppEmptyState
-            v-else-if="!rows.length"
-            compact
-            icon="lucide:activity"
-            title="No activity in this period"
-            :description="eventType ? 'Nothing of this type was recorded — try All, or a longer window.' : 'Try a longer window.'"
-            :variant="eventType ? 'search' : 'empty'"
+      <!-- Recent activity: one grouped list; first record on a phone's first screen -->
+      <section class="space-y-2">
+        <h2 class="type-section">Recent activity</h2>
+        <WidgetRowSkeleton v-if="loading" :rows="8" :lines="1" class="p-2" />
+        <AppGroupedList
+          v-else
+          :empty="!rows.length"
+          empty-icon="lucide:activity"
+          empty-title="No activity in this period"
+          :empty-description="eventType ? 'Nothing of this type was recorded — try All, or a longer window.' : 'Try a longer window.'"
+        >
+          <AppGroupedRow
+            v-for="row in rows.slice(0, 100)"
+            :key="row.id"
+            :title="memberLabel(row.member)"
+            :meta="[EVENT_LABELS[row.event_type || ''] || row.event_type, row.label || row.path].filter(Boolean).join(' · ')"
+            :trailing="fmtTime(row.date_created)"
           />
-          <ul v-else class="divide-y t-border-divider">
-            <li v-for="row in rows.slice(0, 100)" :key="row.id" class="flex items-center gap-3 px-4 py-2.5">
-              <span class="inline-flex items-center rounded-full t-bg-accent/15 t-text-accent px-2 py-0.5 text-[11px] font-medium shrink-0">
-                {{ EVENT_LABELS[row.event_type || ""] || row.event_type }}
-              </span>
-              <span class="text-sm t-text truncate">{{ memberLabel(row.member) }}</span>
-              <span class="text-sm t-text-muted truncate flex-1">{{ row.label || row.path || "" }}</span>
-              <span class="text-xs t-text-muted shrink-0">{{ fmtTime(row.date_created) }}</span>
-            </li>
-          </ul>
-        </CardContent>
-      </AppCard>
+        </AppGroupedList>
+      </section>
+
+      <!-- Trend chart: behind a Summary row on a phone -->
+      <AppPhoneFold>
+        <AppCard>
+          <div class="p-6 pb-2">
+            <CardTitle class="text-base">Activity over time</CardTitle>
+            <CardDescription>Events per day, last {{ rangeDays }} days</CardDescription>
+          </div>
+          <CardContent>
+            <ClientOnly>
+              <!-- Small axis labels: set here, not in ui/chart (kept stock). -->
+              <ChartContainer
+                :config="chartConfig"
+                class="h-[200px] w-full"
+                style="--vis-axis-tick-label-font-size: 10px; --vis-axis-label-font-size: 10px"
+              >
+                <VisXYContainer :data="series" :margin="{ top: 8, right: 12, bottom: 24, left: 32 }">
+                  <VisArea :x="x" :y="y" color="var(--chart-1)" :opacity="0.1" />
+                  <VisLine :x="x" :y="y" color="var(--chart-1)" :lineWidth="2" />
+                  <VisAxis type="x" :tickFormat="tickFormat" :numTicks="6" :gridLine="false" />
+                  <VisAxis type="y" :gridLine="true" />
+                </VisXYContainer>
+              </ChartContainer>
+              <template #fallback><div class="h-[200px] w-full" /></template>
+            </ClientOnly>
+          </CardContent>
+        </AppCard>
+      </AppPhoneFold>
+
+      <!-- Top lists: grouped lists, counts trailing -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <section class="space-y-2">
+          <h2 class="type-section">Top documents</h2>
+          <AppGroupedList
+            :empty="!summary.topTargets.length"
+            empty-icon="lucide:download"
+            empty-title="No downloads yet"
+            empty-description="Documents residents open get counted here."
+          >
+            <AppGroupedRow v-for="t in summary.topTargets" :key="t.key" :title="t.label" :trailing="String(t.count)" />
+          </AppGroupedList>
+        </section>
+        <section class="space-y-2">
+          <h2 class="type-section">Top pages</h2>
+          <AppGroupedList
+            :empty="!summary.topPaths.length"
+            empty-icon="lucide:eye"
+            empty-title="No page views yet"
+            empty-description="The pages residents visit get counted here."
+          >
+            <AppGroupedRow v-for="p in summary.topPaths" :key="p.key" :title="p.label" :trailing="String(p.count)" />
+          </AppGroupedList>
+        </section>
+        <section class="space-y-2">
+          <h2 class="type-section">Most active residents</h2>
+          <AppGroupedList
+            :empty="!summary.topMembers.length"
+            empty-icon="lucide:users-round"
+            empty-title="Nobody active yet"
+            empty-description="Residents appear here once they use the portal."
+          >
+            <AppGroupedRow v-for="m in summary.topMembers" :key="m.key" :title="m.label" :trailing="String(m.count)" />
+          </AppGroupedList>
+        </section>
+      </div>
     </template>
   </div>
 </template>
