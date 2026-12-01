@@ -1,75 +1,74 @@
 <template>
-  <AppCard>
-    <div class="p-6 space-y-1.5">
-      <CardTitle class="flex items-center gap-2">
+  <section class="space-y-3">
+    <div class="space-y-1">
+      <h2 class="type-section flex items-center gap-2">
         <Icon name="lucide:banknote" class="h-5 w-5" />
         Payouts (Stripe Connect)
         <PaymentStripeModeBadge class="ml-auto" />
-      </CardTitle>
-      <CardDescription>
+      </h2>
+      <p class="type-meta">
         Connect a Stripe account so resident dues are deposited directly into
         your association's bank. A {{ feePercentLabel }} platform fee applies to
         each dues payment.
-      </CardDescription>
+      </p>
     </div>
-    <CardContent>
-      <div class="space-y-4">
-        <!-- Status row -->
-        <div class="flex items-center justify-between gap-4 p-4 rounded-lg border bg-muted/30">
-          <div class="flex items-center gap-3">
-            <div
-              class="w-10 h-10 rounded-full flex items-center justify-center"
-              :class="statusVisual.bg"
-            >
-              <Icon :name="statusVisual.icon" class="h-5 w-5" :class="statusVisual.text" />
-            </div>
-            <div>
-              <p class="font-medium">{{ statusVisual.label }}</p>
-              <p class="text-sm text-muted-foreground">{{ statusVisual.hint }}</p>
-            </div>
-          </div>
 
-          <div v-if="status === 'active'" class="flex flex-col items-end gap-1 text-xs">
-            <span class="inline-flex items-center gap-1 text-green-600">
-              <Icon name="lucide:check" class="h-3.5 w-3.5" /> Charges enabled
-            </span>
-            <span class="inline-flex items-center gap-1 text-green-600">
-              <Icon name="lucide:check" class="h-3.5 w-3.5" /> Payouts enabled
-            </span>
+    <!-- Status row -->
+    <AppGroupedList>
+      <div class="flex items-center justify-between gap-4 px-4 py-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div
+            class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center"
+            :class="statusVisual.bg"
+          >
+            <Icon :name="statusVisual.icon" class="h-5 w-5" :class="statusVisual.text" />
+          </div>
+          <div class="min-w-0">
+            <p class="type-card">{{ statusVisual.label }}</p>
+            <p class="type-meta">{{ statusVisual.hint }}</p>
           </div>
         </div>
 
-        <!-- CTA -->
-        <div class="flex justify-end">
-          <AppButton
-            v-if="status !== 'active'"
-            @click="startOnboarding"
-            :disabled="isWorking"
-          >
-            <Icon
-              v-if="isWorking"
-              name="lucide:loader-2"
-              class="mr-2 h-4 w-4 animate-spin"
-            />
-            {{ ctaLabel }}
-          </AppButton>
-          <AppButton
-            v-else
-            variant="outline"
-            @click="startOnboarding"
-            :disabled="isWorking"
-          >
-            <Icon
-              v-if="isWorking"
-              name="lucide:loader-2"
-              class="mr-2 h-4 w-4 animate-spin"
-            />
-            Manage account
-          </AppButton>
+        <div v-if="status === 'active'" class="flex flex-col items-end gap-1 text-xs shrink-0">
+          <span class="inline-flex items-center gap-1 text-green-600">
+            <Icon name="lucide:check" class="h-3.5 w-3.5" /> Charges enabled
+          </span>
+          <span class="inline-flex items-center gap-1 text-green-600">
+            <Icon name="lucide:check" class="h-3.5 w-3.5" /> Payouts enabled
+          </span>
         </div>
       </div>
-    </CardContent>
-  </AppCard>
+    </AppGroupedList>
+
+    <!-- CTA -->
+    <div class="flex justify-end">
+      <AppButton
+        v-if="status !== 'active'"
+        @click="startOnboarding"
+        :disabled="isWorking"
+      >
+        <Icon
+          v-if="isWorking"
+          name="lucide:loader-2"
+          class="mr-2 h-4 w-4 animate-spin"
+        />
+        {{ ctaLabel }}
+      </AppButton>
+      <AppButton
+        v-else
+        variant="outline"
+        @click="startOnboarding"
+        :disabled="isWorking"
+      >
+        <Icon
+          v-if="isWorking"
+          name="lucide:loader-2"
+          class="mr-2 h-4 w-4 animate-spin"
+        />
+        Manage account
+      </AppButton>
+    </div>
+  </section>
 </template>
 
 <script setup lang="ts">
