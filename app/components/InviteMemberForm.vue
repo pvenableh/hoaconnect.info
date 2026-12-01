@@ -177,12 +177,12 @@ const resetForm = () => {
 
 <template>
   <AppCard>
-    <CardHeader>
+    <div class="flex flex-col space-y-1.5 p-6">
       <CardTitle>Invite New Member</CardTitle>
       <CardDescription>
         Send an invitation to someone to join your HOA
       </CardDescription>
-    </CardHeader>
+    </div>
 
     <CardContent>
       <div v-if="loadingData" class="text-center py-8">
@@ -342,7 +342,7 @@ const resetForm = () => {
       </form>
     </CardContent>
 
-    <CardFooter class="flex justify-between">
+    <div class="flex items-center justify-between p-6 pt-0">
       <AppButton variant="outline" @click="resetForm" :disabled="loading">
         Reset
       </AppButton>
@@ -353,6 +353,6 @@ const resetForm = () => {
       >
         {{ loading ? "Sending..." : "Send Invitation" }}
       </AppButton>
-    </CardFooter>
+    </div>
   </AppCard>
 </template>
