@@ -43,55 +43,50 @@ const formatDate = (dateString: string | null | undefined) => {
 </script>
 
 <template>
-  <AppCard>
-    <div class="p-6 pb-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <CardTitle class="text-base">Announcements</CardTitle>
-          <CardDescription>Latest community updates</CardDescription>
-        </div>
-        <Icon name="heroicons:megaphone" class="h-5 w-5 text-muted-foreground" />
+  <section class="space-y-2">
+    <div class="flex items-center justify-between px-1">
+      <div>
+        <h2 class="type-section">Announcements</h2>
+        <p class="type-meta">Latest community updates</p>
       </div>
+      <Icon name="heroicons:megaphone" class="h-5 w-5 text-muted-foreground" />
     </div>
-    <CardContent>
-      <div v-if="displayedAnnouncements.length > 0" class="space-y-3">
+    <AppGroupedList
+      :empty="displayedAnnouncements.length === 0"
+      empty-icon="heroicons:megaphone"
+      empty-title="No announcements yet"
+    >
+      <div
+        v-for="announcement in displayedAnnouncements"
+        :key="announcement.id"
+        class="flex items-start gap-3 px-4 py-3"
+      >
         <div
-          v-for="announcement in displayedAnnouncements"
-          :key="announcement.id"
-          class="flex items-start gap-3 p-3 rounded-lg border"
-          :class="{ 'border-red-200 bg-red-50/50': announcement.announcement_type === 'urgent' }"
+          class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
+          :class="getTypeColor(announcement.announcement_type)"
         >
-          <div
-            class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
-            :class="getTypeColor(announcement.announcement_type)"
-          >
-            <Icon :name="getTypeIcon(announcement.announcement_type)" class="h-4 w-4" />
+          <Icon :name="getTypeIcon(announcement.announcement_type)" class="h-4 w-4" />
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <h3 class="type-card truncate">{{ announcement.title }}</h3>
+            <span
+              v-if="announcement.is_pinned"
+              class="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded"
+            >
+              Pinned
+            </span>
           </div>
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-2">
-              <h4 class="font-medium text-sm truncate">{{ announcement.title }}</h4>
-              <span
-                v-if="announcement.is_pinned"
-                class="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded"
-              >
-                Pinned
-              </span>
-            </div>
-            <p
-              v-if="announcement.content"
-              class="text-xs text-muted-foreground line-clamp-2 mt-1"
-              v-html="announcement.content"
-            />
-            <p class="text-xs text-muted-foreground mt-1">
-              {{ formatDate(announcement.publish_date || announcement.date_created) }}
-            </p>
-          </div>
+          <p
+            v-if="announcement.content"
+            class="type-meta line-clamp-2 mt-1"
+            v-html="announcement.content"
+          />
+          <p class="type-meta mt-1">
+            {{ formatDate(announcement.publish_date || announcement.date_created) }}
+          </p>
         </div>
       </div>
-      <div v-else class="py-8 text-center text-muted-foreground">
-        <Icon name="heroicons:megaphone" class="h-12 w-12 mx-auto mb-3 opacity-20" />
-        <p class="text-sm">No announcements yet</p>
-      </div>
-    </CardContent>
-  </AppCard>
+    </AppGroupedList>
+  </section>
 </template>
