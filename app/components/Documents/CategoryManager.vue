@@ -270,7 +270,7 @@ async function createAllPredefinedCategories() {
 
 <template>
   <AppCard>
-    <CardHeader>
+    <div class="px-6 pt-6">
       <div class="flex items-center justify-between">
         <div>
           <CardTitle>Document Categories</CardTitle>
@@ -281,7 +281,7 @@ async function createAllPredefinedCategories() {
           Add Category
         </AppButton>
       </div>
-    </CardHeader>
+    </div>
     <CardContent>
       <!-- Category list -->
       <div v-if="categories && categories.length > 0" class="space-y-2">

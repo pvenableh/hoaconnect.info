@@ -19,8 +19,9 @@ import { findCardAnatomy } from "./lib/audit-matchers";
  * ⚠️ NEVER raise this — see scripts/lib/audit-kit.ts.
  *
  * 2026-12-01 (operate-first Session 7a) — measured **70**.
+ * 2026-12-01 (operate-first Session 7b) — CategoryManager: **69**.
  */
-const BASELINE = 70;
+const BASELINE = 69;
 
 runFileAudit({
   name: "card-anatomy",
