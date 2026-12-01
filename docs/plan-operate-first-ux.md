@@ -326,7 +326,8 @@ first two steps are still forty forms each.
 | 7a | [x] 2026-12-01 | Card material and patterns; see the three lines below |
 | 7b | [x] 2026-12-01 | Card sweep; see the three lines below |
 | 8 | [x] 2026-12-01 | Phone contract in the shared components; see the three lines below |
-| 9–13 | [ ] | Not started |
+| 9 | [x] 2026-12-01 | Phone sweep, index pages; responsibilities is the one open route, with its reason below |
+| 10–13 | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -365,7 +366,7 @@ Session 7b (2026-12-01):
 
 Conductor (2026-12-01, after 7b):
 - Demo balances: unit tiles read `hoa_members.outstanding_balance`, which nothing writes, so every tile said $0. `unitTiles` now sums open charges (3ea60c33); the seed gives each demo units and houses its residents (4f504885, run on the live demo). Harborview reads 12 units, 8 occupied, 7 owing $5,760.00, checked at 1280 and 375 px.
-- 7b met its gate by removing shadcn parts, not by moving lists onto Grouped list or Record tile, so those pages look much as before. Carried to Session 9's sweep. Seen on Units: the eyebrow still says "People" under the Homes hub (for Session 12).
+- 7b met its gate by removing shadcn parts, not by moving lists onto Grouped list or Record tile, so those pages look much as before. Carried to Session 10 (Sonnet: it needs judgment per page); Session 9 stays on the phone gates. Seen on Units: the eyebrow still says "People" under the Homes hub (for Session 12).
 - Still reading `outstanding_balance`, so likely $0 there too: email merge's "Balance due", AI notices and the entity context (`core/server/utils/email-merge.ts`, `ai-notices.ts`, `entity-context.ts`). Outside this plan.
 
 Session 8 (2026-12-01):
@@ -373,6 +374,32 @@ Session 8 (2026-12-01):
 - Deviated: Playwright is not a dependency, so `check:phone` runs Playwright only if it is installed ad hoc (that branch has not been run) and otherwise prints the Browser-pane steps; the numbers above came from the probe in the pane. No overflow menu: a phone hides secondary actions instead (Requests' Website leads and Teams; Members' Import, which the setup checklist still opens with `?import=1`; Payments' Manage expenses; Members' Manage Units and Invite row), each reachable from the nav. Requests had its own hand-rolled header, now `AppPageHeader`. The outlet's blurb is hidden on a phone. Members' tabs were already a segmented control inside the page; the section capsule is Session 6's. The probe's "first record row" is the first `tbody tr`, `li`, record tile or grouped row in `main`; `null` below means it found none.
 - Index routes still failing at 375 px (for Session 9; iframe sweep in the pane, `/demo/admin/<route>`): overflow: documents ("Upload Documents" button), users ("Manage Members" button); first row below 700 px: communications (1096), responsibilities (1119); no row found (card or form pages, or the empty state, so each needs a look): announcements, approvals, boardroom, channels, email, files, meetings, moderation, projects, settings, teams. Passing: requests, payments, members, expenses, units. Not swept: `/demo/admin` (Today), `more`, `people`, `reporting` (redirects), `communications/*`.
 - Commits: 652bda8d, e250de38, and this one (the PhoneFold width fix is the one before it).
+
+Session 9 (2026-12-01):
+- Shipped: documents' Upload button and users' Manage Members wrap (both overflow gates pass); communications' four figures in `AppStatBand` with the community card hidden on a phone, first email row at 555 px; meetings' three figures in `AppStatBand` and the year chart behind `AppPhoneFold` (`Admin/MeetingsGlance.vue`); responsibilities' counts in `AppStatBand` through the grid's summary slot, the Florida label shortened on a phone, the drag-to-holder row hidden on a phone. Gate G green (329 files, 5362 tests, 26 audits).
+- Deviated: responsibilities is still open: its first job is at 830 px, because the shared `ResourceIndex` filter rows (four selects in two rows, then the search, status and "As of" rows) and the stacked header actions sit above the list; the stop rule sends this to Session 10. Channels' split view (list in half the width, "Pick a channel" beside it) passes the gate but is cramped, for Session 10. Announcements and email redirect to communications, so they are measured there. The probe's row selector does not match meetings' or channels' rows, so their rows were read by `getBoundingClientRect`. The overflow column excludes the dock, the scroll-edge, the slide-over stack and body-level children, which the pane positioned from `innerWidth` (982 px on some loads); `scrollWidth` was not read for every route.
+- Commits: 33027f68, e8675a00, 3e82ee3b, 5dcb96ed, 83452821, and this one.
+
+| Route (`/demo/admin/…`) | Page overflow | First row / first content | Result |
+|---|---|---|---|
+| documents | 0 | category card at ~424 px | pass (33027f68) |
+| users | 0 | empty state at ~490 px | pass (e8675a00) |
+| communications | 0 | first email row at 555 px | pass (3e82ee3b) |
+| responsibilities | 0 | first job at 830 px | **open**: ResourceIndex filters, Session 10 (5dcb96ed) |
+| announcements | — | redirects to communications | pass (555 px) |
+| email | — | redirects to communications | pass (555 px) |
+| approvals | 0 | empty state at 228 px | pass |
+| boardroom | 0 | "Convene the board" at 276 px | pass |
+| channels | 0 | first channel at ~465 px | pass; split view cramped (Session 10) |
+| files | 0 | folder grid at 369 px | pass |
+| meetings | 0 | first meeting row at ~470 px | pass by measurement (83452821) |
+| moderation | 0 | empty state at 226 px | pass |
+| projects | 0 | first card at ~491 px | pass |
+| settings | 0 | configuration card at 204 px | pass |
+| teams | 0 | create form at 264 px | pass |
+| `/demo` (Today) | `scrollWidth` 375 | — | pass; the only overflowing SVG is the ambient background, clipped by its own `overflow: hidden` |
+
+The conductor's 7b note above (Session 10 for the card pages) was uncommitted when this session started; it is included in this commit.
 
 ## 8. Not in this plan
 
