@@ -329,7 +329,7 @@ first two steps are still forty forms each.
 | 7b | [x] 2026-12-01 | Card sweep; see the three lines below |
 | 8 | [x] 2026-12-01 | Phone contract in the shared components; see the three lines below |
 | 9 | [x] 2026-12-01 | Phone sweep, index pages; responsibilities is the one open route, with its reason below |
-| 10–13 | [ ] | Not started |
+| 10, 10b, 11–13 | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
