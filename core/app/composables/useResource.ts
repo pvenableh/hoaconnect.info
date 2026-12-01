@@ -160,6 +160,8 @@ export interface ResourceHandle<Row> {
   filters: Record<string, string>;
   readonly statusItems: { value: string; label: string; count: number }[];
   readonly isFiltered: boolean;
+  /** How many of the page's further filters are off their initial value (search and status not counted). */
+  readonly activeFilterCount: number;
   reset: () => void;
   // Selection
   readonly selected: string[];
@@ -260,6 +262,9 @@ export function useResource<Row>(
       !!query.value.trim() ||
       Object.entries(def.filters ?? {}).some(([name, f]) => filters[name] !== f.initial),
   );
+  const activeFilterCount = computed(
+    () => Object.entries(def.filters ?? {}).filter(([name, f]) => filters[name] !== f.initial).length,
+  );
 
   /** Clears search and filters. The status segment stays: it is a view, not a filter. */
   function reset() {
@@ -327,6 +332,7 @@ export function useResource<Row>(
     filters,
     statusItems,
     isFiltered,
+    activeFilterCount,
     reset,
     // Selection
     selected,

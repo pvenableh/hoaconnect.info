@@ -133,6 +133,15 @@ function tapCount(value: string) {
   else setSummaryStatus(value);
 }
 
+// On a phone the status control and the page's other filters fold behind one
+// "Filters" button that says how many are set; the search stays in view (plan §3.4,
+// rule 2: the first record is on the first screen). The app's one width decision
+// says `wide` on the server and first client render, so hydration agrees.
+const { isCompact: phone } = useWidthClass();
+const filtersOpen = ref(false);
+const hasFilterControls = computed(() => props.resource.statusItems.length > 0 || !!slots.filters);
+const filtersSet = computed(() => props.resource.activeFilterCount + (statusNotDefault.value ? 1 : 0));
+
 const countLabel = computed(() => {
   // "0 charges" while the first load is in flight would be a false statement.
   if (props.resource.pending && !props.resource.total) return "Loading…";
@@ -242,15 +251,39 @@ function rowClasses(row: Row) {
           @update:model-value="(v) => (view.query = String(v ?? ''))"
         />
       </div>
-      <AppSegmentedControl
-        v-if="resource.statusItems.length"
-        :model-value="view.status"
-        :items="resource.statusItems"
-        size="sm"
-        label="Status"
-        @update:model-value="(v) => (view.status = v)"
-      />
-      <slot name="filters" />
+      <template v-if="!phone">
+        <AppSegmentedControl
+          v-if="resource.statusItems.length"
+          :model-value="view.status"
+          :items="resource.statusItems"
+          size="sm"
+          label="Status"
+          @update:model-value="(v) => (view.status = v)"
+        />
+        <slot name="filters" />
+      </template>
+      <AppButton
+        v-else-if="hasFilterControls"
+        variant="outline"
+        class="resource-index__filters-toggle rounded-full"
+        :aria-expanded="filtersOpen"
+        data-testid="resource-filters-toggle"
+        @click="filtersOpen = !filtersOpen"
+      >
+        <Icon name="lucide:sliders-horizontal" class="size-4" />
+        Filters<span v-if="filtersSet" class="tabular-nums"> ({{ filtersSet }})</span>
+      </AppButton>
+      <div v-if="phone && filtersOpen && hasFilterControls" class="resource-index__filters-body">
+        <AppSegmentedControl
+          v-if="resource.statusItems.length"
+          :model-value="view.status"
+          :items="resource.statusItems"
+          size="sm"
+          label="Status"
+          @update:model-value="(v) => (view.status = v)"
+        />
+        <slot name="filters" />
+      </div>
     </div>
 
     <div v-if="selectable && resource.selected.length" class="resource-index__bulk">
@@ -374,6 +407,21 @@ function rowClasses(row: Row) {
   position: relative;
   flex: 1 1 14rem;
   max-width: 22rem;
+}
+.resource-index__filters-toggle {
+  min-height: 44px;
+}
+.resource-index__filters-body {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.resource-index__filters-body :deep(button[role="combobox"]),
+.resource-index__filters-body :deep(input) {
+  width: 100%;
+  min-height: 44px;
 }
 .resource-index__search-icon {
   position: absolute;
