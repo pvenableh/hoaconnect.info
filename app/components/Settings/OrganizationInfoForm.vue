@@ -1,11 +1,11 @@
 <template>
   <AppCard>
-    <CardHeader>
+    <div class="p-6 space-y-1.5">
       <CardTitle>Organization Information</CardTitle>
       <CardDescription>
         Basic details about your HOA organization
       </CardDescription>
-    </CardHeader>
+    </div>
     <CardContent>
       <form @submit.prevent="saveChanges" class="space-y-4">
         <!-- Maintenance Mode Toggle -->
