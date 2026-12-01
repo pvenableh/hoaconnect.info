@@ -329,7 +329,8 @@ first two steps are still forty forms each.
 | 7b | [x] 2026-12-01 | Card sweep; see the three lines below |
 | 8 | [x] 2026-12-01 | Phone contract in the shared components; see the three lines below |
 | 9 | [x] 2026-12-01 | Phone sweep, index pages; responsibilities is the one open route, with its reason below |
-| 10, 10b, 11–13 | [ ] | Not started |
+| 10 | [x] 2026-12-01 | Phone tooling and the shared fixes; `check:phone` passes on every index route; see below |
+| 10b, 11–13 | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -404,6 +405,55 @@ Session 9 (2026-12-01):
 The conductor's 7b note above (Session 10 for the card pages) was uncommitted when this session started; it is included in this commit.
 
 Conductor (2026-12-01, after 9): Peter agreed to Playwright as a dev dependency (a one-time browser download) so the phone gates run unattended. Session 10 split into 10 (tooling and the shared fixes: the More menu for the actions Session 8 hid on a phone, ResourceIndex's filters, Channels) and 10b (the rest of the sweep and the 7b pages onto the card patterns).
+
+Session 10 (2026-12-01):
+- Shipped: `@playwright/test` (dev) with Chromium; `pnpm check:phone [-- --base URL] [routes…]` signs in with POST `/api/demo/login`, loads each route at 375x812 with animations off, runs `phone-gate-probe.js` (the one measurement), prints one line per route and exits 1 on a failure; the parsing and result logic is `scripts/phone-gate-lib.ts` with a test. `App/HeaderMore.vue`, a phone-only "More" menu, brings back every action Session 8 hid (Requests: Website leads, Teams; Members: Import, Manage Units, Invite Member; Payments: Manage expenses). `ResourceIndex` folds its status control and filters behind one "Filters (n)" button on a phone, search beside it (Responsibilities' first job 830 → 670 px). Channels shows one pane at a time on a phone (list under the search, or the open thread with its back control). Gate G green (330 files, 5370 tests, 26 audits).
+- Deviated: the runner launches the full Chromium (`channel: "chromium"`); the headless shell crashed every app page. The probe gained `firstContentTop` (first card, form, kanban column, channel row or empty state) for pages with no record rows, and skips what a sideways-clipping ancestor inside the viewport hides (the `/demo` ambient SVG); `scrollWidth` is no longer read, since the app clips the page sideways and it read 982 on Documents with nothing scrollable. Opened beyond the row: `core/app/composables/useResource.ts` (`activeFilterCount`) and `ChannelsWorkspace.vue`. On a phone, every `ResourceIndex` page now has its status control behind Filters, not only Responsibilities. The More menu and the Filters fold were measured by the gate, not looked at in the pane.
+- Commits: 4aae23e9, 72bfd400, 01b63e26, c4e2d255, d3c9e208, and this one.
+
+`pnpm check:phone` (default list, dev server on :3000, exit 0):
+```
+PASS /demo  overflow=0px  first-row=254px
+PASS /demo/admin/requests  overflow=0px  first-row=568px
+PASS /demo/admin/payments  overflow=0px  first-row=616px
+PASS /demo/admin/members  overflow=0px  first-row=658px
+PASS /demo/admin/expenses  overflow=0px  first-row=461px
+PASS /demo/admin/units  overflow=0px  first-row=411px
+PASS /demo/admin/documents  overflow=0px  first-content=327px
+PASS /demo/admin/users  overflow=0px  first-content=204px
+PASS /demo/admin/communications  overflow=0px  first-row=555px
+PASS /demo/admin/responsibilities  overflow=0px  first-row=670px
+PASS /demo/admin/approvals  overflow=0px  first-content=134px
+PASS /demo/admin/boardroom  overflow=0px  first-content=333px
+PASS /demo/admin/channels  overflow=0px  first-content=279px
+PASS /demo/admin/files  overflow=0px  first-content=461px
+PASS /demo/admin/meetings  overflow=0px  first-content=260px
+PASS /demo/admin/moderation  overflow=0px  first-content=134px
+PASS /demo/admin/projects  overflow=0px  first-content=134px
+PASS /demo/admin/settings  overflow=0px  first-content=204px
+PASS /demo/admin/teams  overflow=0px  first-content=137px
+```
+
+For Session 10b, the non-index routes (`/demo/admin/…`, same runner, run once):
+```
+FAIL /demo/admin/communications/compose  overflow=0px  first-content=1469px
+PASS /demo/admin/communications/templates  overflow=0px  first-content=268px
+PASS /demo/admin/communications/audience  overflow=0px  first-content=327px
+FAIL /demo/admin/communications/activity  overflow=0px  first-row=974px
+PASS /demo/admin/documents/upload  overflow=0px  first-content=213px
+PASS /demo/admin/settings/organization  overflow=0px  first-content=271px
+FAIL /demo/admin/settings/site  overflow=0px  first-none=-
+PASS /demo/admin/settings/data  overflow=0px  first-content=182px
+PASS /demo/admin/settings/domains  overflow=0px  first-content=254px
+PASS /demo/admin/settings/property-management  overflow=0px  first-content=333px
+PASS /demo/admin/leads  overflow=0px  first-content=134px
+PASS /demo/admin/ledger  overflow=0px  first-row=240px
+PASS /demo/admin/vendors  overflow=0px  first-content=333px
+FAIL /demo/admin/activity  overflow=0px  first-row=1515px
+PASS /demo/admin/ai-spend  overflow=0px  first-row=526px
+FAIL /demo/admin/meetings/minutes  overflow=0px  first-none=-
+```
+Failing: compose (first content at 1469 px), communications/activity (first row 974), activity (1515), settings/site and meetings/minutes (no row or card found by the probe, so each needs a look). Not run: record pages (`requests/[id]`, `communications/[id]`), governing documents, units and members record panels.
 
 ## 8. Not in this plan
 
