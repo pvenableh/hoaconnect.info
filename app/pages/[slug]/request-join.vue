@@ -153,13 +153,13 @@ useSeoMeta({
             <p class="t-text-secondary">{{ organization.name }}</p>
           </div>
           <AppCard>
-            <CardHeader>
+            <div class="p-6 space-y-1.5">
               <CardTitle>Create an account to continue</CardTitle>
               <CardDescription>
                 Membership is verified by an administrator. Create your account (or sign in), then
                 submit your request to join.
               </CardDescription>
-            </CardHeader>
+            </div>
             <CardContent class="space-y-3">
               <AppButton class="w-full" @click="router.push(`/${slug}/signup`)">
                 <Icon name="lucide:user-plus" class="w-4 h-4 mr-2" />
@@ -240,13 +240,13 @@ useSeoMeta({
 
           <!-- Form -->
           <AppCard>
-            <CardHeader>
+            <div class="p-6 space-y-1.5">
               <CardTitle>Membership Request</CardTitle>
               <CardDescription>
                 Fill out this form to request membership. An administrator will
                 review your request.
               </CardDescription>
-            </CardHeader>
+            </div>
             <CardContent>
               <form @submit.prevent="handleSubmit" class="space-y-6">
                 <!-- Member Type -->
