@@ -97,7 +97,8 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
           ? `${units} of ${declared} entered`
           : "No units yet",
     done: units >= target,
-    path: "/admin/units",
+    // Until done, the step opens "Add several" (Session 4); after, the page.
+    path: units >= target ? "/admin/units" : "/admin/units?bulk=1",
     count: units,
     target: declared || units || 1,
   });
@@ -111,7 +112,8 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
       ? [others && plural(others, "member"), counts.invitations && plural(counts.invitations, "invitation")].filter(Boolean).join(", ")
       : "Only you so far",
     done: invited,
-    path: "/admin/members?tab=invite",
+    // Until done, the step opens the import sheet (Session 4); after, the page.
+    path: invited ? "/admin/members" : "/admin/members?import=1",
   });
 
   step({
