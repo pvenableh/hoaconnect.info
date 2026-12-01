@@ -317,12 +317,18 @@ first two steps are still forty forms each.
 | Session | State | Notes |
 |---|---|---|
 | 1 | [x] 2026-12-01 | D1–D5 decided; see the three lines below |
-| 2–13, 7a, 7b | [ ] | Not started |
+| 2 | [x] 2026-12-01 | Lifecycle, spec and pure code; see the three lines below |
+| 3–13, 7a, 7b | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
 - Decided: D1 yes; D2 a variant (name stays centred, page title centred below it in smaller text, mark stays the switcher; §3.3 updated); D3 yes; D4 yes as shown (Leads, Storage, AI spend placed in §3.2); D5 keep the dock, named.
 - Artifact: https://claude.ai/artifact/YGwaaJ3eENTYGJjSkq6jkU (version 2 shows concept A with D2's centred two-line title; Session 6 builds from it).
+
+Session 2 (2026-12-01):
+- Shipped: `docs/spec-setup-progress.md`; `setupProgress(org, counts)` in `core/shared/home/setup-progress.ts` (seven steps, `canGoLive`, `state`) with table tests for empty, partial, ready and launched; `pnpm add:launched-at` (run on the live Directus at Peter's go-ahead, types regenerated); `GET /api/org/setup-progress` and `POST /api/org/go-live` (admins of that community only, one batched read, 409 naming open steps, idempotent once running); the demo seed stamps its two communities. `setupIssues` unchanged. Gate G green (323 files, 5147 tests, 24 audits).
+- Deviated: required = units, members, and payouts and first dues schedule when payments is on; board, features and site are optional (one constant, `REQUIRED`). Members counts as done with any member besides the first admin or a pending/accepted invitation. The demo seed was changed but not run. There was no duplicate `## 7. Status` heading to remove.
+- Commits: f809a77a, 14e8ea6d, 7ffc18e5, d1aba3c3, fe582739, e0576ad3.
 
 ## 8. Not in this plan
 
