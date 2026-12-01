@@ -318,7 +318,8 @@ first two steps are still forty forms each.
 |---|---|---|
 | 1 | [x] 2026-12-01 | D1–D5 decided; see the three lines below |
 | 2 | [x] 2026-12-01 | Lifecycle, spec and pure code; see the three lines below |
-| 3–13, 7a, 7b | [ ] | Not started |
+| 3 | [x] 2026-12-01 | Setup home and Go live; see the three lines below |
+| 4–13, 7a, 7b | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -329,6 +330,11 @@ Session 2 (2026-12-01):
 - Shipped: `docs/spec-setup-progress.md`; `setupProgress(org, counts)` in `core/shared/home/setup-progress.ts` (seven steps, `canGoLive`, `state`) with table tests for empty, partial, ready and launched; `pnpm add:launched-at` (run on the live Directus at Peter's go-ahead, types regenerated); `GET /api/org/setup-progress` and `POST /api/org/go-live` (admins of that community only, one batched read, 409 naming open steps, idempotent once running); the demo seed stamps its two communities. `setupIssues` unchanged. Gate G green (323 files, 5147 tests, 24 audits).
 - Deviated: required = units, members, and payouts and first dues schedule when payments is on; board, features and site are optional (one constant, `REQUIRED`). Members counts as done with any member besides the first admin or a pending/accepted invitation. The demo seed was changed but not run. There was no duplicate `## 7. Status` heading to remove.
 - Commits: f809a77a, 14e8ea6d, 7ffc18e5, d1aba3c3, fe582739, e0576ad3.
+
+Session 3 (2026-12-01):
+- Shipped: while a community is setting up, an admin's `/{slug}` is `Home/SetupChecklist.vue` (required and optional groups, each step linking to its page, progress re-read on every visit to the home); Go live is enabled only when `canGoLive`, otherwise the line under it names the open steps (`goLiveHint`); it confirms with `useConfirm()`, posts `/api/org/go-live` and swaps to the dashboard in place. `workspaceHome()` in `setup-progress.ts` picks the home, with a table test (`tests/shared/setup-home.test.ts`). `/demo` still opens on the dashboard; the checklist and Go live were seen in the browser pane by stubbing both endpoints in the page (no Directus writes). Gate G green (324 files, 5160 tests, 24 audits).
+- Deviated: a step "returns" by Back or the dock, not by the completing page sending you home (that would mean editing those pages, outside this row); the home re-reads on return so the step shows done. A failed progress read falls back to the dashboard. The dock and section pills still show the running layout while setting up (Session 5), and at 375 px the long page title runs into the switcher chevron in the bar (Session 6). In the browser pane the confirm dialog ignored pointer clicks after several client navigations and needed the keyboard; not reproduced outside the pane.
+- Commits: f312722e, 64862148, and this one.
 
 ## 8. Not in this plan
 
