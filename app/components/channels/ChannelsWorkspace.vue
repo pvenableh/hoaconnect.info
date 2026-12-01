@@ -77,13 +77,14 @@ useCreateIntent("channel", () => {
 <template>
   <div
     class="channels-workspace flex min-h-0"
-    :class="embedded ? 'channels-workspace--embedded' : 'h-full'"
+    :class="[embedded ? 'channels-workspace--embedded' : 'h-full', { 'max-md:flex-col': !channelSlug }]"
     data-channels-workspace
   >
-    <!-- Channel list. On a phone with a channel open the thread takes the
-         whole width and its own back button returns here. -->
+    <!-- Channel list. On a phone it is one pane at a time: with no channel open the
+         list takes the whole width (the search sits above it), and with one open the
+         thread does, its own back button returning here. -->
     <aside
-      class="w-64 shrink-0 border-r t-border t-bg-alt overflow-y-auto"
+      class="w-64 shrink-0 border-r t-border t-bg-alt overflow-y-auto max-md:w-full max-md:flex-1 max-md:border-r-0"
       :class="{ 'hidden md:block': channelSlug }"
     >
       <div v-if="!embedded" class="p-4 border-b t-border">
@@ -115,11 +116,11 @@ useCreateIntent("channel", () => {
     <!-- No channel picked: org-wide search. -->
     <main
       v-else
-      class="flex-1 min-w-0 overflow-y-auto flex flex-col items-center px-4 py-10"
+      class="flex-1 min-w-0 overflow-y-auto flex flex-col items-center px-4 py-10 max-md:order-first max-md:flex-none max-md:py-3 max-md:overflow-visible"
       :class="embedded ? 'justify-start' : 'justify-center t-bg-elevated'"
     >
       <div class="w-full max-w-lg">
-        <div class="text-center mb-6">
+        <div class="text-center mb-6 max-md:hidden">
           <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
             <Icon name="lucide:message-square" class="w-7 h-7 text-primary" />
           </div>
