@@ -1,6 +1,6 @@
 <template>
   <AppCard>
-    <CardHeader>
+    <div class="p-6 space-y-1.5">
       <CardTitle class="flex items-center gap-2">
         <Icon name="lucide:banknote" class="h-5 w-5" />
         Payouts (Stripe Connect)
@@ -11,7 +11,7 @@
         your association's bank. A {{ feePercentLabel }} platform fee applies to
         each dues payment.
       </CardDescription>
-    </CardHeader>
+    </div>
     <CardContent>
       <div class="space-y-4">
         <!-- Status row -->

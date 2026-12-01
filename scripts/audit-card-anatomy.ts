@@ -23,9 +23,9 @@ import { findCardAnatomy } from "./lib/audit-matchers";
  * InviteMemberForm: **65** (its header and Reset/Send row are plain, not shadcn parts);
  * OrganizationSetupForm: **62** (wizard header and Back/Continue row are plain);
  * TransitionWizard: **57** (five step headers are plain); ModulesForm: **56**;
- * OrganizationInfoForm: **55**.
+ * OrganizationInfoForm: **55**; ConnectPayoutsCard: **54**.
  */
-const BASELINE = 55;
+const BASELINE = 54;
 
 runFileAudit({
   name: "card-anatomy",
