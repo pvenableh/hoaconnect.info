@@ -330,7 +330,8 @@ first two steps are still forty forms each.
 | 8 | [x] 2026-12-01 | Phone contract in the shared components; see the three lines below |
 | 9 | [x] 2026-12-01 | Phone sweep, index pages; responsibilities is the one open route, with its reason below |
 | 10 | [x] 2026-12-01 | Phone tooling and the shared fixes; `check:phone` passes on every index route; see below |
-| 10b, 11–13 | [ ] | Not started |
+| 10b | [x] 2026-12-01 | Phone sweep, the rest, and the card patterns; see below |
+| 11–13 | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -454,6 +455,47 @@ PASS /demo/admin/ai-spend  overflow=0px  first-row=526px
 FAIL /demo/admin/meetings/minutes  overflow=0px  first-none=-
 ```
 Failing: compose (first content at 1469 px), communications/activity (first row 974), activity (1515), settings/site and meetings/minutes (no row or card found by the probe, so each needs a look). Not run: record pages (`requests/[id]`, `communications/[id]`), governing documents, units and members record panels.
+
+Session 10b (2026-12-01):
+- Shipped: Activity (`AdminActivityPage`: figures in `AppStatBand`, the chart behind `AppPhoneFold`, recent activity and the three top lists as grouped lists; first row 1515 → 423 px) and Email activity (five figures in `AppStatBand`, filters behind a "Filters" fold; first row 974 → 525). Site builder's header actions wrap (its Save button sat at 452 px). The record pages (request, email, governing documents, unit) pass as they were. Part B, per file: `Documents/CategoryManager` two grouped lists (categories; quick setup); `dashboard/AnnouncementsList` and `RecentEmailsList` grouped lists; `pages/AdminActivityPage` as above; `pages/EmailPage` grouped list of emails with figures as stat cards, no card around the list; `pages/EmailDetailPage` delivery figures as a summary strip (the rest is a record: preview, attachments, recipients table, activity tabs stay as sections); `pages/MemberDashboardPage` announcements and documents grouped lists, "Needs you" on `AppGroupedList`; `pages/MembersPage` roster is a grouped list with a ⋯ menu per member (Message, Edit, Restore or Archive, Delete); `pages/UsersPage` accounts, join requests and members without accounts as grouped lists, the two info boxes plain tinted text, the org card hidden on a phone; `Settings/SubscriptionSettingsCard` headed sections (a settings tab is the surface, five nested cards removed), usage in a summary strip, add-ons a grouped list; `Settings/ConnectPayoutsCard` a headed section with its status on a grouped row. Gate G green (330 files, 5370 tests, 26 audits, typecheck).
+- Deviated: the probe was wrong, not the pages, for three routes. Compose measured 1469 px because it took the first card in DOM order (a lower one came earlier); its first card is at 320 px, so the probe now takes the visually topmost match, waits out a page's own `.spinner-ios`, and matches `rounded-xl` blocks (settings/site, whose builder starts at 342 px). `/demo/admin/meetings/minutes` has no page, only `minutes/[id]`: it is a 404, so it leaves the list. Members lost the sortable column headers of the table (the roster shows in the order loaded) and the five row icon buttons are now one menu, same handlers; the email type chip's category colours are now plain text on the Email page. Rows in custom grouped lists carry `data-record-row` so `check:phone` sees them. The Settings forms, wizards and `EmailComposePage` were not opened: no nested card was looked for there. The record panels for a member (a sheet) and the unit/request/email pages were measured with `check:phone` only; the pass for the request, unit and governing pages is first content at 137 to 204 px (the header), so it is weak evidence.
+- Commits: 1a303582, 86eff388, d558db8b, 0ccf21c5, c651c92a, 22e13860, caa6e021, ad6d5ab6, 7387a386, cf666e75, 8e136e52, cb1d8963, d62dae9c, and this one (the probe commit is between 86eff388 and d558db8b; EmailDetailPage's is after 7387a386).
+
+`pnpm check:phone` (default list, dev server on :3001, exit 0):
+```
+PASS /demo  overflow=0px  first-row=254px
+PASS /demo/admin/requests  overflow=0px  first-row=568px
+PASS /demo/admin/payments  overflow=0px  first-row=616px
+PASS /demo/admin/members  overflow=0px  first-row=600px
+PASS /demo/admin/expenses  overflow=0px  first-row=461px
+PASS /demo/admin/units  overflow=0px  first-row=411px
+PASS /demo/admin/documents  overflow=0px  first-content=327px
+PASS /demo/admin/users  overflow=0px  first-content=204px
+PASS /demo/admin/communications  overflow=0px  first-row=451px
+PASS /demo/admin/responsibilities  overflow=0px  first-row=670px
+PASS /demo/admin/approvals  overflow=0px  first-content=134px
+PASS /demo/admin/boardroom  overflow=0px  first-content=333px
+PASS /demo/admin/channels  overflow=0px  first-content=279px
+PASS /demo/admin/files  overflow=0px  first-content=402px
+PASS /demo/admin/meetings  overflow=0px  first-content=260px
+PASS /demo/admin/moderation  overflow=0px  first-content=134px
+PASS /demo/admin/projects  overflow=0px  first-content=134px
+PASS /demo/admin/settings  overflow=0px  first-content=204px
+PASS /demo/admin/teams  overflow=0px  first-content=137px
+```
+Routes touched (same run):
+```
+PASS /demo/admin/communications/compose  overflow=0px  first-content=320px
+PASS /demo/admin/communications/activity  overflow=0px  first-row=525px
+PASS /demo/admin/activity  overflow=0px  first-row=423px
+PASS /demo/admin/settings/site  overflow=0px  first-content=342px
+PASS /demo/admin/settings/organization  overflow=0px  first-content=271px
+PASS /demo/admin/requests/9ab34292-3fae-4e69-94dc-3cf44f00d159  overflow=0px  first-content=137px
+PASS /demo/admin/communications/092c69f7-6226-4ae5-a1a3-261eb7f7f19d  overflow=0px  first-row=525px
+PASS /demo/governing  overflow=0px  first-content=204px
+PASS /demo/admin/units/d5dbc668-4063-48c7-9208-acfb492e3f58  overflow=0px  first-content=137px
+```
+Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Activity render their grouped lists and stat band; the Subscription and Payouts tabs were not looked at in the pane.
 
 ## 8. Not in this plan
 
