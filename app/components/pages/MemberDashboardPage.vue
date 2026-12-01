@@ -640,12 +640,11 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
         <DefineNewsCards>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <!-- Recent Announcements -->
-          <AppCard>
-            <div class="p-6 space-y-1.5">
-              <div class="flex items-center justify-between">
+          <section class="space-y-2">
+            <div class="flex items-center justify-between gap-3 px-1">
                 <div>
-                  <CardTitle>Announcements</CardTitle>
-                  <CardDescription>Latest community news</CardDescription>
+                  <h2 class="type-section">Announcements</h2>
+                  <p class="type-meta">Latest community news</p>
                 </div>
                 <AppButton
                   v-if="feedEnabled"
@@ -655,12 +654,11 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 >
                   Building feed
                 </AppButton>
-              </div>
             </div>
-            <CardContent>
+            <div>
               <!-- allow-hydration-pending: annLoading is true on the server and the first client render (no data yet), so the whole condition agrees. -->
               <WidgetRowSkeleton v-if="annLoading || newsPending" :rows="4" avatar-shape="square" :trailing="false" />
-              <div v-else-if="newsItems.length > 0" class="space-y-3">
+              <AppGroupedList v-else :empty="newsItems.length === 0" empty-icon="i-lucide-megaphone" empty-title="No announcements yet.">
                 <!-- A row opens the Building tab, which is on this same page —
                      so it's a tab switch, not a navigation. With the feed module
                      off there is no tab to open, and the rows render inert
@@ -670,7 +668,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                   v-for="a in newsItems"
                   :key="a.key"
                   :type="feedEnabled ? 'button' : undefined"
-                  class="stagger-item w-full flex items-start gap-3 p-3 rounded-lg text-left"
+                  class="stagger-item w-full flex items-start gap-3 px-4 py-3 text-left"
                   :class="feedEnabled ? 'hover:t-bg-subtle transition-colors' : ''"
                   @click="feedEnabled && (activeTab = 'building')"
                 >
@@ -700,35 +698,34 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                     <p class="text-xs t-text-muted mt-0.5">{{ formatDate(a.date) }}</p>
                   </div>
                 </component>
-              </div>
-              <div v-else class="py-8 text-center t-text-muted">
-                <Icon name="i-lucide-megaphone" class="h-10 w-10 mx-auto mb-2 opacity-40" />
-                <p class="text-sm">No announcements yet.</p>
-              </div>
-            </CardContent>
-          </AppCard>
+              </AppGroupedList>
+            </div>
+          </section>
 
           <!-- Recent Documents -->
-          <AppCard>
-            <div class="p-6 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <div>
-                  <CardTitle>Recent Documents</CardTitle>
-                  <CardDescription>Latest community documents</CardDescription>
-                </div>
-                <AppButton variant="outline" size="sm" @click="navigateToOrg('/documents')">
-                  View All
-                </AppButton>
+          <section class="space-y-2">
+            <div class="flex items-center justify-between gap-3 px-1">
+              <div>
+                <h2 class="type-section">Recent Documents</h2>
+                <p class="type-meta">Latest community documents</p>
               </div>
+              <AppButton variant="outline" size="sm" @click="navigateToOrg('/documents')">
+                View All
+              </AppButton>
             </div>
-            <CardContent>
+            <div>
               <WidgetRowSkeleton v-if="docsLoading" :rows="4" avatar-shape="square" :trailing="false" />
-              <div v-else-if="recentDocuments && recentDocuments.length > 0" class="space-y-3">
+              <AppGroupedList
+                v-else
+                :empty="!recentDocuments || recentDocuments.length === 0"
+                empty-icon="i-lucide-file"
+                empty-title="No documents published yet."
+              >
                 <button
                   v-for="doc in recentDocuments"
                   :key="doc.id"
                   @click="downloadDocument(doc)"
-                  class="stagger-item w-full flex items-center gap-4 p-3 rounded-lg hover:t-bg-subtle transition-colors text-left group"
+                  class="stagger-item w-full flex items-center gap-4 px-4 py-3 hover:t-bg-subtle transition-colors text-left group"
                 >
                   <div class="t-icon-chip w-9 h-9 flex-shrink-0">
                     <Icon name="i-lucide-file-text" class="h-4 w-4" />
@@ -747,13 +744,9 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                     class="h-4 w-4 t-text-muted group-hover:t-text-accent transition-colors"
                   />
                 </button>
-              </div>
-              <div v-else class="py-8 text-center t-text-muted">
-                <Icon name="i-lucide-file" class="h-10 w-10 mx-auto mb-2 opacity-40" />
-                <p class="text-sm">No documents published yet.</p>
-              </div>
-            </CardContent>
-          </AppCard>
+              </AppGroupedList>
+            </div>
+          </section>
         </div>
         </DefineNewsCards>
         <!-- Role home (§5): Needs you · At a glance · What's new. The feed band holds
@@ -778,7 +771,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             </div>
             <div v-if="memberNeeds" class="space-y-3">
               <h2 v-if="!otherNeeds" class="t-eyebrow">Needs you</h2>
-              <AppCard class="overflow-hidden py-0">
+              <AppGroupedList>
                 <ul class="divide-y">
                   <li v-for="item in nextByKind('dues')" v-show="has.needs('balance-due')" :key="item.key">
                     <div class="flex w-full items-center gap-3 px-4 py-3" data-testid="home-balance-due">
@@ -818,7 +811,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                     Nothing needs you right now.
                   </li>
                 </ul>
-              </AppCard>
+              </AppGroupedList>
               <AppButton
                 v-if="has.acts('new-request-sheet') && isEnabled('requests')"
                 variant="outline"
