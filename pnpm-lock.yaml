@@ -60,7 +60,7 @@ importers:
         version: 1.10.0(db0@0.3.4)(ioredis@5.10.0)(magicast@0.5.3)
       '@nuxt/test-utils':
         specifier: 3.17.2
-        version: 3.17.2(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.58.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2)
+        version: 3.17.2(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.65.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2)
       '@nuxtjs/seo':
         specifier: ^3.0.3
         version: 3.4.0(@unhead/vue@2.1.10(vue@3.5.38(typescript@5.9.3)))(db0@0.3.4)(ioredis@5.10.0)(magicast@0.5.3)(rollup@4.59.0)(unhead@2.1.10)(unstorage@1.17.5(db0@0.3.4)(ioredis@5.10.0))(vite@7.3.1(@types/node@24.11.0)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(vue@3.5.38(typescript@5.9.3))(zod@3.25.76)
@@ -233,6 +233,9 @@ importers:
       '@eslint/js':
         specifier: ^9
         version: 9.39.5
+      '@playwright/test':
+        specifier: ^1.65.2
+        version: 1.65.2
       '@resvg/resvg-js':
         specifier: 2.6.2
         version: 2.6.2
@@ -2920,6 +2923,11 @@ packages:
   '@pkgr/core@0.3.6':
     resolution: {integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==}
     engines: {node: ^14.18.0 || >=16.0.0}
+
+  '@playwright/test@1.65.2':
+    resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
@@ -7316,6 +7324,16 @@ packages:
   playwright-core@1.58.2:
     resolution: {integrity: sha512-yZkEtftgwS8CsfYo7nm0KE8jsvm6i/PTgVtB8DL726wNf6H2IMsDuxCpJj59KDaxCtSnrWan2AeDqM7JBaultg==}
     engines: {node: '>=18'}
+    hasBin: true
+
+  playwright-core@1.65.2:
+    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.65.2:
+    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
+    engines: {node: '>=20'}
     hasBin: true
 
   pluralize@8.0.0:
@@ -11976,6 +11994,55 @@ snapshots:
       rc9: 3.0.1
       std-env: 3.10.0
 
+  '@nuxt/test-utils@3.17.2(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.65.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2)':
+    dependencies:
+      '@nuxt/kit': 3.21.1(magicast@0.5.3)
+      '@nuxt/schema': 3.21.1
+      c12: 3.3.4(magicast@0.5.3)
+      consola: 3.4.2
+      defu: 6.1.7
+      destr: 2.0.5
+      estree-walker: 3.0.3
+      fake-indexeddb: 6.2.5
+      get-port-please: 3.2.0
+      h3: 1.15.11
+      local-pkg: 1.2.1
+      magic-string: 0.30.21
+      node-fetch-native: 1.6.7
+      node-mock-http: 1.0.4
+      ofetch: 1.5.1
+      pathe: 2.0.3
+      perfect-debounce: 1.0.0
+      radix3: 1.1.2
+      scule: 1.3.0
+      std-env: 3.10.0
+      tinyexec: 0.3.2
+      ufo: 1.6.4
+      unplugin: 2.3.11
+      vite: 6.4.1(@types/node@24.11.0)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+      vitest-environment-nuxt: 1.0.1(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.65.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2)
+      vue: 3.5.38(typescript@5.9.3)
+    optionalDependencies:
+      '@playwright/test': 1.65.2
+      '@vue/test-utils': 2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3))
+      happy-dom: 17.6.3
+      playwright-core: 1.65.2
+      vitest: 3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+    transitivePeerDependencies:
+      - '@types/node'
+      - jiti
+      - less
+      - lightningcss
+      - magicast
+      - sass
+      - sass-embedded
+      - stylus
+      - sugarss
+      - terser
+      - tsx
+      - typescript
+      - yaml
+
   '@nuxt/test-utils@3.17.2(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.58.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2)':
     dependencies:
       '@nuxt/kit': 3.21.1(magicast@0.5.3)
@@ -12774,6 +12841,10 @@ snapshots:
     optional: true
 
   '@pkgr/core@0.3.6': {}
+
+  '@playwright/test@1.65.2':
+    dependencies:
+      playwright: 1.65.2
 
   '@polka/url@1.0.0-next.29': {}
 
@@ -19271,6 +19342,12 @@ snapshots:
 
   playwright-core@1.58.2: {}
 
+  playwright-core@1.65.2: {}
+
+  playwright@1.65.2:
+    dependencies:
+      playwright-core: 1.65.2
+
   pluralize@8.0.0: {}
 
   popmotion@11.0.5:
@@ -21366,6 +21443,34 @@ snapshots:
       terser: 5.46.0
       tsx: 4.21.0
       yaml: 2.8.2
+
+  vitest-environment-nuxt@1.0.1(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.65.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2):
+    dependencies:
+      '@nuxt/test-utils': 3.17.2(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.65.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2)
+    transitivePeerDependencies:
+      - '@cucumber/cucumber'
+      - '@jest/globals'
+      - '@playwright/test'
+      - '@testing-library/vue'
+      - '@types/node'
+      - '@vitest/ui'
+      - '@vue/test-utils'
+      - happy-dom
+      - jiti
+      - jsdom
+      - less
+      - lightningcss
+      - magicast
+      - playwright-core
+      - sass
+      - sass-embedded
+      - stylus
+      - sugarss
+      - terser
+      - tsx
+      - typescript
+      - vitest
+      - yaml
 
   vitest-environment-nuxt@1.0.1(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.58.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2):
     dependencies:

@@ -244,6 +244,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9",
+    "@playwright/test": "^1.65.2",
     "@resvg/resvg-js": "2.6.2",
     "@sendgrid/mail": "^8.1.5",
     "@types/archiver": "^6.0.3",

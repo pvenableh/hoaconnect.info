@@ -1,16 +1,17 @@
 /**
  * The two phone gates (plan-operate-first-ux §3.4), as one in-page expression.
  *
- * Playwright is not a dependency, so `pnpm check:phone` drives the Browser pane's
- * page instead: scripts/check-phone-layout.ts prints the routes and this probe,
- * and the pane evaluates it after navigating at 375x812. Paste the whole file
- * into `javascript_tool`; it returns { overflow, firstRowTop, pass }.
+ * `pnpm check:phone` (scripts/check-phone-layout.ts, Playwright) evaluates this file
+ * in each page at 375x812; it is the one place the measurement lives. In the Browser
+ * pane, paste the whole file into `javascript_tool`; it returns the object below.
  *
  *   overflow     elements whose right edge passes the viewport, ignoring those inside
  *                their own horizontal scroller and the toaster
  *   firstRowTop  top of the first record row (table row, list item, record tile, a
  *                row link with data-record-row, or a mobile table card)
- *   pass         overflow is empty AND firstRowTop < 700
+ *   firstContentTop  for a page with no record rows (a form, an empty state, cards):
+ *                the top of its first card, form or empty state in `main`
+ *   pass         overflow is empty AND (firstRowTop ?? firstContentTop) < 700
  */
 (() => {
   const st = document.createElement("style");
@@ -62,6 +63,14 @@
   });
   const firstRowTop = first ? Math.round(first.getBoundingClientRect().top) : null;
 
+  const contentSel = "main .ios-card, main form, main [data-empty], main section, main [class*=card]";
+  const content = [...document.querySelectorAll(contentSel)].find((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  const firstContentTop = content ? Math.round(content.getBoundingClientRect().top) : null;
+  const gateTop = firstRowTop ?? firstContentTop;
+
   return {
     vw,
     scrollWidth: document.documentElement.scrollWidth,
@@ -69,6 +78,7 @@
     overflowCount: overflow.length,
     firstRowTop,
     firstRow: first ? first.tagName.toLowerCase() + "." + String(first.className).slice(0, 40) : null,
-    pass: overflow.length === 0 && firstRowTop !== null && firstRowTop < 700,
+    firstContentTop,
+    pass: overflow.length === 0 && gateTop !== null && gateTop < 700,
   };
 })();
