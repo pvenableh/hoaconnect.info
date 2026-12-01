@@ -331,7 +331,8 @@ first two steps are still forty forms each.
 | 9 | [x] 2026-12-01 | Phone sweep, index pages; responsibilities is the one open route, with its reason below |
 | 10 | [x] 2026-12-01 | Phone tooling and the shared fixes; `check:phone` passes on every index route; see below |
 | 10b | [x] 2026-12-01 | Phone sweep, the rest, and the card patterns; see below |
-| 11–13 | [ ] | Not started |
+| 11 | [x] 2026-12-01 | Today: figures first, people lists collapsed; see below |
+| 12–13 | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -512,3 +513,8 @@ Session 7 (2026-12-01):
 - Shipped: `audit:page-title` (a gate at zero, in `audit-all`): a route page's `AppPageHeader` title, following the page body it mounts (`<PagesX />` → `app/components/pages/X.vue`), must be a label of a registry entry at that route. Pure matcher `findPageTitleMismatches` and `routeOfPageFile` in `scripts/lib/audit-matchers.ts`, table-tested (`allow-page-title:` needs a reason). Six titles now read the registry label: Today (was "Dashboard"), Payments (was "Finances"), Users & roles, Data, Storage (was "Files"), Governing Documents. Its first run listed seven findings; the run after the fixes is at zero with one tagged.
 - Deviated: `EmailPage` is one body mounted by `/admin/communications` (Email) and `/manage/communications` (Communications), so its title stays "Email" with a reasoned `allow-page-title` tag rather than a per-route title prop. The page-h1 ratchet stays at 40 (no raw `<h1>` changed, so nothing lowered). No registry label was judged wrong and none changed. Still open, not a Session 7 item: the registry's own comment says "until Session 6" (noted in Session 6).
 - Commits: d905c248 (matcher and table test), e662cf57 (audit, wiring, title fixes), and this one.
+
+Session 11 (2026-12-01):
+- Shipped: the running admin's home opens with a `lead` band (`roles.ts`, `Home/Page.vue`): `Home/KeyFigures.vue`, one `AppSummaryStrip` of Past due ($ and charge count), Open requests, Members, Unread, each tapping through (the strip's items take an optional `to`); the admin has no glance band (the rail's tiles are the strip) and the chart rail sits behind `AppPhoneFold` ("Charts") on a phone, unchanged from 640 px. "Waiting on acknowledgment" and "Forms to sign" are one grouped row per notice or form ("11 have not acknowledged") that opens an `AppBottomSheet` with the names (and, for forms, the signed list with Signed copy). `tests/shared/home-roles.test.ts` pins the admin's bands and that no other role has a lead band or a changed glance band. Measured at 375x812, `/demo`: Past due figure top 214 px (strip 204-277 px, 72 px tall), Needs you list rows at 423 and 525 px; `check:phone /demo` PASS overflow=0px first-row=348px. 1280 px looked at once (figures first, chart rail beside). Gate G green.
+- Deviated: there is no existing remind action for acknowledgments or forms (the only reminders are automatic), so the sheets list names and the signed copies and do not remind; adding one needs a new endpoint, left out. Opened `App/SummaryStrip.vue` (additive `to` and `hint`). Members, other roles' homes and the setup checklist are untouched; an admin who also holds another role still gets the glance rail from that role's keys. The Decide/Do/Know card was not changed.
+- Commits: 8a9e4840, 538ab1c0, and this one.
