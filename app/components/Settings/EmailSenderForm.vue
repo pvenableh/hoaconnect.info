@@ -2,12 +2,12 @@
   <div class="space-y-6">
     <!-- Display name -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Sender name</CardTitle>
         <CardDescription>
           The display name recipients see on your emails. Replies still go to your org's email.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="space-y-2 max-w-md">
           <Label for="from_name">Display name</Label>
@@ -33,13 +33,13 @@
 
     <!-- White-label sending domain -->
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>Sending domain (white-label)</CardTitle>
         <CardDescription>
           Send from your own domain (e.g. <code>board@yourbuilding.com</code>) for full branding and
           best deliverability. Requires adding a few DNS records.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent class="space-y-4">
         <!-- No domain yet -->
         <div v-if="!domain" class="space-y-2 max-w-md">
