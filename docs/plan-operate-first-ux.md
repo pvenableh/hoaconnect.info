@@ -322,7 +322,7 @@ first two steps are still forty forms each.
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
 - Decided: D1 yes; D2 a variant (name stays centred, page title centred below it in smaller text, mark stays the switcher; §3.3 updated); D3 yes; D4 yes as shown (Leads, Storage, AI spend placed in §3.2); D5 keep the dock, named.
-- Artifact: https://claude.ai/artifact/YGwaaJ3eENTYGJjSkq6jkU (Session 6 builds the header from concept A's phone and dock with D2's centred two-line title, which the mock-up does not show).
+- Artifact: https://claude.ai/artifact/YGwaaJ3eENTYGJjSkq6jkU (version 2 shows concept A with D2's centred two-line title; Session 6 builds from it).
 
 ## 8. Not in this plan
 
