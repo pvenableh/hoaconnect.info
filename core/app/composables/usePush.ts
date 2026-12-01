@@ -84,14 +84,22 @@ export function usePush() {
     try {
       permission.value = await Notification.requestPermission();
       if (permission.value !== "granted") return false;
+      // From here on nothing waits on the person, so a long wait means the
+      // browser is stuck: in the iOS Simulator `subscribe` never settles. Without
+      // a limit `busy` stayed true and the switch was dead until a reload. The
+      // permission prompt above has no limit: someone may be reading it.
       const reg =
         (await navigator.serviceWorker.getRegistration()) ??
-        (await navigator.serviceWorker.register("/sw.js"));
-      await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
+        (await withTimeout(navigator.serviceWorker.register("/sw.js"), PUSH_STEP_TIMEOUT_MS, "register"));
+      await withTimeout(navigator.serviceWorker.ready, PUSH_STEP_TIMEOUT_MS, "ready");
+      const sub = await withTimeout(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        }),
+        PUSH_STEP_TIMEOUT_MS,
+        "subscribe",
+      );
       const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
       await $fetch("/api/user/push/subscribe", {
         method: "POST",
@@ -147,6 +155,23 @@ export function usePush() {
     sendTest,
     refresh,
   };
+}
+
+/** How long a machine-only step of `enable()` may take before it counts as stuck. */
+export const PUSH_STEP_TIMEOUT_MS = 15_000;
+
+/**
+ * Settle with `promise`, or reject after `ms`. The underlying work is not
+ * cancelled: a `subscribe` that finishes late leaves a browser subscription the
+ * server never saw, which is harmless (nothing is sent to it, and the next
+ * `enable()` saves the current one).
+ */
+export function withTimeout<T>(promise: Promise<T>, ms: number, step: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`[push] ${step} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** VAPID public key (base64url) → Uint8Array for applicationServerKey. */

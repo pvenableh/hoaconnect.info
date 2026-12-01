@@ -1580,9 +1580,13 @@ link hovers were `text-white` on the light page background (`rgb(246, 248, 251)`
 Simulator). They are `t-text` / `hover:t-text` now. Browser pane at 402: light, headings `rgb(15, 21, 29)`; dark,
 `rgb(233, 239, 245)` on `rgb(11, 16, 21)`.
 
+Fixed after the wrap-up (2026-12-01): in `usePush`, a `subscribe()` that never settled left "Turn on" disabled with no
+message. `enable()` now gives `register`, `serviceWorker.ready` and `subscribe` 15 seconds each (`withTimeout`, tested in
+`tests/composables/usePush.test.ts`). After that it returns false, the switch works again and the account page says
+"Couldn't turn on notifications. Try again." The permission prompt has no limit.
+
 **Found, not fixed.**
 
-- `usePush`: a `subscribe()` that never settles leaves "Turn on" disabled with no timeout or message.
 - Once, after a fast fling to the footer and back with Reduce Motion on, the Requests list card painted blank while
   its rows were there (a tap opened one). Not reproduced after a reload with the setting on or off.
 
