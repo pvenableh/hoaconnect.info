@@ -218,7 +218,7 @@ function pushDock() {
   if (dockTimer) clearTimeout(dockTimer);
   dockTimer = setTimeout(() => {
     dockTimer = null;
-    // The route drops the default (names off), so turning names off clears the key.
+    // The route drops the default (names on), so turning names on clears the key.
     const dock = { names: state.dock.names ?? DEFAULT_DOCK_NAMES };
     $fetch("/api/user/app-prefs", { method: "PATCH", body: { dock } }).catch(() => {});
   }, 400);

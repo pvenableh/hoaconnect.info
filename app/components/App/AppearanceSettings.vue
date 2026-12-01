@@ -7,9 +7,10 @@
 //     opaque, and the row of swatches appears; the first is the community's
 //     own colour and is the default. Stored with the person's app prefs, so it
 //     follows them to another device.
-//   Show app names — the dock's names under its icons (Session 18). Off by
-//     default: the icons, the open app's ring and a pointer's tooltip carry
-//     it. Stored with the tint, so it follows the person too.
+//   Show app names — the dock's names under its icons (Session 18). On by
+//     default since operate-first Session 6 (D1); off leaves the icons, the
+//     open app's ring and a pointer's tooltip. Stored with the tint, so it
+//     follows the person too.
 //   Solid surfaces — no blur, opaque surfaces, drawn edges: what Reduce
 //     Transparency and Increase Contrast give where the device reports them.
 //     iOS does not report either to a page, so this is the only way to get

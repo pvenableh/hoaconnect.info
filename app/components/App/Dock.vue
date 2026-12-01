@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { NAV_LAYOUTS, isAdminLayout, meets, navEntry } from "#core/shared/nav/registry";
+import { NAV_LAYOUTS, SETUP_HUB, isAdminLayout, meets, navEntry } from "#core/shared/nav/registry";
 import { toAppDef, type AppDef } from "#core/app/composables/useAppNav";
 import { afterFirstFrame, DURATION } from "#core/shared/motion";
 
 const { user } = useDirectusAuth();
 const route = useRoute();
 
-// The dock has one setting (Session 18): "Show app names", off by default, in
-// Appearance (useAppearance owns it with the tint). Otherwise bottom only, and
+// The dock has one setting (Session 18): "Show app names", ON by default since
+// operate-first Session 6 (D1), in Appearance (useAppearance owns it with the
+// tint). Otherwise bottom only, and
 // every chip in the person's tint (useAppearance writes --app-accent-*; Tint
 // off drains the chips with the glass). The device's Reduce Transparency, not
 // a switch, decides whether the pill is glass. With names off the open app is
 // marked on its chip (a ring in the ink with a gap, a faint tinted fill), a
 // pointer still gets the name in a tooltip, and every chip keeps its label.
-const { isOnOrgPage, apps, activeKey, badges, go, setOrder } = useDockApps();
+const { isOnOrgPage, apps: layoutApps, activeKey, badges, go, setOrder: saveOrder } = useDockApps();
 const { dockNames } = useAppearance();
 
 // The pill's height, for what must clear it (an immersive page's foot, the
@@ -23,12 +24,25 @@ useChromeHeight(pillEl, "--app-dock-h");
 const nav = useNavContext();
 const { verbs, run } = useCreateVerbs();
 
+// Setup leaves the dock once a community is running (D3, plan §3.3): it is
+// reached from the community switcher ("Set up …") and Search, which still
+// read it from the registry's layout. While setting up, the dock IS Setup's
+// areas (NAV_LAYOUTS.setup), untouched here.
+const apps = computed<AppDef[]>(() =>
+  nav.layout.value === "admin" ? layoutApps.value.filter((a) => a.key !== SETUP_HUB) : layoutApps.value
+);
+/** A reorder of what the dock shows keeps the hidden entries where they were (at the end). */
+const setOrder = (list: AppDef[]) => {
+  const shown = new Set(list.map((a) => a.key));
+  saveOrder([...list, ...layoutApps.value.filter((a) => !shown.has(a.key))]);
+};
+
 // ---- The phone's dock (compact width) --------------------------------------
-// A row of nine chips does not fit a phone, so at compact width (< 640, the
-// shared width class) the dock keeps four
-// apps and an Apps button (plan §2.4, "The dock on a phone"). The app you are
-// in is always one of the four. Apps opens a card exactly as wide as the dock
-// with the rest of the apps and the create verbs ("+ New" has no room in a
+// A row of seven hubs does not fit a phone, so at compact width (< 640, the
+// shared width class) the dock is five named tabs: four hubs and More (D1;
+// for a running admin Today, Work, Money, Community, More). The hub you are
+// in is always one of the four. More opens a card exactly as wide as the dock
+// with the rest of the hubs and the create verbs ("+ New" has no room in a
 // phone's header). The card is the floating layer, like the dock.
 const COMPACT_SLOTS = 4;
 const { isCompact, pointer } = useWidthClass();
@@ -64,7 +78,7 @@ const moreApps = computed<AppDef[]>(() => {
   return [...apps.value.filter((a) => !shown.has(a.key)), ...extras.value];
 });
 const moreUnread = computed(() => moreApps.value.reduce((n, a) => n + (badges.value[a.key] || 0), 0));
-const moreLabel = computed(() => (moreUnread.value > 0 ? `More apps, ${moreUnread.value} unread` : "More apps"));
+const moreLabel = computed(() => (moreUnread.value > 0 ? `More, ${moreUnread.value} unread` : "More"));
 
 // ---- The Apps card ----------------------------------------------------------
 // Overlay policy (core/shared/motion): it mounts in its closed pose and opens
@@ -320,7 +334,7 @@ watch(shownApps, reset, { immediate: true });
           ref="card"
           class="app-dock__card glass-surface glass-surface--strong"
           :class="{ 'is-open': cardOpen }"
-          aria-label="More apps"
+          aria-label="More"
           data-dock-more
         >
           <ul v-if="moreApps.length" class="app-dock__grid" :class="{ 'is-entering': entering }">
@@ -408,12 +422,12 @@ watch(shownApps, reset, { immediate: true });
             data-dock-more-trigger
             @click="toggleCard"
           >
-            <span class="dock-item__tip">{{ cardOpen ? "Close" : "Apps" }}</span>
+            <span class="dock-item__tip">{{ cardOpen ? "Close" : "More" }}</span>
             <span class="dock-item__chip">
-              <Icon :name="cardOpen ? 'i-lucide-x' : 'i-lucide-layout-grid'" class="dock-item__icon" />
+              <Icon :name="cardOpen ? 'i-lucide-x' : 'i-lucide-menu'" class="dock-item__icon" />
               <span v-if="moreUnread > 0 && !cardOpen" class="dock-item__dot" aria-hidden="true" />
             </span>
-            <span v-if="dockNames" class="dock-item__label">{{ cardOpen ? "Close" : "Apps" }}</span>
+            <span v-if="dockNames" class="dock-item__label">{{ cardOpen ? "Close" : "More" }}</span>
           </button>
         </div>
 

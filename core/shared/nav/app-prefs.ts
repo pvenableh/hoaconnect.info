@@ -2,16 +2,16 @@
  * Per-user workspace preferences, stored on `directus_users.app_prefs` (JSON,
  * added by scripts/add-user-app-prefs-field.ts). Today: the tint (Phase 4,
  * plan §2.4, decisions 4 and 8) and whether the dock names its apps
- * (Session 18; off by default, which reverses Session 12's "labels on"), and
+ * (on by default since operate-first Session 6, D1; Session 18 had it off), and
  * whether the attention line is open (Session 18: "What needs you" on the
  * dashboard, open by default; "Worth a look" on the hub pages, shut by
  * default). Per person rather than per device: a board member who keeps it
  * shut on the laptop keeps it shut on the phone.
  *
  * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs } }`. Every key optional, and
- * a default is never stored: Tint on, the community's swatch and names off are
+ * a default is never stored: Tint on, the community's swatch and names on are
  * what an absent key means, so a person who never changed them stores nothing
- * (`dock.names: true` is the only dock value ever written), and the
+ * (`dock.names: false` is the only dock value ever written), and the
  * community's colour itself is never copied in (it is read from the community
  * each time).
  *
@@ -46,7 +46,7 @@ export interface TintPrefs {
 }
 
 export interface DockPrefs {
-  /** Show each app's name under its icon. Off (absent) by default. */
+  /** Show each app's name under its icon. On (absent) by default. */
   names?: boolean;
 }
 
@@ -65,8 +65,8 @@ export interface AppPrefs {
 /** What needs you opens on the dashboard; Worth a look stays one line on the hubs. */
 export const DEFAULT_ATTENTION_OPEN: Required<AttentionPrefs> = { home: true, hubs: false };
 
-/** Names under the dock's icons: off unless a person turns them on. */
-export const DEFAULT_DOCK_NAMES = false;
+/** Names under the dock's icons: on unless a person turns them off (D1, operate-first Session 6). */
+export const DEFAULT_DOCK_NAMES = true;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);

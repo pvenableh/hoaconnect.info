@@ -78,12 +78,12 @@ describe("sanitizeAppPrefs / mergeAppPrefs", () => {
     ["never stores the community swatch: it is the default", { tint: { swatch: "teal" } }, { tint: { swatch: "community" } }, {}],
     ["drops the old dock keys from what was stored", { dock: { palette: "aurora", labels: true } }, { tint: { swatch: "violet" } }, { tint: { swatch: "violet" } }],
     ["keeps a swatch while Tint is off, so it comes back", { tint: { swatch: "slate" } }, { tint: { on: false } }, { tint: { on: false, swatch: "slate" } }],
-    ["stores names on: the only dock value ever written", {}, { dock: { names: true } }, { dock: { names: true } }],
-    ["never stores names off: it is the default", { dock: { names: true }, tint: { swatch: "rose" } }, { dock: { names: false } }, { tint: { swatch: "rose" } }],
-    ["a tint change keeps names", { dock: { names: true } }, { tint: { swatch: "blue" } }, { tint: { swatch: "blue" }, dock: { names: true } }],
-    ["a names change keeps the tint", { tint: { on: false } }, { dock: { names: true } }, { tint: { on: false }, dock: { names: true } }],
+    ["stores names off: the only dock value ever written", {}, { dock: { names: false } }, { dock: { names: false } }],
+    ["never stores names on: it is the default", { dock: { names: false }, tint: { swatch: "rose" } }, { dock: { names: true } }, { tint: { swatch: "rose" } }],
+    ["a tint change keeps names", { dock: { names: false } }, { tint: { swatch: "blue" } }, { tint: { swatch: "blue" }, dock: { names: false } }],
+    ["a names change keeps the tint", { tint: { on: false } }, { dock: { names: false } }, { tint: { on: false }, dock: { names: false } }],
     ["never stores the dashboard open or the hubs shut: the defaults", {}, { attention: { home: true, hubs: false } }, {}],
-    ["stores the dashboard shut and the hubs open", { dock: { names: true } }, { attention: { home: false, hubs: true } }, { dock: { names: true }, attention: { home: false, hubs: true } }],
+    ["stores the dashboard shut and the hubs open", { dock: { names: false } }, { attention: { home: false, hubs: true } }, { dock: { names: false }, attention: { home: false, hubs: true } }],
     ["choosing the default again clears that surface only", { attention: { home: false, hubs: true } }, { attention: { hubs: false } }, { attention: { home: false } }],
   ])("merge %s", (_name, base, patch, out) => {
     expect(mergeAppPrefs(base, patch)).toEqual(out);
@@ -143,9 +143,9 @@ describe("PATCH /api/user/app-prefs", () => {
   });
 
   it("writes the dock's names switch, and nothing else of the dock", async () => {
-    body = { dock: { names: true, position: "top" } };
+    body = { dock: { names: false, position: "top" } };
     await (await loadPatch())({});
-    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs).toEqual({ tint: { on: false, swatch: "teal" }, dock: { names: true } });
+    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs).toEqual({ tint: { on: false, swatch: "teal" }, dock: { names: false } });
   });
 
   it("rewrites a row that still holds the old dock keys without them", async () => {
