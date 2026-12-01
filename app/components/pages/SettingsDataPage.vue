@@ -140,7 +140,7 @@ onMounted(load);
     />
 
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle class="flex items-center gap-2">
           <Icon name="lucide:download" class="h-5 w-5" />
           Export your data
@@ -150,7 +150,7 @@ onMounted(load);
           <strong>{{ orgName }}</strong> as JSON, the key lists as
           spreadsheets, and a plain-English guide to what's inside.
         </CardDescription>
-      </CardHeader>
+      </div>
 
       <CardContent class="space-y-5">
         <div class="space-y-3">
@@ -215,13 +215,13 @@ onMounted(load);
     </AppCard>
 
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle class="text-base">Recent exports</CardTitle>
         <CardDescription>
           Archives stay available for 7 days, then they're deleted. Request a new
           one any time.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <p v-if="loading" class="type-meta">Loading…</p>
         <AppEmptyState
