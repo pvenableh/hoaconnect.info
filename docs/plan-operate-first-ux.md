@@ -332,7 +332,8 @@ first two steps are still forty forms each.
 | 10 | [x] 2026-12-01 | Phone tooling and the shared fixes; `check:phone` passes on every index route; see below |
 | 10b | [x] 2026-12-01 | Phone sweep, the rest, and the card patterns; see below |
 | 11 | [x] 2026-12-01 | Today: figures first, people lists collapsed; see below |
-| 12–13 | [ ] | Not started |
+| 12 | [x] 2026-12-01 | Walk-through; the fix list is below |
+| 13 | [ ] | Not started: waits for Peter to prune the list |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -518,3 +519,34 @@ Session 11 (2026-12-01):
 - Shipped: the running admin's home opens with a `lead` band (`roles.ts`, `Home/Page.vue`): `Home/KeyFigures.vue`, one `AppSummaryStrip` of Past due ($ and charge count), Open requests, Members, Unread, each tapping through (the strip's items take an optional `to`); the admin has no glance band (the rail's tiles are the strip) and the chart rail sits behind `AppPhoneFold` ("Charts") on a phone, unchanged from 640 px. "Waiting on acknowledgment" and "Forms to sign" are one grouped row per notice or form ("11 have not acknowledged") that opens an `AppBottomSheet` with the names (and, for forms, the signed list with Signed copy). `tests/shared/home-roles.test.ts` pins the admin's bands and that no other role has a lead band or a changed glance band. Measured at 375x812, `/demo`: Past due figure top 214 px (strip 204-277 px, 72 px tall), Needs you list rows at 423 and 525 px; `check:phone /demo` PASS overflow=0px first-row=348px. 1280 px looked at once (figures first, chart rail beside). Gate G green.
 - Deviated: there is no existing remind action for acknowledgments or forms (the only reminders are automatic), so the sheets list names and the signed copies and do not remind; adding one needs a new endpoint, left out. Opened `App/SummaryStrip.vue` (additive `to` and `hint`). Members, other roles' homes and the setup checklist are untouched; an admin who also holds another role still gets the glance rail from that role's keys. The Decide/Do/Know card was not changed.
 - Commits: 8a9e4840, 538ab1c0, and this one.
+
+Session 12 (2026-12-01):
+- Walked: all six roles on `/demo`, one at a time, each at 375 and 1280 px. Home, each dock destination (the admin's by tap; the other roles' by URL, the routes their docks name), one record (a manager inquiry, a responsibility for the team), the More sheet, the switcher and the account menu (admin, tenant), Search (admin at 375). Dark-mode contrast was measured on the home at 1280 for admin, board, team and manager, and on Payments for owner and tenant (tenant's page had three texts, so that one is weak). Measurements were read after data loaded, which took 2 to 5 s in dev.
+- Not reached or not done: non-admin dock taps at 375 (URLs used); Search, switcher and account at 375 for owner, board, team and manager; records at 1280 for non-admin roles; the manager's Directory and Approvals hubs; the admin's Setup layout. The 0.5-scale screenshots were taken in the browser pane, which cannot save files, so they are not committed and exist only in the session transcript.
+- Commit: this one.
+
+### Session 12 fix list
+
+| # | Role | Width | Route | What is wrong | Severity | Suggested fix |
+|---|---|---|---|---|---|---|
+| 1 | Owner | 375 | `/demo/payments` | Each Outstanding card's "$250.00" ends 9 px past the viewport (right edge 384 of 375). | blocker | Give the amount its own line, or let the title column shrink (§3.4 rule 1). |
+| 2 | Owner, tenant, board, team, manager | 375 | dock on every route | The resident phone dock is Home, Meetings, Documents, Rules, More: Payments and Requests sit behind More, and a slot changes with the path (Rules on Home, Requests on Requests). | should | Fix the resident dock to Home, Payments, Requests, Meetings, More on every route (§3.3). |
+| 3 | All six | 1280 | dock | The desktop dock has 9 named slots (tenant, owner, team) up to 15 (board), with duplicates: Money and Payments, Responsibilities and "Who handles what", Documents, Rules and Governing Docs. | should | One slot per destination, grouped into the hubs of §3.2. |
+| 4 | All six | 375 and 1280 | More sheet and switcher | Dashboard, Documents, Members and Domain Setup have no community slug: `/domain-setup` shows "Organization Not Found", `/members` lands on `/dashboard`, and a tenant sees Members. | should | Build these links from the slug (`/demo/…`) and show each one only to roles that can open it. |
+| 5 | Manager | 375 and 1280 | `/demo` | The home is the resident template: a "Member" chip, "Pay dues" and "Submit a request". | should | Lead with the queue; show resident actions only when the account has dues or a unit. |
+| 6 | Manager | 375 and 1280 | `/demo` | "Open by community: 0 open" sits beside a queue that lists seven Harborview inquiries. | should | Count from the same query as the queue. |
+| 7 | Owner, tenant, board, team, manager | 375 | `/demo` | "Needs you" reads "Nothing needs you right now." until its data arrives (owner, first load); the manager's queue shows "Loading the queue…" for 3 to 5 s. | should | Show a loading row, not the empty copy, until the queue has loaded. |
+| 8 | Board | 375 | `/demo` | Approval rows cut the vendor name ("$650.00 to Brig…", "$4,200.00 to S…") and the count line, so the approver cannot see whom she approves. | should | Let the title wrap to two lines; put the amount on its own line. |
+| 9 | Admin | 375 | `/demo` and `/demo/admin/communications` | Today's contract notice says "still marked active" for a contract that ran out 2026-11-30; a newsletter still reads "Scheduled" for Nov 30, 11:00 PM. | nice | Expire past-due notices and mark past sends as sent or failed. |
+| 10 | Admin | 375 | Money and Community hubs | The dock says Money and the page and pill say Payments; Community's eyebrow says COMMUNICATIONS and its title is Email. | should | Take each eyebrow and title from its registry entry (§3.3, `audit:page-h1`). |
+| 11 | Tenant | 375 and 1280 | `/demo/ledger` | No page title (no h1); the dock says Ledger and the page reads "Ask your community". | should | Give the page a registry title and an h1. |
+| 12 | Manager, board, team | 1280 dark | `/demo` (glance card) | "Parking spots", "Vehicles", "Pets" and "Pending changes" are #7a8794 on #1b242d, 4.28:1 (under 4.5:1); six texts on the board's home. | should | Lighten the grey label token on glance cards to at least 4.5:1. |
+| 13 | Board | 375 | dock | Phone labels abbreviate Meetings to "MEET" and Documents to "DOCS". | nice | One label per destination at every width. |
+| 14 | Team | 375 | `/demo/admin/responsibilities` | The stat strip's "All 45" figure runs past the edge with no scroll cue; the first job is at 560 px. | nice | Fit the four figures, or show a scroll cue. |
+| 15 | Team | 375 | `/demo` | "No tasks are waiting on you." sits above four rows that read "0 draft documents", "0 open polls", "0 overdue projects", "0 unassigned jobs". | nice | Show only the rows with a count above zero. |
+| 16 | Team | 375 | `/demo/admin/units`, `/admin/members` | Both redirect to Documents with no message. | nice | Say "not for your role" once, then land on Documents. |
+| 17 | Tenant | 375 | switcher | "Manage all organizations" is offered to a resident with one community (its target not opened). | nice | Hide it for single-community accounts; check the target. |
+| 18 | Admin | 375 | `/demo`, first load | The "What's new" sheet covers the home and dock until dismissed. | nice | Show it once per version, not over the first screen. |
+| 19 | Admin | 1280 | Search | Searching "unit" ranks Overview, Projects and Expenses above Units. | nice | Rank exact label matches first. |
+| 20 | Admin | 375 | switcher | "Set up Harborview Lofts" is offered for a launched community. | nice | Say "Setup" only while the community is in setup. |
+| 21 | Admin | 1280 | `/demo` | The last Shortcuts row sits under the floating dock (seen at 0.5 scale, not measured). | nice | Reserve the dock's height at the foot of the main column, as the phone does. |
