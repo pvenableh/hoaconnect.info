@@ -107,7 +107,7 @@ registry. This plan changes which entries a layout offers and in what order, not
 
 ### 3.2 Hubs follow the job
 
-Proposed layout for a running community's admin (Session 1 confirms it with mock-ups):
+Proposed layout for a running community's admin (confirmed by Peter in Session 1, D4, 2026-12-01):
 
 | Hub | Holds | Serves the goal |
 |---|---|---|
@@ -122,6 +122,11 @@ Proposed layout for a running community's admin (Session 1 confirms it with mock
 Board and terms, Teams and delegation, Features, Payment setup, Public site and domain,
 Billing, Data.
 
+Three placements the table above does not name, confirmed with D4 on 2026-12-01: Leads (public
+site inquiries) goes to Work, Storage (raw files) sits under Community › Documents, and AI spend
+goes to Setup › Billing. Building feed and Moderation go to Community; Board roster and Activity
+to Board.
+
 A unit appears twice on purpose. In Setup it is structure you define once. In Homes it is a
 record you look up: who lives there, what they owe, its lease, its history.
 
@@ -133,8 +138,8 @@ certificates are a per-document fee most platforms charge, which fits the platfo
 
 | Layer | Answers | Today | Proposed |
 |---|---|---|---|
-| Top bar, left | Which community | A round mark with no name beside it | The mark with the community's name as one labelled switcher (name hidden below 640 px) |
-| Top bar, centre | Where am I | The community's name | The page's title on a phone; the hub and page on desktop |
+| Top bar, left | Switch community | A round mark with no name beside it | Unchanged: the round mark is the switcher (D2, decided 2026-12-01) |
+| Top bar, centre | Which community, and where am I | The community's name | The community's name stays centred, with the page's title centred below it in smaller text; on desktop that line reads hub › page (D2) |
 | Top bar, right | Find, talk, me | Search, Messages, avatar | Unchanged; "+ New" returns on a phone as the page's own action (§3.4) |
 | Section pills | This hub's pages | A capsule under the bar | Kept, and the only pill row: a page's own tabs become a segmented control inside the page |
 | Dock | The hubs | Icons, names off | Five named tabs on a phone (Today, Work, Money, Community, More); names on at every width |
@@ -143,8 +148,8 @@ One name per destination, taken from the registry: the dock, the pill, the page 
 Search all print the entry's label. `audit:page-h1` gains a check that a page's title is its
 entry's label, so the names cannot drift again.
 
-Two of these reverse earlier choices (names off by default; the community's name centred). They
-are decisions D1 and D2 below, shown as mock-ups before anything is built.
+One of these reverses an earlier choice: names off by default (D1, decided 2026-12-01: names on).
+D2 kept the community's name in the centre and added the page under it, so that earlier choice stands.
 
 ### 3.4 A phone page starts with the work
 
@@ -300,19 +305,24 @@ first two steps are still forty forms each.
 
 | # | Question | Recommended |
 |---|---|---|
-| D1 | Dock names on by default, and a five-tab named bar on a phone? | Yes. Reverses Session 18's "names off" |
-| D2 | The top bar's centre shows the page, and the community's name moves beside its mark? | Yes |
-| D3 | Setup and running as a community state with a Go live button, not a personal toggle? | Yes |
-| D4 | The six hubs in §3.2, including Homes as the place for leases and sales later? | Yes; names open to change |
-| D5 | On desktop, keep the bottom dock, or move the hubs to a left sidebar with their pages listed under them? | Keep the dock for now; the sidebar removes a layer on wide screens but rewrites chrome finished on 2026-11-28. Mock both |
-
+| D1 | Dock names on by default, and a five-tab named bar on a phone? | Yes. Reverses Session 18's "names off". **Decided 2026-12-01: yes.** Names on at every width; a phone gets five named tabs (Today, Work, Money, Community, More) |
+| D2 | The top bar's centre shows the page, and the community's name moves beside its mark? | Yes. **Decided 2026-12-01: no, a variant.** The community's name stays centred and the page's title sits centred below it in smaller text (hub › page on desktop); the round mark stays the switcher. §3.3 updated |
+| D3 | Setup and running as a community state with a Go live button, not a personal toggle? | Yes. **Decided 2026-12-01: yes.** Checklist home until Go live; then Setup is a workspace reached from the switcher and Search |
+| D4 | The six hubs in §3.2, including Homes as the place for leases and sales later? | Yes; names open to change. **Decided 2026-12-01: yes, as shown**, names included, with Leads in Work, Storage under Community › Documents and AI spend under Setup › Billing (§3.2) |
+| D5 | On desktop, keep the bottom dock, or move the hubs to a left sidebar with their pages listed under them? | Keep the dock for now; the sidebar removes a layer on wide screens but rewrites chrome finished on 2026-11-28. Mock both. **Decided 2026-12-01: keep the dock**, now with names (concept A) |
 | D6 | Cards: solid with a glass finish (A), or translucent (B)? | **Decided 2026-12-01: A.** |
 
 ## 7. Status
 
 | Session | State | Notes |
 |---|---|---|
-| 1–13, 7a, 7b | [ ] | Not started |
+| 1 | [x] 2026-12-01 | D1–D5 decided; see the three lines below |
+| 2–13, 7a, 7b | [ ] | Not started |
+
+Session 1 (2026-12-01):
+- Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
+- Decided: D1 yes; D2 a variant (name stays centred, page title centred below it in smaller text, mark stays the switcher; §3.3 updated); D3 yes; D4 yes as shown (Leads, Storage, AI spend placed in §3.2); D5 keep the dock, named.
+- Artifact: https://claude.ai/artifact/YGwaaJ3eENTYGJjSkq6jkU (Session 6 builds the header from concept A's phone and dock with D2's centred two-line title, which the mock-up does not show).
 
 ## 8. Not in this plan
 
