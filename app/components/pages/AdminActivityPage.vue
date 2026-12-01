@@ -136,10 +136,10 @@ const fmtTime = (d?: string | null) =>
 
       <!-- Trend chart -->
       <AppCard>
-        <CardHeader class="pb-2">
+        <div class="p-6pb-2">
           <CardTitle class="text-base">Activity over time</CardTitle>
           <CardDescription>Events per day, last {{ rangeDays }} days</CardDescription>
-        </CardHeader>
+        </div>
         <CardContent>
           <ClientOnly>
             <!-- Small axis labels: set here, not in ui/chart (kept stock). -->
@@ -166,7 +166,7 @@ const fmtTime = (d?: string | null) =>
       <!-- Top lists -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <AppCard>
-          <CardHeader class="pb-2"><CardTitle class="text-sm">Top documents</CardTitle></CardHeader>
+          <div class="p-6pb-2"><CardTitle class="text-sm">Top documents</CardTitle></div>
           <CardContent class="space-y-2">
             <AppEmptyState
               v-if="!summary.topTargets.length"
@@ -182,7 +182,7 @@ const fmtTime = (d?: string | null) =>
           </CardContent>
         </AppCard>
         <AppCard>
-          <CardHeader class="pb-2"><CardTitle class="text-sm">Top pages</CardTitle></CardHeader>
+          <div class="p-6pb-2"><CardTitle class="text-sm">Top pages</CardTitle></div>
           <CardContent class="space-y-2">
             <AppEmptyState
               v-if="!summary.topPaths.length"
@@ -198,7 +198,7 @@ const fmtTime = (d?: string | null) =>
           </CardContent>
         </AppCard>
         <AppCard>
-          <CardHeader class="pb-2"><CardTitle class="text-sm">Most active residents</CardTitle></CardHeader>
+          <div class="p-6pb-2"><CardTitle class="text-sm">Most active residents</CardTitle></div>
           <CardContent class="space-y-2">
             <AppEmptyState
               v-if="!summary.topMembers.length"
@@ -217,7 +217,7 @@ const fmtTime = (d?: string | null) =>
 
       <!-- Timeline -->
       <AppCard>
-        <CardHeader class="pb-2"><CardTitle class="text-base">Recent activity</CardTitle></CardHeader>
+        <div class="p-6pb-2"><CardTitle class="text-base">Recent activity</CardTitle></div>
         <CardContent class="p-0">
           <WidgetRowSkeleton v-if="loading" :rows="8" :lines="1" class="p-2" />
           <AppEmptyState
