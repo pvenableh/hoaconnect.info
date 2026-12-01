@@ -196,7 +196,7 @@ const { data: setupState } = await useAsyncData(
 // Go live: the home swaps to the dashboard in place, and the cached org learns
 // it runs so the dock trades Setup's areas for the six hubs (useNavContext).
 const { patchActiveHoa } = useActiveHoa();
-function onLaunched(next: NonNullable<typeof setupState.value>) {
+function onLaunched(next) {
   setupState.value = next;
   patchActiveHoa({ id: organization.value?.id, launched_at: next.launchedAt ?? new Date().toISOString() });
 }
