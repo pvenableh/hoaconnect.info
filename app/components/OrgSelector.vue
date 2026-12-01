@@ -9,6 +9,8 @@ import {
 
 const router = useRouter();
 const config = useRuntimeConfig();
+// Setting up or running, for the org on screen (D3). Before the await below.
+const nav = useNavContext();
 
 import { hatLine, managerChip } from "#core/shared/roles/hat-badge";
 import { isCurrentBoardTerm, todayUtc } from "#core/shared/roles/role-context";
@@ -111,6 +113,16 @@ const statusColor = (status: string | null | undefined) => {
 // work from the main domain, a slug route, or a custom domain alike). ───────
 const orgPath = (suffix: string) =>
   currentSlug.value ? `/${currentSlug.value}${suffix}` : suffix;
+
+// Once a community is running, Setup is not in the dock: it is reached from
+// here and from Search (plan §3.3). Only for the admin of the community on
+// screen: `layout === "admin"` is the running admin's layout, and an admin whose
+// community is still setting up has the Setup layout (and Setup in its dock).
+const setupLink = computed(() =>
+  currentSlug.value && nav.layout.value === "admin"
+    ? { label: `Set up ${currentOrg.value?.organization?.name || "this community"}`, to: orgPath("/admin/settings") }
+    : null
+);
 
 const manageLinks = computed(() => {
   if (!currentSlug.value) return [];
@@ -342,6 +354,15 @@ const goToAgency = async (accountId: string) => {
             name="i-lucide-arrow-up-right"
             class="w-3.5 h-3.5 t-text-muted shrink-0"
           />
+        </DropdownMenuItem>
+      </template>
+
+      <!-- Setup, once the community is running: first under the community. -->
+      <template v-if="setupLink">
+        <DropdownMenuSeparator />
+        <DropdownMenuItem class="cursor-pointer" data-org-setup @click="goTo(setupLink.to)">
+          <Icon name="i-lucide-settings" class="size-4" />
+          <span class="truncate">{{ setupLink.label }}</span>
         </DropdownMenuItem>
       </template>
 
