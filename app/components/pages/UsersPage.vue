@@ -485,7 +485,7 @@ useSeoMeta({
     <PageContainer>
         <AppPageHeader
           eyebrow="Settings"
-          title="Users"
+          title="Users & roles"
           description="Login accounts, join requests, and connecting people to their member record."
         />
 

@@ -297,7 +297,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
     <PageContainer class="space-y-6">
         <AppPageHeader
           :eyebrow="stats.organization"
-          title="Dashboard"
+          title="Today"
           description="Here's how your community is doing."
         />
 

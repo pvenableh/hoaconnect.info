@@ -192,6 +192,7 @@ useSeoMeta({
 <template>
   <div class="min-h-screen t-bg">
     <PageContainer>
+        <!-- allow-page-title: one body for two routes — /admin/communications is Email, /manage/communications (the manager hat) is Communications; the title is the admin one -->
         <AppPageHeader
           eyebrow="Communications"
           title="Email"

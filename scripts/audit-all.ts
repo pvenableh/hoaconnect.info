@@ -37,6 +37,7 @@ export const AUDITS = [
   "hydration-pending",
   // The resource grammar (plan §2.3, docs/spec-resource-scaffold.md).
   "page-h1",
+  "page-title",
   "form-dialogs",
   "filter-pills",
   // Motion reads the house curves (docs/plan-apple-platform-direction.md, session 3).

@@ -487,7 +487,7 @@ async function loadFolderSize(id: string) {
   <div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
     <AppPageHeader
       eyebrow="Records"
-      title="Files"
+      title="Storage"
       description="Your organization's shared storage."
     >
       <template #actions>
