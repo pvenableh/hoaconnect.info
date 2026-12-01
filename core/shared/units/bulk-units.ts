@@ -72,24 +72,28 @@ export function unitNumbersFromPattern(p: UnitPattern): { numbers: string[]; err
   return { numbers, error: null };
 }
 
-/** Mark each row's error: empty, too long, bad status, twice in the list, already there. */
-function check(
+/**
+ * Mark each row's error: empty, too long, bad status, twice in the list,
+ * already there. The server runs this on what the sheet sends.
+ */
+export function checkUnitRows(
   rows: { line: number; unit_number: string; status: BulkUnitStatus | null }[],
   existing: readonly string[]
 ): BulkUnitRow[] {
   const have = new Set(existing.map(unitKey));
   const firstLine = new Map<string, number>();
   return rows.map((r) => {
-    const key = unitKey(r.unit_number);
+    const unit_number = String(r.unit_number ?? "").trim();
+    const key = unitKey(unit_number);
     let error: string | null = null;
     if (!key) error = "Unit number is missing.";
-    else if (r.unit_number.length > MAX_UNIT_NUMBER_LENGTH) {
+    else if (unit_number.length > MAX_UNIT_NUMBER_LENGTH) {
       error = `Unit number is longer than ${MAX_UNIT_NUMBER_LENGTH} characters.`;
     } else if (r.status === null) error = "Status must be active or inactive.";
     else if (firstLine.has(key)) error = `Listed twice (also line ${firstLine.get(key)}).`;
-    else if (have.has(key)) error = `Unit ${r.unit_number} already exists.`;
+    else if (have.has(key)) error = `Unit ${unit_number} already exists.`;
     if (key && !firstLine.has(key)) firstLine.set(key, r.line);
-    return { line: r.line, unit_number: r.unit_number, status: r.status ?? "active", error };
+    return { line: r.line, unit_number, status: r.status ?? "active", error };
   });
 }
 
@@ -100,7 +104,7 @@ export function unitsFromPattern(
   const { numbers, error } = unitNumbersFromPattern(p);
   if (error) return { rows: [], error };
   const status = p.status ?? "active";
-  return { rows: check(numbers.map((n, i) => ({ line: i + 1, unit_number: n, status })), existing), error: null };
+  return { rows: checkUnitRows(numbers.map((n, i) => ({ line: i + 1, unit_number: n, status })), existing), error: null };
 }
 
 /**
@@ -120,7 +124,7 @@ export function unitsFromRows(text: string, existing: readonly string[] = []): B
     seenData = true;
     rows.push({ line: i + 1, unit_number: cells[0] ?? "", status: parseUnitStatus(cells[1]) });
   });
-  return check(rows, existing);
+  return checkUnitRows(rows, existing);
 }
 
 export function countRows<T extends { error: string | null }>(rows: readonly T[]) {

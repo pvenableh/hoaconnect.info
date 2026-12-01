@@ -5,8 +5,13 @@
  *
  * Callers decide whether this person may be invited (inviteGateFor, no
  * pending invitation) and who may send it; this only issues it.
+ *
+ * `issueInvitations` is the same thing for many people at once (bulk import,
+ * docs/plan-operate-first-ux.md Session 4): one organization read, one role
+ * read, ONE create for every row, then the emails. Directus serializes writes,
+ * so a loop of single creates would cost a round trip per person.
  */
-import { createItem, readItem } from "@directus/sdk";
+import { createItem, createItems, readItem } from "@directus/sdk";
 import { randomBytes } from "crypto";
 import type { ManagerGrants } from "#core/shared/transition/grants";
 import type { Residency } from "#core/shared/members/residency";
@@ -26,13 +31,32 @@ export interface IssueInvitationInput {
   managerPermissions?: ManagerGrants | null;
 }
 
-export async function issueInvitation(input: IssueInvitationInput): Promise<{ id: string; email: string | null; expires_at: string }> {
-  const { organizationId, email, roleId } = input;
+export type IssueInvitationPerson = Pick<IssueInvitationInput, "email" | "firstName" | "lastName" | "memberType" | "unitId">;
+export type IssueInvitationCommon = Omit<IssueInvitationInput, keyof IssueInvitationPerson>;
+export interface IssuedInvitation {
+  id: string;
+  email: string | null;
+  expires_at: string;
+}
+
+export async function issueInvitation(input: IssueInvitationInput): Promise<IssuedInvitation> {
+  const { email, firstName, lastName, memberType, unitId, ...common } = input;
+  const [issued] = await issueInvitations(common, [{ email, firstName, lastName, memberType, unitId }]);
+  return issued!;
+}
+
+/**
+ * One invitation per person, in the order given. Emails must be distinct
+ * (lower-cased and trimmed by the caller); the rows are matched back by email.
+ */
+export async function issueInvitations(
+  common: IssueInvitationCommon,
+  people: readonly IssueInvitationPerson[]
+): Promise<IssuedInvitation[]> {
+  if (people.length === 0) return [];
+  const { organizationId, roleId } = common;
   const config = useRuntimeConfig();
   const directus = getTypedDirectus();
-
-  // Generate unique invitation token
-  const token = randomBytes(32).toString("hex");
 
   // Set expiration (7 days from now)
   const expiresAt = new Date();
@@ -80,57 +104,70 @@ export async function issueInvitation(input: IssueInvitationInput): Promise<{ id
     console.warn("Could not fetch role name, using default:", roleError);
   }
 
-  // Create invitation record (use normalized email)
-  const invitation = await directus.request(
-    createItem("hoa_invitations", {
-      email,
-      organization: organizationId,
-      role: roleId,
-      invited_by: input.invitedByUserId,
-      token,
-      invitation_status: "pending",
-      expires_at: expiresAt.toISOString(),
-      manager_permissions: input.managerPermissions ?? null,
-      member_type: input.memberType,
-      unit: input.unitId,
+  // One unique token per person.
+  const tokens = people.map(() => randomBytes(32).toString("hex"));
+  const rows = people.map((p, i) => ({
+    email: p.email,
+    organization: organizationId,
+    role: roleId,
+    invited_by: common.invitedByUserId,
+    token: tokens[i]!,
+    invitation_status: "pending" as const,
+    expires_at: expiresAt.toISOString(),
+    manager_permissions: common.managerPermissions ?? null,
+    member_type: p.memberType,
+    unit: p.unitId,
+  }));
+
+  // Create invitation records (use normalized email). One person keeps the
+  // single create the one-at-a-time invite has always made.
+  const created =
+    rows.length === 1
+      ? [await directus.request(createItem("hoa_invitations", rows[0]!))]
+      : await directus.request(createItems("hoa_invitations", rows));
+  const byEmail = new Map((created || []).map((c: any) => [String(c.email ?? ""), c]));
+
+  // Demo guardrail: create the invitation records (so the UI reflects them) but
+  // never actually email a stranger from a public demo org. Asked once.
+  const blockEmail = await shouldBlockDemoEmail(organizationId);
+
+  await Promise.all(
+    people.map(async (p, i) => {
+      const invitationUrl = `${orgUrl}/accept-invite?token=${tokens[i]}`;
+      try {
+        if (blockEmail) {
+          console.log(`[demo] invitation email suppressed for demo org ${organizationId} → ${p.email}`);
+          return;
+        }
+        await sendHoaInvitationEmail({
+          to: p.email,
+          firstName: p.firstName,
+          lastName: p.lastName,
+          organizationName: organization.name || "Unknown Organization",
+          invitationUrl,
+          inviterName: common.inviterName || "Admin",
+          roleName: roleName,
+          expiresAt: expiresAt.toISOString(),
+          // Organization branding data
+          orgLogoUrl,
+          orgUrl,
+          orgPhoneNumber: organization.phone || undefined,
+          orgEmail: organization.email || undefined,
+          orgAddress,
+          orgLegalName: organization.legal_name || undefined,
+          organizationId,
+        });
+        console.log("✅ Invitation email sent successfully to:", p.email);
+      } catch (emailError: any) {
+        console.error("❌ Failed to send invitation email:", emailError);
+        // Don't fail the whole request if email fails
+        // The invitation is still created and can be resent
+      }
     })
   );
 
-  // Build invitation URL
-  const invitationUrl = `${orgUrl}/accept-invite?token=${token}`;
-
-  try {
-    // Demo guardrail: create the invitation record (so the UI reflects it) but
-    // never actually email a stranger from a public demo org.
-    if (await shouldBlockDemoEmail(organizationId)) {
-      console.log(`[demo] invitation email suppressed for demo org ${organizationId} → ${email}`);
-    } else {
-      await sendHoaInvitationEmail({
-        to: email,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        organizationName: organization.name || "Unknown Organization",
-        invitationUrl,
-        inviterName: input.inviterName || "Admin",
-        roleName: roleName,
-        expiresAt: expiresAt.toISOString(),
-        // Organization branding data
-        orgLogoUrl,
-        orgUrl,
-        orgPhoneNumber: organization.phone || undefined,
-        orgEmail: organization.email || undefined,
-        orgAddress,
-        orgLegalName: organization.legal_name || undefined,
-        organizationId,
-      });
-
-      console.log("✅ Invitation email sent successfully to:", email);
-    }
-  } catch (emailError: any) {
-    console.error("❌ Failed to send invitation email:", emailError);
-    // Don't fail the whole request if email fails
-    // The invitation is still created and can be resent
-  }
-
-  return { id: invitation.id, email: invitation.email ?? null, expires_at: invitation.expires_at as string };
+  return people.map((p, i) => {
+    const c = (rows.length === 1 ? created[0] : byEmail.get(p.email)) as any;
+    return { id: c?.id, email: c?.email ?? null, expires_at: (c?.expires_at as string) ?? rows[i]!.expires_at };
+  });
 }

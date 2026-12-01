@@ -150,19 +150,22 @@ export function blockedEmails(
   return out;
 }
 
-export function membersFromRows(text: string, ctx: BulkMemberContext = {}): BulkMemberRow[] {
-  const unitIds = new Map<string, string>();
-  for (const u of ctx.units ?? []) {
-    const k = String(u.unit_number ?? "").trim().toLowerCase();
-    if (k && !unitIds.has(k)) unitIds.set(k, String(u.id));
-  }
-  const blocked = ctx.blocked ?? new Map<string, string>();
+/** A row as typed, before it is checked. `type` is the raw owner/tenant cell. */
+export interface RawMemberRow {
+  line: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  unit: string;
+  type: string;
+}
 
+/** Pasted text or a CSV into raw rows (no checking). Blank lines are skipped. */
+export function parseMemberRows(text: string): RawMemberRow[] {
   const lines = String(text ?? "").replace(/^\uFEFF/, "").split(/\r?\n/);
   let cols: Col[] | null = null;
   let seenData = false;
-  const firstLine = new Map<string, number>();
-  const rows: BulkMemberRow[] = [];
+  const rows: RawMemberRow[] = [];
 
   lines.forEach((raw, i) => {
     if (!raw.trim()) return;
@@ -175,20 +178,40 @@ export function membersFromRows(text: string, ctx: BulkMemberContext = {}): Bulk
       }
     }
     seenData = true;
-    const use = cols ?? POSITIONAL;
+    const use: Col[] = cols ?? POSITIONAL;
     const get = (c: Col) => {
       const at = use.indexOf(c);
       return at >= 0 ? (cells[at] ?? "").trim() : "";
     };
-
-    let { firstName, lastName } = use.includes("first") || use.includes("last")
-      ? { firstName: get("first"), lastName: get("last") }
-      : splitName(get("name"));
+    let { firstName, lastName } =
+      use.includes("first") || use.includes("last")
+        ? { firstName: get("first"), lastName: get("last") }
+        : splitName(get("name"));
     if (!firstName && !lastName && use.includes("name")) ({ firstName, lastName } = splitName(get("name")));
+    rows.push({ line: i + 1, firstName, lastName, email: get("email"), unit: get("unit"), type: get("type") });
+  });
+  return rows;
+}
 
-    const email = get("email").toLowerCase();
-    const unit = get("unit");
-    const type = parseType(get("type"));
+/**
+ * Check raw rows: name, email, type, unit, repeats in the list, and what the
+ * community already blocks. The server runs this on what the sheet sends.
+ */
+export function checkMemberRows(raw: readonly RawMemberRow[], ctx: BulkMemberContext = {}): BulkMemberRow[] {
+  const unitIds = new Map<string, string>();
+  for (const u of ctx.units ?? []) {
+    const k = String(u.unit_number ?? "").trim().toLowerCase();
+    if (k && !unitIds.has(k)) unitIds.set(k, String(u.id));
+  }
+  const blocked = ctx.blocked ?? new Map<string, string>();
+  const firstLine = new Map<string, number>();
+
+  return raw.map((r) => {
+    const firstName = String(r.firstName ?? "").trim();
+    const lastName = String(r.lastName ?? "").trim();
+    const email = String(r.email ?? "").trim().toLowerCase();
+    const unit = String(r.unit ?? "").trim();
+    const type = parseType(String(r.type ?? ""));
     const unitId = unit ? unitIds.get(unit.toLowerCase()) ?? null : null;
 
     let error: string | null = null;
@@ -199,9 +222,12 @@ export function membersFromRows(text: string, ctx: BulkMemberContext = {}): Bulk
     else if (unit && !unitId) error = `No unit ${unit} in this community.`;
     else if (firstLine.has(email)) error = `Listed twice (also line ${firstLine.get(email)}).`;
     else if (blocked.has(email)) error = blocked.get(email)!;
-    if (email && EMAIL_RE.test(email) && !firstLine.has(email)) firstLine.set(email, i + 1);
+    if (EMAIL_RE.test(email) && !firstLine.has(email)) firstLine.set(email, r.line);
 
-    rows.push({ line: i + 1, firstName, lastName, email, unit, unitId, memberType: type ?? "owner", error });
+    return { line: r.line, firstName, lastName, email, unit, unitId, memberType: type ?? "owner", error };
   });
-  return rows;
+}
+
+export function membersFromRows(text: string, ctx: BulkMemberContext = {}): BulkMemberRow[] {
+  return checkMemberRows(parseMemberRows(text), ctx);
 }
