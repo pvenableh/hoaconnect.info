@@ -100,6 +100,24 @@ const handleAdd = () => {
 // "+ New → Add Unit" and Spotlight land here with ?new=unit.
 useCreateIntent("unit", handleAdd);
 
+// Add several at once (Session 4). The setup checklist's Units step lands here
+// with ?bulk=1; the param is consumed so Back or a refresh opens the page only.
+const showBulk = ref(false);
+const unitRoute = useRoute();
+const unitRouter = useRouter();
+const openBulkFromQuery = async () => {
+  if (unitRoute.query.bulk !== "1") return;
+  showBulk.value = true;
+  const { bulk: _consumed, ...rest } = unitRoute.query;
+  await unitRouter.replace({ query: rest });
+};
+onMounted(openBulkFromQuery);
+watch(() => unitRoute.query.bulk, openBulkFromQuery);
+const existingNumbers = computed(() => (units.value || []).map((u: any) => String(u.unit_number ?? "")));
+const handleBulkCreated = async () => {
+  await refresh();
+};
+
 const handleEdit = (unit: any) => {
   form.unit_number = unit.unit_number;
   form.status = unit.status;
@@ -202,6 +220,10 @@ const handleDelete = async (id: string) => {
             :description="`${units?.length ?? 0} unit${units?.length === 1 ? '' : 's'} in this community`"
           >
             <template #actions>
+              <AppButton variant="outline" data-testid="units-add-several" @click="showBulk = true">
+                <Icon name="lucide:rows-3" />
+                Add several
+              </AppButton>
               <AppButton @click="handleAdd">
                 <Icon name="lucide:plus" />
                 Add Unit
@@ -256,7 +278,7 @@ const handleDelete = async (id: string) => {
               title="Add your community's units"
               description="Add the units in your building so members can be assigned to them."
               :steps="[
-                'Add each unit by its number',
+                'Add them all from a floor pattern, or one by one',
                 'Set each unit\'s status',
                 'Link members to their units',
               ]"
@@ -264,13 +286,25 @@ const handleDelete = async (id: string) => {
               size="sm"
             >
               <template #actions>
-                <AppButton @click="handleAdd">
+                <AppButton @click="showBulk = true">
+                  <Icon name="lucide:rows-3" />
+                  Add several
+                </AppButton>
+                <AppButton variant="outline" @click="handleAdd">
                   <Icon name="lucide:plus" />
                   Add Unit
                 </AppButton>
               </template>
             </AppEmptyState>
           </div>
+
+          <UnitsBulkAddSheet
+            v-if="orgId"
+            v-model:open="showBulk"
+            :organization-id="orgId"
+            :existing="existingNumbers"
+            @created="handleBulkCreated"
+          />
 
           <!-- Add/Edit Modal -->
           <AppBottomSheet

@@ -734,6 +734,28 @@ const handleInviteSuccess = () => {
   activeTab.value = "pending";
 };
 
+// Import many at once (Session 4). The setup checklist's Members step lands
+// here with ?import=1; the param is consumed so Back or a refresh opens the
+// page only. Only invitations still pending and unexpired block an email,
+// as on the server.
+const showImport = ref(false);
+const openImportFromQuery = async () => {
+  if (memberRoute.query.import !== "1") return;
+  showImport.value = true;
+  const { import: _consumed, ...rest } = memberRoute.query;
+  await memberRouter.replace({ query: rest });
+};
+onMounted(openImportFromQuery);
+watch(() => memberRoute.query.import, openImportFromQuery);
+const importPendingEmails = computed(() =>
+  (allInvitations.value || [])
+    .filter((i: any) => i.invitation_status === "pending" && (!i.expires_at || Date.parse(i.expires_at) > Date.now()))
+    .map((i: any) => i.email as string | null)
+);
+const handleImportCreated = async (count: number) => {
+  if (count > 0) await refreshInvitations();
+};
+
 // An invitation was refused because the email belongs to a member who is not a
 // current, un-onboarded resident — most often one of 1033 Lenox's 27 archived
 // former residents.
@@ -947,7 +969,14 @@ useSeoMeta({
           eyebrow="People"
           title="Members"
           description="Invite new members and manage existing memberships."
-        />
+        >
+          <template #actions>
+            <AppButton v-if="organization?.id" variant="outline" data-testid="members-import" @click="showImport = true">
+              <Icon name="lucide:file-up" />
+              Import
+            </AppButton>
+          </template>
+        </AppPageHeader>
 
         <DirectorLayer />
 
@@ -1276,6 +1305,10 @@ useSeoMeta({
                           <Icon name="lucide:mail" />
                           Invite Member
                         </AppButton>
+                        <AppButton variant="outline" @click="showImport = true">
+                          <Icon name="lucide:file-up" />
+                          Import
+                        </AppButton>
                       </template>
                     </AppEmptyState>
                     <AppEmptyState
@@ -1582,6 +1615,16 @@ useSeoMeta({
             </AppCard>
           </div>
         </AppTabPanels>
+
+        <MembersImportSheet
+          v-if="organization?.id"
+          v-model:open="showImport"
+          :organization-id="organization.id"
+          :units="(units || []) as any[]"
+          :members="(allMembers || []) as any[]"
+          :pending-emails="importPendingEmails"
+          @created="handleImportCreated"
+        />
 
         <!-- Add/Edit Member Modal -->
         <AppBottomSheet
