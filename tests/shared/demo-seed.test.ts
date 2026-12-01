@@ -23,6 +23,7 @@ const NOW = new Date("2026-11-12T15:00:00Z");
 const ALL_FIELDS = [
   "hoa_organizations.is_demo",
   "hoa_organizations.opening_balance",
+  "hoa_organizations.launched_at",
   "block_settings.reminders",
   "hoa_channels.is_dm",
   "hoa_emails.recurrence_rule",
@@ -430,5 +431,23 @@ describe("seedDemos — a database that has not run every Round 3 script", () =>
     expect(email).not.toHaveProperty("email_class");
     expect(fake.table("block_settings").every((s) => !("reminders" in s))).toBe(true);
     expect(fake.table("hoa_organizations").every((o) => !("opening_balance" in o))).toBe(true);
+  });
+});
+
+describe("seedDemos — the demo communities are running (docs/spec-setup-progress.md)", () => {
+  it("stamps launched_at on both, a year before the seed's day, and keeps it on a re-run", async () => {
+    await seed(fake);
+    const orgs = fake.table("hoa_organizations").filter((o) => o.is_demo);
+    expect(orgs).toHaveLength(DEMO_DEFS.length);
+    for (const o of orgs) expect(o.launched_at).toBe("2025-11-12T15:00:00.000Z");
+    await seed(fake, { now: new Date("2026-11-13T15:00:00Z") });
+    for (const o of fake.table("hoa_organizations").filter((o) => o.is_demo)) expect(o.launched_at).toBe("2025-11-12T15:00:00.000Z");
+  });
+
+  it("leaves it out where the field has not been added", async () => {
+    fake = makeDirectus({ missingFields: ["hoa_organizations.launched_at"] });
+    vi.stubGlobal("fetch", fake.fetch);
+    await seed(fake);
+    for (const o of fake.table("hoa_organizations")) expect(o).not.toHaveProperty("launched_at");
   });
 });

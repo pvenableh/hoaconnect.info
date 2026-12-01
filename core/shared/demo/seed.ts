@@ -238,14 +238,23 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     demoUserId = dry ? "DRY_USER" : (await dx(`/users`, { method: "POST", body: JSON.stringify({ ...user, role: roleId, status: "active" }) }))?.data?.id;
   }
 
+  // The demo communities are running, not setting up (docs/spec-setup-progress.md):
+  // stamped once, a year before the seed's day, where the field exists.
+  const canLaunch = await hasField(ctx, "hoa_organizations", "launched_at");
+  const launchedAt = new Date(ctx.now.getTime() - 365 * 86_400_000).toISOString();
+
   for (const def of DEMO_DEFS) {
     log(`── ${def.name} (${def.slug}, ${def.theme}) ──`);
-    const base = {
+    const base: Record<string, unknown> = {
       name: def.name, slug: def.slug, street_address: def.street_address, city: def.city, state: def.state, zip: def.zip,
       phone: def.phone, email: def.email, type: "residential", show_board: true, status: "active",
       subscription_status: "trial", is_free_account: true, is_demo: true,
     };
-    let org = await findOne("hoa_organizations", { slug: { _eq: def.slug } }, "id,folder,settings,hero");
+    let org = await findOne("hoa_organizations", { slug: { _eq: def.slug } }, canLaunch ? "id,folder,settings,hero,launched_at" : "id,folder,settings,hero");
+    if (canLaunch && !org?.launched_at) {
+      base.launched_at = launchedAt;
+      log(`+ launched_at ${launchedAt.slice(0, 10)}${dry ? " (dry)" : ""}`);
+    }
     if (org) {
       if (!dry) await dx(`/items/hoa_organizations/${org.id}`, { method: "PATCH", body: JSON.stringify(base) });
     } else {
