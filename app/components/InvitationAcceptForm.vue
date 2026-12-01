@@ -108,12 +108,12 @@ const signOut = async () => {
 
 <template>
   <AppCard class="w-full max-w-md mx-auto">
-    <CardHeader>
+    <div class="flex flex-col space-y-1.5 p-6">
       <CardTitle>Join {{ community }}</CardTitle>
       <CardDescription v-if="details">
         You're invited as {{ details.email }}<template v-if="details.roleName"> ({{ details.roleName }})</template>.
       </CardDescription>
-    </CardHeader>
+    </div>
 
     <CardContent>
       <div v-if="verifying" class="text-center py-8">
