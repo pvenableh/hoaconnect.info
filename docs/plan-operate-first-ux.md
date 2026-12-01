@@ -325,7 +325,8 @@ first two steps are still forty forms each.
 | 7 | [x] 2026-12-01 | One name per destination; see the three lines below |
 | 7a | [x] 2026-12-01 | Card material and patterns; see the three lines below |
 | 7b | [x] 2026-12-01 | Card sweep; see the three lines below |
-| 8–13 | [ ] | Not started |
+| 8 | [x] 2026-12-01 | Phone contract in the shared components; see the three lines below |
+| 9–13 | [ ] | Not started |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -366,6 +367,12 @@ Conductor (2026-12-01, after 7b):
 - Demo balances: unit tiles read `hoa_members.outstanding_balance`, which nothing writes, so every tile said $0. `unitTiles` now sums open charges (3ea60c33); the seed gives each demo units and houses its residents (4f504885, run on the live demo). Harborview reads 12 units, 8 occupied, 7 owing $5,760.00, checked at 1280 and 375 px.
 - 7b met its gate by removing shadcn parts, not by moving lists onto Grouped list or Record tile, so those pages look much as before. Carried to Session 9's sweep. Seen on Units: the eyebrow still says "People" under the Homes hub (for Session 12).
 - Still reading `outstanding_balance`, so likely $0 there too: email merge's "Balance due", AI notices and the entity context (`core/server/utils/email-merge.ts`, `ai-notices.ts`, `entity-context.ts`). Outside this plan.
+
+Session 8 (2026-12-01):
+- Shipped: below 640 px a page header's actions take the full width under the title, wrap, and the last one fills its own row (`App/PageHeader.vue`, `App/HeaderOutlet.vue`; the outlet's right gutter was being overwritten by the layout's `.app-inspector-pad` and is restored, which also squares the desktop actions with the content edge); `App/StatBand.vue` (a page's stat cards become one surface, at most 96 px, scrolling sideways; desktop is the caller's grid, unchanged) and `App/PhoneFold.vue` (charts behind a "Summary" row, width from `useWidthClass`), used by `Admin/RequestsGlance`, `MoneyGlance`, `PeopleGlance` and Payments' two totals; the community-wide `DirectorLayer` strip removed from Members, Payments, Projects and Meetings (Today has its own band; a record's page keeps its entity-mode layer); main clears the dock by `--app-dock-h`; `scripts/phone-gate-probe.js` and `pnpm check:phone`. Measured at 375x812, animations off, `getBoundingClientRect`: Requests first row 516 px, Payments 616, Members 658, no element past the viewport (`scrollWidth` 375), on each; 1280 px checked by screenshot on all three. Gate G green (329 files, 26 audits, typecheck).
+- Deviated: Playwright is not a dependency, so `check:phone` runs Playwright only if it is installed ad hoc (that branch has not been run) and otherwise prints the Browser-pane steps; the numbers above came from the probe in the pane. No overflow menu: a phone hides secondary actions instead (Requests' Website leads and Teams; Members' Import, which the setup checklist still opens with `?import=1`; Payments' Manage expenses; Members' Manage Units and Invite row), each reachable from the nav. Requests had its own hand-rolled header, now `AppPageHeader`. The outlet's blurb is hidden on a phone. Members' tabs were already a segmented control inside the page; the section capsule is Session 6's. The probe's "first record row" is the first `tbody tr`, `li`, record tile or grouped row in `main`; `null` below means it found none.
+- Index routes still failing at 375 px (for Session 9; iframe sweep in the pane, `/demo/admin/<route>`): overflow: documents ("Upload Documents" button), users ("Manage Members" button); first row below 700 px: communications (1096), responsibilities (1119); no row found (card or form pages, or the empty state, so each needs a look): announcements, approvals, boardroom, channels, email, files, meetings, moderation, projects, settings, teams. Passing: requests, payments, members, expenses, units. Not swept: `/demo/admin` (Today), `more`, `people`, `reporting` (redirects), `communications/*`.
+- Commits: 652bda8d, e250de38, and this one (the PhoneFold width fix is the one before it).
 
 ## 8. Not in this plan
 
