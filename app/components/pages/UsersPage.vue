@@ -550,6 +550,7 @@ useSeoMeta({
                 <div
                   v-for="row in filteredMembersWithAccounts"
                   :key="row.id"
+                  data-record-row
                   class="flex items-center gap-3 px-4 py-3"
                 >
                   <div class="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium text-primary shrink-0">
