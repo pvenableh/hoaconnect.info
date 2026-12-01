@@ -510,12 +510,12 @@ useSeoMeta({
         <div v-else class="space-y-6">
           <!-- Organization Info -->
           <AppCard>
-            <CardHeader>
+            <div class="p-6 space-y-1.5">
               <CardTitle>{{ organization.name }}</CardTitle>
               <CardDescription v-if="organization.street_address">
                 {{ organization.street_address }}
               </CardDescription>
-            </CardHeader>
+            </div>
           </AppCard>
 
           <AppSegmentedControl v-model="activeTab" :items="tabItems" label="User views" />
@@ -640,12 +640,12 @@ useSeoMeta({
 
               <!-- Requests List -->
               <AppCard>
-                <CardHeader>
+                <div class="p-6 space-y-1.5">
                   <CardTitle>Pending Join Requests</CardTitle>
                   <CardDescription>
                     Review and process requests from users who want to join your HOA
                   </CardDescription>
-                </CardHeader>
+                </div>
                 <CardContent>
                   <div v-if="joinRequests?.length" class="space-y-4">
                     <div
@@ -737,12 +737,12 @@ useSeoMeta({
 
               <!-- Members without accounts list -->
               <AppCard>
-                <CardHeader>
+                <div class="p-6 space-y-1.5">
                   <CardTitle>Members Without Accounts</CardTitle>
                   <CardDescription>
                     Connect these members to existing user accounts to give them login access
                   </CardDescription>
-                </CardHeader>
+                </div>
                 <CardContent>
                   <div v-if="membersWithoutAccounts?.length" class="space-y-3">
                     <div
