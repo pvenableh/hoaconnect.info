@@ -36,6 +36,14 @@ const forms = computed(() => data.value?.forms ?? []);
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 // due_date is a date-only value: read it in UTC so Dec 10 is not shown as Dec 9.
 const dueDay = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const openId = ref<string | null>(null);
+const openForm = computed(() => forms.value.find((f) => f.id === openId.value) ?? null);
+const sheetOpen = computed({
+  get: () => openForm.value !== null,
+  set: (v: boolean) => {
+    if (!v) openId.value = null;
+  },
+});
 const copyHref = (f: Tracked, memberId: string) => `/api/org/forms/${f.id}/signed-copy?orgId=${props.organizationId}&memberId=${memberId}`;
 </script>
 
@@ -47,19 +55,49 @@ const copyHref = (f: Tracked, memberId: string) => `/api/org/forms/${f.id}/signe
   </AppCard>
   <div v-if="forms.length" class="space-y-3" data-testid="home-form-tracking">
     <h2 class="t-eyebrow">Forms to sign</h2>
-    <AppCard v-for="f in forms" :key="f.id" class="p-4" data-testid="home-form-tracking-form">
-      <p class="text-sm font-medium t-text">{{ f.title }}</p>
-      <p class="text-sm t-text-muted">{{ f.signed.length }} of {{ f.reached }} signed<span v-if="f.dueDate"> · due {{ dueDay(f.dueDate) }}</span></p>
-      <p v-if="!f.pending.length" class="text-sm t-text-muted">Everyone has signed.</p>
-      <ul v-else class="mt-2 flex flex-wrap gap-1.5" aria-label="Not signed yet">
-        <li v-for="p in f.pending" :key="p.memberId" class="rounded-full border px-2.5 py-0.5 text-xs t-text">{{ p.name }}</li>
-      </ul>
-      <ul v-if="f.signed.length" class="mt-3 divide-y text-sm" aria-label="Signed">
-        <li v-for="s in f.signed" :key="s.memberId" class="flex items-center justify-between gap-3 py-1.5">
-          <span class="min-w-0 truncate t-text">{{ s.name }} <span class="t-text-muted">· {{ day(s.signedAt) }}</span></span>
-          <a :href="copyHref(f, s.memberId)" class="shrink-0 text-xs font-medium underline underline-offset-4" :aria-label="`Download signed copy for ${s.name}`" download>Signed copy</a>
-        </li>
-      </ul>
-    </AppCard>
+    <AppGroupedList>
+      <button
+        v-for="f in forms"
+        :key="f.id"
+        type="button"
+        class="flex w-full items-center gap-3 px-4 py-3 text-left"
+        data-record-row
+        data-testid="home-form-tracking-form"
+        @click="openId = f.id"
+      >
+        <span class="min-w-0 flex-1">
+          <span class="type-card block truncate">{{ f.title }}</span>
+          <span class="type-meta block truncate">
+            {{ f.pending.length ? `${f.pending.length} ${f.pending.length === 1 ? "has" : "have"} not signed` : "Everyone has signed" }}
+            · {{ f.signed.length }} of {{ f.reached }} signed<span v-if="f.dueDate"> · due {{ dueDay(f.dueDate) }}</span>
+          </span>
+        </span>
+        <Icon name="lucide:chevron-right" class="size-4 shrink-0 t-text-muted" />
+      </button>
+    </AppGroupedList>
+
+    <AppBottomSheet
+      v-model:open="sheetOpen"
+      :title="openForm?.title ?? ''"
+      :description="openForm ? `${openForm.signed.length} of ${openForm.reached} signed` : ''"
+      :confirm-discard="false"
+    >
+      <template v-if="openForm">
+        <h3 v-if="openForm.pending.length" class="t-eyebrow mb-1">Not signed yet</h3>
+        <ul v-if="openForm.pending.length" class="divide-y" aria-label="Not signed yet">
+          <li v-for="p in openForm.pending" :key="p.memberId" class="py-2 text-sm t-text">
+            {{ p.name }} <span class="t-text-muted">· {{ p.residency }}</span>
+          </li>
+        </ul>
+        <p v-else class="text-sm t-text-muted">Everyone has signed.</p>
+        <h3 v-if="openForm.signed.length" class="t-eyebrow mb-1 mt-4">Signed</h3>
+        <ul v-if="openForm.signed.length" class="divide-y text-sm" aria-label="Signed">
+          <li v-for="s in openForm.signed" :key="s.memberId" class="flex items-center justify-between gap-3 py-2">
+            <span class="min-w-0 truncate t-text">{{ s.name }} <span class="t-text-muted">· {{ day(s.signedAt) }}</span></span>
+            <a :href="copyHref(openForm, s.memberId)" class="shrink-0 text-xs font-medium underline underline-offset-4" :aria-label="`Download signed copy for ${s.name}`" download>Signed copy</a>
+          </li>
+        </ul>
+      </template>
+    </AppBottomSheet>
   </div>
 </template>

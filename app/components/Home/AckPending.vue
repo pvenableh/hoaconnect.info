@@ -21,20 +21,55 @@ const { data } = await useAsyncData(
   { watch: [() => props.organizationId], server: false, default: () => ({ notices: [] as PendingNotice[] }) }
 );
 const notices = computed(() => data.value?.notices ?? []);
+// Long lists of people are a count that opens a sheet, not chips on the home.
+const openId = ref<string | null>(null);
+const openNotice = computed(() => notices.value.find((n) => n.id === openId.value) ?? null);
+const sheetOpen = computed({
+  get: () => openNotice.value !== null,
+  set: (v: boolean) => {
+    if (!v) openId.value = null;
+  },
+});
+const countLine = (n: PendingNotice) =>
+  n.pending.length
+    ? `${n.pending.length} ${n.pending.length === 1 ? "has" : "have"} not acknowledged`
+    : "Everyone has acknowledged";
 </script>
 
 <template>
   <div v-if="notices.length" class="space-y-3" data-testid="home-ack-pending">
     <h2 class="t-eyebrow">Waiting on acknowledgment</h2>
-    <AppCard v-for="n in notices" :key="n.id" class="p-4" data-testid="home-ack-pending-notice">
-      <p class="text-sm font-medium t-text">{{ n.title }}</p>
-      <p v-if="n.pending.length" class="text-sm t-text-muted">
-        {{ n.pending.length }} {{ n.pending.length === 1 ? "person has" : "people have" }} not acknowledged
-      </p>
-      <p v-else class="text-sm t-text-muted">Everyone has acknowledged.</p>
-      <ul v-if="n.pending.length" class="mt-2 flex flex-wrap gap-1.5">
-        <li v-for="p in n.pending" :key="p.memberId" class="rounded-full border px-2.5 py-0.5 text-xs t-text">{{ p.name }}</li>
+    <AppGroupedList>
+      <component
+        :is="n.pending.length ? 'button' : 'div'"
+        v-for="n in notices"
+        :key="n.id"
+        :type="n.pending.length ? 'button' : undefined"
+        class="flex w-full items-center gap-3 px-4 py-3 text-left"
+        data-record-row
+        data-testid="home-ack-pending-notice"
+        @click="n.pending.length && (openId = n.id)"
+      >
+        <span class="min-w-0 flex-1">
+          <span class="type-card block truncate">{{ n.title }}</span>
+          <span class="type-meta block truncate">{{ countLine(n) }}</span>
+        </span>
+        <Icon v-if="n.pending.length" name="lucide:chevron-right" class="size-4 shrink-0 t-text-muted" />
+      </component>
+    </AppGroupedList>
+
+    <AppBottomSheet
+      v-model:open="sheetOpen"
+      :title="openNotice?.title ?? ''"
+      :description="openNotice ? countLine(openNotice) : ''"
+      :confirm-discard="false"
+    >
+      <ul class="divide-y" data-testid="home-ack-pending-names">
+        <li v-for="p in openNotice?.pending ?? []" :key="p.memberId" class="py-2 text-sm t-text">
+          {{ p.name }}
+          <span class="t-text-muted">· {{ p.residency }}</span>
+        </li>
       </ul>
-    </AppCard>
+    </AppBottomSheet>
   </div>
 </template>
