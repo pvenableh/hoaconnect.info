@@ -1,13 +1,13 @@
 <template>
   <div class="space-y-6" data-testid="reminders-settings">
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>When reminders go out</CardTitle>
         <CardDescription>
           Reminders reach residents in your community's name, so every one is off until you turn it on. Turning one on approves
           its wording; each send after that is not a new approval.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent>
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-1.5">
@@ -29,7 +29,7 @@
     </AppCard>
 
     <AppCard v-for="rule in REMINDER_RULES" :key="rule" :data-testid="`reminder-rule-${rule}`">
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <div class="flex items-start justify-between gap-4">
           <div class="space-y-1">
             <CardTitle>{{ RULE_LABELS[rule] }}</CardTitle>
@@ -43,7 +43,7 @@
           />
         </div>
         <p v-if="approvalNote(rule)" class="text-xs text-muted-foreground">{{ approvalNote(rule) }}</p>
-      </CardHeader>
+      </div>
       <CardContent class="space-y-4">
         <div class="space-y-2">
           <p class="text-sm font-medium">Send</p>
@@ -97,12 +97,12 @@
     </div>
 
     <AppCard>
-      <CardHeader>
+      <div class="p-6 space-y-1.5">
         <CardTitle>See it, and try it</CardTitle>
         <CardDescription>
           Preview each email in your branding, send one to yourself, or see what the saved settings would send in the next 24 hours.
         </CardDescription>
-      </CardHeader>
+      </div>
       <CardContent class="space-y-6">
         <div class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-3">
