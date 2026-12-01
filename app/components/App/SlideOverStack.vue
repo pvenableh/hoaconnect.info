@@ -437,11 +437,23 @@ watch(depth, async (d) => {
 
 // reka's FocusScope refocuses whatever held focus when the panel mounted (or
 // <body>) once the panel unmounts, after the slide-out. With the stack empty
-// the return above has already placed focus; with a panel still open, keep
-// reka's return (it goes back into the panel beneath) only if focus was lost.
+// the return above has already placed focus. With a panel still open, focus
+// that is lost, or still inside the leaving panel (reka fires this before it
+// removes the node, so that focus is about to be lost), goes to the panel now
+// on top, as `leaveEditor` does: the next Escape is aimed at the stack. reka's
+// own return would go to what held focus when the leaving panel mounted,
+// which docked is the list row, not the panel beneath.
 function onUnmountAutoFocus(event: Event) {
-  const lost = !document.activeElement || document.activeElement === document.body;
-  if (depth.value === 0 || !lost) event.preventDefault();
+  event.preventDefault();
+  if (depth.value === 0) return;
+  const leavingEl = event.target instanceof Element ? event.target : null;
+  const active = document.activeElement;
+  const lost = !active || active === document.body || !!leavingEl?.contains(active);
+  if (!lost) return;
+  const top = stackRootEl.value?.querySelector<HTMLElement>(
+    ".app-slide-over-stack__panel[role] > .app-slide-over-stack__panel-inner"
+  );
+  if (top && top !== leavingEl) top.focus({ preventScroll: true });
 }
 
 function onKeydown(event: KeyboardEvent) {

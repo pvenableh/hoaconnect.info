@@ -115,6 +115,7 @@ reading list; do not survey the repo. Earnest paths are under `~/Sites/earnest/e
 | 21      | **Escape in the composer, the upload's reason, and the t-bg pairs.** Find why Escape in the channel editor never reaches the slide-over stack, and fix it. Show the server's reason on a failed upload row, not ofetch's line. List every element that pairs an unlayered `t-bg-*` with a Tailwind `bg-*`. | H7 part | Sonnet 5.5 | §7 session 20 Not checked; `channels/ChannelEditor.vue`; `App/SlideOverStack.vue`; `Documents/BatchDocumentUpload.vue`; `core/app/composables/useDirectusFiles.ts`; `core/app/assets/css/theme.css` | [x]   |
 | 22      | **Escape leaves the composer for the panel.** When Escape blurs a composer with text, move focus to the panel instead of `<body>`; give `TiptapEditor` the same Escape pass-through as `ChannelEditor`; walk Escape in the request panel at 375 and 1440 (docked inspector), light and dark, with real keys. | H7 part | Sonnet 5.5 | §7 session 21 Not checked; `core/shared/escape-passthrough.ts`; `channels/ChannelEditor.vue`; `TiptapEditor.vue`; `App/SlideOverStack.vue`; `App/BottomSheet.vue` | [x]   |
 | 23      | **Focus goes back to the row.** When the request panel closes, return focus to the row that opened it instead of `<body>`; check Escape at 820, and Escape in a page text field beside the docked inspector on a route that has one. | H7 part | Sonnet 5.5 | §7 session 22 Not checked; `App/SlideOverStack.vue`; `App/ResourceIndex.vue`; `pages/[slug]/admin/requests/index.vue` | [x]   |
+| 24      | **Session 23's walk, finished.** Walk the focus return at 375 light and dark; close the top of two stacked panels and confirm focus lands in the one beneath; force a list re-render on close to exercise the 1.5s look-again path. | H7 part | Sonnet 5.5 | §7 session 23 Not checked; `App/SlideOverStack.vue`; `core/app/composables/useAppSlideOverStack.ts` | [x]   |
 
 Why this order: 1 is a question whose answer shapes 2 and 9. 2 and 3 are CSS and config, and serve the members most
 likely to need them. 4 is the hinge for 5, 6 and 8. 10 is last because it may restyle content and should be argued from
@@ -1483,6 +1484,40 @@ Requests › "Gate fob stopped working", real clicks and keys.
 - The 1.5s look-again path: with the Requests skeleton fixed no list in the walk re-rendered on close.
 - Two deep: closing the top panel returns focus by reka's own rule into the panel beneath; not walked.
 
+### Session 24 — Session 23's walk, finished (2026-12-01)
+
+**What changed.**
+
+- Two deep, closing the top panel left focus on `<body>` at 375 and at 1440, not in the panel beneath as session 23
+  assumed. reka fires `unmountAutoFocus` before it removes the leaving panel, while focus is still on a control
+  inside it, so the handler read focus as placed, prevented reka's return, and the removal then dropped focus to
+  `<body>`. `onUnmountAutoFocus` (`App/SlideOverStack.vue`) now always prevents reka's return and, with a panel still
+  open, moves focus that is on `<body>` or inside the leaving panel to the new top panel's surface
+  (`.app-slide-over-stack__panel-inner`, the `data-escape-home` box `leaveEditor` uses). reka's own target would
+  have been what held focus when the leaving panel mounted: docked, the list row, with the inspector still open.
+
+**Checked, and how.** Browser pane, dev server on 3000, demo admin on Harborview Lofts, Requests board, real clicks
+and keys.
+
+- 375 light: "Gate fob stopped working" clicked, Escape: focus on the same `<a>`, `:focus-visible`, `scrollY` 1427
+  before and after, body scroll lock released. 375 dark: "Hallway light out on level 3", "draft note" typed in the
+  composer, Escape: focus on the panel, draft kept; Escape: focus on the row with the ring, scroll unchanged.
+- Two deep: no panel links to another and this admin's home shows none of the panel-opening "Needs you" widgets, so
+  the second panel (`task:<missing id>`, "Task not found.") was pushed with `router.push` over a request opened by a
+  real click; the closes were real Escapes. Before the fix, 375 light and 1440 light: `<body>`. After, 375 dark: first
+  Escape, focus on the request panel's surface (`role="dialog"`, outline `none`); second, the row with the ring.
+  1440 light (docked): first Escape, focus on the inspector (`role="complementary"`); second, the row.
+- The look-again path, 1440 light: after the first Escape the row's `<a>` was detached and a clone re-inserted 587ms
+  after the second Escape; focus landed on the clone (`:focus-visible`), the old node disconnected, `scrollY` 669
+  before and after.
+- `pnpm test` (320 files, 5116 tests), `typecheck` (exit 0), ESLint on the changed file (clean).
+
+**Not checked.**
+
+- A real two-deep path: nothing in the app opens a second panel from a click today (`BoardNeeds`, `ManagerQueue`
+  and `TeamNeeds` would, docked, but the demo admin's home does not show them).
+- 1440 dark two deep; a screen reader; a real phone; Safari.
+
 ## 8. Lessons from Earnest, and what is not verified
 
 Carry these over; each cost Earnest a round.
@@ -1527,8 +1562,9 @@ Carry these over; each cost Earnest a round.
 - A header that says which build served a response is stale when the browser serves the response from its cache.
   Treat it as a hint and confirm against an uncached endpoint before telling anyone to refresh (session 14).
 - reka's `FocusScope` refocuses what held focus at its mount (or `<body>`) when it unmounts, after any leave
-  animation, whatever has focus by then; prevent `unmountAutoFocus` when focus is already placed. A list that shows
-  its skeleton on every refresh replaces the nodes a focus return points at (session 23).
+  animation, whatever has focus by then. It fires that event before it removes the panel, so focus still inside the
+  leaving panel is about to be lost, not placed; place it yourself and prevent the event (session 24). A list that
+  shows its skeleton on every refresh replaces the nodes a focus return points at (session 23).
 
 Not verified:
 
