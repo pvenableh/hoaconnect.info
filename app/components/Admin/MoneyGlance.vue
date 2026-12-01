@@ -36,11 +36,16 @@ interface ExpenseRow {
   paid_date?: string | null;
 }
 
-const props = defineProps<{
-  charges: ChargeRow[];
-  expenses: ExpenseRow[];
-  loading?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    charges: ChargeRow[];
+    expenses: ExpenseRow[];
+    loading?: boolean;
+    /** A phone shows the figures strip; a page that already has one passes false. */
+    phoneStats?: boolean;
+  }>(),
+  { phoneStats: true },
+);
 
 const num = (v: number | string | null | undefined): number => {
   const n = typeof v === "string" ? Number.parseFloat(v) : v;
@@ -175,7 +180,7 @@ const collectedLast30 = computed(() =>
 
 <template>
   <div class="space-y-4">
-    <div class="grid gap-4 sm:grid-cols-2">
+    <AppStatBand class="grid gap-4 sm:grid-cols-2" :data-phone-hidden="phoneStats ? undefined : ''">
       <AppStatCard
         label="Collected"
         icon="lucide:trending-up"
@@ -190,8 +195,9 @@ const collectedLast30 = computed(() =>
         :loading="loading"
         :description="`${pastDueCount} charge${pastDueCount === 1 ? '' : 's'} overdue`"
       />
-    </div>
+    </AppStatBand>
 
+    <AppPhoneFold>
     <div class="grid gap-4 lg:grid-cols-2">
       <AppChartCard
         title="Cash in and out"
@@ -238,5 +244,6 @@ const collectedLast30 = computed(() =>
         />
       </AppChartCard>
     </div>
+    </AppPhoneFold>
   </div>
 </template>

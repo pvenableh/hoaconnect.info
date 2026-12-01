@@ -16,6 +16,7 @@
     "lint": "eslint . --max-warnings 148",
     "lint:fix": "eslint . --fix",
     "audit:all": "tsx scripts/audit-all.ts",
+    "check:phone": "tsx scripts/check-phone-layout.ts",
     "audit:hairline-surfaces": "tsx scripts/audit-hairline-surfaces.ts",
     "audit:native-dialogs": "tsx scripts/audit-native-dialogs.ts",
     "audit:raw-date-inputs": "tsx scripts/audit-raw-date-inputs.ts",

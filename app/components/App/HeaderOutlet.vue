@@ -155,6 +155,17 @@ const phaseClass = computed(() => `is-${phase.value}`);
     transform var(--motion-panel, 460ms) var(--spring);
   transform-origin: left top;
 }
+/* The layout's `.app-inspector-pad` sets padding-right to the inspector's width
+   alone, which overwrote the gutter (px-4 / sm:px-6) and let the actions reach the
+   viewport's edge. Doubled for specificity: the gutter plus the inspector. */
+.page-title.page-title {
+  padding-right: calc(1rem + var(--inspector-pad, 0px));
+}
+@media (min-width: 640px) {
+  .page-title.page-title {
+    padding-right: calc(1.5rem + var(--inspector-pad, 0px));
+  }
+}
 .page-title--hidden {
   display: none;
 }
@@ -203,6 +214,39 @@ const phaseClass = computed(() => `is-${phase.value}`);
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+/* Below 640 px the actions never leave the viewport (plan §3.4, rule 1): they take
+   the full width under the title, wrap, and the primary one (the last, by the
+   header's own convention) fills its own row. A button's label truncates rather
+   than pushing the row wider. */
+@media (max-width: 639.98px) {
+  .page-title__row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  /* The blurb is a second line under the title; a phone's first screen is for the list. */
+  .page-title__blurb {
+    display: none;
+  }
+  .page-title__actions {
+    width: 100%;
+  }
+  .page-title__actions > :deep(*) {
+    flex: 1 1 calc(50% - 0.25rem);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .page-title__actions :deep(button) {
+    width: 100%;
+  }
+  .page-title__actions > :deep(*:last-child) {
+    flex-basis: 100%;
+  }
+  .page-title__actions :deep(button) {
+    min-height: 44px;
+  }
 }
 
 /* The swap. Out is short, upward and accelerating (the exit curve); in is

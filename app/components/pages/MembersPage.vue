@@ -971,14 +971,23 @@ useSeoMeta({
           description="Invite new members and manage existing memberships."
         >
           <template #actions>
-            <AppButton v-if="organization?.id" variant="outline" data-testid="members-import" @click="showImport = true">
+            <AppButton
+              v-if="organization?.id"
+              variant="outline"
+              class="max-sm:hidden"
+              data-testid="members-import"
+              @click="showImport = true"
+            >
               <Icon name="lucide:file-up" />
               Import
             </AppButton>
+            <!-- A phone's one primary, on its own row; from sm the table's toolbar has it. -->
+            <AppButton v-if="organization?.id" class="sm:hidden" @click="handleAddMember">
+              <Icon name="lucide:user-plus" class="w-4 h-4 mr-2" />
+              Add Member
+            </AppButton>
           </template>
         </AppPageHeader>
-
-        <DirectorLayer />
 
         <!-- Loading State -->
         <div v-if="isLoading" class="flex flex-col items-center py-12 gap-3">
@@ -1013,7 +1022,7 @@ useSeoMeta({
             <AdminPeopleGlance />
 
             <!-- Info Box — theme-aware accent tint (adapts to light/dark + theme) -->
-            <AppCard class="t-bg-accent/10 t-border-accent">
+            <AppCard class="t-bg-accent/10 t-border-accent max-sm:hidden">
               <CardContent class="pt-6">
                 <p class="text-sm t-text">
                   <strong>Two ways to add members:</strong>
@@ -1034,7 +1043,8 @@ useSeoMeta({
             </AppCard>
 
             <!-- Action Buttons -->
-            <div class="flex justify-between items-center">
+            <!-- A phone keeps this row's space for the list: Units is a pill, Invite a tab, Add Member the header's. -->
+            <div class="flex flex-wrap justify-between items-center gap-2 max-sm:hidden">
               <div class="flex gap-2">
                 <AppButton @click="navigateToOrg('/admin/units')" variant="outline">
                   <Icon name="lucide:building" class="w-4 h-4 mr-2" />
@@ -1046,7 +1056,7 @@ useSeoMeta({
                   <Icon name="lucide:mail" class="w-4 h-4 mr-2" />
                   Invite Member
                 </AppButton>
-                <AppButton @click="handleAddMember">
+                <AppButton class="max-sm:hidden" @click="handleAddMember">
                   <Icon name="lucide:user-plus" class="w-4 h-4 mr-2" />
                   Add Member
                 </AppButton>
@@ -1055,7 +1065,7 @@ useSeoMeta({
 
             <!-- Members Table -->
             <AppCard>
-              <CardContent class="pt-6 space-y-4">
+              <CardContent class="pt-6 max-sm:pt-4 space-y-4">
                 <!--
                   Archived used to be unreachable from this page entirely. The
                   counts sit on the options so an admin can see that former
@@ -1074,7 +1084,14 @@ useSeoMeta({
                     {{ unlinkedActiveMembers.length === 1 ? "member has" : "members have" }}
                     no unit
                   </AlertTitle>
-                  <AlertDescription>
+                  <button
+                    type="button"
+                    class="sm:hidden col-start-2 justify-self-start underline underline-offset-2 min-h-11 text-sm"
+                    @click="showUnlinkedOnly"
+                  >
+                    Show active members
+                  </button>
+                  <AlertDescription class="max-sm:hidden">
                     Until a member is linked to a unit, their owner/tenant status
                     falls back to the value on their own record. Edit a member to
                     link them, or
@@ -1092,11 +1109,11 @@ useSeoMeta({
                 </Alert>
 
                 <div class="flex flex-wrap items-center gap-2">
-                  <Label for="member-status-filter" class="text-sm t-text-secondary">Show</Label>
+                  <Label for="member-status-filter" class="text-sm t-text-secondary max-sm:sr-only">Show</Label>
                   <select
                     id="member-status-filter"
                     v-model="statusFilter"
-                    class="p-2 border rounded text-sm"
+                    class="p-2 border rounded text-sm max-sm:min-w-0 max-sm:flex-1"
                   >
                     <option
                       v-for="option in statusFilterOptions"
@@ -1112,13 +1129,13 @@ useSeoMeta({
                     membership status — "Not invited" is a to-do list, not a
                     demotion.
                   -->
-                  <Label for="member-portal-filter" class="text-sm t-text-secondary ml-2">
+                  <Label for="member-portal-filter" class="text-sm t-text-secondary ml-2 max-sm:sr-only">
                     Portal
                   </Label>
                   <select
                     id="member-portal-filter"
                     v-model="onboardingFilter"
-                    class="p-2 border rounded text-sm"
+                    class="p-2 border rounded text-sm max-sm:min-w-0 max-sm:flex-1"
                   >
                     <option
                       v-for="option in onboardingFilterOptions"

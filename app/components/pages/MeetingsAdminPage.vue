@@ -378,8 +378,6 @@ const agendaList = computed<AgendaItem[]>({
         -->
         <AdminMeetingsGlance :meetings="(meetings as any[]) || []" />
 
-        <DirectorLayer v-if="isAdminOfCurrentDomain" />
-
         <BoardroomMinutesStrip
           v-if="isAdminOfCurrentDomain"
           :minutes="boardroomMinutes.list.value"

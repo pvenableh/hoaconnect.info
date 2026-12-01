@@ -1,0 +1,74 @@
+/**
+ * The two phone gates (plan-operate-first-ux §3.4), as one in-page expression.
+ *
+ * Playwright is not a dependency, so `pnpm check:phone` drives the Browser pane's
+ * page instead: scripts/check-phone-layout.ts prints the routes and this probe,
+ * and the pane evaluates it after navigating at 375x812. Paste the whole file
+ * into `javascript_tool`; it returns { overflow, firstRowTop, pass }.
+ *
+ *   overflow     elements whose right edge passes the viewport, ignoring those inside
+ *                their own horizontal scroller and the toaster
+ *   firstRowTop  top of the first record row (table row, list item, record tile, a
+ *                row link with data-record-row, or a mobile table card)
+ *   pass         overflow is empty AND firstRowTop < 700
+ */
+(() => {
+  const st = document.createElement("style");
+  st.textContent =
+    "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
+  document.head.appendChild(st);
+
+  const vw = document.documentElement.clientWidth;
+  const inScroller = (el) => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ox = getComputedStyle(p).overflowX;
+      if ((ox === "auto" || ox === "scroll") && p.scrollWidth > p.clientWidth) return true;
+    }
+    return false;
+  };
+  const skip = (el) =>
+    el.closest("[data-sonner-toaster],[data-vue-sonner],.toaster,[aria-live]") ||
+    getComputedStyle(el).position === "fixed" && el.getBoundingClientRect().width === 0;
+
+  const overflow = [];
+  for (const el of document.querySelectorAll("body *")) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.right <= vw + 0.5) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") continue;
+    if (skip(el) || inScroller(el)) continue;
+    overflow.push({
+      tag: el.tagName.toLowerCase(),
+      cls: String(el.className?.baseVal ?? el.className).slice(0, 60),
+      text: (el.textContent || "").trim().slice(0, 30),
+      right: Math.round(r.right),
+    });
+  }
+
+  const rowSel = [
+    "main tbody tr",
+    "main [data-record-row]",
+    "main [data-slot=record-tile]",
+    "main .record-tile",
+    "main .grouped-row",
+    "main [role=row]:not([role=columnheader])",
+    "main ul > li",
+    "main a[href*='slide=']",
+  ].join(",");
+  const first = [...document.querySelectorAll(rowSel)].find((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  const firstRowTop = first ? Math.round(first.getBoundingClientRect().top) : null;
+
+  return {
+    vw,
+    scrollWidth: document.documentElement.scrollWidth,
+    overflow: overflow.slice(0, 12),
+    overflowCount: overflow.length,
+    firstRowTop,
+    firstRow: first ? first.tagName.toLowerCase() + "." + String(first.className).slice(0, 40) : null,
+    pass: overflow.length === 0 && firstRowTop !== null && firstRowTop < 700,
+  };
+})();

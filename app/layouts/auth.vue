@@ -169,7 +169,7 @@ onMounted(() => {
 
     <main
       class="app-main flex-1"
-      :class="immersive ? ['min-h-0', immersiveDockPad] : 'pb-28'"
+      :class="immersive ? ['min-h-0', immersiveDockPad] : 'app-main--dock-pad'"
     >
       <slot />
     </main>

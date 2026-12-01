@@ -222,12 +222,8 @@ const TYPE_FILTERS = [
         </template>
       </AppPageHeader>
 
-      <!-- The assistant's advisory strip: what needs looking at here, and
-           anything waiting for a decision. Self-hides when it has nothing. -->
-      <DirectorLayer />
-
       <!-- Stats -->
-      <div class="grid grid-cols-2 gap-4">
+      <AppStatBand class="grid grid-cols-2 gap-4">
         <div class="ios-card p-5">
           <p class="text-xs uppercase tracking-wide t-text-muted">Outstanding</p>
           <p class="text-2xl font-semibold tabular-nums t-text mt-1">
@@ -242,7 +238,7 @@ const TYPE_FILTERS = [
             <AppCountUp :value="totalCollected" :decimals="2" prefix="$" />
           </p>
         </div>
-      </div>
+      </AppStatBand>
 
       <!--
         The two totals above say HOW MUCH. These say whether that is a healthy
@@ -255,12 +251,14 @@ const TYPE_FILTERS = [
         :charges="(requests as any[])"
         :expenses="(expenses as any[]) || []"
         :loading="charges.pending"
+        :phone-stats="false"
       />
 
       <!-- Views -->
       <div class="flex flex-wrap items-center gap-2">
         <AppSegmentedControl v-model="tab" :items="TABS" label="Finances views" />
-        <NuxtLink :to="buildOrgPath('/admin/expenses')" class="ml-auto">
+        <!-- The Expenses pill is in the section nav; a phone keeps this row for the tabs. -->
+        <NuxtLink :to="buildOrgPath('/admin/expenses')" class="ml-auto hidden sm:block">
           <AppButton variant="outline" class="rounded-full">
             <Icon name="lucide:receipt" class="w-4 h-4 mr-1.5" /> Manage expenses
           </AppButton>
@@ -269,6 +267,7 @@ const TYPE_FILTERS = [
 
       <!-- Overview tab -->
       <template v-if="tab === 'overview'">
+        <AppPhoneFold label="Income vs expenses">
         <div class="ios-card p-6 space-y-5">
           <div class="flex items-baseline justify-between">
             <h2 class="font-semibold t-text">Income vs Expenses</h2>
@@ -303,6 +302,7 @@ const TYPE_FILTERS = [
             </span>
           </div>
         </div>
+        </AppPhoneFold>
 
         <div class="ios-card overflow-hidden">
           <div class="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">

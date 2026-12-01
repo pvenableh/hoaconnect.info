@@ -104,7 +104,7 @@ const hasOpen = computed(() => open.value.length > 0);
 
 <template>
   <div class="space-y-4">
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <AppStatBand class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <AppStatCard
         label="Open"
         icon="lucide:clipboard-list"
@@ -133,8 +133,9 @@ const hasOpen = computed(() => open.value.length > 0);
         :loading="loading"
         description="Where a date was set"
       />
-    </div>
+    </AppStatBand>
 
+    <AppPhoneFold>
     <div class="grid gap-4 lg:grid-cols-2">
       <AppChartCard
         title="Open work by type"
@@ -162,5 +163,6 @@ const hasOpen = computed(() => open.value.length > 0);
         <AppChartBars :data="ageBuckets" :series="AGE_SERIES" :height="200" hide-legend />
       </AppChartCard>
     </div>
+    </AppPhoneFold>
   </div>
 </template>

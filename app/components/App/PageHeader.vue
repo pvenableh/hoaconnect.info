@@ -135,4 +135,32 @@ watchEffect(() => {
   align-items: center;
   gap: 0.5rem;
 }
+/* Below 640 px the actions never leave the viewport (plan §3.4, rule 1): they take
+   the full width under the title, wrap, and the primary one (the last, by the
+   header's own convention) fills its own row. A button's label truncates rather
+   than pushing the row wider. */
+@media (max-width: 639.98px) {
+  .page-header__row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .page-header__actions {
+    width: 100%;
+  }
+  .page-header__actions > :deep(*) {
+    flex: 1 1 calc(50% - 0.25rem);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .page-header__actions :deep(button) {
+    width: 100%;
+  }
+  .page-header__actions > :deep(*:last-child) {
+    flex-basis: 100%;
+  }
+  .page-header__actions :deep(button) {
+    min-height: 44px;
+  }
+}
 </style>

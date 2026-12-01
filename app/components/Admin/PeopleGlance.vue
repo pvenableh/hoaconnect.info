@@ -136,7 +136,7 @@ const memberTypeSeries = computed(() =>
 
 <template>
   <div class="grid gap-4 lg:grid-cols-4">
-    <div class="grid gap-4 sm:grid-cols-3 lg:col-span-2 lg:grid-cols-1 lg:content-start">
+    <AppStatBand class="grid gap-4 sm:grid-cols-3 lg:col-span-2 lg:grid-cols-1 lg:content-start">
       <AppStatCard
         label="Members"
         icon="lucide:users-round"
@@ -162,8 +162,9 @@ const memberTypeSeries = computed(() =>
         :loading="loading"
         :description="data && !data.boardReadable ? 'Board roster unavailable' : 'Terms running today'"
       />
-    </div>
+    </AppStatBand>
 
+    <AppPhoneFold>
     <AppChartCard
       class="lg:col-span-1"
       title="Members by type"
@@ -201,5 +202,6 @@ const memberTypeSeries = computed(() =>
         center-label="homes"
       />
     </AppChartCard>
+    </AppPhoneFold>
   </div>
 </template>

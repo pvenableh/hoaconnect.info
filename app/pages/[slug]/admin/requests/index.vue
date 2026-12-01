@@ -80,19 +80,16 @@ watch(
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div>
-          <p class="text-xs uppercase tracking-widest t-text-tertiary mb-1">Action queue</p>
-          <h1 class="text-3xl font-semibold tracking-tight t-text">Requests</h1>
-        </div>
-        <div class="flex items-center gap-2">
-          <NuxtLink :to="buildOrgPath('/admin/leads')">
+      <AppPageHeader eyebrow="Action queue" title="Requests">
+        <template #actions>
+          <!-- Secondary links: the nav reaches both, so a phone keeps the row for the one primary. -->
+          <NuxtLink :to="buildOrgPath('/admin/leads')" class="hidden sm:block">
             <AppButton variant="outline" class="rounded-full">
               <Icon name="lucide:globe" class="w-4 h-4 mr-1.5" />
               Website leads
             </AppButton>
           </NuxtLink>
-          <NuxtLink :to="buildOrgPath('/admin/teams')">
+          <NuxtLink :to="buildOrgPath('/admin/teams')" class="hidden sm:block">
             <AppButton variant="outline" class="rounded-full">
               <Icon name="lucide:users" class="w-4 h-4 mr-1.5" />
               Teams
@@ -102,12 +99,8 @@ watch(
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             New request
           </AppButton>
-        </div>
-      </div>
-
-      <!-- The assistant's advisory strip: what needs looking at here, and
-           anything waiting for a decision. Self-hides when it has nothing. -->
-      <DirectorLayer />
+        </template>
+      </AppPageHeader>
 
       <!--
         Requests is where the dock now lands. The list says what is in the
