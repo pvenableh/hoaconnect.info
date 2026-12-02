@@ -82,9 +82,13 @@ const transitions = computed(() =>
   })
 );
 
-// Metadata fields visible to this viewer (internal ones board-only).
+// Metadata fields visible to this viewer (internal ones board-only). A resident
+// reads, so a field with nothing in it is left out: a card of dashes ("Location —",
+// "Scheduled for —") said nothing, and the card goes when every field is empty.
 const metaFields = computed(() =>
-  workflow.value.metadata.filter((f) => !f.internal || props.isBoard)
+  workflow.value.metadata.filter(
+    (f) => (!f.internal || props.isBoard) && (props.isBoard || hasMetaValue(props.request.metadata?.[f.key])),
+  )
 );
 
 const metaEdit = ref<Record<string, any>>({ ...(props.request.metadata || {}) });
@@ -99,6 +103,10 @@ const transitioning = ref(false);
 // Other people by the community's name for them, not their login's
 // (core/shared/members/display-name.ts).
 const { nameOf } = useMemberNames();
+function hasMetaValue(v: unknown): boolean {
+  return v !== null && v !== undefined && String(v).trim() !== "";
+}
+
 const personName = (p: RequestRow["assigned_to"]) => {
   if (!p || typeof p === "string") return null;
   const n = nameOf(p as any, "");
@@ -136,8 +144,12 @@ const saveMetadata = async () => {
   }
 };
 
+// A bare "2026-12-10" parses as UTC midnight, the evening before west of Greenwich:
+// read it as local midnight so the day shown is the day stored.
 const formatDate = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "—";
+  s
+    ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
+    : "—";
 
 // ── Ticket ↔ channel / task integration (Track D) ──────────────────────────────
 const idOf = (v: any): string | null =>
@@ -298,7 +310,7 @@ const doPromote = async () => {
             <span v-if="personName(local.submitted_by)">
               By {{ personName(local.submitted_by) }}
             </span>
-            <span>Assigned: {{ personName(local.assigned_to) || "Unassigned" }}</span>
+            <span>{{ personName(local.assigned_to) ? `Assigned to ${personName(local.assigned_to)}` : "Not assigned yet" }}</span>
             <span v-if="local.due_date">Due {{ formatDate(local.due_date) }}</span>
           </div>
         </div>
@@ -484,7 +496,7 @@ const doPromote = async () => {
             />
           </template>
           <p v-else class="text-sm t-text-secondary">
-            {{ request.metadata?.[field.key] || "—" }}
+            {{ field.type === "date" ? formatDate(request.metadata?.[field.key]) : request.metadata?.[field.key] }}
           </p>
         </div>
       </div>
