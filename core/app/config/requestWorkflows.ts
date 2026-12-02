@@ -24,6 +24,11 @@ export interface MetadataField {
   options?: { label: string; value: string }[];
   /** board/admin-only field (e.g. fine amount, internal cost estimate) */
   internal?: boolean;
+  /**
+   * Staff may fill it when they file, but a resident doesn't: it records what the
+   * HOA decides (when the work is booked), not what the resident is asking for.
+   */
+  staffOnly?: boolean;
 }
 
 export interface WorkflowState {
@@ -81,7 +86,7 @@ export const requestWorkflows: Record<RequestType, RequestWorkflow> = {
     metadata: [
       { key: "location", label: "Location", type: "text" },
       { key: "vendor", label: "Vendor", type: "text", internal: true },
-      { key: "scheduled_for", label: "Scheduled for", type: "date" },
+      { key: "scheduled_for", label: "Scheduled for", type: "date", staffOnly: true },
       { key: "cost_estimate", label: "Cost estimate", type: "currency", internal: true },
     ],
   },

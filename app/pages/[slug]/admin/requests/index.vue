@@ -119,6 +119,7 @@ watch(
       <!-- New request inline -->
       <AppBottomSheet v-model:open="showNew" title="New request">
         <RequestsRequestForm
+          staff
           :organization-id="selectedOrgId"
           :allowed-types="['maintenance','arc','violation','complaint','task']"
           @created="onCreated"
@@ -127,8 +128,10 @@ watch(
       </AppBottomSheet>
 
       <!-- Filters -->
+      <!-- A phone wraps to two rows: types, then status on the left with the view
+           toggle pushed right (`order-last`), not a stray right-aligned row. -->
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex gap-1.5 overflow-x-auto">
+        <div class="flex min-w-0 max-w-full gap-1.5 overflow-x-auto">
           <button
             v-for="opt in [{ key: 'all', label: 'All types' }, ...requestTypeList.map((t) => ({ key: t.type, label: t.label }))]"
             :key="opt.key"
@@ -139,7 +142,7 @@ watch(
         </div>
         <AppSegmentedControl
           v-model="view"
-          class="ml-auto"
+          class="order-last ml-auto sm:order-none"
           size="sm"
           label="View"
           :items="[{ value: 'table', label: 'Table' }, { value: 'board', label: 'Board' }]"

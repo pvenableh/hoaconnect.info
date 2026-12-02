@@ -10,8 +10,13 @@ const props = withDefaults(
     organizationId: string | null;
     /** restrict the type picker (members can't file violations) */
     allowedTypes?: RequestType[];
+    /**
+     * Filed by staff (the admin Requests page). A resident's form leaves out what
+     * the HOA sets: the due date and fields marked `staffOnly` (when work is booked).
+     */
+    staff?: boolean;
   }>(),
-  { allowedTypes: () => ["maintenance", "arc", "complaint", "question", "task", "violation"] }
+  { allowedTypes: () => ["maintenance", "arc", "complaint", "question", "task", "violation"], staff: false }
 );
 
 const emit = defineEmits<{ (e: "created", id: string): void; (e: "cancel"): void }>();
@@ -36,8 +41,10 @@ const metadata = ref<Record<string, any>>({});
 const isSubmitting = ref(false);
 
 const workflow = computed(() => getWorkflow(form.value.type));
-// Members fill non-internal metadata fields only.
-const visibleFields = computed(() => workflow.value.metadata.filter((f) => !f.internal));
+// Nobody fills internal fields here; a resident doesn't fill staff-only ones either.
+const visibleFields = computed(() =>
+  workflow.value.metadata.filter((f) => !f.internal && (props.staff || !f.staffOnly)),
+);
 
 watch(
   () => form.value.type,
@@ -58,7 +65,7 @@ const submit = async () => {
       description: form.value.description,
       priority: form.value.priority,
       category: form.value.category || undefined,
-      due_date: form.value.due_date || null,
+      due_date: (props.staff && form.value.due_date) || null,
       attachments: attachments.value,
       metadata: metadata.value,
     });
@@ -122,8 +129,8 @@ const submit = async () => {
       </div>
     </div>
 
-    <!-- Priority + due date -->
-    <div class="grid grid-cols-2 gap-4">
+    <!-- Priority + due date (staff). A resident gets priority alone, full width. -->
+    <div class="grid gap-4" :class="staff ? 'grid-cols-2' : 'grid-cols-1'">
       <div>
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Priority</label>
         <select
@@ -136,15 +143,15 @@ const submit = async () => {
           <option value="urgent">Urgent</option>
         </select>
       </div>
-      <div>
+      <div v-if="staff">
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Due date</label>
         <DateInput v-model="form.due_date" />
       </div>
     </div>
 
     <!-- Type-specific metadata fields -->
-    <div v-if="visibleFields.length" class="grid grid-cols-2 gap-4">
-      <div v-for="field in visibleFields" :key="field.key">
+    <div v-if="visibleFields.length" class="grid gap-4" :class="visibleFields.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
+      <div v-for="field in visibleFields" :key="field.key" class="min-w-0">
         <label class="block text-sm font-medium t-text-secondary mb-1.5">{{ field.label }}</label>
         <textarea
           v-if="field.type === 'textarea'"
@@ -152,16 +159,13 @@ const submit = async () => {
           rows="2"
           class="w-full px-3 py-2 border rounded-md bg-background text-sm resize-none"
         />
+        <!-- DateInput, as Due date above: a bare type="date" input keeps iOS's
+             intrinsic width and ran past the sheet's right edge. -->
+        <DateInput v-else-if="field.type === 'date'" v-model="metadata[field.key]" />
         <AppInput
           v-else
           v-model="metadata[field.key]"
-          :type="
-            field.type === 'date'
-              ? 'date'
-              : field.type === 'number' || field.type === 'currency'
-              ? 'number'
-              : 'text'
-          "
+          :type="field.type === 'number' || field.type === 'currency' ? 'number' : 'text'"
         />
       </div>
     </div>
