@@ -61,3 +61,17 @@ describe("a demo request's state", () => {
     expect(() => requestState("question", "resolved")).toThrow(/no state/);
   });
 });
+
+import { ledgerRowsOfVote } from "#core/shared/demo/scenario";
+describe("reopening a demo vote", () => {
+  it("drops the vote's decisions and outcome from the Ledger, and nothing else", () => {
+    const rows = [
+      { id: "d1", event_type: "money_decision", payload: { approval_id: "a1" } },
+      { id: "o1", event_type: "expense_approved", payload: { approval_id: "a1" } },
+      { id: "d2", event_type: "money_decision", payload: { approval_id: "a2" } },
+      { id: "x1", event_type: "expense_recorded", payload: { approval_id: "a1" } },
+      { id: "n1", event_type: "money_decision", payload: null },
+    ];
+    expect(ledgerRowsOfVote(rows, "a1")).toEqual(["d1", "o1"]);
+  });
+});

@@ -24,6 +24,21 @@ export function requestState(type: string, state: string): { status: string; met
   return { status: meta.status, metadata: { workflow_state: state } };
 }
 
+/** The Ledger events a vote writes: each decision, and the outcome once it passes. */
+export const REOPENED_VOTE_EVENTS = ["money_decision", "expense_approved"] as const;
+
+/**
+ * The Ledger rows a reopened demo vote leaves behind: its decisions and its
+ * outcome, matched by the approval they were written for.
+ */
+export function ledgerRowsOfVote(
+  rows: readonly { id: string; event_type: string; payload?: { approval_id?: string } | null }[],
+  approvalId: string,
+): string[] {
+  const events = new Set<string>(REOPENED_VOTE_EVENTS);
+  return rows.filter((r) => events.has(r.event_type) && r.payload?.approval_id === approvalId).map((r) => r.id);
+}
+
 export interface ScenarioCtx {
   dx: (endpoint: string, options?: RequestInit) => Promise<any>;
   findOne: (collection: string, filter: any, fields?: string) => Promise<any>;
@@ -346,6 +361,16 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
     // round and its expense back where the seed left them.
     const decisions = (await dx(`/items/money_approval_decisions${qs({ filter: { approval: { _eq: have.id } }, fields: "id", limit: -1 })}`))?.data ?? [];
     if (decisions.length) await dx("/items/money_approval_decisions", { method: "DELETE", body: JSON.stringify(decisions.map((d: { id: string }) => d.id)) });
+    // And the Ledger entries those votes wrote, with their search index rows.
+    // The Ledger is append-only, but here it would keep "Bea approved…" for a
+    // vote that no longer exists while Expenses reads 0 of 2. Demo org only.
+    const logged = (await dx(`/items/org_audit_log${qs({ filter: { organization: { _eq: t.orgId }, event_type: { _in: [...REOPENED_VOTE_EVENTS] } }, fields: "id,event_type,payload", limit: -1 })}`))?.data ?? [];
+    const stale = ledgerRowsOfVote(logged, have.id);
+    if (stale.length) {
+      const chunks = (await dx(`/items/ai_ledger_chunks${qs({ filter: { entry: { _in: stale } }, fields: "id", limit: -1 })}`))?.data ?? [];
+      if (chunks.length) await dx("/items/ai_ledger_chunks", { method: "DELETE", body: JSON.stringify(chunks.map((c: { id: string }) => c.id)) });
+      await dx("/items/org_audit_log", { method: "DELETE", body: JSON.stringify(stale) });
+    }
     await dx(`/items/money_approvals/${have.id}`, { method: "PATCH", body: JSON.stringify({ state: "pending", mode: "majority", needed: 2, decided_at: null, excluded: [t.adminUserId] }) });
     await dx(`/items/payment_expenses/${id}`, { method: "PATCH", body: JSON.stringify({ status: "submitted", approval: have.id }) });
   };
