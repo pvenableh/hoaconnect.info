@@ -15,7 +15,10 @@
  * to be visibly comfortable saying "not in them".
  */
 
-const props = defineProps<{ slug: string }>();
+// `examples`: the suggested questions are all about Ledger entries, so a viewer
+// whose Ledger is empty (a tenant, a new community) would spend a credit to be
+// told the records don't say. The page turns them off then.
+const props = withDefaults(defineProps<{ slug: string; examples?: boolean }>(), { examples: true });
 
 interface Citation {
   kind: "ledger";
@@ -45,6 +48,10 @@ const EXAMPLES = [
   "What has the community spent money on?",
   "What did we decide about the lobby?",
 ];
+
+const placeholder = computed(() =>
+  props.examples ? "e.g. When did the board change managers?" : "Ask about the community's documents"
+);
 
 const canAsk = computed(() => question.value.trim().length > 2 && !asking.value);
 
@@ -100,7 +107,7 @@ const reset = () => {
         <AppInput
           v-model="question"
           :disabled="asking"
-          placeholder="e.g. When did the board change managers?"
+          :placeholder="placeholder"
           class="flex-1"
         />
         <AppButton type="submit" class="rounded-full shrink-0" :disabled="!canAsk">
@@ -109,7 +116,7 @@ const reset = () => {
         </AppButton>
       </form>
 
-      <div v-if="!answer && !asking && !error" class="mt-2.5 flex flex-wrap gap-1.5">
+      <div v-if="props.examples && !answer && !asking && !error" class="mt-2.5 flex flex-wrap gap-1.5">
         <button
           v-for="ex in EXAMPLES"
           :key="ex"

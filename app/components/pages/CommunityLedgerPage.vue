@@ -151,7 +151,7 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
          tools; the person this is FOR is the owner who would otherwise have to
          ask someone. Gated on the prop rather than on a role check so the page
          and the route cannot disagree about who is looking. -->
-    <AiAskTheHoa v-if="props.showAsk && !accessDenied && !failed" :slug="slug" />
+    <AiAskTheHoa v-if="props.showAsk && !accessDenied && !failed" :slug="slug" :examples="!loading && (total > 0 || !!category)" />
 
     <div v-if="accessDenied" class="rounded-xl border t-border">
       <AppEmptyState
