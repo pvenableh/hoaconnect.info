@@ -28,8 +28,8 @@ const issues = computed(() => setupIssues(org.value, { paymentsOn: isEnabled("pa
 </script>
 
 <template>
-  <AppCard v-if="issues.length" class="overflow-hidden py-0" data-testid="home-setup-health">
-    <div class="px-4 pt-3">
+  <AppCard v-if="issues.length" class="gap-0 overflow-hidden py-0" data-testid="home-setup-health">
+    <div class="px-4 pt-3 pb-1">
       <h2 class="t-eyebrow">Setup health</h2>
     </div>
     <ul class="divide-y">
