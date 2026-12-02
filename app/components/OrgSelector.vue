@@ -15,6 +15,7 @@ const nav = useNavContext();
 import { hatLine, managerChip } from "#core/shared/roles/hat-badge";
 import { isCurrentBoardTerm, todayUtc } from "#core/shared/roles/role-context";
 import { residencyFor } from "#core/shared/members/residency";
+import { SETUP_HUB, navEntry } from "#core/shared/nav/registry";
 
 const { currentOrg, memberships, setOrganization, hasMultipleOrgs, isAdmin } =
   await useSelectedOrg();
@@ -115,14 +116,14 @@ const orgPath = (suffix: string) =>
   currentSlug.value ? `/${currentSlug.value}${suffix}` : suffix;
 
 // Once a community is running, Setup is not in the dock: it is reached from
-// here and from Search (plan §3.3). Only for the admin of the community on
+// here and from Search (plan §3.3, D3). Only for the admin of the community on
 // screen: `layout === "admin"` is the running admin's layout, and an admin whose
 // community is still setting up has the Setup layout (and Setup in its dock).
-const setupLink = computed(() =>
-  currentSlug.value && nav.layout.value === "admin"
-    ? { label: `Set up ${currentOrg.value?.organization?.name || "this community"}`, to: orgPath("/admin/settings") }
-    : null
-);
+// Its label is the registry entry's ("Setup"); the community is named above it.
+const setupLink = computed(() => {
+  const e = navEntry(SETUP_HUB);
+  return currentSlug.value && e && nav.layout.value === "admin" ? { label: e.label, to: orgPath(e.path) } : null;
+});
 
 const manageLinks = computed(() => {
   if (!currentSlug.value) return [];
@@ -380,12 +381,15 @@ const goToAgency = async (accountId: string) => {
         </DropdownMenuItem>
       </template>
 
-      <!-- Manage all organizations -->
-      <DropdownMenuSeparator />
-      <DropdownMenuItem class="cursor-pointer" @click="goTo('/organizations')">
-        <Icon name="i-lucide-settings-2" class="size-4" />
-        Manage all organizations
-      </DropdownMenuItem>
+      <!-- Manage all organizations: only for someone with more than one
+           (Session 12 fix #17); one community has nothing to manage across. -->
+      <template v-if="hasMultipleOrgs">
+        <DropdownMenuSeparator />
+        <DropdownMenuItem class="cursor-pointer" @click="goTo('/organizations')">
+          <Icon name="i-lucide-settings-2" class="size-4" />
+          Manage all organizations
+        </DropdownMenuItem>
+      </template>
     </AppDropdownMenuContent>
   </DropdownMenu>
 </template>

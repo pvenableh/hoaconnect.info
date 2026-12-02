@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { meets, navEntry } from "#core/shared/nav/registry";
+
 const { user } = useDirectusAuth();
 const route = useRoute();
 const config = useRuntimeConfig();
@@ -19,17 +21,27 @@ interface FooterSection {
   links: FooterLink[];
 }
 
-// Footer links for authenticated users
-const authenticatedLinks: FooterSection[] = [
-  {
-    title: "Platform",
-    links: [
-      { label: "Dashboard", path: "/dashboard" },
-      { label: "Documents", path: "/documents" },
-      { label: "Members", path: "/members" },
-      { label: "Domain Setup", path: "/domain-setup" },
-    ],
-  },
+// Footer links for authenticated users. On a community page "Platform" is
+// built from the nav registry for the person viewing it (Session 12 fix #4):
+// each link carries the community's slug and its entry's label, and shows only
+// when that entry's needs hold, as the dock's do. Off a community page the
+// only platform link is the slug-agnostic /dashboard, which resolves to the
+// person's own community.
+const nav = useNavContext();
+const { buildOrgPath } = useOrgNavigation();
+const PLATFORM_ADMIN = ["dashboard", "documents-admin", "members", "domains"] as const;
+const PLATFORM_MEMBER = ["home", "documents"] as const;
+const platformLinks = computed<FooterLink[]>(() => {
+  if (!isOnOrgPage.value) return [{ label: "Dashboard", path: "/dashboard" }];
+  const ids = nav.ctx.value.admin ? PLATFORM_ADMIN : PLATFORM_MEMBER;
+  return ids.flatMap((id) => {
+    const e = navEntry(id);
+    return e && meets(e, nav.ctx.value) ? [{ label: e.label, path: buildOrgPath(e.path) }] : [];
+  });
+});
+
+const authenticatedLinks = computed<FooterSection[]>(() => [
+  { title: "Platform", links: platformLinks.value },
   {
     title: "Account",
     links: [
@@ -38,7 +50,7 @@ const authenticatedLinks: FooterSection[] = [
       { label: "Contact", path: "/contact" },
     ],
   },
-];
+]);
 
 // Get Started URL - redirects to main domain setup page when on org pages
 const getStartedUrl = computed(() => {
@@ -85,7 +97,7 @@ const publicLinks = computed<FooterSection[]>(() => [
 ]);
 
 const footerLinks = computed(() =>
-  user.value ? authenticatedLinks : publicLinks.value
+  user.value ? authenticatedLinks.value : publicLinks.value
 );
 </script>
 
