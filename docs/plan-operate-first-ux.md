@@ -627,7 +627,10 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **The Charges status chart is hidden on a phone.** It repeated the Outstanding and Collected figures just above it and pushed the first charge off screen. Filters still filter by status.
   - The charge status pill now uses `chargeStatusClass(row)` (from the plan session), so a pill reading "Overdue" is always red.
   - Seen, not changed:
-    - The Ledger says Bea approved $650.00 to Bright Nights Co. for the lobby holiday lighting on Nov 26, but Expenses lists that expense as "Awaiting approval · 0 of 2 approvals". One of them is wrong. Not traced.
+    - The Ledger says Bea approved $650.00 to Bright Nights Co. for the lobby holiday lighting on Nov 26, but Expenses lists that expense as "Awaiting approval · 0 of 2 approvals". Traced and fixed below.
+  - **The demo reset clears the Ledger entries of the votes it erases.** Each night the reset reopens the three seeded expense votes and deletes their decisions. It left behind the Ledger's "Money decision" and "Expense approved" entries for those votes. So the Ledger kept "Bea Board (Director) approved $650.00…" (and the same for the $1,800 roof gutter repair) while Expenses correctly read 0 of 2. Peter chose to delete those entries rather than open a round 2.
+    - For the demo community only, the reset now deletes the vote's `org_audit_log` rows, matched by `payload.approval_id` through `ledgerRowsOfVote()`, and their `ai_ledger_chunks` rows. Tested.
+    - Nothing was written by hand: the two stale entries go at the next nightly reset.
     - Sofia Marchetti's charges are titled "Monthly dues — 2026-12". This is stored data that no generator in the repo produces, and fixing it needs a Directus write.
     - The only recurring schedule has no member, so it shows "—". Its next date reads Sep 1, 2026, which has passed.
     - A board member sees the "Stripe is in test mode" notice, which only matters to whoever sets up Stripe.
