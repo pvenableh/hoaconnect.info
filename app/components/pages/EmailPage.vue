@@ -237,11 +237,16 @@ useSeoMeta({
 
           <!-- Quick Stats -->
           <AppStatBand class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <AppStatCard label="Total Emails" :value="pagination.total" icon="lucide:mail" />
+            <!-- The four buckets, so they add up; the tabs below already show the total. -->
             <AppStatCard
               label="Sent"
               :value="emails.filter((e: HoaEmail) => e.status === 'sent').length"
               icon="lucide:check-circle"
+            />
+            <AppStatCard
+              label="Scheduled"
+              :value="emails.filter((e: HoaEmail) => e.status === 'scheduled').length"
+              icon="lucide:clock"
             />
             <AppStatCard
               label="Drafts"
