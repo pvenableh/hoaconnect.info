@@ -82,6 +82,12 @@ export function chargeStatusLabel(r: Pick<ChargeRow, "status" | "withdrawn_at" |
   return CHARGE_STATUS_LABEL[s] ?? s;
 }
 
+/** The pill's colour, which follows its label: a charge that reads Overdue is red. */
+export function chargeStatusClass(r: Pick<ChargeRow, "status" | "withdrawn_at" | "due_date">, now = Date.now()): string {
+  const key = chargeStatusLabel(r, now) === CHARGE_STATUS_LABEL.overdue ? "overdue" : chargeStatusOf(r);
+  return CHARGE_STATUS_CLASS[key] ?? "";
+}
+
 /** The type tag, or null when the title already names it ("Monthly dues — January 2027"). */
 export function chargeTypeTag(r: Pick<ChargeRow, "request_type" | "title">): string | null {
   const label = CHARGE_TYPE_LABEL[r.request_type as string];

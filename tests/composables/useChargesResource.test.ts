@@ -269,6 +269,11 @@ describe("a charge's status and type, as an admin reads them", () => {
     expect(chargeStatusLabel({ status: "partially_paid", due_date: null, withdrawn_at: null } as never, now)).toBe("Partially Paid");
     expect(chargeStatusLabel({ status: "canceled", due_date: null, withdrawn_at: "2026-11-30" } as never, now)).toBe("Withdrawn");
   });
+  it("colours an active charge past its due day as overdue", async () => {
+    const { chargeStatusClass, CHARGE_STATUS_CLASS } = await import("#core/app/composables/useChargesResource");
+    expect(chargeStatusClass({ status: "active", due_date: "2026-12-01", withdrawn_at: null } as never, now)).toBe(CHARGE_STATUS_CLASS.overdue);
+    expect(chargeStatusClass({ status: "active", due_date: "2027-01-01", withdrawn_at: null } as never, now)).toBe(CHARGE_STATUS_CLASS.active);
+  });
   it("drops the type tag when the title already names it", async () => {
     const { chargeTypeTag } = await import("#core/app/composables/useChargesResource");
     expect(chargeTypeTag({ request_type: "monthly_dues", title: "Monthly dues — January 2027" } as never)).toBeNull();

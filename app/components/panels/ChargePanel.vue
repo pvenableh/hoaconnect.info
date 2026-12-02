@@ -130,7 +130,7 @@ const timeline = computed(() => {
         <div class="flex flex-col items-start gap-1">
           <span
             class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
-            :class="CHARGE_STATUS_CLASS[chargeStatusOf(charge)]"
+            :class="chargeStatusClass(charge)"
           >
             {{ chargeStatusLabel(charge) }}
           </span>
