@@ -336,7 +336,7 @@ first two steps are still forty forms each.
 | 11 | [x] 2026-12-01 | Today: figures first, people lists collapsed; see below |
 | 12 | [x] 2026-12-01 | Walk-through; the fix list is below |
 | 13a | [x] 2026-12-01 | Navigation for everyone but the admin; see below |
-| 13b | [ ] | Page fixes from the walk |
+| 13b | [x] 2026-12-01 | Page fixes from the walk; see below. The plan is complete. |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
