@@ -62,9 +62,9 @@ describe("a demo request's state", () => {
   });
 });
 
-import { ledgerRowsOfVote } from "#core/shared/demo/scenario";
+import { ledgerRowsWithoutVotes } from "#core/shared/demo/scenario";
 describe("reopening a demo vote", () => {
-  it("drops the vote's decisions and outcome from the Ledger, and nothing else", () => {
+  it("drops the decisions and outcomes of votes with no decisions left, and nothing else", () => {
     const rows = [
       { id: "d1", event_type: "money_decision", payload: { approval_id: "a1" } },
       { id: "o1", event_type: "expense_approved", payload: { approval_id: "a1" } },
@@ -72,6 +72,9 @@ describe("reopening a demo vote", () => {
       { id: "x1", event_type: "expense_recorded", payload: { approval_id: "a1" } },
       { id: "n1", event_type: "money_decision", payload: null },
     ];
-    expect(ledgerRowsOfVote(rows, "a1")).toEqual(["d1", "o1"]);
+    // a1 was reopened (no decisions left); a2 still has its vote.
+    expect(ledgerRowsWithoutVotes(rows, new Set(["a2"]))).toEqual(["d1", "o1"]);
+    // A vote the purge deleted with its expense has no decisions either.
+    expect(ledgerRowsWithoutVotes(rows, new Set())).toEqual(["d1", "o1", "d2"]);
   });
 });
