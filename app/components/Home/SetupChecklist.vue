@@ -56,6 +56,7 @@ const stepTestId = (s: SetupStep) => `setup-step-${s.key}`;
 <template>
   <div class="min-h-screen t-bg">
     <PageContainer class="space-y-6" data-testid="home-setup-checklist">
+      <!-- allow-page-eyebrow: the root page while a community is set up; it names the Setup workspace -->
       <AppPageHeader
         eyebrow="Setup"
         :title="`Getting ${name} ready`"

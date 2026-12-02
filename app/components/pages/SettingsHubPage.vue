@@ -65,7 +65,6 @@ const groups = computed<HubGroup[]>(() => [
 
 <template>
   <AdminSectionHub
-    eyebrow="Admin"
     title="Settings"
     subtitle="Everything to configure your community — organization, public site, access, features, and billing."
     :groups="groups"

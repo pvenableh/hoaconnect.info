@@ -102,7 +102,6 @@ useMarkItemRead("hoa_meetings", () =>
   <div class="min-h-screen t-bg">
     <PageContainer class="space-y-6">
         <AppPageHeader
-          :eyebrow="organization?.name"
           title="Meetings"
           description="Notices, agendas, minutes and recordings for your community."
         />

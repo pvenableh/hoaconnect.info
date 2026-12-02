@@ -134,7 +134,6 @@ onMounted(load);
 <template>
   <div class="space-y-6">
     <AppPageHeader
-      eyebrow="Admin"
       title="Data"
       description="Everything your community creates here belongs to your community. Export it whenever you want — to keep a copy, to move to another provider, or to hand to a new manager. No approval, no waiting on us."
     />

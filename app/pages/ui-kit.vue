@@ -716,6 +716,7 @@ const materials = [
             navigation. Scrolled under the bar, the bar's centre carries it and
             the bar earns its hairline. Here, with no shell, it renders inline:
           </p>
+          <!-- allow-page-eyebrow: a specimen of the header, not a page -->
           <AppPageHeader eyebrow="Records" title="Meetings" description="Agendas, minutes, RSVPs, and votes." />
         </div>
 

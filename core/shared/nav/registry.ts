@@ -556,3 +556,26 @@ export function routeAllowed(rel: string, ctx: NavContext): boolean {
   if (!entries.length) return true;
   return entries.some((e) => meetsAccess(e, ctx));
 }
+
+/**
+ * The hub a page sits in, by name, for the eyebrow above its title (§3.3: the
+ * eyebrow names the hub, the title names the page). A pill answers with its
+ * hub; a hub with itself; a member or manager entry with its dock group. Null
+ * for a path no entry covers (account, ops), where the page names itself.
+ * Today's own page is the exception (its eyebrow is the community's name), so
+ * the root answers null too.
+ */
+export function hubLabelForPath(rel: string): string | null {
+  if (rel === "/" || rel === "") return null;
+  const hits = entriesForPath(rel);
+  if (!hits.length) return null;
+  const pill = hits.find((e) => e.section);
+  if (pill) return navEntry(pill.section!)?.label ?? null;
+  const hub = hits.find((e) => isHub(e.id));
+  if (hub) return hub.label;
+  for (const e of hits) {
+    const group = DOCK_GROUPS.find((g) => g.ids.includes(e.id));
+    if (group) return group.label;
+  }
+  return null;
+}

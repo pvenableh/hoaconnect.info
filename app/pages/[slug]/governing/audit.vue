@@ -90,6 +90,7 @@ const who = (e: GoverningAuditEntry) => e.actor_name || e.actor_email || "Unknow
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
+      <!-- allow-page-eyebrow: a drill-down under Governing Documents names its parent -->
       <AppPageHeader
         eyebrow="Governing documents"
         title="Change history"

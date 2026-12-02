@@ -129,6 +129,7 @@ const relationshipsOf = (r: GoverningSearchResult) => [...new Set(r.flags.map((f
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-5">
+      <!-- allow-page-eyebrow: a drill-down under Governing Documents names its parent -->
       <AppPageHeader
         eyebrow="Governing documents"
         title="Search"

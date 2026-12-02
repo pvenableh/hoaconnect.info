@@ -34,6 +34,7 @@ const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/s
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
+      <!-- allow-page-eyebrow: a drill-down under Governing Documents names its parent -->
       <AppPageHeader
         eyebrow="Governing documents"
         title="State law overview"

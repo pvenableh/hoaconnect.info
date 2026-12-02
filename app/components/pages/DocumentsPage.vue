@@ -526,7 +526,6 @@ const handleBatchUploadComplete = async () => {
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-8">
       <AppPageHeader
-        eyebrow="Records"
         title="Documents"
         description="Community documents, bylaws, and records."
       >

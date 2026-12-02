@@ -1,5 +1,6 @@
 <template>
   <PageContainer class="space-y-6 [&>*]:max-w-4xl">
+    <!-- allow-page-eyebrow: the account page sits outside any community -->
     <AppPageHeader
       eyebrow="Your account"
       title="My Profile"

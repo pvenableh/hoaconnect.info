@@ -10,7 +10,6 @@ definePageMeta({
 
 <template>
   <PagesCommunityLedgerPage
-    eyebrow="Records"
     subtitle="What happened to your community, in the order it happened. Every entry is permanent — corrections are new entries, never edits. Entries marked board only are hidden from owners."
   />
 </template>

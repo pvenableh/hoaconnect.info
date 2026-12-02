@@ -463,7 +463,6 @@ useSeoMeta({
   <div class="min-h-screen t-bg">
     <PageContainer>
         <AppPageHeader
-          eyebrow="Settings"
           title="Users & roles"
           description="Login accounts, join requests, and connecting people to their member record."
         />

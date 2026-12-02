@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hubLabelForPath } from "#core/shared/nav/registry";
 /**
  * The top of a workspace page.
  *
@@ -24,7 +25,12 @@
 const props = withDefaults(
   defineProps<{
     title: string;
-    /** Small uppercase line above the title — usually the section or org name. */
+    /**
+     * Small uppercase line above the title. Leave it out: it defaults to the hub
+     * the page sits in (registry `hubLabelForPath`, §3.3), so it cannot drift
+     * from the dock. Pass one only where a page names something else (Today's
+     * community name, a document's kind); `audit:page-eyebrow` holds literals.
+     */
     eyebrow?: string;
     description?: string;
     /** Renders a back affordance. Use for drill-down pages, not section roots. */
@@ -35,6 +41,15 @@ const props = withDefaults(
 );
 
 const { setPageTitle, hasOutlet } = usePageTitle();
+
+const route = useRoute();
+const shownEyebrow = computed(() => {
+  if (props.eyebrow !== undefined) return props.eyebrow || null;
+  const slug = route.params.slug as string | undefined;
+  if (!slug) return null;
+  const rel = route.path.replace(new RegExp(`^/${slug}`), "") || "/";
+  return hubLabelForPath(rel);
+});
 
 // Inline until mounted ONLY when this render is part of hydration: then the
 // server's inline markup has to be matched first. A client-side navigation
@@ -57,7 +72,7 @@ watchEffect(() => {
   setPageTitle({
     title: props.title,
     blurb: props.description ?? null,
-    kicker: props.eyebrow ?? null,
+    kicker: shownEyebrow.value,
     backTo: props.backTo ?? null,
     backLabel: props.backTo ? props.backLabel : null,
   });
@@ -82,7 +97,7 @@ watchEffect(() => {
 
     <div class="page-header__row">
       <div class="page-header__text">
-        <p v-if="eyebrow" class="type-micro page-header__eyebrow">{{ eyebrow }}</p>
+        <p v-if="shownEyebrow" class="type-micro page-header__eyebrow">{{ shownEyebrow }}</p>
         <h1 class="type-display">{{ title }}</h1>
         <p v-if="description" class="type-body page-header__description">
           {{ description }}

@@ -42,6 +42,7 @@ function go(path: string) {
   <div>
     <RoleGate require-ops fallback>
       <div class="mx-auto w-full max-w-6xl px-4 pb-24 pt-4 sm:pt-6">
+        <!-- allow-page-eyebrow: the operators console, outside any community and the registry -->
         <AppPageHeader
           :title="props.title"
           eyebrow="HOA Connect operations"

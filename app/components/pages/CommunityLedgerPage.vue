@@ -24,7 +24,7 @@ import type { StoredLedgerEntry } from "#core/shared/ledger/entry";
 
 const props = withDefaults(
   defineProps<{
-    /** "Records" for the board, "Your community" for owners. */
+    /** Leave out: the header names the hub (Money for owners, Board for the board). */
     eyebrow?: string;
     subtitle?: string;
     /** Show the owner-facing "Ask your community" box above the feed. */
@@ -32,7 +32,6 @@ const props = withDefaults(
   }>(),
   {
     showAsk: false,
-    eyebrow: "Records",
     subtitle:
       "What happened to your community, in the order it happened. Every entry is permanent — corrections are new entries, never edits.",
   }

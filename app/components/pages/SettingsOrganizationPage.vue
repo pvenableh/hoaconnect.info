@@ -12,7 +12,6 @@
 
       <template v-else-if="organization">
         <AppPageHeader
-          eyebrow="Settings"
           title="Organization"
           description="Identity, branding, features, and billing for your community."
         >

@@ -100,7 +100,6 @@ const userColumns = [
 <template>
   <div class="space-y-6 p-4 sm:p-6 max-w-6xl mx-auto">
     <AppPageHeader
-      eyebrow="Reporting"
       title="AI spend"
       description="How the assistant and AI features are using the organization's shared credit wallet."
     >

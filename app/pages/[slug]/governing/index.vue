@@ -38,7 +38,6 @@ const runSearch = async () => {
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
       <AppPageHeader
-        eyebrow="Records"
         title="Governing Documents"
         description="The recorded declaration, by-laws and amendments, word for word."
       />

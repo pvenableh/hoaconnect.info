@@ -359,7 +359,6 @@ const agendaList = computed<AgendaItem[]>({
   <div class="min-h-screen t-bg">
     <PageContainer class="space-y-6">
         <AppPageHeader
-          :eyebrow="organization?.name"
           title="Meetings"
           description="Post notices, agendas, minutes & recordings for your community."
         >
