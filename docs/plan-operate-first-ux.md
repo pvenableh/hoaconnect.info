@@ -662,6 +662,13 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **The Ask box suggests Ledger questions only when there are entries to answer from.** Over Tessa's "Nothing recorded yet", it offered "When did the board change managers?", "What has the community spent money on?" and "What did we decide about the lobby?". Every visible entry is board-only, so a tap would spend an AI credit to be told the records don't say. `AskTheHoa` takes `examples`, and the Ledger page turns them on once its first load has entries. Without them the placeholder reads "Ask about the community's documents". Bea still gets all three.
   - Seen, not changed: the demo seed writes no resident-visible Ledger entries ("Expense recorded", published documents, decided polls), so every resident's Ledger in the demo is empty. Seeding a few would show owners and tenants what the Ledger is for.
   - Seen live as Tessa Tenant on an iPhone 18 Pro: Home, More and the Ledger, before and after. Bea's Ledger was checked in the Browser pane. `check:phone --deep` passes for tenant 14, owner 15 and board 17. No question was asked.
+- The manager's Money pages (2026-12-02):
+  - A manager has no Money pages. The dock is Queue, Inquiries, Approvals (directory changes, not money), Projects and More, and a manager doesn't hold `money:read`. Nothing was changed.
+  - Reached by link anyway:
+    - Payments (`/admin/payments`) and Approvals (`/approvals`) say "That page is not for your role." and land on Documents, as row 16 of §9 settled. For a manager, Documents is an entry under More rather than one in the dock, so the bar lights nothing. Kept, because it's the plan's call.
+    - Pay (`/payments`) opens and reads "You're all caught up · You have no charges from your community right now". That's true, though a manager is billed nothing by the community.
+    - Ledger opens with the entries a member sees. With the demo's resident-visible entries now seeded (by the main session), it shows "Expense recorded" rows and the Ask box's three suggestions. Before that seed, the suggestions stayed hidden over an empty Ledger.
+  - Seen in the Browser pane at 375 px as Max Manager: Payments, Approvals, Pay and Ledger. Safari kept Tessa's session through two demo sign-ins, so the manager wasn't seen on the iPhone. `check:phone --deep` passed for the manager (14) earlier today. Its 503 from `/api/directus/notifications` came and went.
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
