@@ -3,6 +3,7 @@ import { useDirectusAuth, useDirectusItems } from "#imports";
 import { toast } from "vue-sonner";
 import { residencyFor } from "#core/shared/members/residency";
 import { ROSTER_SORTS, sortRoster, type RosterSortKey } from "#core/shared/members/roster-sort";
+import { navEntry } from "#core/shared/nav/registry";
 import { isCurrentBoardTerm } from "#core/shared/roles/role-context";
 import { endReasonLabel, officeLabel } from "#core/shared/responsibilities/config";
 import { HELPER_AREA_KEYS } from "#core/shared/roles/area-grants";
@@ -959,7 +960,7 @@ useSeoMeta({
   <div class="min-h-screen t-bg">
     <PageContainer>
         <AppPageHeader
-          eyebrow="People"
+          :eyebrow="navEntry('people')?.label"
           title="Members"
           description="Invite new members and manage existing memberships."
         >
