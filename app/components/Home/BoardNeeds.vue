@@ -6,6 +6,7 @@
  */
 import { toast } from "vue-sonner";
 import { approvalHeadline } from "#core/shared/money/approval-headline";
+import { waitingOnWords, type WaitingPerson } from "#core/shared/money/waiting-on";
 
 interface Item {
   id: string;
@@ -15,11 +16,12 @@ interface Item {
   approvals: number;
   progress: string;
   canDecide: boolean;
-  waiting_on: { name: string }[];
+  waiting_on: WaitingPerson[];
   subject: any;
 }
 
 const orgId = useState<string | null>("selectedOrgId", () => null);
+const { user } = useDirectusAuth();
 const { buildOrgPath } = useOrgNavigation();
 const { prompt } = useConfirm();
 const chargePanel = useAppSlideOver("charge");
@@ -93,7 +95,7 @@ const decide = async (a: Item, decision: "approve" | "reject") => {
           <NuxtLink :to="buildOrgPath('/approvals')" class="min-w-0 flex-1 basis-40" @click="openRecord(a, $event)">
             <span class="line-clamp-2 text-sm font-medium t-text">{{ approvalHeadline(a.kind, a.subject) }}</span>
             <span class="line-clamp-2 text-sm t-text-muted">
-              {{ a.progress }}<template v-if="a.waiting_on.length"> · waiting on {{ a.waiting_on.map((p) => p.name).join(", ") }}</template>
+              {{ a.progress }}<template v-if="a.waiting_on.length"> · waiting on {{ waitingOnWords(a.waiting_on, user?.id) }}</template>
             </span>
           </NuxtLink>
           <div v-if="a.canDecide" class="flex w-full justify-end gap-2 sm:w-auto">

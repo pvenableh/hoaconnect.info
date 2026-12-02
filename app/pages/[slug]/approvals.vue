@@ -12,6 +12,7 @@
  */
 import { toast } from "vue-sonner";
 import { approvalHeadline, closedOnCharge } from "#core/shared/money/approval-headline";
+import { andList, waitingOnWords } from "#core/shared/money/waiting-on";
 
 definePageMeta({
   middleware: ["nav-gate"],
@@ -58,6 +59,7 @@ interface ApprovalItem {
 
 const { selectedOrgId } = await useSelectedOrg();
 const { prompt } = useConfirm();
+const { user } = useDirectusAuth();
 
 const view = ref<string>("open");
 const { data, status, refresh } = await useAsyncData(
@@ -79,8 +81,6 @@ const views = computed(() => [
 ]);
 
 const fdate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
-const nameOf = (p: Person) => (p.office ? `${p.name} (${p.office})` : p.name);
-const andList = (names: string[]) => (names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 const headline = (a: ApprovalItem) => approvalHeadline(a.kind, a.subject);
 const paidEarly = (a: ApprovalItem) => a.subject?.type === "expense" && a.subject.paid_without_approval;
@@ -117,7 +117,7 @@ const stillNeeds = (a: ApprovalItem) => {
     return "Not enough board members can decide this: the people who asked for it or changed it can't. It can still be recorded paid, and it will be flagged as paid before approval.";
   }
   if (a.state !== "pending") return null;
-  const who = andList(a.waiting_on.map(nameOf));
+  const who = waitingOnWords(a.waiting_on, user.value?.id, { office: true });
   return `${a.remaining} more approval${a.remaining === 1 ? "" : "s"} needed${who ? ` from ${who}` : ""}.`;
 };
 

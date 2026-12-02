@@ -9,6 +9,7 @@
 import { toast } from "vue-sonner";
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import { approvalHeadline } from "#core/shared/money/approval-headline";
+import { waitingOnWords, type WaitingPerson } from "#core/shared/money/waiting-on";
 
 const props = defineProps<{ id: string; mode?: string; flipFrom?: FlipFromPayload | null; page?: string | null }>();
 defineEmits<{ (e: "close"): void }>();
@@ -24,13 +25,14 @@ interface Approval {
   reason: string | null;
   canDecide: boolean;
   requested_by: { name: string } | null;
-  waiting_on: { name: string }[];
+  waiting_on: WaitingPerson[];
   decisions: Decision[];
   subject: any;
 }
 
 const orgId = useState<string | null>("selectedOrgId", () => null);
 const { prompt } = useConfirm();
+const { user } = useDirectusAuth();
 const approval = ref<Approval | null>(null);
 const loading = ref(true);
 const failed = ref<string | null>(null);
@@ -89,7 +91,7 @@ async function decide(decision: "approve" | "reject") {
         <AppChartRing :value="approval.approvals" :max="approval.needed || 1" :size="64" :format="() => `${approval!.approvals}/${approval!.needed}`" label="Signatures" />
         <div class="min-w-0">
           <p class="text-sm font-medium t-text">{{ approval.progress }}</p>
-          <p v-if="approval.waiting_on.length" class="text-sm t-text-muted">Waiting on {{ approval.waiting_on.map((p) => p.name).join(", ") }}</p>
+          <p v-if="approval.waiting_on.length" class="text-sm t-text-muted">Waiting on {{ waitingOnWords(approval.waiting_on, user?.id) }}</p>
           <p v-if="approval.requested_by" class="text-xs t-text-muted">Asked by {{ approval.requested_by.name }}</p>
         </div>
       </div>
