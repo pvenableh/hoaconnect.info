@@ -502,6 +502,18 @@ PASS /demo/admin/units/d5dbc668-4063-48c7-9208-acfb492e3f58  overflow=0px  first
 ```
 Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Activity render their grouped lists and stat band; the Subscription and Payouts tabs were not looked at in the pane.
 
+### Leftovers and bug sweep (2026-12-02)
+
+- #1 `outstanding_balance`: closed. Email merge "Balance due", AI notices (single and org sweep) and the member dossier sum open `payment_requests.amount_remaining` (active, partially_paid, overdue) through `core/shared/money/member-balance.ts` + `core/server/utils/member-balance.ts`: one read per audience or sweep (the sweep reuses its invoices read). The always-empty "Outstanding balance" column is dropped from `members.csv` (the payments export carries the charges). The field stays in the schema, unwritten.
+- #2 Members sorting: closed. A Sort select with a direction toggle (name, email, type, unit, status) replaces the column headers; `roster-sort.ts` is table-tested; checked in the pane.
+- #3 Email type chips: closed (checked in dark).
+- #4 Units eyebrow: closed, from the registry (the hub's label, "Homes"); Members had the same literal "People" and got the same fix.
+- #5 `check:phone --role admin|owner|tenant|board|team|manager`: closed. `POST /api/demo/login` takes `{ role }` in dev only; with no routes a non-admin role walks its dock (slots and More, via `data-dock-app`) through the registry. The script now also fails a route that logs console errors, hydration warnings, 404s or 5xx. All six roles, 75 routes, PASS.
+- #5 fixes from the roles: the owner's Outstanding cards were not record rows (first row read 993 px, now 306); `vue-sonner/style.css` 404ed on every page in dev (resolved to a file path in the layer config); Users page 500ed for every admin (join requests and `directus_users.last_access` were read with the admin's own token, which no policy grants): now `GET /api/hoa/join-requests` and `/api/hoa/accounts-last-access`.
+- #6 Unmeasured items: closed. Dock group hairline at 1280 dark (board): 1 px x 28 px, rgb(47,60,72) on the dock, visible; owner's payments page at 375 via role login: PASS; "not for your role" on client navigation (team to `/demo/admin/units`, then `/admin/members`): one toast each, lands on Documents; What's new across a version change: `whatsNewAction` is a pure function, tested for first visit (record), older line (open) and seen (none).
+- #7 Open: the live Directus still gives the HOA Admin role no read on `hoa_join_requests`/`last_access`; fixed in the app, so nothing to change there. Not done: Last access shows "Never" for a sign-in that has never signed in and is blank while loading, a deliberate simplification. `check:phone` measures only the dock's routes, not each role's pages beyond them (e.g. admin hub sub-pages, `/demo/admin/*` for a manager).
+- Commits: 6d4cdbff, 225a30f5, daeab6fd, 367080d0, c3e496a2, 060beb67, ed8fb037, 5be26f0b, daec34ef, af3c90ae, 49a65ffe, and this one. Gate: typecheck, 332 files and 5395 tests, 26 audits green; `check:phone` PASS for every role.
+
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
