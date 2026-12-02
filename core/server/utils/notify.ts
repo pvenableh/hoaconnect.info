@@ -44,6 +44,7 @@ import {
   readNotifications,
   readUsers,
   updateNotification,
+  updateNotifications,
   updateUsers,
 } from "@directus/sdk";
 import { parseCollapsedCount } from "#core/shared/channels/rules";
@@ -394,4 +395,31 @@ async function orgPushContext(orgId: string): Promise<PushOrgContext | null> {
   if (orgCache.size > 200) orgCache.clear();
   orgCache.set(orgId, { value, expires: Date.now() + ORG_TTL_MS });
   return value;
+}
+
+/**
+ * Take back the unread notices about an item members can no longer open: a
+ * meeting deleted or unpublished after its "scheduled" notice went out. The row
+ * would otherwise badge the dock for good, since opening the thing is what reads
+ * it and there is nothing left to open. Archived, as reading it would; never
+ * deleted. Best-effort: the caller's write has already landed.
+ */
+export async function withdrawItemNotifications(collection: string, item: string): Promise<number> {
+  if (!collection || !item) return 0;
+  const admin = getTypedDirectus();
+  try {
+    const rows = (await admin.request(
+      readNotifications({
+        filter: { collection: { _eq: collection }, item: { _eq: item }, status: { _eq: "inbox" } },
+        fields: ["id"],
+        limit: -1,
+      })
+    )) as Array<{ id: string | number }>;
+    const ids = rows.map((r) => String(r.id));
+    if (ids.length) await admin.request(updateNotifications(ids, { status: "archived" }));
+    return ids.length;
+  } catch (e) {
+    console.warn("[notify] could not withdraw notices for", collection, item, (e as Error).message);
+    return 0;
+  }
 }

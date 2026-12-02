@@ -498,6 +498,19 @@ describe("meetings routes", () => {
     expect(state.db.hoa_meetings!.map((m) => m.id)).toEqual([MEET_OTHER]);
   });
 
+  it("unpublishing or deleting a meeting archives its unread notices, which nobody could open any more", async () => {
+    state.who = helper("meetings");
+    const notice = (id: string, item: string, status = "inbox") => ({ id, collection: "hoa_meetings", item, status, recipient: ID.userBob });
+    state.db.directus_notifications = [notice("n1", MEET), notice("n2", MEET, "archived"), notice("n3", MEET_OTHER)];
+    await patch(ev({ body: body({ is_published: true }), params: { id: MEET } }));
+    expect(state.db.directus_notifications!.find((n) => n.id === "n1")!.status).toBe("inbox");
+    await patch(ev({ body: body({ is_published: false }), params: { id: MEET } }));
+    expect(state.db.directus_notifications!.map((n) => n.status)).toEqual(["archived", "archived", "inbox"]);
+    state.db.directus_notifications![0].status = "inbox";
+    await remove(ev({ query: { orgId: ORG }, params: { id: MEET } }));
+    expect(state.db.directus_notifications!.map((n) => n.status)).toEqual(["archived", "archived", "inbox"]);
+  });
+
   it("attendance: a helper adds and removes people; an attendee of another meeting is a 404", async () => {
     state.who = helper("meetings");
     const res = await addAttendees(ev({ params: { id: MEET }, body: { attendees: [{ hoa_member: ID.memberAnn, attendance: "present" }] } }));

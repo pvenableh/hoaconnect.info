@@ -2,10 +2,12 @@
  * PATCH /api/org/meetings/:id — { orgId, …the meeting's fields }: edit a
  * meeting. Admin, the `meetings` grant, or a helper or committee holding it;
  * 404 for a meeting of another community. The organization never changes.
+ * Unpublishing takes back its unread "scheduled" notices: members can't open it.
  */
 import { updateItem } from "@directus/sdk";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { meetingRow, parseMeetingBody, requireMeetingsWork, requireOrgMeeting } from "#core/server/utils/meeting-access";
+import { withdrawItemNotifications } from "#core/server/utils/notify";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -17,5 +19,6 @@ export default defineEventHandler(async (event) => {
   const body = parseMeetingBody(raw);
   await requireOrgMeeting(orgId, id);
   await getTypedDirectus().request(updateItem("hoa_meetings" as any, id, meetingRow(body) as any));
+  if (!body.is_published) await withdrawItemNotifications("hoa_meetings", id);
   return { meeting: { id } };
 });

@@ -285,6 +285,8 @@ export function sdkMock() {
     updateItem: (collection: string, id: string, data: any) => ({ op: "updateItem", collection, id, data }),
     updateItems: (collection: string, ids: string[], data: any) => ({ op: "updateItems", collection, ids, data }),
     deleteItem: (collection: string, id: string) => ({ op: "deleteItem", collection, id }),
+    readNotifications: (query?: any) => ({ op: "readItems", collection: "directus_notifications", query }),
+    updateNotifications: (ids: string[], data: any) => ({ op: "updateItems", collection: "directus_notifications", ids, data }),
   };
 }
 
