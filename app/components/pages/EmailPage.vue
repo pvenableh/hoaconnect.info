@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { navEntry } from "#core/shared/nav/registry";
 import { toast } from "vue-sonner";
 import {
   Dialog,
@@ -169,7 +170,7 @@ useSeoMeta({
     <PageContainer>
         <!-- allow-page-title: one body for two routes — /admin/communications is Email, /manage/communications (the manager hat) is Communications; the title is the admin one -->
         <AppPageHeader
-          eyebrow="Communications"
+          :eyebrow="comms.managed.value ? 'Communications' : navEntry('community')?.label"
           title="Email"
           description="Alerts, newsletters, reminders, and notices for your members."
         >

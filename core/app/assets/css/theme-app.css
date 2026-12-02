@@ -65,7 +65,7 @@ html.theme-app {
 	--theme-text-primary: light-dark(#0f151d, #e9eff5);
 	--theme-text-secondary: light-dark(#414b59, #a9b6c3);
 	--theme-text-tertiary: light-dark(#525c6b, #96a3b1);
-	--theme-text-muted: light-dark(#626c7d, #7a8794);
+	--theme-text-muted: light-dark(#626c7d, #8190a0);
 	--theme-text-inverse: light-dark(#ffffff, #0b1015);
 
 	/* --- Accent (ink tier — see the note above) ----------------------------- */
@@ -634,7 +634,7 @@ html.theme-app .iconify.size-24 { font-size: 6rem; }
 		--theme-text-primary: #e9eff5;
 		--theme-text-secondary: #a9b6c3;
 		--theme-text-tertiary: #96a3b1;
-		--theme-text-muted: #7a8794;
+		--theme-text-muted: #8190a0;
 		--theme-text-inverse: #0b1015;
 		--theme-accent-primary: #45cbf7;
 		--theme-accent-secondary: #6fe0fa;

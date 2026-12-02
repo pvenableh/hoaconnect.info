@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { navEntry } from "#core/shared/nav/registry";
 import type { HoaMember, HoaOrganization, PaymentRequest, PaymentSchedule } from "#core/types/directus";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { toast } from "vue-sonner";
@@ -210,7 +211,7 @@ const TYPE_FILTERS = [
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Payments">
+      <AppPageHeader :eyebrow="navEntry('payments')?.label" title="Payments">
         <template #meta>
           <PaymentStripeModeBadge />
         </template>
