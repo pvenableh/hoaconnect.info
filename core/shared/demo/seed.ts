@@ -270,6 +270,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         await seedRound3(ctx, def, { orgId: org.id, settingsId: org.settings ?? null, adminUserId: demoUserId, roleId });
         if (def.slug === "demo") await runScenario(ctx, org.id, demoUserId);
         await seedHomes(ctx, def, org.id, demoUserId);
+        await settlePastDue(ctx, org.id);
       }
       continue;
     }
