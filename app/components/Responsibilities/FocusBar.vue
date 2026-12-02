@@ -39,7 +39,8 @@ const countText = computed(() => (unassigned.value ? jobs(props.unassignedCount)
     <div v-if="unassignedCount" class="flex items-center gap-2">
       <AppSwitch :id="switchId" v-model="unassigned" data-register-unassigned class="min-h-[24px]" />
       <Label :for="switchId" class="type-meta t-text-secondary cursor-pointer">
-        Unassigned
+        <!-- "Show": the switch adds them to the list; a bare "Unassigned" read as a filter to only them. -->
+        Show unassigned
         <span class="tabular-nums" :class="{ 'text-warning': !unassigned }">· {{ countText }}</span>
       </Label>
     </div>
