@@ -11,6 +11,19 @@
  * Logins (all on the demo community): the existing demo admin, plus
  * demo-tenant / demo-owner / demo-board / demo-team / demo-manager @hoaconnect.info.
  */
+import { getStateMeta } from "../../app/config/requestWorkflows";
+
+/**
+ * A demo request's `status` and `metadata.workflow_state`, from the workflow
+ * state. The app reads the state (`currentStateOf`); a row without one reads as
+ * its workflow's first state whatever its status says.
+ */
+export function requestState(type: string, state: string): { status: string; metadata: { workflow_state: string } } {
+  const meta = getStateMeta(type, state);
+  if (!meta || meta.value !== state) throw new Error(`a ${type} request has no state "${state}"`);
+  return { status: meta.status, metadata: { workflow_state: state } };
+}
+
 export interface ScenarioCtx {
   dx: (endpoint: string, options?: RequestInit) => Promise<any>;
   findOne: (collection: string, filter: any, fields?: string) => Promise<any>;
@@ -199,10 +212,12 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   }
 
   // ── Tenant, owner, manager: requests, violations, questions ──
-  const req = async (title: string, type: string, status: string, who: Persona["key"] | null, daysAgo: number, extra: Record<string, any> = {}) => {
+  // `state` is the workflow state (where the request stands); `status` is only
+  // its coarse bucket, taken from the workflow so the two never disagree.
+  const req = async (title: string, type: string, state: string, who: Persona["key"] | null, daysAgo: number, extra: Record<string, any> = {}) => {
     const created = at(-daysAgo, 14);
     const id = await ensure("hoa_requests", title, {
-      type, status, priority: extra.priority ?? "normal", description: extra.description ?? null,
+      type, ...requestState(type, state), priority: extra.priority ?? "normal", description: extra.description ?? null,
       ...(who ? { submitted_by: ids[who].user, member: ids[who].member } : { submitted_by: t.adminUserId }),
       ...(extra.updated ? { date_updated: at(-extra.updated, 16) } : {}),
     });
@@ -216,12 +231,12 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   };
   await req("Leaking kitchen faucet", "maintenance", "in_progress", "tenant", 6, { description: "Drips constantly under the sink in 4B.", priority: "high" });
   await req("Gate fob stopped working", "maintenance", "open", "tenant", 2, { description: "Side gate fob no longer opens the door." });
-  await req("Question about guest parking", "question", "resolved", "tenant", 15, { updated: 13 });
+  await req("Question about guest parking", "question", "answered", "tenant", 15, { updated: 13 });
   await req("Hallway light out on level 3", "maintenance", "open", "owner", 4);
-  await req("Trash bins left out past pickup", "violation", "open", null, 9, { description: "Reported on Tuesday, bins at the curb overnight." });
+  await req("Trash bins left out past pickup", "violation", "reported", null, 9, { description: "Reported on Tuesday, bins at the curb overnight." });
   await req("Unapproved item on balcony railing", "violation", "cure_period", null, 12, { priority: "high" });
   await req("Garage door sensor is flaky", "maintenance", "in_progress", null, 7);
-  await req("Pet policy question", "question", "open", "owner", 1);
+  await req("Pet policy question", "question", "asked", "owner", 1);
   const settled: Array<[string, number, number]> = [["Package room latch", 40, 38], ["Lobby thermostat", 34, 31], ["Pool gate squeak", 27, 24], ["Mail key replacement", 20, 17], ["Elevator inspection tag", 13, 11], ["Courtyard sprinkler", 8, 7], ["Recycling pickup question", 5, 4]];
   for (const [title, created, finished] of settled) await req(title, "maintenance", "resolved", null, created, { updated: finished });
 
@@ -385,11 +400,11 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
  * compare. Needs the demo manager user from `seedScenario`; if that has not run
  * yet it says so and skips (the next run picks it up). Idempotent.
  */
-export const SECOND_COMMUNITY_REQUESTS: ReadonlyArray<{ title: string; type: string; status: string; daysAgo: number }> = [
-  { title: "Courtyard fountain not running", type: "maintenance", status: "open", daysAgo: 11 },
-  { title: "Noise complaint, unit 12", type: "violation", status: "open", daysAgo: 8 },
-  { title: "Parking permit renewal question", type: "question", status: "open", daysAgo: 3 },
-  { title: "Fence paint peeling", type: "maintenance", status: "in_progress", daysAgo: 5 },
+export const SECOND_COMMUNITY_REQUESTS: ReadonlyArray<{ title: string; type: string; state: string; daysAgo: number }> = [
+  { title: "Courtyard fountain not running", type: "maintenance", state: "open", daysAgo: 11 },
+  { title: "Noise complaint, unit 12", type: "violation", state: "reported", daysAgo: 8 },
+  { title: "Parking permit renewal question", type: "question", state: "asked", daysAgo: 3 },
+  { title: "Fence paint peeling", type: "maintenance", state: "in_progress", daysAgo: 5 },
 ];
 
 export async function seedManagerSecondCommunity(c: ScenarioCtx, t: { orgId: string; adminUserId: string }): Promise<void> {
@@ -419,7 +434,7 @@ export async function seedManagerSecondCommunity(c: ScenarioCtx, t: { orgId: str
   for (const r of SECOND_COMMUNITY_REQUESTS) {
     if (await findOne("hoa_requests", { organization: { _eq: t.orgId }, title: { _eq: r.title } })) continue;
     const created = at(-r.daysAgo, 14);
-    const row = (await mut(`hoa_requests: ${r.title}`, "/items/hoa_requests", { ...org, title: r.title, type: r.type, status: r.status, priority: "normal", submitted_by: t.adminUserId }))?.data;
+    const row = (await mut(`hoa_requests: ${r.title}`, "/items/hoa_requests", { ...org, title: r.title, type: r.type, ...requestState(r.type, r.state), priority: "normal", submitted_by: t.adminUserId }))?.data;
     if (!dry && row?.id) await dx(`/items/hoa_requests/${row.id}`, { method: "PATCH", body: JSON.stringify({ date_created: created }) });
   }
 }

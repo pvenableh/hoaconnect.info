@@ -46,6 +46,18 @@ describe("manager with several communities", () => {
   it("gives the second community open items of more than one type", () => {
     expect(SECOND_COMMUNITY_REQUESTS.length).toBeGreaterThanOrEqual(3);
     expect(new Set(SECOND_COMMUNITY_REQUESTS.map((r) => r.type)).size).toBeGreaterThan(1);
-    expect(SECOND_COMMUNITY_REQUESTS.every((r) => r.status !== "resolved")).toBe(true);
+    expect(SECOND_COMMUNITY_REQUESTS.every((r) => requestState(r.type, r.state).status !== "resolved")).toBe(true);
+  });
+});
+
+import { requestState } from "#core/shared/demo/scenario";
+describe("a demo request's state", () => {
+  it("writes the workflow state with the status that state maps to", () => {
+    expect(requestState("maintenance", "in_progress")).toEqual({ status: "in_progress", metadata: { workflow_state: "in_progress" } });
+    expect(requestState("violation", "cure_period")).toEqual({ status: "waiting", metadata: { workflow_state: "cure_period" } });
+    expect(requestState("question", "answered")).toEqual({ status: "resolved", metadata: { workflow_state: "answered" } });
+  });
+  it("refuses a state the workflow does not have", () => {
+    expect(() => requestState("question", "resolved")).toThrow(/no state/);
   });
 });
