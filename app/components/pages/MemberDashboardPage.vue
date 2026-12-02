@@ -169,7 +169,9 @@ const primaryActions = computed(() =>
       label: "Pay dues",
       icon: "i-lucide-credit-card",
       path: "/payments",
-      available: isEnabled("payments"),
+      // A tenant's home has no balance (§5): offer Pay only to a role that pays,
+      // or to anyone who actually has a charge open.
+      available: isEnabled("payments") && (has.acts("pay-sheet") || hasOpenCharge.value),
     },
     {
       key: "request",
@@ -466,6 +468,10 @@ const { data: homeCharges } = await useAsyncData(
     }
   },
   { watch: [orgId, memberId], server: false, default: () => [] as HomeCharge[] },
+);
+
+const hasOpenCharge = computed(() =>
+  (homeCharges.value ?? []).some((c) => c.status !== "paid" && c.status !== "draft" && c.status !== "canceled" && Number(c.amount_remaining) > 0),
 );
 
 const { data: homeRequests, status: homeRequestsStatus } = await useAsyncData(
