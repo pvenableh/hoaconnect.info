@@ -301,9 +301,6 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
           description="Here's how your community is doing."
         />
 
-        <!-- Install (Phase 6): renders nothing unless this device can add the app and hasn't dismissed it on this build. -->
-        <AppInstallCard />
-
         <!-- Overview and Building are chosen from the section capsule above the
              title (registry: `overview`, `building` → `?tab=building`), not
              from a control of their own here: a second "Overview" under the
@@ -341,6 +338,9 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                     <HomeAckPending class="mb-4" :organization-id="selectedOrgId" />
                     <HomeFormTracking class="mb-4" :organization-id="selectedOrgId" upgrade-prompt />
                     <HomeStacks :organization-id="selectedOrgId" :channels="channels || []" />
+                    <!-- Install (Phase 6): below the work, never above the figures (§3.4). Renders nothing
+                         unless this device can add the app and hasn't dismissed it on this build. -->
+                    <AppInstallCard class="mt-4" />
                   </template>
                   <template #feed><HomeWhatsNew :organization-id="selectedOrgId" /></template>
                 </HomePage>
