@@ -389,7 +389,7 @@ const TYPE_FILTERS = [
         </template>
         <template #cell-title="{ row }">
           <span class="t-text">{{ row.title }}</span>
-          <span class="t-text-muted text-xs ml-2">{{ CHARGE_TYPE_LABEL[row.request_type as string] }}</span>
+          <span v-if="chargeTypeTag(row)" class="t-text-muted text-xs ml-2">{{ chargeTypeTag(row) }}</span>
         </template>
         <template #cell-due_date="{ value }">
           <span class="t-text-muted">{{ fdate(value as string) }}</span>
@@ -398,8 +398,8 @@ const TYPE_FILTERS = [
           <span class="font-medium t-text">{{ currency(value as number) }}</span>
         </template>
         <template #cell-status="{ row }">
-          <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium capitalize" :class="CHARGE_STATUS_CLASS[chargeStatusOf(row)]">
-            {{ chargeStatusOf(row) }}
+          <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="CHARGE_STATUS_CLASS[chargeStatusOf(row)]">
+            {{ chargeStatusLabel(row) }}
           </span>
         </template>
         <template #cell-actions="{ row }">

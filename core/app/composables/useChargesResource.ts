@@ -25,6 +25,7 @@ import type { ChargeRow } from "./useMoneyReads";
 import type { ResourceDefinition } from "./useResource";
 import { useResource } from "./useResource";
 import { useConfirm } from "./useConfirm";
+import { isUpcoming } from "../../shared/home/glances";
 
 export const CHARGE_TYPE_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues",
@@ -48,6 +49,34 @@ export const CHARGE_STATUS_CLASS: Record<string, string> = {
 
 /** The status a row shows: a withdrawn charge reads "withdrawn", not "canceled". */
 export const chargeStatusOf = (r: Pick<ChargeRow, "status" | "withdrawn_at">) => (r.withdrawn_at ? "withdrawn" : String(r.status ?? ""));
+
+/** The words for a charge's status, the ones a member reads on Pay. */
+export const CHARGE_STATUS_LABEL: Record<string, string> = {
+  active: "Due",
+  overdue: "Overdue",
+  partially_paid: "Partially Paid",
+  paid: "Paid",
+  canceled: "Canceled",
+  withdrawn: "Withdrawn",
+  draft: "Draft",
+};
+
+/**
+ * What the status pill says: an active charge whose due date is still ahead is
+ * "Upcoming", not "Due", and never the raw value ("active", "partially_paid").
+ */
+export function chargeStatusLabel(r: Pick<ChargeRow, "status" | "withdrawn_at" | "due_date">, now = Date.now()): string {
+  const s = chargeStatusOf(r);
+  if (s === "active" && isUpcoming(r as Parameters<typeof isUpcoming>[0], now)) return "Upcoming";
+  return CHARGE_STATUS_LABEL[s] ?? s;
+}
+
+/** The type tag, or null when the title already names it ("Monthly dues — January 2027"). */
+export function chargeTypeTag(r: Pick<ChargeRow, "request_type" | "title">): string | null {
+  const label = CHARGE_TYPE_LABEL[r.request_type as string];
+  if (!label) return null;
+  return String(r.title || "").toLowerCase().includes(label.toLowerCase()) ? null : label;
+}
 
 /** A charge that still asks the member for money. */
 export const isOpenCharge = (r: Pick<ChargeRow, "status">) => !["paid", "canceled"].includes(r.status as string);

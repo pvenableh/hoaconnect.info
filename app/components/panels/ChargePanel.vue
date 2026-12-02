@@ -129,10 +129,10 @@ const timeline = computed(() => {
       <div class="charge-panel__summary">
         <div class="flex flex-col items-start gap-1">
           <span
-            class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium capitalize"
+            class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
             :class="CHARGE_STATUS_CLASS[chargeStatusOf(charge)]"
           >
-            {{ chargeStatusOf(charge) }}
+            {{ chargeStatusLabel(charge) }}
           </span>
           <span v-if="pendingLabel(charge)" class="type-meta t-text-muted">{{ pendingLabel(charge) }}</span>
         </div>
