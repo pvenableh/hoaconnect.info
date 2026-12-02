@@ -84,7 +84,7 @@ async function onDrop(colKey: ProjectStatus) {
         <span class="text-xs t-text-muted">{{ columns[col.key]?.length || 0 }}</span>
       </header>
 
-      <div class="flex flex-col gap-2.5 min-h-[60px]">
+      <div class="flex flex-col gap-2.5 [@media(pointer:fine)]:min-h-[60px]">
         <div
           v-for="project in columns[col.key]"
           :key="project.id"
@@ -97,8 +97,11 @@ async function onDrop(colKey: ProjectStatus) {
           <ProjectsProjectCard :project="project" draggable @open="(p, ev) => emit('open', p, ev)" />
         </div>
 
-        <p v-if="!columns[col.key]?.length" class="text-xs t-text-muted text-center py-6">
-          Drop projects here
+        <!-- A drop hint only where a pointer can drag; a phone stacks the columns,
+             so an empty one is a short "None" rather than a tall empty well. -->
+        <p v-if="!columns[col.key]?.length" class="px-1 text-xs t-text-muted [@media(pointer:fine)]:py-6 [@media(pointer:fine)]:text-center">
+          <span class="[@media(pointer:fine)]:hidden">None</span>
+          <span class="hidden [@media(pointer:fine)]:inline">Drop projects here</span>
         </p>
       </div>
     </section>
