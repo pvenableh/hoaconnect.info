@@ -5,6 +5,7 @@ const [DefineNewsCards, NewsCards] = createReusableTemplate();
 import type { HoaDocument, HoaOrganization, HoaAnnouncement } from "#core/types/directus";
 import { homeFor } from "#core/shared/home/roles";
 import { getStateMeta } from "#core/app/config/requestWorkflows";
+import { currentStateOf } from "#core/shared/requests/managed";
 import { managerChip } from "#core/shared/roles/hat-badge";
 import { emptyRoleContext } from "#core/shared/roles/role-context";
 import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
@@ -485,7 +486,7 @@ const { data: homeRequests, status: homeRequestsStatus } = await useAsyncData(
     if (!orgId.value || !user.value?.id || !isEnabled("requests")) return [];
     try {
       const rows = (await listMyRequests({
-        fields: ["id", "title", "status", "type"],
+        fields: ["id", "title", "status", "type", "metadata"],
         filter: { organization: { _eq: orgId.value }, submitted_by: { _eq: user.value.id } },
         sort: ["-date_updated"],
         limit: 20,
@@ -589,8 +590,9 @@ const userName = computed(() => {
 const isResident = computed(() => roleContext.value.residency !== "none" || isOwner.value || isTenant.value);
 const isManagerHere = computed(() => !!roleContext.value.hats.manager);
 const showResidentActions = computed(() => isResident.value || !isManagerHere.value);
-const requestStateLabel = (r: { type?: string | null; status?: string | null }) =>
-  getStateMeta(r.type, r.status)?.label ?? "";
+// The workflow state, as the Requests list and the request page read it: `status`
+// is a coarse bucket that can say "In Progress" while the request reads "Open".
+const requestStateLabel = (r: HomeRequest) => getStateMeta(r.type, currentStateOf(r))?.label ?? "";
 // A role with the new-request sheet files from home without leaving it; the header's
 // "Submit a request" opens that sheet, so Needs you doesn't carry a second button for it.
 const requestInSheet = computed(() => has.acts("new-request-sheet") && isEnabled("requests"));

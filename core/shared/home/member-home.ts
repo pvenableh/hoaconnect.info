@@ -15,6 +15,9 @@ export interface HomeRequest {
   id: string;
   title?: string | null;
   status?: string | null;
+  type?: string | null;
+  /** `workflow_state` is where the request stands; `status` is only its coarse bucket. */
+  metadata?: Record<string, any> | null;
 }
 
 const num = (v: unknown) => Number(v) || 0;
