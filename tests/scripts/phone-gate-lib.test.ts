@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ROUTES, exitCode, formatLine, overflowPx, parseArgs, type ProbeResult } from "../../scripts/phone-gate-lib";
+import { DEFAULT_ROUTES, deepRoutes, normalizeRoute, exitCode, formatLine, overflowPx, parseArgs, type ProbeResult } from "../../scripts/phone-gate-lib";
 
 const ok: ProbeResult = { pass: true, overflowCount: 0, firstRowTop: 516, scrollWidth: 375, vw: 375 };
 
@@ -60,5 +60,38 @@ describe("--role", () => {
   });
   it("refuses an unknown role", () => {
     expect(() => parseArgs(["--role", "wizard"], {})).toThrow(/--role/);
+  });
+});
+
+describe("--deep", () => {
+  const base = "http://localhost:3000";
+  it("is off unless asked for, and does not make a route of itself", () => {
+    expect(parseArgs([], {}).deep).toBe(false);
+    expect(parseArgs(["--deep", "--role", "board"], {})).toMatchObject({ deep: true, role: "board", discover: true });
+    expect(parseArgs(["--deep", "/demo/payments"], {}).routes).toEqual(["/demo/payments"]);
+  });
+  it("normalizes to a demo path with its query, no hash, no trailing slash", () => {
+    expect(normalizeRoute("http://localhost:3000/demo/admin/members/#x", base)).toBe("/demo/admin/members");
+    expect(normalizeRoute("/demo/admin/projects?tab=building", base)).toBe("/demo/admin/projects?tab=building");
+    expect(normalizeRoute("/demo", base)).toBe("/demo");
+  });
+  it("drops other hosts, other communities' roots, and non-routes", () => {
+    expect(normalizeRoute("https://example.com/demo/x", base)).toBeNull();
+    expect(normalizeRoute("/account", base)).toBeNull();
+    expect(normalizeRoute("mailto:a@b.c", base)).toBeNull();
+  });
+  it("follows pills and the first record, once each, skipping what was seen", () => {
+    const seen = new Set(["/demo/admin/payments"]);
+    const found = {
+      pills: [`${base}/demo/admin/payments`, `${base}/demo/admin/payments/ledger`, `${base}/demo/admin/payments/ledger/`],
+      record: `${base}/demo/admin/payments/abc`,
+    };
+    expect(deepRoutes(found, base, seen, false)).toEqual([
+      { path: "/demo/admin/payments/ledger", kind: "pill" },
+      { path: "/demo/admin/payments/abc", kind: "record" },
+    ]);
+  });
+  it("follows nothing from a record page", () => {
+    expect(deepRoutes({ pills: [`${base}/demo/a`], record: `${base}/demo/b` }, base, new Set(), true)).toEqual([]);
   });
 });

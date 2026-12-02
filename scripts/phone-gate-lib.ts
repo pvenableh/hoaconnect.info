@@ -45,6 +45,8 @@ export interface Parsed {
   role: Role;
   /** True when no routes were named and the role is not the admin: walk the role's own dock. */
   discover: boolean;
+  /** `--deep`: also follow each page's section pills and its first record row. */
+  deep: boolean;
 }
 
 /** `--base URL` (or BASE_URL), then routes: anything starting with "/" (or a bare path after the flag). */
@@ -52,9 +54,14 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
   let base = env.BASE_URL || "http://localhost:3000";
   const routes: string[] = [];
   let role: Role = "admin";
+  let deep = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--") continue;
+    if (a === "--deep") {
+      deep = true;
+      continue;
+    }
     if (a === "--base") {
       base = argv[++i] ?? base;
     } else if (a.startsWith("--base=")) {
@@ -73,7 +80,49 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
     routes: routes.length ? routes : discover ? [] : [...DEFAULT_ROUTES],
     role,
     discover,
+    deep,
   };
+}
+
+/** A route as the dedupe key and the URL to visit: the demo path and query, no hash, no trailing slash. */
+export function normalizeRoute(href: string, base: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(href, base + "/");
+  } catch {
+    return null;
+  }
+  if (u.origin !== new URL(base).origin) return null;
+  if (u.pathname !== "/demo" && !u.pathname.startsWith("/demo/")) return null;
+  const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, "") : u.pathname;
+  return path + u.search;
+}
+
+/**
+ * What `--deep` adds after a page: its section pills (any kind of page) and, from a page
+ * that is not itself a record, the first record row's link. Routes already visited or
+ * queued are dropped, and a hub's pill that points back at the page itself is not new.
+ */
+export function deepRoutes(
+  found: { pills: string[]; record: string | null },
+  base: string,
+  seen: ReadonlySet<string>,
+  fromRecord: boolean,
+): { path: string; kind: "pill" | "record" }[] {
+  const out: { path: string; kind: "pill" | "record" }[] = [];
+  const taken = new Set(seen);
+  const add = (href: string | null, kind: "pill" | "record") => {
+    const path = href ? normalizeRoute(href, base) : null;
+    if (path && !taken.has(path)) {
+      taken.add(path);
+      out.push({ path, kind });
+    }
+  };
+  if (!fromRecord) {
+    for (const h of found.pills) add(h, "pill");
+    add(found.record, "record");
+  }
+  return out;
 }
 
 /**

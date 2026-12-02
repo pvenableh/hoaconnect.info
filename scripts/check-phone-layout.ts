@@ -1,11 +1,15 @@
 /**
- * pnpm check:phone [-- --base http://localhost:3000] [--role admin|owner|tenant|board|team|manager] [/demo/admin/requests ...]
+ * pnpm check:phone [-- --base http://localhost:3000] [--role admin|owner|tenant|board|team|manager] [--deep] [/demo/admin/requests ...]
  *
  * The two phone gates of plan-operate-first-ux §3.4 at 375x812 with animations and
  * transitions off: no element's right edge passes the viewport (not counting elements
  * inside their own horizontal scroller, the toaster, the dock), and the first record
  * row's top is above 700 px. The measuring is scripts/phone-gate-probe.js, the single
  * source; this file signs in, loads each route and prints one line per route.
+ *
+ * `--deep` also follows, from each page, its section pills (`[data-app-subnav]` links, the
+ * registry's sub-pages for that hub) and the first record row's link (`[data-record-row]`),
+ * once each; the pages they reach are held to the same gates.
  *
  * Needs a running dev server (default http://localhost:3000, or --base / BASE_URL) and
  * Playwright's Chromium (`npx playwright install chromium`). Signs in with
@@ -15,9 +19,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { navEntry } from "../core/shared/nav/registry";
-import { demoPath, exitCode, formatLine, parseArgs, type ProbeResult } from "./phone-gate-lib";
+import { deepRoutes, demoPath, exitCode, formatLine, normalizeRoute, parseArgs, type ProbeResult } from "./phone-gate-lib";
 
-const { base, routes: given, role, discover } = parseArgs(process.argv.slice(2), process.env);
+const { base, routes: given, role, discover, deep } = parseArgs(process.argv.slice(2), process.env);
 const probe = readFileSync(fileURLToPath(new URL("./phone-gate-probe.js", import.meta.url)), "utf8");
 const NO_MOTION = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
 
@@ -49,7 +53,11 @@ if (discover) {
 }
 
 const results: ProbeResult[] = [];
-for (const path of routes) {
+// The queue: the dock's routes first; --deep appends what each page leads to. `seen` dedupes.
+const queue: { path: string; kind: "base" | "pill" | "record" }[] = routes.map((path) => ({ path, kind: "base" as const }));
+const seen = new Set(routes.map((r) => normalizeRoute(r, base) ?? r));
+for (let qi = 0; qi < queue.length; qi++) {
+  const { path, kind } = queue[qi]!;
   const page = await ctx.newPage();
   // What the page said while it loaded: console errors, hydration warnings,
   // uncaught errors, 5xx and 404 responses. Any of them fails the route.
@@ -74,9 +82,32 @@ for (const path of routes) {
     const r = (await page.evaluate(probe)) as ProbeResult;
     if (problems.length) r.pass = false;
     results.push(r);
-    console.log(formatLine(path, r));
+    console.log(formatLine(kind === "base" ? path : `${path}  (${kind})`, r));
     for (const p of [...new Set(problems)].slice(0, 5)) console.log(`    ! ${p}`);
     if (!r.pass && r.overflow?.length) console.log("   ", JSON.stringify(r.overflow.slice(0, 3)));
+    if (deep && kind !== "record") {
+      const found = await page.evaluate(() => {
+        const pills = [...document.querySelectorAll("[data-app-subnav] a[href]")].map((a) => (a as HTMLAnchorElement).href);
+        // The first record row that links somewhere: a marked row, a record tile, a grouped row, a table row or a list item.
+        const rows = document.querySelectorAll(
+          "main [data-record-row], main [data-slot=record-tile], main .record-tile, main .grouped-row, main tbody tr, main ul > li",
+        );
+        let link: HTMLAnchorElement | null = null;
+        for (const row of rows) {
+          const a = row.matches("a[href]") ? (row as HTMLAnchorElement) : row.querySelector<HTMLAnchorElement>("a[href]");
+          const href = a?.getAttribute("href") ?? "";
+          if (a && href.startsWith("/") && !href.startsWith("//") && a.pathname + a.search !== location.pathname + location.search) {
+            link = a;
+            break;
+          }
+        }
+        return { pills, record: link ? link.href : null };
+      });
+      for (const next of deepRoutes(found, base, seen, false)) {
+        seen.add(next.path);
+        queue.push(next);
+      }
+    }
   } catch (e) {
     results.push({ pass: false, overflowCount: 0, firstRowTop: null });
     console.log(`FAIL ${path}  ${(e as Error).message.split("\n")[0]}`);
