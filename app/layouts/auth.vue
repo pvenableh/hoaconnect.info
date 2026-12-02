@@ -173,7 +173,7 @@ onMounted(() => {
     >
       <slot />
     </main>
-    <AppFooter v-if="!immersive" class="app-main" />
+    <AppFooter v-if="!immersive" class="app-main app-main--dock-pad" />
 
     <!-- Floating app dock (macOS-style); additive alongside the top nav. -->
     <ClientOnly>
