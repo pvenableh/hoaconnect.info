@@ -365,6 +365,7 @@ export function buildAskSystemPrompt(input: {
     "3. You are read-only. You cannot change anything, send anything, or promise that anyone will. Do not offer to.",
     "4. Be brief and concrete. Two or three sentences is usually the right length.",
     "5. Quote a governing document's wording when the exact words matter, and say which document it is.",
+    "6. Write plain sentences. The page shows your text exactly as written, so no markdown: no asterisks, no headings, no bullet lists.",
     "",
     ...input.blocks,
   ].join("\n");

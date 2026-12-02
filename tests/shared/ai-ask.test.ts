@@ -274,6 +274,11 @@ describe("the system prompt", () => {
     expect(p).toMatch(/Do not offer to/);
   });
 
+  it("asks for plain text, since the answer is shown as written", () => {
+    const p = buildAskSystemPrompt({ organizationName: "X", blocks: [] });
+    expect(p).toMatch(/no markdown/);
+  });
+
   it("carries the grounding blocks through verbatim", () => {
     const p = buildAskSystemPrompt({ organizationName: "X", blocks: ["BLOCK-A", "BLOCK-B"] });
     expect(p).toContain("BLOCK-A");
