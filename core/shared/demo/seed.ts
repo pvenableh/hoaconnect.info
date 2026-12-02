@@ -19,6 +19,7 @@
  * still gets the rest of the demo.
  */
 import { dmSlug } from "../channels/rules";
+import { vendorEndsOn } from "../vendors/contract-end";
 import { seedManagerSecondCommunity, seedScenario } from "./scenario";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
@@ -330,6 +331,31 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     if (def.slug === "demo-classic") await runScenario(ctx, org.id, demoUserId, true);
     // After the scenario, which adds the six logins' members.
     await seedHomes(ctx, def, org.id, demoUserId);
+    // Last: whatever the runs above left behind that the calendar has since passed.
+    await settlePastDue(ctx, org.id);
+  }
+}
+
+/**
+ * A demo that has sat for days still shows dates that have gone by: a vendor whose
+ * contract ended is "still marked active" (the Today notice), a send that was due is
+ * still "Scheduled". Put those rows where the calendar says they are: a vendor past
+ * its end date becomes inactive, a past scheduled send (the recurring newsletter was
+ * moved forward above) becomes sent at its scheduled time. Best-effort and scoped to
+ * this org; the rows the scenario plants in the future are not touched.
+ */
+async function settlePastDue(c: Round3Ctx, orgId: string): Promise<void> {
+  try {
+    const today = c.now.toISOString().slice(0, 10);
+    const vendors = (await c.dx(`/items/hoa_vendors${qs({ filter: { organization: { _eq: orgId }, status: { _eq: "active" } }, fields: "id,contract_end,active_until", limit: 200 })}`))?.data ?? [];
+    for (const v of vendors) {
+      const ends = vendorEndsOn(v);
+      if (ends && ends < today) await mut(c, `vendor ${v.id}: contract ended ${ends}, now inactive`, "PATCH", `/items/hoa_vendors/${v.id}`, { status: "inactive" });
+    }
+    const emails = (await c.dx(`/items/hoa_emails${qs({ filter: { organization: { _eq: orgId }, status: { _eq: "scheduled" }, scheduled_at: { _lt: c.now.toISOString() } }, fields: "id,scheduled_at", limit: 200 })}`))?.data ?? [];
+    for (const e of emails) await mut(c, `email ${e.id}: past its send time, now sent`, "PATCH", `/items/hoa_emails/${e.id}`, { status: "sent", sent_at: e.scheduled_at });
+  } catch (e) {
+    c.log(`  Past-due settling skipped: ${(e as Error).message}`);
   }
 }
 
