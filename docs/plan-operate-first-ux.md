@@ -552,6 +552,28 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **Four pages use the shared header.** Inquiries, the manager's Approvals (data changes), Directory and admin Projects now use `AppPageHeader`, with actions in `#actions`. That gives the dock eyebrow, a full-width action on a phone and no phone blurb. Projects loses its literal "Project Management" eyebrow. Inquiries' status pills sit left on a phone instead of on a stray right-aligned row. page-h1 is down from 33 to 29.
   - **Empty Board columns are short on a phone.** With no pointer to drag, an empty column says "None" instead of a 110 pt "Drop projects here" well.
   - Seen live: Queue home, Inquiries, Approvals, Projects (board and a project), the More card, Directory and Communications. Reassigning was opened but not chosen, because a choice writes to Directus. `check:phone --deep`: manager 14, owner 15.
+- The admin in Safari (2026-12-02):
+  - **Today has no kicker.** The community name is already the nav's first line, so "HARBORVIEW LOFTS / Today" stacked twice on a phone. `AppPageHeader eyebrow=""` now means none.
+  - **More shares the primary's row even with desktop-only buttons between them.** The header rule was `[data-header-more] + *:last-child`; Requests puts hidden desktop buttons between the two, so New request fell to its own row and More sat alone. It is now `~` in both `PageHeader` and `HeaderOutlet`.
+  - **Requests filters keep an order on a phone.** The type pills scroll inside their own row, and Table/Board sits last on the right instead of wrapping between the status pills.
+  - **Left as is:** the More card's Create list uses Title Case ("New Request") while page buttons use sentence case ("New request"). `tests/shared/create-verbs.test.ts` holds Title Case on purpose, so changing it is Peter's call. The admin bell and Money badge still read 9+ from old AI-notice rows typed as payments. New notices type as insight; clearing the old rows needs a Directus write. The scheduled email isn't sent locally because its cron doesn't run here.
+  - Seen live: Today, Requests, Payments, Email, the More card, Members and the Board Room.
+- The owner in Safari (2026-12-02):
+  - **Outstanding charges are oldest due first.** The member Payments page kept the fetch's newest-created order, so next month's dues led and the overdue charge came last. It is now sorted by due date.
+  - **The balance sparkline says its number.** "Balance, last 12 months" was a bare line with no scale. Today's figure ("$500 owed") now sits beside the title.
+  - **The paid-this-year ring sits beside its label.** The card underneath is `flex-col`, and the ring centres itself, so on a phone it floated over a tall card. The card is now `flex-row`, with the ring in a `shrink-0` wrapper.
+  - **The account sheet names the kind of member.** On a community page it said "Member" for every resident while the home chip said "Owner". It now says Owner or Resident, as the chip does.
+  - The owner's 9+ is real (19 unread). Seen live: Home, Payments and the account sheet.
+- The tenant in Safari (2026-12-02):
+  - **"Needs you" says where each request stands.** Her own open requests were bare titles under "Needs you", so they read as things she owed. Each row now carries its state ("Open", "In Progress"), as the manager's queue does.
+  - **One request button on a resident's home.** The header's "Submit a request" went to the Requests page, and "New request" a row below opened the sheet. The header button now opens the sheet where the role has one, and the second button shows only when the header has none.
+  - **"Scheduled for" fits the sheet.** Date fields from a request type's config were a bare `type="date"` input, which iOS keeps at its intrinsic width, past the sheet's right edge. They use `DateInput`, as Due date does.
+  - **Documents folders lose their blank band.** The card's padding, the accordion's `pb-4` and the list's `pb-4` stacked under every one-file folder.
+  - Seen live: Home, the request sheet (closed without submitting) and Documents.
+- The resident request form and the board's Board Room (2026-12-02):
+  - **A resident's request sheet asks only what a resident knows.** It had asked for "Due date" and, on maintenance, "Scheduled for", which are the HOA's decisions. `RequestForm` takes a `staff` prop (the admin Requests page passes it). Without it, Due date is hidden and not sent, and a metadata field marked `staffOnly` (now `scheduled_for`) is left out. Priority and a lone metadata field go full width instead of sitting beside an empty cell.
+  - **Every board seat reaches the Board Room.** It sat behind the `admin` middleware, so a director tapping it was sent to Documents, and the member nav never listed it, though `/api/ai/director/*` already admits an active board member. The route is now `admin-or-board`, the entry `needs` `money:read` (admins and every seat, not a manager), and it leads the member layout's Board group. The nav-gate baseline and a new registry test pin it: owners, tenants and managers don't get it.
+  - Seen live as Bea Board: More → Board Room, the agenda's scope pills and the empty table. "Convene the board" and "Draft a plan" weren't pressed, because both spend AI credits.
 
 ## 8. Not in this plan
 
