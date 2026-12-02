@@ -111,6 +111,7 @@ describe("badge text", () => {
 
   it("puts the manager title on the manager chip", () => {
     expect(managerChip(b({ hats: { board: false, manager: true, admin: false }, managerTitle: "Accounting" }))).toBe("Manager · Accounting");
+    expect(managerChip(b({ hats: { board: false, manager: true, admin: false }, managerTitle: "Property Manager" }))).toBe("Property Manager");
     expect(managerChip(b({ hats: { board: false, manager: true, admin: false } }))).toBe("Manager");
     expect(managerChip(b())).toBeNull();
   });

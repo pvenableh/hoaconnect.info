@@ -193,7 +193,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
 
   // ── Manager areas: one entry per area that has a page ─────────────────────
   // Violations are worked on the inquiries page: the violation requests, and "New violation".
-  { id: "inquiries", kind: "operate", label: "Inquiries", icon: "inbox", path: "/manage/inquiries", needs: [area(["inquiries", "violations"])] },
+  { id: "inquiries", kind: "operate", label: "Inquiries", icon: "mailbox", path: "/manage/inquiries", needs: [area(["inquiries", "violations"])] },
   { id: "directory", kind: "operate", label: "Directory", icon: "users", path: "/manage/directory", needs: [area("directory")] },
   // The server (isChangeReviewer) lets a manager or helper with Directory review changes.
   { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },

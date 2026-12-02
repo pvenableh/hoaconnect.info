@@ -12,11 +12,16 @@ export interface HatBadgeInput {
   residency: "owner" | "tenant" | "none";
 }
 
-/** "Manager", or "Manager · Accounting" with a title. Null without the hat. */
+/**
+ * "Manager", or "Manager · Accounting" with a title. A title that already says
+ * it ("Property Manager") stands alone rather than repeating the word. Null
+ * without the hat.
+ */
 export function managerChip(b: HatBadgeInput): string | null {
   if (!b.hats.manager) return null;
   const title = b.managerTitle?.trim();
-  return title ? `Manager · ${title}` : "Manager";
+  if (!title) return "Manager";
+  return /\bmanager\b/i.test(title) ? title : `Manager · ${title}`;
 }
 
 /** The line under the name: every hat but the manager's, then residency. */
