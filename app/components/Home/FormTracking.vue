@@ -69,7 +69,8 @@ const copyHref = (f: Tracked, memberId: string) => `/api/org/forms/${f.id}/signe
           <span class="block truncate text-sm font-medium t-text">{{ f.title }}</span>
           <span class="block truncate text-sm t-text-muted">
             {{ f.pending.length ? `${f.pending.length} ${f.pending.length === 1 ? "has" : "have"} not signed` : "Everyone has signed" }}
-            · {{ f.signed.length }} of {{ f.reached }} signed<span v-if="f.dueDate"> · due {{ dueDay(f.dueDate) }}</span>
+            <!-- The count once, as the acknowledgment row says it; the sheet gives "N of M signed". -->
+            <span v-if="f.dueDate"> · due {{ dueDay(f.dueDate) }}</span>
           </span>
         </span>
         <Icon name="lucide:chevron-right" class="size-4 shrink-0 t-text-muted" />
