@@ -142,6 +142,11 @@ export function useAppNav() {
         if (hit && (!best || m.length > best.len)) best = { key: app.key, len: m.length };
       }
     }
+    // The community's root is this person's home. Every layout but the
+    // manager's names an entry for it (Today, Home, Checklist); a manager's home
+    // is their queue, the dock's first hub, so the dock and the bar say so
+    // rather than showing no hub at all.
+    if (!best && rel === "/" && apps.length) return apps[0]!.key;
     return best?.key ?? null;
   };
 
