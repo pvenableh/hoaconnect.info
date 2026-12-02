@@ -116,11 +116,11 @@ describe("registry shape", () => {
   });
 
   it("puts every pill under a hub, and a pill in a layout only where a layout means it", () => {
-    // Setting up, Setup's areas ARE the dock; a board seat's register is a slot
-    // of its own in the member dock and a pill of Board for an admin.
+    // Setting up, Setup's areas ARE the dock; a board seat's register and its
+    // Board Room are slots of their own in the member dock and pills of Board for an admin.
     const pillSlots: Record<string, readonly string[]> = {
       setup: pillsOf("settings").map((p) => p.id),
-      member: ["responsibilities-register"],
+      member: ["boardroom", "responsibilities-register"],
     };
     for (const e of NAV_ENTRIES.filter((e) => e.section)) {
       expect(NAV_ENTRIES.some((h) => h.id === e.section && !h.section), e.id).toBe(true);
@@ -319,6 +319,18 @@ describe("what each role's dock shows", () => {
     for (const who of ["owner", "tenant", "manager:inquiries", "manager:directory"] as const) {
       expect(dock(PERSONAS[who]), who).not.toContain("responsibilities-register");
       expect(dock(PERSONAS[who]), who).not.toContain("responsibilities-mgr");
+    }
+  });
+
+  it("the Board Room: admins and every board seat, as /api/ai/director admits; no owner, tenant or manager", () => {
+    for (const who of ["director", "treasurer", "president"] as const) {
+      expect(dock(PERSONAS[who]), who).toContain("boardroom");
+      expect(routeAllowed("/admin/boardroom", PERSONAS[who]), who).toBe(true);
+    }
+    expect(visiblePills("board-hub", PERSONAS.admin).map((p) => p.id)).toContain("boardroom");
+    for (const who of ["owner", "tenant", "manager:inquiries", "manager:directory", "manager:responsibilities"] as const) {
+      expect(dock(PERSONAS[who]), who).not.toContain("boardroom");
+      expect(routeAllowed("/admin/boardroom", PERSONAS[who]), who).toBe(false);
     }
   });
 

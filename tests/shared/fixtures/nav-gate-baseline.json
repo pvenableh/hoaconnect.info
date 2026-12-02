@@ -25,7 +25,7 @@
   ],
   "boardroom": [
    {
-    "admin": true
+    "capability": "money:read"
    }
   ],
   "activity": [
@@ -509,7 +509,10 @@
   "/admin/boardroom": {
    "module": null,
    "admits": [
-    "admin"
+    "admin",
+    "director",
+    "treasurer",
+    "president"
    ]
   },
   "/admin/channels/x": {

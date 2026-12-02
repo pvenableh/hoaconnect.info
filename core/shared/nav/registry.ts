@@ -127,8 +127,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Board: how the board governs, in the open. `routes` keeps the retired
   // Records root (/admin/reporting) under the same admin-only gate it had.
   { id: "board-hub", kind: "operate", label: "Board", icon: "landmark", path: "/admin/boardroom", needs: [A], routes: ["/admin/reporting"], match: ["/admin/boardroom", "/board", "/admin/responsibilities", "/rules", "/governing", "/admin/activity", "/admin/ledger", "/admin/reporting"] },
-  // The Board Room plans the WHOLE association with the assistant.
-  { id: "boardroom", kind: "operate", section: "board-hub", label: "Board Room", icon: "gavel", path: "/admin/boardroom", needs: [A], description: "Have the assistant brief the board and draft a plan you approve step by step." },
+  // The Board Room plans the WHOLE association with the assistant. Every board
+  // seat, not only admins: `money:read` is held by admins and every seat, the
+  // same people `/api/ai/director/*` admits (admin or active board member). The
+  // hub above stays admin-only; a seat reaches this from its own dock's Board group.
+  { id: "boardroom", kind: "operate", section: "board-hub", label: "Board Room", icon: "gavel", path: "/admin/boardroom", needs: [cap("money:read")], description: "Have the assistant brief the board and draft a plan you approve step by step." },
   { id: "board-roster", kind: "operate", section: "board-hub", label: "Roster", icon: "award", path: "/board", needs: [A, mod("board")], description: "Board roster and current terms." },
   // The responsibilities register (plan §3.4). Two entries on one path, because
   // needs are ANDed and it has two doors: `responsibilities:read` (admins hold
@@ -247,7 +250,7 @@ export const NAV_LAYOUTS = {
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "directory", "responsibilities-mgr", "activity-mgr"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
+  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
   /** What the phone's Apps card adds beyond the dock (a member's Vendors): once
    *  the mobile menu sheet's "Navigation" list; the dock skips what it holds. */
   sheet: ["home", "board", "documents", "vendors"],
@@ -289,7 +292,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   // are what staff and the board do (and the page eyebrow says so, §3.3).
   { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "rules", "governing"] },
   { id: "homes", label: "Homes", ids: ["directory", "vendors"] },
-  { id: "board", label: "Board", ids: ["board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
+  { id: "board", label: "Board", ids: ["boardroom", "board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
 ];
 
 /** The §3.2 group an entry sits in on a member or manager dock, or null. */
