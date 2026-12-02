@@ -189,7 +189,10 @@ export default defineNuxtConfig({
     session: {
       maxAge: 60 * 60 * 24 * 7,
       password: process.env.NUXT_SESSION_PASSWORD,
-      cookie: { sameSite: "lax" },
+      // Secure outside dev. In dev it is not, because iPhone Safari (and the iOS
+      // simulator) will not keep a Secure cookie on http://localhost, so a
+      // phone could not stay signed in to a local server.
+      cookie: { sameSite: "lax", ...(process.env.NODE_ENV === "production" ? {} : { secure: false }) },
     },
     directus: {
       url: process.env.DIRECTUS_URL,
