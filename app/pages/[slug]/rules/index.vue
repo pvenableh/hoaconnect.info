@@ -18,8 +18,18 @@ const { listRules, search, getRule, createRule, updateRule, removeRule, GOVERNAN
 const query = ref("");
 const debouncedQuery = refDebounced(query, 250);
 const activeCategory = ref<string | null>(null);
+// The Select can't hold null, so "all" stands for no category.
+const categoryFilter = computed({
+  get: () => activeCategory.value ?? "all",
+  set: (v: string) => (activeCategory.value = v === "all" ? null : v),
+});
 const results = ref<GovernanceItem[]>([]);
 const loading = ref(true);
+// Once any rule has come back, the finders stay (a search that matches nothing
+// still needs its box to be changed).
+const hadRules = ref(false);
+watch(results, (r) => { if (r.length) hadRules.value = true; });
+const showFinders = computed(() => hadRules.value || !!query.value || activeCategory.value !== null);
 const expandedId = ref<string | null>(null);
 const detailCache = ref<Record<string, GovernanceItem>>({});
 
@@ -172,35 +182,29 @@ const fmtDate = (v?: string | null) =>
         </template>
       </AppPageHeader>
 
-      <!-- Search -->
-      <div class="relative">
-        <Icon name="lucide:search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 t-text-muted" />
-        <input
-          v-model="query"
-          type="search"
-          placeholder="Search rules…"
-          class="glass-field w-full pl-9 pr-3 py-2.5 rounded-full text-sm"
-        />
-      </div>
-
-      <!-- Category chips -->
-      <div class="flex flex-wrap gap-2">
-        <button
-          class="px-3 py-1 rounded-full text-xs font-medium border transition-colors"
-          :class="activeCategory === null ? 'bg-violet-600 text-white border-violet-600' : 't-border t-text-secondary hover:t-bg-subtle'"
-          @click="activeCategory = null"
-        >
-          All
-        </button>
-        <button
-          v-for="c in GOVERNANCE_CATEGORIES"
-          :key="c.value"
-          class="px-3 py-1 rounded-full text-xs font-medium border transition-colors"
-          :class="activeCategory === c.value ? 'bg-violet-600 text-white border-violet-600' : 't-border t-text-secondary hover:t-bg-subtle'"
-          @click="activeCategory = c.value"
-        >
-          {{ c.label }}
-        </button>
+      <!-- Search and a category Select (plan §2.3: a further filter is a Select, not a
+           pill row). Both wait until there is something to search: over "No rules
+           published yet" they were a search box and six chips that found nothing. -->
+      <div v-if="showFinders" class="flex flex-wrap items-center gap-2">
+        <div class="relative min-w-0 flex-1 basis-48">
+          <Icon name="lucide:search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 t-text-muted" />
+          <input
+            v-model="query"
+            type="search"
+            placeholder="Search rules…"
+            aria-label="Search rules"
+            class="glass-field w-full pl-9 pr-3 py-2.5 rounded-full text-sm"
+          />
+        </div>
+        <Select v-model="categoryFilter">
+          <AppSelectTrigger class="w-40 rounded-full" aria-label="Category">
+            <SelectValue />
+          </AppSelectTrigger>
+          <AppSelectContent>
+            <SelectItem value="all">All categories</SelectItem>
+            <SelectItem v-for="c in GOVERNANCE_CATEGORIES" :key="c.value" :value="c.value">{{ c.label }}</SelectItem>
+          </AppSelectContent>
+        </Select>
       </div>
 
       <!-- Loading -->
@@ -235,7 +239,7 @@ const fmtDate = (v?: string | null) =>
                 <div class="flex flex-wrap items-center gap-3 py-2 text-xs t-text-muted">
                   <span class="px-2 py-0.5 rounded-full t-bg-subtle">{{ categoryLabel(item.category) }}</span>
                   <span v-if="item.effective_date">Effective {{ fmtDate(item.effective_date) }}</span>
-                  <span v-for="tag in (detailCache[item.id]?.tags || item.tags || [])" :key="tag" class="text-violet-600">#{{ tag }}</span>
+                  <span v-for="tag in (detailCache[item.id]?.tags || item.tags || [])" :key="tag" class="t-accent-app">#{{ tag }}</span>
                   <span v-if="canManage" class="ml-auto flex items-center gap-2">
                     <button class="hover:t-text inline-flex items-center gap-1" @click.stop="openEdit(item)">
                       <Icon name="lucide:pencil" class="w-3.5 h-3.5" /> Edit
@@ -326,7 +330,7 @@ const fmtDate = (v?: string | null) =>
 .tiptap-content :deep(p) { margin: 0.5rem 0; }
 .tiptap-content :deep(ul) { list-style: disc; padding-left: 1.25rem; margin: 0.5rem 0; }
 .tiptap-content :deep(ol) { list-style: decimal; padding-left: 1.25rem; margin: 0.5rem 0; }
-.tiptap-content :deep(a) { color: var(--color-violet-600, #7c3aed); text-decoration: underline; }
+.tiptap-content :deep(a) { color: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l)); text-decoration: underline; }
 .tiptap-content :deep(table) { border-collapse: collapse; margin: 0.5rem 0; }
 .tiptap-content :deep(td), .tiptap-content :deep(th) { border: 1px solid var(--t-border, #e5e7eb); padding: 0.25rem 0.5rem; }
 </style>
