@@ -26,7 +26,7 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <h1 class="text-2xl font-semibold t-text">Directory</h1>
+      <AppPageHeader title="Directory" />
 
       <div v-if="pending" class="py-16 text-center t-text-muted">Loading…</div>
       <div v-else-if="!members?.length" class="py-16 text-center t-text-muted">No members found.</div>

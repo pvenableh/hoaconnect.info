@@ -74,16 +74,14 @@ useHead({ bodyAttrs: { class: "" } });
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div>
-          <p class="text-xs uppercase tracking-widest t-text-tertiary mb-1">Project Management</p>
-          <h1 class="text-3xl font-semibold tracking-tight t-text">Projects</h1>
-        </div>
-        <AppButton class="rounded-full" @click="showNew = !showNew">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-          New project
-        </AppButton>
-      </div>
+      <AppPageHeader title="Projects">
+        <template #actions>
+          <AppButton class="rounded-full" @click="showNew = !showNew">
+            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
+            New project
+          </AppButton>
+        </template>
+      </AppPageHeader>
 
 
       <!-- New project inline -->

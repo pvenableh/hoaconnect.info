@@ -128,10 +128,10 @@ const reject = async (r: any) => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <header class="space-y-1">
-        <h1 class="text-2xl font-semibold">Approvals</h1>
-        <p class="t-text-muted text-sm">Resident-submitted changes to contact info, mailing addresses, vehicles, and pets, and owners' leases.</p>
-      </header>
+      <AppPageHeader
+        title="Approvals"
+        description="Resident-submitted changes to contact info, mailing addresses, vehicles, and pets, and owners' leases."
+      />
 
       <div v-if="denied" class="rounded-xl border border-destructive/30 bg-destructive/10 t-text px-4 py-3 text-sm">
         You don't have access to review changes for this organization.

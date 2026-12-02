@@ -105,16 +105,17 @@ const createViolation = async () => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <div class="flex items-center justify-between gap-2">
-        <h1 class="text-2xl font-semibold t-text">Inquiries</h1>
-        <AppButton v-if="canCreateViolation" class="rounded-full" @click="openNew">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />New violation
-        </AppButton>
-      </div>
+      <AppPageHeader title="Inquiries">
+        <template v-if="canCreateViolation" #actions>
+          <AppButton class="rounded-full" @click="openNew">
+            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />New violation
+          </AppButton>
+        </template>
+      </AppPageHeader>
 
       <!-- Filters -->
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,#000_85%,transparent)]">
+        <div class="flex min-w-0 max-w-full gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,#000_85%,transparent)]">
           <button
             v-for="opt in [{ key: 'all', label: 'All types' }, ...requestTypeList.map((t) => ({ key: t.type, label: t.label }))]"
             :key="opt.key"
@@ -123,7 +124,7 @@ const createViolation = async () => {
             :class="{ 'filter-pill--active': typeFilter === opt.key }"
           >{{ opt.label }}</button>
         </div>
-        <div class="flex gap-1.5 ml-auto">
+        <div class="flex gap-1.5 sm:ml-auto">
           <button
             v-for="opt in [{ key: 'open', label: 'Open' }, { key: 'resolved', label: 'Resolved' }, { key: 'all', label: 'All' }]"
             :key="opt.key"
@@ -142,7 +143,7 @@ const createViolation = async () => {
           :filtered="!!requests?.length"
         >
           <template v-if="canCreateViolation" #empty-actions>
-            <AppButton class="rounded-full" @click="openNew">New Violation</AppButton>
+            <AppButton class="rounded-full" @click="openNew">New violation</AppButton>
           </template>
         </RequestsRequestList>
       </div>
