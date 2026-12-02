@@ -140,17 +140,13 @@ const TYPE_LABEL: Record<string, string> = {
 <template>
   <div class="ui-kit min-h-screen t-bg">
     <PageContainer class="space-y-6">
-      <!-- Hero: a solid card, the amount due is content -->
-      <div class="ios-card p-5">
-        <p class="text-xs uppercase tracking-widest t-text-tertiary mb-1.5">Payments</p>
-        <h1 class="text-3xl font-semibold tracking-tight t-text">My Payments</h1>
-        <p class="t-text-secondary mt-1">
-          View and pay your HOA dues, assessments, and other charges.
-        </p>
-        <p v-if="totalDue > 0" class="mt-3 text-lg font-semibold t-text">
-          {{ currency(totalDue) }} <span class="t-text-muted font-normal">currently due</span>
-        </p>
-      </div>
+      <AppPageHeader title="Payments" description="View and pay your HOA dues, assessments, and other charges.">
+        <template v-if="totalDue > 0" #meta>
+          <p class="mt-3 text-lg font-semibold t-text">
+            {{ currency(totalDue) }} <span class="t-text-muted font-normal">currently due</span>
+          </p>
+        </template>
+      </AppPageHeader>
 
       <!-- Loading — content-shaped skeleton matching the cards below -->
       <div v-if="pending" class="space-y-3">
