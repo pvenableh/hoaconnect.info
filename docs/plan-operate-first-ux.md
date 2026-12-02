@@ -522,6 +522,14 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
 - #4 iPhone Safari spot-check: open. iPhone 17 simulator, Safari, `http://localhost:3002`. Today rendered signed in as the admin on first load (figures first, then Setup health, acknowledgments, forms, "What needs you", the install card, the tiles) but the session did not hold: the `Secure` cookie is not kept on http localhost, the next load showed the public landing page and a client-only half-signed-in Today ("N/A"). Requests, Payments, Members and a record were not seen in Safari; the cookie was not changed. Every other check here ran in Chromium at 375 px.
 - Commits: 28f15445 (hover audit and the four fixes), 8641148f (`--deep`), 7b5ae435 (install card), and this one. Gate: typecheck, 333 files and 5437 tests, 27 audits green; `check:phone --deep` PASS for every role.
 
+### iPhone Safari pass (2026-12-02, conductor)
+
+- Last access on Users: "Last seen …" by calendar day, "Never signed in" only when known, a placeholder while loading, nothing when the read fails (`core/shared/members/last-seen.ts`, table-tested). 0885ec0f.
+- iOS simulator (iPhone 17, Safari) found what Chromium cannot: the dock took two taps (its hover tooltip spent the first; the guard was `any-hover: none`, which a trackpad iPad and the simulator fail), now gated on `(hover: hover) and (pointer: fine)` (334841b5; `audit:hover-reveal` since guards the rest). Setup health's 22 px gap (feefb70e).
+- The dev session cookie is no longer `Secure`, so Safari stays signed in on http localhost (62fdbc4e); production keeps `Secure`. Seen signed in: Today, Requests, Members, a request record.
+- Every alert with an `<Icon>` had its icon on the title's first word (shadcn's Alert lays out an svg, `<Icon>` is a span); fixed once in `earnest-ui.css` (cd4f13b7). Requests' four figures fit (`fit`, "Over 30 days") and its eyebrow is Work; the Members strip says Active (11 active of 13 listed) (efe7e532).
+- Open: page eyebrows are still literals on about a dozen pages ("Records", "Reporting", "Admin", "Settings", "Your community"); they should name the hub from the registry, as Units, Members, Money and Requests now do. A `page-eyebrow` audit like `audit:page-title` would hold it.
+
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
