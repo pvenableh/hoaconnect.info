@@ -433,6 +433,16 @@ const has = {
   glance: (k: string) => (homeBands.value.glance as string[]).includes(k),
   acts: (k: string) => (homeBands.value.acts as string[]).includes(k),
 };
+// The member's Needs you list (dues, votes). When it would only say "Nothing
+// needs you" while the person's own requests are listed below it, it is left out.
+const needsListShown = computed(
+  () =>
+    needsLoading.value ||
+    has.needs("approvals") ||
+    (has.needs("balance-due") && nextByKind("dues").length > 0) ||
+    (has.needs("votes") && nextByKind("poll").length > 0) ||
+    !(has.needs("my-requests") && (homeRequests.value?.length ?? 0) > 0)
+);
 // Team role: the tasks assigned to this person (only read when the role is held).
 const { list: listTasks } = useTasks();
 const { data: myTasksData, refresh: refreshTasks } = useAsyncData(
@@ -807,8 +817,8 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
               <HomeTeamQueue v-if="has.needs('area-queue')" :role-context="roleContext" />
             </div>
             <div v-if="memberNeeds" class="space-y-3">
-              <h2 v-if="!otherNeeds" class="t-eyebrow">Needs you</h2>
-              <AppGroupedList>
+              <h2 v-if="!otherNeeds && needsListShown" class="t-eyebrow">Needs you</h2>
+              <AppGroupedList v-if="needsListShown">
                 <ul class="divide-y">
                   <li v-for="item in nextByKind('dues')" v-show="has.needs('balance-due')" :key="item.key">
                     <div class="flex w-full items-center gap-3 px-4 py-3" data-testid="home-balance-due">
@@ -830,33 +840,42 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                       <AppButton v-if="has.acts('vote-in-card')" size="sm" variant="outline" @click="votingPoll = idOf(item.key)">Vote</AppButton>
                     </div>
                   </li>
-                  <li v-for="r in homeRequests" v-show="has.needs('my-requests')" :key="r.id">
-                    <NuxtLink
-                      :to="buildOrgPath(`/requests/${r.id}`)"
-                      class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50"
-                      data-testid="home-request"
-                    >
-                      <Icon name="i-lucide-wrench" class="h-4 w-4 shrink-0 t-text-muted" />
-                      <!-- Where it stands, as the manager's queue says it: a bare title
-                           under "Needs you" read as something the resident owed. -->
-                      <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm font-medium t-text">{{ r.title }}</span>
-                        <span class="block truncate text-sm t-text-muted">{{ requestStateLabel(r) }}</span>
-                      </span>
-                      <Icon name="i-lucide-chevron-right" class="h-4 w-4 shrink-0 t-text-muted" />
-                    </NuxtLink>
-                  </li>
                   <li v-if="needsLoading" class="px-4 py-3 text-sm t-text-muted" data-testid="home-needs-loading">
                     Loading…
                   </li>
                   <li
-                    v-else-if="!has.needs('approvals') && !(has.needs('balance-due') && nextByKind('dues').length) && !(has.needs('votes') && nextByKind('poll').length) && !(has.needs('my-requests') && homeRequests.length)"
+                    v-else-if="!has.needs('approvals') && !(has.needs('balance-due') && nextByKind('dues').length) && !(has.needs('votes') && nextByKind('poll').length)"
                     class="px-4 py-3 text-sm t-text-muted"
                   >
                     Nothing needs you right now.
                   </li>
                 </ul>
               </AppGroupedList>
+              <!-- The person's own open requests wait on the community, not on them,
+                   so they sit under their own heading rather than "Needs you". -->
+              <template v-if="has.needs('my-requests') && homeRequests?.length">
+                <h2 class="t-eyebrow" :class="{ 'pt-3': needsListShown }">Your requests</h2>
+                <AppGroupedList>
+                  <ul class="divide-y">
+                    <li v-for="r in homeRequests" :key="r.id">
+                      <NuxtLink
+                        :to="buildOrgPath(`/requests/${r.id}`)"
+                        class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50"
+                        data-testid="home-request"
+                      >
+                        <Icon name="i-lucide-wrench" class="h-4 w-4 shrink-0 t-text-muted" />
+                        <!-- Where it stands, as the manager's queue says it: a bare title
+                             under "Needs you" read as something the resident owed. -->
+                        <span class="min-w-0 flex-1">
+                          <span class="block truncate text-sm font-medium t-text">{{ r.title }}</span>
+                          <span class="block truncate text-sm t-text-muted">{{ requestStateLabel(r) }}</span>
+                        </span>
+                        <Icon name="i-lucide-chevron-right" class="h-4 w-4 shrink-0 t-text-muted" />
+                      </NuxtLink>
+                    </li>
+                  </ul>
+                </AppGroupedList>
+              </template>
               <!-- Only when the header has no request button: on a resident's home the
                    header's "Submit a request" opens this same sheet, one row above. -->
               <AppButton
