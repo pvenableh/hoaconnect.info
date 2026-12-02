@@ -88,18 +88,18 @@ const decide = async (a: Item, decision: "approve" | "reject") => {
     <h2 class="t-eyebrow">Needs you</h2>
     <AppCard class="overflow-hidden py-0">
       <ul class="divide-y">
-        <li v-for="a in items" :key="a.id" class="flex items-center gap-3 px-4 py-3" data-testid="home-approval-row">
+        <li v-for="a in items" :key="a.id" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3" data-testid="home-approval-row">
           <AppChartRing :value="a.approvals" :max="a.needed || 1" :size="44" :format="() => `${a.approvals}/${a.needed}`" label="Signatures" />
-          <NuxtLink :to="buildOrgPath('/approvals')" class="min-w-0 flex-1" @click="openRecord(a, $event)">
-            <span class="block truncate text-sm font-medium t-text">{{ approvalHeadline(a.kind, a.subject) }}</span>
-            <span class="block truncate text-sm t-text-muted">
+          <NuxtLink :to="buildOrgPath('/approvals')" class="min-w-0 flex-1 basis-40" @click="openRecord(a, $event)">
+            <span class="line-clamp-2 text-sm font-medium t-text">{{ approvalHeadline(a.kind, a.subject) }}</span>
+            <span class="line-clamp-2 text-sm t-text-muted">
               {{ a.progress }}<template v-if="a.waiting_on.length"> · waiting on {{ a.waiting_on.map((p) => p.name).join(", ") }}</template>
             </span>
           </NuxtLink>
-          <template v-if="a.canDecide">
+          <div v-if="a.canDecide" class="flex w-full justify-end gap-2 sm:w-auto">
             <AppButton size="sm" variant="outline" :disabled="busy === a.id" @click="decide(a, 'reject')">Decline</AppButton>
             <AppButton size="sm" :disabled="busy === a.id" @click="decide(a, 'approve')">Approve</AppButton>
-          </template>
+          </div>
         </li>
         <li v-if="!items.length" class="px-4 py-3 text-sm t-text-muted">
           {{ pending ? "Loading approvals…" : "No approvals are waiting." }}
