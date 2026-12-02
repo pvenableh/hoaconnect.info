@@ -49,7 +49,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
         // If user is at least a member, redirect to documents
         if (isMemberOfCurrentDomain.value && slug) {
-          return navigateTo(`/${slug}/documents`);
+          return navigateTo(roleDeniedRedirect(`/${slug}/documents`));
         }
 
         // If user is not a member at all, redirect to the org's public page or home

@@ -29,6 +29,9 @@ const activeHub = computed(() => {
 // Check if we're on an organization page (slug route)
 const isOnOrgPage = computed(() => !!route.params.slug);
 
+// A page this role cannot open redirected here: say so once (Session 12 fix #16).
+useRoleDeniedNotice((message) => toast.info(message));
+
 
 // Get active HOA for public org pages (when viewing /my-org)
 const { activeHoa } = useActiveHoa();

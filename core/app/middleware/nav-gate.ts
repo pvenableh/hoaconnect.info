@@ -34,7 +34,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (routeAllowed(rel, nav.ctx.value)) return;
 
   const { isMemberOfCurrentDomain } = useCurrentDomainAccess();
-  if (isMemberOfCurrentDomain.value && slug) return navigateTo(`/${slug}/documents`);
+  if (isMemberOfCurrentDomain.value && slug) return navigateTo(roleDeniedRedirect(`/${slug}/documents`));
   if (slug) return navigateTo(`/${slug}`);
   return navigateTo("/");
 });
