@@ -61,13 +61,24 @@ export const CHARGE_STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
 };
 
+/** The viewer's calendar day, as YYYY-MM-DD. */
+const localDayKey = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 /**
- * What the status pill says: an active charge whose due date is still ahead is
- * "Upcoming", not "Due", and never the raw value ("active", "partially_paid").
+ * What the status pill says, never the raw value ("active", "partially_paid").
+ * An active charge reads by its due day, as Home does (core/shared/home/up-next.ts):
+ * "Upcoming" while it is ahead, "Due" on the day, and "Overdue" once the day has
+ * passed, even before the stored status catches up.
  */
 export function chargeStatusLabel(r: Pick<ChargeRow, "status" | "withdrawn_at" | "due_date">, now = Date.now()): string {
   const s = chargeStatusOf(r);
-  if (s === "active" && isUpcoming(r as Parameters<typeof isUpcoming>[0], now)) return "Upcoming";
+  if (s === "active" && r.due_date) {
+    if (String(r.due_date).slice(0, 10) < localDayKey(now)) return CHARGE_STATUS_LABEL.overdue!;
+    if (isUpcoming(r as Parameters<typeof isUpcoming>[0], now)) return "Upcoming";
+  }
   return CHARGE_STATUS_LABEL[s] ?? s;
 }
 

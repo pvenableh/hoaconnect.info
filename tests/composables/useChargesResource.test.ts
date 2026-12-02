@@ -262,7 +262,9 @@ describe("a charge's status and type, as an admin reads them", () => {
   const now = Date.parse("2026-12-02T12:00:00Z");
   it("says Due, Upcoming or Overdue, never the raw value", async () => {
     const { chargeStatusLabel } = await import("#core/app/composables/useChargesResource");
-    expect(chargeStatusLabel({ status: "active", due_date: "2026-12-01", withdrawn_at: null } as never, now)).toBe("Due");
+    expect(chargeStatusLabel({ status: "active", due_date: "2026-12-01", withdrawn_at: null } as never, now)).toBe("Overdue");
+    expect(chargeStatusLabel({ status: "active", due_date: "2026-12-02", withdrawn_at: null } as never, now)).toBe("Due");
+    expect(chargeStatusLabel({ status: "overdue", due_date: "2026-11-01", withdrawn_at: null } as never, now)).toBe("Overdue");
     expect(chargeStatusLabel({ status: "active", due_date: "2027-01-01", withdrawn_at: null } as never, now)).toBe("Upcoming");
     expect(chargeStatusLabel({ status: "partially_paid", due_date: null, withdrawn_at: null } as never, now)).toBe("Partially Paid");
     expect(chargeStatusLabel({ status: "canceled", due_date: null, withdrawn_at: "2026-11-30" } as never, now)).toBe("Withdrawn");
