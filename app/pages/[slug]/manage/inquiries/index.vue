@@ -25,6 +25,11 @@ const { managerCan } = useCurrentDomainAccess();
 const basePath = computed(() => buildOrgPath("/manage/inquiries"));
 const typeFilter = ref<string>("all");
 const statusFilter = ref<string>("open");
+const STATUS_FILTERS = [
+  { value: "open", label: "Open" },
+  { value: "resolved", label: "Resolved" },
+  { value: "all", label: "All" },
+];
 
 const { data: requests, status, refresh } = await useAsyncData(
   `manage-inquiries-${selectedOrgId.value}`,
@@ -113,26 +118,18 @@ const createViolation = async () => {
         </template>
       </AppPageHeader>
 
-      <!-- Filters -->
+      <!-- Filters: one segmented control for where it stands, a select for the type (plan §2.3). -->
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex min-w-0 max-w-full gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,#000_85%,transparent)]">
-          <button
-            v-for="opt in [{ key: 'all', label: 'All types' }, ...requestTypeList.map((t) => ({ key: t.type, label: t.label }))]"
-            :key="opt.key"
-            @click="typeFilter = opt.key"
-            class="filter-pill flex-shrink-0"
-            :class="{ 'filter-pill--active': typeFilter === opt.key }"
-          >{{ opt.label }}</button>
-        </div>
-        <div class="flex gap-1.5 sm:ml-auto">
-          <button
-            v-for="opt in [{ key: 'open', label: 'Open' }, { key: 'resolved', label: 'Resolved' }, { key: 'all', label: 'All' }]"
-            :key="opt.key"
-            @click="statusFilter = opt.key"
-            class="filter-pill"
-            :class="{ 'filter-pill--active': statusFilter === opt.key }"
-          >{{ opt.label }}</button>
-        </div>
+        <AppSegmentedControl v-model="statusFilter" :items="STATUS_FILTERS" size="sm" label="Which inquiries" />
+        <Select v-model="typeFilter">
+          <AppSelectTrigger class="w-48 rounded-full" aria-label="Type">
+            <SelectValue />
+          </AppSelectTrigger>
+          <AppSelectContent>
+            <SelectItem value="all">All types</SelectItem>
+            <SelectItem v-for="t in requestTypeList" :key="t.type" :value="t.type">{{ t.label }}</SelectItem>
+          </AppSelectContent>
+        </Select>
       </div>
 
       <div class="ios-card p-2">
