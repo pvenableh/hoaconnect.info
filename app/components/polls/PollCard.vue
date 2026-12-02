@@ -19,6 +19,10 @@ const EMPTY: PollResults = { counts: {}, total: 0, myOptionIds: [], myVotes: [],
 
 const results = ref<PollResults>(EMPTY);
 const loading = ref(true);
+// Until the first answer arrives `results` is EMPTY, whose canVote is false, so
+// a resident would see 0% bars and "Results only" before their ballot appears.
+// Nothing that depends on the answer shows until it is in.
+const loaded = ref(false);
 const busy = ref(false);
 
 const load = async () => {
@@ -30,6 +34,7 @@ const load = async () => {
     results.value = EMPTY;
   } finally {
     loading.value = false;
+    loaded.value = true;
   }
 };
 onMounted(load);
@@ -37,7 +42,7 @@ const isClosed = computed(() => props.poll.status === "closed");
 const hasVoted = computed(() => results.value.myOptionIds.length > 0);
 // A property manager running a community's polls has no ballot, so there is no
 // "vote first" state to hold them in — they see the results straight away.
-const showResults = computed(() => isClosed.value || hasVoted.value || !results.value.canVote);
+const showResults = computed(() => loaded.value && (isClosed.value || hasVoted.value || !results.value.canVote));
 
 const pct = (optionId: string) => {
   const t = results.value.total;
@@ -129,10 +134,11 @@ const onReopen = async () => {
 
     <!-- Footer -->
     <div class="mt-3 flex items-center justify-between text-xs t-text-muted">
-      <span>{{ results.total }} vote{{ results.total === 1 ? "" : "s" }}</span>
+      <span v-if="loaded">{{ results.total }} vote{{ results.total === 1 ? "" : "s" }}</span>
+      <span v-else aria-hidden="true">&nbsp;</span>
       <!-- A manager reading on a grant is not a resident; say so rather than
            showing them a ballot that would refuse them. -->
-      <span v-if="!results.canVote && !isClosed" class="italic">Results only</span>
+      <span v-if="loaded && !results.canVote && !isClosed" class="italic">Results only</span>
       <span v-if="poll.allow_multiple">Multiple choice</span>
       <span v-else-if="!isClosed && hasVoted">Tap again to change your vote</span>
     </div>
