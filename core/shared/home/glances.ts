@@ -152,6 +152,29 @@ export function pastDue(charges: ChargeRow[], now = Date.now()): { total: number
   return { total: rows.reduce((s, c) => s + owed(c), 0), count: rows.length };
 }
 
+/**
+ * A resident's open balance, split at today: what is due now (the due date has
+ * come, or there is none) and what is billed but not due yet. Home's "owed"
+ * counts the first; a Payments total that added next month's dues to it would
+ * disagree with Home by a month of dues.
+ */
+export function dueSplit(charges: ChargeRow[], now = Date.now()): { dueNow: number; upcoming: number } {
+  let dueNow = 0;
+  let upcoming = 0;
+  for (const c of outstandingCharges(charges)) {
+    if (isUpcoming(c, now)) upcoming += owed(c);
+    else dueNow += owed(c);
+  }
+  return { dueNow, upcoming };
+}
+
+/** Billed, but its due date is still ahead. */
+export function isUpcoming(c: ChargeRow, now = Date.now()): boolean {
+  if (!c.due_date) return false;
+  const t = Date.parse(c.due_date);
+  return Number.isFinite(t) && t > now;
+}
+
 // ── The open queue, by age ───────────────────────────────────────────────────
 
 export interface RequestBucket {

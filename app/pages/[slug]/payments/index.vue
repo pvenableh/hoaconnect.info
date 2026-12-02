@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { dueSplit, isUpcoming, num, owed } from "#core/shared/home/glances";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
   layout: "auth",
 });
 
-const { user } = useDirectusAuth();
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
 const { list: listRequests } = useDirectusItems<PaymentRequest>("payment_requests");
 const { list: listTransactions } = useDirectusItems<PaymentTransaction>("payment_transactions");
 
 // The member's hoa_members id (payment_requests.member is a hoa_members M2O).
 const memberId = computed(() => currentOrg.value?.id ?? null);
-const userEmail = computed(() => user.value?.email || "");
 
 // --- Data ---------------------------------------------------------------
 const { data: requests, status, refresh } = await useAsyncData(
@@ -75,9 +74,10 @@ const outstanding = computed(() =>
 const paid = computed(() =>
   (requests.value || []).filter((r) => r.status === "paid")
 );
-const totalDue = computed(() =>
-  outstanding.value.reduce((sum, r) => sum + (r.amount_remaining ?? r.amount ?? 0), 0)
-);
+// Directus sends money as strings: summed with `+` they concatenated, the total
+// was never above 0, and the header never said what was due. dueSplit reads them
+// as numbers and keeps next month's dues out of "due now", as Home does.
+const balance = computed(() => dueSplit(outstanding.value));
 
 // History came from two places — Stripe transactions, and requests an admin
 // marked paid offline — and used to render as two stacked `v-for`s in one
@@ -89,43 +89,39 @@ const history = computed(() => [
     id: `tx-${tx.id}`,
     description: tx.description || "Payment",
     date: tx.date_created,
-    amount: tx.amount,
+    amount: num(tx.amount),
     receiptUrl: tx.receipt_url || null,
   })),
   ...paid.value.map((r) => ({
     id: `req-${r.id}`,
     description: r.title,
     date: r.paid_at,
-    amount: r.amount,
+    amount: num(r.amount),
     receiptUrl: null,
   })),
-]);
+].sort((a, b) => (Date.parse(b.date ?? "") || 0) - (Date.parse(a.date ?? "") || 0)));
 
 const historyColumns = [
-  { key: "description", label: "Description", sortable: true },
-  { key: "date", label: "Date", sortable: true, hideOnMobile: true },
-  { key: "amount", label: "Amount", align: "right" as const, sortable: true, class: "tabular-nums" },
-  { key: "receiptUrl", label: "Receipt", align: "right" as const, hideOnMobile: true },
+  { key: "description", label: "Description" },
+  { key: "date", label: "Date" },
+  { key: "amount", label: "Amount", align: "right" as const, class: "tabular-nums" },
+  { key: "receiptUrl", label: "Receipt", align: "right" as const },
 ];
+// One payment, two lines: what and how much, then when (and a receipt link if
+// Stripe issued one). As a labelled card per cell it took four rows a payment
+// on a phone, each with "Receipt —" for every payment made offline.
+const historyStack = { primary: "description", end: "amount", meta: ["date", "receiptUrl"], bare: ["date", "receiptUrl"] };
 
 // --- Pay flow -----------------------------------------------------------
-const showPaymentModal = ref(false);
-const selectedRequest = ref<PaymentRequest | null>(null);
-
+// The same pay sheet Home opens: one charge, titled with what it is and what is
+// due. This page had its own centred "Make Payment" dialog, so paying the same
+// charge looked different depending on where you started.
+const payingId = ref<string | null>(null);
 const payRequest = (request: PaymentRequest) => {
-  selectedRequest.value = request;
-  showPaymentModal.value = true;
+  payingId.value = String(request.id);
 };
-
-const handlePaymentSuccess = async () => {
-  showPaymentModal.value = false;
-  selectedRequest.value = null;
-  // Stripe confirms async via webhook; refresh shortly after to pick up status.
-  setTimeout(() => refresh(), 1500);
-};
-const handlePaymentError = (error: Error) => {
-  console.error("Payment error:", error);
-};
+// Stripe confirms async via webhook; refresh shortly after to pick up status.
+const handlePaymentSuccess = () => setTimeout(() => refresh(), 1500);
 
 // --- Formatting ---------------------------------------------------------
 const currency = (value?: number | null) =>
@@ -133,6 +129,18 @@ const currency = (value?: number | null) =>
 
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "numeric", month: "long", day: "numeric" }, "No due date");
+
+// An active charge whose due date is still ahead is "Upcoming": a "Due" pill
+// beside "Due January 1" said due twice, about a charge not due yet.
+const statusLabel = (r: PaymentRequest) =>
+  r.status === "active" && isUpcoming(r) ? "Upcoming" : STATUS_LABEL[r.status as string] || r.status;
+
+// The type tag repeats the title when the title already names it
+// ("Monthly dues — November 2026" over "Monthly Dues").
+const showType = (r: PaymentRequest) => {
+  const label = TYPE_LABEL[r.request_type as string] || r.request_type;
+  return !!label && !String(r.title || "").toLowerCase().includes(String(label).toLowerCase());
+};
 
 const STATUS_LABEL: Record<string, string> = {
   active: "Due", overdue: "Overdue", partially_paid: "Partially Paid",
@@ -147,9 +155,14 @@ const TYPE_LABEL: Record<string, string> = {
   <div class="ui-kit min-h-screen t-bg">
     <PageContainer class="space-y-6">
       <AppPageHeader title="Payments" description="View and pay your HOA dues, assessments, and other charges.">
-        <template v-if="totalDue > 0" #meta>
-          <p class="mt-3 text-lg font-semibold t-text">
-            {{ currency(totalDue) }} <span class="t-text-muted font-normal">currently due</span>
+        <template v-if="balance.dueNow > 0 || balance.upcoming > 0" #meta>
+          <p class="mt-3 text-lg font-semibold t-text tabular-nums" data-testid="payments-due-now">
+            <template v-if="balance.dueNow > 0">
+              {{ currency(balance.dueNow) }} <span class="t-text-muted font-normal">due now</span>
+            </template>
+            <span v-if="balance.upcoming > 0" class="t-text-muted font-normal">
+              <template v-if="balance.dueNow > 0"> · </template>{{ currency(balance.upcoming) }} upcoming
+            </span>
           </p>
         </template>
       </AppPageHeader>
@@ -169,16 +182,17 @@ const TYPE_LABEL: Record<string, string> = {
       </div>
 
       <!-- Empty -->
-      <div v-else-if="!requests?.length" class="ios-card p-12 text-center">
-        <Icon name="heroicons:check-circle" class="mx-auto h-14 w-14 t-text-muted mb-3" />
-        <h3 class="text-lg font-medium t-text mb-1">You're all caught up</h3>
-        <p class="t-text-muted">You don't have any payment requests at this time.</p>
-      </div>
+      <AppEmptyState
+        v-else-if="!requests?.length"
+        icon="lucide:circle-check"
+        title="You're all caught up"
+        description="You have no charges from your community right now."
+      />
 
       <template v-else>
         <!-- Outstanding -->
         <section v-if="outstanding.length" class="space-y-3">
-          <h2 class="text-lg font-semibold t-text">Outstanding</h2>
+          <h2 class="type-section">Outstanding</h2>
           <!-- Own container so `.stagger-item`'s :nth-child counts cards rather
                than giving the first slot to the <h2>. -->
           <div class="grid gap-3">
@@ -197,10 +211,11 @@ const TYPE_LABEL: Record<string, string> = {
                     class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
                     :class="{
                       'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200': request.status === 'overdue',
-                      'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200': request.status === 'active',
+                      'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200': request.status === 'active' && !isUpcoming(request),
+                      't-bg-subtle t-text-secondary': request.status === 'active' && isUpcoming(request),
                       'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200': request.status === 'partially_paid',
                     }"
-                  >{{ STATUS_LABEL[request.status as string] || request.status }}</span>
+                  >{{ statusLabel(request) }}</span>
                 </div>
                 <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
                 <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-sm t-text-muted mt-2">
@@ -210,16 +225,16 @@ const TYPE_LABEL: Record<string, string> = {
                   <span v-if="request.reminder_sent_at" class="inline-flex items-center gap-1" data-testid="payment-reminder-sent">
                     <Icon name="heroicons:bell" class="h-4 w-4" /> Reminder sent {{ formatDate(request.reminder_sent_at) }}
                   </span>
-                  <span class="inline-flex items-center gap-1">
+                  <span v-if="showType(request)" class="inline-flex items-center gap-1">
                     <Icon name="heroicons:tag" class="h-4 w-4" /> {{ TYPE_LABEL[request.request_type as string] || request.request_type }}
                   </span>
                 </div>
               </div>
               <div class="sm:text-right sm:shrink-0">
                 <p class="text-2xl font-bold tabular-nums t-text">
-                  {{ currency(request.amount_remaining ?? request.amount) }}
+                  {{ currency(owed(request)) }}
                 </p>
-                <p v-if="(request.amount_paid || 0) > 0" class="text-sm t-text-muted">
+                <p v-if="num(request.amount_paid) > 0" class="text-sm t-text-muted">
                   of {{ currency(request.amount) }}
                 </p>
               </div>
@@ -230,7 +245,7 @@ const TYPE_LABEL: Record<string, string> = {
               <div class="w-full bg-black/[0.06] dark:bg-white/[0.08] rounded-full h-2">
                 <div
                   class="bg-blue-600 h-2 rounded-full"
-                  :style="{ width: `${Math.min(100, ((request.amount_paid || 0) / request.amount) * 100)}%` }"
+                  :style="{ width: `${Math.min(100, (num(request.amount_paid) / num(request.amount)) * 100)}%` }"
                 />
               </div>
               <p class="text-xs t-text-muted mt-1">{{ currency(request.amount_paid) }} paid</p>
@@ -253,6 +268,7 @@ const TYPE_LABEL: Record<string, string> = {
             <AppDataTable
               :columns="historyColumns"
               :rows="history"
+              :stack="historyStack"
               empty-title="No payments yet"
               empty-description="Payments you make will show up here with their receipts."
               empty-icon="lucide:receipt"
@@ -272,44 +288,17 @@ const TYPE_LABEL: Record<string, string> = {
                   :href="value as string"
                   target="_blank"
                   rel="noopener"
-                  class="inline-flex items-center justify-center w-9 h-9 rounded-full t-bg-subtle hover:opacity-80 transition-opacity"
-                  title="View receipt"
+                  class="inline-flex items-center gap-1 t-text-accent underline-offset-2 hover:underline"
                 >
-                  <Icon name="heroicons:arrow-top-right-on-square" class="h-4 w-4" />
+                  Receipt <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
                 </a>
-                <span v-else class="t-text-muted">—</span>
               </template>
             </AppDataTable>
           </div>
         </section>
       </template>
 
-      <!-- Payment modal -->
-      <!-- allow-form-dialog: Stripe checkout (card in Stripe's iframe), not a record form; its fields are Stripe's, so the sheet's dirty check and ⌘↩ cannot see them. -->
-      <Dialog v-model:open="showPaymentModal">
-        <AppDialogContent class="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Make Payment</DialogTitle>
-            <DialogDescription>{{ selectedRequest?.title }}</DialogDescription>
-          </DialogHeader>
-          <div v-if="selectedRequest" class="py-2">
-            <PaymentMethods
-              :email="userEmail"
-              :amount="Number(selectedRequest.amount_remaining ?? selectedRequest.amount ?? 0)"
-              :metadata="{
-                organizationId: selectedRequest.organization,
-                memberId: selectedRequest.member,
-                paymentRequestId: selectedRequest.id,
-                description: selectedRequest.title,
-                routeDuesToConnect: true,
-              }"
-              return-url="/payments?payment_success=true"
-              @success="handlePaymentSuccess"
-              @error="handlePaymentError"
-            />
-          </div>
-        </AppDialogContent>
-      </Dialog>
+      <HomePaySheet :charge-id="payingId" @close="payingId = null" @paid="handlePaymentSuccess" />
     </PageContainer>
   </div>
 </template>

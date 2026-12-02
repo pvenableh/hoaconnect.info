@@ -216,3 +216,19 @@ describe("summariseOccupancy", () => {
     expect(summariseOccupancy([])).toEqual({ counts: {}, recorded: 0, ownerPct: null });
   });
 });
+
+describe("dueSplit", () => {
+  it("splits an open balance at today, reading money as strings", async () => {
+    const { dueSplit, isUpcoming } = await import("../../core/shared/home/glances");
+    const charges = [
+      { status: "overdue", amount: "250.00", amount_remaining: "250.00", due_date: "2026-08-01" },
+      { status: "active", amount: "250.00", amount_remaining: "250.00", due_date: "2026-08-24" },
+      { status: "active", amount: "250.00", amount_remaining: "250.00", due_date: "2026-09-01" },
+      { status: "paid", amount: "250.00", amount_remaining: "0", due_date: "2026-07-01" },
+      { status: "active", amount: "40", amount_remaining: null, due_date: null },
+    ];
+    expect(dueSplit(charges, nowMs)).toEqual({ dueNow: 540, upcoming: 250 });
+    expect(isUpcoming(charges[2]!, nowMs)).toBe(true);
+    expect(isUpcoming(charges[4]!, nowMs)).toBe(false);
+  });
+});
