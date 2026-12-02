@@ -165,12 +165,16 @@ const fdate = (d?: string | null) => formatCalendarDay(d);
 
 // Columns. The identity column (who, or what happened) stays on the phone; the
 // rest is context and folds away, so a charge is still readable one-handed.
+// One line of activity, two lines tall: what (with its in/out mark) and the
+// signed amount, then who and when. As a labelled card per cell it put the mark
+// on a line of its own and pushed the amount off a phone's right edge.
 const activityColumns = [
-  { key: "kind", label: "", class: "w-10" },
   { key: "label", label: "Activity" },
-  { key: "date", label: "Date", hideOnMobile: true, class: "whitespace-nowrap" },
+  { key: "member", label: "From or to" },
+  { key: "date", label: "Date", class: "whitespace-nowrap" },
   { key: "amount", label: "Amount", align: "right" as const, class: "tabular-nums" },
 ];
+const activityStack = { primary: "label", end: "amount", meta: ["member", "date"], bare: ["member", "date"] };
 
 const chargeColumns = [
   { key: "member", label: "Member", sortable: true, value: (r: PaymentRequest) => memberName(r.member) },
@@ -181,6 +185,16 @@ const chargeColumns = [
   { key: "actions", label: "Actions", align: "right" as const },
 ];
 
+// On a phone a charge is two lines (what and its status, then who, how much,
+// when and its actions) instead of a labelled card of five: 159 px a charge at
+// 375. The desktop table keeps its columns.
+const { isCompact: phone } = useWidthClass();
+const chargeStack = computed(() =>
+  phone.value
+    ? { primary: "title", end: "status", meta: ["member", "amount", "due_date", "actions"], bare: ["member", "amount", "due_date", "actions"] }
+    : undefined,
+);
+
 const scheduleColumns = [
   { key: "member", label: "Member", sortable: true, value: (r: any) => memberName(r.member) },
   { key: "title", label: "Title", sortable: true },
@@ -190,6 +204,12 @@ const scheduleColumns = [
   { key: "status", label: "Status", hideOnMobile: true },
   { key: "actions", label: "Actions", align: "right" as const },
 ];
+// On a phone the card hid a schedule's status, so a paused one read as live.
+const scheduleStack = computed(() =>
+  phone.value
+    ? { primary: "title", end: "status", meta: ["member", "amount", "frequency", "next_payment_date", "actions"], bare: ["member", "amount", "frequency", "next_payment_date", "actions"] }
+    : undefined,
+);
 
 // Summary chart on the Charges tab: one bar per status filter. Tapping a bar
 // filters the table to that status; tapping it again, or Clear filter, lifts it.
@@ -316,22 +336,24 @@ const TYPE_FILTERS = [
             class="px-2 pb-2"
             :columns="activityColumns"
             :rows="recentActivity"
+            :stack="activityStack"
             :row-key="(a: any) => `${a.kind}-${a.date}-${a.label}`"
             empty-title="No activity yet"
             empty-description="Money in and out will appear here as it happens."
             empty-icon="lucide:arrow-left-right"
           >
-            <template #cell-kind="{ row }">
-              <span
-                class="inline-flex items-center justify-center w-8 h-8 rounded-full"
-                :class="row.kind === 'in' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
-              >
-                <Icon :name="row.kind === 'in' ? 'lucide:arrow-down-left' : 'lucide:arrow-up-right'" class="w-4 h-4" />
-              </span>
-            </template>
             <template #cell-label="{ row }">
-              <span class="t-text">{{ row.label }}</span>
-              <span class="t-text-muted text-xs ml-2">{{ row.member }}</span>
+              <span class="inline-flex items-start gap-2">
+                <span
+                  class="mt-0.5 inline-flex shrink-0 items-center justify-center w-5 h-5 rounded-full"
+                  :class="row.kind === 'in' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
+                  role="img"
+                  :aria-label="row.kind === 'in' ? 'Money in' : 'Money out'"
+                >
+                  <Icon :name="row.kind === 'in' ? 'lucide:arrow-down-left' : 'lucide:arrow-up-right'" class="w-3 h-3" />
+                </span>
+                <span class="t-text">{{ row.label }}</span>
+              </span>
             </template>
             <template #cell-date="{ value }">
               <span class="t-text-muted">{{ fdate(value as string) }}</span>
@@ -350,6 +372,7 @@ const TYPE_FILTERS = [
         v-else-if="tab === 'charges'"
         :resource="charges"
         :columns="chargeColumns"
+        :stack="chargeStack"
         :noun="{ one: 'charge', other: 'charges' }"
         :can-create="canWrite"
         create-label="New charge"
@@ -360,7 +383,10 @@ const TYPE_FILTERS = [
         @create="openNew"
       >
         <template #summary="{ activeStatus, setStatus, clear, isFiltered }">
-          <div class="ios-card p-4 flex-1 min-w-[16rem]">
+          <!-- Not on a phone: there it repeated the Outstanding and Collected
+               figures directly above it and pushed the first charge off screen.
+               Filters still filters by status. -->
+          <div class="ios-card p-4 flex-1 min-w-[16rem] hidden sm:block">
             <AppChartBars
               :data="statusBars"
               :series="statusSeries"
@@ -398,7 +424,7 @@ const TYPE_FILTERS = [
           <span class="font-medium t-text">{{ currency(value as number) }}</span>
         </template>
         <template #cell-status="{ row }">
-          <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="CHARGE_STATUS_CLASS[chargeStatusOf(row)]">
+          <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="chargeStatusClass(row)">
             {{ chargeStatusLabel(row) }}
           </span>
         </template>
@@ -456,6 +482,7 @@ const TYPE_FILTERS = [
         <div class="ios-card overflow-hidden px-2 pb-2">
           <AppDataTable
             :columns="scheduleColumns"
+            :stack="scheduleStack"
             :rows="schedules || []"
             empty-title="No recurring charges"
             empty-description="Set a charge to repeat and it will bill on its own from here."
