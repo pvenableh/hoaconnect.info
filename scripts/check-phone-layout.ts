@@ -51,6 +51,17 @@ if (discover) {
 const results: ProbeResult[] = [];
 for (const path of routes) {
   const page = await ctx.newPage();
+  // What the page said while it loaded: console errors, hydration warnings,
+  // uncaught errors, 5xx and 404 responses. Any of them fails the route.
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    const t = m.text();
+    if (m.type() === "error" || /hydration/i.test(t)) problems.push(`console ${m.type()}: ${t.slice(0, 160)}`);
+  });
+  page.on("pageerror", (e) => problems.push(`uncaught: ${e.message.slice(0, 160)}`));
+  page.on("response", (r) => {
+    if (r.status() >= 500 || r.status() === 404) problems.push(`${r.status()} ${r.url().replace(base, "").slice(0, 120)}`);
+  });
   try {
     await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded", timeout: 120000 });
     await page.addStyleTag({ content: NO_MOTION });
@@ -61,8 +72,10 @@ for (const path of routes) {
       .waitForFunction(() => !document.querySelector("main .spinner-ios"), undefined, { timeout: 10000 })
       .catch(() => {});
     const r = (await page.evaluate(probe)) as ProbeResult;
+    if (problems.length) r.pass = false;
     results.push(r);
     console.log(formatLine(path, r));
+    for (const p of [...new Set(problems)].slice(0, 5)) console.log(`    ! ${p}`);
     if (!r.pass && r.overflow?.length) console.log("   ", JSON.stringify(r.overflow.slice(0, 3)));
   } catch (e) {
     results.push({ pass: false, overflowCount: 0, firstRowTop: null });
