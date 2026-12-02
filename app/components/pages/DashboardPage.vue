@@ -295,8 +295,10 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
     </ClientOnly>
 
     <PageContainer class="space-y-6">
+        <!-- allow-page-eyebrow: none, because the community's name is the nav's own first
+             line, and a kicker repeating it stacked "HARBORVIEW LOFTS / Today" on a phone. -->
         <AppPageHeader
-          :eyebrow="stats.organization"
+          eyebrow=""
           title="Today"
           description="Here's how your community is doing."
         />

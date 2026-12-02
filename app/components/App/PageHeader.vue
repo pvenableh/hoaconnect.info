@@ -30,7 +30,7 @@ const props = withDefaults(
      * of the viewer's own dock the page sits in (registry `dockLabelForPath`,
      * §3.3) — an admin's hub, a resident's group — so it cannot drift from the
      * dock, and none when it would repeat the title. Pass one only where a page
-     * names something else (Today's community name, a document's kind);
+     * names something else (a document's kind), or `""` for none;
      * `audit:page-eyebrow` holds literals.
      */
     eyebrow?: string;
@@ -184,12 +184,13 @@ watchEffect(() => {
   .page-header__actions > :deep(*:last-child) {
     flex-basis: 100%;
   }
-  /* A More menu shares the primary's row: it keeps its own width, the primary takes the rest. */
+  /* A More menu shares the primary's row: it keeps its own width, the primary takes the rest.
+     `~`, not `+`: desktop-only buttons (hidden here) may sit between the two. */
   .page-header__actions > :deep([data-header-more]) {
     flex: 0 0 auto;
     width: auto;
   }
-  .page-header__actions > :deep([data-header-more] + *:last-child) {
+  .page-header__actions > :deep([data-header-more] ~ *:last-child) {
     flex: 1 1 0;
     min-width: 8rem;
   }
