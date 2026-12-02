@@ -1584,3 +1584,18 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 		background-image: linear-gradient(to top, var(--background) 30%, transparent);
 	}
 }
+
+/* shadcn's Alert gives its icon a grid column only for an <svg> child
+   (`has-[>svg]:`). <Icon> renders a CSS-mask <span class="iconify">, so the
+   icon got a zero-width column and sat on the title's first word in every
+   alert. Give a span icon the same column, size and nudge as the stock svg. */
+[data-slot='alert']:has(> .iconify) {
+  grid-template-columns: calc(var(--spacing) * 4) 1fr;
+  column-gap: calc(var(--spacing) * 3);
+}
+[data-slot='alert'] > .iconify {
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
+  transform: translateY(calc(var(--spacing) * 0.5));
+  color: currentColor;
+}
