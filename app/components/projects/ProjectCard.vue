@@ -10,6 +10,8 @@ import { PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 const props = defineProps<{
   project: ProjectRow;
   draggable?: boolean;
+  /** On the board the column already names the status; don't say it again on the card. */
+  hideStatus?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: "open", project: ProjectRow, ev: MouseEvent): void }>();
@@ -59,6 +61,7 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
     <div class="flex items-start justify-between gap-2">
       <h3 class="font-semibold t-text leading-snug line-clamp-2">{{ project.title }}</h3>
       <span
+        v-if="!hideStatus"
         class="shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
         :style="{
           backgroundColor: `color-mix(in srgb, var(--theme-accent-primary) 12%, transparent)`,

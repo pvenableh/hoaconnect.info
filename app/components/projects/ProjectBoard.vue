@@ -94,7 +94,7 @@ async function onDrop(colKey: ProjectStatus) {
           @dragstart="onDragStart(project)"
           @dragend="onDragEnd"
         >
-          <ProjectsProjectCard :project="project" draggable @open="(p, ev) => emit('open', p, ev)" />
+          <ProjectsProjectCard :project="project" draggable hide-status @open="(p, ev) => emit('open', p, ev)" />
         </div>
 
         <!-- A drop hint only where a pointer can drag; a phone stacks the columns,

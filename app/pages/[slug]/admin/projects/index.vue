@@ -18,6 +18,11 @@ const view = ref<"board" | "list" | "timeline">("board");
 // Set once the person picks a view themselves, so a refresh never overrides it.
 const viewPicked = ref(false);
 const statusFilter = ref<string>("active-set");
+const VIEWS = [
+  { value: "board", label: "Board", icon: "lucide:columns-3" },
+  { value: "list", label: "List", icon: "lucide:list" },
+  { value: "timeline", label: "Timeline", icon: "lucide:gantt-chart" },
+];
 const showNew = ref(false);
 // "+ New → New Project" and Spotlight land here with ?new=project.
 useCreateIntent("project", () => {
@@ -92,27 +97,24 @@ useHead({ bodyAttrs: { class: "" } });
 
       <!-- View switch + filters -->
       <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div class="inline-flex rounded-full t-bg-alt p-0.5">
-          <button
-            v-for="opt in [{ k: 'board', i: 'lucide:columns-3', l: 'Board' }, { k: 'list', i: 'lucide:list', l: 'List' }, { k: 'timeline', i: 'lucide:gantt-chart', l: 'Timeline' }]"
-            :key="opt.k"
-            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors"
-            :class="view === opt.k ? 't-bg-elevated t-text shadow-sm' : 't-text-muted'"
-            @click="view = opt.k as 'board' | 'list' | 'timeline'; viewPicked = true"
-          >
-            <Icon :name="opt.i" class="w-4 h-4" />{{ opt.l }}
-          </button>
-        </div>
+        <AppSegmentedControl
+          :model-value="view"
+          :items="VIEWS"
+          size="sm"
+          label="Show projects as"
+          @update:model-value="(v: string) => { view = v as 'board' | 'list' | 'timeline'; viewPicked = true; }"
+        />
 
-        <div v-if="view !== 'timeline'" class="inline-flex gap-1.5">
-          <button
-            v-for="opt in [{ k: 'active-set', l: 'Active' }, { k: 'all', l: 'All' }, { k: 'archived', l: 'Archived' }]"
-            :key="opt.k"
-            class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
-            :class="statusFilter === opt.k ? 't-bg-accent/20 t-text-accent' : 't-bg-alt t-text-muted hover:t-bg-subtle'"
-            @click="statusFilter = opt.k"
-          >{{ opt.l }}</button>
-        </div>
+        <Select v-if="view !== 'timeline'" v-model="statusFilter">
+          <AppSelectTrigger class="w-36 rounded-full" aria-label="Which projects">
+            <SelectValue />
+          </AppSelectTrigger>
+          <AppSelectContent>
+            <SelectItem value="active-set">Active</SelectItem>
+            <SelectItem value="all">All</SelectItem>
+            <SelectItem value="archived">Archived</SelectItem>
+          </AppSelectContent>
+        </Select>
       </div>
 
       <!-- Org-wide timeline fetches all projects itself -->
