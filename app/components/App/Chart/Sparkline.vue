@@ -5,6 +5,10 @@
  * reads --chart-1, and says so when there are fewer than two points.
  *
  * Client-only with a reserved box, so the row never shifts on hydration.
+ *
+ * It draws in by uncovering left to right (a clip), not by a stroke dash: with
+ * `vector-effect: non-scaling-stroke` WebKit measures a `pathLength` dash in
+ * screen space, so on an iPhone the line stopped short of its last points.
  */
 const props = withDefaults(
   defineProps<{
@@ -13,6 +17,8 @@ const props = withDefaults(
     height?: number;
     /** Accessible name for the line, e.g. "Dues, last 12 months". */
     label?: string;
+    /** Take the container's width (a card of its own) instead of `width`. */
+    fill?: boolean;
   }>(),
   { width: 120, height: 32 },
 );
@@ -33,7 +39,7 @@ const points = computed(() => {
 
 <template>
   <ClientOnly>
-    <div v-if="values.length < 2" class="flex items-center" :style="{ height: `${height}px`, width: `${width}px` }">
+    <div v-if="values.length < 2" class="flex items-center" :style="{ height: `${height}px`, width: fill ? '100%' : `${width}px` }">
       <!-- allow-bare-empty: a figure beside a number, its note is inline copy, not a page empty state -->
       <span class="type-micro t-text-muted">No trend yet</span>
     </div>
@@ -41,11 +47,12 @@ const points = computed(() => {
       v-else
       role="img"
       :aria-label="label ?? 'Trend'"
-      :width="width"
+      :width="fill ? '100%' : width"
       :height="height"
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
-      class="overflow-visible"
+      class="mark-draw overflow-visible"
+      :class="{ 'is-drawn': drawn }"
     >
       <polyline
         :points="points"
@@ -55,30 +62,28 @@ const points = computed(() => {
         stroke-linejoin="round"
         stroke-linecap="round"
         vector-effect="non-scaling-stroke"
-        pathLength="1"
-        class="mark-draw"
-        :class="{ 'is-drawn': drawn }"
       />
     </svg>
     <template #fallback>
-      <div :style="{ height: `${height}px`, width: `${width}px` }" />
+      <div :style="{ height: `${height}px`, width: fill ? '100%' : `${width}px` }" />
     </template>
   </ClientOnly>
 </template>
 
 <style scoped>
+/* Uncovered left to right. The inset keeps the round caps and the stroke that
+   overflows the box (overflow-visible) from being clipped once drawn. */
 .mark-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  clip-path: inset(-4px 100% -4px -4px);
 }
 .mark-draw.is-drawn {
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 640ms var(--ease-out-expo);
+  clip-path: inset(-4px -4px -4px -4px);
+  transition: clip-path 640ms var(--ease-out-expo);
 }
 @media (prefers-reduced-motion: reduce) {
   .mark-draw,
   .mark-draw.is-drawn {
-    stroke-dashoffset: 0;
+    clip-path: none;
     transition: none;
   }
 }

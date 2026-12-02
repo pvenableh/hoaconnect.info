@@ -34,7 +34,7 @@ const trend = computed(() => money.months.value.map((m) => m.collected));
       </AppCard>
       <AppCard class="p-4" data-testid="home-collections-trend">
         <p class="text-sm font-medium t-text">Collected, last 12 months</p>
-        <AppChartSparkline v-if="money.hasCollections.value" :values="trend" :width="220" :height="40" label="Collected, last 12 months" />
+        <AppChartSparkline v-if="money.hasCollections.value" :values="trend" fill :height="40" label="Collected, last 12 months" />
         <p v-else class="text-sm t-text-muted">Nothing collected yet.</p>
       </AppCard>
       <AppCard class="p-4 sm:col-span-2" data-testid="home-contracts-heatstrip">

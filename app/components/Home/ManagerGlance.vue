@@ -33,7 +33,7 @@ const hasResponse = computed(() => response.value.some((v) => v > 0));
       </AppCard>
       <AppCard class="p-4" data-testid="home-response-spark">
         <p class="text-sm font-medium t-text">Hours to finish, last 8 weeks</p>
-        <AppChartSparkline v-if="hasResponse" :values="response" :width="220" :height="40" label="Average hours to finish, last 8 weeks" />
+        <AppChartSparkline v-if="hasResponse" :values="response" fill :height="40" label="Average hours to finish, last 8 weeks" />
         <p v-else class="text-sm t-text-muted">Nothing finished in the last 8 weeks.</p>
       </AppCard>
     </div>
