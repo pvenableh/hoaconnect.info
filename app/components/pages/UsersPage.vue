@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { HoaMember, DirectusUser, HoaUnit } from "#core/types/directus";
+import { lastSeen } from "#core/shared/members/last-seen";
 
 const { confirm } = useConfirm();
 
@@ -142,17 +143,21 @@ const { data: membersWithoutAccounts, refresh: refreshMembersWithoutAccounts } =
 );
 
 // Last access per sign-in: Directus refuses that field to every role policy, so a
-// server route reads it. Best effort — without it the column says "Never".
-const { data: lastAccess } = await useAsyncData(
+// server route reads it. Best effort: a failed read shows nothing, not "Never".
+const { data: lastAccess, status: lastAccessStatus } = await useAsyncData(
   `hoa-accounts-last-access-${orgId.value}`,
   async () => {
     if (!orgId.value) return {} as Record<string, string | null>;
     return await $fetch<Record<string, string | null>>("/api/hoa/accounts-last-access", {
       query: { organizationId: orgId.value },
-    }).catch(() => ({}) as Record<string, string | null>);
+    }).catch(() => null);
   },
   { watch: [orgId], server: false }
 );
+const lastAccessLookup = computed(() =>
+  lastAccessStatus.value === "idle" || lastAccessStatus.value === "pending" ? ("loading" as const) : (lastAccess.value ?? null)
+);
+const seenFor = (userId: string | null | undefined) => lastSeen(lastAccessLookup.value, userId);
 
 // Fetch pending join requests
 const { data: joinRequests, refresh: refreshJoinRequests } = await useAsyncData(
@@ -419,17 +424,6 @@ const formatDate = (date: string) => {
   });
 };
 
-const formatLastAccess = (date: string | null) => {
-  if (!date) return "Never";
-  const d = new Date(date);
-  const now = new Date();
-  const diffDays = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays} days ago`;
-  return formatDate(date);
-};
 
 // Every one of these was a light-only pair, so a status badge in dark mode was
 // dark text on a near-white chip. Status tokens carry both grounds.
@@ -564,7 +558,11 @@ useSeoMeta({
                       <span class="text-xs px-2 py-0.5 rounded-full font-medium capitalize" :class="getStatusBadgeClass(row.status as string)">
                         {{ row.status }}
                       </span>
-                      <span>{{ lastAccess ? formatLastAccess(lastAccess[row.user?.id as string] ?? null) : "" }}</span>
+                      <template v-for="seen in [seenFor(row.user?.id)]" :key="seen.kind">
+                        <span v-if="seen.kind === 'loading'" class="inline-block h-3 w-20 rounded bg-muted animate-pulse" aria-hidden="true" />
+                        <time v-else-if="seen.kind === 'seen'" :datetime="seen.iso" :title="new Date(seen.iso).toLocaleString()">{{ seen.label }}</time>
+                        <span v-else-if="seen.kind === 'never'">{{ seen.label }}</span>
+                      </template>
                     </p>
                   </div>
                   <DropdownMenu>
