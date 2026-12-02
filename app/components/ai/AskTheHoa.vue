@@ -43,14 +43,19 @@ const error = ref<string | null>(null);
 
 // The questions this actually answers well, so the first thing an owner sees is
 // a working example rather than an empty box daring them to guess the format.
+// Each holds for any community with a Ledger: paid expenses and published
+// documents are what every Ledger records, where a question about a manager
+// change or one decision has nothing behind it in most communities. Not "what's
+// happened lately?": recent entries ride along as context but never make a
+// question answerable on their own (`relevantCount` in ask.ts), so it refuses.
 const EXAMPLES = [
-  "When did the board change managers?",
   "What has the community spent money on?",
-  "What did we decide about the lobby?",
+  "What did we pay for maintenance?",
+  "Which documents were published recently?",
 ];
 
 const placeholder = computed(() =>
-  props.examples ? "e.g. When did the board change managers?" : "Ask about the community's documents"
+  props.examples ? "e.g. What has the community spent money on?" : "Ask about the community's documents"
 );
 
 const canAsk = computed(() => question.value.trim().length > 2 && !asking.value);
