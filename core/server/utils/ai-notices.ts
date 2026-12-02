@@ -37,6 +37,8 @@
 import { vendorEndsOn } from "#core/shared/vendors/contract-end";
 import { readItems } from "@directus/sdk";
 import type { BatchSpec, ReadSpec } from "./directus-graphql";
+import { withBalances } from "#core/shared/money/member-balance";
+import { withOpenBalances } from "./member-balance";
 import { actionByKey } from "#core/shared/ai/actions";
 import {
   attentionPriority,
@@ -360,7 +362,7 @@ export function requestNoticesOf(request: any, requestId: string, now: Date): AI
 
 const MEMBER_FIELDS = [
   "id", "first_name", "last_name", "status",
-  "outstanding_balance", "payment_status", "last_payment_date",
+  "payment_status", "last_payment_date",
 ] as const;
 
 export async function generateMemberNotices(
@@ -370,7 +372,10 @@ export async function generateMemberNotices(
   now: Date
 ): Promise<AINotice[]> {
   const member = await readOwn(directus, "hoa_members", memberId, organizationId, MEMBER_FIELDS);
-  return member ? memberNoticesOf(member, memberId, now) : [];
+  if (!member) return [];
+  // What is owed comes from the open charges; `outstanding_balance` is never written.
+  const [withBalance] = await withOpenBalances(directus, organizationId, [member]);
+  return memberNoticesOf(withBalance, memberId, now);
 }
 
 /** The notices for one member row (MEMBER_FIELDS). Pure. */
@@ -880,7 +885,6 @@ export async function collectOrgNotices(
       _and: [
         org,
         { status: { _eq: "active" } },
-        { outstanding_balance: { _gt: 0 } },
       ],
     }),
     projects: list("hoa_projects", PROJECT_FIELDS, { _and: [org, { status: { _in: ["planning", "active", "on_hold"] } }] }),
@@ -904,7 +908,8 @@ export async function collectOrgNotices(
 
   const all: AINotice[] = [
     ...each(read.requests, requestNoticesOf),
-    ...each(read.members, memberNoticesOf),
+    // The sweep already read the open charges (invoices); the balance is their sum.
+    ...each(withBalances(read.members, read.invoices), memberNoticesOf),
     ...each(read.projects, projectNoticesOf),
     ...channels.flatMap((c, i) =>
       safely(() => channelNoticesOf(c, (newest as Record<string, any[]>)[`m${i}`]?.[0] ?? null, String(c.id), now))

@@ -38,6 +38,7 @@ import {
   type RecipientStore,
   type Worker,
 } from "./email-send-queue";
+import { withOpenBalances } from "./member-balance";
 import { RENDER_ORG_FIELDS, type RenderOrg } from "./email-send-render";
 
 type DirectusLike = { request: (op: any) => Promise<any> };
@@ -63,7 +64,7 @@ export class EmailComplianceRefusal extends Error {
 export function audienceFields(withSuppression: boolean): unknown[] {
   return [
     "id", "first_name", "last_name", "email", "phone", "member_type", "company",
-    "outstanding_balance", "payment_status", "last_payment_amount", "last_payment_date",
+    "payment_status", "last_payment_amount", "last_payment_date",
     ...(withSuppression ? MEMBER_SUPPRESSION_FIELDS : []),
     // `member_type` and `end_date` are what residencyFor() reads off the link;
     // the rest feeds the unit merge fields.
@@ -276,7 +277,8 @@ export async function prepareAudience(
   directus: DirectusLike,
   audience: AudienceMember[],
   emailClass: EmailClass,
-  tokensAvailable: boolean
+  tokensAvailable: boolean,
+  organizationId: string
 ): Promise<PreparedAudience> {
   const { recipients, suppressed } = partitionAudience(audience, emailClass);
   const stats = {
@@ -284,7 +286,9 @@ export async function prepareAudience(
     optedOut: suppressed.filter((s) => s.reason === "opted_out").length,
   };
   const minted = emailClass === "community" && tokensAvailable ? await ensureUnsubscribeTokens(directus, recipients) : recipients;
-  return { recipients: minted, suppressed, stats };
+  // "Balance due" merges what the open charges say (one read for the audience).
+  const withBalance = await withOpenBalances(directus, organizationId, minted);
+  return { recipients: withBalance, suppressed, stats };
 }
 
 export function plannedFor(
@@ -387,7 +391,7 @@ export async function enqueueScheduled(
     Array.isArray(email.recipient_ids) ? (email.recipient_ids as string[]) : null,
     compliance3a.members
   );
-  const prepared = await prepareAudience(directus, audience, compliance.emailClass, compliance3a.members);
+  const prepared = await prepareAudience(directus, audience, compliance.emailClass, compliance3a.members, organizationId);
   if (!prepared.recipients.length) {
     throw new EmailComplianceRefusal(
       "all_recipients_suppressed",

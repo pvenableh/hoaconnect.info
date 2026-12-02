@@ -178,7 +178,7 @@ describe("tenancy", () => {
 
   it("puts the org filter on every single-entity read", async () => {
     rows.hoa_members = [
-      { id: "m1", organization: ORG, status: "active", outstanding_balance: "10.00" },
+      { id: "m1", organization: ORG, status: "active" },
     ];
     await generateMemberNotices(directus, "m1", ORG, NOW);
     expect(ops[0].query.filter.organization).toEqual({ _eq: ORG });
@@ -272,10 +272,12 @@ describe("member balances", () => {
       {
         id: "m1", organization: ORG, status: "active",
         first_name: "Ada", last_name: "Lovelace",
-        outstanding_balance: "600.75", payment_status: "overdue",
+        payment_status: "overdue",
         last_payment_date: daysAgo(40),
       },
     ];
+    // The balance is what open charges say; `outstanding_balance` is never written.
+    rows.payment_requests = [{ id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "600.75", amount_remaining: "600.75", due_date: daysAhead(5) }];
     const [n] = await generateMemberNotices(directus, "m1", ORG, NOW);
     expect(n.title).toContain("$600.75");
     expect(Number.isFinite(n.score)).toBe(true);
@@ -284,15 +286,16 @@ describe("member balances", () => {
 
   it("says nothing when the balance is zero or settled", async () => {
     rows.hoa_members = [
-      { id: "m1", organization: ORG, status: "active", outstanding_balance: "0.00" },
+      { id: "m1", organization: ORG, status: "active" },
     ];
     expect(await generateMemberNotices(directus, "m1", ORG, NOW)).toEqual([]);
   });
 
   it("ignores an inactive member", async () => {
     rows.hoa_members = [
-      { id: "m1", organization: ORG, status: "inactive", outstanding_balance: "900.00" },
+      { id: "m1", organization: ORG, status: "inactive" },
     ];
+    rows.payment_requests = [{ id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "900.00", amount_remaining: "900.00", due_date: daysAhead(5) }];
     expect(await generateMemberNotices(directus, "m1", ORG, NOW)).toEqual([]);
   });
 
@@ -300,8 +303,9 @@ describe("member balances", () => {
     // No last_payment_date means no anchor. Scoring it as ancient is exactly
     // how a nine-year-old account pins itself to the top of the feed.
     rows.hoa_members = [
-      { id: "m1", organization: ORG, status: "active", outstanding_balance: "300.00", last_payment_date: null },
+      { id: "m1", organization: ORG, status: "active", last_payment_date: null },
     ];
+    rows.payment_requests = [{ id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "300.00", amount_remaining: "300.00", due_date: daysAhead(5) }];
     const [n] = await generateMemberNotices(directus, "m1", ORG, NOW);
     expect(n.description).toContain("no payment has been recorded");
     expect(n.priority).not.toBe("urgent");
@@ -548,10 +552,10 @@ describe("the sweep", () => {
     ];
     rows.hoa_members = [
       { id: "m1", organization: ORG, status: "active", first_name: "Ada", last_name: "L",
-        outstanding_balance: "600.75", payment_status: "delinquent", last_payment_date: daysAgo(40) },
-      { id: "m2", organization: ORG, status: "active", outstanding_balance: "12.00" },
-      { id: "m3", organization: ORG, status: "active", outstanding_balance: "0.00" },
-      { id: "m4", organization: ORG, status: "inactive", outstanding_balance: "90.00" },
+        payment_status: "delinquent", last_payment_date: daysAgo(40) },
+      { id: "m2", organization: ORG, status: "active" },
+      { id: "m3", organization: ORG, status: "active" },
+      { id: "m4", organization: ORG, status: "inactive" },
     ];
     rows.hoa_projects = [
       { id: "p1", organization: ORG, status: "active", title: "Roof", date_updated: daysAgo(90),
@@ -586,6 +590,9 @@ describe("the sweep", () => {
         amount_paid: "200.00", amount_remaining: "1000.00", due_date: daysAhead(-10) },
       { id: "i2", organization: ORG, status: "active", title: "Q4", amount: "300.00", due_date: daysAhead(-2) },
       { id: "i3", organization: ORG, status: "paid", title: "Q2", amount: "300.00", due_date: daysAhead(-40) },
+      { id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "600.75", amount_remaining: "600.75", due_date: daysAhead(5) },
+      { id: "owes-m2", organization: ORG, status: "active", member: "m2", amount: "12.00", amount_remaining: "12.00", due_date: daysAhead(5) },
+      { id: "owes-m4", organization: ORG, status: "active", member: "m4", amount: "90.00", amount_remaining: "90.00", due_date: daysAhead(5) },
     ];
     rows.ai_wallets = [
       { id: "w1", organization: ORG, balance_credits: 10, allowance_credits: 500,
@@ -646,9 +653,10 @@ describe("the Board Room agenda", () => {
   it("buckets money from both members and invoices into one subject", async () => {
     rows.hoa_members = [
       { id: "m1", organization: ORG, status: "active", first_name: "Ada", last_name: "L",
-        outstanding_balance: "600.00", last_payment_date: daysAgo(40) },
+        last_payment_date: daysAgo(40) },
     ];
     rows.payment_requests = [
+      { id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "600.00", amount_remaining: "600.00", due_date: daysAhead(5) },
       { id: "i1", organization: ORG, status: "active", title: "Q3", amount: "1200.00",
         amount_remaining: "1200.00", due_date: daysAhead(-10) },
     ];

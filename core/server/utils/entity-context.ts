@@ -14,6 +14,7 @@
 // getTypedDirectus is auto-imported from server/utils/directus.ts.
 
 import { readItems } from "@directus/sdk";
+import { withOpenBalances } from "./member-balance";
 import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
 
 /** ~800-token budget (≈ chars/4) for a whole dossier — keep the prompt lean. */
@@ -134,13 +135,14 @@ async function buildMemberContext(orgId: string, id: string): Promise<string | n
     ...RESIDENCY_UNIT_FIELDS,
     "status",
     "payment_status",
-    "outstanding_balance",
     "last_payment_date",
     "last_payment_amount",
     "total_payments",
     "mailing_address",
   ]);
   if (!m) return null;
+  // Owed comes from the open charges; `outstanding_balance` is never written.
+  m.outstanding_balance = (await withOpenBalances(getTypedDirectus() as any, orgId, [m]))[0]!.outstanding_balance;
 
   const lines: string[] = [];
   const name = [m.first_name, m.last_name].filter(Boolean).join(" ") || "(unnamed member)";

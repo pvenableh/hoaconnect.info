@@ -299,6 +299,8 @@ export function fakeDirectus(store: MemoryStore, fx: {
   org: Record<string, any>;
   members: Array<Record<string, any>>;
   board?: string[];
+  /** Open `payment_requests` rows (what "Balance due" is computed from). */
+  charges?: Array<Record<string, any>>;
   provisioned?: { queue: boolean; compliance: boolean };
 }) {
   const ops: any[] = [];
@@ -326,6 +328,10 @@ export function fakeDirectus(store: MemoryStore, fx: {
         if (f.email_bounced?._eq === true) rows = rows.filter((m) => m.email_bounced === true);
         if (f.email?._nnull) rows = rows.filter((m) => !!m.email);
         return rows.map((m) => ({ ...m }));
+      }
+      if (op.op === "readItems" && c === "payment_requests") {
+        const ids: string[] | undefined = op.query?.filter?.member?._in;
+        return (fx.charges ?? []).filter((r) => !ids || ids.includes(r.member));
       }
       if (op.op === "readItems" && c === "hoa_board_members") {
         return (fx.board ?? []).map((email) => ({ title: "Board", hoa_member: { first_name: "B", last_name: "M", email } }));

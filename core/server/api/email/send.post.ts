@@ -162,7 +162,7 @@ export default defineEventHandler(async (event) => {
     // Bounced addresses drop out of every send; opted-out members out of
     // community mail. Explicit ids don't override that — a recipient picker is
     // not consent.
-    const prepared = await prepareAudience(directus, audience, emailClass, schema.members);
+    const prepared = await prepareAudience(directus, audience, emailClass, schema.members, organizationId);
     const suppressedStats = prepared.stats;
     if (!prepared.recipients.length) {
       throw createError({

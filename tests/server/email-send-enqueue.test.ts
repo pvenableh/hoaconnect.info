@@ -36,7 +36,7 @@ let body: any;
 function people(n: number, over: (i: number) => Record<string, unknown> = () => ({})) {
   return Array.from({ length: n }, (_, k) => {
     const i = k + 1;
-    return { id: `m-${i}`, first_name: `First${i}`, last_name: `Last${i}`, email: `p${i}@example.com`, outstanding_balance: 100 + i, units: [{ is_primary_unit: true, unit_id: { unit_number: `${i}A` } }], unsubscribe_token: TOKEN(i), ...over(i) };
+    return { id: `m-${i}`, first_name: `First${i}`, last_name: `Last${i}`, email: `p${i}@example.com`, owed: 100 + i, units: [{ is_primary_unit: true, unit_id: { unit_number: `${i}A` } }], unsubscribe_token: TOKEN(i), ...over(i) };
   });
 }
 
@@ -60,7 +60,9 @@ function setup(n: number, over?: (i: number) => Record<string, unknown>) {
   store = new MemoryStore();
   h.store = store;
   for (const m of members) store.addMember({ id: m.id, email: m.email, unsubscribe_token: m.unsubscribe_token, email_bounced: m.email_bounced, email_community_opt_out: m.email_community_opt_out });
-  directus = fakeDirectus(store, { org, members, board: ["chair@oak.test"] });
+  // The members carry no balance column; "Balance due" comes from their open charges.
+  const charges = members.map((m) => ({ member: m.id, amount_remaining: m.owed }));
+  directus = fakeDirectus(store, { org, members, charges, board: ["chair@oak.test"] });
   stub();
 }
 

@@ -208,7 +208,6 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
         { header: "Company", path: "company" },
         { header: "Mailing address", path: "mailing_address" },
         { header: "Payment status", path: "payment_status" },
-        { header: "Outstanding balance", path: "outstanding_balance" },
         { header: "Last payment date", path: "last_payment_date" },
       ],
     },
