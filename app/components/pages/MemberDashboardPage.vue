@@ -650,10 +650,8 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
 
         <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Portal views" />
 
-        <AppTabPanels :value="activeTab" :items="tabItems" class="mt-8">
+        <AppTabPanels :value="activeTab" :items="tabItems">
           <div v-if="activeTab === 'overview'" class="space-y-10">
-        <!-- Install (Phase 6): renders nothing unless this device can add the app and hasn't dismissed it on this build. -->
-        <AppInstallCard />
 
         <DefineNewsCards>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -844,6 +842,9 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 New request
               </AppButton>
             </div>
+            <!-- Install (Phase 6): below the work, never above what the resident owes (§3.4).
+                 Renders nothing unless this device can add the app and hasn't dismissed it. -->
+            <AppInstallCard />
           </template>
 
           <template #glance>
@@ -862,9 +863,9 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 </AppCard>
                 <AppCard v-if="has.glance('balance-sparkline') && isEnabled('payments')" class="p-4" data-testid="home-balance-spark">
                   <p class="text-sm font-medium t-text">Balance, last 12 months</p>
-                  <AppChartSparkline :values="balancePoints" :width="220" :height="40" label="Balance owed, last 12 months" />
+                  <AppChartSparkline :values="balancePoints" fill :height="40" label="Balance owed, last 12 months" />
                 </AppCard>
-                <AppCard v-if="has.glance('next-meeting') && nextMeeting" class="p-4" data-testid="home-next-meeting">
+                <AppCard v-if="has.glance('next-meeting') && nextMeeting" class="gap-0 p-4" data-testid="home-next-meeting">
                   <p class="t-eyebrow mb-1">Next meeting</p>
                   <p class="text-sm font-medium t-text">{{ nextMeeting.title }}</p>
                   <p class="text-xs t-text-muted">{{ nextMeeting.sub }}</p>
@@ -880,7 +881,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                     <AppChartStatusTrack :steps="[...REQUEST_STEPS]" :current="requestTrackKey(r.status)" />
                   </div>
                 </AppCard>
-                <AppCard v-if="has.glance('next-event') && nextMeeting && !has.glance('next-meeting')" class="p-4" data-testid="home-next-event">
+                <AppCard v-if="has.glance('next-event') && nextMeeting && !has.glance('next-meeting')" class="gap-0 p-4" data-testid="home-next-event">
                   <p class="t-eyebrow mb-1">Next in your building</p>
                   <p class="text-sm font-medium t-text">{{ nextMeeting.title }}</p>
                   <p class="text-xs t-text-muted">{{ nextMeeting.sub }}</p>
@@ -894,7 +895,10 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             <NewsCards />
           </template>
         </HomePage>
-        <HomeUpNext v-else :org-id="selectedOrgId" :member-id="currentOrg?.id" :user-id="user?.id" />
+        <template v-else>
+          <HomeUpNext :org-id="selectedOrgId" :member-id="currentOrg?.id" :user-id="user?.id" />
+          <AppInstallCard />
+        </template>
 
         <HomePaySheet :charge-id="payingCharge" @close="payingCharge = null" @paid="onHomePaid" />
         <HomeVoteSheet :poll-id="votingPoll" @close="votingPoll = null" @voted="refreshUpNext()" />
