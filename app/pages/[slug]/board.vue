@@ -52,15 +52,7 @@ useSeoMeta({
 <template>
   <div class="min-h-screen t-bg">
     <PageContainer class="space-y-8">
-      <header class="pt-2">
-        <p class="t-eyebrow mb-3">People</p>
-        <h1 class="t-heading text-3xl sm:text-4xl font-medium tracking-tight t-text">
-          Board of Directors
-        </h1>
-        <p class="t-text-secondary mt-2 max-w-2xl">
-          Meet the dedicated volunteers who serve on our board and help guide our community.
-        </p>
-      </header>
+      <AppPageHeader title="Board" description="Meet the dedicated volunteers who serve on our board and help guide our community." />
 
       <div v-if="pending" class="flex items-center justify-center min-h-[300px]">
         <span class="spinner-ios spinner-ios--lg" role="status">

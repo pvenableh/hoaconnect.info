@@ -25,11 +25,7 @@ const fmt = (s: string | null | undefined) =>
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <div>
-        <p class="text-xs uppercase tracking-widest t-text-tertiary mb-1">Community</p>
-        <h1 class="text-3xl font-semibold tracking-tight t-text">Projects</h1>
-        <p class="t-text-muted mt-1">Capital improvements and initiatives underway in our community.</p>
-      </div>
+      <AppPageHeader title="Projects" description="Capital improvements and initiatives underway in our community." />
 
       <div v-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 

@@ -164,16 +164,13 @@ const fmtDate = (v?: string | null) =>
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-5">
-      <!-- Header -->
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h1 class="text-2xl font-semibold t-text">Rules & Governance</h1>
-          <p class="text-sm t-text-muted mt-0.5">Search by-laws, CC&Rs, rules and policies.</p>
-        </div>
-        <AppButton v-if="canManage" class="rounded-full" @click="openCreate">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> New
-        </AppButton>
-      </div>
+      <AppPageHeader title="Rules" description="Search by-laws, CC&Rs, rules and policies.">
+        <template v-if="canManage" #actions>
+          <AppButton class="rounded-full" @click="openCreate">
+            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> New
+          </AppButton>
+        </template>
+      </AppPageHeader>
 
       <!-- Search -->
       <div class="relative">

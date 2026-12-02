@@ -44,18 +44,14 @@ const onCreated = async (id: string) => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <div class="flex items-center justify-between">
-        <div>
-          <h1 class="text-2xl font-semibold t-text">My Requests</h1>
-          <p class="text-sm t-text-muted mt-0.5">
-            Questions for your community, maintenance, architectural review and complaints.
-          </p>
-        </div>
-        <AppButton class="rounded-full" @click="showNew = !showNew">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-          New request
-        </AppButton>
-      </div>
+      <AppPageHeader title="Requests" description="Questions for your community, maintenance, architectural review and complaints.">
+        <template #actions>
+          <AppButton class="rounded-full" @click="showNew = !showNew">
+            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
+            New request
+          </AppButton>
+        </template>
+      </AppPageHeader>
 
       <AppBottomSheet v-model:open="showNew" title="New request">
         <RequestsRequestForm

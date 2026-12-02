@@ -50,21 +50,18 @@ const onCreated = async () => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h1 class="text-2xl font-semibold t-text">Polls</h1>
-          <p class="text-sm t-text-muted mt-0.5">
-            Community feedback &amp; votes.
-            <span v-if="viaGrant">
-              You can see these because this community granted your management
-              company access to its feedback.
-            </span>
+      <AppPageHeader title="Polls" description="Community feedback & votes.">
+        <template v-if="viaGrant" #meta>
+          <p class="text-sm t-text-muted mt-1">
+            You can see these because this community granted your management company access to its feedback.
           </p>
-        </div>
-        <AppButton v-if="canManage" class="rounded-full" @click="showNew = !showNew">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> New poll
-        </AppButton>
-      </div>
+        </template>
+        <template v-if="canManage" #actions>
+          <AppButton class="rounded-full" @click="showNew = !showNew">
+            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> New poll
+          </AppButton>
+        </template>
+      </AppPageHeader>
 
       <div v-if="showNew && canManage" class="ios-card p-6">
         <PollsPollForm @created="onCreated" @cancel="showNew = false" />
