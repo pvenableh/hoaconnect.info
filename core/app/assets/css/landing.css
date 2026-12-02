@@ -465,9 +465,12 @@ html.theme-modern-dark .landing-dock {
 	pointer-events: none;
 	transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.landing-dock__icon:hover .landing-dock__label {
-	opacity: 1;
-	transform: translateX(-50%) translateY(0);
+/* Only where the main input hovers: on iOS a tap that reveals hover content is spent showing it. */
+@media (hover: hover) and (pointer: fine) {
+	.landing-dock__icon:hover .landing-dock__label {
+		opacity: 1;
+		transform: translateX(-50%) translateY(0);
+	}
 }
 
 /* Condensed dock on small screens — smaller icons; no magnification on touch, so

@@ -875,3 +875,143 @@ export function findCardAnatomy(src: string) {
   }
   return { hits, allowed };
 }
+
+/* ───────────────────────────── hover-reveal ─────────────────────────────── */
+
+/**
+ * hover-reveal — a `:hover` rule that shows hidden content, outside
+ * `@media (hover: hover)`. iOS Safari spends the first tap on showing what a
+ * hover revealed, so a link takes two taps (the dock's tooltip, fixed in
+ * 334841b5). A phone, and an iPad with a trackpad attached, reports
+ * `any-hover: hover` but `hover: none`, so `any-hover` / `any-pointer` never
+ * guard this: they are flagged wherever they appear in CSS.
+ *
+ * A reveal is, in a rule whose selector has `:hover` (not inside `:not()`):
+ *   - `opacity` other than 0, `visibility: visible` or a `display` other than
+ *     none (a self-hover `opacity` counts only at 1: a dim to 0.8 hides nothing);
+ *   - on a descendant, sibling or pseudo-element of the hovered element, a
+ *     `transform`/`translate`/`scale` at rest (`none`, `translate(0)`, `scale(1)`):
+ *     the element arriving from where it was parked.
+ * `@media (hover: hover)` anywhere up the chain (with or without `and (pointer: fine)`)
+ * makes a rule safe. Tailwind's `hover:` variant already emits that media query.
+ * Tag a deliberate exception `allow-hover-reveal: <why>` (a reason is required).
+ */
+export const HOVER_REVEAL_MARKER = "allow-hover-reveal";
+const HOVER_MEDIA = /\(\s*hover\s*:\s*hover\s*\)/;
+const AT_REST = /^(?:none|translate(?:[XYZ]|3d)?\(\s*0[a-z%]*(?:\s*,\s*0[a-z%]*)*\s*\)|scale(?:3d)?\(\s*1(?:\s*,\s*1)*\s*\)|0(?:px)?(?:\s+0(?:px)?)?)$/i;
+
+function selectorParts(prelude: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const c of prelude) {
+    if (c === "(" || c === "[") depth += 1;
+    else if (c === ")" || c === "]") depth -= 1;
+    if (c === "," && depth === 0) {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += c;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/** The reveal a selector with `:hover` plus these declarations makes, or null. */
+function hoverReveal(selector: string, decls: [string, string][]): string | null {
+  const sel = selector.replace(/:not\([^)]*\)/g, "");
+  const at = sel.lastIndexOf(":hover");
+  if (at < 0) return null;
+  const tail = sel.slice(at + ":hover".length).replace(/\([^)]*\)/g, "");
+  const other = /^[\s>+~]/.test(tail) || tail.includes("::");
+  for (const [prop, rawValue] of decls) {
+    const v = rawValue.replace(/\s*!important\s*$/, "").trim().toLowerCase();
+    if (prop === "opacity") {
+      const n = parseFloat(v);
+      if (v.startsWith("var(") || (!Number.isNaN(n) && n !== 0 && (other || n >= 1))) return `opacity: ${v}`;
+    } else if (prop === "visibility" && v === "visible") return "visibility: visible";
+    else if (prop === "display" && v !== "none") return `display: ${v}`;
+    else if (other && (prop === "transform" || prop === "translate" || prop === "scale") && AT_REST.test(v)) return `${prop}: ${v}`;
+  }
+  return null;
+}
+
+export function findHoverReveals(body: string, startLine = 1, rawFile?: string[]) {
+  const clean = blankComments(body, "css");
+  const raw = rawFile ?? body.split("\n");
+  const offset = rawFile ? startLine - 1 : 0;
+  const hits: Hit[] = [];
+  let allowed = 0;
+
+  interface Block {
+    prelude: string;
+    line: number;
+    safe: boolean;
+    selectors: string[];
+    decls: [string, string][];
+  }
+  const stack: Block[] = [];
+  let buf = "";
+  let line = 1;
+  let bufLine = 1;
+
+  const report = (b: Block, what: string) => {
+    const rawIdx = b.line - 1 + offset;
+    const marked = [0, 1, 2, 3].some((back) =>
+      // A reason is required: `allow-hover-reveal: */` on its own does not count.
+      new RegExp(`(//|<!--|/\\*|\\*|#).*?${HOVER_REVEAL_MARKER}:[ \\t]*(?!-->|\\*/)\\S`).test(raw[rawIdx - back] ?? ""),
+    );
+    if (marked) {
+      allowed += 1;
+      return;
+    }
+    hits.push({ line: b.line + startLine - 1, text: trim(`${b.prelude.replace(/\s+/g, " ")} — ${what}`), key: what });
+  };
+
+  const flushDecl = () => {
+    const top = stack[stack.length - 1];
+    const text = buf.trim();
+    buf = "";
+    if (!top || !text) return;
+    const colon = text.indexOf(":");
+    if (colon > 0) top.decls.push([text.slice(0, colon).trim().toLowerCase(), text.slice(colon + 1)]);
+  };
+
+  for (const c of clean) {
+    if (buf.trim() === "") bufLine = line;
+    if (c === "\n") line += 1;
+    if (c === "{") {
+      const prelude = buf.trim();
+      buf = "";
+      const parent = stack[stack.length - 1];
+      const isAt = prelude.startsWith("@");
+      let selectors: string[] = [];
+      if (!isAt) {
+        const mine = selectorParts(prelude);
+        const parents = parent && !parent.prelude.startsWith("@") ? parent.selectors : parent?.selectors ?? [];
+        selectors = parents.length
+          ? parents.flatMap((p) => mine.map((m) => (m.includes("&") ? m.replace(/&/g, p) : `${p} ${m}`)))
+          : mine;
+      } else selectors = parent?.selectors ?? [];
+      const safe = (parent?.safe ?? false) || (isAt && /^@media\b/.test(prelude) && HOVER_MEDIA.test(prelude));
+      const b: Block = { prelude, line: bufLine, safe, selectors, decls: [] };
+      if (isAt && /^@media\b/.test(prelude) && /any-(?:hover|pointer)/.test(prelude)) {
+        report(b, "any-hover/any-pointer: use (hover: hover) and (pointer: fine)");
+      }
+      stack.push(b);
+    } else if (c === ";") flushDecl();
+    else if (c === "}") {
+      flushDecl();
+      const b = stack.pop();
+      if (b && !b.prelude.startsWith("@") && !b.safe && b.decls.length) {
+        for (const s of b.selectors) {
+          const what = hoverReveal(s, b.decls);
+          if (what) {
+            report(b, what);
+            break;
+          }
+        }
+      }
+    } else buf += c;
+  }
+  return { hits, allowed };
+}

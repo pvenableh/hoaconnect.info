@@ -203,13 +203,19 @@ const handlePaymentError = (error: Error) => {
   opacity: 1;
 }
 
-.payment-nav-item:hover {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .payment-nav-item:hover {
+    opacity: 1;
+  }
 }
 
-.payment-nav-item:hover::after,
 .payment-nav-item.active::after {
   width: 80%;
+}
+@media (hover: hover) and (pointer: fine) {
+  .payment-nav-item:hover::after {
+    width: 80%;
+  }
 }
 
 .payment-container {

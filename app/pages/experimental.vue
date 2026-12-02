@@ -1825,7 +1825,9 @@ useHead({
   z-index: -1;
 }
 
-.pricing-card:hover::before {
-  opacity: 0.1;
+@media (hover: hover) and (pointer: fine) {
+  .pricing-card:hover::before {
+    opacity: 0.1;
+  }
 }
 </style>

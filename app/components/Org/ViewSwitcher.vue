@@ -68,9 +68,13 @@ const goAdmin = () => {
     opacity var(--motion-fast, 160ms) ease,
     scale var(--motion-fast, 160ms) var(--spring);
 }
-.view-back:hover,
 .view-back:focus-visible {
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .view-back:hover {
+    opacity: 1;
+  }
 }
 .view-back:active {
   scale: 0.92;

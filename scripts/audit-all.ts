@@ -48,6 +48,8 @@ export const AUDITS = [
   "glass-content",
   // A toggle ticks on iPhone (session 14).
   "raw-switches",
+  // A hover must not hide a link behind a first tap on iOS (check:phone --deep session).
+  "hover-reveal",
 ] as const;
 
 const verbose = process.argv.includes("--list");

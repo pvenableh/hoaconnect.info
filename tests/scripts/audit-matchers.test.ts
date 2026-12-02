@@ -10,6 +10,7 @@ import {
   findDetachedPromises,
   findFilterPills,
   findFormDialogs,
+  findHoverReveals,
   findHeadingLabels,
   findHydrationPending,
   findCardAnatomy,
@@ -550,5 +551,49 @@ describe("card-anatomy", () => {
   });
   it("honours allow-card-anatomy within two lines", () => {
     expect(findCardAnatomy(sfc(`<!-- allow-card-anatomy: form card -->\n<CardHeader>x</CardHeader>`)).allowed).toBe(1);
+  });
+});
+
+describe("hover-reveal", () => {
+  const cases: [string, string, number][] = [
+    ["a descendant revealed by opacity", `.a:hover .tip { opacity: 1; }`, 1],
+    ["a descendant revealed by display", `.a:hover > .tip { display: block; }`, 1],
+    ["visibility visible", `.a:hover .tip { visibility: visible; }`, 1],
+    ["a transform arriving at rest", `.a:hover .tip { transform: translateX(-50%) translateY(0); }`, 0],
+    ["translateY(0) alone", `.a:hover .tip { transform: translateY(0); }`, 1],
+    ["scale(1) on a descendant", `.a:hover .tip { transform: scale(1); }`, 1],
+    ["a nudge is not a reveal", `.a:hover .icon { transform: translateX(2px); }`, 0],
+    ["self opacity at 1", `.a:hover { opacity: 1; }`, 1],
+    ["self dim to 0.9 is not a reveal", `.a:hover { opacity: 0.9; }`, 0],
+    ["opacity 0 on hover hides", `.a:hover .tip { opacity: 0; }`, 0],
+    ["a pseudo-element glow", `.a:hover::before { opacity: 0.1; }`, 1],
+    ["colour only", `.a:hover { background: red; }`, 0],
+    ["display none", `.a:hover .tip { display: none; }`, 0],
+    ["inside (hover: hover)", `@media (hover: hover) { .a:hover .tip { opacity: 1; } }`, 0],
+    ["inside (hover: hover) and (pointer: fine)", `@media (hover: hover) and (pointer: fine) { .a:hover .tip { opacity: 1; } }`, 0],
+    ["inside (any-hover: hover) is flagged twice (the query, the rule)", `@media (any-hover: hover) { .a:hover .tip { opacity: 1; } }`, 2],
+    ["inside (hover: none) is not safe", `@media (hover: none) { .a:hover .tip { opacity: 1; } }`, 1],
+    ["nested in a supports block that is in a hover media", `@media (hover: hover) { @supports (a: b) { .a:hover .tip { opacity: 1; } } }`, 0],
+    ["a selector list: one part reveals", `.x, .a:hover .tip { opacity: 1; }`, 1],
+    [":not(:hover) is not a hover rule", `.a:not(:hover) .tip { opacity: 1; }`, 0],
+    ["any-pointer alone", `@media (any-pointer: fine) { .a { color: red; } }`, 1],
+    ["any-hover: none gating a hide", `@media (any-hover: none) { .tip { display: none; } }`, 1],
+    ["a comment mentioning any-hover", `/* (any-hover: hover) */ .a { color: red; }`, 0],
+    ["CSS nesting with &", `.a { &:hover .tip { opacity: 1; } }`, 1],
+  ];
+  it.each(cases)("%s", (_, css, count) => {
+    expect(findHoverReveals(css)).toMatchObject({ hits: expect.any(Array) });
+    expect(findHoverReveals(css).hits).toHaveLength(count);
+  });
+  it("reports the rule's line, offset by the block start", () => {
+    expect(findHoverReveals(`\n.a:hover .tip { opacity: 1; }`, 10).hits[0]!.line).toBe(11);
+  });
+  it("honours allow-hover-reveal with a reason", () => {
+    const r = findHoverReveals(`/* allow-hover-reveal: a desktop-only admin table */\n.a:hover .tip { opacity: 1; }`);
+    expect(r.hits).toHaveLength(0);
+    expect(r.allowed).toBe(1);
+  });
+  it("does not honour allow-hover-reveal without a reason", () => {
+    expect(findHoverReveals(`/* allow-hover-reveal: */\n.a:hover .tip { opacity: 1; }`).hits).toHaveLength(1);
   });
 });
