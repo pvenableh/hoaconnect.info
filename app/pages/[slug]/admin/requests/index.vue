@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { requestTypeList } from "#core/app/config/requestWorkflows";
+import { navEntry } from "#core/shared/nav/registry";
+
+// The eyebrow is the hub this page sits in (Work), as on every hub page.
+const hubLabel = navEntry("requests")?.label;
 
 definePageMeta({
   middleware: ["admin", "subscription"],
@@ -80,7 +84,7 @@ watch(
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader eyebrow="Action queue" title="Requests">
+      <AppPageHeader :eyebrow="hubLabel" title="Requests">
         <template #actions>
           <!-- Secondary links: a phone puts both behind More and keeps the row for the one primary. -->
           <AppHeaderMore

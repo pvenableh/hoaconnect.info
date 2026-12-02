@@ -104,7 +104,7 @@ const hasOpen = computed(() => open.value.length > 0);
 
 <template>
   <div class="space-y-4">
-    <AppStatBand class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <AppStatBand fit class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <AppStatCard
         label="Open"
         icon="lucide:clipboard-list"
@@ -120,7 +120,7 @@ const hasOpen = computed(() => open.value.length > 0);
         description="In the last 30 days"
       />
       <AppStatCard
-        label="Open 30 days +"
+        label="Over 30 days"
         icon="lucide:hourglass"
         :value="stale"
         :loading="loading"

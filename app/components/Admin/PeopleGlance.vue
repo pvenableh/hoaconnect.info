@@ -138,11 +138,11 @@ const memberTypeSeries = computed(() =>
   <div class="grid gap-4 lg:grid-cols-4">
     <AppStatBand class="grid gap-4 sm:grid-cols-3 lg:col-span-2 lg:grid-cols-1 lg:content-start">
       <AppStatCard
-        label="Members"
+        label="Active"
         icon="lucide:users-round"
         :value="data?.members ?? 0"
         :loading="loading"
-        description="Active records in the directory"
+        description="Members whose record is active (the list also counts invited and pending)"
       />
       <AppStatCard
         label="Units"
