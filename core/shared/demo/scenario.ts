@@ -12,6 +12,7 @@
  * demo-tenant / demo-owner / demo-board / demo-team / demo-manager @hoaconnect.info.
  */
 import { getStateMeta } from "../../app/config/requestWorkflows";
+import { demoLedgerEntries, demoLedgerKey } from "./ledger";
 
 /**
  * A demo request's `status` and `metadata.workflow_state`, from the workflow
@@ -426,6 +427,30 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
 
   // ── A draft document for the team's queue ──
   await ensure("hoa_documents", "Parking rules (draft)", { status: "draft" });
+
+  // ── The Ledger: what the demo really did, so a resident's Ledger has a record ──
+  // Its published documents and the expenses it paid lately, written by the
+  // app's own builders (./ledger). Append-only: only missing entries are added.
+  if (!dry) {
+    const read = async (path: string) => (await dx(path))?.data ?? [];
+    const admin = (await dx(`/users/${t.adminUserId}${qs({ fields: "first_name,last_name,email" })}`))?.data ?? {};
+    const orgRow = (await dx(`/items/hoa_organizations/${t.orgId}${qs({ fields: "name" })}`).catch(() => null))?.data;
+    const folderName = new Map(Object.entries(folderIds).map(([name, id]) => [id, name]));
+    const documents = (await read(`/items/hoa_documents${qs({ filter: { organization: { _eq: t.orgId }, status: { _eq: "published" } }, fields: "id,title,status,date_published,document_category", limit: -1 })}`))
+      .map((d: any) => ({ ...d, folder: folderName.get(String(d.document_category ?? "")) ?? null }));
+    const expenses = await read(`/items/payment_expenses${qs({ filter: { organization: { _eq: t.orgId }, status: { _eq: "paid" } }, fields: "id,title,vendor,amount,category,status,expense_date,paid_date,paid_reference,paid_without_approval", limit: -1 })}`);
+    const logged = await read(`/items/org_audit_log${qs({ filter: { organization: { _eq: t.orgId }, event_type: { _in: ["document_published", "expense_recorded"] } }, fields: "event_type,payload", limit: -1 })}`);
+    const entries = demoLedgerEntries({
+      organizationId: t.orgId,
+      organizationName: orgRow?.name ?? "Harborview Lofts",
+      actor: { userId: t.adminUserId, name: [admin.first_name, admin.last_name].filter(Boolean).join(" ") || "Community admin", email: admin.email ?? null },
+      now,
+      documents,
+      expenses,
+      existing: new Set(logged.map((r: any) => demoLedgerKey(r.event_type, r.payload?.title))),
+    });
+    for (const e of entries) await mut(`org_audit_log: ${e.summary}`, "POST", "/items/org_audit_log", e);
+  }
 }
 
 /**
