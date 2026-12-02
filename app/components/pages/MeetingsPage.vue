@@ -5,6 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { agendaItems, meetingPlainText } from "#core/shared/meetings/agenda-order";
 
 const { list: listMeetings } = useDirectusItems("hoa_meetings");
 const { currentOrg, selectedOrgId } = await useSelectedOrg();
@@ -82,6 +83,11 @@ const memberName = (m: any) =>
   m ? `${m.first_name || ""} ${m.last_name || ""}`.trim() || "Member" : "Member";
 
 const selected = ref<any | null>(null);
+// The agenda is written one item per line (MeetingsAdminPage's textarea), so it
+// shows as a numbered list; as v-html its lines ran together into one sentence.
+const selectedAgenda = computed(() => agendaItems(meetingPlainText(selected.value?.agenda)));
+const selectedMinutes = computed(() => meetingPlainText(selected.value?.minutes));
+
 const showDetail = ref(false);
 const openDetail = (m: any) => {
   selected.value = m;
@@ -185,14 +191,17 @@ useMarkItemRead("hoa_meetings", () =>
             </p>
           </div>
 
-          <div v-if="selected.agenda">
+          <div v-if="selectedAgenda.length" data-testid="meeting-agenda">
             <h4 class="type-micro t-text-secondary mb-1">Agenda</h4>
-            <div class="prose prose-sm max-w-none t-text-secondary" v-html="selected.agenda" />
+            <ol v-if="selectedAgenda.length > 1" class="list-decimal space-y-1 pl-5 text-sm t-text-secondary">
+              <li v-for="item in selectedAgenda" :key="item.key">{{ item.text.replace(/^\s*(\d+[.)]|[-*•])\s+/, "") }}</li>
+            </ol>
+            <p v-else class="text-sm t-text-secondary">{{ selectedAgenda[0]?.text }}</p>
           </div>
 
-          <div v-if="selected.minutes">
+          <div v-if="selectedMinutes">
             <h4 class="type-micro t-text-secondary mb-1">Minutes</h4>
-            <div class="prose prose-sm max-w-none t-text-secondary" v-html="selected.minutes" />
+            <p class="whitespace-pre-line text-sm t-text-secondary">{{ selectedMinutes }}</p>
           </div>
 
           <div v-if="selected.recording_url">

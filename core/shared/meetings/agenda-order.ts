@@ -30,3 +30,24 @@ export function agendaItems(text: string | null | undefined): AgendaItem[] {
 export function agendaText(items: readonly AgendaItem[]): string {
   return items.map((i) => i.text).join("\n");
 }
+
+/**
+ * A meeting's agenda or minutes as plain text, for showing to members. The admin
+ * form writes plain lines; an AI-drafted agenda may arrive as HTML. Block ends
+ * become line breaks and every other tag is dropped, so the page renders text and
+ * never the stored markup.
+ */
+export function meetingPlainText(value: string | null | undefined): string {
+  return (value ?? "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|li|div|h[1-6])>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

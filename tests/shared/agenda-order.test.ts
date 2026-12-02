@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agendaItems, agendaText } from "#core/shared/meetings/agenda-order";
+import { agendaItems, agendaText, meetingPlainText } from "#core/shared/meetings/agenda-order";
 import { moveItem } from "#core/shared/motion";
 
 describe("agenda order", () => {
@@ -17,5 +17,24 @@ describe("agenda order", () => {
   it("a move rewrites the text in the new order", () => {
     const items = agendaItems("1. Budget\n2. Gutters\n3. Party");
     expect(agendaText(moveItem(items, 2, 0))).toBe("3. Party\n1. Budget\n2. Gutters");
+  });
+});
+
+describe("meeting text for members", () => {
+  it("keeps plain lines as lines", () => {
+    expect(agendaItems(meetingPlainText("Budget draft\nGutter repair approval\nHoliday party")).map((i) => i.text)).toEqual([
+      "Budget draft",
+      "Gutter repair approval",
+      "Holiday party",
+    ]);
+  });
+
+  it("turns an HTML agenda into lines and drops every tag", () => {
+    const html = '<ol><li>Budget &amp; reserves</li><li>Gutters<img src=x onerror="alert(1)"></li></ol><p>Party</p>';
+    expect(agendaItems(meetingPlainText(html)).map((i) => i.text)).toEqual(["Budget & reserves", "Gutters", "Party"]);
+  });
+
+  it("is empty for nothing", () => {
+    expect(meetingPlainText(null)).toBe("");
   });
 });
