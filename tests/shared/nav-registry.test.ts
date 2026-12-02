@@ -66,6 +66,7 @@ function ctx(over: Partial<NavContext> & { areas?: AreaKey[]; actors?: Actor[] }
     residency: over.residency ?? "owner",
     isEnabled: over.isEnabled ?? allOn,
     orgFlag: over.orgFlag ?? (() => true),
+    billed: over.billed,
   };
 }
 
@@ -251,7 +252,15 @@ describe("what each role's dock shows", () => {
   it("owner and tenant: the member apps, grouped by §3.2's hubs", () => {
     const today = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "rules", "governing", "board", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
-    expect(dock(PERSONAS.tenant)).toEqual(today);
+    // A tenant pays only once billed (a fine, a fee): Payments joins then.
+    expect(dock({ ...PERSONAS.tenant!, billed: true })).toEqual(today);
+    expect(dock(PERSONAS.tenant)).toEqual(today.filter((id) => id !== "pay"));
+  });
+
+  it("a tenant's Payments: hidden while unknown or unbilled, never for an owner, and its route stays open", () => {
+    for (const billed of [undefined, null, false]) expect(dock({ ...PERSONAS.tenant!, billed })).not.toContain("pay");
+    expect(dock({ ...PERSONAS.owner!, billed: false })).toContain("pay");
+    expect(routeAllowed("/payments", { ...PERSONAS.tenant!, billed: false })).toBe(true);
   });
 
   it("member and manager docks: one slot per destination, each group together (Session 12 fix #3)", () => {
@@ -444,7 +453,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
 
   it("a plain owner, a tenant and an admin previewing are unchanged", () => {
     expect(helperDock(ctx(), [])).toEqual(owner);
-    expect(helperDock(ctx({ residency: "tenant" }), [])).toEqual(owner);
+    expect(helperDock(ctx({ residency: "tenant", billed: true }), [])).toEqual(owner);
     expect(dock(PERSONAS.admin, false, true)).not.toContain("projects-mgr");
   });
 
@@ -459,7 +468,7 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
   const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
 
   it("is Home, Payments, Requests, Meetings, whatever else the person has", () => {
-    expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings"]);
+    expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings", "documents"]);
     const { slots, more } = phoneSlots("member", apps(ctx()));
     expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
     expect(keys(more)).toEqual(["ledger", "projects", "documents", "polls", "rules", "governing", "board", "responsibilities"]);
@@ -471,10 +480,14 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
     expect(keys(more)).toContain("payments");
   });
 
-  it("a helper's Meetings takes the Meetings slot; a hidden slot is filled from the dock's order", () => {
+  it("a helper's Meetings takes the Meetings slot; a hidden slot goes to Documents, then the dock's order", () => {
     expect(keys(phoneSlots("member", apps(ctx({ areas: ["meetings"] }))).slots)).toEqual(["home", "pay", "my-requests", "meetings-mgr"]);
     const noPay = ctx({ isEnabled: (k) => k !== "payments" });
-    expect(keys(phoneSlots("member", apps(noPay)).slots)).toEqual(["home", "my-requests", "meetings", "ledger"]);
+    expect(keys(phoneSlots("member", apps(noPay)).slots)).toEqual(["home", "my-requests", "meetings", "documents"]);
+    const unbilledTenant = ctx({ residency: "tenant", billed: false });
+    expect(keys(phoneSlots("member", apps(unbilledTenant)).slots)).toEqual(["home", "my-requests", "meetings", "documents"]);
+    const noPayNoDocs = ctx({ isEnabled: (k) => k !== "payments" && k !== "documents" });
+    expect(keys(phoneSlots("member", apps(noPayNoDocs)).slots)).toEqual(["home", "my-requests", "meetings", "ledger"]);
   });
 
   it("a layout without fixed slots takes its first four", () => {

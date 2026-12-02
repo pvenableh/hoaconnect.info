@@ -19,6 +19,8 @@ interface RoleContextState {
   context: RoleContext | null;
   actors: Actor[];
   capabilities: Capability[];
+  /** A tenant's: ever charged here (the dock's Payments). Null for anyone else, or unknown. */
+  billed: boolean | null;
   loaded: boolean;
 }
 
@@ -38,12 +40,13 @@ export const useRoleContext = () => {
     context: null,
     actors: [],
     capabilities: [],
+    billed: null,
     loaded: false,
   }));
 
   const fetchOnce = async (orgId: string) => {
     try {
-      const res = await requestFetch<{ context: RoleContext; actors: Actor[]; capabilities: Capability[] }>(
+      const res = await requestFetch<{ context: RoleContext; actors: Actor[]; capabilities: Capability[]; billed?: boolean | null }>(
         "/api/org/role-context",
         { query: { orgId } }
       );
@@ -52,11 +55,12 @@ export const useRoleContext = () => {
         context: res.context ?? null,
         actors: res.actors || [],
         capabilities: res.capabilities || [],
+        billed: res.billed ?? null,
         loaded: true,
       };
     } catch (e) {
       console.error("[useRoleContext] load failed:", e);
-      state.value = { orgId, context: null, actors: [], capabilities: [], loaded: true };
+      state.value = { orgId, context: null, actors: [], capabilities: [], billed: null, loaded: true };
     }
   };
 
@@ -85,6 +89,7 @@ export const useRoleContext = () => {
     context: computed(() => state.value.context),
     actors: computed(() => state.value.actors),
     capabilities: computed(() => state.value.capabilities),
+    billed: computed(() => state.value.billed),
     ready,
     load,
   };

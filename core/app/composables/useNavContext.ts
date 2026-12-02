@@ -46,6 +46,7 @@ export function useNavContext() {
     residency: access.currentDomainResidency.value,
     isEnabled,
     orgFlag: (flag: string) => (activeHoa.value as Record<string, unknown> | null)?.[flag] !== false,
+    billed: server.value ? role.billed.value : null,
   }));
 
   const previewing = computed(() => isPreviewingMember.value && base.value.admin);

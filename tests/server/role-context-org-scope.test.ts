@@ -65,6 +65,7 @@ beforeEach(async () => {
     ],
     billing_accounts: [{ id: "ba-agency", owner: ME }],
     billing_account_members: [{ id: "bam-1", billing_account: "ba-agency", user: ME, role: "owner" }],
+    payment_requests: [],
   };
 
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -142,6 +143,8 @@ describe("GET /api/org/role-context", () => {
         expect(o.id).toBe("ba-agency");
       } else if (o.collection === "billing_account_members") {
         expect(o.query.filter).toEqual({ billing_account: { _eq: "ba-agency" }, user: { _eq: ME } });
+      } else if (o.collection === "payment_requests") {
+        throw new Error("a non-tenant's context reads no charges");
       } else if (o.collection === "hoa_board_members") {
         expect(JSON.stringify(o.query.filter)).toContain("m-me-lenox");
       } else {
@@ -166,5 +169,31 @@ describe("GET /api/org/role-context", () => {
     session = { user: { id: OTHER, role: MEMBER } };
     const res = await call({ orgId: LINCOLN });
     expect(res.context).toMatchObject({ hats: { admin: true, board: true }, isAccountOwner: true });
+  });
+
+  describe("billed: a tenant's Payments slot", () => {
+    const TENANT = "user-tenant";
+    beforeEach(() => {
+      TABLES.hoa_members.push({ id: "m-tenant", user: TENANT, organization: LINCOLN, status: "active", role: MEMBER, member_type: "tenant" });
+      session = { user: { id: TENANT, role: MEMBER } };
+    });
+
+    it("is false for a tenant with no charge, read only from their own membership", async () => {
+      const res = await call({ orgId: LINCOLN });
+      expect(res.context.residency).toBe("tenant");
+      expect(res.billed).toBe(false);
+      const read = ops.find((o) => o.collection === "payment_requests");
+      expect(read?.query.filter).toMatchObject({ member: { _eq: "m-tenant" }, organization: { _eq: LINCOLN } });
+    });
+
+    it("is true once the tenant has a charge", async () => {
+      TABLES.payment_requests.push({ id: "pr-1", member: "m-tenant", organization: LINCOLN, status: "pending" });
+      expect((await call({ orgId: LINCOLN })).billed).toBe(true);
+    });
+
+    it("is null for anyone who is not a tenant", async () => {
+      session = { user: { id: OTHER, role: MEMBER } };
+      expect((await call({ orgId: LINCOLN })).billed).toBeNull();
+    });
   });
 });

@@ -158,7 +158,11 @@ const portalSections = computed(() => [
     path: "/board",
     available: isEnabled("board") && showBoard.value,
   },
-]);
+].filter(
+  // As the dock (registry `navEntriesFor`): a tenant has Payments once billed
+  // for something; an owner always. Left out, not greyed: it is not switched off.
+  (s) => s.key !== "payments" || has.acts("pay-sheet") || (homeCharges.value ?? []).length > 0,
+));
 
 // Primary resident tasks lifted to the top of the portal (≤2 taps). Only the
 // ones the community actually enabled appear.

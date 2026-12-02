@@ -319,7 +319,9 @@ const SHADOWED_BY: Readonly<Record<string, readonly string[]>> = {
  * it (a helper's Meetings), else by the next entry in the dock's order.
  */
 export const PHONE_SLOTS: Partial<Record<NavLayoutId, readonly string[]>> = {
-  member: ["home", "pay", "my-requests", "meetings"],
+  // Documents fills a slot whose entry is hidden (a tenant with no charges,
+  // Payments switched off) before the dock's order does.
+  member: ["home", "pay", "my-requests", "meetings", "documents"],
 };
 
 /**
@@ -358,7 +360,19 @@ export interface NavContext {
   residency: "owner" | "tenant" | "none";
   isEnabled: (module: string) => boolean;
   orgFlag: (flag: string) => boolean;
+  /**
+   * A tenant's: ever charged here. Null (or absent) while unknown. Dock only:
+   * the Payments route stays open (a charge's email links to it).
+   */
+  billed?: boolean | null;
 }
+
+/**
+ * A tenant pays the HOA only when billed for something (a fine, a fee); the
+ * owner pays the dues. So a tenant's dock offers Payments only once they have
+ * a charge: not while unknown, so it never shows and then leaves.
+ */
+const dockHides = (id: string, ctx: NavContext): boolean => id === "pay" && !ctx.admin && ctx.residency === "tenant" && ctx.billed !== true;
 
 const BY_ID: ReadonlyMap<string, NavEntry> = new Map(NAV_ENTRIES.map((e) => [e.id, e]));
 
@@ -458,7 +472,7 @@ export function navEntriesFor(layout: NavLayoutId, ctx: NavContext, opts: { mana
   for (const id of NAV_LAYOUTS[layout]) {
     if (isAdminLayout(layout) && id === "queue" && !opts.managerHat) continue;
     const entry = BY_ID.get(id);
-    if (!entry || !meets(entry, ctx)) continue;
+    if (!entry || !meets(entry, ctx) || dockHides(id, ctx)) continue;
     out.push(isHub(id) ? { ...entry, path: hubHome(id, ctx) ?? entry.path } : entry);
   }
   if (layout === "member") {
