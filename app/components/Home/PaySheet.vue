@@ -55,6 +55,7 @@ const onPaid = () => {
         v-else
         :email="user?.email || ''"
         :amount="amount"
+        :heading="false"
         :metadata="{
           organizationId: charge.organization,
           memberId: charge.member,

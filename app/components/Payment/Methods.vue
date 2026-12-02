@@ -1,6 +1,8 @@
 <template>
   <div class="w-full flex flex-col payment-methods">
-    <h1 class="text-2xl font-bold mb-2 uppercase tracking-wider">Payment</h1>
+    <!-- A sheet that already titles the charge leaves this out (heading=false):
+         "Make Payment", then the charge, then PAYMENT said it twice. -->
+    <h1 v-if="heading" class="text-2xl font-bold mb-2 uppercase tracking-wider">Payment</h1>
     <p class="mt-2 mb-6 text-sm t-text-secondary">
       Please note, a credit card payment will add a 2.9% + $0.30 processing fee.
       Using a bank account for payment adds
@@ -96,6 +98,10 @@ const props = defineProps({
   returnUrl: {
     type: String,
     default: null,
+  },
+  heading: {
+    type: Boolean,
+    default: true,
   },
 });
 

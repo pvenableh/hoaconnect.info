@@ -1,8 +1,21 @@
 <template>
   <form id="payment-form" @submit.prevent="handleSubmit">
     <!-- Error Alert -->
+    <!-- A refusal (403: the demo, or a community not taking payments) is a
+         notice, not a failure: it was red and titled "Payment Error" before
+         anything had been tried. -->
     <div
-      v-if="error"
+      v-if="error && error.refused"
+      class="mb-4 rounded-md t-bg-subtle p-4"
+      data-testid="payment-refused"
+    >
+      <div class="flex items-start">
+        <Icon name="lucide:info" class="h-5 w-5 t-text-muted mt-0.5 mr-3 shrink-0" />
+        <p class="text-sm t-text-secondary">{{ error.message }}</p>
+      </div>
+    </div>
+    <div
+      v-else-if="error"
       class="mb-4 rounded-md border border-red-500 bg-red-50 p-4 dark:bg-red-900/20"
     >
       <div class="flex items-start">
@@ -123,7 +136,7 @@ const config = useRuntimeConfig();
 const isElementLoading = ref(true);
 const isElementReady = ref(false);
 const isSubmitting = ref(false);
-const error = ref<{ title: string; message: string } | null>(null);
+const error = ref<{ title: string; message: string; refused?: boolean } | null>(null);
 
 let stripe: Stripe | null = null;
 let elements: StripeElements | null = null;
@@ -157,9 +170,11 @@ const serverReason = (err: any): string | null => {
 
 const handleError = (message: string, err: any = null) => {
   console.error("Payment Error:", err || message);
+  const status = err?.statusCode ?? err?.response?.status;
   error.value = {
     title: "Payment Error",
     message: message,
+    refused: status === 403,
   };
   isSubmitting.value = false;
   emit("error", err || new Error(message));
