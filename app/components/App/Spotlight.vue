@@ -40,7 +40,7 @@ import { ListboxFilter } from "reka-ui";
 import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { SearchGroupResult } from "#core/shared/search";
-import { MIN_QUERY, looksLikeQuestion } from "#core/shared/search";
+import { MIN_QUERY, looksLikeQuestion, rankDestinations } from "#core/shared/search";
 import type { VerbId } from "#core/shared/create-verbs";
 
 interface Destination {
@@ -159,9 +159,7 @@ const matchingDestinations = computed(() => {
   const q = query.value.trim().toLowerCase();
   const list = allDestinations.value;
   if (!q) return list.slice(0, 8);
-  return list.filter(
-    (d) => d.label.toLowerCase().includes(q) || d.description?.toLowerCase().includes(q),
-  );
+  return rankDestinations(list, q);
 });
 
 // Off for the /ui-kit demo (its sources are sample data, not this session).

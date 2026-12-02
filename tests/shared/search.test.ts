@@ -6,6 +6,7 @@ import {
   buildSearchFilter,
   MAX_QUERY,
   looksLikeQuestion,
+  rankDestinations,
 } from "#core/shared/search";
 
 const keys = (actors: any[]) => searchGroupsFor(actors).map((g) => g.key);
@@ -75,5 +76,25 @@ describe("Spotlight — a question for the assistant", () => {
     ["", false],
   ])("%s → %s", (q, want) => {
     expect(looksLikeQuestion(q as string)).toBe(want);
+  });
+});
+
+describe("rankDestinations", () => {
+  const list = [
+    { label: "Overview", description: "Community units at a glance" },
+    { label: "Projects", description: "Work for each unit" },
+    { label: "Expenses", description: "Spending by unit" },
+    { label: "Unit types" },
+    { label: "Units" },
+  ];
+  it("ranks label matches before description matches, shorter labels first", () => {
+    expect(rankDestinations(list, "unit").map((d) => d.label)).toEqual(["Units", "Unit types", "Overview", "Projects", "Expenses"]);
+  });
+  it("an exact label beats a longer one", () => {
+    expect(rankDestinations(list, "Units")[0]?.label).toBe("Units");
+  });
+  it("drops what does not match and returns the list for an empty query", () => {
+    expect(rankDestinations(list, "zzz")).toEqual([]);
+    expect(rankDestinations(list, " ")).toHaveLength(5);
   });
 });

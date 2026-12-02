@@ -263,3 +263,30 @@ export function buildSearchFilter(def: SearchGroupDef, orgId: string, q: string)
     ],
   };
 }
+
+/**
+ * Order destinations for a typed query: an exact label first, then labels that
+ * start with it, then labels that contain it, then descriptions only. Within a rank the shorter
+ * label first, then the order given. Pure; the list is the caller's (Spotlight's "Go to").
+ */
+export function rankDestinations<T extends { label: string; description?: string | null }>(
+  list: readonly T[],
+  query: string,
+): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...list];
+  const score = (d: T): number | null => {
+    const label = d.label.toLowerCase();
+    if (label === q) return 0;
+    if (label.startsWith(q)) return 1;
+    if (label.split(/[\s&/-]+/).some((w) => w.startsWith(q))) return 2;
+    if (label.includes(q)) return 3;
+    if (d.description?.toLowerCase().includes(q)) return 4;
+    return null;
+  };
+  return list
+    .map((d, i) => ({ d, i, s: score(d) }))
+    .filter((x): x is { d: T; i: number; s: number } => x.s !== null)
+    .sort((a, b) => a.s - b.s || a.d.label.length - b.d.label.length || a.i - b.i)
+    .map((x) => x.d);
+}
