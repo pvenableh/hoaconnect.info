@@ -127,35 +127,36 @@ watch(
         />
       </AppBottomSheet>
 
-      <!-- Filters -->
-      <!-- A phone wraps to two rows: types, then status on the left with the view
-           toggle pushed right (`order-last`), not a stray right-aligned row. -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex min-w-0 max-w-full gap-1.5 overflow-x-auto">
-          <button
-            v-for="opt in [{ key: 'all', label: 'All types' }, ...requestTypeList.map((t) => ({ key: t.type, label: t.label }))]"
-            :key="opt.key"
-            @click="typeFilter = opt.key"
-            class="filter-pill flex-shrink-0"
-            :class="{ 'filter-pill--active': typeFilter === opt.key }"
-          >{{ opt.label }}</button>
-        </div>
+      <!-- Filters (plan §2.3): the one segmented control is the view; status and
+           type are selects, so a phone keeps them on one row instead of two of pills;
+           the type select gives way (it truncates) so the view switch stays on the row. -->
+      <div class="flex items-center gap-2">
+        <Select v-model="statusFilter">
+          <AppSelectTrigger class="w-28 shrink-0 rounded-full" aria-label="Status">
+            <SelectValue />
+          </AppSelectTrigger>
+          <AppSelectContent>
+            <SelectItem value="open">Open</SelectItem>
+            <SelectItem value="resolved">Resolved</SelectItem>
+            <SelectItem value="all">All</SelectItem>
+          </AppSelectContent>
+        </Select>
+        <Select v-model="typeFilter">
+          <AppSelectTrigger class="min-w-0 flex-1 sm:w-48 sm:flex-none rounded-full" aria-label="Type">
+            <SelectValue />
+          </AppSelectTrigger>
+          <AppSelectContent>
+            <SelectItem value="all">All types</SelectItem>
+            <SelectItem v-for="t in requestTypeList" :key="t.type" :value="t.type">{{ t.label }}</SelectItem>
+          </AppSelectContent>
+        </Select>
         <AppSegmentedControl
           v-model="view"
-          class="order-last ml-auto sm:order-none"
+          class="ml-auto shrink-0"
           size="sm"
           label="View"
           :items="[{ value: 'table', label: 'Table' }, { value: 'board', label: 'Board' }]"
         />
-        <div class="flex gap-1.5">
-          <button
-            v-for="opt in [{ key: 'open', label: 'Open' }, { key: 'resolved', label: 'Resolved' }, { key: 'all', label: 'All' }]"
-            :key="opt.key"
-            @click="statusFilter = opt.key"
-            class="filter-pill"
-            :class="{ 'filter-pill--active': statusFilter === opt.key }"
-          >{{ opt.label }}</button>
-        </div>
       </div>
 
       <RequestsRequestBoard v-if="view === 'board' && filtered.length" :requests="filtered" :base-path="basePath" @moved="refresh" />
