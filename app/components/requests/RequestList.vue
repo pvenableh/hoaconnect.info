@@ -15,6 +15,9 @@ const props = defineProps<{
    */
   panel?: boolean;
   panelMode?: string;
+  /** First-run empty state. A member's own list says it holds their requests. */
+  emptyTitle?: string;
+  emptyDescription?: string;
 }>();
 
 const slide = useAppSlideOver("request");
@@ -70,8 +73,8 @@ const formatDate = (s: string | null | undefined) =>
     <AppEmptyState
       v-else-if="!requests.length"
       icon="lucide:clipboard-list"
-      title="Track community requests"
-      description="Maintenance, review and complaint requests all land here."
+      :title="emptyTitle ?? 'Track community requests'"
+      :description="emptyDescription ?? 'Maintenance, review and complaint requests all land here.'"
       :steps="[
         'Pick the type of request',
         'Describe what is needed',

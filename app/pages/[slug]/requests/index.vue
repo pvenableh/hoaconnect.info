@@ -63,11 +63,16 @@ const onCreated = async (id: string) => {
       </AppBottomSheet>
 
       <div class="ios-card p-2">
-        <RequestsRequestList :requests="requests || []" :base-path="basePath" :loading="pending">
-          <template #empty-actions>
-            <AppButton class="rounded-full" @click="showNew = true">New Request</AppButton>
-          </template>
-        </RequestsRequestList>
+        <!-- This list holds only the requests the viewer sent (a board member
+             included), so the empty state says so. The header's New request is
+             the one way in; the empty state does not repeat it. -->
+        <RequestsRequestList
+          :requests="requests || []"
+          :base-path="basePath"
+          :loading="pending"
+          empty-title="No requests from you yet"
+          empty-description="The ones you send show up here."
+        />
       </div>
     </PageContainer>
   </div>
