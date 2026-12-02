@@ -9,6 +9,7 @@ import {
   LATEST_RELEASE,
   releaseLine,
   noteForVersion,
+  whatsNewAction,
 } from "#core/shared/app/release-notes";
 
 const pkgVersion = String(
@@ -82,5 +83,14 @@ describe("noteForVersion", () => {
   it("returns null for a line with no note rather than guessing", () => {
     expect(noteForVersion("99.9.1")).toBeNull();
     expect(noteForVersion(undefined)).toBeNull();
+  });
+});
+
+describe("What's new across a version change", () => {
+  it("stays shut and records on a first visit", () => expect(whatsNewAction(null, "2.1")).toBe("record"));
+  it("opens once when the stored line is older", () => expect(whatsNewAction("2.0", "2.1")).toBe("open"));
+  it("does nothing once the line is seen", () => expect(whatsNewAction("2.1", "2.1")).toBe("none"));
+  it("re-arms on the next line after being closed on this one", () => {
+    expect(whatsNewAction("2.1", "2.2")).toBe("open");
   });
 });

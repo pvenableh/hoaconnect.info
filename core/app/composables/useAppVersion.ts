@@ -26,6 +26,7 @@
 import {
   noteForVersion,
   WHATS_NEW_SEEN_KEY,
+  whatsNewAction,
   type ReleaseNote,
 } from "#core/shared/app/release-notes";
 
@@ -86,12 +87,12 @@ export function useAppVersion() {
     const note = releaseNote.value;
     if (!note) return;
     try {
-      const seen = window.localStorage.getItem(WHATS_NEW_SEEN_KEY);
-      if (seen === note.version) return;
+      const action = whatsNewAction(window.localStorage.getItem(WHATS_NEW_SEEN_KEY), note.version);
+      if (action === "none") return;
       // Nothing stored: a first visit on this device. Nothing has changed for them,
       // so record the line and keep the sheet off the first screen (Account → About
       // still opens it).
-      if (seen === null) {
+      if (action === "record") {
         window.localStorage.setItem(WHATS_NEW_SEEN_KEY, note.version);
         return;
       }

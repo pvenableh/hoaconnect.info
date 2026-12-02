@@ -129,3 +129,13 @@ export const LATEST_RELEASE: ReleaseNote | undefined = RELEASE_NOTES[0];
  * 2.1 ships, the stored `"2.0"` no longer matches and the sheet shows once more.
  */
 export const WHATS_NEW_SEEN_KEY = "hoa:whats-new-seen-line";
+
+/**
+ * What the sheet does on load, given the line stored on this device (`null` when
+ * nothing is stored) and the running line. A first visit records the line and
+ * stays closed; an older line (a version change) opens it; the same line does nothing.
+ */
+export function whatsNewAction(stored: string | null, line: string): "open" | "record" | "none" {
+  if (stored === line) return "none";
+  return stored === null ? "record" : "open";
+}
