@@ -13,7 +13,6 @@ import type { HoaMember, DirectusUser, HoaUnit } from "#core/types/directus";
 const { confirm } = useConfirm();
 
 const { list: listMembers, update: updateMember } = useDirectusItems("hoa_members");
-const { list: listJoinRequests } = useDirectusItems("hoa_join_requests");
 const { list: listUnits } = useDirectusItems("hoa_units");
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 
@@ -78,7 +77,6 @@ const { data: membersWithAccounts, refresh: refreshMembers } = await useAsyncDat
           "user.first_name",
           "user.last_name",
           "user.status",
-          "user.last_access",
           "units.id",
           "units.is_primary_unit",
           "units.unit_id.id",
@@ -143,6 +141,19 @@ const { data: membersWithoutAccounts, refresh: refreshMembersWithoutAccounts } =
   }
 );
 
+// Last access per sign-in: Directus refuses that field to every role policy, so a
+// server route reads it. Best effort — without it the column says "Never".
+const { data: lastAccess } = await useAsyncData(
+  `hoa-accounts-last-access-${orgId.value}`,
+  async () => {
+    if (!orgId.value) return {} as Record<string, string | null>;
+    return await $fetch<Record<string, string | null>>("/api/hoa/accounts-last-access", {
+      query: { organizationId: orgId.value },
+    }).catch(() => ({}) as Record<string, string | null>);
+  },
+  { watch: [orgId], server: false }
+);
+
 // Fetch pending join requests
 const { data: joinRequests, refresh: refreshJoinRequests } = await useAsyncData(
   `hoa-join-requests-${orgId.value}`,
@@ -150,25 +161,10 @@ const { data: joinRequests, refresh: refreshJoinRequests } = await useAsyncData(
     if (!orgId.value) return [];
 
     try {
-      const result = (await listJoinRequests({
-        fields: [
-          "id",
-          "status",
-          "unit_number",
-          "member_type",
-          "message",
-          "date_created",
-          "user.id",
-          "user.email",
-          "user.first_name",
-          "user.last_name",
-        ],
-        filter: {
-          organization: { _eq: orgId.value },
-          status: { _eq: "pending" },
-        },
-        sort: ["-date_created"],
-      })) as any[];
+      // A server route: no role policy reads hoa_join_requests.
+      const result = await $fetch<any[]>("/api/hoa/join-requests", {
+        query: { organizationId: orgId.value },
+      });
 
       return result || [];
     } catch (error) {
@@ -568,7 +564,7 @@ useSeoMeta({
                       <span class="text-xs px-2 py-0.5 rounded-full font-medium capitalize" :class="getStatusBadgeClass(row.status as string)">
                         {{ row.status }}
                       </span>
-                      <span>{{ formatLastAccess(row.user?.last_access as string) }}</span>
+                      <span>{{ lastAccess ? formatLastAccess(lastAccess[row.user?.id as string] ?? null) : "" }}</span>
                     </p>
                   </div>
                   <DropdownMenu>
