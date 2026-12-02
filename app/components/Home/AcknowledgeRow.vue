@@ -31,7 +31,13 @@ function onSwipeConfirm() {
 
 <template>
   <li class="relative overflow-hidden" data-testid="home-ack-row">
-    <div v-if="swipe" class="absolute inset-y-0 right-0 grid w-24 place-items-center t-bg-accent">
+    <!-- Hidden until the row moves: at rest its colour showed through the card's
+         rounded corner as a thin line along the top. -->
+    <div
+      v-if="swipe"
+      class="absolute inset-y-0 right-0 grid w-24 place-items-center t-bg-accent"
+      :class="{ invisible: row.offset.value === 0 && !row.dragging.value }"
+    >
       <!-- allow-raw-button: the revealed half of a swipe row, sized to the swipe distance -->
       <button
         type="button"
