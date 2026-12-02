@@ -8,7 +8,6 @@
  * row's "Move to…" menu (the keyboard path, same handler). Both call `reassign`.
  */
 import type { RoleContext } from "#core/shared/roles/role-context";
-import { requestTrackKey } from "#core/shared/home/member-home";
 import { toast } from "vue-sonner";
 import { getStateMeta } from "#core/app/config/requestWorkflows";
 
@@ -54,8 +53,10 @@ const age = (iso?: string | null) => {
   const days = Math.floor((Date.now() - Date.parse(iso ?? "")) / 86_400_000);
   return Number.isFinite(days) ? (days <= 0 ? "today" : days === 1 ? "1 day" : `${days} days`) : "";
 };
-const label = (r: { type?: string | null; status?: string | null }) =>
-  getStateMeta(r.type, r.status)?.label ?? requestTrackKey(r.status) ?? "";
+// The workflow state ("Cure Period") is what the record and Inquiries show, not
+// the coarse status; a request with none sits in its workflow's first state.
+const label = (r: { type?: string | null; metadata?: Record<string, any> | null }) =>
+  getStateMeta(r.type, r.metadata?.workflow_state as string | undefined)?.label ?? "";
 </script>
 
 <template>
