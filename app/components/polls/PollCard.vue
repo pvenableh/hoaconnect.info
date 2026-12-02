@@ -5,8 +5,10 @@ const props = withDefaults(
   defineProps<{
     poll: Poll;
     canManage?: boolean;
+    /** On the Polls page every card is a poll, under an Open or Closed heading: no kicker. */
+    hideKind?: boolean;
   }>(),
-  { canManage: false }
+  { canManage: false, hideKind: false }
 );
 
 const emit = defineEmits<{ (e: "changed"): void }>();
@@ -71,11 +73,11 @@ const onReopen = async () => {
         <Icon name="lucide:bar-chart-3" class="w-5 h-5" />
       </div>
       <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2">
+        <div v-if="!hideKind" class="flex items-center gap-2">
           <span class="text-xs font-medium uppercase tracking-wide t-text-muted">Poll</span>
           <span v-if="isClosed" class="text-[10px] font-medium t-text-muted uppercase">Closed</span>
         </div>
-        <h3 class="font-semibold t-text mt-0.5">{{ poll.title }}</h3>
+        <h3 class="font-semibold t-text" :class="{ 'mt-0.5': !hideKind }">{{ poll.title }}</h3>
         <p v-if="poll.description" class="text-sm t-text-secondary mt-1">{{ poll.description }}</p>
       </div>
       <button
@@ -84,7 +86,7 @@ const onReopen = async () => {
         class="text-xs t-text-muted hover:t-text flex-shrink-0"
         @click="isClosed ? onReopen() : onClose()"
       >
-        {{ isClosed ? "Reopen" : "Close" }}
+        {{ isClosed ? "Reopen poll" : "Close poll" }}
       </button>
     </div>
 

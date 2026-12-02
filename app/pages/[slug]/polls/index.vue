@@ -76,6 +76,7 @@ const onCreated = async () => {
             :key="poll.id"
             :poll="poll"
             :can-manage="canManage"
+            hide-kind
             @changed="refresh"
           />
         </div>
@@ -87,6 +88,7 @@ const onCreated = async () => {
             :key="poll.id"
             :poll="poll"
             :can-manage="canManage"
+            hide-kind
             @changed="refresh"
           />
         </div>
