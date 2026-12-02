@@ -8,6 +8,7 @@
 // manager's queue and areas, or the member apps — each filtered by what it
 // needs, so nobody is offered an app they cannot open.
 import { badgeCountsFor, toAppDef, type AppDef } from "#core/app/composables/useAppNav";
+import { isAdminLayout } from "#core/shared/nav/registry";
 
 export function useDockApps() {
   const { activeKeyFor, go } = useAppNav();
@@ -22,7 +23,10 @@ export function useDockApps() {
   // decides WHICH apps appear; the saved order only decides where.
   const registryApps = computed<AppDef[]>(() => nav.entries.value.map(toAppDef));
   const orderPref = useOrderPref("dock-order-v1", computed(() => registryApps.value.map((a) => a.key)));
+  // Only an admin's hubs follow a saved order: a member's and a manager's dock
+  // keep the registry's grouping by job (DOCK_GROUPS), the same everywhere.
   const apps = computed<AppDef[]>(() => {
+    if (!isAdminLayout(nav.layout.value)) return registryApps.value;
     const byKey = new Map(registryApps.value.map((a) => [a.key, a]));
     return orderPref.ordered.value.map((k) => byKey.get(k)).filter((a): a is AppDef => !!a);
   });

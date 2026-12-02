@@ -10,6 +10,8 @@ import { join } from "node:path";
 import {
   NAV_ENTRIES,
   NAV_LAYOUTS,
+  DOCK_GROUPS,
+  PHONE_SLOTS,
   ROUTE_ONLY_GATES,
   coveredPrefixes,
   entriesForPath,
@@ -20,6 +22,7 @@ import {
   moduleForPath,
   moduleRoutePrefixes,
   navEntriesFor,
+  phoneSlots,
   pillsOf,
   previewContext,
   routeAllowed,
@@ -245,10 +248,32 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS.admin, true)[0]).toBe("queue");
   });
 
-  it("owner and tenant: today's member apps", () => {
-    const today = ["home", "meetings", "documents", "rules", "governing", "board", "responsibilities", "ledger", "pay", "my-requests", "projects", "polls"];
+  it("owner and tenant: the member apps, grouped by §3.2's hubs", () => {
+    const today = ["home", "my-requests", "projects", "pay", "ledger", "meetings", "documents", "polls", "board", "rules", "governing", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     expect(dock(PERSONAS.tenant)).toEqual(today);
+  });
+
+  it("member and manager docks: one slot per destination, each group together (Session 12 fix #3)", () => {
+    const all = Object.values(PERSONAS);
+    for (const p of all) {
+      const es = navEntriesFor(layoutFor({ admin: p.admin, anyArea: AREA_KEYS.some((k) => p.canWork(k)), previewing: false }), p, {});
+      const paths = es.map((e) => e.path);
+      expect(new Set(paths).size, paths.join(" ")).toBe(paths.length);
+      if (es.some((e) => isHub(e.id) && e.id !== "payments")) continue; // the admin's hubs
+      const groups = es.map((e) => DOCK_GROUPS.findIndex((g) => g.ids.includes(e.id)));
+      expect(groups.every((g) => g >= 0), es.map((e) => e.id).join(" ")).toBe(true);
+      expect([...groups].sort((a, b) => a - b)).toEqual(groups);
+    }
+  });
+
+  it("a board seat: the register stands in for who-handles-what, Money's Approvals pill for the approvals slot", () => {
+    const d = dock(PERSONAS.treasurer);
+    expect(d).toContain("responsibilities-register");
+    expect(d).not.toContain("responsibilities");
+    expect(d).toContain("payments");
+    expect(d).not.toContain("money-approvals");
+    expect(visiblePills("payments", PERSONAS.treasurer).map((p) => p.id)).toContain("money-approvals-admin");
   });
 
   it("board: every seat gets Money (oversight); residents and managers do not", () => {
@@ -261,8 +286,9 @@ describe("what each role's dock shows", () => {
 
   it("money approvals: every board seat after Money, admins as a Money pill; nobody else (docs/spec-money-approvals.md)", () => {
     for (const who of ["director", "treasurer", "president"] as const) {
-      const d = dock(PERSONAS[who]);
-      expect(d.indexOf("money-approvals"), who).toBe(d.indexOf("payments") + 1);
+      // The Money hub's Approvals pill is the board seat's way in (one slot per page).
+      expect(dock(PERSONAS[who]), who).toContain("payments");
+      expect(visiblePills("payments", PERSONAS[who]).map((p) => p.id), who).toContain("money-approvals-admin");
       expect(routeAllowed("/approvals", PERSONAS[who]), who).toBe(true);
     }
     for (const who of ["owner", "tenant", "fullService", "manager:projects"] as const) {
@@ -287,14 +313,14 @@ describe("what each role's dock shows", () => {
     }
   });
 
-  it("who handles what: every resident reads the published page, and a board seat has the register beside it", () => {
-    for (const who of ["owner", "tenant", "director", "treasurer", "president"] as const) {
+  it("who handles what: every resident reads the published page; a board seat's register takes its slot", () => {
+    for (const who of ["owner", "tenant"] as const) {
       expect(dock(PERSONAS[who]), who).toContain("responsibilities");
     }
     for (const who of ["director", "treasurer", "president"] as const) {
       const d = dock(PERSONAS[who]);
-      expect(d.indexOf("responsibilities-register"), who).toBeGreaterThan(-1);
-      expect(d.indexOf("responsibilities"), who).toBeGreaterThan(d.indexOf("responsibilities-register"));
+      expect(d, who).toContain("responsibilities-register");
+      expect(d, who).not.toContain("responsibilities");
     }
     // The module switch turns both off.
     const off = ctx({ isEnabled: (k) => k !== "responsibilities" });
@@ -317,9 +343,9 @@ describe("what each role's dock shows", () => {
 
   it("manager: the queue and exactly the areas they can work", () => {
     expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries"]);
-    expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "directory", "approvals"]);
+    expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "directory"]);
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "directory", "approvals", "communications", "documents-mgr", "meetings-mgr", "feedback", "projects-mgr", "responsibilities-mgr", "activity-mgr",
+      "queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "directory", "responsibilities-mgr", "activity-mgr",
     ]);
   });
 
@@ -362,7 +388,17 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "meetings", "documents", "rules", "governing", "board", "responsibilities", "ledger", "pay", "my-requests", "projects", "polls"];
+  const owner = ["home", "my-requests", "projects", "pay", "ledger", "meetings", "documents", "polls", "board", "rules", "governing", "responsibilities"];
+  /** The owner's dock with `ids` added, each in its §3.2 group (after that group's own entries). */
+  const withAdded = (...ids: string[]) => {
+    const g = (id: string) => DOCK_GROUPS.findIndex((x) => x.ids.includes(id));
+    const out = [...owner];
+    for (const id of ids) {
+      const at = out.findIndex((o) => g(o) > g(id));
+      out.splice(at < 0 ? out.length : at, 0, id);
+    }
+    return out;
+  };
 
   it("a helper keeps the member layout, never the manager's", () => {
     expect(layoutFor({ admin: false, anyArea: true, helperOnly: true, previewing: false })).toBe("member");
@@ -377,15 +413,15 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   });
 
   it("the register: the editing entry is added; a board seat who helps gets one slot, not two", () => {
-    expect(helperDock(ctx({ areas: ["responsibilities"] }), ["responsibilities"])).toEqual([...owner, "responsibilities-mgr"]);
+    expect(helperDock(ctx({ areas: ["responsibilities"] }), ["responsibilities"])).toEqual(withAdded("responsibilities-mgr").filter((id) => id !== "responsibilities"));
     const seat = helperDock(ctx({ areas: ["responsibilities"], actors: ["member", "board_treasurer"] }), ["responsibilities"]);
     expect(seat.filter((id) => id === "responsibilities-register" || id === "responsibilities-mgr")).toEqual(["responsibilities-register"]);
   });
 
   it("inquiries or violations: the queue's page is added, once", () => {
-    expect(helperDock(ctx({ areas: ["inquiries"] }), ["inquiries"])).toEqual([...owner, "inquiries"]);
-    expect(helperDock(ctx({ areas: ["violations"] }), ["violations"])).toEqual([...owner, "inquiries"]);
-    expect(helperDock(ctx({ areas: ["inquiries", "violations"] }), ["inquiries", "violations"])).toEqual([...owner, "inquiries"]);
+    expect(helperDock(ctx({ areas: ["inquiries"] }), ["inquiries"])).toEqual(withAdded("inquiries"));
+    expect(helperDock(ctx({ areas: ["violations"] }), ["violations"])).toEqual(withAdded("inquiries"));
+    expect(helperDock(ctx({ areas: ["inquiries", "violations"] }), ["inquiries", "violations"])).toEqual(withAdded("inquiries"));
   });
 
   it("meetings: the managing page takes the resident one's place, once", () => {
@@ -394,11 +430,11 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   });
 
   it("communications: the email pages are added", () => {
-    expect(helperDock(ctx({ areas: ["communications"] }), ["communications"])).toEqual([...owner, "communications"]);
+    expect(helperDock(ctx({ areas: ["communications"] }), ["communications"])).toEqual(withAdded("communications"));
   });
 
   it("directory: the directory and its change approvals are added", () => {
-    expect(helperDock(ctx({ areas: ["directory"] }), ["directory"])).toEqual([...owner, "directory", "approvals"]);
+    expect(helperDock(ctx({ areas: ["directory"] }), ["directory"])).toEqual(withAdded("approvals", "directory"));
   });
 
   it("documents and feedback add nothing: those pages are already in the dock", () => {
@@ -414,5 +450,34 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   it("a manager's dock is unchanged", () => {
     expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr"]);
     expect(dock(PERSONAS.fullService)).not.toContain("projects");
+  });
+});
+
+describe("the phone's member dock (Session 12 fix #2)", () => {
+  const apps = (c: NavContext) => navEntriesFor("member", c, {}).map((e) => ({ key: e.id }));
+  const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
+
+  it("is Home, Payments, Requests, Meetings, whatever else the person has", () => {
+    expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings"]);
+    const { slots, more } = phoneSlots("member", apps(ctx()));
+    expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
+    expect(keys(more)).toEqual(["projects", "ledger", "documents", "polls", "board", "rules", "governing", "responsibilities"]);
+  });
+
+  it("a board seat gets the same four slots, Money behind More", () => {
+    const { slots, more } = phoneSlots("member", apps(PERSONAS.treasurer!));
+    expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
+    expect(keys(more)).toContain("payments");
+  });
+
+  it("a helper's Meetings takes the Meetings slot; a hidden slot is filled from the dock's order", () => {
+    expect(keys(phoneSlots("member", apps(ctx({ areas: ["meetings"] }))).slots)).toEqual(["home", "pay", "my-requests", "meetings-mgr"]);
+    const noPay = ctx({ isEnabled: (k) => k !== "payments" });
+    expect(keys(phoneSlots("member", apps(noPay)).slots)).toEqual(["home", "my-requests", "meetings", "projects"]);
+  });
+
+  it("a layout without fixed slots takes its first four", () => {
+    const { slots } = phoneSlots("manager", navEntriesFor("manager", PERSONAS.fullService!, {}).map((e) => ({ key: e.id })));
+    expect(keys(slots)).toEqual(["queue", "inquiries", "approvals", "projects-mgr"]);
   });
 });

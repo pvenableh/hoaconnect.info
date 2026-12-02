@@ -15,9 +15,8 @@ export interface HSL {
 
 export interface AppDef {
   key: string;
+  /** The entry's one name, under the dock icon at every width. */
   label: string;
-  /** Short label shown under the dock icon (keeps chip spacing even) */
-  shortName: string;
   icon: string; // lucide icon name (without the i-lucide- prefix)
   /** Path relative to the org root, e.g. "/admin/meetings" or "/meetings" */
   path: string;
@@ -104,7 +103,6 @@ export function toAppDef(e: NavEntry): AppDef {
   return {
     key: e.id,
     label: e.label,
-    shortName: e.shortName,
     icon: e.icon,
     path: e.path,
     match: [...(e.match ?? (e.path === "/" ? ["__root__"] : [e.path.split("?")[0]]))],

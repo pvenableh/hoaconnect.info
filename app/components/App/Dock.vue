@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NAV_LAYOUTS, SETUP_HUB, isAdminLayout, meets, navEntry } from "#core/shared/nav/registry";
+import { NAV_LAYOUTS, SETUP_HUB, dockGroupOf, isAdminLayout, meets, navEntry, phoneSlots } from "#core/shared/nav/registry";
 import { toAppDef, type AppDef } from "#core/app/composables/useAppNav";
 import { afterFirstFrame, DURATION } from "#core/shared/motion";
 
@@ -44,7 +44,12 @@ const setOrder = (list: AppDef[]) => {
 // in is always one of the four. More opens a card exactly as wide as the dock
 // with the rest of the hubs and the create verbs ("+ New" has no room in a
 // phone's header). The card is the floating layer, like the dock.
+// A member's and a manager's phone dock is fixed instead (Session 12 fix #2):
+// the same four slots on every route (the registry's PHONE_SLOTS: Home,
+// Payments, Requests, Meetings for a member), the page you are on in More when
+// it is not one of them.
 const COMPACT_SLOTS = 4;
+const fixedSlots = computed(() => !isAdminLayout(nav.layout.value));
 const { isCompact, pointer } = useWidthClass();
 
 // Destinations a phone used to reach only from the old menu sheet (a member's
@@ -65,8 +70,10 @@ const extras = computed<AppDef[]>(() => {
 const needsMore = computed(
   () => isCompact.value && (apps.value.length > COMPACT_SLOTS + 1 || extras.value.length > 0 || verbs.value.length > 0)
 );
+const phone = computed(() => phoneSlots(nav.layout.value, apps.value, COMPACT_SLOTS));
 const shownApps = computed<AppDef[]>(() => {
   if (!needsMore.value) return apps.value;
+  if (fixedSlots.value) return phone.value.slots;
   const first = apps.value.slice(0, COMPACT_SLOTS);
   const active = apps.value.find((a) => a.key === activeKey.value);
   if (!active || first.some((a) => a.key === active.key)) return first;
@@ -74,6 +81,7 @@ const shownApps = computed<AppDef[]>(() => {
 });
 const moreApps = computed<AppDef[]>(() => {
   if (!needsMore.value) return [];
+  if (fixedSlots.value) return [...phone.value.more, ...extras.value];
   const shown = new Set(shownApps.value.map((a) => a.key));
   return [...apps.value.filter((a) => !shown.has(a.key)), ...extras.value];
 });
@@ -302,12 +310,22 @@ const reset = () => {
 };
 // Scale lifts the chip; horizontal margin spreads neighbours in LAYOUT so the
 // glass pill background actually grows to wrap the magnified icons.
+// A member's or manager's dock, from regular width: a hairline and a gap where
+// one of §3.2's groups ends and the next begins (Session 12 fix #3).
+const GROUP_GAP = 12;
+const groupOf = (key: string) => (fixedSlots.value ? dockGroupOf(key) : null);
+const groupStart = (i: number): boolean => {
+  if (!fixedSlots.value || isCompact.value || i === 0) return false;
+  const a = shownApps.value[i - 1];
+  const b = shownApps.value[i];
+  return !!a && !!b && groupOf(a.key) !== groupOf(b.key);
+};
 const chipStyle = (i: number) => {
   const m = magnify.value[i] || { scale: 1 };
   const mx = Math.max(0, m.scale - 1) * SPREAD;
   return {
     transform: `scale(${m.scale})`,
-    marginLeft: `${mx}px`,
+    marginLeft: `${mx + (groupStart(i) ? GROUP_GAP : 0)}px`,
     marginRight: `${mx}px`,
   };
 };
@@ -353,7 +371,7 @@ watch(shownApps, reset, { immediate: true });
                     {{ badges[app.key]! > 9 ? "9+" : badges[app.key] }}
                   </span>
                 </span>
-                <span class="dock-item__label">{{ app.shortName }}</span>
+                <span class="dock-item__label">{{ app.label }}</span>
               </button>
             </li>
           </ul>
@@ -382,7 +400,7 @@ watch(shownApps, reset, { immediate: true });
             item-key="key"
             label="dock"
             orientation="horizontal"
-            :disabled="needsMore"
+            :disabled="needsMore || fixedSlots"
             class="app-dock__row"
             item-class="app-dock__slot"
             @update:model-value="setOrder"
@@ -392,8 +410,9 @@ watch(shownApps, reset, { immediate: true });
                 :ref="(el) => setChipRef(el, i)"
                 type="button"
                 class="dock-item"
-                :class="{ 'dock-item--active': app.key === activeKey }"
+                :class="{ 'dock-item--active': app.key === activeKey, 'dock-item--group-start': groupStart(i) }"
                 :style="chipStyle(i)"
+                :data-dock-group="groupOf(app.key) ?? undefined"
                 :aria-label="app.label"
                 :aria-current="app.key === activeKey ? 'page' : undefined"
                 @click="onAppClick(app)"
@@ -405,7 +424,7 @@ watch(shownApps, reset, { immediate: true });
                     {{ badges[app.key] > 9 ? "9+" : badges[app.key] }}
                   </span>
                 </span>
-                <span v-if="dockNames" class="dock-item__label">{{ app.shortName }}</span>
+                <span v-if="dockNames" class="dock-item__label">{{ app.label }}</span>
               </button>
             </template>
           </AppSortable>
@@ -527,6 +546,14 @@ watch(shownApps, reset, { immediate: true });
 .dock-item--grid {
   width: 100%;
 }
+/* The More card's cells are narrower than a label can be: a third line
+   rather than a cut name. */
+.dock-item--grid .dock-item__label {
+  width: auto;
+  max-width: 100%;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
 .app-dock__card-label {
   margin: 0.75rem 0.375rem 0.375rem;
   padding-top: 0.75rem;
@@ -604,7 +631,8 @@ watch(shownApps, reset, { immediate: true });
    and its item wrappers), past this component's scope, so they need :deep(). */
 .app-dock__pill :deep(.app-dock__row) {
   display: flex;
-  align-items: flex-end;
+  /* Chips line up at the top; a label on two lines hangs below its own. */
+  align-items: flex-start;
   gap: 0.5rem;
 }
 .app-dock__pill :deep(.app-dock__slot) {
@@ -613,7 +641,7 @@ watch(shownApps, reset, { immediate: true });
 .app-dock__pill {
   pointer-events: auto;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 0.5rem;
   padding: 0.5rem 0.8rem;
   border-radius: 9999px;
@@ -757,18 +785,36 @@ watch(shownApps, reset, { immediate: true });
   .dock-item__tip { display: none; }
 }
 
+/* The entry's whole label (one name per destination, §3.3): a long one wraps
+   to a second line rather than being shortened. */
 .dock-item__label {
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  line-height: 1;
-  max-width: 5rem;
+  line-height: 1.15;
+  /* As wide as the label up to 5.5rem, so the slot widens for it rather
+     than squeezing it to the chip; words never break. */
+  width: max-content;
+  max-width: 5.5rem;
   text-align: center;
-  white-space: nowrap;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--theme-text-secondary, #6b7280);
+}
+/* Where a §3.2 group starts: a hairline in the gap before the chip. */
+.dock-item--group-start::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: -10px;
+  width: 1px;
+  height: 28px;
+  background: var(--theme-border-secondary);
 }
 /* The open app: its label in the ink (AA on the pill) when names show. */
 .dock-item--active .dock-item__label {
