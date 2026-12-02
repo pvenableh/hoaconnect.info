@@ -649,6 +649,10 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **An Overdue charge pill is red, as a stored-overdue one is.** `chargeStatusClass()` makes the pill's colour follow its label; the charge panel uses it. The admin's Charges list (`admin/payments`) gets the same one-line swap from the owner session, which has that file open. Seen on the phone: the Dec 1 dues read "Overdue".
   - Seen, not changed: some December and November dues are titled "Monthly dues — 2026-12" while others read "December 2026". The titles are stored on those Directus rows, and no code here writes that form; changing them needs a live write.
   - Seen live as Tessa Tenant on an iPhone 18 Pro: Home, Requests and Polls, plus the admin's Charges. `check:phone --deep` passes for tenant 14, owner 15 and board 17.
+- The manager in Safari, a third time (2026-12-02):
+  - **The community's root lights Queue.** On `/demo`, Max's bar showed no hub name and the dock ringed nothing. Every other layout has a hub at the root (Today, Home, Checklist), but the manager's queue lives at `/manage`. `activeKeyFor` now gives the root to the layout's first hub when no entry claims it. Seen on the phone: the bar reads "Queue" and the dock rings Queue.
+  - **The queue and Inquiries agree on a request's state.** The balcony violation read "Reported" on Home but "Cure Period" in Inquiries. The queue was matching the coarse `status` against workflow states, so every row fell back to the first state. It now reads `metadata.workflow_state`, as the list and the record do.
+  - Seen live as Max Manager on an iPhone 18 Pro: Home (queue), Inquiries and Projects. `check:phone --deep` passes for manager 14 and admin 40.
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
