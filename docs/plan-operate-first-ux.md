@@ -640,6 +640,12 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
     - In the Browser pane at 375 px: Charges, Recurring, Reports, Expenses, Ledger and her own Pay.
     - `check:phone --deep` passes for the board, the manager and the admin (40). An earlier admin run failed once on a unit record page with a 500 from `/api/hoa/units/records` and a 503 from notifications, then passed on the rerun.
 
+- The tenant in Safari, a third time (2026-12-02):
+  - **A resident's own requests aren't "Needs you".** Tessa's two open requests ("In Progress", "Open") sat under Needs you, though both wait on staff. They now have their own "Your requests" list. The member's Needs you list (dues, votes) is left out when it would only say "Nothing needs you" above them.
+  - **No stray line on the Acknowledge card.** The swipe-to-acknowledge action sat behind the row all the time, and its accent showed through the card's rounded corner as a short blue line along the top. It is now hidden until the row moves.
+  - **An Overdue charge pill is red, as a stored-overdue one is.** `chargeStatusClass()` makes the pill's colour follow its label; the charge panel uses it. The admin's Charges list (`admin/payments`) gets the same one-line swap from the owner session, which has that file open. Seen on the phone: the Dec 1 dues read "Overdue".
+  - Seen, not changed: some December and November dues are titled "Monthly dues — 2026-12" while others read "December 2026". The titles are stored on those Directus rows, and no code here writes that form; changing them needs a live write.
+  - Seen live as Tessa Tenant on an iPhone 18 Pro: Home, Requests and Polls, plus the admin's Charges. `check:phone --deep` passes for tenant 14, owner 15 and board 17.
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
