@@ -611,6 +611,13 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **Ledger's category filter is a Select** (plan §2.3), shown only when entries span more than one category. Not seen live: the demo's ledger has no entries, so the page showed the Ask box, "Nothing recorded yet" and the footnote.
   - Seen, not changed: the Pay dock badge says 3, counting the charge that is not due yet. The marketing footer ("HOA Connect", Platform, Account) closes every in-app page. No charge detail page or receipt exists for an owner (no Stripe receipts in the demo), and the confirmation page is reached only after a real payment.
   - Seen live as Owen Owner on the iPhone 17: Payments (before and after), the pay sheet, and Ledger. `check:phone --deep` passes for owner 15, tenant 14 and admin 40.
+- The board in Safari, again (2026-12-02):
+  - **An approval row on Home says each thing once.** Next to the "0/2" ring, the line read "0 of 2 approvals · waiting on you and Ava Bennett". It now reads "Waiting on you and Ava Bennett". It falls back to the count only when nobody is named. The At a glance meter "Past due of outstanding" now reads "Past due, of all owed".
+  - **Polls don't flash "Results only".** Until a card's results arrived, the card treated Bea as unable to vote: 0% bars and an italic "Results only" for a few seconds, then her ballot. `PollCard` now shows no bars, count or "Results only" until its first answer is in.
+  - **A member's Requests list says whose it is.** It holds only the requests the viewer sent, but its empty state read "Track community requests… all land here" to a board director, while the community has 19 requests. It now reads "No requests from you yet". The empty state's second "New Request" button is gone, since the header has one. `RequestList` takes `emptyTitle` and `emptyDescription`; the admin's list keeps its wording.
+  - Rechecked: the admin's Charges on a phone, now that the owner session's `DataTable` fix is in. Each row shows the title and status pill, then member, amount, due date and actions on one line.
+  - Seen, not changed: a charge due Dec 1 that is still unpaid reads "Due" in the admin's list, while the owner's Home says "1 day overdue". The stored status is still `active`, and the label follows it.
+  - Seen live as Bea Board on an iPhone 18 Pro: Home, Polls, Documents and Requests. `check:phone --deep` passes for the board (17) and the tenant (14).
 
 ## 8. Not in this plan
 
