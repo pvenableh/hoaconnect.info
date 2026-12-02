@@ -492,6 +492,12 @@ const alignClass = (col: DataTableColumn<Row>) =>
     text-align: left;
     flex-shrink: 0;
   }
+  /* After the cell rule above: `.data-table__col--desktop` alone loses to
+     `.data-table__scroll td { display: flex }` on specificity, so a hideOnMobile
+     column still showed on a phone as one more labelled line per row. */
+  .data-table__scroll :deep(.data-table__col--desktop) {
+    display: none;
+  }
   /* A stacked cell is already two lines: it is not a label-and-value row. */
   .data-table__scroll :deep(tbody td.data-table__stack-cell) {
     display: block;
