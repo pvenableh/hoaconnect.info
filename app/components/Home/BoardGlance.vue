@@ -30,7 +30,7 @@ const trend = computed(() => money.months.value.map((m) => m.collected));
     <h2 class="t-eyebrow">At a glance</h2>
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <AppCard class="p-4" data-testid="home-arrears-meter">
-        <AppChartMeter :value="money.hasOutstanding.value ? money.pastDueTotal.value : null" :limit="Math.max(money.outstanding.value, 1)" label="Past due of outstanding" :format="fmtMoney" />
+        <AppChartMeter :value="money.hasOutstanding.value ? money.pastDueTotal.value : null" :limit="Math.max(money.outstanding.value, 1)" label="Past due, of all owed" :format="fmtMoney" />
       </AppCard>
       <AppCard class="p-4" data-testid="home-collections-trend">
         <p class="text-sm font-medium t-text">Collected, last 12 months</p>

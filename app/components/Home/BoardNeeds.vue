@@ -94,8 +94,11 @@ const decide = async (a: Item, decision: "approve" | "reject") => {
           <AppChartRing :value="a.approvals" :max="a.needed || 1" :size="44" :format="() => `${a.approvals}/${a.needed}`" label="Signatures" />
           <NuxtLink :to="buildOrgPath('/approvals')" class="min-w-0 flex-1 basis-40" @click="openRecord(a, $event)">
             <span class="line-clamp-2 text-sm font-medium t-text">{{ approvalHeadline(a.kind, a.subject) }}</span>
+            <!-- The ring already says "0/2", so the line under the title names who
+                 it waits on rather than repeating the count ("0 of 2 approvals"). -->
             <span class="line-clamp-2 text-sm t-text-muted">
-              {{ a.progress }}<template v-if="a.waiting_on.length"> · waiting on {{ waitingOnWords(a.waiting_on, user?.id) }}</template>
+              <template v-if="a.waiting_on.length">Waiting on {{ waitingOnWords(a.waiting_on, user?.id) }}</template>
+              <template v-else>{{ a.progress }}</template>
             </span>
           </NuxtLink>
           <div v-if="a.canDecide" class="flex w-full justify-end gap-2 sm:w-auto">
