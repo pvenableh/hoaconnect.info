@@ -461,12 +461,16 @@ const onboardingHint = (member: any): string => {
 const rosterSort = ref<RosterSortKey>("name");
 const rosterDir = ref<"asc" | "desc">("asc");
 
+// The no-unit alert's "Show them": the roster narrowed to exactly the members it counted.
+const unlinkedOnly = ref(false);
+
 const members = computed(() => {
   const rows = statusFilteredMembers.value;
-  const filtered =
+  let filtered =
     onboardingFilter.value === "all"
       ? rows
       : rows.filter((m: any) => memberOnboarding(m)?.state === onboardingFilter.value);
+  if (unlinkedOnly.value) filtered = filtered.filter((m: any) => isUnlinked(m));
   return sortRoster(filtered as any[], rosterSort.value, rosterDir.value, (m) => residencyFor(m) || "");
 });
 
@@ -494,16 +498,21 @@ const unlinkedActiveMembers = computed(() =>
 const isUnlinked = (member: any) =>
   member.status === "active" && !(member.units || []).length;
 
-// Show the residency the REST of the app resolves — link first, member second —
-// so this table cannot disagree with the mail audiences about who is a tenant.
-const residencyLabel = (member: any) => residencyFor(member) || "—";
+// The row shows the residency the REST of the app resolves (residencyFor: link
+// first, member second), so it cannot disagree with the mail audiences about who
+// is a tenant; an unknown one is left out rather than shown as "—".
 
 const showUnlinkedOnly = () => {
   statusFilter.value = "active";
   // Otherwise the portal filter could hide the very rows the alert just
   // offered to show.
   onboardingFilter.value = "all";
+  unlinkedOnly.value = true;
 };
+// Picking another filter means the admin has moved on from the alert's list.
+watch([statusFilter, onboardingFilter], () => {
+  if (statusFilter.value !== "active" || onboardingFilter.value !== "all") unlinkedOnly.value = false;
+});
 
 const setMemberStatus = async (member: any, status: string, message: string) => {
   try {
@@ -1090,7 +1099,7 @@ useSeoMeta({
                     class="sm:hidden col-start-2 justify-self-start min-h-11 px-0 text-sm"
                     @click="showUnlinkedOnly"
                   >
-                    Show active members
+                    Show them
                   </AppButton>
                   <AlertDescription class="max-sm:hidden">
                     Until a member is linked to a unit, their owner/tenant status
@@ -1104,7 +1113,7 @@ useSeoMeta({
                       class="underline underline-offset-2 ml-1"
                       @click="showUnlinkedOnly"
                     >
-                      Show active members
+                      Show them
                     </button>
                   </AlertDescription>
                 </Alert>
@@ -1164,7 +1173,11 @@ useSeoMeta({
                       <Icon :name="rosterDir === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down'" />
                     </AppButton>
                   </div>
-                  <p v-if="statusFilter === 'archived'" class="text-xs t-text-muted">
+                  <p v-if="unlinkedOnly" class="text-xs t-text-muted flex items-center gap-1">
+                    Showing the active members with no unit.
+                    <AppButton variant="link" size="sm" class="h-auto px-1 py-0" @click="unlinkedOnly = false">Show all</AppButton>
+                  </p>
+                  <p v-else-if="statusFilter === 'archived'" class="text-xs t-text-muted">
                     Former residents. Restore anyone who has moved back.
                   </p>
                   <p
@@ -1220,9 +1233,10 @@ useSeoMeta({
                         />
                       </span>
                       <p class="type-meta truncate">
-                        <span class="capitalize">{{ residencyLabel(row) }}</span>
+                        <!-- Each part with a " · " only after something: no "— · No unit" when residency is unknown. -->
+                        <span v-if="residencyFor(row)" class="capitalize">{{ residencyFor(row) }}</span>
                         <template v-if="isUnlinked(row)">
-                          ·
+                          <template v-if="residencyFor(row)"> · </template>
                           <span class="inline-flex items-center gap-1 t-text-accent">
                             <Icon name="lucide:alert-triangle" class="w-3.5 h-3.5" />
                             <!-- allow-raw-button: an inline link-styled action inside a row's meta line -->
@@ -1236,8 +1250,8 @@ useSeoMeta({
                             </button>
                           </span>
                         </template>
-                        <template v-else-if="formatUnits(row)"> · {{ formatUnits(row) }}</template>
-                        <template v-if="row.email"> · {{ row.email }}</template>
+                        <template v-else-if="formatUnits(row)"><template v-if="residencyFor(row)"> · </template>{{ formatUnits(row) }}</template>
+                        <template v-if="row.email"><template v-if="residencyFor(row) || isUnlinked(row) || formatUnits(row)"> · </template>{{ row.email }}</template>
                       </p>
                       <p class="mt-1 inline-flex flex-wrap items-center gap-1">
                         <span
