@@ -335,7 +335,7 @@ first two steps are still forty forms each.
 | 10b | [x] 2026-12-01 | Phone sweep, the rest, and the card patterns; see below |
 | 11 | [x] 2026-12-01 | Today: figures first, people lists collapsed; see below |
 | 12 | [x] 2026-12-01 | Walk-through; the fix list is below |
-| 13a | [ ] | Navigation for everyone but the admin |
+| 13a | [x] 2026-12-01 | Navigation for everyone but the admin; see below |
 | 13b | [ ] | Page fixes from the walk |
 
 Session 1 (2026-12-01):
