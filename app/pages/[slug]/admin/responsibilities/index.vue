@@ -309,13 +309,14 @@ const emptyDescription = computed(() =>
         <template #summary="{ activeStatus, setStatus, clear, isFiltered }">
           <AppStatBand
             v-if="register.statusItems.length > 1 && !(register.pending && !register.total)"
+            fit
             class="flex flex-wrap gap-3"
           >
             <AppButton
               v-for="s in register.statusItems"
               :key="s.value"
               variant="ghost"
-              class="ios-card h-auto min-h-11 min-w-[6.5rem] flex-col items-start gap-0.5"
+              class="ios-card h-auto min-h-11 min-w-0 sm:min-w-[6.5rem] flex-col items-start gap-0.5"
               :class="{ 'is-active': activeStatus === s.value }"
               :aria-pressed="activeStatus === s.value"
               @click="activeStatus === s.value ? clear() : setStatus(s.value)"

@@ -35,7 +35,8 @@ const { data: counts } = useAsyncData(
   },
   { watch: [orgId], server: false, default: () => ({}) as Record<string, number> },
 );
-const rows = computed(() => teamQueueRows(props.roleContext?.helps ?? [], counts.value ?? {}));
+// Only the areas with something waiting: "0 open polls" is not work.
+const rows = computed(() => teamQueueRows(props.roleContext?.helps ?? [], counts.value ?? {}).filter((r) => r.count > 0));
 </script>
 
 <template>

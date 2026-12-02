@@ -10,8 +10,14 @@
 
   Children are AppStatCard, or any element that carries `ios-card`.
 -->
+<script setup lang="ts">
+// `fit`: the figures share the strip's width on a phone (equal columns, no sideways scroll)
+// instead of each asking for 7rem. For a handful of short figures.
+defineProps<{ fit?: boolean }>();
+</script>
+
 <template>
-  <div class="stat-band ios-card" role="group" aria-label="Summary">
+  <div class="stat-band ios-card" :class="{ 'stat-band--fit': fit }" role="group" aria-label="Summary">
     <slot />
   </div>
 </template>
@@ -38,6 +44,12 @@
     padding: 0.625rem 0;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+  .stat-band--fit {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .stat-band.stat-band--fit > :deep(*) {
+    padding: 0 0.5rem;
   }
   .stat-band[data-phone-hidden] {
     display: none;
