@@ -544,6 +544,14 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **No description flash on a phone.** The header outlet hides the blurb below 640 px, but the server's inline `AppPageHeader` showed it. A phone painted three lines of description that vanished on hydration, and the list jumped up. The inline header now hides it too.
   - **More-grid labels hyphenate.** A single word wider than a More-card cell was clipped mid-word ("RESPONSIBILIT"). Grid labels now use `hyphens: auto`, with `overflow-wrap: anywhere` as a fallback, and read "RESPONSIBILI-TIES".
   - Seen live: Home, Approvals, the More card, Board and Meetings. The board's Approvals eyebrow is Money, from its hub, consistent with the section nav.
+- The manager in Safari (2026-12-02):
+  - **"Move to…" works on an iPhone.** Each queue row was `draggable`, and iOS swallowed the tap that opens a draggable row's select, so a manager on a phone could not reassign at all. Rows are now draggable only under `(pointer: fine)`, decided after mount so hydration matches. On a phone, the menu is a 44 pt icon with the native select laid over it, the "Reply" word goes, and titles get the row's width back. Before, they were cut to "Unapproved item on …".
+  - **The assignee strip shows only where you can drag.** On a phone it read as four filters that did nothing. Its pills were also square: the target's scoped `border-radius: inherit` beat `rounded-full`. The wrapper now carries the pill, so it rounds.
+  - **Queue and Inquiries no longer share the inbox icon.** Inquiries is now `mailbox`.
+  - **The manager chip doesn't repeat itself.** `managerChip` shows a title that already says "manager" on its own: "Property Manager", not "Manager · Property Manager".
+  - **Four pages use the shared header.** Inquiries, the manager's Approvals (data changes), Directory and admin Projects now use `AppPageHeader`, with actions in `#actions`. That gives the dock eyebrow, a full-width action on a phone and no phone blurb. Projects loses its literal "Project Management" eyebrow. Inquiries' status pills sit left on a phone instead of on a stray right-aligned row. page-h1 is down from 33 to 29.
+  - **Empty Board columns are short on a phone.** With no pointer to drag, an empty column says "None" instead of a 110 pt "Drop projects here" well.
+  - Seen live: Queue home, Inquiries, Approvals, Projects (board and a project), the More card, Directory and Communications. Reassigning was opened but not chosen, because a choice writes to Directus. `check:phone --deep`: manager 14, owner 15.
 
 ## 8. Not in this plan
 
