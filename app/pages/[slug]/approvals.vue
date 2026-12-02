@@ -109,16 +109,19 @@ const ruleLine = (a: ApprovalItem) =>
     ? "Needs two of the President, Treasurer and Secretary."
     : a.smallBoard
       ? `The board is small, so it needs ${a.needed === 1 ? "one approval" : `${a.needed} approvals`} from members who didn't ask for it or change it.`
-      : `Needs a majority of the board: ${a.needed} approval${a.needed === 1 ? "" : "s"}.`;
+      : "Needs a majority of the board.";
 
-/** Who still has to act, or why nobody can. */
+/** Who still has to act, or why nobody can. The count is already in `progress`
+ *  ("0 of 2 approvals"), so this names people, and gives a number only when more
+ *  can act than are needed. */
 const stillNeeds = (a: ApprovalItem) => {
   if (a.state === "cannot_approve") {
     return "Not enough board members can decide this: the people who asked for it or changed it can't. It can still be recorded paid, and it will be flagged as paid before approval.";
   }
   if (a.state !== "pending") return null;
   const who = waitingOnWords(a.waiting_on, user.value?.id, { office: true });
-  return `${a.remaining} more approval${a.remaining === 1 ? "" : "s"} needed${who ? ` from ${who}` : ""}.`;
+  if (!who) return null;
+  return a.waiting_on.length > a.remaining ? `${a.remaining} more from ${who}.` : `Waiting on ${who}.`;
 };
 
 const busy = ref<string | null>(null);
@@ -180,8 +183,9 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
               <p v-if="a.requested_by" class="text-sm t-text-muted">Asked by {{ a.requested_by.name }}</p>
               <p v-if="a.reason" class="text-sm t-text">“{{ a.reason }}”</p>
             </div>
-            <div class="flex flex-col items-end gap-1">
-              <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="STATE_CLASS[a.state]">{{ stateLabel(a) }}</span>
+            <div v-if="!(view === 'open' && a.state === 'pending') || paidEarly(a)" class="flex flex-col items-end gap-1">
+              <!-- Under "Waiting" every card is waiting; the pill speaks only where states mix. -->
+              <span v-if="!(view === 'open' && a.state === 'pending')" class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="STATE_CLASS[a.state]">{{ stateLabel(a) }}</span>
               <span v-if="paidEarly(a)" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-full px-2 py-0.5 text-xs font-medium">
                 <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
               </span>
