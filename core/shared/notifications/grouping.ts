@@ -131,6 +131,9 @@ export function notificationTargetPath(n: NotificationLike): string | null {
     // dumping the reader somewhere the message isn't. See shared/app/destinations.
     case "email":
       return emailWebViewPath(m.emailId as string | undefined);
+    // An insight carries its page; only an org-relative path is followed.
+    case "insight":
+      return typeof m.path === "string" && m.path.startsWith("/") && !m.path.startsWith("//") ? m.path : null;
     case "comment": {
       const routes: Record<string, string> = {
         hoa_requests: m.commentTargetId ? `/requests/${m.commentTargetId}` : "/requests",

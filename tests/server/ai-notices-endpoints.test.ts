@@ -396,6 +396,9 @@ describe("POST /api/ai/notices/check — the cron", () => {
     const handler = await loadCheck();
     await handler(cronEvent({ orgId: HOME }));
     expect(notified[0].category).toBe("ai_insight");
+    // Typed "insight" in the bell (no dock badge); `item` is the page it opens.
+    expect(notified[0].collection).toBe("ai_notice_history");
+    expect(notified[0].item).toBe(notified[0].path);
     expect(notified[0].organizationId).toBe(HOME);
   });
 

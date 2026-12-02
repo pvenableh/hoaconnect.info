@@ -191,8 +191,11 @@ export default cronJobHandler(
         category: "ai_insight",
         subject: n.title,
         message: n.description,
-        collection: null,
-        item: null,
+        // An insight is about the community, not the reader's own dues or
+        // requests: its own collection types it "insight" in the bell (no dock
+        // badge), and `item` carries the page it opens (bell.ts).
+        collection: "ai_notice_history",
+        item: n.actionRoute ?? null,
         path: n.actionRoute ?? null,
         origin,
       }).catch(() => ({ bell: 0, push: 0, email: 0 }));

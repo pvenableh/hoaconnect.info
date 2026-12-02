@@ -80,6 +80,9 @@ const COLLECTION_TYPES: Record<string, string> = {
   hoa_project_events: "task",
   hoa_emails: "email",
   hoa_email_recipients: "email",
+  // An assistant insight (api/ai/notices/check): about the community, for the
+  // board and admins. `item` is the org-relative page it opens, not an id.
+  ai_notice_history: "insight",
 };
 
 /**
@@ -99,6 +102,7 @@ const TYPE_CATEGORIES: Record<string, NotificationCategory> = {
   request: "request",
   task: "task",
   mention: "mention",
+  insight: "ai_insight",
 };
 
 export function categoryForType(type: string): NotificationCategory | null {
@@ -196,6 +200,8 @@ function metadataForRow(row: BellRow, type: string): Record<string, unknown> {
       return { emailId: item };
     case "announcement":
       return { announcementId: item };
+    case "insight":
+      return { path: item };
     default:
       return {};
   }

@@ -76,6 +76,19 @@ describe("what kind of notification this is", () => {
     expect(typeForRow(row({ collection: "something_new", subject: "" }))).toBe("announcement");
   });
 
+  it("an assistant insight is its own type: no dock badge, and it opens the page it names", () => {
+    // Before, these rows had no collection and the subject guessed: "$250.00
+    // unpaid, 21 days late: Monthly dues" read as the board member's OWN payment
+    // and badged their Payments tab.
+    const insight = row({ collection: "ai_notice_history", item: "/admin/payments", subject: "$250.00 unpaid, 21 days late: Monthly dues" });
+    expect(typeForRow(insight)).toBe("insight");
+    expect(categoryForType("insight")).toBe("ai_insight");
+    const bell = toBellNotification(insight);
+    expect(bell.type).toBe("insight");
+    expect(bell.metadata).toMatchObject({ path: "/admin/payments" });
+    expect(unreadByType([insight]).payment ?? 0).toBe(0);
+  });
+
   it("maps types back to the preference category that governs them", () => {
     expect(categoryForType("meeting")).toBe("meeting");
     expect(categoryForType("task")).toBe("task");

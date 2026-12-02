@@ -40,7 +40,8 @@ export type NotificationType =
   | "membership"
   | "comment"
   | "request"
-  | "task";
+  | "task"
+  | "insight";
 
 // Unified notification interface
 export interface UnifiedNotification {
@@ -176,6 +177,9 @@ const getNotificationStyle = (notification: UnifiedNotification) => {
     return { bg: "t-bg-subtle", text: "t-text-secondary", icon: "message-circle" };
   }
 
+  if (notification.type === "insight") {
+    return { bg: "t-bg-subtle", text: "t-text-secondary", icon: "sparkles" };
+  }
   if (notification.type === "request") {
     return notification.priority === "urgent"
       ? { bg: "bg-red-50", text: "text-red-700", icon: "clipboard-list" }

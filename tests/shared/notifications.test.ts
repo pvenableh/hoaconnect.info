@@ -94,6 +94,12 @@ describe("groupByDate", () => {
 });
 
 describe("notificationTargetPath", () => {
+  it("an insight opens the org-relative page it carries, and nothing else", () => {
+    expect(notificationTargetPath(n({ type: "insight", metadata: { path: "/requests/r9" } }))).toBe("/requests/r9");
+    expect(notificationTargetPath(n({ type: "insight", metadata: { path: "https://evil.example" } }))).toBeNull();
+    expect(notificationTargetPath(n({ type: "insight", metadata: { path: "//evil.example" } }))).toBeNull();
+    expect(notificationTargetPath(n({ type: "insight", metadata: {} }))).toBeNull();
+  });
   it("routes requests to their detail or list", () => {
     expect(notificationTargetPath(n({ type: "request", metadata: { requestId: "r1" } }))).toBe("/requests/r1");
     expect(notificationTargetPath(n({ type: "request", metadata: {} }))).toBe("/requests");

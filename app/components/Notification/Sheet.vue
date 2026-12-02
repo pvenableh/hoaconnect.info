@@ -78,6 +78,8 @@ const ctaLabel = computed(() => {
       return "Open in the building feed";
     case "email":
       return "Read this email";
+    case "insight":
+      return "Open";
     default:
       return "View";
   }
