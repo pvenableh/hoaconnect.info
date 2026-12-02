@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { navEntry } from "#core/shared/nav/registry";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
@@ -15,6 +16,9 @@ const { confirm } = useConfirm();
 // Use useDirectusItems for list (read) operations only
 const { list: listUnits } = useDirectusItems("hoa_units");
 const { list: listLinks } = useDirectusItems("hoa_member_units");
+// The eyebrow is the hub this page lives in, from the registry.
+const hubLabel = navEntry(navEntry("units")?.section ?? "")?.label;
+
 const { list: listCharges } = useDirectusItems("payment_requests");
 
 // Secured API functions for write operations (admin-only)
@@ -274,7 +278,7 @@ const handleDelete = async (id: string) => {
           </div>
 
           <AppPageHeader
-            eyebrow="People"
+            :eyebrow="hubLabel"
             title="Units"
             :description="`${units?.length ?? 0} unit${units?.length === 1 ? '' : 's'} in this community`"
           >
