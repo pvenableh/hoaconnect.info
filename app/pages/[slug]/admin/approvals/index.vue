@@ -137,12 +137,14 @@ const reject = async (r: any) => {
         You don't have access to review changes for this organization.
       </div>
 
-      <div v-else-if="pending" class="t-text-muted text-sm">Loading…</div>
+      <div v-else-if="pending" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
-      <div v-else-if="!requests.length" class="ios-card rounded-xl t-bg-elevated p-8 text-center">
-        <Icon name="i-lucide-check-check" class="size-6 mx-auto t-text-muted mb-2" />
-        <p class="t-text-muted text-sm">Nothing to review. You're all caught up.</p>
-      </div>
+      <AppEmptyState
+        v-else-if="!requests.length"
+        icon="lucide:check-check"
+        title="Nothing to review"
+        description="Changes that need your sign-off appear here."
+      />
 
       <ul v-else class="space-y-3">
         <li v-for="r in requests" :key="r.id" class="ios-card rounded-xl t-bg-elevated p-4">
