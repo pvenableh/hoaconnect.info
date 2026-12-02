@@ -2,6 +2,7 @@
 import { useDirectusAuth, useDirectusItems } from "#imports";
 import { toast } from "vue-sonner";
 import { residencyFor } from "#core/shared/members/residency";
+import { ROSTER_SORTS, sortRoster, type RosterSortKey } from "#core/shared/members/roster-sort";
 import { isCurrentBoardTerm } from "#core/shared/roles/role-context";
 import { endReasonLabel, officeLabel } from "#core/shared/responsibilities/config";
 import { HELPER_AREA_KEYS } from "#core/shared/roles/area-grants";
@@ -455,10 +456,17 @@ const onboardingHint = (member: any): string => {
   return "No account and no invitation outstanding.";
 };
 
+// The roster is a grouped list, so its column headers became this control.
+const rosterSort = ref<RosterSortKey>("name");
+const rosterDir = ref<"asc" | "desc">("asc");
+
 const members = computed(() => {
   const rows = statusFilteredMembers.value;
-  if (onboardingFilter.value === "all") return rows;
-  return rows.filter((m: any) => memberOnboarding(m)?.state === onboardingFilter.value);
+  const filtered =
+    onboardingFilter.value === "all"
+      ? rows
+      : rows.filter((m: any) => memberOnboarding(m)?.state === onboardingFilter.value);
+  return sortRoster(filtered as any[], rosterSort.value, rosterDir.value, (m) => residencyFor(m) || "");
 });
 
 // The board dropdown picks from ACTIVE members only. It used to read the same
@@ -1137,6 +1145,24 @@ useSeoMeta({
                       {{ option.label }} ({{ onboardingStateCounts[option.value] ?? 0 }})
                     </option>
                   </select>
+                  <Label for="member-sort" class="text-sm t-text-secondary ml-2 max-sm:sr-only">Sort</Label>
+                  <div class="flex items-center gap-1 max-sm:min-w-0 max-sm:flex-1">
+                    <select
+                      id="member-sort"
+                      v-model="rosterSort"
+                      class="p-2 border rounded text-sm max-sm:min-w-0 max-sm:flex-1"
+                    >
+                      <option v-for="o in ROSTER_SORTS" :key="o.value" :value="o.value">{{ o.label }}</option>
+                    </select>
+                    <AppButton
+                      variant="outline"
+                      size="icon"
+                      :aria-label="rosterDir === 'asc' ? 'Ascending, switch to descending' : 'Descending, switch to ascending'"
+                      @click="rosterDir = rosterDir === 'asc' ? 'desc' : 'asc'"
+                    >
+                      <Icon :name="rosterDir === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down'" />
+                    </AppButton>
+                  </div>
                   <p v-if="statusFilter === 'archived'" class="text-xs t-text-muted">
                     Former residents. Restore anyone who has moved back.
                   </p>
