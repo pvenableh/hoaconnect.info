@@ -167,7 +167,7 @@ export default defineNuxtConfig({
   // without it toasts render unstyled at the page bottom. Load it before our CSS
   // so our theme tokens (--normal-bg etc. in ui/sonner) can override on top.
   // main.css is referenced by absolute path so it resolves to the layer, not the app.
-  css: ["vue-sonner/style.css", resolve(coreDir, "app/assets/css/main.css")],
+  css: [fileURLToPath(import.meta.resolve("vue-sonner/style.css")), resolve(coreDir, "app/assets/css/main.css")],
 
   // Copies every Reduce Transparency / Increase Contrast rule behind the in-app
   // "Solid surfaces" switch (`data-a11y-solid` on <html>): iOS exposes neither
