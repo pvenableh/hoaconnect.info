@@ -183,6 +183,7 @@ const TYPE_LABEL: Record<string, string> = {
           <div
             v-for="request in outstanding"
             :key="request.id"
+            data-record-row
             class="stagger-item ios-card p-5"
             :class="{ 'card-attention': request.status === 'overdue' }"
           >
