@@ -4,6 +4,7 @@ import { createReusableTemplate } from "@vueuse/core";
 const [DefineNewsCards, NewsCards] = createReusableTemplate();
 import type { HoaDocument, HoaOrganization, HoaAnnouncement } from "#core/types/directus";
 import { homeFor } from "#core/shared/home/roles";
+import { managerChip } from "#core/shared/roles/hat-badge";
 import { emptyRoleContext } from "#core/shared/roles/role-context";
 import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
 import {
@@ -566,6 +567,14 @@ const userName = computed(() => {
   return user.value?.firstName || "Member";
 });
 
+// Resident actions and the residency chip are for someone who lives here: a
+// unit (owner or tenant) or a balance. A property manager with neither gets a
+// home that leads with the queue (Session 12 fix #5).
+const isResident = computed(() => roleContext.value.residency !== "none" || isOwner.value || isTenant.value);
+const isManagerHere = computed(() => !!roleContext.value.hats.manager);
+const showResidentActions = computed(() => isResident.value || !isManagerHere.value);
+const portalEyebrow = computed(() => (showResidentActions.value ? "Resident portal" : "Your queue"));
+
 // Get member type display text
 const memberTypeDisplay = computed(() => {
   if (memberType.value === "owner") return "Owner";
@@ -596,15 +605,19 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             :alt="organization?.name || 'Organization'"
             class="h-10 mb-5 object-contain"
           />
-          <p class="t-eyebrow mb-3">Resident portal</p>
+          <p class="t-eyebrow mb-3">{{ portalEyebrow }}</p>
           <h1 class="t-heading text-3xl sm:text-4xl font-medium tracking-tight t-text">
             {{ welcomeMessage }}, {{ userName }}
           </h1>
 
           <div class="flex items-center flex-wrap gap-2 mt-4">
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-full t-bg-subtle t-text-secondary">
+            <span v-if="showResidentActions" class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-full t-bg-subtle t-text-secondary">
               <Icon :name="isOwner ? 'i-lucide-home' : 'i-lucide-user'" class="w-3.5 h-3.5" />
               {{ memberTypeDisplay }}
+            </span>
+            <span v-if="isManagerHere" class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-full t-bg-accent/15 t-text-accent" data-testid="home-manager-chip">
+              <Icon name="i-lucide-briefcase" class="w-3.5 h-3.5" />
+              {{ managerChip(roleContext) || "Manager" }}
             </span>
             <span
               v-if="isBoardMember && boardTitleDisplay"
@@ -616,7 +629,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
           </div>
 
           <!-- Primary tasks — the highest-frequency resident actions, as pills. -->
-          <div v-if="primaryActions.length" class="flex flex-wrap gap-2.5 mt-6">
+          <div v-if="showResidentActions && primaryActions.length" class="flex flex-wrap gap-2.5 mt-6">
             <AppButton
               v-for="(action, i) in primaryActions"
               :key="action.key"

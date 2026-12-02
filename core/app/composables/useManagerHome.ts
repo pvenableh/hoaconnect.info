@@ -16,6 +16,12 @@ import {
   type ManagerRequest,
 } from "#core/shared/home/manager-home";
 
+const orgOfRow = (r: CommunityRequest): string | null => {
+  const o = (r as { organization?: unknown }).organization;
+  if (o && typeof o === "object") return String((o as { id?: unknown }).id ?? "") || null;
+  return o == null ? null : String(o);
+};
+
 export const useManagerHome = (roleContext: Ref<RoleContext | null | undefined>) => {
   const orgId = useState<string | null>("selectedOrgId", () => null);
   const { list, assign } = useRequests();
@@ -60,7 +66,15 @@ export const useManagerHome = (roleContext: Ref<RoleContext | null | undefined>)
         : [],
     { watch: [communities], server: false, default: () => [] as CommunityRequest[] },
   );
-  const communityLoad = computed(() => loadByCommunity(acrossRows.value ?? [], communities.value, canWork));
+  // The community on screen is counted from the queue's own read (`data`), so
+  // its bar and the queue beside it cannot disagree (Session 12 fix #6); the
+  // cross-community read only fills the others.
+  const communityLoad = computed(() => {
+    const here = orgId.value ? String(orgId.value) : null;
+    const others = (acrossRows.value ?? []).filter((r) => orgOfRow(r) !== here);
+    const mine = here ? (data.value ?? []).map((r) => ({ id: r.id, type: r.type, status: r.status, organization: here })) : [];
+    return loadByCommunity([...others, ...mine] as CommunityRequest[], communities.value, canWork);
+  });
 
   // Who a request can be handed to: admins and property managers of this community.
   const { data: people } = useAsyncData(
