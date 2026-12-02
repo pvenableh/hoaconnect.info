@@ -198,6 +198,27 @@ function monthKey(iso: string): string {
   return `${y}-${pad(m)}`;
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/**
+ * The words a charge title uses for a period: "December 2026" for one month,
+ * "October–December 2026" (or "November 2026–April 2027") for a longer one.
+ * The key ("2026-12") stays the period's identity; people read this.
+ */
+export function periodLabel(start: string, end: string): string {
+  const a = parse(start);
+  const b = parse(end);
+  if (a.y === b.y && a.m === b.m) return `${MONTHS[a.m - 1]} ${a.y}`;
+  if (a.y === b.y) return `${MONTHS[a.m - 1]}–${MONTHS[b.m - 1]} ${a.y}`;
+  return `${MONTHS[a.m - 1]} ${a.y}–${MONTHS[b.m - 1]} ${b.y}`;
+}
+
+/** "Nov 1, 2026" for a due date in a title. */
+function dayLabel(iso: string): string {
+  const { y, m, d } = parse(iso);
+  return `${MONTHS[m - 1]!.slice(0, 3)} ${d}, ${y}`;
+}
+
 function cents(n: number): number {
   return Math.round(n * 100);
 }
@@ -340,7 +361,7 @@ export function chargesDueForPeriod(
   }
 
   for (const p of periodsFor(schedule, asOf)) {
-    const title = `${schedule.title} — ${p.key}`;
+    const title = `${schedule.title} — ${periodLabel(p.start, p.end)}`;
     const draft = (l: BillableLink, amountCents: number, member?: string): ChargeDraft | null => {
       const key = chargeKey(schedule.id, l.unit, p.key, member);
       if (existing.has(key)) return null;
@@ -441,7 +462,7 @@ export function lateFeesToApply(charges: ChargeLike[], policy: LateFeePolicy, as
       amount: fromCents(feeCents),
       period,
       due_date: today,
-      title: `Late fee — ${period === "once" ? `due ${c.due_date.slice(0, 10)}` : period}`,
+      title: `Late fee — ${period === "once" ? `due ${dayLabel(c.due_date)}` : periodLabel(today, today)}`,
       request_type: "late_fee",
       source: "late_fee",
       source_id: c.id,

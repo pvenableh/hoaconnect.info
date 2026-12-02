@@ -4,6 +4,7 @@ import {
   lateFeesToApply,
   autopayRunsFor,
   periodsFor,
+  periodLabel,
   type BillableLink,
   type ScheduleLike,
   type ChargeLike,
@@ -106,6 +107,7 @@ describe("chargesDueForPeriod", () => {
     expect(drafts).toHaveLength(1);
     expect(drafts[0]).toMatchObject({
       key: "sch1:u1:2026-03",
+      title: "Dues — March 2026",
       schedule: "sch1",
       unit: "u1",
       member: "m1",
@@ -227,6 +229,7 @@ describe("lateFeesToApply", () => {
     const fees = lateFeesToApply([charge()], policy(), "2026-03-20");
     expect(fees[0]).toMatchObject({
       key: "late_fee:c1:once",
+      title: "Late fee — due Mar 1, 2026",
       charge: "c1",
       member: "m1",
       unit: "u1",
@@ -343,5 +346,18 @@ describe("autopayRunsFor", () => {
   it("uses one method per member, preferring the first listed", () => {
     const runs = autopayRunsFor("2026-04-05", [method({ id: "pmA" }), method({ id: "pmB" })], open);
     expect(runs.map((r) => r.method)).toEqual(["pmA"]);
+  });
+});
+
+describe("periodLabel", () => {
+  it("names a period in words, not by its key", () => {
+    expect(periodLabel("2026-12-01", "2026-12-31")).toBe("December 2026");
+    expect(periodLabel("2026-10-01", "2026-12-31")).toBe("October–December 2026");
+    expect(periodLabel("2026-11-01", "2027-04-30")).toBe("November 2026–April 2027");
+  });
+
+  it("titles a monthly late fee by the month it is charged in", () => {
+    const fees = lateFeesToApply([charge()], policy({ repeat: "monthly" }), "2026-04-02");
+    expect(fees[0]?.title).toBe("Late fee — April 2026");
   });
 });
