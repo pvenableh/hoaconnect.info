@@ -434,7 +434,7 @@ const { data: myTasksData, refresh: refreshTasks } = useAsyncData(
 );
 const myTasks = computed(() => myTasksData.value ?? []);
 
-const { items: upNext, refresh: refreshUpNext } = await useUpNextGlance(() => selectedOrgId.value, {
+const { items: upNext, loading: upNextLoading, refresh: refreshUpNext } = await useUpNextGlance(() => selectedOrgId.value, {
   memberId: () => currentOrg.value?.id,
   userId: () => user.value?.id,
 });
@@ -468,7 +468,7 @@ const { data: homeCharges } = await useAsyncData(
   { watch: [orgId, memberId], server: false, default: () => [] as HomeCharge[] },
 );
 
-const { data: homeRequests } = await useAsyncData(
+const { data: homeRequests, status: homeRequestsStatus } = await useAsyncData(
   `home-requests-${orgId.value}-${user.value?.id}`,
   async () => {
     if (!orgId.value || !user.value?.id || !isEnabled("requests")) return [];
@@ -485,6 +485,11 @@ const { data: homeRequests } = await useAsyncData(
     }
   },
   { watch: [orgId], server: false, default: () => [] as HomeRequest[] },
+);
+
+// "Nothing needs you" only once both reads have answered (idle counts as loading: server: false).
+const needsLoading = computed(() =>
+  upNextLoading.value || homeRequestsStatus.value === "idle" || homeRequestsStatus.value === "pending",
 );
 
 const nowYear = new Date().getFullYear();
@@ -817,8 +822,11 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                       <Icon name="i-lucide-chevron-right" class="h-4 w-4 shrink-0 t-text-muted" />
                     </NuxtLink>
                   </li>
+                  <li v-if="needsLoading" class="px-4 py-3 text-sm t-text-muted" data-testid="home-needs-loading">
+                    Loading…
+                  </li>
                   <li
-                    v-if="!has.needs('approvals') && !(has.needs('balance-due') && nextByKind('dues').length) && !(has.needs('votes') && nextByKind('poll').length) && !(has.needs('my-requests') && homeRequests.length)"
+                    v-else-if="!has.needs('approvals') && !(has.needs('balance-due') && nextByKind('dues').length) && !(has.needs('votes') && nextByKind('poll').length) && !(has.needs('my-requests') && homeRequests.length)"
                     class="px-4 py-3 text-sm t-text-muted"
                   >
                     Nothing needs you right now.

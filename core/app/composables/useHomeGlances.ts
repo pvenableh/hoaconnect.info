@@ -309,7 +309,7 @@ export async function useUpNextGlance(
   });
   const quietly = async <T>(read: Promise<T>, fallback: T): Promise<T> => read.catch(() => fallback);
 
-  const { data, pending, refresh } = await useAsyncData(
+  const { data, pending, status, refresh } = await useAsyncData(
     `home-up-next-${orgId.value}-${memberId.value}`,
     async () => {
       if (!orgId.value) return empty();
@@ -392,5 +392,8 @@ export async function useUpNextGlance(
     return buildUpNext(d.input, { asOf: new Date(), timeZone: orgTimeZone({ timezone: d.timezone }) });
   });
 
-  return { pending, items, refresh };
+  // server: false, so the server's status is "idle": count that as still loading.
+  const loading = computed(() => status.value === "idle" || status.value === "pending");
+
+  return { pending, loading, items, refresh };
 }
