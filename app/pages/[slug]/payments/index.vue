@@ -186,7 +186,7 @@ const TYPE_LABEL: Record<string, string> = {
             class="stagger-item ios-card p-5"
             :class="{ 'card-attention': request.status === 'overdue' }"
           >
-            <div class="flex items-start justify-between gap-4">
+            <div class="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4">
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h3 class="font-semibold t-text">{{ request.title }}</h3>
@@ -200,7 +200,7 @@ const TYPE_LABEL: Record<string, string> = {
                   >{{ STATUS_LABEL[request.status as string] || request.status }}</span>
                 </div>
                 <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
-                <div class="flex items-center gap-4 text-sm t-text-muted mt-2">
+                <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-sm t-text-muted mt-2">
                   <span class="inline-flex items-center gap-1">
                     <Icon name="heroicons:calendar" class="h-4 w-4" /> Due {{ formatDate(request.due_date) }}
                   </span>
@@ -212,7 +212,7 @@ const TYPE_LABEL: Record<string, string> = {
                   </span>
                 </div>
               </div>
-              <div class="text-right shrink-0">
+              <div class="sm:text-right sm:shrink-0">
                 <p class="text-2xl font-bold tabular-nums t-text">
                   {{ currency(request.amount_remaining ?? request.amount) }}
                 </p>
