@@ -36,15 +36,22 @@ export interface ProbeResult {
   pass: boolean;
 }
 
+export const ROLES = ["admin", "owner", "tenant", "board", "team", "manager"] as const;
+export type Role = (typeof ROLES)[number];
+
 export interface Parsed {
   base: string;
   routes: string[];
+  role: Role;
+  /** True when no routes were named and the role is not the admin: walk the role's own dock. */
+  discover: boolean;
 }
 
 /** `--base URL` (or BASE_URL), then routes: anything starting with "/" (or a bare path after the flag). */
 export function parseArgs(argv: string[], env: Record<string, string | undefined> = {}): Parsed {
   let base = env.BASE_URL || "http://localhost:3000";
   const routes: string[] = [];
+  let role: Role = "admin";
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--") continue;
@@ -52,11 +59,21 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
       base = argv[++i] ?? base;
     } else if (a.startsWith("--base=")) {
       base = a.slice("--base=".length);
+    } else if (a === "--role" || a.startsWith("--role=")) {
+      const v = a === "--role" ? (argv[++i] ?? "") : a.slice("--role=".length);
+      if (!(ROLES as readonly string[]).includes(v)) throw new Error(`--role must be one of ${ROLES.join(", ")}`);
+      role = v as Role;
     } else if (a.startsWith("/")) {
       routes.push(a);
     }
   }
-  return { base: base.replace(/\/+$/, ""), routes: routes.length ? routes : [...DEFAULT_ROUTES] };
+  const discover = !routes.length && role !== "admin";
+  return {
+    base: base.replace(/\/+$/, ""),
+    routes: routes.length ? routes : discover ? [] : [...DEFAULT_ROUTES],
+    role,
+    discover,
+  };
 }
 
 /**
@@ -73,5 +90,8 @@ export function formatLine(path: string, r: ProbeResult): string {
   const top = r.firstRowTop ?? r.firstContentTop ?? null;
   return `${r.pass ? "PASS" : "FAIL"} ${path}  overflow=${overflowPx(r, r.vw ?? 375)}px  first-${kind}=${top === null ? "-" : `${top}px`}`;
 }
+
+/** A dock entry's registry path as a demo-community URL ("/" is the community home). */
+export const demoPath = (entryPath: string): string => (entryPath === "/" ? "/demo" : `/demo${entryPath}`);
 
 export const exitCode = (results: ProbeResult[]): 0 | 1 => (results.length > 0 && results.every((r) => r.pass) ? 0 : 1);

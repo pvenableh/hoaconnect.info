@@ -413,6 +413,7 @@ watch(shownApps, reset, { immediate: true });
                 :class="{ 'dock-item--active': app.key === activeKey, 'dock-item--group-start': groupStart(i) }"
                 :style="chipStyle(i)"
                 :data-dock-group="groupOf(app.key) ?? undefined"
+                :data-dock-app="app.key"
                 :aria-label="app.label"
                 :aria-current="app.key === activeKey ? 'page' : undefined"
                 @click="onAppClick(app)"

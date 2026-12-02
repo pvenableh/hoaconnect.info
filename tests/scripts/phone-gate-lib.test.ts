@@ -5,10 +5,10 @@ const ok: ProbeResult = { pass: true, overflowCount: 0, firstRowTop: 516, scroll
 
 describe("parseArgs", () => {
   it("defaults to the base and the whole route list", () => {
-    expect(parseArgs([], {})).toEqual({ base: "http://localhost:3000", routes: DEFAULT_ROUTES });
+    expect(parseArgs([], {})).toMatchObject({ base: "http://localhost:3000", routes: DEFAULT_ROUTES });
   });
   it("reads --base, a trailing slash and routes after `--`", () => {
-    expect(parseArgs(["--", "--base", "http://localhost:3001/", "/demo/admin/units"], {})).toEqual({
+    expect(parseArgs(["--", "--base", "http://localhost:3001/", "/demo/admin/units"], {})).toMatchObject({
       base: "http://localhost:3001",
       routes: ["/demo/admin/units"],
     });
@@ -41,5 +41,24 @@ describe("results", () => {
     expect(exitCode([ok, ok])).toBe(0);
     expect(exitCode([ok, { ...ok, pass: false }])).toBe(1);
     expect(exitCode([])).toBe(1);
+  });
+});
+
+describe("--role", () => {
+  it("defaults to admin with the default routes", () => {
+    const p = parseArgs([], {});
+    expect(p.role).toBe("admin");
+    expect(p.discover).toBe(false);
+    expect(p.routes.length).toBeGreaterThan(5);
+  });
+  it("walks the role's own dock when no routes are named", () => {
+    const p = parseArgs(["--role", "owner"], {});
+    expect(p).toMatchObject({ role: "owner", discover: true, routes: [] });
+  });
+  it("keeps named routes", () => {
+    expect(parseArgs(["--role=tenant", "/demo/pay"], {})).toMatchObject({ discover: false, routes: ["/demo/pay"] });
+  });
+  it("refuses an unknown role", () => {
+    expect(() => parseArgs(["--role", "wizard"], {})).toThrow(/--role/);
   });
 });
