@@ -778,11 +778,16 @@ watch(shownApps, reset, { immediate: true });
   transition: opacity 140ms ease, transform 140ms ease;
   z-index: 2;
 }
-.dock-item:hover .dock-item__tip {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
+/* Only where the main input hovers. On iOS a tap that reveals hover content
+   is spent showing it, so a phone or an iPad with a trackpad attached
+   (any-hover: hover, hover: none) needed two taps to open a hub. */
+@media (hover: hover) and (pointer: fine) {
+  .dock-item:hover .dock-item__tip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
-@media (any-hover: none) {
+@media (hover: none), (pointer: coarse) {
   .dock-item__tip { display: none; }
 }
 

@@ -115,7 +115,7 @@ const setChipRef = (el: any, i: number) => {
 };
 const canMagnify = () =>
   import.meta.client &&
-  window.matchMedia("(min-width: 768px) and (any-hover: hover) and (any-pointer: fine)").matches;
+  window.matchMedia("(min-width: 768px) and (hover: hover) and (pointer: fine)").matches;
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 const onPointerMove = (e: PointerEvent) => {
   if (!canMagnify()) return reset();
