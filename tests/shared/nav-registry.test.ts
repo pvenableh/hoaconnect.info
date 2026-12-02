@@ -249,7 +249,7 @@ describe("what each role's dock shows", () => {
   });
 
   it("owner and tenant: the member apps, grouped by §3.2's hubs", () => {
-    const today = ["home", "my-requests", "projects", "pay", "ledger", "meetings", "documents", "polls", "board", "rules", "governing", "responsibilities"];
+    const today = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "rules", "governing", "board", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     expect(dock(PERSONAS.tenant)).toEqual(today);
   });
@@ -388,7 +388,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "my-requests", "projects", "pay", "ledger", "meetings", "documents", "polls", "board", "rules", "governing", "responsibilities"];
+  const owner = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "rules", "governing", "board", "responsibilities"];
   /** The owner's dock with `ids` added, each in its §3.2 group (after that group's own entries). */
   const withAdded = (...ids: string[]) => {
     const g = (id: string) => DOCK_GROUPS.findIndex((x) => x.ids.includes(id));
@@ -408,7 +408,8 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
 
   it("projects: the managing entry takes the resident one's place, once", () => {
     const d = helperDock(ctx({ areas: ["projects"] }), ["projects"]);
-    expect(d).toEqual(owner.map((id) => (id === "projects" ? "projects-mgr" : id)));
+    // The managing entry is staff work, so it moves to Work (§3.2); the resident one is gone.
+    expect(d).toEqual(withAdded("projects-mgr").filter((id) => id !== "projects"));
     expect(d.filter((id) => id.startsWith("projects"))).toHaveLength(1);
   });
 
@@ -461,7 +462,7 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
     expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings"]);
     const { slots, more } = phoneSlots("member", apps(ctx()));
     expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
-    expect(keys(more)).toEqual(["projects", "ledger", "documents", "polls", "board", "rules", "governing", "responsibilities"]);
+    expect(keys(more)).toEqual(["ledger", "projects", "documents", "polls", "rules", "governing", "board", "responsibilities"]);
   });
 
   it("a board seat gets the same four slots, Money behind More", () => {
@@ -473,7 +474,7 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
   it("a helper's Meetings takes the Meetings slot; a hidden slot is filled from the dock's order", () => {
     expect(keys(phoneSlots("member", apps(ctx({ areas: ["meetings"] }))).slots)).toEqual(["home", "pay", "my-requests", "meetings-mgr"]);
     const noPay = ctx({ isEnabled: (k) => k !== "payments" });
-    expect(keys(phoneSlots("member", apps(noPay)).slots)).toEqual(["home", "my-requests", "meetings", "projects"]);
+    expect(keys(phoneSlots("member", apps(noPay)).slots)).toEqual(["home", "my-requests", "meetings", "ledger"]);
   });
 
   it("a layout without fixed slots takes its first four", () => {

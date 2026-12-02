@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { hubLabelForPath } from "#core/shared/nav/registry";
+import { dockLabelForPath } from "#core/shared/nav/registry";
 /**
  * The top of a workspace page.
  *
@@ -26,10 +26,12 @@ const props = withDefaults(
   defineProps<{
     title: string;
     /**
-     * Small uppercase line above the title. Leave it out: it defaults to the hub
-     * the page sits in (registry `hubLabelForPath`, §3.3), so it cannot drift
-     * from the dock. Pass one only where a page names something else (Today's
-     * community name, a document's kind); `audit:page-eyebrow` holds literals.
+     * Small uppercase line above the title. Leave it out: it defaults to the part
+     * of the viewer's own dock the page sits in (registry `dockLabelForPath`,
+     * §3.3) — an admin's hub, a resident's group — so it cannot drift from the
+     * dock, and none when it would repeat the title. Pass one only where a page
+     * names something else (Today's community name, a document's kind);
+     * `audit:page-eyebrow` holds literals.
      */
     eyebrow?: string;
     description?: string;
@@ -43,12 +45,15 @@ const props = withDefaults(
 const { setPageTitle, hasOutlet } = usePageTitle();
 
 const route = useRoute();
+const nav = useNavContext();
 const shownEyebrow = computed(() => {
   if (props.eyebrow !== undefined) return props.eyebrow || null;
   const slug = route.params.slug as string | undefined;
   if (!slug) return null;
   const rel = route.path.replace(new RegExp(`^/${slug}`), "") || "/";
-  return hubLabelForPath(rel);
+  const label = dockLabelForPath(rel, nav.layout.value, nav.entries.value);
+  // "Board" over "Board" says nothing: a page that IS its dock group goes without.
+  return label && label !== props.title ? label : null;
 });
 
 // Inline until mounted ONLY when this render is part of hydration: then the

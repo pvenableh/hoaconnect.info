@@ -282,11 +282,14 @@ export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "co
  */
 export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly string[] }[] = [
   { id: "today", label: "Today", ids: ["queue", "home"] },
-  { id: "work", label: "Work", ids: ["inquiries", "approvals", "my-requests", "projects", "projects-mgr"] },
+  { id: "work", label: "Work", ids: ["inquiries", "approvals", "projects-mgr"] },
   { id: "money", label: "Money", ids: ["pay", "payments", "money-approvals", "ledger"] },
-  { id: "community", label: "Community", ids: ["meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback"] },
+  // A resident's own pages sit with the community's: their Requests, the
+  // read-only Projects, the house Rules and Governing Documents. Work and Board
+  // are what staff and the board do (and the page eyebrow says so, §3.3).
+  { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "rules", "governing"] },
   { id: "homes", label: "Homes", ids: ["directory", "vendors"] },
-  { id: "board", label: "Board", ids: ["board", "rules", "governing", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
+  { id: "board", label: "Board", ids: ["board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
 ];
 
 /** The §3.2 group an entry sits in on a member or manager dock, or null. */
@@ -578,4 +581,30 @@ export function hubLabelForPath(rel: string): string | null {
     if (group) return group.label;
   }
   return null;
+}
+
+/**
+ * The eyebrow over a page for this viewer: the part of THEIR dock the page sits
+ * in. An admin's dock is hubs, so it is the hub (hubLabelForPath); a member's
+ * or manager's dock is grouped by job (DOCK_GROUPS), so it is the group of the
+ * dock entry that covers the page — a resident's Rules read Community, where
+ * their dock keeps them, not Board, where the admin's Rules pill sits. A page
+ * outside the viewer's dock falls back to the registry's own answer.
+ */
+export function dockLabelForPath(rel: string, layout: NavLayoutId, entries: readonly NavEntry[]): string | null {
+  if (rel === "/" || rel === "") return null;
+  if (isAdminLayout(layout)) return hubLabelForPath(rel);
+  let best: NavEntry | undefined;
+  let len = -1;
+  for (const e of entries) {
+    for (const p of coveredPrefixes(e)) {
+      if (covers(p, rel) && p.length > len) {
+        best = e;
+        len = p.length;
+      }
+    }
+  }
+  const pick = best ?? entriesForPath(rel).find((e) => dockGroupOf(e.id));
+  const group = pick ? DOCK_GROUPS.find((g) => g.ids.includes(pick.id)) : undefined;
+  return group?.label ?? hubLabelForPath(rel);
 }
