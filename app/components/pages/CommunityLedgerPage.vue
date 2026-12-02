@@ -69,6 +69,11 @@ const types = ref<TypeCount[]>([]);
 const seesBoardOnly = ref(false);
 const category = ref<LedgerCategory | "">("");
 const expanded = ref<Record<string, boolean>>({});
+// The Select can't hold "", so "all" stands for every category.
+const categoryFilter = computed({
+  get: () => category.value || "all",
+  set: (v: string) => (category.value = v === "all" ? "" : (v as LedgerCategory)),
+});
 
 /**
  * The viewer's own zone, so an evening entry is filed under the month it reads
@@ -167,26 +172,19 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
     </div>
 
     <template v-else>
-      <div v-if="availableCategories.length > 1" class="flex flex-wrap gap-1.5">
-        <button
-          class="px-3 py-1 text-xs font-medium rounded-full transition-colors"
-          :class="category === '' ? 'bg-primary text-primary-foreground' : 't-bg-subtle t-text-secondary hover:t-bg'"
-          @click="category = ''"
-        >
-          Everything
-        </button>
-        <button
-          v-for="c in availableCategories"
-          :key="c.key"
-          class="px-3 py-1 text-xs font-medium rounded-full transition-colors inline-flex items-center gap-1.5"
-          :class="category === c.key ? 'bg-primary text-primary-foreground' : 't-bg-subtle t-text-secondary hover:t-bg'"
-          @click="category = c.key"
-        >
-          <Icon :name="`i-lucide-${c.icon}`" class="w-3.5 h-3.5" />
-          {{ c.label }}
-          <span class="tabular-nums opacity-70">{{ c.count }}</span>
-        </button>
-      </div>
+      <!-- Plan §2.3: a further filter is one Select, not a pill row. Shown only
+           when the community has entries in more than one category. -->
+      <Select v-if="availableCategories.length > 1" v-model="categoryFilter">
+        <AppSelectTrigger class="w-48 rounded-full" aria-label="Category">
+          <SelectValue />
+        </AppSelectTrigger>
+        <AppSelectContent>
+          <SelectItem value="all">Everything</SelectItem>
+          <SelectItem v-for="c in availableCategories" :key="c.key" :value="c.key">
+            {{ c.label }} ({{ c.count }})
+          </SelectItem>
+        </AppSelectContent>
+      </Select>
 
       <WidgetRowSkeleton v-if="loading" :rows="6" :lines="2" />
 
