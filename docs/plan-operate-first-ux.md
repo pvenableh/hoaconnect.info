@@ -579,6 +579,13 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **A meeting's agenda reads as a list.** The admin writes it one item per line, but members saw it through `v-html`, so "Budget draft / Gutter repair approval / Holiday party" ran together as one sentence. It is now a numbered list, and minutes keep their line breaks. Both render as text, never as stored markup (`meetingPlainText`).
   - **Unpublishing or deleting a meeting takes back its notice.** Bea's Meetings badge said 1 after she opened every meeting: its "Board meeting scheduled" row pointed at a meeting since unpublished or deleted, which nothing could open and so nothing could mark read. The meeting PATCH (on unpublish) and DELETE now archive that item's unread notices (`withdrawItemNotifications`). The demo's existing orphan (notification 156) needs a Directus write to clear, so it's left for Peter.
   - Seen live as Bea Board: Approvals (Waiting and All, nothing approved or rejected) and Meetings (all three opened).
+- The tenant in Safari, again (2026-12-02):
+  - **Home and Requests agree on a request's state.** Home read the coarse `status`, so the faucet request said "In progress" on Home and "Open" on Requests. Home now reads `metadata.workflow_state` through `currentStateOf()`, as the list does. The row's `status` still says in_progress, which is data drift left for Peter.
+  - **A resident's request shows only what's filled in.** The Details card listed blank fields, and the assignee line read "Assigned: Unassigned". Non-board viewers now see only the fields that have values. The assignee line reads "Assigned to X" or "Not assigned yet". Dates are formatted and read in local time (a bare `YYYY-MM-DD` no longer slips a day).
+  - **Rules follows the filter standard.** The violet category pills became one category `<Select>` beside the search box (plan §2.3), and tags use the app accent. Search and the filter are hidden while no rules are published.
+  - **Vendors and Projects use the shared header and empty state.** Vendors had its own header (no eyebrow, no title in the bar), and a blank band under each vendor without contact details. Projects had its own empty card. Both now use `AppPageHeader` and `AppEmptyState`, and the contact block shows only when there is something to show.
+  - Kept: the Ledger eyebrow says "Money" for a tenant (Peter's call, above).
+  - Seen live as Tessa Tenant: Home, Requests (list and one request), Rules, Governing, Board, Vendors and Projects. All 14 of the tenant's pages pass `check:phone --deep` (the owner's 15 too). The Meetings badge 1 is likely the same orphan notice as Bea's (notification 156).
 
 ## 8. Not in this plan
 
