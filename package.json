@@ -40,6 +40,7 @@
     "audit:hydration-pending": "tsx scripts/audit-hydration-pending.ts",
     "audit:page-h1": "tsx scripts/audit-page-h1.ts",
     "audit:page-title": "tsx scripts/audit-page-title.ts",
+    "audit:page-eyebrow": "tsx scripts/audit-page-eyebrow.ts",
     "audit:card-anatomy": "tsx scripts/audit-card-anatomy.ts",
     "audit:form-dialogs": "tsx scripts/audit-form-dialogs.ts",
     "audit:filter-pills": "tsx scripts/audit-filter-pills.ts",

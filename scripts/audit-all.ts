@@ -38,6 +38,7 @@ export const AUDITS = [
   // The resource grammar (plan §2.3, docs/spec-resource-scaffold.md).
   "page-h1",
   "page-title",
+  "page-eyebrow",
   // A card is one of four patterns, not a stack of parts (plan-operate-first-ux §3.5).
   "card-anatomy",
   "form-dialogs",

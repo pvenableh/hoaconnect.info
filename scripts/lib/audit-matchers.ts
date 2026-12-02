@@ -1015,3 +1015,36 @@ export function findHoverReveals(body: string, startLine = 1, rawFile?: string[]
   }
   return { hits, allowed };
 }
+
+/**
+ * page-eyebrow — the line above a page's title names the hub the page sits in
+ * (plan-operate-first-ux §3.3). `<AppPageHeader>` defaults it from the registry
+ * (`hubLabelForPath`), so a static `eyebrow="…"` is a second, hand-kept copy
+ * that drifts ("Records", "Reporting", "Action queue" under hubs with other
+ * names). A bound eyebrow (`:eyebrow="doc.kind"`) names something specific and
+ * is not counted. Matched on `<AppPageHeader>` and `<AdminSectionHub>`.
+ */
+export const PAGE_EYEBROW_MARKER = "allow-page-eyebrow";
+
+export function findStaticEyebrows(src: string) {
+  const tpl = blankComments(templateOnly(src), "vue");
+  const raw = src.split("\n");
+  const hits: Hit[] = [];
+  let allowed = 0;
+  const OPEN = /<(?:AppPageHeader|AdminSectionHub)\b([^>]*)>/g;
+  for (const m of tpl.matchAll(OPEN)) {
+    const eb = /(?<![:\w-])eyebrow="([^"]*)"/.exec(m[1]!);
+    if (!eb) continue;
+    const line = lineAt(tpl, m.index! + m[0].indexOf(eb[0]));
+    const open = lineAt(tpl, m.index!);
+    const marked = [open - 1, open - 2, open - 3, line - 1].some((i) =>
+      new RegExp(`(//|<!--|/\\*|\\*|#).*?${PAGE_EYEBROW_MARKER}:[ \\t]*(?!-->|\\*/)\\S`).test(raw[i] ?? ""),
+    );
+    if (marked) {
+      allowed += 1;
+      continue;
+    }
+    hits.push({ line, text: trim(`eyebrow="${eb[1]}" — leave it out; the header names the hub`) });
+  }
+  return { hits, allowed };
+}
