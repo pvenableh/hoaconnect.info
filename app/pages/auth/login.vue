@@ -139,8 +139,13 @@ const handleTryDemo = async () => {
   if (demoLoading.value) return;
   demoLoading.value = true;
   try {
+    // Dev only: `/auth/login?demoRole=owner` signs in as that demo persona, so
+    // a phone (the iOS simulator) can walk a resident's pages; the server
+    // ignores `role` outside dev (core/server/api/demo/login.post.ts).
+    const demoRole = import.meta.dev ? (useRoute().query.demoRole as string | undefined) : undefined;
     const res = await $fetch<{ success: boolean; redirect: string }>("/api/demo/login", {
       method: "POST",
+      ...(demoRole ? { body: { role: demoRole } } : {}),
     });
     toast.success("Welcome to the demo", { description: "Loading a sample community…", duration: 8000 });
     window.location.assign(res?.redirect || "/demo/dashboard");
