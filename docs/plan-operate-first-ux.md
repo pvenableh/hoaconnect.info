@@ -618,6 +618,27 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - Rechecked: the admin's Charges on a phone, now that the owner session's `DataTable` fix is in. Each row shows the title and status pill, then member, amount, due date and actions on one line.
   - **A charge past its due day reads Overdue.** A charge due Dec 1 and still unpaid read "Due" in the admin's list, because its stored status is still `active`, while the owner's Home said "1 day overdue". `chargeStatusLabel()` now reads an active charge by its due day, as Home does: "Upcoming" before the day, "Due" on it, and "Overdue" after it. Tested; not seen on the phone, because the simulator had been shut down.
   - Seen live as Bea Board on an iPhone 18 Pro: Home, Polls, Documents and Requests. `check:phone --deep` passes for the board (17) and the tenant (14).
+- The board's Money pages in Safari (2026-12-02):
+  - **Recent activity is one entry in two lines.** On a phone the in/out mark took a line of its own and the amount ran off the right edge. Each entry now shows what happened, with a small in/out mark, and the signed amount on the first line. Who and when go on the second.
+  - **Charges, Recurring and Expenses stack on a phone.** These tables used a labelled card per cell. They now pass a `stack` only below `sm`, read through `useWidthClass().isCompact`, so the desktop tables keep their columns.
+    - A charge went from 159 px to 72 px at 375.
+    - An expense went from 132–149 px to 89–91 px.
+    - A schedule went from 117 px to 61 px. The schedule's status was `hideOnMobile`, so a paused schedule read as live; it now sits beside the title.
+  - **The Charges status chart is hidden on a phone.** It repeated the Outstanding and Collected figures just above it and pushed the first charge off screen. Filters still filter by status.
+  - The charge status pill now uses `chargeStatusClass(row)` (from the plan session), so a pill reading "Overdue" is always red.
+  - Seen, not changed:
+    - The Ledger says Bea approved $650.00 to Bright Nights Co. for the lobby holiday lighting on Nov 26, but Expenses lists that expense as "Awaiting approval · 0 of 2 approvals". One of them is wrong. Not traced.
+    - Sofia Marchetti's charges are titled "Monthly dues — 2026-12". This is stored data that no generator in the repo produces, and fixing it needs a Directus write.
+    - The only recurring schedule has no member, so it shows "—". Its next date reads Sep 1, 2026, which has passed.
+    - A board member sees the "Stripe is in test mode" notice, which only matters to whoever sets up Stripe.
+    - The Overview's "Income vs expenses" card repeats the stat band's Collected figure.
+    - The stat band reads $0.00 until the charges load.
+    - The Pay badge reads 9+, which comes from the known old AI-notice rows.
+    - The marketing footer closes every in-app page.
+  - Seen live as Bea Board:
+    - On the iPhone, in Safari: Payments' Overview and Charges.
+    - In the Browser pane at 375 px: Charges, Recurring, Reports, Expenses, Ledger and her own Pay.
+    - `check:phone --deep` passes for the board, the manager and the admin (40). An earlier admin run failed once on a unit record page with a 500 from `/api/hoa/units/records` and a 503 from notifications, then passed on the rerun.
 
 ## 8. Not in this plan
 
