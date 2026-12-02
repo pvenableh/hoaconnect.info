@@ -220,7 +220,8 @@ run the full suite, typecheck and `audit:all` once at the end of the session.
 | 10b | **Phone sweep, the rest, and the card patterns.** Record pages, settings forms, compose, meetings, governing documents; the lists Session 7b only stripped move onto Grouped list or Record tile | Sonnet | §3.4, §3.5, the routes `check:phone` lists as failing, and the 7b commits' pages | `pnpm check:phone` passes on the listed routes; each 7b list page uses a pattern or says why not in §7 |
 | 11 | **Today.** The running admin's home: needs you with collapsed lists, figures on the first screen, attention removed from other pages | Sonnet | §3.4, `core/shared/home/roles.ts`, `Home/Page.vue`, `Home/Stacks.vue` | past due and open requests are visible at 375 px without scrolling |
 | 12 | **Walk-through.** One seeded login per role (`seed-demo-roles.ts`), 375 and 1280 px; output is a fix list | Haiku | §2's tables as the checklist | the list is appended to §7 |
-| 13 | **Fixes from the walk.** | Sonnet | the list | the list is closed or each open item has a reason |
+| 13a | **Navigation for everyone but the admin.** Session 12 fix list #2–6, 13, 16, 17: one resident dock (Home, Payments, Requests, Meetings, More) on every route; one desktop slot per destination grouped into §3.2's hubs; More-sheet and switcher links built from the slug and shown only to roles that can open them; the manager's home leads with the queue, counted from the queue's own query | Opus | §3.2, §3.3, §7's Session 12 fix list, `core/shared/nav/registry.ts`, `useNavContext`, `useSectionNav`, `App/Nav.vue`, `App/Dock.vue`, the switcher, `core/shared/home/roles.ts`, `Home/Page.vue` | items #2–6, 13, 16, 17 closed, or each open one has a reason in §7 |
+| 13b | **Page fixes from the walk.** Session 12 fix list #1, 7, 8, 10, 11, 12, 14, 15, 18, 19, 21; #9 in the demo seed only | Sonnet | §3.4, §7's Session 12 fix list, the pages each item names, `core/shared/demo/seed.ts` for #9 | the items closed, or each open one has a reason in §7; `pnpm check:phone` passes on `/demo`, `/demo/payments`, `/demo/ledger`, `/demo/admin/responsibilities` |
 
 Order: 1 first. 2 → 3 → 4. 5 after 2; 6 and 7 after 5. 7a → 7b, and 7a before 8 (the summary
 strip is one of its patterns). 8 → 9 and 10. 11 after 5 and 8. 12 and 13 last. Sessions 2 and
@@ -255,7 +256,8 @@ checks the result itself, and starts the next. It writes no code.
 | 10b | `claude-sonnet-5-5` | 10 | — | G; `pnpm check:phone` on the swept routes |
 | 11 | `claude-sonnet-5-5` | 10b | — | G |
 | 12 | `claude-haiku-5-5` | 11 | **After:** Peter prunes the fix list | the list is in §7 |
-| 13 | `claude-sonnet-5-5` | 12 | — | G |
+| 13a | `claude-opus-5-5` | 12 | — | G; the walk-pages reachability test passes |
+| 13b | `claude-sonnet-5-5` | 13a | — | G; `pnpm check:phone` on the routes in its row |
 
 Three stretches run without Peter: 3→4, 5→11, and 13. Pushing and deploying are never part of a session.
 
@@ -333,7 +335,8 @@ first two steps are still forty forms each.
 | 10b | [x] 2026-12-01 | Phone sweep, the rest, and the card patterns; see below |
 | 11 | [x] 2026-12-01 | Today: figures first, people lists collapsed; see below |
 | 12 | [x] 2026-12-01 | Walk-through; the fix list is below |
-| 13 | [ ] | Not started: waits for Peter to prune the list |
+| 13a | [ ] | Navigation for everyone but the admin |
+| 13b | [ ] | Page fixes from the walk |
 
 Session 1 (2026-12-01):
 - Shown: today's header and dock beside concept A (named bar and dock) and concept B (desktop sidebar) at 375 and 1280 px; the §3.2 hub map with the Setup workspace; the Setup checklist home with Go live and how Setup is reached once running; Requests at 375 px before and after §3.4; Units as Record tiles, a Grouped list and a Summary strip in option A.
@@ -550,3 +553,5 @@ Session 12 (2026-12-01):
 | 19 | Admin | 1280 | Search | Searching "unit" ranks Overview, Projects and Expenses above Units. | nice | Rank exact label matches first. |
 | 20 | Admin | 375 | switcher | "Set up Harborview Lofts" is offered for a launched community. | nice | Say "Setup" only while the community is in setup. |
 | 21 | Admin | 1280 | `/demo` | The last Shortcuts row sits under the floating dock (seen at 0.5 scale, not measured). | nice | Reserve the dock's height at the foot of the main column, as the phone does. |
+
+**Pruned by Peter, 2026-12-01.** All kept except #20: "Set up <community>" in the switcher is how Setup is reached after launch (D3); 13a may shorten the label to "Setup". #9 is fixed in the demo seed only. Navigation items go to 13a (Opus, registry work like Session 5); the rest to 13b (Sonnet).
