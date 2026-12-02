@@ -587,6 +587,15 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - Kept: the Ledger eyebrow says "Money" for a tenant (Peter's call, above).
   - Seen live as Tessa Tenant: Home, Requests (list and one request), Rules, Governing, Board, Vendors and Projects. All 14 of the tenant's pages pass `check:phone --deep` (the owner's 15 too). The Meetings badge 1 was the same orphan notice as Bea's.
   - **Cleared in Directus with Peter's go-ahead.** Notices 154–159 ("Board meeting scheduled", one per resident, all for deleted meeting `f0b3c026…`) are archived, so no Meetings badge is left over. No demo request had a `workflow_state`, so all 19 read as their workflow's first state: the faucet said "Open" while its status said in progress, resolved jobs said "Open", and a violation stored the state `cure_period` as its status. Each now has its state, with the status that state maps to. The seed writes both (`requestState()` in `core/shared/demo/scenario.ts`), and questions and violations now use their own states (asked, answered, reported). Side effect: Directus restamps `date_updated` on every PATCH, so those 19 rows now read "updated Dec 2". The seed's own back-dating PATCH has the same limit, and its `updated` values never survived it.
+- The manager in Safari, again (2026-12-02):
+  - **Inquiries and Projects follow the filter standard (plan §2.3).** Inquiries had two pill rows, type and status. It now has one Open/Resolved/All control and a type select. Projects' view switch is now `AppSegmentedControl`, and its Active/All/Archived pills are a select. `audit:filter-pills` dropped from 8 to 6; the baseline is left as it is.
+  - **A project card on the board doesn't repeat its column.** Cards in the Active column said "ACTIVE". `ProjectCard` takes `hideStatus`, set by the board only; the team page keeps the pill.
+  - **Approvals' empty state is the shared one**, with the shared spinner while it loads.
+  - **Email's stat strip adds up.** "1 Total, 0 Sent, 0 Drafts, 0 Failed" left the one scheduled newsletter out. The strip is now Sent, Scheduled, Drafts and Failed; the tabs already give the total.
+  - **Polls says each thing once.** On the Polls page cards drop the "Poll" kicker and the "Closed" tag, since the page and its Closed heading already say both. The feed keeps them. The manager's bare "Close" (it read as dismissing the card) is now "Close poll" / "Reopen poll".
+  - **Responsibilities' switch says what it does.** "Unassigned · 14 jobs" with the switch on read as a filter to only those 14 while 45 showed. It now reads "Show unassigned · 14 jobs".
+  - Seen, not changed: the newsletter scheduled for Dec 1, 11 PM still says Scheduled; no send worker runs locally. Request rows read "Dec 2" because they show `date_updated`, which the requests backfill above restamped.
+  - Seen live as Max Manager on an iPhone 18 Pro (the owner session had the iPhone 17): Home (queue), Inquiries, Approvals, Projects, Email, Polls, Directory and Responsibilities. All 14 manager pages pass `check:phone --deep`.
 
 ## 8. Not in this plan
 
