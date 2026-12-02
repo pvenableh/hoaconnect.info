@@ -596,6 +596,13 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **Responsibilities' switch says what it does.** "Unassigned · 14 jobs" with the switch on read as a filter to only those 14 while 45 showed. It now reads "Show unassigned · 14 jobs".
   - Seen, not changed: the newsletter scheduled for Dec 1, 11 PM still says Scheduled; no send worker runs locally. Request rows read "Dec 2" because they show `date_updated`, which the requests backfill above restamped.
   - Seen live as Max Manager on an iPhone 18 Pro (the owner session had the iPhone 17): Home (queue), Inquiries, Approvals, Projects, Email, Polls, Directory and Responsibilities. All 14 manager pages pass `check:phone --deep`.
+- The admin in Safari, again (2026-12-02):
+  - **Form tracking says it once.** A Home row read "11 have not signed · 2 of 13 signed". It now reads "11 have not signed" (or "Everyone has signed") and the due date; the sheet still lists both groups. The board's Home uses the same component.
+  - **Requests' filters fit one row on a phone.** The status and type pill rows were two scrolling strips above the Table/Board switch. They are now a status select, a type select and the Table/Board control on one row (plan §2.3). `audit:filter-pills` is at 4; the baseline is left as it is.
+  - **A charge's status reads as words.** Charges and the charge panel showed `active` and `partially_paid` capitalised by CSS ("Partially_paid"). `chargeStatusLabel()` in `useChargesResource` reads Due, Upcoming (due date ahead), Overdue, Partially Paid, Paid, Canceled, Withdrawn and Draft. The type tag is dropped when the title already says it ("Monthly assessment" with an "Assessment" tag). Tested.
+  - **Members' "Show them" shows them.** The no-unit alert's button only switched the list to Active, so 2 members with no unit sat among 14. It now narrows to those members, with a "Showing the active members with no unit" line and Show all. Changing status or onboarding clears it. The meta line no longer starts or ends with a stray " · " when a member has no residency.
+  - Seen, not changed: on a phone the admin's Charges render as stacked label/value cards from `DataTable`, which the owner session is changing; left to it. Home's section capsule sits above the "Today" title on purpose (comments in `Home/Page.vue`).
+  - Seen live as Demo Admin on an iPhone 18 Pro: Home, Requests, Payments (Charges and a charge), Members, Units, Meetings and Settings. `check:phone --deep` passes for all five roles (admin 40, board 16, owner 15, tenant 14, manager 14).
 
 ## 8. Not in this plan
 
