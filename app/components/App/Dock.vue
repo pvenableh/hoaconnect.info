@@ -548,10 +548,15 @@ watch(shownApps, reset, { immediate: true });
   width: 100%;
 }
 /* The More card's cells are narrower than a label can be: a third line
-   rather than a cut name. */
+   rather than a cut name. A single word wider than the cell
+   ("Responsibilities" on a 402 pt phone) hyphenates instead of being
+   clipped mid-word; `overflow-wrap` is the fallback where no dictionary is. */
 .dock-item--grid .dock-item__label {
   width: auto;
   max-width: 100%;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: anywhere;
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }

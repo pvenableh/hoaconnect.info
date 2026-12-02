@@ -165,6 +165,11 @@ watchEffect(() => {
     align-items: stretch;
     gap: 0.75rem;
   }
+  /* The outlet hides its blurb on a phone; the server's inline header must too, or
+     the first paint shows the description and the list jumps up once it hands off. */
+  .page-header__description {
+    display: none;
+  }
   .page-header__actions {
     width: 100%;
   }
