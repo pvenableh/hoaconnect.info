@@ -61,10 +61,16 @@ const { data: transactions } = await useAsyncData(
   { watch: [selectedOrgId, memberId], server: false }
 );
 
+// Oldest due first: the overdue charge leads, and next month's waits at the
+// bottom. The fetch sorts by creation, newest first, which put them the other way round.
+const dueTime = (r: { due_date?: string | null }) => {
+  const t = Date.parse(r.due_date ?? "");
+  return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY;
+};
 const outstanding = computed(() =>
-  (requests.value || []).filter((r) =>
-    ["active", "overdue", "partially_paid"].includes(r.status as string)
-  )
+  (requests.value || [])
+    .filter((r) => ["active", "overdue", "partially_paid"].includes(r.status as string))
+    .sort((a, b) => dueTime(a) - dueTime(b))
 );
 const paid = computed(() =>
   (requests.value || []).filter((r) => r.status === "paid")

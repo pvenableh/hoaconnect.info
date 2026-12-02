@@ -187,7 +187,12 @@ const contextAwareStatusBadge = computed(() => {
   if (isOnOrgPage.value) {
     if (isAdminOfCurrentDomain.value) return "Admin";
     if (isBoardMemberOfCurrentDomain.value) return "Board Member";
-    if (isMemberOfCurrentDomain.value) return "Member";
+    // Say which kind, as the home chip does: an owner read "Member" here and "Owner" there.
+    if (isMemberOfCurrentDomain.value) {
+      if (memberType.value === "owner") return "Owner";
+      if (memberType.value === "tenant") return "Resident";
+      return "Member";
+    }
     // User is not a member of this org - don't show any badge
     return null;
   }

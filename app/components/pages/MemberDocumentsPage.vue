@@ -257,7 +257,9 @@ const documentsLoading = computed(
         <WidgetRowSkeleton :rows="6" avatar-shape="square" />
       </div>
 
-      <AppCard v-else-if="documentsByCategory.size > 0">
+      <!-- py-0 and pb-1: the card's own padding, the accordion content's pb-4 and this
+           list's pb-4 stacked into a blank band under every one-file folder on a phone. -->
+      <AppCard v-else-if="documentsByCategory.size > 0" class="overflow-hidden py-0">
         <CardContent class="p-0">
           <Accordion type="multiple" :default-value="defaultOpenCategories" class="w-full">
             <AccordionItem
@@ -285,7 +287,7 @@ const documentsLoading = computed(
                 </div>
               </AccordionTrigger>
               <AccordionContent>
-                <div class="px-6 pb-4">
+                <div class="px-6 pb-1">
                   <!-- Category description if available -->
                   <p
                     v-if="group.category?.description"

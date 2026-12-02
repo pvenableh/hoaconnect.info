@@ -4,6 +4,7 @@ import { createReusableTemplate } from "@vueuse/core";
 const [DefineNewsCards, NewsCards] = createReusableTemplate();
 import type { HoaDocument, HoaOrganization, HoaAnnouncement } from "#core/types/directus";
 import { homeFor } from "#core/shared/home/roles";
+import { getStateMeta } from "#core/app/config/requestWorkflows";
 import { managerChip } from "#core/shared/roles/hat-badge";
 import { emptyRoleContext } from "#core/shared/roles/role-context";
 import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
@@ -484,7 +485,7 @@ const { data: homeRequests, status: homeRequestsStatus } = await useAsyncData(
     if (!orgId.value || !user.value?.id || !isEnabled("requests")) return [];
     try {
       const rows = (await listMyRequests({
-        fields: ["id", "title", "status"],
+        fields: ["id", "title", "status", "type"],
         filter: { organization: { _eq: orgId.value }, submitted_by: { _eq: user.value.id } },
         sort: ["-date_updated"],
         limit: 20,
@@ -588,6 +589,14 @@ const userName = computed(() => {
 const isResident = computed(() => roleContext.value.residency !== "none" || isOwner.value || isTenant.value);
 const isManagerHere = computed(() => !!roleContext.value.hats.manager);
 const showResidentActions = computed(() => isResident.value || !isManagerHere.value);
+const requestStateLabel = (r: { type?: string | null; status?: string | null }) =>
+  getStateMeta(r.type, r.status)?.label ?? "";
+// A role with the new-request sheet files from home without leaving it; the header's
+// "Submit a request" opens that sheet, so Needs you doesn't carry a second button for it.
+const requestInSheet = computed(() => has.acts("new-request-sheet") && isEnabled("requests"));
+const heroHasRequest = computed(
+  () => showResidentActions.value && primaryActions.value.some((a) => a.key === "request"),
+);
 const portalEyebrow = computed(() => (showResidentActions.value ? "Resident portal" : "Your queue"));
 
 // Get member type display text
@@ -650,7 +659,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
               :key="action.key"
               class="stagger-item"
               :variant="i === 0 ? 'default' : 'outline'"
-              @click="navigateToOrg(action.path)"
+              @click="action.key === 'request' && requestInSheet ? (showNewRequest = true) : navigateToOrg(action.path)"
             >
               <Icon :name="action.icon" class="w-4 h-4" />
               {{ action.label }}
@@ -826,7 +835,12 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                       data-testid="home-request"
                     >
                       <Icon name="i-lucide-wrench" class="h-4 w-4 shrink-0 t-text-muted" />
-                      <span class="min-w-0 flex-1 truncate text-sm font-medium t-text">{{ r.title }}</span>
+                      <!-- Where it stands, as the manager's queue says it: a bare title
+                           under "Needs you" read as something the resident owed. -->
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-medium t-text">{{ r.title }}</span>
+                        <span class="block truncate text-sm t-text-muted">{{ requestStateLabel(r) }}</span>
+                      </span>
                       <Icon name="i-lucide-chevron-right" class="h-4 w-4 shrink-0 t-text-muted" />
                     </NuxtLink>
                   </li>
@@ -841,8 +855,10 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                   </li>
                 </ul>
               </AppGroupedList>
+              <!-- Only when the header has no request button: on a resident's home the
+                   header's "Submit a request" opens this same sheet, one row above. -->
               <AppButton
-                v-if="has.acts('new-request-sheet') && isEnabled('requests')"
+                v-if="requestInSheet && !heroHasRequest"
                 variant="outline"
                 size="sm"
                 data-testid="home-new-request"
@@ -864,15 +880,22 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             <div v-if="memberGlance" class="space-y-3">
               <h2 v-if="!otherGlance" class="t-eyebrow">At a glance</h2>
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <AppCard v-if="has.glance('paid-ring') && isEnabled('payments')" class="flex items-center gap-4 p-4" data-testid="home-paid-ring">
-                  <AppChartRing :value="paidYear.paid" :max="paidYear.charged || 1" :size="84" label="Paid this year" />
+                <AppCard v-if="has.glance('paid-ring') && isEnabled('payments')" class="flex-row items-center gap-4 p-4" data-testid="home-paid-ring">
+                  <!-- The ring centres itself (mx-auto); the wrapper keeps it beside its label. -->
+                  <div class="shrink-0">
+                    <AppChartRing :value="paidYear.paid" :max="paidYear.charged || 1" :size="84" label="Paid this year" />
+                  </div>
                   <div>
                     <p class="text-sm font-medium t-text">Paid this year</p>
                     <p class="text-xs t-text-muted">{{ fmtMoney(paidYear.paid) }} of {{ fmtMoney(paidYear.charged) }}</p>
                   </div>
                 </AppCard>
                 <AppCard v-if="has.glance('balance-sparkline') && isEnabled('payments')" class="p-4" data-testid="home-balance-spark">
-                  <p class="text-sm font-medium t-text">Balance, last 12 months</p>
+                  <!-- The line alone has no scale: today's figure says what it is tracking. -->
+                  <div class="flex items-baseline justify-between gap-3">
+                    <p class="text-sm font-medium t-text">Balance, last 12 months</p>
+                    <p class="text-sm tabular-nums t-text-secondary" data-testid="home-balance-now">{{ fmtMoney(balancePoints.at(-1) ?? 0) }} owed</p>
+                  </div>
                   <AppChartSparkline :values="balancePoints" fill :height="40" label="Balance owed, last 12 months" />
                 </AppCard>
                 <AppCard v-if="has.glance('next-meeting') && nextMeeting" class="gap-0 p-4" data-testid="home-next-meeting">
