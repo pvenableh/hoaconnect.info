@@ -32,7 +32,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: "Other",
 };
 
-const { data: vendors, status } = await useAsyncData(
+const { data: vendors, status, error } = await useAsyncData(
   `vendors-${selectedOrgId.value}`,
   () =>
     vendorsApi.list({
@@ -60,21 +60,28 @@ const grouped = computed(() => {
   return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
 });
 
+const hasContact = (v: HoaVendor) => Boolean(v.email || v.phone || v.website || v.address);
 const telHref = (p?: string | null) => (p ? `tel:${p.replace(/[^0-9+]/g, "")}` : undefined);
 </script>
 
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <div>
-        <h1 class="text-2xl font-semibold t-text">Vendors</h1>
-        <p class="t-text-muted mt-1">Service providers for the community.</p>
-      </div>
+      <AppPageHeader title="Vendors" description="Service providers for the community." />
 
-      <div v-if="pending" class="py-16 text-center t-text-muted">Loading…</div>
-      <div v-else-if="!vendors?.length" class="ios-card p-10 text-center t-text-muted">
-        No vendors are listed yet.
-      </div>
+      <AppEmptyState
+        v-if="error"
+        icon="lucide:triangle-alert"
+        title="The vendors could not be loaded"
+        description="Reload the page to try again."
+      />
+      <div v-else-if="pending" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
+      <AppEmptyState
+        v-else-if="!vendors?.length"
+        icon="lucide:hard-hat"
+        title="No vendors listed yet"
+        description="The community's service providers appear here once the board lists them."
+      />
 
       <div v-else class="space-y-8">
         <section v-for="[category, list] in grouped" :key="category">
@@ -83,7 +90,7 @@ const telHref = (p?: string | null) => (p ? `tel:${p.replace(/[^0-9+]/g, "")}` :
             <div v-for="v in list" :key="v.id" class="ios-card p-4">
               <div class="font-medium t-text">{{ vendorTitle(v) }}</div>
               <div v-if="v.company && v.name" class="text-sm t-text-muted">{{ v.name }}</div>
-              <div class="mt-2 space-y-1 text-sm">
+              <div v-if="hasContact(v)" class="mt-2 space-y-1 text-sm">
                 <a v-if="v.email" :href="`mailto:${v.email}`" class="flex items-center gap-2 t-text-accent hover:underline">
                   <Icon name="lucide:mail" class="h-4 w-4" />{{ v.email }}
                 </a>

@@ -30,10 +30,12 @@ const fmt = (s: string | null | undefined) =>
       <div v-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 
       <template v-else>
-        <div v-if="!projects.length" class="ios-card p-12 text-center">
-          <Icon name="lucide:kanban-square" class="w-10 h-10 t-text-muted mx-auto mb-2" />
-          <p class="t-text-secondary">No published projects at the moment.</p>
-        </div>
+        <AppEmptyState
+          v-if="!projects.length"
+          icon="lucide:kanban-square"
+          title="No projects yet"
+          description="Capital improvements and other work the board shares appear here."
+        />
 
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <button
