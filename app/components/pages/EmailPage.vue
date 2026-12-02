@@ -159,6 +159,22 @@ const getStatusBadgeClass = (status: string) => {
   return classes[status] || classes.draft;
 };
 
+const getEmailTypeBadgeClass = (type: string) => {
+  const classes: Record<string, string> = {
+    basic: "t-bg-subtle t-text-secondary",
+    // CATEGORICAL — the hue names the kind of email, not how it went, so these
+    // keep arbitrary hues. `alert` is red because alerts are red, not because
+    // anything failed; it deliberately does NOT use the destructive token,
+    // which on this page means "this send failed".
+    alert: "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-200",
+    newsletter: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200",
+    announcement: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-200",
+    reminder: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200",
+    notice: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200",
+  };
+  return classes[type] || classes.basic;
+};
+
 useSeoMeta({
   title: "Email Management",
   description: "Send and manage emails to your HOA members",
@@ -257,8 +273,11 @@ useSeoMeta({
                     <span class="min-w-0 flex-1">
                       <span class="type-card block truncate">{{ row.subject }}</span>
                       <span class="type-meta block truncate">
-                        <span class="capitalize">{{ row.email_type }}</span>
-                        ·
+                        <span
+                          class="mr-1 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                          :class="getEmailTypeBadgeClass(row.email_type || 'basic')"
+                          >{{ row.email_type || "basic" }}</span
+                        >
                         <template v-if="row.status === 'sent' || row.status === 'failed'">
                           <span class="text-success">{{ row.delivered_count || 0 }}</span>/{{ row.recipient_count || 0 }}
                           <span v-if="row.failed_count" class="text-destructive">({{ row.failed_count }} failed)</span>
