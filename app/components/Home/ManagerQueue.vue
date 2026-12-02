@@ -22,6 +22,12 @@ const MIME = "application/x-hoa-request";
 const dragId = ref<string | null>(null);
 const live = ref("");
 const people = computed(() => assignees.value);
+// Rows drag only where a pointer can: on iOS a draggable row swallows the tap
+// that opens its "Move to…" picker. Decided after mount, so hydration matches.
+const canDrag = ref(false);
+onMounted(() => {
+  canDrag.value = window.matchMedia("(pointer: fine)").matches;
+});
 async function moveTo(id: string, userId: string) {
   const title = shown.value.find((r) => r.id === id)?.title || "Request";
   try {
@@ -55,23 +61,26 @@ const label = (r: { type?: string | null; status?: string | null }) =>
 <template>
   <div class="space-y-3" data-testid="home-manager-queue">
     <h2 class="t-eyebrow">Needs you</h2>
-    <div v-if="shown.length && people.length" class="flex flex-wrap gap-2" data-testid="home-assignee-strip" aria-label="Drop a request on a person to reassign it">
-      <AppDropTarget
-        v-for="p in people"
-        :key="p.id || 'none'"
-        :accepts="[MIME]"
-        :type="MIME"
-        class="rounded-full border px-3 py-1 text-sm t-text-secondary"
-        data-testid="home-assignee"
-        @drop="(id: string) => moveTo(id, p.id)"
-      >
-        {{ p.name }}
-      </AppDropTarget>
+    <!-- Drag needs a pointer that can drag: on a touch screen the strip read as
+         filters that did nothing, and each row's "Move to…" already covers it.
+         The pill is the wrapper, so the target's `border-radius: inherit` rounds. -->
+    <div v-if="shown.length && people.length" class="hidden flex-wrap gap-2 [@media(pointer:fine)]:flex" data-testid="home-assignee-strip" aria-label="Drop a request on a person to reassign it">
+      <div v-for="p in people" :key="p.id || 'none'" class="rounded-full border">
+        <AppDropTarget
+          :accepts="[MIME]"
+          :type="MIME"
+          class="px-3 py-1 text-sm t-text-secondary"
+          data-testid="home-assignee"
+          @drop="(id: string) => moveTo(id, p.id)"
+        >
+          {{ p.name }}
+        </AppDropTarget>
+      </div>
     </div>
     <p class="sr-only" aria-live="polite">{{ live }}</p>
     <AppCard class="overflow-hidden py-0">
       <ul class="divide-y">
-        <li v-for="r in shown" :key="r.id" class="flex items-center" draggable="true" data-testid="home-queue-item" @dragstart="onDragStart($event, r.id)" @dragend="dragId = null">
+        <li v-for="r in shown" :key="r.id" class="flex items-center" :draggable="canDrag ? 'true' : undefined" data-testid="home-queue-item" @dragstart="onDragStart($event, r.id)" @dragend="dragId = null">
           <NuxtLink
             :to="buildOrgPath(`/manage/inquiries/${r.id}`)"
             class="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-muted/50"
@@ -83,19 +92,23 @@ const label = (r: { type?: string | null; status?: string | null }) =>
               <span class="block truncate text-sm font-medium t-text">{{ r.title || "Untitled" }}</span>
               <span class="block truncate text-sm t-text-muted">{{ label(r) }} · waiting {{ age(r.date_created) }} · {{ assigneeName(r) || "Unassigned" }}</span>
             </span>
-            <span class="shrink-0 text-xs font-medium t-text-muted">Reply</span>
+            <span class="hidden shrink-0 text-xs font-medium t-text-muted sm:inline">Reply</span>
             <Icon name="i-lucide-chevron-right" class="h-4 w-4 shrink-0 t-text-muted" />
           </NuxtLink>
-          <select
-            v-if="people.length"
-            class="mr-3 w-28 shrink-0 rounded-md border bg-transparent px-2 py-1 text-xs t-text-secondary"
-            :aria-label="`Move ${r.title || 'request'} to…`"
-            data-testid="home-move-to"
-            @change="(e) => { const el = e.target as HTMLSelectElement; if (el.value !== '__') moveTo(r.id, el.value); el.value = '__'; }"
-          >
-            <option value="__" selected>Move to…</option>
-            <option v-for="p in people" :key="p.id || 'none'" :value="p.id">{{ p.name }}</option>
-          </select>
+          <!-- On a phone the menu is a 44 pt icon with the native select laid over
+               it (iOS opens its picker), so the title keeps the row's width. -->
+          <span v-if="people.length" class="relative mr-1 flex size-11 shrink-0 items-center justify-center sm:mr-3 sm:size-auto">
+            <Icon name="i-lucide-user-round-pen" class="size-4 t-text-muted sm:hidden" aria-hidden="true" />
+            <select
+              class="absolute inset-0 opacity-0 sm:static sm:w-28 sm:rounded-md sm:border sm:bg-transparent sm:px-2 sm:py-1 sm:text-xs sm:opacity-100 t-text-secondary"
+              :aria-label="`Move ${r.title || 'request'} to…`"
+              data-testid="home-move-to"
+              @change="(e) => { const el = e.target as HTMLSelectElement; if (el.value !== '__') moveTo(r.id, el.value); el.value = '__'; }"
+            >
+              <option value="__" selected>Move to…</option>
+              <option v-for="p in people" :key="p.id || 'none'" :value="p.id">{{ p.name }}</option>
+            </select>
+          </span>
         </li>
         <li v-if="!shown.length" class="px-4 py-3 text-sm t-text-muted">
           {{ pending ? "Loading the queue…" : "Nothing is waiting in your areas." }}
