@@ -86,7 +86,15 @@ export function useAppVersion() {
     const note = releaseNote.value;
     if (!note) return;
     try {
-      if (window.localStorage.getItem(WHATS_NEW_SEEN_KEY) === note.version) return;
+      const seen = window.localStorage.getItem(WHATS_NEW_SEEN_KEY);
+      if (seen === note.version) return;
+      // Nothing stored: a first visit on this device. Nothing has changed for them,
+      // so record the line and keep the sheet off the first screen (Account → About
+      // still opens it).
+      if (seen === null) {
+        window.localStorage.setItem(WHATS_NEW_SEEN_KEY, note.version);
+        return;
+      }
     } catch {
       return;
     }
