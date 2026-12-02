@@ -66,8 +66,8 @@ const copyHref = (f: Tracked, memberId: string) => `/api/org/forms/${f.id}/signe
         @click="openId = f.id"
       >
         <span class="min-w-0 flex-1">
-          <span class="type-card block truncate">{{ f.title }}</span>
-          <span class="type-meta block truncate">
+          <span class="block truncate text-sm font-medium t-text">{{ f.title }}</span>
+          <span class="block truncate text-sm t-text-muted">
             {{ f.pending.length ? `${f.pending.length} ${f.pending.length === 1 ? "has" : "have"} not signed` : "Everyone has signed" }}
             · {{ f.signed.length }} of {{ f.reached }} signed<span v-if="f.dueDate"> · due {{ dueDay(f.dueDate) }}</span>
           </span>

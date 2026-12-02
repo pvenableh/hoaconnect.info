@@ -51,8 +51,8 @@ const countLine = (n: PendingNotice) =>
         @click="n.pending.length && (openId = n.id)"
       >
         <span class="min-w-0 flex-1">
-          <span class="type-card block truncate">{{ n.title }}</span>
-          <span class="type-meta block truncate">{{ countLine(n) }}</span>
+          <span class="block truncate text-sm font-medium t-text">{{ n.title }}</span>
+          <span class="block truncate text-sm t-text-muted">{{ countLine(n) }}</span>
         </span>
         <Icon v-if="n.pending.length" name="lucide:chevron-right" class="size-4 shrink-0 t-text-muted" />
       </component>

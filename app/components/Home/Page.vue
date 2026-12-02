@@ -26,7 +26,9 @@ const bands = computed<HomeBands>(() => homeFor(props.roleContext));
     <section v-if="bands.lead.length" aria-label="Key figures" data-home-band="lead">
       <slot name="lead" :keys="bands.lead" />
     </section>
-    <section v-if="bands.needs.length" aria-label="Needs you" data-home-band="needs">
+    <!-- A role's needs are several groups, each its own eyebrow and list
+         (approvals, acknowledgments, forms, the person's own): one even gap. -->
+    <section v-if="bands.needs.length" aria-label="Needs you" data-home-band="needs" class="space-y-6">
       <slot name="needs" :keys="bands.needs" :acts="bands.acts">
         <HomeStacks :organization-id="organizationId" />
       </slot>
