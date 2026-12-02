@@ -259,6 +259,15 @@ const expenseColumns = [
   { key: "status", label: "Status", sortable: true },
   { key: "actions", label: "Actions", align: "right" as const },
 ];
+
+// On a phone an expense is two lines (what and its status, then how much, when
+// and its actions) instead of a labelled card: 132-149 px an expense at 375.
+const { isCompact: phone } = useWidthClass();
+const expenseStack = computed(() =>
+  phone.value
+    ? { primary: "title", end: "status", meta: ["amount", "expense_date", "actions"], bare: ["amount", "expense_date", "actions"] }
+    : undefined,
+);
 </script>
 
 <template>
@@ -371,6 +380,7 @@ const expenseColumns = [
       <div class="ios-card overflow-hidden px-2 pb-2">
         <AppDataTable
           :columns="expenseColumns"
+          :stack="expenseStack"
           :rows="filtered"
           :loading="pending"
           :filtered="categoryFilter !== 'all'"
