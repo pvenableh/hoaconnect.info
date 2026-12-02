@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 // server/api/directus/items.post.ts
 /**
  * Generic server API route for Directus items operations
@@ -219,7 +220,7 @@ export default defineEventHandler(async (event) => {
     });
 
     // Check for auth-related errors
-    if (error.statusCode === 401 || error.statusMessage?.includes('session')) {
+    if (directusErrorStatus(error) === 401 || error.statusMessage?.includes('session')) {
       throw createError({
         statusCode: 401,
         message: error.statusMessage || "Authentication required - please log in again",
@@ -231,7 +232,7 @@ export default defineEventHandler(async (event) => {
     // generic (the detail is in the server log above).
     const message = error.message || "Failed to perform operation";
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message:
         import.meta.dev && directusDetail
           ? `${message} [${collection}.${operation}] ${directusDetail}`

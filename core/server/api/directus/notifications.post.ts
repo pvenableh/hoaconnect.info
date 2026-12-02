@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 /**
  * Server API route for notifications operations
  * Uses native Directus SDK methods
@@ -70,7 +71,7 @@ export default defineEventHandler(async (event) => {
     console.error('Directus notifications API error:', error)
     
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message: error.message || 'Failed to perform notification operation'
     })
   }

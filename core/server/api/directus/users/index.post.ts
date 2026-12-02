@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 /**
  * Server API route for user management
  * POST: List users with filtering (admin only)
@@ -23,7 +24,7 @@ export default defineEventHandler(async (event) => {
     console.error('List users error:', error)
     
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message: error.message || 'Failed to fetch users'
     })
   }

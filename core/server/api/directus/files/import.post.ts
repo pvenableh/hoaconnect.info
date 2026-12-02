@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 /**
  * Server API route for importing files from URL. Stored with the app's token
  * into a checked folder, as the caller's (see files/upload.post.ts).
@@ -35,7 +36,7 @@ export default defineEventHandler(async (event) => {
     console.error('File import error:', error)
     
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message: error.message || 'Failed to import file'
     })
   }

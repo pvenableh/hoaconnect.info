@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 /**
  * Server API route for folder operations
  * Uses native Directus SDK methods for folder management
@@ -115,7 +116,7 @@ export default defineEventHandler(async (event) => {
     console.error('Directus folders API error:', error)
 
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message: error.message || 'Failed to perform folder operation'
     })
   }

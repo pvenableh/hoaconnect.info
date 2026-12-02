@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 /**
  * Server API route for current user operations
  * GET: readMe() - Get current user data
@@ -42,7 +43,7 @@ export default defineEventHandler(async (event) => {
     console.error("User me API error:", error);
 
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message: error.message || "Failed to process request",
     });
   }

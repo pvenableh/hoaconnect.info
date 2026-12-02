@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 /**
  * Server API route for activity log operations
  * Uses native Directus SDK methods (read-only)
@@ -39,7 +40,7 @@ export default defineEventHandler(async (event) => {
     console.error('Directus activity API error:', error)
     
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message: error.message || 'Failed to perform activity operation'
     })
   }

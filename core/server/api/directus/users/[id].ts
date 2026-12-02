@@ -1,3 +1,4 @@
+import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 /**
  * Server API route for individual user operations
  * GET: Read user by ID
@@ -60,7 +61,7 @@ export default defineEventHandler(async (event) => {
     console.error("User operation error:", error);
 
     throw createError({
-      statusCode: error.statusCode || 500,
+      statusCode: directusErrorStatus(error),
       message: error.message || "Failed to perform user operation",
     });
   }
