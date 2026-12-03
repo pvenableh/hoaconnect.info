@@ -444,6 +444,35 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
     filterType: "none",
     description: "Register evidence junction (routes only)",
   },
+  // ========== Meeting presentations (docs/spec-meeting-presentations.md) ==========
+  // No policy reads or writes any of the three: every read and write is a
+  // route with the app's token behind the `meetings` area, so a member never
+  // sees a draft deck. "none" also removes anything a hand-made permission
+  // left behind.
+  {
+    collection: "hoa_presentations",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Presentation decks (routes only)",
+  },
+  {
+    collection: "hoa_presentation_slides",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Presentation slides (routes only)",
+  },
+  {
+    collection: "hoa_meetings_presentations",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "none",
+    description: "Meeting decks junction (routes only)",
+  },
 
   // ========== Settings & Branding ==========
   {
