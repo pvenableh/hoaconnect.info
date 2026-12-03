@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { toAppDef } from "#core/app/composables/useAppNav";
+import { managerChip } from "#core/shared/roles/hat-badge";
 
 const { user, logout } = useDirectusAuth();
 const router = useRouter();
@@ -81,7 +82,14 @@ const {
   isMemberOfCurrentDomain,
   isBoardMemberOfCurrentDomain,
   isPropertyManagerOfCurrentDomain,
+  hasManagerHat,
+  currentDomainOrgId,
 } = useCurrentDomainAccess();
+
+// The switcher's manager chip ("Property Manager"), so the account menu names
+// the same hat instead of falling through to "Member".
+const membershipHats = useMembershipHats();
+onMounted(() => membershipHats.load());
 
 // Per-org module toggles (gate optional member-facing nav links).
 const { isEnabled: isModuleEnabled } = useModules();
@@ -187,6 +195,10 @@ const contextAwareStatusBadge = computed(() => {
   if (isOnOrgPage.value) {
     if (isAdminOfCurrentDomain.value) return "Admin";
     if (isBoardMemberOfCurrentDomain.value) return "Board Member";
+    if (hasManagerHat.value) {
+      const hats = membershipHats.forOrg(currentDomainOrgId.value);
+      return (hats && managerChip(hats)) || "Manager";
+    }
     // Say which kind, as the home chip does: an owner read "Member" here and "Owner" there.
     if (isMemberOfCurrentDomain.value) {
       if (memberType.value === "owner") return "Owner";
