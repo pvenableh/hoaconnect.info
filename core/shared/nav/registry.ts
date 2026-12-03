@@ -187,7 +187,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "responsibilities", kind: "operate", label: "Who handles what", icon: "hand-helping", path: "/responsibilities", needs: [mod("responsibilities")] },
   // Ungated (Pillar B): an owner sees what their board decided without asking.
   { id: "ledger", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [] },
-  { id: "pay", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")] },
+  { id: "pay", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
   // What the board is waiting on (docs/spec-money-approvals.md). Every board seat.
   { id: "money-approvals", kind: "operate", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])] },
   { id: "my-requests", kind: "operate", label: "Requests", icon: "clipboard-list", path: "/requests", needs: [mod("requests")] },

@@ -50,6 +50,8 @@ interface Destination {
   icon: string;
   to: string;
   section: string;
+  /** The hub a section page belongs to; names it when two destinations share a label. */
+  hub?: string;
 }
 
 const props = defineProps<{
@@ -104,7 +106,7 @@ const allDestinations = computed<Destination[]>(() => {
     const links = sectionLinksFor(app.id);
     if (!links.length && !seen.has(app.path)) {
       seen.add(app.path);
-      out.push({ key: `app:${app.id}`, label: app.label, icon: `lucide:${app.icon}`, to: app.path, section: "Go to" });
+      out.push({ key: `app:${app.id}`, label: app.label, description: app.description ?? undefined, icon: `lucide:${app.icon}`, to: app.path, section: "Go to" });
     }
     for (const l of links) {
       if (seen.has(l.path)) continue;
@@ -112,6 +114,7 @@ const allDestinations = computed<Destination[]>(() => {
       out.push({
         key: `link:${l.path}`,
         label: l.label,
+        hub: app.label,
         description: l.description,
         icon: `lucide:${l.icon}`,
         to: l.path,
@@ -119,7 +122,11 @@ const allDestinations = computed<Destination[]>(() => {
       });
     }
   }
-  return out;
+  // Two destinations with one name read apart: a board seat has its own
+  // Payments and the community's (Money › Payments). The hub's page says its hub.
+  const count = new Map<string, number>();
+  for (const d of out) count.set(d.label, (count.get(d.label) ?? 0) + 1);
+  return out.map(({ hub, ...d }) => ((count.get(d.label) ?? 0) > 1 && hub && hub !== d.label ? { ...d, label: `${hub} › ${d.label}` } : d));
 });
 
 const query = ref("");
