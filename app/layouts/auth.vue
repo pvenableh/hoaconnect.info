@@ -26,8 +26,8 @@ const route = useRoute();
 
 // ── Immersive pages (Channels) ──────────────────────────────────────────────
 // A page that owns the whole viewport and scrolls internally sets
-// `definePageMeta({ immersive: true })`: the shell pins to h-dvh, the footer
-// hides, and the dock STAYS — it used to take a separate `channels` layout
+// `definePageMeta({ immersive: true })`: the shell pins to h-dvh and the dock
+// STAYS — it used to take a separate `channels` layout
 // that dropped the dock, which left the surface people keep open longest with
 // no way across to the rest of the app. The page pads its foot for the
 // floating dock (at every width: below md it is the phone's dock, four apps
@@ -173,7 +173,8 @@ onMounted(() => {
     >
       <slot />
     </main>
-    <AppFooter v-if="!immersive" class="app-main app-main--dock-pad" />
+    <!-- No footer: an in-app page ends at its content, above the dock. The
+         account menu carries Account, Your profile and Help & support. -->
 
     <!-- Floating app dock (macOS-style); additive alongside the top nav. -->
     <ClientOnly>

@@ -1,7 +1,6 @@
 <!--
   Public-landing footer — themed with the landing's t-* tokens so it reads as
-  part of the editorial page (not the dark marketing AppFooter, which only the
-  app shell uses). Shows org brand + contact, an optional property-management
+  part of the editorial page. Shows org brand + contact, an optional property-management
   block (when the admin features it), and a quiet copyright line.
 -->
 <template>
