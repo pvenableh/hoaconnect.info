@@ -25,6 +25,10 @@
  *     its owner, its tenant and the community's admins (`lease-documents.ts`);
  *     an expense's receipt is for its admins and board seats
  *     (`expense-receipts.ts`).
+ *   - **A presentation's slide** is an image, but a record's: whoever works
+ *     meetings in its community, and a member who may view its deck
+ *     (`presentation-access.ts`). Nothing else is asked of it. Transforms stay
+ *     allowed, so the viewer can ask for a size.
  *
  * Deliberately NOT a general Directus passthrough. It takes a file id and the
  * image transform parameters, nothing else, so it can never be steered into
@@ -33,10 +37,11 @@
 
 import { readFile } from "@directus/sdk";
 import { isSupportFileMarker } from "#core/shared/support/attachments";
-import { isRecordFileMarker } from "#core/shared/records/files";
+import { RECORD_FILE_MARKS, isRecordFileMarker } from "#core/shared/records/files";
 import { mayOpenGoverningSourceFile } from "#core/server/utils/governing-sources";
 import { mayOpenLeaseDocument } from "#core/server/utils/lease-documents";
 import { mayOpenExpenseReceipt } from "#core/server/utils/expense-receipts";
+import { mayOpenPresentationSlide } from "#core/server/utils/presentation-access";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,6 +72,15 @@ export default defineEventHandler(async (event) => {
       statusCode: 403,
       statusMessage: "Support attachments download from /api/support/attachments/:messageId/:fileId.",
     });
+  }
+
+  // A slide image: file → slide → deck → who may work or view it. Until a
+  // slide names the file it is served to no one, and a draft's to no member.
+  if (file.description === RECORD_FILE_MARKS.slide) {
+    if ((await mayOpenPresentationSlide(event, id)) !== true) {
+      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
+    }
+    return streamDirectusFile(event, file);
   }
 
   // A record's file (a photo receipt) is not an ordinary image: its record's

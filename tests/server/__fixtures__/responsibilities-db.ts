@@ -71,6 +71,10 @@ const RELATIONS: Record<string, Record<string, string>> = {
   // tests/server/area-grants-routes.test.ts, area-access.test.ts (docs/spec-delegation.md)
   hoa_area_grants: { member: "hoa_members", team: "hoa_teams", granted_by: "directus_users", ended_by: "directus_users", organization: "hoa_organizations" },
   hoa_team_members: { team: "hoa_teams", user: "directus_users", member: "hoa_members" },
+  // tests/server/presentations-routes.test.ts, presentation-slide-assets.test.ts (docs/spec-meeting-presentations.md)
+  hoa_presentations: { organization: "hoa_organizations" },
+  hoa_presentation_slides: { presentation: "hoa_presentations", file: "directus_files", organization: "hoa_organizations" },
+  hoa_meetings_presentations: { hoa_meetings_id: "hoa_meetings", hoa_presentations_id: "hoa_presentations" },
   // tests/server/member-restrictions-routes.test.ts, can-post.test.ts (docs/spec-member-restrictions.md)
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
 };
@@ -245,6 +249,15 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
       case "deleteItem":
         db[op.collection] = rows.filter((x) => x.id !== op.id);
         return null;
+      case "deleteItems":
+        db[op.collection] = rows.filter((x) => !op.ids.includes(x.id));
+        return null;
+      case "updateItemsBatch":
+        return op.data.map(({ id, ...rest }: any) => {
+          const r = rows.find((x) => x.id === id);
+          if (!r) throw new Error("not found");
+          return Object.assign(r, rest);
+        });
       case "uploadFiles": {
         // Uploaded with the app's token: no folder unless the form names one.
         const file = op.form.get("file") as File;
@@ -285,6 +298,9 @@ export function sdkMock() {
     updateItem: (collection: string, id: string, data: any) => ({ op: "updateItem", collection, id, data }),
     updateItems: (collection: string, ids: string[], data: any) => ({ op: "updateItems", collection, ids, data }),
     deleteItem: (collection: string, id: string) => ({ op: "deleteItem", collection, id }),
+    deleteItems: (collection: string, ids: string[]) => ({ op: "deleteItems", collection, ids }),
+    deleteFiles: (ids: string[]) => ({ op: "deleteItems", collection: "directus_files", ids }),
+    updateItemsBatch: (collection: string, data: any[]) => ({ op: "updateItemsBatch", collection, data }),
     readNotifications: (query?: any) => ({ op: "readItems", collection: "directus_notifications", query }),
     updateNotifications: (ids: string[], data: any) => ({ op: "updateItems", collection: "directus_notifications", ids, data }),
   };
@@ -358,7 +374,7 @@ export function stubGlobals(state: { who: Who; db: Db; fail?: { failCreate?: str
 /** The fake library layout of a community: root and the folders the tests name. */
 export const storageOf = (orgId: string) => ({
   rootId: `root-${orgId}`,
-  map: { documents: `documents-${orgId}`, records: `records-${orgId}`, "records/receipts": `receipts-${orgId}`, "records/leases": `leases-${orgId}` } as Record<string, string>,
+  map: { documents: `documents-${orgId}`, records: `records-${orgId}`, "records/receipts": `receipts-${orgId}`, "records/leases": `leases-${orgId}`, "records/presentations": `presentations-${orgId}` } as Record<string, string>,
 });
 
 export const ev = (o: { query?: any; body?: any; params?: any } = {}) => ({ __query: o.query, __body: o.body, __params: o.params }) as any;

@@ -112,3 +112,19 @@ export async function optimizeImageBuffer(
     return { bytes, type, filename, optimized: false };
   }
 }
+
+/**
+ * An image's width and height in pixels as it displays (EXIF orientation
+ * applied), or null when the bytes can't be read.
+ */
+export async function imageDimensions(bytes: Buffer): Promise<{ width: number; height: number } | null> {
+  try {
+    const meta = await sharp(bytes, { failOn: "none" }).metadata();
+    if (!meta.width || !meta.height) return null;
+    // Orientations 5 to 8 are quarter turns: the stored sides are swapped.
+    const turned = (meta.orientation ?? 1) >= 5;
+    return turned ? { width: meta.height, height: meta.width } : { width: meta.width, height: meta.height };
+  } catch {
+    return null;
+  }
+}

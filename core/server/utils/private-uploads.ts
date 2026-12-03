@@ -1,6 +1,6 @@
 /**
  * Store a file that belongs to one record and is not a library document: a
- * lease's signed copy, an expense's receipt. Uploaded with the app's token into
+ * lease's signed copy, an expense's receipt, a presentation's slide image. Uploaded with the app's token into
  * the community's Records folder for its kind (Leases, Expense receipts), with
  * the `record-` mark and `uploaded_by` set to the person who sent it
  * (core/shared/records/files.ts).
@@ -16,7 +16,8 @@
  *
  * Until `pnpm scope:public-files` is run with the `record-` prefix, an image is
  * still served publicly by its id, so a caller that must keep a file private
- * accepts PDF only.
+ * accepts PDF only. A slide is always an image, so presentations need that
+ * script run before they ship (docs/spec-meeting-presentations.md).
  */
 import { updateFile, uploadFiles } from "@directus/sdk";
 import { RECORD_FILE_MARKS, RECORD_FOLDER_KEYS, type RecordFileKind } from "#core/shared/records/files";
@@ -68,6 +69,12 @@ export interface RecordUploadRules {
   tooBig: string;
   /** The name to use when the browser sent none, without an extension: "lease". */
   fallbackName: string;
+  /**
+   * Re-encode what was accepted before it is stored (a slide image is capped
+   * and optimized). Runs after the checks above; what it returns is stored if
+   * it is still one of the accepted kinds, else the upload is refused.
+   */
+  prepare?: (bytes: Buffer, type: string, filename: string) => Promise<{ bytes: Buffer; filename: string }>;
 }
 
 export async function storeRecordUpload(
@@ -78,20 +85,30 @@ export async function storeRecordUpload(
 ): Promise<{ id: string; filename: string; type: string }> {
   if (!part?.data?.length) throw createError({ statusCode: 400, message: rules.missing });
   if (part.data.length > rules.maxBytes) throw createError({ statusCode: 413, message: rules.tooBig });
-  const kind = uploadKindOf(part.data);
+  let kind = uploadKindOf(part.data);
   if (!kind || !rules.accept.includes(kind)) throw createError({ statusCode: 400, message: rules.wrongKind });
-  await enforceStorageLimit(orgId, part.data.length);
+
+  const ext = (k: UploadKind) => (k === "jpeg" ? "jpg" : k);
+  let data = part.data;
+  let filename = (part.filename || `${rules.fallbackName}.${ext(kind)}`).replace(/[\\/]/g, "_").slice(0, 200);
+  if (rules.prepare) {
+    const prepared = await rules.prepare(data, UPLOAD_MIME[kind], filename);
+    kind = uploadKindOf(prepared.bytes);
+    if (!kind || !rules.accept.includes(kind)) throw createError({ statusCode: 400, message: rules.wrongKind });
+    data = prepared.bytes;
+    filename = prepared.filename.replace(/[\\/]/g, "_").slice(0, 200);
+  }
+  await enforceStorageLimit(orgId, data.length);
 
   const type = UPLOAD_MIME[kind];
-  let filename = (part.filename || `${rules.fallbackName}.${kind === "jpeg" ? "jpg" : kind}`).replace(/[\\/]/g, "_").slice(0, 200);
-  if (!EXTENSION[kind].test(filename)) filename = `${filename}.${kind === "jpeg" ? "jpg" : kind}`;
+  if (!EXTENSION[kind].test(filename)) filename = `${filename}.${ext(kind)}`;
   // Directus reads only the fields before the file, so they go first.
   const storage = await ensureOrgStorage(orgId);
   const form = new FormData();
   form.append("title", filename.replace(/\.[a-z0-9]+$/i, ""));
   form.append("description", RECORD_FILE_MARKS[rules.record]);
   form.append("folder", storage.map[RECORD_FOLDER_KEYS[rules.record]] || storage.rootId);
-  form.append("file", new File([new Uint8Array(part.data)], filename, { type }), filename);
+  form.append("file", new File([new Uint8Array(data)], filename, { type }), filename);
 
   const directus = getTypedDirectus();
   const uploaded = (await directus.request(uploadFiles(form))) as unknown as { id?: string } | null;
