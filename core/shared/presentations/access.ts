@@ -5,7 +5,9 @@
  *   work = whoever works the `meetings` area: admin, a manager with the
  *          `meetings` grant, or a helper or committee holding it
  *   view = an active member, when the deck is published AND attached to at
- *          least one published meeting
+ *          least one published meeting that has started (`meeting_date <= now`;
+ *          no date means not started). With the deck's `show_before_meeting`
+ *          on, the meeting need not have started.
  *
  * Work is not membership and membership is not work. A board seat on its own
  * is a member here, exactly as it is for the meetings routes. A manager with
@@ -17,7 +19,7 @@
  * The hats are the caller's in the deck's own community. A deck of another
  * community is a 404 before this is asked; the server half does that.
  *
- * Pure: no Directus, no H3, no clock.
+ * Pure: no Directus, no H3, no clock. `now` is an argument.
  */
 
 /** The hats a caller wears in ONE organization. Assembled by the server util. */
@@ -34,8 +36,27 @@ export interface PresentationViewerHats {
 /** What the decision needs to know about a deck. */
 export interface PresentationDeckState {
   readonly status: string | null | undefined;
+  /** "Let members see this before the meeting". Off unless it is `true`. */
+  readonly show_before_meeting?: boolean | null;
   /** One entry per meeting the deck is attached to. */
-  readonly meetings: readonly { readonly is_published?: boolean | null }[];
+  readonly meetings: readonly DeckMeetingState[];
+}
+
+export interface DeckMeetingState {
+  readonly is_published?: boolean | null;
+  readonly meeting_date?: string | null;
+}
+
+type Instant = Date | string | number;
+
+const ms = (at: Instant): number => (at instanceof Date ? at.getTime() : new Date(at).getTime());
+
+/** Started: its date is at or before `now`. No date, or one that does not parse, has not started. */
+export function hasMeetingStarted(meeting: DeckMeetingState, now: Instant): boolean {
+  if (!meeting.meeting_date) return false;
+  const at = ms(meeting.meeting_date);
+  const nowMs = ms(now);
+  return Number.isFinite(at) && Number.isFinite(nowMs) && at <= nowMs;
 }
 
 export interface PresentationAccess {
@@ -61,13 +82,18 @@ export function canWorkPresentations(hats: PresentationViewerHats): boolean {
   return presentationWorkVia(hats) !== null;
 }
 
-/** Published, and on at least one published meeting: what a member may open. */
-export function isDeckOpenToMembers(deck: PresentationDeckState): boolean {
-  return deck.status === "published" && deck.meetings.some((m) => m.is_published === true);
+/**
+ * What a member may open: a published deck on at least one published meeting
+ * that has started, or that need not have (`show_before_meeting`).
+ */
+export function isDeckOpenToMembers(deck: PresentationDeckState, now: Instant): boolean {
+  if (deck.status !== "published") return false;
+  const early = deck.show_before_meeting === true;
+  return deck.meetings.some((m) => m.is_published === true && (early || hasMeetingStarted(m, now)));
 }
 
-export function decidePresentationAccess(hats: PresentationViewerHats, deck: PresentationDeckState): PresentationAccess {
+export function decidePresentationAccess(hats: PresentationViewerHats, deck: PresentationDeckState, now: Instant): PresentationAccess {
   const via = presentationWorkVia(hats);
   if (via) return { canWork: true, canView: true, via };
-  return { canWork: false, canView: hats.isMember && isDeckOpenToMembers(deck), via: null };
+  return { canWork: false, canView: hats.isMember && isDeckOpenToMembers(deck, now), via: null };
 }

@@ -3,8 +3,8 @@
  * can be, the one-thing-per-slide rule, and what a valid reorder is.
  *
  * A new kind is one entry in SLIDE_KINDS, one reader and one component: the
- * editor and the viewer render from this registry. The row shapes live here
- * until the collections exist and `pnpm generate:types` has them.
+ * editor and the viewer render from this registry. The row shapes are the
+ * generated ones (HoaPresentation, HoaPresentationSlide in core/types/directus.ts).
  *
  * Pure: no Directus, no H3, no clock.
  */
@@ -15,6 +15,8 @@ export const MAX_SLIDES_PER_DECK = 200;
 export const MAX_DECKS_PER_MEETING = 20;
 /** A PDF over 100 pages is refused before any page is sent. */
 export const MAX_IMPORT_PAGES = 100;
+/** One image part, under the host's 4.5 MB body limit. */
+export const MAX_SLIDE_IMAGE_BYTES = 4 * 1024 * 1024;
 /** Checked by the route; the columns are text. */
 export const MAX_DECK_TITLE_LENGTH = 300;
 export const MAX_ALT_TEXT_LENGTH = 2000;
@@ -51,43 +53,6 @@ export type PresentationStatus = (typeof PRESENTATION_STATUSES)[number];
 type Ref = string | { id?: string | null } | null | undefined;
 
 const refId = (ref: Ref): string | null => (ref == null ? null : typeof ref === "string" ? ref || null : ref.id || null);
-
-/** A row of hoa_presentations. */
-export interface PresentationRow {
-  id: string;
-  organization: Ref;
-  title: string;
-  description?: string | null;
-  status: PresentationStatus;
-  user_created?: Ref;
-  date_created?: string | null;
-  user_updated?: Ref;
-  date_updated?: string | null;
-}
-
-/** A row of hoa_presentation_slides. */
-export interface PresentationSlideRow {
-  id: string;
-  presentation: Ref;
-  organization: Ref;
-  sort: number;
-  kind: SlideKind;
-  file?: Ref;
-  width?: number | null;
-  height?: number | null;
-  alt_text?: string | null;
-  live_ref?: string | null;
-  live_options?: unknown;
-  date_created?: string | null;
-}
-
-/** A row of hoa_meetings_presentations. */
-export interface MeetingPresentationRow {
-  id: string;
-  hoa_meetings_id: Ref;
-  hoa_presentations_id: Ref;
-  sort?: number | null;
-}
 
 export type SlideShapeProblem = "unknown_kind" | "file_required" | "live_ref_not_allowed" | "live_ref_required" | "file_not_allowed";
 
