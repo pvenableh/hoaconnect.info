@@ -6,9 +6,9 @@ A meeting's `target_audience` (all · owners · tenants · board_members) today 
 
 ## The rule
 
-`core/shared/meetings/audience.ts`, pure, modelled on `reachesRecipient` in `core/shared/home/acknowledgments.ts`:
+`core/shared/audience/reach.ts`, pure, modelled on `reachesRecipient` in `core/shared/home/acknowledgments.ts`, and shared with decisions (`docs/spec-decisions.md`), which spell the audiences the same way. Whichever spec is built first creates it:
 
-`meetingReaches(audience, who)` where `who` is `{ residency: "owner" | "tenant" | "none", board: boolean }` from the caller's role context.
+`audienceReaches(audience, who)` (meetings may re-export it as `meetingReaches`) where `who` is `{ residency: "owner" | "tenant" | "none", board: boolean }` from the caller's role context.
 
 | Audience | Reaches |
 |---|---|
