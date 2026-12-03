@@ -24,7 +24,7 @@ export function useScrollDirection() {
     }
     scrollY.value = currentScrollY;
     isScrolled.value = currentScrollY > 10;
-  }, 50);
+  }, 50, false); // trailing: false, the default before VueUse 15
 
   onMounted(() => {
     if (isInitialized) return;
