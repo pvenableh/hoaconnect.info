@@ -1,4 +1,5 @@
 import { readItems } from "@directus/sdk";
+import { publicErrorMessage } from "#core/server/utils/public-error-message";
 import { passwordTokens, startPasswordSession } from "#core/server/utils/password-session";
 
 export default defineEventHandler(async (event) => {
@@ -95,7 +96,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 401,
-      statusMessage: error.message || "Invalid email or password",
+      statusMessage: publicErrorMessage(error, "Invalid email or password"),
     });
   }
 });

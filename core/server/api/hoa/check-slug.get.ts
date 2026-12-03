@@ -1,5 +1,6 @@
 // server/api/hoa/check-slug.get.ts
 import { readItems } from "@directus/sdk";
+import { publicErrorMessage } from "#core/server/utils/public-error-message";
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
@@ -43,9 +44,10 @@ export default defineEventHandler(async (event) => {
         : "This slug is already taken",
     };
   } catch (error: any) {
+    if (!error?.statusCode) console.error("[check-slug] Directus read failed:", error?.errors?.[0]?.message ?? error?.message ?? error);
     throw createError({
       statusCode: error.statusCode || 500,
-      message: error.message || "Failed to check slug availability",
+      message: publicErrorMessage(error, "Failed to check slug availability"),
     });
   }
 });

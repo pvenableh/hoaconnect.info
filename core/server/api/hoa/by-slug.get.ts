@@ -1,5 +1,6 @@
 // server/api/hoa/by-slug.get.ts
 import { readItems } from "@directus/sdk";
+import { publicErrorMessage } from "#core/server/utils/public-error-message";
 import type { HoaOrganization } from "#core/types/directus";
 import { PUBLIC_ORG_FIELDS, toPublicOrg } from "../../utils/public-org";
 
@@ -38,9 +39,10 @@ export default defineEventHandler(async (event) => {
 
     return toPublicOrg(hoas[0] as Record<string, any>);
   } catch (error: any) {
+    if (!error?.statusCode) console.error("[by-slug] Directus read failed:", error?.errors?.[0]?.message ?? error?.message ?? error);
     throw createError({
       statusCode: error.statusCode || 500,
-      message: error.message || "Failed to fetch HOA",
+      message: publicErrorMessage(error, "Failed to fetch HOA"),
     });
   }
 });

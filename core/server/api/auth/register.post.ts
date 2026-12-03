@@ -7,6 +7,7 @@ import {
   readMe,
 } from "@directus/sdk";
 import { DIRECTUS_EMAIL_OFF } from "#core/shared/notifications/preferences";
+import { publicErrorMessage } from "#core/server/utils/public-error-message";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -112,7 +113,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 400,
-      statusMessage: error.message || "Registration failed",
+      statusMessage: publicErrorMessage(error, "Registration failed"),
     });
   }
 });

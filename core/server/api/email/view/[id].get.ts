@@ -1,4 +1,5 @@
 import { readItem, readItems } from "@directus/sdk";
+import { publicErrorMessage } from "#core/server/utils/public-error-message";
 import { buildWebViewHtml, type EmailType } from "../../../utils/email-templates-mjml";
 import { resolveEmailClass, defaultEmailClass } from "#core/shared/email/email-class";
 import { orgMailingAddress, recipientCompliance } from "#core/shared/email/unsubscribe";
@@ -184,7 +185,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 500,
-      message: error.message || "Failed to load email",
+      message: publicErrorMessage(error, "Failed to load email"),
     });
   }
 });

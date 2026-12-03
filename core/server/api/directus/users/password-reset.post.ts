@@ -4,6 +4,7 @@
  */
 
 import { passwordReset, createDirectus, rest } from "@directus/sdk";
+import { publicErrorMessage } from "#core/server/utils/public-error-message";
 
 export default defineEventHandler(async (event) => {
   try {
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: error.statusCode || 400,
-      message: error.message || "Failed to reset password",
+      message: publicErrorMessage(error, "Failed to reset password"),
     });
   }
 });
