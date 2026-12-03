@@ -114,9 +114,12 @@ export default defineEventHandler(async (event) => {
       throw error;
     }
 
+    // A Directus failure's message can carry its SQL (a non-UUID orgId, say),
+    // and this route is public: keep the detail in the server log.
+    console.error("[board-members] Directus read failed:", error?.errors?.[0]?.message ?? error?.message ?? error);
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || "Failed to fetch board members",
+      statusCode: 500,
+      message: "Failed to fetch board members",
     });
   }
 });
