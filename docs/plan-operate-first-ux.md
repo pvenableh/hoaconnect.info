@@ -725,6 +725,13 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - Seen live as Owen Owner: Ask's "Which documents were published recently?" names the November Board Minutes, the Bylaws and the 2026 Operating Budget, each cited to its Ledger entry.
   - Still with Peter: a lawyer's review of `/privacy` and `/terms` (entity name, Florida law, Miami-Dade courts are placeholders); a deploy, since the 07:10 UTC notices cron on Vercel still runs a build from before 7ed60ad4 and writes uncategorized bell rows nightly; renaming the "Admin" expense category, which reads as a person in the Ledger.
 
+- The §7 leftovers, decided by Peter (2026-12-03, conductor):
+  - **The "Admin" expense category reads "Administration"** (842e772f) on the expense form, the Financials report, the Ledger entry the pay route writes and the demo Ledger seeder. The stored value stays `admin`; entries already in the Ledger keep "(Admin)", since it is append-only.
+  - **A charge in the admin's Charges says which home it is for** (d192d5b0): the charges read asks for `unit.unit_number` and the row shows "Unit 202" beside the member. Sofia's two December dues now read Unit 202 ($260) and Unit 201 ($100). Only charges that name a unit show one (20 of 96 in the demo); on a phone such a row puts its actions on a third line.
+  - **A Tasks page** (b3caf9b3, de60830e) and **a resident's charge page with a receipt** (c93fd344, d4cc1bd0), each recorded above. The charge page's three gaps are closed (8db78333 waivers through `GET /api/org/money/my-charges/[id]`, 4bfef551 demo payments, b3ffdff0 a payment covering several charges, 76ca34ef). At Peter's go-ahead the demo was re-seeded: 69 and 50 demo payments were written, and 0656cc40 moved the older ones to the day their charge was paid, so Owen's March dues read paid March 4 on the receipt and on the payment row alike. A dry run after it finds both communities current.
+  - Gate on 0656cc40: typecheck clean, 343 files and 5586 tests, 28 audits green. `check:phone --deep`: admin 41, board 18, owner 16, tenant 14, team 17, manager 15. Owner, tenant and team needed reruns: Directus answered "Under pressure" and the demo login 500 while other sessions ran their own checks, and once the Playwright browser cache had been cleared (Chromium was reinstalled with `pnpm exec playwright install chromium`).
+  - Still with Peter: the lawyer's review of `/privacy` and `/terms`, and a deploy for the 07:10 UTC notices cron, as noted in the close-out above.
+
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
