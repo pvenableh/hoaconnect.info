@@ -84,7 +84,7 @@ export function useGoverningPageRender() {
     // blank. The official build loads them from `wasmUrl` (public/pdfjs/wasm/, copied from the same version).
     const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-    const pdf = await pdfjs.getDocument({ data: bytes, isEvalSupported: false, wasmUrl: PDFJS_WASM_URL }).promise;
+    const pdf = await pdfjs.getDocument({ data: bytes, wasmUrl: PDFJS_WASM_URL }).promise;
     return {
       pageCount: pdf.numPages,
       render: async (pageNumber) => {
@@ -103,7 +103,7 @@ export function useGoverningPageRender() {
         page.cleanup();
         return { image, text: hasUsableTextLayer(text) ? text : null, blank };
       },
-      close: () => void pdf.destroy(),
+      close: () => void pdf.loadingTask.destroy(),
     };
   };
 

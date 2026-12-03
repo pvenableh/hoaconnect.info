@@ -229,7 +229,7 @@
     "nanoid": "^5.1.16",
     "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.5.30",
-    "pdfjs-dist": "5.6.205",
+    "pdfjs-dist": "^6.5.438",
     "reka-ui": "^2.9.10",
     "shadcn-nuxt": "2.0.0",
     "sharp": "^0.35.6",
