@@ -9,6 +9,9 @@ definePageMeta({
 });
 
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
+const { buildOrgPath } = useOrgNavigation();
+// Each charge opens its own page: what it is for, its payments, its receipt.
+const chargePath = (id: string | number) => buildOrgPath(`/payments/${id}`);
 const { list: listRequests } = useDirectusItems<PaymentRequest>("payment_requests");
 const { list: listTransactions } = useDirectusItems<PaymentTransaction>("payment_transactions");
 
@@ -46,7 +49,7 @@ const { data: transactions } = await useAsyncData(
   async () => {
     if (!selectedOrgId.value || !memberId.value) return [];
     const rows = await listTransactions({
-      fields: ["id", "amount", "status", "description", "receipt_url", "date_created", "stripe_payment_method"],
+      fields: ["id", "amount", "status", "description", "receipt_url", "date_created", "stripe_payment_method", "payment_request"],
       filter: {
         organization: { _eq: selectedOrgId.value },
         member: { _eq: memberId.value },
@@ -91,6 +94,7 @@ const history = computed(() => [
     date: tx.date_created,
     amount: num(tx.amount),
     receiptUrl: tx.receipt_url || null,
+    chargeId: typeof tx.payment_request === "object" ? tx.payment_request?.id ?? null : tx.payment_request ?? null,
   })),
   ...paid.value.map((r) => ({
     id: `req-${r.id}`,
@@ -98,6 +102,7 @@ const history = computed(() => [
     date: r.paid_at,
     amount: num(r.amount),
     receiptUrl: null,
+    chargeId: r.id,
   })),
 ].sort((a, b) => (Date.parse(b.date ?? "") || 0) - (Date.parse(a.date ?? "") || 0)));
 
@@ -198,13 +203,20 @@ const TYPE_LABEL: Record<string, string> = {
             v-for="request in outstanding"
             :key="request.id"
             data-record-row
-            class="stagger-item ios-card p-5"
+            class="stagger-item ios-card p-5 relative"
             :class="{ 'card-attention': request.status === 'overdue' }"
           >
             <div class="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4">
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="font-semibold t-text">{{ request.title }}</h3>
+                  <!-- The title's link covers the card (after:inset-0); Pay Now sits above it. -->
+                  <h3 class="font-semibold t-text">
+                    <NuxtLink
+                      :to="chargePath(request.id)"
+                      class="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      data-testid="payments-charge-link"
+                    >{{ request.title }}</NuxtLink>
+                  </h3>
                   <span
                     class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
                     :class="statusClass(request)"
@@ -244,7 +256,7 @@ const TYPE_LABEL: Record<string, string> = {
               <p class="text-xs t-text-muted mt-1">{{ currency(request.amount_paid) }} paid</p>
             </div>
 
-            <div class="mt-4">
+            <div class="mt-4 relative z-10 w-fit">
               <AppButton class="rounded-full" @click="payRequest(request)">
                 <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay Now
               </AppButton>
@@ -265,6 +277,7 @@ const TYPE_LABEL: Record<string, string> = {
               empty-title="No payments yet"
               empty-description="Payments you make will show up here with their receipts."
               empty-icon="lucide:receipt"
+              @row-click="(row) => row.chargeId && navigateTo(chargePath(row.chargeId as string))"
             >
               <template #cell-description="{ value }">
                 <span class="t-text">{{ value }}</span>
@@ -281,6 +294,7 @@ const TYPE_LABEL: Record<string, string> = {
                   :href="value as string"
                   target="_blank"
                   rel="noopener"
+                  @click.stop
                   class="inline-flex items-center gap-1 t-text-accent underline-offset-2 hover:underline"
                 >
                   Receipt <Icon name="lucide:external-link" class="h-3.5 w-3.5" />

@@ -1,0 +1,312 @@
+<!--
+  One charge, as the resident who owes it reads it (/[slug]/payments/:id),
+  opened from a row on Pay. What it is for, the home, the amount, the due day,
+  the status Pay and Home show (chargeStatusLabel), the late fees it drew, the
+  payments recorded against it and, once paid, a receipt that prints clean.
+
+  One read, scoped as the Pay list is: this community, this member's own rows
+  (and Directus's member policy reads only `member.user = $CURRENT_USER`). A
+  board member opening someone else's charge here finds nothing; they read it
+  from Charges. Paying reuses Home's pay sheet: no second payment flow.
+-->
+<script setup lang="ts">
+import type { PaymentRequest } from "#core/types/directus";
+import { formatCalendarDay } from "#core/shared/calendar-day";
+import { num, owed } from "#core/shared/home/glances";
+import {
+  chargeDetailFilter,
+  chargeHome,
+  chargeReceipt,
+  isWaived,
+  paymentMethodLabel,
+  paymentReference,
+  splitChargeAndFees,
+  succeededPayments,
+  type DetailCharge,
+} from "#core/shared/billing/charge-detail";
+
+definePageMeta({
+  middleware: ["auth", "subscription"],
+  layout: "auth",
+});
+
+type ChargeRow = PaymentRequest & DetailCharge;
+
+const route = useRoute();
+const { buildOrgPath } = useOrgNavigation();
+const { selectedOrgId, currentOrg } = await useSelectedOrg();
+const { list } = useDirectusItems<ChargeRow>("payment_requests");
+
+const chargeId = computed(() => String(route.params.id));
+// payment_requests.member is a hoa_members M2O; currentOrg is that row.
+const memberId = computed(() => currentOrg.value?.id ?? null);
+const orgName = computed(() => (currentOrg.value?.organization as { name?: string } | undefined)?.name ?? "");
+
+const { data: rows, status, refresh } = await useAsyncData(
+  `member-charge-${chargeId.value}`,
+  async () => {
+    if (!selectedOrgId.value || !memberId.value) return [];
+    return ((await list({
+      fields: [
+        "id", "title", "description", "status", "request_type", "source", "source_id",
+        "amount", "amount_paid", "amount_remaining", "due_date", "paid_at", "period_start", "period_end",
+        "waiver", "withdrawn_at", "organization", "member.id", "unit.unit_number",
+        "member.units.is_primary_unit", "member.units.end_date", "member.units.unit_id.unit_number",
+        "transactions.id", "transactions.amount", "transactions.status", "transactions.date_created",
+        "transactions.stripe_payment_method", "transactions.last4", "transactions.stripe_payment_intent_id",
+        "transactions.stripe_charge_id", "transactions.receipt_url",
+      ],
+      filter: chargeDetailFilter(String(selectedOrgId.value), String(memberId.value), chargeId.value),
+      sort: ["date_created"],
+      limit: 50,
+    })) || []) as ChargeRow[];
+  },
+  { watch: [selectedOrgId, memberId, chargeId], server: false }
+);
+// server: false, so the server renders "idle": count it as loading, or the
+// server's empty state and the client's first-render spinner disagree at hydration.
+const pending = computed(() => status.value === "idle" || status.value === "pending");
+
+const split = computed(() => splitChargeAndFees(rows.value || [], chargeId.value));
+const charge = computed(() => split.value.charge);
+const lateFees = computed(() => split.value.lateFees);
+const payments = computed(() => (charge.value ? succeededPayments(charge.value) : []));
+const receipt = computed(() => (charge.value ? chargeReceipt(charge.value) : null));
+const open = computed(() => !!charge.value && isOpenCharge(charge.value as any));
+const waived = computed(() => !!charge.value && isWaived(charge.value));
+const due = computed(() => (charge.value ? owed(charge.value as any) : 0));
+const home = computed(() => (charge.value ? chargeHome(charge.value as Parameters<typeof chargeHome>[0]) : null));
+const typeTag = computed(() => (charge.value ? chargeTypeTag(charge.value as any) : null));
+const period = computed(() => {
+  const c = charge.value;
+  if (!c?.period_start || !c.period_end) return null;
+  return `${formatDate(c.period_start)} – ${formatDate(c.period_end)}`;
+});
+
+const title = computed(() => charge.value?.title || "Charge");
+
+// --- Pay: Home's pay sheet, the same one Pay opens ----------------------
+const payingId = ref<string | null>(null);
+// Stripe confirms by webhook; read again shortly after to pick up the status.
+const handlePaid = () => setTimeout(() => refresh(), 1500);
+
+const printReceipt = () => window.print();
+
+// --- Formatting ---------------------------------------------------------
+const currency = (value?: number | string | null) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(num(value));
+// A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
+const formatDate = (d?: string | null) => formatCalendarDay(d, { year: "numeric", month: "long", day: "numeric" });
+const statusLabel = (r: ChargeRow) => (isWaived(r) ? "Waived" : chargeStatusLabel(r as any));
+const statusClass = (r: ChargeRow) =>
+  chargeStatusLabel(r as any) === "Upcoming" ? "t-bg-subtle t-text-secondary" : chargeStatusClass(r as any);
+</script>
+
+<template>
+  <div class="ui-kit min-h-screen t-bg">
+    <PageContainer class="space-y-6">
+      <AppPageHeader :title="title" :back-to="buildOrgPath('/payments')" back-label="Payments" />
+
+      <div v-if="pending" class="space-y-3" aria-busy="true">
+        <div class="ios-card p-5 space-y-3">
+          <div class="river-skeleton h-8 w-1/3" />
+          <div class="river-skeleton h-3 w-1/2" />
+          <div class="river-skeleton h-10 w-28 rounded-full" />
+        </div>
+      </div>
+
+      <AppEmptyState
+        v-else-if="!charge"
+        icon="lucide:receipt"
+        title="Charge not found"
+        description="It may have been withdrawn, or it belongs to another household."
+      >
+        <AppButton variant="outline" as-child>
+          <NuxtLink :to="buildOrgPath('/payments')">Back to Payments</NuxtLink>
+        </AppButton>
+      </AppEmptyState>
+
+      <template v-else>
+        <!-- The work first: what is owed and Pay, or that it is settled. -->
+        <section class="ios-card p-5 print:hidden" data-testid="charge-summary">
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0">
+              <p class="text-3xl font-bold tabular-nums t-text" data-testid="charge-amount">
+                {{ currency(open ? due : charge.amount) }}
+              </p>
+              <p v-if="open && num(charge.amount_paid) > 0" class="text-sm t-text-muted tabular-nums">
+                {{ currency(charge.amount_paid) }} paid of {{ currency(charge.amount) }}
+              </p>
+              <p class="text-sm t-text-muted mt-1">
+                <template v-if="receipt">Paid {{ formatDate(receipt.paidOn) }}</template>
+                <template v-else-if="waived">Waived by the board</template>
+                <template v-else>Due {{ formatDate(charge.due_date) }}</template>
+              </p>
+            </div>
+            <span
+              class="inline-flex shrink-0 px-2 py-0.5 rounded-full text-xs font-medium"
+              :class="statusClass(charge)"
+              data-testid="charge-status"
+            >{{ statusLabel(charge) }}</span>
+          </div>
+          <div v-if="open" class="mt-4">
+            <AppButton class="rounded-full w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
+              <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay {{ currency(due) }}
+            </AppButton>
+          </div>
+        </section>
+
+        <!-- Receipt: the one part that prints. -->
+        <section v-if="receipt" class="space-y-3" data-receipt data-testid="charge-receipt">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="type-section">Receipt</h2>
+            <AppButton variant="outline" size="sm" class="rounded-full print:hidden" data-testid="charge-print" @click="printReceipt">
+              <Icon name="lucide:printer" class="mr-1.5 h-4 w-4" /> Print receipt
+            </AppButton>
+          </div>
+          <div class="ios-card p-5">
+            <p v-if="orgName" class="font-semibold t-text">{{ orgName }}</p>
+            <p class="text-sm t-text-muted">Payment receipt</p>
+            <dl class="mt-4 divide-y divide-black/[0.06] dark:divide-white/[0.08] text-sm">
+              <div class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">For</dt>
+                <dd class="t-text text-right">{{ charge.title }}</dd>
+              </div>
+              <div v-if="home" class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Home</dt>
+                <dd class="t-text text-right">{{ home }}</dd>
+              </div>
+              <div class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Paid on</dt>
+                <dd class="t-text text-right">{{ formatDate(receipt.paidOn) }}</dd>
+              </div>
+              <div class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Amount</dt>
+                <dd class="t-text text-right font-semibold tabular-nums">{{ currency(receipt.amount) }}</dd>
+              </div>
+              <div class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Method</dt>
+                <dd class="t-text text-right">{{ receipt.method }}</dd>
+              </div>
+              <div class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Reference</dt>
+                <dd class="t-text text-right font-mono text-xs break-all">{{ receipt.reference }}</dd>
+              </div>
+            </dl>
+            <a
+              v-if="receipt.receiptUrl"
+              :href="receipt.receiptUrl"
+              target="_blank"
+              rel="noopener"
+              class="mt-3 inline-flex items-center gap-1 text-sm t-text-accent underline-offset-2 hover:underline print:hidden"
+            >
+              Card receipt from Stripe <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </section>
+
+        <!-- What it is -->
+        <section class="space-y-3 print:hidden">
+          <h2 class="type-section">Details</h2>
+          <div class="ios-card p-5">
+            <p v-if="charge.description" class="text-sm t-text mb-3">{{ charge.description }}</p>
+            <dl class="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-sm">
+              <div v-if="home" class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Home</dt>
+                <dd class="t-text text-right">{{ home }}</dd>
+              </div>
+              <div class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Amount</dt>
+                <dd class="t-text text-right tabular-nums">{{ currency(charge.amount) }}</dd>
+              </div>
+              <div class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Due</dt>
+                <dd class="t-text text-right">{{ formatDate(charge.due_date) }}</dd>
+              </div>
+              <div v-if="period" class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Covers</dt>
+                <dd class="t-text text-right">{{ period }}</dd>
+              </div>
+              <div v-if="typeTag" class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Type</dt>
+                <dd class="t-text text-right">{{ typeTag }}</dd>
+              </div>
+              <div v-if="charge.request_type === 'late_fee' && charge.source_id" class="flex justify-between gap-4 py-2">
+                <dt class="t-text-muted">Late on</dt>
+                <dd class="text-right">
+                  <NuxtLink :to="buildOrgPath(`/payments/${charge.source_id}`)" class="t-text-accent underline-offset-2 hover:underline">
+                    The charge it was added to
+                  </NuxtLink>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <!-- Late fees it drew -->
+        <section v-if="lateFees.length" class="space-y-3 print:hidden" data-testid="charge-late-fees">
+          <h2 class="type-section">Late fees</h2>
+          <div class="ios-card divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+            <NuxtLink
+              v-for="fee in lateFees"
+              :key="fee.id"
+              :to="buildOrgPath(`/payments/${fee.id}`)"
+              class="flex items-center justify-between gap-3 px-5 py-3 hover:t-bg-subtle"
+            >
+              <div class="min-w-0">
+                <p class="t-text text-sm font-medium truncate">{{ fee.title }}</p>
+                <span class="inline-flex mt-1 px-2 py-0.5 rounded-full text-xs font-medium" :class="statusClass(fee)">{{ statusLabel(fee) }}</span>
+              </div>
+              <span class="t-text text-sm tabular-nums shrink-0">{{ currency(fee.amount) }}</span>
+            </NuxtLink>
+          </div>
+        </section>
+
+        <!-- Payments recorded against it -->
+        <section class="space-y-3 print:hidden" data-testid="charge-payments">
+          <h2 class="type-section">Payments</h2>
+          <div v-if="payments.length" class="ios-card divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+            <div v-for="p in payments" :key="p.id" class="flex items-center justify-between gap-3 px-5 py-3">
+              <div class="min-w-0">
+                <p class="t-text text-sm font-medium">{{ paymentMethodLabel(p) }}</p>
+                <p class="t-text-muted text-xs">
+                  {{ formatCalendarDay(p.date_created, { year: "numeric", month: "long", day: "numeric" }) }}
+                  · <span class="font-mono break-all">{{ paymentReference(p) }}</span>
+                </p>
+              </div>
+              <span class="t-text text-sm font-medium tabular-nums shrink-0">{{ currency(p.amount) }}</span>
+            </div>
+          </div>
+          <p v-else class="text-sm t-text-muted">No payments recorded against this charge yet.</p>
+        </section>
+      </template>
+
+      <HomePaySheet :charge-id="payingId" @close="payingId = null" @paid="handlePaid" />
+    </PageContainer>
+  </div>
+</template>
+
+<style>
+/* Print receipt: only the receipt prints, on plain paper. Visibility (not
+   display) so the app's chrome keeps its box and the receipt can be lifted to
+   the top of the page (fixed: no ancestor's box to land in). */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  [data-receipt],
+  [data-receipt] * {
+    visibility: visible;
+  }
+  [data-receipt] {
+    position: fixed;
+    inset: 0 0 auto 0;
+    padding: 1.5rem;
+  }
+  [data-receipt] .ios-card {
+    box-shadow: none;
+    background: none;
+    border: 1px solid currentColor;
+  }
+}
+</style>
