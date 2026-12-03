@@ -13,7 +13,9 @@
  *    never throws;
  *  - indexing is idempotent on the content hash, stores the narrower tier for
  *    anything unrecognised, meters the embedding, and on the write path can
- *    neither throw nor wait past its budget.
+ *    neither throw nor wait past its budget;
+ *  - the sweep the demo reset runs indexes only entries with no chunk, newest
+ *    first and capped, stays inside its budget, and never throws.
  *
  * Voyage's network call and the Directus transports are stubbed; cosine
  * similarity and the shared selection rules are real.
@@ -126,7 +128,12 @@ beforeEach(() => {
       const filter = JSON.parse(u.searchParams.get("filter") || "null");
       const limit = Number(u.searchParams.get("limit") || 0);
       const out = chunks.filter((c) => matches(c, filter));
-      return json({ data: limit ? out.slice(0, limit) : out });
+      // Directus reads `limit=-1` as "all".
+      return json({ data: limit > 0 ? out.slice(0, limit) : out });
+    }
+    if (u.pathname === "/items/org_audit_log" && method === "GET") {
+      const filter = JSON.parse(u.searchParams.get("filter") || "null");
+      return json({ data: ledger.filter((r) => matches(r, filter)) });
     }
     if (u.pathname === "/items/ai_ledger_chunks" && method === "POST") {
       const row = { id: `chunk-new-${chunks.length + 1}`, ...body };
@@ -429,5 +436,117 @@ describe("indexLedgerEntrySafely — the ledger write path", () => {
   it("passes a successful index through", async () => {
     const { indexLedgerEntrySafely } = await loadIndex();
     await expect(indexLedgerEntrySafely(e)).resolves.toBe("indexed");
+  });
+});
+
+describe("pickUnindexed", () => {
+  it("keeps entries with no chunk, newest first, capped", async () => {
+    const { pickUnindexed } = await loadIndex();
+    const rows = [
+      { id: "a", occurred_at: "2026-11-01T00:00:00Z" },
+      { id: "b", occurred_at: "2026-11-20T00:00:00Z" },
+      { id: "c", occurred_at: "2026-11-10T00:00:00Z" },
+      { id: "d", occurred_at: "2026-11-25T00:00:00Z" },
+    ];
+    expect(pickUnindexed(rows, ["d"])).toEqual({ todo: [rows[1], rows[2], rows[0]], deferred: 0 });
+    expect(pickUnindexed(rows, ["d"], 2)).toEqual({ todo: [rows[1], rows[2]], deferred: 1 });
+    expect(pickUnindexed(rows, ["a", "b", "c", "d"])).toEqual({ todo: [], deferred: 0 });
+  });
+});
+
+describe("indexLedgerEntries — the sweep loop", () => {
+  const es = [1, 2, 3].map((n) => entry(`e${n}`, "owners", `2026-11-2${n}T00:00:00Z`, `Entry ${n}`));
+
+  it("counts outcomes and carries on past a throw", async () => {
+    const { indexLedgerEntries } = await loadIndex();
+    const seen: string[] = [];
+    const { counts, deferred } = await indexLedgerEntries(es, {
+      index: async (e) => {
+        if (e.id === "e2") throw new Error("voyage 500");
+        return e.id === "e1" ? "indexed" : "unchanged";
+      },
+      onResult: (e, r) => seen.push(`${e.id}:${r}`),
+    });
+    expect(counts).toEqual({ indexed: 1, unchanged: 1, skipped: 0, failed: 1 });
+    expect(deferred).toBe(0);
+    expect(seen).toEqual(["e1:indexed", "e2:failed", "e3:unchanged"]);
+  });
+
+  it("starts nothing new once the budget is spent", async () => {
+    const { indexLedgerEntries } = await loadIndex();
+    let clock = 0;
+    const { counts, deferred } = await indexLedgerEntries(es, {
+      budgetMs: 100,
+      now: () => clock,
+      index: async () => {
+        clock += 60;
+        return "indexed";
+      },
+    });
+    expect(counts.indexed).toBe(2);
+    expect(deferred).toBe(1);
+  });
+});
+
+describe("indexUnindexedLedgerEntriesSafely — after a demo reset", () => {
+  beforeEach(() => {
+    ledger = [
+      entry("old", "owners", "2026-11-01T00:00:00Z", "Already indexed"),
+      entry("new1", "owners", "2026-11-12T00:00:00Z", "Budget published"),
+      entry("new2", "board", "2026-11-20T00:00:00Z", "Charge corrected"),
+      entry("elsewhere", "owners", "2026-11-20T00:00:00Z", "Another community", OTHER),
+    ];
+    chunks = [chunk("old", "owners", 0)];
+  });
+
+  it("indexes only the unindexed entries of the orgs it is given", async () => {
+    const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
+    const result = await indexUnindexedLedgerEntriesSafely([HOME]);
+    expect(result).toEqual({ ran: true, counts: { indexed: 2, unchanged: 0, skipped: 0, failed: 0 }, deferred: 0 });
+    expect(chunks.map((c) => c.entry).sort()).toEqual(["new1", "new2", "old"]);
+    expect(embedCalls).toHaveLength(2);
+  });
+
+  it("is idempotent: a second sweep embeds nothing", async () => {
+    const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
+    await indexUnindexedLedgerEntriesSafely([HOME]);
+    embedCalls = [];
+    const again = await indexUnindexedLedgerEntriesSafely([HOME]);
+    expect(again.counts.indexed).toBe(0);
+    expect(embedCalls).toHaveLength(0);
+  });
+
+  it("caps the sweep, newest first", async () => {
+    const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
+    const result = await indexUnindexedLedgerEntriesSafely([HOME], { cap: 1 });
+    expect(result.counts.indexed).toBe(1);
+    expect(result.deferred).toBe(1);
+    expect(chunks.map((c) => c.entry)).toContain("new2");
+  });
+
+  it("is a no-op without a Voyage key", async () => {
+    ragConfigured = false;
+    const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
+    const result = await indexUnindexedLedgerEntriesSafely([HOME]);
+    expect(result.ran).toBe(false);
+    expect(fetches).toHaveLength(0);
+  });
+
+  it("survives an embedding outage", async () => {
+    embedImpl = async () => {
+      throw new Error("voyage 503");
+    };
+    const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
+    const result = await indexUnindexedLedgerEntriesSafely([HOME]);
+    expect(result.counts.failed).toBe(2);
+    expect(chunks).toHaveLength(1);
+  });
+
+  it("survives Directus being down", async () => {
+    vi.stubGlobal("fetch", async () => json({ errors: [] }, false, 503));
+    const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
+    const result = await indexUnindexedLedgerEntriesSafely([HOME]);
+    expect(result.ran).toBe(true);
+    expect(result.error).toMatch(/503/);
   });
 });

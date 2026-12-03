@@ -146,3 +146,141 @@ export async function indexLedgerEntrySafely(entry: IndexableEntry): Promise<Ind
     return "failed";
   }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Sweeping: entries written without the hook
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/** The fields an entry needs to be indexed, as `org_audit_log` stores them. */
+const SWEEP_FIELDS = "id,organization,event_type,occurred_at,actor_name,visibility,summary,payload";
+
+/**
+ * Which entries still need a chunk, newest first, at most `cap` of them.
+ *
+ * Newest first because a capped sweep should spend its budget on what Ask is
+ * most likely to be asked about; the rest is picked up by the next sweep or by
+ * `backfill:ledger-embeddings`. Pure.
+ */
+export function pickUnindexed<T extends { id: string; occurred_at?: string | null }>(
+  entries: readonly T[],
+  indexedIds: Iterable<string>,
+  cap: number = Infinity
+): { todo: T[]; deferred: number } {
+  const indexed = new Set([...indexedIds].map(String));
+  const missing = entries
+    .filter((e) => e.id && !indexed.has(String(e.id)))
+    .sort((a, b) => String(b.occurred_at ?? "").localeCompare(String(a.occurred_at ?? "")));
+  const n = Math.max(0, cap);
+  return { todo: missing.slice(0, n), deferred: Math.max(0, missing.length - n) };
+}
+
+/**
+ * The entries in `orgIds` (or every org, when null) that have no chunk yet.
+ * Two reads, whatever the count: the entries and the indexed ids.
+ */
+export async function findUnindexedLedgerEntries(
+  orgIds: readonly string[] | null
+): Promise<{ total: number; indexed: number; missing: IndexableEntry[] }> {
+  const filter = orgIds ? { organization: { _in: [...orgIds] } } : {};
+  const entries: IndexableEntry[] =
+    (await dxFetch(`/items/org_audit_log?filter=${q(filter)}&fields=${SWEEP_FIELDS}&limit=-1`))?.data ?? [];
+  const indexedIds: string[] = (
+    ((await dxFetch(`/items/ai_ledger_chunks?filter=${q(filter)}&fields=entry&limit=-1`))?.data as any[]) ?? []
+  ).map((r) => String(r.entry));
+  return { total: entries.length, indexed: new Set(indexedIds).size, missing: pickUnindexed(entries, indexedIds).todo };
+}
+
+export type IndexCounts = Record<IndexResult, number>;
+
+/**
+ * Index a list of entries one by one, counting outcomes. An entry that throws
+ * counts as `failed` and the sweep moves on. With `budgetMs`, no new entry is
+ * started once the budget is spent; the rest count as `deferred`.
+ *
+ * `index` is injectable so the loop can be tested without a network.
+ */
+export async function indexLedgerEntries(
+  entries: readonly IndexableEntry[],
+  opts: {
+    budgetMs?: number;
+    index?: (e: IndexableEntry) => Promise<IndexResult>;
+    onResult?: (e: IndexableEntry, result: IndexResult, err?: unknown) => void;
+    now?: () => number;
+  } = {}
+): Promise<{ counts: IndexCounts; deferred: number }> {
+  const index = opts.index ?? indexLedgerEntry;
+  const now = opts.now ?? Date.now;
+  const started = now();
+  const counts: IndexCounts = { indexed: 0, unchanged: 0, skipped: 0, failed: 0 };
+  let done = 0;
+  for (const e of entries) {
+    if (opts.budgetMs !== undefined && now() - started >= opts.budgetMs) break;
+    let result: IndexResult;
+    let error: unknown;
+    try {
+      result = await index(e);
+    } catch (err) {
+      result = "failed";
+      error = err;
+    }
+    counts[result] += 1;
+    done += 1;
+    opts.onResult?.(e, result, error);
+  }
+  return { counts, deferred: entries.length - done };
+}
+
+/** How many entries one reset may embed, and how long it may spend doing it. */
+export const SWEEP_CAP = 50;
+export const SWEEP_BUDGET_MS = 20_000;
+
+export interface SweepResult {
+  readonly ran: boolean;
+  readonly counts: IndexCounts;
+  readonly deferred: number;
+  readonly error?: string;
+}
+
+/**
+ * Index whatever in `orgIds` has no chunk yet — bounded, and incapable of
+ * throwing. For writers that put rows in `org_audit_log` without
+ * `writeAuditEntry` (the demo seed), so Ask can find them without a manual
+ * backfill. Idempotent: only entries with no chunk are read for embedding, and
+ * `indexLedgerEntry` itself skips an unchanged `content_hash`.
+ *
+ * A no-op when RAG is not configured. An embedding outage costs the sweep its
+ * chunks, never its caller; the next sweep or the backfill picks them up.
+ */
+export async function indexUnindexedLedgerEntriesSafely(
+  orgIds: readonly string[],
+  opts: { cap?: number; budgetMs?: number } = {}
+): Promise<SweepResult> {
+  const empty: IndexCounts = { indexed: 0, unchanged: 0, skipped: 0, failed: 0 };
+  if (!isRagConfigured() || !orgIds.length) return { ran: false, counts: empty, deferred: 0 };
+  const budgetMs = opts.budgetMs ?? SWEEP_BUDGET_MS;
+  const sweep = async (): Promise<SweepResult> => {
+    const { missing } = await findUnindexedLedgerEntries(orgIds);
+    const { todo, deferred: overCap } = pickUnindexed(missing, [], opts.cap ?? SWEEP_CAP);
+    const { counts, deferred } = await indexLedgerEntries(todo, { budgetMs });
+    return { ran: true, counts, deferred: overCap + deferred };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // The per-entry budget stops new work; this stops one hung request from
+    // holding the caller past it.
+    return await Promise.race<SweepResult>([
+      sweep(),
+      new Promise<SweepResult>((resolve) => {
+        timer = setTimeout(
+          () => resolve({ ran: true, counts: empty, deferred: 0, error: "timed out" }),
+          budgetMs + INDEX_BUDGET_MS
+        );
+      }),
+    ]);
+  } catch (err: any) {
+    console.warn("[ledger-index] sweep failed (the entries themselves are safe):", err?.message || err);
+    return { ran: true, counts: empty, deferred: 0, error: String(err?.message || err) };
+  } finally {
+    clearTimeout(timer);
+  }
+}

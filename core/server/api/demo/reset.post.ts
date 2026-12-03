@@ -6,8 +6,15 @@
 // cron secret or a signed-in App Administrator (`requireCronOrAppAdmin`) —
 // it wipes and reseeds the demo orgs, so an ordinary session must not reach
 // it. No-op (404) when demo creds aren't configured.
+//
+// The seed writes the demo's Ledger rows directly, so `writeAuditEntry`'s
+// indexer never sees them. The reset therefore indexes the demo orgs' unindexed
+// entries itself, so Ask can cite them without a manual backfill. Bounded and
+// failure-proof: an embedding outage leaves the reset a success.
 
-import { seedDemos, purgeDemoContent, type DemoUser } from "#core/shared/demo/seed";
+import { readItems } from "@directus/sdk";
+import { seedDemos, purgeDemoContent, DEMO_SLUGS, type DemoUser } from "#core/shared/demo/seed";
+import { indexUnindexedLedgerEntriesSafely, type SweepResult } from "../../utils/ledger-index";
 import { requireCronOrAppAdmin } from "../../utils/cron-auth";
 
 export default defineEventHandler(async (event) => {
@@ -28,5 +35,26 @@ export default defineEventHandler(async (event) => {
   const purged = await purgeDemoContent(io);
   await seedDemos(io, user);
 
-  return { success: true, purged };
+  const ledgerIndex = await indexDemoLedger();
+  io.log(`ledger index: ${JSON.stringify(ledgerIndex)}`);
+
+  return { success: true, purged, ledgerIndex };
 });
+
+/** Index the demo orgs' Ledger entries the seed wrote. Never throws. */
+async function indexDemoLedger(): Promise<SweepResult | { ran: false; error: string }> {
+  if (!isRagConfigured()) return { ran: false, error: "rag not configured" };
+  try {
+    const orgs = (await getTypedDirectus().request(
+      readItems("hoa_organizations", {
+        filter: { slug: { _in: [...DEMO_SLUGS] } },
+        fields: ["id"] as any,
+        limit: DEMO_SLUGS.length,
+      })
+    )) as Array<{ id: string }>;
+    return await indexUnindexedLedgerEntriesSafely(orgs.map((o) => String(o.id)));
+  } catch (err: any) {
+    console.warn("[demo:reset] ledger indexing skipped:", err?.message || err);
+    return { ran: false, error: String(err?.message || err) };
+  }
+}
