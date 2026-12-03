@@ -303,6 +303,31 @@ describe("the community's own record of who managed it", () => {
   });
 });
 
+describe("the books do not leave with the manager unasked", () => {
+  it("tells the board to collect the financial records when a manager is leaving", () => {
+    const plan = planTransition(baseInput());
+    expect(plan.handover.map((h) => h.code)).toEqual(["financial_records"]);
+    expect(plan.handover[0]?.items.length).toBeGreaterThan(0);
+  });
+
+  it("is not a step: the executor must never report a phone call as done", () => {
+    const plan = planTransition(baseInput());
+    expect(kinds(plan)).not.toContain("financial_records");
+    expect(kinds(plan)[0]).toBe("promote_admin");
+  });
+
+  it("says nothing on a billing-only detach, where nobody is leaving", () => {
+    const plan = planTransition(
+      baseInput({
+        outgoingMemberIds: [],
+        successorMemberId: null,
+        members: [member({ id: "pres", roleKind: "hoa_admin", isBoardMember: true })],
+      })
+    );
+    expect(plan.handover).toEqual([]);
+  });
+});
+
 describe("a transition that changes nothing is not an event", () => {
   it("blocks when there is no manager and the admin is already a member", () => {
     const plan = planTransition({

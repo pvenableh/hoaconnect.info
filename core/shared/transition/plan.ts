@@ -172,11 +172,33 @@ export interface TransitionIssue {
   readonly message: string;
 }
 
+export type HandoverCode = "financial_records";
+
+/**
+ * Something only a person can do, and only while the outgoing manager still
+ * answers the phone.
+ *
+ * Deliberately NOT a `TransitionStep`. Every step is a write the executor
+ * performs and reports as done, skipped or failed; nothing here is written by
+ * the app, and a row that said "done" about a phone call nobody made would be
+ * a lie in the one screen that has to be believed. So these are shown beside
+ * the plan, before the steps, and the executor never sees them.
+ */
+export interface HandoverItem {
+  readonly code: HandoverCode;
+  readonly label: string;
+  readonly detail: string;
+  /** What to ask for, one line each. */
+  readonly items: readonly string[];
+}
+
 export interface TransitionPlan {
   readonly schemaVersion: number;
   /** Empty means the plan is safe to execute. */
   readonly blockers: readonly TransitionIssue[];
   readonly warnings: readonly TransitionIssue[];
+  /** Things to collect from the outgoing manager first. Never executed. */
+  readonly handover: readonly HandoverItem[];
   readonly steps: readonly TransitionStep[];
   readonly successor: MemberSnapshot | null;
   readonly outgoing: readonly MemberSnapshot[];
@@ -455,6 +477,32 @@ export function planTransition(input: TransitionInput): TransitionPlan {
     });
   }
 
+  // ── What leaves with the manager unless somebody asks for it ─────────────
+  // The books are usually the manager's own: their accounting file, their
+  // login, their bank reconciliations. This app holds what was recorded here —
+  // charges, payments, expenses — and none of that. Once access ends, so does
+  // the leverage to ask, which is why this is raised before the steps and only
+  // when someone is actually leaving (a billing-only detach changes nothing
+  // about who keeps the books).
+  const handover: HandoverItem[] = [];
+  if (outgoing.length > 0) {
+    handover.push({
+      code: "financial_records",
+      label: "Ask the outgoing manager for the community's financial records",
+      detail:
+        "Do this before their access ends. Books kept in the manager's own accounting system do not stay behind on their own; what is recorded in HOA Connect does. Upload what you receive to Documents so it joins the community's record.",
+      items: [
+        "A backup or full export of the accounting file (for example QuickBooks)",
+        "Balance sheet and income statement, year to date and for the last closed year",
+        "The general ledger for the same periods",
+        "What each unit owes and has prepaid, as of the handover date",
+        "Bank statements and reconciliations for every account, including reserves",
+        "Unpaid vendor bills and any contracts the manager signed for the community",
+        "Removal of the manager as a signer or user on the community's bank accounts",
+      ],
+    });
+  }
+
   // ── The way out, and the record ─────────────────────────────────────────
   if (input.includeExportForOutgoing && outgoing.length > 0) {
     steps.push({
@@ -490,6 +538,7 @@ export function planTransition(input: TransitionInput): TransitionPlan {
     schemaVersion: TRANSITION_SCHEMA_VERSION,
     blockers,
     warnings,
+    handover,
     steps,
     successor,
     outgoing,

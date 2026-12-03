@@ -44,6 +44,7 @@ interface PreviewResponse {
   plan: {
     blockers: Issue[];
     warnings: Issue[];
+    handover?: { code: string; label: string; detail: string; items: string[] }[];
     steps: Step[];
     successor: { id: string; name: string } | null;
     outgoing: { id: string; name: string }[];
@@ -442,6 +443,22 @@ const titleCase = (s: string | null) =>
             >
               <Icon name="lucide:info" class="h-5 w-5 shrink-0" />
               <p>{{ w.message }}</p>
+            </div>
+
+            <!-- Only a person can do these, and only while the manager still answers -->
+            <div
+              v-for="h in plan.handover ?? []"
+              :key="h.code"
+              class="rounded-xl border t-border p-4 text-sm flex gap-3"
+            >
+              <Icon name="lucide:folder-input" class="h-5 w-5 shrink-0 t-text-muted" />
+              <div class="min-w-0 space-y-2">
+                <p class="font-medium t-text">First: {{ h.label }}</p>
+                <p class="t-text-muted">{{ h.detail }}</p>
+                <ul class="list-disc pl-5 space-y-1 t-text-secondary">
+                  <li v-for="item in h.items" :key="item">{{ item }}</li>
+                </ul>
+              </div>
             </div>
 
             <!-- The plan -->
