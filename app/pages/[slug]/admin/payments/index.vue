@@ -184,6 +184,12 @@ const activityColumns = [
 ];
 const activityStack = { primary: "label", end: "amount", meta: ["member", "date"], bare: ["member", "date"] };
 
+/** "Unit 4B" when the charge names its home, so two charges with one title read apart. */
+const unitOf = (r: any): string => {
+  const n = typeof r?.unit === "object" ? r.unit?.unit_number : null;
+  return n ? `Unit ${n}` : "";
+};
+
 const chargeColumns = [
   { key: "member", label: "Member", sortable: true, value: (r: PaymentRequest) => memberName(r.member) },
   { key: "title", label: "Charge", sortable: true },
@@ -431,8 +437,9 @@ const TYPE_FILTERS = [
             </AppSelectContent>
           </Select>
         </template>
-        <template #cell-member="{ value }">
+        <template #cell-member="{ value, row }">
           <span class="t-text">{{ value }}</span>
+          <span v-if="unitOf(row)" class="t-text-muted text-xs ml-2">{{ unitOf(row) }}</span>
         </template>
         <template #cell-title="{ row }">
           <span class="t-text">{{ row.title }}</span>

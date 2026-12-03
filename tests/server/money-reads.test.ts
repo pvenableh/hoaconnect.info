@@ -188,6 +188,12 @@ describe("money reads", () => {
     expect(charges.map((c: any) => c.id)).toEqual(["c-1"]);
   });
 
+  it("charges: read the home each charge is for, so two charges with one title read apart", async () => {
+    isAdmin = true;
+    await call("charges", { orgId: LENOX });
+    expect(batches[0].charges.fields).toEqual(expect.arrayContaining(["unit.id", "unit.unit_number"]));
+  });
+
   it("clamps limit", async () => {
     isAdmin = true;
     await call("charges", { orgId: LENOX, limit: "999999" });

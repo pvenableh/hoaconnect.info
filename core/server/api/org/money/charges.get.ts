@@ -36,6 +36,8 @@ const FIELDS = [
   "id", "title", "status", "request_type", "amount", "amount_paid",
   "amount_remaining", "due_date", "paid_at", "date_created",
   "member.id", "member.first_name", "member.last_name",
+  // Which home a charge is for: one member can owe on two homes in the same month.
+  "unit.id", "unit.unit_number",
 ];
 const CORRECTION_READ = [
   "source", "description", "notes", "reminder_sent", "metadata",
