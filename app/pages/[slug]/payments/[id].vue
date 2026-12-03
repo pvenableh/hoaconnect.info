@@ -7,7 +7,8 @@
   One server read (GET /api/org/money/my-charges/:id), scoped as the Pay list
   is: this community, the caller's own rows. It also brings what a member's
   token cannot read: the board's waivers on the charge (kind, state, amount,
-  decided date only). A board member opening someone else's charge here finds
+  decided date only) and an autopay payment that covers it but is linked to
+  another charge. A board member opening someone else's charge here finds
   nothing; they read it from Charges. Paying reuses Home's pay sheet: no
   second payment flow.
 -->
@@ -281,6 +282,10 @@ const statusClass = (r: ChargeRow) =>
                 <p class="t-text-muted text-xs">
                   {{ formatCalendarDay(p.date_created, { year: "numeric", month: "long", day: "numeric" }) }}
                   · <span class="font-mono break-all">{{ paymentReference(p) }}</span>
+                </p>
+                <!-- Autopay pays every open charge in one payment: its amount is all of them. -->
+                <p v-if="(p.covers ?? 1) > 1" class="t-text-muted text-xs" data-testid="charge-payment-covers">
+                  One payment for {{ p.covers }} charges
                 </p>
               </div>
               <span class="t-text text-sm font-medium tabular-nums shrink-0">{{ currency(p.amount) }}</span>

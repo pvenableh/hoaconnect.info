@@ -1,11 +1,13 @@
 /**
  * GET /api/org/money/my-charges/[id]?orgId= — one of the caller's own charges,
  * for the resident's charge page (/[slug]/payments/:id): the charge, the late
- * fees it drew, its payments, and the board's waive and move approvals on them.
+ * fees it drew, the payments that cover it, and the board's waive and move
+ * approvals on them.
  *
  * Members can read their own charges and transactions in Directus, but not
- * `money_approvals`. So this reads with the server token, and scopes every
- * read itself:
+ * `money_approvals`, and a payment that covers several charges (autopay) links
+ * only the first by `payment_request`; the rest are in its metadata. So this
+ * reads with the server token, and scopes every read itself:
  *
  *  - 403 unless the caller is an active member of this community;
  *  - the charge is read only among this community's rows whose member is the

@@ -4,9 +4,12 @@
 // (core/server/api/org/money/my-charges/[id].get.ts) reads the rows and these
 // decide what they say.
 //
-// A payment is a `payment_transactions` row linked by `payment_request`.
-// Stripe payments carry the method and last four; an admin's "Mark paid"
-// writes one with a `manual_<charge id>` intent id
+// A payment is a `payment_transactions` row. A one-charge payment links it by
+// `payment_request`; autopay pays several charges at once and records them all
+// in the PaymentIntent metadata's `charge_ids` (comma-separated), which the
+// webhook books onto the transaction's `metadata`, linking `payment_request`
+// to the first only. Stripe payments carry the method and last four; an
+// admin's "Mark paid" writes one with a `manual_<charge id>` intent id
 // (core/server/api/org/payments/record.post.ts).
 import { num } from "../home/glances";
 
@@ -76,16 +79,43 @@ const time = (d?: string | null) => {
   return Number.isFinite(t) ? t : 0;
 };
 
-/** The charge a payment is linked to. */
+/** `charge_ids` as the webhook reads it: comma-separated, trimmed, each once. */
+export function parseChargeIds(raw: unknown): string[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  return [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))];
+}
+
+/** A JSON field, tolerating a string. */
+function metadataOf(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+/** Every charge a payment pays: its `payment_request` and its metadata's `charge_ids` and `payment_request_id`. */
 export function chargeIdsOf(p: StoredPayment): string[] {
   const linked = p.payment_request && typeof p.payment_request === "object" ? p.payment_request.id : p.payment_request;
-  return linked ? [String(linked)] : [];
+  const meta = metadataOf(p.metadata);
+  const ids = [
+    ...(linked ? [String(linked)] : []),
+    ...(typeof meta.payment_request_id === "string" && meta.payment_request_id ? [meta.payment_request_id] : []),
+    ...parseChargeIds(meta.charge_ids),
+  ];
+  return [...new Set(ids)];
 }
 
 /**
- * The payments that went through for this charge, oldest first. Each carries
- * `covers` and leaves its metadata behind: the page does not need the
- * PaymentIntent's keys.
+ * The payments that went through for this charge, oldest first, found by any
+ * charge they cover (not only the first one linked). Each carries `covers`
+ * and leaves its metadata behind: the page needs neither the other charges'
+ * ids nor the PaymentIntent's keys.
  */
 export function paymentsCovering(rows: StoredPayment[], chargeId: string): DetailPayment[] {
   return rows

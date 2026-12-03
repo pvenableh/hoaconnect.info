@@ -1,7 +1,8 @@
 /**
  * GET /api/org/money/my-charges/[id]: a resident's own charge, with its late
- * fees, its payments and the board's waive and move approvals, cut to what a
- * resident may see. Someone else's charge, or one in another community, is refused.
+ * fees, the payments that cover it (autopay's several-charge payments
+ * included) and the board's waive and move approvals, cut to what a resident
+ * may see. Someone else's charge, or one in another community, is refused.
  *
  * The reads go through a small in-memory Directus that applies each filter
  * (_and, _or, _eq, _neq, _in, and `member.user`), so the route's own scoping is
@@ -128,10 +129,13 @@ describe("a resident's own charge", () => {
     expect(JSON.stringify(out.approvals)).not.toMatch(/Hardship|u-admin|requested_by|reason/);
   });
 
-  it("returns the payments linked to the charge", async () => {
+  it("finds a payment that covers several charges by any of them, not only the first linked", async () => {
+    const oct = await call("c-oct");
+    expect(oct.payments.map((p: any) => p.id)).toEqual(["t-auto"]);
+    expect(oct.payments[0]).toMatchObject({ covers: 2, last4: "4242" });
+    expect(oct.payments[0]).not.toHaveProperty("metadata");
     const sep = await call("c-sep");
     expect(sep.payments.map((p: any) => p.id)).toEqual(["t-auto"]);
-    expect(sep.payments[0]).not.toHaveProperty("metadata");
   });
 
   it("reads only the charge member's own payments, in this community", async () => {

@@ -8,8 +8,10 @@ import {
   approvalView,
   chargeDetailFilter,
   chargeHome,
+  chargeIdsOf,
   chargeReceipt,
   isWaived,
+  parseChargeIds,
   paymentMethodLabel,
   paymentReference,
   paymentsCovering,
@@ -60,13 +62,26 @@ describe("paymentReference", () => {
   });
 });
 
+describe("which charges a payment pays", () => {
+  it("reads charge_ids as the webhook does", () => {
+    expect(parseChargeIds(" a, b ,a,,")).toEqual(["a", "b"]);
+    expect(parseChargeIds(undefined)).toEqual([]);
+  });
+  it("joins the linked charge, payment_request_id and charge_ids, from an object or a JSON string", () => {
+    expect(chargeIdsOf({ id: "t", payment_request: "c-1", metadata: { charge_ids: "c-1,c-2" } })).toEqual(["c-1", "c-2"]);
+    expect(chargeIdsOf({ id: "t", payment_request: { id: "c-1" }, metadata: '{"payment_request_id":"c-1"}' })).toEqual(["c-1"]);
+    expect(chargeIdsOf({ id: "t", metadata: "not json" })).toEqual([]);
+  });
+});
+
 describe("paymentsCovering", () => {
   const auto = { ...card, id: "t-auto", amount: "500.00", payment_request: "c-1", metadata: { charge_ids: "c-1,c-2" } };
-  it("finds the payments linked to the charge, oldest first, only those that went through", () => {
+  it("finds a payment by any charge it covers, oldest first, only those that went through", () => {
     const failed = { ...card, id: "tx-failed", status: "failed", payment_request: "c-2" };
     const own = { ...manual, payment_request: "c-2" };
-    const out = paymentsCovering([auto, failed, own, { ...card, payment_request: { id: "c-2" } }], "c-2");
-    expect(out.map((p) => p.id)).toEqual(["abcdef12-3456", "tx-card"]);
+    const out = paymentsCovering([auto, failed, own], "c-2");
+    expect(out.map((p) => p.id)).toEqual(["abcdef12-3456", "t-auto"]);
+    expect(out.map((p) => p.covers)).toEqual([1, 2]);
   });
   it("leaves the links and metadata behind", () => {
     const [p] = paymentsCovering([auto], "c-1");

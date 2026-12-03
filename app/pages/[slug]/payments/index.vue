@@ -50,7 +50,7 @@ const { data: transactions } = await useAsyncData(
   async () => {
     if (!selectedOrgId.value || !memberId.value) return [];
     const rows = await listTransactions({
-      fields: ["id", "amount", "status", "description", "receipt_url", "date_created", "stripe_payment_method", "payment_request"],
+      fields: ["id", "amount", "status", "description", "receipt_url", "date_created", "stripe_payment_method", "payment_request", "metadata"],
       filter: {
         organization: { _eq: selectedOrgId.value },
         member: { _eq: memberId.value },
