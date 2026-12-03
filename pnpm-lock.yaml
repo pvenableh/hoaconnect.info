@@ -58,9 +58,6 @@ importers:
       '@nuxt/image':
         specifier: ^2.2.1
         version: 2.2.1(@nuxt/schema@4.7.1)(@types/node@24.11.0)(confbox@0.3.2)(dotenv@17.3.1)(giget@3.3.0)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.3.4)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.3.4)(rollup@4.69.3)(vite@8.4.1(@types/node@24.11.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)))(unstorage@2.0.0-beta.0)
-      '@nuxt/test-utils':
-        specifier: 3.17.2
-        version: 3.17.2(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@5.9.3)))(happy-dom@20.11.2)(jiti@2.7.0)(lightningcss@1.33.0)(magicast@0.5.5)(playwright-core@1.65.2)(terser@5.51.4)(tsx@4.21.0)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.11.0)(happy-dom@20.11.2)(vite@8.4.1(@types/node@24.11.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)))(yaml@2.9.1)
       '@nuxtjs/seo':
         specifier: ^6.1.0
         version: 6.1.0(yixl6idmachabeks455zmujm7e)
@@ -15505,55 +15502,6 @@ snapshots:
       rc9: 3.1.0
       std-env: 4.3.0
 
-  '@nuxt/test-utils@3.17.2(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@5.9.3)))(happy-dom@20.11.2)(jiti@2.7.0)(lightningcss@1.33.0)(magicast@0.5.5)(playwright-core@1.65.2)(terser@5.51.4)(tsx@4.21.0)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.11.0)(happy-dom@20.11.2)(vite@8.4.1(@types/node@24.11.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)))(yaml@2.9.1)':
-    dependencies:
-      '@nuxt/kit': 3.21.1(magicast@0.5.5)
-      '@nuxt/schema': 3.21.1
-      c12: 3.3.4(magicast@0.5.5)
-      consola: 3.4.2
-      defu: 6.1.7
-      destr: 2.0.5
-      estree-walker: 3.0.3
-      fake-indexeddb: 6.2.5
-      get-port-please: 3.2.0
-      h3: 1.15.11
-      local-pkg: 1.2.1
-      magic-string: 0.30.21
-      node-fetch-native: 1.6.7
-      node-mock-http: 1.0.4
-      ofetch: 1.5.1
-      pathe: 2.0.3
-      perfect-debounce: 1.0.0
-      radix3: 1.1.2
-      scule: 1.3.0
-      std-env: 3.10.0
-      tinyexec: 0.3.2
-      ufo: 1.6.4
-      unplugin: 2.3.11
-      vite: 6.4.1(@types/node@24.11.0)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)
-      vitest-environment-nuxt: 1.0.1(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@5.9.3)))(happy-dom@20.11.2)(jiti@2.7.0)(lightningcss@1.33.0)(magicast@0.5.5)(playwright-core@1.65.2)(terser@5.51.4)(tsx@4.21.0)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.11.0)(happy-dom@20.11.2)(vite@8.4.1(@types/node@24.11.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)))(yaml@2.9.1)
-      vue: 3.5.47(typescript@5.9.3)
-    optionalDependencies:
-      '@playwright/test': 1.65.2
-      '@vue/test-utils': 2.4.11(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@5.9.3))
-      happy-dom: 20.11.2
-      playwright-core: 1.65.2
-      vitest: 4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.11.0)(happy-dom@20.11.2)(vite@8.4.1(@types/node@24.11.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))
-    transitivePeerDependencies:
-      - '@types/node'
-      - jiti
-      - less
-      - lightningcss
-      - magicast
-      - sass
-      - sass-embedded
-      - stylus
-      - sugarss
-      - terser
-      - tsx
-      - typescript
-      - yaml
-
   '@nuxt/test-utils@3.17.2(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.58.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2)':
     dependencies:
       '@nuxt/kit': 3.21.1(magicast@0.5.3)
@@ -26632,23 +26580,6 @@ snapshots:
       tsx: 4.21.0
       yaml: 2.8.2
 
-  vite@6.4.1(@types/node@24.11.0)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1):
-    dependencies:
-      esbuild: 0.25.12
-      fdir: 6.5.0(picomatch@4.0.4)
-      picomatch: 4.0.4
-      postcss: 8.5.15
-      rollup: 4.59.0
-      tinyglobby: 0.2.17
-    optionalDependencies:
-      '@types/node': 24.11.0
-      fsevents: 2.3.3
-      jiti: 2.7.0
-      lightningcss: 1.33.0
-      terser: 5.51.4
-      tsx: 4.21.0
-      yaml: 2.9.1
-
   vite@7.3.1(@types/node@24.11.0)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2):
     dependencies:
       esbuild: 0.27.3
@@ -26699,34 +26630,6 @@ snapshots:
       terser: 5.51.4
       tsx: 4.21.0
       yaml: 2.9.1
-
-  vitest-environment-nuxt@1.0.1(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@5.9.3)))(happy-dom@20.11.2)(jiti@2.7.0)(lightningcss@1.33.0)(magicast@0.5.5)(playwright-core@1.65.2)(terser@5.51.4)(tsx@4.21.0)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.11.0)(happy-dom@20.11.2)(vite@8.4.1(@types/node@24.11.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)))(yaml@2.9.1):
-    dependencies:
-      '@nuxt/test-utils': 3.17.2(@playwright/test@1.65.2)(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@5.9.3)))(happy-dom@20.11.2)(jiti@2.7.0)(lightningcss@1.33.0)(magicast@0.5.5)(playwright-core@1.65.2)(terser@5.51.4)(tsx@4.21.0)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.11.0)(happy-dom@20.11.2)(vite@8.4.1(@types/node@24.11.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)))(yaml@2.9.1)
-    transitivePeerDependencies:
-      - '@cucumber/cucumber'
-      - '@jest/globals'
-      - '@playwright/test'
-      - '@testing-library/vue'
-      - '@types/node'
-      - '@vitest/ui'
-      - '@vue/test-utils'
-      - happy-dom
-      - jiti
-      - jsdom
-      - less
-      - lightningcss
-      - magicast
-      - playwright-core
-      - sass
-      - sass-embedded
-      - stylus
-      - sugarss
-      - terser
-      - tsx
-      - typescript
-      - vitest
-      - yaml
 
   vitest-environment-nuxt@1.0.1(@types/node@24.11.0)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.38)(@vue/server-renderer@3.5.38(vue@3.5.38(typescript@5.9.3)))(vue@3.5.38(typescript@5.9.3)))(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(magicast@0.5.3)(playwright-core@1.58.2)(terser@5.46.0)(tsx@4.21.0)(typescript@5.9.3)(vitest@3.2.6(@types/node@24.11.0)(happy-dom@17.6.3)(jiti@2.7.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))(yaml@2.8.2):
     dependencies:
