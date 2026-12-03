@@ -342,7 +342,7 @@ async function writeBells(userIds: string[], opts: NotifyOptions): Promise<numbe
               sort: ["-timestamp"],
               limit: 1,
             })
-          )) as Array<{ id: string; subject: string | null }>
+          )) as Array<{ id: number; subject: string | null }>
         )[0];
         if (prior) {
           const count = Math.max(1, parseCollapsedCount(prior.subject)) + 1;
@@ -414,8 +414,8 @@ export async function withdrawItemNotifications(collection: string, item: string
         fields: ["id"],
         limit: -1,
       })
-    )) as Array<{ id: string | number }>;
-    const ids = rows.map((r) => String(r.id));
+    )) as Array<{ id: number }>;
+    const ids = rows.map((r) => r.id);
     if (ids.length) await admin.request(updateNotifications(ids, { status: "archived" }));
     return ids.length;
   } catch (e) {

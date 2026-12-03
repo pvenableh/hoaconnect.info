@@ -22,8 +22,8 @@ importers:
         specifier: ^1.16.0
         version: 1.16.0(zod@3.25.76)
       '@directus/sdk':
-        specifier: ^20.3.0
-        version: 20.3.0
+        specifier: ^27.2.0
+        version: 27.2.0
       '@directus/visual-editing':
         specifier: ^1.1.0
         version: 1.2.0
@@ -1664,6 +1664,10 @@ packages:
 
   '@directus/sdk@20.3.0':
     resolution: {integrity: sha512-auy59B0A7Ri+4JDy0JcdFHnsHvOkl3ixWMWYciXAbm4oYIE9S4be8xEpIwA5qhlPTOprJ6JHPWo9rEvcrLwNtA==}
+    engines: {node: '>=22'}
+
+  '@directus/sdk@27.2.0':
+    resolution: {integrity: sha512-/9Z7/VU4IPKhx54XCREW6VRUtTPz/KD64XPujXb2kF5pJvNKJytoUZBacuvWT6sz52/+/47t8bBMYHpeejPUww==}
     engines: {node: '>=22'}
 
   '@directus/visual-editing@1.2.0':
@@ -13396,6 +13400,8 @@ snapshots:
   '@dimforge/rapier3d-compat@0.12.0': {}
 
   '@directus/sdk@20.3.0': {}
+
+  '@directus/sdk@27.2.0': {}
 
   '@directus/visual-editing@1.2.0':
     dependencies:

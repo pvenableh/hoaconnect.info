@@ -199,7 +199,7 @@ async function alreadyAnnounced(plan: NotifyEventPlan): Promise<boolean> {
         fields: ["id"],
         limit: 1,
       })
-    )) as Array<{ id: string }>;
+    )) as Array<{ id: number }>;
     return (rows?.length ?? 0) > 0;
   } catch (e) {
     console.warn("[notify-event] dedupe check failed; announcing anyway", (e as Error).message);
