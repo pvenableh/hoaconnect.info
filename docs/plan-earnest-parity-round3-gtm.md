@@ -343,7 +343,7 @@ in the PR), push it, open a DRAFT PR, never push to main — it auto-deploys.
 Gates, per commit, serially and in the background, reading only the tail:
 typecheck 0 (NODE_OPTIONS=--max-old-space-size=6144 and the CI dummy env:
 DIRECTUS_URL=http://localhost:8055 DIRECTUS_STATIC_TOKEN=ci-dummy-token
-NUXT_SESSION_PASSWORD=ci-dummy-session-password-at-least-32-chars), vitest green,
+NUXT_APP_SECRET=ci-dummy-app-secret-at-least-32-characters), vitest green,
 build green, `pnpm audit:hairline-surfaces` at 0. After the last sweep, build,
 start `.output/server/index.mjs` on :3123 with the same env, and run
 `NODE_PATH=$(npm root -g) node scripts/browser/verify-p1a-shell.cjs http://localhost:3123`
@@ -489,7 +489,7 @@ sweeps with an exact recipe (e.g. migrating PageHeader callers to
 usePageTitle); review diffs, not files. Gates run in the background; read
 only the tail. Typecheck with NODE_OPTIONS=--max-old-space-size=6144 and the
 CI dummy env (DIRECTUS_URL=http://localhost:8055 DIRECTUS_STATIC_TOKEN=ci-dummy-token
-NUXT_SESSION_PASSWORD=ci-dummy-session-password-at-least-32-chars).
+NUXT_APP_SECRET=ci-dummy-app-secret-at-least-32-characters).
 
 Quality gate, per commit: typecheck 0, vitest green, build green (serially),
 `pnpm audit:hairline-surfaces` at 0, org-scope tests for every new endpoint
@@ -741,7 +741,7 @@ sends mail and which class it is), Sonnet 5.5 for N-file sweeps with an exact
 recipe; review diffs, not files. Gates run in the background; read only the
 tail. Typecheck with NODE_OPTIONS=--max-old-space-size=6144 and the CI dummy
 env (DIRECTUS_URL=http://localhost:8055 DIRECTUS_STATIC_TOKEN=ci-dummy-token
-NUXT_SESSION_PASSWORD=ci-dummy-session-password-at-least-32-chars).
+NUXT_APP_SECRET=ci-dummy-app-secret-at-least-32-characters).
 
 Quality gate, per commit: typecheck 0, vitest green, build green (serially),
 `pnpm audit:hairline-surfaces` at 0, and tests that pin the legal surface:

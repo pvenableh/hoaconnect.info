@@ -13,7 +13,7 @@ jobs:
       # Dummy values — build/tests never reach a live Directus.
       DIRECTUS_URL: http://localhost:8055
       DIRECTUS_STATIC_TOKEN: ci-dummy-token
-      NUXT_SESSION_PASSWORD: ci-dummy-session-password-at-least-32-chars
+      NUXT_APP_SECRET: ci-dummy-app-secret-at-least-32-characters
     steps:
       - uses: actions/checkout@v4
 

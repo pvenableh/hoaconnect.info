@@ -181,14 +181,15 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Server-only keys (never exposed to client-side)
     directusServerToken: process.env.DIRECTUS_STATIC_TOKEN,
-    sessionPassword: process.env.NUXT_SESSION_PASSWORD,
-    // nuxt-auth-utils sealed session cookie. Without an explicit maxAge it's a
-    // browser-SESSION cookie that dies on browser close/restart; setting maxAge
-    // makes it a PERSISTENT rolling cookie matching the 7-day Directus refresh
-    // token, so a restart no longer logs the user out. (Earnest parity §4.)
+    // nuxt-auth-utils sealed session cookie (`nuxt-auth-session`), sealed with a
+    // secret Nuxt derives from `appSecret`: set NUXT_APP_SECRET (≥ 32 chars).
+    // Without an explicit maxAge it's a browser-SESSION cookie that dies on
+    // browser close/restart; setting maxAge makes it a PERSISTENT cookie
+    // matching the 7-day Directus refresh token, so a restart no longer logs
+    // the user out. (Earnest parity §4.) The session still ends maxAge after
+    // sign-in: see core/server/middleware/auth-session-lifetime.ts.
     session: {
       maxAge: 60 * 60 * 24 * 7,
-      password: process.env.NUXT_SESSION_PASSWORD,
       // Secure outside dev. In dev it is not, because iPhone Safari (and the iOS
       // simulator) will not keep a Secure cookie on http://localhost, so a
       // phone could not stay signed in to a local server.

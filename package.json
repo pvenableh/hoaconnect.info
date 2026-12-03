@@ -226,7 +226,7 @@
     "mjml": "^4.18.0",
     "nanoid": "^6.0.2",
     "nuxt": "^4.7.1",
-    "nuxt-auth-utils": "^0.5.30",
+    "nuxt-auth-utils": "^0.6.2",
     "pdfjs-dist": "^6.5.438",
     "reka-ui": "^2.9.10",
     "shadcn-nuxt": "2.0.0",

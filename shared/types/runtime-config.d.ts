@@ -16,9 +16,6 @@ declare module "nuxt/schema" {
       teamId: string;
     };
 
-    // Session
-    sessionPassword: string;
-
     // SendGrid
     sendgridApiKey: string;
     sendgridInvitationTemplateId: string;

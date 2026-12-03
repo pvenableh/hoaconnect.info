@@ -66,7 +66,7 @@ pnpm dev          # http://localhost:3000
 
 ## Environment
 
-All variables live in **`.env`** (git-ignored). Start from `.env.example`, which documents every variable grouped by feature. The only blocks strictly required to boot are **Directus** (`DIRECTUS_URL`, `DIRECTUS_WEBSOCKET_URL`, `DIRECTUS_STATIC_TOKEN`) and **Session** (`NUXT_SESSION_PASSWORD`, ≥ 32 chars). Email, Stripe, maps, scheduled flows, and AI each have their own optional block.
+All variables live in **`.env`** (git-ignored). Start from `.env.example`, which documents every variable grouped by feature. The only blocks strictly required to boot are **Directus** (`DIRECTUS_URL`, `DIRECTUS_WEBSOCKET_URL`, `DIRECTUS_STATIC_TOKEN`) and **Session** (`NUXT_APP_SECRET`, ≥ 32 chars, e.g. `openssl rand -base64 32`; it seals the session cookie, so changing it signs everyone out). Email, Stripe, maps, scheduled flows, and AI each have their own optional block.
 
 Config is wired into `runtimeConfig` in `nuxt.config.ts` — most `NUXT_PUBLIC_*` role/branding ids have sensible baked-in defaults.
 

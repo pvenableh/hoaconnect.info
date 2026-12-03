@@ -28,7 +28,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ref, computed } from "vue";
 
-const COOKIE = "nuxt-session=sealed-admin-session";
+const COOKIE = "nuxt-auth-session=sealed-admin-session";
 const MEMBERS = [{ id: "m1", organization: { slug: "demo" }, role: "hoa-admin" }];
 
 type Call = { url: string; opts: any; cookie: string | undefined };
@@ -163,19 +163,19 @@ describe("useDirectusItems on the server", () => {
     const useDirectusItems = await load();
     const members = useDirectusItems("hoa_members");
     pageSetCookie.value = "other=1; Path=/";
-    refreshOnNextCall = "nuxt-session=rotated; Path=/; HttpOnly";
+    refreshOnNextCall = "nuxt-auth-session=rotated; Path=/; HttpOnly";
 
     nuxtContext = false;
     await members.list();
     await members.list(); // no refresh this time: nothing more to relay
 
-    expect(pageSetCookie.value).toEqual(["other=1; Path=/", "nuxt-session=rotated; Path=/; HttpOnly"]);
+    expect(pageSetCookie.value).toEqual(["other=1; Path=/", "nuxt-auth-session=rotated; Path=/; HttpOnly"]);
   });
 
   it("relays nothing for a logged-out (public) read", async () => {
     loggedIn.value = false;
     const useDirectusItems = await load();
-    refreshOnNextCall = "nuxt-session=fresh-anonymous; Path=/";
+    refreshOnNextCall = "nuxt-auth-session=fresh-anonymous; Path=/";
 
     await useDirectusItems("hoa_landing", { requireAuth: false }).list();
 
