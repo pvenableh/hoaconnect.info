@@ -1,7 +1,11 @@
 # Plan — operate first: a clear header, phone pages that start with the work, and setup that ends
 
 Written 2026-12-01 from the existing plans, a source survey, and a browser pass on the
-demo community (Harborview Lofts, demo admin, 375 px and 1280 px, light). Nothing here is built.
+demo community (Harborview Lofts, demo admin, 375 px and 1280 px, light).
+
+**Status (2026-12-03): complete.** Every session in §7 is shipped and on local main. Two things
+remain, both with Peter and outside the code: a lawyer's review of `/privacy` and `/terms`, and a
+deploy (the 07:10 UTC notices cron and the nightly demo reset run a build from before these fixes).
 
 **This is a delta.** `plan-role-first-ux.md` (role context, one nav registry, the resource
 scaffold), `plan-unified-experience.md` (materials, motion, role homes) and
@@ -731,6 +735,17 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **A Tasks page** (b3caf9b3, de60830e) and **a resident's charge page with a receipt** (c93fd344, d4cc1bd0), each recorded above. The charge page's three gaps are closed (8db78333 waivers through `GET /api/org/money/my-charges/[id]`, 4bfef551 demo payments, b3ffdff0 a payment covering several charges, 76ca34ef). At Peter's go-ahead the demo was re-seeded: 69 and 50 demo payments were written, and 0656cc40 moved the older ones to the day their charge was paid, so Owen's March dues read paid March 4 on the receipt and on the payment row alike. A dry run after it finds both communities current.
   - Gate on 0656cc40: typecheck clean, 343 files and 5587 tests, 28 audits green. `check:phone --deep`: admin 41, board 18, owner 16, tenant 14, team 17, manager 15. Owner, tenant and team needed reruns: Directus answered "Under pressure" and the demo login 500 while other sessions ran their own checks, and once the Playwright browser cache had been cleared (Chromium was reinstalled with `pnpm exec playwright install chromium`).
   - Still with Peter: the lawyer's review of `/privacy` and `/terms`, and a deploy for the 07:10 UTC notices cron, as noted in the close-out above.
+
+- Cleanups and the last walk (2026-12-03, conductor):
+  - **Demo data, at Peter's go-ahead.** The faucet request and 18 other demo requests had no `workflow_state`, so they read their workflow's first state whatever their status; each got the state its status means, and the balcony violation's status became "waiting" to match its cure period. 45 unread notices whose row the nightly reset had deleted (the water shut-off announcement among them, one more each night) were archived.
+  - **The nightly reset archives the notices of the rows it deletes** (d38329f2), so those stop piling up once deployed; until then the old reset can make more.
+  - **A resident's At a glance waits for its charges** (c759ebd9) instead of reading $0 while they load.
+  - **Search tells two destinations with one name apart** (02d66763): a board seat saw "Payments" twice (their own dues and the community's books); the second now reads "Money › Payments", and each carries its description.
+  - **A manager's account menu names the hat** (d3176ad4): it read "Member" while the switcher read "Property Manager"; it now takes the same manager chip.
+  - **Teams takes the shared page header** (e877713d): it drew a second, empty `h1` and a back link to Requests from before it moved to Setup; it now reads Setup › Teams.
+  - Walked in the Browser pane: Search, the switcher and the account menu at 375 px for owner, board, team and manager (no overflow, nothing past the edge, account links slug-less by design); the manager's Directory and Approvals at 375 and 1280; record pages at 1280 for manager (an inquiry), owner (a charge, a request, a meeting) and board (money Approvals); the admin's twelve Setup pages at 375 and 1280.
+  - Gate on e877713d: typecheck clean, 343 files and 5588 tests, 28 audits green. `check:phone --deep` passes for manager 15 and admin 41, first run.
+  - Seen, not changed: the demo has no projects, so no project record was walked; the live pending waiver still carries the old "late fee" note until a reset recreates it; the inquiry page's comment toggle reads "Internal (board only)" for a manager too.
 
 ## 8. Not in this plan
 
