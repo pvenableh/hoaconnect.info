@@ -177,6 +177,14 @@ function openAssistant() {
           Sign out
         </button>
       </div>
+
+      <!-- The legal pages: the one place in the signed-in app that links them,
+           now that the shell has no footer. -->
+      <p class="account-menu__legal text-xs">
+        <NuxtLink to="/privacy" class="account-menu__legal-link" @click="emit('close')">Privacy Policy</NuxtLink>
+        <span aria-hidden="true">·</span>
+        <NuxtLink to="/terms" class="account-menu__legal-link" @click="emit('close')">Terms of Service</NuxtLink>
+      </p>
     </template>
 
     <!-- The whole inbox, in place. -->
@@ -217,6 +225,27 @@ function openAssistant() {
   flex-direction: column;
   padding: 0.375rem 0;
   border-top: 1px solid var(--theme-border-light);
+}
+.account-menu__legal {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  border-top: 1px solid var(--theme-border-light);
+  color: var(--theme-text-muted);
+}
+.account-menu__legal-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.account-menu__legal-link:hover {
+  color: var(--theme-text-primary);
+}
+@media (min-width: 768px) {
+  .account-menu__legal-link {
+    min-height: 2.25rem;
+  }
 }
 .account-menu__head {
   display: flex;

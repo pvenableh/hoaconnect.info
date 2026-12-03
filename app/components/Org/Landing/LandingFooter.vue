@@ -62,6 +62,11 @@
         <p class="t-text-muted text-xs">
           &copy; {{ currentYear }} {{ organization?.name }}. All rights reserved.
         </p>
+        <p class="t-text-muted text-xs flex items-center gap-2">
+          <NuxtLink to="/privacy" class="inline-flex items-center max-md:min-h-11 hover:t-text">Privacy</NuxtLink>
+          <span aria-hidden="true">·</span>
+          <NuxtLink to="/terms" class="inline-flex items-center max-md:min-h-11 hover:t-text">Terms</NuxtLink>
+        </p>
         <p class="t-text-muted text-[11px] uppercase tracking-[0.18em]">Powered by HOA Connect</p>
       </div>
     </div>

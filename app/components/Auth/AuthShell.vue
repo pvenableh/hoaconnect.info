@@ -82,6 +82,11 @@ const orgLogoUrl = computed(() => {
           {{ backLabel }}
         </NuxtLink>
       </div>
+      <p class="mt-2 flex items-center justify-center gap-2 text-xs t-text-muted">
+        <NuxtLink to="/privacy" class="inline-flex items-center max-md:min-h-11 hover:t-text transition-colors">Privacy Policy</NuxtLink>
+        <span aria-hidden="true">·</span>
+        <NuxtLink to="/terms" class="inline-flex items-center max-md:min-h-11 hover:t-text transition-colors">Terms of Service</NuxtLink>
+      </p>
     </div>
   </div>
 </template>
