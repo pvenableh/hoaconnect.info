@@ -2,6 +2,7 @@
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { dueSplit, num, owed } from "#core/shared/home/glances";
+import { chargeIdsOf, type StoredPayment } from "#core/shared/billing/charge-detail";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -86,7 +87,10 @@ const balance = computed(() => dueSplit(outstanding.value));
 // marked paid offline — and used to render as two stacked `v-for`s in one
 // tbody, which meant the list was only sorted within each half. Merging them
 // into one shape first makes the whole history sort by date, and makes the
-// sortable headers tell the truth.
+// sortable headers tell the truth. A paid charge a listed payment covers is
+// that payment's row, not a second one (each charge paid by card, or recorded
+// by an admin, has both).
+const covered = computed(() => new Set((transactions.value || []).flatMap((tx) => chargeIdsOf(tx as StoredPayment))));
 const history = computed(() => [
   ...(transactions.value || []).map((tx) => ({
     id: `tx-${tx.id}`,
@@ -96,7 +100,7 @@ const history = computed(() => [
     receiptUrl: tx.receipt_url || null,
     chargeId: typeof tx.payment_request === "object" ? tx.payment_request?.id ?? null : tx.payment_request ?? null,
   })),
-  ...paid.value.map((r) => ({
+  ...paid.value.filter((r) => !covered.value.has(String(r.id))).map((r) => ({
     id: `req-${r.id}`,
     description: r.title,
     date: r.paid_at,

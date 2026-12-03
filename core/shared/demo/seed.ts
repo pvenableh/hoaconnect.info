@@ -21,6 +21,7 @@
 import { dmSlug } from "../channels/rules";
 import { vendorEndsOn } from "../vendors/contract-end";
 import { seedManagerSecondCommunity, seedScenario } from "./scenario";
+import { planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
   buildDemoLedger,
@@ -271,6 +272,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         if (def.slug === "demo") await runScenario(ctx, org.id, demoUserId);
         await seedHomes(ctx, def, org.id, demoUserId);
         await settlePastDue(ctx, org.id);
+        await seedDemoPayments(ctx, org.id);
       }
       continue;
     }
@@ -334,6 +336,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     await seedHomes(ctx, def, org.id, demoUserId);
     // Last: whatever the runs above left behind that the calendar has since passed.
     await settlePastDue(ctx, org.id);
+    // After every step that writes paid charges (the ledger and the scenario).
+    await seedDemoPayments(ctx, org.id);
   }
 }
 
@@ -345,6 +349,38 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
  * moved forward above) becomes sent at its scheduled time. Best-effort and scoped to
  * this org; the rows the scenario plants in the future are not touched.
  */
+/**
+ * A payment for every paid charge the seed wrote (receipts.ts), so a resident's
+ * charge page has a receipt with a method and reference. Reads the seed's
+ * charges and the payments that are the seed's or point at them, then writes
+ * only what is missing and clears the seed's own payments whose charge is gone.
+ * Best-effort and scoped to the demo org id.
+ */
+async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
+  try {
+    const charges =
+      (await c.dx(`/items/payment_requests${qs({ filter: { organization: { _eq: orgId }, notes: { _in: [...SEEDED_CHARGE_NOTES] } }, fields: "id,organization,member,title,amount,amount_paid,paid_at,status,notes", limit: -1 })}`))?.data ?? [];
+    const ids = charges.map((r: any) => String(r.id));
+    const payments =
+      (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: "id,payment_request,status,notes", limit: -1 })}`))?.data ?? [];
+    const plan = planDemoPayments(charges, payments);
+    if (!plan.create.length && !plan.remove.length) {
+      c.log(`  = demo payments already current (${payments.length})`);
+      return;
+    }
+    if (plan.remove.length) await mut(c, `payments: clear ${plan.remove.length} without their charge`, "DELETE", "/items/payment_transactions", plan.remove);
+    for (let i = 0; i < plan.create.length; i += 100) {
+      const chunk = plan.create.slice(i, i + 100);
+      const made: any[] = (await mut(c, `payments: + ${chunk.length} for paid charges`, "POST", "/items/payment_transactions", chunk.map(({ date_created: _d, ...row }) => row)))?.data ?? [];
+      // Directus stamps date_created on create; set it to the day the charge was paid.
+      const dated = made.map((row, k) => ({ id: row.id, date_created: chunk[k]!.date_created })).filter((r) => r.id);
+      if (dated.length) await mut(c, `payments: date ${dated.length} to their paid day`, "PATCH", "/items/payment_transactions", dated);
+    }
+  } catch (e) {
+    c.log(`  Demo payments skipped: ${(e as Error).message}`);
+  }
+}
+
 async function settlePastDue(c: Round3Ctx, orgId: string): Promise<void> {
   try {
     const today = c.now.toISOString().slice(0, 10);

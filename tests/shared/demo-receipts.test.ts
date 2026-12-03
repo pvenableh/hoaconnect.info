@@ -1,0 +1,103 @@
+/**
+ * Demo receipts (core/shared/demo/receipts.ts): every charge the demo seed
+ * marks paid gets a payment, linked as a real one is, with a method and a
+ * reference; a re-run writes nothing new, and the seed's own payments whose
+ * charge is gone are cleared.
+ */
+import { describe, it, expect } from "vitest";
+import { demoPaymentFor, planDemoPayments, SEEDED_CHARGE_NOTES } from "#core/shared/demo/receipts";
+import { DEMO_SEED_NOTE } from "#core/shared/demo/round3";
+import { chargeIdsOf, chargeReceipt, paymentMethodLabel, paymentReference, paymentsCovering } from "#core/shared/billing/charge-detail";
+
+const ORG = "org-demo";
+const paidCharge = (id: string, member: string, paidAt: string, over: Record<string, any> = {}) => ({
+  id,
+  organization: ORG,
+  member,
+  title: `Monthly dues — ${id}`,
+  amount: "250.00",
+  amount_paid: "250.00",
+  paid_at: paidAt,
+  status: "paid",
+  notes: DEMO_SEED_NOTE,
+  ...over,
+});
+
+const CHARGES = [
+  paidCharge("c-jul", "m-owen", "2026-07-03T15:00:00.000Z"),
+  paidCharge("c-aug", "m-owen", "2026-08-03T15:00:00.000Z"),
+  paidCharge("c-sep", "m-owen", "2026-09-03T15:00:00.000Z", { notes: "Demo scenario" }),
+  paidCharge("c-oct", "m-owen", "2026-10-03T15:00:00.000Z", { notes: "Demo scenario" }),
+  paidCharge("c-bea", "m-bea", "2026-10-04T15:00:00.000Z"),
+  paidCharge("c-nov", "m-owen", "2026-11-01T00:00:00.000Z", { status: "overdue", paid_at: null }),
+  // Billed by the engine, not the seed: never the seed's to pay.
+  paidCharge("c-engine", "m-owen", "2026-10-05T15:00:00.000Z", { notes: null }),
+];
+
+describe("planDemoPayments", () => {
+  it("writes one payment for each paid charge the seed wrote, oldest first", () => {
+    const { create, remove } = planDemoPayments(CHARGES, []);
+    expect(create.map((p) => p.payment_request)).toEqual(["c-jul", "c-aug", "c-sep", "c-oct", "c-bea"]);
+    expect(remove).toEqual([]);
+    expect(SEEDED_CHARGE_NOTES).toContain("Demo scenario");
+  });
+
+  it("pays each member's two latest by card ending 4242, the rest as recorded by the community", () => {
+    const { create } = planDemoPayments(CHARGES, []);
+    const how = Object.fromEntries(create.map((p) => [p.payment_request, paymentMethodLabel({ id: "t", ...p })]));
+    expect(how).toEqual({
+      "c-jul": "Recorded by your community",
+      "c-aug": "Recorded by your community",
+      "c-sep": "Card ending 4242",
+      "c-oct": "Card ending 4242",
+      "c-bea": "Card ending 4242",
+    });
+  });
+
+  it("writes nothing new on a second run", () => {
+    const first = planDemoPayments(CHARGES, []);
+    const have = first.create.map((p, i) => ({ id: `t-${i}`, payment_request: p.payment_request, status: p.status, notes: p.notes }));
+    expect(planDemoPayments(CHARGES, have)).toEqual({ create: [], remove: [] });
+  });
+
+  it("leaves a charge a real payment already covers alone", () => {
+    const real = [{ id: "t-real", payment_request: { id: "c-jul" }, status: "succeeded", notes: null }];
+    expect(planDemoPayments(CHARGES, real).create.map((p) => p.payment_request)).not.toContain("c-jul");
+  });
+
+  it("clears only its own payments whose charge is gone or no longer paid", () => {
+    const have = [
+      { id: "t-orphan", payment_request: null, status: "succeeded", notes: DEMO_SEED_NOTE },
+      { id: "t-unpaid", payment_request: "c-nov", status: "succeeded", notes: DEMO_SEED_NOTE },
+      { id: "t-kept", payment_request: "c-jul", status: "succeeded", notes: DEMO_SEED_NOTE },
+      { id: "t-visitor", payment_request: null, status: "succeeded", notes: null },
+    ];
+    const { create, remove } = planDemoPayments(CHARGES, have);
+    expect(remove.sort()).toEqual(["t-orphan", "t-unpaid"]);
+    expect(create.map((p) => p.payment_request)).not.toContain("c-jul");
+  });
+});
+
+describe("demoPaymentFor", () => {
+  it("links its charge the way real payments do, and reads as a receipt", () => {
+    const offline = demoPaymentFor(CHARGES[0]!, false);
+    expect(offline).toMatchObject({
+      organization: ORG,
+      member: "m-owen",
+      payment_request: "c-jul",
+      status: "succeeded",
+      amount: 250,
+      stripe_payment_intent_id: "manual_c-jul",
+      notes: DEMO_SEED_NOTE,
+      metadata: { payment_request_id: "c-jul" },
+      date_created: "2026-07-03T15:00:00.000Z",
+    });
+    expect(chargeIdsOf(offline)).toEqual(["c-jul"]);
+
+    const card = demoPaymentFor(CHARGES[3]!, true);
+    expect(card).toMatchObject({ stripe_payment_method: "card", last4: "4242", stripe_charge_id: "demo_ch_coct" });
+    const payments = paymentsCovering([{ id: "t-1", ...card }], "c-oct");
+    expect(paymentReference(payments[0]!)).toBe("demo_ch_coct");
+    expect(chargeReceipt(CHARGES[3]!, payments)).toMatchObject({ method: "Card ending 4242", amount: 250, reference: "demo_ch_coct" });
+  });
+});
