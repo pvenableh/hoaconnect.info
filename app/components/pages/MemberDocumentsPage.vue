@@ -7,6 +7,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import type { HoaDocument, HoaDocumentCategory } from "#core/types/directus";
+import { documentStatusesFor } from "#core/shared/documents/visibility";
 
 const { list: listDocuments } = useDirectusItems("hoa_documents");
 const { list: listCategories } = useDirectusItems("hoa_document_categories");
@@ -16,6 +17,14 @@ const { getAuthUrl } = useDirectusFiles();
 const { selectedOrgId } = await useSelectedOrg();
 
 const orgId = computed(() => selectedOrgId.value);
+
+// A member helping with documents also sees drafts (core/shared/documents/visibility.ts):
+// Home's queue counts them as theirs, and /admin/documents is admin-only.
+const { context: roleContext, load: loadRoleContext } = useRoleContext();
+const statuses = computed(() =>
+  documentStatusesFor(roleContext.value?.orgId === orgId.value ? roleContext.value?.helps : [])
+);
+const isDraft = (doc: HoaDocument) => doc.status === "draft";
 
 // Category icon mapping for default categories
 const categoryIcons: Record<string, string> = {
@@ -56,16 +65,18 @@ const { data: categories } = await useAsyncData(
   }
 );
 
-// Fetch published documents for the organization
+// Fetch the documents this viewer may list: published, plus drafts for a documents helper
 const { data: documents, pending, error: documentsError } = await useAsyncData(
   `member-documents-${orgId.value}`,
   async () => {
     if (!orgId.value) return [];
+    await loadRoleContext();
 
     const result = await listDocuments({
       fields: [
         "id",
         "title",
+        "status",
         "document_category.id",
         "document_category.name",
         "document_category.slug",
@@ -78,7 +89,7 @@ const { data: documents, pending, error: documentsError } = await useAsyncData(
       ],
       filter: {
         organization: { _eq: orgId.value },
-        status: { _eq: "published" },
+        status: { _in: statuses.value },
       },
       sort: ["-date_published", "-date_created"],
     });
@@ -86,7 +97,7 @@ const { data: documents, pending, error: documentsError } = await useAsyncData(
     return (result || []) as HoaDocument[];
   },
   {
-    watch: [orgId],
+    watch: [orgId, statuses],
     server: false,
   }
 );
@@ -317,7 +328,11 @@ const documentsLoading = computed(
                         <h3 class="type-card t-text truncate">
                           {{ doc.title }}
                         </h3>
-                        <p v-if="doc.date_published || doc.date_created" class="type-meta t-text-muted">
+                        <!-- A draft has no publish date: say it is a draft, not when it was made. -->
+                        <p v-if="isDraft(doc)" class="type-meta t-text-muted" data-testid="document-draft">
+                          <span class="font-medium text-warning">Draft</span> · not published to residents
+                        </p>
+                        <p v-else-if="doc.date_published || doc.date_created" class="type-meta t-text-muted">
                           {{ formatDate(doc.date_published || doc.date_created) }}
                         </p>
                       </div>

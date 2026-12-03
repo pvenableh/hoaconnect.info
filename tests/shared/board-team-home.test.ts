@@ -52,7 +52,7 @@ describe("team queue", () => {
   it("lists only helper areas that have a queue, with counts and plurals", () => {
     const rows = teamQueueRows(["documents", "feedback", "inquiries"], { documents: 2, feedback: 1 });
     expect(rows.map((r) => r.text)).toEqual(["2 draft documents", "1 open poll"]);
-    expect(rows[0].path).toBe("/admin/documents");
+    expect(rows[0].path).toBe("/documents");
   });
   it("shows zero for a queue with nothing waiting", () => {
     expect(teamQueueRows(["documents"], {})[0].text).toBe("0 draft documents");

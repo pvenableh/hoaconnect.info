@@ -5,7 +5,8 @@ import { areaLabel, type AreaKey } from "../transition/grants";
 
 /** Where each helper area's waiting items are worked, and what "waiting" means. */
 export const TEAM_QUEUE_AREAS: Partial<Record<AreaKey, { noun: string; path: string }>> = {
-  documents: { noun: "draft document", path: "/admin/documents" },
+  // The member page lists drafts for a documents helper; /admin/documents is admin-only.
+  documents: { noun: "draft document", path: "/documents" },
   feedback: { noun: "open poll", path: "/polls" },
   // Where the nav sends a projects helper (registry `projects-mgr`), not the residents' read-only list.
   projects: { noun: "overdue project", path: "/admin/projects" },
