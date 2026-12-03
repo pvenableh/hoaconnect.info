@@ -683,6 +683,12 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
     - Spending (18) and maintenance (17) questions are unchanged.
     - "What is the pet policy for the rooftop?" goes from 3 relevant entries to 5. "Can I paint my front door red?" still has 0 and refuses without calling the model.
     - Seen, not changed: "Who won the Super Bowl?" has 1 relevant entry at 0.38 and at 0.37 (top 0.382), so it reaches the model at either floor. The Ledger floor alone doesn't make an off-topic question refuse; the prompt's rule to answer only from the context does.
+- In-app pages end at their content (2026-12-02):
+  - **The marketing footer is gone from the signed-in app.** Every in-app page closed with "HOA Connect", Platform and Account links, which read as leaving the app. `AppFooter` was mounted only in the workspace layout (`layouts/auth.vue`), so it was removed there and the component deleted. The page's `<main>` already pads its foot for the floating dock, so the last content still stops above it.
+  - Where its links live now: Account, Your profile and Help & support (`/support`) are in the account menu (the avatar). Its Platform links duplicated the dock. Its Contact and Help Center links went to `/contact` and `/help`, and its signed-out Privacy, Terms and About links to `/privacy`, `/terms` and `/about`. None of those pages exists, so nothing reachable was lost.
+  - Public pages are unchanged: a community's public site keeps its own `LandingFooter`, and the login and landing pages (`auth-blank`) never had a footer.
+  - Seen, not changed: the app has no Privacy Policy or Terms of Service page anywhere. When they are written, the account menu and the public footers are where to link them.
+  - Seen in the Browser pane as Owen Owner at 375 px and 1280 px, light and dark: `/demo`, `/demo/payments` and `/demo/ledger` end at their content above the dock, and `/demo?preview` keeps the community footer. `check:phone --deep`: no page overflows for owner or admin; the runs failed only on Directus answering 503 "Under pressure" and one `/demo/admin/files` load timing out. `pnpm typecheck` fails only in `core/shared/billing/engine.ts`, which another session has uncommitted.
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
