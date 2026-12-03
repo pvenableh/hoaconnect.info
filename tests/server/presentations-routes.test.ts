@@ -224,6 +224,16 @@ describe("PATCH /api/org/presentations/:id", () => {
     await expect(patch(D.draft, { show_before_meeting: "yes" })).rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it("refuses to publish a deck with no slides, and leaves it a draft", async () => {
+    state.db.hoa_presentations!.find((d) => d.id === D.loose)!.status = "draft";
+    await expect(patch(D.loose, { status: "published" })).rejects.toMatchObject({ statusCode: 400, message: "Add a slide before publishing" });
+    expect(row("hoa_presentations", D.loose).status).toBe("draft");
+    // Everything else about an empty deck can still change, and it can go back to a draft.
+    await expect(patch(D.loose, { title: "Empty", show_before_meeting: true })).resolves.toMatchObject({ presentation: { title: "Empty" } });
+    await expect(patch(D.draft, { status: "published" })).resolves.toMatchObject({ presentation: { status: "published" } });
+    await expect(patch(D.draft, { status: "draft" })).resolves.toMatchObject({ presentation: { status: "draft" } });
+  });
+
   it("a deck of another community is a 404 and is not changed", async () => {
     await expect(patch(D.theirs, { title: "Ours now" })).rejects.toMatchObject({ statusCode: 404 });
     expect(row("hoa_presentations", D.theirs).title).toBe("Theirs");

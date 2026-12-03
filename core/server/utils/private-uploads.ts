@@ -14,10 +14,10 @@
  * record's rule (lease-documents.ts, expense-receipts.ts). Until a record names
  * it, the proxy serves it to no one.
  *
- * Until `pnpm scope:public-files` is run with the `record-` prefix, an image is
- * still served publicly by its id, so a caller that must keep a file private
- * accepts PDF only. A slide is always an image, so presentations need that
- * script run before they ship (docs/spec-meeting-presentations.md).
+ * An image is private too: the public file rule leaves out every file marked
+ * `record-` (scripts/lib/public-files.ts), and that rule is applied on the
+ * live instance (`pnpm audit:public-policy` fails when it is not). So a photo
+ * receipt and a slide image are never served publicly by their id.
  */
 import { updateFile, uploadFiles } from "@directus/sdk";
 import { RECORD_FILE_MARKS, RECORD_FOLDER_KEYS, type RecordFileKind } from "#core/shared/records/files";

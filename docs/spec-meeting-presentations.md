@@ -49,8 +49,10 @@ A slide image must not be a library document or a public image.
 
 - New mark `record-presentation-slide` and folder key `records/presentations` in `RECORD_FILE_MARKS` / `RECORD_FOLDER_KEYS` and `STORAGE_TREE`. Uploaded with the app's token through `private-uploads.ts`, `uploaded_by` set to the caller.
 - The asset proxy (`core/server/api/directus/assets/[id].get.ts`) gains `mayOpenPresentationSlide(event, fileId)`: file → slide → deck → the View or Work rule above. Until a slide names the file, the proxy serves it to no one. Transforms stay allowed (`width`, `format`, `quality`) so the viewer can ask for a size.
-- **Operator step:** `private-uploads.ts` notes that an image is still served publicly by id until `pnpm scope:public-files` has been run with the `record-` prefix. That must be true before this ships, since every slide is an image. Not verified here.
-- Slides count toward the community's storage like any other file.
+- **No operator step.** The public file rule already leaves out every file marked `record-` (`PRIVATE_FILE_PREFIXES` in `scripts/lib/public-files.ts`), and it is applied on the live instance: `pnpm audit:public-policy` reports the live grant matches (checked 2026-12-03). A slide image is never served publicly by its id.
+- **Stored as JPEG or PNG.** An upload is re-encoded by `image-optimize.ts` (`auto` format: PNG when it has transparency, else JPEG; long edge capped there, 2560 px by default). The viewer asks for WebP at the screen's width through the proxy's transform.
+- **Slides count toward the community's storage**: an upload adds its stored bytes to the community's counter (`addOrgStorageUsage`) and a deleted slide or deck gives them back.
+- **Deleting files is best-effort.** A deck's slides are deleted first, then the deck, then the files; a file that cannot be deleted is left as an orphan the proxy serves to no one, and logged.
 
 ## PDF import
 
@@ -66,7 +68,7 @@ Why the browser: a Vercel function body is limited to 4.5 MB, which most decks e
 4. Progress shows "Page 7 of 24". Cancel stops after the current page.
 5. **A failure keeps what was stored** and offers "Retry from page N". Nothing is rolled back, so a dropped connection never loses the first twenty pages.
 
-Import works on a new deck (title pre-filled from the file name) or appends to an existing one after its last slide. Multi-select image upload (`.jpg`, `.png`, `.webp`) uses the same route; the server runs `image-optimize.ts` (long edge capped, `auto` format) on what it receives.
+Import works on a new deck (title pre-filled from the file name) or appends to an existing one after its last slide. Multi-select image upload (`.jpg`, `.png`, `.webp`) uses the same route, one image per request; the server runs `image-optimize.ts` (long edge capped, `auto` format, so a WebP is stored as JPEG or PNG) on what it receives.
 
 ## Live slides: the poll kind
 
@@ -89,7 +91,7 @@ All under `/api/org`, session required, `orgId` in the query or body, reads batc
 | `GET /presentations` | work | Every deck: title, status, slide count, first slide's file, the meetings it is attached to |
 | `POST /presentations` | work | `{ title, description? }` → a draft deck |
 | `GET /presentations/:id` | work or view | The deck and its slides in order (members: published only, draft-poll slides left out) |
-| `PATCH /presentations/:id` | work | `title`, `description`, `status`, `show_before_meeting` |
+| `PATCH /presentations/:id` | work | `title`, `description`, `status`, `show_before_meeting`. Publishing a deck with no slides is refused (400, "Add a slide before publishing") |
 | `DELETE /presentations/:id` | work | The deck, its slides, their files |
 | `POST /presentations/:id/slides` | work | Multipart, one image, optional `alt_text` → an image slide at the end |
 | `POST /presentations/:id/slides/live` | work | `{ kind, ref }` → a live slide at the end |
