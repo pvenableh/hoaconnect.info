@@ -717,6 +717,12 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - Seen, not changed: Terry has no Tasks page; tasks live only on Home. The More grid hyphenates "RESPONSIBILI-TIES", as ee381884 chose. The Pay badge reads 2 (unread `payment` notices, as the admin walk noted). The demo was reset during the walk, so dates moved (the meeting to Dec 15, the project's target to Nov 28). Nothing was approved, voted, closed or paid, and nothing was written to Directus.
   - Seen live as Terry Team on the iPhone 17: Home, Pay, Projects (list and one project), Meetings, Polls and More, before and after. Home's Projects and Documents rows were followed. `check:phone --role team --deep` passes all 14 routes; two earlier runs each failed one route on a passing 503 or 500 from Directus.
 
+- Close-out of the iPhone Safari pass (2026-12-03, conductor):
+  - Merged on local main, nothing pushed: the team walk (2b5ea39c to e08e7d00, then 019e59e9), the admin's Money pages (fec550b3, c0e84f24), in-app pages without the marketing footer (db5a3ef5, 16cc0397), the Privacy Policy and Terms of Service (f84203bb, 5902409a), and Ask over the demo Ledger (0cca4863, 69a623f7, caabbfc3: an entry's embedded text leaves out ids and the old state, and `ASK_MIN_SCORE` is 0.37).
+  - Gate on 019e59e9: typecheck clean, 340 files and 5538 tests, 28 audits green. `check:phone --deep` passes for all six roles: admin 40, board 17, owner 15, tenant 14, team 14, manager 14 (tenant's first run hit one Directus 503 under load from parallel sessions and passed on rerun).
+  - Seen live as Owen Owner: Ask's "Which documents were published recently?" names the November Board Minutes, the Bylaws and the 2026 Operating Budget, each cited to its Ledger entry.
+  - Still with Peter: a lawyer's review of `/privacy` and `/terms` (entity name, Florida law, Miami-Dade courts are placeholders); a deploy, since the 07:10 UTC notices cron on Vercel still runs a build from before 7ed60ad4 and writes uncategorized bell rows nightly; renaming the "Admin" expense category, which reads as a person in the Ledger.
+
 ## 8. Not in this plan
 
 Sales, leases and resale certificates as features; new reports; the public landing and
