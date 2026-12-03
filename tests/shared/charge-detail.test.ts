@@ -5,14 +5,16 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  approvalView,
   chargeDetailFilter,
   chargeHome,
   chargeReceipt,
   isWaived,
   paymentMethodLabel,
   paymentReference,
+  paymentsCovering,
   splitChargeAndFees,
-  succeededPayments,
+  waiverNote,
 } from "#core/shared/billing/charge-detail";
 
 const card = {
@@ -58,25 +60,33 @@ describe("paymentReference", () => {
   });
 });
 
-describe("succeededPayments", () => {
-  it("keeps only payments that went through, oldest first, and skips bare ids", () => {
-    const failed = { ...card, id: "tx-failed", status: "failed" };
-    const out = succeededPayments({ transactions: [card, failed, manual] as any });
+describe("paymentsCovering", () => {
+  const auto = { ...card, id: "t-auto", amount: "500.00", payment_request: "c-1", metadata: { charge_ids: "c-1,c-2" } };
+  it("finds the payments linked to the charge, oldest first, only those that went through", () => {
+    const failed = { ...card, id: "tx-failed", status: "failed", payment_request: "c-2" };
+    const own = { ...manual, payment_request: "c-2" };
+    const out = paymentsCovering([auto, failed, own, { ...card, payment_request: { id: "c-2" } }], "c-2");
     expect(out.map((p) => p.id)).toEqual(["abcdef12-3456", "tx-card"]);
-    expect(succeededPayments({ transactions: ["tx-1", "tx-2"] })).toEqual([]);
-    expect(succeededPayments({ transactions: null })).toEqual([]);
+  });
+  it("leaves the links and metadata behind", () => {
+    const [p] = paymentsCovering([auto], "c-1");
+    expect(p).not.toHaveProperty("metadata");
+    expect(p).not.toHaveProperty("payment_request");
+  });
+  it("ignores another charge's payment", () => {
+    expect(paymentsCovering([auto], "c-3")).toEqual([]);
   });
 });
 
 describe("chargeReceipt", () => {
   it("is null until the charge is paid", () => {
-    expect(chargeReceipt({ id: "c", status: "active", transactions: [card] })).toBeNull();
-    expect(chargeReceipt({ id: "c", status: "partially_paid", transactions: [card] })).toBeNull();
-    expect(chargeReceipt({ id: "c", status: "canceled" })).toBeNull();
+    expect(chargeReceipt({ id: "c", status: "active" }, [card])).toBeNull();
+    expect(chargeReceipt({ id: "c", status: "partially_paid" }, [card])).toBeNull();
+    expect(chargeReceipt({ id: "c", status: "canceled" }, [])).toBeNull();
   });
 
   it("reads a card payment: paid date, amount paid, method, Stripe reference and receipt", () => {
-    const r = chargeReceipt({ id: "c", status: "paid", amount: "250.00", paid_at: "2026-12-02T15:00:01Z", transactions: [card] });
+    const r = chargeReceipt({ id: "c", status: "paid", amount: "250.00", paid_at: "2026-12-02T15:00:01Z" }, [card]);
     expect(r).toEqual({
       paidOn: "2026-12-02T15:00:01Z",
       amount: 250,
@@ -88,7 +98,7 @@ describe("chargeReceipt", () => {
 
   it("adds up a charge paid in parts and names each method once", () => {
     const second = { ...card, id: "tx-2", amount: 150, date_created: "2026-12-03T09:00:00Z", stripe_charge_id: "ch_789" };
-    const r = chargeReceipt({ id: "c", status: "paid", amount: 250, transactions: [manual, card, second] as any });
+    const r = chargeReceipt({ id: "c", status: "paid", amount: 250 }, [manual, card, second]);
     expect(r?.amount).toBe(500);
     expect(r?.method).toBe("Recorded by your community, Card ending 4242");
     expect(r?.reference).toBe("ch_789");
@@ -96,8 +106,14 @@ describe("chargeReceipt", () => {
   });
 
   it("still gives a receipt for a paid charge with no payment on file", () => {
-    const r = chargeReceipt({ id: "0f9e8d7c-aaaa", status: "paid", amount: "180", paid_at: "2026-10-01" });
+    const r = chargeReceipt({ id: "0f9e8d7c-aaaa", status: "paid", amount: "180", paid_at: "2026-10-01" }, []);
     expect(r).toEqual({ paidOn: "2026-10-01", amount: 180, method: "Not recorded", reference: "HOA-0F9E8D7C", receiptUrl: null });
+  });
+
+  it("shows this charge's share of a payment that covered several", () => {
+    const auto = { ...card, amount: "500.00", covers: 2 };
+    const r = chargeReceipt({ id: "c", status: "paid", amount: "250.00", amount_paid: "250.00" }, [auto]);
+    expect(r).toMatchObject({ amount: 250, method: "Card ending 4242", reference: "ch_456" });
   });
 });
 
@@ -127,9 +143,9 @@ describe("splitChargeAndFees", () => {
 
 describe("chargeDetailFilter", () => {
   it("narrows to the resident's own rows in this community, as the Pay list does", () => {
-    const f = chargeDetailFilter("org-1", "mem-1", "c");
+    const f = chargeDetailFilter("org-1", "u-1", "c");
     expect(f._and).toContainEqual({ organization: { _eq: "org-1" } });
-    expect(f._and).toContainEqual({ member: { _eq: "mem-1" } });
+    expect(f._and).toContainEqual({ member: { user: { _eq: "u-1" } } });
     expect(f._and).toContainEqual({ status: { _neq: "draft" } });
   });
 });
@@ -148,5 +164,37 @@ describe("chargeHome", () => {
     expect(chargeHome({ member: { units: [{ unit_id: { unit_number: "1" } }, { unit_id: { unit_number: "2" } }] } })).toBeNull();
     expect(chargeHome({ unit: "unit-id", member: "member-id" })).toBeNull();
     expect(chargeHome({})).toBeNull();
+  });
+});
+
+describe("approvalView", () => {
+  it("keeps kind, state, amount and decided date, and nothing else", () => {
+    const row = { charge: { id: "c" }, kind: "waive", state: "approved", amount: "40.00", decided_at: "2026-11-21", reason: "Hardship", requested_by: "u-1" } as any;
+    expect(approvalView(row)).toEqual({ charge: "c", kind: "waive", state: "approved", amount: 40, decided_at: "2026-11-21" });
+  });
+  it("drops superseded rounds and kinds that are not about a charge", () => {
+    expect(approvalView({ charge: "c", kind: "waive", state: "superseded" })).toBeNull();
+    expect(approvalView({ charge: "c", kind: "spend", state: "approved" })).toBeNull();
+    expect(approvalView({ charge: null, kind: "waive", state: "pending" })).toBeNull();
+  });
+});
+
+describe("waiverNote", () => {
+  const a = (over: Record<string, any>) => ({ charge: "c", kind: "waive" as const, state: "approved", amount: null, decided_at: null, ...over });
+  it("says an open waiver or move awaits the board", () => {
+    expect(waiverNote({ id: "c", status: "overdue" }, [a({ state: "pending" })])).toBe("Waiver requested · awaiting the board");
+    expect(waiverNote({ id: "c", status: "overdue" }, [a({ state: "cannot_approve" })])).toBe("Waiver requested · awaiting the board");
+    expect(waiverNote({ id: "c", status: "active" }, [a({ kind: "move", state: "pending" })])).toBe("A move to another home is awaiting the board");
+  });
+  it("says what an approved partial waiver took off", () => {
+    expect(waiverNote({ id: "c", status: "active" }, [a({ amount: 50 }), a({ amount: 12.5 })])).toBe("$62.50 waived");
+  });
+  it("says a full waiver waived it", () => {
+    expect(waiverNote({ id: "c", status: "canceled", waiver: "w" }, [a({})])).toBe("Waived by the board");
+    expect(waiverNote({ id: "c", status: "canceled" }, [a({})])).toBe("Waived by the board");
+  });
+  it("says nothing for a declined one, or another charge's", () => {
+    expect(waiverNote({ id: "c", status: "overdue" }, [a({ state: "rejected" })])).toBeNull();
+    expect(waiverNote({ id: "c", status: "overdue" }, [a({ charge: "other", state: "pending" })])).toBeNull();
   });
 });

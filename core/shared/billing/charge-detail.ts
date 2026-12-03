@@ -1,12 +1,16 @@
 // One charge, as the resident who owes it reads it on /[slug]/payments/:id:
-// the charge, the late fees it drew, the payments recorded against it, and,
-// once it is paid, the receipt. Pure: the page reads the rows (one read, the
-// Pay list's own scoping) and these decide what they say.
+// the charge, the late fees it drew, the payments that cover it, the board's
+// waivers on it, and, once it is paid, the receipt. Pure: the server route
+// (core/server/api/org/money/my-charges/[id].get.ts) reads the rows and these
+// decide what they say.
 //
-// A payment is a `payment_transactions` row linked by `payment_request`. Stripe
-// payments carry the method and last four; an admin's "Mark paid" writes one
-// with a `manual_<charge id>` intent id (core/server/api/org/payments/record.post.ts).
+// A payment is a `payment_transactions` row linked by `payment_request`.
+// Stripe payments carry the method and last four; an admin's "Mark paid"
+// writes one with a `manual_<charge id>` intent id
+// (core/server/api/org/payments/record.post.ts).
 import { num } from "../home/glances";
+
+const dollars = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
 
 export interface DetailPayment {
   id: string;
@@ -18,6 +22,14 @@ export interface DetailPayment {
   stripe_payment_intent_id?: string | null;
   stripe_charge_id?: string | null;
   receipt_url?: string | null;
+  /** How many charges this one payment covers (1 unless autopay paid several). */
+  covers?: number;
+}
+
+/** A transaction as the server reads it: the links that say which charges it pays. */
+export interface StoredPayment extends DetailPayment {
+  payment_request?: string | { id: string } | null;
+  metadata?: unknown;
 }
 
 export interface DetailCharge {
@@ -26,10 +38,10 @@ export interface DetailCharge {
   request_type?: string | null;
   source_id?: string | null;
   amount?: number | string | null;
+  amount_paid?: number | string | null;
   paid_at?: string | null;
   waiver?: unknown;
   withdrawn_at?: string | null;
-  transactions?: DetailPayment[] | string[] | null;
 }
 
 export interface ChargeReceipt {
@@ -64,27 +76,45 @@ const time = (d?: string | null) => {
   return Number.isFinite(t) ? t : 0;
 };
 
-/** The payments that went through, oldest first. Expanded rows only: bare ids say nothing. */
-export function succeededPayments(charge: Pick<DetailCharge, "transactions">): DetailPayment[] {
-  return (charge.transactions ?? [])
-    .filter((p): p is DetailPayment => !!p && typeof p === "object" && p.status === "succeeded")
-    .sort((a, b) => time(a.date_created) - time(b.date_created));
+/** The charge a payment is linked to. */
+export function chargeIdsOf(p: StoredPayment): string[] {
+  const linked = p.payment_request && typeof p.payment_request === "object" ? p.payment_request.id : p.payment_request;
+  return linked ? [String(linked)] : [];
+}
+
+/**
+ * The payments that went through for this charge, oldest first. Each carries
+ * `covers` and leaves its metadata behind: the page does not need the
+ * PaymentIntent's keys.
+ */
+export function paymentsCovering(rows: StoredPayment[], chargeId: string): DetailPayment[] {
+  return rows
+    .filter((p) => p.status === "succeeded")
+    .map((p) => ({ p, ids: chargeIdsOf(p) }))
+    .filter(({ ids }) => ids.includes(String(chargeId)))
+    .sort((a, b) => time(a.p.date_created) - time(b.p.date_created))
+    .map(({ p, ids }) => {
+      const { payment_request: _link, metadata: _meta, ...rest } = p;
+      return { ...rest, covers: Math.max(1, ids.length) };
+    });
 }
 
 /**
  * The receipt, for a paid charge only. A charge paid in parts names each
- * method once; one paid with no payment on file (paid with others in one
- * checkout, which links the payment to the first charge) reads "Not recorded".
+ * method once. When a payment covers several charges its amount is all of
+ * them, so the receipt shows what this charge took (`amount_paid`, else its
+ * amount). A paid charge with no payment on file reads "Not recorded".
  */
-export function chargeReceipt(charge: DetailCharge): ChargeReceipt | null {
+export function chargeReceipt(charge: DetailCharge, payments: DetailPayment[]): ChargeReceipt | null {
   if (charge.status !== "paid" || charge.withdrawn_at) return null;
-  const payments = succeededPayments(charge);
   const last = payments[payments.length - 1];
+  const shared = payments.some((p) => (p.covers ?? 1) > 1);
   const paidTotal = payments.reduce((s, p) => s + num(p.amount), 0);
+  const ownShare = num(charge.amount_paid) || num(charge.amount);
   const methods = [...new Set(payments.map(paymentMethodLabel))];
   return {
     paidOn: charge.paid_at ?? last?.date_created ?? null,
-    amount: paidTotal > 0 ? paidTotal : num(charge.amount),
+    amount: shared || paidTotal <= 0 ? ownShare : paidTotal,
     method: methods.length ? methods.join(", ") : "Not recorded",
     reference: last ? paymentReference(last) : `HOA-${String(charge.id).slice(0, 8).toUpperCase()}`,
     receiptUrl: last?.receipt_url ?? null,
@@ -93,6 +123,54 @@ export function chargeReceipt(charge: DetailCharge): ChargeReceipt | null {
 
 /** A charge the board waived in full: canceled, with a waive approval on it. */
 export const isWaived = (c: Pick<DetailCharge, "status" | "waiver">) => c.status === "canceled" && !!c.waiver;
+
+/**
+ * What a resident may see of a waive or move approval on their charge: what
+ * it is, where it stands, how much, and when it was decided. Never who asked,
+ * who voted, or why.
+ */
+export interface ChargeApprovalView {
+  charge: string;
+  kind: "waive" | "move";
+  state: string;
+  amount: number | null;
+  decided_at: string | null;
+}
+
+const OPEN = new Set(["pending", "cannot_approve"]);
+
+/** Pick a stored `money_approvals` row down to the resident's view; superseded rounds say nothing. */
+export function approvalView(row: {
+  charge?: string | { id: string } | null;
+  kind?: string | null;
+  state?: string | null;
+  amount?: number | string | null;
+  decided_at?: string | null;
+}): ChargeApprovalView | null {
+  const charge = row.charge && typeof row.charge === "object" ? row.charge.id : row.charge;
+  if (!charge || (row.kind !== "waive" && row.kind !== "move") || !row.state || row.state === "superseded") return null;
+  const amount = row.amount == null || row.amount === "" ? null : num(row.amount);
+  return { charge: String(charge), kind: row.kind, state: row.state, amount, decided_at: row.decided_at ?? null };
+}
+
+/**
+ * The line a charge shows for the board's decisions on it: an open waiver or
+ * move first ("awaiting the board"), else what an approved waiver took off
+ * ("$50.00 waived", or "Waived by the board" for all of it). Declined ones
+ * say nothing: the charge still reads as owed.
+ */
+export function waiverNote(charge: DetailCharge, approvals: ChargeApprovalView[]): string | null {
+  const mine = approvals.filter((a) => a.charge === String(charge.id));
+  if (mine.some((a) => a.kind === "waive" && OPEN.has(a.state))) return "Waiver requested · awaiting the board";
+  if (mine.some((a) => a.kind === "move" && OPEN.has(a.state))) return "A move to another home is awaiting the board";
+  if (isWaived(charge)) return "Waived by the board";
+  const cut = mine
+    .filter((a) => a.kind === "waive" && a.state === "approved" && (a.amount ?? 0) > 0)
+    .reduce((s, a) => s + (a.amount ?? 0), 0);
+  if (cut > 0) return `${dollars(cut)} waived`;
+  if (charge.status === "canceled" && mine.some((a) => a.kind === "waive" && a.state === "approved")) return "Waived by the board";
+  return null;
+}
 
 /**
  * The read returns the charge and the late fees it drew in one list. Split
@@ -108,13 +186,14 @@ export function splitChargeAndFees<T extends DetailCharge>(rows: T[], id: string
 
 /**
  * The Directus filter for one charge and its late fees, narrowed to the
- * resident's own rows in this community, as the Pay list is.
+ * caller's own rows in this community: the member policy's own-rows rule
+ * (`member.user`), written out because the server reads with its own token.
  */
-export function chargeDetailFilter(orgId: string, memberId: string, id: string) {
+export function chargeDetailFilter(orgId: string, userId: string, id: string) {
   return {
     _and: [
       { organization: { _eq: orgId } },
-      { member: { _eq: memberId } },
+      { member: { user: { _eq: userId } } },
       { status: { _neq: "draft" } },
       { _or: [{ id: { _eq: id } }, { _and: [{ source_id: { _eq: id } }, { request_type: { _eq: "late_fee" } }] }] },
     ],

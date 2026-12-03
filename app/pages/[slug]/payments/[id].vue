@@ -4,25 +4,27 @@
   the status Pay and Home show (chargeStatusLabel), the late fees it drew, the
   payments recorded against it and, once paid, a receipt that prints clean.
 
-  One read, scoped as the Pay list is: this community, this member's own rows
-  (and Directus's member policy reads only `member.user = $CURRENT_USER`). A
-  board member opening someone else's charge here finds nothing; they read it
-  from Charges. Paying reuses Home's pay sheet: no second payment flow.
+  One server read (GET /api/org/money/my-charges/:id), scoped as the Pay list
+  is: this community, the caller's own rows. It also brings what a member's
+  token cannot read: the board's waivers on the charge (kind, state, amount,
+  decided date only). A board member opening someone else's charge here finds
+  nothing; they read it from Charges. Paying reuses Home's pay sheet: no
+  second payment flow.
 -->
 <script setup lang="ts">
 import type { PaymentRequest } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { num, owed } from "#core/shared/home/glances";
 import {
-  chargeDetailFilter,
   chargeHome,
   chargeReceipt,
   isWaived,
   paymentMethodLabel,
   paymentReference,
-  splitChargeAndFees,
-  succeededPayments,
+  waiverNote,
+  type ChargeApprovalView,
   type DetailCharge,
+  type DetailPayment,
 } from "#core/shared/billing/charge-detail";
 
 definePageMeta({
@@ -35,45 +37,47 @@ type ChargeRow = PaymentRequest & DetailCharge;
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
-const { list } = useDirectusItems<ChargeRow>("payment_requests");
 
 const chargeId = computed(() => String(route.params.id));
-// payment_requests.member is a hoa_members M2O; currentOrg is that row.
-const memberId = computed(() => currentOrg.value?.id ?? null);
 const orgName = computed(() => (currentOrg.value?.organization as { name?: string } | undefined)?.name ?? "");
 
-const { data: rows, status, refresh } = await useAsyncData(
+interface ChargeDetail {
+  charge: ChargeRow;
+  lateFees: ChargeRow[];
+  payments: DetailPayment[];
+  approvals: ChargeApprovalView[];
+}
+
+const { data: detail, status, refresh } = await useAsyncData(
   `member-charge-${chargeId.value}`,
-  async () => {
-    if (!selectedOrgId.value || !memberId.value) return [];
-    return ((await list({
-      fields: [
-        "id", "title", "description", "status", "request_type", "source", "source_id",
-        "amount", "amount_paid", "amount_remaining", "due_date", "paid_at", "period_start", "period_end",
-        "waiver", "withdrawn_at", "organization", "member.id", "unit.unit_number",
-        "member.units.is_primary_unit", "member.units.end_date", "member.units.unit_id.unit_number",
-        "transactions.id", "transactions.amount", "transactions.status", "transactions.date_created",
-        "transactions.stripe_payment_method", "transactions.last4", "transactions.stripe_payment_intent_id",
-        "transactions.stripe_charge_id", "transactions.receipt_url",
-      ],
-      filter: chargeDetailFilter(String(selectedOrgId.value), String(memberId.value), chargeId.value),
-      sort: ["date_created"],
-      limit: 50,
-    })) || []) as ChargeRow[];
+  async (): Promise<ChargeDetail | null> => {
+    if (!selectedOrgId.value) return null;
+    try {
+      return await $fetch<ChargeDetail>(`/api/org/money/my-charges/${encodeURIComponent(chargeId.value)}`, {
+        query: { orgId: selectedOrgId.value },
+      });
+    } catch (e) {
+      // Not theirs, gone, or a draft: the page says "Charge not found".
+      if ((e as { statusCode?: number })?.statusCode === 404) return null;
+      throw e;
+    }
   },
-  { watch: [selectedOrgId, memberId, chargeId], server: false }
+  { watch: [selectedOrgId, chargeId], server: false }
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 
-const split = computed(() => splitChargeAndFees(rows.value || [], chargeId.value));
-const charge = computed(() => split.value.charge);
-const lateFees = computed(() => split.value.lateFees);
-const payments = computed(() => (charge.value ? succeededPayments(charge.value) : []));
-const receipt = computed(() => (charge.value ? chargeReceipt(charge.value) : null));
+const charge = computed(() => detail.value?.charge ?? null);
+const lateFees = computed(() => detail.value?.lateFees ?? []);
+const payments = computed(() => detail.value?.payments ?? []);
+const approvals = computed(() => detail.value?.approvals ?? []);
+const receipt = computed(() => (charge.value ? chargeReceipt(charge.value, payments.value) : null));
+const note = (r: ChargeRow) => waiverNote(r, approvals.value);
 const open = computed(() => !!charge.value && isOpenCharge(charge.value as any));
-const waived = computed(() => !!charge.value && isWaived(charge.value));
+// Waived in full: the stored waiver link, or an approved waiver on a canceled charge.
+const isWaivedRow = (r: ChargeRow) => isWaived(r) || (r.status === "canceled" && note(r) === "Waived by the board");
+const waived = computed(() => !!charge.value && isWaivedRow(charge.value));
 const due = computed(() => (charge.value ? owed(charge.value as any) : 0));
 const home = computed(() => (charge.value ? chargeHome(charge.value as Parameters<typeof chargeHome>[0]) : null));
 const typeTag = computed(() => (charge.value ? chargeTypeTag(charge.value as any) : null));
@@ -97,7 +101,7 @@ const currency = (value?: number | string | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(num(value));
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const formatDate = (d?: string | null) => formatCalendarDay(d, { year: "numeric", month: "long", day: "numeric" });
-const statusLabel = (r: ChargeRow) => (isWaived(r) ? "Waived" : chargeStatusLabel(r as any));
+const statusLabel = (r: ChargeRow) => (isWaivedRow(r) ? "Waived" : chargeStatusLabel(r as any));
 const statusClass = (r: ChargeRow) =>
   chargeStatusLabel(r as any) === "Upcoming" ? "t-bg-subtle t-text-secondary" : chargeStatusClass(r as any);
 </script>
@@ -141,6 +145,10 @@ const statusClass = (r: ChargeRow) =>
                 <template v-if="receipt">Paid {{ formatDate(receipt.paidOn) }}</template>
                 <template v-else-if="waived">Waived by the board</template>
                 <template v-else>Due {{ formatDate(charge.due_date) }}</template>
+              </p>
+              <!-- An open waiver or move, or what a partial waiver took off. -->
+              <p v-if="!waived && note(charge)" class="text-sm t-text-secondary mt-1" data-testid="charge-waiver">
+                {{ note(charge) }}
               </p>
             </div>
             <span
@@ -256,6 +264,7 @@ const statusClass = (r: ChargeRow) =>
               <div class="min-w-0">
                 <p class="t-text text-sm font-medium truncate">{{ fee.title }}</p>
                 <span class="inline-flex mt-1 px-2 py-0.5 rounded-full text-xs font-medium" :class="statusClass(fee)">{{ statusLabel(fee) }}</span>
+                <p v-if="!isWaivedRow(fee) && note(fee)" class="text-xs t-text-muted mt-1">{{ note(fee) }}</p>
               </div>
               <span class="t-text text-sm tabular-nums shrink-0">{{ currency(fee.amount) }}</span>
             </NuxtLink>

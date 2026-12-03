@@ -1,0 +1,169 @@
+/**
+ * GET /api/org/money/my-charges/[id]: a resident's own charge, with its late
+ * fees, its payments and the board's waive and move approvals, cut to what a
+ * resident may see. Someone else's charge, or one in another community, is refused.
+ *
+ * The reads go through a small in-memory Directus that applies each filter
+ * (_and, _or, _eq, _neq, _in, and `member.user`), so the route's own scoping is
+ * what is tested, not a stub's.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const LENOX = "org-lenox";
+const OTHER = "org-other";
+const OWEN = { id: "m-owen", user: "u-owen" };
+const SOFIA = { id: "m-sofia", user: "u-sofia" };
+const OWEN_ELSEWHERE = { id: "m-owen-2", user: "u-owen" };
+
+let TABLES: Record<string, any[]>;
+let session: { user: { id: string } } | null;
+/** The communities the caller is an active member of. */
+let memberOf: string[];
+let batches: Record<string, any>[];
+
+function match(row: any, filter: any): boolean {
+  if (!filter) return true;
+  return Object.entries(filter).every(([k, cond]: [string, any]) => {
+    if (k === "_and") return cond.every((f: any) => match(row, f));
+    if (k === "_or") return cond.some((f: any) => match(row, f));
+    const v = row[k];
+    if (cond && typeof cond === "object" && !("_eq" in cond) && !("_neq" in cond) && !("_in" in cond)) {
+      return v && typeof v === "object" ? match(v, cond) : false;
+    }
+    const scalar = v && typeof v === "object" ? v.id : v;
+    if ("_eq" in cond) return scalar === cond._eq;
+    if ("_neq" in cond) return scalar !== cond._neq;
+    if ("_in" in cond) return cond._in.includes(scalar);
+    return false;
+  });
+}
+
+const charge = (over: Record<string, any>) => ({
+  organization: LENOX,
+  member: OWEN,
+  status: "active",
+  request_type: "monthly_dues",
+  source_id: null,
+  amount: "250.00",
+  ...over,
+});
+const tx = (over: Record<string, any>) => ({
+  organization: LENOX,
+  member: OWEN,
+  status: "succeeded",
+  amount: "250.00",
+  date_created: "2026-11-03T10:00:00Z",
+  stripe_payment_intent_id: `pi_${over.id}`,
+  payment_request: null,
+  metadata: null,
+  ...over,
+});
+
+beforeEach(() => {
+  session = { user: { id: "u-owen" } };
+  memberOf = [LENOX];
+  batches = [];
+  TABLES = {
+    payment_requests: [
+      charge({ id: "c-nov", title: "Monthly dues — November 2026", status: "overdue" }),
+      charge({ id: "fee-nov", title: "Late fee — due November 1", request_type: "late_fee", source_id: "c-nov", amount: "25.00" }),
+      charge({ id: "c-oct", title: "Monthly dues — October 2026", status: "paid", amount_paid: "250.00" }),
+      charge({ id: "c-sep", title: "Monthly dues — September 2026", status: "paid", amount_paid: "250.00" }),
+      charge({ id: "c-sofia", member: SOFIA }),
+      charge({ id: "c-elsewhere", organization: OTHER, member: OWEN_ELSEWHERE }),
+      charge({ id: "c-draft", status: "draft" }),
+    ],
+    payment_transactions: [
+      // Autopay paid September and October in one payment, linked to September only.
+      tx({ id: "t-auto", amount: "500.00", payment_request: "c-sep", metadata: { charge_ids: "c-sep,c-oct", autopay: "true" }, stripe_payment_method: "card", last4: "4242" }),
+      tx({ id: "t-failed", status: "failed", payment_request: "c-oct" }),
+      tx({ id: "t-sofia", member: SOFIA, payment_request: "c-oct", metadata: { charge_ids: "c-oct" } }),
+    ],
+    money_approvals: [
+      { organization: LENOX, charge: "c-nov", kind: "waive", state: "pending", amount: null, decided_at: null, reason: "Hardship", requested_by: "u-admin" },
+      { organization: LENOX, charge: "c-nov", kind: "waive", state: "superseded", amount: "100.00", decided_at: "2026-11-20" },
+      { organization: LENOX, charge: "fee-nov", kind: "waive", state: "approved", amount: "10.00", decided_at: "2026-11-21" },
+      { organization: LENOX, charge: "c-sofia", kind: "waive", state: "approved", amount: null, decided_at: "2026-11-21" },
+      { organization: LENOX, charge: "c-nov", kind: "spend", state: "approved" },
+    ],
+  };
+
+  vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
+  vi.stubGlobal("getRouterParam", (e: any, k: string) => e?.__params?.[k]);
+  vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message), o));
+  vi.stubGlobal("requireAuthenticatedUser", async () => {
+    if (!session) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
+    return { userId: session.user.id };
+  });
+  vi.stubGlobal("requireMembership", async (_e: any, orgId: string) => {
+    if (!memberOf.includes(orgId)) throw Object.assign(new Error("You must be a member of this organization"), { statusCode: 403 });
+    return { isMember: true, memberId: orgId === LENOX ? OWEN.id : OWEN_ELSEWHERE.id };
+  });
+  vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+    batches.push(specs);
+    return Object.fromEntries(
+      Object.entries(specs).map(([k, s]) => [k, TABLES[s.collection].filter((r) => match(r, s.filter)).map((r) => ({ ...r }))])
+    );
+  });
+});
+
+const call = async (id: string, orgId: string | undefined = LENOX) => {
+  const { default: handler } = await import("#core/server/api/org/money/my-charges/[id].get");
+  return (handler as any)({ __query: orgId ? { orgId } : {}, __params: { id } });
+};
+
+describe("a resident's own charge", () => {
+  it("returns the charge, its late fee, and the open waiver as a resident may see it", async () => {
+    const out = await call("c-nov");
+    expect(out.charge.id).toBe("c-nov");
+    expect(out.lateFees.map((f: any) => f.id)).toEqual(["fee-nov"]);
+    expect(out.payments).toEqual([]);
+    // Pending and approved waivers on the charge and its fee; superseded and non-charge kinds dropped.
+    expect(out.approvals).toEqual([
+      { charge: "c-nov", kind: "waive", state: "pending", amount: null, decided_at: null },
+      { charge: "fee-nov", kind: "waive", state: "approved", amount: 10, decided_at: "2026-11-21" },
+    ]);
+    // Nothing of who asked or why.
+    expect(JSON.stringify(out.approvals)).not.toMatch(/Hardship|u-admin|requested_by|reason/);
+  });
+
+  it("returns the payments linked to the charge", async () => {
+    const sep = await call("c-sep");
+    expect(sep.payments.map((p: any) => p.id)).toEqual(["t-auto"]);
+    expect(sep.payments[0]).not.toHaveProperty("metadata");
+  });
+
+  it("reads only the charge member's own payments, in this community", async () => {
+    await call("c-oct");
+    const payments = batches[1].payments;
+    expect(payments.filter._and ?? payments.filter).toMatchObject({ organization: { _eq: LENOX }, member: { _eq: OWEN.id } });
+  });
+});
+
+describe("refused", () => {
+  it("someone else's charge in the same community is a 404, and nothing past the charge is read", async () => {
+    await expect(call("c-sofia")).rejects.toMatchObject({ statusCode: 404 });
+    expect(batches).toHaveLength(1);
+  });
+
+  it("a charge in another community is a 403 when the caller is not a member there", async () => {
+    await expect(call("c-elsewhere", OTHER)).rejects.toMatchObject({ statusCode: 403 });
+    expect(batches).toHaveLength(0);
+  });
+
+  it("a charge in another community, asked for under this one, is a 404", async () => {
+    memberOf = [LENOX, OTHER];
+    await expect(call("c-elsewhere", LENOX)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("a draft is not a charge yet", async () => {
+    await expect(call("c-draft")).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("needs a session and an orgId", async () => {
+    await expect(call("c-nov", "")).rejects.toMatchObject({ statusCode: 400 });
+    session = null;
+    await expect(call("c-nov")).rejects.toMatchObject({ statusCode: 401 });
+  });
+});
