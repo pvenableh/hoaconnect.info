@@ -70,8 +70,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Ids and prior states are left out (`SKIP_KEY`, and any UUID). Nobody asks
  * about a document by its UUID, and hex or a stale status in the embedded text
  * only dilutes it: the 2026 Operating Budget's "published" entry scored 0.371
- * against "Which documents were published recently?", under `ASK_MIN_SCORE`,
- * with its document id and "draft" in the text.
+ * against "Which documents were published recently?", under the then floor of
+ * 0.38, with its document id and "draft" in the text.
  */
 function payloadTerms(payload: Record<string, unknown> | null | undefined): string[] {
   if (!payload || typeof payload !== "object") return [];
@@ -210,7 +210,16 @@ export interface SelectOptions {
 }
 
 export const ASK_TOP_K = 8;
-export const ASK_MIN_SCORE = 0.38;
+/**
+ * The Ledger floor, for the vector path and the lexical fallback alike.
+ *
+ * 0.37 rather than 0.38 (Peter, 2026-12-03): in the demo, "Which documents
+ * were published recently?" scored the 2026 Operating Budget's entry 0.3725,
+ * just under 0.38, so Ask named two of the three documents. The cost is a
+ * looser floor for off-topic questions; "cite or refuse" still holds for a
+ * question nothing reaches.
+ */
+export const ASK_MIN_SCORE = 0.37;
 export const ASK_RECENCY_FLOOR = 3;
 
 /**
