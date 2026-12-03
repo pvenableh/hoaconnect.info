@@ -22,6 +22,8 @@ const props = withDefaults(
     delay?: number;
     itemClass?: string | ((item: T) => string);
     undo?: boolean;
+    /** What to call a moved item in the announcement; its key when omitted. */
+    itemName?: (item: T) => string;
   }>(),
   { label: "list", orientation: "both", delay: 280, undo: true }
 );
@@ -47,7 +49,7 @@ async function commit(next: T[], previous: T[], from: number, to: number) {
   emit("update:modelValue", next);
   emit("reorder", { from, to, items: next, previous });
   const moved = next[to];
-  const name = moved ? keyOf(moved) : "item";
+  const name = moved ? (props.itemName?.(moved) ?? keyOf(moved)) : "item";
   live.value = `Moved ${name} to position ${to + 1} of ${next.length}`;
   if (!props.undo || !import.meta.client) return;
   const { toast } = await import("vue-sonner");

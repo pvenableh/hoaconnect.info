@@ -23,6 +23,15 @@ const boardroomMinutes = useBoardroomMinutes(boardroomOrgId);
 const minutesHref = computed(() => buildOrgPath("/admin/meetings/minutes"));
 watch(boardroomOrgId, (id) => id && isAdminOfCurrentDomain.value && boardroomMinutes.refresh(6), { immediate: true });
 
+// Meetings and their decks are two views of one area; the tab lives in the URL
+// (`?tab=presentations`), which is where the deck editor's Back returns to.
+const TABS = [
+  { value: "meetings", label: "Meetings", icon: "lucide:calendar-days" },
+  { value: "presentations", label: "Presentations", icon: "lucide:presentation" },
+];
+const activeTab = useTabQuery({ values: TABS.map((t) => t.value), fallback: "meetings" });
+const presentationsList = ref<{ openNew: () => void } | null>(null);
+
 const { currentOrg, selectedOrgId } = await useSelectedOrg();
 const organization = computed(() => currentOrg.value?.organization || null);
 const orgId = computed(() => selectedOrgId.value);
@@ -197,7 +206,10 @@ const handleAdd = () => {
   showModal.value = true;
 };
 // "+ New → New Meeting" and Spotlight land here with ?new=meeting.
-useCreateIntent("meeting", handleAdd);
+useCreateIntent("meeting", () => {
+  activeTab.value = "meetings";
+  handleAdd();
+});
 
 const handleEdit = (m: any) => {
   resetForm();
@@ -363,12 +375,22 @@ const agendaList = computed<AgendaItem[]>({
           description="Post notices, agendas, minutes & recordings for your community."
         >
           <template #actions>
-            <AppButton @click="handleAdd">
+            <AppButton v-if="activeTab === 'presentations'" @click="presentationsList?.openNew()">
+              <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
+              New presentation
+            </AppButton>
+            <AppButton v-else @click="handleAdd">
               <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
               New meeting
             </AppButton>
           </template>
         </AppPageHeader>
+
+        <AppSegmentedControl v-model="activeTab" :items="TABS" label="Meetings views" />
+
+        <AppTabPanels :value="activeTab" :items="TABS">
+        <PresentationsList v-if="activeTab === 'presentations'" ref="presentationsList" :org-id="orgId" />
+        <div v-else class="space-y-6">
 
         <!--
           Records is where the dock now lands, so the first thing on it is the
@@ -489,6 +511,8 @@ const agendaList = computed<AgendaItem[]>({
             </template>
           </AppEmptyState>
         </div>
+        </div>
+        </AppTabPanels>
       </PageContainer>
 
     <!-- Create / edit dialog -->
