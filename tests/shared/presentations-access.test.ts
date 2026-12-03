@@ -134,6 +134,38 @@ describe("view is an active member, for a published deck on a published meeting 
   });
 });
 
+describe("a member sees a deck only on a meeting that reaches them", () => {
+  const unreached = (m: DeckMeetingState): DeckMeetingState => ({ ...m, reaches: false });
+
+  it("a meeting that does not reach the caller does not count, started or with the switch on", () => {
+    expect(decide(callers.member, deck("published", [unreached(started())])).canView).toBe(false);
+    expect(decide(callers.boardSeat, deck("published", [unreached(started())])).canView).toBe(false);
+    expect(decide(callers.member, deck("published", [unreached(upcoming())], true)).canView).toBe(false);
+  });
+
+  it("one meeting that reaches them is enough", () => {
+    expect(decide(callers.member, deck("published", [unreached(started()), started()])).canView).toBe(true);
+    expect(decide(callers.member, deck("published", [unreached(started()), { ...started(), reaches: true }])).canView).toBe(true);
+  });
+
+  it("reaching does not stand in for the other switches", () => {
+    expect(decide(callers.member, deck("published", [unreached(started()), upcoming()])).canView).toBe(false);
+    expect(decide(callers.member, deck("published", [{ ...started(false), reaches: true }])).canView).toBe(false);
+    expect(decide(callers.member, deck("draft", [{ ...started(), reaches: true }])).canView).toBe(false);
+  });
+
+  it("absent or null counts as reaching: today every published meeting reaches every member", () => {
+    expect(decide(callers.member, deck("published", [started()])).canView).toBe(true);
+    expect(decide(callers.member, deck("published", [{ ...started(), reaches: null }])).canView).toBe(true);
+  });
+
+  it("never limits whoever works meetings", () => {
+    for (const who of ["admin", "grantedManager", "helper"] as const) {
+      expect(decide(callers[who], deck("published", [unreached(started())]))).toMatchObject({ canWork: true, canView: true });
+    }
+  });
+});
+
 describe("a member sees a deck once its meeting has started", () => {
   it("not before the meeting, with the switch off", () => {
     expect(decide(callers.member, beforeItsMeeting).canView).toBe(false);

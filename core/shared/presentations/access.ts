@@ -7,14 +7,18 @@
  *   view = an active member, when the deck is published AND attached to at
  *          least one published meeting that has started (`meeting_date <= now`;
  *          no date means not started). With the deck's `show_before_meeting`
- *          on, the meeting need not have started.
+ *          on, the meeting need not have started. The meeting must also reach
+ *          the caller (its audience, docs/spec-meeting-audience.md).
  *
  * Work is not membership and membership is not work. A board seat on its own
  * is a member here, exactly as it is for the meetings routes. A manager with
  * no grant and no seat has nothing: the role is the same in every community
  * they work for, the grant is this community's switch.
  *
- * `target_audience` is not applied (stated in the spec, not closed).
+ * Whether a meeting reaches the caller is decided by whoever assembles the
+ * deck state (`reaches`); this file only requires it. Absent counts as true:
+ * until the audience spec is built, every published meeting reaches every
+ * member. Work is never limited by it.
  *
  * The hats are the caller's in the deck's own community. A deck of another
  * community is a 404 before this is asked; the server half does that.
@@ -45,6 +49,11 @@ export interface PresentationDeckState {
 export interface DeckMeetingState {
   readonly is_published?: boolean | null;
   readonly meeting_date?: string | null;
+  /**
+   * Whether the meeting's audience includes the caller (`meetingReaches`,
+   * docs/spec-meeting-audience.md). Only `false` keeps a member out.
+   */
+  readonly reaches?: boolean | null;
 }
 
 type Instant = Date | string | number;
@@ -84,12 +93,12 @@ export function canWorkPresentations(hats: PresentationViewerHats): boolean {
 
 /**
  * What a member may open: a published deck on at least one published meeting
- * that has started, or that need not have (`show_before_meeting`).
+ * that reaches them and has started, or need not have (`show_before_meeting`).
  */
 export function isDeckOpenToMembers(deck: PresentationDeckState, now: Instant): boolean {
   if (deck.status !== "published") return false;
   const early = deck.show_before_meeting === true;
-  return deck.meetings.some((m) => m.is_published === true && (early || hasMeetingStarted(m, now)));
+  return deck.meetings.some((m) => m.is_published === true && m.reaches !== false && (early || hasMeetingStarted(m, now)));
 }
 
 export function decidePresentationAccess(hats: PresentationViewerHats, deck: PresentationDeckState, now: Instant): PresentationAccess {
