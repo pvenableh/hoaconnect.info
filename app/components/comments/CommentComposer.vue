@@ -122,7 +122,7 @@ const submit = async () => {
       >
         <input type="checkbox" v-model="isInternal" class="rounded t-border" />
         <Icon name="lucide:lock" class="w-3 h-3" />
-        Internal (board only)
+        Internal (staff only)
       </label>
       <span v-else />
 
