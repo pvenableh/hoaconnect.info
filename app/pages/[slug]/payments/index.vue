@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
-import { dueSplit, isUpcoming, num, owed } from "#core/shared/home/glances";
+import { dueSplit, num, owed } from "#core/shared/home/glances";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -130,10 +130,12 @@ const currency = (value?: number | null) =>
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "numeric", month: "long", day: "numeric" }, "No due date");
 
-// An active charge whose due date is still ahead is "Upcoming": a "Due" pill
-// beside "Due January 1" said due twice, about a charge not due yet.
-const statusLabel = (r: PaymentRequest) =>
-  r.status === "active" && isUpcoming(r) ? "Upcoming" : STATUS_LABEL[r.status as string] || r.status;
+// The pill reads as the admin's Charges and Home do (chargeStatusLabel): "Upcoming"
+// before the due day, "Due" on it, "Overdue" after it, even while the stored
+// status is still `active`. An upcoming charge stays grey here: nothing is asked yet.
+const statusLabel = (r: PaymentRequest) => chargeStatusLabel(r as any);
+const statusClass = (r: PaymentRequest) =>
+  statusLabel(r) === "Upcoming" ? "t-bg-subtle t-text-secondary" : chargeStatusClass(r as any);
 
 // The type tag repeats the title when the title already names it
 // ("Monthly dues — November 2026" over "Monthly Dues").
@@ -142,10 +144,6 @@ const showType = (r: PaymentRequest) => {
   return !!label && !String(r.title || "").toLowerCase().includes(String(label).toLowerCase());
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  active: "Due", overdue: "Overdue", partially_paid: "Partially Paid",
-  paid: "Paid", canceled: "Canceled",
-};
 const TYPE_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues", assessment: "Assessment", late_fee: "Late Fee", other: "Other",
 };
@@ -209,12 +207,7 @@ const TYPE_LABEL: Record<string, string> = {
                   <h3 class="font-semibold t-text">{{ request.title }}</h3>
                   <span
                     class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
-                    :class="{
-                      'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200': request.status === 'overdue',
-                      'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200': request.status === 'active' && !isUpcoming(request),
-                      't-bg-subtle t-text-secondary': request.status === 'active' && isUpcoming(request),
-                      'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200': request.status === 'partially_paid',
-                    }"
+                    :class="statusClass(request)"
                   >{{ statusLabel(request) }}</span>
                 </div>
                 <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
