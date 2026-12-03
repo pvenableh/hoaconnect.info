@@ -94,6 +94,11 @@ function makeDirectus(opts: { missingFields?: string[] } = {}) {
       };
       return respond(Array.isArray(body) ? body.map(make) : make(body));
     }
+    if (method === "PATCH" && !id && body?.keys) {
+      const hit = rows.filter((r) => body.keys.includes(r.id));
+      hit.forEach((r) => Object.assign(r, body.data));
+      return respond(hit);
+    }
     if (method === "PATCH") {
       const row = rows.find((r) => r.id === id);
       if (!row) return new Response("not found", { status: 404 });
@@ -258,6 +263,19 @@ describe("seedDemos — Round 3 is idempotent", () => {
     }
     // The purge does not touch channels, the DM or the ledger, so they were not rebuilt.
     expect(fake.table("hoa_channels").filter((c) => c.is_dm)).toHaveLength(2);
+  });
+
+  it("the nightly reset archives the unread notices of the rows it deletes", async () => {
+    await seed(fake);
+    const ann = { id: "ann-water", organization: orgId(fake, "demo"), title: "Water shut-off" };
+    fake.table("hoa_announcements").push(ann);
+    fake.table("notifications").push(
+      { id: 901, collection: "hoa_announcements", item: ann.id, status: "inbox", subject: "Please acknowledge" },
+      { id: 902, collection: "hoa_announcements", item: "someone-elses", status: "inbox", subject: "Not the demo's" },
+    );
+    const purged = await purgeDemoContent(io(fake));
+    expect(purged.notifications).toBe(1);
+    expect(fake.table("notifications").map((n) => [n.id, n.status])).toEqual([[901, "archived"], [902, "inbox"]]);
   });
 
   it("moves forward with the calendar: a later day reschedules the one email and slides the window, without duplicating", async () => {

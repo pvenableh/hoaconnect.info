@@ -795,6 +795,23 @@ async function seedLedger(c: Round3Ctx, def: DemoDef, cfg: DemoRound3Def, t: Rou
  * by seedDemos() (it runs right after this) rather than by hand. Channels, the
  * DM and the paid ledger are not purged: seedDemos() keeps those current itself.
  */
+/** Archive the unread notices that point at rows just deleted (as withdrawItemNotifications does). */
+export async function archiveNoticesFor(dx: (path: string, init?: RequestInit) => Promise<any>, collection: string, ids: string[]): Promise<number> {
+  let archived = 0;
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    try {
+      const rows = (await dx(`/notifications${qs({ filter: { collection: { _eq: collection }, item: { _in: chunk }, status: { _eq: "inbox" } }, fields: "id", limit: -1 })}`))?.data || [];
+      if (!rows.length) continue;
+      await dx(`/notifications`, { method: "PATCH", body: JSON.stringify({ keys: rows.map((r: any) => r.id), data: { status: "archived" } }) });
+      archived += rows.length;
+    } catch {
+      /* best-effort: a notice left behind is noise, not a failed reset */
+    }
+  }
+  return archived;
+}
+
 export async function purgeDemoContent(io: SeedIO): Promise<Record<string, number>> {
   const dx = makeClient(io);
   const log = io.log || (() => {});
@@ -807,7 +824,14 @@ export async function purgeDemoContent(io: SeedIO): Promise<Record<string, numbe
     for (const col of COLLECTIONS) {
       try {
         const rows = (await dx(`/items/${col}${qs({ filter: { organization: { _eq: org.id } }, fields: "id", limit: 500 })}`))?.data || [];
-        if (rows.length && !io.dry) await dx(`/items/${col}`, { method: "DELETE", body: JSON.stringify(rows.map((r: any) => r.id)) });
+        if (rows.length && !io.dry) {
+          const ids = rows.map((r: any) => String(r.id));
+          await dx(`/items/${col}`, { method: "DELETE", body: JSON.stringify(ids) });
+          // Their unread notices go too: each reset recreates the row under a new
+          // id, so a notice for the old one could never be opened or marked read,
+          // and one piled up a day ("Please acknowledge: Water shut-off" ×7).
+          removed.notifications = (removed.notifications || 0) + (await archiveNoticesFor(dx, col, ids));
+        }
         removed[col] = (removed[col] || 0) + rows.length;
       } catch {
         /* collection may not exist / not have organization — skip */
