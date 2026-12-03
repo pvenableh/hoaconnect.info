@@ -5,6 +5,9 @@ import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilde
 import type { ListingType } from "#core/shared/utils/landing";
 
 const { landing } = useLandingBuilderContext();
+// Bound rather than a static attribute: vue-tsc 3.3.14 loses the v-for scope after a
+// static `https://` placeholder here ("Cannot find name l" on the lines below it).
+const URL_PLACEHOLDER = "https://listing-url.com";
 
 const add = () =>
   landing.value.listings.push({ type: "sale", title: "", url: "", price: "", image: null });
@@ -40,7 +43,7 @@ const remove = (i: number) => landing.value.listings.splice(i, 1);
       </div>
       <AppInput v-model="l.title" placeholder="Unit 4B — 2BR / 2BA" />
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <AppInput v-model="l.url" placeholder="https://listing-url.com" class="font-mono text-xs" />
+        <AppInput v-model="l.url" :placeholder="URL_PLACEHOLDER" class="font-mono text-xs" />
         <AppInput v-model="l.price" placeholder="$650,000 or $3,200/mo" />
       </div>
       <LandingBuilderImageField v-model="l.image" thumb-class="h-14 w-20" title="Listing image" />

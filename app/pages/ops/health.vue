@@ -89,7 +89,7 @@ const EVENT_LABEL: Record<string, string> = { bounce: "Bounced", dropped: "Dropp
             <p v-if="h.email.undelivered7d.topCommunities.length" class="mt-2 type-micro t-text-muted">
               Most:
               <template v-for="(c, i) in h.email.undelivered7d.topCommunities" :key="c.communityId">
-                <NuxtLink :to="`/ops/communities/${c.communityId}`" class="hover:underline">{{ c.community || "?" }}</NuxtLink> ({{ c.count }})<template v-if="i < h.email.undelivered7d.topCommunities.length - 1">, </template>
+                <NuxtLink :to="`/ops/communities/${c.communityId}`" class="hover:underline">{{ c.community || "?" }}</NuxtLink> ({{ c.count }})<template v-if="Number(i) < h.email.undelivered7d.topCommunities.length - 1">, </template>
               </template>
             </p>
           </template>
