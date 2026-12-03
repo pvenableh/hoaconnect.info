@@ -28,6 +28,22 @@ export function teamProgress(tasks: readonly HomeTask[]): { done: number; total:
   return { done: tasks.filter(taskDone).length, total: tasks.length };
 }
 
+const shortDay = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/**
+ * A task row's due line, worded as Home's acknowledgment and form rows are:
+ * "Was due Nov 23" once the day has passed, else "Due Dec 4". `today` is YYYY-MM-DD.
+ */
+export function taskDueLabel(due: string | null | undefined, today: string): string {
+  if (!due) return "No due date";
+  return `${due.slice(0, 10) < today ? "Was due" : "Due"} ${shortDay(due)}`;
+}
+
+/** Open tasks whose due day is before `today` (YYYY-MM-DD). */
+export function overdueTaskCount(tasks: readonly HomeTask[], today: string): number {
+  return tasks.filter((t) => !taskDone(t) && !!t.due_date && t.due_date.slice(0, 10) < today).length;
+}
+
 export interface WeekDay {
   /** YYYY-MM-DD */
   date: string;

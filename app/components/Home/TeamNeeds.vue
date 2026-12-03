@@ -3,9 +3,10 @@
  * HomeTeamNeeds — band 1 for a team or committee member: the tasks assigned to
  * them, soonest first. Check one off in place.
  */
-import { myOpenTasks, type HomeTask } from "#core/shared/home/board-team-home";
+import { myOpenTasks, taskDueLabel, type HomeTask } from "#core/shared/home/board-team-home";
 
-const props = defineProps<{ tasks: HomeTask[] }>();
+// `loading`: until the first read answers, the empty line would be a false "nothing waiting".
+const props = defineProps<{ tasks: HomeTask[]; loading?: boolean }>();
 const emit = defineEmits<{ done: [id: string] }>();
 const { buildOrgPath } = useOrgNavigation();
 const { toggleComplete } = useTasks();
@@ -22,7 +23,8 @@ const check = async (t: HomeTask) => {
     busy.value = null;
   }
 };
-const due = (d?: string | null) => (d ? `Due ${new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : "No due date");
+const today = new Date().toISOString().slice(0, 10);
+const due = (d?: string | null) => taskDueLabel(d, today);
 </script>
 
 <template>
@@ -44,7 +46,8 @@ const due = (d?: string | null) => (d ? `Due ${new Date(d).toLocaleDateString("e
             <span class="block truncate text-sm t-text-muted">{{ due(t.due_date) }}</span>
           </NuxtLink>
         </li>
-        <li v-if="!open.length" class="px-4 py-3 text-sm t-text-muted">No tasks are waiting on you.</li>
+        <li v-if="loading && !open.length" class="px-4 py-3 text-sm t-text-muted">Loading…</li>
+        <li v-else-if="!open.length" class="px-4 py-3 text-sm t-text-muted">No tasks are waiting on you.</li>
       </ul>
     </AppCard>
   </div>

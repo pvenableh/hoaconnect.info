@@ -445,12 +445,14 @@ const needsListShown = computed(
 );
 // Team role: the tasks assigned to this person (only read when the role is held).
 const { list: listTasks } = useTasks();
-const { data: myTasksData, refresh: refreshTasks } = useAsyncData(
+const { data: myTasksData, refresh: refreshTasks, status: myTasksStatus } = useAsyncData(
   () => `home-my-tasks-${orgId.value}`,
   async () => (orgId.value && has.needs("my-tasks") ? await listTasks({ assignee: "me", parent: "none" }).catch(() => []) : []),
   { watch: [orgId], server: false, default: () => [] as any[] },
 );
 const myTasks = computed(() => myTasksData.value ?? []);
+// Client-only read: until it answers, the team bands say Loading rather than "nothing".
+const myTasksLoading = computed(() => myTasksStatus.value === "idle" || myTasksStatus.value === "pending");
 
 const { items: upNext, loading: upNextLoading, refresh: refreshUpNext } = await useUpNextGlance(() => selectedOrgId.value, {
   memberId: () => currentOrg.value?.id,
@@ -813,7 +815,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             <HomeAcknowledge :organization-id="orgId" :swipe="has.acts('swipe-acknowledge')" />
             <HomeSignForms :organization-id="orgId" />
             <div v-if="has.needs('my-tasks')" class="space-y-3">
-              <HomeTeamNeeds :tasks="myTasks" @done="() => refreshTasks()" />
+              <HomeTeamNeeds :tasks="myTasks" :loading="myTasksLoading" @done="() => refreshTasks()" />
               <HomeTeamQueue v-if="has.needs('area-queue')" :role-context="roleContext" />
             </div>
             <div v-if="memberNeeds" class="space-y-3">
@@ -897,7 +899,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
           <template #glance>
             <HomeManagerGlance v-if="has.glance('community-load')" :role-context="roleContext" />
             <HomeBoardGlance v-if="has.glance('arrears-meter')" />
-            <HomeTeamGlance v-if="has.glance('team-ring')" :tasks="myTasks" />
+            <HomeTeamGlance v-if="has.glance('team-ring')" :tasks="myTasks" :loading="myTasksLoading" />
             <div v-if="memberGlance" class="space-y-3">
               <h2 v-if="!otherGlance" class="t-eyebrow">At a glance</h2>
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -35,7 +35,9 @@ const bands = computed<HomeBands>(() => homeFor(props.roleContext));
     </section>
     <!-- A role whose glance slot is empty gets the rail; the admin's glance band
          is the widget grid below the home, so DashboardPage fills it. -->
-    <section v-if="bands.glance.length" aria-label="At a glance" data-home-band="glance">
+    <!-- Two roles' glances (a team member who owns: the team's ring and week, then
+         the owner's) are two grids; the grids' own gap-4 between them too. -->
+    <section v-if="bands.glance.length" aria-label="At a glance" data-home-band="glance" class="space-y-4">
       <slot name="glance" :keys="bands.glance">
         <HomeGlanceRail />
       </slot>

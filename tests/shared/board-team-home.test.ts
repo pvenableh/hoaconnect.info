@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { myOpenTasks, teamProgress, vendorEndDays, weekStrip } from "#core/shared/home/board-team-home";
-import { overdueProjectCount, teamQueueRows, unassignedJobCount } from "#core/shared/home/team-queue";
+import { myOpenTasks, overdueTaskCount, taskDueLabel, teamProgress, vendorEndDays, weekStrip } from "#core/shared/home/board-team-home";
+import { isProjectOverdue, overdueProjectCount, teamQueueRows, unassignedJobCount } from "#core/shared/home/team-queue";
 
 const t = (id: string, status: string, due?: string) => ({ id, title: id, status, due_date: due ?? null });
 
@@ -20,6 +20,24 @@ describe("board and team home", () => {
     expect(days).toHaveLength(7);
     expect(days[0]).toMatchObject({ date: "2026-11-21", label: "Sat", due: 0 });
     expect(days[1].due).toBe(1);
+  });
+
+  it("says a past due day as Was due, like Home's other rows", () => {
+    expect(taskDueLabel("2026-11-23", "2026-12-02")).toBe("Was due Nov 23");
+    expect(taskDueLabel("2026-12-02T00:00:00", "2026-12-02")).toBe("Due Dec 2");
+    expect(taskDueLabel("2026-12-04", "2026-12-02")).toBe("Due Dec 4");
+    expect(taskDueLabel(null, "2026-12-02")).toBe("No due date");
+  });
+
+  it("calls a project overdue only while it is open and past its day", () => {
+    expect(isProjectOverdue({ status: "active", due_date: "2026-11-26" }, "2026-12-02")).toBe(true);
+    expect(isProjectOverdue({ status: "completed", due_date: "2026-11-26" }, "2026-12-02")).toBe(false);
+    expect(isProjectOverdue({ status: "active", due_date: "2026-12-02" }, "2026-12-02")).toBe(false);
+    expect(isProjectOverdue({ status: "active" }, "2026-12-02")).toBe(false);
+  });
+
+  it("counts open tasks past their due day", () => {
+    expect(overdueTaskCount([t("a", "new", "2026-11-23"), t("b", "completed", "2026-11-20"), t("c", "new", "2026-12-02"), t("d", "new")], "2026-12-02")).toBe(1);
   });
 
   it("counts vendor end dates in the year, skipping archived and other years", () => {
