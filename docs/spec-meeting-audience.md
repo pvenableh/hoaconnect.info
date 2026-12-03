@@ -1,0 +1,48 @@
+# Spec — a meeting's audience limits who can see it
+
+Decided with the operator 2026-12-03, while writing `docs/spec-meeting-presentations.md`. Written 2026-12-03.
+
+A meeting's `target_audience` (all · owners · tenants · board_members) today only picks who is notified (`core/server/utils/reminders.ts`). The member meetings page lists every published meeting to every member, so a tenant can open a meeting marked for owners and read its agenda and minutes. From this change, **the audience is who can see the meeting**, and everything that hangs off it: agenda, minutes, recording, RSVP, calendar file, comments, and its presentations.
+
+## The rule
+
+`core/shared/meetings/audience.ts`, pure, modelled on `reachesRecipient` in `core/shared/home/acknowledgments.ts`:
+
+`meetingReaches(audience, who)` where `who` is `{ residency: "owner" | "tenant" | "none", board: boolean }` from the caller's role context.
+
+| Audience | Reaches |
+|---|---|
+| `all` (or null) | every active member |
+| `owners` | residency owner |
+| `tenants` | residency tenant |
+| `board_members` | a current board seat |
+| anything else | no one |
+
+- **Whoever works meetings sees every meeting** (admin, a manager with the `meetings` grant, a helper or committee holding it): that is the work rule, not this one.
+- **A board seat sees every meeting**, whatever its audience. The board calls the meetings; an owners' meeting it cannot see is not one it can run.
+- Meetings spell the board audience `board_members`; notices spell it `board members`. Each keeps its own spelling; the two functions are not merged.
+- A meeting that does not reach the caller is **absent**, as an unpublished one is: not listed, and a 404 by id.
+
+## Enforcement is on the server
+
+Directus cannot express residency in a permission filter, and a rule only the page applies is not a rule. So the member's reads move behind routes, as polls' did, and the HOA Member policy stops reading `hoa_meetings` directly.
+
+1. **One member read:** `GET /api/org/meetings/mine?orgId=` returns the published meetings that reach the caller, with the fields the member page shows. The caller's role context rides in the same batch as the meetings (`readBeforeGate`), so it stays one Directus round trip.
+2. **Every place a member reads meetings uses it** or a server read that applies the same function. Found so far: `app/components/pages/MeetingsPage.vue`, `core/app/composables/useActivityFeed.ts`, `useHomeGlances.ts`, `useStackItems.ts`, `app/components/feed/FeedItem.vue`. The session building this confirms the list by search before changing anything.
+3. **Routes that take a meeting id check it:** `meetings/[id]/rsvp.get.ts` and `rsvp.post.ts`, `core/server/api/meetings/[id]/calendar.get.ts`, and comment reads and writes on a meeting (`core/app/config/commentCapabilities.ts` and the routes behind it).
+4. **Notifications are unchanged:** they already go to the audience.
+5. **Then the permission goes:** `scripts/setup-directus-permissions.ts` sets the HOA Member level on `hoa_meetings` (and its attendee and file junctions, where a member reads them) to what the routes need and no more. The operator runs it. Until it is run, steps 1 to 3 are a page rule only; say so in the hand-over.
+
+## Presentations
+
+`docs/spec-meeting-presentations.md` "Who may do what": a member may view a deck when it is published and on at least one published meeting **that reaches them** and has started (or the deck's `show_before_meeting` is on). The deck's pure function takes, per meeting, whether it reaches the caller.
+
+## Tests
+
+- `tests/shared/meeting-audience.test.ts`: each audience against owner, tenant, no residency, board seat; null and unknown values.
+- `tests/server/meetings-member-routes.test.ts`: the list leaves out meetings that do not reach the caller; RSVP, calendar and comments answer 404 for one; whoever works meetings and a board seat see all; another community's meeting is a 404.
+- The existing meetings and reminder tests still pass unchanged.
+
+## Order
+
+Built after the presentations routes and before decks are attached to meetings, so the member meetings page moves to its route once.

@@ -41,7 +41,7 @@ Not in this spec: public share links (1033 had them; here every read needs a ses
 - **View:** an active member of the community may open a deck when its `status` is published **and** it is attached to at least one meeting with `is_published` true that has **started** (`meeting_date ≤ now`; a meeting with no date has not started). With the deck's `show_before_meeting` on, the meeting need not have started. The switch is off by default and sits in the deck editor ("Let members see this before the meeting"). The pure function takes `now` as an argument.
 - Until then the deck is absent from a member's reads, as a draft is: not listed on the meeting and a 404 if opened.
 - **A deck of another community is a 404**, never a 403.
-- **`target_audience` is not applied.** The member meetings page does not apply it to the meeting either (not verified against live Directus permissions); a deck stricter than its own meeting would be a second rule for the same fact. Stated, not closed.
+- **The meeting's audience applies.** A meeting counts only if it reaches the caller (`meetingReaches`, `docs/spec-meeting-audience.md`); a board seat and whoever works meetings see every meeting. Until that spec is built, every published meeting reaches every member, as today.
 
 ## Slide images are record files
 
@@ -135,6 +135,7 @@ No nav entry: decks are reached from Meetings.
 2. Deck and slide routes, the record-file mark and the asset proxy rule.
 3. Editor with image upload and reorder; the viewer.
 4. PDF import.
+   - Between 4 and 5: `docs/spec-meeting-audience.md`.
 5. Attach to meetings; both meetings pages.
 6. Poll live slide, refresh and reveal.
 
@@ -145,7 +146,4 @@ Each step is usable on its own; 1–3 already replace what 1033 had.
 1. **The source PDF is not kept.** Pages become slide images; there is no "Download deck".
 2. **Members see a deck only once its meeting has started**, unless whoever works the deck switches on `show_before_meeting` (off by default).
 3. **Poll results stay hidden in the room until the presenter reveals them.**
-
-## Open
-
-- **Audience.** A meeting's `target_audience` (all · owners · tenants · board members) today only picks who is notified; the member meetings page lists every published meeting to every member. Whether it should also limit who can *read* a meeting, and so its decks, is a meetings-wide question. Until it is decided, decks follow the meeting: no audience check.
+4. **A meeting's audience limits who can see it, and its decks.** Its own spec: `docs/spec-meeting-audience.md`, built after step 4 here and before step 5. A member may view a deck only on a meeting that reaches them.
