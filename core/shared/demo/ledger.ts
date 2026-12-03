@@ -24,7 +24,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   utilities: "Utilities",
   insurance: "Insurance",
   landscaping: "Landscaping",
-  admin: "Admin",
+  admin: "Administration",
   other: "Other",
 };
 

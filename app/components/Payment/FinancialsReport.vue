@@ -90,7 +90,7 @@ const monthLabel = (key: string) => {
 const CAT_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues", assessment: "Assessment", late_fee: "Late Fee",
   maintenance: "Maintenance", utilities: "Utilities", insurance: "Insurance",
-  landscaping: "Landscaping", admin: "Admin", other: "Other",
+  landscaping: "Landscaping", admin: "Administration", other: "Other",
 };
 const catLabel = (c: string) => CAT_LABEL[c] || c;
 // UTC, like monthLabel: Directus date-only values ("2026-01-01") parse as UTC

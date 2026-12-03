@@ -14,7 +14,7 @@ export const EXPENSE_CATEGORIES = [
   { value: "utilities", label: "Utilities" },
   { value: "insurance", label: "Insurance" },
   { value: "landscaping", label: "Landscaping" },
-  { value: "admin", label: "Admin" },
+  { value: "admin", label: "Administration" },
   { value: "other", label: "Other" },
 ] as const;
 
