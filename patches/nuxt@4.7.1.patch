@@ -1,0 +1,34 @@
+diff --git a/dist/app/types/fetch-internal-api.d.ts b/dist/app/types/fetch-internal-api.d.ts
+index 7c84b20d1b64515ca19ce723d56f0391be1833af..f181a7b3f0ed599b3d97c2ed4aea14aa4af77bd7 100644
+--- a/dist/app/types/fetch-internal-api.d.ts
++++ b/dist/app/types/fetch-internal-api.d.ts
+@@ -88,15 +88,18 @@ type MaxScore<Matches extends MatchResult<string>> = MaxTuple<Matches['score']>;
+  *
+  * @internal
+  */
+-export type MatchedServerRoutes<Route extends string, MatchedKeysResult extends MatchResult<string> = MatchResult<keyof ServerRoutes>, Matches extends MatchResult<string> = _MatchedServerRoutes<Route, MatchedKeysResult>> = Route extends '/' ? keyof ServerRoutes : Extract<Matches, {
+-  exact: true;
+-}> extends never ? Extract<Exclude<Matches, {
+-  score: never;
+-}>, {
+-  score: MaxScore<Matches>;
+-}>['key'] | Extract<Matches, {
+-  catchAll: true;
+-}>['key'] : Extract<Matches, {
+-  exact: true;
+-}>['key'];
++// PATCHED (HOA Connect). Nuxt 4.7 types `useFetch`/`$fetch` with its own
++// copy of nitro's route matcher, which scores every generated API route with
++// per-segment template-literal recursion. At ~230 routes that runs at
++// TypeScript's instantiation-depth limit: typecheck fails with TS2589 on a
++// `useFetch<any>(...)` call, and the error MOVES to the next call site when the
++// reported one is rewritten. Same fix as patches/nitropack@*.patch.
++//
++// Exact match only. Static routes keep their handler's response type; routes
++// carrying `:params` or a `**` catch-all fall back to the default response type
++// and need an explicit annotation at the call site. Types only.
++//
++// Re-check on every nuxt upgrade; pnpm refuses to apply the patch if the
++// version moves, so it cannot go stale silently.
++export type MatchedServerRoutes<Route extends string> = Route extends keyof ServerRoutes ? Route : never;
+ export {};

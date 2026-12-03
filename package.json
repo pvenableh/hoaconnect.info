@@ -169,10 +169,11 @@
   "packageManager": "pnpm@9.4.0+sha512.f549b8a52c9d2b8536762f99c0722205efc5af913e77835dbccc3b0b0b2ca9e7dc8022b78062c17291c48e88749c70ce88eb5a74f1fa8c4bf5e18bb46c8bd83a",
   "pnpm": {
     "overrides": {
-      "vue": "3.5.38"
+      "vue": "3.5.47"
     },
     "patchedDependencies": {
-      "nitropack@2.13.1": "patches/nitropack@2.13.1.patch"
+      "nuxt@4.7.1": "patches/nuxt@4.7.1.patch",
+      "@nuxt/image@1.10.0": "patches/@nuxt__image@1.10.0.patch"
     }
   },
   "dependencies": {
@@ -191,7 +192,7 @@
     "@nuxt/icon": "^1.15.0",
     "@nuxt/image": "1.10.0",
     "@nuxt/test-utils": "3.17.2",
-    "@nuxtjs/seo": "^3.0.3",
+    "@nuxtjs/seo": "^6.1.0",
     "@sendgrid/mail": "^8.1.5",
     "@stripe/stripe-js": "^8.5.2",
     "@tailwindcss/vite": "^4.1.10",
@@ -227,7 +228,7 @@
     "lucide-vue-next": "^0.554.0",
     "mjml": "^4.18.0",
     "nanoid": "^5.1.16",
-    "nuxt": "^4.2.1",
+    "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.5.30",
     "pdfjs-dist": "5.6.205",
     "reka-ui": "^2.9.10",
@@ -241,8 +242,8 @@
     "tw-animate-css": "^1.3.4",
     "unpdf": "^1.6.2",
     "vee-validate": "^4.15.1",
-    "vue": "^3.5.25",
-    "vue-router": "^4.6.3",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1",
     "vue-sonner": "^2.0.9",
     "vuedraggable": "4.1.0",
     "web-push": "^3.6.7",

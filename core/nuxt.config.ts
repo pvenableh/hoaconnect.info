@@ -381,7 +381,16 @@ export default defineNuxtConfig({
   // visitor to sign-in, which is where a search result should land anyway.
   sitemap: {
     include: ["/", "/signup", "/auth/login", "/auth/register"],
+    // @nuxtjs/sitemap 9.2 stopped linking the stylesheet by default; kept so
+    // /sitemap.xml is unchanged.
+    xsl: "/__sitemap__/style.xsl",
   },
+
+  // Bundled and on by default since @nuxtjs/seo 6: /llms.txt, a Markdown copy
+  // of every page, and polling for old build assets. Off: they add public URLs
+  // and requests this app never had.
+  aiReady: false,
+  skewProtection: false,
 
   routeRules: {
     // The service worker must NEVER be served from cache: a cached sw.js pins a
@@ -497,14 +506,12 @@ export default defineNuxtConfig({
     metaDataFiles: false,
   },
 
+  // Off. No page calls defineOgImage: every share image is a plain og:image
+  // from useSeoMeta (a community's upload, or /og-image.jpg). nuxt-og-image 7
+  // (in @nuxtjs/seo 6) also fails the build on the satori and @nuxt/fonts
+  // versions here, and it no longer ships the "NuxtSeo" template this named.
   ogImage: {
-    enabled: true,
-    defaults: {
-      component: "NuxtSeo",
-      width: 1200,
-      height: 630,
-      emojis: "noto",
-    },
+    enabled: false,
   },
 
   typescript: {

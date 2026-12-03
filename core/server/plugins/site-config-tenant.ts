@@ -7,12 +7,15 @@
 // the routing layer uses) gets its own origin and name pushed over the defaults.
 // A community reached as a path on the platform host keeps the platform origin;
 // its canonical is that path.
+import type { H3Event } from "h3";
 import { normalizeHost } from "#core/shared/domains/host";
 import { resolveOrgForHost } from "../utils/host-resolver";
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook("site-config:init", async ({ event, siteConfig }) => {
-    const url = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true });
+    // nuxt-site-config 5 types the event as `Pick<RequestEvent, "context">`, but
+    // on nitro 2 it still passes the whole h3 event (runtime/server/init.js).
+    const url = getRequestURL(event as H3Event, { xForwardedHost: true, xForwardedProto: true });
     const host = normalizeHost(url.host);
     if (!host) return;
     let org: Awaited<ReturnType<typeof resolveOrgForHost>> = null;

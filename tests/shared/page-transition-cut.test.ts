@@ -12,6 +12,10 @@
  *
  * If the out-in case starts passing after a Vue upgrade, the stranding is fixed
  * upstream; the cut is then merely conservative, not wrong.
+ *
+ * It did: out-in stranded <main> through Vue 3.5.38 and mounts the next page on
+ * 3.5.47 (step A5 of the joint upgrade, 2026-12-03). The out-in case now pins
+ * the fix, so a regression in Vue shows up here; the cut stays as it is.
  */
 import { describe, it, expect, afterEach } from "vitest";
 import { createApp, defineComponent, h, nextTick, shallowRef, Suspense, Transition, type App, type Component } from "vue";
@@ -87,8 +91,8 @@ async function navigateMidLoad(mode: "out-in" | "default") {
 }
 
 describe("navigating while the page on screen is still loading", () => {
-  it("out-in strands an empty <main> for good", async () => {
-    expect(await navigateMidLoad("out-in")).toEqual({ afterRace: "", later: "" });
+  it("out-in no longer strands an empty <main> (fixed upstream after Vue 3.5.38)", async () => {
+    expect(await navigateMidLoad("out-in")).toEqual({ afterRace: "c", later: "d" });
   });
 
   it("the cut (default mode) mounts the next page, and the one after", async () => {
