@@ -6,6 +6,8 @@
 <script setup lang="ts">
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { PROJECT_STATUS_META } from "#core/app/composables/useProjects";
+import { formatCalendarDay } from "#core/shared/calendar-day";
+import { isProjectOverdue } from "#core/shared/home/team-queue";
 
 const props = defineProps<{
   project: ProjectRow;
@@ -40,8 +42,11 @@ const counts = computed(() => ({
 
 const statusMeta = computed(() => PROJECT_STATUS_META[(props.project.status as string) || "planning"]);
 
-const fmtDate = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+// A due date is a calendar day, shown as written: `new Date("2026-11-27")` read
+// as Nov 26 west of UTC (core/shared/calendar-day.ts).
+const fmtDate = (s: string | null | undefined) => (s ? formatCalendarDay(s, { month: "short", day: "numeric" }) : null);
+// Overdue by the rule the team's Home counts ("1 overdue project").
+const overdue = computed(() => isProjectOverdue(props.project, new Date().toISOString().slice(0, 10)));
 
 // Assignees by the community's name for them, not their login's
 // (core/shared/members/display-name.ts).
@@ -94,8 +99,8 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
         <span v-if="counts.children" class="inline-flex items-center gap-1">
           <Icon name="lucide:git-branch" class="w-3.5 h-3.5" />{{ counts.children }}
         </span>
-        <span v-if="fmtDate(project.due_date)" class="inline-flex items-center gap-1">
-          <Icon name="lucide:calendar" class="w-3.5 h-3.5" />{{ fmtDate(project.due_date) }}
+        <span v-if="fmtDate(project.due_date)" class="inline-flex items-center gap-1" :class="{ 'font-medium text-destructive': overdue }" data-testid="project-card-due">
+          <Icon name="lucide:calendar" class="w-3.5 h-3.5" />{{ fmtDate(project.due_date) }}<template v-if="overdue"> · Overdue</template>
         </span>
       </div>
 

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
+import { formatCalendarDay } from "#core/shared/calendar-day";
+import { isProjectOverdue } from "#core/shared/home/team-queue";
 
 definePageMeta({ layout: "auth" });
 
@@ -18,8 +20,10 @@ const { data: projects, status } = await useAsyncData(
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 
-const fmt = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
+// A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
+const fmt = (s: string | null | undefined) => (s ? formatCalendarDay(s) : null);
+// Overdue by the same rule as the team's Home row ("1 overdue project").
+const today = new Date().toISOString().slice(0, 10);
 </script>
 
 <template>
@@ -52,8 +56,9 @@ const fmt = (s: string | null | undefined) =>
             </div>
             <h2 class="font-semibold t-text">{{ p.title }}</h2>
             <p v-if="p.description" class="text-sm t-text-muted mt-1 line-clamp-2" v-html="p.description" />
-            <p v-if="fmt(p.due_date)" class="text-xs t-text-muted mt-2 inline-flex items-center gap-1">
+            <p v-if="fmt(p.due_date)" class="text-xs t-text-muted mt-2 inline-flex items-center gap-1" data-testid="project-target">
               <Icon name="lucide:calendar" class="w-3.5 h-3.5" />Target {{ fmt(p.due_date) }}
+              <span v-if="isProjectOverdue(p, today)" class="font-medium text-destructive">· Overdue</span>
             </p>
           </button>
         </div>

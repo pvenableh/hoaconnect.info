@@ -7,13 +7,19 @@ import { areaLabel, type AreaKey } from "../transition/grants";
 export const TEAM_QUEUE_AREAS: Partial<Record<AreaKey, { noun: string; path: string }>> = {
   documents: { noun: "draft document", path: "/admin/documents" },
   feedback: { noun: "open poll", path: "/polls" },
-  projects: { noun: "overdue project", path: "/projects" },
+  // Where the nav sends a projects helper (registry `projects-mgr`), not the residents' read-only list.
+  projects: { noun: "overdue project", path: "/admin/projects" },
   responsibilities: { noun: "unassigned job", path: "/admin/responsibilities" },
 };
 
-/** Projects still open (not completed or archived) whose due date has passed. `today` is YYYY-MM-DD. */
+/** A project still open (not completed or archived) whose due date has passed. `today` is YYYY-MM-DD. */
+export function isProjectOverdue(p: { status?: string | null; due_date?: string | null }, today: string): boolean {
+  return !["completed", "archived"].includes(p.status ?? "") && !!p.due_date && p.due_date.slice(0, 10) < today;
+}
+
+/** How many projects are overdue (isProjectOverdue): the team's Home row counts these. */
 export function overdueProjectCount(rows: readonly { status?: string | null; due_date?: string | null }[], today: string): number {
-  return rows.filter((p) => !["completed", "archived"].includes(p.status ?? "") && !!p.due_date && p.due_date.slice(0, 10) < today).length;
+  return rows.filter((p) => isProjectOverdue(p, today)).length;
 }
 
 /** Register jobs nobody holds, retired jobs left out. */
