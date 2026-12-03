@@ -187,8 +187,8 @@ importers:
         specifier: ^20.0.0
         version: 20.4.0(@types/node@24.11.0)
       swiper:
-        specifier: ^11.2.8
-        version: 11.2.10
+        specifier: ^14.5.0
+        version: 14.5.0
       tailwind-merge:
         specifier: ^3.4.0
         version: 3.5.0
@@ -10757,6 +10757,10 @@ packages:
 
   swiper@11.2.10:
     resolution: {integrity: sha512-RMeVUUjTQH+6N3ckimK93oxz6Sn5la4aDlgPzB+rBrG/smPdCTicXyhxa+woIpopz+jewEloiEE3lKo1h9w2YQ==}
+    engines: {node: '>= 4.7.0'}
+
+  swiper@14.5.0:
+    resolution: {integrity: sha512-d4fR/Dj27KfLksSpz9/Ji2PdZJZZPTLBP83vZGHfJEDuWBt8EPXMpy9aM7KEEE+oSWR7T2i7lfrgJMdaox8WSg==}
     engines: {node: '>= 4.7.0'}
 
   synckit@0.12.3:
@@ -25863,6 +25867,8 @@ snapshots:
       sax: 1.5.0
 
   swiper@11.2.10: {}
+
+  swiper@14.5.0: {}
 
   synckit@0.12.3:
     dependencies:
