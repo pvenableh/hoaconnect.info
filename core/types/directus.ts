@@ -1469,6 +1469,7 @@ export interface HoaMeeting {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	presentations?: HoaMeetingsPresentation[] | string[];
 	attendees?: HoaMeetingAttendee[] | string[];
 	attachments?: HoaMeetingsFile[] | string[];
 }
@@ -1478,6 +1479,14 @@ export interface HoaMeetingsFile {
 	id: string;
 	hoa_meetings_id?: HoaMeeting | string | null;
 	directus_files_id?: DirectusFile | string | null;
+}
+
+export interface HoaMeetingsPresentation {
+	/** @primaryKey */
+	id: string;
+	hoa_meetings_id?: HoaMeeting | string;
+	hoa_presentations_id?: HoaPresentation | string;
+	sort?: number | null;
 }
 
 export interface HoaMemberChangeRequest {
@@ -1803,6 +1812,50 @@ export interface HoaPollVote {
 	user?: DirectusUser | string | null;
 	/** @required */
 	organization: HoaOrganization | string;
+	date_created?: string | null;
+}
+
+export interface HoaPresentation {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	title: string;
+	description?: string | null;
+	/** @description A member sees a deck only when it is published and on a published meeting. */
+	status?: 'draft' | 'published';
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+	/** @description Off: a member sees the deck only once a meeting it is on has started. On: as soon as it is published on a published meeting. */
+	show_before_meeting?: boolean;
+}
+
+export interface HoaPresentationSlide {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	presentation: HoaPresentation | string;
+	/** @description Copied from the deck by the route, so a slide read is scoped on its own query. @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	sort: number;
+	/** @description A key of SLIDE_KINDS (core/shared/presentations/slides.ts). Checked by the route. @required */
+	kind: 'image' | 'poll';
+	/** @description Image slides only. A record file: served through the asset proxy, never publicly. */
+	file?: DirectusFile | string | null;
+	/** @description Of the stored image, in pixels */
+	width?: number | null;
+	/** @description Of the stored image, in pixels */
+	height?: number | null;
+	/** @description At most 2000 characters. Checked by the route. */
+	alt_text?: string | null;
+	/** @description Live slides only: the id of the record the slide shows, in the collection its kind names. */
+	live_ref?: string | null;
+	/** @description Per-slide settings of a live kind. The poll kind stores nothing here. */
+	live_options?: Record<string, any> | null;
 	date_created?: string | null;
 }
 
@@ -3237,6 +3290,7 @@ export interface Schema {
 	hoa_meeting_rsvps: HoaMeetingRsvp[];
 	hoa_meetings: HoaMeeting[];
 	hoa_meetings_files: HoaMeetingsFile[];
+	hoa_meetings_presentations: HoaMeetingsPresentation[];
 	hoa_member_change_requests: HoaMemberChangeRequest[];
 	hoa_member_restrictions: HoaMemberRestriction[];
 	hoa_members: HoaMember[];
@@ -3246,6 +3300,8 @@ export interface Schema {
 	hoa_pets: HoaPet[];
 	hoa_polls: HoaPoll[];
 	hoa_poll_votes: HoaPollVote[];
+	hoa_presentations: HoaPresentation[];
+	hoa_presentation_slides: HoaPresentationSlide[];
 	hoa_project_events: HoaProjectEvent[];
 	hoa_project_events_files: HoaProjectEventsFile[];
 	hoa_projects: HoaProject[];
@@ -3375,6 +3431,7 @@ export enum CollectionNames {
 	hoa_meeting_rsvps = 'hoa_meeting_rsvps',
 	hoa_meetings = 'hoa_meetings',
 	hoa_meetings_files = 'hoa_meetings_files',
+	hoa_meetings_presentations = 'hoa_meetings_presentations',
 	hoa_member_change_requests = 'hoa_member_change_requests',
 	hoa_member_restrictions = 'hoa_member_restrictions',
 	hoa_members = 'hoa_members',
@@ -3384,6 +3441,8 @@ export enum CollectionNames {
 	hoa_pets = 'hoa_pets',
 	hoa_polls = 'hoa_polls',
 	hoa_poll_votes = 'hoa_poll_votes',
+	hoa_presentations = 'hoa_presentations',
+	hoa_presentation_slides = 'hoa_presentation_slides',
 	hoa_project_events = 'hoa_project_events',
 	hoa_project_events_files = 'hoa_project_events_files',
 	hoa_projects = 'hoa_projects',

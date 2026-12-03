@@ -151,6 +151,11 @@ async function createPresentations(): Promise<void> {
       note: "A member sees a deck only when it is published and on a published meeting.",
     }),
   });
+  await createField(c, "show_before_meeting", {
+    type: "boolean",
+    schema: { is_nullable: false, default_value: false },
+    meta: { interface: "boolean", special: ["cast-boolean"], width: "half", note: "Off: a member sees the deck only once a meeting it is on has started. On: as soon as it is published on a published meeting." },
+  });
   await createField(c, "user_created", { type: "uuid", meta: { special: ["user-created"], interface: "select-dropdown-m2o", display: "user", readonly: true, hidden: true } });
   await createRelation({ collection: c, field: "user_created", related_collection: "directus_users", schema: { on_delete: "SET NULL" } });
   await addDateCreated(c);

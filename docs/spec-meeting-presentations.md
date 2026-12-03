@@ -1,6 +1,6 @@
 # Spec — meeting presentations: decks, PDF import and live slides
 
-Origin: the 1033 project's `presentations` collection and `/presentations/[url]` viewer, attached to meetings. Builds on `docs/spec-delegation.md` (the `meetings` area) and the record-file rules in `core/shared/records/files.ts`. Written 2026-12-03. Status: proposed; the "To confirm" list at the end is open.
+Origin: the 1033 project's `presentations` collection and `/presentations/[url]` viewer, attached to meetings. Builds on `docs/spec-delegation.md` (the `meetings` area) and the record-file rules in `core/shared/records/files.ts`. Written 2026-12-03. Decisions confirmed with the operator 2026-12-03 ("Decided", at the end). Collections applied 2026-12-03.
 
 A **presentation** is an ordered deck of slides a community shows at a meeting and keeps with that meeting afterwards. A slide is an **image** (uploaded, or one page of an imported PDF) or a **live slide** that renders current data from another record (first kind: a poll). A deck can be attached to any number of meetings, or to none.
 
@@ -12,7 +12,7 @@ Not in this spec: public share links (1033 had them; here every read needs a ses
 
 | Collection | Fields |
 |---|---|
-| `hoa_presentations` | `organization` (M2O, required, CASCADE) · `title` (required, ≤ 300) · `description` (text, null) · `status` (draft · published; default draft) · `user_created` · `date_created` · `user_updated` · `date_updated` |
+| `hoa_presentations` | `organization` (M2O, required, CASCADE) · `title` (required, ≤ 300) · `description` (text, null) · `status` (draft · published; default draft) · `show_before_meeting` (boolean, default false) · `user_created` · `date_created` · `user_updated` · `date_updated` |
 | `hoa_presentation_slides` | `presentation` (M2O, required, CASCADE) · `organization` (M2O, required, CASCADE; copied from the deck so a slide read is scoped on its own query) · `sort` (integer, required) · `kind` (a key of `SLIDE_KINDS`) · `file` (M2O `directus_files`, SET NULL; image slides) · `width` · `height` (integers, from the stored image) · `alt_text` (text ≤ 2000, null) · `live_ref` (string, null; the id of the record a live slide shows) · `live_options` (JSON, null) · `date_created` |
 | `hoa_meetings_presentations` | `hoa_meetings_id` (M2O, CASCADE) · `hoa_presentations_id` (M2O, CASCADE) · `sort` (integer) |
 
@@ -38,7 +38,8 @@ Not in this spec: public share links (1033 had them; here every read needs a ses
 `core/shared/presentations/access.ts`, a pure function like `core/shared/polls/access.ts`. Server half: `core/server/utils/presentation-access.ts`.
 
 - **Work** (create, edit, import, attach, delete, read drafts and unattached decks): `requireAreaWork(event, orgId, "meetings")`. Admin, a manager with the `meetings` grant, or a helper or committee holding it. No new area and no new module key: presentations ride on the `meetings` module.
-- **View:** an active member of the community may open a deck when its `status` is published **and** it is attached to at least one meeting with `is_published` true. This mirrors the member meetings read, which filters on `is_published` only.
+- **View:** an active member of the community may open a deck when its `status` is published **and** it is attached to at least one meeting with `is_published` true that has **started** (`meeting_date ≤ now`; a meeting with no date has not started). With the deck's `show_before_meeting` on, the meeting need not have started. The switch is off by default and sits in the deck editor ("Let members see this before the meeting"). The pure function takes `now` as an argument.
+- Until then the deck is absent from a member's reads, as a draft is: not listed on the meeting and a 404 if opened.
 - **A deck of another community is a 404**, never a 403.
 - **`target_audience` is not applied.** The member meetings page does not apply it to the meeting either (not verified against live Directus permissions); a deck stricter than its own meeting would be a second rule for the same fact. Stated, not closed.
 
@@ -88,7 +89,7 @@ All under `/api/org`, session required, `orgId` in the query or body, reads batc
 | `GET /presentations` | work | Every deck: title, status, slide count, first slide's file, the meetings it is attached to |
 | `POST /presentations` | work | `{ title, description? }` → a draft deck |
 | `GET /presentations/:id` | work or view | The deck and its slides in order (members: published only, draft-poll slides left out) |
-| `PATCH /presentations/:id` | work | `title`, `description`, `status` |
+| `PATCH /presentations/:id` | work | `title`, `description`, `status`, `show_before_meeting` |
 | `DELETE /presentations/:id` | work | The deck, its slides, their files |
 | `POST /presentations/:id/slides` | work | Multipart, one image, optional `alt_text` → an image slide at the end |
 | `POST /presentations/:id/slides/live` | work | `{ kind, ref }` → a live slide at the end |
@@ -97,7 +98,7 @@ All under `/api/org`, session required, `orgId` in the query or body, reads batc
 | `PUT /presentations/:id/slides/order` | work | `{ ids }`: the full list, in order; refused unless it names exactly the deck's slides |
 | `GET /presentations/:id/live/:slideId` | work or view | A live slide's current data |
 | `PUT /meetings/:id/presentations` | work | `{ ids }`: the meeting's decks, in order; each must be this community's |
-| `GET /meetings/presentations` | member | For the member meetings page: `{ [meetingId]: [{ id, title, slideCount }] }` for published decks on published meetings, in one read |
+| `GET /meetings/presentations` | member | For the member meetings page: `{ [meetingId]: [{ id, title, slideCount }] }` for decks the caller may view on published meetings, in one read |
 
 `MEETING_FIELDS` gains the junction (`presentations.hoa_presentations_id.id`, `.title`, `.status`, `presentations.sort`) so the work page's existing read carries it with no extra request.
 
@@ -121,7 +122,7 @@ No nav entry: decks are reached from Meetings.
 
 ## Tests
 
-- `tests/shared/presentations-access.test.ts`: work and view for admin, board seat, manager with and without the grant, helper, member, non-member; draft and unattached decks; a deck on an unpublished meeting.
+- `tests/shared/presentations-access.test.ts`: work and view for admin, board seat, manager with and without the grant, helper, member, non-member; draft and unattached decks; a deck on an unpublished meeting; a deck before and after its meeting starts, with the switch off and on; a meeting with no date.
 - `tests/shared/presentation-slides.test.ts`: the kind registry, the one-thing-per-slide rule, order validation.
 - `tests/server/presentations-routes.test.ts`: 401, 400, 403 and another community's 404 for each route; what each writes; a member's read leaves out draft-poll slides; delete removes files.
 - `tests/server/presentation-slide-assets.test.ts`: the proxy refuses a slide file to a non-member, a member of another community, and a member when the deck is a draft.
@@ -139,9 +140,12 @@ No nav entry: decks are reached from Meetings.
 
 Each step is usable on its own; 1–3 already replace what 1033 had.
 
-## To confirm
+## Decided (2026-12-03)
 
-1. **Keep the source PDF?** This spec does not store it (body limit, storage). Keeping it would allow "Download deck" and needs a direct-to-storage upload.
-2. **Members and timing.** A published deck on a published meeting is visible before the meeting starts. If the board wants it hidden until the day, add "show from the meeting's start" to the deck.
-3. **Reveal by default.** Hidden until the presenter reveals, as written, or shown from the start.
-4. **Audience.** Whether meetings, and so decks, should enforce `target_audience` for readers is a meetings-wide question, left open above.
+1. **The source PDF is not kept.** Pages become slide images; there is no "Download deck".
+2. **Members see a deck only once its meeting has started**, unless whoever works the deck switches on `show_before_meeting` (off by default).
+3. **Poll results stay hidden in the room until the presenter reveals them.**
+
+## Open
+
+- **Audience.** A meeting's `target_audience` (all · owners · tenants · board members) today only picks who is notified; the member meetings page lists every published meeting to every member. Whether it should also limit who can *read* a meeting, and so its decks, is a meetings-wide question. Until it is decided, decks follow the meeting: no audience check.
