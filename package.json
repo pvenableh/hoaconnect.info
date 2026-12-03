@@ -187,7 +187,7 @@
     "@lucide/vue": "^1.33.0",
     "@nuxt/devtools": "^4.3.0",
     "@nuxt/fonts": "0.11.0",
-    "@nuxt/icon": "^1.15.0",
+    "@nuxt/icon": "^2.6.4",
     "@nuxt/image": "^2.2.1",
     "@nuxtjs/seo": "^6.1.0",
     "@sendgrid/mail": "^8.1.5",
