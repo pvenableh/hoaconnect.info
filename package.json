@@ -221,7 +221,6 @@
     "@vueuse/nuxt": "^14.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "date-fns": "^2.30.0",
     "gsap": "^3.13.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
