@@ -183,6 +183,7 @@
     "@iconify-json/heroicons-solid": "^1.2.1",
     "@iconify-json/logos": "^1.2.4",
     "@iconify-json/lucide": "^1.2.39",
+    "@iconify-json/wi": "^1.2.1",
     "@internationalized/date": "^3.12.0",
     "@lucide/vue": "^1.33.0",
     "@nuxt/devtools": "^4.3.0",
