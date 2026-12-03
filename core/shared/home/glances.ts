@@ -168,6 +168,15 @@ export function dueSplit(charges: ChargeRow[], now = Date.now()): { dueNow: numb
   return { dueNow, upcoming };
 }
 
+/**
+ * How many of a resident's charges are due now: the Pay badge. It counts by
+ * the same split as `dueSplit`, so the badge, Home's "owed" and Pay agree; a
+ * charge billed for next month is not something to act on yet.
+ */
+export function dueNowCount(charges: ChargeRow[], now = Date.now()): number {
+  return outstandingCharges(charges).filter((c) => !isUpcoming(c, now)).length;
+}
+
 /** Billed, but its due date is still ahead. */
 export function isUpcoming(c: ChargeRow, now = Date.now()): boolean {
   if (!c.due_date) return false;

@@ -114,6 +114,7 @@ const totalExpenses = computed(() =>
 // refresh keeps the figures it has rather than blanking them.
 const firstLoad = computed(() => charges.pending && !requests.value.length);
 const net = computed(() => totalCollected.value - totalExpenses.value);
+const netWords = computed(() => (net.value > 0 ? "more in than out" : net.value < 0 ? "more out than in" : "between in and out"));
 // Bar widths relative to the larger of income/expenses.
 const maxFlow = computed(() => Math.max(totalCollected.value, totalExpenses.value, 1));
 const incomePct = computed(() => (totalCollected.value / maxFlow.value) * 100);
@@ -312,12 +313,17 @@ const TYPE_FILTERS = [
         <AppPhoneFold label="Income vs expenses">
         <div class="ios-card p-6 space-y-5">
           <div class="flex items-baseline justify-between">
-            <h2 class="font-semibold t-text">Income vs Expenses</h2>
+            <h2 class="font-semibold t-text">Income vs expenses</h2>
             <span class="text-sm t-text-muted">all time</span>
           </div>
 
           <div v-if="firstLoad" class="river-skeleton h-28 w-full" />
           <template v-else>
+          <!-- The card leads with what the Collected tile can't say: the
+               difference. The bars below are its working, not a second total. -->
+          <p class="tabular-nums t-text-muted" data-testid="money-net">
+            <span class="text-xl font-bold" :class="net >= 0 ? 'text-emerald-600' : 'text-red-600'">{{ currency(Math.abs(net)) }}</span> {{ netWords }}
+          </p>
           <div class="space-y-3">
             <div>
               <div class="flex justify-between text-sm mb-1">
@@ -339,12 +345,6 @@ const TYPE_FILTERS = [
             </div>
           </div>
 
-          <div class="flex items-center justify-between pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
-            <span class="font-semibold t-text">Net</span>
-            <span class="text-xl font-bold tabular-nums" :class="net >= 0 ? 'text-emerald-600' : 'text-red-600'">
-              {{ currency(net) }}
-            </span>
-          </div>
           </template>
         </div>
         </AppPhoneFold>

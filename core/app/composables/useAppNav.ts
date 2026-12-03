@@ -62,7 +62,9 @@ const NOTIF_BADGE_KEYS: Record<string, string[]> = {
   email: ["community"],
   meeting: ["community", "meetings"],
   document: ["community", "documents"],
-  payment: ["payments", "pay"],
+  // The admin's Payments hub only: a resident's Pay counts what is due now
+  // (useMyChargesDue), not notices, which lit it for next month's dues.
+  payment: ["payments"],
   membership: ["people"],
   request: ["requests", "my-requests"],
 };
@@ -78,7 +80,9 @@ export function badgeCountsFor(
   // Emails of this org mid-send (the send queue, Phase 3b): Communications
   // shows them until they finish, so a send running in the background is
   // visible from anywhere.
-  sendingEmails = 0
+  sendingEmails = 0,
+  // A resident's charges due now (useMyChargesDue): the Pay badge.
+  chargesDue = 0
 ): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const n of notifications || []) {
@@ -91,6 +95,8 @@ export function badgeCountsFor(
   if (channels) counts.community = (counts.community || 0) + channels;
   const sending = Math.max(0, Math.floor(Number(sendingEmails) || 0));
   if (sending) counts.community = (counts.community || 0) + sending;
+  const due = Math.max(0, Math.floor(Number(chargesDue) || 0));
+  if (due) counts.pay = due;
   return counts;
 }
 

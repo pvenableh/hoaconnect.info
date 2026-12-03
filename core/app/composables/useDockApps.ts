@@ -47,8 +47,16 @@ export function useDockApps() {
   onMounted(() => channelUnread.refresh());
   const sendingEmails = useSendingEmails();
   sendingEmails.watchLive(showAdminUI);
+  // Pay's badge is what I owe today, read only where the dock shows Pay.
+  const chargesDue = useMyChargesDue();
+  chargesDue.watchLive(computed(() => apps.value.some((a) => a.key === "pay")));
   const badges = computed<Record<string, number>>(() =>
-    badgeCountsFor(notifications.value, channelUnread.total.value, showAdminUI.value ? sendingEmails.count.value : 0)
+    badgeCountsFor(
+      notifications.value,
+      channelUnread.total.value,
+      showAdminUI.value ? sendingEmails.count.value : 0,
+      chargesDue.count.value
+    )
   );
   const totalUnread = computed(() =>
     apps.value.reduce((n, a) => n + (badges.value[a.key] || 0), 0)
