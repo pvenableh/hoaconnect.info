@@ -172,8 +172,7 @@
       "vue": "3.5.47"
     },
     "patchedDependencies": {
-      "nuxt@4.7.1": "patches/nuxt@4.7.1.patch",
-      "@nuxt/image@1.10.0": "patches/@nuxt__image@1.10.0.patch"
+      "nuxt@4.7.1": "patches/nuxt@4.7.1.patch"
     }
   },
   "dependencies": {
@@ -190,7 +189,7 @@
     "@nuxt/devtools": "^3.4.1",
     "@nuxt/fonts": "0.11.0",
     "@nuxt/icon": "^1.15.0",
-    "@nuxt/image": "1.10.0",
+    "@nuxt/image": "^2.2.1",
     "@nuxt/test-utils": "3.17.2",
     "@nuxtjs/seo": "^6.1.0",
     "@sendgrid/mail": "^8.1.5",
@@ -221,7 +220,6 @@
     "@vueuse/nuxt": "^14.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "date-fns": "^2.30.0",
     "gsap": "^3.13.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
@@ -230,7 +228,7 @@
     "nanoid": "^5.1.16",
     "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.5.30",
-    "pdfjs-dist": "5.6.205",
+    "pdfjs-dist": "^6.5.438",
     "reka-ui": "^2.9.10",
     "shadcn-nuxt": "2.0.0",
     "sharp": "^0.35.6",
@@ -269,7 +267,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-vue": "^9.33.0",
     "globals": "^17.14.0",
-    "happy-dom": "^17.6.3",
+    "happy-dom": "^20.11.2",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.2",
     "postcss": "^8.5.5",
@@ -281,7 +279,7 @@
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^3.2.6",
+    "vitest": "^4.1.10",
     "vue-eslint-parser": "^10.4.1",
     "vue-tsc": "^2.2.12"
   }
