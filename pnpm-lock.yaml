@@ -20,7 +20,7 @@ importers:
         specifier: ^0.104.1
         version: 0.104.1(zod@3.25.76)
       '@directus/sdk':
-        specifier: ^20.2.0
+        specifier: ^20.3.0
         version: 20.3.0
       '@directus/visual-editing':
         specifier: ^1.1.0
