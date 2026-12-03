@@ -268,7 +268,7 @@
     "globals": "^17.14.0",
     "happy-dom": "^20.11.2",
     "husky": "^9.1.7",
-    "lint-staged": "^15.5.2",
+    "lint-staged": "^17.6.3",
     "postcss": "^8.5.5",
     "postcss-nested": "^7.0.2",
     "prettier": "^3.5.3",
