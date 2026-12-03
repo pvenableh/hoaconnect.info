@@ -470,7 +470,7 @@ const { list: listCharges } = useDirectusItems("payment_requests");
 const { list: listMyRequests } = useDirectusItems("hoa_requests");
 const memberId = computed(() => currentOrg.value?.id || null);
 
-const { data: homeCharges } = await useAsyncData(
+const { data: homeCharges, status: homeChargesStatus } = await useAsyncData(
   `home-charges-${orgId.value}-${memberId.value}`,
   async () => {
     if (!orgId.value || !memberId.value || !isEnabled("payments")) return [];
@@ -517,6 +517,9 @@ const needsLoading = computed(() =>
 );
 
 const nowYear = new Date().getFullYear();
+// Until the charges answer, the figures are unknown, not zero: "$0 of $0" and
+// "$0 owed" under a loading ring are claims (the admin's Money pages, fec550b3).
+const chargesLoading = computed(() => homeChargesStatus.value === "idle" || homeChargesStatus.value === "pending");
 const paidYear = computed(() => paidThisYear(homeCharges.value || [], nowYear));
 const balancePoints = computed(() => balanceSeries(homeCharges.value || [], new Date()));
 const nextMeeting = computed(() => nextByKind("meeting")[0] || null);
@@ -906,18 +909,21 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 <AppCard v-if="has.glance('paid-ring') && isEnabled('payments')" class="flex-row items-center gap-4 p-4" data-testid="home-paid-ring">
                   <!-- The ring centres itself (mx-auto); the wrapper keeps it beside its label. -->
                   <div class="shrink-0">
-                    <AppChartRing :value="paidYear.paid" :max="paidYear.charged || 1" :size="84" label="Paid this year" />
+                    <div v-if="chargesLoading" class="river-skeleton rounded-full" style="width: 84px; height: 84px" />
+                    <AppChartRing v-else :value="paidYear.paid" :max="paidYear.charged || 1" :size="84" label="Paid this year" />
                   </div>
                   <div>
                     <p class="text-sm font-medium t-text">Paid this year</p>
-                    <p class="text-xs t-text-muted">{{ fmtMoney(paidYear.paid) }} of {{ fmtMoney(paidYear.charged) }}</p>
+                    <div v-if="chargesLoading" class="river-skeleton h-4 w-24 mt-1" />
+                    <p v-else class="text-xs t-text-muted">{{ fmtMoney(paidYear.paid) }} of {{ fmtMoney(paidYear.charged) }}</p>
                   </div>
                 </AppCard>
                 <AppCard v-if="has.glance('balance-sparkline') && isEnabled('payments')" class="p-4" data-testid="home-balance-spark">
                   <!-- The line alone has no scale: today's figure says what it is tracking. -->
                   <div class="flex items-baseline justify-between gap-3">
                     <p class="text-sm font-medium t-text">Balance, last 12 months</p>
-                    <p class="text-sm tabular-nums t-text-secondary" data-testid="home-balance-now">{{ fmtMoney(balancePoints.at(-1) ?? 0) }} owed</p>
+                    <div v-if="chargesLoading" class="river-skeleton h-4 w-16" />
+                    <p v-else class="text-sm tabular-nums t-text-secondary" data-testid="home-balance-now">{{ fmtMoney(balancePoints.at(-1) ?? 0) }} owed</p>
                   </div>
                   <AppChartSparkline :values="balancePoints" fill :height="40" label="Balance owed, last 12 months" />
                 </AppCard>
