@@ -362,12 +362,13 @@ async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
       (await c.dx(`/items/payment_requests${qs({ filter: { organization: { _eq: orgId }, notes: { _in: [...SEEDED_CHARGE_NOTES] } }, fields: "id,organization,member,title,amount,amount_paid,paid_at,status,notes", limit: -1 })}`))?.data ?? [];
     const ids = charges.map((r: any) => String(r.id));
     const payments =
-      (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: "id,payment_request,status,notes", limit: -1 })}`))?.data ?? [];
+      (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: "id,payment_request,status,notes,date_created", limit: -1 })}`))?.data ?? [];
     const plan = planDemoPayments(charges, payments);
-    if (!plan.create.length && !plan.remove.length) {
+    if (!plan.create.length && !plan.remove.length && !plan.redate.length) {
       c.log(`  = demo payments already current (${payments.length})`);
       return;
     }
+    if (plan.redate.length) await mut(c, `payments: date ${plan.redate.length} older ones to their paid day`, "PATCH", "/items/payment_transactions", plan.redate);
     if (plan.remove.length) await mut(c, `payments: clear ${plan.remove.length} without their charge`, "DELETE", "/items/payment_transactions", plan.remove);
     for (let i = 0; i < plan.create.length; i += 100) {
       const chunk = plan.create.slice(i, i + 100);

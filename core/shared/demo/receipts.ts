@@ -37,6 +37,7 @@ export interface DemoPaymentRow {
   payment_request?: string | { id: string } | null;
   status?: string | null;
   notes?: string | null;
+  date_created?: string | null;
 }
 
 export interface DemoPaymentWrite {
@@ -97,11 +98,14 @@ export function demoPaymentFor(charge: DemoPaidCharge, byCard: boolean): DemoPay
  *    payment covers yet; each member's DEMO_CARD_PAYMENTS latest by card.
  *  - remove: the seed's own payments whose charge is gone (the ledger rewrites
  *    its charges, and the link is SET NULL) or is no longer paid.
+ *  - redate: a payment already on a seeded paid charge but dated another day
+ *    (one an older seed wrote on the day it ran), moved to the day the charge
+ *    was paid, so the charge page's payment row agrees with its receipt.
  */
 export function planDemoPayments(
   charges: DemoPaidCharge[],
   payments: DemoPaymentRow[]
-): { create: DemoPaymentWrite[]; remove: string[] } {
+): { create: DemoPaymentWrite[]; remove: string[]; redate: { id: string; date_created: string }[] } {
   const seeded = charges.filter((c) => (SEEDED_CHARGE_NOTES as readonly string[]).includes(String(c.notes ?? "")));
   const paid = seeded.filter((c) => c.status === "paid");
   const paidIds = new Set(paid.map((c) => String(c.id)));
@@ -141,5 +145,14 @@ export function planDemoPayments(
     .sort((a, b) => time(a.paid_at) - time(b.paid_at) || String(a.id).localeCompare(String(b.id)))
     .map((c) => demoPaymentFor(c, byCard.has(String(c.id))));
 
-  return { create, remove };
+  const paidOn = new Map(paid.filter((c) => c.paid_at).map((c) => [String(c.id), new Date(c.paid_at!).toISOString()]));
+  const redate = payments
+    .filter((p) => p.id && !removed.has(String(p.id)))
+    .flatMap((p) => {
+      const day = paidOn.get(String(idOf(p.payment_request)));
+      if (!day || (p.date_created ?? "").slice(0, 10) === day.slice(0, 10)) return [];
+      return [{ id: String(p.id), date_created: day }];
+    });
+
+  return { create, remove, redate };
 }

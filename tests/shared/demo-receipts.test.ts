@@ -56,8 +56,17 @@ describe("planDemoPayments", () => {
 
   it("writes nothing new on a second run", () => {
     const first = planDemoPayments(CHARGES, []);
-    const have = first.create.map((p, i) => ({ id: `t-${i}`, payment_request: p.payment_request, status: p.status, notes: p.notes }));
-    expect(planDemoPayments(CHARGES, have)).toEqual({ create: [], remove: [] });
+    const have = first.create.map((p, i) => ({ id: `t-${i}`, payment_request: p.payment_request, status: p.status, notes: p.notes, date_created: p.date_created }));
+    expect(planDemoPayments(CHARGES, have)).toEqual({ create: [], remove: [], redate: [] });
+  });
+
+  it("moves an older payment on a paid charge to the day the charge was paid", () => {
+    const first = planDemoPayments(CHARGES, []);
+    const jul = first.create.find((p) => p.payment_request === "c-jul")!;
+    const older = { id: "t-old", payment_request: "c-jul", status: "succeeded", notes: null, date_created: "2026-07-21T18:00:00.000Z" };
+    const plan = planDemoPayments(CHARGES, [older]);
+    expect(plan.redate).toEqual([{ id: "t-old", date_created: jul.date_created }]);
+    expect(plan.create.map((p) => p.payment_request)).not.toContain("c-jul");
   });
 
   it("leaves a charge a real payment already covers alone", () => {
