@@ -8,6 +8,7 @@ export interface HomeTask {
   status?: string | null;
   due_date?: string | null;
   parent_task?: string | null;
+  date_completed?: string | null;
 }
 
 export const taskDone = (t: HomeTask) => t.status === "completed";
@@ -42,6 +43,33 @@ export function taskDueLabel(due: string | null | undefined, today: string): str
 /** Open tasks whose due day is before `today` (YYYY-MM-DD). */
 export function overdueTaskCount(tasks: readonly HomeTask[], today: string): number {
   return tasks.filter((t) => !taskDone(t) && !!t.due_date && t.due_date.slice(0, 10) < today).length;
+}
+
+export interface MyTaskGroups<T> {
+  /** Open and past their due day, the longest overdue first. */
+  overdue: T[];
+  /** Open and not overdue: due soonest first, undated last (myOpenTasks). */
+  open: T[];
+  /** Done, the most recently finished first, at most `doneLimit`. */
+  done: T[];
+}
+
+/**
+ * The Tasks page's three groups, from the same rows Home's "Needs you" reads.
+ * `today` is YYYY-MM-DD.
+ */
+export function myTaskGroups<T extends HomeTask>(tasks: readonly T[], today: string, doneLimit = 10): MyTaskGroups<T> {
+  const open = myOpenTasks(tasks);
+  const late = (t: T) => !!t.due_date && t.due_date.slice(0, 10) < today;
+  const finished = (t: T) => t.date_completed ?? t.due_date ?? "";
+  return {
+    overdue: open.filter(late),
+    open: open.filter((t) => !late(t)),
+    done: tasks
+      .filter(taskDone)
+      .sort((a, b) => finished(b).localeCompare(finished(a)))
+      .slice(0, doneLimit),
+  };
 }
 
 export interface WeekDay {

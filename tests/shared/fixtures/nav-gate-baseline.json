@@ -1706,6 +1706,24 @@
     "manager:meetings"
    ]
   },
+  "/tasks": {
+   "module": null,
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
   "/vendors": {
    "module": "vendors",
    "admits": [

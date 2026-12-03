@@ -75,11 +75,11 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
     expect(labels).toEqual(["Today", "Work", "Money", "Community", "Homes", "Board", "Setup"]);
   });
 
-  // §3.2's pills, in its order; what the table has no page for (Tasks, Reports,
+  // §3.2's pills, in its order; what the table has no page for (Reports,
   // Leases, Sales) waits for its page.
   it.each([
     ["dashboard", ["overview", "building"]],
-    ["requests", ["requests-admin", "projects-admin", "approvals-admin", "leads"]],
+    ["requests", ["requests-admin", "projects-admin", "tasks-admin", "approvals-admin", "leads"]],
     ["payments", ["payments-admin", "expenses", "money-approvals-admin"]],
     ["community", ["email", "channels", "polls-admin", "meetings-admin", "documents-admin", "storage", "moderation"]],
     ["people", ["members", "units", "vendors-admin"]],

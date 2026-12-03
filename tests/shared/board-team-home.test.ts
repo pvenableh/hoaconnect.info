@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { myOpenTasks, overdueTaskCount, taskDueLabel, teamProgress, vendorEndDays, weekStrip } from "#core/shared/home/board-team-home";
+import { myOpenTasks, myTaskGroups, overdueTaskCount, taskDueLabel, teamProgress, vendorEndDays, weekStrip } from "#core/shared/home/board-team-home";
 import { isProjectOverdue, overdueProjectCount, teamQueueRows, unassignedJobCount } from "#core/shared/home/team-queue";
 
 const t = (id: string, status: string, due?: string) => ({ id, title: id, status, due_date: due ?? null });
@@ -8,6 +8,23 @@ describe("board and team home", () => {
   it("orders open tasks by due date, undated last, and drops done ones", () => {
     const rows = [t("c", "new"), t("b", "new", "2026-12-02"), t("a", "in_progress", "2026-11-25"), t("d", "completed", "2026-11-01")];
     expect(myOpenTasks(rows).map((x) => x.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("groups my tasks: overdue, open soonest first, then the latest done", () => {
+    const rows = [
+      t("open-late", "new"),
+      t("open-soon", "in_progress", "2026-12-04"),
+      t("today", "new", "2026-12-03"),
+      t("late-2", "new", "2026-12-01"),
+      t("late-1", "new", "2026-11-20"),
+      { ...t("done-old", "completed", "2026-11-01"), date_completed: "2026-11-02T10:00:00Z" },
+      { ...t("done-new", "completed", "2026-11-01"), date_completed: "2026-12-01T10:00:00Z" },
+    ];
+    const g = myTaskGroups(rows, "2026-12-03");
+    expect(g.overdue.map((x) => x.id)).toEqual(["late-1", "late-2"]);
+    expect(g.open.map((x) => x.id)).toEqual(["today", "open-soon", "open-late"]);
+    expect(g.done.map((x) => x.id)).toEqual(["done-new", "done-old"]);
+    expect(myTaskGroups(rows, "2026-12-03", 1).done.map((x) => x.id)).toEqual(["done-new"]);
   });
 
   it("counts done against held", () => {

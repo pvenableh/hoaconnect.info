@@ -32,8 +32,8 @@ describe("sectionHomeFor", () => {
     // With Directory and Vendors off Homes has nowhere to land and its slot
     // hides (docs/spec-capability-nav.md), rather than landing on a refused page.
     expect(sectionHomeFor("people", off("directory", "vendors"))).toBeNull();
-    // Approvals and Leads have no module: Work survives every toggle.
-    expect(sectionHomeFor("requests", off("requests", "projects"))).toBe("/admin/approvals");
+    // Tasks, Approvals and Leads have no module: Work survives every toggle.
+    expect(sectionHomeFor("requests", off("requests", "projects"))).toBe("/tasks");
     // So does Board: the Board Room is the community's, not a module's.
     expect(sectionHomeFor("board-hub", off("board", "responsibilities", "rules", "governing"))).toBe("/admin/boardroom");
     // Community with every module in it off: nowhere to land.

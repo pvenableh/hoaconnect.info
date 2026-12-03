@@ -87,9 +87,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "building", kind: "operate", section: "dashboard", label: "Building", icon: "building-2", path: "/?tab=building", needs: [A, mod("feed")], description: "The building feed: announcements, documents and mail as they happen." },
 
   // Work: everything someone has to act on, in one place.
-  { id: "requests", kind: "operate", label: "Work", icon: "briefcase", path: "/admin/more", needs: [A], match: ["/admin/more", "/admin/requests", "/admin/projects", "/admin/approvals", "/admin/leads"] },
+  { id: "requests", kind: "operate", label: "Work", icon: "briefcase", path: "/admin/more", needs: [A], match: ["/admin/more", "/admin/requests", "/admin/projects", "/tasks", "/admin/approvals", "/admin/leads"] },
   { id: "requests-admin", kind: "operate", section: "requests", label: "Requests", icon: "clipboard-list", path: "/admin/requests", needs: [A, mod("requests")], description: "Resident maintenance, architectural, and general requests." },
   { id: "projects-admin", kind: "operate", section: "requests", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [A, mod("projects")], description: "Track community projects and tasks to completion." },
+  { id: "tasks-admin", kind: "operate", section: "requests", label: "Tasks", icon: "circle-check-big", path: "/tasks", needs: [A], description: "The tasks assigned to you, overdue first." },
   { id: "approvals-admin", kind: "operate", section: "requests", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [A], description: "Review resident-submitted changes to contact info, mailing address, vehicles, and pets." },
   { id: "leads", kind: "operate", section: "requests", label: "Leads", icon: "inbox", path: "/admin/leads", needs: [A], description: "Inquiries from your public site's contact form." },
 
@@ -208,6 +209,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "projects-mgr", kind: "operate", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [area("projects"), mod("projects")], replaces: "projects" },
   { id: "responsibilities-mgr", kind: "operate", label: "Responsibilities", icon: "list-checks", path: "/admin/responsibilities", needs: [area("responsibilities"), mod("responsibilities")] },
   { id: "activity-mgr", kind: "operate", label: "Activity", icon: "activity", path: "/admin/activity", needs: [area("activity")] },
+  // The tasks assigned to me (Home's "Needs you" lists the first few). Anyone
+  // who works an area holds tasks: a helper, a committee member, a manager.
+  { id: "tasks", kind: "operate", label: "Tasks", icon: "circle-check-big", path: "/tasks", needs: [area("any")], description: "The tasks assigned to you, overdue first." },
 ];
 
 /** Routes with a module gate and no nav entry. */
@@ -247,7 +251,7 @@ export const NAV_LAYOUTS = {
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
   setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "domains", "billing", "ai-spend", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "directory", "responsibilities-mgr", "activity-mgr"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "directory", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
@@ -271,11 +275,11 @@ export type CommunityState = "setting_up" | "running";
 /**
  * What a helper or committee member adds to the member layout
  * (docs/spec-delegation.md): the manage entry for each helper area whose
- * page is not already in the member dock. Documents and Polls are: those
+ * page is not already in the member dock, and their Tasks. Documents and Polls are: those
  * pages show their manage controls from the server's `viewer`. Kept out of
  * NAV_LAYOUTS.member so page transitions and MEMBER_APPS are unchanged.
  */
-export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "responsibilities-mgr"] as const;
+export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "responsibilities-mgr", "tasks"] as const;
 
 /**
  * The hubs of §3.2 as groups for the member and manager docks, which offer
@@ -285,7 +289,8 @@ export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "co
  */
 export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly string[] }[] = [
   { id: "today", label: "Today", ids: ["queue", "home"] },
-  { id: "work", label: "Work", ids: ["inquiries", "approvals", "projects-mgr"] },
+  // Tasks last: behind a phone's More, never one of its four slots.
+  { id: "work", label: "Work", ids: ["inquiries", "approvals", "projects-mgr", "tasks"] },
   { id: "money", label: "Money", ids: ["pay", "payments", "money-approvals", "ledger"] },
   // A resident's own pages sit with the community's: their Requests, the
   // read-only Projects, the house Rules and Governing Documents. Work and Board
