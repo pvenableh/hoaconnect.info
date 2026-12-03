@@ -154,7 +154,7 @@ interface Ymd {
 
 function parse(iso: string): Ymd {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
-  return { y, m, d };
+  return { y: y!, m: m!, d: d! };
 }
 
 function pad(n: number): string {
@@ -276,6 +276,30 @@ export function periodsFor(s: ScheduleLike, asOf: string): Period[] {
   return out;
 }
 
+/**
+ * When the schedule next bills: the due date of the first period the worker
+ * has not charged yet (after `last_generated_period`), or null when it is not
+ * active or has run past `end_date`. The worker records progress only in
+ * `last_generated_period`; `next_payment_date` is set once, to the start date,
+ * and a schedule three months in still read "Next: Sep 1".
+ */
+export function nextDueDate(
+  s: Pick<ScheduleLike, "cadence" | "frequency" | "start_date" | "end_date" | "last_generated_period" | "status">,
+): string | null {
+  if (s.status && s.status !== "active") return null;
+  if (!s.start_date) return null;
+  const step = CADENCE_MONTHS[cadenceOf(s)];
+  const floor = s.last_generated_period ?? "";
+  let start = firstOfMonth(s.start_date);
+  for (let i = 0; i < 5000; i++) {
+    const startISO = toISO(start);
+    if (s.end_date && startISO > s.end_date.slice(0, 10)) return null;
+    if (monthKey(startISO) > floor) return startISO;
+    start = addMonths(start, step);
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Charges
 // ---------------------------------------------------------------------------
@@ -322,7 +346,7 @@ function responsibleLink(links: BillableLink[]): BillableLink {
     const sb = b.start_date ?? "";
     if (sa !== sb) return sa < sb ? -1 : 1;
     return a.member < b.member ? -1 : a.member > b.member ? 1 : 0;
-  })[0];
+  })[0]!;
 }
 
 /**
@@ -336,7 +360,7 @@ function splitCents(totalCents: number, links: BillableLink[]): number[] {
   const sum = weights.reduce((a, b) => a + b, 0);
   const shares = weights.map((w) => Math.floor((totalCents * w) / sum));
   const remainder = totalCents - shares.reduce((a, b) => a + b, 0);
-  shares[0] += remainder;
+  shares[0] = shares[0]! + remainder;
   return shares;
 }
 
@@ -391,7 +415,7 @@ export function chargesDueForPeriod(
       if (source === "ownership_pct") {
         const shares = splitCents(baseCents, active);
         active.forEach((l, i) => {
-          const d = draft(l, shares[i], l.member);
+          const d = draft(l, shares[i]!, l.member);
           if (d) out.push(d);
         });
         continue;

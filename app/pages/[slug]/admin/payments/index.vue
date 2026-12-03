@@ -3,7 +3,7 @@ import { navEntry } from "#core/shared/nav/registry";
 import type { HoaMember, HoaOrganization, PaymentRequest, PaymentSchedule } from "#core/types/directus";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { toast } from "vue-sonner";
-import { formatCalendarDay } from "#core/shared/calendar-day";
+import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import type { ChargeRow } from "#core/app/composables/useMoneyReads";
 import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 
@@ -109,19 +109,26 @@ const totalCollected = computed(() =>
 const totalExpenses = computed(() =>
   (expenses.value || []).reduce((s, e) => s + (e.amount || 0), 0)
 );
+// Until the first charges arrive the totals are unknown, not zero: a phone on a
+// slow connection read "Outstanding $0.00" for a second, then $5,760. A later
+// refresh keeps the figures it has rather than blanking them.
+const firstLoad = computed(() => charges.pending && !requests.value.length);
 const net = computed(() => totalCollected.value - totalExpenses.value);
 // Bar widths relative to the larger of income/expenses.
 const maxFlow = computed(() => Math.max(totalCollected.value, totalExpenses.value, 1));
 const incomePct = computed(() => (totalCollected.value / maxFlow.value) * 100);
 const expensePct = computed(() => (totalExpenses.value / maxFlow.value) * 100);
 
-// Recent activity: most recent paid charges + expenses, merged by date.
+// Recent activity: most recent paid charges + expenses, merged by date. Keyed
+// by the record, not by what it says: two owners paying the same dues at the
+// same moment are two rows, and a shared key left one drawn twice on a phone.
+// An expense's date is the day it was entered for, not a moment (calendarDayOf).
 const recentActivity = computed(() => {
   const income = requests.value
     .filter((r) => r.status === "paid" && r.paid_at)
-    .map((r) => ({ kind: "in" as const, label: r.title, member: memberName(r.member), amount: r.amount_paid ?? r.amount ?? 0, date: r.paid_at as string }));
+    .map((r) => ({ id: `in-${r.id}`, kind: "in" as const, label: r.title, member: memberName(r.member), amount: r.amount_paid ?? r.amount ?? 0, date: r.paid_at as string }));
   const out = (expenses.value || [])
-    .map((e) => ({ kind: "out" as const, label: e.title, member: e.vendor || "—", amount: e.amount || 0, date: (e.expense_date || e.date_created) as string }));
+    .map((e) => ({ id: `out-${e.id}`, kind: "out" as const, label: e.title, member: e.vendor || "—", amount: e.amount || 0, date: (calendarDayOf(e.expense_date) || e.date_created) as string }));
   return [...income, ...out]
     .filter((x) => x.date)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -195,11 +202,19 @@ const chargeStack = computed(() =>
     : undefined,
 );
 
+// A schedule bills one member, or homes by its audience: the demo's dues read
+// "—" in the Member column when they bill every home.
+const scheduleWho = (r: any) => {
+  if (r.member) return memberName(r.member);
+  const units = r.audience?.units;
+  if (Array.isArray(units)) return units.length === 1 ? "1 home" : `${units.length} homes`;
+  return "Every home";
+};
 const scheduleColumns = [
-  { key: "member", label: "Member", sortable: true, value: (r: any) => memberName(r.member) },
+  { key: "member", label: "Member", sortable: true, value: scheduleWho },
   { key: "title", label: "Title", sortable: true },
   { key: "frequency", label: "Frequency", hideOnMobile: true },
-  { key: "next_payment_date", label: "Next", sortable: true, hideOnMobile: true },
+  { key: "next_due", label: "Next", sortable: true, hideOnMobile: true },
   { key: "amount", label: "Amount", align: "right" as const, sortable: true, class: "tabular-nums" },
   { key: "status", label: "Status", hideOnMobile: true },
   { key: "actions", label: "Actions", align: "right" as const },
@@ -207,7 +222,7 @@ const scheduleColumns = [
 // On a phone the card hid a schedule's status, so a paused one read as live.
 const scheduleStack = computed(() =>
   phone.value
-    ? { primary: "title", end: "status", meta: ["member", "amount", "frequency", "next_payment_date", "actions"], bare: ["member", "amount", "frequency", "next_payment_date", "actions"] }
+    ? { primary: "title", end: "status", meta: ["member", "amount", "frequency", "next_due", "actions"], bare: ["member", "amount", "frequency", "next_due", "actions"] }
     : undefined,
 );
 
@@ -232,7 +247,8 @@ const TYPE_FILTERS = [
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
       <AppPageHeader :eyebrow="navEntry('payments')?.label" title="Payments">
-        <template #meta>
+        <!-- For whoever charges: a board member reading the books takes no card payment here. -->
+        <template v-if="canWrite" #meta>
           <PaymentStripeModeBadge />
         </template>
         <template #actions>
@@ -250,7 +266,8 @@ const TYPE_FILTERS = [
       <AppStatBand class="grid grid-cols-2 gap-4">
         <div class="ios-card p-5">
           <p class="text-xs uppercase tracking-wide t-text-muted">Outstanding</p>
-          <p class="text-2xl font-semibold tabular-nums t-text mt-1">
+          <div v-if="firstLoad" class="river-skeleton h-8 w-28 mt-1" />
+          <p v-else class="text-2xl font-semibold tabular-nums t-text mt-1">
             <AppCountUp :value="totalOutstanding" :decimals="2" prefix="$" />
           </p>
         </div>
@@ -258,7 +275,8 @@ const TYPE_FILTERS = [
           <p class="text-xs uppercase tracking-wide t-text-muted">Collected</p>
           <!-- Status colour from the theme, not a raw palette class, so it
                follows light/dark like every other positive figure. -->
-          <p class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--success)">
+          <div v-if="firstLoad" class="river-skeleton h-8 w-28 mt-1" />
+          <p v-else class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--success)">
             <AppCountUp :value="totalCollected" :decimals="2" prefix="$" />
           </p>
         </div>
@@ -298,6 +316,8 @@ const TYPE_FILTERS = [
             <span class="text-sm t-text-muted">all time</span>
           </div>
 
+          <div v-if="firstLoad" class="river-skeleton h-28 w-full" />
+          <template v-else>
           <div class="space-y-3">
             <div>
               <div class="flex justify-between text-sm mb-1">
@@ -325,6 +345,7 @@ const TYPE_FILTERS = [
               {{ currency(net) }}
             </span>
           </div>
+          </template>
         </div>
         </AppPhoneFold>
 
@@ -337,7 +358,7 @@ const TYPE_FILTERS = [
             :columns="activityColumns"
             :rows="recentActivity"
             :stack="activityStack"
-            :row-key="(a: any) => `${a.kind}-${a.date}-${a.label}`"
+            :loading="firstLoad"
             empty-title="No activity yet"
             empty-description="Money in and out will appear here as it happens."
             empty-icon="lucide:arrow-left-right"
@@ -497,7 +518,7 @@ const TYPE_FILTERS = [
             <template #cell-frequency="{ value }">
               <span class="t-text-muted capitalize">{{ value }}</span>
             </template>
-            <template #cell-next_payment_date="{ value }">
+            <template #cell-next_due="{ value }">
               <span class="t-text-muted">{{ fdate(value as string) }}</span>
             </template>
             <template #cell-amount="{ value }">

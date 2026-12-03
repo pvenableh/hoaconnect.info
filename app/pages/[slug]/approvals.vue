@@ -196,7 +196,7 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
             <p class="font-medium t-text">{{ a.progress }}</p>
             <p class="t-text-muted">{{ ruleLine(a) }}</p>
             <p v-if="stillNeeds(a)" class="t-text-muted">{{ stillNeeds(a) }}</p>
-            <p v-if="a.excluded.length" class="t-text-muted">Can't decide this: {{ andList(a.excluded.map((p) => p.name)) }}.</p>
+            <p v-if="a.excluded.length" class="t-text-muted">{{ andList(a.excluded.map((p) => p.name)) }} can't decide this.</p>
           </div>
 
           <ul v-if="a.decisions.length" class="text-sm space-y-1 border-t t-border pt-3">

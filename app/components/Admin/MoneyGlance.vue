@@ -19,6 +19,7 @@
  * concatenates and the page silently reports $0.00 or a nonsense total. That
  * has bitten this codebase before.
  */
+import { calendarDayOf } from "#core/shared/calendar-day";
 interface ChargeRow {
   id: string;
   status?: string | null;
@@ -99,7 +100,8 @@ const cashflow = computed(() => {
   for (const e of props.expenses) {
     // paid_date when it exists — an approved-but-unpaid bill hasn't left the
     // account yet, and this chart is about cash, not accruals.
-    const k = monthOf(e.paid_date || e.expense_date);
+    // Days, not moments: one dated the 1st is that month's, wherever the viewer is.
+    const k = calendarDayOf(e.paid_date || e.expense_date)?.slice(0, 7) ?? null;
     const bucket = k ? byMonth.get(k) : null;
     if (bucket) bucket.spent += num(e.amount);
   }
@@ -188,12 +190,13 @@ const collectedLast30 = computed(() =>
         :loading="loading"
         description="In the last 30 days"
       />
+      <!-- No count while loading: "0 charges overdue" under a skeleton is a claim. -->
       <AppStatCard
         label="Past due"
         icon="lucide:alert-circle"
         :value="currency(pastDueTotal)"
         :loading="loading"
-        :description="`${pastDueCount} charge${pastDueCount === 1 ? '' : 's'} overdue`"
+        :description="loading ? undefined : `${pastDueCount} charge${pastDueCount === 1 ? '' : 's'} overdue`"
       />
     </AppStatBand>
 

@@ -388,7 +388,7 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
     }
   }
   if (overdueCharge && !dry && !(await findOne("money_approvals", { organization: { _eq: t.orgId }, charge: { _eq: overdueCharge }, state: { _eq: "pending" } })))
-    await mut("waiver approval on Owen's overdue dues", "POST", "/items/money_approvals", { ...org, kind: "waive", charge: overdueCharge, round: 1, state: "pending", mode: "majority", needed: 2, requested_by: t.adminUserId, excluded: [t.adminUserId], reason: "Owen was travelling; asks to waive the late fee." });
+    await mut("waiver approval on Owen's overdue dues", "POST", "/items/money_approvals", { ...org, kind: "waive", charge: overdueCharge, round: 1, state: "pending", mode: "majority", needed: 2, requested_by: t.adminUserId, excluded: [t.adminUserId], reason: "Owen was travelling when November's dues fell due; asks the board to waive them this once." });
 
   // ── Published documents, each with a small real PDF ──
   // ── Folders (document categories): find or create by slug; each document is filed in one ──

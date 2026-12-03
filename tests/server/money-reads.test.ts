@@ -28,7 +28,7 @@ const TABLES: Record<string, any[]> = {
     { id: "c-3", organization: "org-other", status: "pending", paid_at: null },
   ],
   payment_schedules: [
-    { id: "s-1", organization: LENOX, amount: "325.50" },
+    { id: "s-1", organization: LENOX, amount: "325.50", status: "active", frequency: "monthly", start_date: "2026-09-01", next_payment_date: "2026-09-01", last_generated_period: "2026-12" },
     { id: "s-2", organization: "org-other" },
   ],
   payment_expenses: [
@@ -208,6 +208,12 @@ describe("amounts", () => {
     expect(charges.find((c: any) => c.id === "c-1")).toMatchObject({ amount: 250, amount_paid: 0, amount_remaining: 250 });
     const { schedules } = await call("schedules", { orgId: LENOX });
     expect(schedules[0].amount).toBe(325.5);
+  });
+
+  it("say when a schedule next bills from what the worker charged, not the start date it was saved with", async () => {
+    isAdmin = true;
+    const { schedules } = await call("schedules", { orgId: LENOX });
+    expect(schedules[0].next_due).toBe("2027-01-01");
   });
 
   it("leave a missing amount missing, and never turn text into a wrong number", async () => {

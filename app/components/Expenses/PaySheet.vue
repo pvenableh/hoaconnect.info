@@ -76,7 +76,7 @@ const save = async () => {
       <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
       <AppButton :disabled="!canSave" type="submit" form="expense-pay-form">
         <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-        Record Paid
+        Record paid
       </AppButton>
     </template>
   </AppBottomSheet>

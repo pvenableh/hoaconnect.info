@@ -31,3 +31,18 @@ export function formatCalendarDay(
   const at = new Date(value);
   return Number.isNaN(at.getTime()) ? empty : at.toLocaleDateString(locale, options);
 }
+
+const DAY_PREFIX = /^(\d{4}-\d{2}-\d{2})(?:$|T)/;
+
+/**
+ * The calendar day a value was written as, when a day lives in a timestamp
+ * column. An expense's `expense_date` and `paid_date` are days picked in a date
+ * field, saved as "2026-11-25" and handed back as "2026-11-25T00:00:00.000Z":
+ * read as a moment, a viewer west of UTC saw the expense the day before, and
+ * one dated the 1st filed under the previous month. The written day is the
+ * part before the "T". `null` for nothing or nonsense.
+ */
+export function calendarDayOf(value: string | null | undefined): string | null {
+  const m = DAY_PREFIX.exec(String(value ?? "").trim());
+  return m ? m[1]! : null;
+}

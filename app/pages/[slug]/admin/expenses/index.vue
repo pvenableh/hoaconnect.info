@@ -4,6 +4,7 @@ import type { ProjectRow } from "#core/app/composables/useProjects";
 import type { ExpenseRow } from "#core/app/composables/useExpenses";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { toast } from "vue-sonner";
+import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 
 // nav-gate: admins and every board seat (money:read). What anyone may DO to a
 // row comes from the server (`row.actions`, docs/spec-money-approvals.md):
@@ -222,8 +223,9 @@ const receiptUrl = (e: ExpenseRow) => (idOf(e.receipt) ? receiptHref(e.id, selec
 // --- Formatting ---------------------------------------------------------
 const currency = (v?: number | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
-const fdate = (d?: string | null) =>
-  d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
+// An expense's date is a day picked in a date field, handed back as midnight
+// UTC: shown as the day it was entered for, not the evening before west of UTC.
+const fdate = (d?: string | null) => formatCalendarDay(calendarDayOf(d));
 
 const CAT_LABEL: Record<string, string> = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.value, c.label]));
 const STATUS_LABEL: Record<string, string> = Object.fromEntries(EXPENSE_STATUSES.map((s) => [s.value, s.label]));
@@ -277,14 +279,16 @@ const expenseStack = computed(() =>
         <template #actions>
           <AppButton v-if="canEnter" class="rounded-full" @click="openCreate">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-            Add Expense
+            Add expense
           </AppButton>
         </template>
       </AppPageHeader>
 
       <div class="ios-card p-5">
         <p class="text-xs uppercase tracking-wide t-text-muted">{{ categoryFilter === 'all' ? 'Total' : CAT_LABEL[categoryFilter] }}</p>
-        <p class="text-2xl font-semibold tabular-nums t-text mt-1">{{ currency(total) }}</p>
+        <!-- Unknown until the first read lands, not $0.00 (a later refresh keeps the figure). -->
+        <div v-if="pending && !data" class="river-skeleton h-8 w-28 mt-1" />
+        <p v-else class="text-2xl font-semibold tabular-nums t-text mt-1">{{ currency(total) }}</p>
         <p class="text-xs t-text-muted mt-1">Submitted, approved and paid. Drafts, rejections and voids are left out.</p>
       </div>
 
@@ -422,7 +426,7 @@ const expenseStack = computed(() =>
           <template #cell-actions="{ row }">
             <div class="flex flex-wrap items-center justify-end gap-2">
               <AppButton v-if="can(asRow(row), 'submit')" size="sm" variant="outline" :disabled="busy === row.id" @click="submitRow(asRow(row))">Submit</AppButton>
-              <AppButton v-if="can(asRow(row), 'pay')" size="sm" variant="outline" :disabled="busy === row.id" @click="paying = asRow(row)">Record Paid</AppButton>
+              <AppButton v-if="can(asRow(row), 'pay')" size="sm" variant="outline" :disabled="busy === row.id" @click="paying = asRow(row)">Record paid</AppButton>
               <AppButton
                 v-if="receiptUrl(asRow(row))"
                 as="a"

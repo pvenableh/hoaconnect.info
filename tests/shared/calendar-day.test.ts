@@ -4,7 +4,7 @@
  * calendar. (A charge due "2026-12-01" read "Nov 30, 2026" west of UTC.)
  */
 import { describe, it, expect, afterEach } from "vitest";
-import { formatCalendarDay } from "#core/shared/calendar-day";
+import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 
 const realTZ = process.env.TZ;
 afterEach(() => {
@@ -33,5 +33,28 @@ describe("formatCalendarDay", () => {
     expect(formatCalendarDay("not a date")).toBe("—");
     expect(formatCalendarDay("2026-13-45")).toBe("—");
     expect(formatCalendarDay("2026-02-30")).toBe("—");
+  });
+});
+
+describe("calendarDayOf", () => {
+  it("reads a day kept in a timestamp column as the day it was written", () => {
+    expect(calendarDayOf("2026-11-25T00:00:00.000Z")).toBe("2026-11-25");
+    expect(calendarDayOf("2026-12-01T12:00:00.000Z")).toBe("2026-12-01");
+    expect(calendarDayOf("2026-12-01")).toBe("2026-12-01");
+  });
+
+  it("shows that day to every viewer, west of UTC included", () => {
+    for (const tz of ["America/Los_Angeles", "America/New_York", "UTC", "Asia/Tokyo"]) {
+      process.env.TZ = tz;
+      expect(formatCalendarDay(calendarDayOf("2026-11-25T00:00:00.000Z")), tz).toBe("Nov 25, 2026");
+    }
+  });
+
+  it("is null for nothing or nonsense", () => {
+    expect(calendarDayOf(null)).toBeNull();
+    expect(calendarDayOf(undefined)).toBeNull();
+    expect(calendarDayOf("")).toBeNull();
+    expect(calendarDayOf("next Tuesday")).toBeNull();
+    expect(calendarDayOf("2026-11-25garbage")).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import {
   autopayRunsFor,
   periodsFor,
   periodLabel,
+  nextDueDate,
   type BillableLink,
   type ScheduleLike,
   type ChargeLike,
@@ -359,5 +360,26 @@ describe("periodLabel", () => {
   it("titles a monthly late fee by the month it is charged in", () => {
     const fees = lateFeesToApply([charge()], policy({ repeat: "monthly" }), "2026-04-02");
     expect(fees[0]?.title).toBe("Late fee — April 2026");
+  });
+});
+
+describe("nextDueDate", () => {
+  it("is the start date before anything was charged", () => {
+    expect(nextDueDate(schedule({ start_date: "2026-09-01", status: "active" }))).toBe("2026-09-01");
+  });
+
+  it("is the period after the last one charged, not the start date", () => {
+    expect(nextDueDate(schedule({ start_date: "2026-09-01", last_generated_period: "2026-12" }))).toBe("2027-01-01");
+  });
+
+  it("steps by the cadence, legacy frequency included", () => {
+    expect(nextDueDate(schedule({ cadence: "quarterly", last_generated_period: "2026-04" }))).toBe("2026-07-01");
+    expect(nextDueDate(schedule({ cadence: null, frequency: "annually", last_generated_period: "2026-01" }))).toBe("2027-01-01");
+  });
+
+  it("is null once the schedule has ended or stopped", () => {
+    expect(nextDueDate(schedule({ end_date: "2026-03-31", last_generated_period: "2026-03" }))).toBeNull();
+    expect(nextDueDate(schedule({ status: "paused" }))).toBeNull();
+    expect(nextDueDate(schedule({ status: "canceled" }))).toBeNull();
   });
 });

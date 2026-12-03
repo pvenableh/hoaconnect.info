@@ -4,10 +4,13 @@
  *
  * One Directus request (readItemsBatch): the schedules and the memberships
  * that answer money:read (moneyAccessFrom). Nothing is returned until it passes.
+ * Each schedule carries `next_due`, when it next bills (nextDueDate).
  */
+import { nextDueDate } from "#core/shared/billing/engine";
+
 const FIELDS = [
-  "id", "title", "status", "amount", "frequency", "start_date",
-  "next_payment_date", "total_payments_generated",
+  "id", "title", "status", "amount", "frequency", "cadence", "start_date", "end_date",
+  "last_generated_period", "total_payments_generated", "audience",
   "member.id", "member.first_name", "member.last_name",
 ];
 
@@ -26,5 +29,8 @@ export default defineEventHandler(async (event) => {
     members: orgMembersSpec(orgId),
   });
   await requireMoneyReadFrom(event, read.members, seatsOfMembers(read.members, orgId));
-  return { schedules: numericMoney(read.schedules, ["amount"]) };
+  // `next_due` from the engine: the worker records progress in
+  // last_generated_period and never moves next_payment_date off the start date.
+  const schedules = numericMoney(read.schedules, ["amount"]).map((s: any) => ({ ...s, next_due: nextDueDate(s) }));
+  return { schedules };
 });
