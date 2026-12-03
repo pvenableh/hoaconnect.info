@@ -179,7 +179,6 @@
     "@anthropic-ai/sdk": "^1.16.0",
     "@directus/sdk": "^20.3.0",
     "@directus/visual-editing": "^1.1.0",
-    "@iconify-icons/wi": "^1.2.3",
     "@iconify-json/heroicons-outline": "^1.2.1",
     "@iconify-json/heroicons-solid": "^1.2.1",
     "@iconify-json/logos": "^1.2.4",
