@@ -745,7 +745,7 @@ Seen at 1280 px (0.5-scale screenshots, pane 800 px wide): Members, Email and Ac
   - **Teams takes the shared page header** (e877713d): it drew a second, empty `h1` and a back link to Requests from before it moved to Setup; it now reads Setup › Teams.
   - Walked in the Browser pane: Search, the switcher and the account menu at 375 px for owner, board, team and manager (no overflow, nothing past the edge, account links slug-less by design); the manager's Directory and Approvals at 375 and 1280; record pages at 1280 for manager (an inquiry), owner (a charge, a request, a meeting) and board (money Approvals); the admin's twelve Setup pages at 375 and 1280.
   - Gate on e877713d: typecheck clean, 343 files and 5588 tests, 28 audits green. `check:phone --deep` passes for manager 15 and admin 41, first run.
-  - Seen, not changed: the demo has no projects, so no project record was walked; the live pending waiver still carries the old "late fee" note until a reset recreates it; the inquiry page's comment toggle reads "Internal (board only)" for a manager too.
+  - Seen, not changed: the demo has no projects, so no project record was walked; the live pending waiver still carries the old "late fee" note until a reset recreates it. The inquiry page's comment toggle read "Internal (board only)", but a manager reads the thread as staff and a helper on the area reads and posts internal notes through its notes route; it now reads "Internal (staff only)" (8d54582c).
 
 ## 8. Not in this plan
 
