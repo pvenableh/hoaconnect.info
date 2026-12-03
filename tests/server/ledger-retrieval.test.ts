@@ -14,8 +14,8 @@
  *  - indexing is idempotent on the content hash, stores the narrower tier for
  *    anything unrecognised, meters the embedding, and on the write path can
  *    neither throw nor wait past its budget;
- *  - the sweep the demo reset runs indexes only entries with no chunk, newest
- *    first and capped, stays inside its budget, and never throws.
+ *  - the sweep the demo reset runs indexes only entries with no chunk or a
+ *    chunk of older text, newest first and capped, stays inside its budget, and never throws.
  *
  * Voyage's network call and the Directus transports are stubbed; cosine
  * similarity and the shared selection rules are real.
@@ -499,7 +499,15 @@ describe("indexUnindexedLedgerEntriesSafely — after a demo reset", () => {
     chunks = [chunk("old", "owners", 0)];
   });
 
+  /** Give the "old" chunk the hash of its entry's current text. */
+  const markCurrent = async () => {
+    const { ledgerContentHash } = await loadIndex();
+    const { embeddableLedgerText } = await import("#core/shared/ai/ask");
+    chunks[0]!.content_hash = ledgerContentHash(embeddableLedgerText(ledger[0]));
+  };
+
   it("indexes only the unindexed entries of the orgs it is given", async () => {
+    await markCurrent();
     const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
     const result = await indexUnindexedLedgerEntriesSafely([HOME]);
     expect(result).toEqual({ ran: true, counts: { indexed: 2, unchanged: 0, skipped: 0, failed: 0 }, deferred: 0 });
@@ -508,6 +516,7 @@ describe("indexUnindexedLedgerEntriesSafely — after a demo reset", () => {
   });
 
   it("is idempotent: a second sweep embeds nothing", async () => {
+    await markCurrent();
     const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
     await indexUnindexedLedgerEntriesSafely([HOME]);
     embedCalls = [];
@@ -516,7 +525,17 @@ describe("indexUnindexedLedgerEntriesSafely — after a demo reset", () => {
     expect(embedCalls).toHaveLength(0);
   });
 
+  it("re-embeds a chunk whose entry's text has changed, in place", async () => {
+    chunks[0]!.content_hash = "hash-of-older-text";
+    const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
+    const result = await indexUnindexedLedgerEntriesSafely([HOME]);
+    expect(result.counts.indexed).toBe(3);
+    expect(chunks.filter((c) => c.entry === "old")).toHaveLength(1);
+    expect(fetches.some((f) => f.method === "PATCH" && f.url.endsWith("/chunk-old"))).toBe(true);
+  });
+
   it("caps the sweep, newest first", async () => {
+    await markCurrent();
     const { indexUnindexedLedgerEntriesSafely } = await loadIndex();
     const result = await indexUnindexedLedgerEntriesSafely([HOME], { cap: 1 });
     expect(result.counts.indexed).toBe(1);
@@ -533,6 +552,7 @@ describe("indexUnindexedLedgerEntriesSafely — after a demo reset", () => {
   });
 
   it("survives an embedding outage", async () => {
+    await markCurrent();
     embedImpl = async () => {
       throw new Error("voyage 503");
     };

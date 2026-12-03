@@ -53,23 +53,43 @@ export interface AskableEntry {
   readonly payload?: Record<string, unknown> | null;
 }
 
-/** Payload values worth matching on, flattened one level and stringified. */
+/**
+ * Keys whose values say nothing a question asks about: ids (`id`,
+ * `document_id`, `memberId`), which name a record rather than describe it, and
+ * the state an entry moved FROM (`previous_status`). A published document's
+ * entry is about being published; "draft" in its text only pulls it toward
+ * questions about drafts.
+ */
+const SKIP_KEY = /^id$|_id$|[a-z]Id$|^previous_|^previous[A-Z]/;
+/** A value that is an id whatever its key: a UUID. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Payload values worth matching on, flattened one level and stringified.
+ *
+ * Ids and prior states are left out (`SKIP_KEY`, and any UUID). Nobody asks
+ * about a document by its UUID, and hex or a stale status in the embedded text
+ * only dilutes it: the 2026 Operating Budget's "published" entry scored 0.371
+ * against "Which documents were published recently?", under `ASK_MIN_SCORE`,
+ * with its document id and "draft" in the text.
+ */
 function payloadTerms(payload: Record<string, unknown> | null | undefined): string[] {
   if (!payload || typeof payload !== "object") return [];
   const out: string[] = [];
-  const push = (v: unknown) => {
+  const push = (v: unknown, key?: string) => {
     if (v === null || v === undefined) return;
+    if (key && SKIP_KEY.test(key)) return;
     if (typeof v === "string") {
-      if (v.trim()) out.push(v.trim());
+      if (v.trim() && !UUID.test(v.trim())) out.push(v.trim());
     } else if (typeof v === "number" || typeof v === "boolean") {
       out.push(String(v));
     } else if (Array.isArray(v)) {
       for (const item of v.slice(0, 20)) push(item);
     } else if (typeof v === "object") {
-      for (const item of Object.values(v as Record<string, unknown>).slice(0, 20)) push(item);
+      for (const [k, item] of Object.entries(v as Record<string, unknown>).slice(0, 20)) push(item, k);
     }
   };
-  for (const v of Object.values(payload)) push(v);
+  for (const [k, v] of Object.entries(payload)) push(v, k);
   return out;
 }
 

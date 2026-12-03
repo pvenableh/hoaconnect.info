@@ -5,7 +5,9 @@
  * best-effort by design (bounded, failure-proof — an embedding vendor must never
  * be able to put a hole in a community's permanent record). This script is the
  * safety net: it walks `org_audit_log` and indexes anything the hook missed,
- * plus every entry written before the hook existed.
+ * plus every entry written before the hook existed, plus every entry whose
+ * embedded text has changed since it was indexed (its `content_hash` no longer
+ * matches), so a change to `embeddableLedgerText` reaches the index.
  *
  * Idempotent on `content_hash`, so re-running costs nothing for entries whose
  * text is unchanged — which, `org_audit_log` being append-only, is all of them.
@@ -73,9 +75,11 @@ async function main() {
     console.log(`🏘  ${org.name} (${ORG_FILTER})\n`);
   }
 
-  const { total, indexed, missing } = await findUnindexedLedgerEntries(orgId ? [orgId] : null);
+  const { total, indexed, stale, missing } = await findUnindexedLedgerEntries(orgId ? [orgId] : null);
 
-  console.log(`📒 ${total} ledger entries, ${indexed} already indexed, ${missing.length} to embed.`);
+  console.log(
+    `📒 ${total} ledger entries, ${indexed} indexed and current, ${missing.length} to embed (${stale} whose text changed).`
+  );
   const byTier = missing.reduce<Record<string, number>>((acc, e) => {
     const k = String(e.visibility ?? "board");
     acc[k] = (acc[k] ?? 0) + 1;

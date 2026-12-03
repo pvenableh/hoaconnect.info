@@ -64,6 +64,9 @@ export interface IndexableEntry extends AskableEntry {
   readonly visibility: unknown;
 }
 
+/** The `content_hash` a chunk of this text carries. */
+export const ledgerContentHash = (text: string) => createHash("sha256").update(text).digest("hex");
+
 export type IndexResult = "indexed" | "unchanged" | "skipped" | "failed";
 
 /**
@@ -79,7 +82,7 @@ export async function indexLedgerEntry(entry: IndexableEntry): Promise<IndexResu
 
   const text = embeddableLedgerText(entry);
   if (!text.trim()) return "skipped";
-  const hash = createHash("sha256").update(text).digest("hex");
+  const hash = ledgerContentHash(text);
 
   const existing = (
     await dxFetch(
@@ -175,19 +178,45 @@ export function pickUnindexed<T extends { id: string; occurred_at?: string | nul
 }
 
 /**
- * The entries in `orgIds` (or every org, when null) that have no chunk yet.
- * Two reads, whatever the count: the entries and the indexed ids.
+ * Which entries' chunks are current: the chunk exists and its `content_hash`
+ * is the hash of the entry's text today. Pure. An entry whose text changed
+ * (because `embeddableLedgerText` did) is not current, so the sweep and the
+ * backfill re-embed it rather than leave a stale vector behind.
+ */
+export function currentChunkIds(
+  entries: readonly IndexableEntry[],
+  chunks: readonly { entry: unknown; content_hash?: string | null }[]
+): Set<string> {
+  const hashOf = new Map(chunks.map((c) => [String(c.entry), c.content_hash ?? null]));
+  const current = new Set<string>();
+  for (const e of entries) {
+    const stored = hashOf.get(String(e.id));
+    if (stored && stored === ledgerContentHash(embeddableLedgerText(e))) current.add(String(e.id));
+  }
+  return current;
+}
+
+/**
+ * The entries in `orgIds` (or every org, when null) with no chunk, or a chunk
+ * of text that has since changed. Two reads, whatever the count.
  */
 export async function findUnindexedLedgerEntries(
   orgIds: readonly string[] | null
-): Promise<{ total: number; indexed: number; missing: IndexableEntry[] }> {
+): Promise<{ total: number; indexed: number; stale: number; missing: IndexableEntry[] }> {
   const filter = orgIds ? { organization: { _in: [...orgIds] } } : {};
   const entries: IndexableEntry[] =
     (await dxFetch(`/items/org_audit_log?filter=${q(filter)}&fields=${SWEEP_FIELDS}&limit=-1`))?.data ?? [];
-  const indexedIds: string[] = (
-    ((await dxFetch(`/items/ai_ledger_chunks?filter=${q(filter)}&fields=entry&limit=-1`))?.data as any[]) ?? []
-  ).map((r) => String(r.entry));
-  return { total: entries.length, indexed: new Set(indexedIds).size, missing: pickUnindexed(entries, indexedIds).todo };
+  const chunks: { entry: unknown; content_hash?: string | null }[] =
+    (await dxFetch(`/items/ai_ledger_chunks?filter=${q(filter)}&fields=entry,content_hash&limit=-1`))?.data ?? [];
+  const current = currentChunkIds(entries, chunks);
+  const chunked = new Set(chunks.map((c) => String(c.entry)));
+  const missing = pickUnindexed(entries, current).todo;
+  return {
+    total: entries.length,
+    indexed: current.size,
+    stale: missing.filter((e) => chunked.has(String(e.id))).length,
+    missing,
+  };
 }
 
 export type IndexCounts = Record<IndexResult, number>;
@@ -242,11 +271,11 @@ export interface SweepResult {
 }
 
 /**
- * Index whatever in `orgIds` has no chunk yet — bounded, and incapable of
+ * Index whatever in `orgIds` has no current chunk — bounded, and incapable of
  * throwing. For writers that put rows in `org_audit_log` without
  * `writeAuditEntry` (the demo seed), so Ask can find them without a manual
- * backfill. Idempotent: only entries with no chunk are read for embedding, and
- * `indexLedgerEntry` itself skips an unchanged `content_hash`.
+ * backfill. Idempotent on `content_hash`: only entries with no chunk, or a
+ * chunk of older text, are embedded.
  *
  * A no-op when RAG is not configured. An embedding outage costs the sweep its
  * chunks, never its caller; the next sweep or the backfill picks them up.

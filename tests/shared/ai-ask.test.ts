@@ -95,6 +95,27 @@ describe("what an entry is represented by", () => {
     expect(occurrences).toBe(1);
   });
 
+  it("leaves out ids (by key, and any UUID) and the state an entry moved from", () => {
+    const text = embeddableLedgerText({
+      ...older,
+      payload: {
+        document_id: "841c7d35-f814-4694-9807-7f7ee3b7b69e",
+        memberId: "m-17",
+        id: 42,
+        ref: "aaaaaaaa-1111-4000-8000-000000000001",
+        approvers: [{ member_id: "m-3", name: "Bea Board" }],
+        previous_status: "draft",
+        previousState: "pending",
+        title: "2026 Operating Budget",
+        category: "Financials",
+      },
+    });
+    expect(text).toContain("2026 Operating Budget");
+    expect(text).toContain("Financials");
+    expect(text).toContain("Bea Board");
+    expect(text).not.toMatch(/841c7d35|aaaaaaaa|m-17|m-3|\b42\b|draft|pending/);
+  });
+
   it("stays inside its character budget — an embedding is billed by the token", () => {
     const fat: AskableEntry = {
       ...expense,
