@@ -198,7 +198,7 @@ export async function refuseIfDirectMessage(
   directus: ReturnType<typeof getTypedDirectus>,
   channelId: string
 ): Promise<void> {
-  let isDm = false;
+  let isDm: boolean;
   try {
     const ch: any = await directus.request(
       readItem("hoa_channels", channelId, { fields: ["id", "is_dm"] as any })

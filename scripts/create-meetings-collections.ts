@@ -609,7 +609,7 @@ async function fixBoardTitles(): Promise<void> {
   console.log("\n🩹 Cleaning up hoa_board_members.title enum + data...");
 
   // 1) Migrate existing rows to canonical values
-  let rows: any[] = [];
+  let rows: any[];
   try {
     const res = await directusFetch(
       `/items/hoa_board_members?fields=id,title&limit=-1`

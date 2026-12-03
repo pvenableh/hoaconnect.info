@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const admin = getTypedDirectus();
-  let current: unknown = {};
+  let current: unknown;
   try {
     const row = (await admin.request(readUser(userId, { fields: ["app_prefs"] } as any))) as {
       app_prefs?: unknown;

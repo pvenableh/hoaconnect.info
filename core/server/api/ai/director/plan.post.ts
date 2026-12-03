@@ -321,8 +321,8 @@ export default defineEventHandler(async (event) => {
     usage.cache_creation_input_tokens += u?.cache_creation_input_tokens ?? 0;
   };
 
-  let text = "";
-  let toolCalls: { name: string; input: Record<string, any> }[] = [];
+  let text: string;
+  let toolCalls: { name: string; input: Record<string, any> }[];
   try {
     // First pass: `auto`, so the briefing can lead with its prose AND emit
     // steps in the same turn.

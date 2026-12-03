@@ -21,7 +21,7 @@ export async function requireUnitRecordsAdmin(event: H3Event, orgId: string): Pr
 
 /** Throw 400 unless `memberId` is a member of `orgId`. */
 export async function assertMemberInOrg(orgId: string, memberId: string): Promise<void> {
-  let member: { organization?: unknown } | null = null;
+  let member: { organization?: unknown } | null;
   try {
     member = (await getTypedDirectus().request(readItem("hoa_members" as never, memberId, { fields: ["id", "organization"] } as never))) as unknown as { organization?: unknown };
   } catch {
@@ -77,7 +77,7 @@ type FileRow = { uploaded_by?: unknown; folder?: unknown; type?: string | null; 
 /** The file, when `userId` uploaded it and it sits in one of `folders` (null: no folder); else null. */
 async function ownUpload(fileId: string, userId: string, folders: readonly (string | null)[]): Promise<UploadedFile | null> {
   if (!userId) return null;
-  let file: FileRow | null = null;
+  let file: FileRow | null;
   try {
     file = (await getTypedDirectus().request(
       readFile(fileId, { fields: ["id", "uploaded_by", "folder", "type", "filename_download"] } as never)
@@ -130,7 +130,7 @@ export async function memberOwnedUnitsInOrg(orgId: string, memberId: string): Pr
       limit: -1,
     } as never)
   )) as unknown as OwnerUnitLink[];
-  let memberType: unknown = null;
+  let memberType: unknown;
   try {
     const member = (await directus.request(readItem("hoa_members" as never, memberId, { fields: ["id", "member_type"] } as never))) as unknown as {
       member_type?: unknown;

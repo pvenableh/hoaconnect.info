@@ -62,7 +62,7 @@ async function directusFetch(endpoint: string, options: RequestInit = {}): Promi
 
 async function ensureMemberType(): Promise<void> {
   console.log("\n🏠 hoa_invitations.member_type");
-  let exists = false;
+  let exists: boolean;
   try {
     await directusFetch("/fields/hoa_invitations/member_type");
     exists = true;

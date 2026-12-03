@@ -71,7 +71,7 @@ export const useDirectusAuth = () => {
     } catch (error: any) {
       // Even if the server call fails, clear local session
       await session.clear();
-      throw new Error(error.message || "Logout failed");
+      throw new Error(error.message || "Logout failed", { cause: error });
     }
   };
 
@@ -97,7 +97,7 @@ export const useDirectusAuth = () => {
 
       return data.value;
     } catch (error: any) {
-      throw new Error(error.message || "Registration failed");
+      throw new Error(error.message || "Registration failed", { cause: error });
     }
   };
 

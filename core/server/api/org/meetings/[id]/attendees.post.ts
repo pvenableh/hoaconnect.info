@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const { attendees } = parsed.data;
 
   const directus = getTypedDirectus();
-  let meeting: { id: string; organization?: unknown } | null = null;
+  let meeting: { id: string; organization?: unknown } | null;
   try {
     meeting = (await directus.request(readItem("hoa_meetings" as never, meetingId, { fields: ["id", "organization"] } as never))) as unknown as { id: string; organization?: unknown };
   } catch {

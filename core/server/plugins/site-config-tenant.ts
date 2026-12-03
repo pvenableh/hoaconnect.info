@@ -18,7 +18,7 @@ export default defineNitroPlugin((nitroApp) => {
     const url = getRequestURL(event as H3Event, { xForwardedHost: true, xForwardedProto: true });
     const host = normalizeHost(url.host);
     if (!host) return;
-    let org: Awaited<ReturnType<typeof resolveOrgForHost>> = null;
+    let org: Awaited<ReturnType<typeof resolveOrgForHost>>;
     try {
       org = await resolveOrgForHost(host);
     } catch {

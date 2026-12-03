@@ -56,7 +56,7 @@ async function isKnownHost(rawHost: string, appUrl: string): Promise<boolean> {
   if (hit && hit.expires > Date.now()) return hit.ok;
   known.delete(host);
 
-  let ok = false;
+  let ok: boolean;
   try {
     const directus = getTypedDirectus();
     // EXACT match on the host as given. No www pairing: if an org connected

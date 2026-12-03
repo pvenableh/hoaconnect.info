@@ -48,7 +48,7 @@ async function directusFetch(endpoint: string, options: RequestInit = {}): Promi
 
 async function ensureIsPinned(): Promise<void> {
   console.log("\n📌 hoa_channels.is_pinned");
-  let exists = false;
+  let exists: boolean;
   try {
     await directusFetch("/fields/hoa_channels/is_pinned");
     exists = true;

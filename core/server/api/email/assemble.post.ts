@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
   ].join("\n");
 
   // Validate by compiling through the send path's own renderer.
-  let isValid = true;
+  let isValid: boolean;
   let error: string | null = null;
   try {
     const html = buildRawEmailHtml(assembled);

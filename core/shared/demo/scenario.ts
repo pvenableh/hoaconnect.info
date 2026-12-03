@@ -480,15 +480,13 @@ export async function seedManagerSecondCommunity(c: ScenarioCtx, t: { orgId: str
     log(`  ${dry ? "(dry) " : ""}${label}`);
     return dry ? { data: { id: "DRY" } } : dx(endpoint, { method: "POST", body: JSON.stringify(body) });
   };
-  let member = await findOne("hoa_members", { organization: { _eq: t.orgId }, email: { _eq: email } }, "id");
+  const member = await findOne("hoa_members", { organization: { _eq: t.orgId }, email: { _eq: email } }, "id");
   if (!member)
-    member = (
-      await mut(`member ${email} (second community)`, "/items/hoa_members", {
-        ...org, user: user.id, role: user.role, first_name: manager.first, last_name: manager.last, email, member_type: null, status: "active",
-        is_manager: true, manager_title: "Property Manager",
-        manager_permissions: { inquiries: true, violations: true, directory: true, documents: true, communications: true, feedback: true, projects: true, responsibilities: true },
-      })
-    )?.data;
+    await mut(`member ${email} (second community)`, "/items/hoa_members", {
+      ...org, user: user.id, role: user.role, first_name: manager.first, last_name: manager.last, email, member_type: null, status: "active",
+      is_manager: true, manager_title: "Property Manager",
+      manager_permissions: { inquiries: true, violations: true, directory: true, documents: true, communications: true, feedback: true, projects: true, responsibilities: true },
+    });
   const { at } = scenarioDates(now);
   for (const r of SECOND_COMMUNITY_REQUESTS) {
     if (await findOne("hoa_requests", { organization: { _eq: t.orgId }, title: { _eq: r.title } })) continue;

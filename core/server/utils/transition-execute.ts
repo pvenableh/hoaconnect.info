@@ -253,7 +253,7 @@ async function endHelperGrants(
   actor: AuditActor
 ): Promise<void> {
   if (memberIds.length === 0) return;
-  let open: any[] = [];
+  let open: any[];
   try {
     open = ((await directus.request(
       readItems("hoa_area_grants" as any, {

@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, "id");
   if (!id) throw createError({ statusCode: 400, statusMessage: "Export id required" });
 
-  let row: any = null;
+  let row: any;
   try {
     row = await getTypedDirectus().request(
       readItem("hoa_data_exports", id, {

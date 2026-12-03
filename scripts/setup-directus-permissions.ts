@@ -743,7 +743,7 @@ async function getOrCreatePolicyForRole(
     console.log(`   ✅ Created and linked policy: ${newPolicy.id}`);
     return newPolicy.id;
   } catch (error: any) {
-    throw new Error(`Failed to create policy for ${roleName}: ${error.message}`);
+    throw new Error(`Failed to create policy for ${roleName}: ${error.message}`, { cause: error });
   }
 }
 

@@ -984,7 +984,7 @@ export function findHoverReveals(body: string, startLine = 1, rawFile?: string[]
       buf = "";
       const parent = stack[stack.length - 1];
       const isAt = prelude.startsWith("@");
-      let selectors: string[] = [];
+      let selectors: string[];
       if (!isAt) {
         const mine = selectorParts(prelude);
         const parents = parent && !parent.prelude.startsWith("@") ? parent.selectors : parent?.selectors ?? [];

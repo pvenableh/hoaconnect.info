@@ -72,7 +72,7 @@ export interface PushDeliveryOptions {
 
 export async function sendPushToUser(userId: string, payload: PushPayload, options?: PushDeliveryOptions): Promise<number> {
   if (!ensureVapid() || !userId) return 0;
-  let subs: PushSubRow[] = [];
+  let subs: PushSubRow[];
   try {
     const admin = getTypedDirectus();
     subs = (await admin.request(

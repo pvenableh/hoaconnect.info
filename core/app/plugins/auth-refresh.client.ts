@@ -46,7 +46,7 @@ export default defineNuxtPlugin(() => {
         console.warn('[auth-refresh] Refresh failed once, retrying…', firstErr);
         await new Promise((resolve) => setTimeout(resolve, 1500));
         const retry = await $fetch('/api/auth/refresh', { method: 'POST' });
-        if (!(retry as any)?.success) throw new Error('Token refresh failed');
+        if (!(retry as any)?.success) throw new Error('Token refresh failed', { cause: firstErr });
       }
 
       console.log('[auth-refresh] Token refreshed successfully');

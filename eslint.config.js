@@ -1,4 +1,4 @@
-// ESLint 9 flat config — ported from Earnest and TRIMMED to what this repo can pass.
+// ESLint flat config — ported from Earnest and TRIMMED to what this repo can pass.
 //
 // What was dropped, and why (Phase 8 of the Round 3 plan):
 //   • `prettier/prettier` and the `padding-line-between-statements` rule set.

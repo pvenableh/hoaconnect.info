@@ -119,7 +119,7 @@ export default defineEventHandler(async (event) => {
   }
   if (suppressionWork.length) {
     const directus = getTypedDirectus();
-    let ready = false;
+    let ready: boolean;
     try {
       ready = (await emailComplianceSchema(directus)).members;
     } catch (e) {

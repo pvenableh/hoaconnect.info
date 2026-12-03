@@ -50,7 +50,7 @@ async function directusFetch(endpoint: string, options: RequestInit = {}): Promi
 async function ensureChannelMembersAlias(): Promise<void> {
   console.log("\n🔗 Ensuring hoa_channels.channel_members O2M alias...");
 
-  let fieldExists = false;
+  let fieldExists: boolean;
   try {
     await directusFetch(`/fields/hoa_channels/channel_members`);
     fieldExists = true;

@@ -630,7 +630,7 @@ async function handleConnectAccountUpdated(directus: ReturnType<typeof getTypedD
 	});
 
 	// Derive a simple onboarding status from the Stripe account flags.
-	let onboardingStatus: 'none' | 'pending' | 'restricted' | 'active' = 'pending';
+	let onboardingStatus: 'none' | 'pending' | 'restricted' | 'active';
 	if (account.charges_enabled && account.payouts_enabled) {
 		onboardingStatus = 'active';
 	} else if (account.requirements?.disabled_reason) {

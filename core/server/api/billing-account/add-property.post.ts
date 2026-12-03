@@ -128,10 +128,7 @@ export default defineEventHandler(async (event) => {
   // seat are already written and there is no transaction across them; throwing
   // here would leave a half-made property behind and the agency would create a
   // second one. The failure is reported in the response instead.
-  let boardAdminInvite: { email: string; sent: boolean; error?: string } = {
-    email: boardAdminEmail,
-    sent: false,
-  };
+  let boardAdminInvite: { email: string; sent: boolean; error?: string };
   try {
     const token = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);

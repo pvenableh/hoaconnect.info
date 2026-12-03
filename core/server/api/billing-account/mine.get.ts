@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   if (!session?.user?.id) return { accounts: [] };
 
   const directus = getTypedDirectus();
-  let rows: any[] = [];
+  let rows: any[];
   try {
     rows = (await directus.request(
       readItems("billing_account_members", {

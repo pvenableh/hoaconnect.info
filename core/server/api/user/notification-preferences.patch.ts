@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const admin = getTypedDirectus();
-  let stored: Record<string, unknown> = {};
+  let stored: Record<string, unknown>;
   try {
     const row = (await admin.request(
       readUser(userId, { fields: ["notification_preferences"] })

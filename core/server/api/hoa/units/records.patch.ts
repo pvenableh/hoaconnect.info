@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
     kind === "lease"
       ? ["id", "organization", "unit.organization", "tenant.organization", "owner.organization"]
       : ["id", "organization", "unit_id.organization", "member_id.organization"];
-  let row: Record<string, unknown> | null = null;
+  let row: Record<string, unknown> | null;
   try {
     row = (await directus.request(readItem(collection as never, id, { fields } as never))) as unknown as Record<string, unknown>;
   } catch {

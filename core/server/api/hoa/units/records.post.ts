@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
   await requireUnitRecordsAdmin(event, orgId);
 
   const directus = getTypedDirectus();
-  let unit: { organization?: unknown } | null = null;
+  let unit: { organization?: unknown } | null;
   try {
     unit = (await directus.request(readItem("hoa_units" as never, unitId, { fields: ["id", "organization"] } as never))) as unknown as { organization?: unknown };
   } catch {

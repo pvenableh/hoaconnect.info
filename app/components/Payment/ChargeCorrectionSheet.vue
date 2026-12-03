@@ -98,7 +98,7 @@ async function send() {
   const c = props.charge;
   if (!c || !canSend.value) return;
   const f = form.value;
-  let ok = false;
+  let ok: boolean;
   if (props.mode === "edit") {
     const body: Parameters<typeof saveCorrection>[1] = {
       title: f.title.trim(),

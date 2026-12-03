@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   await requireAuthenticatedUser(event);
 
   const directus = getTypedDirectus();
-  let m: any = null;
+  let m: any;
   try {
     m = await directus.request(
       readItem("hoa_meetings", id, {

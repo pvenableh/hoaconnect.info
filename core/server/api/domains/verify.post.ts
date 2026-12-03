@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   const recordName = verificationRecordName(domain);
   const expected = `hoaconnect-verify=${token}`;
 
-  let found = false;
+  let found: boolean;
   let records: string[] = [];
   try {
     const txt = await resolveTxt(recordName); // string[][]

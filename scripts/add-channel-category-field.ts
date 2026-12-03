@@ -54,7 +54,7 @@ async function directusFetch(endpoint: string, options: RequestInit = {}): Promi
 
 async function ensureCategory(): Promise<void> {
   console.log("\n🗂  hoa_channels.category");
-  let exists = false;
+  let exists: boolean;
   try {
     await directusFetch("/fields/hoa_channels/category");
     exists = true;

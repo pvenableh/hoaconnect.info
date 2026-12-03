@@ -73,7 +73,7 @@ export default defineEventHandler(async (event) => {
     /* non-fatal */
   }
 
-  let grounding = "";
+  let grounding: string;
   try {
     grounding = (await getBrandContext(orgId)) || "";
   } catch {

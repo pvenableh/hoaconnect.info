@@ -124,7 +124,7 @@ export async function announceEvent(input: {
 
   const admin = getTypedDirectus();
 
-  let item: Record<string, any> | null = null;
+  let item: Record<string, any> | null;
   try {
     item = (await admin.request(
       readItem(input.collection as never, input.itemId, { fields } as never)

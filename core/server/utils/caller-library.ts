@@ -101,7 +101,7 @@ export async function assertFileMove(event: H3Event, fileId: unknown, target: un
     throw createError({ statusCode: 400, message: "A folder is given by its id" });
   }
   type FileRow = { folder?: unknown; uploaded_by?: unknown };
-  let file: FileRow | null = null;
+  let file: FileRow | null;
   try {
     file = (await getTypedDirectus().request(readFile(fileId, { fields: ["id", "folder", "uploaded_by"] } as never))) as unknown as FileRow;
   } catch {

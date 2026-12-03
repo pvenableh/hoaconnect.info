@@ -94,7 +94,7 @@ async function directusFetch(endpoint: string, options: RequestInit = {}): Promi
 async function ensureChannelMembershipsAlias(): Promise<void> {
   console.log("\n🔗 Ensuring directus_users.channel_memberships O2M alias...");
 
-  let exists = false;
+  let exists: boolean;
   try {
     await directusFetch(`/fields/directus_users/channel_memberships`);
     exists = true;
