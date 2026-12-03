@@ -60,6 +60,11 @@ describe("a property manager reads on the community's grant", () => {
     // reading on it — they would see these polls regardless.
     expect(decidePollAccess(hats({ isAdmin: true, hasFeedbackGrant: true })).viaGrant).toBe(false);
     expect(decidePollAccess(hats({ isBoard: true, hasFeedbackGrant: true })).viaGrant).toBe(false);
+    // Nor is a resident helping with feedback: they have a seat, and the page's
+    // "your management company" line was telling a team helper the wrong thing.
+    const helper = decidePollAccess(hats({ isMember: true, hasFeedbackGrant: true }));
+    expect(helper.viaGrant).toBe(false);
+    expect(helper.canManage).toBe(true);
   });
 });
 

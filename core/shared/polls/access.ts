@@ -63,7 +63,9 @@ export function decidePollAccess(hats: PollViewerHats): PollAccess {
     canRead: isAdmin || isBoard || isMember || hasFeedbackGrant,
     canManage: isAdmin || isBoard || hasFeedbackGrant,
     canVote: isMember,
-    viaGrant: !isAdmin && !isBoard && hasFeedbackGrant,
+    // A seat counts too: a resident helping with feedback (a team helper) would
+    // read these as a member anyway, and the page's line names a management company.
+    viaGrant: !isAdmin && !isBoard && !isMember && hasFeedbackGrant,
   };
 }
 
