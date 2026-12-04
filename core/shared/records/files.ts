@@ -1,8 +1,8 @@
 /**
  * A record's file: an expense's receipt, a lease's signed copy, a
  * presentation's slide image, a decision's cover, option images and
- * attachments, an idea's photos, a meeting's notice, recording and attachments. It is filed in its community's library, in the
- * Records folder (Expense receipts, Leases, Presentations, Decisions, Ideas; STORAGE_TREE in
+ * attachments, an idea's photos, a space map's floor plan, a meeting's notice, recording and attachments. It is filed in its community's library, in the
+ * Records folder (Expense receipts, Leases, Presentations, Decisions, Ideas, Spaces; STORAGE_TREE in
  * core/server/utils/org-storage.ts), so each community's files sit together,
  * but it is not a library document: who opens it is the record's rule
  * (expense-receipts.ts, lease-documents.ts, presentation-access.ts,
@@ -29,6 +29,7 @@ export const RECORD_FILE_MARKS = {
   decision: "record-decision",
   meeting: "record-meeting",
   idea: "record-idea",
+  spaceMap: "record-space-map",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -39,18 +40,19 @@ export type UploadedRecordKind = RecordFileKind;
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/meetings"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/meetings"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
   slide: "records/presentations",
   decision: "records/decisions",
   idea: "records/ideas",
+  spaceMap: "records/spaces",
   meeting: "records/meetings",
 };
 
 /** Why the file routes refuse to change or delete one. */
-export const RECORD_FILE_ELSEWHERE = "This file belongs to an expense, a lease, a presentation, a decision, an idea or a meeting. Change it there.";
+export const RECORD_FILE_ELSEWHERE = "This file belongs to an expense, a lease, a presentation, a decision, an idea, a space map or a meeting. Change it there.";
 
 /** True when a file's description marks it as a record's file. */
 export function isRecordFileMarker(description: unknown): boolean {
