@@ -31,7 +31,8 @@ export type ModuleKey =
   | "board"
   | "channels"
   | "responsibilities"
-  | "spaces";
+  | "spaces"
+  | "pages";
 
 // Core apps are never toggleable — they must always be reachable.
 export const CORE_MODULE_KEYS = ["dashboard", "home", "settings"] as const;
@@ -66,6 +67,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
       { key: "meetings", label: "Meetings", description: "Agendas, minutes, and RSVPs." },
       { key: "polls", label: "Decisions", description: "Community polls and ballots." },
       { key: "ideas", label: "Ideas", description: "Members share ideas; the board moves them to a vote or a project." },
+      { key: "pages", label: "Pages", description: "Pages: your own pages for members or the public, with live decisions, ideas, documents and maps." },
       { key: "requests", label: "Requests", description: "Maintenance and service tickets." },
       { key: "moderation", label: "Moderation", description: "Comment reports and review queue." },
     ],

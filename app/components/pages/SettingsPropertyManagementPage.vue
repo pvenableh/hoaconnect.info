@@ -87,6 +87,7 @@ const GRANTS = [
   { key: "responsibilities", label: "Edit the responsibilities register", desc: "Add jobs, hand them over and export the register. Publishing it to owners stays with admins." },
   { key: "meetings", label: "Post meetings", desc: "Post meetings with agendas, minutes and recordings, and record attendance." },
   { key: "spaces", label: "Assign spaces", desc: "Assign parking, storage and other spaces, and keep their maps." },
+  { key: "pages", label: "Write pages", desc: "Write the community's pages and choose who sees them." },
 ] as const;
 
 const categoryLabel = (v: HoaVendor) =>

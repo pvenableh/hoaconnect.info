@@ -48,6 +48,7 @@ describe("the area list", () => {
       "responsibilities",
       "meetings",
       "spaces",
+      "pages",
     ]);
   });
 

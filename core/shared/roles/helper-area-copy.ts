@@ -44,6 +44,10 @@ export const HELPER_AREA_COPY: Readonly<Record<HelperAreaKey, { label: string; d
     label: "Spaces",
     desc: "Assign parking, storage and other spaces, and keep their maps.",
   },
+  pages: {
+    label: "Pages",
+    desc: "Write the community's pages and choose who sees them.",
+  },
   responsibilities: {
     label: "Responsibilities register",
     desc: "Add jobs, hand them over and export the register. Publishing it to owners stays with admins.",
