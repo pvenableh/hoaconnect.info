@@ -79,6 +79,13 @@ export interface ExportEntry {
    */
   readonly redact?: readonly string[];
   /**
+   * Columns removed in EVERY tier, `full` included: never read from Directus
+   * and never written to the archive (the key is absent, not null). Only for
+   * what must not leave the platform in any copy, such as sealed credentials
+   * a community leaving could not use and should not carry.
+   */
+  readonly omit?: readonly string[];
+  /**
    * Rows kept in the `shareable` tier only. Absent means every row travels.
    * `full` is verbatim by definition and never filtered.
    */
@@ -314,6 +321,13 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // and its blocks, without who wrote or last edited it. Page images are record
   // files and go with the files export.
   direct("hoa_pages", "Pages", BOTH, { redact: ["user_created", "user_updated"] }),
+  // Connections (docs/spec-connections.md, "Exports"): the board's own copy
+  // keeps each connection's settings, never a usable token. The view log is
+  // full only: the shareable copy does not carry who looked at which photo.
+  direct("hoa_connections", "Building access and camera connections", FULL_ONLY, {
+    omit: ["secret", "secret_hint", "key_version"],
+  }),
+  direct("hoa_connection_views", "Building access and camera view log", FULL_ONLY),
   direct("hoa_announcements", "Announcements", BOTH),
   direct("hoa_acknowledgments", "Notice acknowledgments", BOTH),
   direct("hoa_forms", "Forms to sign", BOTH),

@@ -119,6 +119,7 @@
     "create:ideas": "dotenv -- tsx scripts/create-ideas-collections.ts",
     "create:spaces": "dotenv -- tsx scripts/create-spaces-collections.ts",
     "create:pages": "dotenv -- tsx scripts/create-pages-collections.ts",
+    "create:connections": "dotenv -- tsx scripts/create-connections-collections.ts",
     "migrate:poll-options": "dotenv -- tsx scripts/migrate-poll-options.ts",
     "drop:poll-options-column": "dotenv -- tsx scripts/drop-poll-options-column.ts",
     "drop:vehicle-parking-spot": "dotenv -- tsx scripts/drop-vehicle-parking-spot.ts",

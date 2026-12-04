@@ -70,7 +70,7 @@ import {
   type ManifestCollection,
   type ManifestFiles,
 } from "../core/shared/export/manifest";
-import { redactRows, redactedFields } from "../core/shared/export/redaction";
+import { exportFields, omittedFields, redactRows, redactedFields } from "../core/shared/export/redaction";
 import { csvCell, readPath, toCsv } from "../core/shared/export/csv";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
 import { exportReadyNotice } from "../core/shared/export/ready-notice";
@@ -179,17 +179,31 @@ function closeStream(stream: Writable): Promise<void> {
  * neither unique nor stable — paging through it can repeat one row and skip
  * another, which in an export means an archive that is quietly wrong.
  */
+/**
+ * Collection → its stored columns (alias fields left out), filled by
+ * `primaryKeys()` from the same schema read. Used only for an entry that
+ * omits columns (`exportFields`): its read names every column but those
+ * instead of `*`, so a sealed value never crosses the wire.
+ */
+const columnsByCollection = new Map<string, string[]>();
+
 async function primaryKeys(): Promise<Map<string, string>> {
   const res = await fetch(`${DIRECTUS_URL}/fields?limit=-1`, {
     headers: { Authorization: `Bearer ${DIRECTUS_STATIC_TOKEN}` },
   });
   if (!res.ok) throw new Error(`Could not read the schema: HTTP ${res.status}`);
   const body = (await res.json()) as {
-    data: Array<{ collection: string; field: string; schema?: { is_primary_key?: boolean } | null }>;
+    data: Array<{ collection: string; field: string; type?: string; schema?: { is_primary_key?: boolean } | null }>;
   };
   const map = new Map<string, string>();
+  columnsByCollection.clear();
   for (const f of body.data) {
     if (f.schema?.is_primary_key) map.set(f.collection, f.field);
+    if (f.type !== "alias") {
+      const cols = columnsByCollection.get(f.collection) ?? [];
+      cols.push(f.field);
+      columnsByCollection.set(f.collection, cols);
+    }
   }
   return map;
 }
@@ -286,7 +300,8 @@ async function stageCollection(
 
   try {
     await write(out, "[\n");
-    for await (const page of entryPages(entry, tier, orgId, idsByCollection, pks, ["*"])) {
+    const readFields = exportFields(entry, columnsByCollection.get(entry.collection));
+    for await (const page of entryPages(entry, tier, orgId, idsByCollection, pks, readFields)) {
       // Belt and braces. The query above already excluded these rows; this
       // catches the case where it silently stopped matching — a renamed column,
       // a tier value written by a newer deploy — which would otherwise put
@@ -317,6 +332,7 @@ async function stageCollection(
     file,
     rows,
     ...(redactedHere.length ? { redacted: [...redactedHere] } : {}),
+    ...(omittedFields(entry).length ? { omitted: [...omittedFields(entry)] } : {}),
     // Say in the manifest that rows were withheld. A count alone would let a
     // reader believe they are holding the whole collection.
     ...(rowFilter

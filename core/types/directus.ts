@@ -698,6 +698,53 @@ export interface HoaComment {
 	date_updated?: string | null;
 }
 
+export interface HoaConnectionView {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Null once the connection is deleted; the row stays. */
+	connection?: HoaConnection | string | null;
+	/** @description Who looked. */
+	user?: DirectusUser | string | null;
+	/** @description What they opened. @required */
+	kind: 'event_list' | 'event_photo' | 'people_list' | 'door_list' | 'camera_list' | 'camera_snapshot' | 'camera_live';
+	/** @description The provider's event or camera id, when one item was opened. */
+	subject?: string | null;
+	date_created?: string | null;
+}
+
+export interface HoaConnection {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description What the Building access page reads it as. One monthly add-on per category. @required */
+	category: 'access_control' | 'cameras';
+	/** @description The adapter (core/server/connections/). One per community and provider (checked by the route). @required */
+	provider: 'swiftlane' | 'verkada' | 'demo';
+	/** @description "Front entrance", shown to admins. At most 80 characters. @required */
+	label: string;
+	/** @description Failing: a read failed for an auth reason; an admin replaces the credentials. Paused: by an admin or because the add-on was turned off. @required */
+	status: 'active' | 'paused' | 'failing';
+	/** @description The credentials, sealed (AES-256-GCM). Never read by a route that answers a browser, never exported. @required */
+	secret: string;
+	/** @description The token's last four characters, so an admin can tell which one is saved. */
+	secret_hint?: string | null;
+	/** @description Which encryption key sealed the secret (rotation). */
+	key_version?: number;
+	/** @description Non-secret choices: which doors or cameras to show, a site id. */
+	settings?: Record<string, any> | null;
+	/** @description The last read or test that worked. */
+	last_ok_at?: string | null;
+	/** @description The last failure, in our words (never the provider's response body). */
+	last_error?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface HoaDataExport {
 	/** @primaryKey */
 	id: string;
@@ -3606,6 +3653,8 @@ export interface Schema {
 	hoa_channels: HoaChannel[];
 	hoa_comment_reports: HoaCommentReport[];
 	hoa_comments: HoaComment[];
+	hoa_connection_views: HoaConnectionView[];
+	hoa_connections: HoaConnection[];
 	hoa_data_exports: HoaDataExport[];
 	hoa_director_briefings: HoaDirectorBriefing[];
 	hoa_director_minutes: HoaDirectorMinute[];
@@ -3763,6 +3812,8 @@ export enum CollectionNames {
 	hoa_channels = 'hoa_channels',
 	hoa_comment_reports = 'hoa_comment_reports',
 	hoa_comments = 'hoa_comments',
+	hoa_connection_views = 'hoa_connection_views',
+	hoa_connections = 'hoa_connections',
 	hoa_data_exports = 'hoa_data_exports',
 	hoa_director_briefings = 'hoa_director_briefings',
 	hoa_director_minutes = 'hoa_director_minutes',

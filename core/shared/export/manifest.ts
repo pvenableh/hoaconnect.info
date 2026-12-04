@@ -43,6 +43,8 @@ export interface ManifestCollection {
   readonly rows: number;
   /** Fields nulled for this tier, omitted when nothing was redacted. */
   readonly redacted?: readonly string[];
+  /** Fields left out of every tier (never read), omitted when none are. */
+  readonly omitted?: readonly string[];
   /**
    * Rows withheld for this tier, omitted when every row travelled. Says which
    * field decided and which values were kept — a row count on its own would let
@@ -185,7 +187,8 @@ export function renderReadme(manifest: ExportManifest): string {
   lines.push("----------------------");
   const width = Math.max(...manifest.collections.map((c) => c.label.length), 10);
   for (const c of manifest.collections) {
-    const redacted = c.redacted?.length ? `  (withheld: ${c.redacted.join(", ")})` : "";
+    const withheld = [...(c.redacted ?? []), ...(c.omitted ?? [])];
+    const redacted = withheld.length ? `  (withheld: ${withheld.join(", ")})` : "";
     lines.push(
       `  ${c.label.padEnd(width)}  ${String(c.rows).padStart(7)}  ${c.file}${redacted}`
     );

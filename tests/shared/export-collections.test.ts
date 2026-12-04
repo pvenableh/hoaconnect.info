@@ -285,6 +285,21 @@ describe("tiers", () => {
     expect(entry.tiers).toEqual(["full"]);
   });
 
+  it("exports connections to the full tier only, never their sealed credentials", () => {
+    const connections = entryFor("hoa_connections")!;
+    expect(connections.tiers).toEqual(["full"]);
+    expect([...(connections.omit ?? [])].sort()).toEqual(["key_version", "secret", "secret_hint"]);
+    // Who looked at which photo stays with the board's own copy.
+    expect(entryFor("hoa_connection_views")!.tiers).toEqual(["full"]);
+  });
+
+  it("never puts an omitted column in a CSV", () => {
+    for (const entry of EXPORT_MAP) {
+      if (!entry.omit?.length || !entry.csv) continue;
+      for (const c of entry.csv.columns) expect(entry.omit).not.toContain(c.path.split(".")[0]);
+    }
+  });
+
   it("never exports push subscriptions in any tier", () => {
     // Live push credentials. Worth its own test so a future edit has to be
     // deliberate.

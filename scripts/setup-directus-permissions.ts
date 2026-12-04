@@ -635,6 +635,25 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
     description: "Community pages (routes only)",
   },
 
+  // ========== Connections (docs/spec-connections.md): routes only, no policy ==========
+  // hoa_connections holds sealed credentials: no policy may ever read it.
+  {
+    collection: "hoa_connections",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Door-access and camera connections, credentials sealed (routes only)",
+  },
+  {
+    collection: "hoa_connection_views",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Connection view audit (routes only)",
+  },
+
   // ========== Settings & Branding ==========
   {
     collection: "block_settings",

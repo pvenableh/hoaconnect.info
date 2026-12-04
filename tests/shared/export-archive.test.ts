@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { csvCell, toCsv, readPath, rowsToCsv } from "#core/shared/export/csv";
-import { redactRow, redactRows, redactedFields } from "#core/shared/export/redaction";
+import { exportFields, omittedFields, redactRow, redactRows, redactedFields } from "#core/shared/export/redaction";
 import {
   buildManifest,
   renderReadme,
@@ -146,6 +146,54 @@ describe("redaction", () => {
     expect(out.stripe_connect_account_id).toBeNull();
     expect(out.stripe_customer_id).toBeNull();
     expect(out.name).toBe("605 Lincoln");
+  });
+});
+
+describe("columns left out of every tier", () => {
+  const connections = entryFor("hoa_connections") as ExportEntry;
+  const sealed = {
+    id: "c1",
+    organization: "org-1",
+    label: "Front entrance",
+    settings: { doors: ["d1"] },
+    secret: "v1.aaaa.bbbb.cccc",
+    secret_hint: "9f2c",
+    key_version: 1,
+  };
+
+  it("drops the sealed credentials from the full tier", () => {
+    const out = redactRow(connections, "full", sealed);
+    expect(out).toEqual({ id: "c1", organization: "org-1", label: "Front entrance", settings: { doors: ["d1"] } });
+  });
+
+  it("drops them from the shareable tier too, key and all", () => {
+    for (const row of redactRows(connections, "shareable", [sealed])) {
+      for (const f of ["secret", "secret_hint", "key_version"]) expect(f in row).toBe(false);
+    }
+  });
+
+  it("does not mutate the input row", () => {
+    const row = { ...sealed };
+    redactRow(connections, "full", row);
+    expect(row.secret).toBe("v1.aaaa.bbbb.cccc");
+  });
+
+  it("never reads an omitted column: the read names every other column", () => {
+    const cols = ["id", "organization", "label", "secret", "secret_hint", "key_version", "settings"];
+    expect(exportFields(connections, cols)).toEqual(["id", "organization", "label", "settings"]);
+  });
+
+  it("refuses to read * for an entry that omits, when the columns are unknown", () => {
+    expect(() => exportFields(connections, undefined)).toThrow(/refusing/);
+    expect(() => exportFields(connections, [])).toThrow(/refusing/);
+  });
+
+  it("reads * for an entry that omits nothing, and leaves its rows alone in full", () => {
+    const plain = entryFor("hoa_units") as ExportEntry;
+    expect(omittedFields(plain)).toEqual([]);
+    expect(exportFields(plain, undefined)).toEqual(["*"]);
+    const row = { name: "A101" };
+    expect(redactRow(plain, "full", row)).toBe(row);
   });
 });
 
