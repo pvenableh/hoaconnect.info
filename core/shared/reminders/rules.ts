@@ -140,6 +140,7 @@ export interface PollInput {
   id: string;
   question: string;
   status: string | null;
+  /** When it was put to the community: `opened_at`, else `date_created`. The "opened" anchor. */
   createdAt: string | null;
   /**
    * `closes_at`. It is also the "closed" stage's anchor, so the close route
@@ -149,8 +150,20 @@ export interface PollInput {
   closesAt?: string | null;
   audienceUserIds: string[];
   voterUserIds: string[];
-  /** "Yes — 12 of 20 votes", when there are votes. */
+  /** "Yes — 12 of 20 votes", when there are votes. A ballot: the outcome sentence. */
   resultSentence?: string | null;
+  /**
+   * A ballot is asked by unit, not by person (docs/spec-decisions.md,
+   * "Reminders"): each eligible unit's current owners, and the units that have
+   * voted. "opened" and "closing" go to owners of units that have not voted
+   * (an owner of two units is asked while either still has to vote); "closed"
+   * goes to every owner of an eligible unit. `audienceUserIds` and
+   * `voterUserIds` are not read when this is set.
+   */
+  ballot?: {
+    unitOwners: Array<{ unitId: string; userIds: string[] }>;
+    votedUnitIds: string[];
+  } | null;
 }
 
 export interface VendorInput {
@@ -545,8 +558,17 @@ function polls(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
     if (!stage) continue;
 
     // Someone who has voted needn't be asked to; everyone hears the result.
-    const voted = new Set(p.voterUserIds);
-    const audience = [...new Set(p.audienceUserIds)].filter((u) => stage === "closed" || !voted.has(u));
+    // A ballot counts by unit: its owners are asked until the unit has voted.
+    let audience: string[];
+    if (p.ballot) {
+      const votedUnits = new Set(p.ballot.votedUnitIds);
+      audience = [
+        ...new Set(p.ballot.unitOwners.filter((u) => stage === "closed" || !votedUnits.has(u.unitId)).flatMap((u) => u.userIds)),
+      ];
+    } else {
+      const voted = new Set(p.voterUserIds);
+      audience = [...new Set(p.audienceUserIds)].filter((u) => stage === "closed" || !voted.has(u));
+    }
     const vars = {
       question: p.question,
       closes: Number.isFinite(closes) ? formatWhen(closes, clock) : "",

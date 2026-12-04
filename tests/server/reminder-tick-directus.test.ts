@@ -117,3 +117,55 @@ describe("runReminderTick on directusReminderStore", () => {
     expect(db.ops.some((o) => o.collection === "payment_requests")).toBe(false);
   });
 });
+
+describe("ballot reminders by unit (docs/spec-decisions.md, Reminders)", () => {
+  beforeEach(() => {
+    db.one("hoa_organizations", ORG)!.settings = { reminders: { rules: { poll: { enabled: true } } } };
+    // Opened 30 minutes ago; unit-1 has voted, unit-2 has not, unit-3 is not on the list.
+    db.seed("hoa_polls", [
+      { id: "b1", organization: ORG, kind: "ballot", status: "open", title: "Elevator interiors", date_created: "2026-10-01T00:00:00Z", opened_at: "2026-11-10T14:00:00Z", closes_at: "2026-11-20T14:00:00Z", weighting: "unit", eligible_units: 2, eligible_weight: "2" },
+    ]);
+    db.seed("hoa_poll_options", [
+      { poll: "b1", organization: ORG, key: "a", sort: 1, label: "Hotel Chic" },
+      { poll: "b1", organization: ORG, key: "b", sort: 2, label: "Classic" },
+    ]);
+    db.seed("hoa_poll_eligible_units", [
+      { poll: "b1", organization: ORG, unit: "unit-1", unit_number: "1A", weight: "1" },
+      { poll: "b1", organization: ORG, unit: "unit-2", unit_number: "2B", weight: "1" },
+    ]);
+    // A ballot row carries no user: the unit votes.
+    db.seed("hoa_poll_votes", [{ poll: "b1", organization: ORG, unit: "unit-1", user: null, option_id: "a" }]);
+    const owner = (unit: string, user: string, over: Record<string, unknown> = {}) => ({
+      unit_id: unit,
+      member_type: "owner",
+      status: "active",
+      end_date: null,
+      member_id: { user, status: "active", organization: ORG },
+      ...over,
+    });
+    db.seed("hoa_member_units", [
+      owner("unit-1", "o1"),
+      owner("unit-2", "o2"),
+      owner("unit-2", "o3"),
+      owner("unit-3", "o4"),
+      owner("unit-2", "o5", { end_date: "2026-01-01" }),
+      owner("unit-2", "o6", { status: "archived" }),
+      owner("unit-2", "o7", { member_id: { user: "o7", status: "inactive", organization: ORG } }),
+    ]);
+  });
+
+  it("'opened' goes to the current owners of eligible units that have not voted, anchored on opened_at", async () => {
+    const r = await tick({ dry: true });
+    const polls = (r.orgs[0]!.wouldSend ?? []).filter((w) => w.rule === "poll");
+    expect(polls.map((w) => `${w.stage}:${w.member}`).sort()).toEqual(["opened:o2", "opened:o3"]);
+  });
+
+  it("'closed' goes to every owner of an eligible unit, with the outcome", async () => {
+    Object.assign(db.one("hoa_polls", "b1")!, { status: "closed", closes_at: "2026-11-10T14:00:00Z" });
+    const r = await tick();
+    const sent = sends.filter((s) => s.group.startsWith("poll:"));
+    expect(sent.flatMap((s) => s.recipients).sort()).toEqual(["o1", "o2", "o3"]);
+    expect(JSON.stringify(sent[0])).toContain("Option 1, Hotel Chic, was chosen: 1 of 2 units voted, 1 of 1 vote");
+    expect(r.totals.failed).toBe(0);
+  });
+});

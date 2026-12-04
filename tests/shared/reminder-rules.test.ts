@@ -380,6 +380,47 @@ describe("polls — opened, closing in 24 h, closed with the result", () => {
   });
 });
 
+describe("ballots — reminded by unit (docs/spec-decisions.md, Reminders)", () => {
+  // U1 (u1, u2) has voted; U2 (u3) has not; u4 owns U2 and U3 (U3 has not voted); U4 has no owner.
+  const ballot = (over: Partial<PollInput> = {}) =>
+    poll({
+      // The person-level lists are not read for a ballot: these would say otherwise.
+      audienceUserIds: ["u9"],
+      voterUserIds: ["u3"],
+      resultSentence: "Option 1, Yes, was chosen: 2 of 4 units voted, 2 of 2 votes",
+      ballot: {
+        unitOwners: [
+          { unitId: "U1", userIds: ["u1", "u2"] },
+          { unitId: "U2", userIds: ["u3", "u4"] },
+          { unitId: "U3", userIds: ["u4"] },
+          { unitId: "U4", userIds: [] },
+        ],
+        votedUnitIds: ["U1", "U3"],
+      },
+      ...over,
+    });
+
+  it("opened and closing go to owners of units that have not voted, once each", () => {
+    expect(stages(run(snap({ polls: [ballot()] }), "2026-11-03T14:30:00Z"))).toEqual(["poll.opened:u3", "poll.opened:u4"]);
+    expect(stages(run(snap({ polls: [ballot()] }), "2026-11-09T15:00:00Z"))).toEqual(["poll.closing:u3", "poll.closing:u4"]);
+  });
+
+  it("an owner of two units is asked while either still has to vote", () => {
+    const owners = ballot().ballot!.unitOwners;
+    // U2 voted, U3 not: u3 (U2 only) is done, u4 (U2 and U3) is still asked.
+    const notU3 = ballot({ ballot: { unitOwners: owners, votedUnitIds: ["U1", "U2"] } });
+    expect(stages(run(snap({ polls: [notU3] }), "2026-11-03T14:30:00Z"))).toEqual(["poll.opened:u4"]);
+    const all = ballot({ ballot: { unitOwners: owners, votedUnitIds: ["U1", "U2", "U3"] } });
+    expect(stages(run(snap({ polls: [all] }), "2026-11-03T14:30:00Z"))).toEqual([]);
+  });
+
+  it("closed goes to every owner of an eligible unit, with the outcome sentence", () => {
+    const rs = run(snap({ polls: [ballot()] }), "2026-11-10T15:00:00Z");
+    expect(stages(rs)).toEqual(["poll.closed:u1", "poll.closed:u2", "poll.closed:u3", "poll.closed:u4"]);
+    expect(rs[0]!.vars.result).toBe("Option 1, Yes, was chosen: 2 of 4 units voted, 2 of 2 votes");
+  });
+});
+
 describe("coverage — vendor coverage ending, to the admins (bell)", () => {
   const s = () => snap({ vendors: [{ id: "v1", name: "Acme Pools", activeUntil: "2026-12-03" }], adminUserIds: ["a1", "a2"] });
   it.each([

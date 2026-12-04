@@ -327,6 +327,19 @@ const h = vi.hoisted(() => ({
   store: null as any,
   storeOpts: null as unknown,
   calls: [] as any[],
+  /** What ran, in order: "auto-close" and "tick". */
+  order: [] as string[],
+  autoClose: [] as any[],
+  autoCloseFails: false,
+}));
+
+vi.mock("#core/server/utils/decision-close", () => ({
+  closeDueDecisions: async (opts: any) => {
+    h.order.push("auto-close");
+    h.autoClose.push(opts);
+    if (h.autoCloseFails) throw new Error("directus down");
+    return { due: 0, closed: 0, failed: 0, items: [] };
+  },
 }));
 
 vi.mock("#core/server/utils/reminders", async (orig) => {
@@ -340,6 +353,7 @@ vi.mock("#core/server/utils/reminders", async (orig) => {
     },
     sendReminder: async () => ({ bell: 1, push: 0, email: 1 }),
     runReminderTick: async (opts: any) => {
+      h.order.push("tick");
       h.calls.push(opts);
       return mod.runReminderTick(opts);
     },
@@ -371,6 +385,9 @@ describe("GET/POST /api/reminders/run", () => {
     query = {};
     h.schema = true;
     h.calls = [];
+    h.order = [];
+    h.autoClose = [];
+    h.autoCloseFails = false;
     h.store = new MemoryReminderStore([ORG], snapshot);
     vi.spyOn(console, "info").mockImplementation(() => {});
   });
@@ -404,7 +421,7 @@ describe("GET/POST /api/reminders/run", () => {
   it("before the script runs: provisioned false and nothing evaluated — a dry run still evaluates, unprovisioned", async () => {
     h.schema = false;
     headers = { "x-cron-secret": "s3cret" };
-    expect(await (await route())({})).toEqual({ success: true, provisioned: false });
+    expect(await (await route())({})).toEqual({ success: true, provisioned: false, autoClose: { due: 0, closed: 0, failed: 0, items: [] } });
     expect(h.calls).toEqual([]);
     query = { dry: "1" };
     const r = await (await route())({});
@@ -426,5 +443,24 @@ describe("GET/POST /api/reminders/run", () => {
     await expect((await route())({})).rejects.toMatchObject({ statusCode: 400 });
     query = { dry: "1", asOf: "yesterday-ish" };
     await expect((await route())({})).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("closes decisions past their deadline first, before the rules run; a dry run only lists them; a failure never stops the tick", async () => {
+    headers = { "x-cron-secret": "s3cret" };
+    const r = await (await route())({});
+    expect(h.order).toEqual(["auto-close", "tick"]);
+    expect(h.autoClose[0]).toMatchObject({ dry: false, org: null });
+    expect(r.autoClose).toEqual({ due: 0, closed: 0, failed: 0, items: [] });
+
+    query = { dry: "1", org: "oak" };
+    await (await route())({});
+    expect(h.autoClose[1]).toMatchObject({ dry: true, org: "oak" });
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.autoCloseFails = true;
+    query = {};
+    const failed = await (await route())({});
+    expect(failed).toMatchObject({ success: true, autoClose: { error: "directus down" } });
+    expect(h.calls).toHaveLength(3);
   });
 });

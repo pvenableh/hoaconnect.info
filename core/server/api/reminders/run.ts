@@ -16,10 +16,17 @@
  * and nothing else — except a dry run, which still evaluates (every org on New
  * York time, every rule off, an empty log) so a board can see what would go out.
  * The work is core/server/utils/reminders.ts; the rules core/shared/reminders/.
+ *
+ * First, before any rule is evaluated, the decisions past their `closes_at`
+ * close (`closeDueDecisions`, docs/spec-decisions.md "Closing and the
+ * outcome"): tallied, recorded in the ledger as the system, and announced, so
+ * this tick's "closed" reminder carries the outcome. A dry run lists them and
+ * closes nothing. A failure there is logged and never stops the reminders.
  */
 import { requireCronOrAppAdmin } from "../../utils/cron-auth";
 import { cronJobHandler } from "../../utils/job-heartbeat";
 import { directusReminderStore, reminderSchema, runReminderTick, sendReminder } from "../../utils/reminders";
+import { closeDueDecisions, type AutoCloseResult } from "../../utils/decision-close";
 
 // Records each real run in ops_job_heartbeats (the console's health page); dry runs aren't.
 export default cronJobHandler(
@@ -29,7 +36,10 @@ export default cronJobHandler(
       const q = getQuery(event);
       return q.dry === "1" || q.dry === "true";
     },
-    summarize: (r: any) => (r?.provisioned === false ? { provisioned: false } : { ...(r?.totals ?? {}), continued: !!r?.continued }),
+    summarize: (r: any) =>
+      r?.provisioned === false
+        ? { provisioned: false, autoClosed: r?.autoClose?.closed ?? 0 }
+        : { ...(r?.totals ?? {}), continued: !!r?.continued, autoClosed: r?.autoClose?.closed ?? 0 },
   },
   async (event) => {
   const via = await requireCronOrAppAdmin(event);
@@ -44,9 +54,21 @@ export default cronJobHandler(
     if (Number.isNaN(asOf.getTime())) throw createError({ statusCode: 400, message: "asOf is not a date" });
   }
 
+  // Decisions past their deadline close first, so the rules below see them closed.
+  let autoClose: AutoCloseResult | { error: string };
+  try {
+    autoClose = await closeDueDecisions({ asOf, org, dry });
+    if (autoClose.closed || autoClose.failed) {
+      console.info(`[reminders] auto-closed ${autoClose.closed} of ${autoClose.due} decisions${autoClose.failed ? ` · ${autoClose.failed} failed` : ""}`);
+    }
+  } catch (e: any) {
+    console.error("[reminders] auto-close failed:", e?.message ?? e);
+    autoClose = { error: e?.message ?? String(e) };
+  }
+
   const directus = getTypedDirectus();
   const provisioned = await reminderSchema(directus);
-  if (!provisioned && !dry) return { success: true, provisioned: false };
+  if (!provisioned && !dry) return { success: true, provisioned: false, autoClose };
 
   const store = directusReminderStore(directus, { provisioned });
   const result = await runReminderTick({ asOf, dry, org, store, send: sendReminder });
@@ -58,6 +80,6 @@ export default cronJobHandler(
         .join(" | ")}${result.continued ? " · continues next tick" : ""}`
     );
   }
-  return { success: true, provisioned, via, ...result };
+  return { success: true, provisioned, via, autoClose, ...result };
   }
 );

@@ -30,6 +30,10 @@ import { VENDOR_END_FIELDS, vendorEndsOn } from "#core/shared/vendors/contract-e
 import * as sdk from "@directus/sdk";
 import { fromAbsolute, toCalendarDate } from "@internationalized/date";
 import { residencyFor } from "#core/shared/members/residency";
+import { isCurrentOwnerLink } from "#core/shared/decisions/access";
+import { kindOf } from "#core/shared/decisions/records";
+import { decisionResult, optionsOf } from "#core/shared/decisions/view";
+import { DECISION_FIELDS } from "./decision-reads";
 import { orgTimeZone } from "#core/shared/org-timezone";
 import {
   anyReminderEnabled,
@@ -738,26 +742,68 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 ...(only?.collection === "hoa_polls" ? { id: { _eq: only.id } } : {}),
                 _or: [{ status: { _eq: "open" } }, { status: { _eq: "closed" }, closes_at: { _gte: since } }],
               },
-              fields: ["id", "title", "status", "date_created", "closes_at", "target_audience", "options"],
+              fields: [...DECISION_FIELDS],
             });
-            const votes = rows.length
-              ? await read<any>("hoa_poll_votes", {
-                  filter: { poll: { _in: rows.map((p) => p.id) }, organization: { _eq: org.id } },
-                  fields: ["poll", "user", "option_id"],
-                })
-              : [];
+            if (!rows.length) return;
+            const ids = rows.map((p) => p.id);
+            const ballots = rows.filter((p) => kindOf(p) === "ballot").map((p) => p.id);
+            const ofPolls = { poll: { _in: ids }, organization: { _eq: org.id } };
+            // Side by side: votes, option rows, and (ballots) the frozen lists and every owner link here.
+            const [votes, options, eligible, ownerLinks] = await Promise.all([
+              read<any>("hoa_poll_votes", { filter: ofPolls, fields: ["id", "poll", "user", "unit", "cast_by", "option_id"] }),
+              read<any>("hoa_poll_options", { filter: ofPolls, fields: ["id", "poll", "key", "sort", "label"] }),
+              ballots.length
+                ? read<any>("hoa_poll_eligible_units", { filter: { poll: { _in: ballots }, organization: { _eq: org.id } }, fields: ["poll", "unit", "unit_number", "weight"] })
+                : Promise.resolve([]),
+              ballots.length
+                ? read<any>("hoa_member_units", {
+                    filter: { member_type: { _eq: "owner" }, member_id: { organization: { _eq: org.id }, status: { _eq: "active" } } },
+                    fields: ["unit_id", "member_type", "end_date", "status", "member_id.user"],
+                  })
+                : Promise.resolve([]),
+            ]);
+            // Each unit's current owners (user ids), for the ballots.
+            const ownersOf = new Map<string, string[]>();
+            for (const l of ownerLinks) {
+              if (l.status === "archived" || !isCurrentOwnerLink(l, asOf)) continue;
+              const unit = idOf(l.unit_id);
+              const user = idOf(l.member_id?.user);
+              if (unit && user) ownersOf.set(unit, [...new Set([...(ownersOf.get(unit) ?? []), user])]);
+            }
             snap.polls = await Promise.all(
               rows.map(async (p) => {
-                const mine = votes.filter((v) => idOf(v.poll) === String(p.id));
-                return {
-                  id: String(p.id),
+                const id = String(p.id);
+                const ofThis = <T extends { poll?: unknown }>(list: T[]) => list.filter((r) => idOf(r.poll) === id);
+                const mine = ofThis(votes);
+                const base = {
+                  id,
                   question: String(p.title || "Poll"),
                   status: p.status ?? null,
-                  createdAt: p.date_created ?? null,
+                  createdAt: p.opened_at ?? p.date_created ?? null,
                   closesAt: p.closes_at ?? null,
+                };
+                if (kindOf(p) === "ballot") {
+                  const list = ofThis(eligible);
+                  const result = decisionResult({ decision: p, options: ofThis(options), votes: mine, eligible: list });
+                  const units = list.map((e) => idOf(e.unit)).filter(Boolean) as string[];
+                  const onList = new Set(units);
+                  return {
+                    ...base,
+                    audienceUserIds: [],
+                    voterUserIds: [],
+                    resultSentence: result.outcome.sentence,
+                    ballot: {
+                      unitOwners: units.map((unitId) => ({ unitId, userIds: ownersOf.get(unitId) ?? [] })),
+                      votedUnitIds: [...new Set(mine.map((v) => idOf(v.unit)).filter((u): u is string => !!u && onList.has(u)))],
+                    },
+                  } satisfies PollInput;
+                }
+                const choices = optionsOf(p, ofThis(options)).map((o) => ({ id: o.key, label: o.label }));
+                return {
+                  ...base,
                   audienceUserIds: await audience(p.target_audience),
                   voterUserIds: [...new Set(mine.map((v) => idOf(v.user)).filter(Boolean) as string[])],
-                  resultSentence: pollResultSentence(p.options, mine),
+                  resultSentence: pollResultSentence(choices, mine),
                 } satisfies PollInput;
               })
             );
