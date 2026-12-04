@@ -144,3 +144,4 @@ No file under `app/components/ui` changes.
 8. **Tenants see their unit's spaces while their tenancy is current**; owners see their units' spaces whether or not they live there.
 
 Applied 2026-12-04: `pnpm create:spaces` created the four collections at permission level none; `pnpm generate:types` matched the hand-written types; the permissions audit reports nothing to change.
+Applied 2026-12-04: `hoa_vehicles.space` added (`pnpm create:spaces`), types regenerated (matched), and `pnpm migrate:parking-spots` moved 1033 Lenox's spots: 18 Parking spaces, 18 assignments, 26 vehicle links, 1 vehicle with no unit skipped; a rerun writes nothing.
