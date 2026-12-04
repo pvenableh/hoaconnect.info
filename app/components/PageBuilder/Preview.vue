@@ -1,0 +1,155 @@
+<!--
+  PageBuilderPreview — the page editor's live preview (docs/spec-pages.md,
+  "Pages" › Editor): the draft as the chosen audience would see it.
+
+  Written blocks render from the draft as you type, with the landing's own
+  section components. Live blocks come from the server's preview of the SAVED
+  page (`?preview=<audience>`, samples, never record content): a block the
+  audience sees shows as a sample card naming its record; one it doesn't is
+  marked so here (viewers see nothing at all). A live block added or changed
+  since the last save says to save first. When the audience can't open the
+  page at all, the preview says that instead.
+-->
+<script setup lang="ts">
+import { isLivePageBlock, type PageBlock, type PageLiveBlock } from "#core/shared/pages/blocks";
+import { LIVE_BLOCK_TEXT, PAGE_VISIBILITY_TEXT } from "#core/shared/pages/labels";
+import type { PagePreviewAudience } from "#core/shared/pages/access";
+import type { PageBlockSources, PageRead } from "#core/app/composables/usePages";
+
+const props = defineProps<{
+  title: string;
+  intro: string;
+  coverUrl: string | null;
+  visibility: string;
+  blocks: PageBlock[];
+  /** The saved body, to tell a changed live block from one the server previewed. */
+  savedBody: PageBlock[];
+  audience: PagePreviewAudience;
+  /** The server's preview of the saved page for `audience`; null while loading. */
+  preview: PageRead | null;
+  previewError?: string | null;
+  sources: PageBlockSources;
+  imageUrl: (id: string) => string;
+}>();
+
+const AUDIENCE_TEXT: Record<PagePreviewAudience, string> = {
+  members: "members",
+  owners: "owners",
+  tenants: "tenants",
+  board: "the board",
+};
+const who = computed(() => AUDIENCE_TEXT[props.audience]);
+
+const opens = computed(() => props.preview?.preview?.opens !== false);
+const shownIds = computed(() => new Set((props.preview?.blocks ?? []).map((b) => b.id)));
+const savedById = computed(() => new Map(props.savedBody.map((b) => [b.id, JSON.stringify(b)])));
+
+const visible = computed(() => props.blocks.filter((b) => b.enabled));
+
+type LiveState = "shown" | "hidden" | "unsaved" | "unpicked" | "loading";
+function liveState(b: PageLiveBlock): LiveState {
+  const unpicked =
+    (b.type === "decision" && !b.pollId) ||
+    (b.type === "documents" && !b.folderId && !b.categoryId) ||
+    (b.type === "space_map" && !b.mapId);
+  if (unpicked) return "unpicked";
+  if (savedById.value.get(b.id) !== JSON.stringify(b)) return "unsaved";
+  if (!props.preview) return "loading";
+  return shownIds.value.has(b.id) ? "shown" : "hidden";
+}
+
+function recordName(b: PageLiveBlock): string | null {
+  const find = (list: { id: string; label: string }[], id: string | null | undefined) =>
+    id ? (list.find((s) => s.id === id)?.label ?? null) : null;
+  if (b.type === "decision") return find(props.sources.polls, b.pollId);
+  if (b.type === "ideas") return b.categoryId ? find(props.sources.ideaCategories, b.categoryId) : "Every category";
+  if (b.type === "documents")
+    return b.folderId ? find(props.sources.documentFolders, b.folderId) : find(props.sources.documentCategories, b.categoryId);
+  return find(props.sources.maps, b.mapId);
+}
+
+function sampleLine(b: PageLiveBlock): string {
+  const name = recordName(b);
+  if (b.type === "decision") return name ? `“${name}”, its options and a button to vote` : "A decision";
+  if (b.type === "ideas") return `${b.limit} ${b.sort === "supported" ? "most supported" : "newest"} ideas · ${name ?? "a category"}`;
+  if (b.type === "documents") return `Up to ${b.limit} published documents · ${name ?? "a source"}`;
+  return `${name ?? "A map"}: each member's own spaces highlighted`;
+}
+
+// The landing sections fade in on scroll (`.reveal`), driven by the public
+// landing's script; here they show at once.
+const root = ref<HTMLElement | null>(null);
+function reveal() {
+  root.value?.querySelectorAll(".reveal:not(.is-in)").forEach((el) => el.classList.add("is-in"));
+}
+onMounted(reveal);
+onUpdated(reveal);
+</script>
+
+<template>
+  <div ref="root" class="page-preview" data-testid="page-preview">
+    <div v-if="previewError" class="m-4 rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2" role="alert">
+      {{ previewError }}
+    </div>
+    <div v-if="!opens" class="p-8 text-center grid gap-2 justify-items-center" data-testid="preview-closed">
+      <Icon name="lucide:lock" class="size-6 t-text-muted" />
+      <p class="type-card t-text">{{ who[0]!.toUpperCase() + who.slice(1) }} can't open this page</p>
+      <p class="text-sm t-text-muted max-w-xs">
+        It is for {{ (PAGE_VISIBILITY_TEXT[visibility] ?? visibility).toLowerCase() }}. To them, its address is a page that
+        doesn't exist.
+      </p>
+    </div>
+
+    <template v-else>
+      <header class="px-6 lg:px-16 pt-12 pb-8">
+        <div
+          v-if="coverUrl"
+          class="mb-8 aspect-[21/9] rounded-xl bg-cover bg-center"
+          :style="{ backgroundImage: `url('${coverUrl}')` }"
+          role="img"
+          aria-label="Cover image"
+        />
+        <h1 class="landing-heading text-4xl sm:text-5xl t-text">{{ title || "Untitled page" }}</h1>
+        <p v-if="intro" class="landing-lede mt-4 max-w-2xl whitespace-pre-line">{{ intro }}</p>
+      </header>
+
+      <p v-if="!visible.length" class="px-6 lg:px-16 pb-12 text-sm t-text-muted">Add a section to see it here.</p>
+
+      <template v-for="(b, i) in visible" :key="b.id">
+        <OrgLandingContentSection v-if="b.type === 'content'" :block="b" :alt="i % 2 === 1" :image-url="imageUrl" />
+        <OrgLandingFAQ v-else-if="b.type === 'faq'" :items="b.items" :block="b" />
+        <section
+          v-else-if="isLivePageBlock(b)"
+          class="px-6 lg:px-16 py-6 border-t t-border"
+          :data-preview-block="b.id"
+          :data-preview-state="liveState(b)"
+        >
+          <!-- allow-hairline-surface: a sample stand-in, dashed when the audience doesn't see it -->
+          <div
+            class="rounded-xl border p-4 flex items-start gap-3"
+            :class="liveState(b) === 'shown' ? 't-border t-bg-subtle' : 'border-dashed t-border opacity-70'"
+          >
+            <Icon :name="LIVE_BLOCK_TEXT[b.type].icon" class="size-5 t-text-accent shrink-0 mt-0.5" />
+            <div class="min-w-0 grid gap-0.5">
+              <p class="text-xs uppercase tracking-wide font-semibold t-text-muted">
+                Live · {{ LIVE_BLOCK_TEXT[b.type].label }}
+              </p>
+              <p class="t-text font-medium">{{ b.heading || recordName(b) || LIVE_BLOCK_TEXT[b.type].label }}</p>
+              <p class="text-sm t-text-muted">{{ sampleLine(b) }}</p>
+              <p v-if="liveState(b) === 'hidden'" class="text-sm t-text-secondary">
+                Hidden from {{ who }}: they don't see this record, so the block isn't drawn for them.
+              </p>
+              <p v-else-if="liveState(b) === 'unsaved'" class="text-sm t-text-secondary">
+                Save to see whether {{ who }} see this block.
+              </p>
+              <p v-else-if="liveState(b) === 'unpicked'" class="text-sm t-text-secondary">Pick a record; until then it shows nothing.</p>
+              <p v-else-if="liveState(b) === 'shown'" class="text-sm t-text-secondary">
+                {{ who[0]!.toUpperCase() + who.slice(1) }} see this, with their own data.
+              </p>
+            </div>
+          </div>
+        </section>
+      </template>
+    </template>
+  </div>
+</template>
