@@ -1917,6 +1917,46 @@
     "manager:meetings",
     "manager:spaces"
    ]
+  },
+  "/admin/spaces": {
+   "module": "spaces",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/spaces/maps/x": {
+   "module": "spaces",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/manage/spaces": {
+   "module": "spaces",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:spaces"
+   ]
+  },
+  "/manage/spaces/maps/x": {
+   "module": "spaces",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:spaces"
+   ]
+  },
+  "/spaces": {
+   "module": "spaces",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president"
+   ]
   }
  }
 }

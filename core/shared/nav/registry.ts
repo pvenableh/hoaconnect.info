@@ -123,9 +123,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
 
   // Homes: the record you look up (who lives there, what they owe). Defining
   // the units is Setup's (Building).
-  { id: "people", kind: "operate", label: "Homes", icon: "house", path: "/admin/people", needs: [A], match: ["/admin/people", "/admin/members", "/admin/units", "/admin/vendors"] },
+  { id: "people", kind: "operate", label: "Homes", icon: "house", path: "/admin/people", needs: [A], match: ["/admin/people", "/admin/members", "/admin/units", "/admin/spaces", "/admin/vendors"] },
   { id: "members", kind: "operate", section: "people", label: "Members", icon: "users-round", path: "/admin/members", needs: [A, mod("directory")], description: "Owners, tenants, and their contact details." },
   { id: "units", kind: "operate", section: "people", label: "Units", icon: "door-closed", path: "/admin/units", needs: [A, mod("directory")], description: "Units, addresses, and occupancy." },
+  // Spaces sit with the units they are assigned to (docs/spec-spaces.md, "Pages").
+  { id: "spaces-admin", kind: "operate", section: "people", label: "Spaces", icon: "square-parking", path: "/admin/spaces", needs: [A, mod("spaces")], description: "Parking, storage and other spaces, who holds them, and their maps." },
   { id: "vendors-admin", kind: "operate", section: "people", label: "Vendors & management", icon: "contact", path: "/admin/vendors", needs: [A, mod("vendors")], description: "Service providers and property-manager access." },
 
   // Board: how the board governs, in the open. `routes` keeps the retired
@@ -199,11 +201,16 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "polls", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [mod("polls")] },
   { id: "ideas", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [mod("ideas")] },
   { id: "vendors", kind: "operate", label: "Vendors", icon: "contact", path: "/vendors", needs: [mod("vendors")] },
+  // A resident's own spaces (docs/spec-spaces.md): only someone with a home has any.
+  { id: "spaces", kind: "operate", label: "Spaces", icon: "square-parking", path: "/spaces", needs: [mod("spaces"), { residency: "any" }] },
 
   // ── Manager areas: one entry per area that has a page ─────────────────────
   // Violations are worked on the inquiries page: the violation requests, and "New violation".
   { id: "inquiries", kind: "operate", label: "Inquiries", icon: "mailbox", path: "/manage/inquiries", needs: [area(["inquiries", "violations"])] },
   { id: "directory", kind: "operate", label: "Directory", icon: "users", path: "/manage/directory", needs: [area("directory")] },
+  // The admin's Spaces page for whoever works the `spaces` area (docs/spec-spaces.md, Decided 6).
+  // A helper's takes the place of the resident Spaces (one "Spaces" slot); their own spaces stay a link away on Home.
+  { id: "spaces-mgr", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [area("spaces"), mod("spaces")], replaces: "spaces" },
   // The server (isChangeReviewer) lets a manager or helper with Directory review changes.
   { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
   { id: "communications", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
@@ -258,10 +265,10 @@ export const NAV_LAYOUTS = {
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
   setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "domains", "billing", "ai-spend", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "responsibilities-mgr", "activity-mgr", "tasks"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
+  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "spaces", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
   /** What the phone's Apps card adds beyond the dock (a member's Vendors): once
    *  the mobile menu sheet's "Navigation" list; the dock skips what it holds. */
   sheet: ["home", "board", "documents", "vendors"],
@@ -286,7 +293,7 @@ export type CommunityState = "setting_up" | "running";
  * pages show their manage controls from the server's `viewer`. Kept out of
  * NAV_LAYOUTS.member so page transitions and MEMBER_APPS are unchanged.
  */
-export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "responsibilities-mgr", "tasks"] as const;
+export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "spaces-mgr", "responsibilities-mgr", "tasks"] as const;
 
 /**
  * The hubs of §3.2 as groups for the member and manager docks, which offer
@@ -303,7 +310,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).
   { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "rules", "governing"] },
-  { id: "homes", label: "Homes", ids: ["directory", "vendors"] },
+  { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "vendors"] },
   { id: "board", label: "Board", ids: ["boardroom", "board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
 ];
 

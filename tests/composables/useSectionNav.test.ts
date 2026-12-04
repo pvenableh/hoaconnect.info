@@ -22,16 +22,17 @@ describe("sectionHomeFor", () => {
   });
 
   it("skips a child whose module is off", () => {
-    // Directory off takes Members AND Units with it; Vendors is next.
-    expect(sectionHomeFor("people", off("directory"))).toBe("/admin/vendors");
+    // Directory off takes Members AND Units with it; Spaces is next, then Vendors.
+    expect(sectionHomeFor("people", off("directory"))).toBe("/admin/spaces");
+    expect(sectionHomeFor("people", off("directory", "spaces"))).toBe("/admin/vendors");
     expect(sectionHomeFor("community", off("email"))).toBe("/admin/channels");
     expect(sectionHomeFor("requests", off("requests"))).toBe("/admin/projects");
   });
 
   it("falls through to an ungated child when every gated one is off", () => {
-    // With Directory and Vendors off Homes has nowhere to land and its slot
-    // hides (docs/spec-capability-nav.md), rather than landing on a refused page.
-    expect(sectionHomeFor("people", off("directory", "vendors"))).toBeNull();
+    // With Directory, Spaces and Vendors off Homes has nowhere to land and its
+    // slot hides (docs/spec-capability-nav.md), rather than landing on a refused page.
+    expect(sectionHomeFor("people", off("directory", "spaces", "vendors"))).toBeNull();
     // Tasks, Approvals and Leads have no module: Work survives every toggle.
     expect(sectionHomeFor("requests", off("requests", "projects"))).toBe("/tasks");
     // So does Board: the Board Room is the community's, not a module's.

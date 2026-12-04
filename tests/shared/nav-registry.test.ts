@@ -228,7 +228,7 @@ describe("no grant without a gate", () => {
   it("gives every grantable area an entry, or says why it waits", () => {
     // contact_platform is an action, not a destination; spaces has its gate now and
     // its pages in Spaces step 4 (docs/spec-spaces.md, "Build order").
-    const WAITS = new Set(["contact_platform", "spaces"]);
+    const WAITS = new Set(["contact_platform"]);
     const names = (a: string | readonly string[]) => (typeof a === "string" ? [a] : a);
     for (const k of MANAGER_GRANT_KEYS) {
       if (WAITS.has(k)) continue;
@@ -251,7 +251,7 @@ describe("what each role's dock shows", () => {
   });
 
   it("owner and tenant: the member apps, grouped by §3.2's hubs", () => {
-    const today = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "board", "responsibilities"];
+    const today = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     // A tenant pays only once billed (a fine, a fee): Payments joins then.
     expect(dock({ ...PERSONAS.tenant!, billed: true })).toEqual(today);
@@ -367,7 +367,7 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", "tasks"]);
     expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "tasks", "directory"]);
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "responsibilities-mgr", "activity-mgr",
+      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr",
     ]);
   });
 
@@ -388,7 +388,7 @@ describe("what each role's dock shows", () => {
 
   it("opens a hub on its first visible pill", () => {
     const es = navEntriesFor("admin", ctx({ admin: true, actors: ["admin"], isEnabled: (k) => k !== "directory" }));
-    expect(es.find((e) => e.id === "people")?.path).toBe("/admin/vendors");
+    expect(es.find((e) => e.id === "people")?.path).toBe("/admin/spaces");
     expect(es.find((e) => e.id === "settings")?.path).toBe("/admin/settings");
     expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "expenses", "money-approvals-admin"]);
     expect(isHub("home")).toBe(false);
@@ -410,7 +410,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "board", "responsibilities"];
+  const owner = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
   /** The owner's dock with `ids` added, each in its §3.2 group (after that group's own entries). */
   const withAdded = (...ids: string[]) => {
     const g = (id: string) => DOCK_GROUPS.findIndex((x) => x.ids.includes(id));
@@ -460,6 +460,13 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     expect(helperDock(ctx({ areas: ["directory"] }), ["directory"])).toEqual(withAdded("approvals", "tasks", "directory"));
   });
 
+  it("spaces: the run page takes the resident Spaces' place, once", () => {
+    const d = helperDock(ctx({ areas: ["spaces"] }), ["spaces"]);
+    expect(d).toEqual(withAdded("tasks").map((id) => (id === "spaces" ? "spaces-mgr" : id)));
+    // No home, no resident Spaces: a helper with no unit still gets the run page.
+    expect(helperDock(ctx({ areas: ["spaces"], residency: "none" }), ["spaces"])).toContain("spaces-mgr");
+  });
+
   it("documents and feedback add only Tasks: those pages are already in the dock", () => {
     expect(helperDock(ctx({ areas: ["documents", "feedback"] }), ["documents", "feedback"])).toEqual(withAdded("tasks"));
   });
@@ -484,7 +491,7 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
     expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings", "documents"]);
     const { slots, more } = phoneSlots("member", apps(ctx()));
     expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
-    expect(keys(more)).toEqual(["ledger", "projects", "documents", "polls", "ideas", "rules", "governing", "board", "responsibilities"]);
+    expect(keys(more)).toEqual(["ledger", "projects", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"]);
   });
 
   it("a board seat gets the same four slots, Money behind More", () => {
