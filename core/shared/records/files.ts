@@ -7,9 +7,9 @@
  * but it is not a library document: who opens it is the record's rule
  * (expense-receipts.ts, lease-documents.ts, presentation-access.ts,
  * decision-files.ts, meeting-audience.ts), not the
- * library's. A meeting's file is not uploaded here: it is marked where the
- * app attaches it to a meeting (core/server/utils/meeting-files.ts), so it
- * has no Records folder of its own.
+ * library's. A meeting's attachment is uploaded into Records › Meetings; a
+ * file attached some other way is marked where the app attaches it
+ * (core/server/utils/meeting-files.ts).
  *
  * The `record-` mark in its description keeps it so, as `governing-` and
  * `support-` do for theirs (scripts/lib/public-files.ts, member-files.ts): the
@@ -33,19 +33,20 @@ export const RECORD_FILE_MARKS = {
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
 
-/** The kinds the app uploads into a Records folder (private-uploads.ts). */
-export type UploadedRecordKind = Exclude<RecordFileKind, "meeting">;
+/** The kinds the app uploads into a Records folder (private-uploads.ts): every kind. */
+export type UploadedRecordKind = RecordFileKind;
 
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/meetings"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
   slide: "records/presentations",
   decision: "records/decisions",
   idea: "records/ideas",
+  meeting: "records/meetings",
 };
 
 /** Why the file routes refuse to change or delete one. */

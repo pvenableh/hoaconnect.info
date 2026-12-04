@@ -34,6 +34,10 @@ export const MEETING_FIELDS = [
   // PUT route checks it).
   "presentations.id", "presentations.sort",
   "presentations.hoa_presentations_id.id", "presentations.hoa_presentations_id.title", "presentations.hoa_presentations_id.status",
+  // Its attachments (hoa_meetings_files), shown in the editor through the
+  // asset proxy (core/shared/meetings/files.ts: meetingAttachmentOut).
+  "attachments.id", "attachments.directus_files_id.id", "attachments.directus_files_id.type",
+  "attachments.directus_files_id.filename_download", "attachments.directus_files_id.filesize",
 ] as const;
 
 /** The page's three reads: the meetings, the people who can attend, and the board terms. */

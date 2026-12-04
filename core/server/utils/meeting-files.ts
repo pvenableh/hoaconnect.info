@@ -11,8 +11,16 @@
  * Two reads, however many files: the files themselves, then one batch over
  * every other collection that names a file (file-owner.ts).
  */
-import { readFiles, updateFiles } from "@directus/sdk";
-import { planMeetingFileMarks, MEETING_FILE_MARK, type MeetingFileMarkPlan } from "#core/shared/meetings/files";
+import { deleteFiles, readFiles, readItems, updateFiles } from "@directus/sdk";
+import {
+  planMeetingFileMarks,
+  MEETING_FILE_MARK,
+  MAX_MEETING_IMAGE_BYTES,
+  MAX_MEETING_PDF_BYTES,
+  type MeetingFileMarkPlan,
+} from "#core/shared/meetings/files";
+import { storeRecordUpload, uploadKindOf, type UploadPart } from "./private-uploads";
+import { optimizeImageBuffer } from "./image-optimize";
 import { DIRECT_OWNERS, JUNCTION_OWNERS } from "./file-owner";
 import type { BatchSpec } from "./directus-graphql";
 
@@ -68,5 +76,76 @@ export async function markMeetingFiles(ids: readonly (string | null | undefined)
   } catch (e: any) {
     console.error("[meetings] files not marked:", e?.errors?.[0]?.message ?? e?.message ?? String(e));
     return null;
+  }
+}
+
+// ── Attachments uploaded in the editor ──────────────────────────────────────
+
+/**
+ * Store one attachment (a PDF, or a JPEG, PNG or WebP, capped and re-encoded)
+ * as a meeting record file in Records › Meetings, marked `record-meeting`, as
+ * the sender's. Counted against the community's storage.
+ */
+export async function storeMeetingAttachment(orgId: string, userId: string, part: UploadPart | undefined) {
+  const isPdf = !!part?.data?.length && uploadKindOf(part.data) === "pdf";
+  let stored: Buffer = part?.data ?? Buffer.alloc(0);
+  const file = await storeRecordUpload(orgId, userId, part, {
+    record: "meeting",
+    accept: ["pdf", "jpeg", "png", "webp"],
+    maxBytes: isPdf ? MAX_MEETING_PDF_BYTES : MAX_MEETING_IMAGE_BYTES,
+    missing: "Attach a file.",
+    wrongKind: "An attachment has to be a PDF, JPEG, PNG or WebP.",
+    tooBig: isPdf
+      ? "That PDF is over 20 MB. Save a smaller copy and try again."
+      : "That image is over 8 MB. Save a smaller copy and try again.",
+    fallbackName: "attachment",
+    prepare: isPdf
+      ? undefined
+      : async (bytes, type, filename) => {
+          const optimized = await optimizeImageBuffer(bytes, type, filename);
+          stored = optimized.bytes;
+          return { bytes: optimized.bytes, filename: optimized.filename };
+        },
+  });
+  await addOrgStorageUsage(orgId, stored.length);
+  return { ...file, bytes: stored.length };
+}
+
+/**
+ * Delete meeting files no meeting names any more, and give their bytes back to
+ * the community's storage counter. Only a file marked `record-meeting` is
+ * deleted: a library document or another record's file that was attached is
+ * only detached. Best-effort: a marked file no meeting names is served to no
+ * one, so a failed delete leaves an orphan, not a leak.
+ */
+export async function removeMeetingFiles(orgId: string, fileIds: readonly string[]): Promise<string[]> {
+  const ids = [...new Set(fileIds.filter(Boolean))];
+  if (!ids.length) return [];
+  const directus = getTypedDirectus();
+  try {
+    const [files, links, meetings] = await Promise.all([
+      directus.request(readFiles({ filter: { id: { _in: ids } }, fields: ["id", "description", "filesize"], limit: -1 } as never)) as Promise<any>,
+      directus.request(readItems("hoa_meetings_files" as never, { filter: { directus_files_id: { _in: ids } }, fields: ["directus_files_id"], limit: -1 } as never)) as Promise<any>,
+      directus.request(
+        readItems("hoa_meetings" as never, {
+          filter: { _or: [{ notice_file: { _in: ids } }, { recording_file: { _in: ids } }] },
+          fields: ["notice_file", "recording_file"],
+          limit: -1,
+        } as never)
+      ) as Promise<any>,
+    ]);
+    const named = new Set<string>([
+      ...((links ?? []) as any[]).map((l) => String(l?.directus_files_id?.id ?? l?.directus_files_id)),
+      ...((meetings ?? []) as any[]).flatMap((m) => [m?.notice_file, m?.recording_file].map((v) => String(v?.id ?? v))),
+    ]);
+    const gone = ((files ?? []) as any[]).filter((f) => f?.description === MEETING_FILE_MARK && !named.has(String(f.id)));
+    if (!gone.length) return [];
+    await directus.request(deleteFiles(gone.map((f) => String(f.id))));
+    const freed = gone.reduce((n, f) => n + (Number(f.filesize) || 0), 0);
+    if (freed) await addOrgStorageUsage(orgId, -freed);
+    return gone.map((f) => String(f.id));
+  } catch (e: any) {
+    console.error("[meetings] files not deleted:", e?.errors?.[0]?.message ?? e?.message ?? String(e));
+    return [];
   }
 }

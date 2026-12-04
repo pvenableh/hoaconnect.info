@@ -95,3 +95,53 @@ export function meetingFileIds(
   ];
   return [...new Set(ids.filter((v): v is string => !!v))];
 }
+
+// ── Attachments uploaded in the editor ──────────────────────────────────────
+
+/** A meeting holds at most this many attachments. */
+export const MAX_MEETING_ATTACHMENTS = 20;
+/** An image is capped and re-encoded before it is stored. */
+export const MAX_MEETING_IMAGE_BYTES = 8 * 1024 * 1024;
+/** A PDF: the notice, an agenda packet, a budget. */
+export const MAX_MEETING_PDF_BYTES = 20 * 1024 * 1024;
+
+/** What the editor shows of an attachment. */
+export interface MeetingAttachment {
+  /** The hoa_meetings_files row. */
+  linkId: string;
+  /** The file. */
+  id: string;
+  type: string | null;
+  filename: string | null;
+  filesize: number | null;
+  isImage: boolean;
+  /** Through the asset proxy, never a bare Directus /assets URL. */
+  url: string;
+}
+
+/** The fields an attachment link is read with. */
+export const MEETING_ATTACHMENT_FIELDS = [
+  "id",
+  "directus_files_id.id",
+  "directus_files_id.type",
+  "directus_files_id.filename_download",
+  "directus_files_id.filesize",
+] as const;
+
+/** An attachment link row as the editor shows it; null for a link to no file. */
+export function meetingAttachmentOut(row: any): MeetingAttachment | null {
+  const file = row?.directus_files_id;
+  const id = typeof file === "string" ? file : (file?.id ?? null);
+  if (!row?.id || !id) return null;
+  const type = typeof file === "object" ? (file?.type ?? null) : null;
+  const size = typeof file === "object" ? Number(file?.filesize) : NaN;
+  return {
+    linkId: String(row.id),
+    id: String(id),
+    type,
+    filename: typeof file === "object" ? (file?.filename_download ?? null) : null,
+    filesize: Number.isFinite(size) ? size : null,
+    isImage: (type ?? "").startsWith("image/"),
+    url: `/api/directus/assets/${id}`,
+  };
+}

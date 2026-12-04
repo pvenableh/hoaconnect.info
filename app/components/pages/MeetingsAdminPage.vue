@@ -3,6 +3,8 @@ import { toast } from "vue-sonner";
 import { agendaItems, agendaText, type AgendaItem } from "#core/shared/meetings/agenda-order";
 import { meetingDecksOf } from "#core/shared/presentations/meeting-decks";
 import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
+import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut, type MeetingAttachment } from "#core/shared/meetings/files";
+import { formatBytes } from "#core/shared/support/attachments";
 
 const { confirm } = useConfirm();
 
@@ -203,6 +205,75 @@ const removeDeck = (id: string) => {
   formDecks.value = formDecks.value.filter((d) => d.id !== id);
 };
 const decksChanged = computed(() => formDecks.value.map((d) => d.id).join() !== originalDeckIds.value.join());
+
+// Attachments (hoa_meetings_files): a PDF or an image, stored as the meeting's
+// record file and served only to whoever the meeting reaches, through the
+// asset proxy. On a saved meeting each file uploads as soon as it is picked;
+// on a new one they wait and upload right after Create.
+const formAttachments = ref<MeetingAttachment[]>([]);
+const pendingFiles = ref<File[]>([]);
+const attachmentInput = ref<HTMLInputElement | null>(null);
+const attaching = ref(false);
+const removingAttachment = ref<string | null>(null);
+const ATTACHMENT_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
+const attachmentCount = computed(() => formAttachments.value.length + pendingFiles.value.length);
+const attachmentsFull = computed(() => attachmentCount.value >= MAX_MEETING_ATTACHMENTS);
+
+async function uploadAttachment(meetingId: string, file: File): Promise<MeetingAttachment | null> {
+  const body = new FormData();
+  body.append("orgId", orgId.value ?? "");
+  body.append("file", file, file.name);
+  const res = await $fetch<{ attachment: MeetingAttachment | null }>(`/api/org/meetings/${meetingId}/attachments`, { method: "POST", body });
+  return res.attachment;
+}
+
+async function onAttachmentsPicked(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const room = MAX_MEETING_ATTACHMENTS - attachmentCount.value;
+  const files = Array.from(input.files ?? []).slice(0, Math.max(0, room));
+  input.value = "";
+  if (!files.length) return;
+  if (!editingId.value) {
+    pendingFiles.value = [...pendingFiles.value, ...files];
+    return;
+  }
+  attaching.value = true;
+  let added = 0;
+  try {
+    for (const f of files) {
+      const a = await uploadAttachment(editingId.value, f);
+      if (a) formAttachments.value = [...formAttachments.value, a];
+      added++;
+    }
+    toast.success(`${added} file${added === 1 ? "" : "s"} attached`);
+  } catch (err: any) {
+    toast.error(err?.data?.message || err?.message || "Couldn't attach the file");
+  } finally {
+    attaching.value = false;
+    if (added) void refreshMeetings();
+  }
+}
+
+async function removeAttachment(a: MeetingAttachment) {
+  if (!editingId.value) return;
+  removingAttachment.value = a.id;
+  try {
+    await $fetch(`/api/org/meetings/${editingId.value}/attachments/${a.id}`, { method: "DELETE", query: { orgId: orgId.value } });
+    formAttachments.value = formAttachments.value.filter((x) => x.id !== a.id);
+    void refreshMeetings();
+  } catch (err: any) {
+    toast.error(err?.data?.message || err?.message || "Couldn't remove the file");
+  } finally {
+    removingAttachment.value = null;
+  }
+}
+
+const removePending = (idx: number) => {
+  pendingFiles.value = pendingFiles.value.filter((_, i) => i !== idx);
+};
+
+const attachmentsOf = (m: any): MeetingAttachment[] =>
+  ((m?.attachments ?? []) as any[]).map(meetingAttachmentOut).filter((a): a is MeetingAttachment => !!a);
 const originalAttendeeIds = ref<string[]>([]);
 const attendeePick = ref<string>("");
 
@@ -242,6 +313,8 @@ const resetForm = () => {
   formDecks.value = [];
   originalDeckIds.value = [];
   deckPick.value = "";
+  formAttachments.value = [];
+  pendingFiles.value = [];
   editingId.value = null;
 };
 
@@ -281,6 +354,7 @@ const handleEdit = (m: any) => {
   originalAttendeeIds.value = formAttendees.value.map((a) => a.id!).filter(Boolean);
   formDecks.value = meetingDecksOf(m);
   originalDeckIds.value = formDecks.value.map((d) => d.id);
+  formAttachments.value = attachmentsOf(m);
   editingId.value = m.id;
   showModal.value = true;
 };
@@ -382,6 +456,15 @@ const handleSubmit = async () => {
         // The Presentations tab lists each deck's meetings.
         void refreshNuxtData(`hoa-presentations-${orgIdNow}`);
       }
+      // Files picked before the new meeting existed.
+      for (const f of pendingFiles.value) {
+        try {
+          await uploadAttachment(meetingId, f);
+        } catch (err: any) {
+          toast.error(`${f.name}: ${err?.data?.message || err?.message || "couldn't attach"}`);
+        }
+      }
+      pendingFiles.value = [];
     }
 
     // A published meeting is news to the audience it targets. The server
@@ -544,6 +627,7 @@ const agendaList = computed<AgendaItem[]>({
                   <div class="flex items-center gap-3 mt-1 text-xs t-text-muted">
                     <span v-if="m.minutes"><Icon name="i-lucide-file-text" class="size-3.5 inline -mt-0.5 mr-0.5" />Minutes</span>
                     <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline -mt-0.5 mr-0.5" />Recording</span>
+                    <span v-if="attachmentsOf(m).length"><Icon name="i-lucide-paperclip" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ attachmentsOf(m).length }} {{ attachmentsOf(m).length === 1 ? "file" : "files" }}</span>
                     <span v-if="m.attendees?.length">{{ m.attendees.length }} attended</span>
                   </div>
                   <ul v-if="meetingDecksOf(m).length" class="mt-2 flex flex-wrap gap-1.5" :aria-label="`Presentations for ${m.title}`">
@@ -774,6 +858,64 @@ const agendaList = computed<AgendaItem[]>({
               </template>
             </AppSortable>
           </div>
+        </div>
+
+        <!-- Attachments: the meeting's own files, private to its audience -->
+        <div class="rounded-lg border t-border p-3" data-testid="meeting-attachments">
+          <p id="meeting-attachments-label" class="text-sm font-medium t-text mb-1">Attachments</p>
+          <p class="text-xs t-text-muted mb-2">
+            PDFs and images for this meeting. Only the people this meeting reaches can open them.
+          </p>
+          <input
+            ref="attachmentInput"
+            type="file"
+            multiple
+            :accept="ATTACHMENT_ACCEPT"
+            class="sr-only"
+            tabindex="-1"
+            aria-labelledby="meeting-attachments-label"
+            data-testid="meeting-attachment-input"
+            @change="onAttachmentsPicked"
+          />
+          <AppButton
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="attaching || attachmentsFull"
+            data-testid="meeting-attachment-add"
+            @click="attachmentInput?.click()"
+          >
+            <span v-if="attaching" class="spinner-ios spinner-ios--sm mr-1.5" />
+            <Icon v-else name="lucide:paperclip" class="mr-1.5 h-4 w-4" aria-hidden="true" />
+            {{ attachmentsFull ? `At most ${MAX_MEETING_ATTACHMENTS} files` : "Attach files" }}
+          </AppButton>
+          <ul v-if="formAttachments.length || pendingFiles.length" class="mt-3 space-y-1" data-testid="meeting-attachment-list">
+            <li v-for="a in formAttachments" :key="a.id" class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm t-text" :data-file-id="a.id">
+              <img v-if="a.isImage" :src="`${a.url}?width=64&height=64&fit=cover`" alt="" class="h-8 w-8 shrink-0 rounded object-cover" />
+              <Icon v-else name="lucide:file-text" class="h-5 w-5 shrink-0 t-text-muted" aria-hidden="true" />
+              <a :href="a.url" target="_blank" rel="noopener" class="min-w-0 flex-1 truncate hover:underline">{{ a.filename || "File" }}</a>
+              <span v-if="a.filesize" class="shrink-0 text-xs t-text-muted">{{ formatBytes(a.filesize) }}</span>
+              <AppButton
+                type="button"
+                size="icon"
+                variant="ghost"
+                class="h-7 w-7"
+                :disabled="removingAttachment === a.id"
+                :aria-label="`Remove ${a.filename || 'file'} from this meeting`"
+                @click="removeAttachment(a)"
+              >
+                <Icon name="lucide:x" class="h-4 w-4" aria-hidden="true" />
+              </AppButton>
+            </li>
+            <li v-for="(f, idx) in pendingFiles" :key="`pending-${idx}-${f.name}`" class="flex items-center gap-2 rounded-lg border border-dashed px-2 py-1 text-sm t-text">
+              <Icon name="lucide:upload" class="h-5 w-5 shrink-0 t-text-muted" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate">{{ f.name }}</span>
+              <span class="shrink-0 text-xs t-text-muted">Attaches on Create</span>
+              <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :aria-label="`Don't attach ${f.name}`" @click="removePending(idx)">
+                <Icon name="lucide:x" class="h-4 w-4" aria-hidden="true" />
+              </AppButton>
+            </li>
+          </ul>
         </div>
 
         <label class="flex items-center gap-2 text-sm t-text">

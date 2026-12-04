@@ -414,7 +414,7 @@ export function stubGlobals(state: { who: Who; db: Db; fail?: { failCreate?: str
 /** The fake library layout of a community: root and the folders the tests name. */
 export const storageOf = (orgId: string) => ({
   rootId: `root-${orgId}`,
-  map: { documents: `documents-${orgId}`, records: `records-${orgId}`, "records/receipts": `receipts-${orgId}`, "records/leases": `leases-${orgId}`, "records/presentations": `presentations-${orgId}` } as Record<string, string>,
+  map: { documents: `documents-${orgId}`, records: `records-${orgId}`, "records/receipts": `receipts-${orgId}`, "records/leases": `leases-${orgId}`, "records/presentations": `presentations-${orgId}`, "records/meetings": `meetings-${orgId}` } as Record<string, string>,
 });
 
 export const ev = (o: { query?: any; body?: any; params?: any } = {}) => ({ __query: o.query, __body: o.body, __params: o.params }) as any;
