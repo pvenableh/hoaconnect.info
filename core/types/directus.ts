@@ -1871,6 +1871,38 @@ export interface HoaOrganization {
 	amenities?: HoaAmenity[] | string[];
 }
 
+export interface HoaPage {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The page heading and its tab title. At most 80 characters. @required */
+	title: string;
+	/** @description Lowercase letters, digits and dashes; unique in the community (checked by the route). The address is /[slug]/p/<slug>. @required */
+	slug: string;
+	/** @description A line under the title. At most 600 characters. */
+	intro?: string | null;
+	/** @description Optional header image: a record file (record-page) in Records › Pages, served through the asset proxy. */
+	cover?: DirectusFile | string | null;
+	/** @description Who may open it. Members, owners, tenants and board reach whom a meeting with that audience reaches; public adds anyone. @required */
+	visibility: 'public' | 'members' | 'owners' | 'tenants' | 'board';
+	/** @description A draft is seen only by those who edit pages. @required */
+	status: 'draft' | 'published';
+	/** @description None: by its link only. Pages: in the pages list. Pinned: also its own nav entry (3 at most). Public menu: a link in the public site's nav (public pages only). @required */
+	nav_slot: 'none' | 'pages' | 'pinned' | 'public_menu';
+	/** @description A lucide icon name for a pinned or menu link. Checked by the route. */
+	nav_icon?: string | null;
+	/** @description The body, in order: PageBlock[] (core/shared/pages/blocks.ts). At most 40 blocks and 200 KB. Live blocks name a record, never copy it. */
+	blocks?: Record<string, any> | null;
+	sort?: number | null;
+	/** @description First publish. Kept when the page goes back to draft. */
+	published_at?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface HoaPet {
 	/** @primaryKey */
 	id: string;
@@ -3618,6 +3650,7 @@ export interface Schema {
 	hoa_member_units: HoaMemberUnit[];
 	hoa_newsletter_blocks: HoaNewsletterBlock[];
 	hoa_organizations: HoaOrganization[];
+	hoa_pages: HoaPage[];
 	hoa_pets: HoaPet[];
 	hoa_poll_eligible_units: HoaPollEligibleUnit[];
 	hoa_poll_options: HoaPollOption[];
@@ -3774,6 +3807,7 @@ export enum CollectionNames {
 	hoa_member_units = 'hoa_member_units',
 	hoa_newsletter_blocks = 'hoa_newsletter_blocks',
 	hoa_organizations = 'hoa_organizations',
+	hoa_pages = 'hoa_pages',
 	hoa_pets = 'hoa_pets',
 	hoa_poll_eligible_units = 'hoa_poll_eligible_units',
 	hoa_poll_options = 'hoa_poll_options',

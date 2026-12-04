@@ -625,6 +625,16 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
     description: "Space assignment history (routes only)",
   },
 
+  // ========== Pages (docs/spec-pages.md): routes only, no policy ==========
+  {
+    collection: "hoa_pages",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Community pages (routes only)",
+  },
+
   // ========== Settings & Branding ==========
   {
     collection: "block_settings",

@@ -310,6 +310,10 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("hoa_space_maps", "Space maps", BOTH),
   direct("hoa_spaces", "Spaces", BOTH, { redact: ["notes"] }),
   direct("hoa_space_assignments", "Space assignment history", BOTH, { redact: ["assigned_by", "ended_by"] }),
+  // Pages (docs/spec-pages.md, "Exports"): the shareable copy keeps every page
+  // and its blocks, without who wrote or last edited it. Page images are record
+  // files and go with the files export.
+  direct("hoa_pages", "Pages", BOTH, { redact: ["user_created", "user_updated"] }),
   direct("hoa_announcements", "Announcements", BOTH),
   direct("hoa_acknowledgments", "Notice acknowledgments", BOTH),
   direct("hoa_forms", "Forms to sign", BOTH),
