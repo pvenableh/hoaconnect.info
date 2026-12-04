@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { planParkingSpots, type MigrationSpace, type MigrationVehicle } from "#core/shared/spaces/migration";
 import { MIGRATION_ASSIGNMENT_NOTE } from "#core/shared/spaces/records";
+import { migratedSpaceId, spaceAssignmentId } from "#core/server/utils/space-ids";
 
 const v = (id: string, unit: string | null, parking_spot: string | null, over: Partial<MigrationVehicle> = {}): MigrationVehicle => ({
   id,
@@ -90,5 +91,37 @@ describe("rerun", () => {
   it("leaves a space the board reassigned alone", () => {
     const plan = planParkingSpots(vehicles, [{ id: "s14", label: "P-14", current_unit: "u9" }, { id: "s3", label: "P-3" }]);
     expect(plan.link).toEqual([]);
+  });
+});
+
+describe("the script's ids and a whole run (scripts/migrate-parking-spots.ts)", () => {
+  it("one space id per community and label, spelling and spacing ignored; another community gets another", () => {
+    expect(migratedSpaceId("org-1", "P-14")).toBe(migratedSpaceId("org-1", "  p-14 "));
+    expect(migratedSpaceId("org-1", "P-14")).not.toBe(migratedSpaceId("org-2", "P-14"));
+    expect(migratedSpaceId("org-1", "P-14")).not.toBe(migratedSpaceId("org-1", "P-15"));
+    // The history row is the first of its day: round 0, the id a later Assign would collide with.
+    expect(spaceAssignmentId(migratedSpaceId("org-1", "P-14"), "2026-08-22", 0)).toBe(spaceAssignmentId(migratedSpaceId("org-1", "P-14"), "2026-08-22"));
+  });
+
+  it("applying the plan as the script writes it, then planning again, writes nothing", () => {
+    const vehicles: MigrationVehicle[] = [
+      { id: "a", unit: "u1", parking_spot: "P-1", start_date: "2026-08-22T00:00:00Z" },
+      { id: "b", unit: "u1", parking_spot: " p-1", date_created: "2026-09-01T00:00:00Z" },
+      { id: "c", unit: "u2", parking_spot: "P-2" },
+      { id: "d", unit: "u3", parking_spot: "P-2" },
+    ];
+    const first = planParkingSpots(vehicles, []);
+    expect(first.create.map((p) => [p.label, p.unitId, p.vehicleIds])).toEqual([
+      ["P-1", "u1", ["a", "b"]],
+      ["P-2", null, []],
+    ]);
+    // What the script writes: the spaces (assigned or not) and the vehicles' links.
+    const spaces: MigrationSpace[] = first.create.map((p) => ({ id: migratedSpaceId("org-1", p.label), label: p.label, current_unit: p.unitId }));
+    const linked = vehicles.map((v) => {
+      const p = first.create.find((c) => c.vehicleIds.includes(v.id));
+      return p ? { ...v, space: migratedSpaceId("org-1", p.label) } : v;
+    });
+    const again = planParkingSpots(linked, spaces);
+    expect([again.create, again.link, again.conflicts]).toEqual([[], [], []]);
   });
 });
