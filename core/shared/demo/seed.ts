@@ -23,6 +23,7 @@ import { vendorEndsOn } from "../vendors/contract-end";
 import { seedManagerSecondCommunity, seedScenario } from "./scenario";
 import { purgeVisitorIdeas, seedDemoIdeas } from "./ideas";
 import { purgeDemoSpaces, seedDemoSpaces } from "./spaces";
+import { seedDemoPages } from "./pages";
 import { planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
@@ -276,6 +277,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         await seedHomes(ctx, def, org.id, demoUserId);
     // After Homes, whose unit links say which unit each login's spaces go to.
     if (def.slug === "demo") await runSpaces(ctx, { orgId: org.id, adminUserId: demoUserId });
+        if (def.slug === "demo") await runPages(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
       }
@@ -343,6 +345,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     await seedHomes(ctx, def, org.id, demoUserId);
     // After Homes, whose unit links say which unit each login's spaces go to.
     if (def.slug === "demo") await runSpaces(ctx, { orgId: org.id, adminUserId: demoUserId });
+    // After the scenario (its decisions and document folders), Ideas (the category) and Spaces (the garage map): the pages' live blocks name them.
+    if (def.slug === "demo") await runPages(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
     // Last: whatever the runs above left behind that the calendar has since passed.
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
@@ -512,6 +516,20 @@ async function runSpaces(ctx: Round3Ctx, t: { orgId: string; adminUserId: string
     await seedDemoSpaces({ ...ctx, renderPlan }, t);
   } catch (e) {
     ctx.log(`  Spaces skipped: ${(e as Error).message}`);
+  }
+}
+
+/** Pages (./pages.ts), extra in the same way. The About page's photo is the hero photo, re-encoded by Directus. */
+async function runPages(ctx: Round3Ctx, io: SeedIO, t: { orgId: string; adminUserId: string; heroImageId: string | null }): Promise<void> {
+  const bytes = async (endpoint: string) => {
+    const res = await fetch(`${io.baseUrl}${endpoint}`, { headers: { Authorization: `Bearer ${io.token}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status} (GET ${endpoint})`);
+    return new Uint8Array(await res.arrayBuffer());
+  };
+  try {
+    await seedDemoPages({ ...ctx, bytes }, t);
+  } catch (e) {
+    ctx.log(`  Pages skipped: ${(e as Error).message}`);
   }
 }
 

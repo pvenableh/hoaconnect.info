@@ -69,6 +69,10 @@ export const PERSONAS: Persona[] = [
   { key: "team", first: "Terry", last: "Team", password: "lgBXzIrpn8nWw3NtAa1!", member_type: "owner", directusRole: "HOA Member" },
   { key: "manager", first: "Max", last: "Manager", password: "Z3FJENmiACP670OWAa1!", member_type: null, directusRole: "Property Manager" },
 ];
+/** The open decisions the Garage renovation page names (./pages.ts finds them by title). */
+export const DEMO_BIKE_ROOM_POLL_TITLE = "Add a bike room?";
+export const DEMO_OWNERS_POLL_TITLE = "Pay for the garage waterproofing from the reserves?";
+
 export const personaEmail = (p: Persona) => `demo-${p.key}@${DEMO_DOMAIN}`;
 
 const qs = (o: Record<string, any>) =>
@@ -324,15 +328,20 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   // Options are rows (hoa_poll_options), as every decision the routes make.
   // The JSON `options` column is still required until the step 6 schema
   // change retires it, so it gets the same mirror the create route writes.
-  const poll = async (title: string, closesDays: number, options: string[]) => {
+  // Dates are relative to the run: an open decision that exists already is put
+  // back open, with its closing date ahead again (a demo left for a week would
+  // otherwise say "Closes Mon, Nov 30" on an open vote), and its audience reset.
+  const poll = async (title: string, closesDays: number, options: string[], audience: "all" | "owners" = "all") => {
+    const dates = { status: "open", opened_at: at(-1, 9), closes_at: at(closesDays, 17), closed_at: null, target_audience: audience };
     const id = await ensure("hoa_polls", title, {
       kind: "poll",
-      status: "open",
-      opened_at: at(-1, 9),
-      closes_at: at(closesDays, 17),
+      ...dates,
       options: options.map((label, i) => ({ id: `o${i + 1}`, label })),
     });
     if (id === "DRY") return id;
+    const row = await findOne("hoa_polls", { id: { _eq: id } }, "id,status,closes_at,target_audience");
+    if (row && (row.status !== "open" || Date.parse(row.closes_at ?? "") < now.getTime() + DAY || (row.target_audience ?? "all") !== audience))
+      await mut(`hoa_polls: reopen ${title} (closes in ${closesDays} days)`, "PATCH", `/items/hoa_polls/${id}`, dates);
     const have = ((await dx(`/items/hoa_poll_options${qs({ filter: { poll: { _eq: id } }, fields: "key", limit: -1 })}`))?.data ?? []).map((o: { key: string }) => o.key);
     const rows = demoPollOptionRows(id, t.orgId, options, have);
     if (rows.length) await mut(`hoa_poll_options: ${title} (${rows.length})`, "POST", "/items/hoa_poll_options", rows);
@@ -340,7 +349,9 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   };
   const pollIds = [
     await poll("Rooftop deck hours", 10, ["Dawn to 10pm", "Dawn to 9pm", "Dawn to 11pm"]),
-    await poll("Add a bike room?", 9, ["Yes", "No"]),
+    await poll(DEMO_BIKE_ROOM_POLL_TITLE, 9, ["Yes", "No"]),
+    // Owners only: the Garage renovation page (./pages.ts) shows it to owners and leaves it out for a tenant.
+    await poll(DEMO_OWNERS_POLL_TITLE, 12, ["Yes, from the reserves", "No, by a special assessment"], "owners"),
   ].filter((id) => id !== "DRY");
   // Each run reopens the ballot: drop the demo logins' votes on these polls.
   if (!dry && pollIds.length) {
