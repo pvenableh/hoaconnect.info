@@ -23,6 +23,10 @@
  * is its audience's, read and written through /api/org/polls/:id/comments, so
  * both rules leave `target_collection = hoa_polls` out as well (NOT_A_DECISION).
  *
+ * Ideas (docs/spec-ideas.md) likewise: an idea's thread goes through
+ * /api/org/ideas/:id/comments, which hides a hidden idea's thread and keeps
+ * its comment count, so both rules leave `hoa_ideas` out too (NOT_AN_IDEA).
+ *
  * Pure: no Directus.
  */
 import { branchKind, guard, splitCombined } from "./shared-write-validations";
@@ -40,8 +44,11 @@ export const NOT_A_MEETING = { target_collection: { _neq: "hoa_meetings" } } as 
 /** The clause that keeps a comment read and create off decisions (hoa_polls). */
 export const NOT_A_DECISION = { target_collection: { _neq: "hoa_polls" } } as const;
 
+/** The clause that keeps a comment read and create off ideas (hoa_ideas). */
+export const NOT_AN_IDEA = { target_collection: { _neq: "hoa_ideas" } } as const;
+
 /** Every target whose thread goes through its own routes, so no comment rule reaches it. */
-export const ROUTED_THREAD_CLAUSES = [NOT_A_MEETING, NOT_A_DECISION] as const;
+export const ROUTED_THREAD_CLAUSES = [NOT_A_MEETING, NOT_A_DECISION, NOT_AN_IDEA] as const;
 
 const json = (v: unknown) => JSON.stringify(v ?? null);
 const isEmpty = (v: unknown) => v === null || v === undefined || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length);

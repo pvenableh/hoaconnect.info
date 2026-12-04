@@ -2080,7 +2080,7 @@ async function memberMeetingRules(auditMode: boolean): Promise<{ updated: number
   }
   if (auditMode) {
     if (drop.length) console.log(`   📋 Would remove HOA Member rules: ${dropped.join(", ")}`);
-    if (narrow.length) console.log(`   📋 Would leave meetings and decisions out of HOA Member rules: ${narrowed.join(", ")}`);
+    if (narrow.length) console.log(`   📋 Would leave routed threads (meetings, decisions, ideas) out of HOA Member rules: ${narrowed.join(", ")}`);
     return { updated: narrow.length, removed: drop.length };
   }
   for (const { rule, patch } of narrow) {
@@ -2113,7 +2113,7 @@ async function managerMeetingCommentRules(auditMode: boolean): Promise<{ updated
     return { updated: 0 };
   }
   if (auditMode) {
-    console.log(`   📋 Would leave meetings and decisions out of Property Manager rules: ${narrowed.join(", ")}`);
+    console.log(`   📋 Would leave routed threads (meetings, decisions, ideas) out of Property Manager rules: ${narrowed.join(", ")}`);
     return { updated: narrow.length };
   }
   for (const { rule, patch } of narrow) {
