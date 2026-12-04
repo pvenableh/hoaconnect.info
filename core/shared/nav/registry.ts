@@ -202,6 +202,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "projects", kind: "operate", label: "Projects", icon: "kanban-square", path: "/projects", needs: [mod("projects")] },
   { id: "polls", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [mod("polls")] },
   { id: "ideas", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [mod("ideas")] },
+  // The community's own pages (docs/spec-pages.md, "Nav"; Decided 5): the list,
+  // and each page under /p/<page>. The module alone opens them: the page route
+  // decides who sees a page (a page they may not open is a 404), and the dock
+  // offers this entry only when the viewer has a page listed (useNavContext).
+  // Each pinned page gets its own entry after the registry's (page-entries.ts);
+  // `match` keeps the trailing slash so /payments and /polls never match "/p".
+  { id: "pages", kind: "operate", label: "Pages", icon: "layout-template", path: "/pages", routes: ["/p"], match: ["/pages", "/p/"], needs: [mod("pages")], description: "The community's own pages." },
   { id: "vendors", kind: "operate", label: "Vendors", icon: "contact", path: "/vendors", needs: [mod("vendors")] },
   // A resident's own spaces (docs/spec-spaces.md): only someone with a home has any.
   { id: "spaces", kind: "operate", label: "Spaces", icon: "square-parking", path: "/spaces", needs: [mod("spaces"), { residency: "any" }] },
@@ -276,7 +283,7 @@ export const NAV_LAYOUTS = {
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
+  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
   /** What the phone's Apps card adds beyond the dock (a member's Vendors): once
    *  the mobile menu sheet's "Navigation" list; the dock skips what it holds. */
   sheet: ["home", "board", "documents", "vendors"],
@@ -317,7 +324,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   // A resident's own pages sit with the community's: their Requests, the
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).
-  { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "pages-mgr", "rules", "governing"] },
+  { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "pages", "pages-mgr", "rules", "governing"] },
   { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "spaces-board", "vendors"] },
   { id: "board", label: "Board", ids: ["boardroom", "board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
 ];
@@ -399,6 +406,17 @@ export interface NavContext {
    * the Payments route stays open (a charge's email links to it).
    */
   billed?: boolean | null;
+  /**
+   * Does the pages list hold a page this person may open (the role context's
+   * `pages.listed`)? The `pages` entry shows only then. Null (or absent)
+   * while unknown, so it never shows and then leaves.
+   */
+  pagesListed?: boolean | null;
+  /**
+   * The person's pinned pages as entries (page-entries.ts), already filtered
+   * by the server. The member layout appends them after its own entries.
+   */
+  pinnedPages?: readonly NavEntry[];
 }
 
 /**
@@ -406,7 +424,10 @@ export interface NavContext {
  * owner pays the dues. So a tenant's dock offers Payments only once they have
  * a charge: not while unknown, so it never shows and then leaves.
  */
-const dockHides = (id: string, ctx: NavContext): boolean => id === "pay" && !ctx.admin && ctx.residency === "tenant" && ctx.billed !== true;
+const dockHides = (id: string, ctx: NavContext): boolean =>
+  (id === "pay" && !ctx.admin && ctx.residency === "tenant" && ctx.billed !== true) ||
+  // The pages list only once it lists something for this person.
+  (id === "pages" && ctx.pagesListed !== true);
 
 const BY_ID: ReadonlyMap<string, NavEntry> = new Map(NAV_ENTRIES.map((e) => [e.id, e]));
 
@@ -518,6 +539,11 @@ export function navEntriesFor(layout: NavLayoutId, ctx: NavContext, opts: { mana
       const at = entry.replaces ? out.findIndex((e) => e.id === entry.replaces) : -1;
       if (at >= 0) out.splice(at, 1, entry);
       else if (!out.some((e) => e.path === entry.path)) out.push(entry);
+    }
+    // Pinned pages (docs/spec-pages.md, Decided 5): after the registry's own
+    // entries, in no dock group, so they sort last.
+    for (const entry of ctx.pinnedPages ?? []) {
+      if (meets(entry, ctx) && !out.some((e) => e.id === entry.id || e.path === entry.path)) out.push(entry);
     }
   }
   if (isAdminLayout(layout)) return out;

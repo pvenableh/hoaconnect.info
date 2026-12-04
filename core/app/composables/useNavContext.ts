@@ -20,6 +20,7 @@ import {
   type NavEntry,
   type NavLayoutId,
 } from "#core/shared/nav/registry";
+import { pinnedPageEntries } from "#core/shared/nav/page-entries";
 
 export function useNavContext() {
   const route = useRoute();
@@ -47,6 +48,10 @@ export function useNavContext() {
     isEnabled,
     orgFlag: (flag: string) => (activeHoa.value as Record<string, unknown> | null)?.[flag] !== false,
     billed: server.value ? role.billed.value : null,
+    // The community's pages (docs/spec-pages.md, "Nav"): the list's entry and
+    // the pinned pages ride on the server context.
+    pagesListed: server.value && role.pages.value ? role.pages.value.listed > 0 : null,
+    pinnedPages: server.value && role.pages.value ? pinnedPageEntries(role.pages.value.pinned) : [],
   }));
 
   const previewing = computed(() => isPreviewingMember.value && base.value.admin);

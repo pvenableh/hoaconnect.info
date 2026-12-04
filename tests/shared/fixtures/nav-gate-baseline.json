@@ -2032,6 +2032,60 @@
     "fullService",
     "manager:pages"
    ]
+  },
+  "/p/x": {
+   "module": "pages",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings",
+    "manager:spaces",
+    "manager:pages"
+   ]
+  },
+  "/pages": {
+   "module": "pages",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings",
+    "manager:spaces",
+    "manager:pages"
+   ]
   }
  }
 }

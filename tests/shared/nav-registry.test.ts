@@ -33,6 +33,7 @@ import {
 import { AREAS, AREA_KEYS, MANAGER_GRANT_KEYS, type AreaKey } from "#core/shared/transition/grants";
 import { capabilitiesFor, type Actor } from "#core/shared/permissions";
 import { ALL_MODULE_KEYS } from "#core/app/composables/useModules";
+import { pinnedPageEntries } from "#core/shared/nav/page-entries";
 
 const PAGES = join(process.cwd(), "app/pages/[slug]");
 
@@ -67,6 +68,8 @@ function ctx(over: Partial<NavContext> & { areas?: AreaKey[]; actors?: Actor[] }
     isEnabled: over.isEnabled ?? allOn,
     orgFlag: over.orgFlag ?? (() => true),
     billed: over.billed,
+    pagesListed: over.pagesListed,
+    pinnedPages: over.pinnedPages,
   };
 }
 
@@ -532,5 +535,52 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
   it("a layout without fixed slots takes its first four", () => {
     const { slots } = phoneSlots("manager", navEntriesFor("manager", PERSONAS.fullService!, {}).map((e) => ({ key: e.id })));
     expect(keys(slots)).toEqual(["queue", "inquiries", "approvals", "projects-mgr"]);
+  });
+});
+
+describe("the community's pages in the member nav (docs/spec-pages.md, \"Nav\"; Decided 5)", () => {
+  const memberDock = (c: NavContext) => navEntriesFor("member", c).map((e) => e.id);
+  const pinned = pinnedPageEntries([
+    { slug: "garage", title: "Garage renovation", nav_icon: "hammer", nav_slot: "pinned", sort: 2, intro: null },
+    { slug: "rules-faq", title: "Rules FAQ", nav_icon: null, nav_slot: "pinned", sort: 1, intro: "The short version." },
+  ]);
+
+  it("the Pages entry shows only once the list holds a page for this person, with Community's entries", () => {
+    expect(memberDock(ctx())).not.toContain("pages");
+    expect(memberDock(ctx({ pagesListed: null }))).not.toContain("pages");
+    expect(memberDock(ctx({ pagesListed: false }))).not.toContain("pages");
+    const dock = memberDock(ctx({ pagesListed: true }));
+    expect(dock.slice(dock.indexOf("ideas"), dock.indexOf("ideas") + 2)).toEqual(["ideas", "pages"]);
+  });
+
+  it("pinned pages follow the registry's own entries, in sort order", () => {
+    const dock = memberDock(ctx({ pagesListed: true, pinnedPages: pinned }));
+    expect(dock.slice(-2)).toEqual(["page:rules-faq", "page:garage"]);
+    const entry = navEntriesFor("member", ctx({ pagesListed: true, pinnedPages: pinned })).find((e) => e.id === "page:garage");
+    expect(entry).toMatchObject({ label: "Garage renovation", icon: "hammer", path: "/p/garage" });
+  });
+
+  it("the module off hides the list and every pinned page", () => {
+    const off = ctx({ pagesListed: true, pinnedPages: pinned, isEnabled: (m) => m !== "pages" });
+    expect(memberDock(off).filter((id) => id === "pages" || id.startsWith("page:"))).toEqual([]);
+  });
+
+  it("pinned pages are the member layout's: an admin's hubs and a manager's dock are unchanged", () => {
+    const admin = ctx({ admin: true, actors: ["admin"], pinnedPages: pinned, pagesListed: true });
+    expect(navEntriesFor("admin", admin).some((e) => e.id.startsWith("page:"))).toBe(false);
+    const manager = ctx({ residency: "none", actors: ["property_manager"], areas: ["pages"], pinnedPages: pinned, pagesListed: true });
+    expect(navEntriesFor("manager", manager).some((e) => e.id === "pages" || e.id.startsWith("page:"))).toBe(false);
+  });
+
+  it("/p/<page> and /pages open on the module alone, for everyone; /payments and /polls are not /p", () => {
+    for (const c of Object.values(PERSONAS)) {
+      expect(routeAllowed("/p/garage", c)).toBe(true);
+      expect(routeAllowed("/pages", c)).toBe(true);
+    }
+    expect(moduleForPath("/p/garage")).toBe("pages");
+    expect(moduleForPath("/pages")).toBe("pages");
+    expect(moduleForPath("/payments")).not.toBe("pages");
+    expect(moduleForPath("/polls")).not.toBe("pages");
+    expect(entriesForPath("/projects").map((e) => e.id)).not.toContain("pages");
   });
 });

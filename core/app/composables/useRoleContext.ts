@@ -7,6 +7,7 @@
  * Enforcement still lives server-side — this only decides what chrome to show.
  */
 import type { Actor, Capability } from "#core/shared/permissions";
+import type { PinnedPage } from "#core/shared/nav/page-entries";
 import {
   resolveRoleContext,
   type RoleBoardTerm,
@@ -21,6 +22,11 @@ interface RoleContextState {
   capabilities: Capability[];
   /** A tenant's: ever charged here (the dock's Payments). Null for anyone else, or unknown. */
   billed: boolean | null;
+  /**
+   * The member nav's pages (docs/spec-pages.md, "Nav"): how many the pages
+   * list holds for this caller, and their pinned pages. Null until loaded.
+   */
+  pages: { listed: number; pinned: PinnedPage[] } | null;
   loaded: boolean;
 }
 
@@ -41,12 +47,19 @@ export const useRoleContext = () => {
     actors: [],
     capabilities: [],
     billed: null,
+    pages: null,
     loaded: false,
   }));
 
   const fetchOnce = async (orgId: string) => {
     try {
-      const res = await requestFetch<{ context: RoleContext; actors: Actor[]; capabilities: Capability[]; billed?: boolean | null }>(
+      const res = await requestFetch<{
+        context: RoleContext;
+        actors: Actor[];
+        capabilities: Capability[];
+        billed?: boolean | null;
+        pages?: { listed: number; pinned: PinnedPage[] } | null;
+      }>(
         "/api/org/role-context",
         { query: { orgId } }
       );
@@ -56,11 +69,12 @@ export const useRoleContext = () => {
         actors: res.actors || [],
         capabilities: res.capabilities || [],
         billed: res.billed ?? null,
+        pages: res.pages ?? null,
         loaded: true,
       };
     } catch (e) {
       console.error("[useRoleContext] load failed:", e);
-      state.value = { orgId, context: null, actors: [], capabilities: [], billed: null, loaded: true };
+      state.value = { orgId, context: null, actors: [], capabilities: [], billed: null, pages: null, loaded: true };
     }
   };
 
@@ -90,6 +104,7 @@ export const useRoleContext = () => {
     actors: computed(() => state.value.actors),
     capabilities: computed(() => state.value.capabilities),
     billed: computed(() => state.value.billed),
+    pages: computed(() => state.value.pages),
     ready,
     load,
   };

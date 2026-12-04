@@ -122,6 +122,14 @@ export const usePages = () => {
     return selectedOrgId.value ? { orgId: selectedOrgId.value } : {};
   };
   const base = "/api/org/pages";
+  // A write can change the member nav (a page published, pinned, moved or
+  // deleted): the nav's pages ride on the role context, so read it again.
+  const role = useRoleContext();
+  const thenNav = <T>(p: Promise<T>): Promise<T> =>
+    p.then((r) => {
+      void role.load(true);
+      return r;
+    });
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
   const list = () => $fetch<PageList>(base, { query: orgParam() });
@@ -137,12 +145,12 @@ export const usePages = () => {
     $fetch<PageWriteResult>(base, { method: "POST", body: { ...orgParam(), ...input } });
 
   const update = (id: string, patch: PagePatch) =>
-    $fetch<PageWriteResult>(one(id), { method: "PATCH", body: { ...orgParam(), ...patch } });
+    thenNav($fetch<PageWriteResult>(one(id), { method: "PATCH", body: { ...orgParam(), ...patch } }));
 
-  const remove = (id: string) => $fetch<{ deleted: string }>(one(id), { method: "DELETE", query: orgParam() });
+  const remove = (id: string) => thenNav($fetch<{ deleted: string }>(one(id), { method: "DELETE", query: orgParam() }));
 
   /** Every page of the community, drafts included, in the new order. */
-  const reorder = (ids: string[]) => $fetch<unknown>(`${base}/order`, { method: "PUT", body: { ...orgParam(), ids } });
+  const reorder = (ids: string[]) => thenNav($fetch<unknown>(`${base}/order`, { method: "PUT", body: { ...orgParam(), ids } }));
 
   /**
    * Upload an image for the page: `cover` sets the cover at once; `block`
