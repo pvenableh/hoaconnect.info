@@ -4,8 +4,9 @@
  * "Notifications"; Decided 6 and 9). Whoever runs ideas.
  *
  * The move is checked against the table (`decideStatusChange`): a move to
- * `declined` needs a note, and `voting` by hand needs a linked decision (it is
- * meant to come from the decision opening). Then, in order:
+ * `declined` needs a note, and `voting` by hand needs a linked decision that
+ * is open (it is meant to come from the decision opening; the decision's
+ * status rides in the idea's read, `decision.status`). Then, in order:
  *
  *   1. the history row (`hoa_idea_events`, actor = the runner). Its id is a
  *      UUIDv5 of the idea, the move and the time the old status was set, so
@@ -43,7 +44,11 @@ const REFUSAL_CODE: Record<StatusRefusal, number> = {
   note_required: 400,
   note_too_long: 400,
   no_decision: 409,
+  decision_not_open: 409,
 };
+
+/** The linked decision's status, as the idea's read expands it. */
+const decisionStatusOf = (d: unknown): string | null => (d && typeof d === "object" ? ((d as any).status ?? null) : null);
 
 export default defineEventHandler(async (event) => {
   const raw = await readBody(event).catch(() => null);
@@ -58,7 +63,7 @@ export default defineEventHandler(async (event) => {
   });
   requireRunsIdeas(viewer, "Moving an idea through review");
 
-  const decision = decideStatusChange({ from: idea.status, to: raw?.status, note: raw?.note, hasDecision: !!refId(idea.decision), source: "run" });
+  const decision = decideStatusChange({ from: idea.status, to: raw?.status, note: raw?.note, hasDecision: !!refId(idea.decision), decisionStatus: decisionStatusOf(idea.decision), source: "run" });
   if (decision.ok === false) {
     throw createError({ statusCode: REFUSAL_CODE[decision.reason], statusMessage: STATUS_REFUSAL_TEXT[decision.reason], data: { reason: decision.reason } });
   }

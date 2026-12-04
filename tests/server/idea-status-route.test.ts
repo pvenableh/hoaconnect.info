@@ -90,8 +90,14 @@ describe("the transition table", () => {
     expect(idea("i-named").status).toBe("submitted");
   });
 
-  it("voting by hand needs a linked decision", async () => {
+  it("voting by hand needs a linked decision, and an open one", async () => {
     await expect(to("i-named", "voting")).rejects.toMatchObject({ statusCode: 409, data: { reason: "no_decision" } });
+    // i-anon's decision is a draft.
+    await expect(to("i-anon", "voting")).rejects.toMatchObject({ statusCode: 409, data: { reason: "decision_not_open" } });
+    state.db.hoa_polls!.find((p) => p.id === "dec-draft")!.status = "closed";
+    await expect(to("i-anon", "voting")).rejects.toMatchObject({ statusCode: 409, data: { reason: "decision_not_open" } });
+    expect(events("i-anon")).toHaveLength(2);
+    idea("i-anon").decision = "dec-open";
     const res = await to("i-anon", "voting");
     expect(res.idea.status).toBe("voting");
   });
@@ -130,6 +136,7 @@ describe("the ledger", () => {
   it("submitted, under review and voting write no row", async () => {
     await to("i-named", "under_review");
     await to("i-named", "submitted");
+    idea("i-anon").decision = "dec-open";
     await to("i-anon", "voting");
     expect(state.ledger).toEqual([]);
   });
@@ -250,12 +257,13 @@ describe("the notices", () => {
 
   it("supporters on voting, approved, declined and done; not on review moves; never the runner who moved it", async () => {
     state.db.hoa_idea_supports!.push({ id: "s-2", idea: "i-anon", organization: ORG, member: "mBd", user: "uBd" });
+    idea("i-anon").decision = "dec-open";
     as(WHO.board);
     await to("i-anon", "submitted");
     expect(noticesTo("uB")).toEqual([]);
     await to("i-anon", "voting");
     const [vote] = noticesTo("uB");
-    expect(vote).toMatchObject({ category: "announcement", subject: "An idea you support, “Quiet hours”, was put to a vote", path: "/polls/dec-draft" });
+    expect(vote).toMatchObject({ category: "announcement", subject: "An idea you support, “Quiet hours”, was put to a vote", path: "/polls/dec-open" });
     expect(noticesTo("uBd")).toEqual([]);
     await to("i-anon", "approved");
     await to("i-anon", "declined", "Budget");
@@ -267,6 +275,7 @@ describe("the notices", () => {
   });
 
   it("an anonymous author's name is in no notice, to anyone", async () => {
+    idea("i-anon").decision = "dec-open";
     for (const [status, note] of [["voting", undefined], ["approved", "Yes"], ["done", undefined]] as const) await to("i-anon", status, note);
     expect(state.notices!.length).toBeGreaterThan(0);
     for (const n of state.notices!) {

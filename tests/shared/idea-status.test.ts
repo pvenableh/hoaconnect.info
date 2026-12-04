@@ -90,6 +90,18 @@ describe("a status change", () => {
     expect(decideStatusChange({ from: "under_review", to: "voting", hasDecision: true, source: "decision_open" }).ok).toBe(true);
   });
 
+  it("by hand, voting needs the linked decision open: not a draft, not closed", () => {
+    for (const decisionStatus of ["draft", "closed", null, undefined]) {
+      expect(decideStatusChange({ from: "under_review", to: "voting", hasDecision: true, decisionStatus, source: "run" }), String(decisionStatus)).toEqual({
+        ok: false,
+        reason: "decision_not_open",
+      });
+    }
+    expect(decideStatusChange({ from: "submitted", to: "voting", hasDecision: true, decisionStatus: "open", source: "run" })).toMatchObject({ ok: true, to: "voting" });
+    // The opening itself moves the idea while the decision is still read as a draft.
+    expect(decideStatusChange({ from: "submitted", to: "voting", hasDecision: true, decisionStatus: "draft", source: "decision_open" }).ok).toBe(true);
+  });
+
   it("a decision opening moves only the ideas the table lets go to voting", () => {
     for (const s of ["submitted", "under_review"]) expect(movesToVotingOnOpen(s)).toBe(true);
     for (const s of ["voting", "approved", "declined", "done"]) expect(movesToVotingOnOpen(s)).toBe(false);

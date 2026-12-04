@@ -12,8 +12,10 @@
  * - Every change writes an `hoa_idea_events` row. A change to `declined`
  *   needs a note; any other may carry one (at most 1 000 characters).
  * - `voting` is the decision OPENING: the open route moves every linked idea
- *   that may go there. By hand (the status route) it needs a linked decision,
- *   so "Put to a vote" always has a decision to link to.
+ *   that may go there. By hand (the status route) it needs a linked decision
+ *   that is OPEN: a draft is invisible to members, so an idea cannot say
+ *   "put to a vote" before its decision does, and a closed one is no longer
+ *   a vote (step 4; the board marks the idea approved or declined instead).
  * - approved, declined and done are the ledger's outcomes. A reversal
  *   (approved → declined, done → approved) writes the new status's entry
  *   carrying the status it replaces; approved → done is progress, not one.
@@ -115,7 +117,14 @@ export function ideaLedgerOutcome(
   return { eventType: IDEA_LEDGER_EVENTS[to], replaces: isReversal(from, to) ? (from as IdeaOutcomeStatus) : null };
 }
 
-export type StatusRefusal = "unknown_status" | "unchanged" | "not_allowed" | "note_required" | "note_too_long" | "no_decision";
+export type StatusRefusal =
+  | "unknown_status"
+  | "unchanged"
+  | "not_allowed"
+  | "note_required"
+  | "note_too_long"
+  | "no_decision"
+  | "decision_not_open";
 
 export type StatusChangeDecision =
   | { readonly ok: true; readonly from: IdeaStatus; readonly to: IdeaStatus; readonly note: string | null }
@@ -124,13 +133,17 @@ export type StatusChangeDecision =
 /**
  * Check a status change against the table. `source`: `run` is the status
  * route (whoever runs ideas); `decision_open` is the open route moving a
- * linked idea, which is how `voting` is meant to be reached.
+ * linked idea, which is how `voting` is meant to be reached. By hand,
+ * `voting` also needs `decisionStatus` to be `open` (the linked decision's
+ * status as read with the idea).
  */
 export function decideStatusChange(input: {
   readonly from: unknown;
   readonly to: unknown;
   readonly note?: unknown;
   readonly hasDecision: boolean;
+  /** The linked decision's status: draft, open or closed. */
+  readonly decisionStatus?: string | null;
   readonly source?: "run" | "decision_open";
 }): StatusChangeDecision {
   const from = statusOf(input.from);
@@ -139,6 +152,7 @@ export function decideStatusChange(input: {
   if (from === to) return { ok: false, reason: "unchanged" };
   if (!canTransition(from, to)) return { ok: false, reason: "not_allowed" };
   if (to === "voting" && !input.hasDecision) return { ok: false, reason: "no_decision" };
+  if (to === "voting" && input.source !== "decision_open" && input.decisionStatus !== "open") return { ok: false, reason: "decision_not_open" };
   const note = typeof input.note === "string" ? input.note.trim() : "";
   if (note.length > MAX_STATUS_NOTE_LENGTH) return { ok: false, reason: "note_too_long" };
   if (noteRequired(to) && !note) return { ok: false, reason: "note_required" };
@@ -158,4 +172,5 @@ export const STATUS_REFUSAL_TEXT: Record<StatusRefusal, string> = {
   note_required: "Say why the idea is not going ahead.",
   note_too_long: `A note is at most ${MAX_STATUS_NOTE_LENGTH} characters.`,
   no_decision: "Put the idea to a vote first: it moves to voting when its decision opens.",
+  decision_not_open: "The idea's decision is not open. It moves to voting when the decision opens; once closed, mark the idea approved or declined.",
 };
