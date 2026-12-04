@@ -86,6 +86,7 @@ const GRANTS = [
   { key: "contact_platform", label: "Contact HOA Connect", desc: "Raise billing questions, app problems and ideas with HOA Connect on the community's behalf." },
   { key: "responsibilities", label: "Edit the responsibilities register", desc: "Add jobs, hand them over and export the register. Publishing it to owners stays with admins." },
   { key: "meetings", label: "Post meetings", desc: "Post meetings with agendas, minutes and recordings, and record attendance." },
+  { key: "spaces", label: "Assign spaces", desc: "Assign parking, storage and other spaces, and keep their maps." },
 ] as const;
 
 const categoryLabel = (v: HoaVendor) =>

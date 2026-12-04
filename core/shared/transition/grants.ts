@@ -63,6 +63,10 @@ export const AREAS = [
   // Post meetings: notices, agendas, minutes, recordings, attendance
   // (docs/spec-delegation.md). After the old keys, which keep their order.
   { key: "meetings", label: "Meetings", gate: "core/server/utils/meeting-access.ts" },
+  // Assign parking, storage and other spaces to units, and keep their maps
+  // (docs/spec-spaces.md, Decided 6), so parking can go to a manager or a
+  // parking committee without the directory.
+  { key: "spaces", label: "Spaces", gate: "core/server/utils/space-access.ts" },
   // Notify-only until their pages and routes exist (plan §3.1, §3.2).
   { key: "vendors", label: "Vendors and contracts", gate: null },
   { key: "billing", label: "Invoices and payments", gate: null },
@@ -142,14 +146,14 @@ export const GRANT_PRESETS: readonly GrantPreset[] = [
     key: "standard",
     label: "Day-to-day management",
     description:
-      "Handles inquiries, violations, the resident directory and documents. The board keeps meetings, communications, projects and reporting.",
+      "Handles inquiries, violations, the resident directory and documents. The board keeps meetings, communications, projects, spaces and reporting.",
     grants: build(["inquiries", "violations", "directory", "documents"]),
   },
   {
     key: "full_service",
     label: "Full service",
     description:
-      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, seeing portal activity and keeping the responsibilities register. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
+      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, seeing portal activity and keeping the responsibilities register. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
     grants: build([...MANAGER_GRANT_KEYS]),
   },
 ];

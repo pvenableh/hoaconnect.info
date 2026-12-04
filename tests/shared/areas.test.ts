@@ -47,6 +47,7 @@ describe("the area list", () => {
       "contact_platform",
       "responsibilities",
       "meetings",
+      "spaces",
     ]);
   });
 

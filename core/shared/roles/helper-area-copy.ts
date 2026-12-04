@@ -40,6 +40,10 @@ export const HELPER_AREA_COPY: Readonly<Record<HelperAreaKey, { label: string; d
     label: "Projects",
     desc: "Create and run projects, milestones and tasks. Recording expenses stays with admins and managers.",
   },
+  spaces: {
+    label: "Spaces",
+    desc: "Assign parking, storage and other spaces, and keep their maps.",
+  },
   responsibilities: {
     label: "Responsibilities register",
     desc: "Add jobs, hand them over and export the register. Publishing it to owners stays with admins.",

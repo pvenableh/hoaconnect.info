@@ -32,6 +32,7 @@ export const HELPER_AREA_KEYS = [
   "projects",
   "responsibilities",
   "meetings",
+  "spaces",
 ] as const satisfies readonly ManagerGrantKey[];
 
 export type HelperAreaKey = (typeof HELPER_AREA_KEYS)[number];
