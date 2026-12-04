@@ -191,6 +191,26 @@ describe("GET /reports and POST /reports/:reportId/dismiss", () => {
     expect(idea("i-named").is_hidden).toBe(false);
   });
 
+  it("on a runner's own idea: the reporter is withheld, and only an admin may dismiss", async () => {
+    seed();
+    idea("i-named").user_created = "uM";
+    as(WHO.manager);
+    const mine = (await list$()).reports.find((r: any) => r.id === "r-new-open");
+    expect(mine).toMatchObject({ ownIdea: true, reporter: null, canDismiss: false });
+    expect(JSON.stringify(mine)).not.toContain("uB");
+    const other = (await list$()).reports.find((r: any) => r.id === "r-old-open");
+    expect(other).toMatchObject({ ownIdea: false, reporter: { id: "uT" }, canDismiss: true });
+    await expect(dismiss$("r-new-open")).rejects.toMatchObject({ statusCode: 403, data: { reason: "own_idea" } });
+    expect(reportRows().find((r) => r.id === "r-new-open")!.status).toBe("open");
+    as(WHO.board);
+    expect((await list$()).reports.find((r: any) => r.id === "r-new-open")).toMatchObject({ ownIdea: false, reporter: { id: "uB" }, canDismiss: true });
+
+    idea("i-named").user_created = "uAd";
+    as(WHO.admin);
+    expect((await list$()).reports.find((r: any) => r.id === "r-new-open")).toMatchObject({ ownIdea: true, reporter: null, canDismiss: true });
+    expect((await dismiss$("r-new-open")).report).toMatchObject({ status: "dismissed", reporter: null, canDismiss: false });
+  });
+
   it("dismiss refused: another community's report (404), a resolved one (409), a long note (400)", async () => {
     seed();
     await expect(dismiss$("r-foreign")).rejects.toMatchObject({ statusCode: 404 });

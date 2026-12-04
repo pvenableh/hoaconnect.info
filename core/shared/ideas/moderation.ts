@@ -133,6 +133,10 @@ export interface IdeaReportOut {
   readonly createdAt: string | null;
   readonly idea: { readonly id: string; readonly title: string; readonly status: string | null; readonly isHidden: boolean } | null;
   readonly reporter: { readonly id: string; readonly name: string } | null;
+  /** The report is against the viewer's own idea: the reporter is withheld. */
+  readonly ownIdea: boolean;
+  /** May the viewer dismiss it? Not a non-admin runner on their own idea. */
+  readonly canDismiss: boolean;
   readonly resolution: {
     readonly note: string | null;
     readonly at: string | null;
@@ -148,8 +152,22 @@ function person(u: any): { id: string; name: string } | null {
   return { id: String(id), name: name || "A member" };
 }
 
+/**
+ * Who reads a report. A runner whose own idea was reported never learns who
+ * reported it (a neighbour should not fear the author), and only an admin may
+ * dismiss a report on their own idea: anyone else leaves it to another runner.
+ * The admin exception keeps a community whose only runner is its admin from
+ * being stuck with a report it cannot close.
+ */
+export interface ReportReader {
+  readonly userId: string | null;
+  readonly admin: boolean;
+}
+
 /** One report row (read with the idea's title and the reporter's and resolver's names) for the moderation section. */
-export function ideaReportOut(row: any): IdeaReportOut {
+export function ideaReportOut(row: any, reader?: ReportReader): IdeaReportOut {
+  const author = row?.idea && typeof row.idea === "object" ? (typeof row.idea.user_created === "object" ? row.idea.user_created?.id : row.idea.user_created) : null;
+  const ownIdea = !!reader?.userId && !!author && String(author) === reader.userId;
   const status = row?.status === "dismissed" || row?.status === "actioned" ? row.status : "open";
   const reason: IdeaReportReason | null = isReportReason(row?.reason) ? row.reason : null;
   const idea = row?.idea && typeof row.idea === "object" && row.idea.id
@@ -163,7 +181,9 @@ export function ideaReportOut(row: any): IdeaReportOut {
     details: row?.details ?? null,
     createdAt: row?.date_created ?? null,
     idea,
-    reporter: person(row?.reporter),
+    reporter: ownIdea ? null : person(row?.reporter),
+    ownIdea,
+    canDismiss: status === "open" && (!ownIdea || reader?.admin === true),
     resolution: status === "open" ? null : { note: row?.resolution_note ?? null, at: row?.resolved_at ?? null, by: person(row?.resolved_by) },
   };
 }

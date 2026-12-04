@@ -131,7 +131,7 @@ async function onHide(r: IdeaReport) {
           ><span v-if="r.details" class="t-text-secondary whitespace-pre-line">{{ r.details }}</span>
         </p>
         <div class="flex justify-end gap-2">
-          <AppButton variant="ghost" size="sm" :disabled="busyId === r.id" @click="onDismiss(r)">Dismiss</AppButton>
+          <AppButton v-if="r.canDismiss" variant="ghost" size="sm" :disabled="busyId === r.id" @click="onDismiss(r)">Dismiss</AppButton>
           <AppButton v-if="r.idea && !r.idea.isHidden" variant="destructive" size="sm" :disabled="busyId === r.id" @click="onHide(r)">Hide idea</AppButton>
         </div>
       </article>
@@ -180,7 +180,7 @@ async function onHide(r: IdeaReport) {
           ><template v-if="r.resolution.at"> · {{ when(r.resolution.at) }}</template><template v-if="r.resolution.note">: {{ r.resolution.note }}</template>
         </p>
         <div v-if="r.status === 'open'" class="flex justify-end gap-2 pt-1">
-          <AppButton variant="ghost" size="sm" :disabled="busyId === r.id" @click="onDismiss(r)">Dismiss</AppButton>
+          <AppButton v-if="r.canDismiss" variant="ghost" size="sm" :disabled="busyId === r.id" @click="onDismiss(r)">Dismiss</AppButton>
           <AppButton v-if="r.idea && !r.idea.isHidden" variant="destructive" size="sm" :disabled="busyId === r.id" @click="onHide(r)">Hide idea</AppButton>
         </div>
       </article>

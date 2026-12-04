@@ -33,7 +33,7 @@ export const IDEA_FIELDS = [
 /** A report as the moderation section reads it: the idea's title, the reporter's and resolver's names, never the idea's author. */
 export const IDEA_REPORT_FIELDS = [
   "id", "reason", "details", "status", "resolution_note", "resolved_at", "date_created",
-  "idea.id", "idea.title", "idea.status", "idea.is_hidden",
+  "idea.id", "idea.title", "idea.status", "idea.is_hidden", "idea.user_created",
   "reporter.id", "reporter.first_name", "reporter.last_name",
   "resolved_by.id", "resolved_by.first_name", "resolved_by.last_name",
 ] as const;
