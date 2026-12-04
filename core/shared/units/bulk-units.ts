@@ -138,7 +138,7 @@ const looksNumeric = (cell: string) => /\d/.test(cell) && /^[-+\d.,%\s]+$/.test(
  */
 export function unitsFromRows(text: string, existing: readonly string[] = []): BulkUnitRow[] {
   const lines = String(text ?? "").split(/\r?\n/);
-  const rows: { line: number; unit_number: string; status: BulkUnitStatus | null }[] = [];
+  const rows: { line: number; unit_number: string; status: BulkUnitStatus | null; voting_weight?: unknown }[] = [];
   let seenData = false;
   lines.forEach((raw, i) => {
     if (!raw.trim()) return;
