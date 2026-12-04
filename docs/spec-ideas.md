@@ -77,6 +77,7 @@ The ledger records outcomes (`core/shared/ledger/entry.ts`), not activity. `crea
 | `idea_approved` | → approved | owners (from the catalogue) |
 | `idea_declined` | → declined | owners |
 | `idea_done` | → done | owners |
+| `idea_reconsidered` | declined → under_review | owners: corrects the `idea_declined` row, naming the outcome set aside, as `poll_reopened` does (Decided 9) |
 
 Each carries the idea's title, category, the note, the linked decision's and project's ids and titles, and the support count. **Never the author**, even on a named idea: the ledger is permanent and owner-visible, and the author's standing in a decision the board took is not the record. `submitted`, `under_review` and `voting` write no ledger row (the decision writes its own on close). A reversal (approved → declined, done → approved) writes the entry of the new status, carrying the one it replaces, as `poll_reopened` does. Builders in `core/shared/ledger/entries.ts`; catalogue entries in `events.ts`, category `governance`.
 
@@ -205,3 +206,5 @@ No permission script change is needed: the collections start at level none and n
 6. **The ledger records outcomes only**: `idea_approved`, `idea_declined`, `idea_done`, never naming the author. Every status change is kept in the idea's own history (`hoa_idea_events`).
 7. **Each community edits its own categories** (`hoa_idea_categories`), seeded with the defaults on first use, edited by whoever runs ideas; a category in use is archived, never deleted.
 8. **Starting a project needs project write access** (admin, a manager with the `projects` grant, a `projects` helper) as well as running ideas. A `feedback`-only helper can approve the idea and link a project someone else made.
+9. **Reopening a declined idea writes `idea_reconsidered`** (2026-12-04), owner-visible, carrying the declined outcome it sets aside, so the ledger never leaves a "not going ahead" row uncorrected. Built with the status route (step 3).
+10. **Schema applied** (2026-12-04): `pnpm create:ideas` created the six collections at permission level none; `pnpm generate:types` matched the hand-written types; the permissions audit reports nothing to change.
