@@ -73,6 +73,24 @@ export interface IdeaStatusChange {
   notified: number;
 }
 
+/** A draft decision made from an idea (POST /:id/decision): open its editor next. */
+export interface IdeaPutToVote {
+  id: string;
+  kind: "poll" | "ballot";
+  status: "draft";
+  ideaId: string;
+  /** The idea's first photo was copied as the decision's cover. */
+  cover: boolean;
+}
+
+/** A project started from, or linked to, an idea (POST /:id/project). */
+export interface IdeaProjectLink {
+  ideaId: string;
+  projectId: string;
+  /** True when a new project was started; false when an existing one was linked. */
+  created: boolean;
+}
+
 export interface IdeaDetail {
   idea: Idea;
   images: IdeaImage[];
@@ -197,6 +215,24 @@ export const useIdeas = () => {
       body: { ...orgParam(), ...(note ? { note } : {}) },
     });
 
+  // ── The loop: a decision and a project (whoever runs ideas) ────────────────
+
+  /**
+   * Put an idea to a vote: makes a DRAFT poll (or ballot) from it with no
+   * options, and links it. The idea moves to voting when the decision opens.
+   * 409 `already_linked` when its decision still exists; 409 `hidden`.
+   */
+  const putToVote = (id: string, kind: "poll" | "ballot" = "poll") =>
+    $fetch<IdeaPutToVote>(`${one(id)}/decision`, { method: "POST", body: { ...orgParam(), kind } });
+
+  /**
+   * With `projectId`, link an existing project of this community (an approved
+   * or done idea). Without, start one (an approved idea; needs project
+   * access: 403 `project_write` otherwise). 409 `already_linked`, `not_approved`, `hidden`.
+   */
+  const linkProject = (id: string, projectId?: string | null) =>
+    $fetch<IdeaProjectLink>(`${one(id)}/project`, { method: "POST", body: { ...orgParam(), ...(projectId ? { projectId } : {}) } });
+
   // ── Categories ─────────────────────────────────────────────────────────────
 
   const categories = () => $fetch<IdeaCategories>(`${base}/categories`, { query: orgParam() });
@@ -233,6 +269,8 @@ export const useIdeas = () => {
     report,
     reports,
     dismissReport,
+    putToVote,
+    linkProject,
     categories,
     addCategory,
     updateCategory,
