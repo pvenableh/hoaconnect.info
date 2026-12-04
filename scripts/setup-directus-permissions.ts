@@ -474,6 +474,52 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
     filterType: "none",
     description: "Meeting decks junction (routes only)",
   },
+  // ========== Decisions (docs/spec-decisions.md) ==========
+  // No policy reads or writes any of the new collections: every read and write
+  // is a route under /api/org/polls with the app's token, so a vote's unit and
+  // who cast it never reach anyone outside the unit. "none" also removes
+  // anything a hand-made permission left behind. The member and admin rules on
+  // hoa_polls and hoa_poll_votes themselves go in step 6 of the spec.
+  {
+    collection: "hoa_poll_options",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Decision options (routes only)",
+  },
+  {
+    collection: "hoa_poll_options_images",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "none",
+    description: "Decision option images junction (routes only)",
+  },
+  {
+    collection: "hoa_poll_options_attachments",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "none",
+    description: "Decision option attachments junction (routes only)",
+  },
+  {
+    collection: "hoa_poll_eligible_units",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Ballot eligibility lists (routes only)",
+  },
+  {
+    collection: "hoa_poll_vote_log",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Vote change log (routes only)",
+  },
 
   // ========== Settings & Branding ==========
   {
