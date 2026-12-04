@@ -2004,6 +2004,34 @@
     "treasurer",
     "president"
    ]
+  },
+  "/admin/pages/x": {
+   "module": "pages",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/pages": {
+   "module": "pages",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/manage/pages/x": {
+   "module": "pages",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:pages"
+   ]
+  },
+  "/manage/pages": {
+   "module": "pages",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:pages"
+   ]
   }
  }
 }

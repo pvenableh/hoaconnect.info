@@ -106,7 +106,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "money-approvals-admin", kind: "operate", section: "payments", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])], description: "Spending and voids waiting on the board." },
 
   // Community: what the community says and reads together.
-  { id: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/ideas", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation"] },
+  { id: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/ideas", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation", "/admin/pages"] },
   { id: "email", kind: "operate", section: "community", label: "Email", icon: "mail", path: "/admin/communications", needs: [A, mod("email")], routes: ["/admin/email"], description: "Compose and send to your community." },
   { id: "channels", kind: "operate", section: "community", label: "Channels", icon: "messages-square", path: "/admin/channels", needs: [A, mod("channels")], description: "Group chat for the board and committees." },
   // Polls has no /admin page: the member route carries the create form and
@@ -115,6 +115,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Ideas works in place for whoever runs it (docs/spec-ideas.md, "Pages"):
   // the board page carries the categories sheet and each idea's Board panel.
   { id: "ideas-admin", kind: "operate", section: "community", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [A, mod("ideas")], description: "Ideas members share, moved to a vote or a project." },
+  // The community's own pages (docs/spec-pages.md, "Nav"): the list and the editor.
+  { id: "pages-admin", kind: "operate", section: "community", label: "Pages", icon: "layout-template", path: "/admin/pages", needs: [A, mod("pages")], description: "Your own pages for members or the public, with live decisions, ideas, documents and maps." },
   { id: "meetings-admin", kind: "operate", section: "community", label: "Meetings", icon: "calendar-days", path: "/admin/meetings", needs: [A, mod("meetings")], routes: ["/admin/presentations"], description: "Agendas, minutes, RSVPs, and votes." },
   { id: "documents-admin", kind: "operate", section: "community", label: "Documents", icon: "file-text", path: "/admin/documents", needs: [A, mod("documents")], description: "The curated, published document library." },
   // Raw files sit under Documents (§3.2, D4).
@@ -222,6 +224,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "feedback", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
   // The same board page as a member's Ideas: its run controls show from the routes' `viewer` and `can`.
   { id: "ideas-mgr", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [area("feedback"), mod("ideas")] },
+  // The admin's Pages for whoever works the `pages` area (docs/spec-pages.md, Decided 3).
+  { id: "pages-mgr", kind: "operate", label: "Pages", icon: "layout-template", path: "/manage/pages", needs: [area("pages"), mod("pages")] },
   // The meetings page for whoever works the area; a helper's takes the resident Meetings' place.
   { id: "meetings-mgr", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/manage/meetings", needs: [area("meetings"), mod("meetings")], routes: ["/manage/presentations"], replaces: "meetings" },
   { id: "projects-mgr", kind: "operate", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [area("projects"), mod("projects")], replaces: "projects" },
@@ -269,7 +273,7 @@ export const NAV_LAYOUTS = {
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
   setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "domains", "billing", "ai-spend", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
@@ -297,7 +301,7 @@ export type CommunityState = "setting_up" | "running";
  * pages show their manage controls from the server's `viewer`. Kept out of
  * NAV_LAYOUTS.member so page transitions and MEMBER_APPS are unchanged.
  */
-export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "spaces-mgr", "responsibilities-mgr", "tasks"] as const;
+export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "responsibilities-mgr", "tasks"] as const;
 
 /**
  * The hubs of §3.2 as groups for the member and manager docks, which offer
@@ -313,7 +317,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   // A resident's own pages sit with the community's: their Requests, the
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).
-  { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "rules", "governing"] },
+  { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "pages-mgr", "rules", "governing"] },
   { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "spaces-board", "vendors"] },
   { id: "board", label: "Board", ids: ["boardroom", "board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
 ];

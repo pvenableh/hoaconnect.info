@@ -228,7 +228,7 @@ describe("no grant without a gate", () => {
   it("gives every grantable area an entry, or says why it waits", () => {
     // contact_platform is an action, not a destination; pages has its gate now and
     // its admin and manager entries in Pages step 3 (docs/spec-pages.md, "Build order").
-    const WAITS = new Set(["contact_platform", "pages"]);
+    const WAITS = new Set(["contact_platform"]);
     const names = (a: string | readonly string[]) => (typeof a === "string" ? [a] : a);
     for (const k of MANAGER_GRANT_KEYS) {
       if (WAITS.has(k)) continue;
@@ -383,7 +383,7 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", "tasks"]);
     expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "tasks", "directory"]);
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr",
+      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr",
     ]);
   });
 
@@ -396,7 +396,7 @@ describe("what each role's dock shows", () => {
     expect(dock(off("payments", "expenses"))).not.toContain("payments");
     // Community holds meetings and documents too, so the three message modules alone do not hide it.
     expect(dock(off("email", "channels", "polls"))).toContain("community");
-    expect(dock(off("email", "channels", "polls", "ideas", "meetings", "documents", "files", "moderation"))).not.toContain("community");
+    expect(dock(off("email", "channels", "polls", "ideas", "pages", "meetings", "documents", "files", "moderation"))).not.toContain("community");
     // Board always has the Board Room and the ledger.
     expect(dock(off("board", "responsibilities", "rules", "governing"))).toContain("board-hub");
     expect(dock(ctx({ orgFlag: () => false }))).not.toContain("board");
