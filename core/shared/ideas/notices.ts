@@ -254,6 +254,9 @@ export function reportNotice(input: {
     recipientUserIds: ids,
     subject: reportSubject(1, input.title),
     message: `A member reported ${quoted(input.title)} as ${REPORT_REASON_TEXT[input.reason]}.`,
-    path: "/admin/moderation",
+    // The board's "Reported ideas" strip: every runner can open it, and the
+    // Moderation page is admin-only (Decided 12). The bell row sends an admin
+    // to Moderation (notificationTargetPath).
+    path: "/ideas",
   };
 }

@@ -112,7 +112,7 @@ describe("POST /:id/report", () => {
       category: "request",
       collection: "hoa_idea_reports",
       item: `reported:${ORG}`,
-      path: "/admin/moderation",
+      path: "/ideas",
       subject: "Idea reported: “Quiet hours”",
       message: "A member reported “Quiet hours” as a duplicate.",
     });

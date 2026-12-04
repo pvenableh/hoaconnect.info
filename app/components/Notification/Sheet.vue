@@ -3,6 +3,7 @@ import { Sheet, SheetDescription } from "@/components/ui/sheet";
 import type { UnifiedNotification } from "#core/app/composables/useNotifications";
 import type { HoaAnnouncement } from "#core/types/directus";
 import { notificationTargetPath } from "#core/shared/notifications/grouping";
+import { IDEA_REPORTS_ADMIN_PATH } from "#core/shared/notifications/bell";
 
 const config = useRuntimeConfig();
 const router = useRouter();
@@ -45,8 +46,9 @@ const isInternalLink = (url: string | null | undefined): boolean => {
 // Single deep-link action — the org-relative target is resolved by the shared
 // pure resolver (kept in sync with the bell's click-through), then wrapped with
 // buildOrgPath. Replaces the former per-type navigate helpers.
+const access = useCurrentDomainAccess();
 const targetPath = computed(() =>
-  selectedNotification.value ? notificationTargetPath(selectedNotification.value) : null
+  selectedNotification.value ? notificationTargetPath(selectedNotification.value, { admin: access.isAdminOfCurrentDomain.value }) : null
 );
 const goToTarget = () => {
   if (!targetPath.value) return;
@@ -81,7 +83,8 @@ const ctaLabel = computed(() => {
     case "insight":
       return "Open";
     case "idea":
-      return "Open in Ideas";
+      // An admin's report row opens Moderation, not the board.
+      return targetPath.value === IDEA_REPORTS_ADMIN_PATH ? "Open Moderation" : "Open in Ideas";
     default:
       return "View";
   }

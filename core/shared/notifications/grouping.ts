@@ -101,10 +101,12 @@ export function groupByDate<T extends NotificationLike>(
  * Resolve the org-relative deep-link path for a notification's target. Returns
  * a path you can pass to `buildOrgPath` (or `null` when there's no good target).
  * Mirrors the per-type navigation in Notification/Sheet.vue so click-through and
- * the detail-sheet CTAs always agree.
+ * the detail-sheet CTAs always agree. `viewer.admin`: a row with an admin page
+ * of its own (a reported idea) opens that for an admin of the community.
  */
-export function notificationTargetPath(n: NotificationLike): string | null {
+export function notificationTargetPath(n: NotificationLike, viewer: { readonly admin?: boolean } = {}): string | null {
   const m = (n.metadata || {}) as Record<string, any>;
+  const orgPath = (p: unknown): p is string => typeof p === "string" && p.startsWith("/") && !p.startsWith("//");
   switch (n.type) {
     case "mention": {
       if (!m.channelId) return "/admin/channels";
@@ -133,8 +135,11 @@ export function notificationTargetPath(n: NotificationLike): string | null {
       return emailWebViewPath(m.emailId as string | undefined);
     // An insight carries its page; only an org-relative path is followed.
     case "insight":
+      return orgPath(m.path) ? m.path : null;
+    // A reported idea carries the admin's page too: Moderation is admin-only.
     case "idea":
-      return typeof m.path === "string" && m.path.startsWith("/") && !m.path.startsWith("//") ? m.path : null;
+      if (viewer.admin && orgPath(m.adminPath)) return m.adminPath;
+      return orgPath(m.path) ? m.path : null;
     case "comment": {
       const routes: Record<string, string> = {
         hoa_requests: m.commentTargetId ? `/requests/${m.commentTargetId}` : "/requests",

@@ -208,19 +208,28 @@ function metadataForRow(row: BellRow, type: string): Record<string, unknown> {
     case "insight":
       return { path: item };
     case "idea":
-      return { path: ideaPathFor(row.collection, item) };
+      // A report opens the board's "Reported ideas" strip; an admin's opens
+      // Moderation instead (notificationTargetPath picks, it knows the viewer).
+      return row.collection === "hoa_idea_reports"
+        ? { path: ideaPathFor(row.collection, item), adminPath: IDEA_REPORTS_ADMIN_PATH }
+        : { path: ideaPathFor(row.collection, item) };
     default:
       return {};
   }
 }
 
+/** Where an admin's reported-idea notice opens (Decided 12: everyone else's opens the board). */
+export const IDEA_REPORTS_ADMIN_PATH = "/admin/moderation";
+
 /**
- * Where an idea row opens: the idea, the board for the folded "new ideas" row,
- * or the Moderation page for a report. An item that is not a plain id (a folded
- * row of a kind this does not know) opens the board rather than a broken page.
+ * Where an idea row opens: the idea, or the board for the folded "new ideas"
+ * row and for a report (the board shows whoever runs ideas a "Reported ideas"
+ * strip; the Moderation page is admin-only, docs/spec-ideas.md Decided 12). An
+ * item that is not a plain id (a folded row of a kind this does not know) opens
+ * the board rather than a broken page.
  */
 export function ideaPathFor(collection: string | null | undefined, item: string | undefined): string {
-  if (collection === "hoa_idea_reports") return "/admin/moderation";
+  if (collection === "hoa_idea_reports") return "/ideas";
   if (!item || item.includes(":") || item.includes("/")) return "/ideas";
   return `/ideas/${encodeURIComponent(item)}`;
 }

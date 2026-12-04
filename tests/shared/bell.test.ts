@@ -91,7 +91,7 @@ describe("what kind of notification this is", () => {
     expect(unreadByType([insight]).payment ?? 0).toBe(0);
   });
 
-  it("an idea row opens the idea; the board's folded row opens the board; a report opens Moderation", () => {
+  it("an idea row opens the idea; the board's folded row opens the board; a report opens the board, or Moderation for an admin", () => {
     const own = row({ collection: "hoa_ideas", item: "idea-1", subject: "Your idea is approved" });
     expect(typeForRow(own)).toBe("idea");
     expect(toBellNotification(own).metadata).toEqual({ path: "/ideas/idea-1" });
@@ -103,7 +103,14 @@ describe("what kind of notification this is", () => {
 
     const reported = row({ collection: "hoa_idea_reports", item: "reported:org-1", subject: "2 new in Reported ideas" });
     expect(typeForRow(reported)).toBe("idea");
-    expect(notificationTargetPath(toBellNotification(reported))).toBe("/admin/moderation");
+    // Decided 12: a feedback helper or a board seat runs ideas but cannot open
+    // the admin-only Moderation page; the board's "Reported ideas" strip is theirs.
+    expect(notificationTargetPath(toBellNotification(reported))).toBe("/ideas");
+    expect(notificationTargetPath(toBellNotification(reported), { admin: false })).toBe("/ideas");
+    expect(notificationTargetPath(toBellNotification(reported), { admin: true })).toBe("/admin/moderation");
+    // Only a report has an admin page: an admin's own idea notice still opens the idea.
+    expect(notificationTargetPath(toBellNotification(own), { admin: true })).toBe("/ideas/idea-1");
+    expect(notificationTargetPath(toBellNotification(folded), { admin: true })).toBe("/ideas");
 
     // No dock badge of someone else's kind, and no preference category of its own.
     expect(categoryForType("idea")).toBeNull();
@@ -114,6 +121,7 @@ describe("what kind of notification this is", () => {
     expect(ideaPathFor("hoa_ideas", undefined)).toBe("/ideas");
     expect(ideaPathFor("hoa_ideas", "/admin/x")).toBe("/ideas");
     expect(ideaPathFor("hoa_ideas", "a b")).toBe("/ideas/a%20b");
+    expect(ideaPathFor("hoa_idea_reports", "idea-1")).toBe("/ideas");
   });
 
   it("maps types back to the preference category that governs them", () => {

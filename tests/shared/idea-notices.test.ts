@@ -139,7 +139,7 @@ describe("the runners' notices", () => {
 
   it("a report: neither the reporter's nor the author's name, never to the reporter", () => {
     const n = reportNotice({ title: "Rude idea", reason: "offensive", reporterUserId: "u-r", runnerUserIds: ["u-r", "u-b"] })!;
-    expect(n).toMatchObject({ recipientUserIds: ["u-b"], path: "/admin/moderation", message: "A member reported “Rude idea” as offensive." });
+    expect(n).toMatchObject({ recipientUserIds: ["u-b"], path: "/ideas", message: "A member reported “Rude idea” as offensive." });
   });
 
   it("subjects fold into the bell's counted form", () => {

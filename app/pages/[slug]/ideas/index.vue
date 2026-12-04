@@ -5,7 +5,8 @@
  * others' and talks them over; the board moves them to a vote or a project
  * from each idea's page. "Your ideas" sits above the board, as on the 1033
  * board this comes from. Whoever runs ideas also edits the categories here,
- * where they are used.
+ * where they are used, and sees the open reports in a "Reported ideas" strip
+ * at the top (Decided 12), the Moderation page being admin-only.
  *
  * Every idea shown is what `GET /api/org/ideas` built for this caller, so an
  * anonymous idea's author never reaches a member's browser.
@@ -94,6 +95,10 @@ async function onShared(id: string) {
 async function onCategoriesChanged() {
   await Promise.all([refreshCats(), refreshBoard()]);
 }
+/** A report dismissed or an idea hidden from the strip: the board and "Your ideas" may have changed. */
+async function onReportsChanged() {
+  await Promise.all([refreshBoard(), refreshMine()]);
+}
 function clearFilters() {
   category.value = ALL;
   status.value = ALL;
@@ -117,6 +122,9 @@ useHead({ title: "Ideas" });
           </AppButton>
         </template>
       </AppPageHeader>
+
+      <!-- Reported ideas, for whoever runs ideas (Decided 12: Moderation is admin-only) -->
+      <IdeasIdeaReportsSection v-if="canRun" variant="board" @changed="onReportsChanged" />
 
       <!-- Your ideas, above the board (the 1033 board's "Your submissions") -->
       <section v-if="mine.length" class="space-y-3" aria-labelledby="ideas-mine">
