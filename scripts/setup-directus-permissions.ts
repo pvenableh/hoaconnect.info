@@ -25,7 +25,7 @@ import { chatCreateValidation, isRemovedAdminRule, isRemovedManagerRule, mention
 import { baseOf, planSharedValidations, type LiveRule, type PolicyKind } from "./lib/shared-write-validations";
 import { MANAGER_SCOPE_FIELDS, MEMBER_SCOPE_FIELDS, adminScopeChanges, channelScopeChanges, postingOrgsByUser, scopeChanges, type ScopedChannelRow, type ScopedMembership, type ScopedMembershipWithGrants } from "../core/shared/roles/admin-scope";
 import { readRestrictedNow } from "./lib/restricted-members";
-import { MEMBER_MEETING_COLLECTIONS, narrowMemberCommentRule } from "./lib/meeting-audience-perms";
+import { MEMBER_MEETING_COLLECTIONS, narrowCommentRule, narrowMemberCommentRule } from "./lib/meeting-audience-perms";
 import { ADMIN_FILE_FIELDS, PLACEMENT_FIELDS, adminWritableFields, fieldsWithout } from "../core/shared/roles/admin-file-fields";
 
 // ============================================================================
@@ -1976,6 +1976,37 @@ async function memberMeetingRules(auditMode: boolean): Promise<{ updated: number
   return { updated: narrow.length, removed: drop.length };
 }
 
+/**
+ * The Property Manager policy's hoa_comments read and create leave meetings
+ * out too (scripts/lib/meeting-audience-perms.ts): the read was scoped only to
+ * the inquiries grant, so it reached every meeting's thread, internal notes
+ * included. Only the manager's own branch of the shared create is narrowed;
+ * alignSharedWrites carries it into the other policies' copies.
+ */
+async function managerMeetingCommentRules(auditMode: boolean): Promise<{ updated: number }> {
+  const rules = await directusApi<{ id: number; collection: string; action: string; permissions: unknown; validation: unknown }[]>(
+    `/permissions?filter[policy][_eq]=${POLICIES.PROPERTY_MANAGER}&filter[collection][_eq]=hoa_comments&fields=id,collection,action,permissions,validation&limit=-1`
+  );
+  const narrow = (rules ?? []).flatMap((r) => {
+    const patch = narrowCommentRule(r, "manager");
+    return patch ? [{ rule: r, patch }] : [];
+  });
+  const narrowed = narrow.map((n) => `hoa_comments.${n.rule.action}`);
+  if (!narrow.length) {
+    console.log("   ⏭️  None: the Property Manager policy reads and writes no comments on a meeting");
+    return { updated: 0 };
+  }
+  if (auditMode) {
+    console.log(`   📋 Would leave meetings out of Property Manager rules: ${narrowed.join(", ")}`);
+    return { updated: narrow.length };
+  }
+  for (const { rule, patch } of narrow) {
+    await directusApi(`/permissions/${rule.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+  console.log(`   ✅ Left meetings out of Property Manager rules: ${narrowed.join(", ")}`);
+  return { updated: narrow.length };
+}
+
 async function main() {
   const auditMode = process.argv.includes("--audit");
 
@@ -2169,6 +2200,12 @@ async function main() {
       const r = await memberMeetingRules(auditMode);
       totalStats.updated += r.updated;
       totalStats.removed += r.removed;
+    }
+
+    if (rolesToProcess.some((r) => r.name === "Property Manager") && !collectionsArg.length) {
+      console.log("\n📅 Meeting comments go through the routes (Property Manager)");
+      const r = await managerMeetingCommentRules(auditMode);
+      totalStats.updated += r.updated;
     }
 
     if (!collectionsArg.length) {

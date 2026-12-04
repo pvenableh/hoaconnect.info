@@ -36,6 +36,7 @@
  * Prerequisites: DIRECTUS_URL + DIRECTUS_STATIC_TOKEN in .env (admin token).
  * Idempotent: existing role/policy/collection/fields/permissions are skipped.
  */
+import { NOT_A_MEETING } from "./lib/meeting-audience-perms";
 
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -519,8 +520,9 @@ async function setupManagerRequestPermissions(): Promise<void> {
   const commentOwnFilter = {
     _and: [commentOrgFilter, { user_created: { _eq: "$CURRENT_USER" } }],
   };
-  await postPermission(PROPERTY_MANAGER_POLICY, "hoa_comments", "read", { permissions: { _and: [commentOrgFilter, { status: { _neq: "deleted" } }] }, validation: null, fields: ["*"] });
-  await postPermission(PROPERTY_MANAGER_POLICY, "hoa_comments", "create", { permissions: {}, validation: commentOrgFilter, fields: ["*"] });
+  // Comments on a meeting go through the meeting routes (scripts/lib/meeting-audience-perms.ts).
+  await postPermission(PROPERTY_MANAGER_POLICY, "hoa_comments", "read", { permissions: { _and: [commentOrgFilter, { status: { _neq: "deleted" } }, NOT_A_MEETING] }, validation: null, fields: ["*"] });
+  await postPermission(PROPERTY_MANAGER_POLICY, "hoa_comments", "create", { permissions: {}, validation: { _and: [commentOrgFilter, NOT_A_MEETING] }, fields: ["*"] });
   await postPermission(PROPERTY_MANAGER_POLICY, "hoa_comments", "update", {
     permissions: commentOwnFilter,
     validation: commentOwnFilter,

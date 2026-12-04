@@ -3,9 +3,9 @@
  * meeting rows and no comments on a meeting (docs/spec-meeting-audience.md).
  */
 import { describe, expect, it } from "vitest";
-import { ADMIN_MEMBERSHIP } from "../../scripts/lib/admin-scope-perms";
-import { andNotAMeeting, isRemovedMemberMeetingRule, narrowMemberCommentRule, NOT_A_MEETING } from "../../scripts/lib/meeting-audience-perms";
-import { baseOf, guard, planSharedValidations } from "../../scripts/lib/shared-write-validations";
+import { ADMIN_MEMBERSHIP, INQUIRIES_MEMBERSHIP, MANAGER_MEMBERSHIP } from "../../scripts/lib/admin-scope-perms";
+import { andNotAMeeting, isRemovedMemberMeetingRule, narrowCommentRule, narrowMemberCommentRule, NOT_A_MEETING } from "../../scripts/lib/meeting-audience-perms";
+import { baseOf, branchKind, guard, planSharedValidations } from "../../scripts/lib/shared-write-validations";
 
 const ORG = { organization: { _in: "$CURRENT_USER.hoa_members.organization" } };
 const ADMIN_ORG = { organization: { _in: ADMIN_MEMBERSHIP } };
@@ -61,5 +61,44 @@ describe("narrowMemberCommentRule", () => {
       { id: 2, kind: "admin", collection: "hoa_comments", action: "create", validation: combined },
     ]);
     expect(plan.changes).toEqual([{ id: 2, kind: "admin", collection: "hoa_comments", action: "create", validation: out }]);
+  });
+});
+
+describe("the Property Manager's comment rules (narrowCommentRule, manager)", () => {
+  const INQUIRIES = { organization: { _in: INQUIRIES_MEMBERSHIP } };
+  const MANAGER = { organization: { _in: MANAGER_MEMBERSHIP } };
+  const member = { _and: [ORG, { is_internal: { _eq: false } }] };
+
+  it("narrows the scoped read, which reached every thread of an inquiries community", () => {
+    const read = { action: "read", permissions: { _and: [INQUIRIES, { status: { _neq: "deleted" } }] }, validation: null };
+    expect(narrowCommentRule(read, "manager")).toEqual({ permissions: { _and: [INQUIRIES, { status: { _neq: "deleted" } }, NOT_A_MEETING] } });
+    expect(narrowCommentRule({ ...read, permissions: narrowCommentRule(read, "manager")!.permissions }, "manager")).toBeNull();
+  });
+
+  it("narrows a plain create validation", () => {
+    expect(narrowCommentRule({ action: "create", permissions: {}, validation: MANAGER }, "manager")).toEqual({ validation: { _and: [MANAGER, NOT_A_MEETING] } });
+  });
+
+  it("in a combined create narrows only the manager's branch, which stays a guarded manager branch", () => {
+    const combined = { _or: [member, guard(ADMIN_ORG), guard(MANAGER)] };
+    const out = narrowCommentRule({ action: "create", permissions: {}, validation: combined }, "manager")!.validation as any;
+    expect(out._or[0]).toEqual(member);
+    expect(out._or[1]).toEqual(guard(ADMIN_ORG));
+    expect(out._or[2]).toEqual(guard({ _and: [MANAGER, NOT_A_MEETING] }));
+    expect(branchKind(baseOf(out, "manager"))).toBe("manager");
+    expect(narrowCommentRule({ action: "create", permissions: {}, validation: out }, "manager")).toBeNull();
+  });
+
+  it("after both passes, no branch of the shared create lets a meeting comment through, and alignSharedWrites agrees", () => {
+    const combined = { _or: [member, guard(MANAGER)] };
+    const asMember = narrowCommentRule({ action: "create", permissions: {}, validation: combined }, "member")!.validation;
+    const both = narrowCommentRule({ action: "create", permissions: {}, validation: asMember }, "manager")!.validation as any;
+    expect(both._or[0]).toEqual({ _and: [...member._and, NOT_A_MEETING] });
+    expect(both._or[1]).toEqual(guard({ _and: [MANAGER, NOT_A_MEETING] }));
+    const plan = planSharedValidations([
+      { id: 1, kind: "member", collection: "hoa_comments", action: "create", validation: asMember },
+      { id: 2, kind: "manager", collection: "hoa_comments", action: "create", validation: both },
+    ]);
+    expect(plan.changes).toEqual([{ id: 1, kind: "member", collection: "hoa_comments", action: "create", validation: both }]);
   });
 });

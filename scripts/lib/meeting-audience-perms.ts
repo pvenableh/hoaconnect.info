@@ -11,9 +11,17 @@
  * The HOA Admin and Property Manager roles also carry this policy; their own
  * policies keep their meeting rules, so this takes nothing from them.
  *
+ * The Property Manager policy's comment read and create leave meetings out
+ * too. That read is scoped to the communities where the manager holds the
+ * inquiries grant and filters nothing else, so it reached every meeting's
+ * thread, internal notes included, whatever the meeting's audience and
+ * whether or not the manager holds the meetings grant. A manager who works
+ * meetings reads and writes them through the routes, as every viewer does.
+ * The HOA Admin policy keeps its comment rules: an admin works meetings.
+ *
  * Pure: no Directus.
  */
-import { splitCombined } from "./shared-write-validations";
+import { branchKind, guard, splitCombined } from "./shared-write-validations";
 
 /** HOA Member rules on these collections are removed, whatever the action. */
 export const MEMBER_MEETING_COLLECTIONS = ["hoa_meetings", "hoa_meeting_attendees", "hoa_meetings_files"] as const;
@@ -39,23 +47,34 @@ export function andNotAMeeting(filter: unknown): unknown {
 }
 
 /**
- * The HOA Member hoa_comments rule with meetings left out, or null when it
+ * A `kind` policy's hoa_comments rule with meetings left out, or null when it
  * already leaves them out (or is not a read or a create). A read narrows its
  * item filter; a create its validation, and inside a combined validation
- * (shared-write-validations.ts) only the member's branch, so an admin's
- * branch is not touched and alignSharedWrites keeps the combination.
+ * (shared-write-validations.ts) only that policy's own branch, so another
+ * policy's branch is not touched and alignSharedWrites keeps the combination.
  */
-export function narrowMemberCommentRule(rule: { action: string; permissions: unknown; validation: unknown }): { permissions?: unknown; validation?: unknown } | null {
+export function narrowCommentRule(
+  rule: { action: string; permissions: unknown; validation: unknown },
+  kind: "member" | "manager"
+): { permissions?: unknown; validation?: unknown } | null {
   if (rule.action === "read") {
     const permissions = andNotAMeeting(rule.permissions);
     return json(permissions) === json(rule.permissions) ? null : { permissions };
   }
   if (rule.action === "create") {
     const parts = splitCombined(rule.validation);
-    const validation = parts
-      ? { _or: [andNotAMeeting(parts.member), ...(rule.validation as { _or: unknown[] })._or.slice(1)] }
-      : andNotAMeeting(rule.validation);
+    const validation = !parts
+      ? andNotAMeeting(rule.validation)
+      : {
+          _or: [
+            kind === "member" ? andNotAMeeting(parts.member) : parts.member,
+            ...parts.branches.map((b) => guard(kind === "manager" && branchKind(b) === "manager" ? andNotAMeeting(b) : b)),
+          ],
+        };
     return json(validation) === json(rule.validation) ? null : { validation };
   }
   return null;
 }
+
+/** The HOA Member hoa_comments rule with meetings left out (narrowCommentRule). */
+export const narrowMemberCommentRule = (rule: { action: string; permissions: unknown; validation: unknown }) => narrowCommentRule(rule, "member");
