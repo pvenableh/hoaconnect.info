@@ -51,6 +51,27 @@ function factRows(c: ComposedReminder): string {
   }
 }
 
+/** A meeting reminder's attachments, by name (rules.ts: one per line). */
+function meetingAttachments(c: ComposedReminder): string[] {
+  return c.rule === "meeting" ? (c.vars.attachments ?? "").split("\n").filter(Boolean) : [];
+}
+
+/**
+ * The meeting's attachments as a list of names, escaped. Names only, never a
+ * link to the file: a mail client has no session, so the asset proxy would
+ * refuse it, and a bare Directus URL is exactly what the file's mark keeps
+ * private. The button below opens the meeting, where they are.
+ */
+function attachmentList(names: string[]): string {
+  if (!names.length) return "";
+  const shown = names.slice(0, 8);
+  const more = names.length - shown.length;
+  return [
+    ...shown.map((n) => `&#128206;&nbsp;${esc(n)}`),
+    ...(more > 0 ? [`and ${more} more`] : []),
+  ].join("<br />");
+}
+
 export interface ReminderEmailParts {
   emailType: "reminder" | "notice";
   /** The header badge's text when the type's own would mislead (a form to sign is not a "Notice"). */
@@ -71,7 +92,11 @@ export function reminderEmail(c: ComposedReminder): ReminderEmailParts {
     c.rule === "dues"
       ? lines.map((l) => `${l.label} — ${l.amount}, due ${l.due}`).concat(lines.length > 1 ? [`Total due: ${c.vars.amount}`] : [])
       : c.rule === "meeting"
-        ? [`When: ${c.vars.date} at ${c.vars.time}`, c.vars.location ? `Where: ${c.vars.location}` : ""]
+        ? [
+            `When: ${c.vars.date} at ${c.vars.time}`,
+            c.vars.location ? `Where: ${c.vars.location}` : "",
+            meetingAttachments(c).length ? `Attached: ${meetingAttachments(c).join(", ")}` : "",
+          ]
         : c.rule === "violation"
           ? [`Correct by: ${c.vars.cure_by}`]
           : c.rule === "poll"
@@ -104,6 +129,7 @@ export function reminderEmail(c: ComposedReminder): ReminderEmailParts {
   } else {
     vars.factRows = factRows(c);
     if (c.template === "reminder-poll") vars.question = esc(c.vars.question);
+    if (c.template === "reminder-meeting") vars.attachmentList = attachmentList(meetingAttachments(c));
   }
   return {
     emailType: "reminder",
@@ -134,7 +160,16 @@ export function sampleReminders(orgName = "Your community"): Record<keyof typeof
         { id: "c2", label: "Pool resurfacing assessment", status: "active", amountRemaining: 75, dueDate: "2026-11-10", billedUserId: me, residents: [], sentStages: [] },
       ],
       meetings: [
-        { id: "m1", title: "Monthly board meeting", startsAt: "2026-11-10T23:30:00Z", status: "scheduled", published: true, location: "Clubhouse", audienceUserIds: [me] },
+        {
+          id: "m1",
+          title: "Monthly board meeting",
+          startsAt: "2026-11-10T23:30:00Z",
+          status: "scheduled",
+          published: true,
+          location: "Clubhouse",
+          audienceUserIds: [me],
+          attachments: ["Agenda packet.pdf", "Pool resurfacing bids.pdf"],
+        },
       ],
       requests: [
         { id: "r1", type: "violation", title: "Trash bins visible from the street", status: "waiting", memberUserId: me, cureBy: "2026-11-06" },

@@ -4,8 +4,9 @@
   content slot of _layout, beside org-email.
 
   Variables (core/server/utils/reminder-email.ts, all escaped): bodyPadding,
-  greeting, greetingPadding, headingFont, heading, intro, factRows, ctaHref,
-  ctaLabel, buttonBg, buttonColor.
+  greeting, greetingPadding, headingFont, heading, intro, factRows,
+  attachmentList (the attachments' names, no links: a mail client has no
+  session; empty when none), ctaHref, ctaLabel, buttonBg, buttonColor.
 --}}
       <!-- Reminder: meeting -->
       <mj-section background-color="#ffffff" padding="{{bodyPadding}}">
@@ -18,6 +19,11 @@
           <mj-table padding="0 32px 8px 32px" color="#374151" font-size="15px" line-height="1.5">
             {{factRows}}
           </mj-table>
+          {{#if attachmentList}}
+          <mj-text padding="8px 32px 0 32px" color="#6b7280" font-size="13px" font-weight="600" letter-spacing="0.04em" text-transform="uppercase">Attachments</mj-text>
+          <mj-text padding="4px 32px 0 32px" color="#374151" font-size="15px" line-height="1.6">{{attachmentList}}</mj-text>
+          <mj-text padding="4px 32px 0 32px" color="#6b7280" font-size="13px" line-height="1.5">Open them from the meeting page, signed in.</mj-text>
+          {{/if}}
           {{#if ctaHref}}
           <mj-button href="{{ctaHref}}" align="left" background-color="{{buttonBg}}" color="{{buttonColor}}" border-radius="9999px" font-size="15px" font-weight="600" inner-padding="12px 24px" padding="16px 32px 8px 32px">{{ctaLabel}}</mj-button>
           {{/if}}

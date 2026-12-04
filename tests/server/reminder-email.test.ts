@@ -128,6 +128,36 @@ describe("the reminder templates, through the partials", () => {
   });
 });
 
+describe("a meeting reminder's attachments", () => {
+  it("lists them by name, with no link to any file, and says where to open them", async () => {
+    await sendReminderEmail(samples["reminder-meeting"], ["u-plain"]);
+    const { html, text } = sent[0];
+    for (const name of ["Agenda packet.pdf", "Pool resurfacing bids.pdf"]) expect(html).toContain(name);
+    expect(html).toContain("Open them from the meeting page, signed in.");
+    expect(html).not.toMatch(/\/assets\/|\/api\/directus\//);
+    expect(text).toContain("Attached: Agenda packet.pdf, Pool resurfacing bids.pdf");
+  });
+
+  it("escapes a name, and shows eight at most", async () => {
+    const names = ['<img src=x onerror=1>.png', ...Array.from({ length: 9 }, (_, i) => `File ${i + 1}.pdf`)];
+    const c: ComposedReminder = { ...samples["reminder-meeting"], vars: { ...samples["reminder-meeting"].vars, attachments: names.join("\n") } };
+    await sendReminderEmail(c, ["u-plain"]);
+    const { html } = sent[0];
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;img src=x onerror=1&gt;.png");
+    expect(html).toContain("File 7.pdf");
+    expect(html).not.toContain("File 8.pdf");
+    expect(html).toContain("and 2 more");
+  });
+
+  it("a meeting with none has no Attachments section", async () => {
+    const c: ComposedReminder = { ...samples["reminder-meeting"], vars: { ...samples["reminder-meeting"].vars, attachments: "" } };
+    await sendReminderEmail(c, ["u-plain"]);
+    expect(sent[0].html).not.toContain("Open them from the meeting page");
+    expect(sent[0].text).not.toContain("Attached:");
+  });
+});
+
 describe("who gets the email", () => {
   it("essential (dues): the category opt-out doesn't stop it; the master switch and a bounce do", async () => {
     const n = await sendReminderEmail(samples["reminder-dues"], USERS.map((u) => u.id));

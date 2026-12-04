@@ -115,6 +115,12 @@ export interface MeetingInput {
   published: boolean;
   location?: string | null;
   audienceUserIds: string[];
+  /**
+   * The meeting's attachments, by file name, in order. The email lists them
+   * by name only: a mail client has no session, so a file link would not
+   * open; the members open them from the meeting page.
+   */
+  attachments?: string[];
 }
 
 export interface RequestInput {
@@ -423,6 +429,8 @@ function meetings(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
       time: formatTime(starts, clock.timeZone),
       date: formatDay(toCalendarDate(fromAbsolute(starts, clock.timeZone))),
       location: m.location || "",
+      // One name per line (vars are strings); the email lists them.
+      attachments: (m.attachments ?? []).map((n) => n.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"),
     };
     for (const member of new Set(m.audienceUserIds)) {
       emit({

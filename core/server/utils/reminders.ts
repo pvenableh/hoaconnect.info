@@ -660,7 +660,8 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 is_published: { _eq: true },
                 meeting_date: { _gte: asOf.toISOString(), _lte: new Date(asOf.getTime() + 8 * 24 * HOUR_MS).toISOString() },
               },
-              fields: ["id", "title", "meeting_date", "status", "is_published", "location", "target_audience"],
+              // The attachments' names ride on the same read, for the email's list.
+              fields: ["id", "title", "meeting_date", "status", "is_published", "location", "target_audience", "attachments.directus_files_id.filename_download"],
             });
             snap.meetings = await Promise.all(
               rows.map(async (m) => ({
@@ -671,6 +672,9 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 published: m.is_published === true,
                 location: m.location ?? null,
                 audienceUserIds: await audience(m.target_audience),
+                attachments: ((m.attachments ?? []) as any[])
+                  .map((a) => a?.directus_files_id?.filename_download)
+                  .filter((n): n is string => typeof n === "string" && !!n),
               } satisfies MeetingInput))
             );
           })()

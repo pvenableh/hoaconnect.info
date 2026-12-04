@@ -266,6 +266,12 @@ describe("meetings — a week before, the day before, an hour before (push only)
     expect(rs.map((r) => r.stage)).toEqual(want ? [want, want] : []);
   });
 
+  it("carries the attachments' names, one per line, blanks and line breaks tidied", () => {
+    const [r] = run(s({ attachments: ["Agenda.pdf", " Site\nplan.png ", ""] }), "2026-11-03T14:30:00Z");
+    expect(r!.vars.attachments).toBe("Agenda.pdf\nSite plan.png");
+    expect(run(s(), "2026-11-03T14:30:00Z")[0]!.vars.attachments).toBe("");
+  });
+
   it("the hour-before is a push with a high urgency that expires at the start", () => {
     const [r] = run(s(), "2026-11-10T22:35:00Z");
     expect(r).toMatchObject({ channels: ["push"], urgency: "high", ttlSeconds: 55 * 60 });
