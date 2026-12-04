@@ -31,6 +31,7 @@ import {
   checkSpaceNotes,
   decideSpaceDelete,
   decideStatusEdit,
+  spaceSheetActions,
   isGridSize,
   isPinShare,
   migratedSpaceName,
@@ -147,6 +148,14 @@ describe("archive vs delete", () => {
   it("deletes a space with no history; one with history goes out of service", () => {
     expect(decideSpaceDelete(0)).toEqual({ ok: true });
     expect(decideSpaceDelete(1)).toEqual({ ok: false, reason: "has_history" });
+  });
+
+  it("the space sheet offers Delete only when the route would allow it, and one status move at a time", () => {
+    expect(spaceSheetActions("available", 0)).toEqual({ outOfService: true, backInService: false, delete: true });
+    expect(spaceSheetActions("available", 2)).toEqual({ outOfService: true, backInService: false, delete: false });
+    expect(spaceSheetActions("out_of_service", 0)).toEqual({ outOfService: false, backInService: true, delete: true });
+    expect(spaceSheetActions("out_of_service", 1)).toEqual({ outOfService: false, backInService: true, delete: false });
+    expect(spaceSheetActions("assigned", 0)).toEqual({ outOfService: false, backInService: false, delete: false });
   });
 });
 

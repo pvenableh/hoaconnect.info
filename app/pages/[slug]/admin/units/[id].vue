@@ -2,6 +2,7 @@
 import { toast } from "vue-sonner";
 import type { UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
 import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
+import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import type { RunnerSpace } from "#core/app/composables/useSpaces";
 
 const { confirm } = useConfirm();
@@ -116,8 +117,12 @@ const onEnd = async (kind: FormKind, item: any) => {
 };
 
 // ── Formatting helpers ────────────────────────────────────────────────────────
-const fmtDate = (v?: string | null) =>
-  v ? new Date(v).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+// Start and end dates are calendar days: read as midnight UTC, a viewer west of
+// UTC saw the day before ("May 31" for a car registered Jun 1).
+const fmtDate = (v?: string | null) => {
+  const day = calendarDayOf(v);
+  return day ? formatCalendarDay(day) : "";
+};
 const range = (s?: string | null, e?: string | null) => {
   if (!s && !e) return "";
   return `${fmtDate(s) || "—"} → ${e ? fmtDate(e) : "present"}`;
@@ -168,7 +173,7 @@ async function releaseSpace(s: RunnerSpace) {
     toast.error(spaceErrorOf(e, "Couldn't release the space.").message);
   }
 }
-const sinceDate = (d: string | null) => (d ? fmtDate(`${d}T00:00:00`) : "");
+const sinceDate = (d: string | null) => fmtDate(d);
 </script>
 
 <template>

@@ -46,6 +46,11 @@ watch(
   { immediate: true }
 );
 
+// A refusal is about what was sent: editing the labels or switching mode takes it away.
+watch([mode, label, pattern, pasted], () => {
+  if (!busy.value) refusal.value = null;
+});
+
 const canSave = computed(() => {
   if (busy.value) return false;
   if (mode.value === "one") return !!label.value.trim();

@@ -241,6 +241,24 @@ export function decideSpaceDelete(
 }
 
 /**
+ * What a runner's space sheet offers besides editing: out of service while
+ * free, back in service while out, and Delete only for a space that is not
+ * held and has no history (decideSpaceDelete), so the sheet never offers a
+ * delete the route would refuse.
+ */
+export function spaceSheetActions(
+  status: unknown,
+  historyRows: number
+): { readonly outOfService: boolean; readonly backInService: boolean; readonly delete: boolean } {
+  const s = spaceStatusOf(status);
+  return {
+    outOfService: s === "available",
+    backInService: s === "out_of_service",
+    delete: s !== "assigned" && decideSpaceDelete(historyRows).ok,
+  };
+}
+
+/**
  * May an edit set this status? `assigned` is the assignment routes' alone, and
  * an assigned space is released before it goes out of service.
  */

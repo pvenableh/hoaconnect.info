@@ -2,14 +2,14 @@
   SpacesSpaceSheet — one space for whoever runs spaces (docs/spec-spaces.md,
   "Pages" › Run): edit its label, type, map and notes; its assignment history
   (newest first) and the unit's vehicles on it; mark it out of service or back
-  in service; delete it while it has no history (with history the route
-  refuses and the sheet offers out of service instead). Assign and Release are
+  in service; delete it while it has no history (Delete is not offered once
+  it has any; should the route still refuse, the sheet offers out of service). Assign and Release are
   the page's, so the table and the sheet share one flow.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { RunnerSpace, SpaceAssignment, SpaceMap, SpaceType, SpaceVehicle } from "#core/app/composables/useSpaces";
-import { MAX_SPACE_LABEL_LENGTH, MAX_SPACE_MEMBER_NOTE_LENGTH, MAX_SPACE_NOTES_LENGTH } from "#core/shared/spaces/records";
+import { MAX_SPACE_LABEL_LENGTH, MAX_SPACE_MEMBER_NOTE_LENGTH, MAX_SPACE_NOTES_LENGTH, spaceSheetActions } from "#core/shared/spaces/records";
 
 const props = defineProps<{ open: boolean; spaceId: string | null; types: SpaceType[]; maps: SpaceMap[] }>();
 const emit = defineEmits<{
@@ -125,7 +125,7 @@ const setStatus = (status: "available" | "out_of_service") =>
 async function remove() {
   const s = space.value;
   if (!s) return;
-  const ok = await confirm({ title: `Delete ${s.label}?`, body: "Only a space that was never assigned can be deleted.", confirmLabel: "Delete", destructive: true });
+  const ok = await confirm({ title: `Delete ${s.label}?`, body: "It was never assigned, so nothing of it stays on record.", confirmLabel: "Delete", destructive: true });
   if (!ok) return;
   busy.value = true;
   try {
@@ -135,7 +135,7 @@ async function remove() {
     isOpen.value = false;
   } catch (e) {
     const err = spaceErrorOf(e, "Couldn't delete it.");
-    if (err.reason === "has_history" && s.status !== "assigned") {
+    if (err.reason === "has_history" && s.status === "available") {
       const out = await confirm({ title: `${s.label} has a history`, body: "It stays on record. Mark it out of service so no one is assigned it.", confirmLabel: "Mark out of service" });
       if (out) await setStatus("out_of_service");
     } else toast.error(err.message);
@@ -143,6 +143,8 @@ async function remove() {
     busy.value = false;
   }
 }
+
+const actions = computed(() => spaceSheetActions(space.value?.status, history.value.length));
 
 const fmt = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
 const carName = (v: SpaceVehicle) => [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle";
@@ -229,9 +231,9 @@ const carName = (v: SpaceVehicle) => [v.year, v.make, v.model].filter(Boolean).j
       </section>
 
       <section class="flex flex-wrap gap-2" aria-label="More">
-        <AppButton type="button" v-if="space.status === 'available'" variant="outline" size="sm" :disabled="busy" @click="setStatus('out_of_service')">Mark out of service</AppButton>
-        <AppButton type="button" v-if="space.status === 'out_of_service'" variant="outline" size="sm" :disabled="busy" @click="setStatus('available')">Back in service</AppButton>
-        <AppButton type="button" v-if="space.status !== 'assigned'" variant="ghost" size="sm" class="text-destructive" :disabled="busy" @click="remove">Delete</AppButton>
+        <AppButton type="button" v-if="actions.outOfService" variant="outline" size="sm" :disabled="busy" @click="setStatus('out_of_service')">Mark out of service</AppButton>
+        <AppButton type="button" v-if="actions.backInService" variant="outline" size="sm" :disabled="busy" @click="setStatus('available')">Back in service</AppButton>
+        <AppButton type="button" v-if="actions.delete" variant="ghost" size="sm" class="text-destructive" :disabled="busy" @click="remove">Delete</AppButton>
       </section>
     </div>
     <template #footer>
