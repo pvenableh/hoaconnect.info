@@ -28,6 +28,8 @@ export const commentCapabilities: Record<string, CommentCapability> = {
   hoa_meetings: { comment: "board", react: "member", internal: "board" },
   // Decisions: members comment and react; internal notes for the board (docs/spec-decisions.md).
   hoa_polls: { comment: "member", react: "member", internal: "board" },
+  // Ideas: as Decisions; the thread reads and writes through /api/org/ideas/:id/comments (docs/spec-ideas.md).
+  hoa_ideas: { comment: "member", react: "member", internal: "board" },
   hoa_requests: { comment: "participants", react: "participants", internal: "board" },
   payment_requests: { comment: "participants", react: "none", internal: "board" },
 };

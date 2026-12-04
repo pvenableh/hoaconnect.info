@@ -117,6 +117,8 @@ export const COMMENT_ROUTES: Readonly<Record<string, (targetId: string) => strin
   hoa_meetings: (id) => `/api/org/meetings/${encodeURIComponent(id)}/comments`,
   // A decision's thread is its audience's too (docs/spec-decisions.md).
   hoa_polls: (id) => `/api/org/polls/${encodeURIComponent(id)}/comments`,
+  // An idea's thread too: a hidden idea's is its author's and its runners' (docs/spec-ideas.md).
+  hoa_ideas: (id) => `/api/org/ideas/${encodeURIComponent(id)}/comments`,
 };
 
 /**
