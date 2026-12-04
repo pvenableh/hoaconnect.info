@@ -6,6 +6,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { agendaItems, meetingPlainText } from "#core/shared/meetings/agenda-order";
+import type { MeetingAttachment } from "#core/shared/meetings/files";
+import { formatBytes } from "#core/shared/support/attachments";
+
+type MeetingFile = Omit<MeetingAttachment, "linkId">;
 
 // Wired before the await below, which loses the Nuxt context for composables.
 const { buildOrgPath } = useOrgNavigation();
@@ -30,8 +34,9 @@ const { data: meetings } = await useAsyncData(
       // The published meetings whose audience reaches this member
       // (docs/spec-meeting-audience.md): the server decides, Directus cannot.
       // `with=presentations` adds each meeting's decks this member may open
-      // (docs/spec-meeting-presentations.md), in the same read.
-      const res = await $fetch<{ meetings: any[] }>("/api/org/meetings/mine", { query: { orgId: orgId.value, with: "presentations" } });
+      // (docs/spec-meeting-presentations.md), and `attachments` its files,
+      // each through the asset proxy, all in the same read.
+      const res = await $fetch<{ meetings: any[] }>("/api/org/meetings/mine", { query: { orgId: orgId.value, with: "presentations,attachments" } });
       return res.meetings || [];
     } catch (e) {
       console.error("Error fetching meetings:", e);
@@ -80,6 +85,11 @@ interface MeetingDeck {
 }
 const decksOf = (m: any): MeetingDeck[] => (Array.isArray(m?.presentations) ? m.presentations : []);
 const selectedDecks = computed(() => decksOf(selected.value));
+// The meeting's files: images as thumbnails, PDFs as links, all through the
+// asset proxy, which opens them only to the people the meeting reaches.
+const filesOf = (m: any): MeetingFile[] => (Array.isArray(m?.attachments) ? m.attachments : []);
+const selectedImages = computed(() => filesOf(selected.value).filter((f) => f.isImage));
+const selectedDocs = computed(() => filesOf(selected.value).filter((f) => !f.isImage));
 const viewerPath = (id: string, present = false) => buildOrgPath(presentationsBase.viewer(id, { present }));
 
 const showDetail = ref(false);
@@ -127,6 +137,9 @@ useMarkItemRead("hoa_meetings", () =>
               {{ formatDateTime(m.meeting_date) }}
               <span v-if="m.location"> · {{ m.location }}</span>
             </p>
+            <p v-if="filesOf(m).length" class="mt-1 text-xs t-text-muted">
+              <Icon name="i-lucide-paperclip" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}
+            </p>
             <p v-if="decksOf(m).length" class="mt-1 text-xs t-text-muted">
               <Icon name="lucide:presentation" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}
             </p>
@@ -154,6 +167,7 @@ useMarkItemRead("hoa_meetings", () =>
             <div class="flex items-center gap-3 mt-1 text-xs t-text-muted">
               <span v-if="m.minutes"><Icon name="i-lucide-file-text" class="size-3.5 inline -mt-0.5 mr-0.5" />Minutes</span>
               <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline -mt-0.5 mr-0.5" />Recording</span>
+              <span v-if="filesOf(m).length"><Icon name="i-lucide-paperclip" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}</span>
               <span v-if="decksOf(m).length"><Icon name="lucide:presentation" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}</span>
             </div>
           </button>
@@ -228,6 +242,26 @@ useMarkItemRead("hoa_meetings", () =>
                     </NuxtLink>
                   </AppButton>
                 </span>
+              </li>
+            </ul>
+          </div>
+
+          <div v-if="selectedImages.length || selectedDocs.length" data-testid="meeting-attachments">
+            <h4 class="type-micro t-text-secondary mb-2">Attachments</h4>
+            <ul v-if="selectedImages.length" class="mb-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <li v-for="f in selectedImages" :key="f.id">
+                <a :href="f.url" target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border t-border" :aria-label="`Open ${f.filename || 'image'}`">
+                  <img :src="`${f.url}?width=240&height=240&fit=cover`" :alt="f.filename || ''" loading="lazy" class="aspect-square w-full object-cover" />
+                </a>
+              </li>
+            </ul>
+            <ul v-if="selectedDocs.length" class="space-y-1.5">
+              <li v-for="f in selectedDocs" :key="f.id" class="flex items-center justify-between gap-3 text-sm">
+                <a :href="f.url" target="_blank" rel="noopener" class="min-w-0 flex items-center gap-2 t-accent-app underline">
+                  <Icon name="lucide:file-text" class="size-4 shrink-0" aria-hidden="true" />
+                  <span class="truncate">{{ f.filename || "Document" }}</span>
+                </a>
+                <span v-if="f.filesize" class="shrink-0 text-xs t-text-muted tabular-nums">{{ formatBytes(f.filesize) }}</span>
               </li>
             </ul>
           </div>

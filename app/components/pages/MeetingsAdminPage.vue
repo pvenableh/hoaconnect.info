@@ -571,8 +571,10 @@ const agendaList = computed<AgendaItem[]>({
                     {{ formatDateTime(m.meeting_date) }}
                     <span v-if="m.location"> · {{ m.location }}</span>
                   </p>
-                  <p v-if="m.attendees?.length" class="text-xs t-text-muted mt-1">
-                    {{ m.attendees.length }} attendee{{ m.attendees.length === 1 ? "" : "s" }}
+                  <p v-if="m.attendees?.length || attachmentsOf(m).length" class="text-xs t-text-muted mt-1">
+                    <span v-if="m.attendees?.length">{{ m.attendees.length }} attendee{{ m.attendees.length === 1 ? "" : "s" }}</span>
+                    <span v-if="m.attendees?.length && attachmentsOf(m).length"> · </span>
+                    <span v-if="attachmentsOf(m).length"><Icon name="i-lucide-paperclip" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ attachmentsOf(m).length }} {{ attachmentsOf(m).length === 1 ? "file" : "files" }}</span>
                   </p>
                   <MeetingsRsvpCount v-if="m.is_published && m.status === 'scheduled'" :meeting-id="m.id" />
                   <ul v-if="meetingDecksOf(m).length" class="mt-2 flex flex-wrap gap-1.5" :aria-label="`Presentations for ${m.title}`">

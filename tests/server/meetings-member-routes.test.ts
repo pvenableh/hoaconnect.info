@@ -197,6 +197,63 @@ describe("GET /api/org/meetings/mine", () => {
   });
 });
 
+describe("GET /api/org/meetings/mine?with=attachments", () => {
+  let call: Call;
+  const F = { photo: uuid(3301), packet: uuid(3302), board: uuid(3303), draft: uuid(3304) };
+  beforeAll(async () => {
+    call = await route("#core/server/api/org/meetings/mine.get");
+  });
+  beforeEach(() => {
+    state.db.directus_files = [
+      ...(state.db.directus_files ?? []),
+      { id: F.photo, type: "image/png", filename_download: "site.png", filesize: 1200, description: "record-meeting" },
+      { id: F.packet, type: "application/pdf", filename_download: "packet.pdf", filesize: 5000, description: "record-meeting" },
+      { id: F.board, type: "application/pdf", filename_download: "board.pdf", filesize: 10, description: "record-meeting" },
+      { id: F.draft, type: "image/png", filename_download: "draft.png", filesize: 10, description: "record-meeting" },
+    ];
+    state.db.hoa_meetings_files = [
+      { id: 1, hoa_meetings_id: M.owners, directus_files_id: F.photo },
+      { id: 2, hoa_meetings_id: M.owners, directus_files_id: F.packet },
+      { id: 3, hoa_meetings_id: M.board, directus_files_id: F.board },
+      { id: 4, hoa_meetings_id: M.draft, directus_files_id: F.draft },
+    ];
+  });
+  const filesBy = async (w = "attachments") => {
+    const { meetings } = await call({ query: { orgId: ORG, with: w } });
+    return Object.fromEntries((meetings as any[]).map((m) => [m.id, m.attachments]));
+  };
+
+  it("lists each reached meeting's files through the asset proxy, images marked, the link id left out", async () => {
+    state.who = WHO.owner;
+    const files = await filesBy();
+    expect(files[M.owners]).toEqual([
+      { id: F.photo, type: "image/png", filename: "site.png", filesize: 1200, isImage: true, url: `/api/directus/assets/${F.photo}` },
+      { id: F.packet, type: "application/pdf", filename: "packet.pdf", filesize: 5000, isImage: false, url: `/api/directus/assets/${F.packet}` },
+    ]);
+    expect(files[M.all]).toEqual([]);
+  });
+
+  it("never carries the files of a meeting the caller is not reached by, or of a draft", async () => {
+    state.who = WHO.tenant;
+    const files = await filesBy("presentations,attachments");
+    expect(files).not.toHaveProperty(M.owners);
+    expect(files).not.toHaveProperty(M.board);
+    expect(JSON.stringify(files)).not.toContain(F.photo);
+    state.who = WHO.board;
+    expect(JSON.stringify(await filesBy())).not.toContain(F.draft);
+  });
+
+  it("is still one meetings read, and without the ask carries no files", async () => {
+    state.who = WHO.owner;
+    const before = (globalThis as any).getTypedDirectus().calls.length;
+    const { meetings } = await call({ query: { orgId: ORG } });
+    expect(meetings.every((m: any) => !("attachments" in m))).toBe(true);
+    await filesBy();
+    const reads = (globalThis as any).getTypedDirectus().calls.slice(before).filter((c: any) => c.collection === "hoa_meetings");
+    expect(reads).toHaveLength(2);
+  });
+});
+
 describe("GET and POST /api/org/meetings/:id/rsvp", () => {
   let get: Call;
   let post: Call;
