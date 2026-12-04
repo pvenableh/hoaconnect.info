@@ -1,0 +1,143 @@
+/**
+ * A meeting's files through the asset proxy (docs/spec-meeting-audience.md):
+ * its notice, its recording and its attachments follow the meeting. Whoever
+ * works meetings and a board seat open them, published or not; a member only
+ * a published meeting that reaches them. Belonging to the community is no
+ * longer enough, unless the same file is also filed where the community's
+ * members may read it.
+ */
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import { ORG, OTHER, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
+
+vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
+vi.mock("#core/server/utils/governing-sources", () => ({ mayOpenGoverningSourceFile: async () => null }));
+vi.mock("#core/server/utils/lease-documents", () => ({ mayOpenLeaseDocument: async () => null }));
+vi.mock("#core/server/utils/expense-receipts", () => ({ mayOpenExpenseReceipt: async () => null }));
+vi.mock("#core/server/utils/asset-stream", () => ({
+  streamDirectusFile: async (_e: unknown, file: { id: string }) => ({ streamed: file.id }),
+}));
+
+const M = { owners: uuid(4001), draft: uuid(4002), all: uuid(4003), theirs: uuid(4004) };
+const F = {
+  notice: uuid(4101),
+  recording: uuid(4102),
+  attachment: uuid(4103),
+  draftNotice: uuid(4104),
+  allNotice: uuid(4105),
+  theirs: uuid(4106),
+  /** On the owners' meeting and also filed in the community's library. */
+  shared: uuid(4107),
+  loose: uuid(4108),
+};
+
+type Caller = Who & { org?: string };
+const WHO = {
+  admin: PERSONAS.admin as Caller,
+  manager: { ...PERSONAS.manager, grants: { meetings: true } } as Caller,
+  board: { ...PERSONAS.board, residency: "tenant" } as Caller,
+  owner: { ...PERSONAS.owner, residency: "owner" } as Caller,
+  tenant: { userId: uuid(9), memberId: uuid(19), residency: "tenant" } as Caller,
+  theirMember: { userId: uuid(9), memberId: uuid(19), residency: "owner", org: OTHER } as Caller,
+  outsider: PERSONAS.outsider as Caller,
+};
+
+const pdf = (id: string) => ({ id, type: "application/pdf", filename_download: "notice.pdf", description: null });
+const meeting = (id: string, organization: string, target_audience: string, is_published: boolean, over: Record<string, unknown> = {}) => ({
+  id, organization, title: "Meeting", target_audience, is_published, notice_file: null, recording_file: null, ...over,
+});
+
+function db(): Db {
+  const base = seed();
+  return {
+    ...base,
+    directus_files: [...base.directus_files!, ...Object.values(F).map(pdf)],
+    hoa_meetings: [
+      meeting(M.owners, ORG, "owners", true, { notice_file: F.notice, recording_file: F.recording }),
+      meeting(M.draft, ORG, "all", false, { notice_file: F.draftNotice }),
+      meeting(M.all, ORG, "all", true, { notice_file: F.allNotice }),
+      meeting(M.theirs, OTHER, "all", true, { notice_file: F.theirs }),
+    ],
+    hoa_meetings_files: [
+      { id: 1, hoa_meetings_id: M.owners, directus_files_id: F.attachment },
+      { id: 2, hoa_meetings_id: M.owners, directus_files_id: F.shared },
+    ],
+  };
+}
+
+const state: { who: Caller; db: Db } = { who: WHO.admin, db: db() };
+const inOrg = (orgId: string) => (state.who.org ?? ORG) === orgId;
+let asset: (e: any) => Promise<any>;
+const open = (id: string) => asset(ev({ params: { id } }));
+const refused = (id: string, label = "") => expect(open(id), label).rejects.toMatchObject({ statusCode: 403 });
+const served = (id: string, label = "") => expect(open(id), label).resolves.toEqual({ streamed: id });
+
+beforeAll(async () => {
+  stubGlobals(state);
+  vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message ?? o.statusMessage), o));
+  vi.stubGlobal("checkAdminAccess", async (_e: unknown, orgId: string) => ({ isAdmin: !!state.who.admin && inOrg(orgId) }));
+  vi.stubGlobal("checkMembership", async (_e: unknown, orgId: string) => ({ isMember: !!state.who.memberId && inOrg(orgId) }));
+  const base = (globalThis as any).getRoleContext;
+  vi.stubGlobal("getRoleContext", async (e: any, orgId: string) =>
+    inOrg(orgId)
+      ? base(e, orgId)
+      : { context: { membershipId: null, residency: "none", hats: { board: false, admin: false }, areas: { meetings: { canWork: false } } }, allowed: false }
+  );
+  // The other owners of a file: F.shared is also in the library; the meeting tables are not asked.
+  vi.stubGlobal("fileOwnerOrgIds", async (id: string, opts: { except?: string[] } = {}) => {
+    expect(opts.except).toEqual(expect.arrayContaining(["hoa_meetings", "hoa_meetings_files"]));
+    return new Set(id === F.shared ? [ORG] : []);
+  });
+  vi.stubGlobal("isDataExportArchive", async () => false);
+  asset = (await import("#core/server/api/directus/assets/[id].get")).default as any;
+});
+
+beforeEach(() => {
+  state.db = db();
+  state.who = WHO.admin;
+});
+
+describe("a meeting's file through the asset proxy", () => {
+  it("is served to a member the published meeting reaches: notice, recording and attachment", async () => {
+    state.who = WHO.owner;
+    for (const id of [F.notice, F.recording, F.attachment, F.allNotice]) await served(id);
+  });
+
+  it("is refused to a member the meeting does not reach", async () => {
+    state.who = WHO.tenant;
+    for (const id of [F.notice, F.recording, F.attachment]) await refused(id);
+    await served(F.allNotice);
+  });
+
+  it("an unpublished meeting's file is refused to a member it would reach", async () => {
+    for (const who of [WHO.owner, WHO.tenant]) {
+      state.who = who;
+      await refused(F.draftNotice);
+    }
+  });
+
+  it("a board seat and whoever works meetings open every meeting's files, published or not", async () => {
+    for (const who of [WHO.board, WHO.admin, WHO.manager]) {
+      state.who = who;
+      for (const id of [F.notice, F.recording, F.attachment, F.draftNotice, F.allNotice]) await served(id, JSON.stringify(who));
+    }
+  });
+
+  it("another community's meeting file is refused, even to an admin here; its own member opens it", async () => {
+    for (const who of [WHO.owner, WHO.admin, WHO.outsider]) {
+      state.who = who;
+      await refused(F.theirs);
+    }
+    state.who = WHO.theirMember;
+    await served(F.theirs);
+  });
+
+  it("a file also filed in the community's library still opens to its members there", async () => {
+    state.who = WHO.tenant;
+    await served(F.shared);
+  });
+
+  it("a file nothing claims is refused, as before", async () => {
+    state.who = WHO.admin;
+    await refused(F.loose);
+  });
+});

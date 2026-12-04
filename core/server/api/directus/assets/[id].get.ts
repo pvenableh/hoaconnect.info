@@ -24,7 +24,9 @@
  *     fails-closed note in `file-owner.ts`. A lease's document is narrower:
  *     its owner, its tenant and the community's admins (`lease-documents.ts`);
  *     an expense's receipt is for its admins and board seats
- *     (`expense-receipts.ts`).
+ *     (`expense-receipts.ts`); a meeting's notice, recording and attachments
+ *     follow the meeting's audience (`mayOpenMeetingFile`,
+ *     docs/spec-meeting-audience.md).
  *   - **A presentation's slide** is an image, but a record's: whoever works
  *     meetings in its community, and a member who may view its deck
  *     (`presentation-access.ts`). Nothing else is asked of it. Transforms stay
@@ -42,6 +44,7 @@ import { mayOpenGoverningSourceFile } from "#core/server/utils/governing-sources
 import { mayOpenLeaseDocument } from "#core/server/utils/lease-documents";
 import { mayOpenExpenseReceipt } from "#core/server/utils/expense-receipts";
 import { mayOpenPresentationSlide } from "#core/server/utils/presentation-access";
+import { mayOpenMeetingFile } from "#core/server/utils/meeting-audience";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,13 +112,17 @@ export default defineEventHandler(async (event) => {
     // An expense's receipt is for whoever reads the books: its admins and
     // board seats (expense-receipts.ts).
     const lease = await mayOpenLeaseDocument(event, String(session.user?.id ?? ""), id);
+    // A meeting's notice, recording and attachments follow the meeting: whoever
+    // works meetings and a board seat, and a member it reaches once published
+    // (meeting-audience.ts).
     const receipt = await mayOpenExpenseReceipt(event, id);
-    const owners = await fileOwnerOrgIds(id, { except: ["hoa_leases", "payment_expenses"] });
-    if (owners.size === 0 && lease !== true && receipt !== true) {
+    const meeting = await mayOpenMeetingFile(event, id);
+    const owners = await fileOwnerOrgIds(id, { except: ["hoa_leases", "payment_expenses", "hoa_meetings", "hoa_meetings_files"] });
+    if (owners.size === 0 && lease !== true && receipt !== true && meeting !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
 
-    let allowed = lease === true || receipt === true;
+    let allowed = lease === true || receipt === true || meeting === true;
     for (const orgId of allowed ? [] : owners) {
       const [member, admin] = await Promise.all([
         checkMembership(event, orgId),

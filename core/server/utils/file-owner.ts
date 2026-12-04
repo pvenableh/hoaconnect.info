@@ -53,8 +53,9 @@ const asId = (v: unknown): string | null =>
 /**
  * Every organization that claims this file. Usually zero or one; a file reused
  * across two rows in the same community still yields one id. `except` leaves
- * out collections whose rows decide their own readers (a lease's document is
- * its owner's, its tenant's and the admins', not every member's).
+ * out collections (direct or junction) whose rows decide their own readers (a
+ * lease's document is its owner's, its tenant's and the admins', not every
+ * member's; a meeting's files are its audience's).
  *
  * Errors from any single lookup are swallowed *per collection* — a collection
  * that does not exist in a given deployment must not take down the whole
@@ -64,6 +65,7 @@ export async function fileOwnerOrgIds(fileId: string, opts: { except?: readonly 
   const directus = getTypedDirectus();
   const orgIds = new Set<string>();
   const owners = opts.except?.length ? DIRECT_OWNERS.filter((o) => !opts.except!.includes(o.collection)) : DIRECT_OWNERS;
+  const junctions = opts.except?.length ? JUNCTION_OWNERS.filter((o) => !opts.except!.includes(o.collection)) : JUNCTION_OWNERS;
 
   await Promise.all([
     ...owners.map(async ({ collection, field }) => {
@@ -83,7 +85,7 @@ export async function fileOwnerOrgIds(fileId: string, opts: { except?: readonly 
         /* collection absent or unreadable — other owners still answer */
       }
     }),
-    ...JUNCTION_OWNERS.map(async ({ collection, parentField }) => {
+    ...junctions.map(async ({ collection, parentField }) => {
       try {
         const rows = (await directus.request(
           readItems(collection as never, {

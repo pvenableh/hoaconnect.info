@@ -13,6 +13,7 @@
  * app's token, behind this.
  */
 import type { H3Event } from "h3";
+import { readItems } from "@directus/sdk";
 import type { BatchSpec, ReadSpec } from "#core/server/utils/directus-graphql";
 import type { RoleContext } from "#core/shared/roles/role-context";
 import { meetingVisibleTo, type MeetingViewer } from "#core/shared/meetings/audience";
@@ -144,4 +145,66 @@ export function meetingCommentsFor<T extends { is_internal?: boolean | null; is_
 /** May the viewer write on a meeting's thread? commentCapabilities: comment and internal are the board's (and the work rule's). */
 export function mayCommentOnMeeting(viewer: MeetingViewer): boolean {
   return viewer.works || viewer.board;
+}
+
+// ── A meeting's files through the asset proxy ───────────────────────────────
+
+const FILE_MEETING_FIELDS = ["id", "organization", "is_published", "target_audience"] as const;
+
+/**
+ * May the viewer open a file of this meeting (its notice, its recording, an
+ * attachment)? Whoever works meetings and a board seat open every meeting's
+ * files, published or not, as they always could; anyone else only a published
+ * meeting that reaches them, as they see the meeting itself.
+ */
+export function meetingFileOpenTo(meeting: { is_published?: boolean | null; target_audience?: string | null }, viewer: MeetingViewer): boolean {
+  return viewer.works || viewer.board || meetingVisibleTo(meeting, viewer);
+}
+
+/**
+ * The asset proxy's question for a meeting's file (core/server/api/directus/
+ * assets/[id].get.ts): null when no meeting holds the file (another rule
+ * decides), true when one of the meetings that holds it is open to the caller
+ * in its community (`meetingFileOpenTo`), false otherwise. A lookup that fails
+ * counts as no meeting, so the file falls to the proxy's fail-closed owner rule.
+ */
+export async function mayOpenMeetingFile(event: H3Event, fileId: string): Promise<boolean | null> {
+  const directus = getTypedDirectus();
+  const read = async (query: () => unknown): Promise<any[]> => {
+    try {
+      return ((await directus.request(query() as never)) as any[]) ?? [];
+    } catch {
+      return [];
+    }
+  };
+  const [direct, linked] = await Promise.all([
+    read(() =>
+      readItems("hoa_meetings" as never, {
+        filter: { _or: [{ notice_file: { _eq: fileId } }, { recording_file: { _eq: fileId } }] },
+        fields: [...FILE_MEETING_FIELDS],
+        limit: -1,
+      } as never)
+    ),
+    read(() =>
+      readItems("hoa_meetings_files" as never, {
+        filter: { directus_files_id: { _eq: fileId } },
+        fields: FILE_MEETING_FIELDS.map((f) => `hoa_meetings_id.${f}`),
+        limit: -1,
+      } as never)
+    ),
+  ]);
+  const meetings = [...(direct ?? []), ...(linked ?? []).map((l) => l?.hoa_meetings_id)].filter((m) => m && typeof m === "object");
+  if (!meetings.length) return null;
+  const byOrg = new Map<string, any[]>();
+  for (const m of meetings) {
+    const orgId = idOf(m.organization);
+    if (orgId) byOrg.set(orgId, [...(byOrg.get(orgId) ?? []), m]);
+  }
+  for (const [orgId, list] of byOrg) {
+    const { context, allowed } = await getRoleContext(event, orgId);
+    const viewer = meetingViewerOf(context);
+    if (!allowed && !viewer.works) continue;
+    if (list.some((m) => meetingFileOpenTo(m, viewer))) return true;
+  }
+  return false;
 }
