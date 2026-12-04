@@ -11,12 +11,14 @@
  * enforcement. It is the same line `buildPollClosedEntry` draws for the
  * permanent record.
  *
- * The caller's own rows come back with their ids because changing your mind
- * means deleting the row you wrote — `usePolls().vote()` needs them to toggle
- * a choice off or replace a single-choice vote.
+ * Kept during the move to `GET /:id` (docs/spec-decisions.md, "Routes"); the
+ * poll card no longer reads it, and step 6 removes it. Until then it hides the
+ * counts as the decision routes do (`resultsVisible`): a ballot or an
+ * after_close poll shows none until it closes.
  */
 
 import { readItems } from "@directus/sdk";
+import { resultsVisible } from "#core/shared/decisions/view";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -40,7 +42,7 @@ export default defineEventHandler(async (event) => {
   const polls = (await directus.request(
     readItems("hoa_polls", {
       filter: { id: { _eq: pollId }, organization: { _eq: orgId } },
-      fields: ["id"] as any,
+      fields: ["id", "kind", "status", "results_visibility"] as any,
       limit: 1,
     })
   )) as any[];
@@ -72,8 +74,10 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const visible = resultsVisible(polls[0], { runs: access.canManage, hasVoted: myVotes.length > 0 });
+
   return {
-    counts,
+    counts: visible ? counts : {},
     total: (votes ?? []).length,
     myVotes,
     myOptionIds: myVotes.map((v) => v.option_id),

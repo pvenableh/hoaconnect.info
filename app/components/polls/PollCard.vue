@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import type { Poll, PollResults } from "#core/app/composables/usePolls";
+/**
+ * One decision as a card. Reads and votes go through /api/org/polls
+ * (docs/spec-decisions.md): the poll arrives with the caller's own state
+ * (`you`) and results as visibility allows (`results`), and every vote answers
+ * with the decision as it now stands, so the card never reads Directus and
+ * never counts anything itself.
+ */
+import type { Poll } from "#core/app/composables/usePolls";
+import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 
 const props = withDefaults(
   defineProps<{
@@ -13,134 +21,189 @@ const props = withDefaults(
 
 const emit = defineEmits<{ (e: "changed"): void }>();
 
-const { getResults, vote, closePoll, reopenPoll } = usePolls();
+const { vote, withdraw, closePoll, reopenPoll } = usePolls();
 
-const EMPTY: PollResults = { counts: {}, total: 0, myOptionIds: [], myVotes: [], canVote: false };
-
-const results = ref<PollResults>(EMPTY);
-const loading = ref(true);
-// Until the first answer arrives `results` is EMPTY, whose canVote is false, so
-// a resident would see 0% bars and "Results only" before their ballot appears.
-// Nothing that depends on the answer shows until it is in.
-const loaded = ref(false);
-const busy = ref(false);
-
-const load = async () => {
-  loading.value = true;
-  try {
-    results.value = await getResults(props.poll.id);
-  } catch (e) {
-    console.error("Failed to load results:", e);
-    results.value = EMPTY;
-  } finally {
-    loading.value = false;
-    loaded.value = true;
+/** The decision as last answered: the prop, then each vote's answer. */
+const current = ref<Poll>(props.poll);
+watch(
+  () => props.poll,
+  (p) => {
+    current.value = p;
   }
-};
-onMounted(load);
-const isClosed = computed(() => props.poll.status === "closed");
-const hasVoted = computed(() => results.value.myOptionIds.length > 0);
-// A property manager running a community's polls has no ballot, so there is no
-// "vote first" state to hold them in — they see the results straight away.
-const showResults = computed(() => loaded.value && (isClosed.value || hasVoted.value || !results.value.canVote));
+);
 
-const pct = (optionId: string) => {
-  const t = results.value.total;
-  return t ? Math.round(((results.value.counts[optionId] || 0) / t) * 100) : 0;
-};
-const isMine = (optionId: string) => results.value.myOptionIds.includes(optionId);
+const busy = ref(false);
+const error = ref<string | null>(null);
 
-const onVote = async (optionId: string) => {
-  if (isClosed.value || busy.value || !results.value.canVote) return;
+const isClosed = computed(() => current.value.status === "closed");
+const isBallot = computed(() => current.value.kind === "ballot");
+const you = computed(() => current.value.you);
+const results = computed(() => current.value.results);
+const showResults = computed(() => results.value?.visible === true);
+
+/** A ballot: the unit this owner is voting for (their first, unless they pick another). */
+const unitId = ref<string | null>(null);
+watch(
+  () => you.value?.units,
+  (units) => {
+    if (!units?.some((u) => u.unitId === unitId.value)) unitId.value = units?.[0]?.unitId ?? null;
+  },
+  { immediate: true }
+);
+const unit = computed(() => you.value?.units.find((u) => u.unitId === unitId.value) ?? null);
+
+const myOptionIds = computed<string[]>(() => {
+  if (isBallot.value) return unit.value?.vote ? [unit.value.vote.optionId] : [];
+  return you.value?.mine?.optionIds ?? [];
+});
+const hasVoted = computed(() => myOptionIds.value.length > 0);
+const canVote = computed(() => you.value?.canVote === true);
+
+const pct = (key: string) => {
+  const r = results.value;
+  const row = r?.options?.find((o) => o.key === key);
+  const total = r?.turnout.weightVoted ?? 0;
+  return row && total ? Math.round((row.weight / total) * 100) : 0;
+};
+const isMine = (key: string) => myOptionIds.value.includes(key);
+
+const onVote = async (key: string) => {
+  if (isClosed.value || busy.value || !canVote.value) return;
   busy.value = true;
+  error.value = null;
   try {
-    await vote(props.poll, optionId, results.value);
-    await load();
+    const poll = current.value;
+    let answer;
+    if (isBallot.value) {
+      if (isMine(key)) return;
+      answer = await vote(poll, [key], unitId.value);
+    } else if (poll.allow_multiple) {
+      const next = isMine(key) ? myOptionIds.value.filter((k) => k !== key) : [...myOptionIds.value, key];
+      answer = next.length ? await vote(poll, next) : await withdraw(poll);
+    } else {
+      // Tapping your own choice again takes the vote back.
+      answer = isMine(key) ? await withdraw(poll) : await vote(poll, [key]);
+    }
+    if (answer?.decision) current.value = answer.decision;
+  } catch (e: any) {
+    console.error("Vote failed:", e);
+    error.value = e?.data?.statusMessage || e?.statusMessage || "Your vote could not be saved. Try again.";
   } finally {
     busy.value = false;
   }
 };
 
 const onClose = async () => {
-  await closePoll(props.poll.id);
+  await closePoll(current.value.id);
   emit("changed");
 };
 const onReopen = async () => {
-  await reopenPoll(props.poll.id);
+  await reopenPoll(current.value.id);
   emit("changed");
 };
+
+/** The footer's note when the caller is not voting now. */
+const notVotingNote = computed(() => {
+  if (isClosed.value || canVote.value) return null;
+  const reason = you.value?.refusal;
+  if (reason === "past_deadline") return VOTE_REFUSAL_TEXT.past_deadline;
+  return showResults.value ? "Results only" : "Results when voting closes";
+});
 </script>
 
 <template>
   <div class="ios-card p-5">
     <div class="flex items-start gap-3">
       <div class="w-10 h-10 rounded-xl t-bg-accent/15 t-text-accent flex items-center justify-center flex-shrink-0">
-        <Icon name="lucide:bar-chart-3" class="w-5 h-5" />
+        <Icon :name="isBallot ? 'lucide:vote' : 'lucide:bar-chart-3'" class="w-5 h-5" />
       </div>
       <div class="flex-1 min-w-0">
-        <div v-if="!hideKind" class="flex items-center gap-2">
-          <span class="text-xs font-medium uppercase tracking-wide t-text-muted">Poll</span>
-          <span v-if="isClosed" class="text-[10px] font-medium t-text-muted uppercase">Closed</span>
+        <div v-if="!hideKind || isBallot" class="flex items-center gap-2">
+          <span class="text-xs font-medium uppercase tracking-wide t-text-muted">{{ isBallot ? "Ballot" : "Poll" }}</span>
+          <span v-if="isClosed && !hideKind" class="text-[10px] font-medium t-text-muted uppercase">Closed</span>
         </div>
-        <h3 class="font-semibold t-text" :class="{ 'mt-0.5': !hideKind }">{{ poll.title }}</h3>
-        <p v-if="poll.description" class="text-sm t-text-secondary mt-1">{{ poll.description }}</p>
+        <h3 class="font-semibold t-text" :class="{ 'mt-0.5': !hideKind || isBallot }">{{ current.title }}</h3>
+        <p v-if="current.description" class="text-sm t-text-secondary mt-1">{{ current.description }}</p>
       </div>
       <button
-        v-if="canManage"
+        v-if="canManage && (!isClosed || !isBallot)"
         type="button"
         class="text-xs t-text-muted hover:t-text flex-shrink-0"
         @click="isClosed ? onReopen() : onClose()"
       >
-        {{ isClosed ? "Reopen poll" : "Close poll" }}
+        {{ isClosed ? "Reopen poll" : isBallot ? "Close ballot" : "Close poll" }}
       </button>
+    </div>
+
+    <!-- A ballot: which of the caller's units they are voting for, and who set its vote. -->
+    <div v-if="isBallot && you.units.length" class="mt-3 space-y-1.5">
+      <div v-if="you.units.length > 1" class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Voting for">
+        <button
+          v-for="u in you.units"
+          :key="u.unitId"
+          type="button"
+          role="radio"
+          :aria-checked="u.unitId === unitId"
+          class="text-xs rounded-full border px-2.5 py-1"
+          :class="u.unitId === unitId ? 't-border-accent t-text-accent' : 't-border t-text-muted'"
+          @click="unitId = u.unitId"
+        >
+          Unit {{ u.unitNumber || "—" }}
+        </button>
+      </div>
+      <p v-if="unit?.vote" class="text-xs t-text-muted">
+        Your unit's vote{{ unit.vote.castBy ? `, set by ${unit.vote.castBy}` : "" }}. Any owner may change it until voting closes.
+      </p>
     </div>
 
     <!-- Options -->
     <div class="mt-4 space-y-2">
       <button
-        v-for="opt in poll.options"
-        :key="opt.id"
+        v-for="opt in current.options"
+        :key="opt.key"
         type="button"
-        :disabled="isClosed || busy || !results.canVote"
+        :disabled="isClosed || busy || !canVote"
         class="relative w-full text-left rounded-xl border overflow-hidden transition-colors"
         :class="[
-          isMine(opt.id) ? 't-border-accent' : 't-border',
-          isClosed || !results.canVote ? 'cursor-default' : 'hover:t-border-accent',
+          isMine(opt.key) ? 't-border-accent' : 't-border',
+          isClosed || !canVote ? 'cursor-default' : 'hover:t-border-accent',
         ]"
-        @click="onVote(opt.id)"
+        @click="onVote(opt.key)"
       >
         <!-- Result fill -->
         <div
           v-if="showResults"
           class="absolute inset-y-0 left-0 t-bg-accent/10 transition-all"
-          :style="{ width: pct(opt.id) + '%' }"
+          :style="{ width: pct(opt.key) + '%' }"
         />
         <div class="relative flex items-center justify-between px-3 py-2.5">
           <span class="text-sm font-medium t-text flex items-center gap-2">
             <Icon
-              v-if="!isClosed && results.canVote"
-              :name="isMine(opt.id) ? 'lucide:check-circle-2' : 'lucide:circle'"
+              v-if="!isClosed && canVote"
+              :name="isMine(opt.key) ? 'lucide:check-circle-2' : 'lucide:circle'"
               class="w-4 h-4"
-              :class="isMine(opt.id) ? 't-text-accent' : 't-text-muted'"
+              :class="isMine(opt.key) ? 't-text-accent' : 't-text-muted'"
             />
             {{ opt.label }}
           </span>
           <span v-if="showResults" class="text-xs font-semibold t-text-muted tabular-nums">
-            {{ pct(opt.id) }}%
+            {{ pct(opt.key) }}%
           </span>
         </div>
       </button>
     </div>
 
+    <p v-if="isClosed && results?.outcome" class="mt-3 text-sm t-text-secondary">{{ results.outcome.sentence }}</p>
+    <p v-if="error" class="mt-2 text-xs text-destructive" role="alert">{{ error }}</p>
+
     <!-- Footer -->
-    <div class="mt-3 flex items-center justify-between text-xs t-text-muted">
-      <span v-if="loaded">{{ results.total }} vote{{ results.total === 1 ? "" : "s" }}</span>
-      <span v-else aria-hidden="true">&nbsp;</span>
+    <div class="mt-3 flex items-center justify-between gap-2 text-xs t-text-muted">
+      <span>{{ results?.turnout.sentence }}</span>
       <!-- A manager reading on a grant is not a resident; say so rather than
            showing them a ballot that would refuse them. -->
-      <span v-if="loaded && !results.canVote && !isClosed" class="italic">Results only</span>
-      <span v-if="poll.allow_multiple">Multiple choice</span>
-      <span v-else-if="!isClosed && hasVoted">Tap again to change your vote</span>
+      <span v-if="notVotingNote" class="italic">{{ notVotingNote }}</span>
+      <span v-if="current.allow_multiple">Multiple choice</span>
+      <span v-else-if="!isClosed && hasVoted && canVote">{{ isBallot ? "Tap another to change it" : "Tap again to change your vote" }}</span>
     </div>
   </div>
 </template>

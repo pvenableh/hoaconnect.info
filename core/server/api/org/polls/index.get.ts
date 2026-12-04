@@ -20,13 +20,17 @@
  * with the route enforcing them.
  */
 
-import { readItems } from "@directus/sdk";
 import { visibleStatusesFor } from "#core/shared/polls/access";
-import { POLL_FIELDS, pollListRowsFor, pollListSpecs, type PollListKey } from "#core/server/utils/poll-reads";
-import type { BatchSpec } from "#core/server/utils/directus-graphql";
+import { decisionView, type DecisionItem } from "#core/shared/decisions/view";
+import { pollListRowsFor, pollListSpecs, type PollListKey } from "#core/server/utils/poll-reads";
+import { decisionCaller, decisionListSpecs, rowsForDecision, viewerFromPollAccess, type DecisionListKey } from "#core/server/utils/decision-reads";
+import { readItemsBatchRest, type BatchSpec } from "#core/server/utils/directus-graphql";
+
+type ListKey = PollListKey | DecisionListKey;
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
+  const userId = String((session.user as any)?.id ?? "");
   const query = getQuery(event);
 
   const statuses = String(query.statuses || "open,closed")
@@ -47,13 +51,13 @@ export default defineEventHandler(async (event) => {
   // did, failing the same way; a slug two communities share is resolved as
   // before.
   let orgId = String(query.orgId ?? "").trim();
-  let batched: Partial<Record<PollListKey, any[]>> | null = null;
+  let batched: Partial<Record<ListKey, any[]>> | null = null;
   const slug = String(query.slug ?? "").trim();
   if (!orgId && slug) {
     const bySlug = await batchWithAccessSnapshotBySlug(
       event,
       slug,
-      (org) => pollListSpecs("", statuses, org) as Record<PollListKey, BatchSpec>
+      (org) => ({ ...pollListSpecs("", statuses, org), ...decisionListSpecs(userId, statuses, org) }) as Record<ListKey, BatchSpec>
     );
     if (bySlug) {
       orgId = bySlug.orgId;
@@ -66,9 +70,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "orgId or slug is required" });
   }
 
-  batched ??= await batchWithAccessSnapshot(event, orgId, pollListSpecs(orgId, statuses) as Record<PollListKey, BatchSpec>).catch(
-    () => null
-  );
+  const listSpecs = () =>
+    ({ ...pollListSpecs(orgId, statuses), ...decisionListSpecs(userId, statuses, { _eq: orgId }) }) as Record<ListKey, BatchSpec>;
+  batched ??= await batchWithAccessSnapshot(event, orgId, listSpecs()).catch(() => null);
 
   const access = await requirePollAccess(event, orgId);
 
@@ -77,20 +81,19 @@ export default defineEventHandler(async (event) => {
     return { polls: [], viewer: viewerOf(access) };
   }
 
-  if (batched) {
-    return { polls: pollListRowsFor(batched, statuses, visibleStatuses), viewer: viewerOf(access) };
-  }
+  // A failed batch reads the same specs one by one, after the gate.
+  const read = batched ?? (await readItemsBatchRest(listSpecs()));
+  const rows = pollListRowsFor(read, statuses, visibleStatuses);
 
-  const polls = (await getTypedDirectus().request(
-    readItems("hoa_polls", {
-      filter: { organization: { _eq: orgId }, status: { _in: visibleStatuses } },
-      fields: POLL_FIELDS as unknown as string[],
-      sort: ["-date_created"],
-      limit: 100,
-    } as any)
-  )) as any[];
+  // Each decision as this caller may see it: an audience that does not reach
+  // a member leaves it out, and results only as visibility allows.
+  const viewer = viewerFromPollAccess(access, read.dec_me);
+  const caller = decisionCaller(viewer, userId || null, read.dec_me);
+  const polls = rows
+    .map((poll) => decisionView(rowsForDecision(poll, read), caller))
+    .filter((d): d is DecisionItem => d !== null);
 
-  return { polls: polls ?? [], viewer: viewerOf(access) };
+  return { polls, viewer: viewerOf(access) };
 });
 
 function viewerOf(access: import("#core/shared/polls/access").PollAccess) {

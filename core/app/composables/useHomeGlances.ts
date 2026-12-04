@@ -296,7 +296,7 @@ export async function useUpNextGlance(
   const orgItems = useDirectusItems("hoa_organizations");
   const chargeItems = useDirectusItems("payment_requests");
   const requestItems = useDirectusItems("hoa_requests");
-  const { listOrgPolls, getResults } = usePolls();
+  const { listOrgPolls } = usePolls();
   const { isEnabled } = useModules();
   const orgId = computed(() => toValue(org) || null);
   const memberId = computed(() => toValue(who.memberId) || null);
@@ -348,12 +348,17 @@ export async function useUpNextGlance(
         isEnabled("polls")
           ? quietly(
               (async () => {
+                // The list carries each decision's state for this caller: no read per poll.
                 const open = (await listOrgPolls(["open"])).slice(0, 6);
-                const results = await Promise.all(open.map((p: any) => quietly(getResults(String(p.id)), null)));
-                // Only a poll this member can vote in, and hasn't.
-                return open.flatMap((p: any, i: number) =>
-                  results[i]?.canVote
-                    ? [{ id: String(p.id), title: p.title, closes_at: p.closes_at ?? null, voted: (results[i]!.myOptionIds?.length ?? 0) > 0 }]
+                // Only one this member can vote in; `voted` once their vote (or every unit's) is in.
+                return open.flatMap((p) =>
+                  p.you?.canVote
+                    ? [{
+                        id: String(p.id),
+                        title: p.title,
+                        closes_at: p.closes_at ?? null,
+                        voted: p.you.units.length ? p.you.units.every((u) => !!u.vote) : !!p.you.mine,
+                      }]
                     : [],
                 );
               })(),

@@ -35,3 +35,13 @@ export function uuidV5(name: string, namespace: string = DECISION_ID_NAMESPACE):
 export function decisionOptionId(pollId: string, key: string): string {
   return uuidV5(`option:${pollId}:${key}`);
 }
+
+/** A ballot's vote row for a unit: two owners voting at once collide here, so the second is a change. */
+export function ballotVoteId(pollId: string, unitId: string): string {
+  return uuidV5(`vote:${pollId}:unit:${unitId}`);
+}
+
+/** A poll's vote row for a member: one per (poll, member), or per (poll, member, option) on a multiple-choice poll. */
+export function pollVoteId(pollId: string, memberId: string, optionKey?: string | null): string {
+  return uuidV5(optionKey ? `vote:${pollId}:member:${memberId}:option:${optionKey}` : `vote:${pollId}:member:${memberId}`);
+}

@@ -1,0 +1,232 @@
+/**
+ * An in-memory community for the decision routes (docs/spec-decisions.md):
+ * a ballot and some polls, owners, a tenant, an ended owner, a board seat with
+ * no residency, a manager on a grant, and an outsider. `stubDecisionGlobals`
+ * stands in for Nitro's auto-imports: the role context and its batch read, the
+ * app-token Directus client (with the `user-created` stamp on vote rows and a
+ * duplicate-id error), and notifyUsers.
+ */
+import { vi } from "vitest";
+
+export const ORG = "org-1";
+export const OTHER = "org-2";
+export const FUTURE = "2099-01-01T00:00:00.000Z";
+export const PAST = "2020-01-01T00:00:00.000Z";
+/** The user Directus stamps on a create made with the app's token. */
+export const TOKEN_USER = "app-token-user";
+
+export interface Who {
+  userId: string | null;
+  memberId: string | null;
+  first_name?: string;
+  last_name?: string;
+  active: boolean;
+  residency: "owner" | "tenant" | "none";
+  admin?: boolean;
+  board?: boolean;
+  feedback?: boolean;
+  /** hoa_member_units rows: [unit, member_type, end_date] */
+  links?: Array<[string, "owner" | "tenant", string | null]>;
+}
+
+export const WHO = {
+  ownerA: { userId: "uA", memberId: "mA", first_name: "Jane", last_name: "Ames", active: true, residency: "owner", links: [["U1", "owner", null]] },
+  ownerB: { userId: "uB", memberId: "mB", first_name: "Bo", last_name: "Bell", active: true, residency: "owner", links: [["U1", "owner", null]] },
+  /** Owns U2 and U3 (U3 is not on the ballot). */
+  ownerC: { userId: "uC", memberId: "mC", first_name: "Cy", last_name: "Cole", active: true, residency: "owner", links: [["U2", "owner", null], ["U3", "owner", null]] },
+  /** Owns U1 and U2: picks the unit. */
+  ownerTwo: { userId: "uD", memberId: "mD", first_name: "Di", last_name: "Dow", active: true, residency: "owner", links: [["U1", "owner", null], ["U2", "owner", null]] },
+  tenant: { userId: "uT", memberId: "mT", first_name: "Ty", last_name: "Tran", active: true, residency: "tenant", links: [["U1", "tenant", null]] },
+  endedOwner: { userId: "uE", memberId: "mE", first_name: "Ed", last_name: "End", active: true, residency: "none", links: [["U1", "owner", "2021-01-01"]] },
+  board: { userId: "uBd", memberId: "mBd", first_name: "Bea", last_name: "Board", active: true, residency: "none", board: true },
+  admin: { userId: "uAd", memberId: "mAd", first_name: "Al", last_name: "Admin", active: true, residency: "none", admin: true },
+  manager: { userId: "uM", memberId: "mM", first_name: "Mo", last_name: "Mgr", active: true, residency: "none", feedback: true },
+  outsider: { userId: "uX", memberId: null, active: false, residency: "none" },
+  nobody: { userId: null, memberId: null, active: false, residency: "none" },
+} satisfies Record<string, Who>;
+
+export type Db = Record<string, any[]>;
+
+const opts = (poll: string) => [
+  { id: `${poll}-oa`, poll, organization: ORG, key: "a", sort: 1, label: "Option A" },
+  { id: `${poll}-ob`, poll, organization: ORG, key: "b", sort: 2, label: "Option B" },
+];
+
+export function decisionsDb(): Db {
+  const members = Object.values(WHO as Record<string, Who>)
+    .filter((w) => w.memberId)
+    .map((w) => ({
+      id: w.memberId,
+      user: w.userId,
+      organization: ORG,
+      status: w.active ? "active" : "inactive",
+      first_name: w.first_name ?? null,
+      last_name: w.last_name ?? null,
+    }));
+  const links = Object.values(WHO as Record<string, Who>).flatMap((w) =>
+    (w.links ?? []).map(([unit, member_type, end_date]) => ({ unit_id: unit, member_type, end_date, member_id: w.memberId }))
+  );
+  return {
+    hoa_polls: [
+      { id: "ballot", kind: "ballot", status: "open", title: "Elevator interiors", organization: ORG, closes_at: FUTURE, weighting: "unit", eligible_units: 2, eligible_weight: "2" },
+      { id: "poll", kind: "poll", status: "open", title: "Repaint the fence?", organization: ORG, target_audience: "all", closes_at: FUTURE, options: [] },
+      { id: "multi", kind: "poll", status: "open", title: "Which days?", organization: ORG, target_audience: "all", allow_multiple: true, closes_at: FUTURE },
+      { id: "owners", kind: "poll", status: "open", title: "Owners only", organization: ORG, target_audience: "owners", closes_at: FUTURE },
+      { id: "late", kind: "poll", status: "open", title: "Past its deadline", organization: ORG, target_audience: "all", closes_at: PAST },
+      { id: "closed", kind: "poll", status: "closed", title: "Closed poll", organization: ORG, target_audience: "all" },
+      { id: "afterclose", kind: "poll", status: "open", title: "Results at close", organization: ORG, target_audience: "all", results_visibility: "after_close", closes_at: FUTURE },
+      { id: "draft", kind: "poll", status: "draft", title: "Draft", organization: ORG, target_audience: "all" },
+      { id: "foreign", kind: "poll", status: "open", title: "Elsewhere", organization: OTHER, target_audience: "all" },
+      // Options still only in the JSON list (made before hoa_poll_options): read from there.
+      { id: "legacy", kind: "poll", status: "open", title: "Legacy", organization: ORG, target_audience: "all", options: [{ id: "o1", label: "Yes" }, { id: "o2", label: "No" }] },
+    ],
+    hoa_poll_options: ["ballot", "poll", "multi", "owners", "late", "closed", "afterclose", "draft"].flatMap(opts),
+    hoa_poll_votes: [],
+    hoa_poll_eligible_units: [
+      { poll: "ballot", organization: ORG, unit: "U1", unit_number: "1A", weight: "1" },
+      { poll: "ballot", organization: ORG, unit: "U2", unit_number: "2B", weight: "1" },
+    ],
+    hoa_poll_vote_log: [],
+    hoa_members: members,
+    hoa_member_units: links,
+  };
+}
+
+export const sdkMock = () => ({
+  createItem: (collection: string, data: any) => ({ cmd: "create", collection, data }),
+  updateItem: (collection: string, id: string, data: any) => ({ cmd: "update", collection, id, data }),
+  deleteItems: (collection: string, ids: string[]) => ({ cmd: "delete", collection, ids }),
+  readItems: (collection: string, query: any) => ({ cmd: "read", collection, query }),
+});
+
+const memberById = (db: Db, id: unknown) => db.hoa_members!.find((m) => m.id === id) ?? null;
+const ofPoll = (db: Db, collection: string, spec: any) =>
+  (db[collection] ?? []).filter((r) => r.poll === spec.filter.poll?._eq && r.organization === spec.filter.organization?._eq);
+
+/** The role context resolveRoleContext would give `who` (the fields decisions read). */
+function contextOf(who: Who) {
+  return {
+    orgId: ORG,
+    membershipId: who.memberId,
+    active: who.active,
+    residency: who.residency,
+    hats: { admin: !!who.admin, board: !!who.board, manager: !!who.feedback },
+    areas: { feedback: { canWork: !!(who.admin || who.feedback), isNotified: false } },
+  };
+}
+
+/** Rows for the specs the decision routes batch (decision-reads.ts). */
+function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string, any[]> {
+  const out: Record<string, any[]> = {};
+  for (const [key, spec] of Object.entries(specs)) {
+    switch (spec.collection) {
+      case "hoa_polls":
+        out[key] = db.hoa_polls!.filter((p) => p.id === spec.filter.id?._eq && p.organization === spec.filter.organization?._eq);
+        break;
+      case "hoa_poll_votes":
+        out[key] = ofPoll(db, "hoa_poll_votes", spec).map((v) => ({ ...v, cast_by: memberById(db, v.cast_by) }));
+        break;
+      case "hoa_poll_vote_log":
+        out[key] = ofPoll(db, "hoa_poll_vote_log", spec).map((l) => ({ ...l, member: memberById(db, l.member) }));
+        break;
+      case "hoa_poll_options":
+      case "hoa_poll_eligible_units":
+        out[key] = ofPoll(db, spec.collection, spec);
+        break;
+      case "hoa_members":
+        out[key] = db.hoa_members!
+          .filter((m) => m.user === who.userId && m.organization === ORG)
+          .map((m) => ({ ...m, units: db.hoa_member_units!.filter((l) => l.member_id === m.id) }));
+        break;
+      default:
+        throw new Error(`unexpected read of ${spec.collection}`);
+    }
+  }
+  return out;
+}
+
+export interface DecisionState {
+  who: Who;
+  db: Db;
+  notified: any[];
+  /** Fail the next update of a vote row (the `user` write). */
+  failUserWrite?: boolean;
+}
+
+const duplicate = () => Object.assign(new Error("duplicate"), { errors: [{ extensions: { code: "RECORD_NOT_UNIQUE" } }] });
+
+/** Run one SDK command against the db. */
+async function run(state: DecisionState, cmd: any): Promise<any> {
+  const db = state.db;
+  const table = (db[cmd.collection] ??= []);
+  // Let a racing request read before this one writes.
+  await Promise.resolve();
+  switch (cmd.cmd) {
+    case "create": {
+      const row = { ...cmd.data };
+      if (cmd.collection === "hoa_poll_votes") {
+        if (table.some((r) => r.id === row.id)) throw duplicate();
+        row.user = TOKEN_USER; // special: user-created, whatever the payload said
+        row.date_created = new Date().toISOString();
+      }
+      row.id ??= `${cmd.collection}-${table.length + 1}`;
+      table.push(row);
+      return row;
+    }
+    case "update": {
+      const row = table.find((r) => r.id === cmd.id);
+      if (!row) throw Object.assign(new Error("not found"), { statusCode: 404 });
+      if (cmd.collection === "hoa_poll_votes" && "user" in cmd.data && state.failUserWrite) {
+        state.failUserWrite = false;
+        throw new Error("user write failed");
+      }
+      Object.assign(row, cmd.data);
+      return row;
+    }
+    case "delete":
+      db[cmd.collection] = table.filter((r) => !cmd.ids.includes(r.id));
+      return null;
+    case "read": {
+      if (cmd.collection !== "hoa_member_units") throw new Error(`unexpected read of ${cmd.collection}`);
+      const f = cmd.query.filter;
+      return table
+        .filter((l) => l.unit_id === f.unit_id._eq && l.member_type === f.member_type._eq)
+        .map((l) => ({ ...l, member_id: memberById(db, l.member_id) }))
+        .filter((l) => l.member_id?.organization === f.member_id.organization._eq && l.member_id?.status === f.member_id.status._eq);
+    }
+  }
+}
+
+/** A minimal H3 event for a route. */
+export const ev = (o: { params?: any; query?: any; body?: any }) => ({ __params: o.params ?? {}, __query: o.query ?? {}, __body: o.body });
+
+export async function stubDecisionGlobals(state: DecisionState) {
+  vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.statusMessage || o.message), o));
+  vi.stubGlobal("getQuery", (e: any) => e.__query);
+  vi.stubGlobal("readBody", async (e: any) => e.__body);
+  vi.stubGlobal("getRouterParam", (e: any, name: string) => e.__params[name]);
+  vi.stubGlobal("resolveOrgId", async (i: any) => String(i.orgId ?? ""));
+  vi.stubGlobal("requireUserSession", async () => {
+    if (!state.who.userId) throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+    return { user: { id: state.who.userId, first_name: state.who.first_name, last_name: state.who.last_name } };
+  });
+  vi.stubGlobal("getRoleContextWith", async (_e: any, orgId: string, specs: Record<string, any>) => {
+    const who = state.who;
+    const live = orgId === ORG && who.active;
+    const context = live ? contextOf(who) : { ...contextOf({ ...who, active: false, residency: "none", admin: false, board: false, feedback: false }) };
+    return { context, allowed: live, rows: readSpecs(state.db, who, specs) };
+  });
+  vi.stubGlobal("getTypedDirectus", () => ({ request: (cmd: any) => run(state, cmd) }));
+  vi.stubGlobal("notifyUsers", async (o: any) => {
+    state.notified.push(o);
+    return { bell: o.recipientUserIds.length, push: 0, email: 0 };
+  });
+
+  // Nitro auto-imports the server utils; the tests import the real ones.
+  const reads = await import("#core/server/utils/decision-reads");
+  const votes = await import("#core/server/utils/decision-votes");
+  for (const [name, fn] of Object.entries({ ...reads, ...votes })) {
+    if (typeof fn === "function") vi.stubGlobal(name, fn);
+  }
+}

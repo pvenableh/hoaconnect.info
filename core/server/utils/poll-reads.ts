@@ -15,20 +15,10 @@
  * them. The access answer picks one; a caller who may not read gets neither.
  */
 import type { BatchSpec } from "./directus-graphql";
+import { DECISION_FIELDS } from "./decision-reads";
 
-export const POLL_FIELDS = [
-  "id",
-  "status",
-  "title",
-  "description",
-  "options",
-  "allow_multiple",
-  "is_anonymous",
-  "closes_at",
-  "target_audience",
-  "organization",
-  "date_created",
-] as const;
+/** Every field a decision's view reads (decision-reads.ts). */
+export const POLL_FIELDS = DECISION_FIELDS;
 
 /**
  * The route's read for these statuses: the same filter, fields, sort and
