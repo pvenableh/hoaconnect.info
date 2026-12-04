@@ -54,6 +54,64 @@ export function isValidVotingWeight(n: number): boolean {
   return Math.abs(n * SCALE - Math.round(n * SCALE)) < 1e-6;
 }
 
+/**
+ * A voting weight as a route receives it: absent (undefined: leave it), blank
+ * or null (clear it), or a valid weight. A percent sign and spaces are
+ * forgiven; anything else is refused with the sentence the units page shows.
+ */
+export function votingWeightInput(raw: unknown): { value: number | null } | { error: string } | null {
+  if (raw === undefined) return null;
+  if (raw === null || (typeof raw === "string" && raw.trim() === "")) return { value: null };
+  const n = typeof raw === "number" ? raw : Number(String(raw).replace(/[%\s]/g, ""));
+  if (!isValidVotingWeight(n)) {
+    return { error: "A voting weight is a percentage above 0 and at most 100, with up to four decimal places." };
+  }
+  return { value: fromScaled(toScaled(n)) };
+}
+
+/** Where a community's voting weights stand, as the units page says it. */
+export function weightsStatus(units: readonly WeightedUnitRow[]): {
+  readonly weighted: number;
+  readonly active: number;
+  readonly total: number;
+  readonly sentence: string;
+  readonly tone: "plain" | "warn";
+} {
+  const active = units.filter(isActiveUnit);
+  let weighted = 0;
+  let scaled = 0;
+  for (const u of active) {
+    const w = parseDecimal(u.voting_weight);
+    if (w === null) continue;
+    weighted += 1;
+    scaled += toScaled(w);
+  }
+  const total = fromScaled(scaled);
+  if (!weighted) {
+    return { weighted, active: active.length, total, tone: "plain", sentence: "One unit, one vote: no unit has a voting weight." };
+  }
+  if (weighted < active.length) {
+    const missing = active.length - weighted;
+    return {
+      weighted,
+      active: active.length,
+      total,
+      tone: "warn",
+      sentence: `${weighted} of ${active.length} active units have a weight, so a ballot cannot open: fill in the other ${missing === 1 ? "one" : missing}, or clear them all for one unit, one vote.`,
+    };
+  }
+  return {
+    weighted,
+    active: active.length,
+    total,
+    tone: scaled === 100 * SCALE ? "plain" : "warn",
+    sentence:
+      scaled === 100 * SCALE
+        ? `Every active unit has a weight: ballots are weighted by percentage interest, total ${formatInterest(total)}.`
+        : `Every active unit has a weight, but they total ${formatInterest(total)}, not 100%. Ballots still open, as shares of that total.`,
+  };
+}
+
 export interface UnitRef {
   readonly id: string;
   readonly unitNumber: string | null;

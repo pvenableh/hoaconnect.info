@@ -9,6 +9,8 @@ import {
   tallyBallot,
   weightingRefusalSentence,
   weightingSentence,
+  votingWeightInput,
+  weightsStatus,
 } from "#core/shared/decisions/weighting";
 import type { WeightedUnitRow } from "#core/shared/decisions/records";
 
@@ -173,5 +175,37 @@ describe("frozen weights", () => {
     const votes = frozen.map((f) => ({ unit: f.unit, option_id: "o1" }));
     expect(tallyBallot(options, votes, frozen).weightVoted).toBe(99.9992);
     expect(eligibleTotals(frozen).weight).toBe(99.9992);
+  });
+});
+
+describe("votingWeightInput (the units route)", () => {
+  it("leaves an absent weight alone, clears a blank one, and keeps a valid one to four places", () => {
+    expect(votingWeightInput(undefined)).toBeNull();
+    expect(votingWeightInput(null)).toEqual({ value: null });
+    expect(votingWeightInput("  ")).toEqual({ value: null });
+    expect(votingWeightInput("3.5714")).toEqual({ value: 3.5714 });
+    expect(votingWeightInput(" 3.5714 % ")).toEqual({ value: 3.5714 });
+    expect(votingWeightInput(100)).toEqual({ value: 100 });
+  });
+  it("refuses zero, over 100, five places and junk", () => {
+    for (const bad of [0, -1, 100.0001, "3.57145", "abc"]) expect(votingWeightInput(bad)).toHaveProperty("error");
+  });
+});
+
+describe("weightsStatus (the units page)", () => {
+  const u = (id: string, voting_weight: unknown, status = "active") => ({ id, unit_number: id, status, voting_weight }) as any;
+  it("says one unit, one vote when no unit has a weight", () => {
+    expect(weightsStatus([u("1", null), u("2", null)])).toMatchObject({ weighted: 0, active: 2, tone: "plain" });
+  });
+  it("warns that a ballot cannot open when only some units have one, ignoring inactive units", () => {
+    const s = weightsStatus([u("1", "50"), u("2", null), u("3", null, "inactive")]);
+    expect(s).toMatchObject({ weighted: 1, active: 2, tone: "warn" });
+    expect(s.sentence).toMatch(/cannot open/);
+  });
+  it("totals every weight exactly, and warns when it is not 100", () => {
+    expect(weightsStatus([u("1", "50"), u("2", "50.0000")])).toMatchObject({ total: 100, tone: "plain" });
+    const off = weightsStatus([u("1", "49.99"), u("2", "50")]);
+    expect(off).toMatchObject({ total: 99.99, tone: "warn" });
+    expect(off.sentence).toContain("99.9900%");
   });
 });

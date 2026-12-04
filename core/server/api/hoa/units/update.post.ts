@@ -1,12 +1,23 @@
 import { readItem, updateItem } from "@directus/sdk";
 import type { HoaOrganization } from "#core/types/directus";
+import { votingWeightInput } from "#core/shared/decisions/weighting";
 
 /**
  * Update a unit - Admin only
+ *
+ * `voting_weight` is the unit's percentage interest in the community, as the
+ * declaration states it (docs/spec-decisions.md, "Voting weight"): 0 < w ≤ 100
+ * with at most four places, or null for none. It is not the owners'
+ * `ownership_percentage` on hoa_member_units, which splits a unit's charges
+ * among its co-owners.
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const { unitId, unit_number, status } = body;
+  const weight = votingWeightInput(body?.voting_weight);
+  if (weight && "error" in weight) {
+    throw createError({ statusCode: 400, message: weight.error });
+  }
 
   if (!unitId) {
     throw createError({
@@ -50,6 +61,7 @@ export default defineEventHandler(async (event) => {
     const updateData: Record<string, any> = {};
     if (unit_number !== undefined) updateData.unit_number = unit_number;
     if (status !== undefined) updateData.status = status;
+    if (weight && "value" in weight) updateData.voting_weight = weight.value;
 
     const updatedUnit = await directus.request(
       updateItem("hoa_units", unitId, updateData)

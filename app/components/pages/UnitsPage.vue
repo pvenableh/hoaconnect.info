@@ -10,6 +10,7 @@ import {
   type TileCharge,
   type TileLink,
 } from "#core/shared/units/unit-tiles";
+import { formatInterest, parseDecimal, votingWeightInput, weightsStatus } from "#core/shared/decisions/weighting";
 
 const { confirm } = useConfirm();
 
@@ -33,7 +34,7 @@ const createUnit = async (data: { unit_number: string; status: string; organizat
   });
 };
 
-const updateUnit = async (unitId: string, data: { unit_number?: string; status?: string }) => {
+const updateUnit = async (unitId: string, data: { unit_number?: string; status?: string; voting_weight?: string | number | null }) => {
   return await $fetch("/api/hoa/units/update", {
     method: "POST",
     body: {
@@ -73,7 +74,7 @@ const {
 
     try {
       const query = {
-        fields: ["id", "unit_number", "status"],
+        fields: ["id", "unit_number", "status", "voting_weight"],
         filter: {
           organization: { _eq: orgId.value },
           status: { _in: ["active", "inactive"] as ("active" | "inactive")[] },
@@ -129,11 +130,13 @@ const editingId = ref<string | null>(null);
 const form = reactive({
   unit_number: "",
   status: "active",
+  voting_weight: "",
 });
 
 const resetForm = () => {
   form.unit_number = "";
   form.status = "active";
+  form.voting_weight = "";
   editingId.value = null;
 };
 
@@ -179,11 +182,73 @@ const summary = computed(() => {
       : []),
   ];
 });
+// ---- Voting weight (docs/spec-decisions.md, "Voting weight") ----
+// A unit's share of the community's vote, as the declaration states it. One
+// unit, one vote unless EVERY active unit has one. Not an owner's
+// "ownership %", which splits one unit's charges among its co-owners.
+const weightText = (v: unknown) => {
+  const n = parseDecimal(v);
+  return n === null ? "" : String(n);
+};
+const weights = computed(() => weightsStatus((units.value || []) as any[]));
+const showWeights = ref(false);
+const weightDraft = reactive<Record<string, string>>({});
+const savingWeights = ref(false);
+const weightRows = computed(() =>
+  [...((units.value || []) as any[])].sort((a, b) =>
+    String(a.unit_number ?? "").localeCompare(String(b.unit_number ?? ""), undefined, { numeric: true, sensitivity: "base" }),
+  ),
+);
+const openWeights = () => {
+  for (const u of (units.value || []) as any[]) weightDraft[u.id] = weightText(u.voting_weight);
+  showWeights.value = true;
+};
+/** The sheet's figures as typed, so the total and the rule move with each keystroke. */
+const draftStatus = computed(() =>
+  weightsStatus(weightRows.value.map((u) => ({ ...u, voting_weight: weightDraft[u.id]?.trim() ? weightDraft[u.id] : null }))),
+);
+const draftError = computed(() => {
+  for (const u of weightRows.value) {
+    const w = votingWeightInput(weightDraft[u.id] ?? "");
+    if (w && "error" in w) return `Unit ${u.unit_number}: ${w.error}`;
+  }
+  return null;
+});
+const clearWeights = () => {
+  for (const u of weightRows.value) weightDraft[u.id] = "";
+};
+const saveWeights = async () => {
+  if (draftError.value || savingWeights.value) return;
+  const changed = weightRows.value.filter((u) => (weightDraft[u.id] ?? "").trim() !== weightText(u.voting_weight));
+  if (!changed.length) {
+    showWeights.value = false;
+    return;
+  }
+  savingWeights.value = true;
+  let saved = 0;
+  try {
+    // One at a time: Directus serves writes in turn anyway.
+    for (const u of changed) {
+      const w = votingWeightInput(weightDraft[u.id] ?? "");
+      await updateUnit(u.id, { voting_weight: w && "value" in w ? w.value : null });
+      saved += 1;
+    }
+    toast.success(`Voting weight saved on ${saved} unit${saved === 1 ? "" : "s"}`);
+    showWeights.value = false;
+  } catch (error: any) {
+    toast.error(error?.data?.message || `Saved ${saved} of ${changed.length}; the rest failed`);
+  } finally {
+    savingWeights.value = false;
+    await refresh();
+  }
+};
+
 const unitById = (id: string) => (units.value || []).find((u: any) => u.id === id);
 
 const handleEdit = (unit: any) => {
   form.unit_number = unit.unit_number;
   form.status = unit.status;
+  form.voting_weight = weightText(unit.voting_weight);
   editingId.value = unit.id;
   showModal.value = true;
 };
@@ -199,11 +264,18 @@ const handleSubmit = async () => {
     return;
   }
 
+  const weight = votingWeightInput(form.voting_weight);
+  if (weight && "error" in weight) {
+    toast.error(weight.error);
+    return;
+  }
+
   try {
     if (editingId.value) {
       await updateUnit(editingId.value, {
         unit_number: form.unit_number,
         status: form.status,
+        voting_weight: weight && "value" in weight ? weight.value : null,
       });
       toast.success("Unit updated");
     } else {
@@ -296,6 +368,24 @@ const handleDelete = async (id: string) => {
 
           <AppSummaryStrip v-if="tiles.length" :items="summary" />
 
+          <!-- Voting weight: the rule in words, and where to set it. -->
+          <section v-if="tiles.length" class="ios-card p-4 sm:p-5" aria-labelledby="units-voting-heading" data-testid="units-voting-weight">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <h2 id="units-voting-heading" class="type-card t-text">Voting weight</h2>
+                <p class="mt-1 text-sm" :class="weights.tone === 'warn' ? 'text-warning' : 't-text-secondary'">{{ weights.sentence }}</p>
+                <p class="mt-1 text-sm t-text-muted">
+                  A ballot gives each unit one vote, unless every active unit has a voting weight (its percentage interest, as your declaration states it).
+                  Then each unit's vote counts by its weight. Weights are fixed on a ballot when it opens.
+                </p>
+              </div>
+              <AppButton variant="outline" data-testid="units-set-weights" @click="openWeights">
+                <Icon name="lucide:scale" />
+                Set voting weights
+              </AppButton>
+            </div>
+          </section>
+
           <!-- Units: Record tiles. The whole tile opens the unit; Edit and Delete
                are in its menu (plan §3.5). -->
           <div v-if="tiles.length" class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -364,6 +454,41 @@ const handleDelete = async (id: string) => {
             @created="handleBulkCreated"
           />
 
+          <AppBottomSheet
+            v-model:open="showWeights"
+            title="Voting weights"
+            description="Each unit's percentage interest from your declaration. Fill in every active unit to weight ballots, or leave them all empty for one unit, one vote."
+            size="md"
+          >
+            <form id="unit-weights-form" class="space-y-3 py-2" @submit.prevent="saveWeights">
+              <p class="text-sm" :class="draftStatus.tone === 'warn' ? 'text-warning' : 't-text-secondary'" role="status" aria-live="polite">
+                {{ draftStatus.sentence }}
+              </p>
+              <div class="flex items-center justify-between gap-3 text-sm">
+                <span class="t-text-secondary">Total <span class="font-semibold t-text tabular-nums" data-testid="units-weights-total">{{ formatInterest(draftStatus.total) }}</span></span>
+                <AppButton type="button" variant="ghost" size="sm" @click="clearWeights">Clear all</AppButton>
+              </div>
+              <ul class="divide-y t-border">
+                <li v-for="u in weightRows" :key="u.id" class="flex items-center gap-3 py-2">
+                  <label :for="`weight-${u.id}`" class="min-w-0 flex-1 text-sm t-text">
+                    Unit {{ u.unit_number }}
+                    <span v-if="u.status !== 'active'" class="t-text-muted"> · inactive, not on ballots</span>
+                  </label>
+                  <AppInput :id="`weight-${u.id}`" v-model="weightDraft[u.id]" inputmode="decimal" class="w-28 text-right tabular-nums" placeholder="—" />
+                  <span class="text-sm t-text-muted" aria-hidden="true">%</span>
+                </li>
+              </ul>
+              <p v-if="draftError" class="text-sm text-destructive" role="alert">{{ draftError }}</p>
+            </form>
+            <template #footer>
+              <AppButton type="button" variant="outline" @click="showWeights = false">Cancel</AppButton>
+              <AppButton type="submit" form="unit-weights-form" :disabled="!!draftError || savingWeights">
+                <span v-if="savingWeights" class="spinner-ios spinner-ios--sm mr-1.5" />
+                Save weights
+              </AppButton>
+            </template>
+          </AppBottomSheet>
+
           <!-- Add/Edit Modal -->
           <AppBottomSheet
             v-model:open="showModal"
@@ -374,6 +499,14 @@ const handleDelete = async (id: string) => {
               <div class="grid gap-2">
                 <Label for="unit-number">Unit Number *</Label>
                 <AppInput id="unit-number" v-model="form.unit_number" placeholder="101" />
+              </div>
+
+              <div v-if="editingId" class="grid gap-2">
+                <Label for="unit-voting-weight">Voting weight (% of the community)</Label>
+                <AppInput id="unit-voting-weight" v-model="form.voting_weight" inputmode="decimal" placeholder="e.g. 3.5714" />
+                <p class="text-xs t-text-muted">
+                  The unit's percentage interest from your declaration. Leave it empty for one unit, one vote. Not an owner's share of the unit's charges.
+                </p>
               </div>
 
               <div class="grid gap-2">

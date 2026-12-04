@@ -167,7 +167,7 @@ const { buildOrgPath } = useOrgNavigation();
                 </p>
                 <p class="text-xs t-text-muted">
                   <span class="capitalize">{{ item.member_type || item.member_id?.member_type || "resident" }}</span>
-                  <span v-if="item.ownership_percentage"> · {{ item.ownership_percentage }}% owner</span>
+                  <span v-if="item.ownership_percentage"> · pays {{ item.ownership_percentage }}% of this unit's charges</span>
                   · {{ range(item.start_date, item.end_date) }}
                 </p>
               </div>
