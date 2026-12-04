@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   const actor = await ledgerActorFor(orgId, session.user as any);
   const result = await closeDecision(orgId, pollId, actor, { closedBy: "hand" });
   if (!result.found) {
-    throw createError({ statusCode: 404, statusMessage: "No such poll in this community." });
+    throw createError({ statusCode: 404, statusMessage: "No such decision in this community." });
   }
 
   return {

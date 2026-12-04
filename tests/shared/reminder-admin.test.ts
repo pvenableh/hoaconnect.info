@@ -164,7 +164,7 @@ describe("summarizeDryRuns", () => {
       { wouldSendGroups: [g("poll:p1:closing", "Poll closes soon", 10)] },
       { wouldSendGroups: [g("poll:p1:closing", "Poll closes soon", 14), g("poll:p1:opened", "New poll", 30)] },
     ]);
-    expect(s.rules).toEqual([{ rule: "poll", label: "Polls", count: 2, recipients: 44 }]);
+    expect(s.rules).toEqual([{ rule: "poll", label: "Decisions", count: 2, recipients: 44 }]);
     expect(s.headline).toBe("2 poll reminders");
   });
 
@@ -196,7 +196,7 @@ describe("summarizeDryRuns", () => {
     const s = summarizeDryRuns([{ off: { "violation.before": 2, "violation.due": 1, "poll.closing": 1 } }]);
     expect(s.off.map((o) => [o.rule, o.count])).toEqual([["violation", 3], ["poll", 1]]);
     expect(s.off[0]!.text).toBe("3 reminders would go out if violations reminders were on.");
-    expect(s.off[1]!.text).toBe("1 reminder would go out if polls reminders were on.");
+    expect(s.off[1]!.text).toBe("1 reminder would go out if decisions reminders were on.");
   });
 
   it("ignores a group it can't place, and zero counts", () => {

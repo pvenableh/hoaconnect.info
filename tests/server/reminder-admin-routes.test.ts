@@ -242,7 +242,7 @@ describe("POST /api/org/reminders/dry-run", () => {
       expect(h.store.insertLogs).not.toHaveBeenCalled();
       expect(h.store.insertLog).not.toHaveBeenCalled();
       expect(res).toMatchObject({ success: true, provisioned: true, hours: 24, timeZone: "America/New_York", total: 1, headline: "1 poll reminder" });
-      expect(res.rules).toEqual([{ rule: "poll", label: "Polls", count: 1, recipients: 2 }]);
+      expect(res.rules).toEqual([{ rule: "poll", label: "Decisions", count: 1, recipients: 2 }]);
       expect(h.sends).toEqual([]);
     } finally {
       vi.useRealTimers();

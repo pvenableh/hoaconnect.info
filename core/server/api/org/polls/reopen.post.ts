@@ -65,7 +65,7 @@ export default defineEventHandler(async (event) => {
   // close wrote, so the two ledger rows for one poll cannot disagree.
   const loaded = await readDecisionForClose(orgId, pollId);
   if (!loaded) {
-    throw createError({ statusCode: 404, statusMessage: "No such poll in this community." });
+    throw createError({ statusCode: 404, statusMessage: "No such decision in this community." });
   }
   const poll = loaded.decision;
   if (loaded.result.kind === "ballot") {

@@ -46,7 +46,7 @@ export const RULE_LABELS: Record<ReminderRule, string> = {
   meeting: "Meetings",
   request: "Requests",
   violation: "Violations",
-  poll: "Polls",
+  poll: "Decisions",
   coverage: "Vendor coverage",
   acknowledgment: "Notice acknowledgments",
   form: "Forms to sign",

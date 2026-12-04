@@ -62,7 +62,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     modules: [
       { key: "feed", label: "Building Feed", description: "Community posts and activity feed (shown as a Dashboard tab)." },
       { key: "meetings", label: "Meetings", description: "Agendas, minutes, and RSVPs." },
-      { key: "polls", label: "Polls", description: "Community votes and surveys." },
+      { key: "polls", label: "Decisions", description: "Community polls and ballots." },
       { key: "requests", label: "Requests", description: "Maintenance and service tickets." },
       { key: "moderation", label: "Moderation", description: "Comment reports and review queue." },
     ],
