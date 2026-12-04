@@ -128,6 +128,7 @@ const COMMENT_TARGET_PATHS: Record<string, (id: string) => string> = {
   hoa_requests: (id) => `/requests/${id}`,
   hoa_documents: (id) => `/documents/${id}`,
   hoa_meetings: () => "/meetings",
+  hoa_polls: (id) => `/polls/${id}`,
   payment_requests: () => "/payments",
 };
 

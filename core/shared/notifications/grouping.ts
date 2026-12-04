@@ -139,6 +139,7 @@ export function notificationTargetPath(n: NotificationLike): string | null {
         hoa_requests: m.commentTargetId ? `/requests/${m.commentTargetId}` : "/requests",
         hoa_documents: m.commentTargetId ? `/documents/${m.commentTargetId}` : "/documents",
         hoa_meetings: "/meetings",
+        hoa_polls: m.commentTargetId ? `/polls/${m.commentTargetId}` : "/polls",
         hoa_announcements: BUILDING_FEED_PATH,
         payment_requests: "/payments",
       };

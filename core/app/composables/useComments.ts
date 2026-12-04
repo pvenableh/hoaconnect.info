@@ -115,6 +115,8 @@ export const INTERNAL_NOTES_KEY: InjectionKey<InternalNotesSource> = Symbol("int
  */
 export const COMMENT_ROUTES: Readonly<Record<string, (targetId: string) => string>> = {
   hoa_meetings: (id) => `/api/org/meetings/${encodeURIComponent(id)}/comments`,
+  // A decision's thread is its audience's too (docs/spec-decisions.md).
+  hoa_polls: (id) => `/api/org/polls/${encodeURIComponent(id)}/comments`,
 };
 
 /**

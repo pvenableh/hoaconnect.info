@@ -203,6 +203,18 @@ function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string,
           .filter((m) => m.user === who.userId && m.organization === ORG)
           .map((m) => ({ ...m, units: db.hoa_member_units!.filter((l) => l.member_id === m.id) }));
         break;
+      case "hoa_comments": {
+        const f = spec.filter;
+        out[key] = (db.hoa_comments ?? []).filter(
+          (c) =>
+            c.organization === f.organization?._eq &&
+            c.target_collection === f.target_collection?._eq &&
+            c.target_id === f.target_id?._eq &&
+            c.status !== "deleted" &&
+            (!f.id || c.id === f.id._eq)
+        );
+        break;
+      }
       default:
         throw new Error(`unexpected read of ${spec.collection}`);
     }
@@ -304,6 +316,7 @@ async function run(state: DecisionState, cmd: any): Promise<any> {
           .slice(0, cmd.query.limit)
           .map((p) => ({ id: p.id, organization: p.organization }));
       }
+      if (cmd.collection === "hoa_comments") return readSpecs(db, state.who, { c: { collection: "hoa_comments", filter: cmd.query.filter } }).c;
       if (cmd.collection !== "hoa_member_units") throw new Error(`unexpected read of ${cmd.collection}`);
       const f = cmd.query.filter;
       return table

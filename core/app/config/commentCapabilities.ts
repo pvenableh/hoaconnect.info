@@ -26,6 +26,8 @@ export const commentCapabilities: Record<string, CommentCapability> = {
   hoa_announcements: { comment: "member", react: "member", internal: "board" },
   hoa_documents: { comment: "board", react: "member", internal: "board" },
   hoa_meetings: { comment: "board", react: "member", internal: "board" },
+  // Decisions: members comment and react; internal notes for the board (docs/spec-decisions.md).
+  hoa_polls: { comment: "member", react: "member", internal: "board" },
   hoa_requests: { comment: "participants", react: "participants", internal: "board" },
   payment_requests: { comment: "participants", react: "none", internal: "board" },
 };
