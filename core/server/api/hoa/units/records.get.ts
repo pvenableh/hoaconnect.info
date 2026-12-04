@@ -147,7 +147,10 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_vehicles", {
         filter: { unit_id: { _eq: unitId }, organization: { _eq: orgId } },
-        fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image", "status", "start_date", "end_date", "unit_id", ...VEHICLE_SPACE_FIELDS, { member_id: ["id", "first_name", "last_name"] }],
+        fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image", "status", "start_date", "end_date", "unit_id",
+          // Dotted, as the other space reads name them; the SDK's field type has no dotted paths.
+          ...(VEHICLE_SPACE_FIELDS as unknown as "space"[]),
+          { member_id: ["id", "first_name", "last_name"] }],
         sort: ["end_date", "make"],
         limit: -1,
       })
