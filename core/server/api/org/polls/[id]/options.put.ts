@@ -69,5 +69,5 @@ export default defineEventHandler(async (event) => {
   await removeDecisionFiles(orgId, orphaned);
 
   const written = next.map((o) => ({ id: existing.get(o.key)?.id ?? decisionOptionId(pollId, o.key), ...o }));
-  return { id: pollId, options: optionsOf(poll, written), removed: removed.map((r) => String(r.key)) };
+  return { id: pollId, options: optionsOf(written), removed: removed.map((r) => String(r.key)) };
 });

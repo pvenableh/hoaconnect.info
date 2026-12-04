@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PERSONAS, ownerDues, personaEmail, scenarioDates } from "#core/shared/demo/scenario";
+import { PERSONAS, demoPollOptionRows, ownerDues, personaEmail, scenarioDates } from "#core/shared/demo/scenario";
 
 const now = new Date("2026-11-21T12:00:00Z");
 
@@ -21,6 +21,15 @@ describe("demo scenario", () => {
     expect(dues.find((d) => d.status === "overdue")?.due_date).toBe("2026-11-01");
     expect(dues.at(-1)).toMatchObject({ status: "active", due_date: "2026-12-01" });
     expect(dues.filter((d) => d.status === "paid").every((d) => d.paid_at)).toBe(true);
+  });
+
+  it("writes a demo poll's options as rows keyed o1, o2 …, only the missing ones", () => {
+    expect(demoPollOptionRows("p", "org", ["Yes", "No"])).toEqual([
+      { key: "o1", label: "Yes", sort: 1, poll: "p", organization: "org", tags: [] },
+      { key: "o2", label: "No", sort: 2, poll: "p", organization: "org", tags: [] },
+    ]);
+    expect(demoPollOptionRows("p", "org", ["Yes", "No"], ["o1"]).map((o) => o.key)).toEqual(["o2"]);
+    expect(demoPollOptionRows("p", "org", ["Yes", "No"], ["o1", "o2"])).toEqual([]);
   });
 
   it("builds dates relative to now", () => {

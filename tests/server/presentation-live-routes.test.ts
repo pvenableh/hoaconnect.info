@@ -29,7 +29,7 @@ const OPTIONS = [
   { id: "c", label: "As is" },
 ];
 
-/** An option as the slide gives it: from a poll's JSON list there is nothing rich. */
+/** An option as the slide gives it, from a plain option row: nothing rich. */
 const plain = (o: { id: string; label: string }) => ({ ...o, summary: null, tags: [], cost: null, cost_note: null, image: null });
 
 const WORKERS = [WHO.admin, WHO.manager, WHO.helper];
@@ -43,6 +43,22 @@ function liveDb(): Db {
   db.hoa_polls!.push(
     { id: CLOSED_POLL, organization: ORG, title: "Gate code", status: "closed", options: OPTIONS, closes_at: null },
     { id: THEIR_POLL, organization: OTHER, title: "Theirs", status: "open", options: OPTIONS }
+  );
+  // Every decision's options are rows; the JSON column is no longer read.
+  let n = 0;
+  db.hoa_poll_options = [POLL.open, POLL.draft, CLOSED_POLL, THEIR_POLL].flatMap((poll) =>
+    OPTIONS.map((o, i) => ({
+      id: uuid(2850 + n++),
+      poll,
+      organization: poll === THEIR_POLL ? OTHER : ORG,
+      key: o.id,
+      sort: i + 1,
+      label: o.label,
+      summary: null,
+      tags: [],
+      cost: null,
+      cost_note: null,
+    }))
   );
   db.hoa_presentation_slides!.push({
     id: S_CLOSED,

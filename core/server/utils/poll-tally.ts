@@ -11,7 +11,6 @@ export interface PollRow {
   readonly id: string;
   readonly title: string;
   readonly status: string | null;
-  readonly options: any[];
   readonly allow_multiple: boolean | null;
   readonly closes_at: string | null;
 }
@@ -21,7 +20,7 @@ export async function readOrgPoll(orgId: string, pollId: string): Promise<PollRo
   const rows = (await getTypedDirectus().request(
     readItems("hoa_polls", {
       filter: { id: { _eq: pollId }, organization: { _eq: orgId } },
-      fields: ["id", "title", "status", "options", "allow_multiple", "closes_at"] as any,
+      fields: ["id", "title", "status", "allow_multiple", "closes_at"] as any,
       limit: 1,
     })
   )) as any[];
@@ -31,7 +30,6 @@ export async function readOrgPoll(orgId: string, pollId: string): Promise<PollRo
     id: String(poll.id),
     title: poll.title ?? "",
     status: poll.status ?? null,
-    options: Array.isArray(poll.options) ? poll.options : [],
     allow_multiple: poll.allow_multiple === true,
     closes_at: poll.closes_at ?? null,
   };

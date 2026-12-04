@@ -184,34 +184,27 @@ export function resultsVisible(
   return who.runs || who.hasVoted;
 }
 
-/** The options in ballot order: the option rows, or the JSON list a poll made before them carries. */
-export function optionsOf(
-  decision: Pick<DecisionRow, "options">,
-  rows: readonly DecisionOptionRow[],
-  files: OptionFilesIn = {}
-): DecisionOptionOut[] {
-  if (rows.length) {
-    const images = filesByOption(files.images);
-    const attachments = filesByOption(files.attachments);
-    return [...rows]
-      .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
-      .map((o) => ({
-        id: o.key,
-        key: o.key,
-        label: o.label,
-        summary: o.summary ?? null,
-        tags: Array.isArray(o.tags) ? o.tags : [],
-        cost: parseDecimal(o.cost),
-        cost_note: o.cost_note ?? null,
-        images: images.get(o.id) ?? [],
-        attachments: attachments.get(o.id) ?? [],
-      }));
-  }
-  const legacy = Array.isArray(decision.options) ? (decision.options as any[]) : [];
-  return legacy
-    .map((o, i) => ({ key: String(o?.id ?? i), label: String(o?.label ?? o?.id ?? "") }))
-    .filter((o) => o.key)
-    .map((o) => ({ id: o.key, key: o.key, label: o.label, summary: null, tags: [], cost: null, cost_note: null, images: [], attachments: [] }));
+/**
+ * The options in ballot order: the option rows. The JSON `options` column a
+ * poll carried before them is no longer read (docs/spec-decisions.md, step 6):
+ * every decision has rows, and the column goes with the schema change.
+ */
+export function optionsOf(rows: readonly DecisionOptionRow[], files: OptionFilesIn = {}): DecisionOptionOut[] {
+  const images = filesByOption(files.images);
+  const attachments = filesByOption(files.attachments);
+  return [...rows]
+    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+    .map((o) => ({
+      id: o.key,
+      key: o.key,
+      label: o.label,
+      summary: o.summary ?? null,
+      tags: Array.isArray(o.tags) ? o.tags : [],
+      cost: parseDecimal(o.cost),
+      cost_note: o.cost_note ?? null,
+      images: images.get(o.id) ?? [],
+      attachments: attachments.get(o.id) ?? [],
+    }));
 }
 
 /** A poll's tally: one vote weighs one; `voted` is people. Votes for an option not on it are left out. */
@@ -281,7 +274,7 @@ export interface DecisionResult {
 export function decisionResult(rows: Pick<DecisionRowsIn, "decision" | "options" | "votes" | "eligible">): DecisionResult {
   const { decision } = rows;
   const kind = kindOf(decision);
-  const options = optionsOf(decision, rows.options);
+  const options = optionsOf(rows.options);
   const pollId = decision.id;
   const votes = rows.votes.filter((v) => !v.poll || refId(v.poll) === pollId);
   if (kind === "poll") {
@@ -318,7 +311,7 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
   const { viewer, now } = caller;
   if (!canSeeDecision(decision, viewer)) return null;
   const kind = kindOf(decision);
-  const options = optionsOf(decision, rows.options, rows.files);
+  const options = optionsOf(rows.options, rows.files);
   const pollId = decision.id;
   const votes = rows.votes.filter((v) => !v.poll || refId(v.poll) === pollId);
   const eligible = rows.eligible.filter((e) => !e.poll || refId(e.poll) === pollId);

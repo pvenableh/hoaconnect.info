@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const options = optionsOf(poll, rows.dec_options ?? []);
+  const options = optionsOf(rows.dec_options ?? []);
   const { preflight, entries } = openPreflight({
     decision: { ...poll, kind },
     optionCount: options.length,

@@ -121,7 +121,7 @@ export function livePollSpecs(orgId: string, pollId: string): Record<"poll" | "o
       collection: "hoa_polls",
       filter: { id: { _eq: pollId }, organization: { _eq: orgId } },
       fields: [
-        "id", "kind", "title", "status", "options", "closes_at", "allow_multiple", "results_visibility", "weighting",
+        "id", "kind", "title", "status", "closes_at", "allow_multiple", "results_visibility", "weighting",
         "eligible_units", "eligible_weight", "quorum_percent", "threshold_percent", "threshold_base",
       ],
       limit: 1,

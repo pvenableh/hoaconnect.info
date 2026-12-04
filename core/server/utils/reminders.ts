@@ -798,7 +798,7 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                     },
                   } satisfies PollInput;
                 }
-                const choices = optionsOf(p, ofThis(options)).map((o) => ({ id: o.key, label: o.label }));
+                const choices = optionsOf(ofThis(options)).map((o) => ({ id: o.key, label: o.label }));
                 return {
                   ...base,
                   audienceUserIds: await audience(p.target_audience),

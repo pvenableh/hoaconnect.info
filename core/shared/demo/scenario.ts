@@ -91,6 +91,19 @@ export function scenarioDates(now: Date) {
 }
 
 /**
+ * A demo poll's option rows (docs/spec-decisions.md, "The records"): keys
+ * `o1`, `o2` … in order, as the vote rows and the ledger tally carry them.
+ * Only the keys the poll does not hold yet, so a re-run adds nothing; the
+ * routes match rows by key. Pure, so it is unit-tested.
+ */
+export function demoPollOptionRows(pollId: string, orgId: string, labels: readonly string[], existingKeys: Iterable<string> = []) {
+  const have = new Set(existingKeys);
+  return labels
+    .map((label, i) => ({ key: `o${i + 1}`, label, sort: i + 1, poll: pollId, organization: orgId, tags: [] as string[] }))
+    .filter((o) => !have.has(o.key));
+}
+
+/**
  * Owen's dues: ten months paid, this month's overdue (due on the 1st), next
  * month's due. Statuses are what the app writes: paid, overdue, active.
  */
@@ -308,8 +321,23 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   }
 
   // ── Polls the owner can vote in ──
-  const poll = (title: string, closesDays: number, options: string[]) =>
-    ensure("hoa_polls", title, { status: "open", closes_at: at(closesDays, 17), options: options.map((label, i) => ({ id: `o${i + 1}`, label })) });
+  // Options are rows (hoa_poll_options), as every decision the routes make.
+  // The JSON `options` column is still required until the step 6 schema
+  // change retires it, so it gets the same mirror the create route writes.
+  const poll = async (title: string, closesDays: number, options: string[]) => {
+    const id = await ensure("hoa_polls", title, {
+      kind: "poll",
+      status: "open",
+      opened_at: at(-1, 9),
+      closes_at: at(closesDays, 17),
+      options: options.map((label, i) => ({ id: `o${i + 1}`, label })),
+    });
+    if (id === "DRY") return id;
+    const have = ((await dx(`/items/hoa_poll_options${qs({ filter: { poll: { _eq: id } }, fields: "key", limit: -1 })}`))?.data ?? []).map((o: { key: string }) => o.key);
+    const rows = demoPollOptionRows(id, t.orgId, options, have);
+    if (rows.length) await mut(`hoa_poll_options: ${title} (${rows.length})`, "POST", "/items/hoa_poll_options", rows);
+    return id;
+  };
   const pollIds = [
     await poll("Rooftop deck hours", 10, ["Dawn to 10pm", "Dawn to 9pm", "Dawn to 11pm"]),
     await poll("Add a bike room?", 9, ["Yes", "No"]),

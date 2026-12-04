@@ -19,7 +19,7 @@ import { optionsLocked } from "#core/shared/decisions/editing";
 import { decisionFileSpecs } from "./decision-files";
 
 export const DECISION_FIELDS = [
-  "id", "kind", "status", "title", "description", "body", "cover_image", "options", "allow_multiple", "is_anonymous",
+  "id", "kind", "status", "title", "description", "body", "cover_image", "allow_multiple", "is_anonymous",
   "target_audience", "results_visibility", "closes_at", "opened_at", "closed_at", "quorum_percent",
   "threshold_percent", "threshold_base", "weighting", "eligible_units", "eligible_weight", "organization",
   "date_created",

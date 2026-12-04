@@ -153,10 +153,9 @@ describe("a poll", () => {
     expect(state.db.hoa_poll_votes!.some((v) => v.user === TOKEN_USER)).toBe(false);
   });
 
-  it("votes on a poll whose options are still only in its JSON list", async () => {
-    const res = await vote("legacy", ["o2"]);
-    expect(res.decision.options.map((o: any) => o.key)).toEqual(["o1", "o2"]);
-    expect(votes("legacy")).toEqual([expect.objectContaining({ option_id: "o2" })]);
+  it("reads options from rows only: the JSON list a poll once carried is not an option (step 6)", async () => {
+    await expect(vote("legacy", ["o2"])).rejects.toMatchObject({ statusCode: 400 });
+    expect(votes("legacy")).toEqual([]);
   });
 });
 
