@@ -66,15 +66,15 @@ Not in this spec (each is a later spec if wanted): the connection feed block (bl
 
 ## Who may edit
 
-Decided 3. The recommendation: admin, and whoever works the new **`pages` area**, which joins `AREAS` with a gate in `core/server/utils/page-access.ts`, `HELPER_AREA_KEYS`, the manager grant settings and `helper-area-copy.ts` ("Write the community's pages and choose who sees them"). A board seat alone does not edit pages; an admin hands the area to a board member or a committee as with any area.
+Decided 3: admin, and whoever works the new **`pages` area**, which joins `AREAS` with a gate in `core/server/utils/page-access.ts`, `HELPER_AREA_KEYS`, the manager grant settings and `helper-area-copy.ts` ("Write the community's pages and choose who sees them"). A board seat alone does not edit pages; an admin hands the area to a board member or a committee as with any area.
 
 Editing a page includes publishing it and setting its visibility. Changing a published page from members to public asks for confirmation in the editor ("Anyone on the internet will see this page").
 
 ## Limits
 
-Decided 4. The recommendation: **12 pages per community, drafts included**, on every plan; `POST` refuses the 13th (409 `page_limit`) with the count in the answer. The limit lives in `core/shared/pages/records.ts` as one constant so a later add-on can raise it per community; no add-on is built now. 40 blocks per page, 200 KB of JSON per page.
+Decided 4: **12 pages per community, drafts included**, on every plan; `POST` refuses the 13th (409 `page_limit`) with the count in the answer. The limit lives in `core/shared/pages/records.ts` as one constant so a later add-on can raise it per community; no add-on is built now. 40 blocks per page, 200 KB of JSON per page.
 
-## Nav
+## Nav (Decided 5)
 
 - **`/[slug]/pages`**: the list of pages the viewer may open, in `sort` order. Every page with `nav_slot` other than `none` is listed. Member nav entry `pages` (module `pages`), shown when the community has at least one page the viewer may open.
 - **`pinned`**: the page also gets its own entry in the member layout (dock, Apps card, Spotlight), after the registry's own entries, at most **3 pinned** per community. The registry stays static: `core/shared/nav/page-entries.ts` (pure) turns the viewer's pinned pages, already filtered by the server, into `NavEntry` values (`id: "page:<slug>"`, `needs: [module("pages")]`, path `/p/<slug>`) that the layouts append. `nav-gate` lets `/p/*` through on the module alone; the page route does the visibility check.
