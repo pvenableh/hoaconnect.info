@@ -21,6 +21,7 @@
 import { dmSlug } from "../channels/rules";
 import { vendorEndsOn } from "../vendors/contract-end";
 import { seedManagerSecondCommunity, seedScenario } from "./scenario";
+import { purgeVisitorIdeas, seedDemoIdeas } from "./ideas";
 import { planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
@@ -270,6 +271,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
       if (!String(org.id).startsWith("DRY_")) {
         await seedRound3(ctx, def, { orgId: org.id, settingsId: org.settings ?? null, adminUserId: demoUserId, roleId });
         if (def.slug === "demo") await runScenario(ctx, org.id, demoUserId);
+        if (def.slug === "demo") await runIdeas(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
         await seedHomes(ctx, def, org.id, demoUserId);
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
@@ -332,6 +334,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     if (def.slug === "demo") await runScenario(ctx, org.id, demoUserId);
     // The demo manager also works the second demo community.
     if (def.slug === "demo-classic") await runScenario(ctx, org.id, demoUserId, true);
+    // After the scenario, whose logins the ideas are by.
+    if (def.slug === "demo") await runIdeas(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
     // After the scenario, which adds the six logins' members.
     await seedHomes(ctx, def, org.id, demoUserId);
     // Last: whatever the runs above left behind that the calendar has since passed.
@@ -476,6 +480,20 @@ async function runScenario(ctx: Round3Ctx, orgId: string, adminUserId: string, s
     else await seedScenario(ctx, { orgId, adminUserId });
   } catch (e) {
     ctx.log(`  Scenario skipped: ${(e as Error).message}`);
+  }
+}
+
+/** The Ideas board (./ideas.ts), extra in the same way as the scenario. */
+async function runIdeas(ctx: Round3Ctx, io: SeedIO, t: { orgId: string; adminUserId: string; heroImageId: string | null }): Promise<void> {
+  const bytes = async (endpoint: string) => {
+    const res = await fetch(`${io.baseUrl}${endpoint}`, { headers: { Authorization: `Bearer ${io.token}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status} (GET ${endpoint})`);
+    return new Uint8Array(await res.arrayBuffer());
+  };
+  try {
+    await seedDemoIdeas({ ...ctx, bytes }, t);
+  } catch (e) {
+    ctx.log(`  Ideas skipped: ${(e as Error).message}`);
   }
 }
 
@@ -821,6 +839,13 @@ export async function purgeDemoContent(io: SeedIO): Promise<Record<string, numbe
   for (const def of DEMO_DEFS) {
     const org = (await dx(`/items/hoa_organizations${qs({ filter: { slug: { _eq: def.slug } }, fields: "id", limit: 1 })}`))?.data?.[0];
     if (!org) continue;
+    // Visitors' ideas, with their photos; the seeded ones stay and the seed puts them back.
+    try {
+      const n = await purgeVisitorIdeas(dx, String(org.id), !!io.dry);
+      if (n) removed.hoa_ideas = (removed.hoa_ideas || 0) + n;
+    } catch {
+      /* no Ideas collections here yet */
+    }
     for (const col of COLLECTIONS) {
       try {
         const rows = (await dx(`/items/${col}${qs({ filter: { organization: { _eq: org.id } }, fields: "id", limit: 500 })}`))?.data || [];
