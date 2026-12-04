@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * The Presentations tab of the meetings work page
- * (docs/spec-meeting-presentations.md): every deck of the community, and New.
+ * (docs/spec-meeting-presentations.md): every deck of the community, New, and
+ * Import PDF (a new draft deck titled from the file name, one slide a page).
  * Reads and writes go through /api/org/presentations, behind the `meetings`
  * area, so an admin, a manager with the grant and a helper work it the same way.
  */
@@ -9,6 +10,7 @@ import { toast } from "vue-sonner";
 import { requestMessage } from "#core/shared/presentations/editor";
 import { MAX_DECK_TITLE_LENGTH } from "#core/shared/presentations/slides";
 import { slideImageUrl } from "#core/shared/presentations/viewer";
+import { ImportRefused, PDF_ACCEPT, deckTitleFromFileName } from "#core/shared/presentations/import";
 
 interface DeckRow {
   id: string;
@@ -25,7 +27,7 @@ const props = defineProps<{ orgId: string | null }>();
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 const base = usePresentationsBase();
 
-const { data, status } = useAsyncData<{ presentations: DeckRow[] }>(
+const { data, status, refresh } = useAsyncData<{ presentations: DeckRow[] }>(
   `hoa-presentations-${props.orgId}`,
   async () => {
     if (!props.orgId) return { presentations: [] };
@@ -51,7 +53,53 @@ function openNew() {
   form.description = "";
   showNew.value = true;
 }
-defineExpose({ openNew });
+
+// ---- Import PDF: a new draft deck, then every page as a slide ----
+const pdfInput = ref<HTMLInputElement | null>(null);
+const pdfImport = usePresentationImport(toRef(props, "orgId"));
+const importState = pdfImport.state;
+function openImport() {
+  if (!pdfImport.running.value) pdfInput.value?.click();
+}
+defineExpose({ openNew, openImport });
+
+async function finishImport(result: { status: string; deckId: string; stored: number }) {
+  // Stopped or failed: the new deck is listed with what it holds so far.
+  if (result.status !== "done") return void refresh();
+  pdfImport.close();
+  toast.success(`${result.stored} page${result.stored === 1 ? "" : "s"} imported`);
+  await navigateToOrg(base.editor(result.deckId));
+}
+async function importPdf(file: File) {
+  const orgId = props.orgId;
+  if (!orgId) return toast.error("No organization selected");
+  try {
+    const result = await pdfImport.start(file, async () => {
+      const res = await $fetch<{ presentation: { id: string } }>("/api/org/presentations", {
+        method: "POST",
+        body: { orgId, title: deckTitleFromFileName(file.name), description: null },
+      });
+      return { deckId: res.presentation.id, slidesInDeck: 0 };
+    });
+    await finishImport(result);
+  } catch (e) {
+    toast.error(e instanceof ImportRefused ? e.message : requestMessage(e, "Couldn't import this PDF"));
+  }
+}
+async function retryImport() {
+  const result = await pdfImport.retry();
+  if (result) await finishImport(result);
+}
+function dismissImport() {
+  pdfImport.close();
+  void refresh();
+}
+function onPickPdf(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (file) void importPdf(file);
+}
 
 async function create() {
   if (!props.orgId) return toast.error("No organization selected");
@@ -78,6 +126,14 @@ const meetingsLabel = (deck: DeckRow) =>
 
 <template>
   <div class="space-y-4" data-testid="presentations-list">
+    <input ref="pdfInput" type="file" class="sr-only" :accept="PDF_ACCEPT" tabindex="-1" aria-hidden="true" data-testid="presentations-pdf-input" @change="onPickPdf" />
+    <div v-if="importState" class="space-y-2">
+      <PresentationsImportStatus :state="importState" @cancel="pdfImport.cancel()" @retry="retryImport" @dismiss="dismissImport" />
+      <p v-if="importState.status !== 'running'" class="text-sm">
+        <NuxtLink :to="buildOrgPath(base.editor(importState.deckId))" class="underline t-text-secondary">Open the presentation</NuxtLink>
+      </p>
+    </div>
+
     <div v-if="loading" class="flex justify-center py-10">
       <span class="spinner-ios" role="status" aria-label="Loading presentations" />
     </div>
@@ -87,7 +143,7 @@ const meetingsLabel = (deck: DeckRow) =>
         icon="lucide:presentation"
         title="Show slides at a meeting"
         description="Build a deck from images, present it full screen in the room, and keep it with the meeting afterwards."
-        :steps="['Create a presentation', 'Upload its slides as images', 'Publish it and present']"
+        :steps="['Create a presentation, or import a PDF', 'Add or reorder its slides', 'Publish it and present']"
         footnote="Members see a deck only once it is published."
         size="sm"
       >
@@ -95,6 +151,10 @@ const meetingsLabel = (deck: DeckRow) =>
           <AppButton @click="openNew">
             <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
             New presentation
+          </AppButton>
+          <AppButton variant="outline" :disabled="pdfImport.running.value" @click="openImport">
+            <Icon name="lucide:file-up" class="size-4 mr-1.5" />
+            Import PDF
           </AppButton>
         </template>
       </AppEmptyState>

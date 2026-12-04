@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The deck editor (docs/spec-meeting-presentations.md): title and description,
- * the slides (upload, reorder, alt text, delete), who sees it and when, and
+ * the slides (upload, PDF import, reorder, alt text, delete), who sees it and when, and
  * Present. Mounted under /admin/presentations/[id] and
  * /manage/presentations/[id]; it navigates under the base it was opened from.
  * Every write goes through /api/org/presentations, behind the `meetings` area.
@@ -10,6 +10,7 @@ import { toast } from "vue-sonner";
 import { SLIDE_IMAGE_ACCEPT, requestMessage, type EditorSlide } from "#core/shared/presentations/editor";
 import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDES_PER_DECK, SLIDE_KINDS, isSlideKind } from "#core/shared/presentations/slides";
 import { slideImageUrl } from "#core/shared/presentations/viewer";
+import { ImportRefused, PDF_ACCEPT, isPdfFile } from "#core/shared/presentations/import";
 
 const props = defineProps<{ presentationId: string }>();
 
@@ -86,8 +87,46 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const uploading = computed(() => state.upload);
 const full = computed(() => state.slides.length >= MAX_SLIDES_PER_DECK);
 
+// ---- PDF import: each page becomes a slide after the last one ----
+const pdfInput = ref<HTMLInputElement | null>(null);
+const pdfImport = usePresentationImport(orgIdState);
+const importState = pdfImport.state;
+const sending = computed(() => !!state.upload || pdfImport.running.value);
+const appendSlide = (slide: EditorSlide) => (state.slides = [...state.slides, slide]);
+
+function reportImport(result: { status: string; stored: number }) {
+  if (result.status !== "done") return;
+  toast.success(`${result.stored} page${result.stored === 1 ? "" : "s"} imported`);
+  pdfImport.close();
+}
+async function importPdf(file: File) {
+  if (sending.value) return;
+  try {
+    reportImport(await pdfImport.start(file, async () => ({ deckId: props.presentationId, slidesInDeck: state.slides.length }), { onSlide: appendSlide }));
+  } catch (e) {
+    toast.error(e instanceof ImportRefused ? e.message : requestMessage(e, "Couldn't import this PDF"));
+  }
+}
+async function retryImport() {
+  const result = await pdfImport.retry();
+  if (result) reportImport(result);
+}
+function onPickPdf(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (file) void importPdf(file);
+}
+/** A dropped PDF is imported; dropped images are uploaded. */
+function onDrop(files: File[]) {
+  const pdfs = files.filter(isPdfFile);
+  if (!pdfs.length) return upload(files);
+  if (pdfs.length < files.length || pdfs.length > 1) toast.error("Drop one PDF on its own, or images without a PDF.");
+  else void importPdf(pdfs[0]!);
+}
+
 async function upload(files: File[]) {
-  if (!files.length || state.upload) return;
+  if (!files.length || sending.value) return;
   const result = await editor.uploadImages(files);
   const stored = result.total - result.failed.length;
   if (stored) toast.success(`${stored} slide${stored === 1 ? "" : "s"} added`);
@@ -236,7 +275,12 @@ async function removeDeck() {
                 Uploading {{ Math.min(uploading.done + 1, uploading.total) }} of {{ uploading.total }}
               </p>
               <input ref="fileInput" type="file" class="sr-only" :accept="SLIDE_IMAGE_ACCEPT" multiple tabindex="-1" aria-hidden="true" data-testid="slide-file-input" @change="onPick" />
-              <AppButton variant="outline" :disabled="!!uploading || full" @click="fileInput?.click()">
+              <input ref="pdfInput" type="file" class="sr-only" :accept="PDF_ACCEPT" tabindex="-1" aria-hidden="true" data-testid="pdf-file-input" @change="onPickPdf" />
+              <AppButton variant="outline" :disabled="sending || full" data-testid="deck-import-pdf" @click="pdfInput?.click()">
+                <Icon name="lucide:file-up" class="size-4 mr-1.5" />
+                Import PDF
+              </AppButton>
+              <AppButton variant="outline" :disabled="sending || full" @click="fileInput?.click()">
                 <Icon name="lucide:image-plus" class="size-4 mr-1.5" />
                 Upload images
               </AppButton>
@@ -244,16 +288,22 @@ async function removeDeck() {
           </div>
           <p v-if="full" class="text-sm t-text-muted">A presentation holds at most {{ MAX_SLIDES_PER_DECK }} slides.</p>
 
-          <AppDropTarget :accepts="['Files']" :disabled="!!uploading || full" @files="upload">
+          <PresentationsImportStatus v-if="importState" :state="importState" @cancel="pdfImport.cancel()" @retry="retryImport" @dismiss="pdfImport.close()" />
+
+          <AppDropTarget :accepts="['Files']" :disabled="sending || full" @files="onDrop">
             <div v-if="!state.slides.length" class="ios-card">
               <AppEmptyState
                 icon="lucide:images"
                 title="No slides yet"
-                description="Upload JPEG, PNG or WebP images, up to 4 MB each. Each image becomes one slide, in the order you pick them."
+                description="Import a PDF (each page becomes a slide, up to 100 pages) or upload JPEG, PNG or WebP images, up to 4 MB each. You can also drop either here."
                 size="sm"
               >
                 <template #actions>
-                  <AppButton :disabled="!!uploading" @click="fileInput?.click()">
+                  <AppButton :disabled="sending" @click="pdfInput?.click()">
+                    <Icon name="lucide:file-up" class="size-4 mr-1.5" />
+                    Import PDF
+                  </AppButton>
+                  <AppButton variant="outline" :disabled="sending" @click="fileInput?.click()">
                     <Icon name="lucide:image-plus" class="size-4 mr-1.5" />
                     Upload images
                   </AppButton>

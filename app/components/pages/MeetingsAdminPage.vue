@@ -30,7 +30,7 @@ const TABS = [
   { value: "presentations", label: "Presentations", icon: "lucide:presentation" },
 ];
 const activeTab = useTabQuery({ values: TABS.map((t) => t.value), fallback: "meetings" });
-const presentationsList = ref<{ openNew: () => void } | null>(null);
+const presentationsList = ref<{ openNew: () => void; openImport: () => void } | null>(null);
 
 const { currentOrg, selectedOrgId } = await useSelectedOrg();
 const organization = computed(() => currentOrg.value?.organization || null);
@@ -375,10 +375,16 @@ const agendaList = computed<AgendaItem[]>({
           description="Post notices, agendas, minutes & recordings for your community."
         >
           <template #actions>
-            <AppButton v-if="activeTab === 'presentations'" @click="presentationsList?.openNew()">
-              <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
-              New presentation
-            </AppButton>
+            <template v-if="activeTab === 'presentations'">
+              <AppButton variant="outline" data-testid="presentations-import-pdf" @click="presentationsList?.openImport()">
+                <Icon name="lucide:file-up" class="size-4 mr-1.5" />
+                Import PDF
+              </AppButton>
+              <AppButton @click="presentationsList?.openNew()">
+                <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
+                New presentation
+              </AppButton>
+            </template>
             <AppButton v-else @click="handleAdd">
               <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
               New meeting
