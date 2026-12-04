@@ -456,7 +456,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/admin/activity": {
@@ -495,7 +496,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/admin/approvals": {
@@ -642,7 +644,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/admin/leads": {
@@ -837,7 +840,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/admin/teams/x": {
@@ -898,7 +902,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/announcements": {
@@ -923,7 +928,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/approvals": {
@@ -956,7 +962,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/documents/x": {
@@ -981,7 +988,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/documents": {
@@ -1006,7 +1014,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/feed": {
@@ -1031,7 +1040,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing/x": {
@@ -1056,7 +1066,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/ideas": {
@@ -1081,7 +1092,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/ideas/x": {
@@ -1106,7 +1118,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing/audit": {
@@ -1131,7 +1144,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing": {
@@ -1156,7 +1170,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing/overview": {
@@ -1181,7 +1196,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing/provisions/x": {
@@ -1206,7 +1222,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing/review/x": {
@@ -1231,7 +1248,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing/search": {
@@ -1256,7 +1274,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/governing/upload": {
@@ -1281,7 +1300,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/": {
@@ -1306,7 +1326,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/ledger": {
@@ -1331,7 +1352,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/manage/communications/x": {
@@ -1389,7 +1411,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/manage/inquiries/x": {
@@ -1456,7 +1479,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/payments": {
@@ -1481,7 +1505,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/payments/x": {
@@ -1506,7 +1531,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/polls": {
@@ -1531,7 +1557,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/polls/x": {
@@ -1556,7 +1583,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/presentations/x": {
@@ -1581,7 +1609,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/profile": {
@@ -1606,7 +1635,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/projects/x": {
@@ -1631,7 +1661,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/projects": {
@@ -1656,7 +1687,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/request-join": {
@@ -1681,7 +1713,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/requests/x": {
@@ -1706,7 +1739,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/requests": {
@@ -1731,7 +1765,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/responsibilities": {
@@ -1756,7 +1791,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/rules": {
@@ -1781,7 +1817,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/signup": {
@@ -1806,7 +1843,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/support/x": {
@@ -1831,7 +1869,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/tasks": {
@@ -1849,7 +1888,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   },
   "/vendors": {
@@ -1874,7 +1914,8 @@
     "manager:activity",
     "manager:contact_platform",
     "manager:responsibilities",
-    "manager:meetings"
+    "manager:meetings",
+    "manager:spaces"
    ]
   }
  }
