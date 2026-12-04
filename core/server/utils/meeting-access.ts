@@ -28,6 +28,12 @@ export const MEETING_FIELDS = [
   "recording_url", "is_published", "target_audience", "date_created", "organization",
   "attendees.id", "attendees.hoa_member.id", "attendees.hoa_member.first_name", "attendees.hoa_member.last_name",
   "attendees.role_at_meeting", "attendees.is_board_member", "attendees.attendance", "attendees.board_term.id",
+  // The meeting's decks, in order (docs/spec-meeting-presentations.md): the
+  // junction rides on this read, so the work page's cards and form cost no
+  // extra request. Every deck on a meeting is the meeting's community's (the
+  // PUT route checks it).
+  "presentations.id", "presentations.sort",
+  "presentations.hoa_presentations_id.id", "presentations.hoa_presentations_id.title", "presentations.hoa_presentations_id.status",
 ] as const;
 
 /** The page's three reads: the meetings, the people who can attend, and the board terms. */

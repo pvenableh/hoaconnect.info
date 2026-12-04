@@ -27,6 +27,7 @@ import {
   type PresentationViewerHats,
 } from "#core/shared/presentations/access";
 import { meetingReaches, type MeetingViewer } from "#core/shared/meetings/audience";
+import type { MeetingDeckRow } from "#core/shared/presentations/meeting-decks";
 import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDE_IMAGE_BYTES, PRESENTATION_STATUSES } from "#core/shared/presentations/slides";
 
@@ -347,4 +348,79 @@ export async function mayOpenPresentationSlide(event: H3Event, fileId: string): 
     if (deckAccess(hats, deck, meetings, now).canView) return true;
   }
   return false;
+}
+
+// ── A meeting's decks ───────────────────────────────────────────────────────
+
+/**
+ * The PUT's reads, one batch: the meeting, the decks it names (this
+ * community's only; no read when it names none), and its rows now.
+ */
+export function meetingDeckWriteSpecs(orgId: string, meetingId: string, ids: readonly string[]): Record<string, ReadSpec> {
+  return {
+    meeting: { collection: "hoa_meetings", filter: { id: { _eq: meetingId }, organization: { _eq: orgId } }, fields: ["id", "organization"], limit: 1 },
+    ...(ids.length
+      ? { decks: { collection: DECKS, filter: { id: { _in: [...ids] }, organization: { _eq: orgId } }, fields: ["id", "organization"], limit: -1 } }
+      : {}),
+    links: { collection: LINKS, filter: { hoa_meetings_id: { _eq: meetingId } }, fields: ["id", "sort", "hoa_presentations_id"], limit: -1 },
+  };
+}
+
+/**
+ * The member meetings page's decks, in the same batch as the meetings
+ * (GET /api/org/meetings/mine?with=presentations): every junction row of a
+ * published meeting of `orgId` whose deck is this community's, and the
+ * community's slides (for the counts). Who gets which is `meetingDecksFor`.
+ */
+export function memberMeetingDeckSpecs(orgId: string): Record<"deckLinks" | "deckSlides", ReadSpec> {
+  return {
+    deckLinks: {
+      collection: LINKS,
+      filter: {
+        hoa_meetings_id: { organization: { _eq: orgId }, is_published: { _eq: true } },
+        hoa_presentations_id: { organization: { _eq: orgId } },
+      },
+      fields: [
+        "id",
+        "sort",
+        "hoa_meetings_id.id",
+        "hoa_meetings_id.meeting_date",
+        "hoa_meetings_id.is_published",
+        "hoa_meetings_id.target_audience",
+        "hoa_presentations_id.id",
+        "hoa_presentations_id.title",
+        "hoa_presentations_id.status",
+        "hoa_presentations_id.show_before_meeting",
+      ],
+      limit: -1,
+    },
+    deckSlides: { collection: SLIDES, filter: { organization: { _eq: orgId } }, fields: ["id", "presentation"], limit: -1 },
+  };
+}
+
+/** The junction rows of the member read, with the access rule's view of each meeting. */
+export function memberDeckRows(links: readonly any[], viewer: MeetingViewer): MeetingDeckRow[] {
+  const out: MeetingDeckRow[] = [];
+  for (const link of links ?? []) {
+    const m = link?.hoa_meetings_id;
+    const d = link?.hoa_presentations_id;
+    if (!m || typeof m !== "object" || !d || typeof d !== "object") continue;
+    out.push({
+      meetingId: String(m.id),
+      sort: link.sort ?? null,
+      deck: { id: String(d.id), title: d.title ?? "Untitled", status: d.status, show_before_meeting: d.show_before_meeting },
+      meeting: { is_published: m.is_published, meeting_date: m.meeting_date ?? null, reaches: meetingReaches(m.target_audience, viewer) },
+    });
+  }
+  return out;
+}
+
+/** Slides per deck. */
+export function slideCountsOf(slides: readonly any[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const s of slides ?? []) {
+    const deckId = idOf(s?.presentation);
+    if (deckId) counts.set(deckId, (counts.get(deckId) ?? 0) + 1);
+  }
+  return counts;
 }

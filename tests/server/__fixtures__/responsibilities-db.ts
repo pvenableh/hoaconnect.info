@@ -85,6 +85,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
 const ALIASES: Record<string, Record<string, [string, string]>> = {
   hoa_members: { board_member_terms: ["hoa_board_members", "hoa_member"] },
   payment_requests: { transactions: ["payment_transactions", "payment_request"] },
+  // MEETING_FIELDS carries a meeting's decks (docs/spec-meeting-presentations.md).
+  hoa_meetings: { presentations: ["hoa_meetings_presentations", "hoa_meetings_id"] },
 };
 
 export type Db = Record<string, any[]>;
