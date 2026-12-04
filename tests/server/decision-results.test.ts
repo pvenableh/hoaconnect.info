@@ -196,6 +196,25 @@ describe("GET /api/org/polls (the list)", () => {
   });
 });
 
+describe("From an idea (GET /api/org/polls/:id)", () => {
+  const full = async (id: string) => get(ev({ params: { id }, query: { orgId: ORG } }));
+
+  it("names the idea it was put from, read with the decision; null when there is none", async () => {
+    as(WHO.ownerA);
+    expect((await full("poll")).idea).toBeNull();
+    state.db.hoa_ideas = [{ id: "idea-1", organization: ORG, title: "Repaint", decision: "poll", is_hidden: false, user_created: "uB", date_created: "2026-11-01" }];
+    expect((await full("poll")).idea).toEqual({ id: "idea-1", title: "Repaint" });
+  });
+
+  it("a hidden idea only for whoever runs decisions and its author", async () => {
+    state.db.hoa_ideas = [{ id: "idea-1", organization: ORG, title: "Repaint", decision: "poll", is_hidden: true, user_created: "uB", date_created: "2026-11-01" }];
+    for (const [who, seen] of [[WHO.ownerA, false], [WHO.tenant, false], [WHO.ownerB, true], [WHO.admin, true], [WHO.manager, true]] as const) {
+      as(who);
+      expect((await full("poll")).idea, who.first_name).toEqual(seen ? { id: "idea-1", title: "Repaint" } : null);
+    }
+  });
+});
+
 describe("the body on the way out", () => {
   it("is sanitized again, so a row written around the routes cannot reach v-html as stored", async () => {
     as(WHO.ownerA);

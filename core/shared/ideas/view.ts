@@ -48,6 +48,8 @@ export interface IdeaLinkOut {
   readonly status: string | null;
   /** A decision's kind (poll or ballot); null for a project. */
   readonly kind?: string | null;
+  /** A closed decision's outcome sentence, as the decision page gives it to the caller (GET /:id only). */
+  readonly outcome?: string | null;
 }
 
 export interface IdeaCategoryOut {

@@ -7,6 +7,7 @@
  * duplicate-id error), and notifyUsers.
  */
 import { vi } from "vitest";
+import { readSpec as readIdeaSpec } from "./ideas-db";
 
 export const ORG = "org-1";
 export const OTHER = "org-2";
@@ -222,6 +223,11 @@ function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string,
         );
         break;
       }
+      case "hoa_ideas":
+      case "hoa_idea_supports":
+        // The ideas a decision came from (the open route, the decision's read): the ideas fixture's generic reader.
+        out[key] = readIdeaSpec(db, spec);
+        break;
       default:
         throw new Error(`unexpected read of ${spec.collection}`);
     }

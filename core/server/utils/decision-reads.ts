@@ -17,6 +17,8 @@ import { decisionViewerOf, type DecisionViewer } from "#core/shared/decisions/ac
 import type { OwnerLinkRow } from "#core/shared/decisions/records";
 import { optionsLocked } from "#core/shared/decisions/editing";
 import { decisionFileSpecs } from "./decision-files";
+import { linkedIdeasSpec } from "./idea-reads";
+import { linkedIdeaOut } from "#core/shared/ideas/loop";
 
 export const DECISION_FIELDS = [
   "id", "kind", "status", "title", "description", "body", "cover_image", "allow_multiple", "is_anonymous",
@@ -173,6 +175,8 @@ export interface LoadedDecision {
   readonly me: any | null;
   readonly rows: DecisionRowsIn;
   readonly view: DecisionItem;
+  /** The idea this decision was put from, as the caller may see it (`withIdea` only; else null). */
+  readonly idea: { id: string; title: string } | null;
 }
 
 /**
@@ -180,11 +184,23 @@ export interface LoadedDecision {
  * 401 without a session, 403 with no live membership here (and no office that
  * runs decisions), 404 for a decision of another community, a draft for a
  * member, or one whose audience does not reach them.
+ *
+ * `withIdea` adds the From-an-idea read to the same request: the idea of this
+ * community that names the decision (a hidden one only for whoever runs
+ * ideas, the same people who run decisions, and its author).
  */
-export async function loadDecision(event: H3Event, orgId: string, pollId: string, now = new Date()): Promise<LoadedDecision> {
+export async function loadDecision(
+  event: H3Event,
+  orgId: string,
+  pollId: string,
+  now = new Date(),
+  opts: { withIdea?: boolean } = {}
+): Promise<LoadedDecision> {
   const session = await requireUserSession(event);
   const userId = String((session.user as any)?.id ?? "");
-  const { context, allowed, rows } = await getRoleContextWith(event, orgId, decisionSpecs(orgId, pollId, userId));
+  const specs: Record<string, BatchSpec> = decisionSpecs(orgId, pollId, userId);
+  if (opts.withIdea) specs.dec_idea = linkedIdeasSpec(orgId, "decision", pollId);
+  const { context, allowed, rows } = await getRoleContextWith(event, orgId, specs);
   const viewer = decisionViewerOf(context);
   if (!allowed && !viewer.runs) {
     throw createError({ statusCode: 403, statusMessage: "This community's decisions are for its members." });
@@ -206,6 +222,7 @@ export async function loadDecision(event: H3Event, orgId: string, pollId: string
     me: membershipOf(rows.dec_me),
     rows: decisionRows,
     view,
+    idea: opts.withIdea ? linkedIdeaOut((rows as Record<string, any[]>).dec_idea, { runs: viewer.runs, userId: userId || null }) : null,
   };
 }
 

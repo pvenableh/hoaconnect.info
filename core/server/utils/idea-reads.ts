@@ -19,6 +19,7 @@ import type { BatchSpec, ReadSpec } from "./directus-graphql";
 import type { RoleContext } from "#core/shared/roles/role-context";
 import { canSeeIdea, canSeeIdeas, ideaViewerOf, type IdeaViewer } from "#core/shared/ideas/access";
 import type { IdeaRowIn } from "#core/shared/ideas/view";
+import { LINKED_IDEA_FIELDS } from "#core/shared/ideas/loop";
 
 export const IDEA_FIELDS = [
   "id", "organization", "title", "body", "category.id", "category.label", "category.archived", "status", "status_note", "status_changed_at",
@@ -94,6 +95,17 @@ export function mySupportsSpec(orgId: string, userId: string, ideaId?: string): 
 /** How many support one idea: the count `support_count` keeps. */
 export function supportCountSpec(orgId: string, ideaId: string): BatchSpec {
   return { collection: "hoa_idea_supports", count: "*", filter: { idea: { _eq: ideaId }, organization: { _eq: orgId } } };
+}
+
+/** The ideas of this community that name `id` as their decision or project. */
+export function linkedIdeasSpec(orgId: string, field: "decision" | "project", id: string): ReadSpec {
+  return {
+    collection: "hoa_ideas",
+    filter: { organization: { _eq: orgId }, [field]: { _eq: id } },
+    fields: [...LINKED_IDEA_FIELDS],
+    sort: ["date_created"],
+    limit: 20,
+  };
 }
 
 /** The caller's OPEN report on one idea, if any. */

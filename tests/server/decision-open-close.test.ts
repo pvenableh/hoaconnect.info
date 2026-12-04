@@ -219,6 +219,23 @@ describe("opening", () => {
     expect(pollRow("draft").weighting).toBeUndefined();
     expect(eligible("draft")).toEqual([]);
   });
+
+  it("moves the ideas put to it to voting, in the same read, and says which", async () => {
+    pollRow("draft").closes_at = FUTURE;
+    state.db.hoa_ideas = [
+      { id: "idea-1", organization: ORG, title: "Fence colour", status: "under_review", decision: "draft", user_created: "uB", status_changed_at: "2026-11-01T00:00:00.000Z" },
+      { id: "idea-2", organization: ORG, title: "Done already", status: "done", decision: "draft", user_created: "uB" },
+      { id: "idea-3", organization: ORG, title: "Another vote", status: "submitted", decision: "poll", user_created: "uB" },
+    ];
+    state.db.hoa_idea_supports = [{ id: "s-1", idea: "idea-1", organization: ORG, member: "mC", user: "uC" }];
+    state.db.hoa_idea_events = [];
+    const res = await confirm("draft");
+    expect(res.ideasMoved).toEqual(["idea-1"]);
+    expect(state.db.hoa_ideas.map((i) => i.status)).toEqual(["voting", "done", "submitted"]);
+    expect(state.db.hoa_idea_events).toEqual([expect.objectContaining({ idea: "idea-1", from_status: "under_review", to_status: "voting", actor: null })]);
+    expect(state.notified.map((n) => n.recipientUserIds)).toEqual([["uB"], ["uC"]]);
+    expect(state.audited ?? []).toEqual([]);
+  });
 });
 
 describe("closing by hand (POST /api/org/polls/close → closeDecision)", () => {

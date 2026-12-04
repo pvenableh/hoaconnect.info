@@ -41,9 +41,7 @@
  * call `document_published` makes when it writes on publish and not on upload.
  */
 
-import { createItem, createItems, deleteItem } from "@directus/sdk";
-import { decisionOptionId } from "#core/server/utils/decision-ids";
-import { draftFields, normalizeOptions } from "#core/shared/decisions/editing";
+import { createDraftDecision } from "#core/server/utils/decision-create";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -56,46 +54,8 @@ export default defineEventHandler(async (event) => {
 
   await requirePollManage(event, orgId);
 
-  const kind = body?.kind === "ballot" ? "ballot" : "poll";
-  if (body?.kind != null && body.kind !== "poll" && body.kind !== "ballot") {
-    throw createError({ statusCode: 400, statusMessage: "A decision is a poll or a ballot.", data: { reason: "kind" } });
-  }
-  const fields = draftFields(body, kind, "create");
-  if ("reason" in fields) throw createError({ statusCode: 400, statusMessage: fields.sentence, data: { reason: fields.reason } });
-  // Options are normalized here rather than trusted: their keys become what
-  // every vote row and every ledger tally is written against.
-  const options = normalizeOptions(body?.options);
-  if ("reason" in options) throw createError({ statusCode: 400, statusMessage: options.sentence, data: { reason: options.reason } });
-
-  const directus = getTypedDirectus();
-  const created = (await directus.request(
-    createItem("hoa_polls", {
-      ...fields.value,
-      kind,
-      status: "draft",
-      // From the resolved org, never from the body — the only thing standing
-      // between a poll and the wrong community is that this line is not
-      // `body.organization`.
-      organization: orgId,
-    } as any)
-  )) as any;
-  const id = String(created?.id ?? "");
-  if (!id) throw createError({ statusCode: 502, statusMessage: "Couldn't create the decision. Try again." });
-
-  try {
-    await directus.request(
-      createItems(
-        "hoa_poll_options",
-        options.value.map((o) => ({ id: decisionOptionId(id, o.key), poll: id, organization: orgId, ...o })) as any
-      )
-    );
-  } catch (e) {
-    // A decision with no option rows would have no options and could
-    // never gain files; take it back rather than leave it half made.
-    await directus.request(deleteItem("hoa_polls", id)).catch(() => {});
-    throw e;
-  }
-
+  // The checks and the writes are decision-create.ts's, shared with an idea
+  // put to a vote (POST /api/org/ideas/:id/decision).
   // A draft says nothing; opening it announces it (open.post.ts).
-  return { id, kind, status: "draft" as const };
+  return createDraftDecision(orgId, body);
 });

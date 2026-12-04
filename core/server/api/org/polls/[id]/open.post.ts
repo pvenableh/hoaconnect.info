@@ -18,8 +18,15 @@
  * is 409, and so is a closed one (a poll reopens through `/reopen`; a closed
  * ballot never does).
  *
+ * After a successful open, every idea linked to the decision whose status may
+ * go there moves to `voting` (docs/spec-ideas.md, "Statuses and the loop";
+ * idea-loop.ts `moveIdeasToVoting`): a history row written once even when the
+ * open is retried, no ledger row, and a notice to the author and supporters.
+ * A failure there is logged and never fails the open.
+ *
  * Who: whoever runs decisions (admin, board, `feedback` grant). Reads are one
- * request with the caller's role context.
+ * request with the caller's role context, the linked ideas and their
+ * supporters included.
  */
 import { createItems, deleteItems, updateItem } from "@directus/sdk";
 import { decisionViewerOf } from "#core/shared/decisions/access";
@@ -27,6 +34,7 @@ import { openPreflight } from "#core/shared/decisions/opening";
 import { optionsOf } from "#core/shared/decisions/view";
 import { eligibleRowsFrom } from "#core/shared/decisions/weighting";
 import { kindOf } from "#core/shared/decisions/records";
+import { moveIdeasToVoting, openIdeaSpecs } from "#core/server/utils/idea-loop";
 
 export default defineEventHandler(async (event) => {
   const body = (await readBody(event)) ?? {};
@@ -34,10 +42,10 @@ export default defineEventHandler(async (event) => {
   const orgId = await decisionOrgId({ orgId: body.orgId, slug: body.slug });
   const q = getQuery(event);
   const confirm = String(q.confirm ?? body.confirm ?? "0") === "1" || body.confirm === true;
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
   const now = new Date();
 
-  const { context, rows } = await getRoleContextWith(event, orgId, openSpecs(orgId, pollId));
+  const { context, rows } = await getRoleContextWith(event, orgId, { ...openSpecs(orgId, pollId), ...openIdeaSpecs(orgId, pollId) });
   const viewer = decisionViewerOf(context);
   if (!viewer.runs) {
     throw createError({ statusCode: 403, statusMessage: "Only whoever runs this community's decisions opens one." });
@@ -97,5 +105,13 @@ export default defineEventHandler(async (event) => {
   }
 
   await notifyReminderEvent(orgId, { collection: "hoa_polls", id: pollId }, "opened");
-  return { opened: true, openedAt, preflight };
+
+  // The ideas put to this vote say so now. Never fails the open.
+  let ideas: { moved: string[]; notified: number } = { moved: [], notified: 0 };
+  try {
+    ideas = await moveIdeasToVoting(orgId, pollId, rows, String((session.user as any)?.id ?? "") || null, openedAt);
+  } catch (e: any) {
+    console.error("[polls/open] linked ideas not moved to voting:", e?.message ?? String(e));
+  }
+  return { opened: true, openedAt, preflight, ideasMoved: ideas.moved };
 });

@@ -13,6 +13,12 @@
  * neither receives no author and no actor on the author's history rows
  * (core/shared/ideas/view.ts). One request: the role context, the idea, its
  * images, history, the caller's support, its support count and who commented.
+ *
+ * Once the linked decision is CLOSED, `idea.decision.outcome` is its outcome
+ * sentence, as the decision page shows it (`decisionView`, so the same
+ * results rule and the same audience: a member the decision does not reach
+ * gets null). That is a second request, made only then: which decision to
+ * tally is known once the idea is read.
  */
 import {
   canDeleteIdea,
@@ -41,6 +47,7 @@ import {
   supportCountSpec,
 } from "#core/server/utils/idea-reads";
 import { mayCommentOnIdea } from "#core/server/utils/idea-comments";
+import { decisionOutcomeForIdea } from "#core/server/utils/idea-loop";
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event);
@@ -49,7 +56,7 @@ export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
   const userId = String((session.user as any)?.id ?? "");
 
-  const { viewer, idea, rows, projectWrite } = await loadIdeaAs(event, orgId, ideaId, {
+  const { viewer, idea, rows, projectWrite, context } = await loadIdeaAs(event, orgId, ideaId, {
     images: ideaImagesSpec(orgId, ideaId),
     events: ideaEventsSpec(orgId, ideaId),
     mine: mySupportsSpec(orgId, userId, ideaId),
@@ -65,9 +72,11 @@ export default defineEventHandler(async (event) => {
     hadOutcome: hadLedgerOutcome(rows.events),
   };
   const editableFields = editableIdeaFields(idea, viewer, activity);
+  const out = ideaOut(idea, viewer, { supported: supports, images: rows.images });
+  const outcome = out.decision?.status === "closed" ? await decisionOutcomeForIdea(orgId, out.decision.id, context, userId) : null;
 
   return {
-    idea: ideaOut(idea, viewer, { supported: supports, images: rows.images }),
+    idea: out.decision ? { ...out, decision: { ...out.decision, outcome } } : out,
     images: ideaImagesOut(rows.images, ideaId),
     history: ideaEventsOut(rows.events, idea, viewer),
     can: {

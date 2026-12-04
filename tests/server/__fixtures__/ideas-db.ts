@@ -63,7 +63,24 @@ export const RELATIONS: Record<string, Record<string, string>> = {
   hoa_board_members: { hoa_member: "hoa_members" },
   hoa_team_members: { team: "hoa_teams", user: "directus_users" },
   directus_users: { avatar: "directus_files" },
+  // Decisions, for the loop (idea-loop.test.ts): the open route's and the decision read's relational filters.
+  hoa_polls: { cover_image: "directus_files", organization: "hoa_organizations" },
+  hoa_poll_options: { poll: "hoa_polls" },
+  hoa_poll_options_images: { hoa_poll_options_id: "hoa_poll_options", directus_files_id: "directus_files" },
+  hoa_poll_options_attachments: { hoa_poll_options_id: "hoa_poll_options", directus_files_id: "directus_files" },
+  hoa_poll_votes: { cast_by: "hoa_members" },
+  hoa_poll_vote_log: { member: "hoa_members" },
+  hoa_member_units: { unit_id: "hoa_units", member_id: "hoa_members" },
 };
+
+/** What Directus does to the ideas when a decision or a project is deleted: SET NULL. */
+const SET_NULL: Record<string, Array<[string, string]>> = {
+  hoa_polls: [["hoa_ideas", "decision"]],
+  hoa_projects: [["hoa_ideas", "project"]],
+};
+
+/** The bytes `readAssetArrayBuffer` answers: a JPEG's first bytes. */
+export const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 
 /** The role ids `useRuntimeConfig` gives (who runs ideas is read from them). */
 export const ROLES = { hoaAdmin: "role-hoa-admin", propertyManager: "role-pm", member: "role-member" };
@@ -247,6 +264,7 @@ export const sdkMock = () => ({
   readFile: (id: string) => ({ cmd: "readFile", id }),
   uploadFiles: (form: FormData) => ({ cmd: "upload", form }),
   updateFile: (id: string, data: any) => ({ cmd: "update", collection: "directus_files", id, data }),
+  readAssetArrayBuffer: (id: string) => ({ cmd: "asset", id }),
 });
 
 export interface IdeaState {
@@ -264,6 +282,8 @@ export interface IdeaState {
   ledger?: any[];
   /** Fail the next ledger write. */
   failLedger?: boolean;
+  /** Fail the next asset read (readAssetArrayBuffer). */
+  failAsset?: boolean;
 }
 
 const STAMPED = new Set(["hoa_ideas", "hoa_comments", "hoa_idea_categories", "hoa_idea_supports", "hoa_idea_events", "hoa_idea_reports"]);
@@ -325,8 +345,20 @@ async function run(state: IdeaState, cmd: any): Promise<any> {
     case "delete": {
       const f = Array.isArray(cmd.ids) ? null : cmd.ids.filter;
       const hit = (r: any) => (f ? matches(db, cmd.collection, r, f) : cmd.ids.includes(r.id));
+      const gone = new Set(table.filter(hit).map((r) => r.id));
       db[cmd.collection] = table.filter((r) => !hit(r));
+      for (const [collection, field] of SET_NULL[cmd.collection] ?? []) {
+        for (const r of db[collection] ?? []) if (gone.has(rawId(r[field]))) r[field] = null;
+      }
       return null;
+    }
+    case "asset": {
+      if (state.failAsset) {
+        state.failAsset = false;
+        throw new Error("asset read failed");
+      }
+      if (!(db.directus_files ?? []).some((f) => f.id === cmd.id)) throw Object.assign(new Error("not found"), { statusCode: 404 });
+      return JPEG_BYTES.buffer.slice(JPEG_BYTES.byteOffset, JPEG_BYTES.byteOffset + JPEG_BYTES.length);
     }
     case "read":
       return readSpec(db, { collection: cmd.collection, ...cmd.query });
