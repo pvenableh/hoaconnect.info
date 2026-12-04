@@ -541,6 +541,56 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
     description: "Vote change log (routes only)",
   },
 
+  // ========== Ideas (docs/spec-ideas.md): routes only, no policy ==========
+  {
+    collection: "hoa_ideas",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Ideas (routes only)",
+  },
+  {
+    collection: "hoa_ideas_images",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "none",
+    description: "Idea images junction (routes only)",
+  },
+  {
+    collection: "hoa_idea_categories",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Idea categories (routes only)",
+  },
+  {
+    collection: "hoa_idea_supports",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Idea supports (routes only)",
+  },
+  {
+    collection: "hoa_idea_reports",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Idea reports (routes only)",
+  },
+  {
+    collection: "hoa_idea_events",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Idea history (routes only)",
+  },
+
   // ========== Settings & Branding ==========
   {
     collection: "block_settings",

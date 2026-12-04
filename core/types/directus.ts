@@ -1291,6 +1291,120 @@ export interface HoaGoverningSource {
 	date_created?: string | null;
 }
 
+export interface HoaIdeaCategory {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Unique in the community, case ignored. Checked by the route. @required */
+	label: string;
+	sort?: number | null;
+	/** @description No longer offered for new ideas; ideas that have it keep it. A category in use is archived, never deleted. */
+	archived?: boolean;
+	date_created?: string | null;
+}
+
+export interface HoaIdeaEvent {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	idea: HoaIdea | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Empty on the row that records the idea's creation. */
+	from_status?: 'submitted' | 'under_review' | 'voting' | 'approved' | 'declined' | 'done' | null;
+	/** @required */
+	to_status: 'submitted' | 'under_review' | 'voting' | 'approved' | 'declined' | 'done';
+	/** @description The note given with the change, if any. */
+	note?: string | null;
+	/** @description Who made the change. Empty when the decision opening made it on its own. */
+	actor?: DirectusUser | string | null;
+	/** @required */
+	at: string;
+}
+
+export interface HoaIdeaReport {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	idea: HoaIdea | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Who reported it. */
+	reporter?: DirectusUser | string | null;
+	/** @required */
+	reason: 'spam' | 'offensive' | 'personal' | 'duplicate' | 'other';
+	/** @description At most 1 000 characters. Checked by the route. */
+	details?: string | null;
+	/** @description Dismissed: the idea stays. Actioned: the idea was hidden. */
+	status?: 'open' | 'dismissed' | 'actioned';
+	/** @description Why it was dismissed or actioned. */
+	resolution_note?: string | null;
+	/** @description Who dismissed or actioned it. */
+	resolved_by?: DirectusUser | string | null;
+	resolved_at?: string | null;
+	date_created?: string | null;
+}
+
+export interface HoaIdea {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	title: string;
+	/** @description Plain text with line breaks, at most 5 000 characters. Checked by the route. @required */
+	body: string;
+	/** @description The community's category. Empty shows as Other. */
+	category?: HoaIdeaCategory | string | null;
+	/** @description Changed by the status route (core/shared/ideas/status.ts); voting is set when the linked decision opens. */
+	status?: 'submitted' | 'under_review' | 'voting' | 'approved' | 'declined' | 'done';
+	/** @description The board's words on the latest status change. Required on declined. At most 1 000 characters. */
+	status_note?: string | null;
+	status_changed_at?: string | null;
+	/** @description Hide the author from other members. Whoever runs ideas still sees the name. */
+	is_anonymous?: boolean;
+	/** @description Hidden by a moderator: absent for members, kept for the author and whoever runs ideas. */
+	is_hidden?: boolean;
+	hidden_reason?: string | null;
+	/** @description The decision it was put to. */
+	decision?: HoaPoll | string | null;
+	/** @description The project it started. */
+	project?: HoaProject | string | null;
+	/** @description Kept by the support route, so a list never reads every support row. */
+	support_count?: number;
+	/** @description Kept by the comment routes. */
+	comment_count?: number;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+	/** @description Images, at most 4. Record files: served through the asset proxy, never publicly. */
+	images?: HoaIdeasImage[] | string[];
+}
+
+export interface HoaIdeasImage {
+	/** @primaryKey */
+	id: string;
+	hoa_ideas_id?: HoaIdea | string;
+	directus_files_id?: DirectusFile | string;
+	sort?: number | null;
+}
+
+export interface HoaIdeaSupport {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	idea: HoaIdea | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	member: HoaMember | string;
+	/** @description The member's account when they supported. Set by the route, not stamped. */
+	user?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
 export interface HoaInvitation {
 	/** @primaryKey */
 	id: string;
@@ -3387,6 +3501,12 @@ export interface Schema {
 	hoa_governing_provision_links: HoaGoverningProvisionLink[];
 	hoa_governing_provisions: HoaGoverningProvision[];
 	hoa_governing_sources: HoaGoverningSource[];
+	hoa_idea_categories: HoaIdeaCategory[];
+	hoa_idea_events: HoaIdeaEvent[];
+	hoa_idea_reports: HoaIdeaReport[];
+	hoa_ideas: HoaIdea[];
+	hoa_ideas_images: HoaIdeasImage[];
+	hoa_idea_supports: HoaIdeaSupport[];
 	hoa_invitations: HoaInvitation[];
 	hoa_join_requests: HoaJoinRequest[];
 	hoa_leases: HoaLease[];
@@ -3533,6 +3653,12 @@ export enum CollectionNames {
 	hoa_governing_provision_links = 'hoa_governing_provision_links',
 	hoa_governing_provisions = 'hoa_governing_provisions',
 	hoa_governing_sources = 'hoa_governing_sources',
+	hoa_idea_categories = 'hoa_idea_categories',
+	hoa_idea_events = 'hoa_idea_events',
+	hoa_idea_reports = 'hoa_idea_reports',
+	hoa_ideas = 'hoa_ideas',
+	hoa_ideas_images = 'hoa_ideas_images',
+	hoa_idea_supports = 'hoa_idea_supports',
 	hoa_invitations = 'hoa_invitations',
 	hoa_join_requests = 'hoa_join_requests',
 	hoa_leases = 'hoa_leases',

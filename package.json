@@ -116,6 +116,7 @@
     "create:polls": "dotenv -- tsx scripts/create-polls-collections.ts",
     "create:presentations": "dotenv -- tsx scripts/create-presentations-collections.ts",
     "create:decisions": "dotenv -- tsx scripts/create-decisions-collections.ts",
+    "create:ideas": "dotenv -- tsx scripts/create-ideas-collections.ts",
     "migrate:poll-options": "dotenv -- tsx scripts/migrate-poll-options.ts",
     "drop:poll-options-column": "dotenv -- tsx scripts/drop-poll-options-column.ts",
     "extend:pets-vehicles": "dotenv -- tsx scripts/extend-pets-vehicles-units.ts",
