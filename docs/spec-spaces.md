@@ -145,3 +145,13 @@ No file under `app/components/ui` changes.
 
 Applied 2026-12-04: `pnpm create:spaces` created the four collections at permission level none; `pnpm generate:types` matched the hand-written types; the permissions audit reports nothing to change.
 Applied 2026-12-04: `hoa_vehicles.space` added (`pnpm create:spaces`), types regenerated (matched), and `pnpm migrate:parking-spots` moved 1033 Lenox's spots: 18 Parking spaces, 18 assignments, 26 vehicle links, 1 vehicle with no unit skipped; a rerun writes nothing.
+
+## Built (step 5, 2026-12-04)
+
+Where the build differs from the text above:
+
+- **Board seats run Spaces.** Any board seat (the `money:read` stand-in the Board Room uses) gets a `spaces-board` dock entry for `/manage/spaces`. The run pages moved from the manager gate to the nav gate, so a board seat, a `spaces` helper and an admin all reach them, with one dock slot each.
+- **The demo seed stores the garage plan over REST**, as the upload route does (file, mark, Records › Spaces folder, storage count), not by calling `storeSpaceMapImage`. The seed runs under tsx as well as Nitro. It keeps a stored plan that is still right, and rerunning it removes whatever is not in the demo, the walk's extra map and its file included.
+- **The demo purge covers both demo communities** (`purgeDemoContent`), not only `demo`.
+- **The space sheet offers Delete only when a space was never assigned.** Before, it offered Delete and the server refused it.
+- **A pin clash cannot be made in the editor**, because it ignores a click on a taken cell. The server's 409 with labels, and the editor's alert, show only for a stale or hand-made request.
