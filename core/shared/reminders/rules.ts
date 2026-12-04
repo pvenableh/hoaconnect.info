@@ -570,6 +570,7 @@ function polls(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
       audience = [...new Set(p.audienceUserIds)].filter((u) => stage === "closed" || !voted.has(u));
     }
     const vars = {
+      id: p.id,
       question: p.question,
       closes: Number.isFinite(closes) ? formatWhen(closes, clock) : "",
       result: stage === "closed" ? p.resultSentence || "" : "",

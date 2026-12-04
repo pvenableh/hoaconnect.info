@@ -220,7 +220,7 @@ export async function notifyCoOwners(input: {
       message: `Any current owner of ${unit} may change it until voting closes.`,
       collection: "hoa_polls",
       item: input.pollId,
-      path: "/polls",
+      path: `/polls/${input.pollId}`,
     });
     return res.bell;
   } catch (e: any) {

@@ -72,7 +72,7 @@ describe("buildUpNext: polls", () => {
 
   it("asks for a vote, and says when it closes", () => {
     const [item] = buildUpNext({ polls: [poll()] }, NY);
-    expect(item).toMatchObject({ kind: "poll", title: "Vote: Repaint the fence?", route: "/polls", urgent: true });
+    expect(item).toMatchObject({ kind: "poll", title: "Vote: Repaint the fence?", route: "/polls/p1", urgent: true });
     expect(item!.sub).toMatch(/^Closes /);
   });
 

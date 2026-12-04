@@ -221,7 +221,68 @@ export const usePolls = () => {
       query: orgOf(poll),
     });
 
+  // ── The editor (docs/spec-decisions.md, "Pages" › Editor) ────────────────
+  // Create the draft → PUT its options → upload option files and the cover →
+  // PATCH its fields → the open preflight → confirm. Every one is a route that
+  // checks the caller runs decisions here; a draft is the only thing whose
+  // options and files change.
+
+  const pollPath = (id: string, rest = "") => `/api/org/polls/${encodeURIComponent(id)}${rest}`;
+  const orgForm = (form: FormData) => {
+    for (const [k, v] of Object.entries(orgParam())) form.append(k, v);
+    return form;
+  };
+
+  /** Make a draft decision: kind, rule fields, rich options. */
+  const createDecision = async (input: Record<string, unknown>): Promise<{ id: string; kind: string; status: string }> => {
+    if (!hasOrg()) throw new Error("No organization selected");
+    return await $fetch("/api/org/polls/create", { method: "POST", body: { ...orgParam(), ...input } });
+  };
+
+  /** Draft: any field but kind. Open: body, description and a later deadline. */
+  const patchDecision = async (
+    id: string,
+    fields: Record<string, unknown>
+  ): Promise<{ updated: string[]; extended: { from: string; to: string } | null; recorded: boolean | null; recordError: string | null }> =>
+    await $fetch(pollPath(id), { method: "PATCH", body: { ...orgParam(), ...fields } });
+
+  /** A draft's whole option list, in order; options sent with a key keep it and their files. */
+  const putOptions = async (id: string, options: Record<string, unknown>[]): Promise<{ options: unknown[]; removed: string[] }> =>
+    await $fetch(pollPath(id, "/options"), { method: "PUT", body: { ...orgParam(), options } });
+
+  /** One image or PDF attachment for a draft's option (by key). */
+  const uploadOptionFile = async (id: string, optionKey: string, kind: "image" | "attachment", file: File) => {
+    const form = orgForm(new FormData());
+    form.append("kind", kind);
+    form.append("file", file);
+    return await $fetch<{ option: string; kind: string; file: unknown }>(pollPath(id, `/options/${encodeURIComponent(optionKey)}/files`), {
+      method: "POST",
+      body: form,
+    });
+  };
+
+  const removeOptionFile = async (id: string, optionKey: string, fileId: string) =>
+    await $fetch(pollPath(id, `/options/${encodeURIComponent(optionKey)}/files/${encodeURIComponent(fileId)}`), {
+      method: "DELETE",
+      query: orgParam(),
+    });
+
+  const uploadCover = async (id: string, file: File) => {
+    const form = orgForm(new FormData());
+    form.append("file", file);
+    return await $fetch(pollPath(id, "/cover"), { method: "POST", body: form });
+  };
+
+  const removeCover = async (id: string) => await $fetch(pollPath(id, "/cover"), { method: "DELETE", query: orgParam() });
+
   return {
+    createDecision,
+    patchDecision,
+    putOptions,
+    uploadOptionFile,
+    removeOptionFile,
+    uploadCover,
+    removeCover,
     listOrgPolls,
     fetchOrgPolls,
     getOne,

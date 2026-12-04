@@ -144,7 +144,7 @@ export function buildUpNext(input: UpNextInput, opts: UpNextOptions): UpNextItem
       title: `Vote: ${p.title || "Poll"}`,
       sub: Number.isFinite(closes) ? `Closes ${formatWhen(closes, clock)}` : "Open now",
       urgent: Number.isFinite(closes) && closes < now + DAY_MS,
-      route: "/polls",
+      route: `/polls/${p.id}`,
       icon: "i-lucide-vote",
       at: Number.isFinite(closes) ? closes : now + UP_NEXT_POLL_DAYS * DAY_MS,
     });

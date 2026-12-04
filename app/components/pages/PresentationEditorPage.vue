@@ -474,7 +474,7 @@ async function removeDeck() {
         <p v-else-if="pollsError" class="text-sm t-text-muted">{{ pollsError }}</p>
         <p v-else-if="!polls?.length" class="text-sm t-text-muted">
           This community has no polls yet. Create one on the
-          <NuxtLink :to="buildOrgPath('/polls')" class="t-accent-app underline">Polls</NuxtLink> page.
+          <NuxtLink :to="buildOrgPath('/polls')" class="t-accent-app underline">Decisions</NuxtLink> page.
         </p>
         <ul v-else class="divide-y t-border">
           <li v-for="poll in polls" :key="poll.id">

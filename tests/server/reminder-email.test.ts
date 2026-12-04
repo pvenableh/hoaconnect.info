@@ -93,7 +93,7 @@ describe("the reminder templates, through the partials", () => {
     ["reminder-dues", ["Total due", "$525.00", "November dues", "Pool resurfacing assessment"], "/payments", "cannot be unsubscribed"],
     ["reminder-meeting", ["Monthly board meeting", "When", "Clubhouse"], "/meetings", "these notifications are on"],
     ["reminder-violation", ["Correct by", "Fri, Nov 6", "Trash bins visible from the street"], "/requests/r1", "cannot be unsubscribed"],
-    ["reminder-poll", ["Should we repaint the fence green?", "Voting closes"], "/polls", "these notifications are on"],
+    ["reminder-poll", ["Should we repaint the fence green?", "Voting closes"], "/polls/p1", "these notifications are on"],
   ] as const)("%s: its content, a button into the portal, and the class footer last", async (template, content, path, footer) => {
     await sendReminderEmail(samples[template], ["u-plain"]);
     expect(sent).toHaveLength(1);

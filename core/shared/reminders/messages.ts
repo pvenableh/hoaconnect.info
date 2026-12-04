@@ -138,7 +138,7 @@ function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string,
           message: v.result ? `Voting closed. ${v.result}.` : "Voting closed.",
           heading: "Voting has closed",
           intro: `Voting on ${q(v.question!)} has closed.${v.result ? ` ${v.result}.` : ""}`,
-          path: "/polls",
+          path: `/polls/${v.id}`,
           ctaLabel: "See the results",
         };
       if (stage === "closing")
@@ -147,7 +147,7 @@ function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string,
           message: `Voting closes ${v.closes}. You haven't voted yet.`,
           heading: `Closes ${v.closes}`,
           intro: `Voting on ${q(v.question!)} closes ${v.closes}, and you haven't voted yet.`,
-          path: "/polls",
+          path: `/polls/${v.id}`,
           ctaLabel: "Vote now",
         };
       return {
@@ -155,7 +155,7 @@ function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string,
         message: v.closes ? `Voting is open until ${v.closes}.` : "Voting is open.",
         heading: "A new poll is open",
         intro: `The board would like your vote on ${q(v.question!)}.${v.closes ? ` Voting closes ${v.closes}.` : ""}`,
-        path: "/polls",
+        path: `/polls/${v.id}`,
         ctaLabel: "Vote",
       };
     case "request":

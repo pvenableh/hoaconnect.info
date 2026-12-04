@@ -64,7 +64,7 @@ export const CREATE_VERBS: readonly CreateVerb[] = [
   { id: "email", label: "New Email", icon: "lucide:mail", module: "email", to: "/admin/communications/compose", aliases: ["message", "newsletter", "announcement", "notice", "send"] },
   { id: "channel", label: "New Channel", icon: "lucide:messages-square", module: "channels", to: "/admin/channels?new=channel", aliases: ["chat", "conversation", "group"] },
   { id: "project", label: "New Project", icon: "lucide:kanban-square", module: "projects", to: "/admin/projects?new=project", aliases: ["task", "repair", "renovation"] },
-  { id: "poll", label: "New Poll", icon: "lucide:vote", module: "polls", to: "/polls?new=poll", aliases: ["vote", "survey", "ballot"] },
+  { id: "poll", label: "New Decision", icon: "lucide:vote", module: "polls", to: "/polls?new=poll", aliases: ["poll", "vote", "survey", "ballot", "decision"] },
   { id: "expense", label: "Log Expense", icon: "lucide:receipt", module: "expenses", to: "/admin/expenses?new=expense", aliases: ["bill", "invoice", "spend", "cost"] },
   { id: "charge", label: "New Charge", icon: "lucide:wallet", module: "payments", to: "/admin/payments?new=charge", aliases: ["dues", "assessment", "fee", "payment", "record payment"] },
 ];

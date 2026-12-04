@@ -187,7 +187,7 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
           Reveal results
           <kbd class="poll-slide__kbd text-xs">R</kbd>
         </AppButton>
-        <NuxtLink v-if="memberLink" :to="buildOrgPath('/polls')" class="poll-slide__link">
+        <NuxtLink v-if="memberLink" :to="buildOrgPath(`/polls/${poll!.id}`)" class="poll-slide__link">
           {{ viewer?.voted ? "Change your vote in Decisions" : "Vote in Decisions" }}
         </NuxtLink>
       </div>

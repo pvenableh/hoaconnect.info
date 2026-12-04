@@ -711,6 +711,12 @@
     "admin"
    ]
   },
+  "/admin/polls/x": {
+   "module": "polls",
+   "admits": [
+    "admin"
+   ]
+  },
   "/admin/presentations/x": {
    "module": "meetings",
    "admits": [
@@ -1362,6 +1368,14 @@
     "manager:meetings"
    ]
   },
+  "/manage/polls/x": {
+   "module": "polls",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:feedback"
+   ]
+  },
   "/manage/presentations/x": {
    "module": "meetings",
    "admits": [
@@ -1446,6 +1460,31 @@
    ]
   },
   "/polls": {
+   "module": "polls",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/polls/x": {
    "module": "polls",
    "admits": [
     "admin",

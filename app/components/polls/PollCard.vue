@@ -1,10 +1,16 @@
 <script setup lang="ts">
 /**
- * One decision as a card. Reads and votes go through /api/org/polls
- * (docs/spec-decisions.md): the poll arrives with the caller's own state
- * (`you`) and results as visibility allows (`results`), and every vote answers
- * with the decision as it now stands, so the card never reads Directus and
- * never counts anything itself.
+ * One decision as a glance, for the building feed and the home's vote sheet
+ * (docs/spec-decisions.md, "Pages"). The decision's own page
+ * (`/polls/:id`) carries the case, the rich options and the comments; this
+ * card links there. A poll can still be voted on here, one tap; a ballot is
+ * binding, so it is voted on its page, behind a confirm that names the unit
+ * and what the vote changes from.
+ *
+ * Reads and votes go through /api/org/polls: the poll arrives with the
+ * caller's own state (`you`) and results as visibility allows (`results`), and
+ * every vote answers with the decision as it now stands, so the card never
+ * reads Directus and never counts anything itself.
  */
 import type { Poll } from "#core/app/composables/usePolls";
 import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
@@ -22,6 +28,8 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: "changed"): void }>();
 
 const { vote, withdraw, closePoll, reopenPoll } = usePolls();
+const { buildOrgPath } = useOrgNavigation();
+const pageHref = computed(() => buildOrgPath(`/polls/${current.value.id}`));
 
 /** The decision as last answered: the prop, then each vote's answer. */
 const current = ref<Poll>(props.poll);
@@ -57,7 +65,9 @@ const myOptionIds = computed<string[]>(() => {
   return you.value?.mine?.optionIds ?? [];
 });
 const hasVoted = computed(() => myOptionIds.value.length > 0);
-const canVote = computed(() => you.value?.canVote === true);
+/** A ballot is voted on its page, behind the confirm; the card only glances at it. */
+const canVote = computed(() => you.value?.canVote === true && !isBallot.value);
+const ballotToVote = computed(() => isBallot.value && you.value?.canVote === true && !isClosed.value);
 
 const pct = (key: string) => {
   const r = results.value;
@@ -104,7 +114,7 @@ const onReopen = async () => {
 
 /** The footer's note when the caller is not voting now. */
 const notVotingNote = computed(() => {
-  if (isClosed.value || canVote.value) return null;
+  if (isClosed.value || canVote.value || ballotToVote.value) return null;
   const reason = you.value?.refusal;
   if (reason === "past_deadline") return VOTE_REFUSAL_TEXT.past_deadline;
   return showResults.value ? "Results only" : "Results when voting closes";
@@ -122,7 +132,9 @@ const notVotingNote = computed(() => {
           <span class="text-xs font-medium uppercase tracking-wide t-text-muted">{{ isBallot ? "Ballot" : "Poll" }}</span>
           <span v-if="isClosed && !hideKind" class="text-[10px] font-medium t-text-muted uppercase">Closed</span>
         </div>
-        <h3 class="font-semibold t-text" :class="{ 'mt-0.5': !hideKind || isBallot }">{{ current.title }}</h3>
+        <h3 class="font-semibold t-text" :class="{ 'mt-0.5': !hideKind || isBallot }">
+          <NuxtLink :to="pageHref" class="hover:underline">{{ current.title }}</NuxtLink>
+        </h3>
         <p v-if="current.description" class="text-sm t-text-secondary mt-1">{{ current.description }}</p>
       </div>
       <button
@@ -135,24 +147,13 @@ const notVotingNote = computed(() => {
       </button>
     </div>
 
-    <!-- A ballot: which of the caller's units they are voting for, and who set its vote. -->
-    <div v-if="isBallot && you.units.length" class="mt-3 space-y-1.5">
-      <div v-if="you.units.length > 1" class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Voting for">
-        <button
-          v-for="u in you.units"
-          :key="u.unitId"
-          type="button"
-          role="radio"
-          :aria-checked="u.unitId === unitId"
-          class="text-xs rounded-full border px-2.5 py-1"
-          :class="u.unitId === unitId ? 't-border-accent t-text-accent' : 't-border t-text-muted'"
-          @click="unitId = u.unitId"
-        >
-          Unit {{ u.unitNumber || "—" }}
-        </button>
-      </div>
-      <p v-if="unit?.vote" class="text-xs t-text-muted">
-        Your unit's vote{{ unit.vote.castBy ? `, set by ${unit.vote.castBy}` : "" }}. Any owner may change it until voting closes.
+    <!-- A ballot: the unit's vote and who set it; voting is on the decision's page. -->
+    <div v-if="isBallot && you.units.length" class="mt-3 space-y-1">
+      <p v-for="u in you.units" :key="u.unitId" class="text-xs t-text-muted">
+        <template v-if="u.vote">
+          Unit {{ u.unitNumber || "—" }} voted for {{ current.options.find((o) => o.key === u.vote!.optionId)?.label ?? u.vote.optionId }}{{ u.vote.castBy ? `, set by ${u.vote.castBy}` : "" }}.
+        </template>
+        <template v-else>Unit {{ u.unitNumber || "—" }} has not voted.</template>
       </p>
     </div>
 
@@ -203,7 +204,15 @@ const notVotingNote = computed(() => {
            showing them a ballot that would refuse them. -->
       <span v-if="notVotingNote" class="italic">{{ notVotingNote }}</span>
       <span v-if="current.allow_multiple">Multiple choice</span>
-      <span v-else-if="!isClosed && hasVoted && canVote">{{ isBallot ? "Tap another to change it" : "Tap again to change your vote" }}</span>
+      <span v-else-if="!isClosed && hasVoted && canVote">Tap again to change your vote</span>
+    </div>
+    <div class="mt-3 flex justify-end">
+      <AppButton as-child size="sm" :variant="ballotToVote ? 'default' : 'outline'">
+        <NuxtLink :to="pageHref" data-testid="poll-card-open">
+          {{ ballotToVote ? (hasVoted ? "Review your unit's vote" : "Vote on this ballot") : "See the details" }}
+          <Icon name="lucide:chevron-right" class="size-4 ml-1" />
+        </NuxtLink>
+      </AppButton>
     </div>
   </div>
 </template>

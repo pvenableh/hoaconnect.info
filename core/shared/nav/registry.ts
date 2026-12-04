@@ -111,7 +111,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "channels", kind: "operate", section: "community", label: "Channels", icon: "messages-square", path: "/admin/channels", needs: [A, mod("channels")], description: "Group chat for the board and committees." },
   // Polls has no /admin page: the member route carries the create form and
   // results for anyone the polls routes call a manager.
-  { id: "polls-admin", kind: "operate", section: "community", label: "Polls", icon: "vote", path: "/polls", needs: [A, mod("polls")], routes: ["/admin/polls"], description: "Community votes and surveys." },
+  { id: "polls-admin", kind: "operate", section: "community", label: "Decisions", icon: "vote", path: "/polls", needs: [A, mod("polls")], routes: ["/admin/polls"], description: "Polls and ballots put to the community." },
   { id: "meetings-admin", kind: "operate", section: "community", label: "Meetings", icon: "calendar-days", path: "/admin/meetings", needs: [A, mod("meetings")], routes: ["/admin/presentations"], description: "Agendas, minutes, RSVPs, and votes." },
   { id: "documents-admin", kind: "operate", section: "community", label: "Documents", icon: "file-text", path: "/admin/documents", needs: [A, mod("documents")], description: "The curated, published document library." },
   // Raw files sit under Documents (§3.2, D4).
@@ -193,7 +193,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "money-approvals", kind: "operate", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])] },
   { id: "my-requests", kind: "operate", label: "Requests", icon: "clipboard-list", path: "/requests", needs: [mod("requests")] },
   { id: "projects", kind: "operate", label: "Projects", icon: "kanban-square", path: "/projects", needs: [mod("projects")] },
-  { id: "polls", kind: "operate", label: "Polls", icon: "vote", path: "/polls", needs: [mod("polls")] },
+  { id: "polls", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [mod("polls")] },
   { id: "vendors", kind: "operate", label: "Vendors", icon: "contact", path: "/vendors", needs: [mod("vendors")] },
 
   // ── Manager areas: one entry per area that has a page ─────────────────────
@@ -204,7 +204,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
   { id: "communications", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
   { id: "documents-mgr", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [area("documents"), mod("documents")] },
-  { id: "feedback", kind: "operate", label: "Feedback", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")] },
+  { id: "feedback", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
   // The meetings page for whoever works the area; a helper's takes the resident Meetings' place.
   { id: "meetings-mgr", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/manage/meetings", needs: [area("meetings"), mod("meetings")], routes: ["/manage/presentations"], replaces: "meetings" },
   { id: "projects-mgr", kind: "operate", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [area("projects"), mod("projects")], replaces: "projects" },

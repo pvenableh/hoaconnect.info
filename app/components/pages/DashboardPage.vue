@@ -591,7 +591,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
               <NuxtLink :to="buildOrgPath('/polls')">
                 <AppButton variant="outline" class="rounded-full">
                   <Icon name="lucide:bar-chart-3" class="w-4 h-4 mr-1.5" />
-                  Polls
+                  Decisions
                 </AppButton>
               </NuxtLink>
             </div>

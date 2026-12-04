@@ -1,4 +1,10 @@
 <script setup lang="ts">
+/**
+ * Decisions (docs/spec-decisions.md, "Pages"): the community's polls and
+ * ballots, open first, then drafts for whoever runs them, then closed. Each
+ * card opens the decision's page; a draft opens in the editor. The module key
+ * and the route stay `polls`.
+ */
 import type { Poll } from "#core/app/composables/usePolls";
 
 definePageMeta({
@@ -7,29 +13,18 @@ definePageMeta({
 });
 
 const { fetchOrgPolls } = usePolls();
-
-const showNew = ref(false);
-// "+ New → New Poll" and Spotlight land here with ?new=poll. The form below
-// only renders for a viewer the polls routes call a manager.
-useCreateIntent("poll", () => {
-  showNew.value = true;
-});
+const { buildOrgPath, navigateToOrg } = useOrgNavigation();
+const base = useDecisionsBase();
 
 // The route decides who may run these — including a property manager on this
 // community's `feedback` grant, which no role check on this page could see.
-// Asking it, rather than inferring from isAdmin/isBoardMember, is what keeps the
-// page and the routes that enforce it from drifting apart.
-const { data, status, refresh } = await useAsyncData(
-  "org-polls",
-  () => fetchOrgPolls(["open", "closed", "draft"]),
-  {
-    server: false,
-    default: () => ({
-      polls: [] as Poll[],
-      viewer: { canManage: false, canVote: false, viaGrant: false },
-    }),
-  }
-);
+const { data, status } = await useAsyncData("org-polls", () => fetchOrgPolls(["open", "closed", "draft"]), {
+  server: false,
+  default: () => ({
+    polls: [] as Poll[],
+    viewer: { canManage: false, canVote: false, viaGrant: false },
+  }),
+});
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
@@ -38,68 +33,77 @@ const polls = computed(() => data.value?.polls ?? []);
 const canManage = computed(() => data.value?.viewer?.canManage === true);
 const viaGrant = computed(() => data.value?.viewer?.viaGrant === true);
 
-const openPolls = computed(() => polls.value.filter((p) => p.status !== "closed"));
-const closedPolls = computed(() => polls.value.filter((p) => p.status === "closed"));
+const byDeadline = (a: Poll, b: Poll) => String(a.closes_at ?? "9999").localeCompare(String(b.closes_at ?? "9999"));
+const openPolls = computed(() => polls.value.filter((p) => p.status === "open").sort(byDeadline));
+const drafts = computed(() => polls.value.filter((p) => p.status === "draft"));
+const closedPolls = computed(() =>
+  polls.value.filter((p) => p.status === "closed").sort((a, b) => String(b.closed_at ?? b.closes_at ?? "").localeCompare(String(a.closed_at ?? a.closes_at ?? "")))
+);
 
-const onCreated = async () => {
-  showNew.value = false;
-  await refresh();
-};
+const hrefOf = (p: Poll) => buildOrgPath(p.status === "draft" && canManage.value ? base.editor(p.id) : base.page(p.id));
+const startNew = () => navigateToOrg(base.editor("new"));
+
+// "+ New → New Poll" and Spotlight land here with ?new=poll: the editor is
+// where a decision starts (its route guard turns away anyone who cannot run one).
+useCreateIntent("poll", () => void startNew());
 </script>
 
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Polls" description="Community feedback & votes.">
+      <AppPageHeader title="Decisions" description="What the community is asked: polls for a view, ballots that decide.">
         <template v-if="viaGrant" #meta>
           <p class="text-sm t-text-muted mt-1">
             You can see these because this community granted your management company access to its feedback.
           </p>
         </template>
         <template v-if="canManage" #actions>
-          <AppButton class="rounded-full" @click="showNew = !showNew">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> New poll
+          <AppButton data-testid="decision-new" @click="startNew">
+            <Icon name="lucide:plus" class="size-4 mr-1.5" />
+            New decision
           </AppButton>
         </template>
       </AppPageHeader>
 
-      <div v-if="showNew && canManage" class="ios-card p-6">
-        <PollsPollForm @created="onCreated" @cancel="showNew = false" />
-      </div>
+      <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading decisions" /></div>
 
-      <div v-if="pending" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
+      <template v-else-if="polls.length">
+        <section v-if="openPolls.length" class="space-y-3" aria-labelledby="decisions-open">
+          <h2 id="decisions-open" class="type-section t-text">Open</h2>
+          <DecisionsDecisionCard v-for="p in openPolls" :key="p.id" :decision="p" :to="hrefOf(p)" />
+        </section>
 
-      <template v-else>
-        <div v-if="openPolls.length" class="space-y-4">
-          <PollsPollCard
-            v-for="poll in openPolls"
-            :key="poll.id"
-            :poll="poll"
-            :can-manage="canManage"
-            hide-kind
-            @changed="refresh"
-          />
-        </div>
+        <section v-if="drafts.length" class="space-y-3" aria-labelledby="decisions-drafts">
+          <h2 id="decisions-drafts" class="type-section t-text">Drafts</h2>
+          <p class="text-sm t-text-muted">Only whoever runs decisions sees a draft. Open it to put it to the community.</p>
+          <DecisionsDecisionCard v-for="p in drafts" :key="p.id" :decision="p" :to="hrefOf(p)" />
+        </section>
 
-        <div v-if="closedPolls.length" class="space-y-4">
-          <h2 class="text-sm font-medium t-text-muted pt-2">Closed</h2>
-          <PollsPollCard
-            v-for="poll in closedPolls"
-            :key="poll.id"
-            :poll="poll"
-            :can-manage="canManage"
-            hide-kind
-            @changed="refresh"
-          />
-        </div>
-
-        <div v-if="!openPolls.length && !closedPolls.length" class="py-20 text-center">
-          <div class="w-14 h-14 rounded-full t-bg-subtle flex items-center justify-center mx-auto mb-3">
-            <Icon name="lucide:bar-chart-3" class="w-7 h-7 t-text-muted" />
-          </div>
-          <p class="t-text-muted">No polls yet.</p>
-        </div>
+        <section v-if="closedPolls.length" class="space-y-3" aria-labelledby="decisions-closed">
+          <h2 id="decisions-closed" class="type-section t-text">Closed</h2>
+          <DecisionsDecisionCard v-for="p in closedPolls" :key="p.id" :decision="p" :to="hrefOf(p)" />
+        </section>
       </template>
+
+      <div v-else class="ios-card">
+        <AppEmptyState
+          icon="lucide:vote"
+          :title="canManage ? 'Ask the community something' : 'Nothing to decide right now'"
+          :description="
+            canManage
+              ? 'A poll asks members for their view. A ballot gives each unit one vote, with a quorum and a pass mark if you set them, and closes itself at its deadline.'
+              : 'When the board puts a question to the community, it appears here.'
+          "
+          size="sm"
+        >
+          <template v-if="canManage" #actions>
+            <AppButton @click="startNew">
+              <Icon name="lucide:plus" class="size-4 mr-1.5" />
+              New decision
+            </AppButton>
+          </template>
+        </AppEmptyState>
+      </div>
     </PageContainer>
   </div>
 </template>
