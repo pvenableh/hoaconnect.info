@@ -9,7 +9,15 @@
  *
  * The same function runs in the sheet (the preview) and on the server (the
  * write), so what the admin saw is what gets created.
+ *
+ * An optional VOTING WEIGHT rides along (docs/spec-decisions.md, "Voting
+ * weight"): the unit's percentage interest in the community, validated as the
+ * units page's weights sheet does (`votingWeightInput`). It is not an owner's
+ * ownership %, which splits one unit's charges among its co-owners, and the
+ * one is never derived from the other.
  */
+import { votingWeightInput, weightsStatus } from "../decisions/weighting";
+import type { WeightedUnitRow } from "../decisions/records";
 
 export type BulkUnitStatus = "active" | "inactive";
 
@@ -18,6 +26,8 @@ export interface BulkUnitRow {
   line: number;
   unit_number: string;
   status: BulkUnitStatus;
+  /** The unit's percentage interest (0 < w ≤ 100, four places), or null for none. */
+  voting_weight: number | null;
   /** Null when the row can be created. */
   error: string | null;
 }
@@ -31,6 +41,8 @@ export interface UnitPattern {
   digits?: number;
   prefix?: string;
   status?: BulkUnitStatus;
+  /** One voting weight for every unit the pattern makes; blank for none. */
+  votingWeight?: unknown;
 }
 
 /** One request never creates more than this. */
@@ -77,7 +89,7 @@ export function unitNumbersFromPattern(p: UnitPattern): { numbers: string[]; err
  * already there. The server runs this on what the sheet sends.
  */
 export function checkUnitRows(
-  rows: { line: number; unit_number: string; status: BulkUnitStatus | null }[],
+  rows: { line: number; unit_number: string; status: BulkUnitStatus | null; voting_weight?: unknown }[],
   existing: readonly string[]
 ): BulkUnitRow[] {
   const have = new Set(existing.map(unitKey));
@@ -85,15 +97,18 @@ export function checkUnitRows(
   return rows.map((r) => {
     const unit_number = String(r.unit_number ?? "").trim();
     const key = unitKey(unit_number);
+    const weight = votingWeightInput(r.voting_weight);
     let error: string | null = null;
     if (!key) error = "Unit number is missing.";
     else if (unit_number.length > MAX_UNIT_NUMBER_LENGTH) {
       error = `Unit number is longer than ${MAX_UNIT_NUMBER_LENGTH} characters.`;
     } else if (r.status === null) error = "Status must be active or inactive.";
+    else if (weight && "error" in weight) error = weight.error;
     else if (firstLine.has(key)) error = `Listed twice (also line ${firstLine.get(key)}).`;
     else if (have.has(key)) error = `Unit ${unit_number} already exists.`;
     if (key && !firstLine.has(key)) firstLine.set(key, r.line);
-    return { line: r.line, unit_number, status: r.status ?? "active", error };
+    const voting_weight = weight && "value" in weight ? weight.value : null;
+    return { line: r.line, unit_number, status: r.status ?? "active", voting_weight, error };
   });
 }
 
@@ -104,11 +119,19 @@ export function unitsFromPattern(
   const { numbers, error } = unitNumbersFromPattern(p);
   if (error) return { rows: [], error };
   const status = p.status ?? "active";
-  return { rows: checkUnitRows(numbers.map((n, i) => ({ line: i + 1, unit_number: n, status })), existing), error: null };
+  return {
+    rows: checkUnitRows(numbers.map((n, i) => ({ line: i + 1, unit_number: n, status, voting_weight: p.votingWeight })), existing),
+    error: null,
+  };
 }
 
+/** A cell that is meant as a number (a weight), not a word (a status). */
+const looksNumeric = (cell: string) => /\d/.test(cell) && /^[-+\d.,%\s]+$/.test(cell);
+
 /**
- * Pasted rows: one unit per line, `number[<tab or comma>status]`. Blank lines
+ * Pasted rows: one unit per line, `number[<tab or comma>status][<tab or
+ * comma>voting weight]`. A number in the second column is the weight
+ * (`101, 3.5714`), so the status can be left out. Blank lines
  * are skipped; a first line that reads as a header ("Unit", "Unit number") is
  * skipped too. Line numbers are the pasted lines, so an error points at the
  * line the admin can see.
@@ -122,7 +145,9 @@ export function unitsFromRows(text: string, existing: readonly string[] = []): B
     const cells = raw.split(raw.includes("\t") ? "\t" : ",").map((c) => c.trim().replace(/^"(.*)"$/, "$1"));
     if (!seenData && HEADER_WORDS.has(cells[0]!.toLowerCase())) return;
     seenData = true;
-    rows.push({ line: i + 1, unit_number: cells[0] ?? "", status: parseUnitStatus(cells[1]) });
+    const second = cells[1] ?? "";
+    const [status, weight] = looksNumeric(second) ? ["", second] : [second, cells[2] ?? ""];
+    rows.push({ line: i + 1, unit_number: cells[0] ?? "", status: parseUnitStatus(status), voting_weight: weight });
   });
   return checkUnitRows(rows, existing);
 }
@@ -130,4 +155,23 @@ export function unitsFromRows(text: string, existing: readonly string[] = []): B
 export function countRows<T extends { error: string | null }>(rows: readonly T[]) {
   const valid = rows.filter((r) => !r.error).length;
   return { valid, invalid: rows.length - valid };
+}
+
+/**
+ * What the voting-weight rule will say once these rows are added to the
+ * community's units: one unit, one vote unless EVERY active unit has a weight.
+ * Null when no unit, old or new, has a weight (nothing changes). `blocks` when
+ * only some active units would have one, which stops a ballot from opening.
+ */
+export function bulkWeightsNote(
+  existing: readonly WeightedUnitRow[],
+  rows: readonly BulkUnitRow[]
+): { readonly sentence: string; readonly blocks: boolean; readonly tone: "plain" | "warn" } | null {
+  const adding = rows
+    .filter((r) => !r.error)
+    .map((r) => ({ id: `new:${r.line}`, unit_number: r.unit_number, status: r.status, voting_weight: r.voting_weight }));
+  const all = [...existing, ...adding];
+  if (!all.some((u) => u.voting_weight !== null && u.voting_weight !== undefined && u.voting_weight !== "")) return null;
+  const s = weightsStatus(all);
+  return { sentence: `Once these are added: ${s.sentence}`, blocks: s.weighted > 0 && s.weighted < s.active, tone: s.tone };
 }

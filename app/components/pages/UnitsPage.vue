@@ -451,6 +451,7 @@ const handleDelete = async (id: string) => {
             v-model:open="showBulk"
             :organization-id="orgId"
             :existing="existingNumbers"
+            :existing-units="(units || []) as any[]"
             @created="handleBulkCreated"
           />
 

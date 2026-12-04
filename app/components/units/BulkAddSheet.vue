@@ -12,6 +12,7 @@ import {
   unitsFromPattern,
   unitsFromRows,
   countRows,
+  bulkWeightsNote,
   type BulkUnitRow,
   type BulkUnitStatus,
 } from "#core/shared/units/bulk-units";
@@ -21,6 +22,8 @@ const props = defineProps<{
   organizationId: string;
   /** Unit numbers the community already has. */
   existing: string[];
+  /** The community's units with status and voting weight, for the one-unit-one-vote rule. */
+  existingUnits?: { id: string; unit_number?: string | null; status?: string | null; voting_weight?: string | number | null }[];
 }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; created: [count: number] }>();
 
@@ -42,6 +45,7 @@ const pattern = reactive({
   unitTo: 4,
   digits: 2,
   status: "active" as BulkUnitStatus,
+  votingWeight: "",
 });
 const pasted = ref("");
 const saving = ref(false);
@@ -58,6 +62,7 @@ const built = computed<{ rows: BulkUnitRow[]; error: string | null }>(() => {
         unitTo: Number(pattern.unitTo),
         digits: Number(pattern.digits),
         status: pattern.status,
+        votingWeight: pattern.votingWeight,
       },
       props.existing
     );
@@ -65,6 +70,9 @@ const built = computed<{ rows: BulkUnitRow[]; error: string | null }>(() => {
   return { rows: unitsFromRows(pasted.value, props.existing), error: null };
 });
 const counts = computed(() => countRows(built.value.rows));
+const hasWeights = computed(() => built.value.rows.some((r) => r.voting_weight !== null));
+/** The voting-weight rule once these are in: a partial set blocks opening a ballot. */
+const weightsNote = computed(() => bulkWeightsNote((props.existingUnits ?? []) as any[], built.value.rows));
 const sample = computed(() => {
   const r = built.value.rows;
   if (!r.length) return "";
@@ -94,7 +102,7 @@ const create = async () => {
         method: "POST",
         body: {
           organizationId: props.organizationId,
-          units: valid.map((r) => ({ line: r.line, unit_number: r.unit_number, status: r.status })),
+          units: valid.map((r) => ({ line: r.line, unit_number: r.unit_number, status: r.status, voting_weight: r.voting_weight })),
         },
       }
     );
@@ -161,6 +169,13 @@ const create = async () => {
               <option value="inactive">Inactive</option>
             </select>
           </div>
+          <div class="grid gap-1.5">
+            <Label for="bulk-voting-weight">Voting weight per unit, % of the community (optional)</Label>
+            <AppInput id="bulk-voting-weight" v-model="pattern.votingWeight" inputmode="decimal" placeholder="e.g. 3.5714" aria-describedby="bulk-voting-weight-help" />
+            <p id="bulk-voting-weight-help" class="type-meta">
+              Each unit's percentage interest from your declaration, for weighted ballots. Not an owner's ownership %. Leave empty for one unit, one vote.
+            </p>
+          </div>
         </div>
 
         <div v-else class="grid gap-1.5">
@@ -170,15 +185,28 @@ const create = async () => {
             v-model="pasted"
             rows="8"
             class="font-mono text-sm"
-            placeholder="101&#10;102&#10;103, inactive"
+            placeholder="101&#10;102, inactive&#10;103, active, 3.5714"
           />
-          <p class="type-meta">Add a status after a tab or a comma: active or inactive. Active if left out.</p>
+          <p class="type-meta">
+            Columns, split by a tab or a comma: unit, status (active or inactive; active if left out), and an optional
+            voting weight: the unit's % of the community from your declaration, not an owner's ownership %. A number in
+            the second column is read as the weight.
+          </p>
         </div>
 
         <p v-if="built.error" class="type-meta text-destructive" role="alert">{{ built.error }}</p>
         <p v-else-if="built.rows.length" class="type-meta" data-testid="bulk-units-summary">
           {{ built.rows.length }} unit{{ built.rows.length === 1 ? "" : "s" }}: {{ sample }}
           <template v-if="counts.invalid"> · {{ counts.invalid }} with a problem</template>
+        </p>
+        <p
+          v-if="weightsNote"
+          class="type-meta"
+          :class="weightsNote.blocks ? 'text-destructive' : weightsNote.tone === 'warn' ? 't-text' : ''"
+          :role="weightsNote.blocks ? 'alert' : undefined"
+          data-testid="bulk-units-weights-note"
+        >
+          {{ weightsNote.sentence }}
         </p>
       </template>
 
@@ -187,6 +215,15 @@ const create = async () => {
         <p class="type-meta">
           {{ counts.valid }} to add<template v-if="counts.invalid">, {{ counts.invalid }} will be skipped</template>.
         </p>
+        <p
+          v-if="weightsNote"
+          class="type-meta"
+          :class="weightsNote.blocks ? 'text-destructive' : weightsNote.tone === 'warn' ? 't-text' : ''"
+          :role="weightsNote.blocks ? 'alert' : undefined"
+          data-testid="bulk-units-weights-note-preview"
+        >
+          {{ weightsNote.sentence }}
+        </p>
         <div class="max-h-[50dvh] overflow-auto rounded-md border t-border">
           <table class="w-full text-sm">
             <thead class="sticky top-0 t-bg">
@@ -194,6 +231,7 @@ const create = async () => {
                 <th class="px-3 py-2 font-medium">Line</th>
                 <th class="px-3 py-2 font-medium">Unit</th>
                 <th class="px-3 py-2 font-medium">Status</th>
+                <th v-if="hasWeights" class="px-3 py-2 font-medium">Voting weight (%)</th>
                 <th class="px-3 py-2 font-medium">Problem</th>
               </tr>
             </thead>
@@ -202,6 +240,7 @@ const create = async () => {
                 <td class="px-3 py-1.5 t-text-muted tabular-nums">{{ r.line }}</td>
                 <td class="px-3 py-1.5 font-medium">{{ r.unit_number || "—" }}</td>
                 <td class="px-3 py-1.5 capitalize">{{ r.status }}</td>
+                <td v-if="hasWeights" class="px-3 py-1.5 tabular-nums">{{ r.voting_weight ?? "—" }}</td>
                 <td class="px-3 py-1.5" :class="r.error ? 'text-destructive' : 't-text-muted'">{{ r.error || "Ready" }}</td>
               </tr>
             </tbody>

@@ -5,7 +5,10 @@ import { checkUnitRows, parseUnitStatus, MAX_BULK_UNITS } from "#core/shared/uni
  * Create many units at once — admin of that community only
  * (docs/plan-operate-first-ux.md Session 4).
  *
- * Body: `{ organizationId, units: [{ line?, unit_number, status? }] }`.
+ * Body: `{ organizationId, units: [{ line?, unit_number, status?, voting_weight? }] }`.
+ * `voting_weight` is the unit's percentage interest (docs/spec-decisions.md,
+ * "Voting weight"), checked as units/update checks it; never an owner's
+ * ownership %.
  * The rows are checked again here with the sheet's own function against the
  * community's units as they are now, and every valid row goes in ONE create:
  * Directus serializes writes, so a loop would cost a round trip per unit.
@@ -38,6 +41,7 @@ export default defineEventHandler(async (event) => {
       line: Number.isInteger(u?.line) ? u.line : i + 1,
       unit_number: String(u?.unit_number ?? ""),
       status: parseUnitStatus(u?.status),
+      voting_weight: u?.voting_weight,
     })),
     (existing || []).map((u) => String(u.unit_number ?? ""))
   );
@@ -49,7 +53,13 @@ export default defineEventHandler(async (event) => {
       created = (await directus.request(
         createItems(
           "hoa_units",
-          valid.map((r) => ({ organization: organizationId, unit_number: r.unit_number, status: r.status, sort: 0 }))
+          valid.map((r) => ({
+            organization: organizationId,
+            unit_number: r.unit_number,
+            status: r.status,
+            sort: 0,
+            ...(r.voting_weight !== null ? { voting_weight: r.voting_weight } : {}),
+          }))
         )
       )) as any[];
     } catch (error: any) {

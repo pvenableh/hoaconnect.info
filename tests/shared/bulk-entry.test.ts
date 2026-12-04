@@ -8,6 +8,8 @@ import {
   unitsFromPattern,
   unitsFromRows,
   countRows,
+  bulkWeightsNote,
+  checkUnitRows,
   MAX_BULK_UNITS,
 } from "#core/shared/units/bulk-units";
 import { membersFromRows, blockedEmails, splitCells, splitName } from "#core/shared/members/bulk-members";
@@ -50,7 +52,7 @@ describe("unitsFromPattern", () => {
 
   it("carries the chosen status", () => {
     const { rows } = unitsFromPattern({ floorFrom: 1, floorTo: 1, unitFrom: 1, unitTo: 1, status: "inactive" });
-    expect(rows[0]).toEqual({ line: 1, unit_number: "101", status: "inactive", error: null });
+    expect(rows[0]).toEqual({ line: 1, unit_number: "101", status: "inactive", voting_weight: null, error: null });
   });
 });
 
@@ -83,6 +85,84 @@ describe("unitsFromRows", () => {
   it("flags a missing number and one that is too long", () => {
     const rows = unitsFromRows(",active\n" + "x".repeat(41));
     expect(rows.map((r) => r.error)).toEqual(["Unit number is missing.", "Unit number is longer than 40 characters."]);
+  });
+});
+
+describe("voting weight column (docs/spec-decisions.md, Voting weight)", () => {
+  it("reads it from the third column, or the second when that is a number", () => {
+    const rows = unitsFromRows("Unit\tStatus\tVoting weight %\n101\tactive\t3.5714\n102, 2.5%\n103, inactive, 1\n104\n105\t\t4");
+    expect(rows.map((r) => [r.unit_number, r.status, r.voting_weight, r.error])).toEqual([
+      ["101", "active", 3.5714, null],
+      ["102", "active", 2.5, null],
+      ["103", "inactive", 1, null],
+      ["104", "active", null, null],
+      ["105", "active", 4, null],
+    ]);
+  });
+
+  it("refuses a weight the weights sheet would refuse, by line", () => {
+    const msg = "A voting weight is a percentage above 0 and at most 100, with up to four decimal places.";
+    const rows = unitsFromRows("101, 0\n102, 100.5\n103, 1.23456\n104, active, lots\n105, -2\n106, 100");
+    expect(rows.map((r) => [r.line, r.voting_weight, r.error])).toEqual([
+      [1, null, msg],
+      [2, null, msg],
+      [3, null, msg],
+      [4, null, msg],
+      [5, null, msg],
+      [6, 100, null],
+    ]);
+  });
+
+  it("a word in the second column is still a status, and a bad one says so first", () => {
+    expect(unitsFromRows("101, sold, 3")[0]).toMatchObject({ status: "active", error: "Status must be active or inactive." });
+  });
+
+  it("a pattern gives every unit the same weight, or none when left blank", () => {
+    const p = { floorFrom: 1, floorTo: 1, unitFrom: 1, unitTo: 2 };
+    expect(unitsFromPattern({ ...p, votingWeight: "12.5" }).rows.map((r) => r.voting_weight)).toEqual([12.5, 12.5]);
+    expect(unitsFromPattern({ ...p, votingWeight: "" }).rows.map((r) => r.voting_weight)).toEqual([null, null]);
+    expect(unitsFromPattern({ ...p, votingWeight: "200" }).rows.every((r) => r.error?.startsWith("A voting weight"))).toBe(true);
+  });
+
+  it("the server's check takes a number or a string, and absent is none", () => {
+    const rows = checkUnitRows(
+      [
+        { line: 1, unit_number: "A", status: "active", voting_weight: 50 },
+        { line: 2, unit_number: "B", status: "active", voting_weight: "50" },
+        { line: 3, unit_number: "C", status: "active" },
+        { line: 4, unit_number: "D", status: "active", voting_weight: null },
+      ],
+      []
+    );
+    expect(rows.map((r) => [r.voting_weight, r.error])).toEqual([[50, null], [50, null], [null, null], [null, null]]);
+  });
+});
+
+describe("bulkWeightsNote: one unit, one vote unless every unit has a weight", () => {
+  const unit = (id: string, w: string | null, status = "active") => ({ id, unit_number: id, status, voting_weight: w });
+
+  it("says nothing when no unit, old or new, has a weight", () => {
+    expect(bulkWeightsNote([unit("1", null)], unitsFromRows("2\n3"))).toBeNull();
+  });
+
+  it("warns that a partial set blocks a ballot: some new rows weighted", () => {
+    const note = bulkWeightsNote([], unitsFromRows("101, 50\n102"));
+    expect(note).toMatchObject({ blocks: true, tone: "warn" });
+    expect(note!.sentence).toMatch(/^Once these are added: 1 of 2 active units have a weight, so a ballot cannot open/);
+  });
+
+  it("warns when unweighted units join a weighted community", () => {
+    expect(bulkWeightsNote([unit("1", "50"), unit("2", "50")], unitsFromRows("3"))).toMatchObject({ blocks: true });
+  });
+
+  it("is plain when every active unit ends up weighted to 100%; inactive units and skipped rows do not count", () => {
+    const note = bulkWeightsNote([unit("1", "50"), unit("9", null, "inactive")], unitsFromRows("2, 50\n1, 10\n3, inactive", ["1", "9"]));
+    expect(note).toMatchObject({ blocks: false, tone: "plain" });
+    expect(note!.sentence).toContain("total 100.0000%");
+  });
+
+  it("does not block when all are weighted but the total is off", () => {
+    expect(bulkWeightsNote([], unitsFromRows("1, 30\n2, 30"))).toMatchObject({ blocks: false, tone: "warn" });
   });
 });
 
