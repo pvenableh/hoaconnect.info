@@ -65,7 +65,7 @@ export const RULE_GUIDE: Record<ReminderRule, RuleGuide> = {
     stages: { before: "Before the correction date", due: "On the correction date" },
   },
   poll: {
-    summary: "Residents a poll is for: when it opens, as it closes (only those who haven't voted), and with the result.",
+    summary: "Residents a poll is for, or the owners of a ballot's units: when it opens, as it closes (only those who, or whose unit, haven't voted), and with the result.",
     tokens: ["question", "closes", "result"],
     stages: { opened: "When it opens", closing: "Closing soon", closed: "With the result" },
   },

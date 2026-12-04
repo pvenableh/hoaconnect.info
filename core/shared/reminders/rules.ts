@@ -571,6 +571,8 @@ function polls(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
     }
     const vars = {
       id: p.id,
+      // The copy names a ballot as one (core/shared/reminders/messages.ts).
+      kind: p.ballot ? "ballot" : "poll",
       question: p.question,
       closes: Number.isFinite(closes) ? formatWhen(closes, clock) : "",
       result: stage === "closed" ? p.resultSentence || "" : "",

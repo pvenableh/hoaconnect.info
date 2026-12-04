@@ -131,12 +131,15 @@ function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string,
             path: `/requests/${v.id}`,
             ctaLabel: "View notice",
           };
-    case "poll":
+    case "poll": {
+      // A ballot is asked by unit, and its owners are asked until the unit
+      // has voted (docs/spec-decisions.md, "Reminders"); a poll by person.
+      const ballot = v.kind === "ballot";
       if (stage === "closed")
         return {
           subject: `Results: ${v.question}`,
           message: v.result ? `Voting closed. ${v.result}.` : "Voting closed.",
-          heading: "Voting has closed",
+          heading: ballot ? "The ballot has closed" : "Voting has closed",
           intro: `Voting on ${q(v.question!)} has closed.${v.result ? ` ${v.result}.` : ""}`,
           path: `/polls/${v.id}`,
           ctaLabel: "See the results",
@@ -144,20 +147,25 @@ function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string,
       if (stage === "closing")
         return {
           subject: `Closing soon: ${v.question}`,
-          message: `Voting closes ${v.closes}. You haven't voted yet.`,
+          message: ballot ? `Voting closes ${v.closes}. Your unit hasn't voted yet.` : `Voting closes ${v.closes}. You haven't voted yet.`,
           heading: `Closes ${v.closes}`,
-          intro: `Voting on ${q(v.question!)} closes ${v.closes}, and you haven't voted yet.`,
+          intro: ballot
+            ? `Voting on ${q(v.question!)} closes ${v.closes}, and your unit hasn't voted yet. Any owner of the unit can cast its vote.`
+            : `Voting on ${q(v.question!)} closes ${v.closes}, and you haven't voted yet.`,
           path: `/polls/${v.id}`,
           ctaLabel: "Vote now",
         };
       return {
-        subject: `New poll: ${v.question}`,
+        subject: ballot ? `New ballot: ${v.question}` : `New poll: ${v.question}`,
         message: v.closes ? `Voting is open until ${v.closes}.` : "Voting is open.",
-        heading: "A new poll is open",
-        intro: `The board would like your vote on ${q(v.question!)}.${v.closes ? ` Voting closes ${v.closes}.` : ""}`,
+        heading: ballot ? "A new ballot is open" : "A new poll is open",
+        intro: ballot
+          ? `The board is asking each unit to vote on ${q(v.question!)}. Any owner of the unit can cast its vote.${v.closes ? ` Voting closes ${v.closes}.` : ""}`
+          : `The board would like your vote on ${q(v.question!)}.${v.closes ? ` Voting closes ${v.closes}.` : ""}`,
         path: `/polls/${v.id}`,
         ctaLabel: "Vote",
       };
+    }
     case "request":
       return stage === "status"
         ? {

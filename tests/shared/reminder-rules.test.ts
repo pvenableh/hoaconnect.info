@@ -419,6 +419,31 @@ describe("ballots — reminded by unit (docs/spec-decisions.md, Reminders)", () 
     expect(stages(rs)).toEqual(["poll.closed:u1", "poll.closed:u2", "poll.closed:u3", "poll.closed:u4"]);
     expect(rs[0]!.vars.result).toBe("Option 1, Yes, was chosen: 2 of 4 units voted, 2 of 2 votes");
   });
+
+  it("every notice names a ballot as one, and asks the unit", () => {
+    const [opened] = run(snap({ polls: [ballot()] }), "2026-11-03T14:30:00Z");
+    expect(opened!.vars.kind).toBe("ballot");
+    const o = composeReminder([opened!]);
+    expect(o.subject).toMatch(/^New ballot: /);
+    expect(o.heading).toBe("A new ballot is open");
+    expect(o.intro).toContain("Any owner of the unit can cast its vote.");
+    expect(`${o.subject} ${o.heading} ${o.intro}`).not.toMatch(/\bpoll\b/i);
+
+    const c = composeReminder([run(snap({ polls: [ballot()] }), "2026-11-09T15:00:00Z")[0]!]);
+    expect(c.intro).toContain("your unit hasn't voted yet");
+    expect(`${c.subject} ${c.heading} ${c.intro}`).not.toMatch(/\bpoll\b|you haven't/i);
+
+    const d = composeReminder([run(snap({ polls: [ballot()] }), "2026-11-10T15:00:00Z")[0]!]);
+    expect(d.heading).toBe("The ballot has closed");
+  });
+
+  it("a poll keeps its own words", () => {
+    const poll = ballot({ ballot: null, audienceUserIds: ["u1"], voterUserIds: [] });
+    const [opened] = run(snap({ polls: [poll] }), "2026-11-03T14:30:00Z");
+    expect(opened!.vars.kind).toBe("poll");
+    expect(composeReminder([opened!])).toMatchObject({ heading: "A new poll is open" });
+    expect(composeReminder([opened!]).subject).toMatch(/^New poll: /);
+  });
 });
 
 describe("coverage — vendor coverage ending, to the admins (bell)", () => {
