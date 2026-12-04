@@ -34,7 +34,7 @@ export const HELPER_AREA_COPY: Readonly<Record<HelperAreaKey, { label: string; d
   },
   feedback: {
     label: "Community feedback",
-    desc: "Create polls, see live results, and close or reopen them.",
+    desc: "Create polls, see live results, close or reopen them, and move ideas through review.",
   },
   projects: {
     label: "Projects",
