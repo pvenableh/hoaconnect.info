@@ -2,7 +2,7 @@
  * The signed-out page reads (docs/spec-pages.md, "Routes"; Decided 2, 6):
  * GET /api/public/pages/:orgSlug/:pageSlug answers a published PUBLIC page
  * only, with written blocks only and an explicit allow list of fields;
- * GET /api/public/pages/file/:id serves only a `record-page` file that such a
+ * GET /api/public/page-files/:id serves only a `record-page` file that such a
  * page names. Everything else is the same 404, and neither needs a session.
  * Against the in-memory community (__fixtures__/pages-db.ts).
  */
@@ -20,7 +20,7 @@ let read: Handler, file: Handler;
 beforeAll(async () => {
   stubPageGlobals(state);
   read = (await import("#core/server/api/public/pages/[orgSlug]/[pageSlug].get")).default as Handler;
-  file = (await import("#core/server/api/public/pages/file/[id].get")).default as Handler;
+  file = (await import("#core/server/api/public/page-files/[id].get")).default as Handler;
 });
 
 beforeEach(() => {
@@ -88,7 +88,7 @@ describe("GET /api/public/pages/:orgSlug/:pageSlug", () => {
   });
 });
 
-describe("GET /api/public/pages/file/:id", () => {
+describe("GET /api/public/page-files/:id", () => {
   it("serves a published public page's cover and block image, signed out", async () => {
     await expect(serve(FILE.cover)).resolves.toEqual({ streamed: FILE.cover });
     await expect(serve(FILE.block)).resolves.toEqual({ streamed: FILE.block });

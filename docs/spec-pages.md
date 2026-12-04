@@ -51,7 +51,7 @@ Not in this spec (each is a later spec if wanted): the connection feed block (bl
   - `space_map` — `mapId`. The map as the viewer would see it on `/[slug]/spaces`: their own pins highlighted, every other space a blank shape (Spaces, Decided 2). A viewer with no space on that map sees the block's empty line.
   - `connection_feed` — reserved for block 4; the normalizer drops it until then.
 
-**Page images** (cover, and images inside content blocks): record files with the new mark `record-page`, in `records/pages`, counted toward storage (`addOrgStorageUsage`). The public image rule does not serve them, so a members' page's photos never leak by file id. `mayOpenPageFile` (`core/server/utils/page-files.ts`): file → the page naming it → the caller may open that page. A file no page names is served to no one. Signed-out visitors of a public page get its images through `GET /api/public/pages/file/:id`, which serves only a `record-page` file named by a published public page.
+**Page images** (cover, and images inside content blocks): record files with the new mark `record-page`, in `records/pages`, counted toward storage (`addOrgStorageUsage`). The public image rule does not serve them, so a members' page's photos never leak by file id. `mayOpenPageFile` (`core/server/utils/page-files.ts`): file → the page naming it → the caller may open that page. A file no page names is served to no one. Signed-out visitors of a public page get its images through `GET /api/public/page-files/:id`, which serves only a `record-page` file named by a published public page.
 
 ## Who sees a page
 
@@ -94,7 +94,7 @@ All under `/api/org/pages`, session required, `orgId` or `slug`, reads batched w
 | `PUT /order` | edit | Every page's `sort` at once |
 | `POST /:id/files` | edit | Upload a cover or block image as a `record-page` file; JPEG, PNG, WebP; resized with `image-optimize.ts` |
 | `GET /api/public/pages/:orgSlug/:pageSlug` | anyone | A published public page, written blocks only; `PUBLIC_ORG_FIELDS`-style allow list of what it returns |
-| `GET /api/public/pages/file/:id` | anyone | A `record-page` file a published public page names |
+| `GET /api/public/page-files/:id` | anyone | A `record-page` file a published public page names |
 
 **Live block resolution** (`core/server/utils/page-blocks.ts`): collect every ref on the page, read them in one `getRoleContextWith` batch (polls with their options, the ideas list, documents in the categories and folders, maps with the caller's spaces), then hand each block to the same pure view function its own route uses (`decisionView`, `ideaOut`, the member map answer). No live block reads anything its own page would not; a test pins that the answers match.
 

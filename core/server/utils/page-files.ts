@@ -10,7 +10,7 @@
  *   - the asset proxy, which asks `mayOpenPageFile`: file → a page of its
  *     community that names it (its cover, or an image in one of its content
  *     blocks, `pageBlockFileIds`) → `canOpenPage` for the caller;
- *   - `GET /api/public/pages/file/:id`, which asks `isPublicPageFile`: a
+ *   - `GET /api/public/page-files/:id`, which asks `isPublicPageFile`: a
  *     published PUBLIC page names it.
  *
  * A file no page names is served to no one.

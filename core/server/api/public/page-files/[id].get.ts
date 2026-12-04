@@ -1,5 +1,5 @@
 /**
- * GET /api/public/pages/file/:id — an image of a PUBLIC page, for anyone, no
+ * GET /api/public/page-files/:id — an image of a PUBLIC page, for anyone, no
  * session (docs/spec-pages.md, "Page images").
  *
  * Serves only a `record-page` file that a published public page names (its

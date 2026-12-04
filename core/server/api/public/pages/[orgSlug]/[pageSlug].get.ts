@@ -11,7 +11,7 @@
  * What it returns is an allow list (PUBLIC_PAGE_FIELDS), as
  * core/server/utils/public-org.ts is for the community: no id, author,
  * status, sort or dates beyond the first publish and the last edit. Its
- * images come through GET /api/public/pages/file/:id.
+ * images come through GET /api/public/page-files/:id.
  *
  * One request: the community and the page, by slug.
  */
