@@ -303,6 +303,13 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("hoa_idea_supports", "Idea supports", FULL_ONLY),
   direct("hoa_idea_reports", "Idea reports", FULL_ONLY),
   direct("hoa_idea_events", "Idea history", BOTH, { redact: ["actor"] }),
+  // Spaces (docs/spec-spaces.md, "Exports"): the shareable copy keeps who has
+  // which space and the history, without the board's notes on a space or who
+  // assigned and released it. Map images go with the record files.
+  direct("hoa_space_types", "Space types", BOTH),
+  direct("hoa_space_maps", "Space maps", BOTH),
+  direct("hoa_spaces", "Spaces", BOTH, { redact: ["notes"] }),
+  direct("hoa_space_assignments", "Space assignment history", BOTH, { redact: ["assigned_by", "ended_by"] }),
   direct("hoa_announcements", "Announcements", BOTH),
   direct("hoa_acknowledgments", "Notice acknowledgments", BOTH),
   direct("hoa_forms", "Forms to sign", BOTH),

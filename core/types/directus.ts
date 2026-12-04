@@ -2341,6 +2341,100 @@ export interface HoaResponsibilityAssignee {
 	user_updated?: DirectusUser | string | null;
 }
 
+export interface HoaSpaceAssignment {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	space: HoaSpace | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Empty once the unit is deleted; unit_number stays. */
+	unit?: HoaUnit | string | null;
+	/** @description The unit's number when assigned, frozen, so history reads after a rename or delete. */
+	unit_number?: string | null;
+	/** @description Its date of record. Today or earlier, never later. @required */
+	starts_on: string;
+	/** @description Empty: the current assignment. Its last day otherwise. */
+	ends_on?: string | null;
+	note?: string | null;
+	/** @description Who assigned it. */
+	assigned_by?: DirectusUser | string | null;
+	/** @description Who released or replaced it. */
+	ended_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
+export interface HoaSpaceMap {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description "Garage level P1". @required */
+	title: string;
+	/** @description Floor plan: an image with pins. Grid: rows × columns, one space per cell. @required */
+	kind: 'floor_plan' | 'grid';
+	/** @description Floor plans: the plan, a record file (record-space-map) in Records › Spaces, served through the asset proxy. */
+	image?: DirectusFile | string | null;
+	/** @description The stored image's width in pixels. */
+	width?: number | null;
+	/** @description The stored image's height in pixels. */
+	height?: number | null;
+	/** @description Grids: rows, 1–40. */
+	grid_rows?: number | null;
+	/** @description Grids: columns, 1–40. */
+	grid_columns?: number | null;
+	sort?: number | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface HoaSpace {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The community's space type. */
+	type?: HoaSpaceType | string | null;
+	/** @description "P-14", "Locker 7". Unique in the community, case ignored. Checked by the route. @required */
+	label: string;
+	/** @description Empty: on no map, still in the list. */
+	map?: HoaSpaceMap | string | null;
+	/** @description Floor plans: the pin across the image, as a share 0–1, so it survives a resized image. */
+	pin_x?: number | null;
+	/** @description Floor plans: the pin down the image, as a share 0–1. */
+	pin_y?: number | null;
+	/** @description Grids: the cell's row, from 1. */
+	grid_row?: number | null;
+	/** @description Grids: the cell's column, from 1. */
+	grid_column?: number | null;
+	/** @description Assigned is set by the assignment routes only. */
+	status?: 'available' | 'assigned' | 'out_of_service';
+	/** @description The current assignment's unit, kept by the routes so a list never reads history. */
+	current_unit?: HoaUnit | string | null;
+	/** @description The board's notes ("EV charger", "low clearance"). Never shown to members. At most 1 000 characters. */
+	notes?: string | null;
+	/** @description Shown to the unit it is assigned to ("Fob opens the left gate"). */
+	member_note?: string | null;
+	sort?: number | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface HoaSpaceType {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Unique in the community, case ignored. Checked by the route. @required */
+	label: string;
+	/** @description A lucide icon name from SPACE_TYPE_ICONS (core/shared/spaces/types.ts). Checked by the route. */
+	icon?: string | null;
+	sort?: number | null;
+	/** @description No longer offered for new spaces; spaces that have it keep it. A type in use is archived, never deleted. */
+	archived?: boolean;
+	date_created?: string | null;
+}
+
 export interface HoaStatuteFlag {
 	/** @primaryKey */
 	id: string;
@@ -3545,6 +3639,10 @@ export interface Schema {
 	hoa_responsibilities: HoaResponsibility[];
 	hoa_responsibilities_files: HoaResponsibilitiesFile[];
 	hoa_responsibility_assignees: HoaResponsibilityAssignee[];
+	hoa_space_assignments: HoaSpaceAssignment[];
+	hoa_space_maps: HoaSpaceMap[];
+	hoa_spaces: HoaSpace[];
+	hoa_space_types: HoaSpaceType[];
 	hoa_statute_flags: HoaStatuteFlag[];
 	hoa_statute_flags_provisions: HoaStatuteFlagsProvision[];
 	hoa_statute_flags_references: HoaStatuteFlagsReference[];
@@ -3697,6 +3795,10 @@ export enum CollectionNames {
 	hoa_responsibilities = 'hoa_responsibilities',
 	hoa_responsibilities_files = 'hoa_responsibilities_files',
 	hoa_responsibility_assignees = 'hoa_responsibility_assignees',
+	hoa_space_assignments = 'hoa_space_assignments',
+	hoa_space_maps = 'hoa_space_maps',
+	hoa_spaces = 'hoa_spaces',
+	hoa_space_types = 'hoa_space_types',
 	hoa_statute_flags = 'hoa_statute_flags',
 	hoa_statute_flags_provisions = 'hoa_statute_flags_provisions',
 	hoa_statute_flags_references = 'hoa_statute_flags_references',

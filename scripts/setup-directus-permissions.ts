@@ -591,6 +591,40 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
     description: "Idea history (routes only)",
   },
 
+  // ========== Spaces (docs/spec-spaces.md): routes only, no policy ==========
+  {
+    collection: "hoa_space_types",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Space types (routes only)",
+  },
+  {
+    collection: "hoa_space_maps",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Space maps (routes only)",
+  },
+  {
+    collection: "hoa_spaces",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Spaces (routes only)",
+  },
+  {
+    collection: "hoa_space_assignments",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Space assignment history (routes only)",
+  },
+
   // ========== Settings & Branding ==========
   {
     collection: "block_settings",
