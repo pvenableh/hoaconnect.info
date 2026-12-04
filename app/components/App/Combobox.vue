@@ -9,7 +9,8 @@
     rule), so the bare input here is reka's ComboboxInput;
   - the list is floating chrome, the same material as Popover / DropdownMenu,
     opening from the start edge at the trigger's width;
-  - items keep room on the right for an absolute check, so labels never shift.
+  - items keep room on the right for an absolute check, so labels never shift;
+  - the list is z-[80], above AppBottomSheet (70), so it shows inside a sheet.
 
   `.glass-surface` paints background, border and shadow unlayered, so it beats
   the stock list's `bg-popover border shadow-md`; the rest are class swaps
@@ -84,7 +85,7 @@ const labelOf = (value: unknown) =>
     <ComboboxList
       align="start"
       :side-offset="6"
-      class="glass-surface glass-surface--strong chrome-float w-(--reka-combobox-trigger-width) min-w-[8rem] rounded-xl p-1"
+      class="glass-surface glass-surface--strong chrome-float w-(--reka-combobox-trigger-width) min-w-[8rem] rounded-xl p-1 z-[80]"
     >
       <ComboboxViewport class="max-h-72">
         <ComboboxEmpty class="helper-text text-xs">{{ emptyText }}</ComboboxEmpty>

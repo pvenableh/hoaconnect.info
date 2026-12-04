@@ -10,6 +10,10 @@
 
   Use <AppSelectContent> in the app; <SelectContent> only inside ui/. Every other prop and
   listener (align, side-offset, …) falls through to the stock component.
+
+  z-[80]: above AppBottomSheet (z-index 70), as ConfirmDialog is. The stock
+  list is z-50 and reka copies it to the teleported wrapper, so a Select inside
+  a sheet opened under the sheet, out of sight and out of reach.
 -->
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue";
@@ -22,7 +26,7 @@ const props = defineProps<{
 </script>
 
 <template>
-  <SelectContent :class="cn('glass-surface glass-surface--strong rounded-xl', props.class)">
+  <SelectContent :class="cn('glass-surface glass-surface--strong rounded-xl z-[80]', props.class)">
     <slot />
   </SelectContent>
 </template>
