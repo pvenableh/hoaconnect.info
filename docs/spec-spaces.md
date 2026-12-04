@@ -155,3 +155,9 @@ Where the build differs from the text above:
 - **The demo purge covers both demo communities** (`purgeDemoContent`), not only `demo`.
 - **The space sheet offers Delete only when a space was never assigned.** Before, it offered Delete and the server refused it.
 - **A pin clash cannot be made in the editor**, because it ignores a click on a taken cell. The server's 409 with labels, and the editor's alert, show only for a stale or hand-made request.
+
+## Built (step 6, 2026-12-04)
+
+- Nothing in the app reads or writes `hoa_vehicles.parking_spot`. The unit records routes refuse it with "Spaces replaced parking spots", a change request drops it, and `{{parking_spot}}` keeps its name and reads the space's label (empty when the vehicle is on no space of its unit).
+- `scripts/migrate-parking-spots.ts` now reads an import file (`--from=<csv|json> --org=<id|slug>`, columns `vehicle`, `spot`); `scripts/migrate-1033.ts` writes that file instead of the field.
+- The field was dropped with the operator's approval (`pnpm drop:vehicle-parking-spot --force`): one orphaned 1033 Lenox vehicle with no unit (Audi, spot "1", a space that already exists) lost its text. `pnpm generate:types` removed `parking_spot` from `HoaVehicle`; typecheck passes.

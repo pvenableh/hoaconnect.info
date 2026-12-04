@@ -2608,7 +2608,6 @@ export interface HoaVehicle {
 	model?: string | null;
 	year?: string | null;
 	license_plate?: string | null;
-	parking_spot?: string | null;
 	image?: DirectusFile | string | null;
 	member_id?: HoaMember | string | null;
 	/** @description Tenancy (denormalized from member/unit) */
