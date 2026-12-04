@@ -3,6 +3,7 @@
 // audited against this exact object (scripts/audit-public-policy.ts).
 import { describe, expect, it } from "vitest";
 import { GOVERNING_FILE_MARKER, GOVERNING_FILE_PREFIX, isGoverningFileMarker } from "#core/shared/governing/files";
+import { RECORD_FILE_MARKS } from "#core/shared/records/files";
 import { isPublicFile, PUBLIC_FILES_FIELDS, PUBLIC_FILES_FILTER } from "../../scripts/lib/public-files";
 
 describe("public file read", () => {
@@ -34,6 +35,11 @@ describe("public file read", () => {
     expect(isPublicFile({ type: "image/png", description: "support-upload:u1" })).toBe(false);
     // A record's file: a photo receipt is the books' readers', not everyone's.
     expect(isPublicFile({ type: "image/jpeg", description: "record-expense-receipt" })).toBe(false);
+    // Every record mark, a page's cover and images (record-page) among them.
+    for (const mark of Object.values(RECORD_FILE_MARKS)) {
+      expect([mark, isPublicFile({ type: "image/webp", description: mark })]).toEqual([mark, false]);
+    }
+    expect(RECORD_FILE_MARKS.page).toBe("record-page");
     expect(isPublicFile({ type: "application/pdf", description: null })).toBe(false);
     expect(isPublicFile({ type: null, description: null })).toBe(false);
   });
