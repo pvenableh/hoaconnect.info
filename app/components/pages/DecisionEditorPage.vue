@@ -281,7 +281,10 @@ async function confirmOpen() {
         throw new Error("It did not open.");
       }
       preflight.value = null;
-      toast.success(ballot.value ? "Ballot opened. Owners are told." : "Poll opened. Members are told.");
+      const moved = answer.ideasMoved?.length ?? 0;
+      toast.success(ballot.value ? "Ballot opened. Owners are told." : "Poll opened. Members are told.", {
+        description: moved ? `${moved} ${moved === 1 ? "idea now shows" : "ideas now show"} "Put to a vote".` : undefined,
+      });
       await navigateToOrg(base.page(props.decisionId));
     },
     "Couldn't open it"

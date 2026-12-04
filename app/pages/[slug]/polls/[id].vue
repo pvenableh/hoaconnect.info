@@ -33,6 +33,8 @@ await useSelectedOrg();
 
 const decision = ref<Poll | null>(null);
 const viewer = ref<PollViewer | null>(null);
+/** The idea it was put from (docs/spec-ideas.md, "From an idea"), when the caller may see it. */
+const fromIdea = ref<{ id: string; title: string } | null>(null);
 const loadError = ref<string | null>(null);
 const loaded = ref(false);
 
@@ -42,6 +44,7 @@ async function load() {
     const answer = await getDecision(pollId.value);
     decision.value = answer.decision;
     viewer.value = answer.viewer;
+    fromIdea.value = answer.idea ?? null;
   } catch (e: any) {
     const code = e?.statusCode ?? e?.status;
     decision.value = null;
@@ -250,6 +253,12 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
             <NuxtLink :to="buildOrgPath(base.editor(d.id))">Back to the editor</NuxtLink>
           </AppButton>
         </div>
+
+        <p v-if="fromIdea" class="text-sm t-text-secondary" data-testid="decision-from-idea">
+          <Icon name="lucide:lightbulb" class="size-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
+          From an idea:
+          <NuxtLink :to="buildOrgPath(`/ideas/${fromIdea.id}`)" class="t-accent-app underline">{{ fromIdea.title }}</NuxtLink>
+        </p>
 
         <div v-if="d.cover" class="decision-cover rounded-2xl overflow-hidden t-bg-subtle">
           <img :src="`${d.cover.url}?width=1600&height=600&fit=cover`" alt="" class="size-full object-cover" />

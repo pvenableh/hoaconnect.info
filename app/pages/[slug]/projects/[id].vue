@@ -49,7 +49,12 @@ const today = new Date().toISOString().slice(0, 10);
             {{ PROJECT_STATUS_META[(project.status as string) || 'planning']?.label }}
           </span>
           <h1 class="text-2xl font-semibold tracking-tight t-text mt-1">{{ project.title }}</h1>
-          <p v-if="project.description" class="mt-2 t-text-secondary" v-html="project.description" />
+          <p v-if="project.description" class="mt-2 t-text-secondary whitespace-pre-line">{{ project.description }}</p>
+          <p v-if="project.idea" class="text-sm t-text-secondary mt-3" data-testid="project-from-idea">
+            <Icon name="lucide:lightbulb" class="w-4 h-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
+            From an idea:
+            <NuxtLink :to="buildOrgPath(`/ideas/${project.idea.id}`)" class="t-accent-app underline">{{ project.idea.title }}</NuxtLink>
+          </p>
           <p v-if="fmt(project.due_date)" class="text-sm t-text-muted mt-3 inline-flex items-center gap-1" data-testid="project-target">
             <Icon name="lucide:calendar" class="w-4 h-4" />Target completion {{ fmt(project.due_date) }}
             <span v-if="isProjectOverdue(project, today)" class="font-medium text-destructive">· Overdue</span>

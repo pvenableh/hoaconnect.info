@@ -38,6 +38,8 @@ export interface ProjectRow {
   files?: any[] | null;
   /** Σ of payment_expenses.project rolled up server-side (elevated only). */
   expense_total?: number | null;
+  /** The idea this project came from (GET /:id only; docs/spec-ideas.md). */
+  idea?: { id: string; title: string } | null;
   date_created?: string | null;
   date_updated?: string | null;
 }

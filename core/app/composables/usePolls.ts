@@ -52,6 +52,8 @@ export interface OpenAnswer {
   opened: boolean;
   openedAt?: string;
   preflight: OpenPreflight;
+  /** Ideas linked to it that the opening moved to `voting` (docs/spec-ideas.md). */
+  ideasMoved?: string[];
 }
 
 const NO_VIEWER: PollViewer = { canManage: false, canVote: false, viaGrant: false };
@@ -101,9 +103,9 @@ export const usePolls = () => {
   };
 
   /** One decision with the caller's state and its results, as `GET /api/org/polls/:id` gives it. */
-  const getDecision = async (id: string): Promise<{ decision: Poll; viewer: PollViewer }> => {
+  const getDecision = async (id: string): Promise<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null }> => {
     if (!hasOrg()) throw new Error("No organization selected");
-    return await $fetch<{ decision: Poll; viewer: PollViewer }>(`/api/org/polls/${encodeURIComponent(id)}`, {
+    return await $fetch<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null }>(`/api/org/polls/${encodeURIComponent(id)}`, {
       query: orgParam(),
     });
   };

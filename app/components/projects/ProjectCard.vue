@@ -77,7 +77,7 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
       </span>
     </div>
 
-    <p v-if="project.description" class="mt-1 text-sm t-text-muted line-clamp-2" v-html="project.description" />
+    <p v-if="project.description" class="mt-1 text-sm t-text-muted line-clamp-2">{{ project.description }}</p>
 
     <div v-if="teamName" class="mt-2 flex items-center gap-1.5">
       <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: teamColor || 'var(--theme-accent-primary)' }" />

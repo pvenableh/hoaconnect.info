@@ -3,6 +3,8 @@ definePageMeta({
   middleware: ["admin", "subscription"],
   layout: "auth",
 });
+
+const { isEnabled } = useModules();
 </script>
 
 <template>
@@ -11,11 +13,16 @@ definePageMeta({
       <div>
         <h1 class="text-2xl font-semibold t-text">Moderation</h1>
         <p class="text-sm t-text-muted mt-0.5">
-          Review reported comments. Hiding a comment removes it from members.
+          Review what members reported. Hiding a comment or an idea removes it from members.
         </p>
       </div>
 
-      <ModerationQueue />
+      <section class="space-y-4" aria-labelledby="moderation-comments">
+        <h2 id="moderation-comments" class="type-section t-text">Reported comments</h2>
+        <ModerationQueue />
+      </section>
+
+      <IdeasIdeaReportsSection v-if="isEnabled('ideas')" />
     </PageContainer>
   </div>
 </template>

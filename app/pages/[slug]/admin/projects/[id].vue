@@ -192,7 +192,12 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             </div>
           </div>
 
-          <p v-if="project.description" class="mt-3 t-text-secondary" v-html="project.description" />
+          <p v-if="project.description" class="mt-3 t-text-secondary whitespace-pre-line">{{ project.description }}</p>
+          <p v-if="project.idea" class="text-sm t-text-secondary mt-3" data-testid="project-from-idea">
+            <Icon name="lucide:lightbulb" class="w-4 h-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
+            From an idea:
+            <NuxtLink :to="buildOrgPath(`/ideas/${project.idea.id}`)" class="t-accent-app underline">{{ project.idea.title }}</NuxtLink>
+          </p>
         </div>
 
         <!-- Edit form -->
