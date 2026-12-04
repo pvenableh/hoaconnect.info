@@ -13,8 +13,7 @@
  * quorum_percent?, threshold_percent?, threshold_base? }`. `options` is the
  * rich list `PUT /:id/options` takes (editing.ts `normalizeOptions`); each
  * becomes a `hoa_poll_options` row whose id is `decisionOptionId(poll, key)`.
- * The JSON `options` column is still required, so it is written as a mirror
- * of keys and labels until step 6 drops it.
+ * There is no JSON `options` column any more (scripts/drop-poll-options-column.ts).
  *
  * `usePolls().createPoll()` was a client-side Directus insert, which works for
  * an org admin and fails on a toast for the one party the `feedback` grant was
@@ -44,7 +43,7 @@
 
 import { createItem, createItems, deleteItem } from "@directus/sdk";
 import { decisionOptionId } from "#core/server/utils/decision-ids";
-import { draftFields, normalizeOptions, optionsMirror } from "#core/shared/decisions/editing";
+import { draftFields, normalizeOptions } from "#core/shared/decisions/editing";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -73,7 +72,6 @@ export default defineEventHandler(async (event) => {
     createItem("hoa_polls", {
       ...fields.value,
       kind,
-      options: optionsMirror(options.value),
       status: "draft",
       // From the resolved org, never from the body — the only thing standing
       // between a poll and the wrong community is that this line is not
@@ -92,7 +90,7 @@ export default defineEventHandler(async (event) => {
       )
     );
   } catch (e) {
-    // A decision with no option rows would read from its mirror and could
+    // A decision with no option rows would have no options and could
     // never gain files; take it back rather than leave it half made.
     await directus.request(deleteItem("hoa_polls", id)).catch(() => {});
     throw e;

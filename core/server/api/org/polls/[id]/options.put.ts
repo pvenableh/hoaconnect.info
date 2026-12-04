@@ -7,8 +7,7 @@
  * cost_note? }` (editing.ts `normalizeOptions`): one sent with its key keeps
  * its row and its images and attachments; one sent without gets a new key; an
  * option left out is deleted with its files. Rows are written with the id
- * `decisionOptionId(poll, key)`; the JSON `options` mirror on the decision is
- * rewritten to match until step 6 drops it.
+ * `decisionOptionId(poll, key)`.
  *
  * 409 `locked` once the decision is open: a vote was cast against what the
  * options said. Who: whoever runs decisions. Reads are one request.
@@ -17,7 +16,7 @@ import { createItems, deleteItems, updateItem } from "@directus/sdk";
 import { decisionOptionId } from "#core/server/utils/decision-ids";
 import { decisionFileSpecs, removeDecisionFiles } from "#core/server/utils/decision-files";
 import { loadDecisionToEdit, OPTION_FIELDS } from "#core/server/utils/decision-reads";
-import { normalizeOptions, optionChanged, optionsMirror } from "#core/shared/decisions/editing";
+import { normalizeOptions, optionChanged } from "#core/shared/decisions/editing";
 import { refId } from "#core/shared/decisions/records";
 import { optionsOf } from "#core/shared/decisions/view";
 
@@ -65,7 +64,6 @@ export default defineEventHandler(async (event) => {
     const { key: _key, ...fields } = o;
     await directus.request(updateItem("hoa_poll_options", String(before.id), fields as any));
   }
-  await directus.request(updateItem("hoa_polls", pollId, { options: optionsMirror(next) } as any));
   await removeDecisionFiles(orgId, orphaned);
 
   const written = next.map((o) => ({ id: existing.get(o.key)?.id ?? decisionOptionId(pollId, o.key), ...o }));

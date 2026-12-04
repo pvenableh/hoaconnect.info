@@ -1,6 +1,6 @@
 /**
  * Drafting a decision (docs/spec-decisions.md, "Routes", step 4): create makes
- * a draft with option rows (UUIDv5 ids, keys) and the JSON mirror; PATCH edits
+ * a draft with option rows (UUIDv5 ids, keys) and no JSON mirror; PATCH edits
  * a draft fully and an open decision only in its write-up, summary and a later
  * deadline; PUT /:id/options replaces a draft's list (add, edit, remove,
  * reorder), deleting a removed option's files, and is locked once it opens.
@@ -47,7 +47,7 @@ const optionRows = (poll: string) => state.db.hoa_poll_options!.filter((o) => o.
 describe("POST /api/org/polls/create", () => {
   const make = (body: Record<string, unknown>) => create(ev({ body: { orgId: ORG, title: "Lobby paint", options: [{ label: "Sage" }, { label: "Slate" }], ...body } }));
 
-  it("makes a ballot draft with option rows keyed and id'd by UUIDv5, and the JSON mirror", async () => {
+  it("makes a ballot draft with option rows keyed and id'd by UUIDv5, and no JSON mirror", async () => {
     const res = await make({
       kind: "ballot",
       body: "<p>Why <script>x()</script>now</p>",
@@ -66,8 +66,8 @@ describe("POST /api/org/polls/create", () => {
       results_visibility: "after_close",
       quorum_percent: 50,
       body: "<p>Why now</p>",
-      options: [{ id: "o1", label: "Sage" }, { id: "o2", label: "Slate" }],
     });
+    expect(poll).not.toHaveProperty("options");
     expect(optionRows(res.id)).toEqual([
       { id: decisionOptionId(res.id, "o1"), poll: res.id, organization: ORG, key: "o1", sort: 1, label: "Sage", summary: "Soft", tags: ["Low VOC"], cost: 1200, cost_note: "per floor" },
       { id: decisionOptionId(res.id, "o2"), poll: res.id, organization: ORG, key: "o2", sort: 2, label: "Slate", summary: null, tags: [], cost: null, cost_note: null },
@@ -166,12 +166,8 @@ describe("PUT /api/org/polls/:id/options", () => {
     expect(state.db.hoa_poll_options_images).toEqual([{ id: "j3", hoa_poll_options_id: "draft-oa", directus_files_id: "f-keep", sort: 1 }]);
     expect(state.db.hoa_poll_options_attachments).toEqual([]);
     expect(state.db.directus_files!.map((f) => f.id)).toEqual(["f-keep"]);
-    // The mirror follows.
-    expect(state.db.hoa_polls!.find((p) => p.id === "draft")!.options).toEqual([
-      { id: "o1", label: "Brand new" },
-      { id: "a", label: "Option A, renamed" },
-      { id: "o2", label: "Another" },
-    ]);
+    // No mirror: the decision row is not written.
+    expect(state.db.hoa_polls!.find((p) => p.id === "draft")!.options).toBeUndefined();
   });
 
   it("an unchanged list writes no option row", async () => {

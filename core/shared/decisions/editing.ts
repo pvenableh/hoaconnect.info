@@ -139,11 +139,6 @@ export function normalizeOptions(raw: unknown): Checked<OptionInput[]> {
   return accept(out);
 }
 
-/** The JSON `options` mirror on `hoa_polls` (required until step 6 drops it): `{ id: key, label }`. */
-export function optionsMirror(options: readonly Pick<OptionInput, "key" | "label">[]): { id: string; label: string }[] {
-  return options.map((o) => ({ id: o.key, label: o.label }));
-}
-
 /** Did anything an option row holds change? */
 export function optionChanged(
   before: { label?: unknown; summary?: unknown; tags?: unknown; cost?: unknown; cost_note?: unknown; sort?: unknown },

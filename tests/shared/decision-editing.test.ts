@@ -5,7 +5,7 @@
  * ever moves later.
  */
 import { describe, expect, it } from "vitest";
-import { decisionPatch, deadlineMove, draftFields, normalizeOptions, optionChanged, optionsLocked, optionsMirror } from "#core/shared/decisions/editing";
+import { decisionPatch, deadlineMove, draftFields, normalizeOptions, optionChanged, optionsLocked } from "#core/shared/decisions/editing";
 
 const NOW = new Date("2026-12-05T12:00:00Z");
 const opt = (label: string, extra: Record<string, unknown> = {}) => ({ label, ...extra });
@@ -54,10 +54,9 @@ describe("normalizeOptions", () => {
     expect(reason(Array.from({ length: 12 }, (_, i) => opt(`O${i}`)))).toBeNull();
   });
 
-  it("mirrors keys and labels for the JSON column, and sees what changed", () => {
+  it("sees what changed", () => {
     const r = normalizeOptions([opt("A", { key: "a" }), opt("B", { key: "b" })]);
     if (!r.ok) throw new Error(r.sentence);
-    expect(optionsMirror(r.value)).toEqual([{ id: "a", label: "A" }, { id: "b", label: "B" }]);
     const row = { label: "A", summary: null, tags: [], cost: null, cost_note: null, sort: 1 };
     expect(optionChanged(row, r.value[0]!)).toBe(false);
     expect(optionChanged({ ...row, sort: 2 }, r.value[0]!)).toBe(true);

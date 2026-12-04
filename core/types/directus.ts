@@ -1847,8 +1847,6 @@ export interface HoaPoll {
 	/** @required */
 	title: string;
 	description?: string | null;
-	/** @description Array of { id, label } @required */
-	options: Record<string, any>;
 	allow_multiple?: boolean | null;
 	/** @description Hide voter identity in the UI */
 	is_anonymous?: boolean | null;
