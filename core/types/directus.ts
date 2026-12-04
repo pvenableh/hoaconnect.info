@@ -1782,6 +1782,64 @@ export interface HoaPet {
 	end_date?: string | null;
 }
 
+export interface HoaPollEligibleUnit {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	poll: HoaPoll | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Null once the unit is deleted; unit_number and weight stay. */
+	unit?: HoaUnit | string | null;
+	/** @description Frozen when the ballot opened. */
+	unit_number?: string | null;
+	/** @description Frozen: the unit's voting_weight, or 1 under unit weighting. */
+	weight?: number;
+	date_created?: string | null;
+}
+
+export interface HoaPollOption {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	poll: HoaPoll | string;
+	/** @description Copied from the poll by the route, so an option read is scoped on its own query. @required */
+	organization: HoaOrganization | string;
+	/** @description What hoa_poll_votes.option_id and the ledger tally carry. Unique within the poll; the row id is a UUIDv5 of (poll, key). @required */
+	key: string;
+	/** @required */
+	sort: number;
+	/** @required */
+	label: string;
+	summary?: string | null;
+	/** @description At most 6, each at most 40 characters. Checked by the route. */
+	tags?: string[] | null;
+	cost?: number | null;
+	/** @description e.g. per unit, one-time */
+	cost_note?: string | null;
+	date_created?: string | null;
+	/** @description images, at most 6. Record files: served through the asset proxy, never publicly. */
+	images?: HoaPollOptionsImage[] | string[];
+	/** @description PDF attachments, at most 5. Record files: served through the asset proxy, never publicly. */
+	attachments?: HoaPollOptionsAttachment[] | string[];
+}
+
+export interface HoaPollOptionsAttachment {
+	/** @primaryKey */
+	id: string;
+	hoa_poll_options_id?: HoaPollOption | string;
+	directus_files_id?: DirectusFile | string;
+	sort?: number | null;
+}
+
+export interface HoaPollOptionsImage {
+	/** @primaryKey */
+	id: string;
+	hoa_poll_options_id?: HoaPollOption | string;
+	directus_files_id?: DirectusFile | string;
+	sort?: number | null;
+}
+
 export interface HoaPoll {
 	/** @primaryKey */
 	id: string;
@@ -1800,6 +1858,49 @@ export interface HoaPoll {
 	organization: HoaOrganization | string;
 	date_created?: string | null;
 	user_created?: DirectusUser | string | null;
+	/** @description Poll: one vote per member. Ballot: one vote per unit. Set at create, never changed. */
+	kind?: 'poll' | 'ballot';
+	/** @description The case for the decision, sanitized on the server. At most 20 000 characters, checked by the route. `description` stays the one-line summary. */
+	body?: string | null;
+	/** @description A record file: served through the asset proxy, never publicly. */
+	cover_image?: DirectusFile | string | null;
+	/** @description Polls: after_vote or after_close. A ballot is always after_close, whatever this says. */
+	results_visibility?: 'after_vote' | 'after_close';
+	/** @description Set by the open route. */
+	opened_at?: string | null;
+	/** @description Set by the close route or the auto-close. */
+	closed_at?: string | null;
+	/** @description Ballots only: share of the eligible voting weight that must vote for the result to stand (0–100). */
+	quorum_percent?: number | null;
+	/** @description Ballots only: share an option needs to pass (50–100). Empty means plurality. */
+	threshold_percent?: number | null;
+	/** @description What threshold_percent is a share of. */
+	threshold_base?: 'votes_cast' | 'eligible';
+	/** @description Ballots: set when it opens. Unit: one vote per unit. Percentage: each unit's voting_weight. */
+	weighting?: 'unit' | 'percentage' | null;
+	/** @description Ballots: the size of the frozen eligibility list. */
+	eligible_units?: number | null;
+	/** @description Ballots: the sum of the frozen weights (the unit count under unit weighting). */
+	eligible_weight?: number | null;
+}
+
+export interface HoaPollVoteLog {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	poll: HoaPoll | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Ballots: the unit whose vote this was. */
+	unit?: HoaUnit | string | null;
+	/** @description Who did it. */
+	member?: HoaMember | string | null;
+	/** @required */
+	action: 'cast' | 'changed' | 'withdrawn';
+	/** @description The option keys after the action (empty when withdrawn). */
+	option_ids?: string[] | null;
+	/** @required */
+	at: string;
 }
 
 export interface HoaPollVote {
@@ -1813,6 +1914,11 @@ export interface HoaPollVote {
 	/** @required */
 	organization: HoaOrganization | string;
 	date_created?: string | null;
+	/** @description Ballots: the unit this vote is for. The row is the unit's vote; user is null. */
+	unit?: HoaUnit | string | null;
+	/** @description Who last set this vote. Shown only to the unit's current owners. */
+	cast_by?: HoaMember | string | null;
+	date_updated?: string | null;
 }
 
 export interface HoaPresentation {
@@ -2277,6 +2383,8 @@ export interface HoaUnit {
 	unit_number?: string | null;
 	/** @description Who lives in this unit — drives the owner-occupancy stat on the public landing. */
 	occupancy?: 'owner' | 'tenant' | 'vacant' | null;
+	/** @description Percentage interest as the declaration states it, e.g. 3.5714. Empty: none defined. A ballot is weighted only when every active unit has one. */
+	voting_weight?: number | null;
 	members?: HoaMemberUnit[] | string[];
 	leases?: HoaLease[] | string[];
 }
@@ -3298,7 +3406,12 @@ export interface Schema {
 	hoa_newsletter_blocks: HoaNewsletterBlock[];
 	hoa_organizations: HoaOrganization[];
 	hoa_pets: HoaPet[];
+	hoa_poll_eligible_units: HoaPollEligibleUnit[];
+	hoa_poll_options: HoaPollOption[];
+	hoa_poll_options_attachments: HoaPollOptionsAttachment[];
+	hoa_poll_options_images: HoaPollOptionsImage[];
 	hoa_polls: HoaPoll[];
+	hoa_poll_vote_log: HoaPollVoteLog[];
 	hoa_poll_votes: HoaPollVote[];
 	hoa_presentations: HoaPresentation[];
 	hoa_presentation_slides: HoaPresentationSlide[];
@@ -3439,7 +3552,12 @@ export enum CollectionNames {
 	hoa_newsletter_blocks = 'hoa_newsletter_blocks',
 	hoa_organizations = 'hoa_organizations',
 	hoa_pets = 'hoa_pets',
+	hoa_poll_eligible_units = 'hoa_poll_eligible_units',
+	hoa_poll_options = 'hoa_poll_options',
+	hoa_poll_options_attachments = 'hoa_poll_options_attachments',
+	hoa_poll_options_images = 'hoa_poll_options_images',
 	hoa_polls = 'hoa_polls',
+	hoa_poll_vote_log = 'hoa_poll_vote_log',
 	hoa_poll_votes = 'hoa_poll_votes',
 	hoa_presentations = 'hoa_presentations',
 	hoa_presentation_slides = 'hoa_presentation_slides',

@@ -284,7 +284,16 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("hoa_presentation_slides", "Presentation slides", BOTH),
   via("hoa_meetings_presentations", "Meeting presentations", "hoa_meetings", "hoa_meetings_id", BOTH),
   direct("hoa_polls", "Polls", BOTH),
-  direct("hoa_poll_votes", "Poll votes", BOTH),
+  // Who chose what is the board's record, not the community's handout: the
+  // shareable copy keeps the tallies and drops the voter, unit and caster.
+  direct("hoa_poll_votes", "Poll votes", BOTH, { redact: ["user", "unit", "cast_by"] }),
+  direct("hoa_poll_options", "Poll options", BOTH),
+  via("hoa_poll_options_images", "Poll option images", "hoa_poll_options", "hoa_poll_options_id", BOTH),
+  via("hoa_poll_options_attachments", "Poll option attachments", "hoa_poll_options", "hoa_poll_options_id", BOTH),
+  direct("hoa_poll_eligible_units", "Ballot eligible units", BOTH),
+  // Every cast, change and withdrawal, by member: the audit trail travels only
+  // in the board's verbatim copy.
+  direct("hoa_poll_vote_log", "Poll vote history", FULL_ONLY),
   direct("hoa_announcements", "Announcements", BOTH),
   direct("hoa_acknowledgments", "Notice acknowledgments", BOTH),
   direct("hoa_forms", "Forms to sign", BOTH),
