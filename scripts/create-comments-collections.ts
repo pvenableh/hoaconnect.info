@@ -18,6 +18,7 @@
  * Prerequisites: DIRECTUS_URL + DIRECTUS_STATIC_TOKEN in .env (admin token).
  * Idempotent: existing collections/fields/relations are skipped.
  */
+import { NOT_A_MEETING } from "./lib/meeting-audience-perms";
 
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -563,6 +564,10 @@ async function setupPermissions(): Promise<void> {
           { user_created: { _eq: "$CURRENT_USER" } },
         ],
       },
+      // A meeting's thread follows the meeting's audience, which Directus
+      // cannot express: members read it through /api/org/meetings/[id]/comments
+      // (docs/spec-meeting-audience.md, scripts/lib/meeting-audience-perms.ts).
+      NOT_A_MEETING,
     ],
   };
   // Members may only edit/delete their own comments
@@ -583,7 +588,7 @@ async function setupPermissions(): Promise<void> {
         delete: { permissions: orgFilter, validation: null, fields: ["*"] },
       },
       memberPermissions: {
-        create: { permissions: {}, validation: { _and: [orgFilter, { is_internal: { _eq: false } }] }, fields: ["*"] },
+        create: { permissions: {}, validation: { _and: [orgFilter, { is_internal: { _eq: false } }, NOT_A_MEETING] }, fields: ["*"] },
         read: { permissions: memberReadFilter, validation: null, fields: ["*"] },
         update: { permissions: memberOwnFilter, validation: memberOwnFilter, fields: ["body", "attachments", "is_edited", "status", "mentioned_users"] },
         delete: { permissions: memberOwnFilter, validation: null, fields: ["*"] },

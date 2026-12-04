@@ -1,0 +1,65 @@
+/**
+ * scripts/lib/meeting-audience-perms.ts: the HOA Member policy reads no
+ * meeting rows and no comments on a meeting (docs/spec-meeting-audience.md).
+ */
+import { describe, expect, it } from "vitest";
+import { ADMIN_MEMBERSHIP } from "../../scripts/lib/admin-scope-perms";
+import { andNotAMeeting, isRemovedMemberMeetingRule, narrowMemberCommentRule, NOT_A_MEETING } from "../../scripts/lib/meeting-audience-perms";
+import { baseOf, guard, planSharedValidations } from "../../scripts/lib/shared-write-validations";
+
+const ORG = { organization: { _in: "$CURRENT_USER.hoa_members.organization" } };
+const ADMIN_ORG = { organization: { _in: ADMIN_MEMBERSHIP } };
+
+describe("the meeting rows", () => {
+  it("removes the member's rules on the meeting, its attendees and its attachment links, and nothing else", () => {
+    for (const c of ["hoa_meetings", "hoa_meeting_attendees", "hoa_meetings_files"]) expect(isRemovedMemberMeetingRule(c)).toBe(true);
+    for (const c of ["hoa_meeting_rsvps", "hoa_meetings_presentations", "hoa_comments", "hoa_polls"]) expect(isRemovedMemberMeetingRule(c)).toBe(false);
+  });
+});
+
+describe("andNotAMeeting", () => {
+  it("adds the clause to an _and, wraps anything else, and stands alone on an empty filter", () => {
+    expect(andNotAMeeting({ _and: [ORG] })).toEqual({ _and: [ORG, NOT_A_MEETING] });
+    expect(andNotAMeeting(ORG)).toEqual({ _and: [ORG, NOT_A_MEETING] });
+    expect(andNotAMeeting({})).toEqual(NOT_A_MEETING);
+    expect(andNotAMeeting(null)).toEqual(NOT_A_MEETING);
+  });
+
+  it("is idempotent", () => {
+    const once = andNotAMeeting({ _and: [ORG] });
+    expect(andNotAMeeting(once)).toBe(once);
+  });
+});
+
+describe("narrowMemberCommentRule", () => {
+  const read = { action: "read", permissions: { _and: [ORG, { is_internal: { _eq: false } }] }, validation: null };
+  const create = { action: "create", permissions: {}, validation: { _and: [ORG, { is_internal: { _eq: false } }] } };
+
+  it("narrows the read's item filter and the create's validation", () => {
+    expect(narrowMemberCommentRule(read)).toEqual({ permissions: { _and: [ORG, { is_internal: { _eq: false } }, NOT_A_MEETING] } });
+    expect(narrowMemberCommentRule(create)).toEqual({ validation: { _and: [ORG, { is_internal: { _eq: false } }, NOT_A_MEETING] } });
+  });
+
+  it("leaves a narrowed rule, an update and a delete alone", () => {
+    expect(narrowMemberCommentRule({ ...read, permissions: narrowMemberCommentRule(read)!.permissions })).toBeNull();
+    expect(narrowMemberCommentRule({ ...create, validation: narrowMemberCommentRule(create)!.validation })).toBeNull();
+    expect(narrowMemberCommentRule({ action: "update", permissions: ORG, validation: ORG })).toBeNull();
+    expect(narrowMemberCommentRule({ action: "delete", permissions: ORG, validation: null })).toBeNull();
+  });
+
+  it("in a combined create validation narrows only the member's branch, and the shared-write pass keeps it", () => {
+    const member = create.validation;
+    const combined = { _or: [member, guard(ADMIN_ORG)] };
+    const out = narrowMemberCommentRule({ ...create, validation: combined })!.validation as any;
+    expect(out._or[0]).toEqual({ _and: [...member._and, NOT_A_MEETING] });
+    expect(out._or[1]).toEqual(guard(ADMIN_ORG));
+    expect(baseOf(out, "admin")).toEqual(ADMIN_ORG);
+
+    // alignSharedWrites then brings the admin policy's rule to the same value.
+    const plan = planSharedValidations([
+      { id: 1, kind: "member", collection: "hoa_comments", action: "create", validation: out },
+      { id: 2, kind: "admin", collection: "hoa_comments", action: "create", validation: combined },
+    ]);
+    expect(plan.changes).toEqual([{ id: 2, kind: "admin", collection: "hoa_comments", action: "create", validation: out }]);
+  });
+});

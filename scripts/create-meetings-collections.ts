@@ -729,31 +729,12 @@ async function setupPermissions(): Promise<void> {
   const orgFilter = {
     organization: { _in: "$CURRENT_USER.hoa_members.organization" },
   };
-  const publishedOrgFilter = {
-    _and: [orgFilter, { is_published: { _eq: true } }],
-  };
   const attendeeOrgFilter = {
     meeting: { organization: { _in: "$CURRENT_USER.hoa_members.organization" } },
-  };
-  const attendeePublishedFilter = {
-    meeting: {
-      _and: [
-        { organization: { _in: "$CURRENT_USER.hoa_members.organization" } },
-        { is_published: { _eq: true } },
-      ],
-    },
   };
   const filesOrgFilter = {
     hoa_meetings_id: {
       organization: { _in: "$CURRENT_USER.hoa_members.organization" },
-    },
-  };
-  const filesPublishedFilter = {
-    hoa_meetings_id: {
-      _and: [
-        { organization: { _in: "$CURRENT_USER.hoa_members.organization" } },
-        { is_published: { _eq: true } },
-      ],
     },
   };
 
@@ -773,9 +754,10 @@ async function setupPermissions(): Promise<void> {
         update: { permissions: orgFilter, validation: orgFilter, fields: meetingAdminFields },
         delete: { permissions: orgFilter, validation: null, fields: ["*"] },
       },
-      memberPermissions: {
-        read: { permissions: publishedOrgFilter, validation: null, fields: ["*"] },
-      },
+      // None: a meeting's audience is who may see it, and Directus cannot
+      // express residency in a filter. Members read meetings through
+      // /api/org/meetings/* (docs/spec-meeting-audience.md).
+      memberPermissions: {},
     },
     {
       collection: "hoa_meeting_attendees",
@@ -787,9 +769,8 @@ async function setupPermissions(): Promise<void> {
         read: { permissions: attendeeOrgFilter, validation: null, fields: ["*"] },
         delete: { permissions: attendeeOrgFilter, validation: null, fields: ["*"] },
       },
-      memberPermissions: {
-        read: { permissions: attendeePublishedFilter, validation: null, fields: ["*"] },
-      },
+      // None: members read attendees with the meeting, through its route.
+      memberPermissions: {},
     },
     {
       collection: "hoa_meetings_files",
@@ -799,9 +780,8 @@ async function setupPermissions(): Promise<void> {
         read: { permissions: filesOrgFilter, validation: null, fields: ["*"] },
         delete: { permissions: filesOrgFilter, validation: null, fields: ["*"] },
       },
-      memberPermissions: {
-        read: { permissions: filesPublishedFilter, validation: null, fields: ["*"] },
-      },
+      // None: a meeting's files follow its audience (mayOpenMeetingFile).
+      memberPermissions: {},
     },
   ];
 

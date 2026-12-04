@@ -25,6 +25,7 @@ import { chatCreateValidation, isRemovedAdminRule, isRemovedManagerRule, mention
 import { baseOf, planSharedValidations, type LiveRule, type PolicyKind } from "./lib/shared-write-validations";
 import { MANAGER_SCOPE_FIELDS, MEMBER_SCOPE_FIELDS, adminScopeChanges, channelScopeChanges, postingOrgsByUser, scopeChanges, type ScopedChannelRow, type ScopedMembership, type ScopedMembershipWithGrants } from "../core/shared/roles/admin-scope";
 import { readRestrictedNow } from "./lib/restricted-members";
+import { MEMBER_MEETING_COLLECTIONS, narrowMemberCommentRule } from "./lib/meeting-audience-perms";
 import { ADMIN_FILE_FIELDS, PLACEMENT_FIELDS, adminWritableFields, fieldsWithout } from "../core/shared/roles/admin-file-fields";
 
 // ============================================================================
@@ -1934,6 +1935,47 @@ async function alignSharedWrites(auditMode: boolean): Promise<{ updated: number 
   return { updated: plan.changes.length };
 }
 
+/**
+ * A meeting's audience is who may see it (docs/spec-meeting-audience.md), and
+ * Directus cannot express residency in a filter. So the HOA Member policy
+ * keeps no rule on hoa_meetings, hoa_meeting_attendees or hoa_meetings_files
+ * (create-meetings-collections.ts made a read on each), and its hoa_comments
+ * read and create leave meetings out (scripts/lib/meeting-audience-perms.ts).
+ * Members reach all of it through /api/org/meetings/* and the asset proxy.
+ * Runs after the member scope pass and before alignSharedWrites, which then
+ * carries the narrowed member branch into the other policies' comment create.
+ */
+async function memberMeetingRules(auditMode: boolean): Promise<{ updated: number; removed: number }> {
+  const rules = await directusApi<{ id: number; collection: string; action: string; permissions: unknown; validation: unknown }[]>(
+    `/permissions?filter[policy][_eq]=${POLICIES.HOA_MEMBER}&filter[collection][_in]=${[...MEMBER_MEETING_COLLECTIONS, "hoa_comments"].join(",")}&fields=id,collection,action,permissions,validation&limit=-1`
+  );
+  const drop = (rules ?? []).filter((r) => (MEMBER_MEETING_COLLECTIONS as readonly string[]).includes(r.collection));
+  const narrow = (rules ?? [])
+    .filter((r) => r.collection === "hoa_comments")
+    .flatMap((r) => {
+      const patch = narrowMemberCommentRule(r);
+      return patch ? [{ rule: r, patch }] : [];
+    });
+  const dropped = drop.map((r) => `${r.collection}.${r.action}`);
+  const narrowed = narrow.map((n) => `hoa_comments.${n.rule.action}`);
+  if (!drop.length && !narrow.length) {
+    console.log("   ⏭️  None: the HOA Member policy reads no meeting rows and no comments on a meeting");
+    return { updated: 0, removed: 0 };
+  }
+  if (auditMode) {
+    if (drop.length) console.log(`   📋 Would remove HOA Member rules: ${dropped.join(", ")}`);
+    if (narrow.length) console.log(`   📋 Would leave meetings out of HOA Member rules: ${narrowed.join(", ")}`);
+    return { updated: narrow.length, removed: drop.length };
+  }
+  for (const { rule, patch } of narrow) {
+    await directusApi(`/permissions/${rule.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+  for (const r of drop) await directusApi(`/permissions/${r.id}`, { method: "DELETE" });
+  if (drop.length) console.log(`   🗑️  Removed HOA Member rules: ${dropped.join(", ")}`);
+  if (narrow.length) console.log(`   ✅ Left meetings out of HOA Member rules: ${narrowed.join(", ")}`);
+  return { updated: narrow.length, removed: drop.length };
+}
+
 async function main() {
   const auditMode = process.argv.includes("--audit");
 
@@ -2118,6 +2160,13 @@ async function main() {
       // Only the member's own branch of a shared validation is rewritten here;
       // alignSharedWrites below combines it with the admin and manager ones again.
       const r = await scopeStrayRules(POLICIES.HOA_MEMBER, "HOA Member", scopeMemberPermission, () => false, auditMode);
+      totalStats.updated += r.updated;
+      totalStats.removed += r.removed;
+    }
+
+    if (rolesToProcess.some((r) => r.name === "HOA Member") && !collectionsArg.length) {
+      console.log("\n📅 Meetings follow their audience (HOA Member reads none of their rows)");
+      const r = await memberMeetingRules(auditMode);
       totalStats.updated += r.updated;
       totalStats.removed += r.removed;
     }
