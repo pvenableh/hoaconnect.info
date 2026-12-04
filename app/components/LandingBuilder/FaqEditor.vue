@@ -1,13 +1,18 @@
 <script setup lang="ts">
-// Inline editor for the FAQ section (lives on landing.faq).
-import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
+// Inline editor for an FAQ section. The landing's lives on landing.faq (from the
+// builder context); a page's FAQ block passes its own `items` array, edited in place.
+import { useOptionalLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
+import type { LandingFaqItem } from "#core/shared/utils/landing";
 
-const { landing } = useLandingBuilderContext();
+const props = defineProps<{ items?: LandingFaqItem[] }>();
+const ctx = useOptionalLandingBuilderContext();
 
-const add = () => landing.value.faq.push({ question: "", answer: "" });
-const remove = (i: number) => landing.value.faq.splice(i, 1);
+const list = computed<LandingFaqItem[]>(() => props.items ?? ctx?.landing.value.faq ?? []);
+
+const add = () => list.value.push({ question: "", answer: "" });
+const remove = (i: number) => list.value.splice(i, 1);
 function move(i: number, dir: -1 | 1) {
-  const arr = landing.value.faq;
+  const arr = list.value;
   const j = i + dir;
   if (j < 0 || j >= arr.length) return;
   [arr[i], arr[j]] = [arr[j]!, arr[i]!];
@@ -22,8 +27,8 @@ function move(i: number, dir: -1 | 1) {
         <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add question
       </AppButton>
     </div>
-    <div v-if="!landing.faq.length" class="text-xs t-text-muted">No questions yet.</div>
-    <div v-for="(f, i) in landing.faq" :key="i" class="rounded-xl border t-border p-4">
+    <div v-if="!list.length" class="text-xs t-text-muted">No questions yet.</div>
+    <div v-for="(f, i) in list" :key="i" class="rounded-xl border t-border p-4">
       <div class="flex items-start gap-2">
         <span class="mt-2 text-sm font-medium t-text-muted w-5 text-right">{{ i + 1 }}.</span>
         <div class="flex-1 space-y-3">
@@ -39,7 +44,7 @@ function move(i: number, dir: -1 | 1) {
           <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :disabled="i === 0" @click="move(i, -1)">
             <Icon name="lucide:chevron-up" class="w-4 h-4" />
           </AppButton>
-          <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :disabled="i === landing.faq.length - 1" @click="move(i, 1)">
+          <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :disabled="i === list.length - 1" @click="move(i, 1)">
             <Icon name="lucide:chevron-down" class="w-4 h-4" />
           </AppButton>
           <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="remove(i)">

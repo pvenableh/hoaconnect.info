@@ -2,9 +2,10 @@
 // A single-image field for the landing builder: shows the current image and
 // lets the admin upload a new file OR pick one from the org library (the
 // universal FilePicker). Emits the chosen Directus file id (or null on clear).
-// Reused by the content / gallery / lifestyle / listing editors.
+// Reused by the content / gallery / lifestyle / listing editors, and by the page
+// editor, which provides its own uploader under BuilderImagesKey (no library).
 import { toast } from "vue-sonner";
-import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
+import { useBuilderImages } from "#core/app/composables/useLandingBuilder";
 import type { PickedFile } from "#core/app/composables/useOrgStorage";
 
 const props = withDefaults(
@@ -19,7 +20,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ (e: "update:modelValue", id: string | null): void }>();
 
-const { uploadImage, fileUrl } = useLandingBuilderContext();
+const { uploadImage, fileUrl, library } = useBuilderImages();
 const uploading = ref(false);
 
 const src = computed(() => (props.modelValue ? fileUrl(props.modelValue, "small") : ""));
@@ -76,6 +77,7 @@ function onPick(files: PickedFile[]) {
         </span>
       </label>
       <StorageFilePickerButton
+        v-if="library !== false"
         accept="image"
         source="image"
         label="Library"

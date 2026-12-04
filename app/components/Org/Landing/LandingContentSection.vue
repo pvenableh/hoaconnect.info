@@ -213,6 +213,9 @@ const props = defineProps({
   alt: { type: Boolean, default: false },
   /** Render inside the section above instead of opening a new one. */
   continues: { type: Boolean, default: false },
+  /** The URL for an image's file id. Default: the public Directus asset. A page's
+   *  images are record files, served by the asset proxy or the public page-file route. */
+  imageUrl: { type: Function, default: null },
 });
 
 const config = useRuntimeConfig();
@@ -249,7 +252,8 @@ const statNum = (v) => (/^\d+$/.test(String(v ?? "").trim()) ? String(v).trim() 
 // Request the full image resized (no preset padding) so the CSS bg-cover slots
 // crop it cleanly to each block's aspect; format/quality keep payloads small.
 // (Verified the prod Directus allows custom transform params, not just presets.)
-const imgUrl = (id) => `${config.public.directus.url}/assets/${id}?width=1400&quality=80&format=webp`;
+const imgUrl = (id) =>
+  props.imageUrl ? props.imageUrl(id) : `${config.public.directus.url}/assets/${id}?width=1400&quality=80&format=webp`;
 const bgStyle = (img) => (img?.file ? { backgroundImage: `url('${imgUrl(img.file)}')` } : {});
 
 // Shared copy sub-block (eyebrow / title / body). Render-function so the same

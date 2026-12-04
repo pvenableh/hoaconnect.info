@@ -251,3 +251,46 @@ export function useLandingBuilderContext(): LandingBuilderContext {
   if (!ctx) throw new Error("useLandingBuilderContext must be used within the landing builder");
   return ctx;
 }
+
+/**
+ * What an image field needs: an uploader and a URL for a file id. The landing
+ * gets both from its builder context; another host (the page editor) provides
+ * its own under this key, and `library: false` hides the org-library picker
+ * where only files the host uploaded may be named.
+ */
+export interface BuilderImages {
+  uploadImage: (file: File, title?: string) => Promise<string | null>;
+  fileUrl: (id: string | null | undefined, key?: string) => string;
+  /** Offer "Library" (the org's file picker). Default true. */
+  library?: boolean;
+}
+
+export const BuilderImagesKey: InjectionKey<BuilderImages> = Symbol("builder-images");
+
+/** The host's image context: its own under BuilderImagesKey, else the landing builder's. */
+export function useBuilderImages(): BuilderImages {
+  const own = inject(BuilderImagesKey, null);
+  if (own) return own;
+  const { uploadImage, fileUrl } = useLandingBuilderContext();
+  return { uploadImage, fileUrl, library: true };
+}
+
+/** The landing builder context when there is one (editors shared with other hosts). */
+export function useOptionalLandingBuilderContext(): LandingBuilderContext | null {
+  return inject(LandingBuilderKey, null);
+}
+
+/** How the palette adds a block: the landing builder, or another host's. */
+export interface PaletteAdder {
+  // Method syntax on purpose: the landing builder's take LandingBlockType.
+  addContentBlock(layout: ContentLayout): string;
+  addBuiltinBlock(type: string): string;
+  /** A singleton already on the canvas (shown "Added"). */
+  has(type: string): boolean;
+}
+export interface PaletteBuiltin {
+  type: string;
+  label: string;
+  icon: string;
+  desc: string;
+}

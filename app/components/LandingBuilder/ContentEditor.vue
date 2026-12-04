@@ -10,7 +10,14 @@ import {
   type FeatureStyle,
 } from "#core/shared/utils/landing";
 
-const props = defineProps<{ block: LandingBlock }>();
+const props = withDefaults(
+  defineProps<{
+    block: LandingBlock;
+    /** The landing's "show as menu link" switch; a page's sections have no menu (false). */
+    menuLink?: boolean;
+  }>(),
+  { menuLink: true }
+);
 
 const LAYOUT_LABELS: Record<string, string> = {
   "text-image": "Text + image (image right)",
@@ -114,7 +121,7 @@ function moveFeature(i: number, dir: -1 | 1) {
     </div>
 
     <!-- Menu link -->
-    <div class="rounded-lg border t-border p-3 space-y-3">
+    <div v-if="menuLink" class="rounded-lg border t-border p-3 space-y-3">
       <div class="flex items-center justify-between gap-3">
         <div>
           <Label class="block">Show as menu link</Label>

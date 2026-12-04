@@ -5,16 +5,24 @@
 // isolated from the admin chrome, and the hero's min-h-screen gets a real
 // viewport. A classic/modern theme toggle and desktop/mobile width toggle drive
 // the frame; the wide "desktop" frame is scaled to fit the pane.
+//
+// Another host (the page editor) renders its own preview in the default slot
+// (given the chosen `device`) instead of the landing iframe, and adds controls
+// in the `toolbar` slot; Reload then emits `reload` for it to refetch.
 const props = defineProps<{
   slug: string;
-  draft: Record<string, any>;
+  draft?: Record<string, any>;
   /** Which theme the preview forces (classic | modern | luxury). */
-  theme: string;
+  theme?: string;
   /** Light or dark, from the org's landing config. */
   mode?: string;
   /** Ink + accent ramp ("default" | "gold"). */
   palette?: string;
 }>();
+
+const emit = defineEmits<{ (e: "reload"): void }>();
+const slots = useSlots();
+const own = computed(() => !!slots.default);
 
 const device = ref<"desktop" | "mobile">("desktop");
 const LOGICAL: Record<string, number> = { desktop: 1280, mobile: 390 };
@@ -28,16 +36,25 @@ const logicalWidth = computed(() => LOGICAL[device.value]!);
 const scale = computed(() => (paneW.value ? Math.min(1, paneW.value / logicalWidth.value) : 1));
 const frameHeight = computed(() => (scale.value ? paneH.value / scale.value : paneH.value));
 
+// A host's own preview is laid out at the same logical width and scaled to fit,
+// as the iframe is; the outer box takes the scaled height so the pane scrolls.
+const ownPane = ref<HTMLElement | null>(null);
+const ownInner = ref<HTMLElement | null>(null);
+const { width: ownPaneW } = useElementSize(ownPane);
+const { height: ownInnerH } = useElementSize(ownInner);
+const ownScale = computed(() => (ownPaneW.value ? Math.min(1, ownPaneW.value / logicalWidth.value) : 1));
+
 // The forced theme AND mode ride in the URL — changing either reloads the frame
 // deterministically. The draft still streams over postMessage (see post()); this
 // just guarantees the theme always applies.
 const src = computed(
   () =>
-    `/${props.slug}/admin/site-preview?theme=${props.theme}` +
+    `/${props.slug}/admin/site-preview?theme=${props.theme || "classic"}` +
     `&mode=${props.mode || "light"}&palette=${props.palette || "default"}`
 );
 
 function post() {
+  if (own.value) return;
   const win = iframe.value?.contentWindow;
   if (!win) return;
   win.postMessage(
@@ -85,6 +102,10 @@ onBeforeUnmount(() => {
 });
 
 function reload() {
+  if (own.value) {
+    emit("reload");
+    return;
+  }
   ready.value = false;
   if (iframe.value) iframe.value.src = src.value;
 }
@@ -98,6 +119,7 @@ function reload() {
         <Icon name="lucide:eye" class="w-3.5 h-3.5" /> Live preview
       </span>
       <div class="flex items-center gap-2">
+        <slot name="toolbar" />
         <div class="inline-flex rounded-full border t-border p-0.5">
           <button
             v-for="d in (['desktop', 'mobile'] as const)"
@@ -118,7 +140,18 @@ function reload() {
     </div>
 
     <!-- Frame pane -->
-    <div ref="pane" class="relative flex-1 t-bg-subtle/30 overflow-hidden" style="min-height: 60vh">
+    <div v-if="own" ref="ownPane" class="relative flex-1 t-bg-subtle/30 overflow-y-auto overflow-x-hidden" style="min-height: 60vh">
+      <div :style="{ height: ownInnerH * ownScale + 'px' }">
+        <div
+          ref="ownInner"
+          class="t-bg origin-top-left"
+          :style="{ width: logicalWidth + 'px', transform: `scale(${ownScale})` }"
+        >
+          <slot :device="device" />
+        </div>
+      </div>
+    </div>
+    <div v-else ref="pane" class="relative flex-1 t-bg-subtle/30 overflow-hidden" style="min-height: 60vh">
       <div
         v-if="!ready"
         class="absolute inset-0 flex items-center justify-center t-text-muted pointer-events-none z-10"

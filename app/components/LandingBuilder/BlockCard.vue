@@ -3,13 +3,22 @@
 // duplicate (content only), remove, and an expand-to-edit inline editor chosen by
 // block type. The hero is a separate pinned card (HeroCard) — this handles every
 // reorderable section. Mirrors EmailBuilder/BlockItem.
+//
+// Another host (the page editor) reuses the card for its own block types: it
+// passes `label`/`icon`/`subtitle` for a type this card does not know, an
+// optional `warning` line, and its own editor in the `editor` slot.
 import type { LandingBlock, LandingBlockType } from "#core/shared/utils/landing";
 
 const props = defineProps<{
-  block: LandingBlock;
+  block: LandingBlock | { id: string; type: string; enabled: boolean; [k: string]: any };
   isFirst: boolean;
   isLast: boolean;
   expanded: boolean;
+  label?: string;
+  icon?: string;
+  subtitle?: string;
+  /** A line flagged under the title (a record the block names is gone). */
+  warning?: string | null;
 }>();
 const emit = defineEmits<{
   (e: "remove", id: string): void;
@@ -34,13 +43,17 @@ const LAYOUT_LABELS: Record<string, string> = {
   stats: "Stat band", gallery: "Gallery / marquee",
 };
 
-const meta = computed(() => BLOCK_META[props.block.type]);
+const meta = computed(
+  () => BLOCK_META[props.block.type as LandingBlockType] ?? { label: "Section", icon: "lucide:square", hint: "" }
+);
 const title = computed(() =>
-  props.block.type === "content" ? props.block.title || "Custom section" : meta.value.label
+  props.label ?? (props.block.type === "content" ? props.block.title || "Custom section" : meta.value.label)
 );
 const subtitle = computed(() =>
-  props.block.type === "content" ? LAYOUT_LABELS[props.block.layout || "text-image"] : meta.value.hint
+  props.subtitle ??
+  (props.block.type === "content" ? LAYOUT_LABELS[props.block.layout || "text-image"] : meta.value.hint)
 );
+const iconName = computed(() => props.icon ?? meta.value.icon);
 </script>
 
 <template>
@@ -49,10 +62,14 @@ const subtitle = computed(() =>
       <span class="drag-handle cursor-grab active:cursor-grabbing t-text-muted shrink-0" title="Drag to reorder">
         <Icon name="lucide:grip-vertical" class="w-4 h-4" />
       </span>
-      <Icon :name="meta.icon" class="w-4 h-4 t-text-accent shrink-0" />
+      <Icon :name="iconName" class="w-4 h-4 t-text-accent shrink-0" />
       <div class="min-w-0 flex-1">
         <div class="text-sm font-medium t-text truncate">{{ title }}</div>
         <div class="text-xs t-text-muted truncate">{{ subtitle }}</div>
+        <div v-if="warning" class="text-xs text-destructive flex items-center gap-1 mt-0.5">
+          <Icon name="lucide:triangle-alert" class="w-3.5 h-3.5 shrink-0" />
+          <span class="truncate">{{ warning }}</span>
+        </div>
       </div>
 
       <div class="flex items-center gap-0.5 shrink-0">
@@ -78,7 +95,8 @@ const subtitle = computed(() =>
     </div>
 
     <div v-if="expanded" class="border-t t-border px-3 py-3 t-bg-subtle/50">
-      <LandingBuilderContentEditor v-if="block.type === 'content'" :block="block" />
+      <slot v-if="$slots.editor" name="editor" :block="block" />
+      <LandingBuilderContentEditor v-else-if="block.type === 'content'" :block="(block as LandingBlock)" />
       <LandingBuilderLocationEditor v-else-if="block.type === 'location'" />
       <LandingBuilderGalleryEditor v-else-if="block.type === 'gallery'" />
       <LandingBuilderListingsEditor v-else-if="block.type === 'listings'" />
