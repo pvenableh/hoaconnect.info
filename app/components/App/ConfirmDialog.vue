@@ -93,11 +93,14 @@ function onFieldKeydown(e: KeyboardEvent) {
          The glass is put on here; ui/alert-dialog stays stock. `.glass-surface` is
          unlayered, so it beats the stock bg-background / border / shadow-lg; its
          radius is layered, so rounded-2xl replaces the stock rounded-lg. The
-         overlay's glass comes from its data-slot (earnest-ui.css). -->
+         overlay's glass comes from its data-slot (earnest-ui.css).
+         pointer-events-auto: the modal sets `pointer-events: none` on body and the
+         content never received reka's inline `auto`, so it inherited `none` and the
+         overlay took every click; only the keyboard worked (2026-12-03). -->
     <AlertDialogContent
       v-if="shown"
       data-confirm-dialog
-      class="glass-surface glass-surface--strong rounded-2xl sm:max-w-md z-[80]"
+      class="glass-surface glass-surface--strong rounded-2xl sm:max-w-md z-[80] pointer-events-auto"
       @open-auto-focus="onOpenFocus"
     >
       <AlertDialogHeader>
