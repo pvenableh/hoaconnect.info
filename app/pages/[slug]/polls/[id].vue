@@ -281,7 +281,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
         </section>
 
         <!-- The case -->
-        <!-- body is sanitized on write (core/shared/decisions/body.ts) -->
+        <!-- body is sanitized on write and again on read (core/shared/decisions/body.ts) -->
         <section v-if="d.body" class="ios-card p-4 sm:p-5">
           <div class="prose prose-stone dark:prose-invert prose-sm max-w-none" data-testid="decision-body" v-html="d.body" />
         </section>

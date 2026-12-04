@@ -195,3 +195,11 @@ describe("GET /api/org/polls (the list)", () => {
     expect(mine.you.units[0].vote).toMatchObject({ optionId: "a", castBy: null });
   });
 });
+
+describe("the body on the way out", () => {
+  it("is sanitized again, so a row written around the routes cannot reach v-html as stored", async () => {
+    as(WHO.ownerA);
+    state.db.hoa_polls!.find((p) => p.id === "ballot")!.body = '<p onclick="steal()">Why<img src=x onerror=alert(1)></p><script>alert(1)</script>';
+    expect((await read("ballot")).body).toBe("<p>Why</p>");
+  });
+});

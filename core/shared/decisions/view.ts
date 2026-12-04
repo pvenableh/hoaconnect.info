@@ -44,6 +44,7 @@ import {
 } from "./records";
 import { eligibleTotals, parseDecimal, tallyBallot, type DecisionTally, type OptionTally } from "./weighting";
 import { decisionFileOut, filesByOption, type DecisionFileOut } from "./files";
+import { sanitizeDecisionBody } from "./body";
 
 // ── Inputs ──────────────────────────────────────────────────────────────────
 
@@ -397,7 +398,9 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
     status: decision.status ?? null,
     title: decision.title ?? "",
     description: decision.description ?? null,
-    body: decision.body ?? null,
+    // Sanitized again on the way out: the page renders it with v-html, and a
+    // row written around the routes must not reach it as stored.
+    body: sanitizeDecisionBody(decision.body) || null,
     cover: decisionFileOut(decision.cover_image ?? null),
     allow_multiple: kind === "poll" && decision.allow_multiple === true,
     is_anonymous: decision.is_anonymous === true,

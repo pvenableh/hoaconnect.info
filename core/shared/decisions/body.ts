@@ -12,8 +12,15 @@
  *   tags    what the editor makes: paragraphs, headings, lists, quotes, code,
  *           marks, links, images, tables, rules and breaks
  *   href    http(s), mailto and tel; a relative path; nothing else
- *   src     https, or the app's asset proxy (/api/directus/assets/<id>)
- *   style   `text-align` and `color` only, with plain values
+ *   src     https, or the app's asset proxy (/api/directus/assets/<id>). The
+ *           editor's own uploads are https Directus asset URLs, so they stay.
+ *   style   `text-align`, `color` and `background-color` (a highlight) only,
+ *           with plain values
+ *
+ * It runs on write (core/shared/decisions/editing.ts) and again on read
+ * (core/shared/decisions/view.ts): the page renders `body` with v-html, and a
+ * row written any other way (straight to Directus, a script) must not reach
+ * it as it was stored.
  *
  * Pure: no DOM, no Directus.
  */
@@ -44,11 +51,14 @@ const ATTRS: Record<string, readonly string[]> = {
 const escapeText = (s: string) => s.replace(/&(?!(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** A numeric reference as the browser reads it: out of range or a surrogate is U+FFFD, not a throw. */
+const codePoint = (n: number) => (Number.isFinite(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "\ufffd");
+
 /** Decode the entities an attacker would use to hide a scheme ("jav&#x61;script:"). */
 function decodeEntities(s: string): string {
   return s
-    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16) || 0))
-    .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d) || 0))
+    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => codePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_, d) => codePoint(Number(d)))
     .replace(/&colon;/gi, ":")
     .replace(/&tab;|&newline;/gi, "")
     .replace(/&quot;/gi, '"')
@@ -64,7 +74,8 @@ function safeHref(raw: string): string | null {
   const v = raw.replace(/[\u0000- \u007f]+/g, "");
   if (/^(https?:|mailto:|tel:)/i.test(v)) return raw.trim();
   if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return null; // javascript:, data:, vbscript: …
-  if (v.startsWith("//")) return null;
+  // Protocol-relative: the browser reads a backslash as a slash ("/\\evil.example").
+  if (/^[/\\]{2}/.test(v)) return null;
   return raw.trim();
 }
 
@@ -78,12 +89,12 @@ function safeSrc(raw: string): string | null {
 function safeStyle(raw: string): string | null {
   const kept: string[] = [];
   for (const decl of raw.split(";")) {
-    const m = /^\s*(text-align|color)\s*:\s*([^;]+?)\s*$/i.exec(decl);
+    const m = /^\s*(text-align|color|background-color)\s*:\s*([^;]+?)\s*$/i.exec(decl);
     if (!m) continue;
     const prop = m[1]!.toLowerCase();
     const value = m[2]!;
     if (prop === "text-align" && /^(left|right|center|justify)$/i.test(value)) kept.push(`text-align: ${value.toLowerCase()}`);
-    if (prop === "color" && /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.\s,%]+\)|[a-z]{3,20})$/i.test(value)) kept.push(`color: ${value}`);
+    if ((prop === "color" || prop === "background-color") && /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.\s,%]+\)|[a-z]{3,20})$/i.test(value)) kept.push(`${prop}: ${value}`);
   }
   return kept.length ? kept.join("; ") : null;
 }
