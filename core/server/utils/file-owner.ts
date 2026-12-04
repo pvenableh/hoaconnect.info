@@ -41,6 +41,12 @@ export const DIRECT_OWNERS: Array<{ collection: string; field: string }> = [
   // `mayOpenSpaceMapFile` before it gets here (its `record-space-map` mark);
   // listed so the file still resolves to its community.
   { collection: "hoa_space_maps", field: "image" },
+  // A page's cover. The asset proxy decides it by `mayOpenPageFile` before it
+  // gets here (its `record-page` mark); listed so the file still resolves to
+  // its community. A content block's image sits inside the page's JSON body,
+  // which a filter cannot reach: page-files.ts resolves those by the file's
+  // Records › Pages folder instead.
+  { collection: "hoa_pages", field: "cover" },
 ];
 
 /** Many-to-many junctions, whose organization lives one hop up on the parent. */
