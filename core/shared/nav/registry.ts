@@ -106,13 +106,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "money-approvals-admin", kind: "operate", section: "payments", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])], description: "Spending and voids waiting on the board." },
 
   // Community: what the community says and reads together.
-  { id: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/admin/meetings", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation"] },
+  { id: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation"] },
   { id: "email", kind: "operate", section: "community", label: "Email", icon: "mail", path: "/admin/communications", needs: [A, mod("email")], routes: ["/admin/email"], description: "Compose and send to your community." },
   { id: "channels", kind: "operate", section: "community", label: "Channels", icon: "messages-square", path: "/admin/channels", needs: [A, mod("channels")], description: "Group chat for the board and committees." },
   // Polls has no /admin page: the member route carries the create form and
   // results for anyone the polls routes call a manager.
   { id: "polls-admin", kind: "operate", section: "community", label: "Polls", icon: "vote", path: "/polls", needs: [A, mod("polls")], routes: ["/admin/polls"], description: "Community votes and surveys." },
-  { id: "meetings-admin", kind: "operate", section: "community", label: "Meetings", icon: "calendar-days", path: "/admin/meetings", needs: [A, mod("meetings")], description: "Agendas, minutes, RSVPs, and votes." },
+  { id: "meetings-admin", kind: "operate", section: "community", label: "Meetings", icon: "calendar-days", path: "/admin/meetings", needs: [A, mod("meetings")], routes: ["/admin/presentations"], description: "Agendas, minutes, RSVPs, and votes." },
   { id: "documents-admin", kind: "operate", section: "community", label: "Documents", icon: "file-text", path: "/admin/documents", needs: [A, mod("documents")], description: "The curated, published document library." },
   // Raw files sit under Documents (§3.2, D4).
   { id: "storage", kind: "operate", section: "community", label: "Storage", icon: "folder", path: "/admin/files", needs: [A, mod("files")], description: "Dropbox-style manager for raw folders and files." },
@@ -176,7 +176,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
 
   // ── Member apps ────────────────────────────────────────────────────────────
   { id: "home", kind: "operate", label: "Home", icon: "home", path: "/", needs: [], match: ["__root__"] },
-  { id: "meetings", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/meetings", needs: [mod("meetings")] },
+  // A deck opens in the viewer at /presentations/:id, from its meeting.
+  { id: "meetings", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/meetings", needs: [mod("meetings")], routes: ["/presentations"] },
   { id: "documents", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [mod("documents")] },
   { id: "rules", kind: "operate", label: "Rules", icon: "scale", path: "/rules", needs: [mod("rules")] },
   // The recorded declaration, by-laws and amendments — not house Rules.
@@ -205,7 +206,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "documents-mgr", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [area("documents"), mod("documents")] },
   { id: "feedback", kind: "operate", label: "Feedback", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")] },
   // The meetings page for whoever works the area; a helper's takes the resident Meetings' place.
-  { id: "meetings-mgr", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/manage/meetings", needs: [area("meetings"), mod("meetings")], replaces: "meetings" },
+  { id: "meetings-mgr", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/manage/meetings", needs: [area("meetings"), mod("meetings")], routes: ["/manage/presentations"], replaces: "meetings" },
   { id: "projects-mgr", kind: "operate", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [area("projects"), mod("projects")], replaces: "projects" },
   { id: "responsibilities-mgr", kind: "operate", label: "Responsibilities", icon: "list-checks", path: "/admin/responsibilities", needs: [area("responsibilities"), mod("responsibilities")] },
   { id: "activity-mgr", kind: "operate", label: "Activity", icon: "activity", path: "/admin/activity", needs: [area("activity")] },
