@@ -26,7 +26,12 @@ async function encode(canvas: HTMLCanvasElement): Promise<Blob> {
   throw new Error("This page is too large to store as an image.");
 }
 
-async function openPdf(file: File): Promise<OpenedPdf> {
+/**
+ * Open a PDF with pdf.js; each page renders to a JPEG whose long edge is
+ * `longEdge` (a slide's 1920 by default). Also used by the spaces map editor
+ * (docs/spec-spaces.md, "Maps": one page of a plan, long edge 2400).
+ */
+export async function openPdf(file: File, longEdge: number = IMPORT_PAGE_LONG_EDGE): Promise<OpenedPdf> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
@@ -38,7 +43,7 @@ async function openPdf(file: File): Promise<OpenedPdf> {
       const page = await pdf.getPage(pageNumber);
       try {
         const natural = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: IMPORT_PAGE_LONG_EDGE / Math.max(natural.width, natural.height) });
+        const viewport = page.getViewport({ scale: longEdge / Math.max(natural.width, natural.height) });
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(viewport.width));
         canvas.height = Math.max(1, Math.round(viewport.height));

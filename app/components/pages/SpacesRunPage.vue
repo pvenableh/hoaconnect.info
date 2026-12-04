@@ -1,0 +1,331 @@
+<script setup lang="ts">
+/**
+ * Spaces for whoever runs them (docs/spec-spaces.md, "Pages" › Run): admin, a
+ * board seat, or the `spaces` area. One component behind /admin/spaces and
+ * /manage/spaces. Three views in a segmented control:
+ *
+ * - **Spaces**: every space with filters and search; Assign and Release from
+ *   a row; "Add spaces" (one, a pattern or pasted labels); a row opens the
+ *   space's sheet (edit, history, vehicles, out of service, delete).
+ * - **Maps**: the community's maps; a new one; each opens its editor.
+ * - **Types**: the community's space types, edited in place.
+ *
+ * What the caller may do is the routes' (`canRun`, `canEdit`); the page only
+ * hides what they would refuse.
+ */
+import { toast } from "vue-sonner";
+import { refDebounced } from "@vueuse/core";
+import type { RunnerSpace, Space, SpaceMap, SpaceTypes } from "#core/app/composables/useSpaces";
+import type { DataTableColumn } from "~/components/App/DataTable.vue";
+import { SPACE_STATUSES, type SpaceStatus } from "#core/shared/spaces/records";
+
+const route = useRoute();
+const router = useRouter();
+const spacesApi = useSpaces();
+const { buildOrgPath } = useOrgNavigation();
+const { confirm } = useConfirm();
+await useSelectedOrg();
+
+const base = computed(() => (route.path.includes("/manage/") ? "/manage/spaces" : "/admin/spaces"));
+
+type View = "spaces" | "maps" | "types";
+const VIEWS: View[] = ["spaces", "maps", "types"];
+const view = computed<View>({
+  get: () => (VIEWS.includes(route.query.view as View) ? (route.query.view as View) : "spaces"),
+  set: (v) => void router.replace({ query: { ...route.query, view: v === "spaces" ? undefined : v } }),
+});
+
+// ── Reads ───────────────────────────────────────────────────────────────────
+const ALL = "all";
+const typeFilter = ref(ALL);
+const mapFilter = ref(ALL);
+const statusFilter = ref(ALL);
+const search = ref("");
+const q = refDebounced(search, 250);
+
+const EMPTY_TYPES: SpaceTypes = { types: [], offered: [], icons: [], canEdit: false };
+const { data: typesData, refresh: refreshTypes } = await useAsyncData("spaces-run-types", () => spacesApi.types(), { server: false, default: () => EMPTY_TYPES });
+const { data: mapsData, refresh: refreshMaps } = await useAsyncData("spaces-run-maps", () => spacesApi.maps(), {
+  server: false,
+  default: () => ({ maps: [] as SpaceMap[], canRun: false }),
+});
+const {
+  data: listData,
+  status: listStatus,
+  error: listError,
+  refresh: refreshList,
+} = await useAsyncData(
+  "spaces-run-list",
+  () =>
+    spacesApi.list({
+      type: typeFilter.value === ALL ? null : typeFilter.value,
+      map: mapFilter.value === ALL ? null : mapFilter.value,
+      status: statusFilter.value === ALL ? null : (statusFilter.value as SpaceStatus),
+      q: q.value.trim() || null,
+    }),
+  { server: false, watch: [typeFilter, mapFilter, statusFilter, q], default: () => ({ spaces: [] as Space[], canRun: false }) }
+);
+const pending = computed(() => listStatus.value === "idle" || listStatus.value === "pending");
+const listErrorText = computed(() => spaceErrorOf(listError.value, "The spaces could not be loaded.").message);
+
+const types = computed(() => typesData.value?.types ?? []);
+const maps = computed(() => mapsData.value?.maps ?? []);
+const spaces = computed(() => (listData.value?.spaces ?? []).filter((s): s is RunnerSpace => s.kind === "full"));
+const canRun = computed(() => listData.value?.canRun === true);
+const filtered = computed(() => typeFilter.value !== ALL || mapFilter.value !== ALL || statusFilter.value !== ALL || !!q.value.trim());
+const refreshAll = () => Promise.all([refreshList(), refreshMaps()]);
+
+const STATUS_TEXT: Record<SpaceStatus, string> = { available: "Free", assigned: "Assigned", out_of_service: "Out of service" };
+const counts = computed(() => ({ spaces: spaces.value.length, maps: maps.value.length, types: types.value.filter((t) => !t.archived).length }));
+const segments = computed(() => [
+  { value: "spaces", label: "Spaces", icon: "lucide:square-parking" },
+  { value: "maps", label: "Maps", icon: "lucide:map", count: counts.value.maps },
+  { value: "types", label: "Types", icon: "lucide:tags" },
+]);
+
+const columns: DataTableColumn<RunnerSpace>[] = [
+  { key: "label", label: "Space", sortable: true },
+  { key: "type", label: "Type", value: (s) => s.type.label, sortable: true, hideOnMobile: true },
+  { key: "map", label: "Map", value: (s) => s.map?.title ?? null, sortable: true, hideOnMobile: true },
+  { key: "status", label: "Status", value: (s) => STATUS_TEXT[s.status], sortable: true },
+  { key: "unit", label: "Unit", value: (s) => s.unit?.unit_number ?? null, sortable: true },
+  { key: "vehicles", label: "Vehicles", value: (s) => s.vehicle_count ?? 0, sortable: true, align: "right", hideOnMobile: true },
+  { key: "actions", label: "", align: "right" },
+];
+
+// ── Sheets ──────────────────────────────────────────────────────────────────
+const adding = ref(false);
+const openSpaceId = ref<string | null>(null);
+const spaceSheetOpen = ref(false);
+const spaceSheet = ref<{ reload: () => Promise<void> } | null>(null);
+function openSpace(s: RunnerSpace) {
+  openSpaceId.value = s.id;
+  spaceSheetOpen.value = true;
+}
+
+const assigning = ref<RunnerSpace | null>(null);
+const assignOpen = ref(false);
+function assign(s: RunnerSpace) {
+  assigning.value = s;
+  assignOpen.value = true;
+}
+async function afterAssign() {
+  await refreshAll();
+  if (spaceSheetOpen.value) await spaceSheet.value?.reload();
+}
+
+async function release(s: RunnerSpace) {
+  const ok = await confirm({
+    title: `Release ${s.label}?`,
+    body: `It is no longer unit ${s.unit?.unit_number ?? ""}'s from today, and any of their vehicles linked to it lose the link. The unit's residents are told in the app.`,
+    confirmLabel: "Release",
+  });
+  if (!ok) return;
+  try {
+    await spacesApi.release(s.id);
+    toast.success(`${s.label} released`);
+    await afterAssign();
+  } catch (e) {
+    toast.error(spaceErrorOf(e, "Couldn't release the space.").message);
+  }
+}
+
+// ── Maps ────────────────────────────────────────────────────────────────────
+const mapSheetOpen = ref(false);
+const editingMap = ref<SpaceMap | null>(null);
+function newMap() {
+  editingMap.value = null;
+  mapSheetOpen.value = true;
+}
+function mapSettings(m: SpaceMap) {
+  editingMap.value = m;
+  mapSheetOpen.value = true;
+}
+async function onMapSaved(m: SpaceMap) {
+  const created = !editingMap.value;
+  await refreshAll();
+  if (created) await navigateTo(editorPath(m.id));
+}
+const editorPath = (id: string) => buildOrgPath(`${base.value}/maps/${id}`);
+const placedOn = (m: SpaceMap) => m.spaces.filter((s) => s.placement.kind !== "none").length;
+
+async function removeMap(m: SpaceMap) {
+  const ok = await confirm({
+    title: `Delete "${m.title}"?`,
+    body: `Its ${m.spaces.length} ${m.spaces.length === 1 ? "space stays" : "spaces stay"}, on no map${m.image ? ", and the uploaded plan is deleted" : ""}.`,
+    confirmLabel: "Delete",
+    destructive: true,
+  });
+  if (!ok) return;
+  try {
+    await spacesApi.removeMap(m.id);
+    toast.success("Map deleted");
+    await refreshAll();
+  } catch (e) {
+    toast.error(spaceErrorOf(e, "Couldn't delete the map.").message);
+  }
+}
+
+async function onTypesChanged() {
+  await Promise.all([refreshTypes(), refreshList()]);
+}
+
+function clearFilters() {
+  typeFilter.value = mapFilter.value = statusFilter.value = ALL;
+  search.value = "";
+}
+
+useHead({ title: "Spaces" });
+</script>
+
+<template>
+  <div class="min-h-screen t-bg t-text t-transition">
+    <PageContainer class="space-y-6">
+      <AppPageHeader title="Spaces" description="Parking, storage and other spaces: who holds them, and where they are.">
+        <template v-if="canRun" #actions>
+          <AppButton v-if="view === 'maps'" data-testid="space-map-new" @click="newMap">
+            <Icon name="lucide:plus" class="size-4 mr-1.5" />
+            New map
+          </AppButton>
+          <AppButton v-else-if="view === 'spaces'" data-testid="spaces-add" @click="adding = true">
+            <Icon name="lucide:plus" class="size-4 mr-1.5" />
+            Add spaces
+          </AppButton>
+        </template>
+      </AppPageHeader>
+
+      <AppSegmentedControl v-model="view" :items="segments" label="Spaces views" />
+
+      <!-- Spaces -->
+      <template v-if="view === 'spaces'">
+        <div class="spaces-filters grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <AppInput v-model="search" type="search" placeholder="Search label or unit" aria-label="Search spaces" class="col-span-2 sm:w-56" data-testid="spaces-search" />
+          <Select v-model="typeFilter">
+            <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Type"><SelectValue /></AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem :value="ALL">All types</SelectItem>
+              <SelectItem v-for="t in types" :key="t.id" :value="t.id">{{ t.label }}</SelectItem>
+              <SelectItem value="none">No type</SelectItem>
+            </AppSelectContent>
+          </Select>
+          <Select v-model="mapFilter">
+            <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Map"><SelectValue /></AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem :value="ALL">All maps</SelectItem>
+              <SelectItem v-for="m in maps" :key="m.id" :value="m.id">{{ m.title }}</SelectItem>
+              <SelectItem value="none">On no map</SelectItem>
+            </AppSelectContent>
+          </Select>
+          <Select v-model="statusFilter">
+            <AppSelectTrigger class="col-span-2 w-full sm:w-44 rounded-full" aria-label="Status"><SelectValue /></AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem :value="ALL">Any status</SelectItem>
+              <SelectItem v-for="s in SPACE_STATUSES" :key="s" :value="s">{{ STATUS_TEXT[s] }}</SelectItem>
+            </AppSelectContent>
+          </Select>
+        </div>
+
+        <div v-if="listError" class="ios-card">
+          <AppEmptyState icon="lucide:square-parking" title="Spaces aren't available" :description="listErrorText" size="sm">
+            <template #actions>
+              <AppButton variant="outline" @click="refreshList()">Try again</AppButton>
+            </template>
+          </AppEmptyState>
+        </div>
+        <AppDataTable
+          v-else
+          :columns="columns"
+          :rows="spaces"
+          :loading="pending"
+          :filtered="filtered"
+          empty-icon="lucide:square-parking"
+          :empty-title="filtered ? 'No space matches' : 'No spaces yet'"
+          :empty-description="filtered ? 'Try another filter or search.' : 'Add the community\'s parking spaces, lockers and racks, one at a time or from a pattern.'"
+          data-testid="spaces-table"
+          @row-click="openSpace"
+        >
+          <template #cell-label="{ row }">
+            <span class="inline-flex items-center gap-2 font-medium t-text">
+              <Icon :name="`lucide:${row.type.icon}`" class="size-4 t-text-muted" aria-hidden="true" />
+              {{ row.label }}
+            </span>
+          </template>
+          <template #cell-status="{ row }"><SpacesSpaceStatusChip :status="row.status" /></template>
+          <template #cell-unit="{ row }">
+            <span v-if="row.unit" class="t-text">{{ row.unit.unit_number }}</span>
+            <span v-else class="t-text-muted">—</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <span class="inline-flex gap-1" @click.stop>
+              <AppButton v-if="row.status === 'available'" size="sm" variant="outline" :data-assign="row.id" :aria-label="`Assign ${row.label}`" @click="assign(row)">Assign</AppButton>
+              <AppButton v-else-if="row.status === 'assigned'" size="sm" variant="ghost" :data-release="row.id" :aria-label="`Release ${row.label}`" @click="release(row)">Release</AppButton>
+            </span>
+          </template>
+          <template v-if="filtered" #empty>
+            <AppEmptyState variant="search" icon="lucide:square-parking" title="No space matches" description="Try another filter or search." size="sm">
+              <template #actions>
+                <AppButton variant="outline" @click="clearFilters">Clear filters</AppButton>
+              </template>
+            </AppEmptyState>
+          </template>
+        </AppDataTable>
+      </template>
+
+      <!-- Maps -->
+      <template v-else-if="view === 'maps'">
+        <div v-if="!maps.length" class="ios-card">
+          <AppEmptyState
+            icon="lucide:map"
+            title="No maps yet"
+            description="A floor plan (an image or a PDF page) with pins, or a grid of rows and columns. Spaces work without one; a map shows members where theirs is."
+            size="sm"
+          >
+            <template v-if="canRun" #actions>
+              <AppButton @click="newMap">New map</AppButton>
+            </template>
+          </AppEmptyState>
+        </div>
+        <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <article v-for="m in maps" :key="m.id" class="ios-card p-4 grid gap-3" :data-map="m.id">
+            <div class="flex items-start gap-3">
+              <span class="size-10 shrink-0 rounded-xl t-bg-subtle flex items-center justify-center" aria-hidden="true">
+                <Icon :name="m.kind === 'grid' ? 'lucide:grid-3x3' : 'lucide:image'" class="size-5 t-text-muted" />
+              </span>
+              <div class="min-w-0">
+                <h2 class="type-card t-text truncate">{{ m.title }}</h2>
+                <p class="text-sm t-text-muted">
+                  {{ m.kind === "grid" ? `Grid ${m.grid_rows} × ${m.grid_columns}` : m.image ? "Floor plan" : "Floor plan, no image yet" }}
+                  · {{ placedOn(m) }} of {{ m.spaces.length }} placed
+                </p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <AppButton size="sm" as-child><NuxtLink :to="editorPath(m.id)">Open</NuxtLink></AppButton>
+              <AppButton size="sm" variant="outline" @click="mapSettings(m)">Settings</AppButton>
+              <AppButton size="sm" variant="ghost" class="text-destructive" @click="removeMap(m)">Delete</AppButton>
+            </div>
+          </article>
+        </div>
+      </template>
+
+      <!-- Types -->
+      <div v-else class="ios-card p-4 sm:p-6">
+        <SpacesSpaceTypesEditor :types="typesData ?? EMPTY_TYPES" @changed="onTypesChanged" />
+      </div>
+    </PageContainer>
+
+    <SpacesSpaceAddSheet v-model:open="adding" :types="types" :maps="maps" @added="refreshAll" />
+    <SpacesSpaceSheet
+      ref="spaceSheet"
+      v-model:open="spaceSheetOpen"
+      :space-id="openSpaceId"
+      :types="types"
+      :maps="maps"
+      @changed="refreshAll"
+      @assign="assign"
+      @release="release"
+    />
+    <SpacesSpaceAssignSheet v-model:open="assignOpen" :space="assigning" @done="afterAssign" />
+    <SpacesSpaceMapSettingsSheet v-model:open="mapSheetOpen" :map="editingMap" @saved="onMapSaved" />
+  </div>
+</template>

@@ -24,6 +24,7 @@ import type {
 } from "#core/shared/spaces/view";
 import type { Placement, SpaceMapKind, SpaceStatus } from "#core/shared/spaces/records";
 import type { SpaceTypeIcon } from "#core/shared/spaces/types";
+import type { SpaceVehicleOut } from "#core/shared/spaces/vehicles";
 
 export type Space = SpaceOut;
 export type RunnerSpace = RunnerSpaceOut;
@@ -32,6 +33,7 @@ export type MapSpace = MapSpaceOut;
 export type SpaceMap = SpaceMapOut;
 export type SpaceType = SpaceTypeOut;
 export type SpaceAssignment = SpaceAssignmentOut;
+export type SpaceVehicle = SpaceVehicleOut;
 
 export interface SpaceTypes {
   types: SpaceType[];
@@ -62,6 +64,23 @@ export interface SpaceDetail {
   space: Space;
   /** Runners only, newest first. */
   history?: SpaceAssignment[];
+  /** Runners only: the unit's vehicles on the space. */
+  vehicles?: SpaceVehicleOut[];
+}
+
+/**
+ * What a refused space request says: the route's sentence, its `reason`, and
+ * the labels at fault where it lists them (bulk duplicates, pin clashes,
+ * cells outside a resized grid).
+ */
+export function spaceErrorOf(e: unknown, fallback: string): { message: string; reason: string | null; labels: string[] } {
+  const body = (e as { data?: { statusMessage?: string; message?: string; data?: { reason?: unknown; labels?: unknown } } } | null)?.data;
+  const labels = Array.isArray(body?.data?.labels) ? body!.data!.labels.map(String) : [];
+  return {
+    message: body?.statusMessage || body?.message || fallback,
+    reason: typeof body?.data?.reason === "string" ? body.data.reason : null,
+    labels,
+  };
 }
 
 export interface SpaceInput {
