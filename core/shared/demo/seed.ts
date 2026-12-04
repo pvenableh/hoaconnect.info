@@ -22,6 +22,7 @@ import { dmSlug } from "../channels/rules";
 import { vendorEndsOn } from "../vendors/contract-end";
 import { seedManagerSecondCommunity, seedScenario } from "./scenario";
 import { purgeVisitorIdeas, seedDemoIdeas } from "./ideas";
+import { purgeDemoSpaces, seedDemoSpaces } from "./spaces";
 import { planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
@@ -273,6 +274,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         if (def.slug === "demo") await runScenario(ctx, org.id, demoUserId);
         if (def.slug === "demo") await runIdeas(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
         await seedHomes(ctx, def, org.id, demoUserId);
+    // After Homes, whose unit links say which unit each login's spaces go to.
+    if (def.slug === "demo") await runSpaces(ctx, { orgId: org.id, adminUserId: demoUserId });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
       }
@@ -338,6 +341,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     if (def.slug === "demo") await runIdeas(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
     // After the scenario, which adds the six logins' members.
     await seedHomes(ctx, def, org.id, demoUserId);
+    // After Homes, whose unit links say which unit each login's spaces go to.
+    if (def.slug === "demo") await runSpaces(ctx, { orgId: org.id, adminUserId: demoUserId });
     // Last: whatever the runs above left behind that the calendar has since passed.
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
@@ -494,6 +499,19 @@ async function runIdeas(ctx: Round3Ctx, io: SeedIO, t: { orgId: string; adminUse
     await seedDemoIdeas({ ...ctx, bytes }, t);
   } catch (e) {
     ctx.log(`  Ideas skipped: ${(e as Error).message}`);
+  }
+}
+
+/** Spaces (./spaces.ts), extra in the same way. The garage plan is drawn with sharp, loaded only here. */
+async function runSpaces(ctx: Round3Ctx, t: { orgId: string; adminUserId: string }): Promise<void> {
+  const renderPlan = async (svg: string) => {
+    const sharp = (await import("sharp")).default;
+    return new Uint8Array(await sharp(Buffer.from(svg)).png({ compressionLevel: 9, palette: true }).toBuffer());
+  };
+  try {
+    await seedDemoSpaces({ ...ctx, renderPlan }, t);
+  } catch (e) {
+    ctx.log(`  Spaces skipped: ${(e as Error).message}`);
   }
 }
 
@@ -845,6 +863,12 @@ export async function purgeDemoContent(io: SeedIO): Promise<Record<string, numbe
       if (n) removed.hoa_ideas = (removed.hoa_ideas || 0) + n;
     } catch {
       /* no Ideas collections here yet */
+    }
+    // Every space row (the seed writes the demo's back), its map images and the cars' links to it.
+    try {
+      for (const [k, n] of Object.entries(await purgeDemoSpaces(dx, String(org.id), !!io.dry))) removed[k] = (removed[k] || 0) + n;
+    } catch {
+      /* no Spaces collections here yet */
     }
     for (const col of COLLECTIONS) {
       try {
