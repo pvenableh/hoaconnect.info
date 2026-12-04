@@ -270,7 +270,7 @@ export function planDemoIdeas(input: {
     for (const m of def.moves ?? []) {
       const at = plus(created, m.after);
       const checked = decideStatusChange({ from: status, to: m.to, note: m.note, hasDecision: !!decisionId, source: m.to === "voting" ? "decision_open" : "run" });
-      if (!checked.ok) throw new Error(`demo idea ${def.key}: ${status} → ${m.to} refused (${checked.reason})`);
+      if (!checked.ok) throw new Error(`demo idea ${def.key}: ${status} → ${m.to} refused (${"reason" in checked ? checked.reason : "?"})`);
       events.push({ id: ideaStatusEventId(id, status, m.to, since), idea: id, organization: orgId, from_status: status, to_status: m.to, note: checked.note, actor: m.by ? people[m.by].user : null, at });
       if (ideaLedgerOutcome(status, m.to) && m.by) {
         const entry = buildIdeaOutcomeEntry({
@@ -462,7 +462,7 @@ export async function seedDemoIdeas(c: DemoIdeasCtx, t: { orgId: string; adminUs
       const cid = ideaCategorySeedId(categorySeedName(t.orgId, d.key));
       if (!used.has(d.key) || have.has(cid)) return;
       // A visitor deleted it (it was unused then): put it back, renamed if its label is taken.
-      const row = { id: cid, organization: t.orgId, label: taken.has(d.label.toLowerCase()) ? `${d.label} (demo)` : d.label, sort: 100 + i, archived: false };
+      const row = { id: cid, organization: t.orgId, label: taken.has(d.label.toLowerCase()) ? `${d.label} (demo)` : d.label, sort: 100 + i, archived: false as const };
       seedRows.push(row);
     });
     if (seedRows.length) await mut(`hoa_idea_categories: put back ${seedRows.length}`, "POST", "/items/hoa_idea_categories", seedRows);
@@ -583,7 +583,7 @@ async function addPhotos(
     form.append("title", "idea-photo");
     form.append("description", RECORD_FILE_MARKS.idea);
     if (folder) form.append("folder", folder);
-    form.append("file", new Blob([bytes], { type: "image/jpeg" }), "idea-photo.jpg");
+    form.append("file", new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), "idea-photo.jpg");
     const fileId = (await c.dx("/files", { method: "POST", body: form }))?.data?.id;
     if (!fileId) throw new Error("photo upload returned no id");
     await c.dx(`/files/${fileId}`, { method: "PATCH", body: JSON.stringify({ uploaded_by: a.authorUserId }) });
