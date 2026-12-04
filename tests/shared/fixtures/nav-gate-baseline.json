@@ -1934,6 +1934,9 @@
    "module": "spaces",
    "admits": [
     "admin",
+    "director",
+    "treasurer",
+    "president",
     "fullService",
     "manager:spaces"
    ]
@@ -1942,6 +1945,9 @@
    "module": "spaces",
    "admits": [
     "admin",
+    "director",
+    "treasurer",
+    "president",
     "fullService",
     "manager:spaces"
    ]

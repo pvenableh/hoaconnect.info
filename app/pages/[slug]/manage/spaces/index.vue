@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Spaces for a property manager with the grant, or a helper or committee
-// holding the `spaces` area (docs/spec-spaces.md, Decided 6). The admin's page
-// component; its reads and writes go through /api/org/spaces, which checks the
-// area again.
+// Spaces for whoever runs them without being an admin (docs/spec-spaces.md,
+// "Who may do what"): a board seat, a property manager with the grant, or a
+// helper or committee holding the `spaces` area (Decided 6). The admin's page
+// component; its reads and writes go through /api/org/spaces, which checks
+// again. nav-gate admits the page when the spaces-mgr or spaces-board entry
+// does.
 definePageMeta({
-  middleware: ["manager", "subscription"],
+  middleware: ["nav-gate", "subscription"],
   layout: "auth",
-  managerCapability: "spaces",
 });
 </script>
 

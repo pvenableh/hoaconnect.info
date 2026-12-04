@@ -211,6 +211,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // The admin's Spaces page for whoever works the `spaces` area (docs/spec-spaces.md, Decided 6).
   // A helper's takes the place of the resident Spaces (one "Spaces" slot); their own spaces stay a link away on Home.
   { id: "spaces-mgr", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [area("spaces"), mod("spaces")], replaces: "spaces" },
+  // A board seat runs spaces too (docs/spec-spaces.md, "Who may do what": admin, a board
+  // seat, or the area). money:read is every board seat's capability, as for the Board
+  // Room. The same run page as a helper's; it takes the resident Spaces' slot.
+  { id: "spaces-board", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [cap("money:read"), mod("spaces")] },
   // The server (isChangeReviewer) lets a manager or helper with Directory review changes.
   { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
   { id: "communications", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
@@ -268,7 +272,7 @@ export const NAV_LAYOUTS = {
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "spaces", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
+  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
   /** What the phone's Apps card adds beyond the dock (a member's Vendors): once
    *  the mobile menu sheet's "Navigation" list; the dock skips what it holds. */
   sheet: ["home", "board", "documents", "vendors"],
@@ -310,7 +314,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).
   { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "rules", "governing"] },
-  { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "vendors"] },
+  { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "spaces-board", "vendors"] },
   { id: "board", label: "Board", ids: ["boardroom", "board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
 ];
 
@@ -333,6 +337,10 @@ const groupIndex = (id: string): number => {
 const SHADOWED_BY: Readonly<Record<string, readonly string[]>> = {
   responsibilities: ["responsibilities-register", "responsibilities-mgr"],
   "money-approvals": ["payments"],
+  // One Spaces slot: a board seat's run page over their own spaces, and over a
+  // helper's run page when they are both (the same page).
+  spaces: ["spaces-board", "spaces-mgr"],
+  "spaces-board": ["spaces-mgr"],
 };
 
 /**

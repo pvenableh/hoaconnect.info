@@ -335,6 +335,22 @@ describe("what each role's dock shows", () => {
     }
   });
 
+  it("spaces: every board seat gets the run page in the resident Spaces' slot (docs/spec-spaces.md, \"Who may do what\")", () => {
+    for (const who of ["director", "treasurer", "president"] as const) {
+      const d = dock(PERSONAS[who]);
+      expect(d, who).toContain("spaces-board");
+      expect(d, who).not.toContain("spaces");
+      expect(d.find((id) => id.startsWith("spaces")), who).toBe("spaces-board");
+      expect(routeAllowed("/manage/spaces", PERSONAS[who]), who).toBe(true);
+      expect(routeAllowed("/manage/spaces/maps/x", PERSONAS[who]), who).toBe(true);
+    }
+    for (const who of ["owner", "tenant", "manager:inquiries"] as const) {
+      expect(dock(PERSONAS[who]), who).not.toContain("spaces-board");
+      expect(routeAllowed("/manage/spaces", PERSONAS[who]), who).toBe(false);
+    }
+    expect(dock(PERSONAS.owner)).toContain("spaces");
+  });
+
   it("who handles what: every resident reads the published page; a board seat's register takes its slot", () => {
     for (const who of ["owner", "tenant"] as const) {
       expect(dock(PERSONAS[who]), who).toContain("responsibilities");
@@ -463,6 +479,9 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   it("spaces: the run page takes the resident Spaces' place, once", () => {
     const d = helperDock(ctx({ areas: ["spaces"] }), ["spaces"]);
     expect(d).toEqual(withAdded("tasks").map((id) => (id === "spaces" ? "spaces-mgr" : id)));
+    // A board seat who also helps with spaces: one Spaces slot, the helper's (the same page).
+    const seat = helperDock(ctx({ areas: ["spaces"], actors: ["member", "board_member"] }), ["spaces"]);
+    expect(seat.filter((id) => id.startsWith("spaces"))).toEqual(["spaces-mgr"]);
     // No home, no resident Spaces: a helper with no unit still gets the run page.
     expect(helperDock(ctx({ areas: ["spaces"], residency: "none" }), ["spaces"])).toContain("spaces-mgr");
   });

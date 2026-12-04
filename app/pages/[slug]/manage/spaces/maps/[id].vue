@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The map editor for whoever works the `spaces` area (docs/spec-spaces.md, "Maps").
+// The map editor for whoever runs spaces without being an admin: a board seat
+// or the `spaces` area (docs/spec-spaces.md, "Maps"). nav-gate, as the list page.
 definePageMeta({
-  middleware: ["manager", "subscription"],
+  middleware: ["nav-gate", "subscription"],
   layout: "auth",
-  managerCapability: "spaces",
 });
 </script>
 
