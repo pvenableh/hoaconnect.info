@@ -46,3 +46,15 @@ export function localHourAndWeekday(timeZone: string, now: Date): { hour: number
   const dow = WEEKDAYS.indexOf(parts.find((p) => p.type === "weekday")?.value ?? "Sun");
   return { hour, dow: dow < 0 ? 0 : dow };
 }
+
+/** The calendar day (YYYY-MM-DD) of `now` on the wall clock of `timeZone`: "today" for the community. */
+export function localIsoDate(timeZone: string, now: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: validTimeZone(timeZone) ?? DEFAULT_ORG_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
