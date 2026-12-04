@@ -197,7 +197,8 @@ export function tallyBallot(
   const weightOf = new Map<string, number>();
   for (const row of eligible) {
     const w = parseDecimal(row.weight);
-    if (row.unit && w !== null) weightOf.set(row.unit, toScaled(w));
+    const unit = refId(row.unit);
+    if (unit && w !== null) weightOf.set(unit, toScaled(w));
   }
   const keys = new Set(options.map((o) => o.key));
   const perOption = new Map<string, { votes: number; weight: number }>(options.map((o) => [o.key, { votes: 0, weight: 0 }]));

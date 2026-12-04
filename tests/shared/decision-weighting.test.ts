@@ -12,7 +12,7 @@ import {
 } from "#core/shared/decisions/weighting";
 import type { WeightedUnitRow } from "#core/shared/decisions/records";
 
-const unit = (id: string, voting_weight: WeightedUnitRow["voting_weight"] = null, status: string | null = "active"): WeightedUnitRow => ({
+const unit = (id: string, voting_weight: WeightedUnitRow["voting_weight"] = null, status: WeightedUnitRow["status"] = "active"): WeightedUnitRow => ({
   id,
   unit_number: id.toUpperCase(),
   status,
