@@ -265,6 +265,10 @@ export function stubPageGlobals(state: PageState) {
   const fixture = stubIdeaGlobals(state as unknown as IdeaState);
   vi.stubGlobal("getRoleContextWith", async (_e: any, orgId: string, specs: Record<string, any>) => {
     state.requests.push("batch+context");
+    // The real getRoleContextWith refuses a key in its own rc_ namespace.
+    for (const k of Object.keys(specs)) {
+      if (k.startsWith("rc_")) throw new Error(`batch key ${k} uses the reserved rc_ prefix`);
+    }
     const context = pagesContextOf(state.who, orgId);
     const rows = Object.fromEntries(Object.entries(specs).map(([k, spec]) => [k, readSpec(state.db, spec)]));
     const here = orgId === ORG && !!state.who.memberId;

@@ -181,14 +181,14 @@ export function liveBlockSpecs(orgId: string, userId: string, refs: PageBlockRef
 export function refCheckSpecs(orgId: string, refs: PageBlockRefs): Record<string, ReadSpec> {
   const org = { _eq: orgId };
   const specs: Record<string, ReadSpec> = {};
-  if (refs.polls.length) specs.rc_polls = { collection: "hoa_polls", filter: { id: { _in: [...refs.polls] }, organization: org }, fields: ["id"], limit: -1 };
+  if (refs.polls.length) specs.ref_polls = { collection: "hoa_polls", filter: { id: { _in: [...refs.polls] }, organization: org }, fields: ["id"], limit: -1 };
   if (refs.ideaCategories.length) {
-    specs.rc_icats = { collection: "hoa_idea_categories", filter: { id: { _in: [...refs.ideaCategories] }, organization: org }, fields: ["id"], limit: -1 };
+    specs.ref_icats = { collection: "hoa_idea_categories", filter: { id: { _in: [...refs.ideaCategories] }, organization: org }, fields: ["id"], limit: -1 };
   }
   if (refs.documentCategories.length) {
-    specs.rc_dcats = { collection: "hoa_document_categories", filter: { id: { _in: [...refs.documentCategories] }, organization: org }, fields: ["id"], limit: -1 };
+    specs.ref_dcats = { collection: "hoa_document_categories", filter: { id: { _in: [...refs.documentCategories] }, organization: org }, fields: ["id"], limit: -1 };
   }
-  if (refs.maps.length) specs.rc_maps = { collection: "hoa_space_maps", filter: { id: { _in: [...refs.maps] }, organization: org }, fields: ["id"], limit: -1 };
+  if (refs.maps.length) specs.ref_maps = { collection: "hoa_space_maps", filter: { id: { _in: [...refs.maps] }, organization: org }, fields: ["id"], limit: -1 };
   return specs;
 }
 
@@ -200,10 +200,10 @@ export function missingRefs(refs: PageBlockRefs, rows: Record<string, any[] | un
     const have = found(key);
     for (const id of ids) if (!have.has(id)) out.push(id);
   };
-  check(refs.polls, "rc_polls");
-  check(refs.ideaCategories, "rc_icats");
-  check(refs.documentCategories, "rc_dcats");
-  check(refs.maps, "rc_maps");
+  check(refs.polls, "ref_polls");
+  check(refs.ideaCategories, "ref_icats");
+  check(refs.documentCategories, "ref_dcats");
+  check(refs.maps, "ref_maps");
   return out;
 }
 
