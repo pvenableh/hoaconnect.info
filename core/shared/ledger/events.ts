@@ -310,6 +310,16 @@ const CATALOGUE = [
     note: "A closed vote was opened again, setting aside a recorded outcome. Carries the result that was set aside.",
   },
   {
+    key: "ballot_closed",
+    label: "Ballot decided",
+    icon: "gavel",
+    category: "governance",
+    // The community's record of a binding vote, as `poll_closed` is of a poll.
+    // A closed ballot is never reopened, so no correction row follows it.
+    defaultVisibility: "owners",
+    note: "A ballot closed (by hand or at its deadline) and its outcome was decided by unit weight: units and weight per option, turnout, quorum and threshold. Counts only, never a unit's choice.",
+  },
+  {
     key: "ai_action_executed",
     label: "AI action carried out",
     icon: "sparkles",

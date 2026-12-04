@@ -560,6 +560,102 @@ export function buildPollReopenedEntry(input: {
 
 
 /* ─────────────────────────────────────────────────────────────────────────────
+ * ballot_closed
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/** One option of a closed ballot, in ballot order: how many units chose it and what they weighed. */
+export interface BallotOptionTally {
+  readonly label: string;
+  readonly units: number;
+  readonly weight: number;
+}
+
+/**
+ * The entry for a ballot closing (docs/spec-decisions.md, "Closing and the
+ * outcome"): by hand or at its deadline, with the outcome `decideOutcome` gave.
+ *
+ * **Counts and weights only.** The same guarantee as `buildPollClosedEntry`:
+ * there is no shape here in which a unit's choice or a voter could arrive. The
+ * tally is per option, in ballot order; turnout is how many units (and how much
+ * weight) voted out of the frozen eligibility list.
+ *
+ * A closed ballot is never reopened, so this row is final. Only `open → closed`
+ * is an outcome: anything else returns null.
+ */
+export function buildBallotClosedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly ballot: {
+    readonly pollId: string;
+    readonly title: string;
+    readonly closesAt?: string | null;
+    readonly weighting: "unit" | "percentage";
+    readonly eligibleUnits: number;
+    readonly eligibleWeight: number;
+    readonly quorumPercent: number | null;
+    readonly thresholdPercent: number | null;
+    readonly thresholdBase: "votes_cast" | "eligible";
+  };
+  readonly previousStatus: string | null | undefined;
+  /** In ballot order. */
+  readonly results: readonly BallotOptionTally[];
+  readonly unitsVoted: number;
+  readonly weightVoted: number;
+  readonly outcome: {
+    readonly outcome: "chosen" | "tied" | "not_passed" | "no_quorum" | "no_votes";
+    readonly sentence: string;
+    readonly quorumMet: boolean | null;
+    readonly chosen: string | null;
+    readonly leaders: readonly string[];
+  };
+  /** `deadline`: the auto-close at `closes_at`; `hand`: someone who runs decisions closed it. */
+  readonly closedBy: "deadline" | "hand";
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry | null {
+  if (String(input.previousStatus ?? "") !== "open") return null;
+
+  const b = input.ballot;
+  const title = b.title?.trim() || "An untitled ballot";
+  const o = input.outcome;
+
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "ballot_closed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("ballot_closed"),
+    summary: `Ballot “${title}” closed${input.closedBy === "deadline" ? " at its deadline" : ""}. ${o.sentence}.`,
+    payload: {
+      organization_name: input.organizationName,
+      poll_id: b.pollId,
+      title,
+      // Ballot order, so a reader can redo the arithmetic.
+      results: input.results.map((r) => ({ option: r.label, units: r.units, weight: r.weight })),
+      units_voted: input.unitsVoted,
+      weight_voted: input.weightVoted,
+      eligible_units: b.eligibleUnits,
+      eligible_weight: b.eligibleWeight,
+      weighting: b.weighting,
+      quorum_percent: b.quorumPercent,
+      quorum_met: o.quorumMet,
+      threshold_percent: b.thresholdPercent,
+      threshold_base: b.thresholdBase,
+      outcome: o.outcome,
+      chosen: o.chosen,
+      tied: o.outcome === "tied" ? [...o.leaders] : null,
+      outcome_sentence: o.sentence,
+      closed_by: input.closedBy,
+      closed_scheduled_for: b.closesAt ?? null,
+    },
+  };
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
  * expense_recorded
  * ────────────────────────────────────────────────────────────────────────── */
 

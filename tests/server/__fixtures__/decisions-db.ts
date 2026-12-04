@@ -89,11 +89,21 @@ export function decisionsDb(): Db {
     hoa_poll_vote_log: [],
     hoa_members: members,
     hoa_member_units: links,
+    hoa_organizations: [{ id: ORG, slug: "oak", name: "Oak Court" }, { id: OTHER, slug: "elm", name: "Elm Row" }],
+    // U1–U3 are owned; U4 is active with no owner on file; U5 is inactive.
+    hoa_units: [
+      { id: "U1", organization: ORG, unit_number: "1A", status: "active", voting_weight: null },
+      { id: "U2", organization: ORG, unit_number: "2B", status: "active", voting_weight: null },
+      { id: "U3", organization: ORG, unit_number: "10C", status: "active", voting_weight: null },
+      { id: "U4", organization: ORG, unit_number: "3D", status: "active", voting_weight: null },
+      { id: "U5", organization: ORG, unit_number: "5E", status: "inactive", voting_weight: null },
+    ],
   };
 }
 
 export const sdkMock = () => ({
   createItem: (collection: string, data: any) => ({ cmd: "create", collection, data }),
+  createItems: (collection: string, data: any[]) => ({ cmd: "createMany", collection, data }),
   updateItem: (collection: string, id: string, data: any) => ({ cmd: "update", collection, id, data }),
   deleteItems: (collection: string, ids: string[]) => ({ cmd: "delete", collection, ids }),
   readItems: (collection: string, query: any) => ({ cmd: "read", collection, query }),
@@ -133,6 +143,26 @@ function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string,
       case "hoa_poll_eligible_units":
         out[key] = ofPoll(db, spec.collection, spec);
         break;
+      case "hoa_units":
+        out[key] = (db.hoa_units ?? []).filter(
+          (u) => u.organization === spec.filter.organization?._eq && (!spec.filter.status || u.status === spec.filter.status._eq)
+        );
+        break;
+      case "hoa_member_units": {
+        // The open route's owner links: units of the org (active), owner links, with the member's status.
+        const unitOk = (id: string) => {
+          const u = (db.hoa_units ?? []).find((x) => x.id === id);
+          const f = spec.filter.unit_id ?? {};
+          return !!u && u.organization === f.organization?._eq && (!f.status || u.status === f.status._eq);
+        };
+        out[key] = db.hoa_member_units!
+          .filter((l) => unitOk(l.unit_id) && l.member_type === spec.filter.member_type?._eq)
+          .map((l) => ({ ...l, member_id: { status: memberById(db, l.member_id)?.status ?? null } }));
+        break;
+      }
+      case "hoa_organizations":
+        out[key] = (db.hoa_organizations ?? []).filter((o) => o.id === spec.filter.id?._eq);
+        break;
       case "hoa_members":
         out[key] = db.hoa_members!
           .filter((m) => m.user === who.userId && m.organization === ORG)
@@ -149,6 +179,10 @@ export interface DecisionState {
   who: Who;
   db: Db;
   notified: any[];
+  /** Ledger rows written (writeAuditEntry). */
+  audited?: any[];
+  /** Reminder events announced (notifyReminderEvent): [orgId, entity, stage]. */
+  announced?: any[];
   /** Fail the next update of a vote row (the `user` write). */
   failUserWrite?: boolean;
 }
@@ -173,6 +207,11 @@ async function run(state: DecisionState, cmd: any): Promise<any> {
       table.push(row);
       return row;
     }
+    case "createMany":
+      return cmd.data.map((d: any, i: number) => {
+        const row = { id: `${cmd.collection}-${table.length + 1 + i}`, ...d };
+        return row;
+      }).map((row: any) => (table.push(row), row));
     case "update": {
       const row = table.find((r) => r.id === cmd.id);
       if (!row) throw Object.assign(new Error("not found"), { statusCode: 404 });
@@ -187,6 +226,19 @@ async function run(state: DecisionState, cmd: any): Promise<any> {
       db[cmd.collection] = table.filter((r) => !cmd.ids.includes(r.id));
       return null;
     case "read": {
+      if (cmd.collection === "hoa_polls") {
+        // closeDueDecisions: open, with a closes_at at or before asOf.
+        const f = cmd.query.filter;
+        const org = f.organization?._eq ?? null;
+        const slug = f.organization?.slug?._eq ?? null;
+        const orgOf = (id: string) => (db.hoa_organizations ?? []).find((o) => o.id === id);
+        return table
+          .filter((p) => p.status === f.status._eq && p.closes_at && p.closes_at <= f.closes_at._lte)
+          .filter((p) => (!org || p.organization === org) && (!slug || orgOf(p.organization)?.slug === slug))
+          .sort((a, b) => String(a.closes_at).localeCompare(String(b.closes_at)))
+          .slice(0, cmd.query.limit)
+          .map((p) => ({ id: p.id, organization: p.organization }));
+      }
       if (cmd.collection !== "hoa_member_units") throw new Error(`unexpected read of ${cmd.collection}`);
       const f = cmd.query.filter;
       return table
@@ -222,11 +274,21 @@ export async function stubDecisionGlobals(state: DecisionState) {
     state.notified.push(o);
     return { bell: o.recipientUserIds.length, push: 0, email: 0 };
   });
+  vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => readSpecs(state.db, state.who, specs));
+  vi.stubGlobal("writeAuditEntry", async (entry: any) => {
+    (state.audited ??= []).push(entry);
+    return `audit-${state.audited.length}`;
+  });
+  vi.stubGlobal("notifyReminderEvent", async (...args: unknown[]) => {
+    (state.announced ??= []).push(args);
+    return null;
+  });
 
   // Nitro auto-imports the server utils; the tests import the real ones.
   const reads = await import("#core/server/utils/decision-reads");
   const votes = await import("#core/server/utils/decision-votes");
-  for (const [name, fn] of Object.entries({ ...reads, ...votes })) {
+  const close = await import("#core/server/utils/decision-close");
+  for (const [name, fn] of Object.entries({ ...reads, ...votes, ...close })) {
     if (typeof fn === "function") vi.stubGlobal(name, fn);
   }
 }

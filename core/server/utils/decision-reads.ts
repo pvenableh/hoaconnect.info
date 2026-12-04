@@ -23,12 +23,12 @@ export const DECISION_FIELDS = [
   "date_created",
 ] as const;
 
-const OPTION_FIELDS = ["id", "poll", "key", "sort", "label", "summary", "tags", "cost", "cost_note"] as const;
+export const OPTION_FIELDS = ["id", "poll", "key", "sort", "label", "summary", "tags", "cost", "cost_note"] as const;
 const VOTE_FIELDS = [
   "id", "poll", "option_id", "user", "unit", "cast_by.id", "cast_by.first_name", "cast_by.last_name",
   "date_created", "date_updated",
 ] as const;
-const ELIGIBLE_FIELDS = ["poll", "unit", "unit_number", "weight"] as const;
+export const ELIGIBLE_FIELDS = ["poll", "unit", "unit_number", "weight"] as const;
 const LOG_FIELDS = ["poll", "unit", "member.id", "member.first_name", "member.last_name", "action", "option_ids", "at"] as const;
 /** The caller's membership: residency, unit links (with the unit) and the name co-owners are told. */
 const ME_FIELDS = ["id", "status", "first_name", "last_name", "member_type", ...RESIDENCY_UNIT_FIELDS, "units.unit_id"] as const;
@@ -68,6 +68,32 @@ export function decisionListSpecs(userId: string, statuses: readonly string[], o
     dec_votes: { collection: "hoa_poll_votes", filter: ofPolls, fields: ["id", "poll", "option_id", "user", "unit", "date_created", "date_updated"], limit: -1 },
     dec_eligible: { collection: "hoa_poll_eligible_units", filter: ofPolls, fields: [...ELIGIBLE_FIELDS], limit: -1 },
     dec_me: meSpec(userId, org),
+  };
+}
+
+export type OpenKey = "dec_poll" | "dec_options" | "dec_stale" | "dec_units" | "dec_owners";
+
+/** The reads `POST /:id/open` needs, as one batch with the role context: the draft, its options, any eligibility rows a failed open left, the active units with their weights and their owner links. A foreign id misses. */
+export function openSpecs(orgId: string, pollId: string): Record<OpenKey, BatchSpec> {
+  const org = { _eq: orgId };
+  const ofPoll = { poll: { _eq: pollId }, organization: org };
+  return {
+    dec_poll: { collection: "hoa_polls", filter: { id: { _eq: pollId }, organization: org }, fields: [...DECISION_FIELDS], limit: 1 },
+    dec_options: { collection: "hoa_poll_options", filter: ofPoll, fields: [...OPTION_FIELDS], sort: ["sort"], limit: -1 },
+    // Rows left by an open that failed half-way: replaced, never added to.
+    dec_stale: { collection: "hoa_poll_eligible_units", filter: ofPoll, fields: ["id"], limit: -1 },
+    dec_units: {
+      collection: "hoa_units",
+      filter: { organization: org, status: { _eq: "active" } },
+      fields: ["id", "unit_number", "status", "voting_weight"],
+      limit: -1,
+    },
+    dec_owners: {
+      collection: "hoa_member_units",
+      filter: { unit_id: { organization: org, status: { _eq: "active" } }, member_type: { _eq: "owner" } },
+      fields: ["unit_id", "member_type", "end_date", "status", "member_id.status"],
+      limit: -1,
+    },
   };
 }
 

@@ -21,16 +21,21 @@ let writes: any[];
 let audited: any[];
 let notified: any[];
 
-beforeAll(() => {
+beforeAll(async () => {
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.statusMessage || o.message), o));
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "admin-1", first_name: "Dana", last_name: "Ruiz" } }));
   vi.stubGlobal("resolveOrgId", async (i: any) => String(i.orgId ?? ""));
   vi.stubGlobal("requirePollManage", async () => {});
-  vi.stubGlobal("readOrgPoll", async () => poll);
-  vi.stubGlobal("readOrgName", async () => "Demo HOA");
-  vi.stubGlobal("readPollTally", async () => ({ results: [], votesCast: 0, voters: 0 }));
+  // The one batched read closing and reopening make (decision-close.ts).
+  vi.stubGlobal("readItemsBatch", async () => ({
+    dec_poll: [poll],
+    dec_options: [],
+    dec_votes: [],
+    dec_eligible: [],
+    dec_org: [{ name: "Demo HOA" }],
+  }));
   vi.stubGlobal("writeAuditEntry", async (e: any) => {
     audited.push(e);
   });
@@ -44,6 +49,9 @@ beforeAll(() => {
       return cmd.cmd === "createItem" ? { id: "p-new" } : {};
     },
   }));
+  // Nitro auto-imports the server utils; the tests run the real close path.
+  const close = await import("#core/server/utils/decision-close");
+  for (const [name, fn] of Object.entries(close)) if (typeof fn === "function") vi.stubGlobal(name, fn);
 });
 
 beforeEach(() => {
@@ -63,7 +71,7 @@ describe("POST /api/org/polls/close", () => {
   it("closes a poll with no close time at the moment it closed, and tells the community", async () => {
     const res = await closeIt();
     expect(res.closed).toBe(true);
-    expect(lastUpdate().data).toEqual({ status: "closed", closes_at: new Date(NOW).toISOString() });
+    expect(lastUpdate().data).toEqual({ status: "closed", closed_at: new Date(NOW).toISOString(), closes_at: new Date(NOW).toISOString() });
     expect(notified).toEqual([[ORG, { collection: "hoa_polls", id: "p1" }, "closed"]]);
     expect(audited).toHaveLength(1);
   });
@@ -77,7 +85,7 @@ describe("POST /api/org/polls/close", () => {
   it("a scheduled close that just passed is the close — left alone", async () => {
     poll.closes_at = new Date(NOW - 5 * HOUR).toISOString();
     await closeIt();
-    expect(lastUpdate().data).toEqual({ status: "closed" });
+    expect(lastUpdate().data).toEqual({ status: "closed", closed_at: new Date(NOW).toISOString() });
     expect(notified).toHaveLength(1);
   });
 
@@ -88,7 +96,7 @@ describe("POST /api/org/polls/close", () => {
     poll.closes_at = new Date(NOW - 39 * HOUR).toISOString();
     writes = [];
     await closeIt();
-    expect(lastUpdate().data).toEqual({ status: "closed" });
+    expect(lastUpdate().data).toEqual({ status: "closed", closed_at: new Date(NOW).toISOString() });
   });
 
   it("an already-closed poll is a no-op: no write, no ledger row, no notification", async () => {

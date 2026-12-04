@@ -1,13 +1,9 @@
 /**
- * Reading a poll, and counting its ballot — the half of the poll routes that
- * touches Directus.
- *
- * Two routes need the same two things: the poll row (scoped to the org on the
- * query, so a pollId from another community MISSES rather than leaks) and the
- * tally as it stands right now. `close` writes that tally into the record as
- * the outcome; `reopen` writes it as the outcome being set aside. They must
- * count the same way or the two ledger rows for one poll will disagree about
- * what the vote said, which is worse than either row being absent.
+ * Reading a poll and counting its JSON options — what the presentation poll
+ * slide still uses. Closing and reopening no longer come here: they run
+ * `closeDecision` / `readDecisionForClose` (decision-close.ts), which tally
+ * option rows and ballots by weight, so the close and the reopen of one poll
+ * count the same way.
  *
  * **Only counts leave this file.** The vote rows carry `user` and are read with
  * the admin token, so the aggregation happens here, before anything reaches an
@@ -46,37 +42,6 @@ export async function readOrgPoll(orgId: string, pollId: string): Promise<PollRo
     allow_multiple: poll.allow_multiple === true,
     closes_at: poll.closes_at ?? null,
   };
-}
-
-/** The community's name, for an entry that must read without this database. */
-export async function readOrgName(orgId: string): Promise<string | null> {
-  const rows = (await getTypedDirectus().request(
-    readItems("hoa_organizations", {
-      filter: { id: { _eq: orgId } },
-      fields: ["name"] as any,
-      limit: 1,
-    })
-  )) as any[];
-  return rows?.[0]?.name ?? null;
-}
-
-/**
- * The tally for one poll: counts in BALLOT order, votes cast, distinct voters.
- *
- * Ballot order comes from the poll's own options, so an option nobody chose is
- * recorded as zero rather than vanishing from the result. `voters` is
- * legitimately 0 on an anonymous poll that got votes — the rows store no user.
- * It is a count either way and never a list.
- */
-export async function readPollTally(orgId: string, poll: PollRow): Promise<PollTally> {
-  const votes = (await getTypedDirectus().request(
-    readItems("hoa_poll_votes", {
-      filter: { poll: { _eq: poll.id }, organization: { _eq: orgId } },
-      fields: ["option_id", "user"] as any,
-      limit: -1,
-    })
-  )) as any[];
-  return tallyVotes(poll, votes ?? []);
 }
 
 /**

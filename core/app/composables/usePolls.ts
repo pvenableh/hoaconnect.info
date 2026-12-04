@@ -19,6 +19,7 @@
  */
 
 import type { DecisionItem } from "#core/shared/decisions/view";
+import type { OpenPreflight } from "#core/shared/decisions/opening";
 
 export interface PollOption {
   id: string;
@@ -44,6 +45,13 @@ export interface PollViewer {
 export interface VoteAnswer {
   action: "cast" | "changed" | "withdrawn" | null;
   decision: Poll;
+}
+
+/** The open route's answer: the preflight, and whether it opened. */
+export interface OpenAnswer {
+  opened: boolean;
+  openedAt?: string;
+  preflight: OpenPreflight;
 }
 
 const NO_VIEWER: PollViewer = { canManage: false, canVote: false, viaGrant: false };
@@ -176,6 +184,21 @@ export const usePolls = () => {
   };
 
   /**
+   * Put a draft decision to the community. Without `confirm` nothing changes
+   * and the answer is the preflight (a ballot: its eligibility list, weighting
+   * and rules in words); with it, the decision opens and a ballot's list is
+   * frozen. See core/server/api/org/polls/[id]/open.post.ts.
+   */
+  const openDecision = async (id: string, confirm: boolean): Promise<OpenAnswer> => {
+    if (!hasOrg()) throw new Error("No organization selected");
+    return await $fetch<OpenAnswer>(`/api/org/polls/${encodeURIComponent(id)}/open`, {
+      method: "POST",
+      query: { confirm: confirm ? "1" : "0" },
+      body: orgParam(),
+    });
+  };
+
+  /**
    * Cast or change a vote through the vote route. `optionIds` is the whole new
    * choice (one option unless the poll allows several); `unitId` picks the unit
    * on a ballot when the caller owns more than one.
@@ -201,6 +224,7 @@ export const usePolls = () => {
     createPoll,
     closePoll,
     reopenPoll,
+    openDecision,
     vote,
     withdraw,
   };

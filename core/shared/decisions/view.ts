@@ -236,6 +236,54 @@ export function turnoutSentence(input: {
 const nameOf = (ref: unknown): string | null =>
   ref && typeof ref === "object" ? fullName(ref as { first_name?: string | null; last_name?: string | null }) : null;
 
+// ── The result, as closing records it ───────────────────────────────────────
+
+export interface DecisionResult {
+  readonly kind: DecisionKind;
+  readonly options: readonly DecisionOptionOut[];
+  readonly tally: DecisionTally;
+  /** Ballots: the frozen totals (the poll's fields, else summed from the list). */
+  readonly eligibleUnits: number | null;
+  readonly eligibleWeight: number | null;
+  readonly weighting: Weighting | null;
+  readonly outcome: ReturnType<typeof decideOutcome>;
+}
+
+/**
+ * The tally and outcome of a decision as its rows stand: what closing writes
+ * to the ledger and what the reminder engine's "closed" stage says. A ballot
+ * is tallied by weight from its FROZEN eligibility list; a poll one vote, one
+ * weight. Counts only.
+ */
+export function decisionResult(rows: Pick<DecisionRowsIn, "decision" | "options" | "votes" | "eligible">): DecisionResult {
+  const { decision } = rows;
+  const kind = kindOf(decision);
+  const options = optionsOf(decision, rows.options);
+  const pollId = decision.id;
+  const votes = rows.votes.filter((v) => !v.poll || refId(v.poll) === pollId);
+  if (kind === "poll") {
+    const tally = tallyPoll(options, votes);
+    return { kind, options, tally, eligibleUnits: null, eligibleWeight: null, weighting: null, outcome: decideOutcome({ kind, tally }) };
+  }
+  const eligible = rows.eligible.filter((e) => !e.poll || refId(e.poll) === pollId);
+  const frozen = eligibleTotals(eligible);
+  const eligibleUnits = decision.eligible_units ?? frozen.units;
+  const eligibleWeight = parseDecimal(decision.eligible_weight) ?? frozen.weight;
+  const weighting: Weighting = decision.weighting === "percentage" ? "percentage" : "unit";
+  const tally = tallyBallot(options, votes, eligible);
+  const outcome = decideOutcome({
+    kind,
+    tally,
+    weighting,
+    eligibleUnits,
+    eligibleWeight,
+    quorumPercent: decision.quorum_percent,
+    thresholdPercent: decision.threshold_percent,
+    thresholdBase: decision.threshold_base ?? null,
+  });
+  return { kind, options, tally, eligibleUnits, eligibleWeight, weighting, outcome };
+}
+
 // ── The whole view ──────────────────────────────────────────────────────────
 
 /**

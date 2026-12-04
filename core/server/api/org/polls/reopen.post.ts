@@ -29,12 +29,17 @@
  * The entry carries the tally as it stood at the moment of reopening — the
  * result being set aside — because "what did it say before" is the question a
  * reader has a year later, and an entry has to answer it without this codebase.
- * Counts only: the aggregation happens in `readPollTally`, and the builder has
+ * Counts only: the aggregation happens in `decisionResult`, and the builder has
  * no shape that could accept a voter.
  *
  * Opening a DRAFT is not a correction — it is asking the question for the first
  * time — so the write happens and no row is written. Same for a poll that was
  * already open. That decision lives in `buildPollReopenedEntry`, once.
+ *
+ * **A ballot is never reopened** (docs/spec-decisions.md): its result is the
+ * community's record, and to ask again is to open a new ballot. A draft ballot
+ * opens through `POST /api/org/polls/:id/open`, which freezes its eligibility
+ * list first. Both are refused here with 409.
  */
 
 import { ledgerActorFor } from "#core/server/utils/member-names";
@@ -56,9 +61,22 @@ export default defineEventHandler(async (event) => {
 
   await requirePollManage(event, orgId);
 
-  const poll = await readOrgPoll(orgId, pollId);
-  if (!poll) {
+  // The decision and its tally as they stand, in one read — the same count the
+  // close wrote, so the two ledger rows for one poll cannot disagree.
+  const loaded = await readDecisionForClose(orgId, pollId);
+  if (!loaded) {
     throw createError({ statusCode: 404, statusMessage: "No such poll in this community." });
+  }
+  const poll = loaded.decision;
+  if (loaded.result.kind === "ballot") {
+    throw createError({
+      statusCode: 409,
+      statusMessage:
+        poll.status === "draft"
+          ? "A ballot opens from its own page, which fixes its eligibility list first."
+          : "A closed ballot cannot be reopened. To ask again, open a new ballot.",
+      data: { reason: poll.status === "draft" ? "open_ballot" : "ballot_final" },
+    });
   }
 
   // Already open: nothing to do and nothing to record.
@@ -70,17 +88,16 @@ export default defineEventHandler(async (event) => {
 
   // Read the ballot BEFORE reopening. Once it is open the tally can move, and
   // the entry is about the result that stood at this moment.
-  const [orgName, tally] = wasClosed
-    ? await Promise.all([readOrgName(orgId), readPollTally(orgId, poll)])
-    : [null, { results: [], votesCast: 0, voters: 0 }];
+  const orgName = wasClosed ? loaded.organizationName : null;
+  const tally = wasClosed ? pollTallyOf(loaded.result) : { results: [], votesCast: 0, voters: 0 };
 
   const entry = buildPollReopenedEntry({
     organizationId: orgId,
     organizationName: orgName,
     poll: {
       pollId: poll.id,
-      title: poll.title,
-      allowMultiple: poll.allow_multiple,
+      title: poll.title ?? "",
+      allowMultiple: poll.allow_multiple === true,
       closesAt: poll.closes_at,
     },
     previousStatus: poll.status,
@@ -89,8 +106,21 @@ export default defineEventHandler(async (event) => {
     occurredAt: new Date().toISOString(),
   });
 
+  // A deadline already behind it would close it again at the next tick (and the
+  // vote route refuses votes past it), so a reopened poll keeps only a deadline
+  // still ahead. The board sets a new one if it wants one.
+  const now = Date.now();
+  const deadlineAhead = !!poll.closes_at && new Date(poll.closes_at).getTime() > now;
   await getTypedDirectus().request(
-    updateItem("hoa_polls", pollId, { status: "open" } as any)
+    updateItem(
+      "hoa_polls",
+      pollId,
+      {
+        status: "open",
+        ...(wasClosed ? { closed_at: null } : { opened_at: new Date(now).toISOString() }),
+        ...(deadlineAhead ? {} : { closes_at: null }),
+      } as any
+    )
   );
 
   if (!entry) {
