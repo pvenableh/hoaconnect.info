@@ -41,7 +41,6 @@ export const useActivityFeed = () => {
   const { list: listAnnouncements } = useDirectusItems("hoa_announcements");
   const { list: listDocuments } = useDirectusItems("hoa_documents");
   const { list: listRequests } = useDirectusItems("hoa_requests");
-  const { list: listPolls } = useDirectusItems("hoa_polls");
 
   const { orgSlug } = useOrgNavigation();
   const items = ref<FeedItem[]>([]);
@@ -190,26 +189,24 @@ export const useActivityFeed = () => {
       }
     }
 
-    // Open community polls. Isolated (hoa_polls may not exist until migration).
+    // Open decisions, through the route (docs/spec-decisions.md): no Directus
+    // policy reads hoa_polls, and the route applies the audience and gives the
+    // card the caller's own state. A failure just leaves them out of the feed.
     try {
-      const polls = (await listPolls({
-        fields: ["id", "status", "title", "description", "options", "allow_multiple", "is_anonymous", "closes_at", "target_audience", "organization", "date_created"],
-        filter: {
-          organization: { _eq: selectedOrgId.value },
-          status: { _eq: "open" },
-          target_audience: { _in: audienceFilter },
-        },
-        sort: ["-date_created"],
-        limit: 10,
-      })) as any[];
+      const { polls: open } = await $fetch<{ polls: any[] }>("/api/org/polls", {
+        query: { orgId: selectedOrgId.value, statuses: "open" },
+      });
+      const polls = [...(open ?? [])]
+        .sort((a, b) => String(b.date_created ?? "").localeCompare(String(a.date_created ?? "")))
+        .slice(0, 10);
       all.push(
         ...polls.map((p) => ({
           id: `poll-${p.id}`,
           sourceCollection: "hoa_polls",
           sourceId: p.id,
           kind: "poll" as const,
-          title: p.title || "Poll",
-          subtitle: "Poll",
+          title: p.title || (p.kind === "ballot" ? "Ballot" : "Poll"),
+          subtitle: p.kind === "ballot" ? "Ballot" : "Poll",
           date: p.date_created || "",
           icon: "lucide:bar-chart-3",
           accent: "fuchsia",

@@ -19,6 +19,10 @@
  * meetings reads and writes them through the routes, as every viewer does.
  * The HOA Admin policy keeps its comment rules: an admin works meetings.
  *
+ * Decisions (docs/spec-decisions.md, step 6) are the same: a decision's thread
+ * is its audience's, read and written through /api/org/polls/:id/comments, so
+ * both rules leave `target_collection = hoa_polls` out as well (NOT_A_DECISION).
+ *
  * Pure: no Directus.
  */
 import { branchKind, guard, splitCombined } from "./shared-write-validations";
@@ -33,22 +37,34 @@ export function isRemovedMemberMeetingRule(collection: string): boolean {
 /** The clause that keeps a member's comment read and create off meetings. */
 export const NOT_A_MEETING = { target_collection: { _neq: "hoa_meetings" } } as const;
 
+/** The clause that keeps a comment read and create off decisions (hoa_polls). */
+export const NOT_A_DECISION = { target_collection: { _neq: "hoa_polls" } } as const;
+
+/** Every target whose thread goes through its own routes, so no comment rule reaches it. */
+export const ROUTED_THREAD_CLAUSES = [NOT_A_MEETING, NOT_A_DECISION] as const;
+
 const json = (v: unknown) => JSON.stringify(v ?? null);
 const isEmpty = (v: unknown) => v === null || v === undefined || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length);
-const holdsClause = (v: unknown) => json(v).includes(json(NOT_A_MEETING));
 
-/** `filter` and NOT_A_MEETING. Unchanged when it already holds the clause. */
-export function andNotAMeeting(filter: unknown): unknown {
-  if (holdsClause(filter)) return filter;
-  if (isEmpty(filter)) return { ...NOT_A_MEETING };
+/** `filter` and `clause`. Unchanged when it already holds the clause. */
+function andNot(filter: unknown, clause: object): unknown {
+  if (json(filter).includes(json(clause))) return filter;
+  if (isEmpty(filter)) return { ...clause };
   const f = filter as Record<string, unknown>;
-  if (Object.keys(f).length === 1 && Array.isArray(f._and)) return { _and: [...f._and, NOT_A_MEETING] };
-  return { _and: [filter, NOT_A_MEETING] };
+  if (Object.keys(f).length === 1 && Array.isArray(f._and)) return { _and: [...f._and, clause] };
+  return { _and: [filter, clause] };
 }
 
+/** `filter` and NOT_A_MEETING. Unchanged when it already holds the clause. */
+export const andNotAMeeting = (filter: unknown): unknown => andNot(filter, NOT_A_MEETING);
+
+/** `filter` and every ROUTED_THREAD_CLAUSES clause it does not hold yet, in order. */
+export const andNotARoutedThread = (filter: unknown): unknown => ROUTED_THREAD_CLAUSES.reduce<unknown>((f, c) => andNot(f, c), filter);
+
 /**
- * A `kind` policy's hoa_comments rule with meetings left out, or null when it
- * already leaves them out (or is not a read or a create). A read narrows its
+ * A `kind` policy's hoa_comments rule with meetings and decisions left out, or null when it
+ * already leaves both out (or is not a read or a create). A rule that already
+ * leaves meetings out (183c59e8, applied) only gains NOT_A_DECISION. A read narrows its
  * item filter; a create its validation, and inside a combined validation
  * (shared-write-validations.ts) only that policy's own branch, so another
  * policy's branch is not touched and alignSharedWrites keeps the combination.
@@ -58,17 +74,17 @@ export function narrowCommentRule(
   kind: "member" | "manager"
 ): { permissions?: unknown; validation?: unknown } | null {
   if (rule.action === "read") {
-    const permissions = andNotAMeeting(rule.permissions);
+    const permissions = andNotARoutedThread(rule.permissions);
     return json(permissions) === json(rule.permissions) ? null : { permissions };
   }
   if (rule.action === "create") {
     const parts = splitCombined(rule.validation);
     const validation = !parts
-      ? andNotAMeeting(rule.validation)
+      ? andNotARoutedThread(rule.validation)
       : {
           _or: [
-            kind === "member" ? andNotAMeeting(parts.member) : parts.member,
-            ...parts.branches.map((b) => guard(kind === "manager" && branchKind(b) === "manager" ? andNotAMeeting(b) : b)),
+            kind === "member" ? andNotARoutedThread(parts.member) : parts.member,
+            ...parts.branches.map((b) => guard(kind === "manager" && branchKind(b) === "manager" ? andNotARoutedThread(b) : b)),
           ],
         };
     return json(validation) === json(rule.validation) ? null : { validation };

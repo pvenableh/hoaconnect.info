@@ -478,8 +478,28 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
   // No policy reads or writes any of the new collections: every read and write
   // is a route under /api/org/polls with the app's token, so a vote's unit and
   // who cast it never reach anyone outside the unit. "none" also removes
-  // anything a hand-made permission left behind. The member and admin rules on
-  // hoa_polls and hoa_poll_votes themselves go in step 6 of the spec.
+  // anything a hand-made permission left behind. hoa_polls and hoa_poll_votes
+  // joined them in step 6 of the spec: the member and admin rules made by
+  // create-polls-collections.ts let anyone with the Directus API read who voted
+  // for what on an anonymous poll, and vote past the deadline. Nothing in the
+  // browser reads either any more (the feed, the home queue and the poll card
+  // use the routes).
+  {
+    collection: "hoa_polls",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Decisions (routes only)",
+  },
+  {
+    collection: "hoa_poll_votes",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Decision votes (routes only)",
+  },
   {
     collection: "hoa_poll_options",
     adminLevel: "none",
@@ -2005,12 +2025,12 @@ async function memberMeetingRules(auditMode: boolean): Promise<{ updated: number
   const dropped = drop.map((r) => `${r.collection}.${r.action}`);
   const narrowed = narrow.map((n) => `hoa_comments.${n.rule.action}`);
   if (!drop.length && !narrow.length) {
-    console.log("   ⏭️  None: the HOA Member policy reads no meeting rows and no comments on a meeting");
+    console.log("   ⏭️  None: the HOA Member policy reads no meeting rows and no comments on a meeting or a decision");
     return { updated: 0, removed: 0 };
   }
   if (auditMode) {
     if (drop.length) console.log(`   📋 Would remove HOA Member rules: ${dropped.join(", ")}`);
-    if (narrow.length) console.log(`   📋 Would leave meetings out of HOA Member rules: ${narrowed.join(", ")}`);
+    if (narrow.length) console.log(`   📋 Would leave meetings and decisions out of HOA Member rules: ${narrowed.join(", ")}`);
     return { updated: narrow.length, removed: drop.length };
   }
   for (const { rule, patch } of narrow) {
@@ -2018,7 +2038,7 @@ async function memberMeetingRules(auditMode: boolean): Promise<{ updated: number
   }
   for (const r of drop) await directusApi(`/permissions/${r.id}`, { method: "DELETE" });
   if (drop.length) console.log(`   🗑️  Removed HOA Member rules: ${dropped.join(", ")}`);
-  if (narrow.length) console.log(`   ✅ Left meetings out of HOA Member rules: ${narrowed.join(", ")}`);
+  if (narrow.length) console.log(`   ✅ Left meetings and decisions out of HOA Member rules: ${narrowed.join(", ")}`);
   return { updated: narrow.length, removed: drop.length };
 }
 
@@ -2039,17 +2059,17 @@ async function managerMeetingCommentRules(auditMode: boolean): Promise<{ updated
   });
   const narrowed = narrow.map((n) => `hoa_comments.${n.rule.action}`);
   if (!narrow.length) {
-    console.log("   ⏭️  None: the Property Manager policy reads and writes no comments on a meeting");
+    console.log("   ⏭️  None: the Property Manager policy reads and writes no comments on a meeting or a decision");
     return { updated: 0 };
   }
   if (auditMode) {
-    console.log(`   📋 Would leave meetings out of Property Manager rules: ${narrowed.join(", ")}`);
+    console.log(`   📋 Would leave meetings and decisions out of Property Manager rules: ${narrowed.join(", ")}`);
     return { updated: narrow.length };
   }
   for (const { rule, patch } of narrow) {
     await directusApi(`/permissions/${rule.id}`, { method: "PATCH", body: JSON.stringify(patch) });
   }
-  console.log(`   ✅ Left meetings out of Property Manager rules: ${narrowed.join(", ")}`);
+  console.log(`   ✅ Left meetings and decisions out of Property Manager rules: ${narrowed.join(", ")}`);
   return { updated: narrow.length };
 }
 
@@ -2242,14 +2262,14 @@ async function main() {
     }
 
     if (rolesToProcess.some((r) => r.name === "HOA Member") && !collectionsArg.length) {
-      console.log("\n📅 Meetings follow their audience (HOA Member reads none of their rows)");
+      console.log("\n📅 Meetings and decisions follow their audience (HOA Member reads none of their rows or threads)");
       const r = await memberMeetingRules(auditMode);
       totalStats.updated += r.updated;
       totalStats.removed += r.removed;
     }
 
     if (rolesToProcess.some((r) => r.name === "Property Manager") && !collectionsArg.length) {
-      console.log("\n📅 Meeting comments go through the routes (Property Manager)");
+      console.log("\n📅 Meeting and decision comments go through the routes (Property Manager)");
       const r = await managerMeetingCommentRules(auditMode);
       totalStats.updated += r.updated;
     }

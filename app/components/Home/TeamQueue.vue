@@ -8,7 +8,6 @@ const orgId = useState<string | null>("selectedOrgId", () => null);
 const { buildOrgPath } = useOrgNavigation();
 
 const docsApi = useDirectusItems("hoa_documents");
-const pollsApi = useDirectusItems("hoa_polls");
 const { data: counts } = useAsyncData(
   () => `team-home-queue-${orgId.value}`,
   async () => {
@@ -18,7 +17,11 @@ const { data: counts } = useAsyncData(
     const count = async (api: { list: (o: any) => Promise<any[]> }, status: string) =>
       (await api.list({ fields: ["id"], filter: { organization: { _eq: orgId.value }, status: { _eq: status } }, limit: 200 }).catch(() => [])).length;
     if (helps.includes("documents")) out.documents = await count(docsApi, "draft");
-    if (helps.includes("feedback")) out.feedback = await count(pollsApi, "open");
+    // Decisions go through their route: no Directus policy reads hoa_polls.
+    if (helps.includes("feedback")) {
+      const res = await $fetch<{ polls: unknown[] }>("/api/org/polls", { query: { orgId: orgId.value, statuses: "open" } }).catch(() => ({ polls: [] }));
+      out.feedback = res.polls.length;
+    }
     // Projects and the register go through their routes, which check the helper grant.
     const today = new Date().toISOString().slice(0, 10);
     const [projects, register] = await Promise.all([

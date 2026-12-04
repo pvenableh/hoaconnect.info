@@ -1,10 +1,10 @@
 /**
  * Script to create hoa_polls + hoa_poll_votes — community feedback polls.
  *
- * Admins (or those with permission) create a poll with a set of options; members
- * vote. Results aggregate client-side. `is_anonymous` hides voter identity in
- * the UI (soft anonymity — not cryptographic). One vote per (poll, user) unless
- * `allow_multiple`.
+ * Admins (or those with permission) create a poll; members vote. Decisions
+ * (docs/spec-decisions.md, scripts/create-decisions-collections.ts) grew it
+ * into polls and ballots; every read and write goes through /api/org/polls, so
+ * no Directus policy holds a rule on either collection.
  *
  * Run with: pnpm run create:polls
  *
@@ -175,96 +175,11 @@ async function createPollVotesCollection(): Promise<void> {
 }
 
 // ── Permissions ──────────────────────────────────────────────────────────────
-interface Role { id: string; name: string; }
-interface Policy { id: string; name: string; }
-async function getRoles(): Promise<Role[]> {
-  const response = await directusFetch(`/roles?filter=${JSON.stringify({ name: { _in: ["HOA Admin", "HOA Member"] } })}&fields=id,name`);
-  return response.data as Role[];
-}
-async function getRolePolicy(roleId: string, roleName: string): Promise<Policy | null> {
-  try {
-    const response = await directusFetch(`/access?filter=${JSON.stringify({ role: { _eq: roleId } })}&fields=id,policy&limit=1`);
-    if (response.data?.length) {
-      const policyId = typeof response.data[0].policy === "string" ? response.data[0].policy : response.data[0].policy?.id;
-      if (policyId) return { id: policyId, name: roleName };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-async function postPermission(policy: string, collection: string, action: string, config: any): Promise<void> {
-  // Upsert, don't skip: a row that already exists may hold a STALE filter (this
-  // script shipped `$CURRENT_USER.organization` once, which 500s every read for
-  // the whole policy — see the orgFilter note above). Skipping on conflict left
-  // prod broken and un-repairable by re-running, so patch the existing row.
-  const existing = await directusFetch(
-    `/permissions?filter[policy][_eq]=${policy}&filter[collection][_eq]=${collection}&filter[action][_eq]=${action}&fields=id&limit=1`
-  );
-  const current = existing?.data?.[0];
-
-  try {
-    if (current) {
-      await directusFetch(`/permissions/${current.id}`, { method: "PATCH", body: JSON.stringify(config) });
-      console.log(`      ♻️  ${action} (updated)`);
-      return;
-    }
-    await directusFetch("/permissions", { method: "POST", body: JSON.stringify({ policy, collection, action, ...config }) });
-    console.log(`      ✅ ${action}`);
-  } catch (error: any) {
-    console.log(`      ❌ ${action}: ${error.message}`);
-  }
-}
-
-async function setupPermissions(): Promise<void> {
-  console.log("\n🔐 Setting up permissions...");
-  const roles = await getRoles();
-  if (!roles.length) {
-    console.log("   ⚠️  No HOA roles found. Skipping permissions setup.");
-    return;
-  }
-  const adminRole = roles.find((r) => r.name === "HOA Admin");
-  const memberRole = roles.find((r) => r.name === "HOA Member");
-  const adminPolicy = adminRole ? await getRolePolicy(adminRole.id, adminRole.name) : null;
-  const memberPolicy = memberRole ? await getRolePolicy(memberRole.id, memberRole.name) : null;
-
-  // `directus_users` has NO `organization` field — membership lives in
-  // hoa_members. `$CURRENT_USER.organization` therefore resolves to nothing and
-  // Directus 500s, and because it resolves dynamic variables per POLICY (not per
-  // collection) one bad path breaks EVERY read for the role. Always use the
-  // reverse relation. See scripts/fix-org-filter-permissions.ts.
-  const orgFilter = { organization: { _in: "$CURRENT_USER.hoa_members.organization" } };
-  const publishedOrgFilter = { _and: [orgFilter, { status: { _in: ["open", "closed"] } }] };
-  const ownVoteFilter = { _and: [orgFilter, { user: { _eq: "$CURRENT_USER" } }] };
-
-  if (adminPolicy) {
-    console.log("\n   📋 hoa_polls for HOA Admin...");
-    for (const action of ["create", "read", "update", "delete"]) {
-      await postPermission(adminPolicy.id, "hoa_polls", action, { permissions: orgFilter, validation: action === "create" || action === "update" ? orgFilter : null, fields: ["*"] });
-    }
-    console.log("\n   📋 hoa_poll_votes for HOA Admin...");
-    // An admin is usually also a resident, and PollCard offers them the same
-    // vote buttons it offers everyone else. Without `create` the click fails on
-    // a toast — the UI offering an action the permissions refuse. Same shape as
-    // the member's: they may cast their OWN vote, not somebody else's.
-    await postPermission(adminPolicy.id, "hoa_poll_votes", "create", { permissions: {}, validation: ownVoteFilter, fields: ["*"] });
-    await postPermission(adminPolicy.id, "hoa_poll_votes", "read", { permissions: orgFilter, validation: null, fields: ["*"] });
-    // Admin delete is org-wide (a member's is own-vote-only): moderating a poll
-    // is an administrative act, and the tally the ledger records at close has to
-    // be correctable before it is closed.
-    await postPermission(adminPolicy.id, "hoa_poll_votes", "delete", { permissions: orgFilter, validation: null, fields: ["*"] });
-  }
-  if (memberPolicy) {
-    console.log("\n   📋 hoa_polls for HOA Member (read open/closed)...");
-    await postPermission(memberPolicy.id, "hoa_polls", "read", { permissions: publishedOrgFilter, validation: null, fields: ["*"] });
-    console.log("\n   📋 hoa_poll_votes for HOA Member...");
-    // Members can vote (own), read all votes in org for live counts, and remove
-    // their own vote (to change it when the poll isn't multi-select).
-    await postPermission(memberPolicy.id, "hoa_poll_votes", "create", { permissions: {}, validation: ownVoteFilter, fields: ["*"] });
-    await postPermission(memberPolicy.id, "hoa_poll_votes", "read", { permissions: orgFilter, validation: null, fields: ["*"] });
-    await postPermission(memberPolicy.id, "hoa_poll_votes", "delete", { permissions: ownVoteFilter, validation: null, fields: ["*"] });
-  }
-}
+// No permissions. Every read and write of hoa_polls and hoa_poll_votes is a
+// route under /api/org/polls with the app's token (docs/spec-decisions.md,
+// step 6): the member and admin rules this script once wrote let anyone with
+// the Directus API read who voted for what on an anonymous poll and vote after
+// the deadline. setup-directus-permissions.ts removes any that are left.
 
 async function main(): Promise<void> {
   console.log("🚀 Creating hoa_polls + hoa_poll_votes...\n");
@@ -272,8 +187,7 @@ async function main(): Promise<void> {
   try {
     await createPollsCollection();
     await createPollVotesCollection();
-    await setupPermissions();
-    console.log("\n✅ Polls collections + permissions complete!");
+    console.log("\n✅ Polls collections complete! (No permissions: the routes read and write them.)");
     console.log("\n📌 Next: run `pnpm generate:types`.");
   } catch (error: any) {
     console.error("\n❌ Error:", error.message);
