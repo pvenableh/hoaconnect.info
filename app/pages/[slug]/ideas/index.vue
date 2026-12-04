@@ -87,6 +87,18 @@ function onSupport(id: string, state: { supported: boolean; supportCount: number
 }
 
 const sharing = ref(false);
+// A page's ideas block links here with ?share=1 (docs/spec-pages.md): open
+// the sheet once the board says this caller may share.
+const route = useRoute();
+if (import.meta.client) {
+  watch(
+    canSubmit,
+    (ok) => {
+      if (ok && route.query.share === "1") sharing.value = true;
+    },
+    { immediate: true }
+  );
+}
 const editingCategories = ref(false);
 async function onShared(id: string) {
   await Promise.all([refreshBoard(), refreshMine()]);

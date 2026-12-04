@@ -1,10 +1,10 @@
 <template>
+  <div>
   <!-- One element root around <NuxtLayout>. NuxtPage's page transition hands
        its hooks down through each component root until it reaches an element;
        with <NuxtLayout> as the root it reached the <Suspense> NuxtLayout renders
        ("Component inside <Transition> renders non-element root node"). This
        div is what the page transition animates now, the whole shell, as before. -->
-  <div>
   <NuxtLayout :name="layoutName">
   <div class="min-h-screen">
     <!-- Loading State -->
