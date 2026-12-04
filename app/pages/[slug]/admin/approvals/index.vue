@@ -3,9 +3,9 @@ import { toast } from "vue-sonner";
 import { leaseRequestLine } from "#core/shared/units/lease-requests";
 
 // A vehicle request's spot: the space chosen (its label kept on the request
-// when it was filed), "no space" when it clears one, else the old free text.
+// when it was filed), "no space" when it clears one.
 const spotOf = (p: Record<string, any>): string =>
-  p.space_label ? ` · ${p.space_label}` : "space" in p && p.space == null ? " · no space" : p.parking_spot ? ` · spot ${p.parking_spot}` : "";
+  p.space_label ? ` · ${p.space_label}` : "space" in p && p.space == null ? " · no space" : "";
 
 // Light middleware so Property Managers (not just admins) can reach it; the
 // server gates the data to reviewers (admin / PM-directory) and returns 403

@@ -291,7 +291,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
                 <p class="text-sm font-medium t-text truncate">{{ [item.year, item.make, item.model].filter(Boolean).join(" ") }}</p>
                 <p class="text-xs t-text-muted truncate">
                   <span v-if="item.license_plate">{{ item.license_plate }} · </span>
-                  <span v-if="vehicleSpotLabel(item)">{{ item.space ? "" : "Spot " }}{{ vehicleSpotLabel(item) }} · </span>
+                  <span v-if="vehicleSpotLabel(item)">{{ vehicleSpotLabel(item) }} · </span>
                   {{ memberName(item.member_id) }} · {{ range(item.start_date, item.end_date) }}
                 </p>
               </div>

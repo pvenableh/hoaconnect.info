@@ -4,14 +4,14 @@
  * idempotent rerun.
  */
 import { describe, expect, it } from "vitest";
-import { planParkingSpots, type MigrationSpace, type MigrationVehicle } from "#core/shared/spaces/migration";
+import { csvField, matchSpotImport, parseSpotImport, planParkingSpots, type MigrationSpace, type MigrationVehicle } from "#core/shared/spaces/migration";
 import { MIGRATION_ASSIGNMENT_NOTE } from "#core/shared/spaces/records";
 import { migratedSpaceId, spaceAssignmentId } from "#core/server/utils/space-ids";
 
-const v = (id: string, unit: string | null, parking_spot: string | null, over: Partial<MigrationVehicle> = {}): MigrationVehicle => ({
+const v = (id: string, unit: string | null, spot: string | null, over: Partial<MigrationVehicle> = {}): MigrationVehicle => ({
   id,
   unit,
-  parking_spot,
+  spot,
   date_created: "2025-03-01T12:00:00Z",
   ...over,
 });
@@ -105,10 +105,10 @@ describe("the script's ids and a whole run (scripts/migrate-parking-spots.ts)", 
 
   it("applying the plan as the script writes it, then planning again, writes nothing", () => {
     const vehicles: MigrationVehicle[] = [
-      { id: "a", unit: "u1", parking_spot: "P-1", start_date: "2026-08-22T00:00:00Z" },
-      { id: "b", unit: "u1", parking_spot: " p-1", date_created: "2026-09-01T00:00:00Z" },
-      { id: "c", unit: "u2", parking_spot: "P-2" },
-      { id: "d", unit: "u3", parking_spot: "P-2" },
+      { id: "a", unit: "u1", spot: "P-1", start_date: "2026-08-22T00:00:00Z" },
+      { id: "b", unit: "u1", spot: " p-1", date_created: "2026-09-01T00:00:00Z" },
+      { id: "c", unit: "u2", spot: "P-2" },
+      { id: "d", unit: "u3", spot: "P-2" },
     ];
     const first = planParkingSpots(vehicles, []);
     expect(first.create.map((p) => [p.label, p.unitId, p.vehicleIds])).toEqual([
@@ -123,5 +123,50 @@ describe("the script's ids and a whole run (scripts/migrate-parking-spots.ts)", 
     });
     const again = planParkingSpots(linked, spaces);
     expect([again.create, again.link, again.conflicts]).toEqual([[], [], []]);
+  });
+});
+
+describe("the spot import file", () => {
+  it("reads CSV with a vehicle and spot header, quoted fields and other columns", () => {
+    const csv = '\uFEFFplate note,Vehicle,SPOT\r\nx,v1,P-1\n"a, b",7ABC123,"Bay ""9"", north"\n\n,v3,\n,,P-4\n';
+    expect(parseSpotImport(csv)).toEqual([
+      { vehicle: "v1", spot: "P-1" },
+      { vehicle: "7ABC123", spot: 'Bay "9", north' },
+    ]);
+  });
+
+  it("reads JSON as an array of {vehicle, spot}", () => {
+    expect(parseSpotImport('[{"vehicle":"v1","spot":" P-1 "},{"vehicle":"v2"},null]')).toEqual([{ vehicle: "v1", spot: "P-1" }]);
+    expect(() => parseSpotImport("[]x")).toThrow();
+  });
+
+  it("refuses a CSV without the two columns; an empty file is no rows", () => {
+    expect(() => parseSpotImport("id,parking\nv1,P-1")).toThrow(/vehicle.*spot/);
+    expect(parseSpotImport("  ")).toEqual([]);
+  });
+
+  it("csvField quotes only when it must, and reads back the same", () => {
+    expect(csvField("P-1")).toBe("P-1");
+    expect(parseSpotImport(`vehicle,spot\nv1,${csvField('A, "b"')}`)).toEqual([{ vehicle: "v1", spot: 'A, "b"' }]);
+  });
+
+  it("matches rows by id, else by a plate one vehicle has; the rest are unmatched", () => {
+    const vehicles = [
+      { id: "v1", license_plate: "7ABC123" },
+      { id: "v2", license_plate: "DUP 1" },
+      { id: "v3", license_plate: "dup1" },
+      { id: "v4", license_plate: null },
+    ];
+    const { spotByVehicle, unmatched } = matchSpotImport(
+      [
+        { vehicle: "v4", spot: "P-4" },
+        { vehicle: "7abc 123", spot: "P-1" },
+        { vehicle: "DUP1", spot: "P-2" },
+        { vehicle: "nobody", spot: "P-9" },
+      ],
+      vehicles
+    );
+    expect([...spotByVehicle]).toEqual([["v4", "P-4"], ["v1", "P-1"]]);
+    expect(unmatched.map((r) => r.vehicle)).toEqual(["DUP1", "nobody"]);
   });
 });

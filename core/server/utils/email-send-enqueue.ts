@@ -69,8 +69,8 @@ export function audienceFields(withSuppression: boolean): unknown[] {
     // `member_type` and `end_date` are what residencyFor() reads off the link;
     // the rest feeds the unit merge fields.
     { units: ["id", "is_primary_unit", "member_type", "end_date", { unit_id: ["id", "unit_number"] }] },
-    // {{parking_spot}} reads the space's label, else the old free text (email-merge.ts).
-    { vehicles: ["id", "make", "model", "year", "license_plate", "parking_spot", "unit_id", { space: ["id", "label", "current_unit"] }] },
+    // The {{parking_spot}} token reads the space's label (email-merge.ts).
+    { vehicles: ["id", "make", "model", "year", "license_plate", "unit_id", { space: ["id", "label", "current_unit"] }] },
     { pets: ["id", "name", "type", "breed"] },
   ];
 }

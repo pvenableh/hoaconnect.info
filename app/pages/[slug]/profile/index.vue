@@ -363,7 +363,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
                 <span class="font-medium">{{ [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle" }}</span>
                 <span class="t-text-muted"
                   ><template v-if="v.license_plate"> · {{ v.license_plate }}</template
-                  ><template v-if="vehicleSpotLabel(v)"> · {{ v.space ? "" : "spot " }}{{ vehicleSpotLabel(v) }}</template></span
+                  ><template v-if="vehicleSpotLabel(v)"> · {{ vehicleSpotLabel(v) }}</template></span
                 >
                 <span v-if="pendingTargetIds.has(v.id)" class="text-[11px] uppercase tracking-wide text-amber-600"> · pending</span>
               </div>

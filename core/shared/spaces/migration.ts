@@ -1,9 +1,12 @@
 /**
  * The parking-spot plan (docs/spec-spaces.md, "Vehicles move to spaces" ›
  * Migration): what `scripts/migrate-parking-spots.ts` does for ONE community,
- * worked out from its vehicles and the spaces it already has.
+ * worked out from its vehicles, each with the spot an import names for it,
+ * and the spaces it already has. The free-text field the first run read
+ * (1033 Lenox, 2026-12-04) is gone; spots now come from an import file
+ * (`parseSpotImport`), such as the one `scripts/migrate-1033.ts` writes.
  *
- *   distinct   each non-empty `hoa_vehicles.parking_spot`, trimmed, inner
+ *   distinct   each non-empty spot, trimmed, inner
  *              whitespace collapsed, case ignored, is one spot. Its label is
  *              the earliest vehicle's spelling.
  *   one unit   when every vehicle naming the spot belongs to one unit, the
@@ -34,7 +37,8 @@ import { isoDate } from "./assignments";
 export interface MigrationVehicle {
   readonly id: string;
   readonly unit?: unknown;
-  readonly parking_spot?: string | null;
+  /** The spot the import names for this vehicle (free text). */
+  readonly spot?: string | null;
   readonly start_date?: string | null;
   readonly date_created?: string | null;
   /** Already on a space (a rerun, or the board linked it). */
@@ -108,7 +112,7 @@ export function planParkingSpots(
   const tooLong: string[] = [];
   const groups = new Map<string, MigrationVehicle[]>();
   for (const v of vehicles.slice().sort(byAge)) {
-    const label = normalizeSpaceLabel(v.parking_spot);
+    const label = normalizeSpaceLabel(v.spot);
     if (!label) continue;
     if (!refId(v.unit)) {
       noUnit.push(v.id);
@@ -129,7 +133,7 @@ export function planParkingSpots(
   const link: VehicleLink[] = [];
 
   for (const [key, list] of groups) {
-    const label = normalizeSpaceLabel(list[0]!.parking_spot);
+    const label = normalizeSpaceLabel(list[0]!.spot);
     const units = [...new Set(list.map((v) => refId(v.unit)!))];
     const space = spaceByKey.get(key);
 
@@ -164,4 +168,97 @@ export function planParkingSpots(
     link,
     skipped: { noUnit, tooLong },
   };
+}
+
+/** One row of a spot import: a vehicle (its id, or its licence plate) and the spot it had. */
+export interface SpotImportRow {
+  readonly vehicle: string;
+  readonly spot: string;
+}
+
+/**
+ * The rows of a spot import file: JSON (an array of {vehicle, spot}) or CSV
+ * with a header naming `vehicle` and `spot` columns (other columns ignored;
+ * fields may be double-quoted). Rows missing either are left out. Throws
+ * with a sentence when the file has neither shape.
+ */
+export function parseSpotImport(text: string): SpotImportRow[] {
+  const body = text.replace(/^\uFEFF/, "").trim();
+  if (!body) return [];
+  const row = (vehicle: unknown, spot: unknown): SpotImportRow | null => {
+    const v = vehicle == null ? "" : String(vehicle).trim();
+    const s = spot == null ? "" : String(spot).trim();
+    return v && s ? { vehicle: v, spot: s } : null;
+  };
+  if (body.startsWith("[")) {
+    const list = JSON.parse(body) as unknown;
+    if (!Array.isArray(list)) throw new Error("A JSON spot import is an array of {vehicle, spot}.");
+    return list.map((r) => (r && typeof r === "object" ? row((r as any).vehicle, (r as any).spot) : null)).filter((r): r is SpotImportRow => !!r);
+  }
+  const lines = body.split(/\r?\n/).filter((l) => l.trim());
+  const header = csvFields(lines[0]!).map((h) => h.trim().toLowerCase());
+  const vi = header.indexOf("vehicle");
+  const si = header.indexOf("spot");
+  if (vi < 0 || si < 0) throw new Error("A CSV spot import needs a header with `vehicle` and `spot` columns.");
+  return lines
+    .slice(1)
+    .map((l) => {
+      const f = csvFields(l);
+      return row(f[vi], f[si]);
+    })
+    .filter((r): r is SpotImportRow => !!r);
+}
+
+/** One CSV line's fields; a double-quoted field may hold commas and "" for a quote. */
+function csvFields(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      out.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/** A CSV field, quoted when it must be. */
+export function csvField(v: string): string {
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/**
+ * Each import row matched to one of the community's vehicles: by id, else by
+ * licence plate (spacing and case ignored, and only when one vehicle has it).
+ * Returns the spot per vehicle id, and the rows that matched none.
+ */
+export function matchSpotImport(
+  rows: readonly SpotImportRow[],
+  vehicles: readonly { id: string; license_plate?: string | null }[]
+): { spotByVehicle: Map<string, string>; unmatched: SpotImportRow[] } {
+  const plateKey = (p: unknown) => String(p ?? "").replace(/\s+/g, "").toUpperCase();
+  const byId = new Map(vehicles.map((v) => [v.id, v.id]));
+  const byPlate = new Map<string, string | null>();
+  for (const v of vehicles) {
+    const k = plateKey(v.license_plate);
+    if (k) byPlate.set(k, byPlate.has(k) ? null : v.id);
+  }
+  const spotByVehicle = new Map<string, string>();
+  const unmatched: SpotImportRow[] = [];
+  for (const r of rows) {
+    const id = byId.get(r.vehicle) ?? byPlate.get(plateKey(r.vehicle)) ?? null;
+    if (id) spotByVehicle.set(id, r.spot);
+    else unmatched.push(r);
+  }
+  return { spotByVehicle, unmatched };
 }

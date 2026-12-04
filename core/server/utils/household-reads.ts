@@ -19,7 +19,7 @@
  * policy reads hoa_spaces, so the page cannot expand it itself. The label
  * shows only while the space is the vehicle's unit's and that unit is one
  * the member currently occupies (owner, or a current tenancy: the spaces
- * rule); otherwise `space` is null and the page falls back to `parking_spot`.
+ * rule); otherwise `space` is null.
  */
 import { currentUnitsInOrg, type UnitLink } from "#core/shared/units/record-writes";
 import { ownedUnitsInOrg, type OwnerUnitLink } from "#core/shared/units/lease-requests";
@@ -55,7 +55,7 @@ export function householdSpecs(orgId: string, who: HouseholdMember) {
     hh_vehicles: {
       collection: "hoa_vehicles",
       filter: { member_id: member, status: { _neq: "archived" } },
-      fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image", "unit_id", ...VEHICLE_SPACE_FIELDS],
+      fields: ["id", "make", "model", "year", "license_plate", "image", "unit_id", ...VEHICLE_SPACE_FIELDS],
       sort: ["make"],
       limit: 100,
     },

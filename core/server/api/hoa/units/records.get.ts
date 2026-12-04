@@ -20,8 +20,7 @@ import { VEHICLE_SPACE_FIELDS } from "#core/server/utils/vehicle-space";
  * A vehicle's space comes as {id, label} or null (read here on the app
  * token: no member policy reads hoa_spaces), only while the space is the
  * unit's. A member sees it only while they currently occupy the unit, as the
- * spaces rule has it: a past occupant sees nothing of the unit's spaces
- * (their old rows fall back to `parking_spot`).
+ * spaces rule has it: a past occupant sees nothing of the unit's spaces.
  *
  * Query: ?orgId=<uuid>&unitId=<uuid>
  */
@@ -147,7 +146,7 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_vehicles", {
         filter: { unit_id: { _eq: unitId }, organization: { _eq: orgId } },
-        fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image", "status", "start_date", "end_date", "unit_id",
+        fields: ["id", "make", "model", "year", "license_plate", "image", "status", "start_date", "end_date", "unit_id",
           // Dotted, as the other space reads name them; the SDK's field type has no dotted paths.
           ...(VEHICLE_SPACE_FIELDS as unknown as "space"[]),
           { member_id: ["id", "first_name", "last_name"] }],

@@ -1,8 +1,7 @@
 /**
  * Vehicles on spaces (docs/spec-spaces.md, "Vehicles move to spaces"):
  * `hoa_vehicles.space` points at one of its unit's current spaces, or at
- * nothing. `parking_spot` (free text) stays, read-only, until the step that
- * drops it, and every read falls back to it.
+ * nothing. It replaced the free-text spot, which is gone.
  *
  *   on a space   a vehicle counts as on a space only while the space's
  *                `current_unit` is the vehicle's unit. Release and replace
@@ -63,17 +62,15 @@ export function vehicleSpaceOf(
 
 /**
  * What a read sends for a vehicle's spot: `space` as {id, label} or null, in
- * place of the expanded relation, and `parking_spot` kept for the fallback.
- * Every other field is passed through as read.
+ * place of the expanded relation. Every other field is passed through as read.
  */
 export function withVehicleSpace<T extends Record<string, any>>(v: T, units?: readonly string[]): Omit<T, "space"> & { space: VehicleSpaceRef | null } {
   return { ...v, space: vehicleSpaceOf(v, units) };
 }
 
-/** The spot a vehicle shows: its space's label, else the old free text, else null. */
-export function vehicleSpotLabel(v: { space?: unknown; parking_spot?: unknown } | null | undefined): string | null {
-  const space = v?.space && typeof v.space === "object" ? text((v.space as Record<string, unknown>).label) : null;
-  return space ?? (typeof v?.parking_spot === "string" && v.parking_spot.trim() ? v.parking_spot.trim() : null);
+/** The spot a vehicle shows: its space's label, else null. */
+export function vehicleSpotLabel(v: { space?: unknown } | null | undefined): string | null {
+  return v?.space && typeof v.space === "object" ? text((v.space as Record<string, unknown>).label) : null;
 }
 
 export function spaceVehicleOut(v: any): SpaceVehicleOut {

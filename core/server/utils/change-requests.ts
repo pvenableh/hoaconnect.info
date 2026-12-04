@@ -12,7 +12,7 @@
  * null or one of the vehicle's unit's current spaces: checked when the
  * request is filed (index.post.ts, which also keeps `space_label` for the
  * reviewer) and again when it is approved, since the space may have been
- * released in between. `parking_spot` is still accepted until it is dropped.
+ * released in between.
  */
 import { createItem, readItem, updateItem } from "@directus/sdk";
 import { chooseRecordUnit } from "#core/shared/units/record-writes";
@@ -38,7 +38,7 @@ export const KIND_TARGET = {
 } as const satisfies Record<ChangeKind, string>;
 
 // Whitelisted, resident-editable fields per kind.
-const VEHICLE_FIELDS = ["make", "model", "year", "license_plate", "parking_spot", "space", "image"];
+const VEHICLE_FIELDS = ["make", "model", "year", "license_plate", "space", "image"];
 const PET_FIELDS = ["name", "type", "breed", "weight", "image"];
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() || null : v == null ? null : String(v));

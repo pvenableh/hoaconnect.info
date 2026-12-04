@@ -1,8 +1,20 @@
 /**
  * Parking spots → spaces (docs/spec-spaces.md, "Vehicles move to spaces" ›
- * Migration). For each community, each distinct non-empty
- * `hoa_vehicles.parking_spot` (trimmed, spacing and case ignored) becomes a
- * Parking space with that label unless one exists:
+ * Migration), for a community whose vehicles come with free-text spots from
+ * somewhere else (a 1033-style import). It first ran on 1033 Lenox
+ * (2026-12-04) reading hoa_vehicles' old free-text field; that field is now
+ * dropped, so the spots come from an import file instead:
+ *
+ *   --from=<file>   CSV with a `vehicle` and a `spot` column (other columns
+ *                   ignored), or JSON, an array of {vehicle, spot}. `vehicle`
+ *                   is the hoa_vehicles id, or its licence plate when one
+ *                   vehicle of the community has it.
+ *                   `pnpm migrate:1033` writes such a file
+ *                   (logs/1033-parking-spots.csv).
+ *   --org=<id|slug> the one community the file is for.
+ *
+ * Each distinct spot (trimmed, spacing and case ignored) becomes a Parking
+ * space with that label unless one exists:
  *
  *   one unit   every vehicle naming it is one unit's: the space is assigned
  *              to that unit (history row from the earliest vehicle's
@@ -28,15 +40,14 @@
  * writes per community: types (when unseeded), spaces, assignment rows, one
  * batch of vehicle links.
  *
- * The dry run only reads `parking_spot`, so it works before hoa_vehicles.space
- * exists. A real run needs it: apply `pnpm create:spaces` first.
+ * Rows that match no vehicle of the community are listed and left alone.
  *
- * Run with: pnpm migrate:parking-spots --dry-run   (report only)
- *           pnpm migrate:parking-spots             (write)
- *           add --org=<id or slug> to do one community.
+ * Run with: pnpm migrate:parking-spots --org=<slug> --from=<file> --dry-run   (report only)
+ *           pnpm migrate:parking-spots --org=<slug> --from=<file>             (write)
  * Requires: DIRECTUS_URL, DIRECTUS_STATIC_TOKEN (admin token).
  */
-import { planParkingSpots, type MigrationSpace, type MigrationVehicle } from "../core/shared/spaces/migration";
+import { readFileSync } from "node:fs";
+import { matchSpotImport, parseSpotImport, planParkingSpots, type MigrationSpace, type MigrationVehicle } from "../core/shared/spaces/migration";
 import { MIGRATION_ASSIGNMENT_NOTE, refId, typeSeedName } from "../core/shared/spaces/records";
 import { DEFAULT_SPACE_TYPES, PARKING_TYPE_KEY, planSpaceTypeSeed } from "../core/shared/spaces/types";
 import { localIsoDate, orgTimeZone } from "../core/shared/org-timezone";
@@ -46,6 +57,13 @@ const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
 const DRY_RUN = process.argv.includes("--dry-run");
 const ONLY = process.argv.find((a) => a.startsWith("--org="))?.slice("--org=".length) || null;
+const FROM = process.argv.find((a) => a.startsWith("--from="))?.slice("--from=".length) || null;
+
+if (!FROM || !ONLY) {
+  console.error("❌ Name the import file and its community: --from=<file.csv|file.json> --org=<id or slug>");
+  console.error("   (hoa_vehicles no longer has a free-text spot to read.)");
+  process.exit(1);
+}
 
 if (!DIRECTUS_URL || !DIRECTUS_STATIC_TOKEN) {
   console.error("❌ Missing required environment variables:");
@@ -96,22 +114,24 @@ interface Totals {
 }
 
 async function main(): Promise<void> {
-  console.log(`🚀 Parking spots → spaces${DRY_RUN ? " (dry run)" : ""}${ONLY ? ` (only ${ONLY})` : ""}`);
+  console.log(`🚀 Parking spots → spaces${DRY_RUN ? " (dry run)" : ""} (${ONLY}, from ${FROM})`);
+  const rows = parseSpotImport(readFileSync(FROM!, "utf8"));
+  console.log(`   ${rows.length} row(s) in the import`);
   for (const c of ["hoa_spaces", "hoa_space_types", "hoa_space_assignments"]) {
     if (!(await exists(`/collections/${c}`))) throw new Error(`${c} does not exist. Run pnpm create:spaces first.`);
   }
-  const hasSpaceField = await exists(`/fields/hoa_vehicles/space`);
-  if (!hasSpaceField && !DRY_RUN) throw new Error("hoa_vehicles.space does not exist. Run pnpm create:spaces first (it adds the field).");
-  if (!hasSpaceField) console.log("ℹ️  hoa_vehicles.space does not exist yet: every vehicle reads as on no space.");
+  if (!(await exists(`/fields/hoa_vehicles/space`))) throw new Error("hoa_vehicles.space does not exist. Run pnpm create:spaces first (it adds the field).");
 
-  const orgs = (await readAll("hoa_organizations", ["id", "name", "slug", "timezone"])).filter((o) => !ONLY || o.id === ONLY || o.slug === ONLY);
-  if (ONLY && !orgs.length) throw new Error(`No community ${ONLY}.`);
+  const orgs = (await readAll("hoa_organizations", ["id", "name", "slug", "timezone"])).filter((o) => o.id === ONLY || o.slug === ONLY);
+  if (!orgs.length) throw new Error(`No community ${ONLY}.`);
   const units = await readAll("hoa_units", ["id", "unit_number", "organization"]);
   const vehicles = await readAll(
     "hoa_vehicles",
-    ["id", "organization", "unit_id", "parking_spot", "start_date", "date_created", "status", ...(hasSpaceField ? ["space"] : [])],
-    { parking_spot: { _nnull: true }, status: { _neq: "archived" } }
+    ["id", "organization", "unit_id", "license_plate", "start_date", "date_created", "status", "space"],
+    { organization: { _eq: orgs[0]!.id }, status: { _neq: "archived" } }
   );
+  const { spotByVehicle, unmatched } = matchSpotImport(rows, vehicles.map((v) => ({ id: String(v.id), license_plate: v.license_plate })));
+  if (unmatched.length) console.log(`   ⏭️  ${unmatched.length} row(s) match no live vehicle here: ${unmatched.map((r) => `${r.vehicle} (${r.spot})`).join(", ")}`);
   const spaces = await readAll("hoa_spaces", ["id", "organization", "label", "current_unit", "sort"]);
   const types = await readAll("hoa_space_types", ["id", "organization", "label", "archived"]);
 
@@ -121,7 +141,7 @@ async function main(): Promise<void> {
 
   for (const org of orgs) {
     const orgId = String(org.id);
-    const own = vehicles.filter((v) => refId(v.organization) === orgId && String(v.parking_spot ?? "").trim());
+    const own = vehicles.filter((v) => refId(v.organization) === orgId && spotByVehicle.has(String(v.id)));
     if (!own.length) continue;
     totals.communities++;
     totals.vehiclesWithSpot += own.length;
@@ -132,7 +152,7 @@ async function main(): Promise<void> {
       return {
         id: String(v.id),
         unit: unit && refId(unit.organization) === orgId ? String(unit.id) : null,
-        parking_spot: v.parking_spot,
+        spot: spotByVehicle.get(String(v.id)) ?? null,
         start_date: v.start_date ?? null,
         date_created: v.date_created ?? null,
         space: v.space ?? null,
@@ -187,7 +207,7 @@ async function main(): Promise<void> {
     let sort = orgSpaces.reduce((n, s) => Math.max(n, Number(s.sort) || 0), 0);
     const today = localIsoDate(orgTimeZone(org), now);
     const newSpaces: any[] = [];
-    const rows: any[] = [];
+    const history: any[] = [];
     const links: { id: string; space: string }[] = [];
     for (const p of plan.create) {
       const id = migratedSpaceId(orgId, p.label);
@@ -203,7 +223,7 @@ async function main(): Promise<void> {
       });
       if (p.unitId) {
         const startsOn = p.startsOn && p.startsOn <= today ? p.startsOn : today;
-        rows.push({
+        history.push({
           id: spaceAssignmentId(id, startsOn, 0),
           space: id,
           organization: orgId,
@@ -219,9 +239,9 @@ async function main(): Promise<void> {
     for (const l of plan.link) for (const v of l.vehicleIds) links.push({ id: v, space: l.spaceId });
 
     if (newSpaces.length) await write("hoa_spaces", "POST", newSpaces);
-    if (rows.length) await write("hoa_space_assignments", "POST", rows);
+    if (history.length) await write("hoa_space_assignments", "POST", history);
     if (links.length) await write("hoa_vehicles", "PATCH", links);
-    console.log(`   ✅ wrote ${newSpaces.length} space(s), ${rows.length} assignment(s), ${links.length} vehicle link(s)`);
+    console.log(`   ✅ wrote ${newSpaces.length} space(s), ${history.length} assignment(s), ${links.length} vehicle link(s)`);
   }
 
   console.log("\n📊 Summary");

@@ -5,8 +5,9 @@
  *            unit, or at none: the admin's unit records routes (POST, PATCH)
  *            and a resident's change request (when filed, and again when
  *            approved, since the space may have been released between).
- *   reads    the label, falling back to `parking_spot`; never a space the
- *            vehicle's unit no longer holds.
+ *   reads    the space's label; never a space the vehicle's unit no longer
+ *            holds. The old free-text spot is gone: a write naming it is
+ *            refused, and a change request drops it.
  *   email    {{parking_spot}} reads the space's label.
  *
  * Bob is linked to 4B (primary) and 5C, Ann to 4B only. 4B holds P-1 and P-2,
@@ -24,6 +25,7 @@ import {
 } from "#core/shared/spaces/vehicles";
 import { resolveMergeFields } from "#core/server/utils/email-merge";
 import { audienceFields } from "#core/server/utils/email-send-enqueue";
+import { SPOT_REPLACED } from "#core/shared/units/record-writes";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 
@@ -52,8 +54,8 @@ function db(): Db {
       { id: S.x1, organization: OTHER, label: "X-1", status: "assigned", current_unit: U.uOther },
     ],
     hoa_vehicles: [
-      { id: V.bobCar, organization: ORG, unit_id: U.u4B, member_id: ID.memberBob, make: "Ford", parking_spot: "old 14", space: S.p1, status: "published" },
-      { id: V.annCar, organization: ORG, unit_id: U.u4B, member_id: ID.memberAnn, make: "Kia", parking_spot: null, space: null, status: "published" },
+      { id: V.bobCar, organization: ORG, unit_id: U.u4B, member_id: ID.memberBob, make: "Ford", space: S.p1, status: "published" },
+      { id: V.annCar, organization: ORG, unit_id: U.u4B, member_id: ID.memberAnn, make: "Kia", space: null, status: "published" },
     ],
     hoa_member_change_requests: [],
     hoa_pets: [],
@@ -109,13 +111,13 @@ describe("the rule (pure)", () => {
     expect(vehicleSpaceOf({ unit_id: "u2", space: p1 })).toBeNull();
     expect(vehicleSpaceOf({ unit_id: "u1", space: "s1" })).toBeNull();
     expect(vehicleSpaceOf({ unit_id: "u1", space: p1 }, ["u2"])).toBeNull();
-    expect(withVehicleSpace({ id: "v", unit_id: "u1", space: p1, parking_spot: "14" })).toEqual({ id: "v", unit_id: "u1", space: { id: "s1", label: "P-1" }, parking_spot: "14" });
+    expect(withVehicleSpace({ id: "v", unit_id: "u1", space: p1, make: "Ford" })).toEqual({ id: "v", unit_id: "u1", space: { id: "s1", label: "P-1" }, make: "Ford" });
   });
 
-  it("the label falls back to the old free text", () => {
-    expect(vehicleSpotLabel({ space: { id: "s1", label: "P-1" }, parking_spot: "14" })).toBe("P-1");
-    expect(vehicleSpotLabel({ space: null, parking_spot: "  14 " })).toBe("14");
-    expect(vehicleSpotLabel({ space: null, parking_spot: "" })).toBeNull();
+  it("the label is the space's, else nothing", () => {
+    expect(vehicleSpotLabel({ space: { id: "s1", label: "P-1" } })).toBe("P-1");
+    expect(vehicleSpotLabel({ space: null })).toBeNull();
+    expect(vehicleSpotLabel({ space: "s1" })).toBeNull();
     expect(vehicleSpotLabel(null)).toBeNull();
   });
 
@@ -163,9 +165,13 @@ describe("the admin's unit records", () => {
     expect(vehicle(V.bobCar).space).toBeNull();
   });
 
-  it("still takes parking_spot as before", async () => {
-    await patchVehicle(V.annCar, { parking_spot: "14" });
-    expect(vehicle(V.annCar).parking_spot).toBe("14");
+  it("refuses the old free-text spot, saying spaces replaced it", async () => {
+    const said = { statusCode: 400, message: SPOT_REPLACED };
+    expect(await refusal(patchVehicle(V.annCar, { parking_spot: "14" }))).toMatchObject(said);
+    expect(await refusal(patchVehicle(V.annCar, { parking_spot: null }))).toMatchObject(said);
+    expect(await refusal(addVehicle(U.u4B, { parking_spot: "14" }))).toMatchObject(said);
+    expect(vehicle(V.annCar)).not.toHaveProperty("parking_spot");
+    expect(state.db.hoa_vehicles).toHaveLength(2);
   });
 
   it("only an admin writes", async () => {
@@ -178,20 +184,20 @@ describe("the unit records read", () => {
   const read = () => h.records!(ev({ query: { orgId: ORG, unitId: U.u4B } }));
   const spots = (r: any) => r.vehicles.map((v: any) => [v.make, v.space, vehicleSpotLabel(v)]);
 
-  it("shows each vehicle's space label (read on the app token), falling back to the old text", async () => {
+  it("shows each vehicle's space label (read on the app token), and nothing once the space moves", async () => {
     expect(spots(await read())).toEqual([
       ["Ford", { id: S.p1, label: "P-1" }, "P-1"],
       ["Kia", null, null],
     ]);
     state.db.hoa_spaces!.find((s) => s.id === S.p1)!.current_unit = U.u5C;
-    expect(spots(await read())[0]).toEqual(["Ford", null, "old 14"]);
+    expect(spots(await read())[0]).toEqual(["Ford", null, null]);
   });
 
   it("a current occupant sees the label; a past one does not", async () => {
     state.who = PERSONAS.owner;
     expect(spots(await read())[0]).toEqual(["Ford", { id: S.p1, label: "P-1" }, "P-1"]);
     state.db.hoa_member_units!.find((l) => l.id === uuid(211))!.end_date = "2026-01-31";
-    expect(spots(await read())[0]).toEqual(["Ford", null, "old 14"]);
+    expect(spots(await read())[0]).toEqual(["Ford", null, null]);
   });
 });
 
@@ -203,6 +209,12 @@ describe("a resident's change request", () => {
   it("files a new vehicle on one of the chosen unit's spaces, keeping the label for the reviewer", async () => {
     await fileRequest({ action: "create", payload: { make: "Mazda", unit_id: U.u5C, space: S.p5 } });
     expect(lastRequest().payload).toMatchObject({ unit_id: U.u5C, space: S.p5, space_label: "P-5" });
+  });
+
+  it("drops the old free-text spot from what a resident files", async () => {
+    await fileRequest({ action: "create", payload: { make: "Mazda", unit_id: U.u5C, parking_spot: "14" } });
+    expect(lastRequest().payload).toMatchObject({ make: "Mazda", unit_id: U.u5C });
+    expect(lastRequest().payload).not.toHaveProperty("parking_spot");
   });
 
   it("refuses a space of the resident's other unit, of a neighbour's, or with no unit chosen", async () => {
@@ -241,15 +253,16 @@ describe("a resident's change request", () => {
 describe("the email merge token", () => {
   const member = (vehicles: any[]) => ({ first_name: "B", vehicles });
 
-  it("{{parking_spot}} reads the space's label, else the old text, else nothing", () => {
-    expect(resolveMergeFields(member([{ unit_id: "u1", parking_spot: "14", space: { id: "s1", label: "P-1", current_unit: "u1" } }]), {}).parking_spot).toBe("P-1");
-    expect(resolveMergeFields(member([{ unit_id: "u1", parking_spot: "14", space: { id: "s1", label: "P-1", current_unit: "u9" } }]), {}).parking_spot).toBe("14");
-    expect(resolveMergeFields(member([{ unit_id: "u1", parking_spot: null, space: null }]), {}).parking_spot).toBe("");
+  it("{{parking_spot}} reads the space's label while its unit holds it, else nothing", () => {
+    expect(resolveMergeFields(member([{ unit_id: "u1", space: { id: "s1", label: "P-1", current_unit: "u1" } }]), {}).parking_spot).toBe("P-1");
+    expect(resolveMergeFields(member([{ unit_id: "u1", space: { id: "s1", label: "P-1", current_unit: "u9" } }]), {}).parking_spot).toBe("");
+    expect(resolveMergeFields(member([{ unit_id: "u1", space: null }]), {}).parking_spot).toBe("");
     expect(resolveMergeFields(member([]), {}).parking_spot).toBe("");
   });
 
   it("the audience read asks for the space's label with each vehicle", () => {
     const vehicles = audienceFields(false).find((f: any) => f && typeof f === "object" && "vehicles" in f) as any;
-    expect(vehicles.vehicles).toEqual(expect.arrayContaining(["parking_spot", "unit_id", { space: ["id", "label", "current_unit"] }]));
+    expect(vehicles.vehicles).toEqual(expect.arrayContaining(["unit_id", { space: ["id", "label", "current_unit"] }]));
+    expect(vehicles.vehicles).not.toContain("parking_spot");
   });
 });

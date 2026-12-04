@@ -18,9 +18,7 @@ const model = ref(props.record?.model || "");
 const year = ref(props.record?.year || "");
 const licensePlate = ref(props.record?.license_plate || "");
 // The space replaces the free-text spot (docs/spec-spaces.md, "Vehicles move
-// to spaces"): one of the unit's current spaces, or none. The old text is
-// shown, not edited, until it is dropped.
-const oldSpot = computed(() => (!props.record?.space && props.record?.parking_spot) || null);
+// to spaces"): one of the unit's current spaces, or none.
 const originalSpace = props.record?.space?.id ?? "";
 const spaceId = ref<string>(originalSpace);
 const { list: listSpaces } = useSpaces();
@@ -125,7 +123,6 @@ const submit = () => {
           <option v-for="s in spaceOptions" :key="s.id" :value="s.id">{{ s.label }}</option>
         </select>
         <p v-if="spacesLoaded && !spaceOptions.length" class="text-xs t-text-muted mt-1">This unit has no space assigned.</p>
-        <p v-if="oldSpot" class="text-xs t-text-muted mt-1">Recorded before spaces as “{{ oldSpot }}”.</p>
       </div>
       <div>
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Responsible resident *</label>

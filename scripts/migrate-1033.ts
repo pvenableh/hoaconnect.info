@@ -30,7 +30,18 @@
  * Idempotent: every row is matched on a natural key (org + unit number, org +
  * email, org + subject + sent date, …) so re-running updates instead of
  * duplicating.
+ *
+ * Parking spots: 1033's vehicles carry a free-text spot. HOA Connect keeps
+ * spots as spaces (docs/spec-spaces.md), so a real run writes each vehicle's
+ * spot to SPOTS_FILE (vehicle id, spot) and leaves the vehicle on no space.
+ * Then turn them into spaces:
+ *   pnpm migrate:parking-spots --org=1033-lenox --from=logs/1033-parking-spots.csv --dry-run
+ * A dry run has no real vehicle ids, so it only counts the spots.
  */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { csvField } from "../core/shared/spaces/migration";
+
 
 const TARGET_URL = process.env.DIRECTUS_URL;
 const TARGET_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -52,6 +63,7 @@ if (!SOURCE_URL || !SOURCE_TOKEN) {
 }
 
 const ORG_SLUG = "1033-lenox";
+const SPOTS_FILE = "logs/1033-parking-spots.csv";
 
 // ── HTTP ────────────────────────────────────────────────────────────────────
 async function dxFetch(baseUrl: string, token: string, endpoint: string, options: RequestInit = {}) {
@@ -319,10 +331,12 @@ async function migrateMemberships(
 
 // ── Vehicles ────────────────────────────────────────────────────────────────
 async function migrateVehicles(orgId: string, unitMap: Map<number, string>) {
+  // `parking_spot` here is 1033's own source field, not an hoa_vehicles one.
   const rows = await readAll(
     "vehicles",
     "id,make,model,year,license_plate,parking_spot,unit_id,status"
   );
+  const spots: [string, string][] = [];
   for (const v of rows) {
     const plate = clean(v.license_plate);
     const unitId = v.unit_id ? unitMap.get(v.unit_id) : null;
@@ -332,7 +346,7 @@ async function migrateVehicles(orgId: string, unitMap: Map<number, string>) {
     }
     // `color`, `state` and `category` have no home on hoa_vehicles and are
     // dropped rather than stuffed somewhere they would not be found again.
-    await upsert(
+    const id = await upsert(
       "hoa_vehicles",
       plate
         ? { organization: { _eq: orgId }, license_plate: { _eq: plate } }
@@ -343,13 +357,22 @@ async function migrateVehicles(orgId: string, unitMap: Map<number, string>) {
         model: clean(v.model),
         year: v.year ?? null,
         license_plate: plate,
-        parking_spot: clean(v.parking_spot),
         unit_id: unitId,
         status: v.status === "archived" ? "archived" : v.status === "draft" ? "draft" : "published",
       },
       "vehicles"
     );
+    const spot = clean(v.parking_spot);
+    if (id && spot && v.status !== "archived") spots.push([id, spot]);
   }
+  if (!spots.length) return;
+  if (DRY) {
+    console.log(`   ${spots.length} vehicle(s) with a parking spot: a real run writes them to ${SPOTS_FILE}`);
+    return;
+  }
+  mkdirSync(dirname(SPOTS_FILE), { recursive: true });
+  writeFileSync(SPOTS_FILE, ["vehicle,spot", ...spots.map(([id, spot]) => `${id},${csvField(spot)}`)].join("\n") + "\n");
+  console.log(`   ${spots.length} parking spot(s) written to ${SPOTS_FILE}. Next: pnpm migrate:parking-spots --org=${ORG_SLUG} --from=${SPOTS_FILE}`);
 }
 
 // ── Pets ────────────────────────────────────────────────────────────────────

@@ -74,27 +74,28 @@ describe("householdFrom", () => {
       {
         ...rows,
         hh_vehicles: [
-          { id: "v-own", unit_id: "u1", parking_spot: "old", space: space("s-1", "P-1", "u1") },
-          { id: "v-stale", unit_id: "u1", parking_spot: "P-9", space: space("s-2", "P-2", "u9") },
+          { id: "v-own", unit_id: "u1", space: space("s-1", "P-1", "u1") },
+          { id: "v-stale", unit_id: "u1", space: space("s-2", "P-2", "u9") },
           { id: "v-archived-link", unit_id: "u4", space: space("s-4", "P-4", "u4") },
-          { id: "v-none", unit_id: "u2", parking_spot: "P-7", space: null },
+          { id: "v-none", unit_id: "u2", space: null },
         ],
       },
       ORG,
       "2026-11-25"
     );
-    expect(h.vehicles.map((v: any) => [v.id, v.space, v.parking_spot ?? null])).toEqual([
-      ["v-own", { id: "s-1", label: "P-1" }, "old"],
-      ["v-stale", null, "P-9"],
-      ["v-archived-link", null, null],
-      ["v-none", null, "P-7"],
+    expect(h.vehicles.map((v: any) => [v.id, v.space])).toEqual([
+      ["v-own", { id: "s-1", label: "P-1" }],
+      ["v-stale", null],
+      ["v-archived-link", null],
+      ["v-none", null],
     ]);
   });
 
   it("asks for the space's id, label and holder with the vehicles", () => {
     expect(householdSpecs(ORG, { memberId: "m-1" }).hh_vehicles.fields).toEqual(
-      expect.arrayContaining(["unit_id", "space.id", "space.label", "space.current_unit", "parking_spot"])
+      expect.arrayContaining(["unit_id", "space.id", "space.label", "space.current_unit"])
     );
+    expect(householdSpecs(ORG, { memberId: "m-1" }).hh_vehicles.fields).not.toContain("parking_spot");
   });
 
   it("has no member without a member row", () => {

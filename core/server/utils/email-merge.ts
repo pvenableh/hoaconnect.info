@@ -115,7 +115,7 @@ export function resolveMergeFields(
     vehicle: vehicleLabel,
     license_plate: vehicle?.license_plate || "",
     // The token keeps its name (templates use it) and reads the vehicle's
-    // space, while that space is its unit's, else the old free text.
+    // space, while that space is its unit's.
     parking_spot: vehicleSpotLabel(withVehicleSpace(vehicle ?? {})) ?? "",
 
     pet: pet?.name || "",

@@ -32,6 +32,9 @@ const text = (max: number) => z.string().trim().max(max).nullable().optional();
 const when = z.string().datetime({ offset: true, message: "Use a date and time." }).nullable().optional();
 const money = z.number({ message: "Use a number." }).finite().nonnegative("Use an amount of zero or more.").max(100_000_000).nullable().optional();
 
+/** What a write naming the old free-text spot is told (400). */
+export const SPOT_REPLACED = "Spaces replaced parking spots. Pick one of the unit's spaces instead.";
+
 const common = {
   member_id: id,
   image: id.nullable().optional(),
@@ -54,8 +57,8 @@ const vehicleFields = {
   model: text(200),
   year: text(10),
   license_plate: text(40),
-  /** Still accepted until the field is dropped; the forms send `space` instead. */
-  parking_spot: text(80),
+  /** The free-text spot is gone: a vehicle names one of its unit's spaces instead. */
+  parking_spot: z.custom<never>(() => false, { message: SPOT_REPLACED }).optional(),
   /** One of the unit's current spaces, or null (checked by the route: vehicle-space.ts). */
   space: id.nullable().optional(),
 };
