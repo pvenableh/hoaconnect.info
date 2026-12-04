@@ -7,7 +7,8 @@
  *
  * Whoever works meetings opens any deck of the community; a member opens one
  * they may view (the route decides, and answers 404 otherwise). Keys: ← → and
- * Space move, Home / End jump, F is full screen, Esc leaves it. `?present=1`
+ * Space move, Home / End jump, F is full screen, Esc leaves it, R reveals a
+ * poll slide's counts (whoever works meetings; never stored). `?present=1`
  * (the Present button) asks for full screen on arrival.
  */
 import { Swiper, SwiperSlide } from "swiper/vue";
@@ -38,6 +39,7 @@ interface ViewerSlide {
   width: number | null;
   height: number | null;
   alt_text: string | null;
+  live_ref?: string | null;
 }
 
 const route = useRoute();
@@ -51,7 +53,7 @@ const { data, status, error } = useAsyncData(
   `presentation-view-${presentationId.value}`,
   async () => {
     if (!selectedOrgId.value) return null;
-    return await $fetch<{ presentation: { id: string; title: string }; slides: ViewerSlide[] }>(`/api/org/presentations/${presentationId.value}`, {
+    return await $fetch<{ presentation: { id: string; title: string }; slides: ViewerSlide[]; canWork?: boolean }>(`/api/org/presentations/${presentationId.value}`, {
       query: { orgId: selectedOrgId.value },
     });
   },
@@ -73,8 +75,21 @@ function onSwiper(instance: SwiperInstance) {
 function onSlideChange(instance: SwiperInstance) {
   active.value = instance.activeIndex;
 }
+// ---- Poll slides: counts hidden in the room until the presenter reveals them ----
+const canWork = computed(() => data.value?.canWork === true);
+const revealed = ref(new Set<string>());
+function reveal(slideId: string) {
+  if (revealed.value.has(slideId)) return;
+  revealed.value = new Set([...revealed.value, slideId]);
+}
+
 function go(action: ViewerAction) {
   if (action === "fullscreen") return toggleFullscreen();
+  if (action === "reveal") {
+    const slide = slides.value[active.value];
+    if (slide?.kind === "poll" && canWork.value) reveal(slide.id);
+    return;
+  }
   const to = viewerTarget(action, active.value, slides.value.length);
   if (to !== active.value) swiper?.slideTo(to);
 }
@@ -196,6 +211,15 @@ const kindIcon = (kind: string) => (isSlideKind(kind) ? SLIDE_KINDS[kind].icon :
             decoding="async"
             draggable="false"
             class="viewer__img"
+          />
+          <PresentationsPollSlide
+            v-else-if="slide.kind === 'poll'"
+            :presentation-id="presentationId"
+            :slide-id="slide.id"
+            :org-id="selectedOrgId"
+            :active="i === active"
+            :revealed="revealed.has(slide.id)"
+            @reveal="reveal(slide.id)"
           />
           <div v-else class="viewer__state">
             <Icon :name="kindIcon(slide.kind)" class="size-10" aria-hidden="true" />

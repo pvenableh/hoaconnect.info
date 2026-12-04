@@ -54,14 +54,17 @@ describe("keys", () => {
     expect(key("End")).toBe("last");
     expect(key("f")).toBe("fullscreen");
     expect(key("F", { shiftKey: true })).toBe("fullscreen");
+    expect(key("r")).toBe("reveal");
+    expect(key("R", { shiftKey: true })).toBe("reveal");
   });
 
-  it("leaves Esc, R and everything else alone", () => {
-    for (const k of ["Escape", "r", "R", "Enter", "Tab", "a"]) expect(key(k)).toBeNull();
+  it("leaves Esc and everything else alone", () => {
+    for (const k of ["Escape", "Enter", "Tab", "a"]) expect(key(k)).toBeNull();
   });
 
   it("leaves the browser's own shortcuts alone", () => {
     expect(key("f", { metaKey: true })).toBeNull();
+    expect(key("r", { ctrlKey: true })).toBeNull();
     expect(key("ArrowLeft", { altKey: true })).toBeNull();
     expect(key("ArrowRight", { ctrlKey: true })).toBeNull();
   });
@@ -74,6 +77,7 @@ describe("keys", () => {
     expect(viewerTarget("first", 2, 3)).toBe(0);
     expect(viewerTarget("last", 0, 3)).toBe(2);
     expect(viewerTarget("fullscreen", 1, 3)).toBe(1);
+    expect(viewerTarget("reveal", 1, 3)).toBe(1);
     expect(viewerTarget("next", 0, 0)).toBe(0);
     expect(viewerTarget("last", 0, 0)).toBe(0);
   });

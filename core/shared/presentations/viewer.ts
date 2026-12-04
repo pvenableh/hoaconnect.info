@@ -33,9 +33,9 @@ export function slideQueryFor(index: number): string | undefined {
   return index > 0 ? String(index + 1) : undefined;
 }
 
-export type ViewerAction = "next" | "prev" | "first" | "last" | "fullscreen";
+export type ViewerAction = "next" | "prev" | "first" | "last" | "fullscreen" | "reveal";
 
-/** What a key does in the viewer. Esc is the browser's own, for leaving full screen. */
+/** What a key does in the viewer. Esc is the browser's own, for leaving full screen. R reveals a poll slide's counts. */
 export function viewerKeyAction(e: { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }): ViewerAction | null {
   if (e.altKey || e.ctrlKey || e.metaKey) return null;
   switch (e.key) {
@@ -55,6 +55,10 @@ export function viewerKeyAction(e: { key: string; altKey?: boolean; ctrlKey?: bo
     case "f":
     case "F":
       return "fullscreen";
+    // A live poll's counts, for whoever works meetings (live-poll.ts).
+    case "r":
+    case "R":
+      return "reveal";
     default:
       return null;
   }

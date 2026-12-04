@@ -76,10 +76,17 @@ export async function readPollTally(orgId: string, poll: PollRow): Promise<PollT
       limit: -1,
     })
   )) as any[];
+  return tallyVotes(poll, votes ?? []);
+}
 
+/**
+ * The same count over vote rows already read (option_id and user), for a route
+ * that reads them in its own batch. Pure. The rows never leave: only counts do.
+ */
+export function tallyVotes(poll: Pick<PollRow, "options">, votes: readonly any[]): PollTally {
   const counts = new Map<string, number>();
   const voters = new Set<string>();
-  for (const v of votes ?? []) {
+  for (const v of votes) {
     const optionId = String(v?.option_id ?? "");
     if (optionId) counts.set(optionId, (counts.get(optionId) ?? 0) + 1);
     const who = typeof v?.user === "string" ? v.user : v?.user?.id;
@@ -91,6 +98,5 @@ export async function readPollTally(orgId: string, poll: PollRow): Promise<PollT
     return { optionId, label: String(o?.label ?? optionId), count: counts.get(optionId) ?? 0 };
   });
 
-  return { results, votesCast: (votes ?? []).length, voters: voters.size };
+  return { results, votesCast: votes.length, voters: voters.size };
 }
-

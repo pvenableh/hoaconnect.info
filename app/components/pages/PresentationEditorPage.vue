@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The deck editor (docs/spec-meeting-presentations.md): title and description,
- * the slides (upload, PDF import, reorder, alt text, delete), who sees it and when, and
+ * the slides (upload, PDF import, live poll slides, reorder, alt text, delete), who sees it and when, and
  * Present. Mounted under /admin/presentations/[id] and
  * /manage/presentations/[id]; it navigates under the base it was opened from.
  * Every write goes through /api/org/presentations, behind the `meetings` area.
@@ -11,6 +11,7 @@ import { SLIDE_IMAGE_ACCEPT, requestMessage, type EditorSlide } from "#core/shar
 import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDES_PER_DECK, SLIDE_KINDS, isSlideKind } from "#core/shared/presentations/slides";
 import { slideImageUrl } from "#core/shared/presentations/viewer";
 import { ImportRefused, PDF_ACCEPT, isPdfFile } from "#core/shared/presentations/import";
+import type { Poll } from "#core/app/composables/usePolls";
 
 const props = defineProps<{ presentationId: string }>();
 
@@ -154,6 +155,47 @@ const slideName = (index: number) => `slide ${index + 1}`;
 async function removeSlide(slide: EditorSlide, index: number) {
   if (!(await confirm({ title: `Delete ${slideName(index)}?`, body: "Its image is deleted too. This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
   await run("slide", () => editor.removeSlide(slide.id), "Couldn't delete the slide", "Slide deleted");
+}
+
+// ---- Live slides: a poll of this community, any status ----
+const { fetchOrgPolls } = usePolls();
+const polls = ref<Poll[] | null>(null);
+const pollsError = ref<string | null>(null);
+const pollsLoading = ref(false);
+async function loadPolls() {
+  if (pollsLoading.value) return;
+  pollsLoading.value = true;
+  pollsError.value = null;
+  try {
+    polls.value = (await fetchOrgPolls(["draft", "open", "closed"])).polls;
+  } catch (e: any) {
+    pollsError.value =
+      e?.statusCode === 403 || e?.status === 403 ? "You can't see this community's polls." : requestMessage(e, "Couldn't load the polls.");
+  } finally {
+    pollsLoading.value = false;
+  }
+}
+const pollsById = computed(() => new Map((polls.value ?? []).map((p) => [p.id, p])));
+/** The poll a live slide shows: the poll, `gone` once the list is in and it is not there, or null while unknown. */
+const slidePoll = (slide: EditorSlide): Poll | "gone" | null => {
+  if (slide.kind !== "poll" || !slide.live_ref || !polls.value) return null;
+  return pollsById.value.get(slide.live_ref) ?? "gone";
+};
+// The cards name each live slide's poll: read the list once the deck has one.
+watch(
+  () => state.slides.some((s) => s.kind === "poll"),
+  (has) => has && !polls.value && void loadPolls(),
+  { immediate: true }
+);
+
+const showLive = ref(false);
+function openLivePicker() {
+  showLive.value = true;
+  if (!polls.value || pollsError.value) void loadPolls();
+}
+const POLL_STATUS_LABEL: Record<string, string> = { draft: "Draft", open: "Open", closed: "Closed" };
+async function addPollSlide(poll: Poll) {
+  if (await run("live", () => editor.addLiveSlide("poll", poll.id).then(() => undefined), "Couldn't add the live slide", "Live slide added")) showLive.value = false;
 }
 
 // ---- Alt text ----
@@ -309,6 +351,10 @@ async function removeDeck() {
                 <Icon name="lucide:image-plus" class="size-4 mr-1.5" />
                 Upload images
               </AppButton>
+              <AppButton variant="outline" :disabled="sending || full" data-testid="deck-add-live" @click="openLivePicker">
+                <Icon name="lucide:radio" class="size-4 mr-1.5" />
+                Live slide
+              </AppButton>
             </div>
           </div>
           <p v-if="full" class="text-sm t-text-muted">A presentation holds at most {{ MAX_SLIDES_PER_DECK }} slides.</p>
@@ -320,7 +366,7 @@ async function removeDeck() {
               <AppEmptyState
                 icon="lucide:images"
                 title="No slides yet"
-                description="Import a PDF (each page becomes a slide, up to 100 pages) or upload JPEG, PNG or WebP images, up to 4 MB each. You can also drop either here."
+                description="Import a PDF (each page becomes a slide, up to 100 pages), upload JPEG, PNG or WebP images, up to 4 MB each, or add a live slide that shows a poll. You can also drop a PDF or images here."
                 size="sm"
               >
                 <template #actions>
@@ -331,6 +377,10 @@ async function removeDeck() {
                   <AppButton variant="outline" :disabled="sending" @click="fileInput?.click()">
                     <Icon name="lucide:image-plus" class="size-4 mr-1.5" />
                     Upload images
+                  </AppButton>
+                  <AppButton variant="outline" :disabled="sending" @click="openLivePicker">
+                    <Icon name="lucide:radio" class="size-4 mr-1.5" />
+                    Live slide
                   </AppButton>
                 </template>
               </AppEmptyState>
@@ -360,11 +410,27 @@ async function removeDeck() {
                       decoding="async"
                       draggable="false"
                     />
-                    <div v-else class="flex flex-col items-center gap-1 t-text-muted">
+                    <div v-else-if="element.kind === 'image'" class="flex flex-col items-center gap-1 t-text-muted">
                       <Icon :name="kindIcon(element.kind)" class="size-6" aria-hidden="true" />
-                      <span class="text-xs">{{ element.kind === "image" ? "Image missing" : kindLabel(element.kind) }}</span>
+                      <span class="text-xs">Image missing</span>
+                    </div>
+                    <div v-else class="flex w-full flex-col items-center gap-1 px-3 text-center" data-testid="live-slide-thumb">
+                      <span class="inline-flex items-center gap-1 rounded-full t-bg-accent/15 t-text-accent px-2 py-0.5 type-micro font-semibold uppercase tracking-wide">
+                        <Icon name="lucide:radio" class="size-3" aria-hidden="true" />
+                        Live · {{ kindLabel(element.kind) }}
+                      </span>
+                      <span v-if="slidePoll(element) === 'gone'" class="text-xs t-text-muted">Poll no longer available</span>
+                      <span v-else-if="slidePoll(element)" class="line-clamp-2 text-sm font-medium t-text">{{ (slidePoll(element) as Poll).title }}</span>
+                      <span v-else class="text-xs t-text-muted">{{ pollsError ? "Poll" : "Loading poll…" }}</span>
                     </div>
                   </div>
+                  <p
+                    v-if="element.kind === 'poll' && slidePoll(element) && slidePoll(element) !== 'gone' && (slidePoll(element) as Poll).status === 'draft'"
+                    class="flex items-start gap-1.5 px-2 pt-1.5 text-xs text-warning"
+                  >
+                    <Icon name="lucide:eye-off" class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                    Draft poll: members will not see this slide
+                  </p>
                   <div class="flex items-center gap-0.5 px-2 py-1.5">
                     <span class="min-w-0 flex-1 truncate text-sm t-text-secondary tabular-nums">
                       {{ index + 1 }}
@@ -399,6 +465,42 @@ async function removeDeck() {
         </section>
       </template>
     </PageContainer>
+
+    <AppBottomSheet v-model:open="showLive" title="Add a live slide" description="It shows a poll as it stands while you present. Results stay hidden in the room until you reveal them." size="md">
+      <div class="py-2" data-testid="live-poll-picker">
+        <div v-if="pollsLoading && !polls" class="flex justify-center py-8">
+          <span class="spinner-ios" role="status" aria-label="Loading polls" />
+        </div>
+        <p v-else-if="pollsError" class="text-sm t-text-muted">{{ pollsError }}</p>
+        <p v-else-if="!polls?.length" class="text-sm t-text-muted">
+          This community has no polls yet. Create one on the
+          <NuxtLink :to="buildOrgPath('/polls')" class="t-accent-app underline">Polls</NuxtLink> page.
+        </p>
+        <ul v-else class="divide-y t-border">
+          <li v-for="poll in polls" :key="poll.id">
+            <button
+              type="button"
+              class="flex w-full items-center gap-3 py-3 text-left disabled:opacity-50"
+              :disabled="busy === 'live'"
+              @click="addPollSlide(poll)"
+            >
+              <Icon name="lucide:vote" class="size-5 shrink-0 t-text-muted" aria-hidden="true" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium t-text">{{ poll.title }}</span>
+                <span class="block text-xs t-text-muted">
+                  {{ POLL_STATUS_LABEL[poll.status] ?? poll.status }} · {{ poll.options?.length ?? 0 }} option{{ (poll.options?.length ?? 0) === 1 ? "" : "s" }}
+                  <template v-if="poll.status === 'draft'"> · members will not see it until it opens</template>
+                </span>
+              </span>
+              <Icon name="lucide:plus" class="size-4 shrink-0 t-text-muted" aria-hidden="true" />
+            </button>
+          </li>
+        </ul>
+      </div>
+      <template #footer>
+        <AppButton type="button" variant="outline" @click="showLive = false">Cancel</AppButton>
+      </template>
+    </AppBottomSheet>
 
     <AppBottomSheet v-model:open="showAlt" :title="`Alt text for ${slideName(altIndex)}`" description="Say what the slide shows, for people who cannot see it." size="md">
       <form id="slide-alt-form" class="space-y-3 py-2" @submit.prevent="saveAlt">

@@ -29,7 +29,7 @@ import {
 import { meetingReaches, type MeetingViewer } from "#core/shared/meetings/audience";
 import type { MeetingDeckRow } from "#core/shared/presentations/meeting-decks";
 import { meetingViewerOf } from "#core/server/utils/meeting-audience";
-import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDE_IMAGE_BYTES, PRESENTATION_STATUSES } from "#core/shared/presentations/slides";
+import { LIVE_SLIDE_KINDS, MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDE_IMAGE_BYTES, PRESENTATION_STATUSES } from "#core/shared/presentations/slides";
 
 const DECKS = "hoa_presentations";
 const SLIDES = "hoa_presentation_slides";
@@ -90,6 +90,37 @@ export function deckSpecs(orgId: string, id: string): Record<"deck" | "slides" |
     deck: { collection: DECKS, filter: { id: { _eq: id }, organization: { _eq: orgId } }, fields: [...DECK_FIELDS], limit: 1 },
     slides: { collection: SLIDES, filter: { presentation: { _eq: id }, organization: { _eq: orgId } }, fields: [...SLIDE_FIELDS], sort: ["sort"], limit: -1 },
     links: { collection: LINKS, filter: { hoa_presentations_id: { _eq: id } }, fields: [...LINK_FIELDS], limit: -1 },
+  };
+}
+
+/** A live slide's first read, with the caller's role context: the deck, that one slide, the deck's meetings. */
+export function liveSlideSpecs(orgId: string, id: string, slideId: string): Record<"deck" | "slide" | "links", ReadSpec> {
+  return {
+    deck: { collection: DECKS, filter: { id: { _eq: id }, organization: { _eq: orgId } }, fields: [...DECK_FIELDS], limit: 1 },
+    slide: {
+      collection: SLIDES,
+      filter: { id: { _eq: slideId }, presentation: { _eq: id }, organization: { _eq: orgId } },
+      fields: ["id", "kind", "live_ref"],
+      limit: 1,
+    },
+    links: { collection: LINKS, filter: { hoa_presentations_id: { _eq: id } }, fields: [...LINK_FIELDS], limit: -1 },
+  };
+}
+
+/**
+ * A poll slide's second read, one batch: the poll (this community's only, so
+ * a foreign id misses) and its vote rows. The rows carry `user`; the route
+ * reduces them to counts and whether the caller voted, and returns no row.
+ */
+export function livePollSpecs(orgId: string, pollId: string): Record<"poll" | "votes", ReadSpec> {
+  return {
+    poll: {
+      collection: "hoa_polls",
+      filter: { id: { _eq: pollId }, organization: { _eq: orgId } },
+      fields: ["id", "title", "status", "options", "closes_at"],
+      limit: 1,
+    },
+    votes: { collection: "hoa_poll_votes", filter: { poll: { _eq: pollId }, organization: { _eq: orgId } }, fields: ["option_id", "user"], limit: -1 },
   };
 }
 
@@ -244,6 +275,12 @@ export const deckPatchBody = z
 
 export const altTextBody = z.object({
   alt_text: z.string().trim().max(MAX_ALT_TEXT_LENGTH, `Alt text is at most ${MAX_ALT_TEXT_LENGTH} characters.`).nullable(),
+});
+
+/** A live slide: a live kind and the id of the record it shows. */
+export const liveSlideBody = z.object({
+  kind: z.enum(LIVE_SLIDE_KINDS as [string, ...string[]], { errorMap: () => ({ message: "Pick what the live slide shows." }) }),
+  ref: z.string({ required_error: "Pick a poll." }).trim().uuid("Pick a poll."),
 });
 
 /** Parse with zod, 400 with the first message. */

@@ -153,6 +153,18 @@ describe("uploading images", () => {
 });
 
 describe("slides", () => {
+  it("adds a live slide at the end once the server has, and a refusal adds nothing", async () => {
+    respond = () => ({ slide: slide("p", 4, { kind: "poll", file: null, live_ref: "poll-1" }) });
+    await editor().addLiveSlide("poll", "poll-1");
+    expect(calls[0]).toMatchObject({ path: `/api/org/presentations/${DECK}/slides/live`, method: "POST", body: { orgId: ORG, kind: "poll", ref: "poll-1" } });
+    expect(state.slides.map((s) => s.id)).toEqual(["a", "b", "c", "p"]);
+    respond = () => {
+      throw new Error("Poll not found");
+    };
+    await expect(editor().addLiveSlide("poll", "gone")).rejects.toThrow("Poll not found");
+    expect(state.slides).toHaveLength(4);
+  });
+
   it("saves alt text trimmed, and blank as none", async () => {
     respond = (call) => ({ slide: { ...slide("a", 1), alt_text: call.body.alt_text } });
     await editor().saveAltText("a", "  Cover page ");

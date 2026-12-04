@@ -113,6 +113,14 @@ export function createPresentationEditor(opts: { state: EditorState; orgId: () =
     }
   }
 
+  /** A live slide at the end: `ref` is the record it shows (a poll of this community). */
+  async function addLiveSlide(kind: string, ref: string): Promise<EditorSlide> {
+    if (state.slides.length >= MAX_SLIDES_PER_DECK) throw new Error(`A presentation holds at most ${MAX_SLIDES_PER_DECK} slides.`);
+    const res = await request(`${base()}/slides/live`, { method: "POST", body: { orgId: org(), kind, ref } });
+    state.slides = [...state.slides, res.slide];
+    return res.slide;
+  }
+
   async function saveAltText(slideId: string, altText: string): Promise<void> {
     const res = await request(`${base()}/slides/${slideId}`, { method: "PATCH", body: { orgId: org(), alt_text: altText.trim() || null } });
     state.slides = state.slides.map((s) => (s.id === slideId ? { ...s, alt_text: res.slide.alt_text } : s));
@@ -142,5 +150,5 @@ export function createPresentationEditor(opts: { state: EditorState; orgId: () =
     state.slides = [];
   }
 
-  return { load, patch, uploadImages, saveAltText, removeSlide, reorder, removeDeck };
+  return { load, patch, uploadImages, addLiveSlide, saveAltText, removeSlide, reorder, removeDeck };
 }

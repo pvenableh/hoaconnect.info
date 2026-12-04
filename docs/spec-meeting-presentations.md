@@ -73,11 +73,11 @@ Import works on a new deck (title pre-filled from the file name) or appends to a
 ## Live slides: the poll kind
 
 - **Adding one:** the editor lists the community's polls (any status) through the existing polls read; the route checks the poll is this community's and stores its id in `live_ref`.
-- **Reading one:** `GET /api/org/presentations/:id/live/:slideId` returns `{ poll: { id, title, status, options, closes_at }, tally }` using `poll-tally.ts`. **Only counts leave the server**, as that file already guarantees.
+- **Reading one:** `GET /api/org/presentations/:id/live/:slideId` returns `{ kind, poll: { id, title, status, options, closes_at }, tally: { results, votesCast }, viewer: { canWork, canVote, voted } }`, counted by `tallyVotes` in `poll-tally.ts` over the poll and its votes read in one batch. **Only counts leave the server**: `results` is per option, and the vote rows are reduced to whether the caller voted. Whoever works meetings always gets `results`; anyone else gets them only when the polls page would show them (closed, voted, or no ballot), otherwise `results` is null. The decisions are pure, in `core/shared/presentations/live-poll.ts`.
 - **A draft poll's slide is left out of a member's deck read** (a draft belongs to whoever runs polls, `visibleStatusesFor`). Whoever works meetings sees it with a "Draft poll: members will not see this slide" line.
 - **A poll that no longer exists** renders "This poll is no longer available". The deck never fails because of one slide.
 - **Refresh:** while the slide is the active one and the tab is visible, re-read every **10 s** if the poll is open; never when it is closed. One request per tick, because Directus serves reads one after another.
-- **Reveal:** in the room, a running tally on screen can sway a vote. A presenter who works meetings sees options only until they press **R** (or the Reveal button); the choice lives in the viewer's state and is not stored. A closed poll shows its result at once. A member opening the deck on their own sees what the polls page already shows them.
+- **Reveal:** in the room, a running tally on screen can sway a vote. A presenter who works meetings sees options (and the number of votes cast) only until they press **R** (or the Reveal button); the choice lives in the viewer's state, per slide, until the viewer is reloaded, and is not stored. A closed poll shows its result at once. A member opening the deck on their own sees what the polls page already shows them.
 - **Voting** stays on the polls page; an open poll's slide links to it for members.
 
 `live_options` is reserved for per-slide settings of later kinds; the poll kind stores nothing there.
@@ -139,7 +139,7 @@ No nav entry: decks are reached from Meetings.
 4. PDF import.
    - Between 4 and 5: `docs/spec-meeting-audience.md`.
 5. Attach to meetings; both meetings pages. (Built 2026-12-03.)
-6. Poll live slide, refresh and reveal.
+6. Poll live slide, refresh and reveal. (Built 2026-12-03.)
 
 Each step is usable on its own; 1–3 already replace what 1033 had.
 
