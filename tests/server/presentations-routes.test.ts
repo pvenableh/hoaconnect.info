@@ -192,6 +192,32 @@ describe("GET /api/org/presentations/:id", () => {
     }
   });
 
+  it("a member's deck is a 404 when its only published, started meeting does not reach them (docs/spec-meeting-audience.md)", async () => {
+    state.db.hoa_meetings!.find((m) => m.id === M.started)!.target_audience = "owners";
+    state.who = { ...WHO.member, residency: "tenant" };
+    await expect(open(D.open)).rejects.toMatchObject({ statusCode: 404 });
+    // The owner it reaches, a board seat and whoever works meetings still read it.
+    for (const who of [{ ...WHO.member, residency: "owner" } as Who, WHO.board, ...WORKERS]) {
+      state.who = who;
+      await expect(open(D.open), JSON.stringify(who)).resolves.toMatchObject({ presentation: { id: D.open } });
+    }
+  });
+
+  it("a member's read leaves out a meeting that does not reach them, and no meeting carries its audience", async () => {
+    state.db.hoa_meetings!.find((m) => m.id === M.undated)!.target_audience = "board_members";
+    state.db.hoa_meetings_presentations!.push({ id: uuid(2599), hoa_meetings_id: M.undated, hoa_presentations_id: D.open, sort: 3 });
+    state.who = { ...WHO.member, residency: "owner" };
+    const res = await open(D.open);
+    expect(res.presentation.meetings.map((m: any) => m.id)).toEqual([M.started]);
+    state.who = WHO.board;
+    const board = await open(D.open);
+    expect(board.presentation.meetings.map((m: any) => m.id).sort()).toEqual([M.started, M.undated].sort());
+    for (const m of [...res.presentation.meetings, ...board.presentation.meetings]) {
+      expect(m).not.toHaveProperty("target_audience");
+      expect(m).not.toHaveProperty("reaches");
+    }
+  });
+
   it("a member reads a deck before its meeting when the switch is on", async () => {
     state.who = WHO.member;
     await expect(open(D.earlyOn)).resolves.toMatchObject({ presentation: { id: D.earlyOn, show_before_meeting: true } });

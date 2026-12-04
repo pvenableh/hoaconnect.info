@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { ev, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
-import { F, ORG, OTHER, S, SLIDE_MARK, WHO, presentationsDb } from "./__fixtures__/presentations-db";
+import { F, M, ORG, OTHER, S, SLIDE_MARK, WHO, presentationsDb } from "./__fixtures__/presentations-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 
@@ -95,6 +95,16 @@ describe("a slide image through the asset proxy", () => {
 
   it("is served to a member once the deck is published on a started, published meeting", async () => {
     for (const who of [WHO.member, WHO.board]) {
+      state.who = who;
+      await served(F.a);
+    }
+  });
+
+  it("is refused to a member whose deck's meeting does not reach them (docs/spec-meeting-audience.md)", async () => {
+    state.db.hoa_meetings!.find((m) => m.id === M.started)!.target_audience = "owners";
+    state.who = { ...WHO.member, residency: "tenant" };
+    await refused(F.a);
+    for (const who of [{ ...WHO.member, residency: "owner" } as Caller, WHO.board, WHO.manager]) {
       state.who = who;
       await served(F.a);
     }

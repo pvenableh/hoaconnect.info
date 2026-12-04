@@ -19,12 +19,12 @@ export default defineEventHandler(async (event) => {
   if (!meetingId || !orgId) throw createError({ statusCode: 400, statusMessage: "id and orgId are required" });
   if (!isRsvpResponse(response)) throw createError({ statusCode: 400, statusMessage: "response is going, maybe or not_going" });
 
-  const { context, allowed, viewer, rows } = await readMeetingCaller(event, orgId, {
+  const { context, allowed, viewer, rows: read } = await readMeetingCaller(event, orgId, {
     meeting: meetingByIdSpec(orgId, meetingId, ["status", "meeting_date"]),
   });
   if (!allowed || !context.membershipId) throw createError({ statusCode: 403, statusMessage: "Not a member of this community" });
   const memberId = context.membershipId;
-  const meeting = requireVisibleMeeting(rows.meeting?.[0], orgId, viewer);
+  const meeting = requireVisibleMeeting(read.meeting?.[0], orgId, viewer);
   const directus = getTypedDirectus();
   if (!rsvpOpen(meeting, Date.now())) throw createError({ statusCode: 409, statusMessage: "This meeting is no longer taking RSVPs." });
 

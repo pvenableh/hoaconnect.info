@@ -1,0 +1,353 @@
+/**
+ * A meeting's audience on the member routes (docs/spec-meeting-audience.md):
+ * the list leaves out a meeting that does not reach the caller; its RSVP,
+ * calendar file and comments answer 404; whoever works meetings and a board
+ * seat see every published meeting (the work rule every one, published or
+ * not); another community's meeting is a 404. Run against the in-memory
+ * Directus.
+ */
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import { ID, ORG, OTHER, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
+
+vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
+const posting = { paused: false };
+vi.mock("#core/server/utils/member-restrictions", () => ({
+  requireCanPost: async () => {
+    if (posting.paused) throw Object.assign(new Error("Your posting is paused in this community."), { statusCode: 403 });
+    return { status: "active", restricted: false, canPost: true };
+  },
+}));
+
+const M = {
+  all: uuid(3001),
+  owners: uuid(3002),
+  tenants: uuid(3003),
+  board: uuid(3004),
+  /** Owners only, not published. */
+  draft: uuid(3005),
+  theirs: uuid(3006),
+  /** An audience no one is in. */
+  odd: uuid(3007),
+};
+const C = { plain: uuid(3101), internal: uuid(3102), hiddenBob: uuid(3103), hiddenAnn: uuid(3104) };
+
+/** `org`: the community the persona's seat is in. */
+type Caller = Who & { org?: string };
+const WHO = {
+  admin: PERSONAS.admin as Caller,
+  manager: { ...PERSONAS.manager, grants: { meetings: true } } as Caller,
+  helper: { userId: uuid(8), memberId: uuid(18), residency: "tenant", helps: ["meetings"] } as Caller,
+  board: { ...PERSONAS.board, residency: "tenant" } as Caller,
+  owner: { ...PERSONAS.owner, residency: "owner" } as Caller,
+  tenant: { userId: uuid(9), memberId: uuid(19), residency: "tenant" } as Caller,
+  noResidency: { userId: uuid(10), memberId: uuid(20) } as Caller,
+  /** An admin of the other community only. */
+  theirAdmin: { ...PERSONAS.admin, org: OTHER } as Caller,
+  outsider: PERSONAS.outsider as Caller,
+  nobody: PERSONAS.nobody as Caller,
+};
+
+const FUTURE = "2999-01-01T18:00:00Z";
+const meeting = (id: string, target_audience: string | null, over: Record<string, unknown> = {}) => ({
+  id,
+  organization: ORG,
+  title: `Meeting ${target_audience}`,
+  type: "board",
+  status: "scheduled",
+  meeting_date: FUTURE,
+  location: "Clubhouse",
+  agenda: "<p>Agenda</p>",
+  minutes: null,
+  is_published: true,
+  target_audience,
+  date_created: "2026-11-01T00:00:00Z",
+  ...over,
+});
+const comment = (id: string, user: string, over: Record<string, unknown> = {}) => ({
+  id,
+  organization: ORG,
+  target_collection: "hoa_meetings",
+  target_id: M.owners,
+  status: "published",
+  body: "<p>Hi</p>",
+  is_internal: false,
+  is_hidden: false,
+  user_created: user,
+  date_created: "2026-11-02T00:00:00Z",
+  ...over,
+});
+
+function db(): Db {
+  return {
+    ...seed(),
+    hoa_meetings: [
+      meeting(M.all, "all"),
+      meeting(M.owners, "owners"),
+      meeting(M.tenants, "tenants"),
+      meeting(M.board, "board_members"),
+      meeting(M.draft, "owners", { is_published: false }),
+      meeting(M.theirs, "all", { organization: OTHER }),
+      meeting(M.odd, "residents_abroad"),
+    ],
+    hoa_meeting_rsvps: [{ id: uuid(3201), organization: ORG, meeting: M.owners, member: ID.memberBob, response: "going", rsvp_key: `${M.owners}:${ID.memberBob}` }],
+    hoa_comments: [
+      comment(C.plain, ID.userAnn),
+      comment(C.internal, ID.userAnn, { is_internal: true }),
+      comment(C.hiddenBob, ID.userBob, { is_hidden: true }),
+      comment(C.hiddenAnn, ID.userAnn, { is_hidden: true }),
+      comment(uuid(3105), ID.userAnn, { status: "deleted" }),
+      comment(uuid(3106), ID.userAnn, { target_id: M.all }),
+    ],
+  };
+}
+
+const state: { who: Caller; db: Db } = { who: WHO.admin, db: db() };
+
+type Call = (o: { query?: any; body?: any; params?: any }) => Promise<any>;
+const route = async (path: string): Promise<Call> => {
+  const handler = (await import(/* @vite-ignore */ path)).default as (e: any) => Promise<any>;
+  return (o) => handler(ev(o));
+};
+
+/** Every persona that is not the work rule and not a board seat, with the meetings that reach them. */
+const REACH: Array<[string, Caller, string[]]> = [
+  ["an owner", WHO.owner, [M.all, M.owners]],
+  ["a tenant", WHO.tenant, [M.all, M.tenants]],
+  ["a member with no residency", WHO.noResidency, [M.all]],
+];
+const PUBLISHED_HERE = [M.all, M.owners, M.tenants, M.board, M.odd];
+
+beforeAll(() => {
+  stubGlobals(state);
+  vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message ?? o.statusMessage), o));
+  vi.stubGlobal("requireAuthenticatedUser", async () => {
+    if (!state.who.userId) throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+    return { userId: state.who.userId };
+  });
+  vi.stubGlobal("setResponseHeader", (e: any, k: string, v: string) => ((e.__headers ??= {})[k] = v));
+  // The fixture's context ignores the community asked about; this one does not.
+  const base = { getRoleContext: (globalThis as any).getRoleContext, getRoleContextWith: (globalThis as any).getRoleContextWith };
+  const outside = () => ({
+    context: { membershipId: null, residency: "none", hats: { board: false, admin: false }, areas: { meetings: { canWork: false } } },
+    allowed: false,
+  });
+  const inOrg = (orgId: string) => (state.who.org ?? ORG) === orgId;
+  vi.stubGlobal("getRoleContext", async (e: any, orgId: string) => (inOrg(orgId) ? base.getRoleContext(e, orgId) : outside()));
+  vi.stubGlobal("getRoleContextWith", async (e: any, orgId: string, extra: any) => {
+    const read = await base.getRoleContextWith(e, orgId, extra);
+    return inOrg(orgId) ? read : { ...outside(), rows: read.rows };
+  });
+});
+
+beforeEach(() => {
+  state.db = db();
+  state.who = WHO.admin;
+  posting.paused = false;
+});
+
+describe("GET /api/org/meetings/mine", () => {
+  let call: Call;
+  beforeAll(async () => {
+    call = await route("#core/server/api/org/meetings/mine.get");
+  });
+  const ids = async (orgId = ORG) => ((await call({ query: { orgId } })).meetings as any[]).map((m) => m.id).sort();
+
+  it("refuses without a session, without an orgId, and to anyone with no place in the community", async () => {
+    state.who = WHO.nobody;
+    await expect(call({ query: { orgId: ORG } })).rejects.toMatchObject({ statusCode: 401 });
+    state.who = WHO.owner;
+    await expect(call({ query: {} })).rejects.toMatchObject({ statusCode: 400 });
+    for (const who of [WHO.outsider, WHO.theirAdmin]) {
+      state.who = who;
+      await expect(call({ query: { orgId: ORG } })).rejects.toMatchObject({ statusCode: 403 });
+    }
+  });
+
+  it("leaves out the published meetings whose audience does not reach the caller", async () => {
+    for (const [label, who, reach] of REACH) {
+      state.who = who;
+      expect(await ids(), label).toEqual([...reach].sort());
+    }
+  });
+
+  it("a board seat and whoever works meetings get every published meeting, never a draft", async () => {
+    for (const who of [WHO.board, WHO.admin, WHO.manager, WHO.helper]) {
+      state.who = who;
+      expect(await ids()).toEqual([...PUBLISHED_HERE].sort());
+    }
+  });
+
+  it("keeps the audience, the community and the publication flag on the server", async () => {
+    state.who = WHO.owner;
+    const { meetings } = await call({ query: { orgId: ORG } });
+    for (const m of meetings) {
+      expect(m).not.toHaveProperty("target_audience");
+      expect(m).not.toHaveProperty("organization");
+      expect(m).not.toHaveProperty("is_published");
+    }
+    expect(meetings[0]).toMatchObject({ title: expect.any(String), meeting_date: FUTURE, location: "Clubhouse" });
+  });
+
+  it("is one Directus request: the role context and the meetings together", async () => {
+    state.who = WHO.owner;
+    const before = (globalThis as any).getTypedDirectus().calls.length;
+    await call({ query: { orgId: ORG } });
+    const reads = (globalThis as any).getTypedDirectus().calls.slice(before).filter((c: any) => c.collection === "hoa_meetings");
+    expect(reads).toHaveLength(1);
+  });
+});
+
+describe("GET and POST /api/org/meetings/:id/rsvp", () => {
+  let get: Call;
+  let post: Call;
+  beforeAll(async () => {
+    get = await route("#core/server/api/org/meetings/[id]/rsvp.get");
+    post = await route("#core/server/api/org/meetings/[id]/rsvp.post");
+  });
+  const read = (id: string, orgId = ORG) => get({ params: { id }, query: { orgId } });
+  const answer = (id: string, orgId = ORG) => post({ params: { id }, body: { orgId, response: "going" } });
+
+  it("answers for a meeting that reaches the caller", async () => {
+    state.who = WHO.owner;
+    await expect(read(M.owners)).resolves.toMatchObject({ mine: "going", counts: expect.anything(), open: true });
+    state.who = WHO.tenant;
+    await expect(answer(M.tenants)).resolves.toMatchObject({ mine: "going", open: true });
+  });
+
+  it("is a 404 for a meeting that does not reach the caller, read or answered, and writes nothing", async () => {
+    for (const [label, who, reach] of REACH) {
+      state.who = who;
+      for (const id of [...PUBLISHED_HERE, M.draft].filter((m) => !reach.includes(m))) {
+        await expect(read(id), `${label} ${id}`).rejects.toMatchObject({ statusCode: 404 });
+        await expect(answer(id), `${label} ${id}`).rejects.toMatchObject({ statusCode: 404 });
+      }
+    }
+    expect(state.db.hoa_meeting_rsvps).toHaveLength(1);
+  });
+
+  it("a board seat reads and answers any published meeting, not a draft", async () => {
+    state.who = WHO.board;
+    for (const id of PUBLISHED_HERE) await expect(read(id), id).resolves.toMatchObject({ open: true });
+    await expect(answer(M.owners)).resolves.toMatchObject({ mine: "going" });
+    await expect(read(M.draft)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("whoever works meetings reads every meeting, the draft too", async () => {
+    for (const who of [WHO.admin, WHO.manager, WHO.helper]) {
+      state.who = who;
+      for (const id of [...PUBLISHED_HERE, M.draft]) await expect(read(id), id).resolves.toHaveProperty("counts");
+    }
+  });
+
+  it("another community's meeting is a 404, whoever asks", async () => {
+    for (const who of [WHO.owner, WHO.board, WHO.admin]) {
+      state.who = who;
+      await expect(read(M.theirs)).rejects.toMatchObject({ statusCode: 404 });
+      await expect(answer(M.theirs)).rejects.toMatchObject({ statusCode: 404 });
+    }
+  });
+});
+
+describe("GET /api/meetings/:id/calendar", () => {
+  let call: Call;
+  beforeAll(async () => {
+    call = await route("#core/server/api/meetings/[id]/calendar.get");
+  });
+  const ics = (id: string) => call({ params: { id } });
+
+  it("hands a meeting that reaches the caller", async () => {
+    state.who = WHO.owner;
+    await expect(ics(M.owners)).resolves.toMatch(/BEGIN:VCALENDAR/);
+  });
+
+  it("is a 404 for a meeting that does not reach the caller, or a draft", async () => {
+    for (const [label, who, reach] of REACH) {
+      state.who = who;
+      for (const id of [...PUBLISHED_HERE, M.draft].filter((m) => !reach.includes(m))) {
+        await expect(ics(id), `${label} ${id}`).rejects.toMatchObject({ statusCode: 404 });
+      }
+    }
+  });
+
+  it("a board seat gets every published meeting; whoever works meetings the draft too", async () => {
+    state.who = WHO.board;
+    await expect(ics(M.owners)).resolves.toMatch(/BEGIN:VCALENDAR/);
+    await expect(ics(M.draft)).rejects.toMatchObject({ statusCode: 404 });
+    for (const who of [WHO.admin, WHO.manager, WHO.helper]) {
+      state.who = who;
+      await expect(ics(M.draft)).resolves.toMatch(/BEGIN:VCALENDAR/);
+    }
+  });
+
+  it("another community's meeting is a 404 (it was a 403), even to an admin here", async () => {
+    for (const who of [WHO.owner, WHO.admin]) {
+      state.who = who;
+      await expect(ics(M.theirs)).rejects.toMatchObject({ statusCode: 404 });
+    }
+    state.who = WHO.theirAdmin;
+    await expect(ics(M.theirs)).resolves.toMatch(/BEGIN:VCALENDAR/);
+  });
+});
+
+describe("GET and POST /api/org/meetings/:id/comments", () => {
+  let get: Call;
+  let post: Call;
+  beforeAll(async () => {
+    get = await route("#core/server/api/org/meetings/[id]/comments.get");
+    post = await route("#core/server/api/org/meetings/[id]/comments.post");
+  });
+  const thread = async (id: string) => ((await get({ params: { id }, query: { orgId: ORG } })).comments as any[]).map((c) => c.id).sort();
+  const write = (id: string, body: Record<string, unknown> = {}) => post({ params: { id }, body: { orgId: ORG, body: "<p>Noted</p>", ...body } });
+
+  it("a member the meeting reaches reads its thread: no internal notes, a hidden comment only their own", async () => {
+    state.who = WHO.owner;
+    expect(await thread(M.owners)).toEqual([C.plain, C.hiddenBob].sort());
+  });
+
+  it("a board seat and whoever works meetings read every comment on it", async () => {
+    for (const who of [WHO.board, WHO.admin, WHO.manager]) {
+      state.who = who;
+      expect(await thread(M.owners)).toEqual([C.plain, C.internal, C.hiddenBob, C.hiddenAnn].sort());
+    }
+  });
+
+  it("is a 404 for a meeting that does not reach the caller, read or written, and writes nothing", async () => {
+    const before = state.db.hoa_comments!.length;
+    for (const [label, who, reach] of REACH) {
+      state.who = who;
+      for (const id of [...PUBLISHED_HERE, M.draft].filter((m) => !reach.includes(m))) {
+        await expect(thread(id), `${label} ${id}`).rejects.toMatchObject({ statusCode: 404 });
+        await expect(write(id), `${label} ${id}`).rejects.toMatchObject({ statusCode: 404 });
+      }
+    }
+    state.who = WHO.board;
+    await expect(write(M.draft)).rejects.toMatchObject({ statusCode: 404 });
+    expect(state.db.hoa_comments).toHaveLength(before);
+  });
+
+  it("another community's meeting is a 404", async () => {
+    for (const who of [WHO.owner, WHO.admin]) {
+      state.who = who;
+      await expect(thread(M.theirs)).rejects.toMatchObject({ statusCode: 404 });
+      await expect(write(M.theirs)).rejects.toMatchObject({ statusCode: 404 });
+    }
+  });
+
+  it("writing is the board's and the work rule's, authored as the caller", async () => {
+    state.who = WHO.owner;
+    await expect(write(M.owners)).rejects.toMatchObject({ statusCode: 403 });
+    state.who = WHO.board;
+    const { comment: made } = await write(M.owners, { parentComment: C.plain });
+    expect(made).toMatchObject({ target_collection: "hoa_meetings", target_id: M.owners, organization: ORG, parent_comment: C.plain, user_created: ID.userAnn });
+    state.who = WHO.manager;
+    await expect(write(M.tenants, { isInternal: true })).resolves.toMatchObject({ comment: { is_internal: true } });
+  });
+
+  it("refuses a blank comment, a reply to another meeting's comment, and a paused poster", async () => {
+    state.who = WHO.board;
+    await expect(write(M.owners, { body: "<p> </p>" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(write(M.owners, { parentComment: uuid(3106) })).rejects.toMatchObject({ statusCode: 400 });
+    posting.paused = true;
+    await expect(write(M.owners)).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
