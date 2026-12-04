@@ -211,3 +211,9 @@ No permission script change is needed: the collections start at level none and n
 11. **Idea threads are route-only in Directus too** (2026-12-04): `NOT_AN_IDEA` joined `ROUTED_THREAD_CLAUSES` (8eb5a4cf) and `pnpm setup:permissions` narrowed the HOA Member and Property Manager `hoa_comments` read and create rules (4 updates; audit clean after).
 12. **Reported ideas for a `feedback` helper** (2026-12-04): runners see a "Reported ideas" strip on the Ideas board with Dismiss and Hide, and the reported-idea bell notice links there for anyone who is not an admin. The Moderation page stays admin-only (it also moderates every comment).
 13. **Step 6 seeds the live demo community** (operator approved 2026-12-04): about 8 ideas across every status through the demo seed, idempotent, with supports, an open poll, a project, a hidden idea with a report; the outcome ledger rows stay.
+
+## Built (2026-12-04, step 6)
+
+- **Report notice routing.** The stored notice and its push link go to `/ideas` for every runner in one send; the bell rebuilds an admin's row to open `/admin/moderation` (`IDEA_REPORTS_ADMIN_PATH`, `notificationTargetPath(n, { admin })`), and the sheet's button says "Open Moderation" there.
+- **Reported strip.** `IdeaReportsSection` takes `variant="board"`: open reports only, shown only when there are some, refreshing the board after Dismiss or Hide.
+- **Demo seed** (`core/shared/demo/ideas.ts`, run by `pnpm seed:demo` for the `demo` community): 9 ideas with deterministic ids, put back on every run. Hiding marks open reports actioned, so the hidden idea carries an actioned report and another idea carries the open one. Photos mirror `storeIdeaImage` over REST (a transform crop of the hero image, Records › Ideas, counted in storage). The nightly purge removes ideas visitors add and keeps the seeded nine.
