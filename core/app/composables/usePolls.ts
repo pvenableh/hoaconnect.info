@@ -135,10 +135,13 @@ export const usePolls = () => {
     status?: "draft" | "open";
   }): Promise<{ id: string; status: string }> => {
     if (!hasOrg()) throw new Error("No organization selected");
-    return await $fetch<{ id: string; status: string }>("/api/org/polls/create", {
+    // The route makes a draft, always; a poll asked for open is then opened
+    // through the open route, which announces it (docs/spec-decisions.md).
+    const created = await $fetch<{ id: string; status: string }>("/api/org/polls/create", {
       method: "POST",
       body: {
         ...orgParam(),
+        kind: "poll",
         title: input.title,
         description: input.description || null,
         options: input.options,
@@ -146,9 +149,11 @@ export const usePolls = () => {
         is_anonymous: input.is_anonymous || false,
         closes_at: input.closes_at || null,
         target_audience: input.target_audience || "all",
-        status: input.status || "open",
       },
     });
+    if ((input.status ?? "open") === "draft" || !created?.id) return created;
+    const opened = await openDecision(created.id, true);
+    return { id: created.id, status: opened.opened ? "open" : created.status };
   };
 
   /**

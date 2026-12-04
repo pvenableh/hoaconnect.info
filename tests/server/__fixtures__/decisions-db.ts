@@ -107,6 +107,11 @@ export const sdkMock = () => ({
   updateItem: (collection: string, id: string, data: any) => ({ cmd: "update", collection, id, data }),
   deleteItems: (collection: string, ids: string[]) => ({ cmd: "delete", collection, ids }),
   readItems: (collection: string, query: any) => ({ cmd: "read", collection, query }),
+  deleteItem: (collection: string, id: string) => ({ cmd: "delete", collection, ids: [id] }),
+  deleteFiles: (ids: string[]) => ({ cmd: "delete", collection: "directus_files", ids }),
+  updateFile: (id: string, data: any) => ({ cmd: "update", collection: "directus_files", id, data }),
+  uploadFiles: (form: FormData) => ({ cmd: "upload", form }),
+  readFile: (id: string) => ({ cmd: "readFile", id }),
 });
 
 const memberById = (db: Db, id: unknown) => db.hoa_members!.find((m) => m.id === id) ?? null;
@@ -130,9 +135,39 @@ function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string,
   const out: Record<string, any[]> = {};
   for (const [key, spec] of Object.entries(specs)) {
     switch (spec.collection) {
-      case "hoa_polls":
-        out[key] = db.hoa_polls!.filter((p) => p.id === spec.filter.id?._eq && p.organization === spec.filter.organization?._eq);
+      case "hoa_polls": {
+        const f = spec.filter;
+        out[key] = db.hoa_polls!.filter(
+          (p) =>
+            (f.id?._eq === undefined || p.id === f.id._eq) &&
+            (f.id?._in === undefined || f.id._in.includes(p.id)) &&
+            (f.organization?._eq === undefined || p.organization === f.organization._eq) &&
+            (f.cover_image?._eq === undefined || p.cover_image === f.cover_image._eq)
+        );
         break;
+      }
+      case "hoa_poll_options_images":
+      case "hoa_poll_options_attachments": {
+        // By the option's decision (decisionFileSpecs), or by the file (mayOpenDecisionFile).
+        const f = spec.filter;
+        const optionOf = (id: string) => (db.hoa_poll_options ?? []).find((o) => o.id === id) ?? null;
+        out[key] = (db[spec.collection] ?? [])
+          .filter((j) => {
+            const o = optionOf(j.hoa_poll_options_id);
+            if (f.directus_files_id) return j.directus_files_id === f.directus_files_id._eq;
+            const of = f.hoa_poll_options_id;
+            return !!o && o.poll === of.poll._eq && o.organization === of.organization._eq;
+          })
+          .map((j) => {
+            const o = optionOf(j.hoa_poll_options_id);
+            const poll = o ? db.hoa_polls!.find((p) => p.id === o.poll) ?? null : null;
+            const file = (db.directus_files ?? []).find((x) => x.id === j.directus_files_id) ?? { id: j.directus_files_id };
+            return f.directus_files_id
+              ? { hoa_poll_options_id: o ? { organization: o.organization, poll: poll ? { id: poll.id, organization: poll.organization } : null } : null }
+              : { ...j, directus_files_id: file };
+          });
+        break;
+      }
       case "hoa_poll_votes":
         out[key] = ofPoll(db, "hoa_poll_votes", spec).map((v) => ({ ...v, cast_by: memberById(db, v.cast_by) }));
         break;
@@ -185,6 +220,8 @@ export interface DecisionState {
   announced?: any[];
   /** Fail the next update of a vote row (the `user` write). */
   failUserWrite?: boolean;
+  /** Bytes added to each community's storage counter. */
+  storage?: Record<string, number>;
 }
 
 const duplicate = () => Object.assign(new Error("duplicate"), { errors: [{ extensions: { code: "RECORD_NOT_UNIQUE" } }] });
@@ -222,9 +259,37 @@ async function run(state: DecisionState, cmd: any): Promise<any> {
       Object.assign(row, cmd.data);
       return row;
     }
-    case "delete":
+    case "delete": {
+      const gone = table.filter((r) => cmd.ids.includes(r.id)).map((r) => r.id);
       db[cmd.collection] = table.filter((r) => !cmd.ids.includes(r.id));
+      // The file junctions go with their option (CASCADE).
+      if (cmd.collection === "hoa_poll_options") {
+        for (const j of ["hoa_poll_options_images", "hoa_poll_options_attachments"]) {
+          db[j] = (db[j] ?? []).filter((r) => !gone.includes(r.hoa_poll_options_id));
+        }
+      }
       return null;
+    }
+    case "readFile": {
+      const file = (db.directus_files ?? []).find((f) => f.id === cmd.id);
+      if (!file) throw Object.assign(new Error("not found"), { statusCode: 404 });
+      return file;
+    }
+    case "upload": {
+      const files = (db.directus_files ??= []);
+      const file = cmd.form.get("file") as File;
+      const row = {
+        id: `00000000-0000-4000-8000-${String(files.length + 1).padStart(12, "0")}`,
+        title: cmd.form.get("title"),
+        description: cmd.form.get("description"),
+        folder: cmd.form.get("folder"),
+        type: file?.type ?? null,
+        filename_download: file?.name ?? null,
+        filesize: file?.size ?? 0,
+      };
+      files.push(row);
+      return row;
+    }
     case "read": {
       if (cmd.collection === "hoa_polls") {
         // closeDueDecisions: open, with a closes_at at or before asOf.
@@ -250,7 +315,12 @@ async function run(state: DecisionState, cmd: any): Promise<any> {
 }
 
 /** A minimal H3 event for a route. */
-export const ev = (o: { params?: any; query?: any; body?: any }) => ({ __params: o.params ?? {}, __query: o.query ?? {}, __body: o.body });
+export const ev = (o: { params?: any; query?: any; body?: any; parts?: any[] }) => ({
+  __params: o.params ?? {},
+  __query: o.query ?? {},
+  __body: o.body,
+  __parts: o.parts,
+});
 
 export async function stubDecisionGlobals(state: DecisionState) {
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -275,6 +345,13 @@ export async function stubDecisionGlobals(state: DecisionState) {
     return { bell: o.recipientUserIds.length, push: 0, email: 0 };
   });
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => readSpecs(state.db, state.who, specs));
+  // Record uploads (private-uploads.ts): the community's folders and storage counter.
+  vi.stubGlobal("ensureOrgStorage", async (orgId: string) => ({ rootId: `root-${orgId}`, map: { "records/decisions": `decisions-${orgId}` } }));
+  vi.stubGlobal("enforceStorageLimit", async () => {});
+  vi.stubGlobal("addOrgStorageUsage", async (orgId: string, bytes: number) => {
+    (state.storage ??= {})[orgId] = (state.storage[orgId] ?? 0) + bytes;
+  });
+  vi.stubGlobal("readMultipartFormData", async (e: any) => e.__parts ?? null);
   vi.stubGlobal("writeAuditEntry", async (entry: any) => {
     (state.audited ??= []).push(entry);
     return `audit-${state.audited.length}`;
@@ -288,7 +365,8 @@ export async function stubDecisionGlobals(state: DecisionState) {
   const reads = await import("#core/server/utils/decision-reads");
   const votes = await import("#core/server/utils/decision-votes");
   const close = await import("#core/server/utils/decision-close");
-  for (const [name, fn] of Object.entries({ ...reads, ...votes, ...close })) {
+  const files = await import("#core/server/utils/decision-files");
+  for (const [name, fn] of Object.entries({ ...reads, ...votes, ...close, ...files })) {
     if (typeof fn === "function") vi.stubGlobal(name, fn);
   }
 }

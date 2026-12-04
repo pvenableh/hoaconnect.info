@@ -4,7 +4,7 @@
  * order, and is written only for an open ballot that closed.
  */
 import { describe, expect, it } from "vitest";
-import { buildBallotClosedEntry } from "#core/shared/ledger/entries";
+import { buildBallotClosedEntry, buildBallotExtendedEntry } from "#core/shared/ledger/entries";
 import { categoryFor, defaultVisibilityFor } from "#core/shared/ledger/events";
 
 const input = (over: Partial<Parameters<typeof buildBallotClosedEntry>[0]> = {}): Parameters<typeof buildBallotClosedEntry>[0] => ({
@@ -108,5 +108,45 @@ describe("buildBallotClosedEntry", () => {
     for (const previousStatus of ["closed", "draft", null, undefined]) {
       expect(buildBallotClosedEntry(input({ previousStatus }))).toBeNull();
     }
+  });
+});
+
+describe("buildBallotExtendedEntry", () => {
+  const base = {
+    organizationId: "org-1",
+    organizationName: "Oak Court",
+    ballot: { pollId: "b1", title: " Elevator interiors " },
+    from: "2026-12-10T17:00:00.000Z",
+    to: "2026-12-17T17:00:00.000Z",
+    actor: { userId: "u1", name: "Al Admin", email: null },
+    occurredAt: "2026-12-05T10:00:00.000Z",
+  };
+
+  it("is owner-visible governance, like the ballot's close", () => {
+    expect(defaultVisibilityFor("ballot_extended")).toBe("owners");
+    expect(categoryFor("ballot_extended")).toBe(categoryFor("ballot_closed"));
+  });
+
+  it("records the old and the new deadline, and never a count", () => {
+    const e = buildBallotExtendedEntry(base)!;
+    expect(e).toMatchObject({
+      event_type: "ballot_extended",
+      visibility: "owners",
+      actor_name: "Al Admin",
+      summary: "The deadline of ballot “Elevator interiors” moved from December 10, 2026 at 5:00 PM UTC to December 17, 2026 at 5:00 PM UTC.",
+    });
+    expect(e.payload).toEqual({
+      organization_name: "Oak Court",
+      poll_id: "b1",
+      title: "Elevator interiors",
+      previous_closes_at: base.from,
+      closes_at: base.to,
+    });
+  });
+
+  it("writes nothing for a deadline that did not move later", () => {
+    expect(buildBallotExtendedEntry({ ...base, to: base.from })).toBeNull();
+    expect(buildBallotExtendedEntry({ ...base, to: "2026-12-01T00:00:00Z" })).toBeNull();
+    expect(buildBallotExtendedEntry({ ...base, to: "not a date" })).toBeNull();
   });
 });

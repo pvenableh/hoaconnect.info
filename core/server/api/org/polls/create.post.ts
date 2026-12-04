@@ -1,7 +1,20 @@
 /**
  * POST /api/org/polls/create
  *
- * Put a question to the community.
+ * Draft a question for the community: a poll or a ballot
+ * (docs/spec-decisions.md, "Routes"). It is created as a DRAFT, always, and
+ * put to the community by `POST /api/org/polls/:id/open`, which for a ballot
+ * shows the preflight and freezes the eligibility list. A ballot cannot be
+ * opened any other way (a closed one never reopens), so create no longer
+ * opens anything, whatever the body asks.
+ *
+ * Body: `{ orgId|slug, kind?, title, description?, body?, options, closes_at?,
+ * target_audience?, allow_multiple?, is_anonymous?, results_visibility?,
+ * quorum_percent?, threshold_percent?, threshold_base? }`. `options` is the
+ * rich list `PUT /:id/options` takes (editing.ts `normalizeOptions`); each
+ * becomes a `hoa_poll_options` row whose id is `decisionOptionId(poll, key)`.
+ * The JSON `options` column is still required, so it is written as a mirror
+ * of keys and labels until step 6 drops it.
  *
  * `usePolls().createPoll()` was a client-side Directus insert, which works for
  * an org admin and fails on a toast for the one party the `feedback` grant was
@@ -29,13 +42,13 @@
  * call `document_published` makes when it writes on publish and not on upload.
  */
 
-import { createItem } from "@directus/sdk";
-
-type PollStatus = "draft" | "open";
+import { createItem, createItems, deleteItem } from "@directus/sdk";
+import { decisionOptionId } from "#core/server/utils/decision-ids";
+import { draftFields, normalizeOptions, optionsMirror } from "#core/shared/decisions/editing";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
-  const body = await readBody(event);
+  const body = (await readBody(event)) ?? {};
 
   const orgId = await resolveOrgId({ orgId: body?.orgId, slug: body?.slug });
   if (!orgId) {
@@ -44,60 +57,47 @@ export default defineEventHandler(async (event) => {
 
   await requirePollManage(event, orgId);
 
-  const title = String(body?.title ?? "").trim();
-  if (!title) {
-    throw createError({ statusCode: 400, statusMessage: "A poll needs a question." });
+  const kind = body?.kind === "ballot" ? "ballot" : "poll";
+  if (body?.kind != null && body.kind !== "poll" && body.kind !== "ballot") {
+    throw createError({ statusCode: 400, statusMessage: "A decision is a poll or a ballot.", data: { reason: "kind" } });
   }
+  const fields = draftFields(body, kind, "create");
+  if ("reason" in fields) throw createError({ statusCode: 400, statusMessage: fields.sentence, data: { reason: fields.reason } });
+  // Options are normalized here rather than trusted: their keys become what
+  // every vote row and every ledger tally is written against.
+  const options = normalizeOptions(body?.options);
+  if ("reason" in options) throw createError({ statusCode: 400, statusMessage: options.sentence, data: { reason: options.reason } });
 
-  // Options are normalized here rather than trusted: the client sends whatever
-  // its form held, and the option `id`s become the keys every vote row and every
-  // ledger tally is written against. A blank label or a duplicate id would be
-  // permanent in a way a typo in the title is not.
-  const rawOptions: any[] = Array.isArray(body?.options) ? body.options : [];
-  const seen = new Set<string>();
-  const options = rawOptions
-    .map((o: any, i: number) => ({
-      id: String(o?.id ?? "").trim() || `opt-${i + 1}`,
-      label: String(o?.label ?? "").trim(),
-    }))
-    .filter((o) => {
-      if (!o.label || seen.has(o.id)) return false;
-      seen.add(o.id);
-      return true;
-    });
-
-  if (options.length < 2) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: "A poll needs at least two options with labels.",
-    });
-  }
-
-  const status: PollStatus = body?.status === "draft" ? "draft" : "open";
-
-  const created = (await getTypedDirectus().request(
+  const directus = getTypedDirectus();
+  const created = (await directus.request(
     createItem("hoa_polls", {
-      title,
-      description: String(body?.description ?? "").trim() || null,
-      options,
-      allow_multiple: body?.allow_multiple === true,
-      is_anonymous: body?.is_anonymous === true,
-      closes_at: body?.closes_at || null,
-      target_audience: String(body?.target_audience ?? "").trim() || "all",
-      status,
+      ...fields.value,
+      kind,
+      options: optionsMirror(options.value),
+      status: "draft",
       // From the resolved org, never from the body — the only thing standing
       // between a poll and the wrong community is that this line is not
       // `body.organization`.
       organization: orgId,
     } as any)
   )) as any;
+  const id = String(created?.id ?? "");
+  if (!id) throw createError({ statusCode: 502, statusMessage: "Couldn't create the decision. Try again." });
 
-  // A poll put to the community now tells the community (bell + push; the
-  // approved email too when the board has the polls reminder on). A draft says
-  // nothing until it is opened — see reopen.post.ts.
-  if (status === "open" && created?.id) {
-    await notifyReminderEvent(orgId, { collection: "hoa_polls", id: String(created.id) }, "opened");
+  try {
+    await directus.request(
+      createItems(
+        "hoa_poll_options",
+        options.value.map((o) => ({ id: decisionOptionId(id, o.key), poll: id, organization: orgId, ...o })) as any
+      )
+    );
+  } catch (e) {
+    // A decision with no option rows would read from its mirror and could
+    // never gain files; take it back rather than leave it half made.
+    await directus.request(deleteItem("hoa_polls", id)).catch(() => {});
+    throw e;
   }
 
-  return { id: String(created?.id ?? ""), status };
+  // A draft says nothing; opening it announces it (open.post.ts).
+  return { id, kind, status: "draft" as const };
 });

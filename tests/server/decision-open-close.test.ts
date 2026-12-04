@@ -374,3 +374,48 @@ describe("auto-close in the reminder tick (closeDueDecisions)", () => {
     expect(await closeDueDecisions({ org: "elm", dry: true })).toMatchObject({ due: 0 });
   });
 });
+
+describe("PATCH /api/org/polls/:id — the deadline of an open decision", () => {
+  let patch: Handler;
+  beforeAll(async () => {
+    patch = (await import("#core/server/api/org/polls/[id].patch")).default as Handler;
+  });
+  const LATER = "2099-06-01T00:00:00.000Z";
+  const call = (id: string, body: Record<string, unknown>) => patch(ev({ params: { id }, body: { orgId: ORG, ...body } }));
+
+  it("moves a ballot's deadline later and records it in the ledger, with no count", async () => {
+    const res = await call("ballot", { closes_at: LATER });
+    expect(res).toMatchObject({ extended: { from: FUTURE, to: LATER }, recorded: true });
+    expect(state.db.hoa_polls!.find((p) => p.id === "ballot")!.closes_at).toBe(LATER);
+    expect(state.audited).toHaveLength(1);
+    const entry = state.audited![0];
+    expect(entry).toMatchObject({ event_type: "ballot_extended", visibility: "owners", actor_name: "Al Admin" });
+    expect(entry.payload).toEqual({ organization_name: "Oak Court", poll_id: "ballot", title: "Elevator interiors", previous_closes_at: FUTURE, closes_at: LATER });
+  });
+
+  it("never moves it earlier or removes it, and writes nothing when it is refused", async () => {
+    await expect(call("ballot", { closes_at: "2098-01-01T00:00:00Z" })).rejects.toMatchObject({ statusCode: 409, data: { reason: "deadline_earlier" } });
+    await expect(call("ballot", { closes_at: null })).rejects.toMatchObject({ statusCode: 409, data: { reason: "deadline_earlier" } });
+    expect(state.db.hoa_polls!.find((p) => p.id === "ballot")!.closes_at).toBe(FUTURE);
+    expect(state.audited).toEqual([]);
+  });
+
+  it("a poll's later deadline is written without a ledger row", async () => {
+    await expect(call("poll", { closes_at: LATER })).resolves.toMatchObject({ extended: { to: LATER }, recorded: null });
+    expect(state.audited).toEqual([]);
+  });
+
+  it("the same deadline again changes nothing and records nothing", async () => {
+    await expect(call("ballot", { closes_at: FUTURE })).resolves.toMatchObject({ extended: null, recorded: null });
+    expect(state.audited).toEqual([]);
+  });
+
+  it("a closed decision's deadline does not move", async () => {
+    await expect(call("closed", { closes_at: LATER })).rejects.toMatchObject({ statusCode: 409, data: { reason: "closed" } });
+  });
+
+  it("only whoever runs decisions moves one", async () => {
+    state.who = WHO.ownerA;
+    await expect(call("ballot", { closes_at: LATER })).rejects.toMatchObject({ statusCode: 403 });
+  });
+});

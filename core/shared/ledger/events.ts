@@ -320,6 +320,16 @@ const CATALOGUE = [
     note: "A ballot closed (by hand or at its deadline) and its outcome was decided by unit weight: units and weight per option, turnout, quorum and threshold. Counts only, never a unit's choice.",
   },
   {
+    key: "ballot_extended",
+    label: "Ballot deadline extended",
+    icon: "calendar-clock",
+    category: "governance",
+    // Owner-visible, as the ballot's close is: the deadline is when the
+    // binding vote ends, and it only ever moves later.
+    defaultVisibility: "owners",
+    note: "An open ballot's deadline moved later. The old and new deadline; never a count, since the ballot is still open.",
+  },
+  {
     key: "ai_action_executed",
     label: "AI action carried out",
     icon: "sparkles",

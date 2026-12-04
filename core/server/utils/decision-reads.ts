@@ -15,13 +15,17 @@ import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/reside
 import { decisionView, type DecisionCaller, type DecisionItem, type DecisionRowsIn } from "#core/shared/decisions/view";
 import { decisionViewerOf, type DecisionViewer } from "#core/shared/decisions/access";
 import type { OwnerLinkRow } from "#core/shared/decisions/records";
+import { optionsLocked } from "#core/shared/decisions/editing";
+import { decisionFileSpecs } from "./decision-files";
 
 export const DECISION_FIELDS = [
-  "id", "kind", "status", "title", "description", "body", "options", "allow_multiple", "is_anonymous",
+  "id", "kind", "status", "title", "description", "body", "cover_image", "options", "allow_multiple", "is_anonymous",
   "target_audience", "results_visibility", "closes_at", "opened_at", "closed_at", "quorum_percent",
   "threshold_percent", "threshold_base", "weighting", "eligible_units", "eligible_weight", "organization",
   "date_created",
 ] as const;
+
+const COVER_FIELDS = ["cover_image.id", "cover_image.type", "cover_image.title", "cover_image.filename_download", "cover_image.width", "cover_image.height"] as const;
 
 export const OPTION_FIELDS = ["id", "poll", "key", "sort", "label", "summary", "tags", "cost", "cost_note"] as const;
 const VOTE_FIELDS = [
@@ -33,7 +37,7 @@ const LOG_FIELDS = ["poll", "unit", "member.id", "member.first_name", "member.la
 /** The caller's membership: residency, unit links (with the unit) and the name co-owners are told. */
 const ME_FIELDS = ["id", "status", "first_name", "last_name", "member_type", ...RESIDENCY_UNIT_FIELDS, "units.unit_id"] as const;
 
-export type DecisionKey = "dec_poll" | "dec_options" | "dec_votes" | "dec_eligible" | "dec_me" | "dec_log";
+export type DecisionKey = "dec_poll" | "dec_options" | "dec_votes" | "dec_eligible" | "dec_me" | "dec_log" | "dec_images" | "dec_attachments";
 export type DecisionListKey = "dec_options" | "dec_votes" | "dec_eligible" | "dec_me";
 
 /** The caller's membership in `org`. */
@@ -46,12 +50,14 @@ export function decisionSpecs(orgId: string, pollId: string, userId: string): Re
   const org = { _eq: orgId };
   const ofPoll = { poll: { _eq: pollId }, organization: org };
   return {
-    dec_poll: { collection: "hoa_polls", filter: { id: { _eq: pollId }, organization: org }, fields: [...DECISION_FIELDS], limit: 1 },
+    // The cover with its file's fields: one decision's page shows it.
+    dec_poll: { collection: "hoa_polls", filter: { id: { _eq: pollId }, organization: org }, fields: [...DECISION_FIELDS.filter((f) => f !== "cover_image"), ...COVER_FIELDS], limit: 1 },
     dec_options: { collection: "hoa_poll_options", filter: ofPoll, fields: [...OPTION_FIELDS], sort: ["sort"], limit: -1 },
     dec_votes: { collection: "hoa_poll_votes", filter: ofPoll, fields: [...VOTE_FIELDS], limit: -1 },
     dec_eligible: { collection: "hoa_poll_eligible_units", filter: ofPoll, fields: [...ELIGIBLE_FIELDS], limit: -1 },
     dec_me: meSpec(userId, org),
     dec_log: { collection: "hoa_poll_vote_log", filter: ofPoll, fields: [...LOG_FIELDS], sort: ["-at"], limit: 500 },
+    ...decisionFileSpecs(orgId, pollId),
   };
 }
 
@@ -144,6 +150,7 @@ export function rowsForDecision(poll: any, read: Partial<Record<DecisionListKey 
     votes: mine(read.dec_votes),
     eligible: mine(read.dec_eligible),
     log: read.dec_log ? mine(read.dec_log) : undefined,
+    files: read.dec_images || read.dec_attachments ? { images: read.dec_images ?? [], attachments: read.dec_attachments ?? [] } : undefined,
   };
 }
 
@@ -207,4 +214,36 @@ export async function decisionOrgId(input: { orgId?: unknown; slug?: unknown }):
   const orgId = await resolveOrgId(input);
   if (!orgId) throw createError({ statusCode: 400, statusMessage: "orgId or slug is required" });
   return orgId;
+}
+
+/**
+ * A decision whoever runs decisions is about to change, read with their role
+ * context and `extra` specs in ONE request: 403 for anyone else, 404 for a
+ * decision of another community, and (with `draftOnly`) 409 `locked` once it
+ * is open, because its options were voted on as they stood
+ * (core/shared/decisions/editing.ts).
+ */
+export async function loadDecisionToEdit<K extends string>(
+  event: H3Event,
+  orgId: string,
+  pollId: string,
+  extra: Record<K, BatchSpec>,
+  opts: { draftOnly: boolean }
+): Promise<{ poll: any; rows: Partial<Record<K, any[]>>; userId: string; session: any }> {
+  const session = await requireUserSession(event);
+  const userId = String((session.user as any)?.id ?? "");
+  const { context, rows } = await getRoleContextWith(event, orgId, {
+    ...extra,
+    dec_poll: { collection: "hoa_polls", filter: { id: { _eq: pollId }, organization: { _eq: orgId } }, fields: [...DECISION_FIELDS], limit: 1 },
+  } as Record<K | "dec_poll", BatchSpec>);
+  if (!decisionViewerOf(context).runs) {
+    throw createError({ statusCode: 403, statusMessage: "Only whoever runs this community's decisions edits one." });
+  }
+  const poll = (rows as any).dec_poll?.[0];
+  if (!poll) throw createError({ statusCode: 404, statusMessage: "No such decision in this community." });
+  if (opts.draftOnly) {
+    const locked = optionsLocked(poll);
+    if (locked) throw createError({ statusCode: 409, statusMessage: locked.sentence, data: { reason: locked.reason } });
+  }
+  return { poll, rows: rows as Partial<Record<K, any[]>>, userId, session };
 }

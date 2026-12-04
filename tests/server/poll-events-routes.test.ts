@@ -1,6 +1,6 @@
 /**
  * The poll routes' notification events (Earnest parity round 3, Phase 5b): a
- * poll put to the community tells it (create open, a draft opened), a poll
+ * poll put to the community tells it (a draft opened; create makes only drafts), a poll
  * closed by hand records WHEN it closed — `closes_at`, the engine's anchor for
  * the "closed" stage — and tells it, and none of that fails the poll.
  */
@@ -8,6 +8,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@directus/sdk", () => ({
   createItem: (collection: string, data: any) => ({ cmd: "createItem", collection, data }),
+  createItems: (collection: string, data: any[]) => ({ cmd: "createItems", collection, data }),
+  deleteItem: (collection: string, id: string) => ({ cmd: "deleteItem", collection, id }),
   updateItem: (collection: string, id: string, data: any) => ({ cmd: "updateItem", collection, id, data }),
 }));
 
@@ -125,16 +127,13 @@ describe("POST /api/org/polls/create", () => {
   const create = () => call("#core/server/api/org/polls/create.post");
   const options = [{ label: "Yes" }, { label: "No" }];
 
-  it("an open poll tells the community", async () => {
-    body = { orgId: ORG, title: "Repaint?", options };
-    expect(await create()).toEqual({ id: "p-new", status: "open" });
-    expect(notified).toEqual([[ORG, { collection: "hoa_polls", id: "p-new" }, "opened"]]);
-  });
-
-  it("a draft says nothing", async () => {
-    body = { orgId: ORG, title: "Repaint?", options, status: "draft" };
-    expect(await create()).toEqual({ id: "p-new", status: "draft" });
+  it("makes a draft whatever the body asks, and says nothing until it is opened", async () => {
+    for (const status of [undefined, "open", "draft"]) {
+      body = { orgId: ORG, title: "Repaint?", options, status };
+      expect(await create()).toEqual({ id: "p-new", kind: "poll", status: "draft" });
+    }
     expect(notified).toEqual([]);
+    expect(writes.find((w) => w.cmd === "createItem").data).toMatchObject({ status: "draft", kind: "poll" });
   });
 });
 

@@ -656,6 +656,54 @@ export function buildBallotClosedEntry(input: {
 
 
 /* ─────────────────────────────────────────────────────────────────────────────
+ * ballot_extended
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The entry for an open ballot's deadline moving later (docs/spec-decisions.md,
+ * "Rich options" › Editing). A deadline is never moved earlier, and only a
+ * ballot's move is recorded: its deadline is when the community's binding
+ * vote ends, so a later one is something a unit owner may need to prove was
+ * announced. No tally and no turnout: the ballot is still open, and its
+ * counts stay hidden until it closes.
+ */
+export function buildBallotExtendedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly ballot: { readonly pollId: string; readonly title: string };
+  readonly from: string;
+  readonly to: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry | null {
+  const from = new Date(input.from);
+  const to = new Date(input.to);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to.getTime() <= from.getTime()) return null;
+  const title = input.ballot.title?.trim() || "An untitled ballot";
+  const day = (d: Date) =>
+    d.toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" });
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "ballot_extended",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("ballot_extended"),
+    summary: `The deadline of ballot “${title}” moved from ${day(from)} to ${day(to)}.`,
+    payload: {
+      organization_name: input.organizationName,
+      poll_id: input.ballot.pollId,
+      title,
+      previous_closes_at: from.toISOString(),
+      closes_at: to.toISOString(),
+    },
+  };
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
  * expense_recorded
  * ────────────────────────────────────────────────────────────────────────── */
 

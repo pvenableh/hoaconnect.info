@@ -31,6 +31,11 @@
  *     meetings in its community, and a member who may view its deck
  *     (`presentation-access.ts`). Nothing else is asked of it. Transforms stay
  *     allowed, so the viewer can ask for a size.
+ *   - **A decision's cover, option image or attachment** is a record's file
+ *     too: whoever may see that decision (`mayOpenDecisionFile`,
+ *     decision-files.ts): whoever runs decisions, drafts included, and a
+ *     member its audience reaches once it is open. A file no option or cover
+ *     names is served to no one.
  *
  * Deliberately NOT a general Directus passthrough. It takes a file id and the
  * image transform parameters, nothing else, so it can never be steered into
@@ -45,6 +50,7 @@ import { mayOpenLeaseDocument } from "#core/server/utils/lease-documents";
 import { mayOpenExpenseReceipt } from "#core/server/utils/expense-receipts";
 import { mayOpenPresentationSlide } from "#core/server/utils/presentation-access";
 import { mayOpenMeetingFile } from "#core/server/utils/meeting-audience";
+import { mayOpenDecisionFile } from "#core/server/utils/decision-files";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,6 +87,14 @@ export default defineEventHandler(async (event) => {
   // slide names the file it is served to no one, and a draft's to no member.
   if (file.description === RECORD_FILE_MARKS.slide) {
     if ((await mayOpenPresentationSlide(event, id)) !== true) {
+      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
+    }
+    return streamDirectusFile(event, file);
+  }
+
+  // A decision's file: file → option or cover → decision → the See rule.
+  if (file.description === RECORD_FILE_MARKS.decision) {
+    if ((await mayOpenDecisionFile(event, id)) !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
     return streamDirectusFile(event, file);

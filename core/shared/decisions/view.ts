@@ -43,6 +43,7 @@ import {
   type Weighting,
 } from "./records";
 import { eligibleTotals, parseDecimal, tallyBallot, type DecisionTally, type OptionTally } from "./weighting";
+import { decisionFileOut, filesByOption, type DecisionFileOut } from "./files";
 
 // ── Inputs ──────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,14 @@ export interface DecisionRowsIn {
   readonly eligible: readonly EligibleUnitRow[];
   /** The decision's vote log; only a unit's own rows ever leave, to its owners. */
   readonly log?: readonly VoteLogIn[];
+  /** Its options' image and attachment junction rows (`directus_files_id` expanded), when read. */
+  readonly files?: OptionFilesIn;
+}
+
+/** `hoa_poll_options_images` and `hoa_poll_options_attachments` rows of one decision. */
+export interface OptionFilesIn {
+  readonly images?: readonly any[];
+  readonly attachments?: readonly any[];
 }
 
 export interface DecisionCaller {
@@ -82,6 +91,9 @@ export interface DecisionOptionOut {
   readonly tags: string[];
   readonly cost: number | null;
   readonly cost_note: string | null;
+  /** In order; empty when the files were not read (the list) or there are none. */
+  readonly images: readonly DecisionFileOut[];
+  readonly attachments: readonly DecisionFileOut[];
 }
 
 export interface UnitVoteOut {
@@ -131,6 +143,8 @@ export interface DecisionItem {
   readonly title: string;
   readonly description: string | null;
   readonly body: string | null;
+  /** Served through the asset proxy; only the id (and url) when the file's fields were not read. */
+  readonly cover: DecisionFileOut | null;
   readonly allow_multiple: boolean;
   readonly is_anonymous: boolean;
   readonly target_audience: string | null;
@@ -170,8 +184,14 @@ export function resultsVisible(
 }
 
 /** The options in ballot order: the option rows, or the JSON list a poll made before them carries. */
-export function optionsOf(decision: Pick<DecisionRow, "options">, rows: readonly DecisionOptionRow[]): DecisionOptionOut[] {
+export function optionsOf(
+  decision: Pick<DecisionRow, "options">,
+  rows: readonly DecisionOptionRow[],
+  files: OptionFilesIn = {}
+): DecisionOptionOut[] {
   if (rows.length) {
+    const images = filesByOption(files.images);
+    const attachments = filesByOption(files.attachments);
     return [...rows]
       .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
       .map((o) => ({
@@ -182,13 +202,15 @@ export function optionsOf(decision: Pick<DecisionRow, "options">, rows: readonly
         tags: Array.isArray(o.tags) ? o.tags : [],
         cost: parseDecimal(o.cost),
         cost_note: o.cost_note ?? null,
+        images: images.get(o.id) ?? [],
+        attachments: attachments.get(o.id) ?? [],
       }));
   }
   const legacy = Array.isArray(decision.options) ? (decision.options as any[]) : [];
   return legacy
     .map((o, i) => ({ key: String(o?.id ?? i), label: String(o?.label ?? o?.id ?? "") }))
     .filter((o) => o.key)
-    .map((o) => ({ id: o.key, key: o.key, label: o.label, summary: null, tags: [], cost: null, cost_note: null }));
+    .map((o) => ({ id: o.key, key: o.key, label: o.label, summary: null, tags: [], cost: null, cost_note: null, images: [], attachments: [] }));
 }
 
 /** A poll's tally: one vote weighs one; `voted` is people. Votes for an option not on it are left out. */
@@ -295,7 +317,7 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
   const { viewer, now } = caller;
   if (!canSeeDecision(decision, viewer)) return null;
   const kind = kindOf(decision);
-  const options = optionsOf(decision, rows.options);
+  const options = optionsOf(decision, rows.options, rows.files);
   const pollId = decision.id;
   const votes = rows.votes.filter((v) => !v.poll || refId(v.poll) === pollId);
   const eligible = rows.eligible.filter((e) => !e.poll || refId(e.poll) === pollId);
@@ -376,6 +398,7 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
     title: decision.title ?? "",
     description: decision.description ?? null,
     body: decision.body ?? null,
+    cover: decisionFileOut(decision.cover_image ?? null),
     allow_multiple: kind === "poll" && decision.allow_multiple === true,
     is_anonymous: decision.is_anonymous === true,
     target_audience: decision.target_audience ?? null,
