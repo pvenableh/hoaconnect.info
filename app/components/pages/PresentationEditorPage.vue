@@ -177,6 +177,13 @@ async function saveAlt() {
   if (await run("alt", () => editor.saveAltText(slide.id, altText.value), "Couldn't save the alt text", "Alt text saved")) altSlide.value = null;
 }
 
+// ---- The meetings it is on (attached from a meeting's form) ----
+const deckMeetings = computed(() =>
+  [...(deck.value?.meetings ?? [])].sort((a, b) => String(b.meeting_date ?? "").localeCompare(String(a.meeting_date ?? "")))
+);
+const meetingWhen = (d: string | null) =>
+  d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "No date set";
+
 // ---- Present, delete ----
 const viewerHref = computed(() => buildOrgPath(base.viewer(props.presentationId, { present: true })));
 
@@ -260,6 +267,24 @@ async function removeDeck() {
             </div>
             <AppSwitch id="deck-early" :model-value="deck.show_before_meeting" :disabled="busy === 'early'" @update:model-value="setShowBefore" />
           </div>
+        </section>
+
+        <!-- Meetings -->
+        <section class="ios-card p-4 sm:p-5" aria-labelledby="deck-meetings-heading" data-testid="deck-meetings">
+          <h2 id="deck-meetings-heading" class="type-card t-text">Meetings</h2>
+          <ul v-if="deckMeetings.length" class="mt-3 divide-y t-border">
+            <li v-for="m in deckMeetings" :key="m.id" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2 text-sm">
+              <span class="min-w-0 truncate t-text">{{ m.title || "Untitled meeting" }}</span>
+              <span class="shrink-0 t-text-muted">
+                {{ meetingWhen(m.meeting_date) }}<span v-if="!m.is_published"> · Not published</span>
+              </span>
+            </li>
+          </ul>
+          <p class="mt-2 text-sm t-text-muted">
+            {{ deckMeetings.length ? "Members reach it from these meetings." : "Not on a meeting yet, so members cannot see it." }}
+            Attach it in a meeting's form on the
+            <NuxtLink :to="buildOrgPath(base.meetings())" class="t-accent-app underline">Meetings</NuxtLink> page.
+          </p>
         </section>
 
         <!-- Slides -->

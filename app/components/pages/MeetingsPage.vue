@@ -7,6 +7,10 @@ import {
 } from "@/components/ui/dialog";
 import { agendaItems, meetingPlainText } from "#core/shared/meetings/agenda-order";
 
+// Wired before the await below, which loses the Nuxt context for composables.
+const { buildOrgPath } = useOrgNavigation();
+const presentationsBase = usePresentationsBase();
+
 const { currentOrg, selectedOrgId } = await useSelectedOrg();
 const organization = computed(() => currentOrg.value?.organization || null);
 const orgId = computed(() => selectedOrgId.value);
@@ -25,7 +29,9 @@ const { data: meetings } = await useAsyncData(
     try {
       // The published meetings whose audience reaches this member
       // (docs/spec-meeting-audience.md): the server decides, Directus cannot.
-      const res = await $fetch<{ meetings: any[] }>("/api/org/meetings/mine", { query: { orgId: orgId.value } });
+      // `with=presentations` adds each meeting's decks this member may open
+      // (docs/spec-meeting-presentations.md), in the same read.
+      const res = await $fetch<{ meetings: any[] }>("/api/org/meetings/mine", { query: { orgId: orgId.value, with: "presentations" } });
       return res.meetings || [];
     } catch (e) {
       console.error("Error fetching meetings:", e);
@@ -66,6 +72,15 @@ const selected = ref<any | null>(null);
 // shows as a numbered list; as v-html its lines ran together into one sentence.
 const selectedAgenda = computed(() => agendaItems(meetingPlainText(selected.value?.agenda)));
 const selectedMinutes = computed(() => meetingPlainText(selected.value?.minutes));
+interface MeetingDeck {
+  id: string;
+  title: string;
+  status: "draft" | "published";
+  slideCount: number;
+}
+const decksOf = (m: any): MeetingDeck[] => (Array.isArray(m?.presentations) ? m.presentations : []);
+const selectedDecks = computed(() => decksOf(selected.value));
+const viewerPath = (id: string, present = false) => buildOrgPath(presentationsBase.viewer(id, { present }));
 
 const showDetail = ref(false);
 const openDetail = (m: any) => {
@@ -112,6 +127,9 @@ useMarkItemRead("hoa_meetings", () =>
               {{ formatDateTime(m.meeting_date) }}
               <span v-if="m.location"> · {{ m.location }}</span>
             </p>
+            <p v-if="decksOf(m).length" class="mt-1 text-xs t-text-muted">
+              <Icon name="lucide:presentation" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}
+            </p>
           </button>
           </div>
         </section>
@@ -136,6 +154,7 @@ useMarkItemRead("hoa_meetings", () =>
             <div class="flex items-center gap-3 mt-1 text-xs t-text-muted">
               <span v-if="m.minutes"><Icon name="i-lucide-file-text" class="size-3.5 inline -mt-0.5 mr-0.5" />Minutes</span>
               <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline -mt-0.5 mr-0.5" />Recording</span>
+              <span v-if="decksOf(m).length"><Icon name="lucide:presentation" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}</span>
             </div>
           </button>
           </div>
@@ -188,6 +207,29 @@ useMarkItemRead("hoa_meetings", () =>
             <a :href="selected.recording_url" target="_blank" class="t-accent-app underline text-sm">
               <Icon name="i-lucide-play-circle" class="size-4 inline -mt-0.5 mr-1" />Watch recording
             </a>
+          </div>
+
+          <div v-if="selectedDecks.length" data-testid="meeting-presentations">
+            <h4 class="type-micro t-text-secondary mb-2">Presentations</h4>
+            <ul class="space-y-2">
+              <li v-for="d in selectedDecks" :key="d.id" class="flex items-center justify-between gap-3 text-sm">
+                <NuxtLink :to="viewerPath(d.id)" class="min-w-0 flex items-center gap-2 t-accent-app underline">
+                  <Icon name="lucide:presentation" class="size-4 shrink-0" aria-hidden="true" />
+                  <span class="truncate">{{ d.title }}</span>
+                </NuxtLink>
+                <span class="flex shrink-0 items-center gap-2">
+                  <span class="text-xs t-text-muted tabular-nums">
+                    {{ d.slideCount }} slide{{ d.slideCount === 1 ? "" : "s" }}<span v-if="d.status === 'draft'"> · Draft</span>
+                  </span>
+                  <AppButton v-if="d.slideCount" as-child size="sm" variant="outline">
+                    <NuxtLink :to="viewerPath(d.id, true)" :aria-label="`Present ${d.title}`">
+                      <Icon name="lucide:play" class="size-3.5 mr-1" aria-hidden="true" />
+                      Present
+                    </NuxtLink>
+                  </AppButton>
+                </span>
+              </li>
+            </ul>
           </div>
 
           <div v-if="selected.attendees?.length">

@@ -13,6 +13,8 @@ export const usePresentationsBase = () => {
     managed,
     /** The meetings work page, on its Presentations tab. */
     list: () => `${base.value}/meetings?tab=presentations`,
+    /** The meetings work page, on its Meetings tab. */
+    meetings: () => `${base.value}/meetings`,
     editor: (id: string) => `${base.value}/presentations/${id}`,
     /** The full-screen viewer; `present` asks it for full screen. */
     viewer: (id: string, opts: { present?: boolean } = {}) => `/presentations/${id}${opts.present ? "?present=1" : ""}`,

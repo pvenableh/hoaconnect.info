@@ -16,6 +16,7 @@
  * not ask, and pay nothing for it.
  */
 import { requireOrgId } from "#core/server/utils/area-reads";
+import type { ReadSpec } from "#core/server/utils/directus-graphql";
 import { memberMeetingOut, publishedMeetingsSpec, readMeetingCaller, visibleMeetings } from "#core/server/utils/meeting-audience";
 import { getPresentationHats, memberDeckRows, memberMeetingDeckSpecs, slideCountsOf } from "#core/server/utils/presentation-access";
 import { meetingDecksFor } from "#core/shared/presentations/meeting-decks";
@@ -24,19 +25,17 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const orgId = requireOrgId(query.orgId);
   const withDecks = query.with === "presentations";
-  const { viewer, rows } = await readMeetingCaller(event, orgId, {
-    meetings: publishedMeetingsSpec(orgId),
-    ...(withDecks ? memberMeetingDeckSpecs(orgId) : {}),
-  });
-  const meetings = visibleMeetings(rows.meetings, viewer).map(memberMeetingOut);
+  const specs: Record<string, ReadSpec> = { meetings: publishedMeetingsSpec(orgId), ...(withDecks ? memberMeetingDeckSpecs(orgId) : {}) };
+  const { viewer, rows } = await readMeetingCaller(event, orgId, specs);
+  const meetings = visibleMeetings(rows.meetings ?? [], viewer).map(memberMeetingOut);
   if (!withDecks) return { meetings };
 
   // Membership comes from the access snapshot the batch above already read.
   const hats = await getPresentationHats(event, orgId);
   const decks = meetingDecksFor(
-    memberDeckRows((rows as Record<string, any[]>).deckLinks ?? [], viewer),
+    memberDeckRows(rows.deckLinks ?? [], viewer),
     { works: viewer.works, isMember: hats.isMember },
-    slideCountsOf((rows as Record<string, any[]>).deckSlides ?? []),
+    slideCountsOf(rows.deckSlides ?? []),
     new Date()
   );
   return { meetings: meetings.map((m: any) => ({ ...m, presentations: decks[String(m.id)] ?? [] })) };

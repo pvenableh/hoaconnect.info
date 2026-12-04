@@ -99,10 +99,10 @@ All under `/api/org`, session required, `orgId` in the query or body, reads batc
 | `DELETE /presentations/:id/slides/:slideId` | work | The slide and its file |
 | `PUT /presentations/:id/slides/order` | work | `{ ids }`: the full list, in order; refused unless it names exactly the deck's slides |
 | `GET /presentations/:id/live/:slideId` | work or view | A live slide's current data |
-| `PUT /meetings/:id/presentations` | work | `{ ids }`: the meeting's decks, in order; each must be this community's |
-| `GET /meetings/presentations` | member | For the member meetings page: `{ [meetingId]: [{ id, title, slideCount }] }` for decks the caller may view on published meetings, in one read |
+| `PUT /meetings/:id/presentations` | work | `{ ids }`: the meeting's decks, all of them, in order (empty detaches every deck); each must be this community's (else 404), each once, at most 20. Only what changed is written |
+| `GET /meetings/mine?with=presentations` | member | For the member meetings page: each meeting carries `presentations: [{ id, title, status, slideCount }]`, read in the same batch as the meetings. A member gets a deck under a meeting only when **that** meeting opens it (published deck, the meeting reaches them, started or `show_before_meeting` on), so a deck never shows on a meeting before that meeting allows it; whoever works meetings gets every deck on it, drafts included. Without `with`, the feed and home read as before |
 
-`MEETING_FIELDS` gains the junction (`presentations.hoa_presentations_id.id`, `.title`, `.status`, `presentations.sort`) so the work page's existing read carries it with no extra request.
+`MEETING_FIELDS` gains the junction (`presentations.id`, `presentations.sort`, `presentations.hoa_presentations_id.id`, `.title`, `.status`) so the work page's existing read carries it with no extra request. The pure parts (list validation, the write plan, who gets which deck) are `core/shared/presentations/meeting-decks.ts`.
 
 Limits, checked by the routes: 200 slides a deck; an image part ≤ 4 MB; 20 decks a meeting.
 
@@ -110,9 +110,9 @@ Limits, checked by the routes: 200 slides a deck; an image part ≤ 4 MB; 20 dec
 
 No file under `app/components/ui` changes; shadcn parts are wrapped.
 
-- **Meetings work page** (`MeetingsAdminPage.vue`, at `/admin/meetings` and `/manage/meetings`): a **Presentations** tab listing decks (thumbnail, title, status, slide count, attached meetings) with New and Import PDF; and in the meeting form, a Presentations field to attach and order decks.
-- **Deck editor** (`app/components/pages/PresentationEditorPage.vue`, mounted at `/admin/presentations/[id]` and `/manage/presentations/[id]`, navigating under the base it was opened from as the email pages do): title, description, a slide grid reordered with `vuedraggable` (already a dependency) and with keyboard moves, Add (Import PDF · Upload images · Live slide), alt text per slide, Publish, Present.
-- **Member meetings page** (`MeetingsPage.vue`): a Presentations group in the meeting detail, beside agenda, minutes and recording.
+- **Meetings work page** (`MeetingsAdminPage.vue`, at `/admin/meetings` and `/manage/meetings`): a **Presentations** tab listing decks (thumbnail, title, status, slide count, attached meetings) with New and Import PDF; in the meeting form, a Presentations field to attach, order (drag, arrows, Alt + arrow keys) and detach decks, saved with the meeting; and each meeting's decks on its card, linking to the editor.
+- **Deck editor** (`app/components/pages/PresentationEditorPage.vue`, mounted at `/admin/presentations/[id]` and `/manage/presentations/[id]`, navigating under the base it was opened from as the email pages do): title, description, a slide grid reordered with `vuedraggable` (already a dependency) and with keyboard moves, Add (Import PDF · Upload images · Live slide), alt text per slide, Publish, Present, and the meetings the deck is on (attached from the meeting's form).
+- **Member meetings page** (`MeetingsPage.vue`): a Presentations group in the meeting detail, beside agenda, minutes and recording: each deck opens the viewer, with a Present button when it has slides; a meeting's card says it has presentations.
 - **Viewer** (`app/pages/[slug]/presentations/[id].vue`, `layout: false`): Swiper (already a dependency, used by `LandingGallery.vue`), one slide per view, contained on a dark stage.
   - Keys: ← → and Space to move, Home / End, **F** full screen, **R** reveal, Esc leaves full screen.
   - Slide counter and previous / next buttons; `?slide=n` opens at a slide and updates as you move.
@@ -138,7 +138,7 @@ No nav entry: decks are reached from Meetings.
 3. Editor with image upload and reorder; the viewer.
 4. PDF import.
    - Between 4 and 5: `docs/spec-meeting-audience.md`.
-5. Attach to meetings; both meetings pages.
+5. Attach to meetings; both meetings pages. (Built 2026-12-03.)
 6. Poll live slide, refresh and reveal.
 
 Each step is usable on its own; 1–3 already replace what 1033 had.

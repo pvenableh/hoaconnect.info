@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { agendaItems, agendaText, type AgendaItem } from "#core/shared/meetings/agenda-order";
+import { meetingDecksOf } from "#core/shared/presentations/meeting-decks";
+import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
 
 const { confirm } = useConfirm();
 
@@ -31,6 +33,7 @@ const TABS = [
 ];
 const activeTab = useTabQuery({ values: TABS.map((t) => t.value), fallback: "meetings" });
 const presentationsList = ref<{ openNew: () => void; openImport: () => void } | null>(null);
+const presentationsBase = usePresentationsBase();
 
 const { currentOrg, selectedOrgId } = await useSelectedOrg();
 const organization = computed(() => currentOrg.value?.organization || null);
@@ -162,6 +165,44 @@ const form = reactive({
   target_audience: "all" as string,
 });
 const formAttendees = ref<AttendeeRow[]>([]);
+// The meeting's decks, in order (docs/spec-meeting-presentations.md). Saved
+// with PUT /api/org/meetings/:id/presentations after the meeting itself.
+interface DeckPick {
+  id: string;
+  title: string;
+  status: "draft" | "published";
+}
+const formDecks = ref<DeckPick[]>([]);
+const originalDeckIds = ref<string[]>([]);
+const deckPick = ref<string>("");
+// Every deck of the community, for the picker: read when the form opens.
+const allDecks = ref<DeckPick[] | null>(null);
+const decksLoading = ref(false);
+async function loadDecks() {
+  if (decksLoading.value || !orgId.value) return;
+  decksLoading.value = true;
+  try {
+    const res = await $fetch<{ presentations: DeckPick[] }>("/api/org/presentations", { query: { orgId: orgId.value } });
+    allDecks.value = res.presentations.map((d) => ({ id: d.id, title: d.title, status: d.status }));
+  } catch (e) {
+    console.error("Error fetching presentations:", e);
+    allDecks.value = [];
+  } finally {
+    decksLoading.value = false;
+  }
+}
+const deckChoices = computed(() => (allDecks.value ?? []).filter((d) => !formDecks.value.some((f) => f.id === d.id)));
+const decksFull = computed(() => formDecks.value.length >= MAX_DECKS_PER_MEETING);
+const addDeck = () => {
+  const deck = deckChoices.value.find((d) => d.id === deckPick.value);
+  if (!deck || decksFull.value) return;
+  formDecks.value = [...formDecks.value, deck];
+  deckPick.value = "";
+};
+const removeDeck = (id: string) => {
+  formDecks.value = formDecks.value.filter((d) => d.id !== id);
+};
+const decksChanged = computed(() => formDecks.value.map((d) => d.id).join() !== originalDeckIds.value.join());
 const originalAttendeeIds = ref<string[]>([]);
 const attendeePick = ref<string>("");
 
@@ -198,6 +239,9 @@ const resetForm = () => {
   formAttendees.value = [];
   originalAttendeeIds.value = [];
   attendeePick.value = "";
+  formDecks.value = [];
+  originalDeckIds.value = [];
+  deckPick.value = "";
   editingId.value = null;
 };
 
@@ -235,6 +279,8 @@ const handleEdit = (m: any) => {
     attendance: a.attendance || "present",
   }));
   originalAttendeeIds.value = formAttendees.value.map((a) => a.id!).filter(Boolean);
+  formDecks.value = meetingDecksOf(m);
+  originalDeckIds.value = formDecks.value.map((d) => d.id);
   editingId.value = m.id;
   showModal.value = true;
 };
@@ -243,6 +289,7 @@ const handleEdit = (m: any) => {
 // open, so the assistant answers about THIS meeting (and keeps its own thread).
 const { setContext: setAiFocus, clearContext: clearAiFocus } = useAiContext();
 watch(showModal, (open) => {
+  if (open) void loadDecks();
   if (open && editingId.value) {
     setAiFocus({ entityType: "meeting", entityId: editingId.value, label: form.title || "Meeting" });
   } else {
@@ -326,6 +373,14 @@ const handleSubmit = async () => {
             })),
           },
         });
+      }
+      if (decksChanged.value) {
+        await $fetch(`/api/org/meetings/${meetingId}/presentations`, {
+          method: "PUT",
+          body: { orgId: orgIdNow, ids: formDecks.value.map((d) => d.id) },
+        });
+        // The Presentations tab lists each deck's meetings.
+        void refreshNuxtData(`hoa-presentations-${orgIdNow}`);
       }
     }
 
@@ -437,13 +492,25 @@ const agendaList = computed<AgendaItem[]>({
                     {{ m.attendees.length }} attendee{{ m.attendees.length === 1 ? "" : "s" }}
                   </p>
                   <MeetingsRsvpCount v-if="m.is_published && m.status === 'scheduled'" :meeting-id="m.id" />
+                  <ul v-if="meetingDecksOf(m).length" class="mt-2 flex flex-wrap gap-1.5" :aria-label="`Presentations for ${m.title}`">
+                    <li v-for="d in meetingDecksOf(m)" :key="d.id" class="min-w-0 max-w-full">
+                      <NuxtLink
+                        :to="buildOrgPath(presentationsBase.editor(d.id))"
+                        class="inline-flex max-w-full items-center gap-1 rounded-full border t-border px-2 py-0.5 text-xs t-text-secondary hover:t-text"
+                      >
+                        <Icon name="lucide:presentation" class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span class="truncate">{{ d.title }}</span>
+                        <span v-if="d.status === 'draft'" class="shrink-0 t-text-muted">· Draft</span>
+                      </NuxtLink>
+                    </li>
+                  </ul>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <AppButton variant="ghost" size="sm" @click="handleEdit(m)">
-                    <Icon name="i-lucide-pencil" class="size-4" />
+                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Edit ${m.title}`" @click="handleEdit(m)">
+                    <Icon name="i-lucide-pencil" class="size-4" aria-hidden="true" />
                   </AppButton>
-                  <AppButton variant="ghost" size="sm" @click="handleDelete(m.id)">
-                    <Icon name="i-lucide-trash-2" class="size-4 text-destructive" />
+                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Delete ${m.title}`" @click="handleDelete(m.id)">
+                    <Icon name="i-lucide-trash-2" class="size-4 text-destructive" aria-hidden="true" />
                   </AppButton>
                 </div>
               </div>
@@ -479,13 +546,25 @@ const agendaList = computed<AgendaItem[]>({
                     <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline -mt-0.5 mr-0.5" />Recording</span>
                     <span v-if="m.attendees?.length">{{ m.attendees.length }} attended</span>
                   </div>
+                  <ul v-if="meetingDecksOf(m).length" class="mt-2 flex flex-wrap gap-1.5" :aria-label="`Presentations for ${m.title}`">
+                    <li v-for="d in meetingDecksOf(m)" :key="d.id" class="min-w-0 max-w-full">
+                      <NuxtLink
+                        :to="buildOrgPath(presentationsBase.editor(d.id))"
+                        class="inline-flex max-w-full items-center gap-1 rounded-full border t-border px-2 py-0.5 text-xs t-text-secondary hover:t-text"
+                      >
+                        <Icon name="lucide:presentation" class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span class="truncate">{{ d.title }}</span>
+                        <span v-if="d.status === 'draft'" class="shrink-0 t-text-muted">· Draft</span>
+                      </NuxtLink>
+                    </li>
+                  </ul>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <AppButton variant="ghost" size="sm" @click="handleEdit(m)">
-                    <Icon name="i-lucide-pencil" class="size-4" />
+                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Edit ${m.title}`" @click="handleEdit(m)">
+                    <Icon name="i-lucide-pencil" class="size-4" aria-hidden="true" />
                   </AppButton>
-                  <AppButton variant="ghost" size="sm" @click="handleDelete(m.id)">
-                    <Icon name="i-lucide-trash-2" class="size-4 text-destructive" />
+                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Delete ${m.title}`" @click="handleDelete(m.id)">
+                    <Icon name="i-lucide-trash-2" class="size-4 text-destructive" aria-hidden="true" />
                   </AppButton>
                 </div>
               </div>
@@ -644,12 +723,57 @@ const agendaList = computed<AgendaItem[]>({
                   <option value="excused">Excused</option>
                   <option value="proxy">Proxy</option>
                 </select>
-                <button type="button" class="t-text-muted hover:text-destructive" @click="removeAttendeeRow(idx)">
-                  <Icon name="i-lucide-x" class="size-4" />
+                <button type="button" class="t-text-muted hover:text-destructive" :aria-label="`Remove ${memberName(a.hoa_member)}`" @click="removeAttendeeRow(idx)">
+                  <Icon name="i-lucide-x" class="size-4" aria-hidden="true" />
                 </button>
               </span>
             </li>
           </ul>
+        </div>
+
+        <!-- Presentations (docs/spec-meeting-presentations.md) -->
+        <div class="rounded-lg border t-border p-3" data-testid="meeting-presentations">
+          <p id="meeting-decks-label" class="text-sm font-medium t-text mb-1">Presentations</p>
+          <p class="text-xs t-text-muted mb-2">
+            Members see a published presentation here once the meeting starts, or before if the presentation allows it.
+          </p>
+          <div class="flex gap-2">
+            <select
+              v-model="deckPick"
+              class="min-w-0 flex-1 rounded-lg px-3 py-2 text-sm t-text"
+              aria-labelledby="meeting-decks-label"
+              :disabled="decksLoading || decksFull || !deckChoices.length"
+              data-testid="meeting-deck-pick"
+            >
+              <option value="">
+                {{ decksLoading ? "Loading presentations…" : decksFull ? `At most ${MAX_DECKS_PER_MEETING} presentations` : deckChoices.length ? "Add a presentation…" : allDecks?.length ? "Every presentation is on this meeting" : "No presentations yet" }}
+              </option>
+              <option v-for="d in deckChoices" :key="d.id" :value="d.id">{{ d.title }}{{ d.status === "draft" ? " (draft)" : "" }}</option>
+            </select>
+            <AppButton type="button" variant="outline" size="sm" :disabled="!deckPick" data-testid="meeting-deck-add" @click="addDeck">Add</AppButton>
+          </div>
+          <div v-if="formDecks.length" class="mt-3">
+            <p v-if="formDecks.length > 1" class="mb-1 text-xs t-text-muted">Drag to reorder, or use the arrows. Save to keep the order.</p>
+            <AppSortable v-model="formDecks" item-key="id" label="presentation" :item-name="(d: DeckPick) => d.title" handle=".deck-grip" orientation="vertical" class="space-y-1" data-testid="meeting-deck-list">
+              <template #item="{ element, index, count, moveTo }">
+                <div class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm t-text" :data-deck-id="element.id">
+                  <span class="deck-grip cursor-grab t-text-muted" aria-hidden="true"><Icon name="lucide:grip-vertical" class="h-4 w-4" /></span>
+                  <span class="min-w-0 flex-1 truncate">
+                    {{ element.title }}<span v-if="element.status === 'draft'" class="t-text-muted"> · Draft</span>
+                  </span>
+                  <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :disabled="index === 0" :aria-label="`Move ${element.title} up`" @click="moveTo(index - 1)">
+                    <Icon name="lucide:chevron-up" class="h-4 w-4" aria-hidden="true" />
+                  </AppButton>
+                  <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :disabled="index === count - 1" :aria-label="`Move ${element.title} down`" @click="moveTo(index + 1)">
+                    <Icon name="lucide:chevron-down" class="h-4 w-4" aria-hidden="true" />
+                  </AppButton>
+                  <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :aria-label="`Remove ${element.title} from this meeting`" @click="removeDeck(element.id)">
+                    <Icon name="lucide:x" class="h-4 w-4" aria-hidden="true" />
+                  </AppButton>
+                </div>
+              </template>
+            </AppSortable>
+          </div>
         </div>
 
         <label class="flex items-center gap-2 text-sm t-text">
