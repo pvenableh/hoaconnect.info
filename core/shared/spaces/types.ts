@@ -151,9 +151,9 @@ export function decideSpaceTypeAdd(
   existing: readonly SpaceTypeRow[]
 ): { readonly ok: true; readonly label: string; readonly icon: SpaceTypeIcon | null } | { readonly ok: false; readonly reason: SpaceTypeRefusal } {
   const label = checkSpaceTypeLabel(input.label, existing);
-  if (!label.ok) return label;
+  if (label.ok === false) return { ok: false, reason: label.reason };
   const icon = checkSpaceTypeIcon(input.icon);
-  if (!icon.ok) return icon;
+  if (icon.ok === false) return { ok: false, reason: icon.reason };
   if (!canActivateAnotherSpaceType(existing)) return { ok: false, reason: "too_many" };
   return { ok: true, label: label.label, icon: icon.icon };
 }
