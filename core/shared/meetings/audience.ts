@@ -5,8 +5,10 @@
  *
  *   whoever works meetings   every meeting, published or not (the work rule)
  *   a board seat             every published meeting, whatever its audience
- *   anyone else              a published meeting whose audience reaches them
+ *   an active member         a published meeting whose audience reaches them
  *                            (`audienceReaches`)
+ *   anyone else              nothing: a pending membership sees no meeting,
+ *                            its files, comments or decks (decided 2026-12-03)
  *
  * Pure: the server assembles the viewer from the caller's role context.
  */
@@ -15,6 +17,8 @@ import { audienceReaches, type AudienceResidency } from "#core/shared/audience/r
 export interface MeetingViewer {
   /** Works the `meetings` area: admin, a manager with the grant, a helper or committee holding it. */
   readonly works: boolean;
+  /** Holds an ACTIVE membership in this community; pending is not. */
+  readonly active: boolean;
   readonly residency: AudienceResidency;
   /** Holds a current board seat in this community. */
   readonly board: boolean;
@@ -25,9 +29,15 @@ export interface MeetingAudienceState {
   readonly target_audience?: string | null;
 }
 
-/** Does the meeting's audience reach the viewer? Publication aside: a board seat and the work rule see every audience. */
+/**
+ * Does the meeting's audience reach the viewer? Publication aside: the work
+ * rule and an active board seat see every audience; no audience reaches a
+ * membership that is not active.
+ */
 export function meetingReaches(audience: string | null | undefined, viewer: MeetingViewer): boolean {
-  return viewer.works || viewer.board || audienceReaches(audience, viewer);
+  if (viewer.works) return true;
+  if (viewer.active !== true) return false;
+  return viewer.board || audienceReaches(audience, viewer);
 }
 
 /** May the viewer see this meeting at all? */

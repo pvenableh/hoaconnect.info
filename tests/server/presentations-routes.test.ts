@@ -192,6 +192,15 @@ describe("GET /api/org/presentations/:id", () => {
     }
   });
 
+  it("a pending membership opens no deck, as a non-member (403); a pending admin still does", async () => {
+    for (const who of [{ ...WHO.member, pending: true }, { ...WHO.board, pending: true }] as Who[]) {
+      state.who = who;
+      for (const id of [D.open, D.earlyOn]) await expect(open(id), id).rejects.toMatchObject({ statusCode: 403 });
+    }
+    state.who = { ...WHO.admin, pending: true } as Who;
+    await expect(open(D.open)).resolves.toMatchObject({ presentation: { id: D.open }, canWork: true });
+  });
+
   it("a member's deck is a 404 when its only published, started meeting does not reach them (docs/spec-meeting-audience.md)", async () => {
     state.db.hoa_meetings!.find((m) => m.id === M.started)!.target_audience = "owners";
     state.who = { ...WHO.member, residency: "tenant" };

@@ -47,7 +47,7 @@ describe("audienceReaches (docs/spec-meeting-audience.md)", () => {
 });
 
 describe("meetingVisibleTo", () => {
-  const as = (who: AudienceWho, works = false): MeetingViewer => ({ ...who, works });
+  const as = (who: AudienceWho, works = false, active = true): MeetingViewer => ({ ...who, works, active });
   const published = (target_audience: string | null) => ({ is_published: true, target_audience });
 
   it("a member sees a published meeting only when its audience reaches them", () => {
@@ -72,5 +72,15 @@ describe("meetingVisibleTo", () => {
   it("whoever works meetings sees every meeting, published or not", () => {
     expect(meetingVisibleTo({ is_published: false, target_audience: "owners" }, as(tenant, true))).toBe(true);
     expect(meetingVisibleTo(published("board_members"), as(none, true))).toBe(true);
+  });
+
+  it("a membership that is not active sees no meeting, whatever its audience; the work rule still sees every one", () => {
+    for (const a of [null, "all", "owners", "tenants", "board_members"]) {
+      expect(meetingVisibleTo(published(a), as(owner, false, false))).toBe(false);
+      expect(meetingVisibleTo(published(a), as(seat, false, false))).toBe(false);
+      expect(meetingReaches(a, as(seat, false, false))).toBe(false);
+      // A pending admin works meetings, as today.
+      expect(meetingVisibleTo(published(a), as(none, true, false))).toBe(true);
+    }
   });
 });

@@ -320,6 +320,11 @@ export interface Who {
   helps?: string[];
   /** Residency in this community, for audiences (docs/spec-meeting-audience.md). Default none. */
   residency?: "owner" | "tenant" | "none";
+  /**
+   * A pending membership: the row exists (`memberId`) but is not active, so
+   * only an admin hat survives, as role-context.ts resolves it.
+   */
+  pending?: boolean;
 }
 
 export const PERSONAS = {
@@ -350,10 +355,10 @@ export function stubGlobals(state: { who: Who; db: Db; fail?: { failCreate?: str
   vi.stubGlobal("getUserSession", async () => (state.who.userId ? { user: { id: state.who.userId } } : {}));
   vi.stubGlobal("checkAdminAccess", async () => ({ isAdmin: !!state.who.admin, userId: state.who.userId }));
   vi.stubGlobal("checkMembership", async () =>
-    state.who.memberId ? { isMember: true, memberId: state.who.memberId } : { isMember: false }
+    state.who.memberId && !state.who.pending ? { isMember: true, memberId: state.who.memberId } : { isMember: false }
   );
   vi.stubGlobal("getManagerGrants", async () => state.who.grants ?? null);
-  vi.stubGlobal("getHelperAreas", async () => state.who.helps ?? []);
+  vi.stubGlobal("getHelperAreas", async () => (state.who.pending ? [] : (state.who.helps ?? [])));
   vi.stubGlobal("getBoardPosition", async () => state.who.office ?? null);
   // ID.fileOk is a library file; so is any file filed in the community's library folders.
   vi.stubGlobal("filesOutsideOrg", async (org: string, ids: string[]) => {
@@ -368,12 +373,14 @@ export function stubGlobals(state: { who: Who; db: Db; fail?: { failCreate?: str
   // reads as the batch's REST fallback would, against the fake.
   const roleContextOf = () => {
     const who = state.who;
-    const worksMeetings = !!who.admin || !!who.grants?.meetings || (who.helps ?? []).includes("meetings");
+    const active = !!who.memberId && !who.pending;
+    const worksMeetings = !!who.admin || (active && (!!who.grants?.meetings || (who.helps ?? []).includes("meetings")));
     return {
       context: {
         membershipId: who.memberId ?? null,
-        residency: who.residency ?? "none",
-        hats: { board: !!who.office, admin: !!who.admin },
+        active,
+        residency: active ? (who.residency ?? "none") : "none",
+        hats: { board: active && !!who.office, admin: !!who.admin },
         areas: { meetings: { canWork: worksMeetings } },
       } as any,
       allowed: !!who.memberId || !!who.admin,

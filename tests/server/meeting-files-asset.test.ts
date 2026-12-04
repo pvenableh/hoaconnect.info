@@ -136,6 +136,15 @@ describe("a meeting's file through the asset proxy", () => {
     await served(F.shared);
   });
 
+  it("a pending membership opens no meeting's file, board seat or not; a pending admin still does", async () => {
+    for (const who of [{ ...WHO.owner, pending: true }, { ...WHO.board, pending: true }] as Caller[]) {
+      state.who = who;
+      for (const id of [F.notice, F.recording, F.attachment, F.allNotice, F.draftNotice]) await refused(id);
+    }
+    state.who = { ...WHO.admin, pending: true } as Caller;
+    for (const id of [F.notice, F.allNotice, F.draftNotice]) await served(id);
+  });
+
   it("a file nothing claims is refused, as before", async () => {
     state.who = WHO.admin;
     await refused(F.loose);

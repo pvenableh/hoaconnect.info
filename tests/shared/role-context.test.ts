@@ -314,6 +314,18 @@ describe("resolveRoleContext", () => {
       }
     });
 
+    it("only an active membership is active; a pending admin keeps the hat without it", () => {
+      expect(resolveRoleContext(member(), [], null, opts()).active).toBe(true);
+      for (const status of ["archived", "inactive", "pending"]) {
+        expect(resolveRoleContext(member({ status }), [], null, opts()).active, status).toBe(false);
+      }
+      const pendingAdmin = resolveRoleContext(member({ status: "pending", role: HOA_ADMIN }), [], null, opts());
+      expect(pendingAdmin.hats.admin).toBe(true);
+      expect(pendingAdmin.active).toBe(false);
+      expect(resolveRoleContext(null, [], null, opts()).active).toBe(false);
+      expect(emptyRoleContext().active).toBe(false);
+    });
+
     it("a non-helper area passed in is ignored, never widened", () => {
       const ctx = resolveRoleContext(
         member(),

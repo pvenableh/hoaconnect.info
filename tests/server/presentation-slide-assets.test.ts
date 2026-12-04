@@ -110,6 +110,16 @@ describe("a slide image through the asset proxy", () => {
     }
   });
 
+  it("is refused to a pending membership, board seat or not, even with the switch on; a pending admin still opens it", async () => {
+    for (const who of [{ ...WHO.member, pending: true }, { ...WHO.board, pending: true }] as Who[]) {
+      state.who = who;
+      await refused(F.a);
+      await refused(F.earlyOn);
+    }
+    state.who = { ...WHO.admin, pending: true } as Who;
+    await served(F.a);
+  });
+
   it("is served to whoever works meetings, draft or not", async () => {
     for (const who of [WHO.admin, WHO.manager, WHO.helper]) {
       state.who = who;

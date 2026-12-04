@@ -22,6 +22,7 @@ A meeting's `target_audience` (all · owners · tenants · board_members) today 
 - **A board seat sees every meeting**, whatever its audience. The board calls the meetings; an owners' meeting it cannot see is not one it can run.
 - Meetings spell the board audience `board_members`; notices spell it `board members`. Each keeps its own spelling; the two functions are not merged.
 - A meeting that does not reach the caller is **absent**, as an unpublished one is: not listed, and a 404 by id.
+- **Only an active membership is reached** (decided 2026-12-03). A pending membership sees no meeting, its files, calendar file, comments or decks, whatever the audience and even with a board seat on record: `RoleContext.active` (true only for an active row in `resolveRoleContext`) becomes `MeetingViewer.active`, and `meetingReaches` requires it of anyone who does not work meetings. A pending admin keeps the work rule, as today. The list answers a pending member with no meetings (200, so home and the feed load without errors); one meeting, its RSVP, calendar file and comments are a 404; a meeting file and a slide image are refused; a deck is a 403, as for any non-member.
 
 ## Enforcement is on the server
 

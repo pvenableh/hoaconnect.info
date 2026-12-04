@@ -117,6 +117,12 @@ export interface AreaAccess {
 export interface RoleContext {
   orgId: string | null;
   membershipId: string | null;
+  /**
+   * An ACTIVE membership in this community. A pending (or inactive, archived)
+   * row keeps `membershipId` and may keep the admin hat, but is not active:
+   * what members see (meetings, their files and decks) needs this.
+   */
+  active: boolean;
   residency: "owner" | "tenant" | "none";
   hats: { board: boolean; manager: boolean; admin: boolean };
   areas: Record<AreaKey, AreaAccess>;
@@ -147,6 +153,7 @@ export function emptyRoleContext(orgId: string | null = null): RoleContext {
   return {
     orgId,
     membershipId: null,
+    active: false,
     residency: "none",
     hats: { board: false, manager: false, admin: false },
     areas: areaMap(() => ({ canWork: false, isNotified: false })),
@@ -196,6 +203,7 @@ export function resolveRoleContext(
     return ctx;
   }
 
+  ctx.active = true;
   ctx.residency = residencyFor(membership) ?? "none";
   ctx.hats.board = (boardTerms?.length ?? 0) > 0;
   ctx.hats.manager = source === "hat" ? membership.is_manager === true : isPmRole;

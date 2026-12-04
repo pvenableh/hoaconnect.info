@@ -351,3 +351,60 @@ describe("GET and POST /api/org/meetings/:id/comments", () => {
     await expect(write(M.owners)).rejects.toMatchObject({ statusCode: 403 });
   });
 });
+
+describe("a pending membership sees no meeting (decided 2026-12-03)", () => {
+  /** A pending owner, a pending board seat, and a pending admin (who still works meetings). */
+  const PENDING = {
+    owner: { userId: uuid(11), memberId: uuid(21), residency: "owner", pending: true } as Caller,
+    board: { ...PERSONAS.board, residency: "owner", pending: true } as Caller,
+    admin: { ...PERSONAS.admin, pending: true } as Caller,
+  };
+  const calls: Record<string, Call> = {};
+  beforeAll(async () => {
+    calls.mine = await route("#core/server/api/org/meetings/mine.get");
+    calls.rsvpGet = await route("#core/server/api/org/meetings/[id]/rsvp.get");
+    calls.rsvpPost = await route("#core/server/api/org/meetings/[id]/rsvp.post");
+    calls.ics = await route("#core/server/api/meetings/[id]/calendar.get");
+    calls.commentsGet = await route("#core/server/api/org/meetings/[id]/comments.get");
+    calls.commentsPost = await route("#core/server/api/org/meetings/[id]/comments.post");
+  });
+
+  it("lists none, with or without decks: an empty list, so home and the feed load quietly", async () => {
+    for (const who of [PENDING.owner, PENDING.board]) {
+      state.who = who;
+      await expect(calls.mine!({ query: { orgId: ORG } })).resolves.toEqual({ meetings: [] });
+      await expect(calls.mine!({ query: { orgId: ORG, with: "presentations" } })).resolves.toEqual({ meetings: [] });
+    }
+  });
+
+  it("is a 404 for one meeting: its RSVP, calendar file and comments, read or written, and writes nothing", async () => {
+    const rsvps = state.db.hoa_meeting_rsvps!.length;
+    const comments = state.db.hoa_comments!.length;
+    for (const who of [PENDING.owner, PENDING.board]) {
+      state.who = who;
+      for (const id of [M.all, M.owners, M.board]) {
+        const label = `${JSON.stringify(who)} ${id}`;
+        await expect(calls.rsvpGet!({ params: { id }, query: { orgId: ORG } }), label).rejects.toMatchObject({ statusCode: 404 });
+        await expect(calls.rsvpPost!({ params: { id }, body: { orgId: ORG, response: "going" } }), label).rejects.toMatchObject({ statusCode: 404 });
+        await expect(calls.ics!({ params: { id } }), label).rejects.toMatchObject({ statusCode: 404 });
+        await expect(calls.commentsGet!({ params: { id }, query: { orgId: ORG } }), label).rejects.toMatchObject({ statusCode: 404 });
+        await expect(calls.commentsPost!({ params: { id }, body: { orgId: ORG, body: "<p>Hi</p>" } }), label).rejects.toMatchObject({ statusCode: 404 });
+      }
+    }
+    expect(state.db.hoa_meeting_rsvps).toHaveLength(rsvps);
+    expect(state.db.hoa_comments).toHaveLength(comments);
+  });
+
+  it("a pending admin still works meetings, as today", async () => {
+    state.who = PENDING.admin;
+    const { meetings } = await calls.mine!({ query: { orgId: ORG } });
+    expect(meetings.map((m: any) => m.id).sort()).toEqual([...PUBLISHED_HERE].sort());
+    await expect(calls.commentsGet!({ params: { id: M.board }, query: { orgId: ORG } })).resolves.toHaveProperty("comments");
+  });
+
+  it("the same person, once active, sees what reaches them", async () => {
+    state.who = { ...PENDING.owner, pending: false };
+    const { meetings } = await calls.mine!({ query: { orgId: ORG } });
+    expect(meetings.map((m: any) => m.id).sort()).toEqual([M.all, M.owners].sort());
+  });
+});

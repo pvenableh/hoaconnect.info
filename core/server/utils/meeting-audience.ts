@@ -21,9 +21,10 @@ import { meetingVisibleTo, type MeetingViewer } from "#core/shared/meetings/audi
 const idOf = (v: any): string | null => (v == null ? null : typeof v === "string" ? v : (v.id ?? null));
 
 /** The viewer a role context describes: the work rule, residency and board seat in THIS community. */
-export function meetingViewerOf(context: Pick<RoleContext, "residency" | "hats" | "areas">): MeetingViewer {
+export function meetingViewerOf(context: Pick<RoleContext, "active" | "residency" | "hats" | "areas">): MeetingViewer {
   return {
     works: context.areas?.meetings?.canWork === true,
+    active: context.active === true,
     residency: context.residency ?? "none",
     board: context.hats?.board === true,
   };
@@ -138,13 +139,13 @@ export function meetingCommentsFor<T extends { is_internal?: boolean | null; is_
   viewer: MeetingViewer,
   userId: string
 ): T[] {
-  if (viewer.works || viewer.board) return [...(rows ?? [])];
+  if (viewer.works || (viewer.active && viewer.board)) return [...(rows ?? [])];
   return (rows ?? []).filter((c) => c.is_internal !== true && (c.is_hidden !== true || idOf(c.user_created) === userId));
 }
 
 /** May the viewer write on a meeting's thread? commentCapabilities: comment and internal are the board's (and the work rule's). */
 export function mayCommentOnMeeting(viewer: MeetingViewer): boolean {
-  return viewer.works || viewer.board;
+  return viewer.works || (viewer.active && viewer.board);
 }
 
 // ── A meeting's files through the asset proxy ───────────────────────────────
@@ -158,7 +159,7 @@ const FILE_MEETING_FIELDS = ["id", "organization", "is_published", "target_audie
  * meeting that reaches them, as they see the meeting itself.
  */
 export function meetingFileOpenTo(meeting: { is_published?: boolean | null; target_audience?: string | null }, viewer: MeetingViewer): boolean {
-  return viewer.works || viewer.board || meetingVisibleTo(meeting, viewer);
+  return viewer.works || (viewer.active && viewer.board) || meetingVisibleTo(meeting, viewer);
 }
 
 /**
