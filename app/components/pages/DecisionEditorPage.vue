@@ -224,6 +224,22 @@ async function removeCover() {
   );
 }
 
+// ---- Delete a draft ----
+async function deleteDraft() {
+  const files = options.value.reduce((n, o) => n + o.images.length + o.attachments.length, 0) + (decision.value?.cover ? 1 : 0);
+  const ok = await confirm({
+    title: "Delete this draft?",
+    body: `“${form.title || "Untitled"}” is deleted with its options${files ? `, ${files} file${files === 1 ? "" : "s"}` : ""} and its comments. This can't be undone.`,
+    confirmLabel: "Delete draft",
+    destructive: true,
+  });
+  if (!ok) return;
+  const done = await run("delete", () => polls.deleteDraft(props.decisionId).then(() => undefined), "Couldn't delete the draft");
+  if (!done) return;
+  toast.success("Draft deleted");
+  await navigateToOrg(base.list());
+}
+
 // ---- Rules in words, as they are set ----
 const ruleWords = computed(() =>
   rulesSentence({ weighting: "unit", quorumPercent: form.quorum, thresholdPercent: form.threshold, thresholdBase: form.threshold_base })
@@ -296,6 +312,10 @@ const subtitle = computed(() =>
               <Icon name="lucide:eye" class="size-4 mr-1.5" />
               {{ isDraft ? "Preview as a member" : "View" }}
             </NuxtLink>
+          </AppButton>
+          <AppButton v-if="isDraft" variant="outline" :disabled="!!busy" data-testid="decision-delete" @click="deleteDraft">
+            <Icon name="lucide:trash-2" class="size-4 mr-1.5" />
+            Delete draft
           </AppButton>
           <AppButton v-if="isDraft" :disabled="!!busy || dirty" data-testid="decision-open" @click="startOpen">
             <Icon name="lucide:send" class="size-4 mr-1.5" />

@@ -275,7 +275,12 @@ export const usePolls = () => {
 
   const removeCover = async (id: string) => await $fetch(pollPath(id, "/cover"), { method: "DELETE", query: orgParam() });
 
+  /** Throw away a draft with its options, files, cover and comments; an open or closed decision is refused (409). */
+  const deleteDraft = async (id: string): Promise<{ deleted: string; files: number }> =>
+    await $fetch(pollPath(id), { method: "DELETE", query: orgParam() });
+
   return {
+    deleteDraft,
     createDecision,
     patchDecision,
     putOptions,

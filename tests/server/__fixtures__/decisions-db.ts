@@ -144,6 +144,13 @@ function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string,
             (f.organization?._eq === undefined || p.organization === f.organization._eq) &&
             (f.cover_image?._eq === undefined || p.cover_image === f.cover_image._eq)
         );
+        // `cover_image.filesize` expands the cover, as Directus does.
+        if (spec.fields?.includes("cover_image.filesize")) {
+          out[key] = out[key].map((p) => ({
+            ...p,
+            cover_image: p.cover_image ? ((db.directus_files ?? []).find((x) => x.id === p.cover_image) ?? { id: p.cover_image }) : null,
+          }));
+        }
         break;
       }
       case "hoa_poll_options_images":
@@ -272,8 +279,14 @@ async function run(state: DecisionState, cmd: any): Promise<any> {
       return row;
     }
     case "delete": {
-      const gone = table.filter((r) => cmd.ids.includes(r.id)).map((r) => r.id);
-      db[cmd.collection] = table.filter((r) => !cmd.ids.includes(r.id));
+      // By keys, or by a query (`{ filter }`: organization, target_collection, target_id._in).
+      const f = Array.isArray(cmd.ids) ? null : cmd.ids.filter;
+      const hit = (r: any) =>
+        f
+          ? r.organization === f.organization?._eq && r.target_collection === f.target_collection?._eq && f.target_id?._in.includes(r.target_id)
+          : cmd.ids.includes(r.id);
+      const gone = table.filter(hit).map((r) => r.id);
+      db[cmd.collection] = table.filter((r) => !hit(r));
       // The file junctions go with their option (CASCADE).
       if (cmd.collection === "hoa_poll_options") {
         for (const j of ["hoa_poll_options_images", "hoa_poll_options_attachments"]) {
