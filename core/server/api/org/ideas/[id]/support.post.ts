@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
 
   const supports = (rows.mine ?? []).length > 0;
   const decision = decideSupport(idea, viewer, supports);
-  if (!decision.ok && decision.reason !== "already") throw supportRefused(decision.reason);
+  if (decision.ok === false && decision.reason !== "already") throw supportRefused(decision.reason);
   if (decision.ok) {
     try {
       await getTypedDirectus().request(

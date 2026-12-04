@@ -25,14 +25,14 @@ export default defineEventHandler(async (event) => {
   const patch: Record<string, unknown> = {};
   if (raw?.label !== undefined) {
     const check = checkCategoryLabel(raw.label, existing, id);
-    if (!check.ok) throw createError({ statusCode: check.reason === "duplicate" ? 409 : 400, statusMessage: CATEGORY_REFUSAL_TEXT[check.reason], data: { reason: check.reason } });
+    if (check.ok === false) throw createError({ statusCode: check.reason === "duplicate" ? 409 : 400, statusMessage: CATEGORY_REFUSAL_TEXT[check.reason], data: { reason: check.reason } });
     if (check.label !== row.label) patch.label = check.label;
   }
   if (raw?.archived !== undefined) {
     if (typeof raw.archived !== "boolean") throw createError({ statusCode: 400, statusMessage: "archived is true or false." });
     if (raw.archived === false) {
       const ok = decideCategoryUnarchive(id, existing);
-      if (!ok.ok) throw createError({ statusCode: 409, statusMessage: CATEGORY_REFUSAL_TEXT[ok.reason], data: { reason: ok.reason } });
+      if (ok.ok === false) throw createError({ statusCode: 409, statusMessage: CATEGORY_REFUSAL_TEXT[ok.reason], data: { reason: ok.reason } });
     }
     if (raw.archived !== (row.archived === true)) patch.archived = raw.archived;
   }

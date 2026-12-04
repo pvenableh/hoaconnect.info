@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
 
   const mine = (rows.mine ?? []).map((r) => String(r.id));
   const decision = decideWithdrawSupport(idea, viewer, mine.length > 0);
-  if (!decision.ok && decision.reason !== "not_supported") throw supportRefused(decision.reason);
+  if (decision.ok === false && decision.reason !== "not_supported") throw supportRefused(decision.reason);
   if (mine.length) await getTypedDirectus().request(deleteItems("hoa_idea_supports" as any, mine));
   return { supported: false, supportCount: await recountIdeaSupport(orgId, ideaId) };
 });

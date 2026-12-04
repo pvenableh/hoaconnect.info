@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
 
   const existing = await ensureIdeaCategories(orgId, rows.cats);
   const check = decideCategoryAdd(raw?.label, existing);
-  if (!check.ok) {
+  if (check.ok === false) {
     throw createError({ statusCode: check.reason === "duplicate" || check.reason === "too_many" ? 409 : 400, statusMessage: CATEGORY_REFUSAL_TEXT[check.reason], data: { reason: check.reason } });
   }
   const sort = existing.reduce((m, c) => Math.max(m, Number(c.sort) || 0), 0) + 1;
