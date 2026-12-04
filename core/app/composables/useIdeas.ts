@@ -15,11 +15,14 @@
  */
 import type { IdeaEventOut, IdeaImageOut, IdeaListQuery, IdeaOut, IdeaSort } from "#core/shared/ideas/view";
 import type { IdeaEditableField } from "#core/shared/ideas/access";
-import type { IdeaStatus } from "#core/shared/ideas/records";
+import type { IdeaReportReason, IdeaStatus } from "#core/shared/ideas/records";
+import type { IdeaReportOut } from "#core/shared/ideas/moderation";
+import type { IdeaLedgerEventType } from "#core/shared/ideas/status";
 
 export type Idea = IdeaOut;
 export type IdeaImage = IdeaImageOut;
 export type IdeaEvent = IdeaEventOut;
+export type IdeaReport = IdeaReportOut;
 
 export interface IdeaCategory {
   id: string;
@@ -50,9 +53,24 @@ export interface IdeaPermissions {
   canSupport: boolean;
   canWithdraw: boolean;
   canReport: boolean;
+  /** The caller already has an open report on this idea. */
+  reported: boolean;
   canComment: boolean;
   canRun: boolean;
   canStartProject: boolean;
+  /** The statuses whoever runs ideas may move it to (empty for anyone else). */
+  nextStatuses: IdeaStatus[];
+}
+
+export interface IdeaStatusChange {
+  idea: Idea;
+  from: IdeaStatus;
+  to: IdeaStatus;
+  /** The ledger row this change wrote, if it is an outcome. */
+  ledger: IdeaLedgerEventType | null;
+  recorded: boolean;
+  recordError: string | null;
+  notified: number;
 }
 
 export interface IdeaDetail {
@@ -117,6 +135,7 @@ export const useIdeas = () => {
   const update = (id: string, patch: Partial<IdeaInput>) =>
     $fetch<{ idea: Idea }>(one(id), { method: "PATCH", body: { ...orgParam(), ...patch } });
 
+  /** A runner past review (or with a ledger outcome) gets a 409 `on_record`: hide instead. */
   const remove = (id: string) => $fetch<{ deleted: string }>(one(id), { method: "DELETE", query: orgParam() });
 
   // ── Support ────────────────────────────────────────────────────────────────
@@ -148,6 +167,36 @@ export const useIdeas = () => {
     return `/api/directus/assets/${encodeURIComponent(fileId)}${q ? `?${q}` : ""}`;
   };
 
+  // ── Board: status and moderation (whoever runs ideas) ──────────────────────
+
+  /** `note` is required for `declined`. A 409 `changed` means someone else just moved it: reload. */
+  const setStatus = (id: string, status: IdeaStatus, note?: string | null) =>
+    $fetch<IdeaStatusChange>(`${one(id)}/status`, { method: "POST", body: { ...orgParam(), status, ...(note ? { note } : {}) } });
+
+  /** Hide from members, with a reason the author is told; resolves its open reports. */
+  const hide = (id: string, reason: string) =>
+    $fetch<{ idea: Idea; hidden: boolean; changed: boolean; reportsActioned: number }>(`${one(id)}/hide`, { method: "POST", body: { ...orgParam(), reason } });
+
+  const unhide = (id: string) =>
+    $fetch<{ idea: Idea; hidden: boolean; changed: boolean }>(`${one(id)}/unhide`, { method: "POST", body: orgParam() });
+
+  /** Any active member, on an idea they see that is not theirs. A second report while one is open answers the same. */
+  const report = (id: string, reason: IdeaReportReason, details?: string | null) =>
+    $fetch<{ reported: boolean; reportId: string; created: boolean }>(`${one(id)}/report`, {
+      method: "POST",
+      body: { ...orgParam(), reason, ...(details ? { details } : {}) },
+    });
+
+  /** The Moderation page's "Reported ideas": open first. */
+  const reports = (opts: { openOnly?: boolean } = {}) =>
+    $fetch<{ reports: IdeaReport[]; open: number }>(`${base}/reports`, { query: { ...orgParam(), ...(opts.openOnly ? { status: "open" } : {}) } });
+
+  const dismissReport = (reportId: string, note?: string | null) =>
+    $fetch<{ report: IdeaReport }>(`${base}/reports/${encodeURIComponent(reportId)}/dismiss`, {
+      method: "POST",
+      body: { ...orgParam(), ...(note ? { note } : {}) },
+    });
+
   // ── Categories ─────────────────────────────────────────────────────────────
 
   const categories = () => $fetch<IdeaCategories>(`${base}/categories`, { query: orgParam() });
@@ -178,6 +227,12 @@ export const useIdeas = () => {
     addImage,
     removeImage,
     imageUrl,
+    setStatus,
+    hide,
+    unhide,
+    report,
+    reports,
+    dismissReport,
     categories,
     addCategory,
     updateCategory,

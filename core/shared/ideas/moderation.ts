@@ -151,7 +151,7 @@ function person(u: any): { id: string; name: string } | null {
 /** One report row (read with the idea's title and the reporter's and resolver's names) for the moderation section. */
 export function ideaReportOut(row: any): IdeaReportOut {
   const status = row?.status === "dismissed" || row?.status === "actioned" ? row.status : "open";
-  const reason = isReportReason(row?.reason) ? row.reason : null;
+  const reason: IdeaReportReason | null = isReportReason(row?.reason) ? row.reason : null;
   const idea = row?.idea && typeof row.idea === "object" && row.idea.id
     ? { id: String(row.idea.id), title: String(row.idea.title ?? ""), status: row.idea.status ?? null, isHidden: row.idea.is_hidden === true }
     : null;
