@@ -2,6 +2,7 @@
 import { toast } from "vue-sonner";
 import type { UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
 import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
+import type { RunnerSpace } from "#core/app/composables/useSpaces";
 
 const { confirm } = useConfirm();
 
@@ -127,6 +128,47 @@ const memberName = (m?: Pick<UnitRecordMember, "first_name" | "last_name"> | nul
   m ? `${m.first_name || ""} ${m.last_name || ""}`.trim() || "—" : "—";
 
 const { buildOrgPath } = useOrgNavigation();
+
+// ── Spaces (docs/spec-spaces.md, "Pages" › Admin unit page) ────────────────
+// The unit's current spaces, for whoever runs spaces (the route says so with
+// `canRun`). Assign picks a free space; Release ends the assignment and clears
+// the link on any vehicle that used it, so the records are read again after.
+const { isEnabled } = useModules();
+const spacesApi = useSpaces();
+const { data: unitSpaces, refresh: refreshSpaces } = await useAsyncData(
+  () => `unit-spaces-${unitId.value}`,
+  async () => {
+    if (!isEnabled("spaces")) return null;
+    try {
+      const res = await spacesApi.list({ unit: unitId.value });
+      if (!res.canRun) return null;
+      return res.spaces.filter((s): s is RunnerSpace => s.kind === "full" && s.unit?.id === unitId.value);
+    } catch {
+      return null;
+    }
+  },
+  { watch: [unitId], server: false, default: () => null }
+);
+const assignSpaceOpen = ref(false);
+async function afterSpaceChange() {
+  await Promise.all([refreshSpaces(), refresh()]);
+}
+async function releaseSpace(s: RunnerSpace) {
+  const ok = await confirm({
+    title: `Release ${s.label}?`,
+    body: "It is no longer this unit's from today, and any vehicle linked to it loses the link. The unit's residents are told in the app.",
+    confirmLabel: "Release",
+  });
+  if (!ok) return;
+  try {
+    await spacesApi.release(s.id);
+    toast.success(`${s.label} released`);
+    await afterSpaceChange();
+  } catch (e) {
+    toast.error(spaceErrorOf(e, "Couldn't release the space.").message);
+  }
+}
+const sinceDate = (d: string | null) => (d ? fmtDate(`${d}T00:00:00`) : "");
 </script>
 
 <template>
@@ -200,6 +242,34 @@ const { buildOrgPath } = useOrgNavigation();
           </template>
         </UnitsUnitRecordList>
 
+        <!-- Spaces: for whoever runs spaces -->
+        <section v-if="unitSpaces" class="ios-card p-5 space-y-3" aria-labelledby="unit-spaces" data-testid="unit-spaces">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <Icon name="lucide:square-parking" class="size-5 t-text-secondary" aria-hidden="true" />
+              <h2 id="unit-spaces" class="type-card t-text">Spaces</h2>
+              <span class="text-xs t-text-muted">{{ unitSpaces.length }} current</span>
+            </div>
+            <AppButton size="sm" variant="outline" class="rounded-full" :disabled="records.unit.status !== 'active'" @click="assignSpaceOpen = true">
+              <Icon name="lucide:plus" class="size-4" /> Assign
+            </AppButton>
+          </div>
+          <ul v-if="unitSpaces.length" class="divide-y t-border-divider">
+            <li v-for="s in unitSpaces" :key="s.id" class="flex items-center gap-3 py-2">
+              <Icon :name="`lucide:${s.type.icon}`" class="size-4 t-text-muted shrink-0" aria-hidden="true" />
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium t-text truncate">{{ s.label }} <span class="t-text-muted font-normal">· {{ s.type.label }}</span></p>
+                <p class="text-xs t-text-muted truncate">
+                  <template v-if="s.starts_on">Since {{ sinceDate(s.starts_on) }}</template><template v-if="s.map"> · {{ s.map.title }}</template> ·
+                  {{ s.vehicle_count ?? 0 }} {{ s.vehicle_count === 1 ? "vehicle" : "vehicles" }}
+                </p>
+              </div>
+              <AppButton size="sm" variant="ghost" @click="releaseSpace(s)">Release</AppButton>
+            </li>
+          </ul>
+          <p v-else class="text-sm t-text-muted">No space is assigned to this unit.</p>
+        </section>
+
         <!-- Vehicles -->
         <UnitsUnitRecordList
           title="Vehicles" icon="car" add-label="Vehicle"
@@ -259,6 +329,13 @@ const { buildOrgPath } = useOrgNavigation();
         <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" :unit-id="unitId" @submit="onSubmit" @cancel="showModal = false" />
         <UnitsLeaseForm v-else :members="members" :record="editing" :upload="uploadLeaseDocument" @submit="onSubmit" @cancel="showModal = false" />
       </AppBottomSheet>
+      <SpacesSpaceAssignSheet
+        v-if="records"
+        v-model:open="assignSpaceOpen"
+        :unit-id="unitId"
+        :unit-number="records.unit.unit_number"
+        @done="afterSpaceChange"
+      />
     </PageContainer>
   </div>
 </template>

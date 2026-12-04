@@ -4,7 +4,6 @@ import { createReusableTemplate } from "@vueuse/core";
 const [DefineNewsCards, NewsCards] = createReusableTemplate();
 import type { HoaDocument, HoaOrganization, HoaAnnouncement } from "#core/types/directus";
 import { homeFor } from "#core/shared/home/roles";
-import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 import { getStateMeta } from "#core/app/config/requestWorkflows";
 import { currentStateOf } from "#core/shared/requests/managed";
 import { managerChip } from "#core/shared/roles/hat-badge";
@@ -400,10 +399,25 @@ const householdStats = computed(() => ({
   vehicles: household.value?.vehicles?.length || 0,
   pets: household.value?.pets?.length || 0,
   pending: household.value?.pendingRequests?.length || 0,
-  // The spots the household's vehicles use: each space's label (from the
-  // household route, app token), else the old free text. One space, one count.
-  parkingSpots: new Set((household.value?.vehicles ?? []).map((v: any) => vehicleSpotLabel(v)).filter(Boolean)).size,
 }));
+
+// "Your spaces" (docs/spec-spaces.md, "Pages" › Member dashboard): the labels
+// of the spaces assigned to the caller's units, from the spaces route (which
+// gives a member only their own), linking to the Spaces page.
+const spacesEnabled = computed(() => isEnabled("spaces"));
+const { list: listSpaces } = useSpaces();
+const { data: mySpaceLabels } = await useAsyncData(
+  `my-space-labels-${orgId.value}`,
+  async () => {
+    if (!orgId.value || !spacesEnabled.value) return [] as string[];
+    try {
+      return (await listSpaces()).spaces.map((s) => s.label);
+    } catch {
+      return [] as string[];
+    }
+  },
+  { watch: [orgId, spacesEnabled], server: false, default: () => [] as string[] }
+);
 
 // ── Role home (docs/plan-unified-experience.md §5): the owner and tenant rows.
 // `homeFor` picks which content each band holds; the reads below are the same
@@ -1051,11 +1065,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             </div>
           </div>
           <CardContent>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div class="rounded-lg t-bg-subtle p-4 text-center">
-                <p class="text-2xl font-semibold t-text">{{ householdStats.parkingSpots }}</p>
-                <p class="text-xs t-text-muted mt-0.5">Parking spots</p>
-              </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div v-if="vehiclesEnabled" class="rounded-lg t-bg-subtle p-4 text-center">
                 <p class="text-2xl font-semibold t-text">{{ householdStats.vehicles }}</p>
                 <p class="text-xs t-text-muted mt-0.5">Vehicles</p>
@@ -1069,6 +1079,16 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 <p class="text-xs t-text-muted mt-0.5">Pending changes</p>
               </div>
             </div>
+            <NuxtLink
+              v-if="spacesEnabled && mySpaceLabels.length"
+              :to="buildOrgPath('/spaces')"
+              class="mt-4 flex items-center gap-2 text-sm t-text hover:underline"
+              data-testid="dashboard-your-spaces"
+            >
+              <Icon name="lucide:square-parking" class="size-4 t-text-muted shrink-0" />
+              <span class="min-w-0 truncate">Your spaces: {{ mySpaceLabels.join(", ") }}</span>
+              <Icon name="i-lucide-chevron-right" class="size-4 t-text-muted shrink-0" />
+            </NuxtLink>
             <p class="text-sm t-text-muted mt-4">
               Keep your contact info, mailing address, vehicles and pets up to date —
               changes are sent to your community manager for review.

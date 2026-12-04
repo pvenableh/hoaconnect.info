@@ -3,7 +3,7 @@ import { toast } from "vue-sonner";
 import { Label } from "@/components/ui/label";
 import type { ChangeKind, ChangeAction, HouseholdLease } from "#core/app/composables/useChangeRequests";
 import { LEASE_DOCUMENT_MAX_BYTES, leaseDay, leaseRequestLine } from "#core/shared/units/lease-requests";
-import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
+import { vehicleSpotLabel, vehicleUnitId } from "#core/shared/spaces/vehicles";
 
 const { confirm } = useConfirm();
 
@@ -61,6 +61,8 @@ interface Editor {
   action: ChangeAction;
   title: string;
   targetId?: string | null;
+  /** An existing vehicle's unit: its space select lists that unit's spaces. */
+  unitId?: string | null;
   fields: Record<string, any>;
 }
 const editor = ref<Editor | null>(null);
@@ -102,19 +104,25 @@ const unitField = () => (myUnits.value.length > 1 ? { unit_id: myUnits.value[0]!
 // a space), narrowed to the unit chosen. "None" is always there.
 const { list: listSpaces } = useSpaces();
 const mySpaces = ref<{ id: string; label: string; unitId: string | null }[]>([]);
+// Until the list is in, a chosen space is never dropped for not being in it.
+const mySpacesLoaded = ref(false);
 const loadMySpaces = async () => {
+  mySpacesLoaded.value = false;
   try {
     const { spaces } = await listSpaces();
     mySpaces.value = spaces.map((s) => ({ id: s.id, label: s.label, unitId: s.unit?.id ?? null }));
   } catch {
     mySpaces.value = [];
+  } finally {
+    mySpacesLoaded.value = true;
   }
 };
 const vehicleSpaceOptions = computed(() => {
-  const unit = editor.value?.fields?.unit_id ?? (myUnits.value.length === 1 ? myUnits.value[0]!.id : null);
+  const unit = editor.value?.unitId ?? editor.value?.fields?.unit_id ?? (myUnits.value.length === 1 ? myUnits.value[0]!.id : null);
   return unit ? mySpaces.value.filter((s) => s.unitId === unit) : [];
 });
 watch(vehicleSpaceOptions, (options) => {
+  if (!mySpacesLoaded.value) return;
   const f = editor.value?.kind === "vehicle" ? editor.value.fields : null;
   if (f?.space && !options.some((o) => o.id === f.space)) f.space = "";
 });
@@ -124,6 +132,20 @@ const openAddVehicle = () => {
     action: "create",
     title: "Add a vehicle",
     fields: { make: "", model: "", year: "", license_plate: "", space: "", ...unitField() },
+  };
+  note.value = "";
+  void loadMySpaces();
+};
+// Edit a vehicle on file (its details, or which of its unit's spaces it uses):
+// a change request the board approves, as every household change is.
+const openEditVehicle = (v: any) => {
+  editor.value = {
+    kind: "vehicle",
+    action: "update",
+    targetId: v.id,
+    title: "Edit vehicle",
+    unitId: vehicleUnitId(v),
+    fields: { year: v.year ?? "", make: v.make ?? "", model: v.model ?? "", license_plate: v.license_plate ?? "", space: v.space?.id ?? "" },
   };
   note.value = "";
   void loadMySpaces();
@@ -202,6 +224,7 @@ const canSave = computed(() => {
 
 const payloadFor = (e: Editor): Record<string, any> => {
   if (e.kind === "mailing_address") return { mailing_address: { ...e.fields } };
+  if (e.kind === "vehicle" && e.action === "update") return { ...e.fields, space: e.fields.space || null };
   if (e.kind === "vehicle" && !e.fields.space) {
     // A new vehicle on no space: nothing to say about spaces.
     const rest = { ...e.fields };
@@ -344,7 +367,10 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
                 >
                 <span v-if="pendingTargetIds.has(v.id)" class="text-[11px] uppercase tracking-wide text-amber-600"> · pending</span>
               </div>
-              <AppButton variant="ghost" size="sm" @click="requestRemoval('vehicle', v.id, [v.make, v.model].filter(Boolean).join(' ') || 'this vehicle')">Remove</AppButton>
+              <span class="flex shrink-0 gap-1">
+                <AppButton variant="ghost" size="sm" :disabled="pendingTargetIds.has(v.id)" @click="openEditVehicle(v)">Edit</AppButton>
+                <AppButton variant="ghost" size="sm" @click="requestRemoval('vehicle', v.id, [v.make, v.model].filter(Boolean).join(' ') || 'this vehicle')">Remove</AppButton>
+              </span>
             </li>
           </ul>
           <p v-else class="t-text-muted text-sm">No vehicles on file.</p>
