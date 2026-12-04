@@ -57,7 +57,9 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_acknowledgments: { member: "hoa_members" },
   // tests/server/admin-relation-writes.test.ts
   hoa_pets: { member_id: "hoa_members", unit_id: "hoa_units" },
-  hoa_vehicles: { member_id: "hoa_members", unit_id: "hoa_units" },
+  hoa_vehicles: { member_id: "hoa_members", unit_id: "hoa_units", space: "hoa_spaces" },
+  // tests/server/vehicle-space.test.ts (docs/spec-spaces.md)
+  hoa_spaces: { organization: "hoa_organizations", current_unit: "hoa_units" },
   hoa_leases: { unit: "hoa_units", tenant: "hoa_members", owner: "hoa_members" },
   hoa_member_units: { member_id: "hoa_members", unit_id: "hoa_units" },
   // tests/server/accept-invitation.test.ts

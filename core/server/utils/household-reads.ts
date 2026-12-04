@@ -13,10 +13,21 @@
  * exactly when the caller has ONE active membership there, which is the case
  * the route keeps; otherwise it reads again by member id. Only the rows of the
  * member the membership check returns are ever handed back.
+ *
+ * A vehicle's space comes as {id, label} or null (core/shared/spaces/
+ * vehicles.ts `withVehicleSpace`), read here on the app's token: no member
+ * policy reads hoa_spaces, so the page cannot expand it itself. The label
+ * shows only while the space is the vehicle's unit's and that unit is one
+ * the member currently occupies (owner, or a current tenancy: the spaces
+ * rule); otherwise `space` is null and the page falls back to `parking_spot`.
  */
 import { currentUnitsInOrg, type UnitLink } from "#core/shared/units/record-writes";
 import { ownedUnitsInOrg, type OwnerUnitLink } from "#core/shared/units/lease-requests";
+import { currentUnitIds } from "#core/shared/spaces/access";
+import { refId } from "#core/shared/spaces/records";
+import { withVehicleSpace } from "#core/shared/spaces/vehicles";
 import type { BatchSpec } from "./directus-graphql";
+import { VEHICLE_SPACE_FIELDS } from "./vehicle-space";
 
 /** Who the reads are about: a member id, or the caller's active membership in the org. */
 export type HouseholdMember = { memberId: string } | { userId: string; orgId: string };
@@ -44,7 +55,7 @@ export function householdSpecs(orgId: string, who: HouseholdMember) {
     hh_vehicles: {
       collection: "hoa_vehicles",
       filter: { member_id: member, status: { _neq: "archived" } },
-      fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image"],
+      fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image", "unit_id", ...VEHICLE_SPACE_FIELDS],
       sort: ["make"],
       limit: 100,
     },
@@ -86,13 +97,20 @@ export function householdSpecs(orgId: string, who: HouseholdMember) {
 export type HouseholdRows = Record<keyof ReturnType<typeof householdSpecs>, any[]>;
 
 /** The route's answer from the rows (before invited tenants are added to the leases). */
-export function householdFrom(rows: HouseholdRows, orgId: string, today: string) {
+export function householdFrom(rows: HouseholdRows, orgId: string, today: string, now: Date = new Date(`${today}T12:00:00Z`)) {
   const memberRow = rows.hh_member[0] ?? null;
   const member = memberRow ? Object.fromEntries(HOUSEHOLD_MEMBER_FIELDS.map((f) => [f, memberRow[f]])) : null;
   const links = rows.hh_links as Array<UnitLink & OwnerUnitLink>;
+  // The units whose spaces the member sees: links of this community, not archived, current.
+  const spaceUnits = currentUnitIds(
+    links
+      .filter((l: any) => l?.status !== "archived" && refId(l?.unit_id?.organization) === orgId)
+      .map((l: any) => ({ unit_id: refId(l.unit_id), member_type: l.member_type ?? null, end_date: l.end_date ?? null })),
+    now
+  );
   return {
     member,
-    vehicles: rows.hh_vehicles,
+    vehicles: (rows.hh_vehicles ?? []).map((v: any) => withVehicleSpace(v, spaceUnits)),
     pets: rows.hh_pets,
     pendingRequests: rows.hh_pending,
     units: currentUnitsInOrg(links, orgId, today),

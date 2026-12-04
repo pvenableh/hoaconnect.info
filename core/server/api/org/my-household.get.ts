@@ -31,7 +31,8 @@ export default defineEventHandler(async (event) => {
     rows = (await readItemsBatch(householdSpecs(orgId, { memberId }))) as HouseholdRows;
   }
 
-  const household = householdFrom(rows, orgId, new Date().toISOString().slice(0, 10));
+  const now = new Date();
+  const household = householdFrom(rows, orgId, now.toISOString().slice(0, 10), now);
   return {
     memberId,
     member: household.member,

@@ -11,6 +11,7 @@
  */
 import type { HoaMember, HoaOrganization } from "#core/types/directus";
 import { residencyFor } from "#core/shared/members/residency";
+import { vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";
 
 export interface MergeField {
   token: string;
@@ -37,7 +38,7 @@ export const MERGE_FIELDS: MergeField[] = [
   // Vehicle (first/primary)
   { token: "vehicle", label: "Vehicle (year make model)", group: "Vehicle" },
   { token: "license_plate", label: "License plate", group: "Vehicle" },
-  { token: "parking_spot", label: "Parking spot #", group: "Vehicle" },
+  { token: "parking_spot", label: "Parking space", group: "Vehicle" },
   // Pet (first)
   { token: "pet", label: "Pet name", group: "Pet" },
   { token: "pet_type", label: "Pet type", group: "Pet" },
@@ -113,7 +114,9 @@ export function resolveMergeFields(
 
     vehicle: vehicleLabel,
     license_plate: vehicle?.license_plate || "",
-    parking_spot: vehicle?.parking_spot || "",
+    // The token keeps its name (templates use it) and reads the vehicle's
+    // space, while that space is its unit's, else the old free text.
+    parking_spot: vehicleSpotLabel(withVehicleSpace(vehicle ?? {})) ?? "",
 
     pet: pet?.name || "",
     pet_type: pet?.type || "",

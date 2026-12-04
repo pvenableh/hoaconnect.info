@@ -282,7 +282,7 @@ export const mergeFieldGroups: Array<{
       { token: "unit", label: "Unit #" },
       { token: "vehicle", label: "Vehicle" },
       { token: "license_plate", label: "License plate" },
-      { token: "parking_spot", label: "Parking spot #" },
+      { token: "parking_spot", label: "Parking space" },
     ],
   },
   {

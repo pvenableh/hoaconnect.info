@@ -6,7 +6,8 @@
  * document one it may use. Written with the app's token: the HOA Admin policy
  * has no create on hoa_pets, hoa_vehicles or hoa_leases, because Directus
  * cannot check the rows a new record names (core/shared/units/record-writes.ts).
- * Reads stay GET /api/hoa/units/records.
+ * A vehicle's `space` is null or one of this unit's current spaces
+ * (vehicle-space.ts). Reads stay GET /api/hoa/units/records.
  */
 import { createItem, readItem } from "@directus/sdk";
 import { RECORD_COLLECTION, createRecordBody } from "#core/shared/units/record-writes";
@@ -16,6 +17,7 @@ import {
   assertPhotoInOrg,
   requireUnitRecordsAdmin,
 } from "#core/server/utils/unit-record-writes";
+import { assertVehicleSpace } from "#core/server/utils/vehicle-space";
 
 const asId = (v: unknown): string | null =>
   typeof v === "string" ? v : ((v as { id?: unknown } | null)?.id as string | undefined) ?? null;
@@ -59,6 +61,7 @@ export default defineEventHandler(async (event) => {
   const { kind, record } = body;
   await assertMemberInOrg(orgId, record.member_id);
   await assertPhotoInOrg(orgId, record.image);
+  if (body.kind === "vehicle") await assertVehicleSpace(orgId, unitId, body.record.space);
 
   return await directus.request(
     createItem(RECORD_COLLECTION[kind] as never, {

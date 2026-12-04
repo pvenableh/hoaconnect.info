@@ -6,7 +6,8 @@
  * Body: { orgId, id, kind: "pet" | "vehicle" | "lease", patch }. The row must be
  * the community's (its own organization and every row it names agree); a new
  * person must be a member of it, and a new photo or document one it may use.
- * The unit and organization cannot change here. Written with the app's token:
+ * The unit and organization cannot change here; a vehicle's `space` is null or
+ * one of its unit's current spaces (vehicle-space.ts). Written with the app's token:
  * the HOA Admin policy has no update on hoa_pets, hoa_vehicles or hoa_leases
  * (core/shared/units/record-writes.ts).
  */
@@ -18,6 +19,7 @@ import {
   assertPhotoInOrg,
   requireUnitRecordsAdmin,
 } from "#core/server/utils/unit-record-writes";
+import { assertVehicleSpace } from "#core/server/utils/vehicle-space";
 
 const NOT_FOUND = { pet: "Pet not found", vehicle: "Vehicle not found", lease: "Lease not found" } as const;
 
@@ -35,7 +37,7 @@ export default defineEventHandler(async (event) => {
   const fields =
     kind === "lease"
       ? ["id", "organization", "unit.organization", "tenant.organization", "owner.organization"]
-      : ["id", "organization", "unit_id.organization", "member_id.organization"];
+      : ["id", "organization", "unit_id.id", "unit_id.organization", "member_id.organization"];
   let row: Record<string, unknown> | null;
   try {
     row = (await directus.request(readItem(collection as never, id, { fields } as never))) as unknown as Record<string, unknown>;
@@ -56,6 +58,11 @@ export default defineEventHandler(async (event) => {
   const { patch } = body;
   if (patch.member_id) await assertMemberInOrg(orgId, patch.member_id);
   await assertPhotoInOrg(orgId, patch.image);
+  if (body.kind === "vehicle") {
+    const unit = row?.unit_id;
+    const unitId = typeof unit === "string" ? unit : ((unit as { id?: string } | null)?.id ?? null);
+    await assertVehicleSpace(orgId, unitId, body.patch.space);
+  }
 
   return await directus.request(updateItem(collection as never, id, patch as never));
 });

@@ -5,6 +5,8 @@ import { dateInputToTimestamp, timestampToDateInput } from "#core/shared/units/r
 const props = defineProps<{
   members: UnitRecordMember[];
   record?: VehicleRecord | null;
+  /** The vehicle's unit: its current spaces are the choices for the space. */
+  unitId?: string | null;
 }>();
 const emit = defineEmits<{ (e: "submit", payload: Record<string, any>): void; (e: "cancel"): void }>();
 
@@ -15,7 +17,29 @@ const make = ref(props.record?.make || "");
 const model = ref(props.record?.model || "");
 const year = ref(props.record?.year || "");
 const licensePlate = ref(props.record?.license_plate || "");
-const parkingSpot = ref(props.record?.parking_spot || "");
+// The space replaces the free-text spot (docs/spec-spaces.md, "Vehicles move
+// to spaces"): one of the unit's current spaces, or none. The old text is
+// shown, not edited, until it is dropped.
+const oldSpot = computed(() => (!props.record?.space && props.record?.parking_spot) || null);
+const originalSpace = props.record?.space?.id ?? "";
+const spaceId = ref<string>(originalSpace);
+const { list: listSpaces } = useSpaces();
+const spaceOptions = ref<{ id: string; label: string }[]>([]);
+const spacesLoaded = ref(false);
+onMounted(async () => {
+  if (!props.unitId) return;
+  try {
+    // A runner gets the unit's spaces by filter; anyone else only their own, so filter again.
+    const { spaces } = await listSpaces({ unit: props.unitId });
+    spaceOptions.value = spaces.filter((s) => s.unit?.id === props.unitId).map((s) => ({ id: s.id, label: s.label }));
+    if (originalSpace && !spaceOptions.value.some((s) => s.id === originalSpace) && props.record?.space) {
+      spaceOptions.value.unshift({ id: originalSpace, label: props.record.space.label });
+    }
+    spacesLoaded.value = true;
+  } catch (err) {
+    console.error("Couldn't load the unit's spaces:", err);
+  }
+});
 const imageId = ref<string | null>(props.record?.image || null);
 const startDate = ref(timestampToDateInput(props.record?.start_date));
 const uploading = ref(false);
@@ -48,7 +72,8 @@ const submit = () => {
     model: model.value || null,
     year: year.value || null,
     license_plate: licensePlate.value || null,
-    parking_spot: parkingSpot.value || null,
+    // Only a space someone chose: an unloaded list never clears one.
+    ...(spacesLoaded.value && spaceId.value !== originalSpace ? { space: spaceId.value || null } : {}),
     image: imageId.value,
     start_date: dateInputToTimestamp(startDate.value) ?? undefined,
   });
@@ -94,8 +119,13 @@ const submit = () => {
         <AppInput v-model="licensePlate" placeholder="e.g. 7ABC123" />
       </div>
       <div>
-        <label class="block text-sm font-medium t-text-secondary mb-1.5">Parking spot</label>
-        <AppInput v-model="parkingSpot" placeholder="e.g. P-14" />
+        <label class="block text-sm font-medium t-text-secondary mb-1.5">Space</label>
+        <select v-model="spaceId" class="w-full px-3 py-2 border rounded-md bg-background text-sm" :disabled="!spacesLoaded">
+          <option value="">None</option>
+          <option v-for="s in spaceOptions" :key="s.id" :value="s.id">{{ s.label }}</option>
+        </select>
+        <p v-if="spacesLoaded && !spaceOptions.length" class="text-xs t-text-muted mt-1">This unit has no space assigned.</p>
+        <p v-if="oldSpot" class="text-xs t-text-muted mt-1">Recorded before spaces as “{{ oldSpot }}”.</p>
       </div>
       <div>
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Responsible resident *</label>

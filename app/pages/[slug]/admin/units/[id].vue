@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
+import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 
 const { confirm } = useConfirm();
 
@@ -215,7 +216,7 @@ const { buildOrgPath } = useOrgNavigation();
                 <p class="text-sm font-medium t-text truncate">{{ [item.year, item.make, item.model].filter(Boolean).join(" ") }}</p>
                 <p class="text-xs t-text-muted truncate">
                   <span v-if="item.license_plate">{{ item.license_plate }} · </span>
-                  <span v-if="item.parking_spot">Spot {{ item.parking_spot }} · </span>
+                  <span v-if="vehicleSpotLabel(item)">{{ item.space ? "" : "Spot " }}{{ vehicleSpotLabel(item) }} · </span>
                   {{ memberName(item.member_id) }} · {{ range(item.start_date, item.end_date) }}
                 </p>
               </div>
@@ -255,7 +256,7 @@ const { buildOrgPath } = useOrgNavigation();
       <!-- Add/Edit sheet -->
       <AppBottomSheet v-model:open="showModal" :title="modalTitle">
         <UnitsPetForm v-if="formKind === 'pet'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
-        <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
+        <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" :unit-id="unitId" @submit="onSubmit" @cancel="showModal = false" />
         <UnitsLeaseForm v-else :members="members" :record="editing" :upload="uploadLeaseDocument" @submit="onSubmit" @cancel="showModal = false" />
       </AppBottomSheet>
     </PageContainer>

@@ -3,6 +3,7 @@ import { toast } from "vue-sonner";
 import { Label } from "@/components/ui/label";
 import type { ChangeKind, ChangeAction, HouseholdLease } from "#core/app/composables/useChangeRequests";
 import { LEASE_DOCUMENT_MAX_BYTES, leaseDay, leaseRequestLine } from "#core/shared/units/lease-requests";
+import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 
 const { confirm } = useConfirm();
 
@@ -96,14 +97,36 @@ const openMailing = () => {
 // server picks it; with several the dialog asks, starting from the primary.
 const myUnits = computed(() => data.value?.units || []);
 const unitField = () => (myUnits.value.length > 1 ? { unit_id: myUnits.value[0]!.id } : {});
+// A new vehicle may go on one of the unit's spaces (docs/spec-spaces.md):
+// the resident's own spaces, from the spaces route (no member policy reads
+// a space), narrowed to the unit chosen. "None" is always there.
+const { list: listSpaces } = useSpaces();
+const mySpaces = ref<{ id: string; label: string; unitId: string | null }[]>([]);
+const loadMySpaces = async () => {
+  try {
+    const { spaces } = await listSpaces();
+    mySpaces.value = spaces.map((s) => ({ id: s.id, label: s.label, unitId: s.unit?.id ?? null }));
+  } catch {
+    mySpaces.value = [];
+  }
+};
+const vehicleSpaceOptions = computed(() => {
+  const unit = editor.value?.fields?.unit_id ?? (myUnits.value.length === 1 ? myUnits.value[0]!.id : null);
+  return unit ? mySpaces.value.filter((s) => s.unitId === unit) : [];
+});
+watch(vehicleSpaceOptions, (options) => {
+  const f = editor.value?.kind === "vehicle" ? editor.value.fields : null;
+  if (f?.space && !options.some((o) => o.id === f.space)) f.space = "";
+});
 const openAddVehicle = () => {
   editor.value = {
     kind: "vehicle",
     action: "create",
     title: "Add a vehicle",
-    fields: { make: "", model: "", year: "", license_plate: "", parking_spot: "", ...unitField() },
+    fields: { make: "", model: "", year: "", license_plate: "", space: "", ...unitField() },
   };
   note.value = "";
+  void loadMySpaces();
 };
 const openAddPet = () => {
   editor.value = { kind: "pet", action: "create", title: "Add a pet", fields: { name: "", type: "dog", breed: "", weight: "", ...unitField() } };
@@ -179,6 +202,12 @@ const canSave = computed(() => {
 
 const payloadFor = (e: Editor): Record<string, any> => {
   if (e.kind === "mailing_address") return { mailing_address: { ...e.fields } };
+  if (e.kind === "vehicle" && !e.fields.space) {
+    // A new vehicle on no space: nothing to say about spaces.
+    const rest = { ...e.fields };
+    delete rest.space;
+    return rest;
+  }
   if (e.kind === "lease") {
     const rest = { ...e.fields };
     delete rest.document_name;
@@ -311,7 +340,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
                 <span class="font-medium">{{ [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle" }}</span>
                 <span class="t-text-muted"
                   ><template v-if="v.license_plate"> · {{ v.license_plate }}</template
-                  ><template v-if="v.parking_spot"> · spot {{ v.parking_spot }}</template></span
+                  ><template v-if="vehicleSpotLabel(v)"> · {{ v.space ? "" : "spot " }}{{ vehicleSpotLabel(v) }}</template></span
                 >
                 <span v-if="pendingTargetIds.has(v.id)" class="text-[11px] uppercase tracking-wide text-amber-600"> · pending</span>
               </div>
@@ -444,7 +473,13 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div class="space-y-1.5"><Label>License plate</Label><AppInput v-model="editor.fields.license_plate" /></div>
-              <div class="space-y-1.5"><Label>Parking spot</Label><AppInput v-model="editor.fields.parking_spot" /></div>
+              <div class="space-y-1.5">
+                <Label>Space</Label>
+                <select v-model="editor.fields.space" class="w-full h-9 rounded-md px-2 text-sm">
+                  <option value="">None</option>
+                  <option v-for="s in vehicleSpaceOptions" :key="s.id" :value="s.id">{{ s.label }}</option>
+                </select>
+              </div>
             </div>
           </template>
 

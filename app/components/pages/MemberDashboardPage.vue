@@ -4,6 +4,7 @@ import { createReusableTemplate } from "@vueuse/core";
 const [DefineNewsCards, NewsCards] = createReusableTemplate();
 import type { HoaDocument, HoaOrganization, HoaAnnouncement } from "#core/types/directus";
 import { homeFor } from "#core/shared/home/roles";
+import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 import { getStateMeta } from "#core/app/config/requestWorkflows";
 import { currentStateOf } from "#core/shared/requests/managed";
 import { managerChip } from "#core/shared/roles/hat-badge";
@@ -399,8 +400,9 @@ const householdStats = computed(() => ({
   vehicles: household.value?.vehicles?.length || 0,
   pets: household.value?.pets?.length || 0,
   pending: household.value?.pendingRequests?.length || 0,
-  parkingSpots:
-    household.value?.vehicles?.filter((v: any) => v?.parking_spot)?.length || 0,
+  // The spots the household's vehicles use: each space's label (from the
+  // household route, app token), else the old free text. One space, one count.
+  parkingSpots: new Set((household.value?.vehicles ?? []).map((v: any) => vehicleSpotLabel(v)).filter(Boolean)).size,
 }));
 
 // ── Role home (docs/plan-unified-experience.md §5): the owner and tenant rows.

@@ -65,7 +65,36 @@ describe("householdFrom", () => {
 
   it("passes the lists through", () => {
     const h = householdFrom(rows, ORG, "2026-11-25");
-    expect([h.vehicles, h.pets, h.pendingRequests, h.leases]).toEqual([rows.hh_vehicles, [], rows.hh_pending, rows.hh_leases]);
+    expect([h.vehicles, h.pets, h.pendingRequests, h.leases]).toEqual([[{ id: "v-1", space: null }], [], rows.hh_pending, rows.hh_leases]);
+  });
+
+  it("reads each vehicle's space label on the app token, shown only for a current unit's own space", () => {
+    const space = (id: string, label: string, current_unit: string | null) => ({ id, label, current_unit });
+    const h = householdFrom(
+      {
+        ...rows,
+        hh_vehicles: [
+          { id: "v-own", unit_id: "u1", parking_spot: "old", space: space("s-1", "P-1", "u1") },
+          { id: "v-stale", unit_id: "u1", parking_spot: "P-9", space: space("s-2", "P-2", "u9") },
+          { id: "v-archived-link", unit_id: "u4", space: space("s-4", "P-4", "u4") },
+          { id: "v-none", unit_id: "u2", parking_spot: "P-7", space: null },
+        ],
+      },
+      ORG,
+      "2026-11-25"
+    );
+    expect(h.vehicles.map((v: any) => [v.id, v.space, v.parking_spot ?? null])).toEqual([
+      ["v-own", { id: "s-1", label: "P-1" }, "old"],
+      ["v-stale", null, "P-9"],
+      ["v-archived-link", null, null],
+      ["v-none", null, "P-7"],
+    ]);
+  });
+
+  it("asks for the space's id, label and holder with the vehicles", () => {
+    expect(householdSpecs(ORG, { memberId: "m-1" }).hh_vehicles.fields).toEqual(
+      expect.arrayContaining(["unit_id", "space.id", "space.label", "space.current_unit", "parking_spot"])
+    );
   });
 
   it("has no member without a member row", () => {

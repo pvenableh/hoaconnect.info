@@ -2,6 +2,11 @@
 import { toast } from "vue-sonner";
 import { leaseRequestLine } from "#core/shared/units/lease-requests";
 
+// A vehicle request's spot: the space chosen (its label kept on the request
+// when it was filed), "no space" when it clears one, else the old free text.
+const spotOf = (p: Record<string, any>): string =>
+  p.space_label ? ` · ${p.space_label}` : "space" in p && p.space == null ? " · no space" : p.parking_spot ? ` · spot ${p.parking_spot}` : "";
+
 // Light middleware so Property Managers (not just admins) can reach it; the
 // server gates the data to reviewers (admin / PM-directory) and returns 403
 // otherwise, which we surface as a clean "not authorized" state.
@@ -57,7 +62,7 @@ const summarize = (r: any): string => {
   }
   if (r.kind === "vehicle") {
     if (r.action === "delete") return "Remove this vehicle";
-    return `${[p.year, p.make, p.model].filter(Boolean).join(" ")}${p.license_plate ? " · " + p.license_plate : ""}${p.parking_spot ? " · spot " + p.parking_spot : ""}${p.unit_number ? " · Unit " + p.unit_number : ""}`;
+    return `${[p.year, p.make, p.model].filter(Boolean).join(" ")}${p.license_plate ? " · " + p.license_plate : ""}${spotOf(p)}${p.unit_number ? " · Unit " + p.unit_number : ""}`;
   }
   if (r.kind === "pet") {
     if (r.action === "delete") return "Remove this pet";

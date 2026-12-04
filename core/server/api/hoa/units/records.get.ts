@@ -1,5 +1,7 @@
 import { readItems, readItem } from "@directus/sdk";
 import { withInvitedTenants } from "#core/server/utils/lease-requests";
+import { withVehicleSpace } from "#core/shared/spaces/vehicles";
+import { VEHICLE_SPACE_FIELDS } from "#core/server/utils/vehicle-space";
 
 /**
  * Role-aware unit records read (Phase 6, Track 1).
@@ -14,6 +16,12 @@ import { withInvitedTenants } from "#core/server/utils/lease-requests";
  *     own occupancy windows on this unit. So: full data on a unit they currently
  *     occupy, and on a unit they used to occupy only the records that existed
  *     while they lived there. A unit they never occupied → 403.
+ *
+ * A vehicle's space comes as {id, label} or null (read here on the app
+ * token: no member policy reads hoa_spaces), only while the space is the
+ * unit's. A member sees it only while they currently occupy the unit, as the
+ * spaces rule has it: a past occupant sees nothing of the unit's spaces
+ * (their old rows fall back to `parking_spot`).
  *
  * Query: ?orgId=<uuid>&unitId=<uuid>
  */
@@ -92,6 +100,7 @@ export default defineEventHandler(async (event) => {
 
   // A regular member's occupancy windows on this unit (current + historical).
   let myWindows: Array<{ start: string | null; end: string | null }> = [];
+  let occupiesNow = true;
   if (!canViewAll) {
     if (!myMemberIds.length) {
       throw createError({ statusCode: 403, message: "Not a member of this organization" });
@@ -99,7 +108,7 @@ export default defineEventHandler(async (event) => {
     const myOccupancy = await directus.request(
       readItems("hoa_member_units", {
         filter: { member_id: { _in: myMemberIds }, unit_id: { _eq: unitId } },
-        fields: ["start_date", "end_date"],
+        fields: ["start_date", "end_date", "member_type", "status"],
         limit: -1,
       })
     );
@@ -107,6 +116,14 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 403, message: "You have not occupied this unit" });
     }
     myWindows = myOccupancy.map((o: any) => ({ start: o.start_date ?? null, end: o.end_date ?? null }));
+    // The unit's spaces are for its current occupants (spaces access.ts isCurrentUnitLink).
+    const now = Date.now();
+    occupiesNow = myOccupancy.some(
+      (o: any) =>
+        o.status !== "archived" &&
+        (o.member_type == null || o.member_type === "owner" || o.member_type === "tenant") &&
+        (!o.end_date || !(new Date(o.end_date).getTime() <= now))
+    );
   }
 
   // ── Fetch the unit's records (admin client = unrestricted; we scope by org) ──
@@ -130,7 +147,7 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_vehicles", {
         filter: { unit_id: { _eq: unitId }, organization: { _eq: orgId } },
-        fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image", "status", "start_date", "end_date", { member_id: ["id", "first_name", "last_name"] }],
+        fields: ["id", "make", "model", "year", "license_plate", "parking_spot", "image", "status", "start_date", "end_date", "unit_id", ...VEHICLE_SPACE_FIELDS, { member_id: ["id", "first_name", "last_name"] }],
         sort: ["end_date", "make"],
         limit: -1,
       })
@@ -159,7 +176,7 @@ export default defineEventHandler(async (event) => {
     unit: { id: unit.id, unit_number: unit.unit_number, status: unit.status },
     occupants: visible(occupants as any),
     pets: visible(pets as any),
-    vehicles: visible(vehicles as any),
+    vehicles: visible(vehicles as any).map((v: any) => withVehicleSpace(v, occupiesNow ? [unitId] : [])),
     // A tenant an owner's report invited shows by name until they join.
     leases: await withInvitedTenants(orgId, visible(leases as any) as Array<{ id: string; tenant?: unknown }>, { withEmail: admin.isAdmin }),
   };

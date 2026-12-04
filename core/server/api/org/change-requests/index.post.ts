@@ -11,6 +11,7 @@ import {
 import { chooseRecordUnit } from "#core/shared/units/record-writes";
 import { assertPhotoInOrg, memberUnitsInOrg } from "#core/server/utils/unit-record-writes";
 import { buildLeaseChange } from "#core/server/utils/lease-requests";
+import { assertVehicleSpace } from "#core/server/utils/vehicle-space";
 
 /**
  * Resident submits a change to their OWN household data (contact / mailing
@@ -39,9 +40,10 @@ export default defineEventHandler(async (event) => {
   const admin = getTypedDirectus();
 
   // For edits/removals of an existing vehicle/pet, prove ownership first.
+  let targetUnit: string | null = null;
   if ((kind === "vehicle" || kind === "pet") && (action === "update" || action === "delete")) {
     if (!body?.targetId) throw createError({ statusCode: 400, message: "targetId is required" });
-    await assertTargetOwnedByMember(admin, KIND_TARGET[kind], body.targetId, memberId);
+    ({ unitId: targetUnit } = await assertTargetOwnedByMember(admin, KIND_TARGET[kind], body.targetId, memberId));
   }
 
   if (kind === "lease" && action !== "create") throw createError({ statusCode: 400, message: "A lease can only be added here. An admin changes or ends it on the unit page." });
@@ -67,6 +69,13 @@ export default defineEventHandler(async (event) => {
     }
     // A photo must be one this community may use, as on the admin's unit page.
     await assertPhotoInOrg(orgId, safe.payload.image);
+    // A vehicle's space: none, or one of its unit's current spaces. Its label
+    // rides along for the reviewer (the space may be renamed before review).
+    if (kind === "vehicle" && safe.action !== "delete" && safe.payload.space !== undefined) {
+      const unitId = safe.action === "create" ? (safe.payload.unit_id ?? null) : targetUnit;
+      const space = await assertVehicleSpace(orgId, unitId, safe.payload.space);
+      safe.payload.space_label = space?.label ?? null;
+    }
   }
 
   const created = await admin.request(

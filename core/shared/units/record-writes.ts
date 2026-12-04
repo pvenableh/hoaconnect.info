@@ -54,7 +54,10 @@ const vehicleFields = {
   model: text(200),
   year: text(10),
   license_plate: text(40),
+  /** Still accepted until the field is dropped; the forms send `space` instead. */
   parking_spot: text(80),
+  /** One of the unit's current spaces, or null (checked by the route: vehicle-space.ts). */
+  space: id.nullable().optional(),
 };
 
 const leaseFields = {

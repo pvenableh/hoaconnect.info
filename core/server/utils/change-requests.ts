@@ -7,11 +7,18 @@
  * here so a resident can never smuggle in privileged fields (role, balance, the
  * owning org, another member's id, etc.). An owner's lease report (kind
  * `lease`) is checked and applied in lease-requests.ts.
+ *
+ * A vehicle's `space` (docs/spec-spaces.md, "Vehicles move to spaces") is
+ * null or one of the vehicle's unit's current spaces: checked when the
+ * request is filed (index.post.ts, which also keeps `space_label` for the
+ * reviewer) and again when it is approved, since the space may have been
+ * released in between. `parking_spot` is still accepted until it is dropped.
  */
 import { createItem, readItem, updateItem } from "@directus/sdk";
 import { chooseRecordUnit } from "#core/shared/units/record-writes";
 import { memberUnitsInOrg } from "#core/server/utils/unit-record-writes";
 import { applyLeaseRequest, type LeaseApproval } from "#core/server/utils/lease-requests";
+import { assertVehicleSpace } from "#core/server/utils/vehicle-space";
 
 export const CHANGE_KINDS = ["name", "contact", "mailing_address", "vehicle", "pet", "lease"] as const;
 export const CHANGE_ACTIONS = ["create", "update", "delete"] as const;
@@ -31,7 +38,7 @@ export const KIND_TARGET = {
 } as const satisfies Record<ChangeKind, string>;
 
 // Whitelisted, resident-editable fields per kind.
-const VEHICLE_FIELDS = ["make", "model", "year", "license_plate", "parking_spot", "image"];
+const VEHICLE_FIELDS = ["make", "model", "year", "license_plate", "parking_spot", "space", "image"];
 const PET_FIELDS = ["name", "type", "breed", "weight", "image"];
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() || null : v == null ? null : String(v));
@@ -155,10 +162,12 @@ export async function applyChangeRequest(
     // The unit the resident chose, if it is still theirs, else their only one
     // (chooseRecordUnit). Without it the row reached My Household but no unit page.
     const units = (await memberUnitsInOrg(orgId, memberId)).map((u) => u.id);
+    const unitId = chooseRecordUnit(payload.unit_id, units);
+    if (kind === "vehicle") await assertVehicleSpace(orgId, unitId, pick(payload, ["space"]).space);
     await admin.request(
       createItem(collection, {
         ...pick(payload, fields),
-        unit_id: chooseRecordUnit(payload.unit_id, units),
+        unit_id: unitId,
         member_id: memberId,
         organization: orgId,
         status: "published",
@@ -168,7 +177,12 @@ export async function applyChangeRequest(
     return;
   }
   if (action === "update") {
-    await admin.request(updateItem(collection, cr.target_id, pick(payload, fields)));
+    const values = pick(payload, fields);
+    if (kind === "vehicle" && values.space !== undefined) {
+      const vehicle = await readVehicleUnit(admin, cr.target_id);
+      await assertVehicleSpace(orgId, vehicle, values.space);
+    }
+    await admin.request(updateItem(collection, cr.target_id, values));
     return;
   }
   if (action === "delete") {
@@ -178,19 +192,30 @@ export async function applyChangeRequest(
   }
 }
 
+/** A vehicle's unit id, or null when it has none (or is gone). */
+async function readVehicleUnit(admin: ReturnType<typeof getTypedDirectus>, vehicleId: string): Promise<string | null> {
+  try {
+    const row: any = await admin.request(readItem("hoa_vehicles", vehicleId, { fields: ["id", "unit_id"] }));
+    return typeof row?.unit_id === "string" ? row.unit_id : (row?.unit_id?.id ?? null);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Verify a vehicle/pet target_id actually belongs to `memberId` before letting a
- * resident propose an update/delete on it. Throws 403 otherwise.
+ * resident propose an update/delete on it. Throws 403 otherwise. Returns the
+ * record's unit id (a vehicle's space is checked against it).
  */
 export async function assertTargetOwnedByMember(
   admin: ReturnType<typeof getTypedDirectus>,
   collection: "hoa_vehicles" | "hoa_pets",
   targetId: string,
   memberId: string
-): Promise<void> {
+): Promise<{ unitId: string | null }> {
   let row: any;
   try {
-    row = await admin.request(readItem(collection, targetId, { fields: ["id", "member_id"] }));
+    row = await admin.request(readItem(collection, targetId, { fields: ["id", "member_id", "unit_id"] }));
   } catch {
     row = null;
   }
@@ -198,4 +223,5 @@ export async function assertTargetOwnedByMember(
   if (!row || owner !== memberId) {
     throw createError({ statusCode: 403, message: "That record isn't yours to change." });
   }
+  return { unitId: typeof row.unit_id === "string" ? row.unit_id : (row.unit_id?.id ?? null) };
 }

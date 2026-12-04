@@ -51,7 +51,10 @@ export interface VehicleRecord {
   model?: string | null;
   year?: string | null;
   license_plate?: string | null;
+  /** The old free-text spot: read-only, shown when the vehicle has no space. */
   parking_spot?: string | null;
+  /** One of the unit's current spaces (the records route reads its label on the app token). */
+  space?: { id: string; label: string } | null;
   image?: string | null;
   status?: string | null;
   start_date?: string | null;
