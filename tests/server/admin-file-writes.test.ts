@@ -85,6 +85,7 @@ beforeAll(async () => {
   vi.stubGlobal("getUserDirectus", async () => userDirectus());
   vi.stubGlobal("getPublicDirectus", () => userDirectus());
   vi.stubGlobal("isRagConfigured", () => false);
+  vi.stubGlobal("readItemsBatch", (await import("#core/server/utils/directus-graphql")).readItemsBatchRest);
   // The app's token, which can be made to fail on the second step of a create.
   const stubbed = (globalThis as any).getTypedDirectus;
   vi.stubGlobal("getTypedDirectus", () => {
@@ -200,6 +201,41 @@ describe("changing a file on a row", () => {
     await expect(update("hoa_documents", [F.doc], { file: ID.fileOk })).rejects.toMatchObject({ statusCode: 400 });
     expect(state.db.hoa_meetings![0]).toMatchObject({ notice_file: null });
     expect(appWrites()).toHaveLength(0);
+  });
+});
+
+describe("a meeting's file is marked record-meeting", () => {
+  const file = (id: string) => state.db.directus_files!.find((f) => f.id === id)!;
+
+  it("when the admin sets a notice or recording, an image included", async () => {
+    file(F.myUpload).type = "image/png";
+    await update("hoa_meetings", F.meeting, { notice_file: F.myUpload, recording_file: ID.fileOk });
+    expect(file(F.myUpload).description).toBe("record-meeting");
+    expect(file(ID.fileOk).description).toBe("record-meeting");
+    // Marked with the app's token, in one write.
+    expect(appWrites().filter((c) => c.collection === "directus_files")).toEqual([
+      expect.objectContaining({ op: "updateItems", ids: expect.arrayContaining([F.myUpload, ID.fileOk]), data: { description: "record-meeting" } }),
+    ]);
+  });
+
+  it("on a new meeting too", async () => {
+    await create("hoa_meetings", { organization: ORG, title: "Budget meeting", notice_file: F.myUpload });
+    expect(file(F.myUpload).description).toBe("record-meeting");
+  });
+
+  it("but not a file with another mark, or one a library document also names", async () => {
+    file(F.myUpload).description = "governing-original";
+    state.db.hoa_documents!.push({ id: uuid(913), organization: ORG, title: "Notice", file: ID.fileOk, status: "published" });
+    await update("hoa_meetings", F.meeting, { notice_file: F.myUpload, recording_file: ID.fileOk });
+    expect(state.db.hoa_meetings![0]).toMatchObject({ notice_file: F.myUpload, recording_file: ID.fileOk });
+    expect(file(F.myUpload).description).toBe("governing-original");
+    expect(file(ID.fileOk).description).toBeUndefined();
+    expect(appWrites().filter((c) => c.collection === "directus_files")).toHaveLength(0);
+  });
+
+  it("clearing a notice marks nothing", async () => {
+    await update("hoa_meetings", F.meeting, { notice_file: null });
+    expect(appWrites().filter((c) => c.collection === "directus_files")).toHaveLength(0);
   });
 });
 

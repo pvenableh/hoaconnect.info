@@ -294,6 +294,8 @@ export function sdkMock() {
     readItem: (collection: string, id: string, query?: any) => ({ op: "readItem", collection, id, query }),
     aggregate: (collection: string, query?: any) => ({ op: "aggregate", collection, query }),
     readFile: (id: string, query?: any) => ({ op: "readItem", collection: "directus_files", id, query }),
+    readFiles: (query?: any) => ({ op: "readItems", collection: "directus_files", query }),
+    updateFiles: (ids: string[], data: any) => ({ op: "updateItems", collection: "directus_files", ids, data }),
     readUsers: (query?: any) => ({ op: "readItems", collection: "directus_users", query }),
     readUser: (id: string, query?: any) => ({ op: "readItem", collection: "directus_users", id, query }),
     createUser: (data: any) => ({ op: "createItem", collection: "directus_users", data }),

@@ -21,7 +21,7 @@
 import { readItems } from "@directus/sdk";
 
 /** Collections that point straight at a file AND carry their own `organization`. */
-const DIRECT_OWNERS: Array<{ collection: string; field: string }> = [
+export const DIRECT_OWNERS: Array<{ collection: string; field: string }> = [
   { collection: "hoa_documents", field: "file" },
   { collection: "hoa_meetings", field: "notice_file" },
   { collection: "hoa_meetings", field: "recording_file" },
@@ -40,7 +40,7 @@ const DIRECT_OWNERS: Array<{ collection: string; field: string }> = [
 ];
 
 /** Many-to-many junctions, whose organization lives one hop up on the parent. */
-const JUNCTION_OWNERS: Array<{ collection: string; parentField: string }> = [
+export const JUNCTION_OWNERS: Array<{ collection: string; parentField: string }> = [
   { collection: "hoa_emails_files", parentField: "hoa_emails_id" },
   { collection: "hoa_meetings_files", parentField: "hoa_meetings_id" },
   { collection: "hoa_projects_files", parentField: "hoa_projects_id" },

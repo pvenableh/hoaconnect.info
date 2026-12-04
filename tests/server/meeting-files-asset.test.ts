@@ -13,8 +13,12 @@ vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilit
 vi.mock("#core/server/utils/governing-sources", () => ({ mayOpenGoverningSourceFile: async () => null }));
 vi.mock("#core/server/utils/lease-documents", () => ({ mayOpenLeaseDocument: async () => null }));
 vi.mock("#core/server/utils/expense-receipts", () => ({ mayOpenExpenseReceipt: async () => null }));
+const streamed: Array<{ id: string; opts?: { transforms?: boolean } }> = [];
 vi.mock("#core/server/utils/asset-stream", () => ({
-  streamDirectusFile: async (_e: unknown, file: { id: string }) => ({ streamed: file.id }),
+  streamDirectusFile: async (_e: unknown, file: { id: string }, opts?: { transforms?: boolean }) => {
+    streamed.push({ id: file.id, opts });
+    return { streamed: file.id };
+  },
 }));
 
 const M = { owners: uuid(4001), draft: uuid(4002), all: uuid(4003), theirs: uuid(4004) };
@@ -28,7 +32,12 @@ const F = {
   /** On the owners' meeting and also filed in the community's library. */
   shared: uuid(4107),
   loose: uuid(4108),
+  /** Images marked record-meeting: an attachment and a notice of the owners' meeting, and one no meeting names. */
+  image: uuid(4109),
+  imageNotice: uuid(4110),
+  orphanImage: uuid(4111),
 };
+const IMAGES = new Set([F.image, F.imageNotice, F.orphanImage]);
 
 type Caller = Who & { org?: string };
 const WHO = {
@@ -41,7 +50,10 @@ const WHO = {
   outsider: PERSONAS.outsider as Caller,
 };
 
-const pdf = (id: string) => ({ id, type: "application/pdf", filename_download: "notice.pdf", description: null });
+const pdf = (id: string) =>
+  IMAGES.has(id)
+    ? { id, type: "image/png", filename_download: "photo.png", description: "record-meeting" }
+    : { id, type: "application/pdf", filename_download: "notice.pdf", description: null };
 const meeting = (id: string, organization: string, target_audience: string, is_published: boolean, over: Record<string, unknown> = {}) => ({
   id, organization, title: "Meeting", target_audience, is_published, notice_file: null, recording_file: null, ...over,
 });
@@ -55,11 +67,13 @@ function db(): Db {
       meeting(M.owners, ORG, "owners", true, { notice_file: F.notice, recording_file: F.recording }),
       meeting(M.draft, ORG, "all", false, { notice_file: F.draftNotice }),
       meeting(M.all, ORG, "all", true, { notice_file: F.allNotice }),
+      meeting(uuid(4005), ORG, "owners", true, { notice_file: F.imageNotice }),
       meeting(M.theirs, OTHER, "all", true, { notice_file: F.theirs }),
     ],
     hoa_meetings_files: [
       { id: 1, hoa_meetings_id: M.owners, directus_files_id: F.attachment },
       { id: 2, hoa_meetings_id: M.owners, directus_files_id: F.shared },
+      { id: 3, hoa_meetings_id: M.owners, directus_files_id: F.image },
     ],
   };
 }
@@ -67,7 +81,7 @@ function db(): Db {
 const state: { who: Caller; db: Db } = { who: WHO.admin, db: db() };
 const inOrg = (orgId: string) => (state.who.org ?? ORG) === orgId;
 let asset: (e: any) => Promise<any>;
-const open = (id: string) => asset(ev({ params: { id } }));
+const open = (id: string, query?: Record<string, string>) => asset(ev({ params: { id }, ...(query ? { query } : {}) }));
 const refused = (id: string, label = "") => expect(open(id), label).rejects.toMatchObject({ statusCode: 403 });
 const served = (id: string, label = "") => expect(open(id), label).resolves.toEqual({ streamed: id });
 
@@ -92,6 +106,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  streamed.length = 0;
   state.db = db();
   state.who = WHO.admin;
 });
@@ -148,5 +163,42 @@ describe("a meeting's file through the asset proxy", () => {
   it("a file nothing claims is refused, as before", async () => {
     state.who = WHO.admin;
     await refused(F.loose);
+  });
+});
+
+describe("a meeting's image, marked record-meeting", () => {
+  it("is refused to someone outside the community and to a member the meeting does not reach", async () => {
+    for (const who of [WHO.outsider, WHO.theirMember, WHO.tenant]) {
+      state.who = who;
+      for (const id of [F.image, F.imageNotice]) await refused(id, JSON.stringify(who));
+    }
+  });
+
+  it("is served to a member the meeting reaches and to whoever works meetings", async () => {
+    for (const who of [WHO.owner, WHO.board, WHO.admin, WHO.manager]) {
+      state.who = who;
+      for (const id of [F.image, F.imageNotice]) await served(id, JSON.stringify(who));
+    }
+  });
+
+  it("an unpublished meeting's image is refused to a member it would reach", async () => {
+    state.db.hoa_meetings!.find((m) => m.notice_file === F.imageNotice)!.is_published = false;
+    state.who = WHO.owner;
+    await refused(F.imageNotice);
+    state.who = WHO.admin;
+    await served(F.imageNotice);
+  });
+
+  it("keeps transforms allowed, so a thumbnail works", async () => {
+    state.who = WHO.owner;
+    await expect(open(F.image, { width: "320", fit: "cover" })).resolves.toEqual({ streamed: F.image });
+    expect(streamed.at(-1)).toEqual({ id: F.image, opts: undefined });
+  });
+
+  it("is served to no one when no meeting names it, not even an admin", async () => {
+    for (const who of [WHO.admin, WHO.owner]) {
+      state.who = who;
+      await refused(F.orphanImage);
+    }
   });
 });

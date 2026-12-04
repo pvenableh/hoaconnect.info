@@ -36,6 +36,11 @@
  *     decision-files.ts): whoever runs decisions, drafts included, and a
  *     member its audience reaches once it is open. A file no option or cover
  *     names is served to no one.
+ *   - **A meeting's file** marked `record-meeting` (an image included, which
+ *     the public file rule would otherwise serve by type) is decided by
+ *     `mayOpenMeetingFile` alone; one no meeting names is served to no one
+ *     (core/shared/meetings/files.ts). An unmarked meeting PDF still reaches
+ *     the same rule below.
  *
  * Deliberately NOT a general Directus passthrough. It takes a file id and the
  * image transform parameters, nothing else, so it can never be steered into
@@ -95,6 +100,16 @@ export default defineEventHandler(async (event) => {
   // A decision's file: file → option or cover → decision → the See rule.
   if (file.description === RECORD_FILE_MARKS.decision) {
     if ((await mayOpenDecisionFile(event, id)) !== true) {
+      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
+    }
+    return streamDirectusFile(event, file);
+  }
+
+  // A meeting's notice, recording or attachment, an image too: file → meeting
+  // (its notice, recording or attachment link) → its audience. A marked file
+  // no meeting names is served to no one. Transforms stay allowed.
+  if (file.description === RECORD_FILE_MARKS.meeting) {
+    if ((await mayOpenMeetingFile(event, id)) !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
     return streamDirectusFile(event, file);

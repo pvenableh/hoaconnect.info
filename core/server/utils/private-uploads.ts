@@ -20,7 +20,7 @@
  * receipt and a slide image are never served publicly by their id.
  */
 import { updateFile, uploadFiles } from "@directus/sdk";
-import { RECORD_FILE_MARKS, RECORD_FOLDER_KEYS, type RecordFileKind } from "#core/shared/records/files";
+import { RECORD_FILE_MARKS, RECORD_FOLDER_KEYS, type UploadedRecordKind } from "#core/shared/records/files";
 
 /** One part of a multipart body (h3's readMultipartFormData). */
 export interface UploadPart {
@@ -58,7 +58,7 @@ export function uploadKindOf(bytes: Uint8Array): UploadKind | null {
 
 export interface RecordUploadRules {
   /** Which record the file is for: its Records folder and its mark. */
-  record: RecordFileKind;
+  record: UploadedRecordKind;
   accept: readonly UploadKind[];
   maxBytes: number;
   /** "Attach the signed lease." */

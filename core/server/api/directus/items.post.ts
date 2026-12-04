@@ -8,6 +8,7 @@ import { directusErrorStatus } from "#core/server/utils/directus-error-status";
  */
 
 import { assertMeetingsInCallerCommunities } from "#core/server/utils/caller-library";
+import { markMeetingFiles } from "#core/server/utils/meeting-files";
 import { finishHeldCreate, holdAdminFileFields, setHeldFileFields } from "#core/server/utils/admin-file-writes";
 import {
   readItems,
@@ -203,6 +204,13 @@ export default defineEventHandler(async (event) => {
     } else {
       if (Object.keys(held.data).length) await executeOperation(event, collection, operation, id, held.data, query);
       result = await setHeldFileFields(collection, id as string | number, held.files);
+    }
+    // A meeting's notice, recording or attachment follows the meeting's
+    // audience, an image too: marked `record-meeting` (meeting-files.ts).
+    if (collection === "hoa_meetings" && held) {
+      await markMeetingFiles(Object.values(held.files));
+    } else if (collection === "hoa_meetings_files" && data && (operation === "create" || operation === "update")) {
+      await markMeetingFiles((Array.isArray(data) ? data : [data]).map((r: any) => (typeof r?.directus_files_id === "string" ? r.directus_files_id : r?.directus_files_id?.id)));
     }
     await maybeReindexRag(collection, operation, id, result);
     return result;
