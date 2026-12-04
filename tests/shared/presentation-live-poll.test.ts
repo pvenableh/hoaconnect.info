@@ -8,6 +8,7 @@ import {
   livePollNeedsReveal,
   livePollOf,
   livePollPercent,
+  livePollShare,
   livePollShowsCounts,
   shouldRefreshLiveSlide,
   type LivePollRead,
@@ -20,28 +21,55 @@ const NO_BALLOT = { canWork: false, canVote: false, voted: false };
 
 const readOf = (status: "draft" | "open" | "closed", viewer = WORK, withCounts = true): LivePollRead => ({
   kind: "poll",
-  poll: { id: "p", title: "Pool hours", status, options: [{ id: "a", label: "A" }], closes_at: null },
-  tally: { results: withCounts ? [{ optionId: "a", label: "A", count: 2 }] : null, votesCast: 2 },
+  poll: {
+    id: "p",
+    kind: "poll",
+    title: "Pool hours",
+    status,
+    results_visibility: "after_vote",
+    options: [{ id: "a", label: "A", summary: null, tags: [], cost: null, cost_note: null, image: null }],
+    closes_at: null,
+  },
+  tally: { results: withCounts ? [{ optionId: "a", label: "A", count: 2, weight: 2 }] : null, votesCast: 2, weightVoted: 2, turnout: "2 people have voted", weighting: null },
   viewer,
 });
 
 describe("livePollOf", () => {
   it("keeps ballot order and reads ids and labels as strings", () => {
+    const bare = { summary: null, tags: [], cost: null, cost_note: null, image: null };
     expect(livePollOf({ id: 7, title: "T", status: "open", options: [{ id: "x", label: "X" }, { label: "No id" }, null], closes_at: "2030-01-01" })).toEqual({
       id: "7",
+      kind: "poll",
       title: "T",
       status: "open",
+      results_visibility: "after_vote",
       options: [
-        { id: "x", label: "X" },
-        { id: "1", label: "No id" },
-        { id: "2", label: "2" },
+        { id: "x", label: "X", ...bare },
+        { id: "1", label: "No id", ...bare },
+        { id: "2", label: "2", ...bare },
       ],
       closes_at: "2030-01-01",
     });
   });
 
+  it("prefers the option rows, with their rich fields and first image, and a ballot is always after_close", () => {
+    const poll = livePollOf({ id: "b", kind: "ballot", status: "open", results_visibility: "after_vote", options: [{ id: "x", label: "Old" }] }, [
+      { key: "k1", label: "Sage", summary: "Green", tags: ["Low VOC"], cost: 1200, cost_note: "per floor", images: [{ url: "/api/directus/assets/f1" }, { url: "/x" }] },
+    ]);
+    expect(poll).toMatchObject({ kind: "ballot", results_visibility: "after_close" });
+    expect(poll.options).toEqual([{ id: "k1", label: "Sage", summary: "Green", tags: ["Low VOC"], cost: 1200, cost_note: "per floor", image: "/api/directus/assets/f1" }]);
+  });
+
   it("reads a bad row as a draft with no options, so it is never shown to a member by mistake", () => {
-    expect(livePollOf({ id: "p", status: "weird", options: "nope" })).toEqual({ id: "p", title: "", status: "draft", options: [], closes_at: null });
+    expect(livePollOf({ id: "p", status: "weird", options: "nope" })).toEqual({
+      id: "p",
+      kind: "poll",
+      title: "",
+      status: "draft",
+      results_visibility: "after_vote",
+      options: [],
+      closes_at: null,
+    });
   });
 });
 
@@ -56,6 +84,13 @@ describe("livePollCountsSent", () => {
     expect(livePollCountsSent(MEMBER, "closed")).toBe(true);
     expect(livePollCountsSent(NO_BALLOT, "open")).toBe(true);
   });
+
+  it("a ballot or an after_close poll sends no counts to anyone until it closes", () => {
+    for (const viewer of [WORK, MEMBER, VOTED, NO_BALLOT]) {
+      for (const status of ["draft", "open"] as const) expect(livePollCountsSent(viewer, status, "after_close")).toBe(false);
+      expect(livePollCountsSent(viewer, "closed", "after_close")).toBe(true);
+    }
+  });
 });
 
 describe("livePollShowsCounts and livePollNeedsReveal", () => {
@@ -69,6 +104,13 @@ describe("livePollShowsCounts and livePollNeedsReveal", () => {
   it("a draft poll waits too: it is open to nobody yet", () => {
     expect(livePollShowsCounts(readOf("draft"), false)).toBe(false);
     expect(livePollNeedsReveal(readOf("draft"), false)).toBe(true);
+  });
+
+  it("an open ballot has nothing to reveal", () => {
+    const ballot = readOf("open", WORK, false);
+    const read = { ...ballot, poll: { ...ballot.poll!, kind: "ballot" as const, results_visibility: "after_close" as const } };
+    expect(livePollNeedsReveal(read, false)).toBe(false);
+    expect(livePollShowsCounts(read, true)).toBe(false);
   });
 
   it("a closed poll shows its result at once, with nothing to reveal", () => {
@@ -100,6 +142,14 @@ describe("shouldRefreshLiveSlide", () => {
     for (const status of ["closed", "draft", null, undefined] as const) {
       expect(shouldRefreshLiveSlide({ active: true, visible: true, status })).toBe(false);
     }
+  });
+});
+
+describe("livePollShare", () => {
+  it("is a share of the weight that voted on a percentage ballot, else of the votes cast", () => {
+    expect(livePollShare({ count: 1, weight: 3.5 }, { votesCast: 2, weightVoted: 7, weighting: "percentage" })).toBe(50);
+    expect(livePollShare({ count: 1, weight: 3.5 }, { votesCast: 4, weightVoted: 7, weighting: "unit" })).toBe(25);
+    expect(livePollShare(undefined, { votesCast: 4, weightVoted: 4, weighting: null })).toBe(0);
   });
 });
 

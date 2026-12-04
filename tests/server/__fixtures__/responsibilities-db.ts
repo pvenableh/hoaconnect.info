@@ -75,6 +75,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_presentations: { organization: "hoa_organizations" },
   hoa_presentation_slides: { presentation: "hoa_presentations", file: "directus_files", organization: "hoa_organizations" },
   hoa_meetings_presentations: { hoa_meetings_id: "hoa_meetings", hoa_presentations_id: "hoa_presentations" },
+  // tests/server/presentation-live-routes.test.ts: a poll slide reads its options' first images.
+  hoa_poll_options_images: { hoa_poll_options_id: "hoa_poll_options", directus_files_id: "directus_files" },
   // tests/server/meeting-files-asset.test.ts (docs/spec-meeting-audience.md)
   hoa_meetings_files: { hoa_meetings_id: "hoa_meetings", directus_files_id: "directus_files" },
   // tests/server/member-restrictions-routes.test.ts, can-post.test.ts (docs/spec-member-restrictions.md)

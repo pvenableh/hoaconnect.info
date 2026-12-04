@@ -29,6 +29,9 @@ const OPTIONS = [
   { id: "c", label: "As is" },
 ];
 
+/** An option as the slide gives it: from a poll's JSON list there is nothing rich. */
+const plain = (o: { id: string; label: string }) => ({ ...o, summary: null, tags: [], cost: null, cost_note: null, image: null });
+
 const WORKERS = [WHO.admin, WHO.manager, WHO.helper];
 const NOT_WORKERS = [WHO.member, WHO.board, WHO.plainManager, WHO.outsider];
 
@@ -153,14 +156,25 @@ describe("GET /api/org/presentations/:id/live/:slideId", () => {
       const res = await read(S.openPoll);
       expect(res).toEqual({
         kind: "poll",
-        poll: { id: POLL.open, title: "Pool hours", status: "open", options: OPTIONS, closes_at: "2999-01-01T00:00:00Z" },
+        poll: {
+          id: POLL.open,
+          kind: "poll",
+          title: "Pool hours",
+          status: "open",
+          results_visibility: "after_vote",
+          options: OPTIONS.map(plain),
+          closes_at: "2999-01-01T00:00:00Z",
+        },
         tally: {
           results: [
-            { optionId: "a", label: "Earlier", count: 2 },
-            { optionId: "b", label: "Later", count: 1 },
-            { optionId: "c", label: "As is", count: 0 },
+            { optionId: "a", label: "Earlier", count: 2, weight: 2 },
+            { optionId: "b", label: "Later", count: 1, weight: 1 },
+            { optionId: "c", label: "As is", count: 0, weight: 0 },
           ],
           votesCast: 3,
+          weightVoted: 3,
+          turnout: "3 people have voted",
+          weighting: null,
         },
         viewer: { canWork: true, canVote: true, voted: who === WHO.admin },
       });
@@ -176,9 +190,9 @@ describe("GET /api/org/presentations/:id/live/:slideId", () => {
   it("a member who has not voted on an open poll gets no counts, as the polls page shows them none", async () => {
     state.who = WHO.member;
     const res = await read(S.openPoll);
-    expect(res.tally).toEqual({ results: null, votesCast: 3 });
+    expect(res.tally).toEqual({ results: null, votesCast: 3, weightVoted: 3, turnout: "3 people have voted", weighting: null });
     expect(res.viewer).toEqual({ canWork: false, canVote: true, voted: false });
-    expect(res.poll).toMatchObject({ id: POLL.open, options: OPTIONS });
+    expect(res.poll).toMatchObject({ id: POLL.open, options: OPTIONS.map(plain) });
   });
 
   it("a member who voted gets the running count, and a closed poll's result goes to every member", async () => {
@@ -223,5 +237,71 @@ describe("GET /api/org/presentations/:id/live/:slideId", () => {
     await expect(read(uuid(2290), D.draft)).rejects.toMatchObject({ statusCode: 404 });
     state.who = WHO.helper;
     await expect(read(uuid(2290), D.draft)).resolves.toMatchObject({ poll: { id: POLL.open } });
+  });
+
+  describe("a decision with option rows", () => {
+    const IMG = uuid(2701);
+    const rows = (poll: string) => [
+      { id: uuid(2801), poll, organization: ORG, key: "a", sort: 2, label: "Sage", summary: "Soft green", tags: ["Low VOC"], cost: "1200.00", cost_note: "per floor" },
+      { id: uuid(2802), poll, organization: ORG, key: "b", sort: 1, label: "Slate", summary: null, tags: [], cost: null, cost_note: null },
+    ];
+
+    it("shows the option rows in their order, with the rich fields and the first image through the asset proxy", async () => {
+      state.db.hoa_poll_options = rows(POLL.open);
+      state.db.hoa_poll_options_images = [
+        { id: uuid(2901), hoa_poll_options_id: uuid(2801), directus_files_id: uuid(2702), sort: 2 },
+        { id: uuid(2902), hoa_poll_options_id: uuid(2801), directus_files_id: IMG, sort: 1 },
+      ];
+      state.db.hoa_poll_votes = [
+        { id: uuid(2611), poll: POLL.open, organization: ORG, option_id: "a", user: uuid(8001) },
+        { id: uuid(2612), poll: POLL.open, organization: ORG, option_id: "b", user: uuid(8002) },
+        { id: uuid(2613), poll: POLL.open, organization: ORG, option_id: "b", user: uuid(8003) },
+      ];
+      const res = await read(S.openPoll);
+      expect(res.poll.options).toEqual([
+        { id: "b", label: "Slate", summary: null, tags: [], cost: null, cost_note: null, image: null },
+        { id: "a", label: "Sage", summary: "Soft green", tags: ["Low VOC"], cost: 1200, cost_note: "per floor", image: `/api/directus/assets/${IMG}` },
+      ]);
+      expect(res.tally.results).toEqual([
+        { optionId: "b", label: "Slate", count: 2, weight: 2 },
+        { optionId: "a", label: "Sage", count: 1, weight: 1 },
+      ]);
+    });
+
+    it("a ballot sends options and turnout only until it closes, presenter included, and has nothing to reveal", async () => {
+      const open = state.db.hoa_polls!.find((p) => p.id === POLL.open)!;
+      Object.assign(open, { kind: "ballot", weighting: "unit", eligible_units: 4, eligible_weight: "4" });
+      state.db.hoa_poll_options = rows(POLL.open);
+      state.db.hoa_poll_eligible_units = ["U1", "U2", "U3", "U4"].map((unit, i) => ({ poll: POLL.open, organization: ORG, unit, unit_number: `${i + 1}A`, weight: "1" }));
+      state.db.hoa_poll_votes = [
+        { id: uuid(2621), poll: POLL.open, organization: ORG, option_id: "a", user: null, unit: "U1" },
+        { id: uuid(2622), poll: POLL.open, organization: ORG, option_id: "a", user: null, unit: "U2" },
+        { id: uuid(2623), poll: POLL.open, organization: ORG, option_id: "b", user: null, unit: "U3" },
+      ];
+      const { livePollNeedsReveal } = await import("#core/shared/presentations/live-poll");
+      for (const who of [...WORKERS, WHO.member, WHO.board]) {
+        state.who = who;
+        const res = await read(S.openPoll);
+        expect(res.poll).toMatchObject({ kind: "ballot", results_visibility: "after_close" });
+        expect(res.tally).toEqual({ results: null, votesCast: 3, weightVoted: 3, turnout: "3 of 4 units have voted", weighting: "unit" });
+        expect(livePollNeedsReveal(res, false)).toBe(false);
+      }
+      open.status = "closed";
+      state.who = WHO.member;
+      const closed = await read(S.openPoll);
+      expect(closed.tally.results).toEqual([
+        { optionId: "b", label: "Slate", count: 1, weight: 1 },
+        { optionId: "a", label: "Sage", count: 2, weight: 2 },
+      ]);
+    });
+
+    it("an after_close poll is turnout only until it closes, even for whoever works meetings and a voter", async () => {
+      Object.assign(state.db.hoa_polls!.find((p) => p.id === POLL.open)!, { results_visibility: "after_close" });
+      for (const who of [WHO.admin, WHO.board]) {
+        state.who = who;
+        const res = await read(S.openPoll);
+        expect(res.tally).toMatchObject({ results: null, votesCast: 3, turnout: "3 people have voted" });
+      }
+    });
   });
 });

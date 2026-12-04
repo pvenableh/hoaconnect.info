@@ -12,15 +12,16 @@
  * viewer's state and is never stored. A member sees what the polls page shows
  * them, with a link there to vote.
  *
- * The renderer reads options and counts through `LivePoll` / `LivePollTally`,
- * so when polls grow into Decisions (docs/spec-decisions.md) richer options
- * are new fields here, not a new slide.
+ * The poll is a decision (docs/spec-decisions.md): a poll or a ballot, with
+ * rich options (summary, tags, cost, first image) and its turnout always
+ * shown. A ballot, or a poll whose results show after close, has no counts
+ * until it closes and nothing to reveal; its slide shows options and turnout.
  */
 import {
   LIVE_POLL_GONE,
   LIVE_SLIDE_REFRESH_MS,
   livePollNeedsReveal,
-  livePollPercent,
+  livePollShare,
   livePollShowsCounts,
   shouldRefreshLiveSlide,
   type LivePollRead,
@@ -110,9 +111,12 @@ onBeforeUnmount(() => {
 const poll = computed(() => read.value?.poll ?? null);
 const showCounts = computed(() => livePollShowsCounts(read.value, props.revealed));
 const needsReveal = computed(() => livePollNeedsReveal(read.value, props.revealed));
-const counts = computed(() => new Map((read.value?.tally?.results ?? []).map((r) => [r.optionId, r.count])));
-const votesCast = computed(() => read.value?.tally?.votesCast ?? 0);
-const percent = (optionId: string) => livePollPercent(counts.value.get(optionId) ?? 0, votesCast.value);
+const results = computed(() => new Map((read.value?.tally?.results ?? []).map((r) => [r.optionId, r])));
+const counts = computed(() => new Map([...results.value].map(([id, r]) => [id, r.count])));
+const percent = (optionId: string) => livePollShare(results.value.get(optionId), read.value?.tally);
+const turnout = computed(() => read.value?.tally?.turnout ?? "");
+const isBallot = computed(() => poll.value?.kind === "ballot");
+const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: n % 1 ? 2 : 0 });
 const viewer = computed(() => read.value?.viewer ?? null);
 const memberLink = computed(() => !!poll.value && poll.value.status === "open" && !!viewer.value?.canVote && !viewer.value?.canWork);
 
@@ -145,7 +149,7 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
     <div v-else-if="poll" class="poll-slide__body">
       <p class="poll-slide__kicker text-sm">
         <Icon name="lucide:radio" class="size-4" aria-hidden="true" />
-        <span>Poll · {{ statusLabel }}</span>
+        <span>{{ isBallot ? "Ballot" : "Poll" }} · {{ statusLabel }}</span>
         <span v-if="closesLabel"> · {{ closesLabel }}</span>
       </p>
       <h2 class="poll-slide__title">{{ poll.title || "Untitled poll" }}</h2>
@@ -153,7 +157,15 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
       <ol class="poll-slide__options" :aria-label="showCounts ? 'Results' : 'Options'">
         <li v-for="opt in poll.options" :key="opt.id" class="poll-slide__option">
           <div v-if="showCounts" class="poll-slide__bar" :style="{ width: `${percent(opt.id)}%` }" aria-hidden="true" />
-          <span class="poll-slide__label">{{ opt.label }}</span>
+          <img v-if="opt.image" :src="`${opt.image}?width=160&height=160&fit=cover`" alt="" class="poll-slide__thumb" loading="lazy" />
+          <span class="poll-slide__label">
+            {{ opt.label }}
+            <span v-if="opt.summary" class="poll-slide__summary">{{ opt.summary }}</span>
+            <span v-if="opt.tags?.length || opt.cost != null" class="poll-slide__meta text-sm">
+              <span v-for="tag in opt.tags" :key="tag" class="poll-slide__tag">{{ tag }}</span>
+              <span v-if="opt.cost != null">{{ money(opt.cost) }}<template v-if="opt.cost_note"> {{ opt.cost_note }}</template></span>
+            </span>
+          </span>
           <span v-if="showCounts" class="poll-slide__figure">
             {{ percent(opt.id) }}%
             <span class="poll-slide__count">{{ counts.get(opt.id) ?? 0 }}</span>
@@ -162,7 +174,7 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
       </ol>
 
       <div class="poll-slide__foot text-base">
-        <span aria-live="polite">{{ votesCast }} vote{{ votesCast === 1 ? "" : "s" }}</span>
+        <span aria-live="polite">{{ turnout }}</span>
         <AppButton
           v-if="needsReveal"
           variant="outline"
@@ -176,7 +188,7 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
           <kbd class="poll-slide__kbd text-xs">R</kbd>
         </AppButton>
         <NuxtLink v-if="memberLink" :to="buildOrgPath('/polls')" class="poll-slide__link">
-          {{ viewer?.voted ? "Change your vote on the Polls page" : "Vote on the Polls page" }}
+          {{ viewer?.voted ? "Change your vote in Decisions" : "Vote in Decisions" }}
         </NuxtLink>
       </div>
       <p v-if="failed" class="poll-slide__muted poll-slide__note text-sm" role="status">Couldn't refresh. Showing the last count.</p>
@@ -250,6 +262,33 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
   flex: 1;
   min-width: 0;
   color: white;
+}
+.poll-slide__thumb {
+  position: relative;
+  width: clamp(2.5rem, 6vh, 4rem);
+  height: clamp(2.5rem, 6vh, 4rem);
+  flex: none;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+.poll-slide__summary {
+  display: block;
+  margin-top: 0.125rem;
+  /* allow-type-px: relative to the option's projector-scaled size */
+  font-size: 0.7em;
+  color: color-mix(in srgb, white 75%, transparent);
+}
+.poll-slide__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  margin-top: 0.25rem;
+  color: color-mix(in srgb, white 75%, transparent);
+}
+.poll-slide__tag {
+  border: 1px solid color-mix(in srgb, white 35%, transparent);
+  border-radius: 999px;
+  padding: 0 0.5rem;
 }
 .poll-slide__figure {
   position: relative;

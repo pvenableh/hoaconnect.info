@@ -108,19 +108,34 @@ export function liveSlideSpecs(orgId: string, id: string, slideId: string): Reco
 }
 
 /**
- * A poll slide's second read, one batch: the poll (this community's only, so
- * a foreign id misses) and its vote rows. The rows carry `user`; the route
- * reduces them to counts and whether the caller voted, and returns no row.
+ * A poll slide's second read, one batch: the decision (this community's only,
+ * so a foreign id misses), its option rows and their images, its vote rows and
+ * a ballot's frozen eligibility list: what `decisionResult` counts from. The
+ * vote rows carry `user`; the route reduces them to counts and whether the
+ * caller voted, and returns no row.
  */
-export function livePollSpecs(orgId: string, pollId: string): Record<"poll" | "votes", ReadSpec> {
+export function livePollSpecs(orgId: string, pollId: string): Record<"poll" | "options" | "images" | "votes" | "eligible", ReadSpec> {
+  const ofPoll = { poll: { _eq: pollId }, organization: { _eq: orgId } };
   return {
     poll: {
       collection: "hoa_polls",
       filter: { id: { _eq: pollId }, organization: { _eq: orgId } },
-      fields: ["id", "title", "status", "options", "closes_at"],
+      fields: [
+        "id", "kind", "title", "status", "options", "closes_at", "allow_multiple", "results_visibility", "weighting",
+        "eligible_units", "eligible_weight", "quorum_percent", "threshold_percent", "threshold_base",
+      ],
       limit: 1,
     },
-    votes: { collection: "hoa_poll_votes", filter: { poll: { _eq: pollId }, organization: { _eq: orgId } }, fields: ["option_id", "user"], limit: -1 },
+    options: { collection: "hoa_poll_options", filter: ofPoll, fields: ["id", "poll", "key", "sort", "label", "summary", "tags", "cost", "cost_note"], sort: ["sort"], limit: -1 },
+    images: {
+      collection: "hoa_poll_options_images",
+      filter: { hoa_poll_options_id: ofPoll },
+      fields: ["id", "hoa_poll_options_id", "directus_files_id", "sort"],
+      sort: ["sort"],
+      limit: -1,
+    },
+    votes: { collection: "hoa_poll_votes", filter: ofPoll, fields: ["id", "option_id", "user", "unit"], limit: -1 },
+    eligible: { collection: "hoa_poll_eligible_units", filter: ofPoll, fields: ["poll", "unit", "unit_number", "weight"], limit: -1 },
   };
 }
 
