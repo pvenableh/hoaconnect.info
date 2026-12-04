@@ -39,6 +39,7 @@ const assign = (id: string, body: Record<string, unknown>) => assignH(ev({ param
 const release = (id: string, body: Record<string, unknown> = {}) => releaseH(ev({ params: { id }, body: { orgId: ORG, ...body } }));
 const space = (id: string) => state.db.hoa_spaces!.find((s) => s.id === id);
 const rowsOf = (id: string) => state.db.hoa_space_assignments!.filter((r) => r.space === id);
+const vehicle = (id: string) => state.db.hoa_vehicles!.find((v) => v.id === id);
 const noticed = () => state.notices!.flatMap((n) => n.recipientUserIds);
 
 describe("assign", () => {
@@ -90,6 +91,23 @@ describe("assign", () => {
       ["P-1 is now assigned to unit 103", ["uSd"]],
       ["P-1 is no longer assigned to unit 101", ["uO"]],
     ]);
+  });
+
+  it("replace clears the space on the previous unit's vehicles (and any stale link), in one write", async () => {
+    // 103's Mini moves onto P-1 before the hand-over: it is the new unit's, so it stays.
+    vehicle("v-sd")!.space = "s-p1";
+    state.requests = [];
+    const answer = await assign("s-p1", { unitId: "u103", replace: true });
+    expect(answer.vehiclesCleared).toBe(2);
+    expect(vehicle("v-o1")!.space).toBeNull();
+    expect(vehicle("v-n2")!.space).toBeNull();
+    expect(vehicle("v-sd")!.space).toBe("s-p1");
+    expect(vehicle("v-n1")!.space).toBe("s-p2");
+  });
+
+  it("a plain assign of a free space with no vehicles on it writes no vehicle", async () => {
+    const answer = await assign("s-p9", { unitId: "u103" });
+    expect(answer.vehiclesCleared).toBe(0);
   });
 
   it("a backdated start is fine; a future one, a bad date, a start before the history's end are not", async () => {
@@ -144,6 +162,17 @@ describe("release", () => {
     expect(state.notices![0].subject).toBe("P-2 is no longer assigned to unit 102");
     expect(new Set(noticed())).toEqual(new Set(["uN", "uT"]));
     expect(state.ledger).toEqual([]);
+  });
+
+  it("clears the space on every vehicle pointing at it, archived ones too; other spaces' vehicles stay", async () => {
+    const p1 = await release("s-p1");
+    expect(p1.vehiclesCleared).toBe(2);
+    expect(vehicle("v-o1")!.space).toBeNull();
+    expect(vehicle("v-n2")!.space).toBeNull();
+    const p3 = await release("s-p3");
+    expect(p3.vehiclesCleared).toBe(1);
+    expect(vehicle("v-n3")!.space).toBeNull();
+    expect(vehicle("v-n1")!.space).toBe("s-p2");
   });
 
   it("backdated, not before the start, not in the future; a note joins the row's own", async () => {

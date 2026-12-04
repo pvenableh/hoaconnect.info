@@ -3,30 +3,39 @@
  * the community's spaces (docs/spec-spaces.md, "Routes").
  *
  *   member  the spaces currently assigned to a unit they currently occupy:
- *           label, type, member note, map, placement, their unit and the
- *           current assignment's start. Nothing of any other space, not even
- *           how many there are; the filters are not read.
+ *           label, type, member note, map, placement, their unit, the
+ *           current assignment's start and the unit's vehicles on it.
+ *           Nothing of any other space, not even how many there are; the
+ *           filters are not read.
  *   runner  every space, with type, map, placement, status, the current
- *           unit's number and the current start; filtered by `type` (an id,
+ *           unit's number, the current start and how many of the unit's
+ *           vehicles use it; filtered by `type` (an id,
  *           or "none"), `map` (an id, or "none"), `status`, `unit` (an id) and
  *           `q` (label or unit number, case ignored).
  *
  * Sorted by label as people read them ("P-2" before "P-10"). One request:
- * the spaces and the open assignments ride with the role context.
- * (Vehicles on each space come with step 3, when hoa_vehicles.space exists.)
+ * the spaces, the open assignments and the vehicles on spaces ride with the
+ * role context. A vehicle counts only while its unit holds the space
+ * (vehicles.ts `vehiclesBySpace`).
  */
 import { spaceStatusOf } from "#core/shared/spaces/records";
 import { byLabel, runnerSpaceOut, spaceOutFor, startsOnBySpace, type RunnerSpaceOut, type SpaceOut } from "#core/shared/spaces/view";
-import { openAssignmentsSpec, readSpacesAs, spaceText, spacesOrgId, spacesSpec } from "#core/server/utils/space-reads";
+import { vehiclesBySpace } from "#core/shared/spaces/vehicles";
+import { openAssignmentsSpec, readSpacesAs, spaceText, spaceVehiclesSpec, spacesOrgId, spacesSpec } from "#core/server/utils/space-reads";
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event);
   const orgId = await spacesOrgId({ orgId: q.orgId, slug: q.slug });
-  const { viewer, rows } = await readSpacesAs(event, orgId, { spaces: spacesSpec(orgId), open: openAssignmentsSpec(orgId) });
+  const { viewer, rows } = await readSpacesAs(event, orgId, {
+    spaces: spacesSpec(orgId),
+    open: openAssignmentsSpec(orgId),
+    vehicles: spaceVehiclesSpec(orgId),
+  });
   const startsOn = startsOnBySpace(rows.open);
+  const vehicles = vehiclesBySpace(rows.vehicles, rows.spaces);
 
   if (!viewer.runs) {
-    const spaces = (rows.spaces ?? []).map((s) => spaceOutFor(s, viewer, startsOn)).filter((s): s is SpaceOut => !!s);
+    const spaces = (rows.spaces ?? []).map((s) => spaceOutFor(s, viewer, startsOn, vehicles)).filter((s): s is SpaceOut => !!s);
     return { spaces: spaces.sort(byLabel), canRun: false };
   }
 
@@ -46,6 +55,6 @@ export default defineEventHandler(async (event) => {
       s.label.toLocaleLowerCase("en-US").includes(needle) ||
       (s.unit?.unit_number ?? "").toLocaleLowerCase("en-US").includes(needle));
 
-  const spaces = (rows.spaces ?? []).map((s) => runnerSpaceOut(s, startsOn)).filter(keep).sort(byLabel);
+  const spaces = (rows.spaces ?? []).map((s) => runnerSpaceOut(s, startsOn, vehicles)).filter(keep).sort(byLabel);
   return { spaces, canRun: true, query: { type, map, status, unit, q: needle || null } };
 });

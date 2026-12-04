@@ -84,6 +84,23 @@ export function spaceHistorySpec(orgId: string, spaceId: string): ReadSpec {
   };
 }
 
+/** A vehicle as the spaces routes read it: enough to place it and show it. */
+export const SPACE_VEHICLE_FIELDS = ["id", "space", "unit_id", "status", "make", "model", "year", "license_plate", "image"] as const;
+
+/**
+ * The community's vehicles that point at a space (`spaceId`: only that one).
+ * Archived ones too: release and replace clear every link, and view.ts drops
+ * archived ones from what it shows.
+ */
+export function spaceVehiclesSpec(orgId: string, spaceId?: string): ReadSpec {
+  return {
+    collection: "hoa_vehicles",
+    filter: { organization: { _eq: orgId }, space: spaceId ? { _eq: spaceId } : { _nnull: true } },
+    fields: [...SPACE_VEHICLE_FIELDS],
+    limit: -1,
+  };
+}
+
 /** How many history rows one space has. */
 export function spaceHistoryCountSpec(orgId: string, spaceId: string): BatchSpec {
   return { collection: "hoa_space_assignments", count: "*", filter: { space: { _eq: spaceId }, organization: { _eq: orgId } } };

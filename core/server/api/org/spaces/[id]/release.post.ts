@@ -10,17 +10,16 @@
  * still freed. The unit's current occupants are told in the app; no ledger
  * row (Decided 7).
  *
- * Vehicles: `hoa_vehicles.space` does not exist until build step 3, so no
- * vehicle is read or cleared here yet. Step 3 reads the vehicles with
- * `space` = this space into `decideRelease` and clears its `clearVehicles`.
+ * Vehicles: every vehicle whose `space` is this one is read with the space
+ * and cleared with one updateItems after the space is freed.
  *
  * Who: whoever runs spaces. One read before the writes.
  */
-import { updateItem } from "@directus/sdk";
+import { updateItem, updateItems } from "@directus/sdk";
 import { ASSIGN_REFUSAL_TEXT, currentAssignment, decideRelease } from "#core/shared/spaces/assignments";
 import { MAX_ASSIGNMENT_NOTE_LENGTH, checkAssignmentNote, refId } from "#core/shared/spaces/records";
 import { runnerSpaceOut } from "#core/shared/spaces/view";
-import { readSpacesAs, refuseSpaces, spaceHistorySpec, spaceParam, spaceSpec, spacesOrgId } from "#core/server/utils/space-reads";
+import { readSpacesAs, refuseSpaces, spaceHistorySpec, spaceParam, spaceSpec, spaceVehiclesSpec, spacesOrgId } from "#core/server/utils/space-reads";
 import { requireRunsSpaces } from "#core/server/utils/space-access";
 import { notifySpaceUnit } from "#core/server/utils/space-notices";
 
@@ -31,6 +30,7 @@ export default defineEventHandler(async (event) => {
   const { viewer, rows, userId, today, now } = await readSpacesAs(event, orgId, {
     space: spaceSpec(orgId, id),
     history: spaceHistorySpec(orgId, id),
+    vehicles: spaceVehiclesSpec(orgId, id),
   });
   requireRunsSpaces(viewer, "Releasing spaces");
 
@@ -38,8 +38,7 @@ export default defineEventHandler(async (event) => {
   if (!space) refuseSpaces(404, "No such space in this community.", "not_found");
   const history = rows.history ?? [];
 
-  // Step 3 (vehicles): pass the vehicles whose `space` is this one.
-  const decision = decideRelease(space, history, [], { endsOn: raw?.endsOn }, today);
+  const decision = decideRelease(space, history, rows.vehicles ?? [], { endsOn: raw?.endsOn }, today);
   if (decision.ok === false) {
     refuseSpaces(decision.reason === "not_assigned" || decision.reason === "before_start" ? 409 : 400, ASSIGN_REFUSAL_TEXT[decision.reason], decision.reason);
   }
@@ -58,6 +57,9 @@ export default defineEventHandler(async (event) => {
     await directus.request(updateItem("hoa_space_assignments" as any, decision.end.id, end as any, { fields: ["id"] } as any));
   }
   await directus.request(updateItem("hoa_spaces" as any, id, decision.space as any, { fields: ["id"] } as any));
+  if (decision.clearVehicles.length) {
+    await directus.request(updateItems("hoa_vehicles" as any, [...decision.clearVehicles], { space: null } as any, { fields: ["id"] } as any));
+  }
 
   const unitId = refId(current?.unit) ?? refId(space.current_unit);
   const notified = unitId
@@ -76,6 +78,7 @@ export default defineEventHandler(async (event) => {
   return {
     space: runnerSpaceOut({ ...space, ...decision.space }, new Map()),
     ended: decision.end ? { id: decision.end.id, ends_on: decision.end.endsOn } : null,
+    vehiclesCleared: decision.clearVehicles.length,
     notified,
   };
 });

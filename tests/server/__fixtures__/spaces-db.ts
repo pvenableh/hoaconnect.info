@@ -14,6 +14,10 @@
  *   map-grid  grid 2 × 4: L-1 (102) at 1·1, L-2 (free) at 1·2
  *   map-side  floor plan: P-20 (103), nobody else's
  *   (none)    Bike 1: out of service, with an ended assignment
+ *
+ * Vehicles (hoa_vehicles.space): 101's Honda on P-1; 102's Tesla on P-2 and
+ * its archived Volvo on P-3; 102's Saab still pointing at P-1, 101's space
+ * (a stale link: it must show nowhere); 103's Mini on no space.
  */
 import { vi } from "vitest";
 import { RELATIONS, readSpec, stubIdeaGlobals, type IdeaState } from "./ideas-db";
@@ -31,6 +35,7 @@ Object.assign(RELATIONS, {
   hoa_units: { organization: "hoa_organizations" },
   hoa_member_units: { unit_id: "hoa_units", member_id: "hoa_members" },
   hoa_members: { user: "directus_users", organization: "hoa_organizations" },
+  hoa_vehicles: { space: "hoa_spaces", unit_id: "hoa_units", organization: "hoa_organizations", member_id: "hoa_members" },
 });
 
 export interface SpaceWho {
@@ -134,6 +139,13 @@ export function spacesDb(): Record<string, any[]> {
       { id: "a-bike", space: "s-bike", organization: ORG, unit: "u102", unit_number: "102", starts_on: "2024-01-01", ends_on: "2024-12-31", note: "Old rack", assigned_by: "uAd", ended_by: "uBd" },
       { id: "a-foreign", space: "s-foreign", organization: OTHER, unit: "uF1", unit_number: "F1", starts_on: "2026-01-01", ends_on: null, note: null },
     ],
+    hoa_vehicles: [
+      { id: "v-o1", organization: ORG, unit_id: "u101", member_id: "mO", space: "s-p1", status: "published", make: "Honda", model: "Fit", year: "2019", license_plate: "OWN-101", image: null },
+      { id: "v-n1", organization: ORG, unit_id: "u102", member_id: "mN", space: "s-p2", status: "published", make: "Tesla", model: "Model 3", year: "2022", license_plate: "NBR-102", image: null },
+      { id: "v-n2", organization: ORG, unit_id: "u102", member_id: "mN", space: "s-p1", status: "published", make: "Saab", model: "900", year: "1991", license_plate: "STALE-102", image: null },
+      { id: "v-n3", organization: ORG, unit_id: "u102", member_id: "mT", space: "s-p3", status: "archived", make: "Volvo", model: "240", year: "1988", license_plate: "OLD-102", image: null },
+      { id: "v-sd", organization: ORG, unit_id: "u103", member_id: "mSd", space: null, status: "published", make: "Mini", model: "Cooper", year: "2015", license_plate: "SIDE-103", image: null },
+    ],
     directus_files: [
       { id: FILE.plan, type: "image/jpeg", description: "record-space-map", filename_download: "space-map.jpg", filesize: 5000 },
       { id: FILE.sidePlan, type: "image/jpeg", description: "record-space-map", filename_download: "space-map.jpg", filesize: 3000 },
@@ -186,4 +198,4 @@ export function stringsIn(value: unknown): string[] {
 }
 
 /** What another unit's spaces would show if they leaked: their labels, ids, notes, unit and status words. */
-export const NEIGHBOUR_SECRETS = ["P-2", "P-3", "L-1", "s-p2", "s-p3", "s-l1", "u102", "102", "Neighbour's note", "Low clearance", "P-9", "s-p9", "P-10", "s-p10", "L-2", "s-l2", "assigned", "available", "out_of_service", "Bike 1"];
+export const NEIGHBOUR_SECRETS = ["Tesla", "NBR-102", "v-n1", "Saab", "STALE-102", "v-n2", "Volvo", "OLD-102", "v-n3", "P-2", "P-3", "L-1", "s-p2", "s-p3", "s-l1", "u102", "102", "Neighbour's note", "Low clearance", "P-9", "s-p9", "P-10", "s-p10", "L-2", "s-l2", "assigned", "available", "out_of_service", "Bike 1"];

@@ -2619,6 +2619,8 @@ export interface HoaVehicle {
 	start_date?: string | null;
 	/** @description Set on move-out instead of deleting */
 	end_date?: string | null;
+	/** @description One of its unit's current spaces, or empty. Checked by the vehicle routes; cleared when the space is released or reassigned. Replaces parking_spot. */
+	space?: HoaSpace | string | null;
 }
 
 export interface HoaVendor {

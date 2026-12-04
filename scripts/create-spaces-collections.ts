@@ -12,8 +12,13 @@
  *   hoa_space_assignments  the history: one row per assignment, at most one
  *                          current (ends_on null) per space
  *
- * Not here yet: hoa_vehicles.space (Build order step 3 adds it, in this
- * script's second part, once the vehicle routes are ready for it).
+ * Second part (Build order step 3): `hoa_vehicles.space`, an M2O to
+ * hoa_spaces, SET NULL: which of its unit's spaces the vehicle uses. Members
+ * already read their own hoa_vehicles rows (`memberLevel: read_only`, every
+ * field), so the new field needs no permission change; the label behind it
+ * is only ever read by routes on the app's token. `parking_spot` stays until
+ * the step that drops it. Run after the four collections exist (a rerun of
+ * the whole script skips them and adds only this field).
  *
  * No permissions here: no Directus policy reads or writes any of them. Every
  * read and write is a route under /api/org/spaces with the app's token, so the
@@ -362,6 +367,21 @@ async function createAssignments(): Promise<void> {
   await addDateCreated(c);
 }
 
+// ── hoa_vehicles.space (part two) ──────────────────────────────────────────
+
+async function createVehicleSpace(): Promise<void> {
+  const c = "hoa_vehicles";
+  console.log(`\n🚗 ${c}.space`);
+  await requireCollection(c, "the vehicles setup");
+  await addOptionalRelation(
+    c,
+    "space",
+    "hoa_spaces",
+    "{{label}}",
+    "One of its unit's current spaces, or empty. Checked by the vehicle routes; cleared when the space is released or reassigned. Replaces parking_spot."
+  );
+}
+
 async function main(): Promise<void> {
   console.log(`🚀 Spaces${DRY_RUN ? " (dry run)" : ""}`);
   await requireCollection("hoa_organizations", "the organizations setup");
@@ -370,7 +390,8 @@ async function main(): Promise<void> {
   await createMaps();
   await createSpaces();
   await createAssignments();
-  console.log("\n🔐 Permissions: none. No policy reads or writes the space collections.");
+  await createVehicleSpace();
+  console.log("\n🔐 Permissions: none. No policy reads or writes the space collections; hoa_vehicles.space rides the existing member read.");
   console.log(DRY_RUN ? "\n✅ Dry run complete. Nothing was written." : "\n✅ Done. Next: pnpm generate:types.");
 }
 

@@ -116,6 +116,8 @@ describe("a member's spaces", () => {
         unit: { id: "u101", unit_number: "101" },
         starts_on: "2026-01-15",
         member_note: "Left gate",
+        // Their Honda; never 102's Saab, whose stale link still names P-1.
+        vehicles: [{ id: "v-o1", make: "Honda", model: "Fit", year: "2019", license_plate: "OWN-101", image: null }],
       },
     ]);
     expect(answer).not.toHaveProperty("query");
@@ -153,6 +155,25 @@ describe("a member's spaces", () => {
     expectNothingOfOthers(errors);
   });
 
+  it("vehicles on their spaces are their unit's only: not archived ones, not another unit's stale link", async () => {
+    state.who = WHO.tenant;
+    const answer = await list();
+    const byLabel = Object.fromEntries(answer.spaces.map((s: any) => [s.label, s.vehicles.map((v: any) => v.license_plate)]));
+    expect(byLabel).toEqual({ "L-1": [], "P-2": ["NBR-102"], "P-3": [] });
+
+    state.who = WHO.owner;
+    const own = await one("s-p1");
+    expect(own.space.vehicles.map((v: any) => v.id)).toEqual(["v-o1"]);
+    expect(own).not.toHaveProperty("vehicles");
+    expectNothingOfOthers(own);
+
+    state.who = WHO.side;
+    const side = await list();
+    expect(side.spaces).toEqual([expect.objectContaining({ label: "P-20", vehicles: [] })]);
+    expectNothingOfOthers(side, ["s-p20", "P-20"]);
+    expect(JSON.stringify(side)).not.toMatch(/OWN-101|Honda/);
+  });
+
   it("an ended tenancy sees nothing of the unit's spaces", async () => {
     state.who = WHO.pastTenant;
     await expect(one("s-p2")).rejects.toMatchObject({ statusCode: 404 });
@@ -174,6 +195,18 @@ describe("a runner's spaces", () => {
       kind: "full", status: "assigned", unit: { id: "u102", unit_number: "102" }, starts_on: "2025-06-01", notes: "Low clearance",
     });
     expect(spaces.find((s: any) => s.id === "s-bike")).toMatchObject({ status: "out_of_service", type: { id: "t-old", label: "Carport" }, map: null, unit: null, starts_on: null });
+  });
+
+  it("a vehicle count per space: the holding unit's live vehicles only", async () => {
+    const { spaces } = await list();
+    const counts = Object.fromEntries(spaces.map((s: any) => [s.label, s.vehicle_count]));
+    expect(counts).toMatchObject({ "P-1": 1, "P-2": 1, "P-3": 0, "P-9": 0, "P-20": 0, "L-1": 0 });
+  });
+
+  it("one space's vehicles, for a runner", async () => {
+    const { vehicles } = await one("s-p1");
+    expect(vehicles).toEqual([{ id: "v-o1", make: "Honda", model: "Fit", year: "2019", license_plate: "OWN-101", image: null }]);
+    expect((await one("s-p9")).vehicles).toEqual([]);
   });
 
   it("filters: type, map, status, unit and q (label or unit number)", async () => {

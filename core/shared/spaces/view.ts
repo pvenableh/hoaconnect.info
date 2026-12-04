@@ -4,10 +4,15 @@
  * and nothing else shapes a space, so a member answer is made in one place:
  *
  *   runner   every field of the row, the type, the map, the current unit's
- *            number and the current assignment's start.
+ *            number and the current assignment's start; in a list, how many
+ *            of the unit's vehicles use it.
  *   own      a space of a unit the member currently occupies: label, type,
- *            member note, map, placement, its unit and since when. Never
- *            `notes`, `status` or history.
+ *            member note, map, placement, its unit and since when, and the
+ *            unit's vehicles on it. Never `notes`, `status` or history.
+ *
+ * Vehicles come from vehicles.ts `vehiclesBySpace`: a vehicle is on a space
+ * only while its unit is the space's current unit, so an own space carries
+ * that unit's cars and never another's.
  *   shape    another placed space on a map the member sees: its placement
  *            alone, no id. Shapes are listed in placement order, so not even
  *            the order of the labels comes through (Decided 2).
@@ -17,6 +22,10 @@
 import { mapSpacesForViewer, spaceForViewer, type SpaceViewer } from "./access";
 import { mapKindOf, placementOf, refId, spaceStatusOf, type Placement, type SpaceMapKind, type SpaceStatus } from "./records";
 import { spaceTypeIconOf, spaceTypeLabelOf, type SpaceTypeIcon } from "./types";
+import type { SpaceVehicleOut } from "./vehicles";
+
+/** Vehicles on each space (vehicles.ts `vehiclesBySpace`). */
+export type VehiclesBySpace = ReadonlyMap<string, readonly SpaceVehicleOut[]>;
 
 export interface SpaceTypeOut {
   readonly id: string;
@@ -58,6 +67,8 @@ export interface RunnerSpaceOut {
   readonly notes: string | null;
   readonly member_note: string | null;
   readonly sort: number;
+  /** How many of the unit's vehicles use it: set when the route read the vehicles. */
+  readonly vehicle_count?: number;
 }
 
 /** A space of the member's own unit. */
@@ -71,6 +82,8 @@ export interface OwnSpaceOut {
   readonly unit: SpaceUnitRef | null;
   readonly starts_on: string | null;
   readonly member_note: string | null;
+  /** The unit's vehicles on it: set when the route read the vehicles. */
+  readonly vehicles?: readonly SpaceVehicleOut[];
 }
 
 /** Another space on a map the member sees. */
@@ -145,7 +158,7 @@ export function startsOnBySpace(openRows: readonly any[] | undefined): Map<strin
   return out;
 }
 
-export function runnerSpaceOut(row: any, startsOn: ReadonlyMap<string, string>): RunnerSpaceOut {
+export function runnerSpaceOut(row: any, startsOn: ReadonlyMap<string, string>, vehicles?: VehiclesBySpace): RunnerSpaceOut {
   const id = str(row?.id);
   return {
     kind: "full",
@@ -160,6 +173,7 @@ export function runnerSpaceOut(row: any, startsOn: ReadonlyMap<string, string>):
     notes: row?.notes ?? null,
     member_note: row?.member_note ?? null,
     sort: Number(row?.sort) || 0,
+    ...(vehicles ? { vehicle_count: vehicles.get(id)?.length ?? 0 } : {}),
   };
 }
 
@@ -167,10 +181,10 @@ export function runnerSpaceOut(row: any, startsOn: ReadonlyMap<string, string>):
  * One space for the viewer, or null when they may not see it: the runner's
  * row, a member's own space, and nothing else (a list never carries shapes).
  */
-export function spaceOutFor(row: any, viewer: SpaceViewer, startsOn: ReadonlyMap<string, string>): SpaceOut | null {
+export function spaceOutFor(row: any, viewer: SpaceViewer, startsOn: ReadonlyMap<string, string>, vehicles?: VehiclesBySpace): SpaceOut | null {
   const view = spaceForViewer(row ?? {}, viewer);
   if (!view) return null;
-  if (view.kind === "full") return runnerSpaceOut(row, startsOn);
+  if (view.kind === "full") return runnerSpaceOut(row, startsOn, vehicles);
   if (view.kind !== "own") return null;
   const id = str(view.id);
   return {
@@ -183,6 +197,7 @@ export function spaceOutFor(row: any, viewer: SpaceViewer, startsOn: ReadonlyMap
     unit: unitRef(row?.current_unit),
     starts_on: startsOn.get(id) ?? null,
     member_note: view.member_note,
+    ...(vehicles ? { vehicles: [...(vehicles.get(id) ?? [])] } : {}),
   };
 }
 

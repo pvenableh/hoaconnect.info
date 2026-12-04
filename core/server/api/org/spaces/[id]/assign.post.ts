@@ -9,16 +9,19 @@
  * `decideAssign`). Writes the history row (id from (space, starts_on, round),
  * so a double click writes one: the second answers 409), with the unit's
  * number frozen on it, ends the replaced row, and sets the space's `status`
- * and `current_unit`. The unit's current occupants are told in the app (and,
+ * and `current_unit`. Every vehicle still pointing at the space that is not
+ * the new unit's loses its `space` (on a replace, the previous unit's cars;
+ * one updateItems). The unit's current occupants are told in the app (and,
  * on a replace, the previous unit's); no ledger row (Decided 7).
  *
  * Who: whoever runs spaces. One read before the writes: the space, its
  * history, the unit and its links ride with the role context.
  */
-import { createItem, updateItem } from "@directus/sdk";
+import { createItem, updateItem, updateItems } from "@directus/sdk";
 import { ASSIGN_REFUSAL_TEXT, currentAssignment, decideAssign } from "#core/shared/spaces/assignments";
 import { MAX_ASSIGNMENT_NOTE_LENGTH, checkAssignmentNote, refId } from "#core/shared/spaces/records";
 import { assignmentOut, runnerSpaceOut } from "#core/shared/spaces/view";
+import { vehiclesToClear } from "#core/shared/spaces/vehicles";
 import {
   readSpacesAs,
   refuseSpaces,
@@ -27,6 +30,7 @@ import {
   spaceSpec,
   spaceText,
   spaceUnitSpec,
+  spaceVehiclesSpec,
   spacesOrgId,
   unitOccupantsSpec,
 } from "#core/server/utils/space-reads";
@@ -47,6 +51,7 @@ export default defineEventHandler(async (event) => {
     history: spaceHistorySpec(orgId, id),
     unit: spaceUnitSpec(orgId, unitId),
     occupants: unitOccupantsSpec(orgId, [unitId]),
+    vehicles: spaceVehiclesSpec(orgId, id),
   });
   requireRunsSpaces(viewer, "Assigning spaces");
 
@@ -92,6 +97,10 @@ export default defineEventHandler(async (event) => {
     await directus.request(updateItem("hoa_space_assignments" as any, decision.end.id, { ends_on: decision.end.endsOn, ended_by: userId } as any, { fields: ["id"] } as any));
   }
   await directus.request(updateItem("hoa_spaces" as any, id, decision.space as any, { fields: ["id"] } as any));
+  const cleared = vehiclesToClear(rows.vehicles, id, unitId);
+  if (cleared.length) {
+    await directus.request(updateItems("hoa_vehicles" as any, cleared, { space: null } as any, { fields: ["id"] } as any));
+  }
 
   const label = String(space.label ?? "");
   let notified = await notifySpaceUnit({
@@ -106,6 +115,7 @@ export default defineEventHandler(async (event) => {
     space: runnerSpaceOut(next, new Map([[id, decision.startsOn]])),
     assignment: assignmentOut({ ...row, date_created: now.toISOString() }),
     ended: decision.end ? { id: decision.end.id, ends_on: decision.end.endsOn } : null,
+    vehiclesCleared: cleared.length,
     notified,
   };
 });
