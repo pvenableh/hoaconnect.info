@@ -36,6 +36,9 @@
  *     decision-files.ts): whoever runs decisions, drafts included, and a
  *     member its audience reaches once it is open. A file no option or cover
  *     names is served to no one.
+ *   - **An idea's photo** (`record-idea`) is decided by `mayOpenIdeaFile`
+ *     (idea-files.ts): whoever may see that idea; a hidden idea's photos only
+ *     its author and whoever runs ideas. One no idea names is served to no one.
  *   - **A meeting's file** marked `record-meeting` (an image included, which
  *     the public file rule would otherwise serve by type) is decided by
  *     `mayOpenMeetingFile` alone; one no meeting names is served to no one
@@ -56,6 +59,7 @@ import { mayOpenExpenseReceipt } from "#core/server/utils/expense-receipts";
 import { mayOpenPresentationSlide } from "#core/server/utils/presentation-access";
 import { mayOpenMeetingFile } from "#core/server/utils/meeting-audience";
 import { mayOpenDecisionFile } from "#core/server/utils/decision-files";
+import { mayOpenIdeaFile } from "#core/server/utils/idea-files";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,6 +104,15 @@ export default defineEventHandler(async (event) => {
   // A decision's file: file → option or cover → decision → the See rule.
   if (file.description === RECORD_FILE_MARKS.decision) {
     if ((await mayOpenDecisionFile(event, id)) !== true) {
+      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
+    }
+    return streamDirectusFile(event, file);
+  }
+
+  // An idea's photo: file → idea → the See rule (a hidden idea's: its author
+  // and whoever runs ideas). A marked file no idea names is served to no one.
+  if (file.description === RECORD_FILE_MARKS.idea) {
+    if ((await mayOpenIdeaFile(event, id)) !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
     return streamDirectusFile(event, file);

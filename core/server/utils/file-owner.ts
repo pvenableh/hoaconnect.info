@@ -45,6 +45,10 @@ export const JUNCTION_OWNERS: Array<{ collection: string; parentField: string }>
   { collection: "hoa_meetings_files", parentField: "hoa_meetings_id" },
   { collection: "hoa_projects_files", parentField: "hoa_projects_id" },
   { collection: "hoa_project_events_files", parentField: "hoa_project_events_id" },
+  // An idea's photos. The asset proxy decides them by `mayOpenIdeaFile` before
+  // it gets here (their `record-idea` mark); listed so the file still resolves
+  // to its community (an email's attachment check, the meeting-file marker).
+  { collection: "hoa_ideas_images", parentField: "hoa_ideas_id" },
 ];
 
 const asId = (v: unknown): string | null =>
