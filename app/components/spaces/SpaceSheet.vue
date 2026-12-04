@@ -156,9 +156,9 @@ const carName = (v: SpaceVehicle) => [v.year, v.make, v.model].filter(Boolean).j
         <SpacesSpaceStatusChip :status="space.status" />
         <span v-if="space.unit" class="text-sm t-text">Unit {{ space.unit.unit_number }}<template v-if="space.starts_on"> since {{ fmt(space.starts_on) }}</template></span>
         <span class="flex-1" />
-        <AppButton v-if="space.status === 'available'" size="sm" :disabled="busy" @click="emit('assign', space)">Assign</AppButton>
-        <AppButton v-if="space.status === 'assigned'" size="sm" variant="outline" :disabled="busy" @click="emit('assign', space)">Replace</AppButton>
-        <AppButton v-if="space.status === 'assigned'" size="sm" variant="outline" :disabled="busy" @click="emit('release', space)">Release</AppButton>
+        <AppButton type="button" v-if="space.status === 'available'" size="sm" :disabled="busy" @click="emit('assign', space)">Assign</AppButton>
+        <AppButton type="button" v-if="space.status === 'assigned'" size="sm" variant="outline" :disabled="busy" @click="emit('assign', space)">Replace</AppButton>
+        <AppButton type="button" v-if="space.status === 'assigned'" size="sm" variant="outline" :disabled="busy" @click="emit('release', space)">Release</AppButton>
       </section>
 
       <form id="space-edit-form" class="grid gap-4" @submit.prevent="save">
@@ -229,9 +229,9 @@ const carName = (v: SpaceVehicle) => [v.year, v.make, v.model].filter(Boolean).j
       </section>
 
       <section class="flex flex-wrap gap-2" aria-label="More">
-        <AppButton v-if="space.status === 'available'" variant="outline" size="sm" :disabled="busy" @click="setStatus('out_of_service')">Mark out of service</AppButton>
-        <AppButton v-if="space.status === 'out_of_service'" variant="outline" size="sm" :disabled="busy" @click="setStatus('available')">Back in service</AppButton>
-        <AppButton v-if="space.status !== 'assigned'" variant="ghost" size="sm" class="text-destructive" :disabled="busy" @click="remove">Delete</AppButton>
+        <AppButton type="button" v-if="space.status === 'available'" variant="outline" size="sm" :disabled="busy" @click="setStatus('out_of_service')">Mark out of service</AppButton>
+        <AppButton type="button" v-if="space.status === 'out_of_service'" variant="outline" size="sm" :disabled="busy" @click="setStatus('available')">Back in service</AppButton>
+        <AppButton type="button" v-if="space.status !== 'assigned'" variant="ghost" size="sm" class="text-destructive" :disabled="busy" @click="remove">Delete</AppButton>
       </section>
     </div>
     <template #footer>
