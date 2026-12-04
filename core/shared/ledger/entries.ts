@@ -26,6 +26,7 @@
 import type { LedgerActor, LedgerEntry, LedgerVisibility } from "./entry";
 import { LEDGER_SCHEMA_VERSION } from "./entry";
 import { defaultVisibilityFor } from "./events";
+import { ideaLedgerOutcome } from "../ideas/status";
 import {
   MANAGER_GRANT_KEYS,
   grantLabel,
@@ -698,6 +699,101 @@ export function buildBallotExtendedEntry(input: {
       title,
       previous_closes_at: from.toISOString(),
       closes_at: to.toISOString(),
+    },
+  };
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * idea_approved · idea_declined · idea_done
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * An idea, as the ledger may carry it. There is deliberately no author here,
+ * not even an optional one: the ledger is permanent and owner-visible, and
+ * who suggested something the board then decided is not the community's
+ * record (docs/spec-ideas.md, "The ledger"). The builder copies only these
+ * keys, so a caller that hands over a whole row cannot leak `user_created`.
+ */
+export interface IdeaLedgerSubject {
+  readonly ideaId: string;
+  readonly title: string;
+  /** The category's label; null shows as Other. */
+  readonly category: string | null;
+  readonly supportCount: number;
+  readonly decision: { readonly id: string; readonly title: string } | null;
+  readonly project: { readonly id: string; readonly title: string } | null;
+}
+
+const IDEA_OUTCOME_WORDS = { approved: "approved", declined: "declined", done: "done" } as const;
+
+/**
+ * The entry for an idea reaching an outcome: approved, declined or done.
+ * Anything else (submitted, under review, voting, an unknown status, or a move
+ * the table refuses) returns null; the idea's own history keeps those.
+ *
+ * **A reversal** (approved → declined, done → approved) writes the new
+ * status's entry carrying the outcome it replaces, as `poll_reopened` carries
+ * the result it sets aside: a ledger that said "approved" and never mentions
+ * the board changing its mind would be technically true and misleading.
+ *
+ * The actor is whoever changed the status (someone who runs ideas), never the
+ * idea's author.
+ */
+export function buildIdeaOutcomeEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly idea: IdeaLedgerSubject;
+  readonly from: string | null | undefined;
+  readonly to: string | null | undefined;
+  readonly note: string | null | undefined;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry | null {
+  const outcome = ideaLedgerOutcome(input.from, input.to);
+  if (!outcome) return null;
+  const to = input.to as keyof typeof IDEA_OUTCOME_WORDS;
+
+  const i = input.idea;
+  const title = i.title?.trim() || "An untitled idea";
+  const note = input.note?.trim() || null;
+  const support = Math.max(0, Math.trunc(Number(i.supportCount) || 0));
+
+  let summary: string;
+  if (outcome.replaces) {
+    summary = `Idea “${title}” was marked ${IDEA_OUTCOME_WORDS[to]}, replacing ${IDEA_OUTCOME_WORDS[outcome.replaces]}`;
+  } else if (to === "declined") {
+    summary = `Idea “${title}” is not going ahead`;
+  } else {
+    summary = `Idea “${title}” was ${to === "done" ? "marked done" : "approved"}`;
+  }
+  summary += note ? `: ${note}` : ".";
+  if (note && !/[.!?…]$/.test(note)) summary += ".";
+
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: outcome.eventType,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(outcome.eventType),
+    summary,
+    payload: {
+      organization_name: input.organizationName,
+      idea_id: i.ideaId,
+      title,
+      category: i.category?.trim() || "Other",
+      status: to,
+      previous_status: String(input.from),
+      replaces: outcome.replaces,
+      note,
+      decision_id: i.decision?.id ?? null,
+      decision_title: i.decision?.title ?? null,
+      project_id: i.project?.id ?? null,
+      project_title: i.project?.title ?? null,
+      support_count: support,
     },
   };
 }

@@ -99,7 +99,7 @@ describe("the ledger", () => {
   it("records approved, declined and done, and nothing else", () => {
     expect(ideaLedgerOutcome("under_review", "approved")).toEqual({ eventType: "idea_approved", replaces: null });
     expect(ideaLedgerOutcome("voting", "declined")).toEqual({ eventType: "idea_declined", replaces: null });
-    expect(ideaLedgerOutcome("approved", "done")).toEqual({ eventType: "idea_done", replaces: "approved" });
+    expect(ideaLedgerOutcome("approved", "done")).toEqual({ eventType: "idea_done", replaces: null });
     for (const [from, to] of [
       ["submitted", "under_review"],
       ["under_review", "voting"],
@@ -123,5 +123,6 @@ describe("the ledger", () => {
     expect(ideaLedgerOutcome("done", "approved")).toEqual({ eventType: "idea_approved", replaces: "done" });
     expect(isReversal("under_review", "approved")).toBe(false);
     expect(isReversal("declined", "under_review")).toBe(false);
+    expect(isReversal("approved", "done")).toBe(false);
   });
 });

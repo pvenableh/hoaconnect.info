@@ -329,6 +329,35 @@ const CATALOGUE = [
     defaultVisibility: "owners",
     note: "An open ballot's deadline moved later. The old and new deadline; never a count, since the ballot is still open.",
   },
+  // Ideas (docs/spec-ideas.md, "The ledger"): the board's outcome on a
+  // member's idea. Never the author, even on a named idea: the ledger is
+  // permanent and owner-visible, and the author's standing in a decision the
+  // board took is not the record. Submitted, under review and voting are the
+  // idea's own history (hoa_idea_events), not the community's record.
+  {
+    key: "idea_approved",
+    label: "Idea approved",
+    icon: "lightbulb",
+    category: "governance",
+    defaultVisibility: "owners",
+    note: "The board approved a member's idea. Title, category, note, linked decision and project, support count; never the author. On a reversal, carries the outcome it replaces.",
+  },
+  {
+    key: "idea_declined",
+    label: "Idea declined",
+    icon: "lightbulb-off",
+    category: "governance",
+    defaultVisibility: "owners",
+    note: "The board decided a member's idea is not going ahead, with its reason. Never the author. On a reversal, carries the outcome it replaces.",
+  },
+  {
+    key: "idea_done",
+    label: "Idea done",
+    icon: "circle-check",
+    category: "governance",
+    defaultVisibility: "owners",
+    note: "An approved idea was marked done. Never the author.",
+  },
   {
     key: "ai_action_executed",
     label: "AI action carried out",

@@ -14,9 +14,9 @@
  * - `voting` is the decision OPENING: the open route moves every linked idea
  *   that may go there. By hand (the status route) it needs a linked decision,
  *   so "Put to a vote" always has a decision to link to.
- * - approved, declined and done are the ledger's outcomes. A change from one
- *   outcome to another (approved → declined, done → approved) is a reversal:
- *   the new status's entry carries the status it replaces.
+ * - approved, declined and done are the ledger's outcomes. A reversal
+ *   (approved → declined, done → approved) writes the new status's entry
+ *   carrying the status it replaces; approved → done is progress, not one.
  *
  * Pure: no Directus, no H3, no clock.
  */
@@ -74,9 +74,19 @@ export function noteRequired(to: unknown): boolean {
   return statusOf(to) === "declined";
 }
 
+/**
+ * The reversals: a recorded outcome the board takes back. approved → done is
+ * not one (it carries the approval forward); approved → declined and
+ * done → approved are.
+ */
+export const IDEA_REVERSALS: readonly (readonly [IdeaOutcomeStatus, IdeaOutcomeStatus])[] = [
+  ["approved", "declined"],
+  ["done", "approved"],
+];
+
 /** A reversal: one recorded outcome replaced by another. */
 export function isReversal(from: unknown, to: unknown): boolean {
-  return isOutcomeStatus(from) && isOutcomeStatus(to) && from !== to && canTransition(from, to);
+  return IDEA_REVERSALS.some(([f, t]) => f === from && t === to);
 }
 
 /**
@@ -89,7 +99,7 @@ export function ideaLedgerOutcome(
   to: unknown
 ): { readonly eventType: "idea_approved" | "idea_declined" | "idea_done"; readonly replaces: IdeaOutcomeStatus | null } | null {
   if (!canTransition(from, to) || !isOutcomeStatus(to)) return null;
-  return { eventType: IDEA_LEDGER_EVENTS[to], replaces: isOutcomeStatus(from) ? from : null };
+  return { eventType: IDEA_LEDGER_EVENTS[to], replaces: isReversal(from, to) ? (from as IdeaOutcomeStatus) : null };
 }
 
 export type StatusRefusal = "unknown_status" | "unchanged" | "not_allowed" | "note_required" | "note_too_long" | "no_decision";
