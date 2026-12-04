@@ -9,7 +9,7 @@
  * Backed by the hoa_comments collection (scripts/create-comments-collections.ts).
  */
 
-import type { InjectionKey } from "vue";
+import type { ComputedRef, InjectionKey, Ref } from "vue";
 
 export interface CommentUserRef {
   id: string;
@@ -106,6 +106,58 @@ export interface InternalNotesSource {
 
 export const INTERNAL_NOTES_KEY: InjectionKey<InternalNotesSource> = Symbol("internal-notes");
 
+/**
+ * Targets whose comments are read and written through a route instead of
+ * Directus. A meeting's thread is its audience's (docs/spec-meeting-audience.md),
+ * which no Directus filter can express on a polymorphic comment, so the HOA
+ * Member policy leaves meeting comments out and every viewer comes here.
+ * No realtime: the thread re-reads after each write.
+ */
+export const COMMENT_ROUTES: Readonly<Record<string, (targetId: string) => string>> = {
+  hoa_meetings: (id) => `/api/org/meetings/${encodeURIComponent(id)}/comments`,
+};
+
+/**
+ * A routed thread, shared by every component showing it (the thread, its
+ * composer, each comment) through useState: the first to mount loads it.
+ */
+function useRoutedComments(
+  routeOf: (targetId: string) => string,
+  tid: ComputedRef<string | null | undefined>,
+  orgId: Ref<string | null>
+) {
+  const store = useState<Record<string, Comment[]>>("routed-comments", () => ({}));
+  const loading = useState<Record<string, boolean>>("routed-comments-loading", () => ({}));
+  const key = computed(() => (tid.value && orgId.value ? `${orgId.value}:${routeOf(String(tid.value))}` : ""));
+  const data = computed<Comment[]>(() => (key.value ? store.value[key.value] ?? [] : []));
+  const isLoading = computed(() => !!key.value && loading.value[key.value] === true && !(key.value in store.value));
+
+  const refresh = async () => {
+    const k = key.value;
+    if (!k || !tid.value || !orgId.value) return;
+    loading.value = { ...loading.value, [k]: true };
+    try {
+      const res = await $fetch<{ comments: Comment[] }>(routeOf(String(tid.value)), { query: { orgId: orgId.value } });
+      store.value = { ...store.value, [k]: res.comments ?? [] };
+    } catch (e) {
+      console.error("Failed to load comments:", e);
+      store.value = { ...store.value, [k]: store.value[k] ?? [] };
+    } finally {
+      loading.value = { ...loading.value, [k]: false };
+    }
+  };
+
+  watch(
+    key,
+    (k) => {
+      if (k && !(k in store.value) && !loading.value[k]) void refresh();
+    },
+    { immediate: true }
+  );
+
+  return { data, isLoading, refresh, isConnected: ref(false) };
+}
+
 export const useComments = (
   targetCollection: string,
   targetId: MaybeRefOrGetter<string | null | undefined>
@@ -123,17 +175,20 @@ export const useComments = (
     status: { _neq: "deleted" },
   }));
 
+  const routeOf = COMMENT_ROUTES[targetCollection];
   const {
     data: comments,
     isLoading,
     refresh,
     isConnected,
-  } = useRealtimeSubscription<Comment>(
-    "hoa_comments",
-    COMMENT_FIELDS,
-    filter as unknown as Record<string, any>,
-    ["date_created"]
-  );
+  } = routeOf
+    ? useRoutedComments(routeOf, tid, selectedOrgId)
+    : useRealtimeSubscription<Comment>(
+        "hoa_comments",
+        COMMENT_FIELDS,
+        filter as unknown as Record<string, any>,
+        ["date_created"]
+      );
 
   // Whether the current viewer is allowed to see internal notes is decided by
   // the caller (detail view) — but we also filter defensively here when asked.
@@ -162,6 +217,22 @@ export const useComments = (
     announce?: boolean;
   }) => {
     if (!selectedOrgId.value) throw new Error("No organization selected");
+    if (routeOf) {
+      const { comment } = await $fetch<{ comment: Comment }>(routeOf(String(tid.value)), {
+        method: "POST",
+        body: {
+          orgId: selectedOrgId.value,
+          body: input.body,
+          parentComment: input.parentComment || null,
+          attachments: input.attachments?.length ? input.attachments : undefined,
+          mentionedUsers: input.mentionedUsers?.length ? input.mentionedUsers : undefined,
+          isInternal: input.isInternal || false,
+        },
+      });
+      if (input.announce !== false) announce("hoa_comments", comment?.id);
+      await refresh();
+      return comment;
+    }
     const payload: Partial<Comment> = {
       status: "published",
       target_collection: targetCollection,

@@ -39,7 +39,6 @@ export const useActivityFeed = () => {
   const { user } = useDirectusAuth();
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
   const { list: listAnnouncements } = useDirectusItems("hoa_announcements");
-  const { list: listMeetings } = useDirectusItems("hoa_meetings");
   const { list: listDocuments } = useDirectusItems("hoa_documents");
   const { list: listRequests } = useDirectusItems("hoa_requests");
   const { list: listPolls } = useDirectusItems("hoa_polls");
@@ -100,17 +99,13 @@ export const useActivityFeed = () => {
     }
 
     try {
-      const audience = audienceFilter.map((a) => (a === "board members" ? "board_members" : a));
-      const meetings = (await listMeetings({
-        fields: ["id", "title", "type", "agenda", "meeting_date", "date_created", "is_published", "target_audience"],
-        filter: {
-          organization: { _eq: selectedOrgId.value },
-          is_published: { _eq: true },
-          target_audience: { _in: audience },
-        },
-        sort: ["-date_created"],
-        limit: 20,
-      })) as any[];
+      // The meetings that reach this member, whatever the feed's notice
+      // audience filter says: a meeting's audience is the server's to apply
+      // (docs/spec-meeting-audience.md). Newest first, as the feed shows them.
+      const res = await $fetch<{ meetings: any[] }>("/api/org/meetings/mine", { query: { orgId: selectedOrgId.value } });
+      const meetings = [...(res.meetings || [])]
+        .sort((a, b) => String(b.date_created || "").localeCompare(String(a.date_created || "")))
+        .slice(0, 20);
       all.push(
         ...meetings.map((m) => ({
           id: `meeting-${m.id}`,

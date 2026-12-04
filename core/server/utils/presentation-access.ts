@@ -6,7 +6,8 @@
  *   work = whoever works the `meetings` area (requireAreaWork): admin, a
  *          manager with the grant, a helper or committee holding it
  *   view = an active member, for a published deck on a published meeting that
- *          has started, or with the deck's `show_before_meeting` on
+ *          reaches them (its audience, docs/spec-meeting-audience.md) and has
+ *          started, or with the deck's `show_before_meeting` on
  *
  * The DECISION is the shared file's, pure and tested across the matrix; this
  * file fetches. No Directus policy reads or writes the three collections, so
@@ -25,6 +26,8 @@ import {
   type PresentationAccess,
   type PresentationViewerHats,
 } from "#core/shared/presentations/access";
+import { meetingReaches, type MeetingViewer } from "#core/shared/meetings/audience";
+import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDE_IMAGE_BYTES, PRESENTATION_STATUSES } from "#core/shared/presentations/slides";
 
 const DECKS = "hoa_presentations";
@@ -43,6 +46,7 @@ const LINK_FIELDS = [
   "hoa_meetings_id.title",
   "hoa_meetings_id.meeting_date",
   "hoa_meetings_id.is_published",
+  "hoa_meetings_id.target_audience",
   "hoa_meetings_id.organization",
 ] as const;
 
@@ -93,6 +97,7 @@ export interface DeckMeeting extends DeckMeetingState {
   title: string | null;
   meeting_date: string | null;
   is_published: boolean;
+  target_audience: string | null;
 }
 
 /** The meetings of `orgId` each deck is on, by deck id, in the junction's rows. */
@@ -103,10 +108,26 @@ export function meetingsByDeck(links: readonly any[], orgId: string): Map<string
     const m = link?.hoa_meetings_id;
     if (!deckId || !m || typeof m !== "object" || idOf(m.organization) !== orgId) continue;
     const list = out.get(deckId) ?? [];
-    list.push({ id: String(m.id), title: m.title ?? null, meeting_date: m.meeting_date ?? null, is_published: m.is_published === true });
+    list.push({
+      id: String(m.id),
+      title: m.title ?? null,
+      meeting_date: m.meeting_date ?? null,
+      is_published: m.is_published === true,
+      target_audience: m.target_audience ?? null,
+    });
     out.set(deckId, list);
   }
   return out;
+}
+
+/** Each meeting with whether its audience reaches `viewer` (docs/spec-meeting-audience.md). */
+export function withReach(meetings: readonly DeckMeeting[], viewer: MeetingViewer): DeckMeeting[] {
+  return meetings.map((m) => ({ ...m, reaches: meetingReaches(m.target_audience, viewer) }));
+}
+
+/** A deck's meetings as a route returns them: the audience stays on the server. */
+export function deckMeetingsOut(meetings: readonly DeckMeeting[]) {
+  return meetings.map(({ target_audience: _a, reaches: _r, ...m }) => m);
 }
 
 const bySort = (a: any, b: any) => (Number(a.sort) || 0) - (Number(b.sort) || 0);
@@ -316,10 +337,14 @@ export async function mayOpenPresentationSlide(event: H3Event, fileId: string): 
     const hats = await getPresentationHats(event, orgId);
     if (deckAccess(hats, deck, [], now).canWork) return true;
     if (!hats.isMember || deck.status !== "published") continue;
-    const links = (await getTypedDirectus().request(
-      readItems(LINKS as any, { filter: { hoa_presentations_id: { _eq: deck.id } }, fields: [...LINK_FIELDS], limit: -1 } as any)
-    )) as any[];
-    if (deckAccess(hats, deck, meetingsByDeck(links, orgId).get(String(deck.id)) ?? [], now).canView) return true;
+    const [links, role] = await Promise.all([
+      getTypedDirectus().request(
+        readItems(LINKS as any, { filter: { hoa_presentations_id: { _eq: deck.id } }, fields: [...LINK_FIELDS], limit: -1 } as any)
+      ) as Promise<any[]>,
+      getRoleContext(event, orgId),
+    ]);
+    const meetings = withReach(meetingsByDeck(links, orgId).get(String(deck.id)) ?? [], meetingViewerOf(role.context));
+    if (deckAccess(hats, deck, meetings, now).canView) return true;
   }
   return false;
 }

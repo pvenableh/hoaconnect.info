@@ -314,6 +314,8 @@ export interface Who {
   office?: string | null;
   /** Helper or committee areas (docs/spec-delegation.md). */
   helps?: string[];
+  /** Residency in this community, for audiences (docs/spec-meeting-audience.md). Default none. */
+  residency?: "owner" | "tenant" | "none";
 }
 
 export const PERSONAS = {
@@ -357,6 +359,29 @@ export function stubGlobals(state: { who: Who; db: Db; fail?: { failCreate?: str
   // Each community's library, with its Records folders (org-storage.ts STORAGE_TREE).
   vi.stubGlobal("ensureOrgStorage", async (orgId: string) => storageOf(orgId));
   vi.stubGlobal("getTypedDirectus", () => client);
+  // The caller's role context, as role-context.ts resolves it, on the persona:
+  // residency, the board hat, and whether they work the meetings area. `extra`
+  // reads as the batch's REST fallback would, against the fake.
+  const roleContextOf = () => {
+    const who = state.who;
+    const worksMeetings = !!who.admin || !!who.grants?.meetings || (who.helps ?? []).includes("meetings");
+    return {
+      context: {
+        membershipId: who.memberId ?? null,
+        residency: who.residency ?? "none",
+        hats: { board: !!who.office, admin: !!who.admin },
+        areas: { meetings: { canWork: worksMeetings } },
+      } as any,
+      allowed: !!who.memberId || !!who.admin,
+    };
+  };
+  vi.stubGlobal("getRoleContext", async () => roleContextOf());
+  vi.stubGlobal("getRoleContextWith", async (_e: any, _orgId: string, extra: Record<string, any>) => ({
+    ...roleContextOf(),
+    rows: Object.keys(extra ?? {}).length
+      ? await (await import("#core/server/utils/directus-graphql")).readItemsBatchRest(extra)
+      : {},
+  }));
   // A route's batch runs as the same reads, one by one, against the fake. The
   // access helpers stay on the personas above (readItemsBatch is not stubbed,
   // so accessSnapshot finds no batch reader and they read as before).

@@ -7,7 +7,6 @@ import {
 } from "@/components/ui/dialog";
 import { agendaItems, meetingPlainText } from "#core/shared/meetings/agenda-order";
 
-const { list: listMeetings } = useDirectusItems("hoa_meetings");
 const { currentOrg, selectedOrgId } = await useSelectedOrg();
 const organization = computed(() => currentOrg.value?.organization || null);
 const orgId = computed(() => selectedOrgId.value);
@@ -24,30 +23,10 @@ const { data: meetings } = await useAsyncData(
   async () => {
     if (!orgId.value) return [];
     try {
-      return (
-        (await listMeetings({
-          fields: [
-            "id",
-            "title",
-            "type",
-            "status",
-            "meeting_date",
-            "location",
-            "virtual_url",
-            "agenda",
-            "minutes",
-            "recording_url",
-            "attendees.id",
-            "attendees.hoa_member.first_name",
-            "attendees.hoa_member.last_name",
-            "attendees.role_at_meeting",
-            "attendees.is_board_member",
-            "attendees.attendance",
-          ],
-          filter: { organization: { _eq: orgId.value }, is_published: { _eq: true } },
-          sort: ["-meeting_date"],
-        })) || []
-      );
+      // The published meetings whose audience reaches this member
+      // (docs/spec-meeting-audience.md): the server decides, Directus cannot.
+      const res = await $fetch<{ meetings: any[] }>("/api/org/meetings/mine", { query: { orgId: orgId.value } });
+      return res.meetings || [];
     } catch (e) {
       console.error("Error fetching meetings:", e);
       return [];

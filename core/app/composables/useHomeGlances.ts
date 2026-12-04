@@ -295,7 +295,6 @@ export async function useUpNextGlance(
 ) {
   const orgItems = useDirectusItems("hoa_organizations");
   const chargeItems = useDirectusItems("payment_requests");
-  const meetingItems = useDirectusItems("hoa_meetings");
   const requestItems = useDirectusItems("hoa_requests");
   const { listOrgPolls, getResults } = usePolls();
   const { isEnabled } = useModules();
@@ -333,17 +332,16 @@ export async function useUpNextGlance(
           : [],
         isEnabled("meetings")
           ? quietly(
-              meetingItems.list({
-                fields: ["id", "title", "meeting_date", "location"],
-                filter: {
-                  organization: { _eq: orgId.value },
-                  is_published: { _eq: true },
-                  status: { _neq: "completed" },
-                  meeting_date: { _gte: now.toISOString() },
-                },
-                sort: ["meeting_date"],
-                limit: 5,
-              }) as Promise<UpNextInput["meetings"]>,
+              // The meetings that reach this member (docs/spec-meeting-audience.md):
+              // the upcoming ones that are not over, soonest first.
+              $fetch<{ meetings: any[] }>("/api/org/meetings/mine", { query: { orgId: orgId.value } }).then(
+                (res) =>
+                  (res.meetings || [])
+                    .filter((m) => m.status !== "completed" && !!m.meeting_date && Date.parse(m.meeting_date) >= now.getTime())
+                    .sort((a, b) => Date.parse(a.meeting_date) - Date.parse(b.meeting_date))
+                    .slice(0, 5)
+                    .map((m) => ({ id: m.id, title: m.title, meeting_date: m.meeting_date, location: m.location ?? null })) as UpNextInput["meetings"],
+              ),
               [],
             )
           : [],
