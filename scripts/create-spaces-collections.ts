@@ -16,8 +16,8 @@
  * hoa_spaces, SET NULL: which of its unit's spaces the vehicle uses. Members
  * already read their own hoa_vehicles rows (`memberLevel: read_only`, every
  * field), so the new field needs no permission change; the label behind it
- * is only ever read by routes on the app's token. `parking_spot` stays until
- * the step that drops it. Run after the four collections exist (a rerun of
+ * is only ever read by routes on the app's token. It replaced the free-text
+ * `parking_spot`, dropped by scripts/drop-vehicle-parking-spot.ts. Run after the four collections exist (a rerun of
  * the whole script skips them and adds only this field).
  *
  * No permissions here: no Directus policy reads or writes any of them. Every
