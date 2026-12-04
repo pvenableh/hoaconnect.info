@@ -17,6 +17,9 @@
  * - approved, declined and done are the ledger's outcomes. A reversal
  *   (approved → declined, done → approved) writes the new status's entry
  *   carrying the status it replaces; approved → done is progress, not one.
+ * - declined → under_review writes `idea_reconsidered` (Decided 9), carrying
+ *   the declined outcome it sets aside, so an owner-visible "not going ahead"
+ *   row is never left uncorrected.
  *
  * Pure: no Directus, no H3, no clock.
  */
@@ -89,16 +92,26 @@ export function isReversal(from: unknown, to: unknown): boolean {
   return IDEA_REVERSALS.some(([f, t]) => f === from && t === to);
 }
 
+export type IdeaLedgerEventType = "idea_approved" | "idea_declined" | "idea_done" | "idea_reconsidered";
+
+/** Reopening a declined idea for review: the one move to a non-outcome the ledger records (Decided 9). */
+export function isReconsideration(from: unknown, to: unknown): boolean {
+  return from === "declined" && to === "under_review";
+}
+
 /**
  * The ledger row a change writes, if any: the new status's event, and the
- * outcome it replaces on a reversal (null otherwise). submitted,
- * under_review and voting write none (the decision writes its own on close).
+ * outcome it replaces on a reversal (null otherwise). declined → under_review
+ * is `idea_reconsidered`, replacing `declined`. Any other move to submitted,
+ * under_review or voting writes none (the decision writes its own on close).
  */
 export function ideaLedgerOutcome(
   from: unknown,
   to: unknown
-): { readonly eventType: "idea_approved" | "idea_declined" | "idea_done"; readonly replaces: IdeaOutcomeStatus | null } | null {
-  if (!canTransition(from, to) || !isOutcomeStatus(to)) return null;
+): { readonly eventType: IdeaLedgerEventType; readonly replaces: IdeaOutcomeStatus | null } | null {
+  if (!canTransition(from, to)) return null;
+  if (isReconsideration(from, to)) return { eventType: "idea_reconsidered", replaces: "declined" };
+  if (!isOutcomeStatus(to)) return null;
   return { eventType: IDEA_LEDGER_EVENTS[to], replaces: isReversal(from, to) ? (from as IdeaOutcomeStatus) : null };
 }
 

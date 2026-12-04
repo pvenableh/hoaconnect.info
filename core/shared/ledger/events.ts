@@ -359,6 +359,18 @@ const CATALOGUE = [
     note: "An approved idea was marked done. Never the author.",
   },
   {
+    key: "idea_reconsidered",
+    label: "Idea reconsidered",
+    icon: "rotate-ccw",
+    category: "governance",
+    // Owner-visible, as `poll_reopened` is: it corrects an owner-visible
+    // `idea_declined` row (Decided 9). A ledger that says an idea is not going
+    // ahead, and never mentions that the board took it back under review, is
+    // technically true and misleading.
+    defaultVisibility: "owners",
+    note: "A declined idea was taken back under review, setting aside the decision not to go ahead. Carries the declined outcome set aside. Never the author.",
+  },
+  {
     key: "ai_action_executed",
     label: "AI action carried out",
     icon: "sparkles",

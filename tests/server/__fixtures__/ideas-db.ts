@@ -57,11 +57,16 @@ export const RELATIONS: Record<string, Record<string, string>> = {
   hoa_ideas_images: { hoa_ideas_id: "hoa_ideas", directus_files_id: "directus_files" },
   hoa_idea_supports: { idea: "hoa_ideas", member: "hoa_members", user: "directus_users" },
   hoa_idea_events: { idea: "hoa_ideas", actor: "directus_users" },
-  hoa_idea_reports: { idea: "hoa_ideas", reporter: "directus_users" },
   hoa_comments: { user_created: "directus_users" },
+  hoa_idea_reports: { idea: "hoa_ideas", reporter: "directus_users", resolved_by: "directus_users" },
   hoa_members: { user: "directus_users" },
+  hoa_board_members: { hoa_member: "hoa_members" },
+  hoa_team_members: { team: "hoa_teams", user: "directus_users" },
   directus_users: { avatar: "directus_files" },
 };
+
+/** The role ids `useRuntimeConfig` gives (who runs ideas is read from them). */
+export const ROLES = { hoaAdmin: "role-hoa-admin", propertyManager: "role-pm", member: "role-member" };
 
 const uuidOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const FILE = {
@@ -78,7 +83,21 @@ export function ideasDb(): Db {
     directus_users: people.map((w) => ({ id: w.userId, first_name: w.first_name ?? null, last_name: w.last_name ?? null, avatar: null })),
     hoa_members: people
       .filter((w) => w.memberId)
-      .map((w) => ({ id: w.memberId, user: w.userId, organization: ORG, status: w.status, first_name: w.first_name ?? null, last_name: w.last_name ?? null })),
+      .map((w) => ({
+        id: w.memberId,
+        user: w.userId,
+        organization: ORG,
+        status: w.status,
+        first_name: w.first_name ?? null,
+        last_name: w.last_name ?? null,
+        role: w.admin ? ROLES.hoaAdmin : w.feedback ? ROLES.propertyManager : ROLES.member,
+        manager_permissions: w.feedback ? { feedback: true } : null,
+      })),
+    // The board seat's current term: who runs ideas is read from it.
+    hoa_board_members: [{ id: "term-1", hoa_member: "mBd", status: "published", term_start: "2026-01-01", term_end: null }],
+    hoa_area_grants: [],
+    hoa_team_members: [],
+    hoa_teams: [],
     hoa_organizations: [{ id: ORG, slug: "oak" }, { id: OTHER, slug: "elm" }],
     hoa_idea_categories: [
       { id: "c-amen", organization: ORG, label: "Amenities", sort: 1, archived: false },
@@ -239,6 +258,12 @@ export interface IdeaState {
   requests: string[];
   /** Fail the next create of this collection. */
   failCreate?: string | null;
+  /** What `notifyUsers` was asked to send, in order. */
+  notices?: any[];
+  /** Entries handed to `writeAuditEntry`. */
+  ledger?: any[];
+  /** Fail the next ledger write. */
+  failLedger?: boolean;
 }
 
 const STAMPED = new Set(["hoa_ideas", "hoa_comments", "hoa_idea_categories", "hoa_idea_supports", "hoa_idea_events", "hoa_idea_reports"]);
@@ -393,6 +418,20 @@ export function stubIdeaGlobals(state: IdeaState) {
   });
   vi.stubGlobal("ensureOrgStorage", async (orgId: string) => ({ rootId: `root-${orgId}`, map: { "records/ideas": `ideas-${orgId}` } }));
   vi.stubGlobal("enforceStorageLimit", async () => {});
+  vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusRoleHoaAdmin: ROLES.hoaAdmin, directusRolePropertyManager: ROLES.propertyManager } }));
+  vi.stubGlobal("notifyUsers", async (opts: any) => {
+    const recipients = [...new Set<string>(opts.recipientUserIds ?? [])].filter((u) => u !== opts.excludeUserId);
+    (state.notices ??= []).push({ ...opts, recipientUserIds: recipients, subject: opts.bellCollapse ? opts.bellCollapse.subjectFor(1) : opts.subject });
+    return { bell: recipients.length, push: 0, email: 0 };
+  });
+  vi.stubGlobal("writeAuditEntry", async (entry: any) => {
+    if (state.failLedger) {
+      state.failLedger = false;
+      throw new Error("ledger down");
+    }
+    (state.ledger ??= []).push(entry);
+    return `audit-${state.ledger.length}`;
+  });
   vi.stubGlobal("addOrgStorageUsage", async (orgId: string, bytes: number) => {
     state.storage[orgId] = (state.storage[orgId] ?? 0) + bytes;
   });

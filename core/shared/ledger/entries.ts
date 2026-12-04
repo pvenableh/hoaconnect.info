@@ -705,7 +705,7 @@ export function buildBallotExtendedEntry(input: {
 
 
 /* ─────────────────────────────────────────────────────────────────────────────
- * idea_approved · idea_declined · idea_done
+ * idea_approved · idea_declined · idea_done (idea_reconsidered below)
  * ────────────────────────────────────────────────────────────────────────── */
 
 /**
@@ -749,9 +749,16 @@ export function buildIdeaOutcomeEntry(input: {
   readonly note: string | null | undefined;
   readonly actor: LedgerActor;
   readonly occurredAt: string;
+  /**
+   * The outcome being replaced, as the idea carried it before this change: its
+   * status note and when it was set. Copied into the payload on a reversal and
+   * on `idea_reconsidered`, so the correction names what it sets aside.
+   */
+  readonly previous?: { readonly note: string | null | undefined; readonly at: string | null | undefined } | null;
 }): LedgerEntry | null {
   const outcome = ideaLedgerOutcome(input.from, input.to);
   if (!outcome) return null;
+  if (outcome.eventType === "idea_reconsidered") return buildIdeaReconsideredEntry(input);
   const to = input.to as keyof typeof IDEA_OUTCOME_WORDS;
 
   const i = input.idea;
@@ -794,6 +801,73 @@ export function buildIdeaOutcomeEntry(input: {
       project_id: i.project?.id ?? null,
       project_title: i.project?.title ?? null,
       support_count: support,
+      ...(outcome.replaces ? setAsidePayload(input.previous) : {}),
+    },
+  };
+}
+
+/** What a correction sets aside: the replaced outcome's note and time. */
+function setAsidePayload(previous: { readonly note: string | null | undefined; readonly at: string | null | undefined } | null | undefined) {
+  return { replaced_note: previous?.note?.trim() || null, replaced_at: previous?.at || null };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * idea_reconsidered
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The entry for a declined idea taken back under review (Decided 9): it
+ * corrects the `idea_declined` row, naming the outcome it sets aside (status
+ * `declined`, the decline's note and time), as `poll_reopened` names the
+ * result it sets aside. Any other move returns null. Never the author: the
+ * same IdeaLedgerSubject, copied key by key.
+ */
+export function buildIdeaReconsideredEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly idea: IdeaLedgerSubject;
+  readonly from: string | null | undefined;
+  readonly to: string | null | undefined;
+  readonly note: string | null | undefined;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+  readonly previous?: { readonly note: string | null | undefined; readonly at: string | null | undefined } | null;
+}): LedgerEntry | null {
+  const outcome = ideaLedgerOutcome(input.from, input.to);
+  if (outcome?.eventType !== "idea_reconsidered") return null;
+  const i = input.idea;
+  const title = i.title?.trim() || "An untitled idea";
+  const note = input.note?.trim() || null;
+  const support = Math.max(0, Math.trunc(Number(i.supportCount) || 0));
+  let summary = `Idea “${title}” is back under review, setting aside the decision not to go ahead`;
+  summary += note ? `: ${note}` : ".";
+  if (note && !/[.!?…]$/.test(note)) summary += ".";
+
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "idea_reconsidered",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("idea_reconsidered"),
+    summary,
+    payload: {
+      organization_name: input.organizationName,
+      idea_id: i.ideaId,
+      title,
+      category: i.category?.trim() || "Other",
+      status: "under_review",
+      previous_status: "declined",
+      replaces: "declined",
+      note,
+      decision_id: i.decision?.id ?? null,
+      decision_title: i.decision?.title ?? null,
+      project_id: i.project?.id ?? null,
+      project_title: i.project?.title ?? null,
+      support_count: support,
+      ...setAsidePayload(input.previous),
     },
   };
 }

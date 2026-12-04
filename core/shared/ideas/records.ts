@@ -89,3 +89,14 @@ export function supportName(ideaId: string, memberId: string): string {
 export function reportName(ideaId: string, reporterUserId: string, round = 0): string {
   return `idea-report:${ideaId}:reporter:${reporterUserId}:${round}`;
 }
+
+/**
+ * The name behind a status change's history row id: the idea, the move and the
+ * time the status it leaves was set. Two requests making the same change at
+ * once make the same id, so the second fails as a duplicate before it writes
+ * the status, the ledger row or a notice; a later, legitimate repeat of the
+ * same move leaves a different status time and gets a new id.
+ */
+export function statusEventName(ideaId: string, from: string, to: string, since: string | null | undefined): string {
+  return `idea-status:${ideaId}:${from}>${to}:${since ?? ""}`;
+}

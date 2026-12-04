@@ -13,7 +13,7 @@
  * Node only (SHA-1 from node:crypto).
  */
 import { uuidV5 } from "./decision-ids";
-import { reportName, supportName } from "../../shared/ideas/records";
+import { reportName, statusEventName, supportName } from "../../shared/ideas/records";
 
 /** The namespace every idea id is made in. Never change it: ids already written depend on it. */
 export const IDEA_ID_NAMESPACE = "6f1c2b0e-3d7a-4e52-9b8f-0a4d5c6e7f81";
@@ -34,4 +34,9 @@ export function ideaSupportId(ideaRowId: string, memberId: string): string {
 
 export function ideaReportId(ideaRowId: string, reporterUserId: string, round = 0): string {
   return ideaUuid(reportName(ideaRowId, reporterUserId, round));
+}
+
+/** A status change's history row id (`statusEventName`): one per change, even under a double click. */
+export function ideaStatusEventId(ideaRowId: string, from: string, to: string, since: string | null | undefined): string {
+  return ideaUuid(statusEventName(ideaRowId, from, to, since));
 }

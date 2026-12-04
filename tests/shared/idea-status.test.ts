@@ -5,6 +5,7 @@ import {
   canTransition,
   decideStatusChange,
   ideaLedgerOutcome,
+  isReconsideration,
   isReversal,
   movesToVotingOnOpen,
   nextStatuses,
@@ -96,7 +97,7 @@ describe("a status change", () => {
 });
 
 describe("the ledger", () => {
-  it("records approved, declined and done, and nothing else", () => {
+  it("records approved, declined and done, a reconsidered decline, and nothing else", () => {
     expect(ideaLedgerOutcome("under_review", "approved")).toEqual({ eventType: "idea_approved", replaces: null });
     expect(ideaLedgerOutcome("voting", "declined")).toEqual({ eventType: "idea_declined", replaces: null });
     expect(ideaLedgerOutcome("approved", "done")).toEqual({ eventType: "idea_done", replaces: null });
@@ -105,10 +106,23 @@ describe("the ledger", () => {
       ["under_review", "voting"],
       ["voting", "under_review"],
       ["under_review", "submitted"],
-      ["declined", "under_review"],
+      ["submitted", "voting"],
     ] as const) {
       expect(ideaLedgerOutcome(from, to), `${from} → ${to}`).toBeNull();
     }
+  });
+
+  it("reopening a declined idea for review is idea_reconsidered, replacing declined (Decided 9)", () => {
+    expect(isReconsideration("declined", "under_review")).toBe(true);
+    expect(ideaLedgerOutcome("declined", "under_review")).toEqual({ eventType: "idea_reconsidered", replaces: "declined" });
+    for (const [from, to] of [
+      ["voting", "under_review"],
+      ["submitted", "under_review"],
+      ["declined", "submitted"],
+    ] as const) {
+      expect(isReconsideration(from, to), `${from} → ${to}`).toBe(false);
+    }
+    expect(ideaLedgerOutcome("declined", "submitted")).toBeNull();
   });
 
   it("writes nothing for a move the table refuses", () => {
