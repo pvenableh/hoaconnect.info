@@ -23,6 +23,8 @@ const h = vi.hoisted(() => ({
   headers: {} as Record<string, string>,
   ops: [] as Array<{ op: string; collection: string; id?: string; query?: any }>,
   batches: 0,
+  pages: [] as Array<Record<string, unknown>>,
+  modules: undefined as Record<string, unknown> | undefined,
 }));
 
 vi.mock("@directus/sdk", () => ({
@@ -138,9 +140,14 @@ async function batch(specs: Record<string, any>): Promise<Record<string, any[]>>
   for (const [key, spec] of Object.entries(specs)) {
     h.ops.push({ op: "batch", collection: spec.collection, query: spec });
     if (spec.collection === "hoa_organizations") {
-      out[key] = spec.fields.includes("folder") ? [{ folder: "folder-lenox", settings: { landing: storedLanding() } }] : [orgRow()];
+      out[key] = spec.fields.includes("folder")
+        ? [{ folder: "folder-lenox", settings: { landing: storedLanding() } }]
+        : [{ ...orgRow(), ...(h.modules ? { modules: h.modules } : {}) }];
     } else if (spec.collection === "hoa_members") {
       out[key] = [{ id: "m-1", status: "active", role: h.adminOf.includes("org-lenox") ? HOA_ADMIN : "role-member" }];
+    } else if (spec.collection === "hoa_pages") {
+      // The rows the filter would return: the stub trusts the route's filter (asserted below).
+      out[key] = h.pages;
     } else out[key] = [];
   }
   return out;
@@ -148,6 +155,8 @@ async function batch(specs: Record<string, any>): Promise<Record<string, any[]>>
 
 beforeEach(() => {
   h.batches = 0;
+  h.pages = [];
+  h.modules = undefined;
   vi.stubGlobal("readItemsBatch", batch);
   vi.stubGlobal("readItemsBatchRest", batch);
   vi.stubGlobal("adminFrom", adminFrom);
@@ -322,6 +331,58 @@ describe("GET /api/hoa/find — what the site builder needs", () => {
       Object.fromEntries(Object.keys(specs).map((k) => [k, []]))
     );
     await expect(find({} as H3Event)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe("GET /api/hoa/find — the site menu's pages (docs/spec-pages.md, \"Nav\" › public_menu)", () => {
+  const menuRead = () => h.ops.find((o) => o.collection === "hoa_pages");
+
+  it("reads only published public pages on the menu, of this community, in the same batch", async () => {
+    await find({} as H3Event);
+    expect(h.batches).toBe(1);
+    const read = menuRead()!;
+    expect(read.query.filter._and).toEqual([
+      { organization: { _and: [{ slug: { _eq: "lenox" } }, { status: { _in: ["active", "published"] } }] } },
+      { status: { _eq: "published" } },
+      { visibility: { _eq: "public" } },
+      { nav_slot: { _eq: "public_menu" } },
+    ]);
+    // The allow list: no body, id, author, visibility or status.
+    expect([...read.query.fields].sort()).toEqual(["nav_icon", "slug", "sort", "title"]);
+  });
+
+  it("answers slug, title and icon only, in sort order", async () => {
+    h.pages = [
+      { slug: "history", title: "Our history", nav_icon: null, sort: 2 },
+      { slug: "about", title: "About the building", nav_icon: "building-2", sort: 1 },
+      { slug: "Bad Slug", title: "Not a slug", nav_icon: null, sort: 0 },
+    ];
+    const org = await find({} as H3Event);
+    expect(org.page_menu).toEqual([
+      { slug: "about", title: "About the building", icon: "building-2" },
+      { slug: "history", title: "Our history", icon: null },
+    ]);
+  });
+
+  it("is empty with no menu pages, and while the pages module is off", async () => {
+    expect((await find({} as H3Event)).page_menu).toEqual([]);
+    h.pages = [{ slug: "about", title: "About", nav_icon: null, sort: 1 }];
+    h.modules = { pages: false };
+    expect((await find({} as H3Event)).page_menu).toEqual([]);
+  });
+
+  it("a failing menu read costs only the menu", async () => {
+    vi.stubGlobal("readItemsBatch", async () => {
+      throw new Error("boom");
+    });
+    vi.stubGlobal("readItemsBatchRest", async (specs: Record<string, any>) => {
+      const [spec] = Object.values(specs);
+      if (spec.collection === "hoa_pages") throw new Error("pages down");
+      return batch(specs);
+    });
+    const org = await find({} as H3Event);
+    expect(org.name).toBe("1033 Lenox");
+    expect(org.page_menu).toEqual([]);
   });
 });
 

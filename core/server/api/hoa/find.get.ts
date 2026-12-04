@@ -15,8 +15,9 @@ import {
   unitStatsFrom,
   announcementStatsFrom,
 } from "../../utils/public-org";
+import { publicMenuOut, publicMenuSpec } from "../../utils/page-reads";
 
-type FindKey = "org" | "vendors" | "units" | "emails" | "mine" | "extras";
+type FindKey = "org" | "vendors" | "units" | "emails" | "menu" | "mine" | "extras";
 
 /** The reads, keyed: `extras` only for a signed-in caller, `mine` only for one who is not an App Administrator. */
 function findSpecs(slug: string, userId: string, appAdmin: boolean): Partial<Record<FindKey, BatchSpec>> {
@@ -60,6 +61,9 @@ function findSpecs(slug: string, userId: string, appAdmin: boolean): Partial<Rec
       sort: ["sent_at"],
       limit: -1,
     },
+    // The site menu's pages (docs/spec-pages.md, "Nav" › public_menu):
+    // published, public, on the menu. Slug, title and icon only.
+    menu: publicMenuSpec(community),
   };
   if (userId) {
     // checkAdminAccess's read: the caller's memberships here (adminFrom picks the first active or pending).
@@ -148,6 +152,8 @@ export default defineEventHandler(async (event) => {
     org.property_manager = rows.vendors ? rows.vendors[0] || null : null;
     org.unit_stats = rows.units ? unitStatsFrom(rows.units) : null;
     org.announcement_stats = rows.emails ? announcementStatsFrom(rows.emails) : null;
+    // Nothing while the `pages` module is off.
+    org.page_menu = publicMenuOut(rows.menu, org);
 
     return org;
   } catch (error: any) {

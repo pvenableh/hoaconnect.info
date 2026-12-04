@@ -16,10 +16,12 @@
 import type { H3Event } from "h3";
 import type { BatchSpec, ReadSpec } from "./directus-graphql";
 import type { RoleContext } from "#core/shared/roles/role-context";
-import { pageViewerOf, type PageViewer } from "#core/shared/pages/access";
+import { byPageOrder, listedPagesFor, pageViewerOf, type PageViewer } from "#core/shared/pages/access";
 import { normalizePageBlocks } from "#core/shared/pages/blocks";
 import {
+  MAX_PINNED_PAGES,
   PAGE_REFUSAL_TEXT,
+  isPageSlug,
   pageNavSlotOf,
   pageStatusOf,
   pageVisibilityOf,
@@ -191,4 +193,76 @@ export function pagesModuleOn(org: { modules?: unknown } | null | undefined): bo
   const modules = org?.modules;
   if (!modules || typeof modules !== "object") return true;
   return (modules as Record<string, unknown>).pages !== false;
+}
+
+// ── The nav: the pages list, pinned entries and the public site menu ────────
+
+/**
+ * What the nav reads of a page: no body. The role context carries these
+ * (GET /api/org/role-context `pages`), so the member layouts know the pages
+ * list and the pinned entries without a request of their own.
+ */
+export const PAGE_NAV_FIELDS = ["id", "slug", "title", "intro", "visibility", "status", "nav_slot", "nav_icon", "sort"] as const;
+
+/** Every page of the community, without bodies, for the nav. */
+export function pageNavSpec(orgId: string): ReadSpec {
+  return { collection: "hoa_pages", filter: { organization: { _eq: orgId } }, fields: [...PAGE_NAV_FIELDS], sort: ["sort", "title"], limit: -1 };
+}
+
+/**
+ * The member nav's pages: the PUBLISHED pages the viewer reaches as a member,
+ * with a nav slot other than `none` (the pages list), and of those the pinned
+ * ones, at most MAX_PINNED_PAGES. An editor's drafts stay out of both: they
+ * are in the editor's own list.
+ */
+export function memberPageNav(rows: readonly any[], viewer: PageViewer): { pages: PageListItemOut[]; pinned: PageListItemOut[] } {
+  const pages = listedPagesFor(rows, { ...viewer, edits: false }).map(pageListItemOut);
+  const pinned = pages.filter((p) => p.nav_slot === "pinned").slice(0, MAX_PINNED_PAGES);
+  return { pages, pinned };
+}
+
+/** A link in the public site's menu: only what the landing's nav prints. */
+export interface PublicMenuPageOut {
+  readonly slug: string;
+  readonly title: string;
+  readonly icon: string | null;
+}
+
+/** The fields the site menu reads of a page: its allow list. */
+export const PUBLIC_MENU_FIELDS = ["slug", "title", "nav_icon", "sort"] as const;
+
+/**
+ * The public site menu's pages (docs/spec-pages.md, "Nav" › public_menu): a
+ * community's published PUBLIC pages whose nav slot is `public_menu`. The
+ * filter is the community's own (by slug, through the relation), so it rides
+ * in the same batch as the community's public read.
+ */
+export function publicMenuSpec(community: Record<string, unknown>): ReadSpec {
+  return {
+    collection: "hoa_pages",
+    filter: {
+      _and: [
+        { organization: community },
+        { status: { _eq: "published" } },
+        { visibility: { _eq: "public" } },
+        { nav_slot: { _eq: "public_menu" } },
+      ],
+    },
+    fields: [...PUBLIC_MENU_FIELDS],
+    sort: ["sort", "title"],
+    limit: -1,
+  };
+}
+
+/**
+ * The site menu as the landing prints it: slug, title and icon only, in sort
+ * order, and nothing while the `pages` module is off. Which pages qualify is
+ * the read's filter (publicMenuSpec); this only shapes them.
+ */
+export function publicMenuOut(rows: readonly any[] | null | undefined, org: { modules?: unknown } | null | undefined): PublicMenuPageOut[] {
+  if (!rows || !pagesModuleOn(org)) return [];
+  return rows
+    .filter((r) => typeof r.slug === "string" && isPageSlug(r.slug))
+    .sort(byPageOrder)
+    .map((r) => ({ slug: String(r.slug), title: String(r.title ?? "").trim() || String(r.slug), icon: r.nav_icon ? String(r.nav_icon) : null }));
 }

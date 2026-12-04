@@ -14,9 +14,9 @@
  *
  * One request: the pages ride with the role context.
  */
-import { canEditPages, listedPagesFor } from "#core/shared/pages/access";
-import { MAX_PINNED_PAGES, pageLimitFor } from "#core/shared/pages/records";
-import { pageEditItemOut, pageListItemOut, pagesOrgId, pagesSpec, readPagesAs } from "#core/server/utils/page-reads";
+import { canEditPages } from "#core/shared/pages/access";
+import { pageLimitFor } from "#core/shared/pages/records";
+import { memberPageNav, pageEditItemOut, pagesOrgId, pagesSpec, readPagesAs } from "#core/server/utils/page-reads";
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event);
@@ -25,8 +25,7 @@ export default defineEventHandler(async (event) => {
   const all = rows.pages ?? [];
 
   // The nav's list: as a member sees it, so an editor's drafts stay out of it.
-  const listed = listedPagesFor(all, { ...viewer, edits: false }).map(pageListItemOut);
-  const pinned = listed.filter((p) => p.nav_slot === "pinned").slice(0, MAX_PINNED_PAGES);
+  const { pages: listed, pinned } = memberPageNav(all, viewer);
 
   const canEdit = canEditPages(viewer);
   return {

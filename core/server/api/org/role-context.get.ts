@@ -11,22 +11,31 @@
  * `billed`: has a tenant ever been charged here? A tenant's dock offers
  * Payments only then (registry `navEntriesFor`); an owner always pays dues, so
  * the read is made for a tenant alone and is null for everyone else.
+ *
+ * `pages`: the community's pages as this caller's member nav shows them
+ * (docs/spec-pages.md, "Nav"; Decided 5): how many the pages list holds (the
+ * `pages` entry shows only when there is one) and the pinned ones, for
+ * `pinnedPageEntries`. The pages ride in the role context's own batch, so the
+ * layouts learn them without a request of their own.
  */
 import { readItems } from "@directus/sdk";
+import { pageViewerOf } from "#core/shared/pages/access";
+import { memberPageNav, pageNavSpec } from "#core/server/utils/page-reads";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const orgId = String(getQuery(event).orgId || "");
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
 
-  const { context, allowed } = await getRoleContext(event, orgId);
+  const { context, allowed, rows } = await getRoleContextWith(event, orgId, { pages: pageNavSpec(orgId) });
   if (!allowed) throw createError({ statusCode: 403, message: "Not a member of this community" });
+  const nav = memberPageNav(rows.pages ?? [], pageViewerOf(context));
 
   const [{ actors, capabilities }, billed] = await Promise.all([
     resolveCapabilities(event, orgId),
     context.residency === "tenant" && context.membershipId ? tenantBilled(orgId, context.membershipId) : Promise.resolve(null),
   ]);
-  return { context, actors, capabilities, billed };
+  return { context, actors, capabilities, billed, pages: { listed: nav.pages.length, pinned: nav.pinned } };
 });
 
 /** Any charge on the caller's own membership that is not a draft or withdrawn. Unknown on failure. */

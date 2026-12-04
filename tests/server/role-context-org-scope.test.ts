@@ -66,6 +66,15 @@ beforeEach(async () => {
     billing_accounts: [{ id: "ba-agency", owner: ME }],
     billing_account_members: [{ id: "bam-1", billing_account: "ba-agency", user: ME, role: "owner" }],
     payment_requests: [],
+    // The community's pages, as the member nav reads them (docs/spec-pages.md, "Nav").
+    hoa_pages: [
+      { id: "pg-garage", organization: LENOX, slug: "garage", title: "Garage", visibility: "members", status: "published", nav_slot: "pinned", sort: 2 },
+      { id: "pg-rules", organization: LENOX, slug: "rules", title: "Rules", visibility: "members", status: "published", nav_slot: "pages", sort: 1 },
+      { id: "pg-owners", organization: LENOX, slug: "owners", title: "Owners", visibility: "owners", status: "published", nav_slot: "pinned", sort: 3 },
+      { id: "pg-draft", organization: LENOX, slug: "draft", title: "Draft", visibility: "members", status: "draft", nav_slot: "pinned", sort: 4 },
+      { id: "pg-link", organization: LENOX, slug: "link", title: "Link only", visibility: "members", status: "published", nav_slot: "none", sort: 5 },
+      { id: "pg-elsewhere", organization: LINCOLN, slug: "elsewhere", title: "Elsewhere", visibility: "members", status: "published", nav_slot: "pinned", sort: 1 },
+    ],
   };
 
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -81,8 +90,22 @@ beforeEach(async () => {
   vi.stubGlobal("getTypedDirectus", () => directus);
   vi.stubGlobal("resolveActors", async (_e: unknown, org: string) => (org === LENOX ? ["member", "property_manager"] : []));
   vi.stubGlobal("getManagerGrants", async (_e: unknown, org: string) => (org === LENOX ? { inquiries: true } : null));
+  // The route's own read (the pages) rides in the role context's batch. Here
+  // the role context reads one by one, as these tests always have (the batch
+  // answers a ReferenceError, its "not available" signal), and the pages come
+  // from the tables on their own.
+  vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+    if (Object.values(specs).some((spec) => spec.collection !== "hoa_pages")) throw new ReferenceError("readItemsBatch is not defined");
+    const out: Record<string, Row[]> = {};
+    for (const [key, spec] of Object.entries(specs)) {
+      ops.push({ op: "batch", collection: spec.collection, query: spec });
+      out[key] = (TABLES[spec.collection] ?? []).filter((r) => matches(r, spec.filter));
+    }
+    return out;
+  });
   const utils = await import("#core/server/utils/role-context");
   vi.stubGlobal("getRoleContext", utils.getRoleContext);
+  vi.stubGlobal("getRoleContextWith", utils.getRoleContextWith);
   vi.stubGlobal("resolveCapabilities", utils.resolveCapabilities);
 });
 
@@ -147,6 +170,9 @@ describe("GET /api/org/role-context", () => {
         throw new Error("a non-tenant's context reads no charges");
       } else if (o.collection === "hoa_board_members") {
         expect(JSON.stringify(o.query.filter)).toContain("m-me-lenox");
+      } else if (o.collection === "hoa_pages") {
+        expect(o.query.filter).toEqual({ organization: { _eq: LENOX } });
+        expect(o.query.fields).not.toContain("blocks");
       } else {
         throw new Error(`unexpected read of ${o.collection}`);
       }
@@ -194,6 +220,39 @@ describe("GET /api/org/role-context", () => {
     it("is null for anyone who is not a tenant", async () => {
       session = { user: { id: OTHER, role: MEMBER } };
       expect((await call({ orgId: LINCOLN })).billed).toBeNull();
+    });
+  });
+
+  describe("pages: the member nav's pages list and pinned entries", () => {
+    it("counts the published pages the caller reaches with a nav slot, and pins only those, in sort order", async () => {
+      const res = await call({ orgId: LENOX });
+      // Garage and Rules; not the owners' page (no residency), the draft, the link-only page or another community's.
+      expect(res.pages.listed).toBe(2);
+      expect(res.pages.pinned).toEqual([
+        { id: "pg-garage", slug: "garage", title: "Garage", intro: null, nav_slot: "pinned", nav_icon: null, sort: 2 },
+      ]);
+    });
+
+    it("an owner also reaches the owners' page, pinned after the members' one", async () => {
+      TABLES.hoa_members[0]!.member_type = "owner";
+      TABLES.hoa_members[0]!.unit = null;
+      const res = await call({ orgId: LENOX });
+      expect(res.context.residency).toBe("owner");
+      expect(res.pages.pinned.map((p: any) => p.slug)).toEqual(["garage", "owners"]);
+      expect(res.pages.listed).toBe(3);
+    });
+
+    it("an editor's drafts stay out of the nav", async () => {
+      session = { user: { id: "user-staff", role: APP_ADMIN } };
+      const res = await call({ orgId: LENOX });
+      expect(res.context.hats.admin).toBe(true);
+      expect(res.pages.pinned.map((p: any) => p.slug)).not.toContain("draft");
+    });
+
+    it("no pages, nothing listed or pinned", async () => {
+      TABLES.hoa_pages = [];
+      const res = await call({ orgId: LENOX });
+      expect(res.pages).toEqual({ listed: 0, pinned: [] });
     });
   });
 });
