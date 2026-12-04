@@ -158,6 +158,42 @@ describe("a meeting reminder's attachments", () => {
   });
 });
 
+describe("a published meeting's announcement email", () => {
+  it("goes out branded, with the attachments by name and the button into the portal", async () => {
+    const { planNotifyEvent } = await import("#core/shared/notifications/events");
+    const plan = planNotifyEvent({
+      collection: "hoa_meetings",
+      action: "update",
+      itemId: "mt1",
+      timeZone: "America/New_York",
+      item: {
+        id: "mt1", title: "Q3 budget review", type: "board", is_published: true, target_audience: "owners",
+        meeting_date: "2027-03-02T23:00:00.000Z", location: "Lobby lounge",
+        attachments: [{ directus_files_id: { filename_download: "Budget draft.pdf" } }],
+      },
+    })!;
+    const { sendBrandedTransactionalEmail } = await import("#core/server/utils/transactional-email");
+    await sendBrandedTransactionalEmail({
+      organizationId: ORG.id,
+      recipientUserIds: ["u-plain"],
+      subject: plan.subject,
+      heading: plan.email!.heading,
+      bodyHtml: plan.email!.bodyHtml,
+      cta: plan.email!.cta,
+      emailType: "notice",
+      badgeLabel: "Meeting",
+      category: "meeting",
+    });
+    const { html, text, subject } = sent[0];
+    if (process.env.DUMP_MEETING_EMAIL) (await import("node:fs")).writeFileSync(process.env.DUMP_MEETING_EMAIL, html);
+    expect(subject).toBe("Board meeting scheduled");
+    for (const c of ["Q3 budget review", "Tue, Mar 2, 6:00 PM", "Lobby lounge", "Budget draft.pdf", "Open them from the meeting page, signed in."]) expect(html).toContain(c);
+    expect(html).toContain('href="https://app.test/oak/meetings"');
+    expect(html).not.toMatch(/\/assets\/|\/api\/directus\//);
+    expect(text).toContain("Budget draft.pdf");
+  });
+});
+
 describe("who gets the email", () => {
   it("essential (dues): the category opt-out doesn't stop it; the master switch and a bounce do", async () => {
     const n = await sendReminderEmail(samples["reminder-dues"], USERS.map((u) => u.id));

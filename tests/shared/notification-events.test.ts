@@ -146,6 +146,62 @@ describe("meetings", () => {
   });
 });
 
+describe("a published meeting's email", () => {
+  const meeting = {
+    id: "mt1",
+    title: "Q3 budget review",
+    type: "board",
+    is_published: true,
+    target_audience: "owners",
+    meeting_date: "2026-03-04T23:00:00.000Z",
+    location: "Clubhouse",
+    attachments: [
+      { directus_files_id: { filename_download: "Budget draft.pdf" } },
+      { directus_files_id: { filename_download: " Site\nplan.png " } },
+      { directus_files_id: null },
+    ],
+  };
+  const email = (item: Record<string, any>, timeZone?: string) =>
+    planNotifyEvent({ collection: "hoa_meetings", action: "update", item, itemId: "mt1", ...(timeZone ? { timeZone } : {}) })!.email!;
+
+  it("says what, when and where, with a View meeting button", () => {
+    const e = email(meeting, "America/New_York");
+    expect(e.heading).toBe("Q3 budget review");
+    expect(e.cta).toEqual({ label: "View meeting", path: "/meetings" });
+    expect(e.bodyHtml).toContain("Board meeting: <strong>Q3 budget review</strong>");
+    expect(e.bodyHtml).toContain("When: Wed, Mar 4, 6:00 PM");
+    expect(e.bodyHtml).toContain("Where: Clubhouse");
+  });
+
+  it("states the time on the community's clock, as the bell does", () => {
+    expect(email(meeting, "America/Los_Angeles").bodyHtml).toContain("3:00 PM");
+    expect(planNotifyEvent({ collection: "hoa_meetings", action: "update", item: meeting, itemId: "mt1", timeZone: "America/Los_Angeles" })!.message).toContain("3:00 PM");
+  });
+
+  it("lists the attachments by name only: no file link, names tidied and escaped, eight at most", () => {
+    const e = email(meeting);
+    expect(e.bodyHtml).toContain("Budget draft.pdf");
+    expect(e.bodyHtml).toContain("Site plan.png");
+    expect(e.bodyHtml).toContain("Open them from the meeting page, signed in.");
+    expect(e.bodyHtml).not.toMatch(/href=|\/assets\/|\/api\/directus\//);
+    const many = email({
+      ...meeting,
+      attachments: ["<b>x</b>.pdf", ...Array.from({ length: 9 }, (_, i) => `F${i + 1}.pdf`)].map((n) => ({ directus_files_id: { filename_download: n } })),
+    });
+    expect(many.bodyHtml).toContain("&lt;b&gt;x&lt;/b&gt;.pdf");
+    expect(many.bodyHtml).toContain("F7.pdf");
+    expect(many.bodyHtml).not.toContain("F8.pdf");
+    expect(many.bodyHtml).toContain("and 2 more");
+  });
+
+  it("escapes the title and location, and has no Attachments part without any", () => {
+    const e = email({ ...meeting, title: "<script>x</script>", location: "A & B", attachments: [] });
+    expect(e.bodyHtml).not.toContain("<script>");
+    expect(e.bodyHtml).toContain("A &amp; B");
+    expect(e.bodyHtml).not.toContain("Attachments");
+  });
+});
+
 describe("comments", () => {
   const comment = {
     id: "c1",

@@ -19,6 +19,7 @@
 
 import { withMemberName } from "#core/shared/members/display-name";
 import { memberNamePartsFor } from "./member-names";
+import { orgTimeZone } from "#core/shared/org-timezone";
 import { RESIDENCY_UNIT_FIELDS, residencyFor, type MemberResidency } from "#core/shared/members/residency";
 import { readItem, readItems, readNotifications } from "@directus/sdk";
 import {
@@ -50,7 +51,12 @@ const HYDRATE_FIELDS: Record<string, string[]> = {
     "meeting_date",
     "is_published",
     "target_audience",
-    "organization",
+    "location",
+    // The community's zone, for the email's times; and the attachments' names
+    // for its list (names only: core/shared/notifications/events.ts).
+    "organization.id",
+    "organization.timezone",
+    "attachments.directus_files_id.filename_download",
     "user_created",
   ],
   hoa_announcements: [
@@ -155,6 +161,7 @@ export async function announceEvent(input: {
     action: input.action,
     item,
     itemId: input.itemId,
+    timeZone: item.organization && typeof item.organization === "object" ? orgTimeZone(item.organization) : undefined,
   });
   if (!plan) return { ok: false, reason: "not a notifiable change" };
 
@@ -176,6 +183,9 @@ export async function announceEvent(input: {
     path: plan.path,
     origin: input.origin ?? null,
     excludeUserId: input.actorId || plan.actorId || null,
+    // A published meeting's email twin, gated on each member's meeting email
+    // preference by notifyUsers.
+    email: plan.email ? { ...plan.email, emailType: "notice", badgeLabel: "Meeting" } : null,
   });
 
   return { ok: true, ...counts };

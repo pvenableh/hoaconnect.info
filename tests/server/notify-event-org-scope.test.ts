@@ -90,6 +90,18 @@ const announceMeeting = (authorize?: (orgId: string) => boolean) => ({
   ...(authorize ? { authorize } : {}),
 });
 
+describe("a published meeting's email twin", () => {
+  it("goes through notifyUsers with the meeting's email, on the community's clock", async () => {
+    const announceEvent = await load();
+    await announceEvent(announceMeeting());
+    const opts = notified[0] as any;
+    expect(opts.category).toBe("meeting");
+    expect(opts.email).toMatchObject({ heading: "Q3 budget review", emailType: "notice", badgeLabel: "Meeting", cta: { label: "View meeting", path: "/meetings" } });
+    const read = ops.find((o) => o.op === "readOne" && o.collection === "hoa_meetings")!;
+    expect(read.query.fields).toEqual(expect.arrayContaining(["location", "organization.timezone", "attachments.directus_files_id.filename_download"]));
+  });
+});
+
 describe("the org comes from the row, not the caller", () => {
   it("notifies when the caller belongs to the row's community", async () => {
     const announceEvent = await load();

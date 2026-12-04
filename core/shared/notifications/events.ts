@@ -55,6 +55,17 @@ export interface NotifyEventPlan {
   once: boolean;
   /** The actor, when the row identifies them, so they aren't told about themselves. */
   actorId?: string | null;
+  /**
+   * An email twin, when the event is worth an inbox (a published meeting).
+   * `bodyHtml` is escaped here; the send path adds the button's origin.
+   */
+  email?: NotifyEventEmail;
+}
+
+export interface NotifyEventEmail {
+  heading: string;
+  bodyHtml: string;
+  cta: { label: string; path: string };
 }
 
 export interface NotifyEventInput {
@@ -62,6 +73,8 @@ export interface NotifyEventInput {
   action: "create" | "update";
   /** The row, as the SERVER re-read it. Never the client's copy. */
   item: Record<string, any>;
+  /** The community's IANA time zone, for the times an email states. */
+  timeZone?: string;
   /** Fallback when the row's own id field is absent. */
   itemId: string;
 }
@@ -173,8 +186,9 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
     case "hoa_meetings": {
       if (!item.is_published) return null;
       const label = MEETING_TYPE_LABELS[String(item.type || "")] || "Meeting";
-      const when = formatMeetingDate(item.meeting_date);
+      const when = formatMeetingDate(item.meeting_date, input.timeZone);
       return {
+        email: meetingAnnouncementEmail(item, label, when),
         category: "meeting",
         subject: `${label} scheduled`,
         message: `${item.title || label}${when ? ` — ${when}` : ""}`,
@@ -246,15 +260,58 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
 }
 
 /** "Tue, Mar 4 at 6:00 PM", or "" when the date is missing or unparseable. */
-export function formatMeetingDate(value: unknown): string {
+export function formatMeetingDate(value: unknown, timeZone?: string): string {
   if (!value) return "";
   const d = new Date(String(value));
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleString("en-US", {
+    ...(timeZone ? { timeZone } : {}),
     weekday: "short",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+const escHtml = (s: unknown) =>
+  String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** At most this many attachment names in an email; the rest are "and N more". */
+export const EMAIL_ATTACHMENT_NAMES = 8;
+
+/** A meeting row's attachment names, in order (hoa_meetings_files, hydrated). */
+export function meetingAttachmentNames(item: Record<string, any>): string[] {
+  return ((item?.attachments ?? []) as any[])
+    .map((a) => a?.directus_files_id?.filename_download)
+    .filter((n): n is string => typeof n === "string" && !!n.trim())
+    .map((n) => n.replace(/\s+/g, " ").trim());
+}
+
+/**
+ * The email a published meeting sends: what, when, where, and its attachments
+ * by NAME. Never a link to a file: a mail client has no session, so the asset
+ * proxy would refuse it, and a bare Directus URL is what the `record-meeting`
+ * mark keeps private. The button opens the meeting page, where they are.
+ * Every value is escaped.
+ */
+export function meetingAnnouncementEmail(item: Record<string, any>, label: string, when: string): NotifyEventEmail {
+  const title = String(item.title || label);
+  const names = meetingAttachmentNames(item);
+  const shown = names.slice(0, EMAIL_ATTACHMENT_NAMES);
+  const more = names.length - shown.length;
+  const parts = [
+    `<p>${escHtml(label)}: <strong>${escHtml(title)}</strong>.</p>`,
+    when ? `<p>When: ${escHtml(when)}</p>` : "",
+    item.location ? `<p>Where: ${escHtml(item.location)}</p>` : "",
+    names.length
+      ? `<p>Attachments:<br />${[...shown.map((n) => `&#128206;&nbsp;${escHtml(n)}`), ...(more > 0 ? [`and ${more} more`] : [])].join("<br />")}</p>` +
+        `<p>Open them from the meeting page, signed in.</p>`
+      : "",
+  ];
+  return {
+    heading: title,
+    bodyHtml: parts.filter(Boolean).join(""),
+    cta: { label: "View meeting", path: "/meetings" },
+  };
 }
