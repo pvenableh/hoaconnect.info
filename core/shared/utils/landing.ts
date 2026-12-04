@@ -636,6 +636,15 @@ const ALL_BLOCK_TYPES: LandingBlockType[] = [
   "gallery",
 ];
 
+/**
+ * One stored block, coerced as the landing coerces its own. Pages reuse the
+ * landing's `content` block unchanged (core/shared/pages/blocks.ts), so they
+ * normalize it here rather than keep a second copy of these rules.
+ */
+export function normalizeLandingBlock(b: unknown, index: number): LandingBlock {
+  return normalizeBlock(b && typeof b === "object" ? b : {}, index);
+}
+
 /** Coerce one stored block into a complete LandingBlock. */
 function normalizeBlock(b: any, index: number): LandingBlock {
   const type: LandingBlockType = ALL_BLOCK_TYPES.includes(b.type) ? b.type : "content";
