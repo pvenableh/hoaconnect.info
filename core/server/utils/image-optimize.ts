@@ -54,7 +54,15 @@ export async function optimizeImageBuffer(
   bytes: Buffer,
   type: string,
   filename: string,
-  opts?: { format?: OptimizeFormat }
+  opts?: {
+    format?: OptimizeFormat;
+    /**
+     * Cap the long edge here instead of MAX_EDGE. A resize this asks for is
+     * kept even when the re-encoded bytes come out larger (a floor plan's
+     * stored size is a rule, not a saving).
+     */
+    maxEdge?: number;
+  }
 ): Promise<OptimizedImage> {
   if (!isOptimizableImage(type)) {
     return { bytes, type, filename, optimized: false };
@@ -65,12 +73,13 @@ export async function optimizeImageBuffer(
     const img = sharp(bytes, { failOn: "none" }).rotate(); // honor EXIF orientation
     const meta = await img.metadata();
     const longest = Math.max(meta.width || 0, meta.height || 0);
+    const edge = opts?.maxEdge && opts.maxEdge > 0 ? opts.maxEdge : MAX_EDGE;
 
     let pipeline = img;
-    if (longest > MAX_EDGE) {
+    if (longest > edge) {
       pipeline = pipeline.resize({
-        width: MAX_EDGE,
-        height: MAX_EDGE,
+        width: edge,
+        height: edge,
         fit: "inside",
         withoutEnlargement: true,
       });
@@ -99,7 +108,7 @@ export async function optimizeImageBuffer(
     }
 
     // Only take the optimized version if it genuinely saves space.
-    if (out.length < bytes.length) {
+    if (out.length < bytes.length || (opts?.maxEdge && longest > edge)) {
       return { bytes: out, type: outType, filename: outName, optimized: true };
     }
     return { bytes, type, filename, optimized: false };

@@ -39,6 +39,10 @@
  *   - **An idea's photo** (`record-idea`) is decided by `mayOpenIdeaFile`
  *     (idea-files.ts): whoever may see that idea; a hidden idea's photos only
  *     its author and whoever runs ideas. One no idea names is served to no one.
+ *   - **A space map's floor plan** (`record-space-map`) is decided by
+ *     `mayOpenSpaceMapFile` (space-files.ts): whoever runs spaces in its
+ *     community, or a current occupant of a unit with a space on that map.
+ *     One no map names is served to no one.
  *   - **A meeting's file** marked `record-meeting` (an image included, which
  *     the public file rule would otherwise serve by type) is decided by
  *     `mayOpenMeetingFile` alone; one no meeting names is served to no one
@@ -60,6 +64,7 @@ import { mayOpenPresentationSlide } from "#core/server/utils/presentation-access
 import { mayOpenMeetingFile } from "#core/server/utils/meeting-audience";
 import { mayOpenDecisionFile } from "#core/server/utils/decision-files";
 import { mayOpenIdeaFile } from "#core/server/utils/idea-files";
+import { mayOpenSpaceMapFile } from "#core/server/utils/space-files";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,6 +118,15 @@ export default defineEventHandler(async (event) => {
   // and whoever runs ideas). A marked file no idea names is served to no one.
   if (file.description === RECORD_FILE_MARKS.idea) {
     if ((await mayOpenIdeaFile(event, id)) !== true) {
+      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
+    }
+    return streamDirectusFile(event, file);
+  }
+
+  // A floor plan: file → map → whoever runs spaces, or a current occupant of a
+  // unit with a space on that map. A marked file no map names: no one.
+  if (file.description === RECORD_FILE_MARKS.spaceMap) {
+    if ((await mayOpenSpaceMapFile(event, id)) !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
     return streamDirectusFile(event, file);

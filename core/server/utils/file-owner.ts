@@ -37,6 +37,10 @@ export const DIRECT_OWNERS: Array<{ collection: string; field: string }> = [
   { collection: "hoa_governing_sources", field: "file" },
   // A page image of such a file. The same check covers it.
   { collection: "hoa_governing_pages", field: "image" },
+  // A space map's floor plan. The asset proxy decides it by
+  // `mayOpenSpaceMapFile` before it gets here (its `record-space-map` mark);
+  // listed so the file still resolves to its community.
+  { collection: "hoa_space_maps", field: "image" },
 ];
 
 /** Many-to-many junctions, whose organization lives one hop up on the parent. */
