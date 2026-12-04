@@ -1,0 +1,138 @@
+/**
+ * An idea's statuses and the loop (docs/spec-ideas.md, "Statuses and the
+ * loop", "The ledger").
+ *
+ *   submitted     "New"                  → under_review, declined, voting, approved
+ *   under_review  "Board is reviewing"   → voting, approved, declined, submitted
+ *   voting        "Put to a vote"        → approved, declined, under_review
+ *   approved      "Approved"             → done, declined
+ *   declined      "Not going ahead"      → under_review
+ *   done          "Done"                 → approved
+ *
+ * - Every change writes an `hoa_idea_events` row. A change to `declined`
+ *   needs a note; any other may carry one (at most 1 000 characters).
+ * - `voting` is the decision OPENING: the open route moves every linked idea
+ *   that may go there. By hand (the status route) it needs a linked decision,
+ *   so "Put to a vote" always has a decision to link to.
+ * - approved, declined and done are the ledger's outcomes. A change from one
+ *   outcome to another (approved → declined, done → approved) is a reversal:
+ *   the new status's entry carries the status it replaces.
+ *
+ * Pure: no Directus, no H3, no clock.
+ */
+import { MAX_STATUS_NOTE_LENGTH, statusOf, type IdeaStatus } from "./records";
+
+export const IDEA_TRANSITIONS: Readonly<Record<IdeaStatus, readonly IdeaStatus[]>> = {
+  submitted: ["under_review", "declined", "voting", "approved"],
+  under_review: ["voting", "approved", "declined", "submitted"],
+  voting: ["approved", "declined", "under_review"],
+  approved: ["done", "declined"],
+  declined: ["under_review"],
+  done: ["approved"],
+};
+
+/** What members see. */
+export const IDEA_STATUS_TEXT: Readonly<Record<IdeaStatus, string>> = {
+  submitted: "New",
+  under_review: "Board is reviewing",
+  voting: "Put to a vote",
+  approved: "Approved",
+  declined: "Not going ahead",
+  done: "Done",
+};
+
+/** Statuses an idea can be supported in (and a support withdrawn in). */
+export const SUPPORTABLE_STATUSES: readonly IdeaStatus[] = ["submitted", "under_review", "voting"];
+
+/** The statuses the ledger records. */
+export const OUTCOME_STATUSES = ["approved", "declined", "done"] as const;
+export type IdeaOutcomeStatus = (typeof OUTCOME_STATUSES)[number];
+
+export const IDEA_LEDGER_EVENTS: Readonly<Record<IdeaOutcomeStatus, "idea_approved" | "idea_declined" | "idea_done">> = {
+  approved: "idea_approved",
+  declined: "idea_declined",
+  done: "idea_done",
+};
+
+export function isOutcomeStatus(status: unknown): status is IdeaOutcomeStatus {
+  return (OUTCOME_STATUSES as readonly string[]).includes(String(status));
+}
+
+/** The statuses `from` may move to, in table order (the board panel's choices). */
+export function nextStatuses(from: unknown): readonly IdeaStatus[] {
+  const s = statusOf(from);
+  return s ? IDEA_TRANSITIONS[s] : [];
+}
+
+export function canTransition(from: unknown, to: unknown): boolean {
+  const t = statusOf(to);
+  return !!t && nextStatuses(from).includes(t);
+}
+
+/** Does a note have to come with this change? */
+export function noteRequired(to: unknown): boolean {
+  return statusOf(to) === "declined";
+}
+
+/** A reversal: one recorded outcome replaced by another. */
+export function isReversal(from: unknown, to: unknown): boolean {
+  return isOutcomeStatus(from) && isOutcomeStatus(to) && from !== to && canTransition(from, to);
+}
+
+/**
+ * The ledger row a change writes, if any: the new status's event, and the
+ * outcome it replaces on a reversal (null otherwise). submitted,
+ * under_review and voting write none (the decision writes its own on close).
+ */
+export function ideaLedgerOutcome(
+  from: unknown,
+  to: unknown
+): { readonly eventType: "idea_approved" | "idea_declined" | "idea_done"; readonly replaces: IdeaOutcomeStatus | null } | null {
+  if (!canTransition(from, to) || !isOutcomeStatus(to)) return null;
+  return { eventType: IDEA_LEDGER_EVENTS[to], replaces: isOutcomeStatus(from) ? from : null };
+}
+
+export type StatusRefusal = "unknown_status" | "unchanged" | "not_allowed" | "note_required" | "note_too_long" | "no_decision";
+
+export type StatusChangeDecision =
+  | { readonly ok: true; readonly from: IdeaStatus; readonly to: IdeaStatus; readonly note: string | null }
+  | { readonly ok: false; readonly reason: StatusRefusal };
+
+/**
+ * Check a status change against the table. `source`: `run` is the status
+ * route (whoever runs ideas); `decision_open` is the open route moving a
+ * linked idea, which is how `voting` is meant to be reached.
+ */
+export function decideStatusChange(input: {
+  readonly from: unknown;
+  readonly to: unknown;
+  readonly note?: unknown;
+  readonly hasDecision: boolean;
+  readonly source?: "run" | "decision_open";
+}): StatusChangeDecision {
+  const from = statusOf(input.from);
+  const to = statusOf(input.to);
+  if (!from || !to) return { ok: false, reason: "unknown_status" };
+  if (from === to) return { ok: false, reason: "unchanged" };
+  if (!canTransition(from, to)) return { ok: false, reason: "not_allowed" };
+  if (to === "voting" && !input.hasDecision) return { ok: false, reason: "no_decision" };
+  const note = typeof input.note === "string" ? input.note.trim() : "";
+  if (note.length > MAX_STATUS_NOTE_LENGTH) return { ok: false, reason: "note_too_long" };
+  if (noteRequired(to) && !note) return { ok: false, reason: "note_required" };
+  return { ok: true, from, to, note: note || null };
+}
+
+/** Does a decision opening move an idea in this status to `voting`? */
+export function movesToVotingOnOpen(from: unknown): boolean {
+  return canTransition(from, "voting");
+}
+
+/** The member-facing words for a refusal. */
+export const STATUS_REFUSAL_TEXT: Record<StatusRefusal, string> = {
+  unknown_status: "That is not a status an idea can have.",
+  unchanged: "The idea already has that status.",
+  not_allowed: "An idea cannot move to that status from where it is.",
+  note_required: "Say why the idea is not going ahead.",
+  note_too_long: `A note is at most ${MAX_STATUS_NOTE_LENGTH} characters.`,
+  no_decision: "Put the idea to a vote first: it moves to voting when its decision opens.",
+};
