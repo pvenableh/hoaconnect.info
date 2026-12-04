@@ -142,3 +142,5 @@ No file under `app/components/ui` changes.
 6. **A new `spaces` area**, grantable to a manager, helper or committee on its own.
 7. **No ledger rows** for assigning or releasing. The assignment history is the record, and it is exported.
 8. **Tenants see their unit's spaces while their tenancy is current**; owners see their units' spaces whether or not they live there.
+
+Applied 2026-12-04: `pnpm create:spaces` created the four collections at permission level none; `pnpm generate:types` matched the hand-written types; the permissions audit reports nothing to change.
