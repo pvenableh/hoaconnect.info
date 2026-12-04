@@ -21,6 +21,7 @@ import {
   type IdeaStatus,
 } from "./records";
 import { categoryLabelOf } from "./categories";
+import { isModerationEvent } from "./moderation";
 import { IDEA_STATUS_TEXT } from "./status";
 import { ideaAuthorShown, isIdeaAuthor, mayKnowIdeaAuthor, type IdeaAuthorShown, type IdeaViewer } from "./access";
 
@@ -246,12 +247,16 @@ export function ideaOut(row: IdeaRowIn, viewer: IdeaViewer, extras: IdeaOutExtra
 /**
  * An idea's history for one viewer, oldest first. On an anonymous idea a
  * viewer who may not know the author gets no actor on the creation row, nor
- * on any row the author made.
+ * on any row the author made. Hide and unhide rows only reach the author and
+ * whoever runs ideas.
  */
 export function ideaEventsOut(events: readonly any[] | undefined, idea: IdeaRowIn, viewer: IdeaViewer): IdeaEventOut[] {
   const knows = mayKnowIdeaAuthor(idea, viewer);
   const authorId = refId(idea.user_created);
+  // Hide and unhide rows (moderation.ts) are for the author and whoever runs ideas.
+  const seesModeration = viewer.runs || isIdeaAuthor(idea, viewer);
   return (events ?? [])
+    .filter((e) => seesModeration || !isModerationEvent(e))
     .map((e) => {
       const to = statusOf(e?.to_status);
       if (!to) return null;

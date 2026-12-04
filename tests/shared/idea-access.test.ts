@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   canCommentOnIdea,
   canDeleteIdea,
+  decideDeleteIdea,
+  hadLedgerOutcome,
   canEditIdeaImages,
   canLinkProject,
   canReportIdea,
@@ -182,10 +184,33 @@ describe("the author's edit window", () => {
     expect(editableIdeaFields(idea(), AUTHOR_INACTIVE, QUIET)).toEqual([]);
   });
 
-  it("whoever runs ideas sets the category and deletes at any time", () => {
+  it("whoever runs ideas sets the category at any time", () => {
     const busy = { supportCount: 9, othersComments: 3 };
     expect(editableIdeaFields(idea({ status: "approved" }), HELPER_FEEDBACK, busy)).toEqual(["category"]);
-    expect(canDeleteIdea(idea({ status: "done" }), BOARD_NO_RESIDENCY, busy)).toBe(true);
+  });
+
+  it("whoever runs ideas deletes only while submitted or under review with no ledger outcome; after that, hide", () => {
+    const busy = { supportCount: 9, othersComments: 3 };
+    for (const status of ["submitted", "under_review"] as const) {
+      expect(decideDeleteIdea(idea({ status }), BOARD_NO_RESIDENCY, busy), status).toEqual({ ok: true });
+      expect(canDeleteIdea(idea({ status }), HELPER_FEEDBACK, busy), status).toBe(true);
+    }
+    for (const status of ["voting", "approved", "declined", "done"] as const) {
+      expect(decideDeleteIdea(idea({ status }), BOARD_NO_RESIDENCY, busy), status).toEqual({ ok: false, reason: "on_record" });
+    }
+    // Declined, then taken back under review: the decline is in the ledger.
+    expect(decideDeleteIdea(idea({ status: "under_review" }), BOARD_NO_RESIDENCY, { ...busy, hadOutcome: true })).toEqual({ ok: false, reason: "on_record" });
+    expect(decideDeleteIdea(idea({ status: "under_review" }), OWNER, QUIET)).toEqual({ ok: false, reason: "not_deletable" });
+  });
+
+  it("hadLedgerOutcome reads the history for a move to approved, declined or done", () => {
+    expect(hadLedgerOutcome([{ to_status: "submitted" }, { to_status: "under_review" }, { to_status: "voting" }])).toBe(false);
+    for (const to_status of ["approved", "declined", "done"]) expect(hadLedgerOutcome([{ to_status: "submitted" }, { to_status }])).toBe(true);
+    expect(hadLedgerOutcome(undefined)).toBe(false);
+  });
+
+  it("the author's own window is unchanged by the runner rule", () => {
+    expect(decideDeleteIdea(idea(), AUTHOR, { ...QUIET, hadOutcome: true })).toEqual({ ok: true });
   });
 });
 

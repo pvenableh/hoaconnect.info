@@ -18,6 +18,9 @@
  *   author   edits title, body, category, anonymity and images, and deletes,
  *            while the idea is `submitted` with no supports and no comments
  *            from anyone else. After that it belongs to the discussion.
+ *   delete   whoever runs ideas, only while the idea is `submitted` or
+ *            `under_review` and has never reached a ledger outcome; after
+ *            that it is the community's record, and a runner hides it instead.
  *   report   an active member, on an idea they can see that is not theirs and
  *            not hidden.
  *
@@ -29,8 +32,8 @@
  * Pure: no Directus, no H3, no clock.
  */
 import type { RoleContext } from "../roles/role-context";
-import { ANONYMOUS_AUTHOR_LABEL, refId, statusOf, type IdeaRow } from "./records";
-import { SUPPORTABLE_STATUSES } from "./status";
+import { ANONYMOUS_AUTHOR_LABEL, refId, statusOf, type IdeaRow, type IdeaStatus } from "./records";
+import { SUPPORTABLE_STATUSES, isOutcomeStatus } from "./status";
 
 /** The caller as ideas see them, in ONE community. */
 export interface IdeaViewer {
@@ -139,7 +142,20 @@ export interface IdeaActivity {
   readonly supportCount: number;
   /** Comments on the idea by anyone but its author. */
   readonly othersComments: number;
+  /**
+   * The idea has reached a ledger outcome at some point (its history holds a
+   * move to approved, declined or done): see `hadLedgerOutcome`.
+   */
+  readonly hadOutcome?: boolean;
 }
+
+/** Has any history row moved the idea to an outcome (a ledger row was written)? */
+export function hadLedgerOutcome(events: readonly { readonly to_status?: unknown }[] | null | undefined): boolean {
+  return (events ?? []).some((e) => isOutcomeStatus(e?.to_status));
+}
+
+/** The statuses a runner may still delete an idea in (with no ledger outcome behind it). */
+export const RUNNER_DELETABLE_STATUSES: readonly IdeaStatus[] = ["submitted", "under_review"];
 
 /**
  * Is the author's edit window open? `submitted`, no supports, no comments from
@@ -167,10 +183,35 @@ export function canEditIdeaImages(idea: IdeaRow, viewer: IdeaViewer, activity: I
   return viewer.runs || authorWindowOpen(idea, viewer, activity);
 }
 
-/** Delete the idea (with its images, supports, reports, events and comments). */
-export function canDeleteIdea(idea: IdeaRow, viewer: IdeaViewer, activity: IdeaActivity): boolean {
-  return viewer.runs || authorWindowOpen(idea, viewer, activity);
+export type DeleteRefusal = "not_deletable" | "on_record";
+
+/**
+ * Delete the idea (with its images, supports, reports, events and comments):
+ * its author while the window is open; whoever runs ideas while it is
+ * `submitted` or `under_review` and has no ledger outcome behind it. Past
+ * that a runner is refused with `on_record` (hide it instead); anyone else
+ * with `not_deletable`.
+ */
+export function decideDeleteIdea(
+  idea: IdeaRow,
+  viewer: IdeaViewer,
+  activity: IdeaActivity
+): { readonly ok: true } | { readonly ok: false; readonly reason: DeleteRefusal } {
+  if (authorWindowOpen(idea, viewer, activity)) return { ok: true };
+  if (!viewer.runs) return { ok: false, reason: "not_deletable" };
+  const status = statusOf(idea.status);
+  if (!status || !RUNNER_DELETABLE_STATUSES.includes(status) || activity.hadOutcome === true) return { ok: false, reason: "on_record" };
+  return { ok: true };
 }
+
+export function canDeleteIdea(idea: IdeaRow, viewer: IdeaViewer, activity: IdeaActivity): boolean {
+  return decideDeleteIdea(idea, viewer, activity).ok;
+}
+
+export const DELETE_REFUSAL_TEXT: Record<DeleteRefusal, string> = {
+  not_deletable: "Once an idea has support or comments, only whoever runs ideas can remove it.",
+  on_record: "This idea has been decided and is part of the community's record. Hide it instead of deleting it.",
+};
 
 /** Report an idea: an active member, on one they see, not theirs, not already hidden. */
 export function canReportIdea(idea: IdeaRow, viewer: IdeaViewer): boolean {

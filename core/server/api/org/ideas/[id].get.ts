@@ -4,8 +4,9 @@
  * (`hoa_idea_events`), the linked decision with its status and the linked
  * project with its status (as the caller may see them), and what the caller
  * may do: `canEdit` (with `editableFields`), `canEditImages`, `canDelete`,
- * `canSupport` / `canWithdraw`, `canReport`, `canComment`, `canRun`,
- * `canStartProject`.
+ * `canSupport` / `canWithdraw`, `canReport` (and `reported`: the caller has
+ * an open report on it), `canComment`, `canRun`, `canStartProject`, and
+ * `nextStatuses` for whoever runs ideas.
  *
  * 404 for an idea of another community, or a hidden one for anyone but its
  * author and whoever runs ideas. On an anonymous idea, a member who is
@@ -21,8 +22,10 @@ import {
   decideSupport,
   decideWithdrawSupport,
   editableIdeaFields,
+  hadLedgerOutcome,
 } from "#core/shared/ideas/access";
 import { refId } from "#core/shared/ideas/records";
+import { nextStatuses } from "#core/shared/ideas/status";
 import { ideaEventsOut, ideaImagesOut, ideaOut } from "#core/shared/ideas/view";
 import {
   countOf,
@@ -32,6 +35,7 @@ import {
   ideaParam,
   ideasOrgId,
   loadIdeaAs,
+  myOpenReportSpec,
   mySupportsSpec,
   othersCommentCount,
   supportCountSpec,
@@ -51,10 +55,15 @@ export default defineEventHandler(async (event) => {
     mine: mySupportsSpec(orgId, userId, ideaId),
     supports: supportCountSpec(orgId, ideaId),
     commenters: ideaCommentersSpec(orgId, ideaId),
+    myReport: myOpenReportSpec(orgId, ideaId, userId),
   });
 
   const supports = (rows.mine ?? []).length > 0;
-  const activity = { supportCount: countOf(rows.supports), othersComments: othersCommentCount(rows.commenters, refId(idea.user_created)) };
+  const activity = {
+    supportCount: countOf(rows.supports),
+    othersComments: othersCommentCount(rows.commenters, refId(idea.user_created)),
+    hadOutcome: hadLedgerOutcome(rows.events),
+  };
   const editableFields = editableIdeaFields(idea, viewer, activity);
 
   return {
@@ -69,9 +78,11 @@ export default defineEventHandler(async (event) => {
       canSupport: decideSupport(idea, viewer, supports).ok,
       canWithdraw: decideWithdrawSupport(idea, viewer, supports).ok,
       canReport: canReportIdea(idea, viewer),
+      reported: (rows.myReport ?? []).length > 0,
       canComment: mayCommentOnIdea(idea, viewer),
       canRun: viewer.runs,
       canStartProject: canStartProject(idea, viewer, projectWrite),
+      nextStatuses: viewer.runs ? nextStatuses(idea.status) : [],
     },
   };
 });

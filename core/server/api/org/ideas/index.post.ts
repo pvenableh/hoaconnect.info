@@ -12,13 +12,18 @@
  *
  * Written with the app's token and authored as the caller (`createAsCaller`),
  * so the author is the member, not the token's user; the creation row of its
- * history goes with it.
+ * history goes with it. Whoever runs ideas is told in the app (one folded bell
+ * row, "3 new in Ideas"), with "A neighbour" in place of the author on an
+ * anonymous idea; who they are is read in the same request as the rest.
  */
 import { createItem } from "@directus/sdk";
 import { canSubmitIdea } from "#core/shared/ideas/access";
 import { categoryAllowedForIdea } from "#core/shared/ideas/categories";
 import { MAX_IDEAS_PER_DAY, MAX_IDEA_BODY_LENGTH, MAX_IDEA_TITLE_LENGTH } from "#core/shared/ideas/records";
-import { ideaOut } from "#core/shared/ideas/view";
+import { ideaOut, personName } from "#core/shared/ideas/view";
+import { newIdeaNotice } from "#core/shared/ideas/notices";
+import { fullName } from "#core/shared/members/display-name";
+import { ideaRunnerSpecs, ideaRunnersFrom, sendRunnerNotice } from "#core/server/utils/idea-notify";
 import { requireCanPost } from "#core/server/utils/member-restrictions";
 import { createAsCaller } from "#core/server/utils/create-as";
 import { IDEA_FIELDS, countOf, ideaCategoriesSpec, ideasOrgId, readIdeasAs, textField } from "#core/server/utils/idea-reads";
@@ -35,6 +40,8 @@ export default defineEventHandler(async (event) => {
   const { viewer, rows } = await readIdeasAs(event, orgId, {
     cats: ideaCategoriesSpec(orgId),
     today: { collection: "hoa_ideas", count: "*", filter: { organization: { _eq: orgId }, user_created: { _eq: userId }, date_created: { _gte: since } } },
+    me: { collection: "hoa_members", filter: { organization: { _eq: orgId }, user: { _eq: userId } }, fields: ["first_name", "last_name"], limit: 1 },
+    ...ideaRunnerSpecs(orgId, new Date().toISOString()),
   });
   if (!canSubmitIdea(viewer)) throw createError({ statusCode: 403, statusMessage: "Only active members share ideas." });
 
@@ -78,6 +85,20 @@ export default defineEventHandler(async (event) => {
   );
   await getTypedDirectus().request(
     createItem("hoa_idea_events" as any, { idea: created.id, organization: orgId, from_status: null, to_status: "submitted", note: null, actor: userId, at: now } as any, { fields: ["id"] } as any)
+  );
+  await sendRunnerNotice(
+    orgId,
+    "new",
+    newIdeaNotice({
+      ideaId: created.id,
+      title,
+      isAnonymous: created.is_anonymous === true,
+      authorName: fullName(rows.me?.[0]) || personName(created.user_created),
+      authorUserId: userId,
+      runnerUserIds: ideaRunnersFrom(rows, orgId, now),
+    }),
+    title,
+    userId
   );
   return { idea: ideaOut(created, viewer, { categories: rows.cats }) };
 });

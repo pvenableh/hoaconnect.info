@@ -304,7 +304,8 @@ describe("GET /:id: what the caller may do", () => {
     as(WHO.author);
     expect((await getOne(ev({ params: { id: "i-named" }, query: { orgId: ORG } }))).can).toEqual({
       canEdit: true, editableFields: ["title", "body", "category", "is_anonymous"], canEditImages: true, canDelete: true,
-      canSupport: false, canWithdraw: false, canReport: false, canComment: true, canRun: false, canStartProject: false,
+      canSupport: false, canWithdraw: false, canReport: false, reported: false, canComment: true, canRun: false, canStartProject: false,
+      nextStatuses: [],
     });
     as(WHO.tenant);
     expect((await getOne(ev({ params: { id: "i-named" }, query: { orgId: ORG } }))).can).toMatchObject({ canEdit: false, canSupport: true, canReport: true, canRun: false });
@@ -358,11 +359,25 @@ describe("DELETE /:id", () => {
     expect(state.db.directus_files!.some((f) => f.id === FILE.anonImg)).toBe(true);
   });
 
-  it("a runner deletes any idea, supports included", async () => {
+  it("a runner deletes an idea under review, supports included", async () => {
     as(WHO.manager);
     await remove(ev({ params: { id: "i-anon" }, query: { orgId: ORG } }));
     expect(state.db.hoa_idea_supports).toEqual([]);
     expect(state.db.hoa_ideas!.some((i) => i.id === "i-anon")).toBe(false);
+  });
+
+  it("a runner is refused (409, hide instead) once the idea is past review or has a ledger outcome behind it", async () => {
+    as(WHO.admin);
+    await expect(remove(ev({ params: { id: "i-approved" }, query: { orgId: ORG } }))).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reason: "on_record" },
+      statusMessage: expect.stringMatching(/Hide it instead/),
+    });
+    // Declined once, then back under review: the decline is in the ledger.
+    state.db.hoa_idea_events!.push({ id: "e-9", idea: "i-anon", organization: ORG, from_status: "under_review", to_status: "declined", note: "No", actor: "uBd", at: "2026-11-05T10:00:00.000Z" });
+    await expect(remove(ev({ params: { id: "i-anon" }, query: { orgId: ORG } }))).rejects.toMatchObject({ statusCode: 409 });
+    expect((await getOne(ev({ params: { id: "i-anon" }, query: { orgId: ORG } }))).can.canDelete).toBe(false);
+    expect(state.db.hoa_ideas!.filter((i) => i.organization === ORG)).toHaveLength(4);
   });
 
   it("refused to the author once the idea has support, and to another member", async () => {

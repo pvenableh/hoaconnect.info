@@ -6,7 +6,10 @@
  * (a comment's reports go with it: CASCADE).
  *
  * Who: its author while the edit window is open (`submitted`, no supports, no
- * comments from anyone else), or whoever runs ideas (`canDeleteIdea`).
+ * comments from anyone else), or whoever runs ideas while the idea is
+ * `submitted` or `under_review` and has never reached a ledger outcome
+ * (`decideDeleteIdea`). Past that a runner gets a 409: the idea is on the
+ * community's record, so hide it instead.
  * Another community's idea, or one the caller may not see, is a 404.
  * Everything is read in ONE request with the role context; the idea row goes
  * last, so a failed delete can be retried. Files go after the rows that name
@@ -15,7 +18,7 @@
  * alone, as on a decision.
  */
 import { deleteItem, deleteItems } from "@directus/sdk";
-import { canDeleteIdea } from "#core/shared/ideas/access";
+import { DELETE_REFUSAL_TEXT, decideDeleteIdea, hadLedgerOutcome } from "#core/shared/ideas/access";
 import { refId } from "#core/shared/ideas/records";
 import { removeIdeaFiles } from "#core/server/utils/idea-files";
 import { IDEA_COMMENT_TARGET } from "#core/server/utils/idea-comments";
@@ -30,7 +33,7 @@ export default defineEventHandler(async (event) => {
     images: ideaImagesSpec(orgId, ideaId),
     supports: { collection: "hoa_idea_supports", filter: ofIdea, fields: ["id"], limit: -1 },
     reports: { collection: "hoa_idea_reports", filter: ofIdea, fields: ["id"], limit: -1 },
-    events: { collection: "hoa_idea_events", filter: ofIdea, fields: ["id"], limit: -1 },
+    events: { collection: "hoa_idea_events", filter: ofIdea, fields: ["id", "to_status"], limit: -1 },
     comments: {
       collection: "hoa_comments",
       filter: { organization: { _eq: orgId }, target_collection: { _eq: IDEA_COMMENT_TARGET }, target_id: { _eq: ideaId } },
@@ -39,9 +42,18 @@ export default defineEventHandler(async (event) => {
     },
     commenters: ideaCommentersSpec(orgId, ideaId),
   });
-  const activity = { supportCount: (rows.supports ?? []).length, othersComments: othersCommentCount(rows.commenters, refId(idea.user_created)) };
-  if (!canDeleteIdea(idea, viewer, activity)) {
-    throw createError({ statusCode: 403, statusMessage: "Once an idea has support or comments, only whoever runs ideas can remove it.", data: { reason: "not_deletable" } });
+  const activity = {
+    supportCount: (rows.supports ?? []).length,
+    othersComments: othersCommentCount(rows.commenters, refId(idea.user_created)),
+    hadOutcome: hadLedgerOutcome(rows.events),
+  };
+  const allowed = decideDeleteIdea(idea, viewer, activity);
+  if (allowed.ok === false) {
+    throw createError({
+      statusCode: allowed.reason === "on_record" ? 409 : 403,
+      statusMessage: DELETE_REFUSAL_TEXT[allowed.reason],
+      data: { reason: allowed.reason },
+    });
   }
 
   const ids = (list: any[] | undefined) => (list ?? []).map((r) => String(r.id)).filter(Boolean);

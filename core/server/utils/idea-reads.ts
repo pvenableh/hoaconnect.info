@@ -29,6 +29,14 @@ export const IDEA_FIELDS = [
   "project.id", "project.title", "project.status", "project.member_visible",
 ] as const;
 
+/** A report as the moderation section reads it: the idea's title, the reporter's and resolver's names, never the idea's author. */
+export const IDEA_REPORT_FIELDS = [
+  "id", "reason", "details", "status", "resolution_note", "resolved_at", "date_created",
+  "idea.id", "idea.title", "idea.status", "idea.is_hidden",
+  "reporter.id", "reporter.first_name", "reporter.last_name",
+  "resolved_by.id", "resolved_by.first_name", "resolved_by.last_name",
+] as const;
+
 export const IDEA_CATEGORY_FIELDS = ["id", "organization", "label", "sort", "archived", "date_created"] as const;
 
 export const IDEA_IMAGE_FIELDS = [
@@ -86,6 +94,16 @@ export function mySupportsSpec(orgId: string, userId: string, ideaId?: string): 
 /** How many support one idea: the count `support_count` keeps. */
 export function supportCountSpec(orgId: string, ideaId: string): BatchSpec {
   return { collection: "hoa_idea_supports", count: "*", filter: { idea: { _eq: ideaId }, organization: { _eq: orgId } } };
+}
+
+/** The caller's OPEN report on one idea, if any. */
+export function myOpenReportSpec(orgId: string, ideaId: string, userId: string): ReadSpec {
+  return {
+    collection: "hoa_idea_reports",
+    filter: { idea: { _eq: ideaId }, organization: { _eq: orgId }, reporter: { _eq: userId }, status: { _eq: "open" } },
+    fields: ["id"],
+    limit: 1,
+  };
 }
 
 /** The public filter of one idea's thread: not deleted, not an internal note. */
