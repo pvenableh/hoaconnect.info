@@ -41,7 +41,8 @@ export type NotificationType =
   | "comment"
   | "request"
   | "task"
-  | "insight";
+  | "insight"
+  | "idea";
 
 // Unified notification interface
 export interface UnifiedNotification {
@@ -179,6 +180,9 @@ const getNotificationStyle = (notification: UnifiedNotification) => {
 
   if (notification.type === "insight") {
     return { bg: "t-bg-subtle", text: "t-text-secondary", icon: "sparkles" };
+  }
+  if (notification.type === "idea") {
+    return { bg: "t-bg-subtle", text: "t-text-secondary", icon: "lightbulb" };
   }
   if (notification.type === "request") {
     return notification.priority === "urgent"

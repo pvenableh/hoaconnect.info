@@ -133,6 +133,7 @@ export function notificationTargetPath(n: NotificationLike): string | null {
       return emailWebViewPath(m.emailId as string | undefined);
     // An insight carries its page; only an org-relative path is followed.
     case "insight":
+    case "idea":
       return typeof m.path === "string" && m.path.startsWith("/") && !m.path.startsWith("//") ? m.path : null;
     case "comment": {
       const routes: Record<string, string> = {
@@ -140,6 +141,7 @@ export function notificationTargetPath(n: NotificationLike): string | null {
         hoa_documents: m.commentTargetId ? `/documents/${m.commentTargetId}` : "/documents",
         hoa_meetings: "/meetings",
         hoa_polls: m.commentTargetId ? `/polls/${m.commentTargetId}` : "/polls",
+        hoa_ideas: m.commentTargetId ? `/ideas/${m.commentTargetId}` : "/ideas",
         hoa_announcements: BUILDING_FEED_PATH,
         payment_requests: "/payments",
       };

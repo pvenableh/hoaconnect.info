@@ -250,7 +250,7 @@ describe("what each role's dock shows", () => {
   });
 
   it("owner and tenant: the member apps, grouped by §3.2's hubs", () => {
-    const today = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "rules", "governing", "board", "responsibilities"];
+    const today = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "board", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     // A tenant pays only once billed (a fine, a fee): Payments joins then.
     expect(dock({ ...PERSONAS.tenant!, billed: true })).toEqual(today);
@@ -366,7 +366,7 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", "tasks"]);
     expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "tasks", "directory"]);
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "directory", "responsibilities-mgr", "activity-mgr",
+      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "directory", "responsibilities-mgr", "activity-mgr",
     ]);
   });
 
@@ -379,7 +379,7 @@ describe("what each role's dock shows", () => {
     expect(dock(off("payments", "expenses"))).not.toContain("payments");
     // Community holds meetings and documents too, so the three message modules alone do not hide it.
     expect(dock(off("email", "channels", "polls"))).toContain("community");
-    expect(dock(off("email", "channels", "polls", "meetings", "documents", "files", "moderation"))).not.toContain("community");
+    expect(dock(off("email", "channels", "polls", "ideas", "meetings", "documents", "files", "moderation"))).not.toContain("community");
     // Board always has the Board Room and the ledger.
     expect(dock(off("board", "responsibilities", "rules", "governing"))).toContain("board-hub");
     expect(dock(ctx({ orgFlag: () => false }))).not.toContain("board");
@@ -409,7 +409,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "rules", "governing", "board", "responsibilities"];
+  const owner = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "board", "responsibilities"];
   /** The owner's dock with `ids` added, each in its §3.2 group (after that group's own entries). */
   const withAdded = (...ids: string[]) => {
     const g = (id: string) => DOCK_GROUPS.findIndex((x) => x.ids.includes(id));
@@ -483,7 +483,7 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
     expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings", "documents"]);
     const { slots, more } = phoneSlots("member", apps(ctx()));
     expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
-    expect(keys(more)).toEqual(["ledger", "projects", "documents", "polls", "rules", "governing", "board", "responsibilities"]);
+    expect(keys(more)).toEqual(["ledger", "projects", "documents", "polls", "ideas", "rules", "governing", "board", "responsibilities"]);
   });
 
   it("a board seat gets the same four slots, Money behind More", () => {

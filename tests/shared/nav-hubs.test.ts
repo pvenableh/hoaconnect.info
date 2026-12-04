@@ -81,7 +81,7 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
     ["dashboard", ["overview", "building"]],
     ["requests", ["requests-admin", "projects-admin", "tasks-admin", "approvals-admin", "leads"]],
     ["payments", ["payments-admin", "expenses", "money-approvals-admin"]],
-    ["community", ["email", "channels", "polls-admin", "meetings-admin", "documents-admin", "storage", "moderation"]],
+    ["community", ["email", "channels", "polls-admin", "ideas-admin", "meetings-admin", "documents-admin", "storage", "moderation"]],
     ["people", ["members", "units", "vendors-admin"]],
     ["board-hub", ["boardroom", "board-roster", "responsibilities-register", "rules-admin", "governing-admin", "activity", "ledger-admin"]],
     ["settings", SETUP_AREAS],

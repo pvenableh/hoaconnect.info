@@ -1059,6 +1059,56 @@
     "manager:meetings"
    ]
   },
+  "/ideas": {
+   "module": "ideas",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
+  "/ideas/x": {
+   "module": "ideas",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings"
+   ]
+  },
   "/governing/audit": {
    "module": "governing",
    "admits": [

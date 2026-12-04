@@ -38,7 +38,7 @@ describe("sectionHomeFor", () => {
     expect(sectionHomeFor("board-hub", off("board", "responsibilities", "rules", "governing"))).toBe("/admin/boardroom");
     // Community with every module in it off: nowhere to land.
     expect(
-      sectionHomeFor("community", off("email", "channels", "polls", "meetings", "documents", "files", "moderation"))
+      sectionHomeFor("community", off("email", "channels", "polls", "ideas", "meetings", "documents", "files", "moderation"))
     ).toBeNull();
   });
 

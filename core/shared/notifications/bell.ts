@@ -83,6 +83,11 @@ const COLLECTION_TYPES: Record<string, string> = {
   // An assistant insight (api/ai/notices/check): about the community, for the
   // board and admins. `item` is the org-relative page it opens, not an id.
   ai_notice_history: "insight",
+  // Ideas (docs/spec-ideas.md, "Notifications"). An author's or a supporter's
+  // row names the idea; the board's folded row is `new:<orgId>` ("3 new in
+  // Ideas"). A report row (`reported:<orgId>`) opens the Moderation page.
+  hoa_ideas: "idea",
+  hoa_idea_reports: "idea",
 };
 
 /**
@@ -202,9 +207,22 @@ function metadataForRow(row: BellRow, type: string): Record<string, unknown> {
       return { announcementId: item };
     case "insight":
       return { path: item };
+    case "idea":
+      return { path: ideaPathFor(row.collection, item) };
     default:
       return {};
   }
+}
+
+/**
+ * Where an idea row opens: the idea, the board for the folded "new ideas" row,
+ * or the Moderation page for a report. An item that is not a plain id (a folded
+ * row of a kind this does not know) opens the board rather than a broken page.
+ */
+export function ideaPathFor(collection: string | null | undefined, item: string | undefined): string {
+  if (collection === "hoa_idea_reports") return "/admin/moderation";
+  if (!item || item.includes(":") || item.includes("/")) return "/ideas";
+  return `/ideas/${encodeURIComponent(item)}`;
 }
 
 /** One row → one renderable notification. */

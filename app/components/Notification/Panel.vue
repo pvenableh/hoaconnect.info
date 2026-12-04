@@ -112,6 +112,7 @@ const TAB_DEFS: { key: FilterKey; label: string }[] = [
   { key: "mention", label: "Mentions" },
   { key: "email", label: "Email" },
   { key: "insight", label: "Insights" },
+  { key: "idea", label: "Ideas" },
 ];
 
 const tabs = computed(() =>

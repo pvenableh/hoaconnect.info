@@ -19,8 +19,10 @@ import {
   sortRows,
   unreadByType,
   plainText,
+  ideaPathFor,
   type BellRow,
 } from "#core/shared/notifications/bell";
+import { notificationTargetPath } from "#core/shared/notifications/grouping";
 
 const row = (over: Partial<BellRow> = {}): BellRow => ({
   id: "n1",
@@ -87,6 +89,31 @@ describe("what kind of notification this is", () => {
     expect(bell.type).toBe("insight");
     expect(bell.metadata).toMatchObject({ path: "/admin/payments" });
     expect(unreadByType([insight]).payment ?? 0).toBe(0);
+  });
+
+  it("an idea row opens the idea; the board's folded row opens the board; a report opens Moderation", () => {
+    const own = row({ collection: "hoa_ideas", item: "idea-1", subject: "Your idea is approved" });
+    expect(typeForRow(own)).toBe("idea");
+    expect(toBellNotification(own).metadata).toEqual({ path: "/ideas/idea-1" });
+    expect(notificationTargetPath(toBellNotification(own))).toBe("/ideas/idea-1");
+
+    // notifyUsers folds the board's "new idea" notices into one row per community.
+    const folded = row({ collection: "hoa_ideas", item: "new:org-1", subject: "3 new in Ideas" });
+    expect(notificationTargetPath(toBellNotification(folded))).toBe("/ideas");
+
+    const reported = row({ collection: "hoa_idea_reports", item: "reported:org-1", subject: "2 new in Reported ideas" });
+    expect(typeForRow(reported)).toBe("idea");
+    expect(notificationTargetPath(toBellNotification(reported))).toBe("/admin/moderation");
+
+    // No dock badge of someone else's kind, and no preference category of its own.
+    expect(categoryForType("idea")).toBeNull();
+    expect(unreadByType([own]).announcement ?? 0).toBe(0);
+  });
+
+  it("never builds an idea path out of an item that is not a plain id", () => {
+    expect(ideaPathFor("hoa_ideas", undefined)).toBe("/ideas");
+    expect(ideaPathFor("hoa_ideas", "/admin/x")).toBe("/ideas");
+    expect(ideaPathFor("hoa_ideas", "a b")).toBe("/ideas/a%20b");
   });
 
   it("maps types back to the preference category that governs them", () => {

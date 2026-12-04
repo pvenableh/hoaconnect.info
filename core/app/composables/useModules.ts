@@ -14,6 +14,7 @@ export type ModuleKey =
   | "feed"
   | "meetings"
   | "polls"
+  | "ideas"
   | "requests"
   | "projects"
   | "moderation"
@@ -63,6 +64,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
       { key: "feed", label: "Building Feed", description: "Community posts and activity feed (shown as a Dashboard tab)." },
       { key: "meetings", label: "Meetings", description: "Agendas, minutes, and RSVPs." },
       { key: "polls", label: "Decisions", description: "Community polls and ballots." },
+      { key: "ideas", label: "Ideas", description: "Members share ideas; the board moves them to a vote or a project." },
       { key: "requests", label: "Requests", description: "Maintenance and service tickets." },
       { key: "moderation", label: "Moderation", description: "Comment reports and review queue." },
     ],
