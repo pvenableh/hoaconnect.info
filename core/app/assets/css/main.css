@@ -70,12 +70,9 @@ img {
   background: rgba(0, 0, 0, 0.1);
 }
 
-/* GSAP helper class. `.reveal-element`, `.fade-in-element` and
-   `.scale-in-element` sat here as its unused siblings. */
-.stagger-item {
-  opacity: 0;
-  transform: translateY(20px);
-}
+/* `.stagger-item` lives in earnest-ui.css only. A GSAP-era rule here set
+   `opacity: 0` and, loading later, beat that file's reduced-motion rule: with
+   reduced motion on, every staggered row (data tables, lists) stayed invisible. */
 
 /* Page Transitions — direction-aware.
    The transition NAME is swapped per-navigation by
