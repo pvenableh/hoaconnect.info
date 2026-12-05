@@ -210,7 +210,6 @@ export interface PageBlockSources {
 export const usePageBlockSources = () => {
   const pagesApi = usePages();
   const { list: listCategories } = useDirectusItems("hoa_document_categories");
-  const folders = useDirectusFolders();
 
   const sources = ref<PageBlockSources>({ polls: [], ideaCategories: [], documentCategories: [], documentFolders: [], maps: [], failed: [] });
   const loaded = ref(false);
@@ -252,26 +251,21 @@ export const usePageBlockSources = () => {
         return (rows ?? []).map((c) => ({ id: String(c.id), label: c.name || "Untitled category" }));
       }),
       attempt("document folders", async () => {
-        if (!org.folder) return [];
-        const all = ((await folders.list({ filter: {}, fields: ["id", "name", "parent"] })) ?? []) as {
-          id: string;
-          name: string;
-          parent: string | null;
-        }[];
-        // The community's library: every folder under its root, with its path.
-        const byParent = new Map<string | null, typeof all>();
+        // The community's library tree, Records left out, read by the app
+        // (GET /api/org/pages/folders): the caller's own folder read answers
+        // top-level folders only.
+        const { root, folders: all } = await $fetch<{ root: string; folders: { id: string; name: string; parent: string }[] }>("/api/org/pages/folders", { query: q });
+        const byParent = new Map<string, typeof all>();
         for (const f of all) byParent.set(f.parent, [...(byParent.get(f.parent) ?? []), f]);
-        // The root itself first (documents filed at the top), then its tree,
-        // without Records (record files are not library documents).
-        const out: PageBlockSource[] = [{ id: org.folder, label: "Library (top level)", hint: null }];
+        // The root itself first (documents filed at the top), then its tree, each with its path.
+        const out: PageBlockSource[] = [{ id: root, label: "Library (top level)", hint: null }];
         const walk = (parent: string, path: string[]) => {
           for (const f of [...(byParent.get(parent) ?? [])].sort((a, b) => a.name.localeCompare(b.name))) {
-            if (parent === org.folder && f.name === "Records") continue;
             out.push({ id: f.id, label: f.name, hint: path.length ? path.join(" › ") : null });
             walk(f.id, [...path, f.name]);
           }
         };
-        walk(org.folder, []);
+        walk(root, []);
         return out;
       }),
       attempt("maps", async () => {

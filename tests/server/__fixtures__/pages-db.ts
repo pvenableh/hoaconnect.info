@@ -313,6 +313,7 @@ export async function pagesSdkMock() {
     ...base,
     readFile: (id: string, query?: any) => ({ cmd: "readFile", id, query }),
     readFiles: (query: any) => ({ cmd: "read", collection: "directus_files", query }),
+    readFolders: (query: any) => ({ cmd: "read", collection: "directus_folders", query }),
   };
 }
 

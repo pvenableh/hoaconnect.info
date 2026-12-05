@@ -25,6 +25,7 @@ beforeAll(async () => {
   h.patch = (await import("#core/server/api/org/pages/[id].patch")).default as Handler;
   h.remove = (await import("#core/server/api/org/pages/[id].delete")).default as Handler;
   h.order = (await import("#core/server/api/org/pages/order.put")).default as Handler;
+  h.folders = (await import("#core/server/api/org/pages/folders.get")).default as Handler;
 });
 
 beforeEach(() => {
@@ -415,5 +416,27 @@ describe("DELETE /:id", () => {
     as("admin");
     await expect(remove("p-foreign")).rejects.toMatchObject({ statusCode: 404 });
     expect(row("p-foreign")).toBeTruthy();
+  });
+});
+
+describe("GET /folders — the documents block's folder picker", () => {
+  const folders = () => h.folders!(ev({ query: { orgId: ORG } }));
+
+  it("the library tree under this community's root, subfolders included, Records and other communities left out", async () => {
+    as("editor");
+    state.db.directus_folders!.push({ id: "f-sub", parent: FOLDER.minutes, name: "2026" });
+    const answer = await folders();
+    expect(answer.root).toBe(FOLDER.root);
+    expect(answer.folders).toEqual([
+      { id: FOLDER.minutes, name: "Minutes", parent: FOLDER.root },
+      { id: "f-sub", name: "2026", parent: FOLDER.minutes },
+    ]);
+  });
+
+  it("for whoever edits pages only", async () => {
+    as("owner");
+    await expect(folders()).rejects.toMatchObject({ statusCode: 403 });
+    as("nobody");
+    await expect(folders()).rejects.toMatchObject({ statusCode: 401 });
   });
 });
