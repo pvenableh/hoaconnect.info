@@ -2,6 +2,8 @@
  * The demo adapter (docs/spec-connections.md, "Adapters"): both categories,
  * fixed sample data, no network.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { inflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,10 +16,12 @@ import {
   DEMO_MAX_PER_PAGE,
   DEMO_PEOPLE,
   demoAccessAdapter,
+  demoAccountingAdapter,
   demoCameraAdapter,
   demoImagePng,
 } from "#core/server/connections/demo";
 import type { AccessEvent } from "#core/shared/connections/categories";
+import { DEMO_QBO_COMPANY_NAME, DEMO_QBO_REALM, DEMO_QBO_ROWS } from "#core/shared/demo/quickbooks-sample";
 import { PROVIDER_CATEGORIES } from "#core/shared/connections/records";
 
 const NOW = new Date("2026-12-04T12:00:00.000Z");
@@ -54,7 +58,7 @@ describe("the demo serves both categories", () => {
     expect(demoAccessAdapter().provider).toBe("demo");
     expect(demoAccessAdapter().category).toBe("access_control");
     expect(demoCameraAdapter().category).toBe("cameras");
-    expect(PROVIDER_CATEGORIES.demo).toEqual(["access_control", "cameras", "bank_feed"]);
+    expect(PROVIDER_CATEGORIES.demo).toEqual(["access_control", "cameras", "bank_feed", "accounting"]);
   });
 
   it("always tests ok", async () => {
@@ -207,5 +211,63 @@ describe("the drawn images", () => {
     expect(demoImagePng("cam-front", false).equals(demoImagePng("cam-front", false))).toBe(true);
     expect(demoImagePng("cam-front", false).equals(demoImagePng("cam-garage", false))).toBe(false);
     expect(demoImagePng("door-front", true).equals(demoImagePng("door-front", false))).toBe(false);
+  });
+});
+
+describe("the demo accounting adapter (the sample QuickBooks company)", () => {
+  const fixture = (name: string) => JSON.parse(readFileSync(resolve(__dirname, "../fixtures/quickbooks", `${name}.json`), "utf8"));
+
+  it("is read-only: no push, and it always tests ok", async () => {
+    const a = demoAccountingAdapter();
+    expect(a).toMatchObject({ provider: "demo", category: "accounting" });
+    expect(a.push).toBeUndefined();
+    expect(await a.test()).toEqual({ ok: true });
+  });
+
+  it("names the sample company", async () => {
+    expect(await demoAccountingAdapter().companyInfo()).toEqual({ realmId: DEMO_QBO_REALM, companyName: DEMO_QBO_COMPANY_NAME });
+  });
+
+  it("serves the same rows as the hand-written fixtures", async () => {
+    const a = demoAccountingAdapter();
+    const files = { Class: "classes", Item: "items", Customer: "customers", Invoice: "invoices", Payment: "payments", CreditMemo: "credit-memos" } as const;
+    for (const [entity, file] of Object.entries(files)) {
+      const page = await a.query(entity as keyof typeof files, { startPosition: 1, maxResults: 1000 });
+      expect(page.items).toEqual(fixture(file).QueryResponse[entity]);
+      expect(page.total).toBe(page.items.length);
+    }
+    expect(fixture("company-info").CompanyInfo.Id).toBe(DEMO_QBO_REALM);
+  });
+
+  it("pages by 1-based position like Intuit's query language", async () => {
+    const a = demoAccountingAdapter();
+    const all = DEMO_QBO_ROWS.Customer;
+    const p1 = await a.query("Customer", { startPosition: 1, maxResults: 2 });
+    const p2 = await a.query("Customer", { startPosition: 3, maxResults: 2 });
+    const end = await a.query("Customer", { startPosition: all.length + 1, maxResults: 2 });
+    expect(p1.items.map((c) => c.Id)).toEqual(all.slice(0, 2).map((c) => c.Id));
+    expect(p2.items.map((c) => c.Id)).toEqual(all.slice(2, 4).map((c) => c.Id));
+    expect(p1.total).toBe(all.length);
+    expect(end.items).toEqual([]);
+  });
+
+  it("honours the cutover filter on dated entities, and gives copies", async () => {
+    const a = demoAccountingAdapter();
+    const after = await a.query("Invoice", { where: "TxnDate >= '2026-11-05'", startPosition: 1, maxResults: 1000 });
+    expect(after.items.map((i) => i.Id)).toEqual(["inv-4"]);
+    expect(after.total).toBe(1);
+    after.items[0]!.TotalAmt = 1;
+    expect((await a.query("Invoice", { startPosition: 1, maxResults: 1000 })).items.find((i) => i.Id === "inv-4")!.TotalAmt).toBe(600);
+  });
+
+  it("reports no changes, for any entity, since any time", async () => {
+    expect(await demoAccountingAdapter().changedSince(["Invoice", "Payment"], "2026-11-01T00:00:00.000Z")).toEqual({ Invoice: [], Payment: [] });
+  });
+
+  it("every sample invoice's lines add up to its total, in cents", () => {
+    for (const inv of DEMO_QBO_ROWS.Invoice) {
+      const lines = (inv.Line ?? []).reduce((n, l) => n + Math.round((l.Amount ?? 0) * 100), 0);
+      expect(lines).toBe(Math.round((inv.TotalAmt ?? 0) * 100));
+    }
   });
 });

@@ -3,8 +3,9 @@
  * HOA Connect can call, the credential fields each one takes, and how to make
  * its adapter for one category.
  *
- * Registered: the demo adapter, Swiftlane (step 3), Verkada (step 5) and Plaid
- * (bank feed). A provider that is not registered cannot be
+ * Registered: the demo adapter, Swiftlane (step 3), Verkada (step 5), Plaid
+ * (bank feed) and QuickBooks (accounting; a placeholder until the adapter lands,
+ * docs/spec-quickbooks.md step 6). A provider that is not registered cannot be
  * added (the create route answers 400 `provider_unavailable`), so no token is
  * ever stored for something HOA Connect cannot read.
  *
@@ -15,7 +16,7 @@
 import type { ConnectionAdapter } from "#core/shared/connections/categories";
 import type { ConnectionCategory, ConnectionProvider } from "#core/shared/connections/records";
 import type { ConnectionCredentials } from "#core/server/utils/connection-secrets";
-import { demoAccessAdapter, demoBankAdapter, demoCameraAdapter } from "./demo";
+import { demoAccessAdapter, demoAccountingAdapter, demoBankAdapter, demoCameraAdapter } from "./demo";
 import { plaidAdapter, plaidConfigFromRuntime } from "./plaid";
 import { swiftlaneAdapter } from "./swiftlane";
 import { verkadaAdapter } from "./verkada";
@@ -32,6 +33,14 @@ export interface AdapterContext {
   readonly credentials: ConnectionCredentials;
   /** The connection's non-secret settings. */
   readonly settings: Record<string, unknown> | null;
+  /**
+   * Reseal `next` with the current key and write it to the row, before the
+   * caller uses what is in it. For credentials the provider rotates (Intuit
+   * issues a new refresh token on every refresh and the old one stops
+   * working): throws when the write fails, so a token that was not saved is
+   * never used. Replaces the whole secret.
+   */
+  saveCredentials(next: ConnectionCredentials): Promise<void>;
   /** Aborted when the call's timeout passes: hand it to every fetch. */
   readonly signal: AbortSignal;
 }
@@ -46,6 +55,12 @@ export interface AdapterEntry {
    * create route's picker. Default true.
    */
   readonly addable?: boolean;
+  /**
+   * True when the credentials only come from the provider's own sign-in
+   * (QuickBooks' OAuth callback). No credential fields; the generic create
+   * route refuses it (400 `provider_unavailable`) and the picker leaves it out.
+   */
+  readonly oauth?: true;
   create(category: ConnectionCategory, ctx: AdapterContext): ConnectionAdapter;
 }
 
@@ -53,7 +68,14 @@ const demo: AdapterEntry = {
   provider: "demo",
   // The demo reads no system; its sealed secret is `{}` (the column is required).
   credentialFields: [],
-  create: (category) => (category === "cameras" ? demoCameraAdapter() : category === "bank_feed" ? demoBankAdapter() : demoAccessAdapter()),
+  create: (category) =>
+    category === "cameras"
+      ? demoCameraAdapter()
+      : category === "bank_feed"
+        ? demoBankAdapter()
+        : category === "accounting"
+          ? demoAccountingAdapter()
+          : demoAccessAdapter(),
 };
 
 const swiftlane: AdapterEntry = {
@@ -85,11 +107,24 @@ const plaid: AdapterEntry = {
   },
 };
 
+const quickbooks: AdapterEntry = {
+  provider: "quickbooks",
+  // Tokens come only from Intuit's sign-in, sealed as
+  // `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt, realmId }`.
+  credentialFields: [],
+  oauth: true,
+  create: () => {
+    // The adapter is built in docs/spec-quickbooks.md step 6.
+    throw createError({ statusCode: 503, statusMessage: "QuickBooks is not available on this server yet.", data: { reason: "quickbooks_not_available" } });
+  },
+};
+
 const registry = new Map<ConnectionProvider, AdapterEntry>([
   [demo.provider, demo],
   [swiftlane.provider, swiftlane],
   [verkada.provider, verkada],
   [plaid.provider, plaid],
+  [quickbooks.provider, quickbooks],
 ]);
 
 /** The registered entry for `provider`, or null when HOA Connect cannot call it yet. */
@@ -99,7 +134,7 @@ export function adapterEntryOf(provider: unknown): AdapterEntry | null {
 
 /** The providers an admin can add today by typing credentials. */
 export function registeredProviders(): ConnectionProvider[] {
-  return [...registry.values()].filter((e) => e.addable !== false).map((e) => e.provider);
+  return [...registry.values()].filter((e) => e.addable !== false && !e.oauth).map((e) => e.provider);
 }
 
 /**

@@ -1,0 +1,38 @@
+{
+  "QueryResponse": {
+    "Item": [
+      {
+        "Id": "i-1",
+        "Name": "Monthly dues",
+        "FullyQualifiedName": "Monthly dues",
+        "Type": "Service",
+        "Active": true
+      },
+      {
+        "Id": "i-2",
+        "Name": "Reserve contribution",
+        "FullyQualifiedName": "Reserve contribution",
+        "Type": "Service",
+        "Active": true
+      },
+      {
+        "Id": "i-3",
+        "Name": "Late fee",
+        "FullyQualifiedName": "Late fee",
+        "Type": "Service",
+        "Active": true
+      },
+      {
+        "Id": "i-4",
+        "Name": "Roof special assessment",
+        "FullyQualifiedName": "Roof special assessment",
+        "Type": "Service",
+        "Active": true
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 4,
+    "totalCount": 4
+  },
+  "time": "2026-12-05T09:00:00.000-08:00"
+}

@@ -1,0 +1,127 @@
+{
+  "QueryResponse": {
+    "Customer": [
+      {
+        "Id": "cu-1",
+        "SyncToken": "0",
+        "DisplayName": "Avery Sample - Unit 1A",
+        "GivenName": "Avery",
+        "FamilyName": "Sample",
+        "PrimaryEmailAddr": {
+          "Address": "avery@example.com"
+        },
+        "BillAddr": {
+          "Id": "a",
+          "Line1": "100 Harbor Way, Unit 1A",
+          "City": "Harborview",
+          "CountrySubDivisionCode": "WA",
+          "PostalCode": "98000"
+        },
+        "Active": true,
+        "Balance": 0,
+        "MetaData": {
+          "CreateTime": "2026-01-05T09:00:00-08:00",
+          "LastUpdatedTime": "2026-01-05T09:00:00-08:00"
+        }
+      },
+      {
+        "Id": "cu-2",
+        "SyncToken": "0",
+        "DisplayName": "Blake Example - Unit 1B",
+        "GivenName": "Blake",
+        "FamilyName": "Example",
+        "PrimaryEmailAddr": {
+          "Address": "blake@example.com"
+        },
+        "BillAddr": {
+          "Id": "a",
+          "Line1": "100 Harbor Way, Unit 1B",
+          "City": "Harborview",
+          "CountrySubDivisionCode": "WA",
+          "PostalCode": "98000"
+        },
+        "Active": true,
+        "Balance": 215,
+        "MetaData": {
+          "CreateTime": "2026-01-05T09:00:00-08:00",
+          "LastUpdatedTime": "2026-01-05T09:00:00-08:00"
+        }
+      },
+      {
+        "Id": "cu-3",
+        "SyncToken": "0",
+        "DisplayName": "Casey Demo - Unit 2A",
+        "GivenName": "Casey",
+        "FamilyName": "Demo",
+        "PrimaryEmailAddr": {
+          "Address": "casey@example.com"
+        },
+        "BillAddr": {
+          "Id": "a",
+          "Line1": "100 Harbor Way, Unit 2A",
+          "City": "Harborview",
+          "CountrySubDivisionCode": "WA",
+          "PostalCode": "98000"
+        },
+        "Active": true,
+        "Balance": 0,
+        "MetaData": {
+          "CreateTime": "2026-01-05T09:00:00-08:00",
+          "LastUpdatedTime": "2026-01-05T09:00:00-08:00"
+        }
+      },
+      {
+        "Id": "cu-4",
+        "SyncToken": "0",
+        "DisplayName": "Devon Placeholder",
+        "GivenName": "Devon",
+        "FamilyName": "Placeholder",
+        "PrimaryEmailAddr": {
+          "Address": "devon@example.com"
+        },
+        "BillAddr": {
+          "Id": "a",
+          "Line1": "100 Harbor Way, Unit 2B",
+          "City": "Harborview",
+          "CountrySubDivisionCode": "WA",
+          "PostalCode": "98000"
+        },
+        "Active": true,
+        "Balance": 0,
+        "MetaData": {
+          "CreateTime": "2026-01-05T09:00:00-08:00",
+          "LastUpdatedTime": "2026-01-05T09:00:00-08:00"
+        }
+      },
+      {
+        "Id": "cu-5",
+        "SyncToken": "0",
+        "DisplayName": "Emery Testwell",
+        "GivenName": "Emery",
+        "FamilyName": "Testwell",
+        "Active": true,
+        "Balance": 0,
+        "MetaData": {
+          "CreateTime": "2026-01-05T09:00:00-08:00",
+          "LastUpdatedTime": "2026-01-05T09:00:00-08:00"
+        }
+      },
+      {
+        "Id": "cu-6",
+        "SyncToken": "0",
+        "DisplayName": "Harbor Sample Landscaping",
+        "CompanyName": "Harbor Sample Landscaping",
+        "Active": false,
+        "Balance": 0,
+        "MetaData": {
+          "CreateTime": "2026-01-05T09:00:00-08:00",
+          "LastUpdatedTime": "2026-01-05T09:00:00-08:00"
+        }
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 6,
+    "totalCount": 6
+  },
+  "time": "2026-12-05T09:00:00.000-08:00"
+}

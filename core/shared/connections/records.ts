@@ -16,19 +16,22 @@
 /**
  * What a page reads a connection as. One monthly add-on each for access_control
  * and cameras (Decided 5); `bank_feed` has none, the Track finance level gates
- * it (docs/spec-bank-accounts.md, Decided 1).
+ * it (docs/spec-bank-accounts.md, Decided 1); `accounting` has none until it
+ * is priced (docs/spec-quickbooks.md, Q11).
  */
-export const CONNECTION_CATEGORIES = ["access_control", "cameras", "bank_feed"] as const;
+export const CONNECTION_CATEGORIES = ["access_control", "cameras", "bank_feed", "accounting"] as const;
 export type ConnectionCategory = (typeof CONNECTION_CATEGORIES)[number];
 
 /**
  *   swiftlane  door access (https://admin.swiftlane.com/api/v1/), step 3
  *   verkada    cameras (Decided 1), step 5
  *   plaid      bank feeds (docs/spec-bank-accounts.md), bank_feed only
+ *   quickbooks QuickBooks Online (docs/spec-quickbooks.md), accounting only;
+ *              its credentials come only from Intuit's sign-in
  *   demo       fixed sample data, no network (core/server/connections/demo.ts);
  *              it serves every category
  */
-export const CONNECTION_PROVIDERS = ["swiftlane", "verkada", "plaid", "demo"] as const;
+export const CONNECTION_PROVIDERS = ["swiftlane", "verkada", "plaid", "quickbooks", "demo"] as const;
 export type ConnectionProvider = (typeof CONNECTION_PROVIDERS)[number];
 
 /** The categories each provider serves. */
@@ -36,7 +39,8 @@ export const PROVIDER_CATEGORIES: Readonly<Record<ConnectionProvider, readonly C
   swiftlane: Object.freeze(["access_control"] as const),
   verkada: Object.freeze(["cameras"] as const),
   plaid: Object.freeze(["bank_feed"] as const),
-  demo: Object.freeze(["access_control", "cameras", "bank_feed"] as const),
+  quickbooks: Object.freeze(["accounting"] as const),
+  demo: Object.freeze(["access_control", "cameras", "bank_feed", "accounting"] as const),
 });
 
 /** Human names, for Setup › Connections. */
@@ -44,6 +48,7 @@ export const PROVIDER_LABELS: Readonly<Record<ConnectionProvider, string>> = Obj
   swiftlane: "Swiftlane",
   verkada: "Verkada",
   plaid: "Plaid (bank feed)",
+  quickbooks: "QuickBooks Online",
   demo: "Demo (sample data)",
 });
 
@@ -51,6 +56,7 @@ export const CATEGORY_LABELS: Readonly<Record<ConnectionCategory, string>> = Obj
   access_control: "Building access",
   cameras: "Cameras",
   bank_feed: "Bank feed",
+  accounting: "Accounting",
 });
 
 /** True when `provider` can serve `category`. */

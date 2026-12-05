@@ -16,6 +16,10 @@
  * provider check leaves `plaid` out (one connection per bank login).
  *
  * Who: admins. The category's add-on must be on (402 `addon_required`).
+ * QuickBooks (and the `accounting` category) is not made here either: its
+ * credentials only come from Intuit's sign-in (an `oauth` adapter entry), so
+ * it answers 400 `provider_unavailable` too.
+ *
  * The demo community (a shared, public login) takes the demo provider only
  * (403 `demo_sample_only`): a visitor's real token would show their
  * building's door log to every other visitor.
@@ -55,12 +59,13 @@ export default defineEventHandler(async (event) => {
   if (!provider) refuseConnection(400, "bad_provider");
   if (org?.is_demo && provider !== "demo") refuseConnection(403, "demo_sample_only");
   const entry = adapterEntryOf(provider);
-  if (!entry || entry.addable === false || (provider as string) === "plaid") refuseConnection(400, "provider_unavailable");
+  if (!entry || entry.addable === false || entry.oauth || (provider as string) === "plaid") refuseConnection(400, "provider_unavailable");
 
   const served = PROVIDER_CATEGORIES[provider];
   const category = raw?.category == null && served.length === 1 ? served[0]! : connectionCategoryOf(raw?.category);
   if (!category || !providerServes(provider, category)) refuseConnection(400, "bad_category");
-  if (category === "bank_feed") refuseConnection(400, "provider_unavailable");
+  // Accounting (QuickBooks) is made by its own connect route, with its link record.
+  if (category === "bank_feed" || category === "accounting") refuseConnection(400, "provider_unavailable");
 
   const addonKey = CONNECTION_ADDON_BY_CATEGORY[category];
   if (addonKey) await requireAddon(event, orgId, addonKey);

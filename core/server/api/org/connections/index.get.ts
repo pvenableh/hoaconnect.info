@@ -29,9 +29,9 @@ export default defineEventHandler(async (event) => {
   requireSetsUpConnections(viewer, "Setting up connections");
 
   return {
-    connections: (rows.connections ?? []).filter((c) => c.category !== "bank_feed").map(connectionOut),
+    connections: (rows.connections ?? []).filter((c) => c.category !== "bank_feed" && c.category !== "accounting").map(connectionOut),
     addons: Object.fromEntries(
-      CONNECTION_CATEGORIES.filter((c) => c !== "bank_feed").flatMap((c) => {
+      CONNECTION_CATEGORIES.filter((c) => c !== "bank_feed" && c !== "accounting").flatMap((c) => {
         const key = CONNECTION_ADDON_BY_CATEGORY[c];
         return key ? [[c, addonOn(org, key)]] : [];
       })
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
       .map((provider) => ({
       provider,
       label: PROVIDER_LABELS[provider],
-      categories: PROVIDER_CATEGORIES[provider].filter((c) => c !== "bank_feed"),
+      categories: PROVIDER_CATEGORIES[provider].filter((c) => c !== "bank_feed" && c !== "accounting"),
       credentialFields: (adapterEntryOf(provider)?.credentialFields ?? []).map((f) => ({ key: f.key, label: f.label })),
     })),
   };

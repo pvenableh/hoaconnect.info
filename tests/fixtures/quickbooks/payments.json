@@ -1,0 +1,73 @@
+{
+  "QueryResponse": {
+    "Payment": [
+      {
+        "Id": "pay-1",
+        "SyncToken": "0",
+        "TxnDate": "2026-11-08",
+        "CustomerRef": {
+          "value": "cu-1",
+          "name": "Avery Sample - Unit 1A"
+        },
+        "TotalAmt": 215,
+        "UnappliedAmt": 0,
+        "PaymentRefNum": "4410",
+        "Line": [
+          {
+            "Amount": 215,
+            "LinkedTxn": [
+              {
+                "TxnId": "inv-1",
+                "TxnType": "Invoice"
+              }
+            ]
+          }
+        ],
+        "MetaData": {
+          "CreateTime": "2026-11-08T10:00:00-08:00",
+          "LastUpdatedTime": "2026-11-08T10:00:00-08:00"
+        }
+      },
+      {
+        "Id": "pay-2",
+        "SyncToken": "0",
+        "TxnDate": "2026-11-12",
+        "CustomerRef": {
+          "value": "cu-3",
+          "name": "Casey Demo - Unit 2A"
+        },
+        "TotalAmt": 415,
+        "UnappliedAmt": 0,
+        "PaymentRefNum": "1208",
+        "Line": [
+          {
+            "Amount": 215,
+            "LinkedTxn": [
+              {
+                "TxnId": "inv-3",
+                "TxnType": "Invoice"
+              }
+            ]
+          },
+          {
+            "Amount": 200,
+            "LinkedTxn": [
+              {
+                "TxnId": "inv-4",
+                "TxnType": "Invoice"
+              }
+            ]
+          }
+        ],
+        "MetaData": {
+          "CreateTime": "2026-11-12T10:00:00-08:00",
+          "LastUpdatedTime": "2026-11-12T10:00:00-08:00"
+        }
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 2,
+    "totalCount": 2
+  },
+  "time": "2026-12-05T09:00:00.000-08:00"
+}

@@ -409,6 +409,20 @@ describe("POST /connections", () => {
     expect(state.db.hoa_connections).toHaveLength(before);
   });
 
+  it("quickbooks is refused on the generic create (400 provider_unavailable), with or without credentials; so is accounting", async () => {
+    const before = state.db.hoa_connections.length;
+    for (const body of [
+      { provider: "quickbooks", label: "Books" },
+      { provider: "quickbooks", category: "accounting", label: "Books", credentials: { accessToken: "x".repeat(20), refreshToken: "y".repeat(20) } },
+      { provider: "demo", category: "accounting", label: "Sample books" },
+    ]) {
+      await expect(create(body)).rejects.toMatchObject({ statusCode: 400, data: { reason: "provider_unavailable" } });
+    }
+    // The adapter entry itself says why: its credentials only come from Intuit's sign-in.
+    expect((await import("#core/server/connections")).adapterEntryOf("quickbooks")).toMatchObject({ oauth: true, credentialFields: [] });
+    expect(state.db.hoa_connections).toHaveLength(before);
+  });
+
   it("402 addon_required without the category's add-on, before anything is written", async () => {
     state.db.hoa_connections = state.db.hoa_connections.filter((c: any) => c.id !== "c-cams");
     const e = await create({ provider: "demo", category: "cameras", label: "Cams" }).catch((x) => x);

@@ -37,7 +37,7 @@ const segments = [
 ];
 
 /** The cards on this page: categories bought as add-ons. Bank feeds are gated by the finance level. */
-const ADDON_CATEGORIES = CONNECTION_CATEGORIES.filter((c) => c !== "bank_feed");
+const ADDON_CATEGORIES = CONNECTION_CATEGORIES.filter((c) => c !== "bank_feed" && c !== "accounting");
 const ADDON_OF: Partial<Record<ConnectionCategory, ConnectionAddonKey>> = { access_control: "connection_access", cameras: "connection_cameras" };
 const CARD: Record<ConnectionCategory, { icon: string; title: string; blurb: string; none: string }> = {
   access_control: {
@@ -54,6 +54,8 @@ const CARD: Record<ConnectionCategory, { icon: string; title: string; blurb: str
   },
   // Bank feeds are set up on their own page (a later step); no card here.
   bank_feed: { icon: "lucide:landmark", title: "Bank feed", blurb: "", none: "No bank connected yet." },
+  // QuickBooks has its own page (docs/spec-quickbooks.md step 12); no card here.
+  accounting: { icon: "lucide:calculator", title: "Accounting", blurb: "", none: "No accounting system connected yet." },
 };
 
 const { data, status, error, refresh } = await useAsyncData("connections-setup", () => api.setup(), {

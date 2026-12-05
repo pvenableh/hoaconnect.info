@@ -16,8 +16,11 @@
  */
 import { deflateSync } from "node:zlib";
 import type { PlaidTransaction } from "#core/shared/bank/plaid-map";
+import { DEMO_QBO_COMPANY_NAME, DEMO_QBO_REALM, DEMO_QBO_ROWS } from "#core/shared/demo/quickbooks-sample";
 import type {
   AccessControlAdapter,
+  AccountingAdapter,
+  AccountingEntity,
   AccessDoor,
   AccessEvent,
   AccessPerson,
@@ -426,5 +429,40 @@ export function demoBankAdapter(now: () => Date = () => new Date()): BankFeedAda
       return { added: all.slice(from, to), modified: [], removed: [], accounts: demoAccounts(), nextCursor: `demo-${to}`, hasMore: true };
     },
     async removeItem() {},
+  };
+}
+
+// ── Accounting ──────────────────────────────────────────────────────────────
+
+const QBO_DATE_FILTER = /TxnDate\s*>=\s*'(\d{4}-\d{2}-\d{2})'/;
+
+/**
+ * The sample QuickBooks company (core/shared/demo/quickbooks-sample.ts), no
+ * network. `query` pages it by position like Intuit's query language and
+ * honours the one `where` the backfill sends (`TxnDate >= 'date'`); the
+ * `Active` clause is ignored (every sample row is returned). `changedSince`
+ * returns nothing: the sample never changes. Read-only, so no `push`.
+ */
+export function demoAccountingAdapter(): AccountingAdapter {
+  return {
+    provider: "demo",
+    category: "accounting",
+    async test() {
+      return { ok: true };
+    },
+    async companyInfo() {
+      return { realmId: DEMO_QBO_REALM, companyName: DEMO_QBO_COMPANY_NAME };
+    },
+    async query(entity, { where, startPosition, maxResults }) {
+      let rows: readonly any[] = DEMO_QBO_ROWS[entity];
+      const from = typeof where === "string" ? QBO_DATE_FILTER.exec(where)?.[1] : undefined;
+      if (from) rows = rows.filter((r) => typeof r.TxnDate === "string" && r.TxnDate >= from);
+      const start = Math.max(1, Math.floor(startPosition) || 1) - 1;
+      const size = Math.max(0, Math.floor(maxResults) || 0);
+      return { items: structuredClone(rows.slice(start, start + size)) as any, total: rows.length };
+    },
+    async changedSince(entities: readonly AccountingEntity[]) {
+      return Object.fromEntries(entities.map((e) => [e, []]));
+    },
   };
 }

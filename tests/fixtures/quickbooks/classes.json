@@ -1,0 +1,28 @@
+{
+  "QueryResponse": {
+    "Class": [
+      {
+        "Id": "c-1",
+        "Name": "Operating",
+        "FullyQualifiedName": "Operating",
+        "Active": true
+      },
+      {
+        "Id": "c-2",
+        "Name": "Reserve",
+        "FullyQualifiedName": "Reserve",
+        "Active": true
+      },
+      {
+        "Id": "c-3",
+        "Name": "Roof assessment",
+        "FullyQualifiedName": "Roof assessment",
+        "Active": true
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 3,
+    "totalCount": 3
+  },
+  "time": "2026-12-05T09:00:00.000-08:00"
+}
