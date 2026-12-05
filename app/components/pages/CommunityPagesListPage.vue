@@ -72,7 +72,7 @@ async function newPage() {
     if (err.reason === "page_limit") {
       await alert({
         title: "This community has all its pages",
-        body: `${err.message} ${err.count ?? count.value} of ${err.limit ?? limit.value} pages are in use, drafts included. Delete a page you no longer need to make room.`,
+        body: `All ${err.count ?? count.value} of ${err.limit ?? limit.value} pages are in use, drafts included. Delete a page you no longer need to make room for a new one.`,
       });
       await refresh();
     } else toast.error(err.message);

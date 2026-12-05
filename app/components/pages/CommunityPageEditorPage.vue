@@ -126,12 +126,20 @@ onMounted(load);
 // Every image here is a page upload (a record file), served through the asset
 // proxy to the editor. The org library isn't offered: a page may only name
 // its own uploads (the route refuses others, `bad_file`).
-const imageUrl = (id: string, width = 1400) => pagesApi.imageUrl(id, draft.visibility, width, true);
+//
+// A block image just uploaded is named by no saved page yet, and the asset
+// proxy serves a page image only to those who may open a page naming it
+// (`mayOpenPageFile`), so until the save it would draw as a blank tile. It is
+// shown from the picked file instead, for as long as the editor is open.
+const justUploaded = new Map<string, string>();
+onBeforeUnmount(() => justUploaded.forEach((url) => URL.revokeObjectURL(url)));
+const imageUrl = (id: string, width = 1400) => justUploaded.get(id) ?? pagesApi.imageUrl(id, draft.visibility, width, true);
 provide(BuilderImagesKey, {
   uploadImage: async (file: File) => {
     if (!saved.value) return null;
     try {
       const { file: up } = await pagesApi.upload(saved.value.id, file, "block");
+      justUploaded.set(up.id, URL.createObjectURL(file));
       return up.id;
     } catch (e) {
       toast.error(pageErrorOf(e, "Image upload failed").message);
