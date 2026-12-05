@@ -32,7 +32,8 @@ export type ModuleKey =
   | "channels"
   | "responsibilities"
   | "spaces"
-  | "pages";
+  | "pages"
+  | "security";
 
 // Core apps are never toggleable — they must always be reachable.
 export const CORE_MODULE_KEYS = ["dashboard", "home", "settings"] as const;
@@ -87,6 +88,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
       { key: "leases", label: "Leases", description: "Tenant lease records." },
       { key: "spaces", label: "Spaces", description: "Spaces: parking, storage and other spaces assigned to units, with maps." },
       { key: "responsibilities", label: "Responsibilities", description: "Who handles what: the register of standing jobs, and the version owners read when the board publishes it." },
+      { key: "security", label: "Building access", description: "Building access: door activity and camera snapshots from your access and camera systems. Paid add-on." },
     ],
   },
   {

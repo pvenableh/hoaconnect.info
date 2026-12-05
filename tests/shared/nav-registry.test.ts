@@ -229,9 +229,9 @@ describe("no grant without a gate", () => {
   });
 
   it("gives every grantable area an entry, or says why it waits", () => {
-    // contact_platform is an action, not a destination; pages has its gate now and
-    // its admin and manager entries in Pages step 3 (docs/spec-pages.md, "Build order").
-    const WAITS = new Set(["contact_platform"]);
+    // contact_platform is an action, not a destination; security has its gate now and
+    // its Building access entries in Connections step 4 (docs/spec-connections.md, "Build order").
+    const WAITS = new Set(["contact_platform", "security"]);
     const names = (a: string | readonly string[]) => (typeof a === "string" ? [a] : a);
     for (const k of MANAGER_GRANT_KEYS) {
       if (WAITS.has(k)) continue;

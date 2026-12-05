@@ -70,6 +70,10 @@ export const AREAS = [
   // Write the community's own pages and choose who sees them
   // (docs/spec-pages.md, Decided 3). A board seat alone does not edit pages.
   { key: "pages", label: "Pages", gate: "core/server/utils/page-access.ts" },
+  // See door activity, entry photos and camera snapshots from the community's
+  // access and camera systems (docs/spec-connections.md, Decided 3). A board
+  // seat alone does not; setting up a connection stays with admins.
+  { key: "security", label: "Building access", gate: "core/server/utils/security-access.ts" },
   // Notify-only until their pages and routes exist (plan §3.1, §3.2).
   { key: "vendors", label: "Vendors and contracts", gate: null },
   { key: "billing", label: "Invoices and payments", gate: null },
@@ -156,7 +160,7 @@ export const GRANT_PRESETS: readonly GrantPreset[] = [
     key: "full_service",
     label: "Full service",
     description:
-      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, writing the community's pages, seeing portal activity and keeping the responsibilities register. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
+      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, writing the community's pages, seeing door activity and camera snapshots, seeing portal activity and keeping the responsibilities register. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
     grants: build([...MANAGER_GRANT_KEYS]),
   },
 ];

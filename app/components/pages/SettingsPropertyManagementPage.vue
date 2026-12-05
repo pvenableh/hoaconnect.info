@@ -88,6 +88,7 @@ const GRANTS = [
   { key: "meetings", label: "Post meetings", desc: "Post meetings with agendas, minutes and recordings, and record attendance." },
   { key: "spaces", label: "Assign spaces", desc: "Assign parking, storage and other spaces, and keep their maps." },
   { key: "pages", label: "Write pages", desc: "Write the community's pages and choose who sees them." },
+  { key: "security", label: "See building access", desc: "See door activity and camera snapshots. Every photo you open is logged." },
 ] as const;
 
 const categoryLabel = (v: HoaVendor) =>

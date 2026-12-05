@@ -48,6 +48,10 @@ export const HELPER_AREA_COPY: Readonly<Record<HelperAreaKey, { label: string; d
     label: "Pages",
     desc: "Write the community's pages and choose who sees them.",
   },
+  security: {
+    label: "Building access",
+    desc: "See door activity and camera snapshots. Every photo you open is logged.",
+  },
   responsibilities: {
     label: "Responsibilities register",
     desc: "Add jobs, hand them over and export the register. Publishing it to owners stays with admins.",
