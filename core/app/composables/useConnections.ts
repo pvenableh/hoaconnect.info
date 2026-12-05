@@ -163,6 +163,9 @@ export const useConnections = () => {
     if (slug) return { slug };
     return selectedOrgId.value ? { orgId: selectedOrgId.value } : {};
   };
+  // No retry: ofetch repeats a GET once on 409 and 5xx, and every security
+  // read is logged, so a refusal or provider failure would log a second view.
+  const call = $fetch.create({ retry: 0 });
   const base = "/api/org/connections";
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
   const access = "/api/org/security/access";
@@ -170,28 +173,28 @@ export const useConnections = () => {
 
   // ── Set up (admins) ────────────────────────────────────────────────────────
 
-  const setup = () => $fetch<ConnectionsSetup>(base, { query: orgParam() });
+  const setup = () => call<ConnectionsSetup>(base, { query: orgParam() });
 
   /** Turning one off pauses that category's connections (`paused` counts them). */
   const setAddon = (addon: ConnectionAddonKey, enabled: boolean) =>
-    $fetch<{ addon: ConnectionAddonKey; enabled: boolean; paused: number }>(`${base}/addon`, {
+    call<{ addon: ConnectionAddonKey; enabled: boolean; paused: number }>(`${base}/addon`, {
       method: "POST",
       body: { ...orgParam(), addon, enabled },
     });
 
   const create = (input: { provider: ConnectionProvider; category?: ConnectionCategory; label: string; credentials: Record<string, string> }) =>
-    $fetch<{ connection: Connection }>(base, { method: "POST", body: { ...orgParam(), ...input } });
+    call<{ connection: Connection }>(base, { method: "POST", body: { ...orgParam(), ...input } });
 
   const update = (id: string, patch: { label?: string; credentials?: Record<string, string>; status?: "active" | "paused" }) =>
-    $fetch<{ connection: Connection }>(one(id), { method: "PATCH", body: { ...orgParam(), ...patch } });
+    call<{ connection: Connection }>(one(id), { method: "PATCH", body: { ...orgParam(), ...patch } });
 
-  const remove = (id: string) => $fetch<{ deleted: string }>(one(id), { method: "DELETE", query: orgParam() });
+  const remove = (id: string) => call<{ deleted: string }>(one(id), { method: "DELETE", query: orgParam() });
 
   /** 200 either way: the outcome goes beside the row. */
-  const test = (id: string) => $fetch<ConnectionTestOutcome>(`${one(id)}/test`, { method: "POST", body: orgParam() });
+  const test = (id: string) => call<ConnectionTestOutcome>(`${one(id)}/test`, { method: "POST", body: orgParam() });
 
   const audit = (filters: ConnectionAuditFilters = {}, page = 1, limit = 50) =>
-    $fetch<ConnectionAuditPage>(`${base}/audit`, { query: { ...orgParam(), ...clean({ ...filters }), page, limit } });
+    call<ConnectionAuditPage>(`${base}/audit`, { query: { ...orgParam(), ...clean({ ...filters }), page, limit } });
 
   /** The same filters as a CSV download link (a plain GET; the session cookie goes with it). */
   const auditCsvUrl = (filters: ConnectionAuditFilters = {}) => {
@@ -202,12 +205,12 @@ export const useConnections = () => {
   // ── See (admins and the `security` area). Each call logs a view. ───────────
 
   const events = (filters: AccessEventFilters = {}) =>
-    $fetch<AccessEventsPage>(`${access}/events`, { query: { ...orgParam(), ...clean({ ...filters }) } });
+    call<AccessEventsPage>(`${access}/events`, { query: { ...orgParam(), ...clean({ ...filters }) } });
 
   const people = (cursor: string | null = null) =>
-    $fetch<AccessPeoplePage>(`${access}/people`, { query: { ...orgParam(), ...clean({ cursor }) } });
+    call<AccessPeoplePage>(`${access}/people`, { query: { ...orgParam(), ...clean({ cursor }) } });
 
-  const doors = () => $fetch<AccessDoors>(`${access}/doors`, { query: orgParam() });
+  const doors = () => call<AccessDoors>(`${access}/doors`, { query: orgParam() });
 
   /**
    * An entry's photo as a Blob (logged as `event_photo`). Fetched rather than
@@ -216,7 +219,7 @@ export const useConnections = () => {
    * makes an object URL and revokes it when the photo closes.
    */
   const eventPhoto = (id: string) =>
-    $fetch<Blob>(`${access}/events/${encodeURIComponent(id)}/photo`, { query: orgParam(), responseType: "blob" });
+    call<Blob>(`${access}/events/${encodeURIComponent(id)}/photo`, { query: orgParam(), responseType: "blob" });
 
   return { setup, setAddon, create, update, remove, test, audit, auditCsvUrl, events, people, doors, eventPhoto };
 };
