@@ -61,7 +61,7 @@ import {
   type RequestType,
   type TxDraft,
 } from "#core/shared/quickbooks/mirror";
-import { qboBookingRef, fundsDedupeKeysOn } from "#core/shared/funds/dedupe";
+import { qboBookingRef, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { featureOn } from "#core/shared/finance/levels";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
@@ -867,6 +867,17 @@ class Stop {
 
 const RATE_LIMITED_TEXT = "QuickBooks asked HOA Connect to slow down. The sync carries on at its next run.";
 const LEASE_LOST_TEXT = "Another sync of this company took over.";
+/**
+ * Two passes that start in the same instant can both think they hold the lease
+ * (Directus runs an update-by-filter as a read then a write). With
+ * FUNDS_DEDUPE_KEYS=1 every mirror row carries a unique key (charges and
+ * allocations `dedupe_key`, transactions `stripe_payment_intent_id`, all from
+ * `mirrorKey`), so the second writer of a page is refused with
+ * RECORD_NOT_UNIQUE. That means "already written": the pass stops as
+ * `partial`, the link is not marked failing, and the next pass re-reads what
+ * is stored and finishes anything left.
+ */
+const RACED_TEXT = "Another sync of this company wrote these rows first.";
 const INTERNAL_TEXT = "The sync stopped on an error in HOA Connect. It tries again at its next run.";
 const NO_CONNECTION_TEXT = "The QuickBooks connection is gone. An admin needs to connect QuickBooks again.";
 
@@ -1052,6 +1063,10 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
     if (e instanceof Stop) {
       outcome = e.outcome;
       error = e.error;
+      more = true;
+    } else if (isRecordNotUnique(e)) {
+      outcome = "partial";
+      error = RACED_TEXT;
       more = true;
     } else if (e instanceof NoConnection) {
       outcome = "failed";

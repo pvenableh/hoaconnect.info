@@ -31,6 +31,8 @@ const charge = (over: Record<string, any>) => ({ organization: LENOX, member: OW
 beforeEach(() => {
   memberOf = [LENOX];
   TABLES = {
+    // No QuickBooks link: the lead lock is off (core/server/utils/quickbooks.ts).
+    quickbooks_links: [],
     finance_funds: [{ id: "f-op", organization: LENOX, kind: "operating", name: "Operating" }],
     hoa_organizations: [{ id: LENOX, allocation_order: "due_date_then_type" }],
     payment_requests: [
@@ -93,6 +95,32 @@ describe("a resident's own charges", () => {
   it("no credit covers nothing", async () => {
     TABLES.payment_allocations = TABLES.payment_allocations.filter((a) => a.payment_request);
     expect((await call()).charges.every((c: any) => c.credit_covers === 0)).toBe(true);
+  });
+
+  it("without a QuickBooks link every charge is payable and counted, mirrored ones never payable", async () => {
+    TABLES.payment_requests.push(charge({ id: "c-qbo", source: "quickbooks" }));
+    const out = await call();
+    const by = Object.fromEntries(out.charges.map((c: any) => [c.id, [c.payable, c.counted]]));
+    expect(by).toEqual({ "c-dues": [true, true], "c-roof": [true, true], "c-qbo": [false, true] });
+    expect(out.quickbooks_leads).toBe(false);
+  });
+
+  // docs/spec-quickbooks.md Decided 12: one source of truth while QuickBooks leads.
+  it("while QuickBooks leads: nothing is payable, only the mirror counts, and the credit is the mirror's, promised to no charge", async () => {
+    TABLES.quickbooks_links = [{ id: "link-1", organization: LENOX, mode: "quickbooks_leads", status: "live" }];
+    TABLES.payment_requests.push(charge({ id: "c-qbo", source: "quickbooks", amount: "215.00" }));
+    // An unapplied QuickBooks payment (the mirror's rows carry refund_ref qbo:…), beside the app credit held from before.
+    TABLES.payment_allocations.push({ organization: LENOX, member: "m-owen", payment_request: null, kind: "credit", amount: "60.00", refund_ref: "qbo:realm:Payment:9:v1" });
+    const out = await call();
+    const by = Object.fromEntries(out.charges.map((c: any) => [c.id, [c.payable, c.counted, c.credit_covers]]));
+    expect(by).toEqual({ "c-dues": [false, false, 0], "c-roof": [false, false, 0], "c-qbo": [false, true, 0] });
+    expect(out).toMatchObject({ credit: 60, quickbooks_leads: true });
+
+    // Frozen (disconnected): the app's own rows count again, app credit included.
+    TABLES.quickbooks_links[0]!.status = "frozen";
+    const after = await call();
+    expect(after).toMatchObject({ credit: 85, quickbooks_leads: false });
+    expect(after.charges.find((c: any) => c.id === "c-dues")).toMatchObject({ payable: true, counted: true });
   });
 
   it("is 403 for a non-member and 400 without a community", async () => {

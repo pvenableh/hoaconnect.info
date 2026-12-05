@@ -1,7 +1,7 @@
 <!--
   QuickBooksSettings — Setup › QuickBooks (docs/spec-quickbooks.md §6). One
-  component for two doors: the admin's Setup page and a billing manager's
-  /manage/quickbooks. What each person may do comes from the status answer's
+  component for three doors: the admin's Setup page, a billing manager's
+  /manage/quickbooks and the Money hub's /admin/quickbooks (board seats read). What each person may do comes from the status answer's
   `access` (§3), not from which door they used: connect, disconnect and fund
   mapping are the admin's; matching and Sync now are the admin's and a billing
   manager's; everyone else here reads.
@@ -62,7 +62,8 @@ const tab = ref("status");
 const tabs = computed(() => {
   const items: Array<{ value: string; label: string; count?: number }> = [{ value: "status", label: "Status" }];
   if (link.value) {
-    items.push({ value: "customers", label: "Customers", count: qbo.value?.unmatched ?? 0 });
+    // A board seat reads the status, funds and log; the customer list is the matchers' (§3).
+    if (access.value?.canMatchCustomers) items.push({ value: "customers", label: "Customers", count: qbo.value?.unmatched ?? 0 });
     items.push({ value: "funds", label: "Funds", count: qbo.value?.unmapped ?? 0 });
     items.push({ value: "runs", label: "Sync log" });
   }

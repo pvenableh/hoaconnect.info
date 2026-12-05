@@ -13,7 +13,7 @@ const emit = defineEmits<{ close: []; paid: [] }>();
 const { user } = useDirectusAuth();
 // The community in view (useSelectedOrg keeps it in this state).
 const orgId = useState<string | null>("selectedOrgId");
-type OwnCharge = PaymentRequest & { credit_covers?: number | null };
+type OwnCharge = PaymentRequest & { credit_covers?: number | null; payable?: boolean };
 const charge = ref<OwnCharge | null>(null);
 const failed = ref(false);
 
@@ -60,6 +60,10 @@ const onPaid = () => {
     <div data-testid="home-pay-sheet">
       <p v-if="failed" class="text-sm t-text-muted">That charge could not be loaded. Try the Payments page.</p>
       <div v-else-if="!charge" class="flex justify-center py-8"><div class="spinner-ios" /></div>
+      <!-- QuickBooks leads, or the charge is a QuickBooks copy: nothing is paid online (spec-quickbooks.md Decided 3, 12). -->
+      <p v-else-if="charge.payable === false" class="text-sm t-text-muted" data-testid="pay-sheet-not-online">
+        Your community takes payments through QuickBooks. Pay as your QuickBooks invoice says; your balance here updates after it syncs.
+      </p>
       <p v-else-if="amount <= 0" class="text-sm t-text-muted" data-testid="pay-sheet-credit-covers">
         Your credit of {{ money(covered) }} covers this charge. It is applied at the next billing run; nothing to pay.
       </p>

@@ -76,6 +76,8 @@ beforeEach(() => {
   const failed = tx({ id: "t-failed", status: "failed", payment_request: "c-oct" });
   const sofias = tx({ id: "t-sofia", member: SOFIA, payment_request: "c-oct", metadata: { charge_ids: "c-oct" } });
   TABLES = {
+    // No QuickBooks link: the lead lock is off (core/server/utils/quickbooks.ts).
+    quickbooks_links: [],
     finance_funds: [
       { id: "f-op", organization: LENOX, kind: "operating", name: "Operating" },
       { id: "f-res", organization: LENOX, kind: "reserve", name: "Roof Reserve" },
@@ -188,6 +190,17 @@ describe("a resident's own charge", () => {
 });
 
 describe("refused", () => {
+  it("while QuickBooks leads the charge is not payable online and the credit is the mirror's only (spec-quickbooks Decided 12)", async () => {
+    expect(await call("c-nov")).toMatchObject({ charge: { payable: true }, quickbooks_leads: false });
+    TABLES.quickbooks_links = [{ id: "link-1", organization: LENOX, mode: "quickbooks_leads", status: "live" }];
+    TABLES.payment_allocations.push(
+      { organization: LENOX, member: OWEN.id, payment_request: null, kind: "credit", amount: "30.00", refund_ref: null, transaction: null },
+      { organization: LENOX, member: OWEN.id, payment_request: null, kind: "credit", amount: "45.00", refund_ref: "qbo:realm:Payment:9:v1", transaction: null }
+    );
+    const out = await call("c-nov");
+    expect(out).toMatchObject({ charge: { id: "c-nov", payable: false }, credit: 45, quickbooks_leads: true });
+  });
+
   it("someone else's charge in the same community is a 404, and nothing past the charge is read", async () => {
     await expect(call("c-sofia")).rejects.toMatchObject({ statusCode: 404 });
     expect(batches).toHaveLength(1);

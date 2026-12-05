@@ -852,18 +852,22 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   console.log(`   schedules=${schedules.filter((s) => s.status === "active").length}/${schedules.length} members=${members.size} links=${links.length} charges=${charges.length}`);
 
   // QuickBooks leads: its invoices are the charges and its fees are the fees (Q6).
-  // Nothing is generated, no held credit is applied (an unapplied QuickBooks
-  // payment is applied in QuickBooks, and the mirror books it when it is: applying
-  // it here too would count it twice), and no late fee is added; mirrored charges
-  // are never autopaid (Q3).
-  if (qbLeads) console.log("   QuickBooks leads this community: no charges generated, no credit applied, no late fees");
-  else {
-    const generated = await generate(org, schedules, funds, links, charges, counts);
-    charges.push(...generated);
-    await applyHeldCredit(org, funds, charges);
-    const fees = await applyLateFees(org, funds, charges, counts);
-    charges.push(...fees);
+  // Nothing is generated (a schedule saved meanwhile bills nobody), no held
+  // credit is applied (an unapplied QuickBooks payment is applied in QuickBooks,
+  // and the mirror books it when it is: applying it here too would count it
+  // twice), and no late fee is added. No charge is autopaid and no dues
+  // reminder or late-fee notice goes out, for a mirrored charge (QuickBooks
+  // invoices and reminds) or one the app made before connecting (it stays as it
+  // was; no new money or notice moves through it): Decided 12.
+  if (qbLeads) {
+    console.log("   QuickBooks leads this community: no charges generated, no credit applied, no late fees, no autopay, no reminders");
+    return counts;
   }
+  const generated = await generate(org, schedules, funds, links, charges, counts);
+  charges.push(...generated);
+  await applyHeldCredit(org, funds, charges);
+  const fees = await applyLateFees(org, funds, charges, counts);
+  charges.push(...fees);
   await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts);
   // Once a board turns on the reminder engine's dues rule (Phase 5a,
   // core/shared/reminders/), it sends this community's dues reminders to

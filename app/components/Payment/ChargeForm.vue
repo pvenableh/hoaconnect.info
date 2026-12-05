@@ -10,6 +10,11 @@
   lands in Operating, so it shows no fund.
 
   Edit is not offered for charges yet; when it is, it opens this form filled in.
+
+  While QuickBooks leads (`quickbooksLeads`; docs/spec-quickbooks.md Decided 6)
+  the form makes nothing: the server refuses a one-off charge (409
+  `quickbooks_leads`), and a schedule, which goes straight to Directus, is not
+  offered at all. One plain line says why.
 -->
 <script setup lang="ts">
 import type { PaymentRequest, PaymentSchedule, HoaMember } from "#core/types/directus";
@@ -18,6 +23,8 @@ import { toast } from "vue-sonner";
 const props = defineProps<{
   orgId: string | null;
   members: HoaMember[];
+  /** QuickBooks leads this community's invoices: nothing is made here. */
+  quickbooksLeads?: boolean;
 }>();
 
 const emit = defineEmits<{ saved: [kind: "charge" | "schedule"]; cancel: [] }>();
@@ -46,10 +53,20 @@ const reset = () => {
 
 const canSave = computed(
   () =>
+    !props.quickbooksLeads &&
     !!form.value.memberId &&
     !!form.value.title.trim() &&
     (form.value.amount || 0) > 0 &&
     (!recurring.value || !!form.value.start_date),
+);
+
+// A schedule is never offered while QuickBooks leads, even if the switch was on.
+watch(
+  () => props.quickbooksLeads,
+  (leads) => {
+    if (leads) recurring.value = false;
+  },
+  { immediate: true },
 );
 
 const save = async () => {
@@ -110,7 +127,10 @@ const memberName = (m: HoaMember) =>
 <template>
   <!-- A form so the sheet's ⌘↩ and Enter in a field submit it. novalidate: canSave is the check. -->
   <form class="space-y-4" novalidate @submit.prevent="save">
-    <label class="flex items-center justify-end gap-2 text-sm t-text-muted">
+    <p v-if="quickbooksLeads" role="status" class="rounded-xl border p-3 text-sm t-text-muted" data-testid="charge-form-quickbooks-leads">
+      QuickBooks leads this community's invoices. Make charges and recurring charges in QuickBooks; they show here after the next sync.
+    </p>
+    <label v-else class="flex items-center justify-end gap-2 text-sm t-text-muted">
       Recurring
       <AppSwitch v-model="recurring" />
     </label>

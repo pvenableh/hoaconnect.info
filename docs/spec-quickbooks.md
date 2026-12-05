@@ -220,5 +220,6 @@ Taken by the conductor on the recommendation, 2026-12-04, operator away; the ope
 9. Webhook-triggered passes, a 10-minute cron, hourly CDC, reconcile past 29 days.
 10. Disconnect revokes and freezes; nothing is deleted.
 11. source_id stays a uuid; QuickBooks ids live in qbo_id beside qbo_realm (conductor, 2026-12-05).
+12. While QuickBooks leads, rows made before connecting stay as they are, but no new money or notice moves through them: no charge is paid online (the payment intent answers 409 `quickbooks_leads` for any community charge, mirrored or app-made; the Pay button and pay sheet say why); the billing worker sends no dues reminders or late-fee notices and runs no autopay, and the reminder engine's dues rule sends nothing; the owner's balance counts only the mirrored charges (an app-made open charge is listed as "Before QuickBooks, not counted"), and the credit is only the mirror's unapplied QuickBooks payments, promised to no charge (`core/shared/quickbooks/owner-view.ts`). Schedules are not offered for editing while QuickBooks leads, and the worker generates nothing from them. Taken by the conductor on the reviewer's recommendation, 2026-12-05; operator may override.
 
 Not decided: Q11 (pricing) and Q12 (Intuit account choices). Applying schema (step 2), steps 13 and 15, and merging into `main` need the operator.

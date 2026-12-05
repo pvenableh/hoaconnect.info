@@ -24,8 +24,14 @@
  * (docs/spec-receivables.md §2) are read once those fields exist
  * (RECEIVABLES_FIELDS=1); before that the receipt says "Recorded by your
  * community".
+ *
+ * While QuickBooks leads (read inside the second batch; docs/spec-quickbooks.md
+ * Decided 12): `payable` is false for every charge and `credit` is the
+ * mirror's unapplied payments only (core/shared/quickbooks/owner-view.ts).
  */
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
+import { creditRowsFor, payableOnline } from "#core/shared/quickbooks/owner-view";
+import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import {
   approvalView,
   chargeDetailFilter,
@@ -46,7 +52,7 @@ const CHARGE_FIELDS = [
 const TRANSACTION_FIELDS = ["id", "amount", "status", "date_created", "stripe_payment_method", "last4", "stripe_payment_intent_id", "stripe_charge_id", "receipt_url"];
 /** The receivables fields, only once the instance has them. */
 const allocationFields = () => [
-  "kind", "amount", "payment_request",
+  "kind", "amount", "payment_request", "refund_ref",
   ...[...TRANSACTION_FIELDS, ...(receivablesFieldsOn() ? ["method", "reference", "received_on"] : [])].map((f) => `transaction.${f}`),
 ];
 
@@ -74,7 +80,7 @@ export default defineEventHandler(async (event) => {
   const memberId = typeof charge.member === "object" && charge.member ? String(charge.member.id) : String(charge.member);
   const subjects = [String(charge.id), ...lateFees.map((f: any) => String(f.id))];
 
-  const { allocations, operating, approvals } = await readItemsBatch({
+  const { read, lead } = await readBatchWithLead(readItemsBatch, {
     allocations: {
       collection: "payment_allocations",
       filter: { organization: { _eq: orgId }, member: { _eq: memberId } },
@@ -95,7 +101,8 @@ export default defineEventHandler(async (event) => {
       sort: ["date_created"],
       limit: 100,
     },
-  });
+  }, orgId);
+  const { allocations, operating, approvals } = read;
 
   const op = (operating ?? [])[0] as { name?: string | null } | undefined;
   const withFund = <T extends { fund?: any }>(c: T) => ({ ...c, fundName: chargeFundName(c, op) });
@@ -104,13 +111,14 @@ export default defineEventHandler(async (event) => {
   // the page's Pay button names no amount while credit is held, because the
   // pay sheet nets the part of it this charge will take.
   let creditCents = 0;
-  for (const a of (allocations ?? []) as Array<{ payment_request?: unknown; amount?: unknown }>) {
+  for (const a of creditRowsFor(lead, (allocations ?? []) as Array<{ payment_request?: unknown; amount?: unknown; refund_ref?: unknown }>)) {
     if (a.payment_request == null) creditCents += Math.round((Number(a.amount) || 0) * 100);
   }
 
   return {
-    charge: withFund(charge),
+    charge: { ...withFund(charge), payable: payableOnline(lead, charge) },
     credit: Math.max(0, creditCents) / 100,
+    quickbooks_leads: lead,
     lateFees: lateFees.map(withFund),
     payments: paymentsFromAllocations((allocations ?? []) as StoredAllocation[], id),
     approvals: (approvals ?? []).map(approvalView).filter((a: ChargeApprovalView | null): a is ChargeApprovalView => !!a),

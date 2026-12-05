@@ -179,7 +179,13 @@ describe("silent fallback to a platform charge", () => {
   });
 
   it("falls back — and still creates the charge — when the org lookup throws", async () => {
-    directusRequest.mockRejectedValue(new Error("directus down"));
+    // Only the org lookup fails: the QuickBooks lead check before it is a read
+    // like any other, and a failure there refuses the payment (fails closed).
+    const plain = directusRequest.getMockImplementation()!;
+    directusRequest.mockImplementation(async (op: any) => {
+      if (op?.cmd === "readItem" && op.collection === "hoa_organizations") throw new Error("directus down");
+      return plain(op);
+    });
     const res = await handler(event);
     expect(res.id).toBe("pi_1");
     expectPlatformCharge();
@@ -312,6 +318,18 @@ describe("whose charge this is", () => {
     } finally {
       CHARGES.pop();
     }
+  });
+
+  it("refuses every community charge while QuickBooks leads, an app-made one too (Decided 12), and makes no intent", async () => {
+    const plain = directusRequest.getMockImplementation()!;
+    directusRequest.mockImplementation(async (op: any) =>
+      op?.cmd === "readItems" && op.collection === "quickbooks_links" ? [{ id: "link-1" }] : plain(op)
+    );
+    body.paymentRequestId = CHARGE;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_leads" } });
+    delete body.paymentRequestId;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_leads" } });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
   it("books the caller's own member id even when the body names none", async () => {

@@ -58,6 +58,16 @@ let gateRefuses: string[] = [];
 const ledger: any[] = [];
 /** Throw on the n-th write with this label (then run `then`). */
 let crashOn: { label: string; nth: number; then?: () => void; pass?: boolean } | null = null;
+/** Awaited before each create (a racing writer runs here). */
+let beforeCreate: ((label: string) => Promise<void>) | null = null;
+/**
+ * The lease race (sync.ts takeLease): Directus runs an update-by-filter as a
+ * read then a write, so two runners starting together can both see their own
+ * name. While set, the lease clauses of a link update match whoever asks.
+ */
+let leaseBlind = false;
+const withoutLease = (filter: any): any =>
+  filter?._and ? { ...filter, _and: filter._and.filter((f: any) => !JSON.stringify(f).includes("lease_")) } : filter;
 
 const UNIQUE: Record<string, string[]> = {
   payment_transactions: ["stripe_payment_intent_id"],
@@ -112,6 +122,7 @@ vi.stubGlobal("getTypedDirectus", () => ({
         return rows.map((r) => shape(r, q.fields));
       }
       case "createMany": {
+        await beforeCreate?.(`create:${c}`);
         hit(`create:${c}`);
         const made = cmd.data.map((d: Row) => ({ id: `${c}-${++seq}`, date_created: NOW.toISOString(), ...structuredClone(d) }));
         for (const f of UNIQUE[c] ?? []) {
@@ -129,7 +140,7 @@ vi.stubGlobal("getTypedDirectus", () => ({
       }
       case "updateMany": {
         hit(`updateMany:${c}`);
-        const rows = Array.isArray(cmd.ids) ? table.filter((r) => cmd.ids.includes(r.id)) : where(c, cmd.ids.filter);
+        const rows = Array.isArray(cmd.ids) ? table.filter((r) => cmd.ids.includes(r.id)) : where(c, leaseBlind && c === "quickbooks_links" ? withoutLease(cmd.ids.filter) : cmd.ids.filter);
         for (const r of rows) Object.assign(r, structuredClone(cmd.data));
         return rows.map((r) => shape(r, cmd.query?.fields));
       }
@@ -274,6 +285,8 @@ beforeEach(() => {
   schemaMissing = false;
   gateRefuses = [];
   crashOn = null;
+  beforeCreate = null;
+  leaseBlind = false;
   onCall = null;
   delete process.env.FUNDS_DEDUPE_KEYS;
   delete process.env.RECEIVABLES_FIELDS;
@@ -393,6 +406,43 @@ describe("the lease", () => {
     expect(r).toMatchObject({ outcome: "partial", error: "Another sync of this company took over.", pages: 1 });
     expect(db.quickbooks_fund_map!.map((f) => f.id)).toEqual(["fm-1", "fm-2", "fm-3"]);
     expect(link()).toMatchObject({ lease_owner: "intruder", backfill_cursor: { entity: "Class", startPosition: 1 } });
+  });
+});
+
+describe("two passes racing past the lease (FUNDS_DEDUPE_KEYS=1)", () => {
+  it.each([
+    ["charges", "create:payment_requests"],
+    ["transactions", "create:payment_transactions"],
+    ["allocation rows", "create:payment_allocations"],
+  ])("the second writer of %s is refused as already written, not failed; the mirror ends as a clean run ends", async (_what, label) => {
+    process.env.FUNDS_DEDUPE_KEYS = "1";
+    await runSyncPass({ id: LINK }, opts());
+    const clean = snapshot();
+
+    seed();
+    leaseBlind = true;
+    // Runner B starts in the same instant as A and writes the page A planned,
+    // between A's read of what is stored and A's own write.
+    let b: Awaited<ReturnType<typeof runSyncPass>> | null = null;
+    beforeCreate = async (l) => {
+      if (l !== label || b) return;
+      beforeCreate = null;
+      b = await runSyncPass({ id: LINK }, opts({ owner: "runner-b" }));
+    };
+    const a = await runSyncPass({ id: LINK }, opts({ owner: "runner-a" }));
+    expect(b).toMatchObject({ state: "ran", outcome: "ok" });
+    expect(a).toMatchObject({ state: "ran", outcome: "partial", more: true, error: "Another sync of this company wrote these rows first." });
+    expect(link()).toMatchObject({ status: "live", last_error: null, lease_owner: null });
+    expect(snapshot()).toEqual(clean);
+    expectNets();
+
+    // The next pass finds nothing left to write.
+    leaseBlind = false;
+    log = [];
+    const next = await runSyncPass({ id: LINK }, opts());
+    expect(next.outcome).toBe("ok");
+    expect(mirrorWrites()).toEqual([]);
+    expect(snapshot()).toEqual(clean);
   });
 });
 

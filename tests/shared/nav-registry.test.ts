@@ -411,7 +411,7 @@ describe("what each role's dock shows", () => {
     const es = navEntriesFor("admin", ctx({ admin: true, actors: ["admin"], isEnabled: (k) => k !== "directory" }));
     expect(es.find((e) => e.id === "people")?.path).toBe("/admin/spaces");
     expect(es.find((e) => e.id === "settings")?.path).toBe("/admin/settings");
-    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "bank-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
+    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "bank-admin", "quickbooks-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
     expect(isHub("home")).toBe(false);
   });
 });
@@ -431,7 +431,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   it("Collect and Track keep every Money pill; Funds and Bank are Track pills", () => {
     const money = ["payments-admin", "receivables-admin", "expenses", "money-approvals-admin", "financial-reports-admin"];
     expect(visiblePills("payments", atLevel("collect")).map((p) => p.id)).toEqual(money);
-    expect(visiblePills("payments", atLevel("track")).map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "bank-admin", ...money.slice(2)]);
+    expect(visiblePills("payments", atLevel("track")).map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "bank-admin", "quickbooks-admin", ...money.slice(2)]);
     expect(visiblePills("settings", atLevel("track")).map((p) => p.id)).toContain("bank");
     expect(visiblePills("settings", atLevel("collect")).map((p) => p.id)).not.toContain("bank");
     expect(moduleForPath("/admin/bank")).toBe("bank_feed");
@@ -441,6 +441,11 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
     expect(visiblePills("settings", atLevel("collect")).map((p) => p.id)).not.toContain("quickbooks");
     expect(moduleForPath("/admin/settings/quickbooks")).toBe("quickbooks");
     expect(moduleForPath("/manage/quickbooks")).toBe("quickbooks");
+    // A board seat's door (§3: status read with money:read): the Money hub's QuickBooks pill, Track only.
+    expect(moduleForPath("/admin/quickbooks")).toBe("quickbooks");
+    expect(visiblePills("payments", atLevel("collect")).map((p) => p.id)).not.toContain("quickbooks-admin");
+    const board = ctx({ actors: ["member", "board_member"], isEnabled: (k) => featureOn({ finance_level: "track" }, k) });
+    expect(visiblePills("payments", board).map((p) => p.id)).toContain("quickbooks-admin");
     const pill = (level: "records" | "collect" | "track") => visiblePills("settings", atLevel(level)).map((p) => p.id);
     expect(pill("track")).toContain("funds");
     expect(pill("collect")).not.toContain("funds");

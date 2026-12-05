@@ -531,6 +531,14 @@
     "module": "bank_feed"
    }
   ],
+  "quickbooks-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "quickbooks"
+   }
+  ],
   "quickbooks": [
    {
     "admin": true
@@ -2400,6 +2408,15 @@
     "admin",
     "fullService",
     "manager:billing"
+   ]
+  },
+  "/admin/quickbooks": {
+   "module": "quickbooks",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
    ]
   }
  }

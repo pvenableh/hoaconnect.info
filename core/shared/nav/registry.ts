@@ -97,7 +97,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/bank", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
+  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/bank", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
   { id: "payments-admin", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
   // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
   // aging and statements. The module is the level's (`receivables`, Collect and up);
@@ -106,6 +106,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Bank (docs/spec-bank-accounts.md §6): the feed, matches and balances. The module is the
   // level's (`bank_feed`, Track); who reads it is money:read, and the routes decide the rest.
   { id: "bank-admin", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
+  // QuickBooks status for whoever reads money (docs/spec-quickbooks.md §3): every board seat
+  // reads the status and the sync log; what else shows is the status answer's `access`.
+  { id: "quickbooks-admin", kind: "operate", section: "payments", label: "QuickBooks", icon: "book-open-check", path: "/admin/quickbooks", needs: [cap("money:read"), mod("quickbooks")], description: "What QuickBooks sent last, and whether the copy is up to date." },
   { id: "expenses", kind: "operate", section: "payments", label: "Expenses", icon: "receipt", path: "/admin/expenses", needs: [cap("money:read"), mod("expenses")], description: "Track and categorize community expenses." },
   // Money approvals: the same page twice, as a pill in the Money hub and as a
   // member-layout slot after Money (a board seat's dock). Entries that tie on a

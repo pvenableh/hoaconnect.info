@@ -110,6 +110,17 @@ describe("runReminderTick on directusReminderStore", () => {
     expect(r.orgs[0]!.wouldSend?.length ?? 0).toBeGreaterThan(0);
   });
 
+  it("while QuickBooks leads, no dues reminder goes out, for a mirrored charge or an app-made one (spec-quickbooks Decided 12)", async () => {
+    db.seed("quickbooks_links", [{ id: "link-1", organization: ORG, mode: "quickbooks_leads", status: "live" }]);
+    await tick();
+    expect(sends).toEqual([]);
+    expect(db.one("payment_requests", "c1")!.reminder_sent).toBeUndefined();
+    // Frozen (disconnected): the app's own reminders resume.
+    db.one("quickbooks_links", "link-1")!.status = "frozen";
+    await tick();
+    expect(sends.map((s) => s.recipients.join(",")).sort()).toEqual(["u1", "u2"]);
+  });
+
   it("with the dues rule off, nothing is read for dues and nothing is sent", async () => {
     db.one("hoa_organizations", ORG)!.settings = { reminders: { rules: { dues: { enabled: false } } } };
     await tick();

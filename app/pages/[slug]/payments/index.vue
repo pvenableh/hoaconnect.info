@@ -38,17 +38,22 @@ async function saveStatement() {
 // The caller's own charges come from a server route (not the Directus SDK):
 // each carries its fund's name, which a member cannot read in Directus, and the
 // credit they hold (docs/spec-funds.md §6).
-type OwnCharge = PaymentRequest & { fundName?: string | null };
+// While QuickBooks leads (docs/spec-quickbooks.md Decided 12) the route says
+// which charges are `payable` online (none) and `counted` in the balance (the
+// QuickBooks copies only), and the credit is QuickBooks' unapplied payments.
+type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean };
 const { data: statement, status, refresh } = await useAsyncData(
   `member-payments-${selectedOrgId.value}`,
   async () => {
-    if (!selectedOrgId.value || !memberId.value) return { charges: [] as OwnCharge[], credit: 0 };
-    return await $fetch<{ charges: OwnCharge[]; credit: number }>("/api/org/money/my-charges", { query: { orgId: selectedOrgId.value } });
+    if (!selectedOrgId.value || !memberId.value) return { charges: [] as OwnCharge[], credit: 0, quickbooks_leads: false };
+    return await $fetch<{ charges: OwnCharge[]; credit: number; quickbooks_leads?: boolean }>("/api/org/money/my-charges", { query: { orgId: selectedOrgId.value } });
   },
   { watch: [selectedOrgId, memberId], server: false }
 );
 const requests = computed(() => statement.value?.charges ?? []);
 const credit = computed(() => statement.value?.credit ?? 0);
+const quickbooksLeads = computed(() => statement.value?.quickbooks_leads === true);
+const payable = (r: OwnCharge) => r.source !== "quickbooks" && r.payable !== false;
 
 // Community funds the board has opened to owners: balance and progress to target.
 interface CommunityFund { id: string; name: string; kind: string; purpose: string | null; balance: number; target: number | null; progress: number | null }
@@ -114,7 +119,7 @@ const paid = computed(() =>
 // Directus sends money as strings: summed with `+` they concatenated, the total
 // was never above 0, and the header never said what was due. dueSplit reads them
 // as numbers and keeps next month's dues out of "due now", as Home does.
-const balance = computed(() => dueSplit(outstanding.value));
+const balance = computed(() => dueSplit(outstanding.value.filter((r) => r.counted !== false)));
 
 // History came from two places — Stripe transactions, and requests an admin
 // marked paid offline — and used to render as two stacked `v-for`s in one
@@ -195,7 +200,10 @@ const TYPE_LABEL: Record<string, string> = {
   <div class="ui-kit min-h-screen t-bg">
     <PageContainer class="space-y-6">
       <AppPageHeader title="Payments" description="View and pay your HOA dues, assessments, and other charges.">
-        <template v-if="balance.dueNow > 0 || balance.upcoming > 0 || credit > 0" #meta>
+        <template v-if="balance.dueNow > 0 || balance.upcoming > 0 || credit > 0 || quickbooksLeads" #meta>
+          <p v-if="quickbooksLeads" class="mt-3 text-sm t-text-muted" data-testid="payments-quickbooks-leads">
+            Your community invoices through QuickBooks. Pay as your QuickBooks invoice says; this page shows what QuickBooks has.
+          </p>
           <p v-if="credit > 0" class="mt-3 text-sm t-text-muted tabular-nums" data-testid="payments-credit">
             Credit {{ currency(credit) }} <span class="t-text-muted">on your account</span>
           </p>
@@ -274,6 +282,7 @@ const TYPE_LABEL: Record<string, string> = {
                     :class="statusClass(request)"
                   >{{ statusLabel(request) }}</span>
                   <span v-if="request.source === 'quickbooks'" class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
+                  <span v-else-if="request.counted === false" class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium t-bg-subtle t-text-muted" data-testid="before-quickbooks">Before QuickBooks, not counted</span>
                 </div>
                 <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
                 <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-sm t-text-muted mt-2">
@@ -309,7 +318,7 @@ const TYPE_LABEL: Record<string, string> = {
               <p class="text-xs t-text-muted mt-1">{{ currency(request.amount_paid) }} paid</p>
             </div>
 
-            <div v-if="request.source !== 'quickbooks'" class="mt-4 relative z-10 w-fit">
+            <div v-if="payable(request)" class="mt-4 relative z-10 w-fit">
               <AppButton class="rounded-full" @click="payRequest(request)">
                 <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay Now
               </AppButton>
