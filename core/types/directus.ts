@@ -731,8 +731,8 @@ export interface HoaConnection {
 	secret: string;
 	/** @description The token's last four characters, so an admin can tell which one is saved. */
 	secret_hint?: string | null;
-	/** @description Which encryption key sealed the secret (rotation). */
-	key_version?: number;
+	/** @description Which encryption key sealed the secret: its fingerprint, for finding rows a key rotation must reseal. @required */
+	key_version: number;
 	/** @description Non-secret choices: which doors or cameras to show, a site id. */
 	settings?: Record<string, any> | null;
 	/** @description The last read or test that worked. */

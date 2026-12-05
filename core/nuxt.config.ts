@@ -227,6 +227,14 @@ export default defineNuxtConfig({
     // surface auto-hides (isRagConfigured() === false) and the assistant runs
     // exactly as before.
     voyageApiKey: process.env.VOYAGE_API_KEY,
+    // Connections (docs/spec-connections.md, "Encryption"): the AES-256-GCM key
+    // that seals provider credentials, 32 bytes base64, one per environment.
+    // PREVIOUS is set only during a rotation, so rows sealed with the old key
+    // still open while scripts/reseal-connection-secrets.ts reseals them.
+    // Server-only (never under `public`); missing or wrong length fails closed
+    // (core/server/utils/connection-secrets.ts).
+    connectionsSecretKey: process.env.CONNECTIONS_SECRET_KEY || "",
+    connectionsSecretKeyPrevious: process.env.CONNECTIONS_SECRET_KEY_PREVIOUS || "",
     // SendGrid configuration
     sendgridApiKey: process.env.SENDGRID_API_KEY,
     // Universal invite email template (handles invitation, welcome, and accepted notification emails)

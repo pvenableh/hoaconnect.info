@@ -205,8 +205,8 @@ async function createConnections(): Promise<void> {
   });
   await createField(c, "key_version", {
     type: "integer",
-    schema: { is_nullable: false, default_value: 1 },
-    meta: { interface: "input", readonly: true, hidden: true, width: "half", note: "Which encryption key sealed the secret (rotation)." },
+    schema: { is_nullable: false },
+    meta: { interface: "input", required: true, readonly: true, hidden: true, width: "half", note: "Which encryption key sealed the secret: its fingerprint, for finding rows a key rotation must reseal." },
   });
   await createField(c, "settings", {
     type: "json",
