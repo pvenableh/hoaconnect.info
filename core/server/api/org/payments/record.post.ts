@@ -17,14 +17,15 @@
  * - `clientKey` is a UUID the sheet made when it opened. The transaction's
  *   `stripe_payment_intent_id` is `offline_<clientKey>`: a replay of the same
  *   key — a double click, a retry after a timeout — books nothing and returns
- *   the first payment.
+ *   the first payment. If the first request wrote the transaction and failed
+ *   before its allocations, the retry finishes that booking (completeBooking).
  * - Allocations are dated by the day received, not the day entered.
  *
  * Who: an admin, any board seat (`money:enter`) and a manager with the
  * `billing` grant (Decided 3; billing-access.ts), decided before the level
  * check (`payments`: a community at Records reads 404).
  *
- * Before the schema (RECEIVABLES_FIELDS unset): the transaction is written
+ * Before the schema (RECEIVABLES_FIELDS=0): the transaction is written
  * without `method`, `reference`, `received_on`, `deposit` and `recorded_by`,
  * which the instance does not have yet; the method, reference, day received
  * and recorder go into `notes` instead, and a `depositId` is refused. The

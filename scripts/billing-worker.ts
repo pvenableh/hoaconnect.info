@@ -70,7 +70,7 @@ import {
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
 import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
-import { stampAfterDelta } from "../core/shared/funds/settle";
+import { metadataOf, stampAfterDelta } from "../core/shared/funds/settle";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
@@ -786,7 +786,11 @@ async function sendReminders(
     counts.reminders++;
     const stamp = new Date().toISOString();
     for (const l of list) {
-      const prev = (l.charge.metadata && typeof l.charge.metadata === "object" ? l.charge.metadata : {}) as Record<string, any>;
+      // Merged into a fresh read: a payment settled since this run read the
+      // charge stamped metadata.allocated_cents (core/shared/funds/settle.ts),
+      // which the run's snapshot would put back stale.
+      const fresh = DRY_RUN ? null : (await items("payment_requests", { filter: { id: { _eq: l.charge.id } }, fields: ["id", "metadata"] }))[0];
+      const prev = metadataOf(fresh ? fresh.metadata : l.charge.metadata) as Record<string, any>;
       const reminders = { ...(prev.reminders ?? {}) };
       for (const s of STAGE_ORDER) {
         if (STAGE_ORDER.indexOf(s) <= STAGE_ORDER.indexOf(l.stage) && !reminders[s]) reminders[s] = s === l.stage ? stamp : "skipped";

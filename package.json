@@ -176,6 +176,7 @@
     "digest:worker": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/notification-digest-worker.ts",
     "billing:worker": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/billing-worker.ts",
     "backfill:notifications": "dotenv -- tsx scripts/backfill-notifications.ts",
+    "backfill:allocations": "dotenv -- tsx scripts/backfill-payment-allocations.ts",
     "reclassify:ai-notice-bells": "dotenv -- tsx scripts/reclassify-ai-notice-bells.ts",
     "export:worker": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/data-export-worker.ts",
     "setup:permissions": "dotenv -- tsx scripts/setup-directus-permissions.ts",

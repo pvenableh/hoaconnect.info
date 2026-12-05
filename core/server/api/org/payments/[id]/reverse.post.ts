@@ -20,9 +20,13 @@
  *   two always agree; it is `refunded` when nothing is left.
  * - `clientKey` is a UUID the reverse dialog made when it opened. A replay of
  *   the same key (a double click, a retry) books nothing and answers with the
- *   first reversal; it only finishes one that stopped part way. Two requests
- *   racing with the same key are refused by `payment_allocations.dedupe_key`
- *   once FUNDS_DEDUPE_KEYS=1, as the webhook's refunds are.
+ *   first reversal; it only finishes one that stopped part way. The rows are
+ *   keyed by the reversal's place among this payment's reversals
+ *   (`offline:<tx>:n<k>`), so two reversals planned from the same rows, with
+ *   the same key or not, collide on `payment_allocations.dedupe_key`: the
+ *   second answers as the first (same key) or is refused with 409.
+ * - A payment recorded before allocations existed is backfilled first
+ *   (completeBooking), then reversed like any other.
  *
  * Offline payments only: a Stripe payment (a charge id, a card or bank method,
  * no offline reference) is refunded in Stripe and reaches the books through the
@@ -31,7 +35,7 @@
  * Who: an admin only (Decided 4; billing-access.ts `canReverse`), decided
  * before the level check (`payments`: a community at Records reads 404).
  *
- * Before the schema (RECEIVABLES_FIELDS unset) the transaction's method,
+ * Before the schema (RECEIVABLES_FIELDS=0) the transaction's method,
  * reference and day received are not read (they are in its notes); the
  * ledger entry says "Payment" for the method.
  */
@@ -177,7 +181,7 @@ export default defineEventHandler(async (event) => {
           fields: STORED_ALLOC_FIELDS,
           limit: -1,
         } as any),
-      )) ?? []) as StoredRow[];
+      )) ?? []) as unknown as StoredRow[];
     }
   }
   const refundRef = `offline:${transactionId}:${clientKey}`;

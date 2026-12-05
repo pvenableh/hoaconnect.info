@@ -26,15 +26,8 @@ import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { allocationDedupeKey, fundsDedupeKeysOn, isRecordNotUnique, onUnlessOff } from "#core/shared/funds/dedupe";
 import { requestStatusAfter } from "#core/shared/billing/refund";
 import { excessShare, settleCharge } from "#core/shared/funds/settle";
-import {
-  BACKFILL_TX_FIELDS,
-  backfillDate,
-  capacityOf,
-  chargeIdsOf,
-  isAllocationBooking,
-  planBackfill,
-  type BackfillTx,
-} from "#core/shared/funds/backfill";
+import { BACKFILL_TX_FIELDS, backfillDate, chargeIdsOf, isAllocationBooking, type BackfillTx } from "#core/shared/funds/backfill";
+import { backfillOne, type BackfillOutcome } from "#core/shared/funds/backfill-run";
 
 type Client = { request: (cmd: any) => Promise<any> };
 
@@ -573,50 +566,14 @@ export async function backfillTransaction(
   directus: Client,
   tx: BackfillTx,
   opts: { operatingFundId?: string; order?: ApplyOrder; claimed?: Map<string, number>; dryRun?: boolean } = {},
-): Promise<{ lines: AllocLine[]; refundLines: AllocLine[]; written: "written" | "replayed" | "already" | "none" | "dry" }> {
+): Promise<{ lines: AllocLine[]; refundLines: AllocLine[]; written: BackfillOutcome }> {
   const orgId = String(idOf(tx.organization) ?? "");
-  const has = ((await directus.request(
-    readItems("payment_allocations" as never, {
-      filter: { transaction: { _eq: String(tx.id) }, organization: { _eq: orgId }, kind: { _in: ["payment", "credit"] } },
-      fields: ["id"],
-      limit: 1,
-    } as any),
-  )) ?? []) as unknown[];
-  if (has.length) return { lines: [], refundLines: [], written: "already" };
-  const ids = chargeIdsOf(tx);
-  const [charges, onCharges, fundId, order] = await Promise.all([
-    readChargesForAllocation(directus, orgId, ids),
-    ids.length ? readOnCharges(directus, orgId, ids) : Promise.resolve([] as OnChargeRow[]),
+  const [fundId, order] = await Promise.all([
     opts.operatingFundId ?? operatingFundId(orgId, directus),
     opts.order ?? readAllocationOrder(directus, orgId),
   ]);
-  const allocated = new Map<string, number>();
-  for (const r of onCharges) {
-    const id = idOf(r.payment_request);
-    if (id) allocated.set(id, (allocated.get(id) ?? 0) + cents(r.amount));
-  }
-  if (opts.dryRun) for (const [id, c] of opts.claimed ?? []) allocated.set(id, (allocated.get(id) ?? 0) + c);
-  const plan = planBackfill({
-    tx,
-    charges: charges.map((c) => ({ ...toAllocCharge(c), remainingCents: capacityOf(c, allocated) })),
-    order,
-    operatingFundId: fundId,
-  });
-  if (opts.dryRun && opts.claimed) for (const l of plan.lines) if (l.chargeId) opts.claimed.set(l.chargeId, (opts.claimed.get(l.chargeId) ?? 0) + l.amountCents);
-  if (opts.dryRun || !plan.lines.length) return { lines: plan.lines, refundLines: plan.refundLines, written: opts.dryRun ? "dry" : "none" };
-
-  const ctx = { orgId, transactionId: String(tx.id), memberId: idOf(tx.member), date: backfillDate(tx) };
-  const rows = [
-    ...allocationRows(plan.lines, ctx),
-    ...allocationRows(plan.refundLines, { ...ctx, refundRef: plan.refundRef }),
-  ];
-  try {
-    await directus.request(createItems("payment_allocations" as never, rows as any));
-    return { lines: plan.lines, refundLines: plan.refundLines, written: "written" };
-  } catch (e) {
-    if (!isRecordNotUnique(e)) throw e;
-    return { lines: plan.lines, refundLines: plan.refundLines, written: "replayed" };
-  }
+  const out = await backfillOne(directus, { ...tx, organization: orgId }, { operatingFundId: fundId, order, claimed: opts.claimed, dryRun: opts.dryRun });
+  return { lines: out.plan?.lines ?? [], refundLines: out.plan?.refundLines ?? [], written: out.outcome };
 }
 
 /**
