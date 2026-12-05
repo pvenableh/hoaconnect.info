@@ -13,6 +13,7 @@ import {
   summarize,
   monthlySeries,
   byCategory,
+  agingByFund,
   delinquencyAging,
   openingBalanceFromFunds,
   toCsv,
@@ -32,6 +33,8 @@ const props = defineProps<{
     allocations: any[];
     transfers: any[];
     expenses: any[];
+    /** Each charge's fund, so aging can follow the filter. */
+    charges?: Array<{ id: string; fund: string | { id: string } | null }>;
   } | null;
 }>();
 
@@ -121,7 +124,16 @@ const resolveMember = (member: unknown): { id: string; name: string } => {
   return { id, name: memberIndex.value.get(id) || "—" };
 };
 
-const aging = computed(() => delinquencyAging(props.requests || [], asOf.value, resolveMember));
+// Aging follows the fund filter: one fund's charges (a charge with no fund is
+// Operating's), or every charge when no fund is picked.
+const chargeFund = computed(() => new Map((props.fundData?.charges || []).map((c) => [String(c.id), c.fund ?? null])));
+const aging = computed(() => {
+  const reqs = props.requests || [];
+  if (!activeFund.value) return delinquencyAging(reqs, asOf.value, resolveMember);
+  const tagged = reqs.map((r) => ({ ...r, fund: chargeFund.value.get(String((r as any).id)) ?? null }));
+  const byFund = agingByFund(tagged, asOf.value, (r) => resolveMember(r.member), operatingId.value);
+  return byFund.find((g) => g.fundId === activeFund.value)?.report ?? delinquencyAging([], asOf.value, resolveMember);
+});
 
 // --- Formatting ---------------------------------------------------------
 const currency = (v?: number | null) =>
@@ -182,7 +194,7 @@ const exportDelinquency = () => {
       r.memberName, r.current, r.d1_30, r.d31_60, r.d61_90, r.d90_plus, r.outstanding, r.oldestDueDate || "",
     ])
   );
-  download("delinquency-aging.csv", csv);
+  download(fundLabel.value ? `delinquency-aging-${fundLabel.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv` : "delinquency-aging.csv", csv);
 };
 
 // --- PDF export ---------------------------------------------------------
@@ -394,7 +406,7 @@ const AGING_COLS = [
     <div class="ios-card overflow-hidden">
       <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
         <div>
-          <h3 class="font-semibold t-text">Delinquency aging</h3>
+          <h3 class="font-semibold t-text">Delinquency aging<template v-if="fundLabel"> — {{ fundLabel }}</template></h3>
           <p class="text-xs t-text-muted">Unpaid charges by days past due, as of {{ fdate(asOf) }}{{ showFunds ? ", across all funds" : "" }}.</p>
         </div>
         <AppButton variant="outline" size="sm" class="rounded-full" :disabled="!aging.rows.length" @click="exportDelinquency">

@@ -63,6 +63,10 @@ describe("buildFinancialReportDoc", () => {
     expect(expense!.foot).toBeUndefined();
   });
 
+  it("aging title names the fund filter", () => {
+    expect(buildFinancialReportDoc({ ...input(), fundLabel: "Reserve" }).tables[3]!.title).toBe("Delinquency aging — Reserve");
+  });
+
   it("aging rows and totals, with the oldest due date formatted", () => {
     const aging = buildFinancialReportDoc(input()).tables[3]!;
     expect(aging.body[0]).toEqual(["Dana Reyes", "$0.00", "$50.00", "$0.00", "$0.00", "$0.00", "$50.00", "2026-10-01"]);

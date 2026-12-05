@@ -120,7 +120,7 @@ export function buildFinancialReportDoc(i: ReportDocInput): ReportDoc {
 
   const t = i.aging.totals;
   const aging: ReportTable = {
-    title: "Delinquency aging",
+    title: i.fundLabel ? `Delinquency aging — ${i.fundLabel}` : "Delinquency aging",
     head: ["Member", "Current", "1–30", "31–60", "61–90", "90+", "Outstanding", "Oldest due"],
     body: i.aging.rows.map((r) => [
       r.memberName,
