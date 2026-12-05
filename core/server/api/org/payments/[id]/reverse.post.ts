@@ -1,0 +1,268 @@
+/**
+ * POST /api/org/payments/[id]/reverse
+ *
+ * Take back an offline payment, in full or in part: a returned cheque, money
+ * handed back, a payment entered in error (docs/spec-receivables.md §4, build
+ * step 6).
+ *
+ * Body `{ orgId, amount, reason, lines?, clientKey }`, amounts in dollars:
+ *
+ * - `reason` is `returned`, `refund` or `entered_in_error`.
+ * - No `lines`: the amount comes back off what the payment still holds, credit
+ *   first, then newest due first (reverseAllocations). With `lines`
+ *   (`[{ chargeId, amount }]`): the charges the admin picked, each at most what
+ *   this payment put on it; the rest comes off its held credit (reversePicked).
+ * - The lines are `refund` rows on the payment with `refund_ref =
+ *   offline:<transaction>:<clientKey>`, dated today; the charges move back by
+ *   the same lines. A whole returned cheque reopens every charge it paid by
+ *   exactly what it paid there.
+ * - The transaction's `net_amount` becomes the sum of its allocations, so the
+ *   two always agree; it is `refunded` when nothing is left.
+ * - `clientKey` is a UUID the reverse dialog made when it opened. A replay of
+ *   the same key (a double click, a retry) books nothing and answers with the
+ *   first reversal; it only finishes one that stopped part way. Two requests
+ *   racing with the same key are refused by `payment_allocations.dedupe_key`
+ *   once FUNDS_DEDUPE_KEYS=1, as the webhook's refunds are.
+ *
+ * Offline payments only: a Stripe payment (a charge id, a card or bank method,
+ * no offline reference) is refunded in Stripe and reaches the books through the
+ * webhook, never here.
+ *
+ * Who: an admin only (Decided 4; billing-access.ts `canReverse`), decided
+ * before the level check (`payments`: a community at Records reads 404).
+ *
+ * Before the schema (RECEIVABLES_FIELDS unset) the transaction's method,
+ * reference and day received are not read (they are in its notes); the
+ * ledger entry says "Payment" for the method.
+ */
+
+import { updateItem } from "@directus/sdk";
+import { ledgerActorFor } from "#core/server/utils/member-names";
+import { buildPaymentRefundedEntry, type OfflineReversalReason } from "#core/shared/ledger/entries";
+import {
+  STORED_ALLOC_FIELDS,
+  allocationDate,
+  allocationsByFund,
+  asLine,
+  receivablesFieldsOn,
+  reversePicked,
+  reverseTransaction,
+  type StoredRow,
+} from "#core/server/utils/allocations";
+import { receivablesAccessFrom } from "#core/server/utils/billing-access";
+import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
+import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
+import { cents, fromCents } from "#core/shared/money/charge-corrections";
+import { isClientKey, isOfflinePayment, methodOf } from "#core/shared/receivables/record";
+
+const REASONS: readonly OfflineReversalReason[] = ["returned", "refund", "entered_in_error"];
+
+const idOf = (v: unknown): string | null =>
+  v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
+
+const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage });
+const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage });
+
+/** Dollars in cents: positive, at most two decimals; else null. */
+function dollarsToCents(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+(\.\d{1,2})?\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const c = Math.round(n * 100);
+  return Math.abs(c - n * 100) < 1e-6 ? c : null;
+}
+
+const sumCents = (rows: StoredRow[]) => rows.reduce((s, r) => s + cents(r.amount), 0);
+
+/** A Stripe payment: never reversed here. */
+function isStripePayment(tx: any): boolean {
+  if (tx.stripe_charge_id || tx.stripe_payment_method || tx.last4) return true;
+  if (tx.method === "online") return true;
+  return !isOfflinePayment(tx);
+}
+
+/** "March dues" from "Offline payment — March dues"; null for a credit-only payment. */
+function chargesOf(description: unknown): string | null {
+  const d = String(description ?? "").replace(/^Offline payment\s*[—-]\s*/, "").trim();
+  return d && d !== "credit" ? d : null;
+}
+
+/** What came off charges, per fund, and what came off held credit: positive dollars, for the answer and the ledger. */
+function shapeOf(lines: AllocLine[]) {
+  const back = lines.map((l) => ({ ...l, amountCents: -l.amountCents }));
+  return {
+    allocations: allocationsByFund(back),
+    credit: fromCents(back.filter((l) => !l.chargeId).reduce((s, l) => s + l.amountCents, 0)),
+  };
+}
+
+export default defineEventHandler(async (event) => {
+  const session = await requireUserSession(event);
+  const body = (await readBody(event)) ?? {};
+  const transactionId = String(getRouterParam(event, "id") ?? "").trim();
+  const orgId = String(body.orgId ?? "").trim();
+  if (!orgId) throw bad("orgId is required");
+  const fieldsOn = receivablesFieldsOn();
+
+  // One batch: the memberships (who may reverse), the community, the payment
+  // and its allocations, all through the org filter. Nothing is used until the
+  // gate passes.
+  const specs: Record<string, any> = {
+    members: orgMembersSpec(orgId),
+    org: { collection: "hoa_organizations", fields: ["id", "name"], filter: { id: { _eq: orgId } }, limit: 1 },
+  };
+  if (transactionId) {
+    specs.tx = {
+      collection: "payment_transactions",
+      fields: [
+        "id", "member", "amount", "currency", "status", "description", "net_amount",
+        "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "last4",
+        ...(fieldsOn ? ["method", "reference", "received_on"] : []),
+      ],
+      filter: { id: { _eq: transactionId }, organization: { _eq: orgId } },
+      limit: 1,
+    };
+    specs.rows = {
+      collection: "payment_allocations",
+      fields: STORED_ALLOC_FIELDS,
+      filter: { transaction: { _eq: transactionId }, organization: { _eq: orgId } },
+      limit: -1,
+    };
+  }
+  const read = (await readItemsBatch(specs)) as Record<string, any[]>;
+
+  const access = await receivablesAccessFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
+  if (!access.canReverse) throw createError({ statusCode: 403, message: "Only an admin can reverse a payment" });
+  await requireModule(event, orgId, "payments");
+
+  const tx = read.tx?.[0];
+  if (!transactionId || !tx) throw createError({ statusCode: 404, statusMessage: "No such payment in this community." });
+  if (isStripePayment(tx)) {
+    throw conflict("This payment was made online. Refund it in Stripe; the books follow on their own.");
+  }
+
+  // ── What was entered ──────────────────────────────────────────────────────
+  const clientKey = isClientKey(body.clientKey) ? String(body.clientKey).toLowerCase() : null;
+  if (!clientKey) throw bad("clientKey must be a UUID");
+  const refundCents = dollarsToCents(body.amount);
+  if (refundCents == null) throw bad("Enter an amount more than zero, with at most two decimals.");
+  const reason = REASONS.includes(body.reason) ? (body.reason as OfflineReversalReason) : null;
+  if (!reason) throw bad("Pick why the payment is being reversed.");
+  const rawLines = body.lines;
+  if (rawLines != null && !Array.isArray(rawLines)) throw bad("lines must be a list");
+  let picks: AllocPick[] | undefined;
+  if (Array.isArray(rawLines)) {
+    picks = [];
+    for (const l of rawLines as any[]) {
+      const pc = dollarsToCents(l?.amount);
+      if (!l?.chargeId || pc == null) throw bad("Each line needs a charge and an amount more than zero.");
+      picks.push({ chargeId: String(l.chargeId), cents: pc });
+    }
+  }
+
+  const rows = (read.rows ?? []) as StoredRow[];
+  const refundRef = `offline:${transactionId}:${clientKey}`;
+  const mine = rows.filter((r) => r.kind === "refund" && r.refund_ref === refundRef);
+  const replay = mine.length > 0;
+  if (replay && -sumCents(mine) !== refundCents) {
+    throw conflict("That reversal key was already used for a different amount. Reopen the form and try again.");
+  }
+
+  const heldCents = sumCents(rows);
+  if (!replay) {
+    if (!rows.length) throw conflict("This payment has no lines to reverse: it was recorded before payments were split across charges.");
+    if (tx.status !== "succeeded" || heldCents <= 0) throw conflict("This payment has already been reversed in full.");
+    if (refundCents > heldCents) throw conflict(`Only ${fromCents(heldCents).toFixed(2)} of this payment is left to reverse.`);
+    if (picks) {
+      const check = reversePicked(refundCents, picks, rows.map(asLine));
+      if (check.errors.length) throw bad(check.errors[0]!);
+    }
+  }
+
+  const directus = getTypedDirectus();
+  const memberId = idOf(tx.member);
+
+  // ── The reversal ──────────────────────────────────────────────────────────
+  // A replay passes the rows through: reverseTransaction finds this key's rows
+  // and moves only the charges that do not show them yet (none, unless the
+  // first run stopped part way).
+  const { lines, paidChargeIds, concurrent } = await reverseTransaction(directus, {
+    orgId,
+    transactionId,
+    memberId,
+    date: allocationDate(),
+    refundCents,
+    refundRef,
+    rows,
+    ...(picks && !replay ? { picks } : {}),
+  });
+  for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+
+  // The net is the sum of the allocations, refunds included. A replay whose
+  // first run already wrote it (or a racing request that is writing it) stops
+  // here with the first answer.
+  const netCents = replay
+    ? heldCents
+    : concurrent
+      ? null
+      : heldCents + lines.reduce((s, l) => s + l.amountCents, 0);
+  const netWritten = tx.net_amount != null && tx.net_amount !== "" && cents(tx.net_amount) === netCents;
+  const status = netCents != null && netCents <= 0 ? "refunded" : "succeeded";
+  const answer = {
+    reversed: true,
+    transactionId,
+    amount: fromCents(refundCents),
+    reason,
+    // A replay answers with this key's rows, not the (usually empty) charges it finished moving.
+    ...shapeOf(replay ? mine.map(asLine) : lines),
+    net: netCents == null ? null : fromCents(netCents),
+    status: netCents == null ? tx.status : status,
+  };
+  if (concurrent || (replay && netWritten)) {
+    return { ...answer, replayed: true, recorded: null, recordError: null, summary: null };
+  }
+
+  await directus.request(
+    updateItem("payment_transactions" as never, transactionId, { net_amount: fromCents(netCents!), status } as any),
+  );
+
+  // ── The record ────────────────────────────────────────────────────────────
+  const user: any = session.user ?? {};
+  const actor = await ledgerActorFor(orgId, user);
+  const member = (read.members ?? []).find((m) => String(m.id) === memberId);
+  const memberName = member ? [member.first_name, member.last_name].filter(Boolean).join(" ").trim() || null : null;
+  const entry = buildPaymentRefundedEntry({
+    organizationId: orgId,
+    organizationName: read.org?.[0]?.name ?? null,
+    payment: {
+      transactionId,
+      memberId,
+      memberName,
+      amount: fromCents(refundCents),
+      currency: tx.currency || "usd",
+      description: chargesOf(tx.description),
+      method: methodOf(tx),
+      reference: fieldsOn ? (tx.reference ?? null) : null,
+      receivedOn: fieldsOn ? (tx.received_on ?? null) : null,
+    },
+    fullyRefunded: netCents! <= 0,
+    source: "manual",
+    reason,
+    actor,
+    occurredAt: new Date().toISOString(),
+  });
+  const logged = entry ? { ...entry, payload: { ...entry.payload, ...shapeOf(replay ? mine.map(asLine) : lines) } } : null;
+
+  let recorded = false;
+  let recordError: string | null = null;
+  if (logged) {
+    try {
+      await writeAuditEntry(logged);
+      recorded = true;
+    } catch (e: any) {
+      console.error("[payments/reverse] audit write failed:", e);
+      recordError = e?.message || "The reversal was saved but could not be recorded in the ledger.";
+    }
+  }
+
+  return { ...answer, replayed: replay, recorded, recordError, summary: entry?.summary ?? null };
+});

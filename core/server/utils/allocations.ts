@@ -19,6 +19,7 @@ import {
   type AllocCharge,
   type AllocKind,
   type AllocLine,
+  type AllocPick,
   type ApplyOrder,
   type StoredAlloc,
 } from "#core/shared/funds/allocate";
@@ -251,7 +252,8 @@ export async function allocateTransaction(
   return { lines, creditCents, paidChargeIds, replayed: false };
 }
 
-interface StoredRow {
+/** A `payment_allocations` row of one transaction, as the reversal reads it. */
+export interface StoredRow {
   kind: AllocKind;
   amount: unknown;
   payment_request?: unknown;
@@ -259,12 +261,87 @@ interface StoredRow {
   refund_ref?: string | null;
 }
 
-const asLine = (r: StoredRow): AllocLine => ({
+export const STORED_ALLOC_FIELDS = ["kind", "amount", "payment_request", "fund", "refund_ref"];
+
+export const asLine = (r: StoredRow): AllocLine => ({
   kind: r.kind,
   chargeId: idOf(r.payment_request),
   fundId: String(idOf(r.fund)),
   amountCents: cents(r.amount),
 });
+
+/**
+ * A reversal by the charges an admin picked (docs/spec-receivables.md §4):
+ * each pick takes back at most what this transaction still holds on that
+ * charge, in that charge's fund; whatever the picks leave of the amount comes
+ * back off the credit it still holds. The mirror of `allocateExplicit`. Pure.
+ *
+ * Errors (any one returns no lines): a pick on a charge this payment holds
+ * nothing on, the same charge twice, a pick that is not a positive whole
+ * number of cents or is over what the charge holds, picks over the amount, or
+ * a rest the held credit cannot cover.
+ */
+export function reversePicked(
+  refundCents: number,
+  picks: AllocPick[],
+  stored: Array<Pick<AllocLine, "kind" | "chargeId" | "fundId" | "amountCents">>,
+): { lines: AllocLine[]; errors: string[] } {
+  const errors: string[] = [];
+  if (!Number.isInteger(refundCents) || refundCents <= 0) errors.push("The amount must be more than zero.");
+  const onCharge = new Map<string, { held: number; fundId: string }>();
+  const creditHeld = new Map<string, number>();
+  for (const l of stored) {
+    if (l.chargeId == null) {
+      creditHeld.set(l.fundId, (creditHeld.get(l.fundId) ?? 0) + l.amountCents);
+      continue;
+    }
+    const cur = onCharge.get(l.chargeId) ?? { held: 0, fundId: l.fundId };
+    cur.held += l.amountCents;
+    if (l.kind !== "refund") cur.fundId = l.fundId;
+    onCharge.set(l.chargeId, cur);
+  }
+  const lines: AllocLine[] = [];
+  const seen = new Set<string>();
+  let picked = 0;
+  for (const p of picks) {
+    const id = String(p.chargeId ?? "");
+    if (seen.has(id)) {
+      errors.push(`Charge ${id} is picked more than once.`);
+      continue;
+    }
+    seen.add(id);
+    const on = onCharge.get(id);
+    if (!on || on.held <= 0) {
+      errors.push(`This payment holds nothing on charge ${id}.`);
+      continue;
+    }
+    if (!Number.isInteger(p.cents) || p.cents <= 0) {
+      errors.push(`The amount for charge ${id} must be more than zero.`);
+      continue;
+    }
+    if (p.cents > on.held) {
+      errors.push(`The amount for charge ${id} is more than this payment put on it.`);
+      continue;
+    }
+    picked += p.cents;
+    lines.push({ kind: "refund", chargeId: id, fundId: on.fundId, amountCents: -p.cents });
+  }
+  if (Number.isInteger(refundCents) && picked > refundCents) errors.push("The lines add up to more than the amount reversed.");
+  if (errors.length) return { lines: [], errors };
+
+  let left = refundCents - picked;
+  const credit: AllocLine[] = [];
+  for (const [fundId, held] of creditHeld) {
+    if (left <= 0) break;
+    const back = Math.min(Math.max(0, held), left);
+    if (back <= 0) continue;
+    credit.push({ kind: "refund", chargeId: null, fundId, amountCents: -back });
+    left -= back;
+  }
+  if (left > 0) return { lines: [], errors: ["The lines and the credit this payment still holds come to less than the amount reversed."] };
+  // Credit first, as reverseAllocations writes it.
+  return { lines: [...credit, ...lines], errors };
+}
 
 /**
  * Take a refund back off one transaction's allocations (credit first, then
@@ -287,15 +364,26 @@ export async function reverseTransaction(
      * written by a run that then failed is never taken back again by a later one.
      */
     refundedToDateCents?: number;
+    /**
+     * The charges an admin picked to take the reversal back from (an offline
+     * reversal, docs/spec-receivables.md §4): `reversePicked` instead of
+     * credit first, newest due first. The caller has already checked them
+     * against the same rows; a pick that no longer fits throws.
+     */
+    picks?: AllocPick[];
+    /** The transaction's allocation rows, when the caller already read them (STORED_ALLOC_FIELDS). */
+    rows?: StoredRow[];
   },
 ): Promise<{ lines: AllocLine[]; paidChargeIds: string[]; concurrent: boolean }> {
-  const rows = ((await directus.request(
-    readItems("payment_allocations" as never, {
-      filter: { transaction: { _eq: input.transactionId }, organization: { _eq: input.orgId } },
-      fields: ["kind", "amount", "payment_request", "fund", "refund_ref"],
-      limit: -1,
-    } as any),
-  )) ?? []) as StoredRow[];
+  const rows =
+    input.rows ??
+    (((await directus.request(
+      readItems("payment_allocations" as never, {
+        filter: { transaction: { _eq: input.transactionId }, organization: { _eq: input.orgId } },
+        fields: STORED_ALLOC_FIELDS,
+        limit: -1,
+      } as any),
+    )) ?? []) as StoredRow[]);
   if (!rows.length) {
     console.warn(`[allocations] transaction ${input.transactionId} has no allocations; refund reverses no charge`);
     return { lines: [], paidChargeIds: [], concurrent: false };
@@ -326,7 +414,13 @@ export async function reverseTransaction(
         .reduce((s, r) => s + cents(r.amount), 0);
       refundCents = Math.max(0, Math.min(refundCents, input.refundedToDateCents - taken));
     }
-    lines = reverseAllocations(refundCents, stored);
+    if (input.picks) {
+      const picked = reversePicked(refundCents, input.picks, stored);
+      if (picked.errors.length) throw new Error(`[allocations] refund ${input.refundRef}: ${picked.errors[0]}`);
+      lines = picked.lines;
+    } else {
+      lines = reverseAllocations(refundCents, stored);
+    }
     const back = -lines.reduce((s, l) => s + l.amountCents, 0);
     if (back < refundCents) {
       console.warn(`[allocations] refund ${input.refundRef}: ${refundCents - back} cents more than the allocations held`);
