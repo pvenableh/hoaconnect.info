@@ -11,7 +11,8 @@
  * must be one of its, and a receipt one of its files (POST
  * /api/org/expenses/receipt files it in Records › Expense receipts) or an
  * older loose upload of the caller's. Written with the app's token: no policy
- * writes payment_expenses. Never paid here: POST /api/org/expenses/[id]/pay.
+ * writes payment_expenses. A `fund` must be an open fund of the community
+ * (resolveFund, 400 otherwise); none reads as Operating. Never paid here: POST /api/org/expenses/[id]/pay.
  */
 import { createItem } from "@directus/sdk";
 import { createExpenseBody } from "#core/shared/expenses/expense-writes";
@@ -28,6 +29,7 @@ export default defineEventHandler(async (event) => {
 
   await assertProjectInOrg(orgId, expense.project);
   await assertReceiptInOrg(orgId, expense.receipt, userId);
+  if (expense.fund) await resolveFund(orgId, expense.fund);
 
   const row = (await getTypedDirectus().request(
     createItem("payment_expenses" as never, { ...expense, status: "draft", entered_by: userId, organization: orgId } as never)

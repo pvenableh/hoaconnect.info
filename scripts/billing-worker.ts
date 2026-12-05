@@ -55,6 +55,7 @@ import {
   type LateFeeDraft,
   type MethodLike,
 } from "../core/shared/billing/engine";
+import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
@@ -243,13 +244,19 @@ function existingKeysFor(charges: ChargeRow[], schedulesById: Map<string, any>):
   return keys;
 }
 
-async function generate(org: OrgRow, schedules: any[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
+async function generate(org: OrgRow, schedules: any[], funds: any[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
   const schedulesById = new Map(schedules.map((s) => [s.id, s]));
   const existingKeys = existingKeysFor(charges, schedulesById);
   const inserted: ChargeRow[] = [];
 
   for (const s of schedules) {
     if (s.status !== "active") continue;
+    // A closed fund, or one that is not this community's, takes no new charges.
+    const target = scheduleFundFor(org.id, funds, s.fund);
+    if (!target.ok) {
+      console.log(`   schedule "${s.title}" skipped: ${target.reason}`);
+      continue;
+    }
     const schedule: ScheduleLike = { ...s, amount: Number(s.amount) };
     const drafts: ChargeDraft[] = chargesDueForPeriod(schedule, linksFor(s, links), AS_OF, { existingKeys });
     if (!drafts.length) continue;
@@ -272,6 +279,7 @@ async function generate(org: OrgRow, schedules: any[], links: BillableLink[], ch
         period_end: d.period_end,
         source: d.source,
         source_id: d.source_id,
+        fund: target.fund,
       };
       const created = await insert("payment_requests", row);
       inserted.push({ ...(row as any), id: created?.id ?? `dry:${d.key}` });
@@ -294,7 +302,7 @@ async function generate(org: OrgRow, schedules: any[], links: BillableLink[], ch
 
 // ── 2. Late fees ────────────────────────────────────────────────────────────
 
-async function applyLateFees(org: OrgRow, charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
+async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
   const policy = {
     enabled: !!org.late_fee_enabled,
     amount: Number(org.late_fee_amount ?? 0),
@@ -305,6 +313,8 @@ async function applyLateFees(org: OrgRow, charges: ChargeRow[], counts: RunCount
   };
   const drafts: LateFeeDraft[] = lateFeesToApply(charges, policy, AS_OF);
   const inserted: ChargeRow[] = [];
+  // Q4: a late fee lands in Operating, whatever the parent charge's fund.
+  const operating = lateFeeFundFor(funds);
 
   for (const d of drafts) {
     const row = {
@@ -324,6 +334,7 @@ async function applyLateFees(org: OrgRow, charges: ChargeRow[], counts: RunCount
       period_end: null,
       source: d.source,
       source_id: d.source_id,
+      fund: operating,
     };
     const created = await insert("payment_requests", row);
     inserted.push({ ...(row as any), id: created?.id ?? `dry:${d.key}` });
@@ -678,11 +689,12 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const counts: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
   console.log(`\n🏘  ${org.name ?? org.slug} (${org.slug})${org.is_demo ? " [demo]" : ""}`);
 
-  const [schedules, memberRows, linkRows, chargeRows] = await Promise.all([
+  const [schedules, funds, memberRows, linkRows, chargeRows] = await Promise.all([
     items("payment_schedules", {
       filter: { organization: { _eq: org.id } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated"],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund"],
     }),
+    items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "kind", "status"] }),
     items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" } }, fields: ["id", "first_name", "last_name", "email", "user", "email_bounced"] }),
     items("hoa_member_units", {
       // Status is filtered here, not in the query: `_neq` never matches a NULL.
@@ -712,9 +724,9 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const charges: ChargeRow[] = chargeRows.filter((c) => c.status !== "canceled").map((c) => ({ ...c, member: id(c.member)!, unit: id(c.unit), amount: c.amount == null ? null : Number(c.amount), amount_remaining: c.amount_remaining == null ? null : Number(c.amount_remaining) }));
   console.log(`   schedules=${schedules.filter((s) => s.status === "active").length}/${schedules.length} members=${members.size} links=${links.length} charges=${charges.length}`);
 
-  const generated = await generate(org, schedules, links, charges, counts);
+  const generated = await generate(org, schedules, funds, links, charges, counts);
   charges.push(...generated);
-  const fees = await applyLateFees(org, charges, counts);
+  const fees = await applyLateFees(org, funds, charges, counts);
   charges.push(...fees);
   await runAutopay(org, charges, members, counts);
   // Once a board turns on the reminder engine's dues rule (Phase 5a,

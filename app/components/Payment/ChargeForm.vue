@@ -4,6 +4,11 @@
   schedule that bills on its own. Admin-only: the page mounts it only for
   `canWrite`, and Directus refuses the write to anyone else.
 
+  A one-off charge goes through POST /api/org/money/charges, which checks the
+  fund on the server (docs/spec-funds.md Q7); a schedule stays on the SDK with
+  its fund, and the billing worker refuses a closed one. A late fee always
+  lands in Operating, so it shows no fund.
+
   Edit is not offered for charges yet; when it is, it opens this form filled in.
 -->
 <script setup lang="ts">
@@ -17,7 +22,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{ saved: [kind: "charge" | "schedule"]; cancel: [] }>();
 
-const { create: createRequest } = useDirectusItems<PaymentRequest>("payment_requests");
 const { create: createSchedule } = useDirectusItems<PaymentSchedule>("payment_schedules");
 
 const recurring = ref(false);
@@ -31,6 +35,7 @@ const blank = () => ({
   description: "",
   frequency: "monthly" as PaymentSchedule["frequency"],
   start_date: "",
+  fund: "",
 });
 const form = ref(blank());
 
@@ -60,30 +65,34 @@ const save = async () => {
         frequency: form.value.frequency,
         start_date: form.value.start_date,
         next_payment_date: form.value.start_date,
+        fund: form.value.fund || null,
         status: "active",
       } as Partial<PaymentSchedule>);
       toast.success("Recurring charge created");
       emit("saved", "schedule");
     } else {
-      await createRequest({
-        organization: props.orgId,
-        member: form.value.memberId,
-        request_type: form.value.request_type,
-        title: form.value.title.trim(),
-        amount: form.value.amount,
-        amount_paid: 0,
-        amount_remaining: form.value.amount,
-        due_date: form.value.due_date || null,
-        description: form.value.description || null,
-        status: "active",
-      } as Partial<PaymentRequest>);
+      await $fetch("/api/org/money/charges", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          charge: {
+            member: form.value.memberId,
+            request_type: form.value.request_type,
+            title: form.value.title.trim(),
+            amount: form.value.amount,
+            due_date: form.value.due_date || null,
+            description: form.value.description || null,
+            fund: form.value.request_type === "late_fee" ? null : form.value.fund || null,
+          },
+        },
+      });
       toast.success("Charge created");
       emit("saved", "charge");
     }
     reset();
   } catch (e: any) {
     console.error("Failed to create charge:", e);
-    toast.error(e?.message || "Failed to create charge");
+    toast.error(e?.data?.message || e?.message || "Failed to create charge");
   } finally {
     saving.value = false;
   }
@@ -128,6 +137,11 @@ const memberName = (m: HoaMember) =>
           <option value="quarterly">Quarterly</option>
           <option value="annually">Annually</option>
         </select>
+      </div>
+
+      <div v-if="recurring || form.request_type !== 'late_fee'" class="space-y-1.5 md:col-span-2">
+        <Label>Fund</Label>
+        <FundsFundSelect v-model="form.fund" :org-id="orgId" />
       </div>
 
       <div class="space-y-1.5 md:col-span-2">

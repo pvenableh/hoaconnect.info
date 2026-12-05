@@ -1,0 +1,68 @@
+/**
+ * POST /api/org/money/charges — one charge to one member, in a fund
+ * (docs/spec-funds.md §4, Q7). Admins only, as they have always created
+ * charges; written with the app's token so the fund is checked on the server.
+ *
+ * Body: { orgId, charge: { member, request_type, title, amount, due_date?,
+ * description?, fund? } }. The member must be the community's. `fund` is an
+ * open fund of the community (400 for a closed one, or one that is not the
+ * community's); none lands in Operating. A late fee always lands in Operating
+ * (Q4), whatever fund the form sent. Schedules stay on the SDK in Phase 1; the
+ * billing worker refuses a closed fund for what they generate.
+ */
+import { readItems } from "@directus/sdk";
+import { z } from "zod";
+
+const text = (max: number) => z.string().trim().max(max).nullable().optional();
+const body = z
+  .object({
+    orgId: z.string().min(1, "orgId is required"),
+    charge: z
+      .object({
+        member: z.string().uuid("Pick a member."),
+        request_type: z.enum(["monthly_dues", "assessment", "late_fee", "other"], { message: "Pick a type." }),
+        title: z.string().trim().min(1, "Give the charge a title.").max(255),
+        amount: z.number({ message: "Use a number." }).finite().positive("Use an amount over zero.").max(100_000_000),
+        due_date: z.string().date("Choose a valid due date.").nullable().optional(),
+        description: text(2000),
+        fund: z.string().uuid("That isn't a valid id.").nullable().optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
+export default defineEventHandler(async (event) => {
+  await requireUserSession(event);
+  const parsed = body.safeParse(await readBody(event).catch(() => null));
+  if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
+  const { orgId, charge } = parsed.data;
+
+  const admin = await requireAdminAccess(event, orgId);
+
+  const members = ((await getTypedDirectus().request(
+    readItems("hoa_members" as never, { filter: { id: { _eq: charge.member }, organization: { _eq: orgId } } as never, fields: ["id"] as never, limit: 1 })
+  )) ?? []) as any[];
+  if (!members.length) throw createError({ statusCode: 400, message: "That member isn't in this community." });
+
+  const fund = await resolveFund(orgId, charge.request_type === "late_fee" ? null : charge.fund);
+
+  const row = await createAs(
+    "payment_requests",
+    {
+      organization: orgId,
+      member: charge.member,
+      request_type: charge.request_type,
+      title: charge.title,
+      amount: charge.amount,
+      amount_paid: 0,
+      amount_remaining: charge.amount,
+      due_date: charge.due_date || null,
+      description: charge.description || null,
+      status: "active",
+      source: "manual",
+      fund: fund.id,
+    },
+    admin.userId
+  );
+  return numericMoney([row as object], ["amount", "amount_paid", "amount_remaining"])[0];
+});
