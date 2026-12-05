@@ -514,6 +514,22 @@
    {
     "module": "payments"
    }
+  ],
+  "bank": [
+   {
+    "admin": true
+   },
+   {
+    "module": "bank_feed"
+   }
+  ],
+  "bank-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "bank_feed"
+   }
   ]
  },
  "routes": {
@@ -2339,6 +2355,21 @@
     "admin",
     "fullService",
     "manager:billing"
+   ]
+  },
+  "/admin/settings/bank": {
+   "module": "bank_feed",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/bank": {
+   "module": "bank_feed",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
    ]
   }
  }

@@ -1,0 +1,299 @@
+<!--
+  BankSettings — Setup › Bank accounts (docs/spec-bank-accounts.md §6): admins only.
+
+  A card per connection, with its accounts: which fund each holds, whether
+  owners see its balance, whether online payments land in it, and hide.   Link script is fetched from Plaid's own CDN only when someone connects a real
+  bank, and only when the server has Plaid keys; the demo community and a
+  server without keys connect the sample bank, which reads no network.
+
+  Before the bank schema is applied (or below the Track level) the routes say
+  so, and the page says it calmly: no error wall, nothing to click.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import {
+  LINK_STORE_KEY, OFF_TEXT, accountLabel, bankOff, errorOf, fdate, loadPlaidLink, newClientKey, reasonOf,
+  type AccountsAnswer, type BankAccount, type BankConnection, type PlaidLinkConfig, type StoredLink,
+} from "./bank";
+
+const { selectedOrgId, currentOrg } = await useSelectedOrg();
+const { buildOrgPath } = useOrgNavigation();
+const { confirm } = useConfirm();
+const isDemoOrg = computed(() => (currentOrg.value?.organization as { is_demo?: boolean } | undefined)?.is_demo === true);
+
+interface Loaded { off: "schema" | "level" | null; connections: BankConnection[]; accounts: BankAccount[] }
+const { data, status, error, refresh } = await useAsyncData<Loaded>(
+  () => `bank-settings-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return { off: null, connections: [], accounts: [] };
+    try {
+      const r = await $fetch<AccountsAnswer>("/api/org/bank/accounts", { query: { orgId: selectedOrgId.value } });
+      return { off: null, connections: r.connections ?? [], accounts: (r.accounts as BankAccount[]) ?? [] };
+    } catch (e) {
+      const off = bankOff(e);
+      if (off) return { off, connections: [], accounts: [] };
+      throw e;
+    }
+  },
+  { server: false, watch: [selectedOrgId], default: () => ({ off: null, connections: [], accounts: [] }) },
+);
+const pending = computed(() => status.value === "idle" || status.value === "pending");
+const off = computed(() => data.value?.off ?? null);
+const connections = computed(() => data.value?.connections ?? []);
+const accountsOf = (c: BankConnection) => (data.value?.accounts ?? []).filter((a) => a.connection === c.id);
+const orphans = computed(() => (data.value?.accounts ?? []).filter((a) => !a.connection || !connections.value.some((c) => c.id === a.connection)));
+
+const STATUS: Record<string, { label: string; cls: string }> = {
+  active: { label: "Connected", cls: "bg-success/15 text-success" },
+  failing: { label: "Needs sign-in again", cls: "bg-warning/15 text-warning" },
+  paused: { label: "Paused", cls: "t-bg-subtle t-text-muted" },
+};
+
+// ── Connect ──────────────────────────────────────────────────────────────────
+const connecting = ref(false);
+const connectError = ref("");
+
+async function addConnection(body: Record<string, unknown>): Promise<void> {
+  const r = await $fetch<{ syncError?: string }>("/api/org/bank/connections", { method: "POST", body: { orgId: selectedOrgId.value, ...body } });
+  toast.success(r.syncError ? "Bank connected. The first sync didn't finish; use Sync Now to try again." : "Bank connected");
+  await refresh();
+}
+
+async function connect() {
+  if (connecting.value || !selectedOrgId.value) return;
+  connecting.value = true;
+  connectError.value = "";
+  try {
+    const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value } });
+    const clientKey = newClientKey();
+    if (t.demo || !t.linkToken) {
+      await addConnection({ demo: true, clientKey });
+      return;
+    }
+    const stored: StoredLink = { orgId: selectedOrgId.value, linkToken: t.linkToken, returnTo: buildOrgPath("/admin/settings/bank"), clientKey };
+    sessionStorage.setItem(LINK_STORE_KEY, JSON.stringify(stored));
+    const Plaid = await loadPlaidLink();
+    const config: PlaidLinkConfig = {
+      token: t.linkToken,
+      onSuccess: async (publicToken, metadata) => {
+        sessionStorage.removeItem(LINK_STORE_KEY);
+        try {
+          await addConnection({ publicToken, clientKey, institutionName: metadata?.institution?.name ?? undefined });
+        } catch (e) {
+          connectError.value = errorOf(e);
+        }
+      },
+      onExit: () => sessionStorage.removeItem(LINK_STORE_KEY),
+    };
+    Plaid.create(config).open();
+  } catch (e) {
+    const o = bankOff(e);
+    if (o) await refresh();
+    else connectError.value = errorOf(e);
+  } finally {
+    connecting.value = false;
+  }
+}
+
+// ── Re-link, sync, disconnect ────────────────────────────────────────────────
+const busy = ref<string | null>(null);
+
+async function relink(c: BankConnection) {
+  if (busy.value || !selectedOrgId.value) return;
+  busy.value = c.id;
+  try {
+    const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value, connectionId: c.id } });
+    if (t.demo || !t.linkToken) {
+      await syncNow(c, true);
+      return;
+    }
+    const Plaid = await loadPlaidLink();
+    Plaid.create({
+      token: t.linkToken,
+      onSuccess: async () => {
+        await syncNow(c, true);
+      },
+    }).open();
+  } catch (e) {
+    toast.error(errorOf(e));
+  } finally {
+    busy.value = null;
+  }
+}
+
+async function syncNow(c: BankConnection, quiet = false) {
+  if (!quiet) {
+    if (busy.value) return;
+    busy.value = c.id;
+  }
+  try {
+    await $fetch(`/api/org/bank/connections/${encodeURIComponent(c.id)}/sync`, { method: "POST", body: { orgId: selectedOrgId.value } });
+    toast.success("Bank synced");
+    await refresh();
+  } catch (e) {
+    toast.error(reasonOf(e) === "sync_too_soon" ? "This bank was synced a moment ago. Try again in a few minutes." : errorOf(e));
+  } finally {
+    if (!quiet) busy.value = null;
+  }
+}
+
+async function disconnect(c: BankConnection) {
+  const ok = await confirm({
+    title: `Disconnect ${c.label ?? "this bank"}?`,
+    body: "History stays. The bank stops sending new rows.",
+    confirmLabel: "Disconnect",
+    destructive: true,
+  });
+  if (!ok) return;
+  busy.value = c.id;
+  try {
+    await $fetch(`/api/org/bank/connections/${encodeURIComponent(c.id)}`, { method: "DELETE", query: { orgId: selectedOrgId.value } });
+    toast.success("Bank disconnected");
+    await refresh();
+  } catch (e) {
+    toast.error(errorOf(e));
+  } finally {
+    busy.value = null;
+  }
+}
+
+// ── Accounts ─────────────────────────────────────────────────────────────────
+const rowBusy = ref<string | null>(null);
+const rowError = ref<Record<string, string>>({});
+
+async function patchAccount(a: BankAccount, patch: Record<string, unknown>) {
+  rowBusy.value = a.id;
+  rowError.value = { ...rowError.value, [a.id]: "" };
+  try {
+    await $fetch(`/api/org/bank/accounts/${encodeURIComponent(a.id)}`, { method: "PATCH", body: { orgId: selectedOrgId.value, ...patch } });
+    await refresh();
+  } catch (e) {
+    rowError.value = { ...rowError.value, [a.id]: errorOf(e) };
+    await refresh();
+  } finally {
+    rowBusy.value = null;
+  }
+}
+const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund || null });
+</script>
+
+<template>
+  <div class="min-h-screen t-bg t-text">
+    <PageContainer class="space-y-6">
+      <AppPageHeader
+        :back-to="buildOrgPath('/admin/settings')"
+        back-label="Settings"
+        title="Bank accounts"
+        description="Connect your bank to see what it says next to your funds. Nothing is reconciled and nothing moves on its own: you confirm each match."
+      >
+        <template v-if="!off && !error && selectedOrgId" #actions>
+          <AppButton size="sm" :disabled="connecting" data-testid="bank-connect" @click="connect">
+            <Icon v-if="connecting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+            <Icon v-else name="lucide:landmark" class="w-4 h-4 mr-1.5" />
+            {{ isDemoOrg ? "Connect the Sample Bank" : "Connect a Bank" }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+
+      <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading bank accounts" /></div>
+      <div v-else-if="off" class="ios-card" data-testid="bank-off">
+        <AppEmptyState icon="lucide:landmark" :title="OFF_TEXT[off].title" :description="OFF_TEXT[off].body" size="sm" />
+      </div>
+      <div v-else-if="error" class="ios-card">
+        <AppEmptyState icon="lucide:landmark" title="Bank accounts aren't available" :description="errorOf(error)" size="sm">
+          <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
+        </AppEmptyState>
+      </div>
+
+      <template v-else>
+        <p v-if="connectError" role="alert" class="text-sm text-destructive" data-testid="bank-connect-error">{{ connectError }}</p>
+
+        <div v-if="!connections.length && !orphans.length" class="ios-card">
+          <AppEmptyState
+            icon="lucide:landmark"
+            title="No bank connected"
+            :description="isDemoOrg ? 'Connect the sample bank to see how a feed, matches and balances look. It reads no real bank.' : 'Connect your bank, then say which fund each account holds.'"
+            size="sm"
+          />
+        </div>
+
+        <section v-for="c in connections" :key="c.id" class="ios-card p-4 sm:p-6 space-y-4" :data-connection="c.id" :aria-labelledby="`bank-${c.id}`">
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1 space-y-1">
+              <h2 :id="`bank-${c.id}`" class="type-card t-text flex flex-wrap items-center gap-2">
+                <span class="truncate">{{ c.label ?? "Bank" }}</span>
+                <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="STATUS[c.status ?? 'active']?.cls ?? 't-bg-subtle t-text-muted'">
+                  {{ STATUS[c.status ?? "active"]?.label ?? c.status }}
+                </span>
+              </h2>
+              <p class="text-xs t-text-muted">
+                <template v-if="c.last_synced_at">Last synced {{ fdate(c.last_synced_at) }}</template>
+                <template v-else>Not synced yet</template>
+                <template v-if="c.provider === 'demo'"> · Sample data</template>
+              </p>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${c.label ?? 'this bank'}`" :disabled="busy === c.id"><Icon name="lucide:ellipsis" /></AppButton>
+              </DropdownMenuTrigger>
+              <AppDropdownMenuContent align="end">
+                <DropdownMenuItem @select="syncNow(c)"><Icon name="lucide:refresh-cw" class="w-4 h-4 mr-2" /> Sync now</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem class="text-destructive" @select="disconnect(c)"><Icon name="lucide:unplug" class="w-4 h-4 mr-2" /> Disconnect</DropdownMenuItem>
+              </AppDropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          <div v-if="c.status === 'failing'" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" data-testid="bank-relink">
+            <p class="text-sm t-text">The bank asked you to sign in again before it sends more rows.</p>
+            <AppButton size="sm" variant="outline" :disabled="busy === c.id" @click="relink(c)">Re-link</AppButton>
+          </div>
+
+          <ul class="divide-y rounded-xl border" data-testid="bank-accounts">
+            <li v-for="a in accountsOf(c)" :key="a.id" class="p-3 sm:p-4 space-y-3" :data-account="a.id">
+              <div class="flex items-start gap-3">
+                <div class="min-w-0 flex-1">
+                  <p class="font-medium t-text flex flex-wrap items-center gap-2">
+                    <span class="truncate">{{ accountLabel(a) }}</span>
+                    <span v-if="a.status === 'hidden'" class="rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Hidden</span>
+                    <span v-else-if="a.status === 'disconnected'" class="rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Disconnected</span>
+                  </p>
+                  <p v-if="a.subtype" class="text-xs t-text-muted capitalize">{{ a.subtype }}</p>
+                </div>
+              </div>
+              <div v-if="a.status !== 'disconnected'" class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <Label :for="`fund-${a.id}`">Holds the fund</Label>
+                  <FundsFundSelect :id="`fund-${a.id}`" :org-id="selectedOrgId" :model-value="a.fund ?? ''" :disabled="rowBusy === a.id" @update:model-value="setFund(a, $event)" />
+                </div>
+                <div class="space-y-2">
+                  <label class="flex items-center justify-between gap-3 text-sm t-text">
+                    Owners see the balance
+                    <AppSwitch :model-value="a.owner_visible" :disabled="rowBusy === a.id" aria-label="Owners see the balance" @update:model-value="patchAccount(a, { owner_visible: $event })" />
+                  </label>
+                  <label class="flex items-center justify-between gap-3 text-sm t-text">
+                    Online payments land here
+                    <AppSwitch :model-value="a.receives_payments" :disabled="rowBusy === a.id" aria-label="Online payments land here" @update:model-value="patchAccount(a, { receives_payments: $event })" />
+                  </label>
+                  <label class="flex items-center justify-between gap-3 text-sm t-text">
+                    Hide this account
+                    <AppSwitch :model-value="a.status === 'hidden'" :disabled="rowBusy === a.id" aria-label="Hide this account" @update:model-value="patchAccount(a, { status: $event ? 'hidden' : 'active' })" />
+                  </label>
+                </div>
+              </div>
+              <p v-if="rowError[a.id]" role="alert" class="text-sm text-destructive">{{ rowError[a.id] }}</p>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="orphans.length" class="ios-card p-4 sm:p-6 space-y-3" aria-labelledby="bank-past">
+          <h2 id="bank-past" class="type-card t-text">Disconnected accounts</h2>
+          <p class="text-sm t-text-muted">Their history stays in the feed.</p>
+          <ul class="divide-y rounded-xl border">
+            <li v-for="a in orphans" :key="a.id" class="p-3 text-sm t-text">{{ accountLabel(a) }}</li>
+          </ul>
+        </section>
+      </template>
+    </PageContainer>
+  </div>
+</template>

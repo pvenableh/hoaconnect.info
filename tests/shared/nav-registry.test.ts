@@ -411,7 +411,7 @@ describe("what each role's dock shows", () => {
     const es = navEntriesFor("admin", ctx({ admin: true, actors: ["admin"], isEnabled: (k) => k !== "directory" }));
     expect(es.find((e) => e.id === "people")?.path).toBe("/admin/spaces");
     expect(es.find((e) => e.id === "settings")?.path).toBe("/admin/settings");
-    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
+    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "bank-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
     expect(isHub("home")).toBe(false);
   });
 });
@@ -428,10 +428,14 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
     expect(navEntriesFor("admin", c).find((e) => e.id === "payments")?.path).toBe("/admin/financial-reports");
   });
 
-  it("Collect and Track keep every Money pill; Funds is a Track pill", () => {
-    for (const level of ["collect", "track"] as const) {
-      expect(visiblePills("payments", atLevel(level)).map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
-    }
+  it("Collect and Track keep every Money pill; Funds and Bank are Track pills", () => {
+    const money = ["payments-admin", "receivables-admin", "expenses", "money-approvals-admin", "financial-reports-admin"];
+    expect(visiblePills("payments", atLevel("collect")).map((p) => p.id)).toEqual(money);
+    expect(visiblePills("payments", atLevel("track")).map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "bank-admin", ...money.slice(2)]);
+    expect(visiblePills("settings", atLevel("track")).map((p) => p.id)).toContain("bank");
+    expect(visiblePills("settings", atLevel("collect")).map((p) => p.id)).not.toContain("bank");
+    expect(moduleForPath("/admin/bank")).toBe("bank_feed");
+    expect(moduleForPath("/admin/settings/bank")).toBe("bank_feed");
     const pill = (level: "records" | "collect" | "track") => visiblePills("settings", atLevel(level)).map((p) => p.id);
     expect(pill("track")).toContain("funds");
     expect(pill("collect")).not.toContain("funds");

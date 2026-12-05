@@ -126,8 +126,10 @@ export async function seedDemoConnections(
 
   // ── The connections ──
   const plan = planDemoConnections(t.orgId);
-  const have: any[] =
-    (await dx(`/items/hoa_connections${qs({ filter: { organization: { _eq: t.orgId } }, fields: `id,${OWNED.join(",")},secret,user_created`, limit: -1 })}`))?.data ?? [];
+  // The sample bank feed is ./bank.ts's: it is not a stray here.
+  const have: any[] = (
+    (await dx(`/items/hoa_connections${qs({ filter: { organization: { _eq: t.orgId } }, fields: `id,${OWNED.join(",")},secret,user_created`, limit: -1 })}`))?.data ?? []
+  ).filter((r: any) => r.category !== "bank_feed");
   const planned = new Set(plan.map((r) => r.id));
   const stray = have.filter((r) => !planned.has(String(r.id))).map((r) => String(r.id));
   if (stray.length) await mut(`connections: remove ${stray.length} the demo did not make`, "DELETE", "/items/hoa_connections", stray);

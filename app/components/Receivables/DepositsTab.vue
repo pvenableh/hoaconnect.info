@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { centsMoney, depositsUnavailable, errorOf, fdate, type DepositRow } from "./receivables";
+import { NO_HINTS, loadDepositHints, type DepositHints } from "~/components/Bank/depositHints";
 
 const props = defineProps<{ orgId: string; canRecord: boolean; version: number }>();
 const emit = defineEmits<{ close: [deposit: DepositRow]; changed: [] }>();
@@ -26,6 +27,17 @@ const { data, status, error, refresh } = useAsyncData(
   { server: false, watch: [() => props.orgId, () => props.version], default: () => ({ deposits: [] as DepositRow[], off: false }) },
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
+
+// What the bank feed says about each closed deposit (docs/spec-bank-accounts.md §6). Quiet: no hints when the feed is off.
+const { data: hints, refresh: refreshHints } = useAsyncData<DepositHints>(
+  () => `receivables-deposit-hints-${props.orgId}`,
+  () => loadDepositHints(props.orgId),
+  { server: false, watch: [() => props.orgId, () => props.version], default: () => NO_HINTS },
+);
+async function hintMatched() {
+  await refreshHints();
+  emit("changed");
+}
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   open: { label: "Open", cls: "bg-info/15 text-info" },
@@ -80,6 +92,15 @@ const diffText = (d: DepositRow) => {
           <p v-if="d.bankTotal != null" class="text-xs tabular-nums" :class="d.difference === 0 ? 't-text-muted' : 't-text'">
             Bank total {{ centsMoney(Math.round(d.bankTotal * 100)) }} · {{ diffText(d) }}
           </p>
+          <BankDepositSeen
+            v-if="d.status === 'closed'"
+            :org-id="orgId"
+            :deposit-id="d.id"
+            :seen="hints?.seen[d.id] ?? null"
+            :candidate="hints?.candidates[d.id] ?? null"
+            :can-match="hints?.canMatch === true"
+            @matched="hintMatched"
+          />
         </div>
         <p class="text-sm font-medium tabular-nums t-text">{{ centsMoney(Math.round(d.total * 100)) }}</p>
         <DropdownMenu v-if="canRecord && d.status === 'open'">

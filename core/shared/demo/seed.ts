@@ -26,6 +26,7 @@ import { purgeDemoSpaces, seedDemoSpaces } from "./spaces";
 import { seedDemoPages } from "./pages";
 import { seedDemoFinanceLevel, seedDemoFinancialReports } from "./financial-reports";
 import { seedDemoConnections } from "./connections";
+import { seedDemoBank } from "./bank";
 import type { ConnectionKeys } from "../../server/utils/connection-secrets";
 import { planDemoAllocations, planDemoDeposits, planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
@@ -288,6 +289,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
+        // After Payments and Funds: the sample bank's deposit row waits for the demo's closed deposit.
+        if (def.slug === "demo") await runBank(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
         if (def.slug === "demo") await runFinancialReports(ctx, { orgId: org.id, adminUserId: demoUserId });
       }
       continue;
@@ -362,6 +365,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
     await seedDemoPayments(ctx, org.id);
+    // After Payments and Funds: the sample bank's deposit row waits for the demo's closed deposit.
+    if (def.slug === "demo") await runBank(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
     // After Payments: reports are reference files beside the books and read nothing from them.
     if (def.slug === "demo") await runFinancialReports(ctx, { orgId: org.id, adminUserId: demoUserId });
   }
@@ -661,6 +666,15 @@ async function runConnections(ctx: Round3Ctx, t: { orgId: string; adminUserId: s
     await seedDemoConnections(ctx, t);
   } catch (e) {
     ctx.log(`  Connections skipped: ${(e as Error).message}`);
+  }
+}
+
+/** The sample bank feed (./bank.ts), best-effort in the same way; skipped until `pnpm create:bank` is applied. */
+async function runBank(ctx: Round3Ctx, t: { orgId: string; adminUserId: string; keys: ConnectionKeys | null }): Promise<void> {
+  try {
+    await seedDemoBank(ctx, t);
+  } catch (e) {
+    ctx.log(`  Bank feed skipped: ${(e as Error).message}`);
   }
 }
 

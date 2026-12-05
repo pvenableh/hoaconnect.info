@@ -97,12 +97,15 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
+  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/bank", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
   { id: "payments-admin", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
   // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
   // aging and statements. The module is the level's (`receivables`, Collect and up);
   // who may record or reverse is the server's, so the page shows only those controls.
   { id: "receivables-admin", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", needs: [cap("money:read"), mod("receivables")], description: "Record cheques, deposits, who owes what, and statements." },
+  // Bank (docs/spec-bank-accounts.md §6): the feed, matches and balances. The module is the
+  // level's (`bank_feed`, Track); who reads it is money:read, and the routes decide the rest.
+  { id: "bank-admin", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
   { id: "expenses", kind: "operate", section: "payments", label: "Expenses", icon: "receipt", path: "/admin/expenses", needs: [cap("money:read"), mod("expenses")], description: "Track and categorize community expenses." },
   // Money approvals: the same page twice, as a pill in the Money hub and as a
   // member-layout slot after Money (a board seat's dock). Entries that tie on a
@@ -192,6 +195,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "payment-setup", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
   { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
+  // Bank accounts (docs/spec-bank-accounts.md §6): admins connect a bank and map each account to a fund.
+  { id: "bank", kind: "setup", section: "settings", label: "Bank accounts", icon: "landmark", path: "/admin/settings/bank", needs: [A, mod("bank_feed")], description: "Connect your bank and say which fund each account holds." },
   { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   { id: "billing", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
   { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A], description: "How the assistant and AI features use the credit wallet." },
@@ -310,7 +315,7 @@ export const NAV_LAYOUTS = {
    * An admin while the community is setting up: the checklist, then Setup's
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
-  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "domains", "billing", "ai-spend", "connections", "data"],
+  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "domains", "billing", "ai-spend", "connections", "data"],
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
