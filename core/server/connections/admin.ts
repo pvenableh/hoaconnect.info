@@ -97,6 +97,7 @@ export type ConnectionRefusal =
   | "provider_unavailable"
   | "bad_category"
   | "duplicate_provider"
+  | "demo_sample_only"
   | "label_required"
   | "label_too_long"
   | "credentials_required"
@@ -113,6 +114,7 @@ export const CONNECTION_REFUSAL_TEXT: Readonly<Record<ConnectionRefusal, string>
   provider_unavailable: "HOA Connect can't connect to that provider yet.",
   bad_category: "That provider doesn't offer this kind of connection.",
   duplicate_provider: "This community already has a connection to that provider. Replace its credentials instead.",
+  demo_sample_only: "The demo community shows sample data only. Real door and camera systems can be connected in your own community.",
   label_required: "Give the connection a name.",
   label_too_long: "Keep the name to 80 characters.",
   credentials_required: "Fill in every credential field.",
@@ -125,7 +127,7 @@ export const CONNECTION_REFUSAL_TEXT: Readonly<Record<ConnectionRefusal, string>
   not_found: "Not found",
 });
 
-export function refuseConnection(statusCode: 400 | 404 | 409 | 503, reason: ConnectionRefusal, data: Record<string, unknown> = {}): never {
+export function refuseConnection(statusCode: 400 | 403 | 404 | 409 | 503, reason: ConnectionRefusal, data: Record<string, unknown> = {}): never {
   throw createError({ statusCode, statusMessage: CONNECTION_REFUSAL_TEXT[reason], data: { reason, ...data } });
 }
 

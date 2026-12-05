@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   const id = connectionParam(event);
   const raw = await readBody(event).catch(() => null);
   const orgId = await connectionsOrgId({ orgId: raw?.orgId, slug: raw?.slug });
-  const { viewer, rows } = await readConnectionsAs(event, orgId, { connection: connectionSpec(orgId, id) });
+  const { viewer, org, rows } = await readConnectionsAs(event, orgId, { connection: connectionSpec(orgId, id) });
   requireSetsUpConnections(viewer, "Changing a connection");
   const row = rows.connection?.[0];
   if (!row) refuseConnection(404, "not_found");
@@ -64,6 +64,8 @@ export default defineEventHandler(async (event) => {
   if (raw?.settings !== undefined) patch.settings = settingsOf(raw.settings);
 
   if (raw?.credentials !== undefined) {
+    // The demo community holds no real credentials (index.post.ts).
+    if (org?.is_demo && row.provider !== "demo") refuseConnection(403, "demo_sample_only");
     const entry = adapterEntryOf(row.provider);
     if (!entry) refuseConnection(400, "provider_unavailable");
     Object.assign(patch, sealedColumnsOf(orgId, credentialsOf(raw.credentials, entry.credentialFields), entry.credentialFields));

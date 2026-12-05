@@ -10,7 +10,8 @@
  * Who: admins (active membership). Anyone who may neither see nor set up
  * connections gets 404; a `security` helper 403. Listing needs no add-on: an
  * admin sees paused connections and turns the add-on on from here. One
- * request: the rows ride with the role context.
+ * request: the rows ride with the role context. The demo community is offered
+ * the demo provider only (index.post.ts refuses the others there).
  */
 import { requireSetsUpConnections } from "#core/server/utils/security-access";
 import { addonOn } from "#core/server/utils/addons";
@@ -28,7 +29,9 @@ export default defineEventHandler(async (event) => {
   return {
     connections: (rows.connections ?? []).map(connectionOut),
     addons: Object.fromEntries(CONNECTION_CATEGORIES.map((c) => [c, addonOn(org, CONNECTION_ADDON_BY_CATEGORY[c])])),
-    providers: registeredProviders().map((provider) => ({
+    providers: registeredProviders()
+      .filter((provider) => !org?.is_demo || provider === "demo")
+      .map((provider) => ({
       provider,
       label: PROVIDER_LABELS[provider],
       categories: [...PROVIDER_CATEGORIES[provider]],
