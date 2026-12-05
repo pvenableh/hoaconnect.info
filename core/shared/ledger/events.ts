@@ -319,6 +319,33 @@ const CATALOGUE = [
     note: "A document became part of the community's library. Publishing is the outcome; drafts are not record.",
   },
   {
+    key: "financial_report_published",
+    label: "Financial report published",
+    icon: "file-bar-chart",
+    category: "records",
+    // Owners when the report's audience is owners, else the board; the writer
+    // picks (docs/spec-finance-levels.md §2). Never names a household.
+    defaultVisibility: "board",
+    note: "The board published a financial report: a budget, a statement, a reserve study or an audit.",
+  },
+  {
+    key: "financial_report_withdrawn",
+    label: "Financial report withdrawn",
+    icon: "file-x",
+    category: "records",
+    // Visible as the published entry was.
+    defaultVisibility: "board",
+    note: "A published financial report was withdrawn, with the reason. It stays on record.",
+  },
+  {
+    key: "finance_level_changed",
+    label: "Finance level changed",
+    icon: "layers",
+    category: "money",
+    defaultVisibility: "board",
+    note: "The community moved between Records, Collect and Track. Funds left holding a balance are listed.",
+  },
+  {
     key: "meeting_minutes_published",
     label: "Minutes published",
     icon: "calendar-check",

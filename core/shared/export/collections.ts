@@ -376,6 +376,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // ── Documents ─────────────────────────────────────────────────────────────
   direct("hoa_documents", "Documents", BOTH),
   direct("hoa_document_categories", "Document categories", BOTH),
+  // Financial reports (docs/spec-finance-levels.md §2): a successor manager
+  // needs the board-only statements too.
+  direct("hoa_financial_reports", "Financial reports", BOTH),
 
   // ── Money ─────────────────────────────────────────────────────────────────
   direct("payment_requests", "Dues and invoices", BOTH),

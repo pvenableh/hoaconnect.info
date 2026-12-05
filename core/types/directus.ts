@@ -90,7 +90,7 @@ export interface AiDocChunk {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @description Which collection the chunk's source row lives in. @required */
-	source_collection: 'hoa_governance' | 'hoa_documents';
+	source_collection: 'hoa_governance' | 'hoa_documents' | 'hoa_financial_reports';
 	/** @description The source row id (governance or document). @required */
 	source_id: string;
 	/** @description Source title, denormalized for citation display. */
@@ -101,6 +101,8 @@ export interface AiDocChunk {
 	chunk_index?: number | null;
 	/** @description The chunk's plain text (what gets cited). */
 	chunk_text?: string | null;
+	/** @description Who may be answered from this chunk: owners (every member) or board. Rows before the field read as owners. */
+	audience?: 'owners' | 'board' | null;
 	/** @description Voyage embedding vector (unit-normalized float array). */
 	embedding?: Record<string, any> | null;
 	/** @description Voyage tokens billed for this chunk. */
@@ -896,6 +898,37 @@ export interface HoaDocumentCategory {
 	icon?: string | null;
 	sort_by_date?: boolean | null;
 	organization?: HoaOrganization | string | null;
+}
+
+export interface HoaFinancialReport {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Defaults from type and period. At most 160 characters. @required */
+	title: string;
+	/** @required */
+	report_type: 'balance_sheet' | 'income_statement' | 'budget' | 'budget_vs_actual' | 'reserve_study' | 'audit' | 'tax_return' | 'bank_statement' | 'other';
+	/** @description Null for a point-in-time report such as a balance sheet. */
+	period_start?: string | null;
+	/** @required */
+	period_end: string;
+	/** @description The year the fiscal year ends in; written by the route from period_end and the organization's start month. @required */
+	fiscal_year: number;
+	/** @description Marked record-financial-report, in records/financial-reports. @required */
+	file: DirectusFile | string;
+	source?: 'manager' | 'bookkeeper' | 'board' | 'bank';
+	status?: 'draft' | 'published' | 'withdrawn';
+	audience?: 'owners' | 'board';
+	/** @description A reserve study's fund; shown only at Track. */
+	fund?: FinanceFund | string | null;
+	notes?: string | null;
+	published_at?: string | null;
+	published_by?: DirectusUser | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
 }
 
 export interface HoaDocument {
@@ -1892,6 +1925,8 @@ export interface HoaOrganization {
 	opening_balance_date?: string | null;
 	/** @description How a payment is applied across open charges. No settings UI in Phase 1 (Q2). */
 	allocation_order?: 'due_date_then_type' | null;
+	/** @description Month (1-12) the fiscal year starts in. Stored per report as fiscal_year (the year it ends in). */
+	fiscal_year_start_month?: number | null;
 	/** @description Management-transition grace window. While this is in the future the community keeps working even though its subscription status says otherwise. */
 	grace_ends_at?: string | null;
 	/** @description Interpretation of the existing late_fee_amount. */
@@ -3756,6 +3791,7 @@ export interface Schema {
 	hoa_director_sessions: HoaDirectorSession[];
 	hoa_document_categories: HoaDocumentCategory[];
 	hoa_documents: HoaDocument[];
+	hoa_financial_reports: HoaFinancialReport[];
 	hoa_email_activity: HoaEmailActivity[];
 	hoa_email_partials: HoaEmailPartial[];
 	hoa_email_recipients: HoaEmailRecipient[];
@@ -3918,6 +3954,7 @@ export enum CollectionNames {
 	hoa_director_sessions = 'hoa_director_sessions',
 	hoa_document_categories = 'hoa_document_categories',
 	hoa_documents = 'hoa_documents',
+	hoa_financial_reports = 'hoa_financial_reports',
 	hoa_email_activity = 'hoa_email_activity',
 	hoa_email_partials = 'hoa_email_partials',
 	hoa_email_recipients = 'hoa_email_recipients',
