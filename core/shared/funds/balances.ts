@@ -12,6 +12,7 @@
  *   balance and skipped; rows after `asOf` are skipped.
  */
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
+import { dueBetweenFunds } from "#core/shared/bank/holdings";
 
 type Ref = string | { id: string } | null | undefined;
 const refId = (r: Ref): string | null => (r == null ? null : typeof r === "string" ? r : (r.id ?? null));
@@ -192,42 +193,9 @@ export function dueToFunds(input: {
   /** The funds, for their opening-balance dates. Omitted: nothing is cut. */
   funds?: readonly Pick<FundRow, "id" | "opening_balance_date">[];
 }): Array<{ from: string; to: string; amountCents: number }> {
-  const op = input.operatingFundId;
-  const owed = new Map<string, number>();
-  const opens = new Map((input.funds ?? []).map((f) => [f.id, day(f.opening_balance_date)]));
-  // A row on `fund` counts unless it is dated before that fund's opening date.
-  const since = (fund: string, date: string | null | undefined) => {
-    const from = opens.get(fund);
-    const d = day(date);
-    return !from || !d || d >= from;
-  };
-  const add = (fund: string, c: number, date?: string | null) => {
-    if (since(fund, date)) owed.set(fund, (owed.get(fund) ?? 0) + c);
-  };
-
-  for (const a of input.allocations) {
-    const id = refId(a.fund) ?? op;
-    if (id !== op) add(id, cents(a.amount), a.date);
-  }
-  for (const e of input.expenses ?? []) {
-    if (e.status !== "paid") continue;
-    const id = refId(e.fund) ?? op;
-    if (id !== op) add(id, -cents(e.amount), e.paid_date ?? e.expense_date);
-  }
-  for (const t of input.transfers) {
-    if (t.status !== "done") continue;
-    const from = refId(t.from_fund) ?? op;
-    const to = refId(t.to_fund) ?? op;
-    if (from === op && to !== op) add(to, -cents(t.amount), t.date);
-    else if (to === op && from !== op) add(from, cents(t.amount), t.date);
-  }
-
-  const out: Array<{ from: string; to: string; amountCents: number }> = [];
-  for (const [fund, c] of owed) {
-    if (c > 0) out.push({ from: op, to: fund, amountCents: c });
-    else if (c < 0) out.push({ from: fund, to: op, amountCents: -c });
-  }
-  return out;
+  // Phase 4 generalizes this to mapped bank accounts; with none mapped it is
+  // the same answer (core/shared/bank/holdings.ts, its invariant).
+  return dueBetweenFunds({ ...input, accounts: [] });
 }
 
 /**
