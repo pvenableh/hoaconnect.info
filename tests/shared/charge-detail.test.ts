@@ -49,6 +49,19 @@ describe("paymentMethodLabel", () => {
   it("says an offline payment was recorded by the community", () => {
     expect(paymentMethodLabel(manual)).toBe("Recorded by your community");
   });
+  it("names an offline payment's method, reference and day received (Phase 3 fields)", () => {
+    const offline = { id: "tx-off", stripe_payment_intent_id: "offline_00000000-0000-4000-8000-000000000001" };
+    expect(paymentMethodLabel({ ...offline, method: "check", reference: "1042", received_on: "2026-12-02" })).toBe("Check 1042, received Dec 2, 2026");
+    expect(paymentMethodLabel({ ...offline, method: "cash", received_on: "2026-12-02" })).toBe("Cash, received Dec 2, 2026");
+    expect(paymentMethodLabel({ ...offline, method: "ach", reference: "T-77" })).toBe("Bank transfer (ACH) T-77");
+    expect(paymentMethodLabel({ ...offline, method: "other", reference: "88" })).toBe("Payment 88");
+    expect(paymentMethodLabel({ ...offline, method: "other" })).toBe("Payment outside the app");
+    // Before the schema: the prefix alone says offline.
+    expect(paymentMethodLabel(offline)).toBe("Recorded by your community");
+    // A method on a row with no offline prefix still reads offline.
+    expect(paymentMethodLabel({ id: "x", method: "check", reference: "9" })).toBe("Check 9");
+    expect(paymentMethodLabel({ id: "x", method: "online", stripe_payment_method: "card", last4: "1" })).toBe("Card ending 1");
+  });
   it("falls back to an online payment when Stripe sent no method", () => {
     expect(paymentMethodLabel({ id: "x", stripe_payment_intent_id: "pi_9" })).toBe("Online payment");
   });
@@ -61,6 +74,10 @@ describe("paymentReference", () => {
   });
   it("gives an offline payment a short HOA reference, not the internal intent id", () => {
     expect(paymentReference(manual)).toBe("HOA-ABCDEF12");
+    expect(paymentReference({ id: "abcdef99-1", stripe_payment_intent_id: "offline_00000000-0000-4000-8000-000000000001" })).toBe("HOA-ABCDEF99");
+  });
+  it("quotes the check or confirmation number the recorder wrote", () => {
+    expect(paymentReference({ id: "abcdef99-1", stripe_payment_intent_id: "offline_x", method: "check", reference: " 1042 " })).toBe("1042");
   });
 });
 

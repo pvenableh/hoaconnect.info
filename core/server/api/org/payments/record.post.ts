@@ -2,182 +2,338 @@
  * POST /api/org/payments/record
  *
  * Record a payment that arrived outside the app — a cheque, a bank transfer,
- * cash at a meeting — and put it in the community's permanent record.
+ * cash at a meeting — and put it in the community's permanent record
+ * (docs/spec-receivables.md §4, build step 5).
  *
- * The admin payments screen did all three of these from the browser: create the
- * `payment_transactions` row, mark the charge paid, and nothing else. The third
- * thing is the point of this route. Money arriving is the other half of the
- * money story the ledger tells, and an offline payment is exactly the one that
- * later gets disputed — "I paid that in March" against a manager who has since
- * left and a spreadsheet nobody kept.
+ * Body `{ orgId, memberId, amount, method, reference?, receivedOn, lines?,
+ * depositId?, clientKey, notes? }`, amounts in dollars:
  *
- * **Board-only.** One payment names one household; see `buildPaymentRecordedEntry`
- * for why that default is not a matter of taste.
+ * - One member per payment (Decided 7). Every charge it pays is this
+ *   community's and this member's, and not canceled.
+ * - No `lines`: the amount goes across the member's open charges in the
+ *   community's apply order (allocatePayment). With `lines`
+ *   (`[{ chargeId, amount }]`): the recorder's split, re-checked here
+ *   (allocateExplicit, Decided 8). Whatever is left over is the member's credit.
+ * - `clientKey` is a UUID the sheet made when it opened. The transaction's
+ *   `stripe_payment_intent_id` is `offline_<clientKey>`: a replay of the same
+ *   key — a double click, a retry after a timeout — books nothing and returns
+ *   the first payment.
+ * - Allocations are dated by the day received, not the day entered.
  *
- * Admin only. Marking someone's account paid on their behalf is not a grant we
- * hand to a manager by default — an admin can do it, and the entry says who did.
+ * Who: an admin, any board seat (`money:enter`) and a manager with the
+ * `billing` grant (Decided 3; billing-access.ts), decided before the level
+ * check (`payments`: a community at Records reads 404).
+ *
+ * Before the schema (RECEIVABLES_FIELDS unset): the transaction is written
+ * without `method`, `reference`, `received_on`, `deposit` and `recorded_by`,
+ * which the instance does not have yet; the method, reference, day received
+ * and recorder go into `notes` instead, and a `depositId` is refused. The
+ * ledger entry carries all of it either way.
+ *
+ * **Board-only.** One payment names one household; see
+ * `buildPaymentRecordedEntry` for why that default is not a matter of taste.
  */
 
 import { ledgerActorFor } from "#core/server/utils/member-names";
-import { createItem, readItems } from "@directus/sdk";
+import { readItems } from "@directus/sdk";
 import { buildPaymentRecordedEntry } from "#core/shared/ledger/entries";
-import { allocateTransaction, allocationDate, allocationsByFund, asApplyOrder, toAllocCharge } from "#core/server/utils/allocations";
+import {
+  ALLOC_CHARGE_FIELDS,
+  allocateTransaction,
+  allocationsByFund,
+  asApplyOrder,
+  receivablesFieldsOn,
+  toAllocCharge,
+} from "#core/server/utils/allocations";
+import { operatingFundId } from "#core/server/utils/funds";
+import { createAs } from "#core/server/utils/create-as";
+import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
+import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
+import { allocateExplicit, allocatePayment, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
+import { cents, fromCents } from "#core/shared/money/charge-corrections";
+import { METHOD_LABELS, isClientKey, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
+import { canAddToDeposit } from "#core/shared/receivables/deposits";
+
+type Client = { request: (cmd: any) => Promise<any> };
+
+const idOf = (v: unknown): string | null =>
+  v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
+
+/** Statuses that owe nothing to an apply-order split. */
+const CLOSED = ["paid", "canceled", "draft"];
+const NOTES_MAX = 1000;
+
+/**
+ * The latest calendar day anywhere: a recorder in UTC+14 may enter today's
+ * date before UTC reaches it. Only a day after that reads as the future.
+ */
+const latestToday = (now = Date.now()) => new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
+
+/** A line's dollars in cents: positive, at most two decimals; else null. */
+function lineCents(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+(\.\d{1,2})?\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const c = Math.round(n * 100);
+  return Math.abs(c - n * 100) < 1e-6 ? c : null;
+}
+
+const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage });
+
+/**
+ * The first answer for a key already booked: the transaction and what its
+ * allocations put where. A key reused for a different member or amount is
+ * refused, never read as the same payment.
+ */
+async function replayOf(directus: Client, orgId: string, prior: any, memberId: string, amountCents: number) {
+  if (idOf(prior.member) !== memberId || cents(prior.amount) !== amountCents) {
+    throw createError({ statusCode: 409, statusMessage: "That payment key was already used for a different payment. Reopen the form and try again." });
+  }
+  const rows = ((await directus.request(
+    readItems("payment_allocations" as never, {
+      filter: { transaction: { _eq: String(prior.id) }, organization: { _eq: orgId }, kind: { _in: ["payment", "credit"] } },
+      fields: ["kind", "amount", "payment_request", "fund"],
+      limit: -1,
+    } as any),
+  )) ?? []) as Array<{ kind: AllocLine["kind"]; amount: unknown; payment_request?: unknown; fund: unknown }>;
+  const lines: AllocLine[] = rows.map((r) => ({ kind: r.kind, chargeId: idOf(r.payment_request), fundId: String(idOf(r.fund)), amountCents: cents(r.amount) }));
+  const creditCents = lines.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
+  return {
+    recordedPayment: true,
+    replayed: true,
+    transactionId: String(prior.id),
+    allocations: allocationsByFund(lines),
+    credit: fromCents(creditCents),
+    paidChargeIds: [] as string[],
+    recorded: null,
+    recordError: null,
+    summary: null,
+  };
+}
+
+/** "March dues", "March dues and Roof assessment", "3 charges"; null for credit only. */
+function describeCharges(titles: string[]): string | null {
+  if (!titles.length) return null;
+  if (titles.length === 1) return titles[0]!;
+  if (titles.length === 2) return `${titles[0]} and ${titles[1]}`;
+  return `${titles.length} charges`;
+}
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
-  const body = await readBody(event);
+  const body = (await readBody(event)) ?? {};
 
-  const orgId = String(body?.orgId || "").trim();
-  const requestId = String(body?.paymentRequestId || "").trim();
-  if (!orgId || !requestId) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: "orgId and paymentRequestId are required",
-    });
-  }
+  const orgId = String(body.orgId ?? "").trim();
+  if (!orgId) throw bad("orgId is required");
+  const memberId = String(body.memberId ?? "").trim();
+  const clientKey = isClientKey(body.clientKey) ? String(body.clientKey) : null;
+  const intentId = clientKey ? offlineIntentId(clientKey) : null;
+  const depositId = body.depositId == null || body.depositId === "" ? null : String(body.depositId);
+  const fieldsOn = receivablesFieldsOn();
 
-  const admin = await checkAdminAccess(event, orgId);
-  if (!admin.isAdmin) {
-    throw createError({
-      statusCode: 403,
-      statusMessage: "Only an administrator can record a payment.",
-    });
+  const rawLines = body.lines;
+  if (rawLines != null && !Array.isArray(rawLines)) throw bad("lines must be a list");
+  const pickedIds = Array.isArray(rawLines) ? rawLines.map((l: any) => String(l?.chargeId ?? "")) : [];
+
+  // One batch: the memberships (who may record), the community, the member's
+  // charges (open ones, and any picked by id), a payment already booked under
+  // this key, and the deposit. Nothing is used until the gate passes.
+  const specs: Record<string, any> = {
+    members: orgMembersSpec(orgId),
+    org: { collection: "hoa_organizations", fields: ["id", "name", "allocation_order"], filter: { id: { _eq: orgId } }, limit: 1 },
+  };
+  if (memberId) {
+    const open: Record<string, unknown> = { status: { _nin: CLOSED } };
+    specs.charges = {
+      collection: "payment_requests",
+      fields: [...ALLOC_CHARGE_FIELDS, "title", "member"],
+      filter: {
+        organization: { _eq: orgId },
+        member: { _eq: memberId },
+        ...(pickedIds.filter(Boolean).length ? { _or: [open, { id: { _in: pickedIds.filter(Boolean) } }] } : open),
+      },
+      limit: -1,
+    };
   }
+  if (intentId) {
+    specs.prior = {
+      collection: "payment_transactions",
+      fields: ["id", "member", "amount", "status"],
+      filter: { organization: { _eq: orgId }, stripe_payment_intent_id: { _eq: intentId } },
+      limit: 1,
+    };
+  }
+  if (depositId && fieldsOn) {
+    specs.deposit = {
+      collection: "payment_deposits",
+      fields: ["id", "status"],
+      filter: { id: { _eq: depositId }, organization: { _eq: orgId } },
+      limit: 1,
+    };
+  }
+  const read = (await readItemsBatch(specs)) as Record<string, any[]>;
+
+  await requireReceivablesRecordFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
   await requireModule(event, orgId, "payments");
+
+  // ── What was entered ──────────────────────────────────────────────────────
+  if (!memberId) throw bad("Pick the household that paid.");
+  if (!clientKey || !intentId) throw bad("clientKey must be a UUID");
+  const checked = validateOfflinePayment({
+    amount: body.amount,
+    method: body.method,
+    receivedOn: body.receivedOn,
+    reference: body.reference,
+    today: latestToday(),
+  });
+  if (!checked.ok) throw bad(checked.error);
+  const { amountCents, method, receivedOn, reference } = checked;
+  if (body.notes != null && typeof body.notes !== "string") throw bad("notes must be text");
+  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, NOTES_MAX) || null : null;
+
+  const member = (read.members ?? []).find((m) => String(m.id) === memberId);
+  if (!member) throw createError({ statusCode: 404, statusMessage: "No such household in this community." });
 
   const directus = getTypedDirectus();
 
-  const [requests, orgs] = await Promise.all([
-    // Through the org filter: a charge from another community must miss.
-    directus.request(
-      readItems("payment_requests", {
-        filter: { id: { _eq: requestId }, organization: { _eq: orgId } },
-        fields: [
-          "id",
-          "title",
-          "status",
-          "amount",
-          "amount_paid",
-          "amount_remaining",
-          "organization",
-          "due_date",
-          "date_created",
-          "request_type",
-          "fund",
-          "paid_at",
-          "member.id",
-          "member.first_name",
-          "member.last_name",
-          "member.email",
-        ] as any,
-        limit: 1,
-      })
-    ) as Promise<any[]>,
-    directus.request(
-      readItems("hoa_organizations", {
-        filter: { id: { _eq: orgId } },
-        fields: ["name", "allocation_order"] as any,
-        limit: 1,
-      })
-    ) as Promise<any[]>,
-  ]);
+  // ── A replayed key: the first answer, nothing booked ──────────────────────
+  const prior = read.prior?.[0];
+  if (prior) return replayOf(directus, orgId, prior, memberId, amountCents);
 
-  const request = requests?.[0];
-  if (!request) {
-    throw createError({ statusCode: 404, statusMessage: "No such charge in this community." });
+  if (depositId) {
+    if (!fieldsOn) throw createError({ statusCode: 409, statusMessage: "Deposits are not set up in this community yet. Record the payment without one." });
+    const deposit = read.deposit?.[0];
+    if (!deposit) throw createError({ statusCode: 404, statusMessage: "No such deposit in this community." });
+    if (!canAddToDeposit(deposit)) throw createError({ statusCode: 409, statusMessage: "That deposit is closed. Pick the open one, or none." });
   }
-  if (request.status === "canceled") {
-    // Nothing is owed on it: the whole cheque would land as credit.
-    throw createError({ statusCode: 409, statusMessage: "That charge was canceled, so there is nothing to record against it." });
+
+  // ── The split ─────────────────────────────────────────────────────────────
+  const rows = (read.charges ?? []) as any[];
+  const byId = new Map(rows.map((c) => [String(c.id), c]));
+  const order = asApplyOrder(read.org?.[0]?.allocation_order);
+  const fundId = await operatingFundId(orgId, directus);
+
+  let split: { lines: AllocLine[]; creditCents: number };
+  let charges: any[];
+  if (Array.isArray(rawLines)) {
+    const picks: AllocPick[] = [];
+    for (const l of rawLines as any[]) {
+      const id = String(l?.chargeId ?? "");
+      const c = byId.get(id);
+      // Through the org and member filter: another community's charge, or
+      // another household's, is not there.
+      if (!id || !c) throw createError({ statusCode: 404, statusMessage: "One of those charges is not this household's in this community." });
+      if (c.status === "canceled") {
+        throw createError({ statusCode: 409, statusMessage: `“${c.title ?? "That charge"}” was canceled, so nothing can be paid on it.` });
+      }
+      if (c.status === "paid" || toAllocCharge(c).remainingCents <= 0) {
+        throw createError({ statusCode: 409, statusMessage: `“${c.title ?? "That charge"}” is already paid.` });
+      }
+      const pc = lineCents(l?.amount);
+      if (pc == null) throw bad(`Enter an amount more than zero for “${c.title ?? "that charge"}”.`);
+      picks.push({ chargeId: id, cents: pc });
+    }
+    charges = picks.map((p) => byId.get(p.chargeId)!);
+    const out = allocateExplicit({ amountCents, picks, charges: charges.map(toAllocCharge), operatingFundId: fundId });
+    if (out.errors.length) throw bad(out.errors[0]!);
+    split = out;
+  } else {
+    charges = rows.filter((c) => !CLOSED.includes(String(c.status)));
+    split = allocatePayment({ amountCents, charges: charges.map(toAllocCharge), order, operatingFundId: fundId });
   }
-  // What the charge still owes, in cents, from its amount and what it was paid
-  // (decimal columns arrive as strings; `amount_remaining` can lag behind).
-  const owedCents = toAllocCharge(request).remainingCents;
-  if (request.status === "paid" || owedCents <= 0) {
-    // Already settled: no second transaction, no second entry.
-    return { recordedPayment: false, recorded: false, recordError: null, summary: null };
-  }
-  const amount = owedCents / 100;
+  const paidIds = split.lines.map((l) => l.chargeId).filter((x): x is string => !!x);
+  const titles = paidIds.map((id) => String(byId.get(id)?.title ?? "charge"));
 
-  const member = request.member && typeof request.member === "object" ? request.member : null;
-  const memberId = member?.id ? String(member.id) : null;
-  const memberName =
-    [member?.first_name, member?.last_name].filter(Boolean).join(" ").trim() || null;
+  const user: any = session.user ?? {};
+  const actor = await ledgerActorFor(orgId, user);
+  const memberName = [member.first_name, member.last_name].filter(Boolean).join(" ").trim() || null;
+  const words = `${reference ? `${METHOD_LABELS[method]} ${reference}` : METHOD_LABELS[method]}, received ${receivedOn}`;
 
-  const paidAt = new Date().toISOString();
-
-  // `stripe_payment_intent_id` is UNIQUE on the instance, and a manual one is
-  // `manual_<charge>`: a second click racing the first is refused here, and
-  // reads as already settled (the first click books it).
+  // ── The transaction ───────────────────────────────────────────────────────
+  // `stripe_payment_intent_id` is UNIQUE on the instance: a second request
+  // with this key racing the first is refused here and answered as the first.
   let transaction: { id?: string };
   try {
-    transaction = (await directus.request(
-      createItem("payment_transactions", {
+    transaction = await createAs<{ id?: string }>(
+      "payment_transactions",
+      {
         organization: orgId,
         member: memberId,
-        payment_request: requestId,
-        amount,
+        // The first charge, as before; every charge it paid is in its allocations.
+        payment_request: paidIds[0] ?? null,
+        ...(paidIds.length > 1 ? { metadata: { charge_ids: paidIds.join(",") } } : {}),
+        amount: fromCents(amountCents),
         currency: "usd",
         status: "succeeded",
-        description: `Manual payment — ${request.title ?? "charge"}`,
-        stripe_payment_intent_id: `manual_${requestId}`,
-        notes: "Recorded manually by an admin (offline payment).",
-      } as any)
-    )) as { id?: string };
+        description: `Offline payment — ${describeCharges(titles) ?? "credit"}`,
+        stripe_payment_intent_id: intentId,
+        ...(fieldsOn
+          ? { method, reference, received_on: receivedOn, deposit: depositId, recorded_by: actor.userId, notes }
+          : { notes: [`${words}. Recorded by ${actor.name}.`, notes].filter(Boolean).join("\n") }),
+      },
+      actor.userId,
+      { client: directus },
+    );
   } catch (e) {
     if (!isRecordNotUnique(e)) throw e;
-    return { recordedPayment: false, recorded: false, recordError: null, summary: null };
+    const again = ((await directus.request(
+      readItems("payment_transactions" as never, {
+        filter: { organization: { _eq: orgId }, stripe_payment_intent_id: { _eq: intentId } },
+        fields: ["id", "member", "amount", "status"],
+        limit: 1,
+      } as any),
+    )) ?? []) as any[];
+    if (!again[0]) throw createError({ statusCode: 409, statusMessage: "That payment key was already used. Reopen the form and try again." });
+    return replayOf(directus, orgId, again[0], memberId, amountCents);
   }
+  const transactionId = transaction?.id ? String(transaction.id) : null;
 
-  // The split goes through allocate.ts like an online payment's (Q5): the
-  // charge takes what it owes, anything over is the member's credit in
-  // Operating, and the rows put the cheque in its fund.
-  const booked = transaction?.id
+  const booked = transactionId
     ? await allocateTransaction(directus, {
         orgId,
-        transactionId: String(transaction.id),
+        transactionId,
         memberId,
-        date: allocationDate(paidAt),
-        amountCents: owedCents,
-        chargeIds: [requestId],
-        charges: [request],
-        order: asApplyOrder(orgs?.[0]?.allocation_order),
+        date: receivedOn,
+        amountCents,
+        chargeIds: charges.map((c) => String(c.id)),
+        charges,
+        order,
+        lines: split.lines,
       })
     : null;
 
-  // A waiver of this charge still open has nothing left to give up (docs/spec-money-approvals.md).
-  if (booked?.paidChargeIds.includes(requestId)) {
-    await closeWaiversOfPaidCharge(orgId, requestId, await safeRequestOrigin(event).catch(() => null));
+  // A waiver still open on a charge now paid has nothing left to give up (docs/spec-money-approvals.md).
+  if (booked?.paidChargeIds.length) {
+    const origin = await safeRequestOrigin(event).catch(() => null);
+    for (const id of booked.paidChargeIds) await closeWaiversOfPaidCharge(orgId, id, origin);
   }
-
-  const user: any = session.user ?? {};
 
   const entry = buildPaymentRecordedEntry({
     organizationId: orgId,
-    organizationName: orgs?.[0]?.name ?? null,
+    organizationName: read.org?.[0]?.name ?? null,
     payment: {
-      transactionId: transaction?.id ?? null,
+      transactionId,
       memberId,
       memberName,
-      amount,
+      amount: fromCents(amountCents),
       currency: "usd",
-      // The charge's own title, not the synthetic "Manual payment — …" string
-      // the transaction row carries: the entry should read like the charge did.
-      description: request.title ?? null,
-      method: "offline",
-      reference: `manual_${requestId}`,
+      // The charges' own titles, as the member reads them.
+      description: describeCharges(titles),
+      method,
+      reference,
+      receivedOn,
+      deposit: depositId,
     },
     status: "succeeded",
     source: "manual",
-    // The admin who recorded it — unlike an online payment, where the actor is
-    // the payer. Both are true answers to "who did this".
-    actor: await ledgerActorFor(orgId, user),
-    occurredAt: paidAt,
+    // Who recorded it — unlike an online payment, where the actor is the payer.
+    actor,
+    occurredAt: new Date().toISOString(),
   });
 
-  const logged = entry && booked?.lines.length
-    ? { ...entry, payload: { ...entry.payload, allocations: allocationsByFund(booked.lines), credit: booked.creditCents / 100 } }
+  const lines = booked?.lines ?? [];
+  const logged = entry && lines.length
+    ? { ...entry, payload: { ...entry.payload, allocations: allocationsByFund(lines), credit: (booked?.creditCents ?? 0) / 100 } }
     : entry;
 
   let recorded = false;
@@ -193,7 +349,23 @@ export default defineEventHandler(async (event) => {
   }
 
   // The member's receipt, bell + push — nothing to do if they have no app account.
-  await notifyPaymentReceived(directus, { organizationId: orgId, memberId, amount, currency: "usd", label: request.title ?? null });
+  await notifyPaymentReceived(directus, {
+    organizationId: orgId,
+    memberId,
+    amount: fromCents(amountCents),
+    currency: "usd",
+    label: describeCharges(titles),
+  });
 
-  return { recordedPayment: true, recorded, recordError, summary: entry?.summary ?? null };
+  return {
+    recordedPayment: true,
+    replayed: false,
+    transactionId,
+    allocations: allocationsByFund(lines),
+    credit: fromCents(booked?.creditCents ?? split.creditCents),
+    paidChargeIds: booked?.paidChargeIds ?? [],
+    recorded,
+    recordError,
+    summary: entry?.summary ?? null,
+  };
 });

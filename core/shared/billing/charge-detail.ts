@@ -7,11 +7,14 @@
 // A payment is a `payment_transactions` row; which charges it paid, and how
 // much of it each took, are its `payment_allocations` rows (docs/spec-funds.md
 // §2), written by the webhook and by an admin's "Mark paid"
-// (core/server/api/org/payments/record.post.ts, a `manual_<charge id>` intent
-// id). Stripe payments carry the method and last four. The older link — the
+// (core/server/api/org/payments/record.post.ts: `offline_<client key>`, and
+// `manual_<charge id>` on rows from before Phase 3). Stripe payments carry the
+// method and last four; offline ones their method, reference and the day they
+// were received (docs/spec-receivables.md §2). The older link — the
 // transaction's `payment_request` plus the metadata's `charge_ids` — is still
 // read by `chargeIdsOf` for the Pay list.
 import { num } from "../home/glances";
+import { METHOD_LABELS, isCalendarDay, isOfflineMethod, isOfflinePayment } from "../receivables/record";
 
 const dollars = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
 
@@ -25,6 +28,12 @@ export interface DetailPayment {
   stripe_payment_intent_id?: string | null;
   stripe_charge_id?: string | null;
   receipt_url?: string | null;
+  /** Offline payments (Phase 3): check, ach, cash, …; null reads online, or "recorded" on an old offline row. */
+  method?: string | null;
+  /** Offline payments: the check or confirmation number, as the recorder wrote it. */
+  reference?: string | null;
+  /** Offline payments: the day it was received (YYYY-MM-DD). */
+  received_on?: string | null;
   /** How many charges this one payment covers (1 unless autopay paid several). */
   covers?: number;
   /** What this payment put on this charge, after any refund (from its allocations). */
@@ -59,11 +68,27 @@ export interface ChargeReceipt {
   receiptUrl: string | null;
 }
 
-const isManual = (p: DetailPayment) => String(p.stripe_payment_intent_id ?? "").startsWith("manual_");
+/** "Dec 2, 2026", read as the calendar day it names (no timezone shift). */
+function dayLabel(d: string): string {
+  const [y, m, day] = d.slice(0, 10).split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y!, m! - 1, day!))
+  );
+}
 
-/** How a payment was made, in words: "Card ending 4242", "Recorded by your community". */
+/**
+ * How a payment was made, in words: "Card ending 4242", "Check 1042, received
+ * Dec 2, 2026", "Cash", or "Recorded by your community" for an offline row
+ * that says no more (one from before the method field).
+ */
 export function paymentMethodLabel(p: DetailPayment): string {
-  if (isManual(p)) return "Recorded by your community";
+  if (isOfflinePayment(p)) {
+    if (!isOfflineMethod(p.method)) return "Recorded by your community";
+    const ref = p.reference?.trim();
+    const how = p.method === "other" ? (ref ? "Payment" : "Payment outside the app") : METHOD_LABELS[p.method];
+    const received = p.received_on && isCalendarDay(String(p.received_on).slice(0, 10)) ? `, received ${dayLabel(String(p.received_on))}` : "";
+    return `${how}${ref ? ` ${ref}` : ""}${received}`;
+  }
   const last4 = p.last4 ? ` ending ${p.last4}` : "";
   if (p.stripe_payment_method === "card") return `Card${last4}`;
   if (p.stripe_payment_method === "us_bank_account") return `Bank account${last4}`;
@@ -72,7 +97,7 @@ export function paymentMethodLabel(p: DetailPayment): string {
 
 /** The reference a resident quotes if they ask about it. */
 export function paymentReference(p: DetailPayment): string {
-  if (isManual(p)) return `HOA-${String(p.id).slice(0, 8).toUpperCase()}`;
+  if (isOfflinePayment(p)) return p.reference?.trim() || `HOA-${String(p.id).slice(0, 8).toUpperCase()}`;
   return p.stripe_charge_id || p.stripe_payment_intent_id || String(p.id);
 }
 

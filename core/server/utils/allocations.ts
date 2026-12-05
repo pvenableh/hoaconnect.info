@@ -188,6 +188,11 @@ export async function applyChargeUpdates(
  * lines (an overpayment is a `credit` line in Operating, never extra on a
  * charge), then move the charges. The caller guards replays: this runs once
  * per transaction.
+ *
+ * With `lines` (the record route's split, already checked by allocateExplicit
+ * or allocatePayment against `charges`) nothing is split here: the lines are
+ * written as given, after a check that they sum to the payment and name only
+ * `charges`.
  */
 export async function allocateTransaction(
   directus: Client,
@@ -198,19 +203,36 @@ export async function allocateTransaction(
     charges?: AllocChargeRow[];
     /** The community's apply order, when the caller already read it. */
     order?: ApplyOrder;
+    /** The split, when the caller already made it: written as given. */
+    lines?: AllocLine[];
   },
 ): Promise<{ lines: AllocLine[]; creditCents: number; paidChargeIds: string[]; replayed: boolean }> {
-  const [charges, fundId, order] = await Promise.all([
-    input.charges ?? readChargesForAllocation(directus, input.orgId, input.chargeIds),
-    operatingFundId(input.orgId, directus),
-    input.order ?? readAllocationOrder(directus, input.orgId),
-  ]);
-  const { lines, creditCents } = allocatePayment({
-    amountCents: input.amountCents,
-    charges: charges.map(toAllocCharge),
-    order,
-    operatingFundId: fundId,
-  });
+  let charges: AllocChargeRow[];
+  let lines: AllocLine[];
+  let creditCents: number;
+  if (input.lines) {
+    charges = input.charges ?? (await readChargesForAllocation(directus, input.orgId, input.chargeIds));
+    const known = new Set(charges.map((c) => String(c.id)));
+    const total = input.lines.reduce((s, l) => s + l.amountCents, 0);
+    if (total !== input.amountCents || input.lines.some((l) => l.chargeId && !known.has(l.chargeId))) {
+      throw new Error(`[allocations] transaction ${input.transactionId}: lines do not match the payment or its charges`);
+    }
+    lines = input.lines;
+    creditCents = lines.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
+  } else {
+    const [read, fundId, order] = await Promise.all([
+      input.charges ?? readChargesForAllocation(directus, input.orgId, input.chargeIds),
+      operatingFundId(input.orgId, directus),
+      input.order ?? readAllocationOrder(directus, input.orgId),
+    ]);
+    charges = read;
+    ({ lines, creditCents } = allocatePayment({
+      amountCents: input.amountCents,
+      charges: charges.map(toAllocCharge),
+      order,
+      operatingFundId: fundId,
+    }));
+  }
   if ((await writeRows(directus, lines, input)) === "replayed") {
     // Another delivery booked this transaction and moves its charges: report
     // what it booked, move nothing.
@@ -377,3 +399,14 @@ export const allocationDate = (at?: string | number | Date | null) => {
   const d = at == null ? new Date() : new Date(at);
   return (Number.isFinite(d.getTime()) ? d : new Date()).toISOString().slice(0, 10);
 };
+
+/**
+ * Whether `payment_transactions` carries the Phase 3 fields (`method`,
+ * `reference`, `received_on`, `deposit`, `recorded_by`) and `payment_deposits`
+ * exists (env RECEIVABLES_FIELDS=1; off by default, docs/spec-receivables.md
+ * §2). Until the operator has run `pnpm create:receivables` the fields do not
+ * exist and a write naming them would fail, so the record route keeps the
+ * method, reference and day received in `notes` instead and takes no deposit.
+ */
+export const receivablesFieldsOn = (env: Record<string, string | undefined> = process.env): boolean =>
+  String(env.RECEIVABLES_FIELDS ?? "").trim() === "1";
