@@ -399,6 +399,14 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // connection row, full only); the feed names no household.
   direct("bank_accounts", "Bank accounts", BOTH),
   direct("bank_transactions", "Bank transactions", BOTH),
+  // QuickBooks (docs/spec-quickbooks.md): the link, the customer matching and
+  // the fund mapping go with the shareable copy (a successor manager needs the
+  // matching). No token lives here: it is sealed on the connection row, full
+  // only. The sync log is the board's own copy only.
+  direct("quickbooks_links", "QuickBooks connections", BOTH),
+  direct("quickbooks_customer_map", "QuickBooks customer matching", BOTH),
+  direct("quickbooks_fund_map", "QuickBooks fund mapping", BOTH),
+  direct("quickbooks_sync_runs", "QuickBooks sync log", FULL_ONLY),
   // Funds (docs/spec-funds.md). A successor manager needs the funds, where each
   // payment went and the transfers; allocations name households as the
   // transactions they split already do.

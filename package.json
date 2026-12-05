@@ -131,6 +131,7 @@
     "create:funds-dedupe": "dotenv -- tsx scripts/create-funds-dedupe-keys.ts",
     "create:receivables": "dotenv -- tsx scripts/create-receivables.ts",
     "create:bank": "dotenv -- tsx scripts/create-bank-feed.ts",
+    "create:quickbooks": "dotenv -- tsx scripts/create-quickbooks.ts",
     "create:financial-reports": "dotenv -- tsx scripts/create-financial-reports.ts",
     "create:governance": "dotenv -- tsx scripts/create-governance-collection.ts",
     "add:org-modules": "dotenv -- tsx scripts/add-org-modules-field.ts",

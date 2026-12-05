@@ -706,9 +706,9 @@ export interface HoaConnection {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @description What the Building access page reads it as. One monthly add-on per category. @required */
-	category: 'access_control' | 'cameras' | 'bank_feed';
+	category: 'access_control' | 'cameras' | 'bank_feed' | 'accounting';
 	/** @description The adapter (core/server/connections/). One per community and provider (checked by the route). @required */
-	provider: 'swiftlane' | 'verkada' | 'plaid' | 'demo';
+	provider: 'swiftlane' | 'verkada' | 'plaid' | 'demo' | 'quickbooks';
 	/** @description "Front entrance", shown to admins. At most 80 characters. @required */
 	label: string;
 	/** @description Failing: a read failed for an auth reason; an admin replaces the credentials. Paused: by an admin or because the add-on was turned off. @required */
@@ -3098,7 +3098,7 @@ export interface PaymentRequest {
 	period_start?: string | null;
 	period_end?: string | null;
 	/** @description Manual = created by a board member directly, not by this engine. */
-	source?: 'schedule' | 'manual' | 'late_fee' | 'plan' | null;
+	source?: 'schedule' | 'manual' | 'late_fee' | 'plan' | 'quickbooks' | null;
 	/** @description id of the schedule/charge/plan named by `source`. No FK: the target collection varies. */
 	source_id?: string | null;
 	/** @description Replay key for assessment-published charges (assessment:<key>:<member>:<unit>:<installment>), unique; null otherwise. */
@@ -3112,6 +3112,10 @@ export interface PaymentRequest {
 	withdrawn_reason?: string | null;
 	/** @description Null reads as the organization's operating fund. */
 	fund?: FinanceFund | string | null;
+	/** @description QuickBooks company id, on mirrored charges. */
+	qbo_realm?: string | null;
+	/** @description QuickBooks invoice id. The mirror keys on (qbo_realm, qbo_id). */
+	qbo_id?: string | null;
 	transactions?: PaymentTransaction[] | string[];
 }
 
@@ -3181,7 +3185,7 @@ export interface PaymentTransaction {
 	metadata?: 'json' | null;
 	payment_request?: PaymentRequest | string | null;
 	/** @description Null reads online (Stripe rows, old rows); the webhook leaves it null. */
-	method?: 'online' | 'check' | 'ach' | 'cash' | 'money_order' | 'wire' | 'other' | null;
+	method?: 'online' | 'check' | 'ach' | 'cash' | 'money_order' | 'wire' | 'other' | 'credit_memo' | null;
 	/** @description Cheque or confirmation number, as written by the recorder. */
 	reference?: string | null;
 	/** @description Offline payments: the day it was received. Allocations are dated by it. */
@@ -3189,6 +3193,10 @@ export interface PaymentTransaction {
 	deposit?: PaymentDeposit | string | null;
 	/** @description Who entered an offline payment (the app token is user_created). */
 	recorded_by?: DirectusUser | string | null;
+	/** @description QuickBooks company id, on mirrored payments. */
+	qbo_realm?: string | null;
+	/** @description QuickBooks entity id (Payment or CreditMemo). The mirror keys on (qbo_realm, qbo_id). */
+	qbo_id?: string | null;
 }
 
 export interface PaymentDeposit {
@@ -3212,6 +3220,108 @@ export interface PaymentDeposit {
 	bank_account?: BankAccount | string | null;
 	date_created?: string | null;
 	date_updated?: string | null;
+}
+
+export interface QuickbooksLink {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Null once disconnected or swept. */
+	connection?: HoaConnection | string | null;
+	/** @description QuickBooks company id. @required */
+	realm_id: string;
+	/** @description From CompanyInfo. @required */
+	company_name: string;
+	/** @required */
+	environment: 'sandbox' | 'production' | 'demo';
+	/** @description app_leads is refused until it is built. */
+	mode?: 'quickbooks_leads' | 'app_leads';
+	/** @description Frozen: disconnected or replaced; rows kept. */
+	status?: 'backfilling' | 'live' | 'failing' | 'frozen';
+	/** @description Company change: nothing dated before it is imported. */
+	cutover_date?: string | null;
+	/** @description { entity, startPosition }; null when the backfill is done. */
+	backfill_cursor?: Record<string, any> | null;
+	/** @description Next change-data-capture start. */
+	cdc_since?: string | null;
+	/** @description Set by the webhook, cleared by a pass. */
+	dirty_since?: string | null;
+	lease_until?: string | null;
+	lease_owner?: string | null;
+	connected_by?: DirectusUser | string | null;
+	connected_at?: string | null;
+	disconnected_by?: DirectusUser | string | null;
+	disconnected_at?: string | null;
+	last_run_at?: string | null;
+	/** @description Our sentence, never Intuit's body. */
+	last_error?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface QuickbooksCustomerMap {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	link: QuickbooksLink | string;
+	/** @required */
+	qbo_customer_id: string;
+	display_name?: string | null;
+	/** @description Snapshot for matching. */
+	address?: string | null;
+	unit?: HoaUnit | string | null;
+	/** @description The member billed. */
+	member?: HoaMember | string | null;
+	status?: 'unmatched' | 'suggested' | 'confirmed' | 'ignored';
+	score?: number | null;
+	confirmed_by?: DirectusUser | string | null;
+	confirmed_at?: string | null;
+	/** @description Set on confirm: the next pass mirrors this customer's held invoices. */
+	needs_backfill?: boolean;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface QuickbooksFundMap {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	link: QuickbooksLink | string;
+	/** @required */
+	qbo_kind: 'class' | 'item';
+	/** @required */
+	qbo_id: string;
+	qbo_name?: string | null;
+	/** @description Null reads as Operating. */
+	fund?: FinanceFund | string | null;
+	/** @description Items only. Null reads as other. */
+	request_type?: 'monthly_dues' | 'assessment' | 'late_fee' | 'other' | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface QuickbooksSyncRun {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	link?: QuickbooksLink | string | null;
+	/** @required */
+	trigger: 'connect' | 'cron' | 'webhook' | 'manual' | 'transition';
+	/** @required */
+	started_at: string;
+	finished_at?: string | null;
+	outcome?: 'ok' | 'partial' | 'rate_limited' | 'failed' | null;
+	calls?: number;
+	/** @description { created, updated, voided, held, unmapped } */
+	counts?: Record<string, any> | null;
+	error?: string | null;
+	date_created?: string | null;
 }
 
 export interface BankAccount {
@@ -3988,6 +4098,10 @@ export interface Schema {
 	payment_deposits: PaymentDeposit[];
 	bank_accounts: BankAccount[];
 	bank_transactions: BankTransaction[];
+	quickbooks_links: QuickbooksLink[];
+	quickbooks_customer_map: QuickbooksCustomerMap[];
+	quickbooks_fund_map: QuickbooksFundMap[];
+	quickbooks_sync_runs: QuickbooksSyncRun[];
 	push_subscriptions: PushSubscription[];
 	subscription_plans: SubscriptionPlan[];
 	support_messages: SupportMessage[];
@@ -4154,6 +4268,10 @@ export enum CollectionNames {
 	payment_deposits = 'payment_deposits',
 	bank_accounts = 'bank_accounts',
 	bank_transactions = 'bank_transactions',
+	quickbooks_links = 'quickbooks_links',
+	quickbooks_customer_map = 'quickbooks_customer_map',
+	quickbooks_fund_map = 'quickbooks_fund_map',
+	quickbooks_sync_runs = 'quickbooks_sync_runs',
 	push_subscriptions = 'push_subscriptions',
 	subscription_plans = 'subscription_plans',
 	support_messages = 'support_messages',

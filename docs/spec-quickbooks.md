@@ -219,5 +219,6 @@ Taken by the conductor on the recommendation, 2026-12-04, operator away; the ope
 8. The sample company is available on test orgs; nothing is seeded on the public demo community.
 9. Webhook-triggered passes, a 10-minute cron, hourly CDC, reconcile past 29 days.
 10. Disconnect revokes and freezes; nothing is deleted.
+11. source_id stays a uuid; QuickBooks ids live in qbo_id beside qbo_realm (conductor, 2026-12-05).
 
 Not decided: Q11 (pricing) and Q12 (Intuit account choices). Applying schema (step 2), steps 13 and 15, and merging into `main` need the operator.
