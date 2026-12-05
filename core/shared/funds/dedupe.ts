@@ -10,9 +10,13 @@
  *     payment rows         pay:<transaction>:<charge | credit>
  *     refund rows          refund:<refund_ref>:<charge | credit:<fund>>
  *     credit_applied rows  credit_applied:<transaction>:<held cents before>:<charge | credit>
+ *     QuickBooks mirror    qbo:<realm>:<Entity>:<id>[:via:<payment>]:v<seq>[:rev]:<charge key | credit:<fund>>
  *   payment_requests.dedupe_key
  *     assessment charges   assessment:<key>:<member>:<unit>:<installment>
+ *     QuickBooks charges   qbo:<realm>:Invoice:<id>:<fund>
  *     every other charge   null (Postgres allows many NULLs under UNIQUE)
+ *   payment_transactions.stripe_payment_intent_id
+ *     QuickBooks mirror    qbo_<realm>_<Entity>_<id>
  *
  * Every legitimate row gets a key no other row has; a second delivery of the
  * same work computes the same keys and its write is refused with
@@ -26,6 +30,12 @@
  *   added after the payment), so the credit held before an application tells
  *   one application of that transaction's credit from the next, while two runs
  *   planning from the same state agree on it.
+ *
+ * - A QuickBooks booking (docs/spec-quickbooks.md §2, core/shared/quickbooks/
+ *   mirror.ts) is numbered per booking unit: `v<seq>` goes up by one each time
+ *   the unit is booked again, so a rebooking after a reversal never collides
+ *   with the rows it replaced, and two runs planning from the same state agree
+ *   on the number. Its reversal carries `refund_ref = <unit>:v<seq>`.
  *
  * The keys are written only when FUNDS_DEDUPE_KEYS=1: until the operator has
  * run the script, the fields do not exist and a write naming them would fail.
@@ -66,3 +76,30 @@ export function allocationDedupeKey(
 
 export const assessmentDedupeKey = (key: string, memberId: string, unitId: string | null | undefined, installment: number): string =>
   `assessment:${key}:${memberId}:${unitId ?? "none"}:${installment}`;
+
+/** QuickBooks entities the mirror copies. */
+export type QboEntity = "Invoice" | "Payment" | "CreditMemo";
+
+/**
+ * The mirror's key for one QuickBooks object: `qbo:<realm>:<Entity>:<id>`, and
+ * for a charge (one per invoice and fund) `qbo:<realm>:Invoice:<id>:<fund>`.
+ * Also the `payment_requests.dedupe_key` of a mirrored charge.
+ */
+export const qboKey = (realm: string, entity: QboEntity, id: string, fundId?: string): string =>
+  `qbo:${realm}:${entity}:${id}${fundId === undefined ? "" : `:${fundId}`}`;
+
+/** `payment_transactions.stripe_payment_intent_id` of a mirrored payment or credit memo. */
+export const qboIntentId = (realm: string, entity: QboEntity, id: string): string => `qbo_${realm}_${entity}_${id}`;
+
+/** `refund_ref` of the rows that reverse booking `seq` of a mirror unit. */
+export const qboBookingRef = (unitKey: string, seq: number): string => `${unitKey}:v${Math.round(seq)}`;
+
+/** The `dedupe_key` of one mirrored allocation row: booked, or reversing that booking. */
+export function qboAllocationDedupeKey(
+  unitKey: string,
+  seq: number,
+  phase: "book" | "reverse",
+  line: { chargeKey: string | null; fundId: string },
+): string {
+  return `${qboBookingRef(unitKey, seq)}${phase === "reverse" ? ":rev" : ""}:${line.chargeKey ?? `credit:${line.fundId}`}`;
+}
