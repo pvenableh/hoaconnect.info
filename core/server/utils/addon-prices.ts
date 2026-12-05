@@ -10,10 +10,13 @@ export function addonPriceIds(): Record<AddonKey, AddonPriceIds> {
   const config = useRuntimeConfig() as Record<string, unknown>;
   const live = isStripeLiveMode();
   const id = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  const pair = (name: string): AddonPriceIds => ({
+    month: id(config[`stripeAddon${name}Price${live ? "Live" : "Test"}`]),
+    year: id(config[`stripeAddon${name}PriceYearly${live ? "Live" : "Test"}`]),
+  });
   return {
-    extra_storage_100: {
-      month: id(live ? config.stripeAddonStoragePriceLive : config.stripeAddonStoragePriceTest),
-      year: id(live ? config.stripeAddonStoragePriceYearlyLive : config.stripeAddonStoragePriceYearlyTest),
-    },
+    extra_storage_100: pair("Storage"),
+    connection_access: pair("ConnectionAccess"),
+    connection_cameras: pair("ConnectionCameras"),
   };
 }

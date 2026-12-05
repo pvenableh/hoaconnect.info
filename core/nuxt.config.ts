@@ -293,6 +293,17 @@ export default defineNuxtConfig({
     // on one subscription): $100/year.
     stripeAddonStoragePriceYearlyTest: process.env.STRIPE_PRICE_ADDON_STORAGE_100_YEARLY_TEST,
     stripeAddonStoragePriceYearlyLive: process.env.STRIPE_PRICE_ADDON_STORAGE_100_YEARLY_LIVE,
+    // The connection add-ons (docs/spec-connections.md, Decided 5): one per
+    // category, monthly and yearly, per mode. Unset until the operator creates
+    // the prices in Stripe; the toggle answers 503 until then.
+    stripeAddonConnectionAccessPriceTest: process.env.STRIPE_PRICE_ADDON_CONNECTION_ACCESS_TEST,
+    stripeAddonConnectionAccessPriceLive: process.env.STRIPE_PRICE_ADDON_CONNECTION_ACCESS_LIVE,
+    stripeAddonConnectionAccessPriceYearlyTest: process.env.STRIPE_PRICE_ADDON_CONNECTION_ACCESS_YEARLY_TEST,
+    stripeAddonConnectionAccessPriceYearlyLive: process.env.STRIPE_PRICE_ADDON_CONNECTION_ACCESS_YEARLY_LIVE,
+    stripeAddonConnectionCamerasPriceTest: process.env.STRIPE_PRICE_ADDON_CONNECTION_CAMERAS_TEST,
+    stripeAddonConnectionCamerasPriceLive: process.env.STRIPE_PRICE_ADDON_CONNECTION_CAMERAS_LIVE,
+    stripeAddonConnectionCamerasPriceYearlyTest: process.env.STRIPE_PRICE_ADDON_CONNECTION_CAMERAS_YEARLY_TEST,
+    stripeAddonConnectionCamerasPriceYearlyLive: process.env.STRIPE_PRICE_ADDON_CONNECTION_CAMERAS_YEARLY_LIVE,
     // Stripe Connect: platform fee taken on resident dues routed through a
     // connected (Express) account, as a percentage of the charge. Default 2%.
     // Confirm the final rate with the business before going live.
