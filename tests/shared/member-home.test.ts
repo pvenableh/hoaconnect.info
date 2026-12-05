@@ -18,6 +18,12 @@ describe("member home shaping", () => {
     expect(paidThisYear(charges, 2026)).toEqual({ paid: 140, charged: 200 });
   });
 
+  it("leaves out charges the server marks uncounted, and counts those without the flag", () => {
+    const withFlags = [...charges, { amount: 100, amount_paid: 0, amount_remaining: 100, status: "active", due_date: "2026-05-02", counted: false }];
+    expect(balanceSeries(withFlags, new Date("2026-06-15T00:00:00Z"), 6)).toEqual(balanceSeries(charges, new Date("2026-06-15T00:00:00Z"), 6));
+    expect(paidThisYear(withFlags, 2026)).toEqual({ paid: 140, charged: 200 });
+  });
+
   it("builds a month-end balance series, oldest first", () => {
     const s = balanceSeries(charges, new Date("2026-06-15T00:00:00Z"), 6);
     expect(s).toHaveLength(6);

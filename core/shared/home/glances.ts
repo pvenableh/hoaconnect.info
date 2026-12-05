@@ -21,6 +21,10 @@ export interface ChargeRow {
   amount_remaining?: number | string | null;
   due_date?: string | null;
   paid_at?: string | null;
+  /** From GET my-charges: false while QuickBooks leads and the app made this charge (spec-quickbooks Decided 12). Absent: counts. */
+  counted?: boolean;
+  /** From GET my-charges: false = not payable online; no Pay badge for it. Absent: payable. */
+  payable?: boolean;
 }
 
 export interface RequestRowLite {
@@ -104,7 +108,7 @@ export function owed(c: ChargeRow): number {
 const SETTLED = new Set(["paid", "canceled"]);
 
 export function outstandingCharges(charges: ChargeRow[]): ChargeRow[] {
-  return (charges || []).filter((c) => !SETTLED.has(String(c.status)) && owed(c) > 0);
+  return (charges || []).filter((c) => !SETTLED.has(String(c.status)) && c.counted !== false && owed(c) > 0);
 }
 
 export function daysOverdue(c: ChargeRow, now = Date.now()): number {
@@ -174,7 +178,7 @@ export function dueSplit(charges: ChargeRow[], now = Date.now()): { dueNow: numb
  * charge billed for next month is not something to act on yet.
  */
 export function dueNowCount(charges: ChargeRow[], now = Date.now()): number {
-  return outstandingCharges(charges).filter((c) => !isUpcoming(c, now)).length;
+  return outstandingCharges(charges).filter((c) => c.payable !== false && !isUpcoming(c, now)).length;
 }
 
 /** Billed, but its due date is still ahead. */

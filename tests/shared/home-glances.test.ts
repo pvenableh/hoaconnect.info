@@ -244,4 +244,15 @@ describe("dueSplit", () => {
     expect(dueNowCount(charges, nowMs)).toBe(3);
     expect(dueNowCount([], nowMs)).toBe(0);
   });
+
+  it("leaves out uncounted charges and shows no Pay badge for unpayable ones; absent flags behave as before", async () => {
+    const { dueNowCount, dueSplit } = await import("../../core/shared/home/glances");
+    const charges = [
+      { status: "overdue", amount: "250.00", amount_remaining: "250.00", due_date: "2026-08-01", counted: false, payable: false },
+      { status: "active", amount: "100.00", amount_remaining: "100.00", due_date: "2026-08-02", counted: true, payable: false },
+      { status: "active", amount: "40.00", amount_remaining: "40.00", due_date: "2026-08-03" },
+    ];
+    expect(dueSplit(charges, nowMs)).toEqual({ dueNow: 140, upcoming: 0 });
+    expect(dueNowCount(charges, nowMs)).toBe(1);
+  });
 });

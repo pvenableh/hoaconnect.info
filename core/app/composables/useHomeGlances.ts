@@ -294,7 +294,6 @@ export async function useUpNextGlance(
   },
 ) {
   const orgItems = useDirectusItems("hoa_organizations");
-  const chargeItems = useDirectusItems("payment_requests");
   const requestItems = useDirectusItems("hoa_requests");
   const { listOrgPolls } = usePolls();
   const { isEnabled } = useModules();
@@ -315,18 +314,14 @@ export async function useUpNextGlance(
       const now = new Date();
       const [charges, meetings, polls, requests, timezone] = await Promise.all([
         isEnabled("payments") && memberId.value
-          ? quietly(
-              chargeItems.list({
-                fields: ["id", "title", "status", "amount_remaining", "due_date", "source"],
-                filter: {
-                  organization: { _eq: orgId.value },
-                  member: { _eq: memberId.value },
-                  status: { _in: ["active", "partially_paid", "overdue"] },
-                  amount_remaining: { _gt: 0 },
-                },
-                sort: ["due_date"],
-                limit: 20,
-              }) as Promise<UpNextInput["charges"]>,
+          ? // The server read carries `payable` and `counted` (spec-quickbooks Decided 12).
+            quietly(
+              $fetch<{ charges: NonNullable<UpNextInput["charges"]> }>("/api/org/money/my-charges", { query: { orgId: orgId.value } }).then((res) =>
+                (res.charges ?? [])
+                  .filter((c) => ["active", "partially_paid", "overdue"].includes(String(c.status)) && Number(c.amount_remaining) > 0)
+                  .sort((a, b) => String(a.due_date ?? "").localeCompare(String(b.due_date ?? "")))
+                  .slice(0, 20),
+              ) as Promise<UpNextInput["charges"]>,
               [],
             )
           : [],

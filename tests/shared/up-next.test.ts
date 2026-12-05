@@ -19,6 +19,13 @@ describe("buildUpNext: dues", () => {
     expect(buildUpNext({ charges: [charge({ source: "manual" })] }, NY)[0]!.payable).toBe(true);
   });
 
+  it("follows the my-charges flags while QuickBooks leads (Decided 12)", () => {
+    expect(buildUpNext({ charges: [charge({ payable: false })] }, NY)[0]!.payable).toBe(false);
+    expect(buildUpNext({ charges: [charge({ payable: true })] }, NY)[0]!.payable).toBe(true);
+    expect(buildUpNext({ charges: [charge({ counted: false, payable: false })] }, NY)).toEqual([]);
+    expect(buildUpNext({ charges: [charge({ counted: true })] }, NY)).toHaveLength(1);
+  });
+
   it("lists a charge due inside two weeks, in the reminders' words", () => {
     const [item] = buildUpNext({ charges: [charge()] }, NY);
     expect(item).toMatchObject({ kind: "dues", title: "$450.00 · November dues", sub: "Due Tue, Nov 10", route: "/payments", urgent: false });

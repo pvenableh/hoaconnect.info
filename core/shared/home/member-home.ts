@@ -9,6 +9,10 @@ export interface HomeCharge {
   status?: string | null;
   due_date?: string | null;
   paid_at?: string | null;
+  /** From GET my-charges: false when QuickBooks leads and the app made this charge. Absent: counts. */
+  counted?: boolean;
+  /** From GET my-charges: false = not payable online. Absent: payable. */
+  payable?: boolean;
 }
 
 export interface HomeRequest {
@@ -23,7 +27,7 @@ export interface HomeRequest {
 const num = (v: unknown) => Number(v) || 0;
 
 /** Charges that are not drafts or cancelled: the ones that count toward a year. */
-const counted = (c: HomeCharge) => c.status !== "draft" && c.status !== "canceled";
+const counted = (c: HomeCharge) => c.status !== "draft" && c.status !== "canceled" && c.counted !== false;
 
 /** Dollars paid and dollars charged with a due date in `year`; the Ring's value and max. */
 export function paidThisYear(charges: readonly HomeCharge[], year: number) {
