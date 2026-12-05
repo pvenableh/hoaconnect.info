@@ -1,0 +1,14 @@
+{
+  "added": [
+    { "transaction_id": "txn-fixture-004", "account_id": "acct-fixture-sav", "amount": -1500, "iso_currency_code": "USD", "date": "2026-11-25", "name": "ONLINE TRANSFER FROM CHK 0000", "merchant_name": null, "pending": false, "pending_transaction_id": null, "personal_finance_category": { "primary": "TRANSFER_IN", "detailed": "TRANSFER_IN_ACCOUNT_TRANSFER" } },
+    { "transaction_id": "txn-fixture-005", "account_id": "acct-fixture-chk", "amount": 1500, "iso_currency_code": "USD", "date": "2026-11-25", "name": "ONLINE TRANSFER TO SAV 1111", "merchant_name": null, "pending": false, "pending_transaction_id": null, "personal_finance_category": { "primary": "TRANSFER_OUT", "detailed": "TRANSFER_OUT_ACCOUNT_TRANSFER" } }
+  ],
+  "modified": [
+    { "transaction_id": "txn-fixture-001", "account_id": "acct-fixture-chk", "amount": 455.5, "iso_currency_code": "USD", "date": "2026-11-20", "name": "GREEN LAWN LANDSCAPING", "merchant_name": "Green Lawn", "pending": false, "pending_transaction_id": null, "personal_finance_category": { "primary": "GENERAL_SERVICES", "detailed": "GENERAL_SERVICES_OTHER_GENERAL_SERVICES" } }
+  ],
+  "removed": [],
+  "accounts": [],
+  "next_cursor": "cursor-fixture-2",
+  "has_more": true,
+  "request_id": "req-sync-2"
+}

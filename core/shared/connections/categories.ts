@@ -9,6 +9,7 @@
  * the second version (Decided 2): nothing calls it yet, but it is here so the
  * adapters' shapes do not change later.
  */
+import type { PlaidAccount, PlaidTransaction } from "../bank/plaid-map";
 import type { ConnectionCategory, ConnectionProvider } from "./records";
 
 // ── Shared ──────────────────────────────────────────────────────────────────
@@ -134,7 +135,35 @@ export interface CameraAdapter extends AdapterBase {
   liveUrl(id: string): Promise<string | null>;
 }
 
-export type ConnectionAdapter = AccessControlAdapter | CameraAdapter;
+// ── Bank feed ───────────────────────────────────────────────────────────────
+
+/** An account as the bank feed's provider gives it (Plaid's shape; the demo mirrors it). */
+export type BankAccountInfo = PlaidAccount;
+
+/** One `/transactions/sync` page. `removed` is the bare transaction ids. */
+export interface BankSyncPage {
+  readonly added: readonly PlaidTransaction[];
+  readonly modified: readonly PlaidTransaction[];
+  readonly removed: readonly string[];
+  readonly accounts: readonly BankAccountInfo[];
+  readonly nextCursor: string;
+  readonly hasMore: boolean;
+}
+
+export interface BankFeedAdapter extends AdapterBase {
+  readonly category: "bank_feed";
+  listAccounts(): Promise<readonly BankAccountInfo[]>;
+  /** One page after `cursor` (null: from the start). */
+  syncTransactions(cursor: string | null): Promise<BankSyncPage>;
+  /** Stop the provider's billing for this connection and drop its access. */
+  removeItem(): Promise<void>;
+}
+
+export type ConnectionAdapter = AccessControlAdapter | CameraAdapter | BankFeedAdapter;
 
 /** The adapter type for a category. */
-export type AdapterFor<C extends ConnectionCategory> = C extends "access_control" ? AccessControlAdapter : CameraAdapter;
+export type AdapterFor<C extends ConnectionCategory> = C extends "access_control"
+  ? AccessControlAdapter
+  : C extends "cameras"
+    ? CameraAdapter
+    : BankFeedAdapter;

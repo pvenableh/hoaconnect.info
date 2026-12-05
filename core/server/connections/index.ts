@@ -3,7 +3,8 @@
  * HOA Connect can call, the credential fields each one takes, and how to make
  * its adapter for one category.
  *
- * Registered: the demo adapter, Swiftlane (step 3) and Verkada (step 5). A provider that is not registered cannot be
+ * Registered: the demo adapter, Swiftlane (step 3), Verkada (step 5) and Plaid
+ * (bank feed). A provider that is not registered cannot be
  * added (the create route answers 400 `provider_unavailable`), so no token is
  * ever stored for something HOA Connect cannot read.
  *
@@ -14,7 +15,8 @@
 import type { ConnectionAdapter } from "#core/shared/connections/categories";
 import type { ConnectionCategory, ConnectionProvider } from "#core/shared/connections/records";
 import type { ConnectionCredentials } from "#core/server/utils/connection-secrets";
-import { demoAccessAdapter, demoCameraAdapter } from "./demo";
+import { demoAccessAdapter, demoBankAdapter, demoCameraAdapter } from "./demo";
+import { plaidAdapter, plaidConfigFromRuntime } from "./plaid";
 import { swiftlaneAdapter } from "./swiftlane";
 import { verkadaAdapter } from "./verkada";
 
@@ -38,6 +40,12 @@ export interface AdapterEntry {
   readonly provider: ConnectionProvider;
   /** Every credential field is required and a non-empty string. */
   readonly credentialFields: readonly CredentialField[];
+  /**
+   * False when the credentials cannot be typed in (Plaid's come from a Link
+   * exchange): the provider is left out of `registeredProviders` and the admin
+   * create route's picker. Default true.
+   */
+  readonly addable?: boolean;
   create(category: ConnectionCategory, ctx: AdapterContext): ConnectionAdapter;
 }
 
@@ -45,7 +53,7 @@ const demo: AdapterEntry = {
   provider: "demo",
   // The demo reads no system; its sealed secret is `{}` (the column is required).
   credentialFields: [],
-  create: (category) => (category === "cameras" ? demoCameraAdapter() : demoAccessAdapter()),
+  create: (category) => (category === "cameras" ? demoCameraAdapter() : category === "bank_feed" ? demoBankAdapter() : demoAccessAdapter()),
 };
 
 const swiftlane: AdapterEntry = {
@@ -62,10 +70,26 @@ const verkada: AdapterEntry = {
     verkadaAdapter(credentials.apiKey ?? "", { signal, region: typeof settings?.region === "string" ? settings.region : null }),
 };
 
+const plaid: AdapterEntry = {
+  provider: "plaid",
+  // Typed credentials are refused: the access token only comes from a Link
+  // exchange (plaid-platform.ts), sealed as `{ accessToken, itemId }`.
+  credentialFields: [],
+  addable: false,
+  create: (_category, { credentials, signal }) => {
+    const config = plaidConfigFromRuntime();
+    if (!config) {
+      throw createError({ statusCode: 503, statusMessage: "Bank feeds are not configured on this server yet.", data: { reason: "plaid_not_configured" } });
+    }
+    return plaidAdapter(credentials.accessToken ?? "", { config, signal });
+  },
+};
+
 const registry = new Map<ConnectionProvider, AdapterEntry>([
   [demo.provider, demo],
   [swiftlane.provider, swiftlane],
   [verkada.provider, verkada],
+  [plaid.provider, plaid],
 ]);
 
 /** The registered entry for `provider`, or null when HOA Connect cannot call it yet. */
@@ -73,9 +97,9 @@ export function adapterEntryOf(provider: unknown): AdapterEntry | null {
   return registry.get(provider as ConnectionProvider) ?? null;
 }
 
-/** The providers that can be added today. */
+/** The providers an admin can add today by typing credentials. */
 export function registeredProviders(): ConnectionProvider[] {
-  return [...registry.keys()];
+  return [...registry.values()].filter((e) => e.addable !== false).map((e) => e.provider);
 }
 
 /**

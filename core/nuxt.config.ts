@@ -235,6 +235,13 @@ export default defineNuxtConfig({
     // (core/server/utils/connection-secrets.ts).
     connectionsSecretKey: process.env.CONNECTIONS_SECRET_KEY || "",
     connectionsSecretKeyPrevious: process.env.CONNECTIONS_SECRET_KEY_PREVIOUS || "",
+    // Plaid (docs/spec-bank-accounts.md §9): server-only, empty until the operator
+    // has an account. PLAID_ENV is `sandbox` or `production`; PLAID_REDIRECT_URI is
+    // the exact URI registered with Plaid for OAuth banks (/bank/oauth).
+    plaidClientId: process.env.PLAID_CLIENT_ID || "",
+    plaidSecret: process.env.PLAID_SECRET || "",
+    plaidEnv: process.env.PLAID_ENV || "",
+    plaidRedirectUri: process.env.PLAID_REDIRECT_URI || "",
     // SendGrid configuration
     sendgridApiKey: process.env.SENDGRID_API_KEY,
     // Universal invite email template (handles invitation, welcome, and accepted notification emails)

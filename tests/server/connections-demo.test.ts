@@ -54,7 +54,7 @@ describe("the demo serves both categories", () => {
     expect(demoAccessAdapter().provider).toBe("demo");
     expect(demoAccessAdapter().category).toBe("access_control");
     expect(demoCameraAdapter().category).toBe("cameras");
-    expect(PROVIDER_CATEGORIES.demo).toEqual(["access_control", "cameras"]);
+    expect(PROVIDER_CATEGORIES.demo).toEqual(["access_control", "cameras", "bank_feed"]);
   });
 
   it("always tests ok", async () => {
