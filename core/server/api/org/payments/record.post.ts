@@ -19,8 +19,9 @@
  */
 
 import { ledgerActorFor } from "#core/server/utils/member-names";
-import { createItem, readItems, updateItem } from "@directus/sdk";
+import { createItem, readItems } from "@directus/sdk";
 import { buildPaymentRecordedEntry, toLedgerAmount } from "#core/shared/ledger/entries";
+import { allocateTransaction, allocationDate, allocationsByFund } from "#core/server/utils/allocations";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -57,6 +58,12 @@ export default defineEventHandler(async (event) => {
           "amount",
           "amount_paid",
           "amount_remaining",
+          "organization",
+          "due_date",
+          "date_created",
+          "request_type",
+          "fund",
+          "paid_at",
           "member.id",
           "member.first_name",
           "member.last_name",
@@ -110,17 +117,25 @@ export default defineEventHandler(async (event) => {
     } as any)
   )) as { id?: string };
 
-  await directus.request(
-    updateItem("payment_requests", requestId, {
-      status: "paid",
-      amount_paid: total || amount,
-      amount_remaining: 0,
-      paid_at: paidAt,
-    } as any)
-  );
+  // The split goes through allocate.ts like an online payment's (Q5): the
+  // charge takes what it owes, anything over is the member's credit in
+  // Operating, and the rows put the cheque in its fund.
+  const booked = transaction?.id
+    ? await allocateTransaction(directus, {
+        orgId,
+        transactionId: String(transaction.id),
+        memberId,
+        date: allocationDate(paidAt),
+        amountCents: Math.round(amount * 100),
+        chargeIds: [requestId],
+        charges: [request],
+      })
+    : null;
 
   // A waiver of this charge still open has nothing left to give up (docs/spec-money-approvals.md).
-  await closeWaiversOfPaidCharge(orgId, requestId, await safeRequestOrigin(event).catch(() => null));
+  if (booked?.paidChargeIds.includes(requestId)) {
+    await closeWaiversOfPaidCharge(orgId, requestId, await safeRequestOrigin(event).catch(() => null));
+  }
 
   const user: any = session.user ?? {};
 
@@ -147,11 +162,15 @@ export default defineEventHandler(async (event) => {
     occurredAt: paidAt,
   });
 
+  const logged = entry && booked?.lines.length
+    ? { ...entry, payload: { ...entry.payload, allocations: allocationsByFund(booked.lines), credit: booked.creditCents / 100 } }
+    : entry;
+
   let recorded = false;
   let recordError: string | null = null;
-  if (entry) {
+  if (logged) {
     try {
-      await writeAuditEntry(entry);
+      await writeAuditEntry(logged);
       recorded = true;
     } catch (e: any) {
       console.error("[payments/record] audit write failed:", e);

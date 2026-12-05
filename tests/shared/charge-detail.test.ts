@@ -7,6 +7,7 @@ import { describe, it, expect } from "vitest";
 import {
   approvalView,
   chargeDetailFilter,
+  chargeFundName,
   chargeHome,
   chargeIdsOf,
   chargeReceipt,
@@ -15,6 +16,7 @@ import {
   paymentMethodLabel,
   paymentReference,
   paymentsCovering,
+  paymentsFromAllocations,
   splitChargeAndFees,
   waiverNote,
 } from "#core/shared/billing/charge-detail";
@@ -93,6 +95,46 @@ describe("paymentsCovering", () => {
   });
 });
 
+describe("paymentsFromAllocations", () => {
+  const auto = { ...card, id: "t-auto", amount: "500.00" };
+  const failed = { ...card, id: "tx-failed", status: "failed" };
+  const own = { ...manual, amount: "300.00" };
+  const rows = [
+    { kind: "payment", payment_request: "c-1", amount: "250.00", transaction: auto },
+    { kind: "payment", payment_request: { id: "c-2" }, amount: "250.00", transaction: auto },
+    { kind: "payment", payment_request: "c-2", amount: "250.00", transaction: failed },
+    { kind: "payment", payment_request: "c-2", amount: "250.00", transaction: own },
+    { kind: "credit", payment_request: null, amount: "50.00", transaction: own },
+    { kind: "payment", payment_request: "c-2", amount: "1.00", transaction: "tx-unexpanded" },
+  ];
+  it("finds the payments with a row on this charge, oldest first, only those that went through", () => {
+    const out = paymentsFromAllocations(rows, "c-2");
+    expect(out.map((p) => p.id)).toEqual(["abcdef12-3456", "t-auto"]);
+    // Covers counts charges paid, not the credit row.
+    expect(out.map((p) => p.covers)).toEqual([1, 2]);
+    expect(out.map((p) => p.applied)).toEqual([250, 250]);
+  });
+  it("nets a refund off what the charge took", () => {
+    const refunded = [...rows, { kind: "refund", payment_request: "c-2", amount: "-100.00", transaction: auto }];
+    expect(paymentsFromAllocations(refunded, "c-2").find((p) => p.id === "t-auto")?.applied).toBe(150);
+  });
+  it("leaves the transaction's links and metadata behind, and ignores another charge", () => {
+    const linked = { ...auto, payment_request: "c-1", metadata: { charge_ids: "c-1,c-2" } };
+    const [p] = paymentsFromAllocations([{ kind: "payment", payment_request: "c-1", amount: 250, transaction: linked as any }], "c-1");
+    expect(p).not.toHaveProperty("metadata");
+    expect(p).not.toHaveProperty("payment_request");
+    expect(paymentsFromAllocations(rows, "c-3")).toEqual([]);
+  });
+});
+
+describe("chargeFundName", () => {
+  it("is the charge's own fund, else Operating, else nothing", () => {
+    expect(chargeFundName({ fund: { name: "Roof Reserve" } }, { name: "Operating" })).toBe("Roof Reserve");
+    expect(chargeFundName({ fund: null }, { name: "Operating" })).toBe("Operating");
+    expect(chargeFundName({ fund: "f-unexpanded" }, null)).toBeNull();
+  });
+});
+
 describe("chargeReceipt", () => {
   it("is null until the charge is paid", () => {
     expect(chargeReceipt({ id: "c", status: "active" }, [card])).toBeNull();
@@ -123,6 +165,11 @@ describe("chargeReceipt", () => {
   it("still gives a receipt for a paid charge with no payment on file", () => {
     const r = chargeReceipt({ id: "0f9e8d7c-aaaa", status: "paid", amount: "180", paid_at: "2026-10-01" }, []);
     expect(r).toEqual({ paidOn: "2026-10-01", amount: 180, method: "Not recorded", reference: "HOA-0F9E8D7C", receiptUrl: null });
+  });
+
+  it("shows what this charge took when the allocations say, never the overpayment's credit", () => {
+    const over = { ...card, amount: "300.00", covers: 1, applied: 250 };
+    expect(chargeReceipt({ id: "c", status: "paid", amount: "250.00" }, [over])?.amount).toBe(250);
   });
 
   it("shows this charge's share of a payment that covered several", () => {

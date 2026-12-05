@@ -328,6 +328,38 @@ describe("a waiver still open when the charge is paid", () => {
   });
 });
 
+describe("Mark paid books allocations (docs/spec-funds.md Q5)", () => {
+  const allocs = () => state.db.payment_allocations ?? [];
+
+  it("writes the charge's allocation in its fund, through allocate.ts, and a second Mark paid writes none", async () => {
+    state.db.finance_funds = [
+      { id: "f-op", organization: ORG, kind: "operating", name: "Operating" },
+      { id: "f-roof", organization: ORG, kind: "reserve", name: "Roof Reserve" },
+    ];
+    charge(C.partly).fund = "f-roof";
+
+    const out = await h.record!(ev({ body: { orgId: ORG, paymentRequestId: C.partly } }));
+    expect(out.recordedPayment).toBe(true);
+    const tx = state.db.payment_transactions!.find((t) => t.stripe_payment_intent_id === `manual_${C.partly}`)!;
+    expect(tx).toMatchObject({ amount: 200, status: "succeeded" });
+    expect(allocs()).toEqual([
+      expect.objectContaining({ organization: ORG, transaction: tx.id, payment_request: C.partly, fund: "f-roof", member: ID.memberBob, kind: "payment", amount: 200 }),
+    ]);
+    expect(charge(C.partly)).toMatchObject({ status: "paid", amount_paid: 300, amount_remaining: 0 });
+    expect(cap.ledger.at(-1)?.payload).toMatchObject({ allocations: [{ fund: "f-roof", amount: 200 }], credit: 0 });
+
+    expect((await h.record!(ev({ body: { orgId: ORG, paymentRequestId: C.partly } }))).recordedPayment).toBe(false);
+    expect(allocs()).toHaveLength(1);
+  });
+
+  it("puts an unfunded charge in Operating, creating the fund when the community has none", async () => {
+    await h.record!(ev({ body: { orgId: ORG, paymentRequestId: C.open } }));
+    const funds = (state.db.finance_funds ?? []).filter((f) => f.organization === ORG && f.kind === "operating");
+    expect(funds).toHaveLength(1);
+    expect(allocs()).toEqual([expect.objectContaining({ payment_request: C.open, fund: funds[0]!.id, kind: "payment", amount: 300 })]);
+  });
+});
+
 describe("requests that raced", () => {
   it("a second waiver of one charge closes when the first is approved, with one entry", async () => {
     as(WHO.ann);

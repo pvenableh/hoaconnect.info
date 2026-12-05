@@ -50,7 +50,11 @@ const deliver = async (name: string) => {
   return handler({} as H3Event);
 };
 
+const OPERATING = "fund-operating";
 const txns = () => db.all("payment_transactions");
+const allocs = () => db.all("payment_allocations");
+/** Σ allocations in cents: the invariant is transaction amount − refunded. */
+const allocSum = () => allocs().reduce((s, r) => s + Math.round(r.amount * 100), 0);
 const request = () => db.one("payment_requests", REQUEST)!;
 const ledger = (type?: string) => db.all("org_audit_log", type ? { event_type: { _eq: type } } : undefined);
 const org = () => db.one("hoa_organizations", ORG)!;
@@ -76,6 +80,7 @@ beforeEach(() => {
   db.seed("payment_requests", [
     { id: REQUEST, organization: ORG, title: "November dues", amount: 250, amount_paid: 0, amount_remaining: 250, status: "active", due_date: "2026-11-01", paid_at: null },
   ]);
+  db.seed("finance_funds", [{ id: OPERATING, organization: ORG, name: "Operating", kind: "operating", status: "active" }]);
   receipts = [];
 
   constructEvent.mockImplementation((body: string) => JSON.parse(body));
@@ -117,6 +122,10 @@ describe("payment_intent.succeeded — replayed", () => {
       stripe_payment_intent_id: "pi_3QfixtureDues",
     });
     expect(request()).toMatchObject({ amount_paid: 250, amount_remaining: 0, status: "paid" });
+    // One allocation row, written once across the three deliveries.
+    expect(allocs()).toEqual([
+      expect.objectContaining({ organization: ORG, transaction: txns()[0]!.id, payment_request: REQUEST, fund: OPERATING, member: MEMBER, kind: "payment", amount: 250 }),
+    ]);
 
     const rows = ledger("payment_recorded");
     expect(rows).toHaveLength(1);
@@ -158,6 +167,9 @@ describe("charge.refunded — partial, then full, each replayed", () => {
 
     expect(txns()[0]).toMatchObject({ status: "succeeded", net_amount: 200 });
     expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50, status: "partially_paid" });
+    const back = allocs().filter((r) => r.kind === "refund");
+    expect(back).toEqual([expect.objectContaining({ payment_request: REQUEST, fund: OPERATING, amount: -50, refund_ref: "ch_3QfixtureDues:5000" })]);
+    expect(allocSum()).toBe(20000);
     const refunds = ledger("payment_refunded");
     expect(refunds).toHaveLength(1);
     expect(refunds[0]).toMatchObject({
@@ -174,6 +186,8 @@ describe("charge.refunded — partial, then full, each replayed", () => {
     await deliver("charge.refunded.partial.json"); // a late redelivery of the first refund
 
     expect(txns()[0]).toMatchObject({ status: "refunded", net_amount: 0 });
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50, -200]);
+    expect(allocSum()).toBe(0);
     // Due Nov 1 and now unpaid: overdue — not "partially_paid" at $0, and no paid_at.
     expect(request()).toMatchObject({ amount_paid: 0, amount_remaining: 250, status: "overdue", paid_at: null });
     const refunds = ledger("payment_refunded").map((r) => [r.payload.amount, r.payload.fully_refunded]);
@@ -228,9 +242,13 @@ describe("charge.refunded — one payment that covered two charges", () => {
     });
   });
 
-  it("the payment settled both charges", () => {
+  it("the payment settled both charges, one allocation row each", () => {
     expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
     expect(december()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(allocs().map((r) => [r.kind, r.payment_request, r.amount])).toEqual([
+      ["payment", REQUEST, 250],
+      ["payment", DECEMBER, 250],
+    ]);
   });
 
   it("a $100 partial refund comes off the newest charge only, once", async () => {
@@ -257,6 +275,13 @@ describe("charge.refunded — one payment that covered two charges", () => {
       [100, false],
       [400, true],
     ]);
+    // Newest first: December gives back 100, then its 150, then November its 250.
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => [r.payment_request, r.amount])).toEqual([
+      [DECEMBER, -100],
+      [DECEMBER, -150],
+      [REQUEST, -250],
+    ]);
+    expect(allocSum()).toBe(0);
   });
 
   it("a refund that reaches into the older charge takes the newest down to zero first", async () => {
@@ -264,6 +289,66 @@ describe("charge.refunded — one payment that covered two charges", () => {
 
     expect(december()).toMatchObject({ amount_paid: 0 });
     expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50, status: "partially_paid" });
+  });
+});
+
+describe("payment_intent.succeeded — overpayment and another community's charge", () => {
+  const OTHER_ORG = "99999999-9999-4999-8999-999999999999";
+  const THEIRS = "55555555-5555-4555-8555-555555555555";
+  const deliverEdited = async (name: string, edit: (o: any) => void) => {
+    const event = JSON.parse(fixture(name));
+    edit(event.data.object);
+    rawBody = JSON.stringify(event);
+    return handler({} as H3Event);
+  };
+  const pay = (cents: number, ids: string) =>
+    deliverEdited("payment_intent.succeeded.json", (pi) => {
+      pi.amount = pi.amount_received = cents;
+      pi.metadata = { organization_id: ORG, member_id: MEMBER, charge_ids: ids };
+    });
+
+  beforeEach(() => {
+    db.seed("payment_requests", [
+      { id: THEIRS, organization: OTHER_ORG, title: "Their dues", amount: 250, amount_paid: 0, amount_remaining: 250, status: "active", due_date: "2026-10-01", paid_at: null },
+    ]);
+  });
+
+  it("never credits a charge id from another community: the money is this member's credit", async () => {
+    await pay(25000, `${THEIRS}`);
+    await pay(25000, `${THEIRS}`);
+
+    expect(db.one("payment_requests", THEIRS)).toMatchObject({ amount_paid: 0, status: "active" });
+    expect(allocs()).toEqual([expect.objectContaining({ kind: "credit", payment_request: null, fund: OPERATING, amount: 250 })]);
+  });
+
+  it("an overpayment pays the charge to its amount and books the rest as credit; a refund takes the credit first", async () => {
+    await pay(30000, `${REQUEST},${THEIRS}`);
+    expect(request()).toMatchObject({ amount_paid: 250, amount_remaining: 0, status: "paid" });
+    expect(allocs().map((r) => [r.kind, r.payment_request, r.amount])).toEqual([
+      ["payment", REQUEST, 250],
+      ["credit", null, 50],
+    ]);
+
+    await deliverEdited("charge.refunded.partial.json", (c) => {
+      c.amount = c.amount_captured = 30000;
+      c.amount_refunded = 7000;
+      c.refunded = false;
+    });
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => [r.payment_request, r.amount])).toEqual([
+      [null, -50],
+      [REQUEST, -20],
+    ]);
+    expect(request()).toMatchObject({ amount_paid: 230, status: "partially_paid" });
+    expect(allocSum()).toBe(23000);
+  });
+
+  it("creates the operating fund for a community that has none yet, once", async () => {
+    db.rows.set("finance_funds", []);
+    await pay(25000, REQUEST);
+    await pay(25000, REQUEST);
+    const funds = db.all("finance_funds");
+    expect(funds).toEqual([expect.objectContaining({ organization: ORG, kind: "operating", name: "Operating" })]);
+    expect(allocs()).toEqual([expect.objectContaining({ fund: funds[0]!.id, payment_request: REQUEST })]);
   });
 });
 

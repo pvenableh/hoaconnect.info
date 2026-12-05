@@ -4,13 +4,13 @@
 // (core/server/api/org/money/my-charges/[id].get.ts) reads the rows and these
 // decide what they say.
 //
-// A payment is a `payment_transactions` row. A one-charge payment links it by
-// `payment_request`; autopay pays several charges at once and records them all
-// in the PaymentIntent metadata's `charge_ids` (comma-separated), which the
-// webhook books onto the transaction's `metadata`, linking `payment_request`
-// to the first only. Stripe payments carry the method and last four; an
-// admin's "Mark paid" writes one with a `manual_<charge id>` intent id
-// (core/server/api/org/payments/record.post.ts).
+// A payment is a `payment_transactions` row; which charges it paid, and how
+// much of it each took, are its `payment_allocations` rows (docs/spec-funds.md
+// §2), written by the webhook and by an admin's "Mark paid"
+// (core/server/api/org/payments/record.post.ts, a `manual_<charge id>` intent
+// id). Stripe payments carry the method and last four. The older link — the
+// transaction's `payment_request` plus the metadata's `charge_ids` — is still
+// read by `chargeIdsOf` for the Pay list.
 import { num } from "../home/glances";
 
 const dollars = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
@@ -27,6 +27,8 @@ export interface DetailPayment {
   receipt_url?: string | null;
   /** How many charges this one payment covers (1 unless autopay paid several). */
   covers?: number;
+  /** What this payment put on this charge, after any refund (from its allocations). */
+  applied?: number;
 }
 
 /** A transaction as the server reads it: the links that say which charges it pays. */
@@ -129,6 +131,59 @@ export function paymentsCovering(rows: StoredPayment[], chargeId: string): Detai
     });
 }
 
+/** A `payment_allocations` row as the charge page reads it, its transaction expanded. */
+export interface StoredAllocation {
+  kind?: string | null;
+  amount?: number | string | null;
+  payment_request?: string | { id: string } | null;
+  transaction?: DetailPayment | string | null;
+}
+
+const cents = (v: unknown) => Math.round(num(v) * 100);
+const idOf = (v: string | { id: string } | null | undefined) => (v && typeof v === "object" ? v.id : v) ?? null;
+
+/**
+ * The payments that went through for this charge, oldest first, from the
+ * member's allocation rows: a payment counts when one of its rows is on this
+ * charge. `covers` is how many charges the payment paid; `applied` what this
+ * charge took of it, net of refunds.
+ */
+export function paymentsFromAllocations(rows: StoredAllocation[], chargeId: string): DetailPayment[] {
+  const byTx = new Map<string, { tx: DetailPayment; rows: StoredAllocation[] }>();
+  for (const r of rows) {
+    const tx = r.transaction && typeof r.transaction === "object" ? r.transaction : null;
+    if (!tx?.id) continue;
+    const key = String(tx.id);
+    if (!byTx.has(key)) byTx.set(key, { tx, rows: [] });
+    byTx.get(key)!.rows.push(r);
+  }
+  const out: DetailPayment[] = [];
+  for (const { tx, rows: mine } of byTx.values()) {
+    if (tx.status !== "succeeded") continue;
+    const here = mine.filter((r) => String(idOf(r.payment_request) ?? "") === String(chargeId));
+    if (!here.length) continue;
+    const paid = new Set(
+      mine
+        .filter((r) => (r.kind === "payment" || r.kind === "credit_applied") && cents(r.amount) > 0 && idOf(r.payment_request))
+        .map((r) => String(idOf(r.payment_request)))
+    );
+    const applied = here.reduce((s, r) => s + cents(r.amount), 0) / 100;
+    // The page needs neither the transaction's links nor its PaymentIntent keys.
+    const { payment_request: _link, metadata: _meta, ...rest } = tx as StoredPayment;
+    out.push({ ...rest, covers: Math.max(1, paid.size), applied });
+  }
+  return out.sort((a, b) => time(a.date_created) - time(b.date_created));
+}
+
+/** The fund a charge is in, by name: its own, else the community's operating fund. */
+export function chargeFundName(
+  charge: { fund?: { name?: string | null } | string | null },
+  operating: { name?: string | null } | null | undefined
+): string | null {
+  const own = charge.fund && typeof charge.fund === "object" ? charge.fund.name : null;
+  return own || operating?.name || null;
+}
+
 /**
  * The receipt, for a paid charge only. A charge paid in parts names each
  * method once. When a payment covers several charges its amount is all of
@@ -140,11 +195,14 @@ export function chargeReceipt(charge: DetailCharge, payments: DetailPayment[]): 
   const last = payments[payments.length - 1];
   const shared = payments.some((p) => (p.covers ?? 1) > 1);
   const paidTotal = payments.reduce((s, p) => s + num(p.amount), 0);
+  // From allocations, what this charge took is known exactly (an overpayment's
+  // credit and other charges' shares left out).
+  const applied = Math.round(payments.reduce((s, p) => s + (p.applied ?? 0), 0) * 100) / 100;
   const ownShare = num(charge.amount_paid) || num(charge.amount);
   const methods = [...new Set(payments.map(paymentMethodLabel))];
   return {
     paidOn: charge.paid_at ?? last?.date_created ?? null,
-    amount: shared || paidTotal <= 0 ? ownShare : paidTotal,
+    amount: applied > 0 ? applied : shared || paidTotal <= 0 ? ownShare : paidTotal,
     method: methods.length ? methods.join(", ") : "Not recorded",
     reference: last ? paymentReference(last) : `HOA-${String(charge.id).slice(0, 8).toUpperCase()}`,
     receiptUrl: last?.receipt_url ?? null,

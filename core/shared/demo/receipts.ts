@@ -12,7 +12,13 @@
 // read as recorded by the community (an admin's "Mark paid", `manual_<charge
 // id>`, as core/server/api/org/payments/record.post.ts writes); each member's
 // two most recent read as a card ending 4242.
+//
+// Each payment then gets its `payment_allocations` rows, split by allocate.ts
+// as a real payment's are (docs/spec-funds.md §2), so fund balances and the
+// charge page read the demo's payments the same way: planDemoAllocations.
 import { DEMO_SEED_NOTE } from "./round3";
+import { allocatePayment } from "../funds/allocate";
+import { cents, fromCents } from "../money/charge-corrections";
 
 /** The notes that mark a charge as the seed's: the ledger's, and the six-login scenario's. */
 export const SEEDED_CHARGE_NOTES = [DEMO_SEED_NOTE, "Demo scenario"] as const;
@@ -30,6 +36,10 @@ export interface DemoPaidCharge {
   paid_at?: string | null;
   status?: string | null;
   notes?: string | null;
+  /** Null reads as the operating fund. */
+  fund?: string | { id: string } | null;
+  due_date?: string | null;
+  request_type?: string | null;
 }
 
 export interface DemoPaymentRow {
@@ -155,4 +165,67 @@ export function planDemoPayments(
     });
 
   return { create, remove, redate };
+}
+
+/** A demo payment as written (it has an id now). */
+export interface DemoBookedPayment {
+  id: string;
+  organization: string;
+  member: string | { id: string } | null;
+  payment_request?: string | { id: string } | null;
+  status?: string | null;
+  amount?: number | string | null;
+  notes?: string | null;
+  date_created?: string | null;
+}
+
+export interface DemoAllocationWrite {
+  organization: string;
+  transaction: string;
+  payment_request: string | null;
+  fund: string;
+  member: string | null;
+  kind: "payment" | "credit" | "credit_applied" | "refund";
+  amount: number;
+  date: string;
+}
+
+/**
+ * The allocation rows the seed's payments still lack. Only the seed's own
+ * succeeded payments, and only those with no allocation row yet, so a rerun
+ * writes nothing. Each pays its one charge (in the charge's fund, else
+ * Operating); anything over the charge is credit, as allocatePayment says.
+ */
+export function planDemoAllocations(input: {
+  payments: DemoBookedPayment[];
+  charges: DemoPaidCharge[];
+  /** The transactions that already have allocation rows. */
+  allocated: Array<string | { id: string }>;
+  operatingFundId: string;
+}): DemoAllocationWrite[] {
+  const done = new Set(input.allocated.map((t) => String(idOf(t))));
+  const charges = new Map(input.charges.map((c) => [String(c.id), c]));
+  return input.payments
+    .filter((p) => p.notes === DEMO_SEED_NOTE && p.status === "succeeded" && !done.has(String(p.id)))
+    .flatMap((p) => {
+      const charge = charges.get(String(idOf(p.payment_request ?? null)));
+      const { lines } = allocatePayment({
+        amountCents: cents(p.amount),
+        charges: charge
+          ? [{ id: String(charge.id), fundId: idOf(charge.fund ?? null), remainingCents: cents(charge.amount), dueDate: charge.due_date ?? null, requestType: charge.request_type ?? null }]
+          : [],
+        operatingFundId: input.operatingFundId,
+      });
+      const date = (p.date_created ?? charge?.paid_at ?? new Date(0).toISOString()).slice(0, 10);
+      return lines.map((l) => ({
+        organization: p.organization,
+        transaction: String(p.id),
+        payment_request: l.chargeId,
+        fund: l.fundId,
+        member: idOf(p.member) ? String(idOf(p.member)) : null,
+        kind: l.kind,
+        amount: fromCents(l.amountCents),
+        date,
+      }));
+    });
 }

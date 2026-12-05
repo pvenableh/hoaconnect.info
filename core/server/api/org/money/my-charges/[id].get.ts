@@ -5,15 +5,17 @@
  * approvals on them.
  *
  * Members can read their own charges and transactions in Directus, but not
- * `money_approvals`, and a payment that covers several charges (autopay) links
- * only the first by `payment_request`; the rest are in its metadata. So this
- * reads with the server token, and scopes every read itself:
+ * `money_approvals` or `payment_allocations` (which say which charges each
+ * payment paid, docs/spec-funds.md §2). So this reads with the server token,
+ * and scopes every read itself:
  *
  *  - 403 unless the caller is an active member of this community;
  *  - the charge is read only among this community's rows whose member is the
  *    caller (`member.user`, the member policy's own-rows rule), so someone
  *    else's charge, or one in another community, is a 404;
- *  - payments are the charge member's own, in this community;
+ *  - payments come from the charge member's own allocation rows, in this
+ *    community, each with its transaction;
+ *  - the charge and its fees carry their fund's name (none: Operating);
  *  - approvals are cut to kind, state, amount and decided date: never who
  *    asked, who voted, or why (approvalView).
  *
@@ -22,22 +24,25 @@
 import {
   approvalView,
   chargeDetailFilter,
-  paymentsCovering,
+  chargeFundName,
+  paymentsFromAllocations,
   splitChargeAndFees,
   type ChargeApprovalView,
-  type StoredPayment,
+  type StoredAllocation,
 } from "#core/shared/billing/charge-detail";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "source_id",
   "amount", "amount_paid", "amount_remaining", "due_date", "paid_at", "period_start", "period_end",
-  "waiver", "withdrawn_at", "organization", "member.id", "unit.unit_number",
+  "waiver", "withdrawn_at", "organization", "member.id", "unit.unit_number", "fund.id", "fund.name",
   "member.units.is_primary_unit", "member.units.end_date", "member.units.unit_id.unit_number",
 ];
 
-const PAYMENT_FIELDS = [
-  "id", "amount", "status", "date_created", "stripe_payment_method", "last4",
-  "stripe_payment_intent_id", "stripe_charge_id", "receipt_url", "payment_request", "metadata",
+const ALLOCATION_FIELDS = [
+  "kind", "amount", "payment_request",
+  ...["id", "amount", "status", "date_created", "stripe_payment_method", "last4", "stripe_payment_intent_id", "stripe_charge_id", "receipt_url"].map(
+    (f) => `transaction.${f}`
+  ),
 ];
 
 export default defineEventHandler(async (event) => {
@@ -64,13 +69,19 @@ export default defineEventHandler(async (event) => {
   const memberId = typeof charge.member === "object" && charge.member ? String(charge.member.id) : String(charge.member);
   const subjects = [String(charge.id), ...lateFees.map((f: any) => String(f.id))];
 
-  const { payments, approvals } = await readItemsBatch({
-    payments: {
-      collection: "payment_transactions",
-      filter: { organization: { _eq: orgId }, member: { _eq: memberId }, status: { _eq: "succeeded" } },
-      fields: PAYMENT_FIELDS,
+  const { allocations, operating, approvals } = await readItemsBatch({
+    allocations: {
+      collection: "payment_allocations",
+      filter: { organization: { _eq: orgId }, member: { _eq: memberId } },
+      fields: ALLOCATION_FIELDS,
       sort: ["date_created"],
-      limit: 500,
+      limit: 2000,
+    },
+    operating: {
+      collection: "finance_funds",
+      filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } },
+      fields: ["id", "name"],
+      limit: 1,
     },
     approvals: {
       collection: "money_approvals",
@@ -81,10 +92,13 @@ export default defineEventHandler(async (event) => {
     },
   });
 
+  const op = (operating ?? [])[0] as { name?: string | null } | undefined;
+  const withFund = <T extends { fund?: any }>(c: T) => ({ ...c, fundName: chargeFundName(c, op) });
+
   return {
-    charge,
-    lateFees,
-    payments: paymentsCovering((payments ?? []) as StoredPayment[], id),
+    charge: withFund(charge),
+    lateFees: lateFees.map(withFund),
+    payments: paymentsFromAllocations((allocations ?? []) as StoredAllocation[], id),
     approvals: (approvals ?? []).map(approvalView).filter((a: ChargeApprovalView | null): a is ChargeApprovalView => !!a),
   };
 });

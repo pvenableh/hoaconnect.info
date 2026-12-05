@@ -1,8 +1,8 @@
 /**
  * GET /api/org/money/my-charges/[id]: a resident's own charge, with its late
- * fees, the payments that cover it (autopay's several-charge payments
- * included) and the board's waive and move approvals, cut to what a resident
- * may see. Someone else's charge, or one in another community, is refused.
+ * fees, its fund, the payments that cover it (from their allocation rows,
+ * autopay's several-charge payments included) and the board's waive and move
+ * approvals, cut to what a resident may see. Someone else's charge, or one in another community, is refused.
  *
  * The reads go through a small in-memory Directus that applies each filter
  * (_and, _or, _eq, _neq, _in, and `member.user`), so the route's own scoping is
@@ -48,6 +48,14 @@ const charge = (over: Record<string, any>) => ({
   amount: "250.00",
   ...over,
 });
+/** An allocation row, its transaction expanded as the batch read returns it. */
+const alloc = (t: Record<string, any>, over: Record<string, any>) => ({
+  organization: t.organization,
+  member: typeof t.member === "object" ? t.member.id : t.member,
+  kind: "payment",
+  transaction: t,
+  ...over,
+});
 const tx = (over: Record<string, any>) => ({
   organization: LENOX,
   member: OWEN,
@@ -64,11 +72,25 @@ beforeEach(() => {
   session = { user: { id: "u-owen" } };
   memberOf = [LENOX];
   batches = [];
+  const auto = tx({ id: "t-auto", amount: "500.00", payment_request: "c-sep", metadata: { charge_ids: "c-sep,c-oct", autopay: "true" }, stripe_payment_method: "card", last4: "4242" });
+  const failed = tx({ id: "t-failed", status: "failed", payment_request: "c-oct" });
+  const sofias = tx({ id: "t-sofia", member: SOFIA, payment_request: "c-oct", metadata: { charge_ids: "c-oct" } });
   TABLES = {
+    finance_funds: [
+      { id: "f-op", organization: LENOX, kind: "operating", name: "Operating" },
+      { id: "f-res", organization: LENOX, kind: "reserve", name: "Roof Reserve" },
+      { id: "f-other", organization: OTHER, kind: "operating", name: "Their Operating" },
+    ],
+    payment_allocations: [
+      alloc(auto, { payment_request: "c-sep", fund: "f-op", amount: "250.00" }),
+      alloc(auto, { payment_request: "c-oct", fund: "f-res", amount: "250.00" }),
+      alloc(failed, { payment_request: "c-oct", fund: "f-op", amount: "250.00" }),
+      alloc(sofias, { payment_request: "c-oct", fund: "f-op", amount: "250.00" }),
+    ],
     payment_requests: [
       charge({ id: "c-nov", title: "Monthly dues — November 2026", status: "overdue" }),
       charge({ id: "fee-nov", title: "Late fee — due November 1", request_type: "late_fee", source_id: "c-nov", amount: "25.00" }),
-      charge({ id: "c-oct", title: "Monthly dues — October 2026", status: "paid", amount_paid: "250.00" }),
+      charge({ id: "c-oct", title: "Monthly dues — October 2026", status: "paid", amount_paid: "250.00", fund: { id: "f-res", name: "Roof Reserve" } }),
       charge({ id: "c-sep", title: "Monthly dues — September 2026", status: "paid", amount_paid: "250.00" }),
       charge({ id: "c-sofia", member: SOFIA }),
       charge({ id: "c-elsewhere", organization: OTHER, member: OWEN_ELSEWHERE }),
@@ -129,19 +151,28 @@ describe("a resident's own charge", () => {
     expect(JSON.stringify(out.approvals)).not.toMatch(/Hardship|u-admin|requested_by|reason/);
   });
 
-  it("finds a payment that covers several charges by any of them, not only the first linked", async () => {
+  it("finds a payment that covers several charges by any of them, from its allocations", async () => {
     const oct = await call("c-oct");
     expect(oct.payments.map((p: any) => p.id)).toEqual(["t-auto"]);
-    expect(oct.payments[0]).toMatchObject({ covers: 2, last4: "4242" });
+    expect(oct.payments[0]).toMatchObject({ covers: 2, applied: 250, last4: "4242" });
     expect(oct.payments[0]).not.toHaveProperty("metadata");
     const sep = await call("c-sep");
     expect(sep.payments.map((p: any) => p.id)).toEqual(["t-auto"]);
   });
 
-  it("reads only the charge member's own payments, in this community", async () => {
+  it("names the fund of the charge and of each late fee; none set reads as Operating", async () => {
+    expect((await call("c-oct")).charge.fundName).toBe("Roof Reserve");
+    const nov = await call("c-nov");
+    expect(nov.charge.fundName).toBe("Operating");
+    expect(nov.lateFees[0].fundName).toBe("Operating");
+  });
+
+  it("reads only the charge member's own allocations, in this community", async () => {
     await call("c-oct");
-    const payments = batches[1].payments;
-    expect(payments.filter._and ?? payments.filter).toMatchObject({ organization: { _eq: LENOX }, member: { _eq: OWEN.id } });
+    const { allocations, operating } = batches[1];
+    expect(allocations.collection).toBe("payment_allocations");
+    expect(allocations.filter).toEqual({ organization: { _eq: LENOX }, member: { _eq: OWEN.id } });
+    expect(operating.filter).toEqual({ organization: { _eq: LENOX }, kind: { _eq: "operating" } });
   });
 });
 
