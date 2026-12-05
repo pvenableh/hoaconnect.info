@@ -40,6 +40,7 @@ import {
   MAX_SECRET_HINT_LENGTH,
   MAX_VIEW_SUBJECT_LENGTH,
 } from "../core/shared/connections/records";
+import { directusExists } from "./lib/directus-exists";
 
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -72,14 +73,17 @@ async function directusFetch(endpoint: string, options: RequestInit = {}): Promi
   return text ? JSON.parse(text) : null;
 }
 
-async function exists(endpoint: string): Promise<boolean> {
-  try {
-    await directusFetch(endpoint);
-    return true;
-  } catch {
-    return false;
-  }
-}
+/**
+ * Absent only when Directus says so (403/404). A 503 "Under pressure", a 5xx
+ * or a network error is retried with backoff, then stops the run, never read
+ * as "absent" (scripts/lib/directus-exists.ts).
+ */
+const exists = (endpoint: string): Promise<boolean> =>
+  directusExists(endpoint, {
+    baseUrl: DIRECTUS_URL!,
+    token: DIRECTUS_STATIC_TOKEN!,
+    onRetry: ({ endpoint: e, reason, waitMs }) => console.log(`   ⏳ ${e}: ${reason}, retrying in ${waitMs / 1000}s`),
+  });
 
 /** Collections created in this run, so a dry run knows their fields are new too. */
 const plannedCollections = new Set<string>();
