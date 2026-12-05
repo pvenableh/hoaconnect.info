@@ -188,7 +188,7 @@ Members and board seats without the area get the same plain `404 Not found` from
    - Add the four `_TEST` values to Vercel's Preview and Development environments.
    - When the prices are confirmed, run `pnpm stripe:addon-prices --mode=live` and set the four `_LIVE` values in Vercel's Production environment.
    Until a mode's values are set, turning an add-on on answers 503.
-2. **Confirm the placeholder prices:** $25/month and $250/year for each category.
+2. **Prices confirmed** (2026-12-05): $25/month and $250/year for each category, kept until a few communities use it. The live run can go ahead.
 3. **Deploy**, so Vercel picks up the `connections-sweep` cron (`40 3 * * *`). Every environment needs `CONNECTIONS_SECRET_KEY`.
 4. **Enter a Swiftlane token and a Verkada key** through Setup › Connections on a real community, then run the live checks below.
 
