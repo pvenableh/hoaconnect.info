@@ -22,6 +22,7 @@ import { ledgerActorFor } from "#core/server/utils/member-names";
 import { createItem, readItems } from "@directus/sdk";
 import { buildPaymentRecordedEntry } from "#core/shared/ledger/entries";
 import { allocateTransaction, allocationDate, allocationsByFund, asApplyOrder, toAllocCharge } from "#core/server/utils/allocations";
+import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -105,19 +106,28 @@ export default defineEventHandler(async (event) => {
 
   const paidAt = new Date().toISOString();
 
-  const transaction = (await directus.request(
-    createItem("payment_transactions", {
-      organization: orgId,
-      member: memberId,
-      payment_request: requestId,
-      amount,
-      currency: "usd",
-      status: "succeeded",
-      description: `Manual payment — ${request.title ?? "charge"}`,
-      stripe_payment_intent_id: `manual_${requestId}`,
-      notes: "Recorded manually by an admin (offline payment).",
-    } as any)
-  )) as { id?: string };
+  // `stripe_payment_intent_id` is UNIQUE on the instance, and a manual one is
+  // `manual_<charge>`: a second click racing the first is refused here, and
+  // reads as already settled (the first click books it).
+  let transaction: { id?: string };
+  try {
+    transaction = (await directus.request(
+      createItem("payment_transactions", {
+        organization: orgId,
+        member: memberId,
+        payment_request: requestId,
+        amount,
+        currency: "usd",
+        status: "succeeded",
+        description: `Manual payment — ${request.title ?? "charge"}`,
+        stripe_payment_intent_id: `manual_${requestId}`,
+        notes: "Recorded manually by an admin (offline payment).",
+      } as any)
+    )) as { id?: string };
+  } catch (e) {
+    if (!isRecordNotUnique(e)) throw e;
+    return { recordedPayment: false, recorded: false, recordError: null, summary: null };
+  }
 
   // The split goes through allocate.ts like an online payment's (Q5): the
   // charge takes what it owes, anything over is the member's credit in

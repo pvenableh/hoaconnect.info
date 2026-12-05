@@ -15,7 +15,7 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
 import { MemoryDirectus } from "./support/memory-directus";
 
@@ -62,7 +62,9 @@ const org = () => db.one("hoa_organizations", ORG)!;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "log").mockImplementation(() => {});
-  db = new MemoryDirectus();
+  // As on the instance: the intent id is unique; dedupe_key once the operator
+  // has run `pnpm create:funds-dedupe` (written only with FUNDS_DEDUPE_KEYS=1).
+  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"] });
   db.seed("hoa_organizations", [
     {
       id: ORG,
@@ -203,6 +205,43 @@ describe("charge.refunded — partial, then full, each replayed", () => {
     const before = { ...ledger("payment_recorded")[0] };
     await deliver("charge.refunded.full.json");
     expect(ledger("payment_recorded")).toEqual([before]);
+  });
+});
+
+describe("two deliveries at the same instant (FUNDS_DEDUPE_KEYS=1)", () => {
+  beforeEach(() => vi.stubEnv("FUNDS_DEDUPE_KEYS", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+  const creates = (op: string, collection: string) => db.ops.filter((o) => o.op === op && o.collection === collection).length;
+
+  it("payment_intent.succeeded: the second is refused by the unique intent id and books nothing", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    rawBody = fixture("payment_intent.succeeded.json");
+    expect(await Promise.all([handler({} as H3Event), handler({} as H3Event)])).toEqual([{ received: true }, { received: true }]);
+
+    expect(creates("createItem", "payment_transactions")).toBe(2); // both passed the read
+    expect(txns()).toHaveLength(1);
+    expect(allocs()).toEqual([expect.objectContaining({ kind: "payment", amount: 250, dedupe_key: `pay:${txns()[0]!.id}:${REQUEST}` })]);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(ledger("payment_recorded")).toHaveLength(1);
+    expect(receipts).toHaveLength(1);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("charge.refunded: one set of refund rows, the charge moved once, one net and one ledger entry", async () => {
+    await deliver("payment_intent.succeeded.json");
+    await deliver("charge.succeeded.json");
+    rawBody = fixture("charge.refunded.partial.json");
+    expect(await Promise.all([handler({} as H3Event), handler({} as H3Event)])).toEqual([{ received: true }, { received: true }]);
+
+    // Both planned the reversal and tried to write it.
+    expect(db.ops.filter((o) => o.op === "createItems" && o.collection === "payment_allocations" && o.data[0]?.kind === "refund")).toHaveLength(2);
+    expect(allocs().filter((r) => r.kind === "refund")).toEqual([
+      expect.objectContaining({ amount: -50, refund_ref: "ch_3QfixtureDues:5000", dedupe_key: `refund:ch_3QfixtureDues:5000:${REQUEST}` }),
+    ]);
+    expect(allocSum()).toBe(20000);
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50, status: "partially_paid" });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(ledger("payment_refunded")).toHaveLength(1);
   });
 });
 

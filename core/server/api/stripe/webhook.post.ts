@@ -6,6 +6,7 @@ import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shar
 import { planChargeRefund } from '#core/shared/billing/refund';
 import { parseChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, reverseTransaction } from '#core/server/utils/allocations';
+import { isRecordNotUnique } from '#core/shared/funds/dedupe';
 import type { AllocLine } from '#core/shared/funds/allocate';
 import { orgStatusForStripeSubscription } from '#core/shared/billing/subscription-status';
 import { isHoaConnectObject } from '#core/shared/billing/stripe-app';
@@ -273,9 +274,16 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
 		};
 
-		const transaction = (await directus.request(
-			createItem('payment_transactions', transactionData)
-		)) as { id?: string };
+		// stripe_payment_intent_id is UNIQUE on the instance: a second delivery
+		// racing past the check above is refused here, and that is a replay.
+		let transaction: { id?: string };
+		try {
+			transaction = (await directus.request(createItem('payment_transactions', transactionData))) as { id?: string };
+		} catch (err) {
+			if (!isRecordNotUnique(err)) throw err;
+			console.log(`Payment intent ${paymentIntent.id} recorded by a concurrent delivery — skipping duplicate`);
+			return;
+		}
 
 		// Split it across the charges (this org's only) through allocate.ts and
 		// keep the split as payment_allocations rows: oldest due first, each
@@ -449,7 +457,7 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 		// charges that do not show them yet).
 		const txOrg = typeof transaction.organization === 'string' ? transaction.organization : transaction.organization?.id;
 		if (txOrg) {
-			const { paidChargeIds } = await reverseTransaction(directus, {
+			const { paidChargeIds, concurrent } = await reverseTransaction(directus, {
 				orgId: txOrg,
 				transactionId: transaction.id,
 				memberId: (typeof transaction.member === 'string' ? transaction.member : transaction.member?.id) || null,
@@ -459,6 +467,12 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 				refundedToDateCents: charge.amount_refunded,
 			});
 			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(txOrg, id);
+			if (concurrent) {
+				// Another delivery of this refund wrote the rows (payment_allocations.dedupe_key)
+				// and writes the net and the ledger entry; if it fails, Stripe's resend finishes.
+				console.log(`Refund for charge ${charge.id} is being applied by a concurrent delivery — skipping duplicate`);
+				return;
+			}
 		}
 
 		await directus.request(

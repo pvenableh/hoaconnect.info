@@ -68,6 +68,7 @@ import {
   type ApplyOrder,
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
+import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
@@ -357,23 +358,40 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
 
   const today = AS_OF;
   const nowIso = new Date().toISOString();
+  const dedupe = fundsDedupeKeysOn();
+  const heldBefore = new Map(credits.map((c) => [`${c.transactionId}|${c.memberId}`, c.cents]));
   for (const plan of plans) {
     const used = plan.lines.filter((l) => l.chargeId).reduce((s, l) => s + l.amountCents, 0);
     if (!DRY_RUN) {
-      // One request: the pair lands together or not at all.
-      await directus.request(
-        createItems("payment_allocations" as any, plan.lines.map((l) => ({
-          organization: org.id,
-          transaction: plan.transactionId,
-          payment_request: l.chargeId,
-          fund: l.fundId,
-          member: plan.memberId,
-          kind: l.kind,
-          amount: fromCents(l.amountCents),
-          date: today,
-          refund_ref: null,
-        })) as any),
-      );
+      const held = heldBefore.get(`${plan.transactionId}|${plan.memberId}`) ?? 0;
+      try {
+        // One request: the pair lands together or not at all.
+        await directus.request(
+          createItems("payment_allocations" as any, plan.lines.map((l) => ({
+            organization: org.id,
+            transaction: plan.transactionId,
+            payment_request: l.chargeId,
+            fund: l.fundId,
+            member: plan.memberId,
+            kind: l.kind,
+            amount: fromCents(l.amountCents),
+            date: today,
+            refund_ref: null,
+            ...(dedupe ? { dedupe_key: creditAppliedDedupeKey(plan.transactionId, held, l) } : {}),
+          })) as any),
+        );
+      } catch (e) {
+        if (!isRecordNotUnique(e)) throw e;
+        // An overlapping run applied this credit (payment_allocations.dedupe_key)
+        // and moves the charges; take its numbers for the steps after this one.
+        const ids = [...new Set(plan.lines.map((l) => l.chargeId).filter((x): x is string => !!x))];
+        const fresh = ids.length
+          ? await items("payment_requests", { filter: { id: { _in: ids } }, fields: ["id", "amount_paid", "amount_remaining", "status", "paid_at"] })
+          : [];
+        for (const r of fresh) Object.assign(byId.get(String(r.id)) ?? {}, r);
+        console.log(`   credit from transaction ${plan.transactionId} already applied by another run · member ${plan.memberId}`);
+        continue;
+      }
     }
     const touched = [...new Set(plan.lines.map((l) => l.chargeId).filter((x): x is string => !!x))].map((cid) => byId.get(cid)).filter(Boolean);
     for (const u of chargeUpdates(plan.lines, touched.map((c: any) => ({ id: String(c.id), amount: c.amount, amount_paid: c.amount_paid, due_date: c.due_date ?? null })), nowIso)) {

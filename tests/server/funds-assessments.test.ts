@@ -58,6 +58,10 @@ function request(op: any): any {
   if (op.cmd === "read") return readSpec(db, { collection: op.collection, ...op.query });
   state.writes.push(`${op.cmd}:${op.collection}`);
   if (op.cmd === "createMany" && op.collection === "payment_requests" && state.failCharges) throw new Error("directus down");
+  // payment_requests.dedupe_key is unique (scripts/create-funds-dedupe-keys.ts); one create is all or nothing.
+  if (op.cmd === "createMany" && op.collection === "payment_requests" && op.data.some((d: any) => d.dedupe_key && table.some((r: any) => r.dedupe_key === d.dedupe_key))) {
+    throw Object.assign(new Error("unique"), { errors: [{ message: "unique", extensions: { code: "RECORD_NOT_UNIQUE" } }] });
+  }
   if (op.cmd === "create" || op.cmd === "createMany") {
     const made = (op.cmd === "create" ? [op.data] : op.data).map((d: any) => {
       const row = { id: U(++counter), ...d };
@@ -200,6 +204,25 @@ describe("publish", () => {
     expect(state.writes.length).toBe(writes);
     expect(written()).toHaveLength(first.created);
     expect(state.ledger).toHaveLength(1);
+  });
+
+  it("two publishes at the same instant: one set of charges, one fund, the loser answers as a replay", async () => {
+    vi.stubEnv("FUNDS_DEDUPE_KEYS", "1");
+    try {
+      const results = await Promise.all([pub(), pub()]);
+      // Both passed the key check and wrote (a fund, then charges).
+      expect(state.writes.filter((w: string) => w === "createMany:payment_requests")).toHaveLength(2);
+      const won = results.find((r) => !r.replayed)!;
+      const lost = results.find((r) => r.replayed)!;
+      expect(lost).toMatchObject({ replayed: true, created: won.created });
+      expect(lost.fund.id).toBe(won.fund.id);
+      expect(written()).toHaveLength(won.created);
+      expect(written().every((c: any) => c.dedupe_key === `assessment:${KEY}:${c.member}:${c.unit}:1`)).toBe(true);
+      expect(state.db.finance_funds.filter((f: any) => f.name === "Roof")).toHaveLength(1);
+      expect(state.ledger).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuses a total that is not dollars and cents, and a body with extras", async () => {

@@ -9,11 +9,15 @@
  * request_type assessment, source manual, in the fund, written in one create
  * and authored in one second write. `key` is the client's idempotency key,
  * stored as the charges' `source_id`: a repeat with the same key writes
- * nothing and answers `replayed: true`. The ledger entry names no household.
+ * nothing and answers `replayed: true`. Two publishes racing past that check
+ * are told apart by `payment_requests.dedupe_key` (FUNDS_DEDUPE_KEYS=1,
+ * core/shared/funds/dedupe.ts): the loser's create is refused, and it answers
+ * as a replay. The ledger entry names no household.
  */
-import { deleteItem } from "@directus/sdk";
+import { deleteItem, readItems } from "@directus/sdk";
 import { buildSpecialAssessmentPublishedEntry } from "#core/shared/ledger/entries";
 import { createManyAs } from "#core/server/utils/create-as";
+import { assessmentDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 
 const refuse = (statusCode: number, message: string) => createError({ statusCode, message });
 const idOf = (v: any): string => String(v?.id ?? v ?? "");
@@ -26,14 +30,17 @@ export default defineEventHandler(async (event) => {
   const { orgId } = body;
   const admin = await requireAdminAccess(event, orgId);
 
+  // Charges already published under this key (the client's idempotency key).
+  const priorQuery = {
+    collection: "payment_requests",
+    fields: ["id", "fund"],
+    filter: { organization: { _eq: orgId }, source: { _eq: "manual" }, source_id: { _eq: body.key } },
+    limit: -1,
+  };
+  const dedupe = fundsDedupeKeysOn();
   const rows = await readAssessmentRows(orgId, {
     funds: { collection: "finance_funds", fields: [...FUND_FIELDS], filter: { organization: { _eq: orgId } }, sort: ["sort", "name"], limit: -1 },
-    prior: {
-      collection: "payment_requests",
-      fields: ["id", "fund"],
-      filter: { organization: { _eq: orgId }, source: { _eq: "manual" }, source_id: { _eq: body.key } },
-      limit: -1,
-    },
+    prior: priorQuery,
   });
   const funds = rows.funds!;
 
@@ -88,12 +95,21 @@ export default defineEventHandler(async (event) => {
         source: "manual",
         source_id: body.key,
         fund: fund.id,
+        ...(dedupe ? { dedupe_key: assessmentDedupeKey(body.key, c.memberId, c.unitId, c.installment) } : {}),
       })),
       admin.userId
     );
   } catch (e) {
     // Do not leave a new, empty fund behind to block a retry by name.
     if (!existing) await getTypedDirectus().request(deleteItem("finance_funds" as never, fund.id)).catch(() => undefined);
+    // A second publish with the same key racing the first: its charges'
+    // dedupe_key is taken, so the first one's charges stand. A replay.
+    if (isRecordNotUnique(e)) {
+      const { collection, ...query } = priorQuery;
+      const won = ((await getTypedDirectus().request(readItems(collection as never, query as any))) ?? []) as any[];
+      const fundId = idOf(won[0]?.fund);
+      return { replayed: true, fund: fundOut(funds.find((f) => f.id === fundId) ?? { id: fundId }), created: won.length, recorded: true };
+    }
     throw e;
   }
 

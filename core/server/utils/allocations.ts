@@ -23,6 +23,7 @@ import {
   type StoredAlloc,
 } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
+import { allocationDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 
 type Client = { request: (cmd: any) => Promise<any> };
 
@@ -104,8 +105,11 @@ export interface AllocContext {
   refundRef?: string | null;
 }
 
-/** Lines as `payment_allocations` rows, in dollars. */
-export function allocationRows(lines: AllocLine[], ctx: AllocContext) {
+/**
+ * Lines as `payment_allocations` rows, in dollars. With `dedupe` (FUNDS_DEDUPE_KEYS=1,
+ * once the field exists) each row carries its replay key (core/shared/funds/dedupe.ts).
+ */
+export function allocationRows(lines: AllocLine[], ctx: AllocContext, dedupe: boolean = fundsDedupeKeysOn()) {
   return lines.map((l) => ({
     organization: ctx.orgId,
     transaction: ctx.transactionId,
@@ -116,13 +120,25 @@ export function allocationRows(lines: AllocLine[], ctx: AllocContext) {
     amount: fromCents(l.amountCents),
     date: ctx.date,
     refund_ref: ctx.refundRef ?? null,
+    ...(dedupe ? { dedupe_key: allocationDedupeKey(l, ctx) } : {}),
   }));
 }
 
-async function writeRows(directus: Client, lines: AllocLine[], ctx: AllocContext) {
-  if (!lines.length) return;
-  // One request: the rows land together or not at all.
-  await directus.request(createItems("payment_allocations" as never, allocationRows(lines, ctx) as any));
+/**
+ * Write the lines in one request (they land together or not at all). Returns
+ * "replayed" when a unique key refused them: another delivery of the same
+ * work already booked these rows.
+ */
+async function writeRows(directus: Client, lines: AllocLine[], ctx: AllocContext): Promise<"written" | "replayed" | "none"> {
+  if (!lines.length) return "none";
+  try {
+    await directus.request(createItems("payment_allocations" as never, allocationRows(lines, ctx) as any));
+    return "written";
+  } catch (e) {
+    if (!isRecordNotUnique(e)) throw e;
+    console.log(`[allocations] transaction ${ctx.transactionId}${ctx.refundRef ? ` refund ${ctx.refundRef}` : ""}: already booked by another delivery`);
+    return "replayed";
+  }
 }
 
 /**
@@ -183,7 +199,7 @@ export async function allocateTransaction(
     /** The community's apply order, when the caller already read it. */
     order?: ApplyOrder;
   },
-): Promise<{ lines: AllocLine[]; creditCents: number; paidChargeIds: string[] }> {
+): Promise<{ lines: AllocLine[]; creditCents: number; paidChargeIds: string[]; replayed: boolean }> {
   const [charges, fundId, order] = await Promise.all([
     input.charges ?? readChargesForAllocation(directus, input.orgId, input.chargeIds),
     operatingFundId(input.orgId, directus),
@@ -195,9 +211,22 @@ export async function allocateTransaction(
     order,
     operatingFundId: fundId,
   });
-  await writeRows(directus, lines, input);
+  if ((await writeRows(directus, lines, input)) === "replayed") {
+    // Another delivery booked this transaction and moves its charges: report
+    // what it booked, move nothing.
+    const stored = ((await directus.request(
+      readItems("payment_allocations" as never, {
+        filter: { transaction: { _eq: input.transactionId }, organization: { _eq: input.orgId }, kind: { _in: ["payment", "credit"] } },
+        fields: ["kind", "amount", "payment_request", "fund"],
+        limit: -1,
+      } as any),
+    )) ?? []) as StoredRow[];
+    const booked = stored.map(asLine);
+    const credit = booked.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
+    return { lines: booked, creditCents: credit, paidChargeIds: [], replayed: true };
+  }
   const paidChargeIds = await applyChargeUpdates(directus, lines, charges);
-  return { lines, creditCents, paidChargeIds };
+  return { lines, creditCents, paidChargeIds, replayed: false };
 }
 
 interface StoredRow {
@@ -207,6 +236,13 @@ interface StoredRow {
   fund: unknown;
   refund_ref?: string | null;
 }
+
+const asLine = (r: StoredRow): AllocLine => ({
+  kind: r.kind,
+  chargeId: idOf(r.payment_request),
+  fundId: String(idOf(r.fund)),
+  amountCents: cents(r.amount),
+});
 
 /**
  * Take a refund back off one transaction's allocations (credit first, then
@@ -230,7 +266,7 @@ export async function reverseTransaction(
      */
     refundedToDateCents?: number;
   },
-): Promise<{ lines: AllocLine[]; paidChargeIds: string[] }> {
+): Promise<{ lines: AllocLine[]; paidChargeIds: string[]; concurrent: boolean }> {
   const rows = ((await directus.request(
     readItems("payment_allocations" as never, {
       filter: { transaction: { _eq: input.transactionId }, organization: { _eq: input.orgId } },
@@ -240,15 +276,8 @@ export async function reverseTransaction(
   )) ?? []) as StoredRow[];
   if (!rows.length) {
     console.warn(`[allocations] transaction ${input.transactionId} has no allocations; refund reverses no charge`);
-    return { lines: [], paidChargeIds: [] };
+    return { lines: [], paidChargeIds: [], concurrent: false };
   }
-
-  const asLine = (r: StoredRow): AllocLine => ({
-    kind: r.kind,
-    chargeId: idOf(r.payment_request),
-    fundId: String(idOf(r.fund)),
-    amountCents: cents(r.amount),
-  });
   const chargeIds = [...new Set(rows.map((r) => idOf(r.payment_request)).filter((x): x is string => !!x))];
   const charges = await readChargesForAllocation(directus, input.orgId, chargeIds);
 
@@ -280,10 +309,27 @@ export async function reverseTransaction(
     if (back < refundCents) {
       console.warn(`[allocations] refund ${input.refundRef}: ${refundCents - back} cents more than the allocations held`);
     }
-    await writeRows(directus, lines, input);
+    if ((await writeRows(directus, lines, input)) === "replayed") {
+      // Another delivery of this refund wrote its rows a moment ago. Move only
+      // the charges that do not show them yet, from a fresh read: a charge it
+      // already moved is left alone, and one it has not is written to the same
+      // absolute amount it will write. The caller writes no net and no ledger
+      // entry; the delivery that wrote the rows does.
+      const written = ((await directus.request(
+        readItems("payment_allocations" as never, {
+          filter: { transaction: { _eq: input.transactionId }, organization: { _eq: input.orgId }, kind: { _eq: "refund" }, refund_ref: { _eq: input.refundRef } },
+          fields: ["kind", "amount", "payment_request", "fund", "refund_ref"],
+          limit: -1,
+        } as any),
+      )) ?? []) as StoredRow[];
+      const fresh = await readChargesForAllocation(directus, input.orgId, chargeIds);
+      const pending = await linesNotYetOnCharges(directus, input.orgId, written.map(asLine), fresh);
+      const paidChargeIds = await applyChargeUpdates(directus, pending, fresh);
+      return { lines: written.map(asLine), paidChargeIds, concurrent: true };
+    }
   }
   const paidChargeIds = await applyChargeUpdates(directus, lines, charges);
-  return { lines, paidChargeIds };
+  return { lines, paidChargeIds, concurrent: false };
 }
 
 /**

@@ -2947,6 +2947,8 @@ export interface PaymentAllocation {
 	date: string;
 	/** @description Refund rows: the Stripe charge id and refunded-to-date amount. Replay key with payment_request. */
 	refund_ref?: string | null;
+	/** @description Replay key (core/shared/funds/dedupe.ts), unique; null on rows written before FUNDS_DEDUPE_KEYS. */
+	dedupe_key?: string | null;
 	date_created?: string | null;
 }
 
@@ -3053,6 +3055,8 @@ export interface PaymentRequest {
 	source?: 'schedule' | 'manual' | 'late_fee' | 'plan' | null;
 	/** @description id of the schedule/charge/plan named by `source`. No FK: the target collection varies. */
 	source_id?: string | null;
+	/** @description Replay key for assessment-published charges (assessment:<key>:<member>:<unit>:<installment>), unique; null otherwise. */
+	dedupe_key?: string | null;
 	/** @description The open or last waive approval. */
 	waiver?: MoneyApproval | string | null;
 	/** @description Withdrawn within 24 hours of being entered, before anything was paid or reminded. */

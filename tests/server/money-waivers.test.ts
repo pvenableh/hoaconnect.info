@@ -352,6 +352,33 @@ describe("Mark paid books allocations (docs/spec-funds.md Q5)", () => {
     expect(allocs()).toHaveLength(1);
   });
 
+  it("a second click racing the first is refused by the unique intent id and reads as already settled", async () => {
+    const real = (globalThis as any).getTypedDirectus;
+    // The first click's transaction landed a moment ago: Directus refuses manual_<charge> again.
+    vi.stubGlobal("getTypedDirectus", () => {
+      const client = real();
+      return {
+        ...client,
+        request: async (op: any) => {
+          if (op?.collection === "payment_transactions" && /create/i.test(String(op?.cmd ?? op?.op ?? ""))) {
+            throw Object.assign(new Error("unique"), { errors: [{ message: "unique", extensions: { code: "RECORD_NOT_UNIQUE" } }] });
+          }
+          return client.request(op);
+        },
+      };
+    });
+    try {
+      const ledgerBefore = cap.ledger.length;
+      const out = await h.record!(ev({ body: { orgId: ORG, paymentRequestId: C.open } }));
+      expect(out).toMatchObject({ recordedPayment: false, recorded: false });
+      expect(allocs()).toHaveLength(0);
+      expect(charge(C.open)).toMatchObject({ amount_paid: 0, status: "overdue" });
+      expect(cap.ledger.length).toBe(ledgerBefore);
+    } finally {
+      vi.stubGlobal("getTypedDirectus", real);
+    }
+  });
+
   it("puts an unfunded charge in Operating, creating the fund when the community has none", async () => {
     await h.record!(ev({ body: { orgId: ORG, paymentRequestId: C.open } }));
     const funds = (state.db.finance_funds ?? []).filter((f) => f.organization === ORG && f.kind === "operating");
