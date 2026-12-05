@@ -205,7 +205,7 @@ Both adapters were built from documentation and guesses, without real credential
   - The person is `user_id_str`, `employee_name` and `user_email`. An exit button sets `employee_name` ("REX 1") with no user, so a person is read only with a user id.
   - The method is `access_type`: FACE_ONLY, Pin Unlock, MOBILE_ONLY, Remote Unlock, REX Unlock, VISITOR_ACCESS, Motion Detection. These are mapped to face, pin, mobile, remote, exit and visitor.
   - The result is `access_status`. Granted and completed (a visitor let in) are granted. Denied, Unrecognized Face and Incorrect Pin are denied.
-  - **Motion Detected rows are left out**: they are not entries. They were 30 of 200 rows.
+  - **Motion Detected is its own result, `motion`** (method `motion`, no person, usually a photo). These rows were 30 of 200. Activity shows them in grey as "Motion", and the result filter offers Motion beside Let in and Refused.
   - The row also has `description` and `subject` (sentences with names, never read), `site_*`, `company_*`, `sequence_id`, `pass_name`, `card_num_hex`, `tailgate_metadata_v2` and `user_profile_photo_path` (the person's profile photo, never read).
 - [x] **Doors.** There is no `doors/`, and `access-points/` answers 400 "user_id query param is required". The doors are the `access_points` inside each of `sites/`, read with `id_str` and `short_name` (`description` is the same name).
 - [x] **Photos.**
@@ -213,7 +213,8 @@ Both adapters were built from documentation and guesses, without real credential
   - The host is `prod-sp-workspaces.s3.amazonaws.com`. Entry photos are under `…/user_photos/` and refused or unknown faces under `…/failed_access/`. The allow-list in `swiftlanePhotoTarget` is that bucket only. The token is never sent to it.
   - The URL is signed with S3 query auth (`AWSAccessKeyId`, `Signature`, `Expires`) and expires 24 hours after the feed answers. It needs no token.
   - The image is served directly with 200, with no redirect, so redirects stay refused. The content type is `binary/octet-stream`, so the type is now taken from the image's first bytes (JPEG seen).
-  - With no single-event endpoint, the adapter remembers each photo URL the feed gave, in memory per connection, until the URL expires. When the URL is not remembered, it reads the feed's first 4 pages of 100 to find it, which covers about 3 days at 1033.
+  - With no single-event endpoint, the adapter remembers each photo URL the feed gave, in memory per connection, until the URL expires.
+  - When the URL is not remembered (another server instance), the photo route takes `near`: where the event's page started in the feed, sent by the Activity page. The adapter reads 4 pages of 100 from there onward, so an older event is found too. Without `near`, the search starts at the first page.
 - [x] **Server-side filters: none found.** `access_point_id`, `access_point_ids`, `access_status`, `status`, `start_time`, `start_date`, `from`, `since` and `start_ts` all left `total_count` unchanged. Door, result and since stay filtered per page in the adapter.
 - [x] **Status codes.**
   - No token answers 401. A wrong token answers 403. Both set the connection `failing`.
