@@ -81,6 +81,26 @@ One row per request that returns access or camera data, written by the route bef
 - **Every view is logged** (above), including an admin's.
 - **The audit** is read by admins on the Connections screen: who, what, when, filterable by person and kind, exportable as CSV.
 
+## Units and members (added 2026-12-05)
+
+The People and Activity tabs match what the door system knows to the community's own records, at read time. Nothing is stored, and the view log is unchanged.
+
+- **The unit.** The door system's unit number is matched to `hoa_units.unit_number` of the same community, ignoring case, spaces, a "Unit"/"Apt"/"#" prefix and leading zeros. Archived units are left out. A number the community lacks stays as the door system writes it, with no id. Swiftlane files a user under a tenant, whose `display_name` starts with the unit. A person with no unit in the door system gets their member's unit, when the member has exactly one.
+- **The member.** Matched by email (case ignored) to `hoa_members.email` or the member's user email, in the same community. When two rows share an email, the active one wins. A home (`hoa_member_units`) that has ended does not count.
+- **Flags**, only for someone the door system still lets in:
+
+| Flag | When | Shown as |
+|---|---|---|
+| `no_member` | Filed under a unit, with an email no member here has | No member with this email |
+| `member_inactive` | The matched member is not active | Member is inactive |
+| `unit_differs` | The member's current units do not include the door system's | HOA Connect says unit 102 |
+| `unknown_unit` | The community has no unit with this number | Unit not in HOA Connect |
+
+- **Who sees what.** Admins see the matched member (id, name, status, units) and a link to the unit. A `security` helper sees the unit and the flags, never the member. Members and board seats without the area get the same plain 404 as before.
+- **Reads.** The community's units, members and homes ride in the one batched read with the role context, for the People and Events routes only. The door system's person → unit map (`personUnits()` on the adapter; Swiftlane reads `tenants/`) goes through the 30-second list cache as kind `units`, and is read only when an events page has a person on it.
+- **Pages.** People has an "Everyone / Needs a look (n)" filter over the pages loaded so far, the flags as chips, and "Member in HOA Connect" (with the member's name, for an admin, when it differs). Activity shows "Unit 101" beside each entry with a person.
+- **1033 Lenox, checked read-only on 2026-12-05 (counts only):** all 28 Swiftlane units are the community's 28 units. 53 of 70 Swiftlane emails belong to members, and where both name a unit they agree 42 of 42 times.
+
 ## Paid add-on and the server check
 
 Decided 5: each category of connection is a monthly add-on: `ADDONS` gains `connection_access` and `connection_cameras` (one per category, so a community with two door systems pays once). Stripe prices per interval come from the runtime config like storage's; the operator creates them in Stripe (test mode first).
