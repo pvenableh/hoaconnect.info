@@ -145,3 +145,19 @@ None. Publishing a page is not an outcome the community decided; the records a p
 5. **Nav: one "Pages" list entry, plus up to 3 pinned pages** as their own member entries (dock, Apps card, Spotlight).
 6. **A public page uses the landing's look** (theme, palette, nav, footer), server-rendered with SEO, and may be linked from the landing menu.
 7. **URLs are `/[slug]/p/<page>`**; the list is `/[slug]/pages`.
+
+## Built (step 5, 2026-12-04)
+
+The demo seed (`core/shared/demo/pages.ts`, run by `pnpm seed:demo` and the nightly reset) gives Harborview Lofts three pages with fixed ids:
+- **About the building:** public, on the site menu, with the hero photo as a record-page file for the cover and a content block, plus an FAQ.
+- **Garage renovation:** members, pinned. It has content and FAQ blocks and every live block: the bike-room decision, an owners-only reserves decision, the Building ideas, the Financials documents and the garage map.
+- **Board handbook:** a board-only draft.
+
+The demo decisions are reopened with closing dates that move with each reseed. The seed puts back anything a visitor changed and removes pages it didn't make, with their files. A second run writes nothing.
+
+The review walked every persona in the browser, in light, dark and phone widths. It fixed three bugs:
+- the documents block's folder picker now offers subfolders, through `GET /api/org/pages/folders`;
+- a block image shows before the save;
+- the page-limit alert says its sentence once.
+
+Adding the page nav to the role context costs nothing measurable (a 3 ms paired median).
