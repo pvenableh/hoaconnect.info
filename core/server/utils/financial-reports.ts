@@ -14,9 +14,8 @@
  *     and a manager with the `documents` grant; deleting a draft is its
  *     uploader's or an admin's.
  *
- * TODO(review step): the level gate is `requireModule(event, orgId,
- * "financial_reports")`, which the routes call after the role is decided; step
- * 9 confirms it is the one helper the level wiring settled on.
+ * The level gate is `requireModule(event, orgId, "financial_reports")`
+ * (addons.ts, which reads `featureOn`), called after the role is decided.
  */
 import type { H3Event } from "h3";
 import { z } from "zod";

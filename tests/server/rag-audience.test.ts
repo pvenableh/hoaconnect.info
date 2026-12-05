@@ -24,8 +24,8 @@ vi.mock("#core/server/utils/voyage", async (importOriginal) => {
   };
 });
 
-import { ingestItem, reportPeriodLabel } from "#core/server/utils/rag-ingest";
-import { retrieveRagContext } from "#core/server/utils/rag-retrieve";
+import { ingestItem, reportPeriodLabel, resetRagAudienceFieldMemo } from "#core/server/utils/rag-ingest";
+import { retrieveRagContext, resetRagAudienceMemo } from "#core/server/utils/rag-retrieve";
 
 type Call = { url: string; method: string; body: any };
 let calls: Call[];
@@ -69,6 +69,8 @@ beforeEach(() => {
     return json([]);
   }) as any;
   (globalThis as any).chargeForEmbedding = async () => {};
+  resetRagAudienceMemo();
+  resetRagAudienceFieldMemo();
 });
 
 describe("ingest of a financial report", () => {
@@ -95,6 +97,18 @@ describe("ingest of a financial report", () => {
     await ingestItem("hoa_documents", "doc-1");
     const post = calls.find((c) => c.method === "POST" && c.url.includes("/items/ai_doc_chunks"))!;
     expect("audience" in post.body[0]).toBe(false);
+  });
+
+  it("indexes no board report while ai_doc_chunks.audience does not exist", async () => {
+    reportRow.audience = "board";
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: any, init: any = {}) => {
+      if (String(input).includes("/fields/ai_doc_chunks/audience")) return new Response("{}", { status: 404 });
+      return (origFetch as any)(input, init);
+    }) as any;
+    const r = await ingestItem("hoa_financial_reports", "rep-board-early");
+    expect(r.status).toBe("skipped");
+    expect(calls.some((c) => c.method === "POST" && c.url.includes("/items/ai_doc_chunks"))).toBe(false);
   });
 
   it("drops the chunks of a withdrawn report", async () => {
@@ -158,5 +172,27 @@ describe("retrieval by tier", () => {
   it("no tiers, no answer", async () => {
     chunkRows = [ownersReport];
     expect((await retrieveRagContext("org-1", "dues", "u1", [])).block).toBeNull();
+  });
+
+  it("before the audience field exists, owners keep documents and lose every report chunk", async () => {
+    const seen: string[] = [];
+    globalThis.fetch = (async (input: any) => {
+      const url = String(input);
+      if (url.includes("ai_doc_chunks")) {
+        seen.push(url);
+        const filter = decodeURIComponent(new URL(url).searchParams.get("filter") ?? "");
+        if (filter.includes("audience")) return new Response(JSON.stringify({ errors: [{ message: "no field" }] }), { status: 403 });
+        expect(filter).toContain("hoa_financial_reports");
+        return json([oldDoc]);
+      }
+      return json({});
+    }) as any;
+    const r = await retrieveRagContext("org-1", "quorum?", "u1", ["owners"]);
+    expect(r.block).toContain("Bylaws §4.2");
+    expect(seen).toHaveLength(2);
+    // Remembered: the next owner question makes one read, straight to the fallback.
+    await retrieveRagContext("org-1", "quorum?", "u1", ["owners"]);
+    expect(seen).toHaveLength(3);
+    expect(decodeURIComponent(seen[2]!)).not.toContain('"audience"');
   });
 });

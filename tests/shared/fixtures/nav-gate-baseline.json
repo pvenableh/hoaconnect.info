@@ -494,6 +494,9 @@
   "payment-setup": [
    {
     "admin": true
+   },
+   {
+    "module": "payments"
    }
   ]
  },

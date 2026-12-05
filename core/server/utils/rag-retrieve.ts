@@ -25,6 +25,34 @@ function chunkAudience(value: unknown): RagAudience {
   return value == null || value === "owners" ? "owners" : "board";
 }
 
+/**
+ * Until the Phase 2 schema adds `ai_doc_chunks.audience`, an owner's narrowed
+ * read is refused by Directus. The first refusal is remembered for a few
+ * minutes, so later owner questions go straight to the fallback (one read, no
+ * probe); after that the narrowed read is tried again, so applying the schema
+ * needs no restart. The fallback leaves out every financial-report chunk, so a
+ * stale memory can only hide reports from owners, never show them a board one.
+ */
+const AUDIENCE_RETRY_MS = 5 * 60 * 1000;
+let audienceMissingUntil = 0;
+
+function audienceFieldMissing(): boolean {
+  return Date.now() < audienceMissingUntil;
+}
+
+function noteAudienceFieldMissing(): void {
+  audienceMissingUntil = Date.now() + AUDIENCE_RETRY_MS;
+}
+
+/** For tests: forget the remembered refusal. */
+export function resetRagAudienceMemo(): void {
+  audienceMissingUntil = 0;
+}
+
+function withoutReports(filter: Record<string, unknown>) {
+  return { _and: [filter, { source_collection: { _neq: "hoa_financial_reports" } }] };
+}
+
 interface ChunkRow {
   audience?: string | null;
   source_title?: string | null;
@@ -80,17 +108,28 @@ export async function retrieveRagContext(
   const sawOwners = tiers.includes("owners");
   if (!sawBoard && !sawOwners) return { block: null, topScore: 0 };
   const narrowed = !sawBoard;
-  const filter = encodeURIComponent(
-    JSON.stringify(
-      narrowed
-        ? { _and: [{ organization: { _eq: orgId } }, { _or: [{ audience: { _eq: "owners" } }, { audience: { _null: true } }] }] }
-        : { organization: { _eq: orgId } }
-    )
-  );
-  const fields = encodeURIComponent(narrowed ? "source_title,section,chunk_text,embedding,audience" : "source_title,section,chunk_text,embedding");
-  const res = await fetch(`${url}/items/ai_doc_chunks?filter=${filter}&fields=${fields}&limit=${MAX_SCAN}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const get = (filter: unknown, fields: string) =>
+    fetch(
+      `${url}/items/ai_doc_chunks?filter=${encodeURIComponent(JSON.stringify(filter))}&fields=${encodeURIComponent(fields)}&limit=${MAX_SCAN}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+  const base = "source_title,section,chunk_text,embedding";
+  const org = { organization: { _eq: orgId } };
+  let res: Response;
+  if (!narrowed) {
+    res = await get(org, base);
+  } else if (audienceFieldMissing()) {
+    res = await get(withoutReports(org), base);
+  } else {
+    res = await get({ _and: [org, { _or: [{ audience: { _eq: "owners" } }, { audience: { _null: true } }] }] }, `${base},audience`);
+    // Before `ai_doc_chunks.audience` exists (schema not yet applied) the
+    // narrowed query is refused. Owners keep their governance and document
+    // passages; every financial-report chunk is left out, whatever its tier.
+    if (!res.ok) {
+      noteAudienceFieldMissing();
+      res = await get(withoutReports(org), base);
+    }
+  }
   if (!res.ok) return { block: null, topScore: 0 };
   const rows = (((await res.json()) as { data?: ChunkRow[] })?.data ?? []).filter((r) => Array.isArray(r.embedding))
     // Belt and braces: the query already narrowed, but a tier decision should not rest on one layer.

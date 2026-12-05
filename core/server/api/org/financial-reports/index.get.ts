@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
     },
   });
 
-  const all = rows.reports.filter((r) => (r.organization?.id ?? r.organization) === orgId);
+  const all = (rows.reports ?? []).filter((r) => (r.organization?.id ?? r.organization) === orgId);
   const visible = all.filter((r) => mayReadReport(viewer, r));
   const years = [...new Set(visible.map((r) => r.fiscal_year as number))].sort((a, b) => b - a);
   const shown = fyRaw === null ? visible : visible.filter((r) => r.fiscal_year === fyRaw);

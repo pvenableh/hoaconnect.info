@@ -183,9 +183,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "teams", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },
   { id: "users", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
   { id: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
-  // No `mod("payments")`: the route gate keys on the path alone, so it would gate the whole
-  // Organization page. The Payment settings tab hides itself at Records (SettingsOrganizationPage).
-  { id: "payment-setup", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A], description: "Connect payouts so residents can pay online." },
+  // A tab of Organization: `mod("payments")` hides the pill at Records and gates no route
+  // (moduleGatedPrefixes); the tab hides itself there too (SettingsOrganizationPage).
+  { id: "payment-setup", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
   { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
   { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
@@ -607,16 +607,27 @@ export function coveredPrefixes(entry: NavEntry): string[] {
 }
 
 /**
+ * The prefixes an entry's module gates. A path with a query names a tab or a
+ * mode of a page another entry owns (Payment setup is a tab of Organization),
+ * so its module hides the entry but never gates that page's route; its
+ * `routes` still gate.
+ */
+export function moduleGatedPrefixes(entry: NavEntry): string[] {
+  const own = entry.path.includes("?") ? [] : [entry.path];
+  return [...own, ...(entry.routes ?? [])].map(stripQuery).filter((p) => p !== "/");
+}
+
+/**
  * module.global's table, built from the registry: every entry with exactly one
- * module key gates its path and `routes` on it. Hubs (a list of modules) gate
- * nothing themselves; their pills do.
+ * module key gates its path and `routes` on it (moduleGatedPrefixes). Hubs (a
+ * list of modules) gate nothing themselves; their pills do.
  */
 export function moduleRoutePrefixes(): { module: string; prefix: string }[] {
   const out = new Map<string, string>();
   for (const e of NAV_ENTRIES) {
     const m = singleModule(e);
     if (!m) continue;
-    for (const p of coveredPrefixes(e)) if (!out.has(p)) out.set(p, m);
+    for (const p of moduleGatedPrefixes(e)) if (!out.has(p)) out.set(p, m);
   }
   for (const g of ROUTE_ONLY_GATES) if (!out.has(g.path)) out.set(g.path, g.module);
   return [...out].map(([prefix, module]) => ({ module, prefix }));

@@ -123,6 +123,9 @@ const patch = (id: string, body: Record<string, unknown>) => h.patch!(ev({ param
 beforeAll(async () => {
   fake = stubGlobals(state);
   cap = await stubMoney(state);
+  // The level gate is its own test's (addons-check, funds-routes); here every community is at Track.
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("fundsOnFor", async () => true);
   for (const [k, path] of Object.entries(ROUTES)) h[k] = (await import(/* @vite-ignore */ path)).default;
 });
 

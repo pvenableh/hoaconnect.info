@@ -377,8 +377,15 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("hoa_documents", "Documents", BOTH),
   direct("hoa_document_categories", "Document categories", BOTH),
   // Financial reports (docs/spec-finance-levels.md §2): a successor manager
-  // needs the board-only statements too.
-  direct("hoa_financial_reports", "Financial reports", BOTH),
+  // needs the board-only statements too, so the full copy carries every row.
+  // The shareable copy can reach an owner, so it keeps the owners' rows only.
+  direct("hoa_financial_reports", "Financial reports", BOTH, {
+    shareableRows: {
+      field: "audience",
+      keep: ["owners"],
+      note: "Reports for owners only. Board-only reports stay in the community's own full export.",
+    },
+  }),
 
   // ── Money ─────────────────────────────────────────────────────────────────
   direct("payment_requests", "Dues and invoices", BOTH),

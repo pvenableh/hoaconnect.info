@@ -22,6 +22,7 @@ import {
   meets,
   moduleForPath,
   moduleRoutePrefixes,
+  moduleGatedPrefixes,
   navEntriesFor,
   phoneSlots,
   pillsOf,
@@ -175,7 +176,7 @@ describe("module gates: module.global reads the registry", () => {
     for (const e of NAV_ENTRIES) {
       const keys = e.needs.flatMap((n) => ("module" in n && typeof n.module === "string" ? [n.module] : []));
       if (keys.length !== 1) continue;
-      for (const p of coveredPrefixes(e)) expect(moduleForPath(p), `${e.id} ${p}`).toBe(keys[0]);
+      for (const p of moduleGatedPrefixes(e)) expect(moduleForPath(p), `${e.id} ${p}`).toBe(keys[0]);
     }
   });
 
@@ -184,7 +185,7 @@ describe("module gates: module.global reads the registry", () => {
     for (const e of NAV_ENTRIES) {
       const keys = e.needs.flatMap((n) => ("module" in n && typeof n.module === "string" ? [n.module] : []));
       if (keys.length !== 1) continue;
-      for (const p of coveredPrefixes(e)) {
+      for (const p of moduleGatedPrefixes(e)) {
         if (seen.has(p)) expect(seen.get(p), p).toBe(keys[0]);
         seen.set(p, keys[0]);
       }
@@ -434,6 +435,10 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
     expect(pill("track")).toContain("funds");
     expect(pill("collect")).not.toContain("funds");
     expect(pill("records")).not.toContain("funds");
+    expect(pill("collect")).toContain("payment-setup");
+    expect(pill("records")).not.toContain("payment-setup");
+    // A tab's module never gates the page it is a tab of.
+    expect(moduleForPath("/admin/settings/organization")).toBeNull();
   });
 
   it("owners: Financials beside Payments; Records drops Payments and keeps Financials", () => {

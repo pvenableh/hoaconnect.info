@@ -99,6 +99,9 @@ beforeAll(async () => {
   const funds = await import("#core/server/utils/funds");
   for (const [k, v] of Object.entries(funds)) vi.stubGlobal(k, v);
   vi.stubGlobal("createAs", (await import("#core/server/utils/create-as")).createAs);
+  // The level gate is its own test's (addons-check, funds-routes); here every community is at Track.
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("fundsOnFor", async () => true);
   for (const [k, path] of Object.entries(ROUTES)) h[k] = (await import(/* @vite-ignore */ path)).default;
 });
 

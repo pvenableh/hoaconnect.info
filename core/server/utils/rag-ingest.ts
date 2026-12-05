@@ -51,6 +51,24 @@ async function dxFetch(path: string, init: RequestInit = {}): Promise<any> {
 
 const q = (obj: unknown) => encodeURIComponent(JSON.stringify(obj));
 
+/** Whether `ai_doc_chunks.audience` exists (Phase 2 schema). A yes is kept for the process; a no is asked again next time. */
+let audienceFieldSeen = false;
+async function audienceFieldExists(): Promise<boolean> {
+  if (audienceFieldSeen) return true;
+  try {
+    audienceFieldSeen = !!(await dxFetch(`/fields/ai_doc_chunks/audience`))?.data;
+  } catch {
+    audienceFieldSeen = false;
+  }
+  return audienceFieldSeen;
+}
+
+/** For tests: forget a seen audience field. */
+export function resetRagAudienceFieldMemo(): void {
+  audienceFieldSeen = false;
+}
+
+
 // ── Text extraction ─────────────────────────────────────────────────────────
 
 /** Strip HTML tags + decode the few entities our rich-text editor emits. */
@@ -336,6 +354,14 @@ export async function ingestItem(
       .digest("hex");
     if ((await existingChunkHash(collection, id)) === hash) {
       return { status: "unchanged" };
+    }
+
+    // Fails closed: Directus drops a payload key it has no field for, so a
+    // board chunk written before `ai_doc_chunks.audience` exists would land
+    // with no audience and read as owners'. Index nothing until it does.
+    if (src.audience === "board" && !(await audienceFieldExists())) {
+      await removeItemChunks(collection, id);
+      return { status: "skipped" };
     }
 
     const chunks = chunkText(src.text);
