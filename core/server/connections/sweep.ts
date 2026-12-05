@@ -9,6 +9,16 @@
  *           whole row goes: `secret` is required, so the credentials cannot be
  *           removed on their own. The view log keeps its rows (SET NULL).
  *
+ *   runs    delete quickbooks_sync_runs rows started before
+ *           syncRunRetentionCutoff(now) (one year; docs/spec-quickbooks.md
+ *           §2). Before `pnpm create:quickbooks` is applied the collection
+ *           does not exist: nothing is deleted and the other tasks still run.
+ *
+ * QuickBooks' mirror rows and its link do not hang off hoa_connections: the
+ * link's `connection` is SET NULL (scripts/create-quickbooks.ts), so deleting
+ * a paused accounting connection leaves the link (and every copied charge,
+ * payment and allocation) in place, read-only.
+ *
  * A Plaid connection is removed at Plaid first (Decided 5: Plaid bills each
  * Item while the token is valid); a row whose removal fails is kept, and not
  * read again by this run. Deletes go by id in chunks, so one run's work is bounded; what is left is
@@ -22,6 +32,12 @@ import { dropPlaidItem, readPlaidRows } from "#core/server/utils/bank";
 export const SWEEP_CHUNK = 500;
 /** Rounds per task per run (SWEEP_CHUNK × this rows at most). */
 export const SWEEP_MAX_ROUNDS = 40;
+/** QuickBooks sync runs are kept this long. */
+export const SYNC_RUN_RETENTION_DAYS = 365;
+
+export function syncRunRetentionCutoff(now: Date): Date {
+  return new Date(now.getTime() - SYNC_RUN_RETENTION_DAYS * 86_400_000);
+}
 
 export interface ConnectionsSweep {
   dry: boolean;
@@ -29,7 +45,16 @@ export interface ConnectionsSweep {
   viewsDeleted: number;
   pausedCutoff: string;
   connectionsDeleted: number;
+  runsCutoff: string;
+  /** Null when the QuickBooks schema is not applied. */
+  runsDeleted: number | null;
 }
+
+/** Directus's answer for a collection it does not have. */
+const schemaMissing = (e: unknown): boolean => {
+  const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
+  return err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403;
+};
 
 async function sweepCollection(collection: string, filter: Record<string, unknown>, dry: boolean): Promise<number> {
   const directus = getTypedDirectus();
@@ -83,5 +108,13 @@ export async function sweepConnections(opts: { now?: Date; dry?: boolean } = {})
     { _and: [{ status: { _eq: "paused" } }, { date_updated: { _lt: pausedCutoff } }] },
     dry
   );
-  return { dry, viewsCutoff, viewsDeleted, pausedCutoff, connectionsDeleted };
+  const runsCutoff = syncRunRetentionCutoff(now).toISOString();
+  let runsDeleted: number | null;
+  try {
+    runsDeleted = await sweepCollection("quickbooks_sync_runs", { started_at: { _lt: runsCutoff } }, dry);
+  } catch (e) {
+    if (!schemaMissing(e)) throw e;
+    runsDeleted = null;
+  }
+  return { dry, viewsCutoff, viewsDeleted, pausedCutoff, connectionsDeleted, runsCutoff, runsDeleted };
 }

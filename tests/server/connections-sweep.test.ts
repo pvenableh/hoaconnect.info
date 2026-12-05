@@ -3,8 +3,9 @@
  * GET /api/connections/sweep; docs/spec-connections.md, Decided 4): view rows
  * older than two years go; connections paused longer than 90 days go whole
  * (their sealed secret with them); nothing else moves; a dry run counts and
- * deletes nothing; big backlogs go in chunks. The route is a registered
- * Vercel cron and an ops job.
+ * deletes nothing; big backlogs go in chunks; QuickBooks sync runs older
+ * than a year go, and before that schema is applied the task is skipped.
+ * The route is a registered Vercel cron and an ops job.
  */
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,9 +19,11 @@ vi.mock("@directus/sdk", () => ({
 
 let db: Record<string, any[]> = {};
 const calls: string[] = [];
+let qboSchemaMissing = false;
 vi.stubGlobal("getTypedDirectus", () => ({
   request: async (cmd: any) => {
     calls.push(`${cmd.cmd}:${cmd.collection}`);
+    if (qboSchemaMissing && String(cmd.collection).startsWith("quickbooks_")) throw Object.assign(new Error("forbidden"), { errors: [{ extensions: { code: "FORBIDDEN" } }] });
     if (cmd.cmd === "read") return readSpec(db, { collection: cmd.collection, ...cmd.query });
     if (cmd.cmd === "update") return Object.assign(db[cmd.collection]!.find((r) => r.id === cmd.id) ?? {}, cmd.data);
     db[cmd.collection] = db[cmd.collection]!.filter((r) => !cmd.ids.includes(r.id));
@@ -39,7 +42,12 @@ const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOStr
 
 beforeEach(() => {
   calls.length = 0;
+  qboSchemaMissing = false;
   db = {
+    quickbooks_sync_runs: [
+      { id: "r-old", started_at: daysAgo(366) },
+      { id: "r-new", started_at: daysAgo(364) },
+    ],
     hoa_connection_views: [
       { id: "v-old", date_created: daysAgo(731) },
       { id: "v-edge", date_created: daysAgo(729) },
@@ -57,7 +65,8 @@ beforeEach(() => {
 describe("sweepConnections", () => {
   it("deletes views past two years and connections paused past 90 days, nothing else", async () => {
     const r = await sweepConnections({ now: NOW });
-    expect(r).toMatchObject({ dry: false, viewsDeleted: 1, connectionsDeleted: 1 });
+    expect(r).toMatchObject({ dry: false, viewsDeleted: 1, connectionsDeleted: 1, runsDeleted: 1, runsCutoff: daysAgo(365) });
+    expect(db.quickbooks_sync_runs!.map((x) => x.id)).toEqual(["r-new"]);
     expect(r.viewsCutoff).toBe(daysAgo(730));
     expect(r.pausedCutoff).toBe(daysAgo(90));
     expect(db.hoa_connection_views!.map((v) => v.id)).toEqual(["v-edge", "v-new"]);
@@ -66,7 +75,8 @@ describe("sweepConnections", () => {
 
   it("a dry run counts and deletes nothing", async () => {
     const r = await sweepConnections({ now: NOW, dry: true });
-    expect(r).toMatchObject({ dry: true, viewsDeleted: 1, connectionsDeleted: 1 });
+    expect(r).toMatchObject({ dry: true, viewsDeleted: 1, connectionsDeleted: 1, runsDeleted: 1 });
+    expect(db.quickbooks_sync_runs).toHaveLength(2);
     expect(calls.every((c) => c.startsWith("read:"))).toBe(true);
     expect(db.hoa_connection_views).toHaveLength(3);
   });
@@ -74,8 +84,15 @@ describe("sweepConnections", () => {
   it("nothing to do: reads only", async () => {
     db.hoa_connection_views = [];
     db.hoa_connections = [];
-    await expect(sweepConnections({ now: NOW })).resolves.toMatchObject({ viewsDeleted: 0, connectionsDeleted: 0 });
-    expect(calls).toEqual(["read:hoa_connection_views", "read:hoa_connections"]);
+    db.quickbooks_sync_runs = [];
+    await expect(sweepConnections({ now: NOW })).resolves.toMatchObject({ viewsDeleted: 0, connectionsDeleted: 0, runsDeleted: 0 });
+    expect(calls).toEqual(["read:hoa_connection_views", "read:hoa_connections", "read:quickbooks_sync_runs"]);
+  });
+
+  it("before the QuickBooks schema is applied, the runs task is skipped and the rest still runs", async () => {
+    qboSchemaMissing = true;
+    const r = await sweepConnections({ now: NOW });
+    expect(r).toMatchObject({ viewsDeleted: 1, connectionsDeleted: 1, runsDeleted: null });
   });
 
   it("a backlog goes in chunks", async () => {

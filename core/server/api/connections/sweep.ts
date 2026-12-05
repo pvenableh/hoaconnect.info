@@ -5,7 +5,8 @@
  *   ?dry=1   count what would go, delete nothing (not recorded as a run)
  *
  * Deletes view-log rows older than two years and connections paused longer
- * than 90 days (with their sealed credentials): sweepConnections in
+ * than 90 days (with their sealed credentials), and QuickBooks sync runs
+ * older than a year: sweepConnections in
  * core/server/connections/sweep.ts.
  *
  * `sweep.ts`, not `sweep.post.ts`: Vercel Cron issues GET (see cron-auth.ts).
@@ -23,12 +24,12 @@ export default cronJobHandler<ConnectionsSweep>(
   "connections-sweep",
   {
     isDry,
-    summarize: (r) => ({ viewsDeleted: r.viewsDeleted, connectionsDeleted: r.connectionsDeleted }),
+    summarize: (r) => ({ viewsDeleted: r.viewsDeleted, connectionsDeleted: r.connectionsDeleted, runsDeleted: r.runsDeleted }),
   },
   async (event) => {
     const result = await sweepConnections({ dry: isDry(event) });
-    if (result.viewsDeleted || result.connectionsDeleted) {
-      console.info(`[connections-sweep] ${result.dry ? "DRY " : ""}views ${result.viewsDeleted} · paused connections ${result.connectionsDeleted}`);
+    if (result.viewsDeleted || result.connectionsDeleted || result.runsDeleted) {
+      console.info(`[connections-sweep] ${result.dry ? "DRY " : ""}views ${result.viewsDeleted} · paused connections ${result.connectionsDeleted} · QuickBooks runs ${result.runsDeleted ?? 0}`);
     }
     return result;
   }

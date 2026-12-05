@@ -25,6 +25,7 @@ import {
 } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { allocationDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
+import { requestStatusAfter } from "#core/shared/billing/refund";
 
 type Client = { request: (cmd: any) => Promise<any> };
 
@@ -504,3 +505,66 @@ export const allocationDate = (at?: string | number | Date | null) => {
  */
 export const receivablesFieldsOn = (env: Record<string, string | undefined> = process.env): boolean =>
   String(env.RECEIVABLES_FIELDS ?? "").trim() === "1";
+
+// ── The QuickBooks mirror (docs/spec-quickbooks.md §2, core/server/quickbooks/sync.ts) ──
+
+/** A mirror line, its charge resolved to an id, with its replay key (core/shared/funds/dedupe.ts qboAllocationDedupeKey). */
+export interface MirrorAllocLine extends AllocLine {
+  dedupeKey: string;
+}
+
+/**
+ * A mirror booking or reversal as `payment_allocations` rows, in dollars.
+ * Every row carries its booking unit and number as `refund_ref`
+ * (`<unit>:v<seq>`, qboBookingRef): the sync reads a transaction's units back
+ * from its rows, so what is stored is the truth after a crash. With `dedupe`
+ * (FUNDS_DEDUPE_KEYS=1) each row also carries its unique replay key.
+ */
+export function mirrorAllocationRows(
+  lines: MirrorAllocLine[],
+  ctx: { orgId: string; transactionId: string; memberId: string | null; date: string; unitRef: string },
+  dedupe: boolean = fundsDedupeKeysOn(),
+) {
+  return lines.map((l) => ({
+    organization: ctx.orgId,
+    transaction: ctx.transactionId,
+    payment_request: l.chargeId,
+    fund: l.fundId,
+    member: ctx.memberId,
+    kind: l.kind,
+    amount: fromCents(l.amountCents),
+    date: ctx.date,
+    refund_ref: ctx.unitRef,
+    ...(dedupe ? { dedupe_key: l.dedupeKey } : {}),
+  }));
+}
+
+/**
+ * A mirrored charge settled from every allocation on it (`allocatedCents`,
+ * bookings less reversals), not moved by a delta: a pass that stopped after
+ * writing rows is set right by the next. Null when the row already says so.
+ * A canceled charge stays canceled; only what it was paid moves.
+ */
+export function chargeSettlement(
+  c: AllocChargeRow & { amount_remaining?: unknown },
+  allocatedCents: number,
+  nowIso: string = new Date().toISOString(),
+): Record<string, unknown> | null {
+  const amountCents = Math.max(0, cents(c.amount));
+  const paidCents = Math.min(amountCents, Math.max(0, Math.round(allocatedCents)));
+  if (c.status === "canceled") return cents(c.amount_paid) === paidCents ? null : { amount_paid: fromCents(paidCents) };
+  const status = requestStatusAfter({ amount: fromCents(amountCents), due_date: c.due_date ?? null }, fromCents(paidCents), nowIso);
+  const same =
+    cents(c.amount_paid) === paidCents &&
+    c.amount_remaining != null &&
+    cents(c.amount_remaining) === amountCents - paidCents &&
+    c.status === status &&
+    (status === "paid") === !!c.paid_at;
+  if (same) return null;
+  return {
+    amount_paid: fromCents(paidCents),
+    amount_remaining: fromCents(amountCents - paidCents),
+    status,
+    paid_at: status === "paid" ? c.paid_at || nowIso : null,
+  };
+}
