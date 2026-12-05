@@ -17,7 +17,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import {
   amountRefusal,
   dueDateRefusal,
@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
 
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);
+  refuseMirroredCharge(charge); // a frozen QuickBooks copy stays read-only (Decided 10)
   if (!isOpenChargeStatus(charge.status)) {
     throw createError({ statusCode: 409, message: "Only a charge that is still owed can be corrected." });
   }

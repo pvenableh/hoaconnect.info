@@ -539,10 +539,13 @@ describe("POST org/quickbooks/disconnect", () => {
   it("revokes the refresh token at Intuit, drops the secret, freezes the link and writes the entry", async () => {
     await callbackOk();
     const linkId = table("quickbooks_links")[0]!.id;
+    // A pass still running holds the lease: the freeze takes it away, so that pass writes no status after it.
+    Object.assign(table("quickbooks_links")[0]!, { lease_owner: "cron-running", lease_until: "2099-01-01T00:00:00.000Z" });
     intuit.calls = [];
     state.ledger = [];
     const r = await disconnect();
     expect(r).toEqual({ disconnected: linkId, recorded: true });
+    expect(table("quickbooks_links")[0]).toMatchObject({ lease_owner: null, lease_until: null });
     expect(intuit.calls).toHaveLength(1);
     expect(intuit.calls[0]).toMatchObject({ url: REVOKE_URL, body: JSON.stringify({ token: "fixture-refresh-token-1" }) });
     expect(table("hoa_connections")).toEqual([]);

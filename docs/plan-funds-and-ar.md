@@ -218,24 +218,33 @@ the same object.**
 
 | Mode | Suits | Behaviour |
 |---|---|---|
-| QuickBooks leads | A manager who invoices and receives payments in QuickBooks | The app mirrors invoices, payments and credits read-only into its own rows |
-| HOA Connect leads | Self-managed boards | The app pushes charges and payments out |
+| QuickBooks leads | A manager who invoices and receives payments in QuickBooks | The app mirrors invoices, payments and credits read-only into its own rows. **Built in Phase 5** (§9, `docs/spec-quickbooks.md`) |
+| HOA Connect leads | Self-managed boards | The app pushes charges and payments out. Designed in the types (`app_leads`, `AccountingPush`), built in a later phase |
 | None | Small communities | Receive-payments screen only |
+
+While QuickBooks leads, every app money write for the community answers 409
+`quickbooks_leads`, the billing worker generates nothing for it, and a mirrored
+charge has no Pay button (spec Decided 3, 6). Credit memos mirror as
+`credit_memo` transactions.
 
 - **Unit ↔ customer.** QuickBooks has no units, so each unit maps to a
   customer. A one-time matching screen suggests by name and address; a person
   confirms.
 - **Fund ↔ class or item.** Classes need a higher QuickBooks tier; items work
-  on any. **R2** confirms tiers, API metering and the review process before
-  this phase is priced.
+  on any. One charge per (invoice, fund); a class on the line beats its item;
+  unmapped lines go to Operating and are counted. **R2** confirms tiers, API
+  metering and the review process; pricing is still open (spec Q11).
 - **The mirror is a copy.** Every synced row is stored in the org's own
   collections with `source: "quickbooks"`, the company id and the QuickBooks
   id. Disconnecting freezes rows and never deletes them.
 - **Full backfill on connect**, not from the connection date forward.
 - **Change of company file.** Old rows stay, labelled with the previous
   company; matching is re-run; a cutover date prevents double import.
-- **Transition.** The handover checklist (shipped) gains an executed
-  "final sync" step once a connection exists.
+- **Transition.** An executed `final_sync` step (not a handover item: spec
+  §1.1) runs one bounded pass when a live link exists; a failure is reported
+  as skipped, never fatal.
+- **Disconnect** revokes at Intuit, deletes the connection's secret and
+  freezes the link; the copied rows stay, read-only.
 - The connection belongs to `hoa_organizations`, never to a manager or billing
   account, and the transition planner lists it as staying with the community.
 
@@ -255,7 +264,7 @@ written only by `PATCH org/finance-level`. Full design, routes and build order:
 |---|---|
 | **Records** | Reference reports: the bookkeeper's statements, budgets and reserve studies as uploaded PDFs, published to owners or the board. Required-postings checklist. No dues or payments |
 | **Collect** | Records + dues, charges, autopay, owner ledger, expenses and spending approvals, and the receivables workspace (offline payments, deposits, aging, statements; moved here in Phase 3) |
-| **Track** | Collect + funds, transfers, assessments, per-fund report. Bank feed and QuickBooks follow in later phases |
+| **Track** | Collect + funds, transfers, assessments, per-fund report, the bank feed (Phase 4) and QuickBooks (Phase 5) |
 
 - Records' budget is an uploaded budget file; the `budgets` tables are
   payhoa-parity Phase 2. Bank balances wait for Phase 4 (Plaid).
@@ -454,10 +463,19 @@ Suite 480 files / 8197 tests green. `pnpm typecheck` reports one error, in `core
 
 ### Phase 5 — QuickBooks Online (needs an Intuit developer app from the user)
 
-Packages are cut after R2 lands, Connections is applied and decision 2 in §10
-is made. Tokens are stored through the Connections secret storage. Outline:
-connection and token storage; unit-to-customer matching; mirror with backfill;
-push mode; final-sync transition step; review.
+The build order in `docs/spec-quickbooks.md` §8 replaces the old outline (push mode left Phase 5: Decided 1). Steps 1 and 3–12 are built on the branch against the no-network demo adapter and hand-written Intuit fixtures; step 2 (apply `pnpm create:quickbooks`), step 13 (sandbox check) and step 15 (production) wait on the operator, and so does the merge into `main`.
+
+Step 14 review (2026-12-05). **Built:** (1) `create:quickbooks` (dry-run only): `quickbooks_links`, `quickbooks_customer_map`, `quickbooks_fund_map`, `quickbooks_sync_runs`, the `accounting`/`quickbooks` choices, `qbo_realm`/`qbo_id` on charges and transactions (Decided 11: `source_id` stays a uuid), `credit_memo`; hand-written types, the export map, four ledger keys. (3) The pure modules in `core/shared/quickbooks/` (OAuth expiry and rotation, the signed state, the realm limiter, customer matching, the backfill cursor and CDC-or-reconcile, access). (4) The mirror plan (`mirror.ts`): one charge per (invoice, fund), class over item, unmapped lines to Operating and counted; payments spread over an invoice's fund charges in the apply order, unapplied to credit; credit memos; voids, deletes and holds; booking units with `refund_ref = <unit>:v<seq>`, a changed payment reversed and booked again; idempotent. (5) The `accounting` category, `saveCredentials` (reseal before use), the partial add-on map, the 25 s sync budget, the demo QuickBooks company and fixtures. (6) The adapter on plain `fetch` (refresh before expiry and once on a 401, `invalid_grant` → `provider_auth`, 429 → `RateLimited`, 10 s per fetch), connect, callback (state, nonce cookie, company change with a cutover date), disconnect with revoke, the status route; 503 without keys, 409 before the schema. (7) The sync worker: one lease per link, crash-safe backfill cursor, CDC or a reconcile past 29 days, `needs_backfill` customers, "pending → allocations → commit" writes with the net check, a run row and lease release on every pass; the 10-minute cron, Sync now and the run log; a no-op before the schema. (8) The webhook (Intuit signature in constant time, known realms marked dirty in one batch, 503 without a verifier). (9) The lead lock (`accountingLead`, `readBatchWithLead`, 409 `quickbooks_leads`) on charges, corrections, record, reverse, payment edit and assessment publish; the billing worker skips generation and late fees; Pay hidden and the payment intent refused on a mirrored charge. (10) Customer matching and fund mapping routes. (11) The `final_sync` transition step (schema version 2), skipped and never fatal. (12) Setup › QuickBooks, the manager's `/manage/quickbooks`, nav, "From QuickBooks" badges, a calm not-available state before the schema.
+
+Checked and holding: money is cents inside and dollars at the edges; the worker checks every touched transaction's allocations against its net before writing them; a replay of every page writes nothing; a crash after the pending create or after the allocation rows is finished on the next pass, not booked twice (the units are read back from the rows); a void cancels the invoice's charges and a changed or deleted payment is reversed under its own `refund_ref` and booked again; the OAuth state is HMAC-checked in constant time, bound to the user, the nonce cookie and ten minutes; no token, secret or Intuit text reaches an answer, a log line or `last_error`; failing links are left out of the cron; nothing reads a QuickBooks collection or field unless the route is guarded (`guardQuickbooks` → 409, the lock and the cron read 403 as "no link"), and the money pages' `source` reads (`payment_requests.source` exists on the instance; `quickbooks` is a new choice, not a new field), `CHARGE_FIELDS` in `core/server/utils/receivables.ts` and the my-charges `source` name existing fields only.
+
+**Fixed in review:** (1) The webhook filtered `quickbooks_links` on `qbo_realm`, a field that collection does not have (it is `realm_id`): on the live instance Directus would answer 403, the route reads that as "schema missing", and no notice would ever mark a link dirty (`core/server/api/quickbooks/webhook.post.ts:34`; the test's fake now filters on `realm_id`). (2) A sync pass makes many calls with the connection row it read once, and a reseal never reached that row: after the first refresh every later call opened the old secret and refreshed again with a refresh token Intuit had replaced, which can answer `invalid_grant` and set the link failing. `withConnection` now puts the resealed secret on the caller's row once it is written (`core/server/connections/call.ts:222`; test in `connection-secrets.test.ts`). (3) The billing worker applied held credit while QuickBooks leads: an unapplied QuickBooks payment would have been put on mirrored charges as `credit_applied` rows, then booked again when QuickBooks applied it. Credit is applied only when QuickBooks does not lead (`scripts/billing-worker.ts:863`). (4) `money/approvals/[id]/decide` settled a waiver or move against a charge while QuickBooks leads: it now answers 409 `quickbooks_leads` for those kinds before anything is written, the approval staying open (`decide.post.ts:47`). (5) A QuickBooks copy could be corrected, waived, moved or withdrawn once its link was frozen (the lock is off then; Decided 10 keeps the rows read-only): `refuseMirroredCharge` (`core/server/utils/quickbooks.ts:94`) answers 409 `quickbooks_mirrored` in those four routes and in decide. (6) Disconnect and a company change froze the link without dropping its lease, so a pass still running could finish its backfill and write `status: live` back onto a frozen link (re-locking the community with no connection): the freeze now clears `lease_owner`/`lease_until` (`disconnect.post.ts:49`, `callback.get.ts:191`). (7) CDC answers at most 1,000 objects per entity and does not page: a full list now starts a reconcile in place of the next CDC, which sets `cdc_since` to the ask when done (`core/server/quickbooks/sync.ts:1025`). (8) The four QuickBooks ledger builders moved from `core/server/quickbooks/oauth.ts` to `core/shared/ledger/entries.ts` (`buildQuickbooks*Entry`; oauth.ts re-exports the three the routes use), and the company-changed sentence names the day as "Dec 4, 2026". (9) The level picker hid Receivables as unbuilt, though Phase 3 built it at Collect: every feature is listed now (`app/components/Finance/LevelPicker.vue:39`). Tests: decide and the four frozen-copy refusals in `quickbooks-lead-lock.test.ts`, the reseal on the caller's row, the CDC overflow and the lease cleared on disconnect.
+
+**Listed, not fixed:** (1) The lease is a conditional update then a re-read, and Directus runs an update-by-filter as a read then a write, so two runners starting in the same instant can both see their own name. Each re-checks the lease before a page's writes (`holdOrStop`), which closes all but a sub-second window; what closes it is the unique `dedupe_key` on charges and allocations (and the unique `stripe_payment_intent_id`) — `FUNDS_DEDUPE_KEYS=1` must be on before step 7 goes live, as the spec says. (2) Billing schedules are written from the browser straight to Directus and are not locked; the billing worker generates nothing while QuickBooks leads, so they create no charge then, but a schedule made meanwhile starts billing the day the link is frozen. Locking needs the schedule writes moved behind a route. (3) A fund-map change does not re-fund charges already mirrored: `planUpserts` skips an invoice whose `LastUpdatedTime` has not moved, even on a reconcile. It needs the map's version in the charge's metadata and a forced re-plan. (4) Reconcile skips gone-detection on a link with a cutover date, so on such a link an object deleted in QuickBooks while CDC was more than 29 days behind stays. Turning it on as is would mark an invoice re-dated before the cutover as deleted, which is never undone. (5) A crash between a page's transaction commit and its charge settle leaves `amount_paid` stale on those charges until each invoice is loaded again (its next change or a reconcile). (6) A confirmed customer's history is read with one page per entity (1,000 invoices, credit memos and payments). (7) The cron's budget is checked before each Intuit call, not before a page's writes; a large page can run a pass past 55 s (Vercel's default limit then ends it; the cursor makes the next run safe). No `maxDuration` is set for the route. (8) No ledger entry for matching or fund mapping (spec §2 names four events). (9) Board seats read the status through the route (§3) but have no page: Setup › QuickBooks is admin-only and `/manage/quickbooks` is the `billing` manager's. (10) While QuickBooks leads, a charge the app made before connecting can still be paid online, dues reminders still go out for mirrored charges, and the owner's "covered by your credit" counts an unapplied QuickBooks payment. (11) An explicit Operating mapping is stored as no fund, so the run still counts that class as unmapped. (12) The callback does not start the first backfill pass; the cron takes it within ten minutes. (13) If a refresh succeeds at Intuit and the reseal write then fails, the new refresh token is lost; whether the old one still works depends on Intuit (unconfirmed, R2), else an admin connects again.
+
+Suite 483 files / 8257 tests green, `pnpm typecheck` clean, `pnpm audit:all` green (28 audits). No Directus schema or permission change was applied and no call reached Intuit.
+
+**Waiting on the operator:** apply `pnpm create:receivables` and `pnpm create:funds-dedupe` (then `RECEIVABLES_FIELDS=1` and `FUNDS_DEDUPE_KEYS=1`), then `pnpm create:quickbooks`, then `pnpm generate:types` — the receivables and dedupe schema before step 7 goes live; `CONNECTIONS_SECRET_KEY` in every environment; an Intuit developer account and app, the five `QUICKBOOKS_*` variables (`QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENVIRONMENT`, `QUICKBOOKS_REDIRECT_URI`, `QUICKBOOKS_WEBHOOK_VERIFIER_TOKEN`) in the local `.env` and Vercel Development/Preview, the exact redirect URIs and the webhook endpoint with its entities, for the step 13 sandbox check; the production app settings (host domain, launch, Disconnect, EULA and privacy URLs), questionnaire and security assessment, then the production keys in Vercel Production, for step 15; then the merge into `main`.
 
 ---
 
@@ -466,7 +484,9 @@ push mode; final-sync transition step; review.
 1. **Confirm the reversal in §0.** P0.1 assumes yes.
 2. **Which QuickBooks mode ships first.** Recommend "QuickBooks leads": it is
    the one a property manager needs and it is read-only, so it is the safer
-   first build.
+   first build. **Taken by the conductor on the recommendation, 2026-12-04:
+   "QuickBooks leads", read-only, ships first (spec-quickbooks Decided 1); the
+   operator may override.**
 3. **Is Records a cheaper tier, and is Track a paid add-on?**
 4. **Default owner visibility for reserve and special assessment funds.**
    Recommend balances visible, per-row detail board-only for reserves.

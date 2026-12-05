@@ -80,6 +80,7 @@ beforeAll(async () => {
   await route("reverse", "#core/server/api/org/payments/[id]/reverse.post");
   await route("edit", "#core/server/api/org/payments/[id].patch");
   await route("publish", "#core/server/api/org/funds/assessments/index.post");
+  await route("decide", "#core/server/api/org/money/approvals/[id]/decide.post");
 });
 
 beforeEach(() => {
@@ -186,4 +187,31 @@ describe("when QuickBooks does not lead, or the schema is not there", () => {
     expect(await calls["POST payments/record"]!()).toMatchObject({ recordedPayment: true, replayed: false });
     expect(state.db.payment_transactions).toHaveLength(1);
   });
+});
+
+describe("a waiver or move approval is not settled while QuickBooks leads", () => {
+  it("decide refuses 409 quickbooks_leads before anything is read or written about the charge", async () => {
+    vi.stubGlobal("requireMoneyRead", async () => ({ userId: state.who.userId }));
+    state.db.money_approvals = [{ id: uuid(970), organization: ORG, kind: "waive", charge: uuid(951), state: "pending", round: 1, excluded: [], needed: 1 }];
+    await expect(handlers.decide!(ev({ params: { id: uuid(970) }, body: { orgId: ORG, decision: "approve" } }))).rejects.toMatchObject(refused);
+    expect(writes()).toHaveLength(0);
+  });
+});
+
+describe("a QuickBooks copy stays read-only once the link is frozen (Decided 10)", () => {
+  const mirrored = { id: uuid(951), organization: ORG, member: ID.memberBob, source: "quickbooks", status: "active", title: "Invoice 1001", amount: 120, amount_paid: 0, amount_remaining: 120, due_date: "2026-12-31" };
+  const calls2: Record<string, () => Promise<any>> = {
+    "charge correction (PATCH)": calls["charge correction (PATCH)"]!,
+    "charge waive": calls["charge waive"]!,
+    "charge move": calls["charge move"]!,
+    "charge withdraw": calls["charge withdraw"]!,
+  };
+  for (const [name, call] of Object.entries(calls2)) {
+    it(`${name}: 409 quickbooks_mirrored, nothing written`, async () => {
+      state.db.quickbooks_links = [link({ status: "frozen" })];
+      state.db.payment_requests = [{ ...mirrored }];
+      await expect(call()).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_mirrored" } });
+      expect(writes()).toHaveLength(0);
+    });
+  }
 });

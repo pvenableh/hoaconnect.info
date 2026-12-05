@@ -83,3 +83,16 @@ export function refuseWhileQuickbooksLeads(): never {
 export async function requireNoAccountingLead(orgId: string): Promise<void> {
   if (await accountingLead(orgId)) refuseWhileQuickbooksLeads();
 }
+
+export const QUICKBOOKS_MIRRORED_TEXT = "This charge is a copy of a QuickBooks invoice. Change it in QuickBooks.";
+
+/**
+ * A charge copied from QuickBooks stays read-only after the link is frozen
+ * (Decided 10: disconnect freezes the rows), when the lead lock no longer
+ * holds: 409 `quickbooks_mirrored`. `source` is an existing field.
+ */
+export function refuseMirroredCharge(charge: { source?: unknown } | null | undefined): void {
+  if (charge?.source === "quickbooks") {
+    throw createError({ statusCode: 409, statusMessage: QUICKBOOKS_MIRRORED_TEXT, message: QUICKBOOKS_MIRRORED_TEXT, data: { reason: "quickbooks_mirrored" } });
+  }
+}

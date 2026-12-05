@@ -18,6 +18,7 @@ import { createItem } from "@directus/sdk";
 import { z } from "zod";
 import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, waiverPhrase } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
+import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
 
 const body = z
   .object({
@@ -40,7 +41,12 @@ export default defineEventHandler(async (event) => {
   const approval = await loadApproval(orgId, String(getRouterParam(event, "id") || ""));
   if (!isOpen(approval.state)) throw createError({ statusCode: 409, message: "This approval is already settled." });
   const onCharge = approval.kind === "waive" || approval.kind === "move";
-  const charge = onCharge && approval.charge ? await loadCharge(orgId, approval.charge).catch(() => null) : null;
+  // Settling a waiver or a move writes the charge: refused while QuickBooks leads
+  // (spec-quickbooks.md §4, Q6), and on a QuickBooks copy at any time. The
+  // approval stays open, nothing is written.
+  if (onCharge) await requireNoAccountingLead(orgId);
+  const charge = onCharge && approval.charge ? await loadCharge(orgId, approval.charge, ["source"]).catch(() => null) : null;
+  refuseMirroredCharge(charge);
   if (onCharge && (!charge || !isWaivableCharge(charge.status))) {
     await supersede(approval, new Date().toISOString());
     throw createError({

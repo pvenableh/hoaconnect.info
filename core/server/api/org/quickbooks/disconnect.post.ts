@@ -42,9 +42,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const now = new Date().toISOString();
+  // The lease is dropped with the freeze: a pass still running loses it, so it
+  // writes no cursor and no status after this (it would set a frozen link live).
   await guardQuickbooks(() =>
     getTypedDirectus().request(
-      updateItem("quickbooks_links" as any, link.id, { status: "frozen", connection: null, disconnected_by: viewer.userId, disconnected_at: now } as any, { fields: ["id"] } as any)
+      updateItem("quickbooks_links" as any, link.id, { status: "frozen", connection: null, disconnected_by: viewer.userId, disconnected_at: now, lease_owner: null, lease_until: null } as any, { fields: ["id"] } as any)
     )
   );
 

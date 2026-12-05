@@ -66,8 +66,7 @@ import { operatingFundOf } from "#core/shared/funds/balances";
 import { featureOn } from "#core/shared/finance/levels";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { requestStatusAfter } from "#core/shared/billing/refund";
-import { LEDGER_SCHEMA_VERSION, type LedgerEntry } from "#core/shared/ledger/entry";
-import { defaultVisibilityFor } from "#core/shared/ledger/events";
+import { buildQuickbooksBackfillDoneEntry } from "#core/shared/ledger/entries";
 import {
   CONNECTION_SECRET_FIELDS,
   CONNECTION_SYNC_TIMEOUT_MS,
@@ -97,6 +96,8 @@ export const CRON_BUDGET_MS = 55_000;
 export const SYNC_DUE_MS = 60 * 60 * 1000;
 /** Ids per `_in` read. */
 export const ID_CHUNK = 150;
+/** What change-data-capture asks for, in one call. */
+export const CDC_ENTITIES: readonly AccountingEntity[] = ["Class", "Item", "Customer", "Invoice", "CreditMemo", "Payment"];
 /** Rounds of the state read before giving up (a chain of partial payments). */
 export const STATE_MAX_ROUNDS = 25;
 
@@ -1003,7 +1004,7 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
       }
     } else if (cdcSince) {
       const asked = now().toISOString();
-      const changes = await call((a) => a.changedSince(["Class", "Item", "Customer", "Invoice", "CreditMemo", "Payment"], cdcSince!));
+      const changes = await call((a) => a.changedSince(CDC_ENTITIES, cdcSince!));
       await holdOrStop();
       const live = <T>(xs: unknown[] | undefined): T[] => (xs ?? []).filter((x: any) => x && !x.deleted) as T[];
       const deleted = (entity: "Invoice" | "CreditMemo" | "Payment", xs: unknown[] | undefined) =>
@@ -1017,7 +1018,14 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
         [...deleted("Invoice", changes.Invoice), ...deleted("CreditMemo", changes.CreditMemo), ...deleted("Payment", changes.Payment)]
       );
       pages++;
-      if (!(await writeHeld(link.id, owner, { cdc_since: asked }))) throw new Stop("partial", LEASE_LOST_TEXT);
+      // Intuit's change-data-capture answers at most 1,000 objects per entity and
+      // does not page: a full list may have left changes out. Those are applied,
+      // and a reconcile (the backfill again, cancelling what is gone) takes the
+      // place of the next CDC; it sets `cdc_since` to `asked` when it is done.
+      const truncated = CDC_ENTITIES.some((e) => ((changes as Record<string, unknown[] | undefined>)[e]?.length ?? 0) >= MAX_RESULTS);
+      const after: Row = truncated ? { backfill_cursor: { ...startCursor(), since: asked, reconcile: true } satisfies StoredCursor } : { cdc_since: asked };
+      if (!(await writeHeld(link.id, owner, after))) throw new Stop("partial", LEASE_LOST_TEXT);
+      if (truncated) more = true;
       // Cleared only if the webhook has not marked it again since we asked.
       if (fresh.dirty_since) {
         await req(updateItems("quickbooks_links", { filter: { _and: [{ id: { _eq: link.id } }, { dirty_since: { _lte: asked } }] }, limit: -1 }, { dirty_since: null }, { fields: ["id"] }));
@@ -1092,20 +1100,17 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
 /** "Copied 1,240 invoices and 1,198 payments from QuickBooks; 3 customers wait on matching." */
 async function recordBackfillDone(ctx: PassCtx, copied: { invoices: number; payments: number }, at: string): Promise<void> {
   const waiting = [...ctx.customers.values()].filter((c) => c.status === "unmatched" || c.status === "suggested").length;
-  const n = (x: number) => x.toLocaleString("en-US");
-  const entry: LedgerEntry = {
-    schema_version: LEDGER_SCHEMA_VERSION,
-    organization: ctx.orgId,
-    event_type: "quickbooks_backfill_done",
-    occurred_at: at,
-    actor_user: SYSTEM_ACTOR.userId,
-    actor_name: SYSTEM_ACTOR.name,
-    actor_email: SYSTEM_ACTOR.email,
-    visibility: defaultVisibilityFor("quickbooks_backfill_done"),
-    summary: `Copied ${n(copied.invoices)} invoice${copied.invoices === 1 ? "" : "s"} and ${n(copied.payments)} payment${copied.payments === 1 ? "" : "s"} from QuickBooks; ${n(waiting)} customer${waiting === 1 ? "" : "s"} wait${waiting === 1 ? "s" : ""} on matching.`,
-    payload: { invoices: copied.invoices, payments: copied.payments, waiting, company: ctx.link.company_name ?? null },
-  } as LedgerEntry;
-  await recordQuickbooksEntry(entry);
+  await recordQuickbooksEntry(
+    buildQuickbooksBackfillDoneEntry({
+      organizationId: ctx.orgId,
+      invoices: copied.invoices,
+      payments: copied.payments,
+      waiting,
+      company: ctx.link.company_name ?? null,
+      actor: SYSTEM_ACTOR,
+      occurredAt: at,
+    })
+  );
 }
 
 // ── The cron ────────────────────────────────────────────────────────────────

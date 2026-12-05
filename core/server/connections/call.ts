@@ -210,11 +210,16 @@ export async function withConnection<T>(
 
   try {
     // Writes are chained: two saves in one call land in order, the last one wins.
+    // Once written, the caller's row carries the new secret too: a sync pass
+    // makes many calls with the row it read once, and a later call that opened
+    // the old secret would refresh again with a refresh token Intuit has
+    // already replaced (invalid_grant, and the link would go failing).
     let saving: Promise<void> = Promise.resolve();
     const saveCredentials = (next: ConnectionCredentials): Promise<void> => {
       saving = saving.then(async () => {
         const sealed = sealCredentials(next, orgId, keys);
         await writeSecret(row.id, { secret: sealed.sealed, key_version: sealed.keyVersion });
+        (row as { secret?: string | null }).secret = sealed.sealed;
       });
       return saving;
     };

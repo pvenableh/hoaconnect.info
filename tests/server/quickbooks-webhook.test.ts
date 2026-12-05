@@ -21,7 +21,7 @@ const sign = (raw: string, key = VERIFIER) => createHmac("sha256", key).update(r
 const classic = (...realms: string[]) => JSON.stringify({ eventNotifications: realms.map((realmId) => ({ realmId, dataChangeEvent: { entities: [] } })) });
 
 let calls: any[];
-let links: Array<{ id: string; qbo_realm: string; status: string; dirty_since: string | null }>;
+let links: Array<{ id: string; realm_id: string; status: string; dirty_since: string | null }>;
 let config: Record<string, unknown>;
 let rawBody: Buffer | undefined;
 let header: string | undefined;
@@ -30,16 +30,16 @@ let readError: unknown;
 /** A tiny stand-in for the filter the route sends. */
 function readLinks(query: any) {
   const parts = query.filter._and as any[];
-  const realms: string[] = parts.find((p) => p.qbo_realm)?.qbo_realm._in ?? [];
-  return links.filter((l) => realms.includes(l.qbo_realm) && l.status !== "frozen" && l.dirty_since === null);
+  const realms: string[] = parts.find((p) => p.realm_id)?.realm_id._in ?? [];
+  return links.filter((l) => realms.includes(l.realm_id) && l.status !== "frozen" && l.dirty_since === null);
 }
 
 beforeEach(() => {
   calls = [];
   links = [
-    { id: "L1", qbo_realm: "111", status: "live", dirty_since: null },
-    { id: "L2", qbo_realm: "222", status: "frozen", dirty_since: null },
-    { id: "L3", qbo_realm: "333", status: "live", dirty_since: "2026-12-01T00:00:00.000Z" },
+    { id: "L1", realm_id: "111", status: "live", dirty_since: null },
+    { id: "L2", realm_id: "222", status: "frozen", dirty_since: null },
+    { id: "L3", realm_id: "333", status: "live", dirty_since: "2026-12-01T00:00:00.000Z" },
   ];
   config = { quickbooksWebhookVerifierToken: VERIFIER };
   rawBody = undefined;
@@ -125,7 +125,7 @@ describe("POST quickbooks/webhook", () => {
   });
 
   it("batches many realms into one update; skips frozen and already-dirty links", async () => {
-    links.push({ id: "L4", qbo_realm: "444", status: "failing", dirty_since: null });
+    links.push({ id: "L4", realm_id: "444", status: "failing", dirty_since: null });
     const body = classic("111", "222", "333", "444", "555");
     await post(body, sign(body));
     expect(calls.map((c) => c.cmd)).toEqual(["read", "update"]);

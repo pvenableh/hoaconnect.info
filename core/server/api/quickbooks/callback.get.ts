@@ -188,7 +188,7 @@ async function freezePrevious(orgId: string, previous: Record<string, any>, user
   }
   await guardQuickbooks(() =>
     getTypedDirectus().request(
-      updateItem("quickbooks_links" as any, previous.id, { status: "frozen", connection: null, disconnected_by: userId, disconnected_at: at } as any, { fields: ["id"] } as any)
+      updateItem("quickbooks_links" as any, previous.id, { status: "frozen", connection: null, disconnected_by: userId, disconnected_at: at, lease_owner: null, lease_until: null } as any, { fields: ["id"] } as any)
     )
   );
 }

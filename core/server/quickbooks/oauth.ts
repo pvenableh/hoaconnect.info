@@ -14,8 +14,7 @@
  *      even read the status, 403 for a reader who may not act, then the
  *      `quickbooks` module), the 409 before the schema is applied, the signed
  *      state's key and nonce cookie, the link rows and the Community Ledger
- *      entries (built here: core/shared/ledger/entries.ts has no QuickBooks
- *      builder yet).
+ *      write (the builders are in core/shared/ledger/entries.ts).
  *
  * Failures from Intuit are `ProviderFailure`s (provider_auth / provider_down /
  * provider_timeout), the same words every adapter uses.
@@ -26,8 +25,7 @@ import { readItems } from "@directus/sdk";
 import { quickbooksAccessFrom, type QuickBooksAccess } from "#core/shared/quickbooks/access";
 import type { QboTokenResponse } from "#core/shared/quickbooks/oauth";
 import { capabilitiesFor } from "#core/shared/permissions";
-import { LEDGER_SCHEMA_VERSION, type LedgerActor, type LedgerEntry } from "#core/shared/ledger/entry";
-import { defaultVisibilityFor } from "#core/shared/ledger/events";
+import type { LedgerEntry } from "#core/shared/ledger/entry";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { orgHatsFrom } from "#core/server/utils/money-access";
 import { orgGateSpecs, rememberOrgGate, requireModule, type OrgGateRow } from "#core/server/utils/addons";
@@ -316,44 +314,12 @@ export function linkOut(l: Record<string, any>) {
 
 // ── Community Ledger ────────────────────────────────────────────────────────
 
-const dayOf = (iso: string) => iso.slice(0, 10);
-
-function qboBase(type: string, organizationId: string, actor: LedgerActor, occurredAt: string) {
-  return {
-    schema_version: LEDGER_SCHEMA_VERSION,
-    organization: organizationId,
-    event_type: type,
-    occurred_at: occurredAt,
-    actor_user: actor.userId,
-    actor_name: actor.name,
-    actor_email: actor.email,
-    visibility: defaultVisibilityFor(type),
-  } as const;
-}
-
-export function qboConnectedEntry(input: { organizationId: string; company: string; actor: LedgerActor; occurredAt: string }): LedgerEntry {
-  return {
-    ...qboBase("quickbooks_connected", input.organizationId, input.actor, input.occurredAt),
-    summary: `${input.company} (QuickBooks) connected by ${input.actor.name}. QuickBooks now leads invoices and payments.`,
-    payload: { company: input.company },
-  };
-}
-
-export function qboDisconnectedEntry(input: { organizationId: string; company: string; actor: LedgerActor; occurredAt: string }): LedgerEntry {
-  return {
-    ...qboBase("quickbooks_disconnected", input.organizationId, input.actor, input.occurredAt),
-    summary: `QuickBooks disconnected by ${input.actor.name}. Copied rows are kept, read-only.`,
-    payload: { company: input.company },
-  };
-}
-
-export function qboCompanyChangedEntry(input: { organizationId: string; from: string; to: string; actor: LedgerActor; occurredAt: string }): LedgerEntry {
-  return {
-    ...qboBase("quickbooks_company_changed", input.organizationId, input.actor, input.occurredAt),
-    summary: `QuickBooks company changed from ${input.from} to ${input.to}; nothing before ${dayOf(input.occurredAt)} is imported from the new one.`,
-    payload: { from: input.from, to: input.to, cutover_date: dayOf(input.occurredAt) },
-  };
-}
+// The builders live with every other one in core/shared/ledger/entries.ts.
+export {
+  buildQuickbooksConnectedEntry as qboConnectedEntry,
+  buildQuickbooksDisconnectedEntry as qboDisconnectedEntry,
+  buildQuickbooksCompanyChangedEntry as qboCompanyChangedEntry,
+} from "#core/shared/ledger/entries";
 
 /** Write an entry; a failure is logged and answered as `recorded: false`, never thrown. */
 export async function recordQuickbooksEntry(entry: LedgerEntry): Promise<boolean> {

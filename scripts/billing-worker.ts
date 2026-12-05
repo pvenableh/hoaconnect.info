@@ -852,14 +852,15 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   console.log(`   schedules=${schedules.filter((s) => s.status === "active").length}/${schedules.length} members=${members.size} links=${links.length} charges=${charges.length}`);
 
   // QuickBooks leads: its invoices are the charges and its fees are the fees (Q6).
-  // Nothing is generated and no late fee is added; mirrored charges are never autopaid (Q3).
-  if (qbLeads) console.log("   QuickBooks leads this community: no charges generated, no late fees");
+  // Nothing is generated, no held credit is applied (an unapplied QuickBooks
+  // payment is applied in QuickBooks, and the mirror books it when it is: applying
+  // it here too would count it twice), and no late fee is added; mirrored charges
+  // are never autopaid (Q3).
+  if (qbLeads) console.log("   QuickBooks leads this community: no charges generated, no credit applied, no late fees");
   else {
     const generated = await generate(org, schedules, funds, links, charges, counts);
     charges.push(...generated);
-  }
-  await applyHeldCredit(org, funds, charges);
-  if (!qbLeads) {
+    await applyHeldCredit(org, funds, charges);
     const fees = await applyLateFees(org, funds, charges, counts);
     charges.push(...fees);
   }

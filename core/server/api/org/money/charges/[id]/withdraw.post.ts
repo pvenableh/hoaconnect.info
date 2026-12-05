@@ -15,7 +15,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import { withdrawRefusal } from "#core/shared/money/charge-corrections";
 import { buildChargeWithdrawnEntry, formatMoney } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
 
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);
+  refuseMirroredCharge(charge); // a frozen QuickBooks copy stays read-only (Decided 10)
   const refusal = withdrawRefusal(await chargeFacts(orgId, charge), new Date());
   if (refusal) throw createError({ statusCode: 409, message: refusal });
 

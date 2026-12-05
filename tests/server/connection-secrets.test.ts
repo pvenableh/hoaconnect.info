@@ -338,6 +338,39 @@ describe("saveCredentials (a rotated refresh token)", () => {
     expect(secrets).toEqual(["refresh-2", "refresh-3"]);
   });
 
+  it("the caller's row carries the resealed secret: the next call on the same row opens the new tokens", async () => {
+    stubDirectus();
+    writes.length = 0;
+    const { call, registry } = await modules();
+    const seen: string[] = [];
+    let rotate = true;
+    const restore = registry.registerAdapter({
+      provider: "quickbooks",
+      credentialFields: [],
+      oauth: true,
+      create: (_c, ctx) =>
+        ({
+          provider: "quickbooks",
+          category: "accounting",
+          test: async () => {
+            seen.push(String(ctx.credentials.refreshToken));
+            if (rotate) await ctx.saveCredentials(NEXT);
+            return { ok: true };
+          },
+        }) as any,
+    });
+    const row = sealedRow(sealCredentials(OLD, ORG, keys).sealed);
+    try {
+      await call.withConnection(row as any, (a) => a.test(), { keys });
+      rotate = false;
+      await call.withConnection(row as any, (a) => a.test(), { keys });
+    } finally {
+      restore();
+    }
+    expect(seen).toEqual(["refresh-1", "refresh-2"]);
+    expect(row.secret).toBe(writes.find((w) => w.data.secret)!.data.secret);
+  });
+
   it("a sync pass can ask for a longer budget than the 10-second default", async () => {
     const { call } = await modules();
     expect(call.CONNECTION_TIMEOUT_MS).toBe(10_000);

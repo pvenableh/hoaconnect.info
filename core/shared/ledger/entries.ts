@@ -2457,3 +2457,87 @@ export function buildDepositMatchedEntry(input: {
     },
   };
 }
+
+// ── QuickBooks Online (docs/spec-quickbooks.md §2, Community Ledger) ────────
+// No entry per mirrored row: only the link's life (connect, the first copy,
+// disconnect, a change of company). Matching and fund mapping write none (§2).
+
+type QuickbooksEvent = "quickbooks_connected" | "quickbooks_backfill_done" | "quickbooks_disconnected" | "quickbooks_company_changed";
+
+function quickbooksBase(type: QuickbooksEvent, organizationId: string, actor: LedgerActor, occurredAt: string) {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: organizationId,
+    event_type: type,
+    occurred_at: occurredAt,
+    actor_user: actor.userId,
+    actor_name: actor.name,
+    actor_email: actor.email,
+    visibility: defaultVisibilityFor(type),
+  } as const;
+}
+
+/** "Harbor Books (QuickBooks) connected by Pat Park. QuickBooks now leads invoices and payments." */
+export function buildQuickbooksConnectedEntry(input: {
+  readonly organizationId: string;
+  readonly company: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...quickbooksBase("quickbooks_connected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.company} (QuickBooks) connected by ${input.actor.name}. QuickBooks now leads invoices and payments.`,
+    payload: { company: input.company },
+  };
+}
+
+/** "QuickBooks disconnected by Pat Park. Copied rows are kept, read-only." */
+export function buildQuickbooksDisconnectedEntry(input: {
+  readonly organizationId: string;
+  readonly company: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...quickbooksBase("quickbooks_disconnected", input.organizationId, input.actor, input.occurredAt),
+    summary: `QuickBooks disconnected by ${input.actor.name}. Copied rows are kept, read-only.`,
+    payload: { company: input.company },
+  };
+}
+
+/** "QuickBooks company changed from Harbor Books to Harbor HOA; nothing before Dec 4, 2026 is imported from the new one." */
+export function buildQuickbooksCompanyChangedEntry(input: {
+  readonly organizationId: string;
+  readonly from: string;
+  readonly to: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const cutover = input.occurredAt.slice(0, 10);
+  return {
+    ...quickbooksBase("quickbooks_company_changed", input.organizationId, input.actor, input.occurredAt),
+    summary: `QuickBooks company changed from ${input.from} to ${input.to}; nothing before ${formatDay(cutover)} is imported from the new one.`,
+    payload: { from: input.from, to: input.to, cutover_date: cutover },
+  };
+}
+
+/** "Copied 1,240 invoices and 1,198 payments from QuickBooks; 3 customers wait on matching." */
+export function buildQuickbooksBackfillDoneEntry(input: {
+  readonly organizationId: string;
+  readonly invoices: number;
+  readonly payments: number;
+  /** Customers neither confirmed nor ignored. */
+  readonly waiting: number;
+  readonly company: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const s = (x: number) => (x === 1 ? "" : "s");
+  const { invoices, payments, waiting } = input;
+  return {
+    ...quickbooksBase("quickbooks_backfill_done", input.organizationId, input.actor, input.occurredAt),
+    summary: `Copied ${n(invoices)} invoice${s(invoices)} and ${n(payments)} payment${s(payments)} from QuickBooks; ${n(waiting)} customer${s(waiting)} wait${waiting === 1 ? "s" : ""} on matching.`,
+    payload: { invoices, payments, waiting, company: input.company },
+  };
+}

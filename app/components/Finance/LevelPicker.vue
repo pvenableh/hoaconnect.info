@@ -33,12 +33,10 @@ const current = computed<FinanceLevel>(() => financeLevelOf(props.modules));
 const picked = ref<FinanceLevel>(current.value);
 watch(current, (l) => (picked.value = l));
 
-// Receivables still sits in the table unoffered (unchanged here). The bank feed (docs/spec-bank-accounts.md §6) and QuickBooks (docs/spec-quickbooks.md §6) are built.
-const BUILT = (f: FinanceFeature) => !["receivables"].includes(f);
-
 const items = FINANCE_LEVELS.map((l) => ({ value: l.key, label: l.label }));
 const pickedDef = computed(() => FINANCE_LEVELS.find((l) => l.key === picked.value)!);
-const pickedFeatures = computed(() => pickedDef.value.features.filter(BUILT));
+// Every feature in the table is built: receivables (Phase 3), the bank feed (Phase 4) and QuickBooks (Phase 5).
+const pickedFeatures = computed<readonly FinanceFeature[]>(() => pickedDef.value.features);
 const dirty = computed(() => picked.value !== current.value);
 
 // What a move down from Track leaves holding money: read only when it is asked about.

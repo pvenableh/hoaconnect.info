@@ -470,6 +470,28 @@ describe("after the backfill", () => {
     expectNets();
   });
 
+  it("a CDC answer with 1,000 changes of one entity may be cut short: a reconcile takes the next pass, then CDC resumes from the ask", async () => {
+    await runSyncPass({ id: LINK }, opts());
+    const before = link().cdc_since;
+    const many = Array.from({ length: 1000 }, (_, i) => ({ Id: `x-${i}`, Name: `Class ${i}`, FullyQualifiedName: `Class ${i}`, Active: true }));
+    watchAdapter({ changedSince: async () => ({ Class: many }) as any });
+    t += 60_000;
+    const asked = now().toISOString();
+    const r = await runSyncPass({ id: LINK }, opts());
+    expect(r).toMatchObject({ outcome: "ok", more: true });
+    expect(link().cdc_since).toBe(before);
+    expect(link().backfill_cursor).toMatchObject({ entity: "CompanyInfo", startPosition: 1, since: asked, reconcile: true });
+
+    watchAdapter({});
+    adapterCalls = [];
+    t += 60_000;
+    const next = await runSyncPass({ id: LINK }, opts());
+    expect(next).toMatchObject({ outcome: "ok", more: false });
+    expect(adapterCalls).not.toContain("cdc");
+    expect(link()).toMatchObject({ status: "live", backfill_cursor: null, cdc_since: asked });
+    expectNets();
+  });
+
   it("past 29 days without CDC, a reconcile re-lists everything and cancels what QuickBooks no longer has", async () => {
     await runSyncPass({ id: LINK }, opts());
     link().cdc_since = "2026-10-01T00:00:00.000Z";

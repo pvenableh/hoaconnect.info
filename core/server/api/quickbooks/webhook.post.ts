@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
     const directus = getTypedDirectus();
     const links = (await directus.request(
       readItems("quickbooks_links" as never, {
-        filter: { _and: [{ qbo_realm: { _in: realms } }, { status: { _neq: "frozen" } }, { dirty_since: { _null: true } }] } as never,
+        filter: { _and: [{ realm_id: { _in: realms } }, { status: { _neq: "frozen" } }, { dirty_since: { _null: true } }] } as never,
         fields: ["id"] as never,
         limit: -1,
       })
