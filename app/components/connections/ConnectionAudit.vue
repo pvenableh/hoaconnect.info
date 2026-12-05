@@ -21,22 +21,28 @@ const to = ref("");
 const person = ref<{ id: string; name: string } | null>(null);
 const page = ref(1);
 
+// The date field reports each keystroke of the year ("0002-12-03" while 2026 is typed);
+// a day before the log could hold anything is a year still being typed, so it is not sent.
+const dayOf = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" ? v : null);
+
 const filters = computed<ConnectionAuditFilters>(() => ({
   kind: kind.value === ALL ? null : (kind.value as ConnectionViewKind),
-  from: from.value || null,
-  to: to.value || null,
+  from: dayOf(from.value),
+  to: dayOf(to.value),
   user: person.value?.id ?? null,
 }));
 const filtered = computed(() => kind.value !== ALL || !!from.value || !!to.value || !!person.value);
-const badRange = computed(() => !!from.value && !!to.value && from.value > to.value);
+// What the filters ask for, as text: a keystroke that changes nothing asked fetches nothing.
+const filterKey = computed(() => JSON.stringify(filters.value));
+const badRange = computed(() => !!filters.value.from && !!filters.value.to && filters.value.from > filters.value.to);
 
 // Back to the first page whenever a filter changes.
-watch(filters, () => (page.value = 1));
+watch(filterKey, () => (page.value = 1));
 
 const { data, status, error, refresh } = await useAsyncData(
   "connections-audit",
   () => (badRange.value ? Promise.resolve({ views: [], total: 0, page: 1, limit: LIMIT }) : api.audit(filters.value, page.value, LIMIT)),
-  { server: false, watch: [filters, page], default: () => ({ views: [] as ConnectionAuditRow[], total: 0, page: 1, limit: LIMIT }) }
+  { server: false, watch: [filterKey, page], default: () => ({ views: [] as ConnectionAuditRow[], total: 0, page: 1, limit: LIMIT }) }
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const errorText = computed(() => (error.value ? connectionErrorOf(error.value, "The audit could not be loaded.").message : null));

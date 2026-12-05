@@ -124,7 +124,7 @@ const addDate = () => dates.value.push({ dueDate: "", share: 1 });
       <ul v-if="plan" class="text-sm divide-y border rounded-md max-h-64 overflow-auto">
         <li v-for="u in plan.perUnit" :key="u.unitId" class="flex justify-between px-3 py-1.5"><span>Unit {{ u.unitNumber }}</span><span>{{ money(u.cents) }}</span></li>
       </ul>
-      <p v-if="plan?.unbilledUnits.length" class="text-sm text-amber-600">
+      <p v-if="plan?.unbilledUnits.length" class="text-sm text-warning">
         {{ plan.unbilledUnits.length }} unit(s) have no owner and are left out: {{ plan.unbilledUnits.map((u) => u.unitNumber).join(", ") }}.
       </p>
     </div>
@@ -149,7 +149,7 @@ const addDate = () => dates.value.push({ dueDate: "", share: 1 });
       </label>
       <div v-if="plan" class="text-sm border rounded-md p-3 space-y-1">
         <p><strong>{{ money(plan.totalCents) }}</strong> for {{ purpose }}, across {{ plan.perUnit.length }} unit(s), {{ plan.charges.length }} charge(s).</p>
-        <p v-if="plan.totalCents !== plan.requestedCents" class="text-amber-600">The charges total {{ money(plan.totalCents) }}, not {{ money(plan.requestedCents) }}.</p>
+        <p v-if="plan.totalCents !== plan.requestedCents" class="text-warning">The charges total {{ money(plan.totalCents) }}, not {{ money(plan.requestedCents) }}.</p>
         <p v-for="d in plan.installments" :key="d.dueDate">Due {{ d.dueDate }}</p>
       </div>
     </div>

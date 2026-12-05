@@ -175,7 +175,8 @@
     "reclassify:ai-notice-bells": "dotenv -- tsx scripts/reclassify-ai-notice-bells.ts",
     "export:worker": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/data-export-worker.ts",
     "setup:permissions": "dotenv -- tsx scripts/setup-directus-permissions.ts",
-    "setup:permissions:audit": "dotenv -- tsx scripts/setup-directus-permissions.ts --audit"
+    "setup:permissions:audit": "dotenv -- tsx scripts/setup-directus-permissions.ts --audit",
+    "stripe:addon-prices": "dotenv -- tsx scripts/create-stripe-addon-prices.ts"
   },
   "engines": {
     "node": "24.x"

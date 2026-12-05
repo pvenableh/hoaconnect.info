@@ -408,6 +408,44 @@ describe("PATCH /connections/:id", () => {
   });
 });
 
+// ── The demo community ──────────────────────────────────────────────────────
+
+describe("the demo community takes sample data only", () => {
+  it("offers only the demo provider", async () => {
+    state.db.hoa_organizations[0].is_demo = true;
+    expect((await list()).providers.map((p: any) => p.provider)).toEqual(["demo"]);
+  });
+
+  it("refuses a real provider (403 demo_sample_only) and writes nothing", async () => {
+    tokenProvider();
+    state.db.hoa_organizations[0].is_demo = true;
+    const before = state.db.hoa_connections.length;
+    await expect(create({ provider: "swiftlane", label: "Doors", credentials: { token: "tok_abcdefgh1234" } })).rejects.toMatchObject({
+      statusCode: 403,
+      data: { reason: "demo_sample_only" },
+    });
+    expect(state.db.hoa_connections).toHaveLength(before);
+  });
+
+  it("refuses new credentials on a real provider's row; a demo connection is still made", async () => {
+    tokenProvider();
+    state.db.hoa_organizations[0].is_demo = true;
+    Object.assign(row("c-access"), { provider: "swiftlane" });
+    const before = row("c-access").secret;
+    await expect(patch("c-access", { credentials: { token: "new_token_9876" } })).rejects.toMatchObject({ statusCode: 403, data: { reason: "demo_sample_only" } });
+    expect(row("c-access").secret).toBe(before);
+    state.db.hoa_connections = state.db.hoa_connections.filter((c: any) => c.id !== "c-access");
+    await expect(create({ provider: "demo", category: "access_control", label: "Lobby" })).resolves.toMatchObject({ connection: { provider: "demo" } });
+  });
+
+  it("a member of the demo still gets the plain 404 first", async () => {
+    tokenProvider();
+    state.db.hoa_organizations[0].is_demo = true;
+    as("member");
+    await expect(create({ provider: "swiftlane", label: "Doors", credentials: { token: "tok_abcdefgh1234" } })).rejects.toMatchObject({ statusCode: 404, statusMessage: "Not found" });
+  });
+});
+
 // ── DELETE ──────────────────────────────────────────────────────────────────
 
 describe("DELETE /connections/:id", () => {

@@ -24,6 +24,8 @@ import { seedManagerSecondCommunity, seedScenario } from "./scenario";
 import { purgeVisitorIdeas, seedDemoIdeas } from "./ideas";
 import { purgeDemoSpaces, seedDemoSpaces } from "./spaces";
 import { seedDemoPages } from "./pages";
+import { seedDemoConnections } from "./connections";
+import type { ConnectionKeys } from "../../server/utils/connection-secrets";
 import { planDemoAllocations, planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
@@ -181,6 +183,8 @@ export interface SeedIO {
   log?: (msg: string) => void;
   /** The moment the seed treats as now (dates it writes are relative to it). Tests set it. */
   now?: Date;
+  /** Seals the demo connections' empty credentials (./connections.ts). Without it they are not created. */
+  connectionKeys?: ConnectionKeys | null;
 }
 
 function makeClient({ baseUrl, token }: SeedIO) {
@@ -278,6 +282,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     // After Homes, whose unit links say which unit each login's spaces go to.
     if (def.slug === "demo") await runSpaces(ctx, { orgId: org.id, adminUserId: demoUserId });
         if (def.slug === "demo") await runPages(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
+        if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
       }
@@ -347,6 +352,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     if (def.slug === "demo") await runSpaces(ctx, { orgId: org.id, adminUserId: demoUserId });
     // After the scenario (its decisions and document folders), Ideas (the category) and Spaces (the garage map): the pages' live blocks name them.
     if (def.slug === "demo") await runPages(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
+    // Building access and cameras, from the demo adapter: no network, no real credentials.
+    if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
     // Last: whatever the runs above left behind that the calendar has since passed.
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
@@ -600,6 +607,15 @@ async function runPages(ctx: Round3Ctx, io: SeedIO, t: { orgId: string; adminUse
     await seedDemoPages({ ...ctx, bytes }, t);
   } catch (e) {
     ctx.log(`  Pages skipped: ${(e as Error).message}`);
+  }
+}
+
+/** Connections (./connections.ts), extra in the same way. */
+async function runConnections(ctx: Round3Ctx, t: { orgId: string; adminUserId: string; keys: ConnectionKeys | null }): Promise<void> {
+  try {
+    await seedDemoConnections(ctx, t);
+  } catch (e) {
+    ctx.log(`  Connections skipped: ${(e as Error).message}`);
   }
 }
 

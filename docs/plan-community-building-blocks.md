@@ -13,6 +13,12 @@ Decisions shipped first (`docs/spec-decisions.md`), along with meeting presentat
 3. Pages with live blocks
 4. Connections: Swiftlane first, then one camera vendor
 
+**Status (2026-12-04): all four blocks are built.**
+- **Ideas:** built. See `docs/spec-ideas.md`.
+- **Spaces:** built. See `docs/spec-spaces.md`.
+- **Pages:** built. See `docs/spec-pages.md`.
+- **Connections:** built, with Swiftlane and Verkada. Their live read-only checks wait for real credentials ("Open: live checks"). See `docs/spec-connections.md`.
+
 The principle is unchanged. The 1033 features do not become bespoke pages per community. They become reusable blocks that a community switches on through the module toggles (`core/app/composables/useModules.ts`), the nav registry and add-ons. Per-org schema stays off the table (see `plan-bespoke-removal.md`).
 
 ## How this plan is run

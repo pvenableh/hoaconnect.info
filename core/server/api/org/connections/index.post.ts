@@ -11,6 +11,9 @@
  * three-column unique). The author is set in a second write (create-as.ts).
  *
  * Who: admins. The category's add-on must be on (402 `addon_required`).
+ * The demo community (a shared, public login) takes the demo provider only
+ * (403 `demo_sample_only`): a visitor's real token would show their
+ * building's door log to every other visitor.
  */
 import { createAs } from "#core/server/utils/create-as";
 import { requireSetsUpConnections } from "#core/server/utils/security-access";
@@ -40,11 +43,12 @@ import { adapterEntryOf } from "#core/server/connections";
 export default defineEventHandler(async (event) => {
   const raw = await readBody(event).catch(() => null);
   const orgId = await connectionsOrgId({ orgId: raw?.orgId, slug: raw?.slug });
-  const { viewer, rows, userId } = await readConnectionsAs(event, orgId, { connections: connectionsSpec(orgId) });
+  const { viewer, org, rows, userId } = await readConnectionsAs(event, orgId, { connections: connectionsSpec(orgId) });
   requireSetsUpConnections(viewer, "Adding a connection");
 
   const provider = connectionProviderOf(raw?.provider);
   if (!provider) refuseConnection(400, "bad_provider");
+  if (org?.is_demo && provider !== "demo") refuseConnection(403, "demo_sample_only");
   const entry = adapterEntryOf(provider);
   if (!entry) refuseConnection(400, "provider_unavailable");
 

@@ -16,6 +16,7 @@
  */
 
 import { seedDemos, type DemoUser } from "../core/shared/demo/seed";
+import { connectionKeysFrom, type ConnectionKeys } from "../core/server/utils/connection-secrets";
 
 const baseUrl = process.env.DIRECTUS_URL;
 const token = process.env.DIRECTUS_STATIC_TOKEN;
@@ -33,8 +34,16 @@ const user: DemoUser = {
   last_name: "Admin",
 };
 
+// The demo connections' sealed `{}` needs the server's key (as `pnpm reseal:connections` reads it). Never printed.
+let connectionKeys: ConnectionKeys | null = null;
+try {
+  connectionKeys = connectionKeysFrom(process.env.CONNECTIONS_SECRET_KEY, process.env.CONNECTIONS_SECRET_KEY_PREVIOUS);
+} catch (e) {
+  console.warn(`⚠️  Demo connections will not be created: ${(e as Error).message}`);
+}
+
 console.log(`\nSeed demo orgs ${dry ? "(DRY RUN)" : ""}\n`);
-seedDemos({ baseUrl, token, dry, log: (m) => console.log(m) }, user)
+seedDemos({ baseUrl, token, dry, log: (m) => console.log(m), connectionKeys }, user)
   .then(() => {
     console.log(`\n${dry ? "Dry run complete — no writes." : "✓ Demo seed complete."}`);
     if (!dry) console.log(`Demo login: ${user.email}\nLandings:  /demo · /demo-classic\n`);
