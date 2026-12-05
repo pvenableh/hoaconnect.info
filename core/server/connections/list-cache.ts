@@ -1,6 +1,6 @@
 /**
  * The 30-second list cache (docs/spec-connections.md, "Pass-through, not
- * stored"): events, people and doors, per community and connection, so a page
+ * stored"): events, people, doors and cameras, per community and connection, so a page
  * that re-renders or pages back does not call the provider each time. Never
  * photos or snapshots.
  *
@@ -24,7 +24,7 @@ export const LIST_CACHE_TTL_MS = 30_000;
 /** At most this many entries per server instance; the oldest go first. */
 export const LIST_CACHE_MAX_ENTRIES = 500;
 
-export const LIST_CACHE_KINDS = ["events", "people", "doors"] as const;
+export const LIST_CACHE_KINDS = ["events", "people", "doors", "cameras"] as const;
 export type ListCacheKind = (typeof LIST_CACHE_KINDS)[number];
 
 interface Entry {
