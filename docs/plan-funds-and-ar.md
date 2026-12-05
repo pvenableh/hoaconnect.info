@@ -479,6 +479,10 @@ Suite 483 files / 8257 tests green, `pnpm typecheck` clean, `pnpm audit:all` gre
 
 **Waiting on the operator:** apply `pnpm create:receivables` and `pnpm create:funds-dedupe` (then `RECEIVABLES_FIELDS=1` and `FUNDS_DEDUPE_KEYS=1`), then `pnpm create:quickbooks`, then `pnpm generate:types` — the receivables and dedupe schema before step 7 goes live; `CONNECTIONS_SECRET_KEY` in every environment; an Intuit developer account and app, the five `QUICKBOOKS_*` variables (`QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENVIRONMENT`, `QUICKBOOKS_REDIRECT_URI`, `QUICKBOOKS_WEBHOOK_VERIFIER_TOKEN`) in the local `.env` and Vercel Development/Preview, the exact redirect URIs and the webhook endpoint with its entities, for the step 13 sandbox check; the production app settings (host domain, launch, Disconnect, EULA and privacy URLs), questionnaire and security assessment, then the production keys in Vercel Production, for step 15; then the merge into `main`.
 
+### Schema status (2026-12-05)
+
+Applied on the operator's word, in order: `pnpm create:funds-dedupe`, `create:financial-reports`, `create:receivables`, `create:bank`, `create:quickbooks`; types regenerated (the four NOT NULL fields the generator reads as optional are now marked required in the scripts for fresh instances; the live meta.required flags are an open ask). `FUNDS_DEDUPE_KEYS=1` and `RECEIVABLES_FIELDS=1` set in the local `.env` (Vercel environments still to set). Demo seed run: both demo communities at Track with funds, a transfer, allocations, deposits, the sample bank and three reports. Browser walk as admin, board seat and owner on the demo: no errors; a `billing` manager was not walked (the demo manager has no grant). Suite 483 files / 8270 tests, typecheck clean, audits green. The "waiting on the operator" lines above that name these five scripts or the two flags are done.
+
 ---
 
 ## 10. Open decisions (the user's call)
