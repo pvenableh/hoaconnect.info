@@ -1,0 +1,37 @@
+{
+  "count": 7,
+  "next": "https://admin.swiftlane.com/api/v1/event-feed/?page=2&per_page=3",
+  "previous": null,
+  "results": [
+    {
+      "id": "ev_9001",
+      "timestamp": "2026-12-03T18:42:10Z",
+      "event_type": "face_unlock",
+      "access_method": "Face",
+      "status": "success",
+      "access_point": { "id": "ap_front", "name": "Front Lobby" },
+      "user": { "id": "u_101", "first_name": "Rowan", "last_name": "Invented" },
+      "image_url": "https://storage.googleapis.com/example-swiftlane-events/ev_9001.jpg"
+    },
+    {
+      "id": "ev_9000",
+      "timestamp": "2026-12-03T18:30:00Z",
+      "event_type": "pin_denied",
+      "access_method": "PIN",
+      "status": "denied",
+      "access_point": { "id": "ap_garage", "name": "Garage Gate" },
+      "user": null,
+      "image_url": null
+    },
+    {
+      "id": "ev_8999",
+      "timestamp": "2026-12-03T17:05:44Z",
+      "event_type": "mobile_unlock",
+      "access_method": "Mobile",
+      "status": "success",
+      "access_point": { "id": "ap_front", "name": "Front Lobby" },
+      "user": { "id": "u_102", "first_name": "Sloane", "last_name": "Madeup" },
+      "image_url": null
+    }
+  ]
+}

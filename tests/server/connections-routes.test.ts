@@ -280,7 +280,10 @@ describe("GET /connections", () => {
       ["category", "date_created", "date_updated", "id", "label", "last_error", "last_ok_at", "provider", "secret_hint", "settings", "status"].sort()
     );
     expect(answer.addons).toEqual({ access_control: true, cameras: false });
-    expect(answer.providers).toEqual([{ provider: "demo", label: "Demo (sample data)", categories: ["access_control", "cameras"], credentialFields: [] }]);
+    expect(answer.providers).toEqual([
+      { provider: "demo", label: "Demo (sample data)", categories: ["access_control", "cameras"], credentialFields: [] },
+      { provider: "swiftlane", label: "Swiftlane", categories: ["access_control"], credentialFields: [{ key: "token", label: "API token" }] },
+    ]);
     expect(leaks(answer)).toEqual([]);
     expect(JSON.stringify(answer)).not.toContain("Their gate");
   });

@@ -1,0 +1,10 @@
+{
+  "count": 3,
+  "next": null,
+  "previous": null,
+  "results": [
+    { "id": "u_101", "first_name": "Rowan", "last_name": "Invented", "email": "rowan@example.com", "tenant_id": "t_4a", "is_active": true },
+    { "id": "u_102", "first_name": "Sloane", "last_name": "Madeup", "email": "sloane@example.com", "tenant_id": "t_2c", "is_active": true },
+    { "id": "u_103", "first_name": "Quinn", "last_name": "Fictional", "email": "quinn@example.com", "tenant_id": null, "is_active": false }
+  ]
+}
