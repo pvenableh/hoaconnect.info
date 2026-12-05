@@ -4,8 +4,7 @@
  * its adapter for one category.
  *
  * Registered: the demo adapter, Swiftlane (step 3), Verkada (step 5), Plaid
- * (bank feed) and QuickBooks (accounting; a placeholder until the adapter lands,
- * docs/spec-quickbooks.md step 6). A provider that is not registered cannot be
+ * (bank feed) and QuickBooks (accounting, OAuth only). A provider that is not registered cannot be
  * added (the create route answers 400 `provider_unavailable`), so no token is
  * ever stored for something HOA Connect cannot read.
  *
@@ -18,6 +17,8 @@ import type { ConnectionCategory, ConnectionProvider } from "#core/shared/connec
 import type { ConnectionCredentials } from "#core/server/utils/connection-secrets";
 import { demoAccessAdapter, demoAccountingAdapter, demoBankAdapter, demoCameraAdapter } from "./demo";
 import { plaidAdapter, plaidConfigFromRuntime } from "./plaid";
+import { quickbooksAdapter } from "./quickbooks";
+import { quickbooksConfigFromRuntime } from "#core/server/quickbooks/oauth";
 import { swiftlaneAdapter } from "./swiftlane";
 import { verkadaAdapter } from "./verkada";
 
@@ -113,9 +114,12 @@ const quickbooks: AdapterEntry = {
   // `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt, realmId }`.
   credentialFields: [],
   oauth: true,
-  create: () => {
-    // The adapter is built in docs/spec-quickbooks.md step 6.
-    throw createError({ statusCode: 503, statusMessage: "QuickBooks is not available on this server yet.", data: { reason: "quickbooks_not_available" } });
+  create: (_category, { credentials, signal, saveCredentials }) => {
+    const config = quickbooksConfigFromRuntime();
+    if (!config) {
+      throw createError({ statusCode: 503, statusMessage: "QuickBooks is not configured on this server yet.", data: { reason: "not_configured" } });
+    }
+    return quickbooksAdapter(credentials, { config, signal, saveCredentials });
   },
 };
 
