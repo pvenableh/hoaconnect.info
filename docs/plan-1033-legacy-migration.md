@@ -142,8 +142,11 @@ finance pass), 1 project with 4 events and 1 file, 5 requests with 6 comments.
 
 ## Open after phases 2–4
 
-1. **Overlapping board terms.** Current seats are 8: the 5 legacy 2026 terms (to 2026-12-31) and the 3
-   entered in the app from 2026-11-17 (president, secretary, treasurer). 2025 also has two presidents.
+1. ~~**Overlapping board terms.**~~ Resolved 2026-12-05: the 4 overlapping terms were test entries
+   (Oscar and Obie are test accounts) and were deleted. The board is now the legacy one: 2026 Camila
+   Hoffman president, Alejandro Salinas vice president, Peter Wyatt secretary, Nenad Rakita
+   treasurer, Nidia Cortes director; 2025 Peter Wyatt president. The 56 `inactive` members were set
+   so by hand for testing on 2026-11-12 (Directus revisions), not by any import.
 2. **House rules.** Import the 11 into `hoa_governance` as proposed, after removing the laundry door
    code and copying the parking map off the legacy server.
 3. **Storage counter.** About 34 MB of copied files is not counted against the org's storage.
