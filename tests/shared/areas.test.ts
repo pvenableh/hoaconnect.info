@@ -17,6 +17,7 @@ import {
   areaLabel,
   grantLabel,
   isAreaKey,
+  normalizeGrants,
 } from "#core/shared/transition/grants";
 
 describe("the area list", () => {
@@ -50,6 +51,7 @@ describe("the area list", () => {
       "spaces",
       "pages",
       "security",
+      "billing",
     ]);
   });
 
@@ -59,7 +61,13 @@ describe("the area list", () => {
       expect(grantable, a.key).toBe(a.gate !== null);
     }
     expect(MANAGER_GRANT_KEYS).not.toContain("vendors");
-    expect(MANAGER_GRANT_KEYS).not.toContain("billing");
+  });
+
+  it("billing is grantable and in no preset", () => {
+    expect(MANAGER_GRANT_KEYS).toContain("billing");
+    for (const p of GRANT_PRESETS) expect(p.grants.billing, p.key).toBe(false);
+    expect(normalizeGrants({}).billing).toBe(false);
+    expect(normalizeGrants({ billing: true }).billing).toBe(true);
   });
 
   it("every gate is a real file that names its key", () => {

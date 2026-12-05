@@ -35,8 +35,8 @@ const LEVEL_ORDER: readonly FinanceLevel[] = ["records", "collect", "track"];
 /** The features each level adds on top of the one below it. */
 const ADDED_AT: Record<FinanceLevel, readonly FinanceFeature[]> = {
   records: ["financial_reports"],
-  collect: ["payments", "expenses"],
-  track: ["funds", "bank_feed", "receivables", "quickbooks"],
+  collect: ["payments", "expenses", "receivables"],
+  track: ["funds", "bank_feed", "quickbooks"],
 };
 
 function featuresOf(level: FinanceLevel): FinanceFeature[] {

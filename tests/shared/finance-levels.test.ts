@@ -13,8 +13,8 @@ import {
 
 const TABLE: Record<FinanceLevel, FinanceFeature[]> = {
   records: ["financial_reports"],
-  collect: ["financial_reports", "payments", "expenses"],
-  track: ["financial_reports", "payments", "expenses", "funds", "bank_feed", "receivables", "quickbooks"],
+  collect: ["financial_reports", "payments", "expenses", "receivables"],
+  track: ["financial_reports", "payments", "expenses", "receivables", "funds", "bank_feed", "quickbooks"],
 };
 
 const none = { openCharges: 0, activeSchedules: 0, fundsWithBalance: [] };
@@ -64,6 +64,11 @@ describe("featureOn", () => {
     expect(featureOn({ finance_level: "collect", funds: true }, "funds")).toBe(false);
     expect(featureOn({ finance_level: "records", payments: true }, "payments")).toBe(false);
   });
+  it("receivables is on at Collect and Track, off at Records", () => {
+    expect(featureOn({ finance_level: "collect" }, "receivables")).toBe(true);
+    expect(featureOn({ finance_level: "track" }, "receivables")).toBe(true);
+    expect(featureOn({ finance_level: "records" }, "receivables")).toBe(false);
+  });
   it("unset level reads collect", () => {
     expect(featureOn({}, "payments")).toBe(true);
     expect(featureOn({}, "funds")).toBe(false);
@@ -92,7 +97,7 @@ describe("levelChange", () => {
       fundsWithBalance: [{ name: "Roof Reserve", cents: 1250000 }, { name: "Pool", cents: 0 }],
     });
     expect(r.allowed).toBe(true);
-    expect(r.hides).toEqual(["funds", "bank_feed", "receivables", "quickbooks"]);
+    expect(r.hides).toEqual(["funds", "bank_feed", "quickbooks"]);
     expect(r.warnings.some((w) => w.includes("Roof Reserve") && w.includes("$12,500.00"))).toBe(true);
     expect(r.warnings.some((w) => w.includes("Pool"))).toBe(false);
   });
@@ -109,7 +114,7 @@ describe("levelChange", () => {
   it("Records is allowed once nothing is open, with the hidden surfaces listed", () => {
     const r = levelChange("collect", "records", none);
     expect(r.allowed).toBe(true);
-    expect(r.hides).toEqual(["payments", "expenses"]);
+    expect(r.hides).toEqual(["payments", "expenses", "receivables"]);
     expect(r.warnings.length).toBeGreaterThan(0);
   });
   it("open charges do not block moving to Collect", () => {

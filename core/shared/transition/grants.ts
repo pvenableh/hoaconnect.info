@@ -76,7 +76,9 @@ export const AREAS = [
   { key: "security", label: "Building access", gate: "core/server/utils/security-access.ts" },
   // Notify-only until their pages and routes exist (plan §3.1, §3.2).
   { key: "vendors", label: "Vendors and contracts", gate: null },
-  { key: "billing", label: "Invoices and payments", gate: null },
+  // Record offline payments, run deposits, read aging and statements
+  // (docs/spec-receivables.md, Decided 5, 6). Granted on purpose, not a helper area.
+  { key: "billing", label: "Invoices and payments", gate: "core/server/utils/billing-access.ts" },
 ] as const;
 
 export type AreaKey = (typeof AREAS)[number]["key"];
@@ -137,9 +139,10 @@ function build(on: readonly ManagerGrantKey[]): ManagerGrants {
  * Grants no preset includes: an admin turns each on by itself, on purpose.
  * `security` is other people's movements (door activity, entry photos,
  * camera snapshots; docs/spec-connections.md, Decided 3), so even Full
- * service leaves it off.
+ * service leaves it off. `billing` is the community's money (offline
+ * payments, deposits; docs/spec-receivables.md, Decided 5).
  */
-export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security"]);
+export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security", "billing"]);
 
 /** Every flag off. What revocation writes — never `null`, so the shape survives. */
 export const NO_GRANTS: ManagerGrants = build([]);
