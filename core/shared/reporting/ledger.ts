@@ -17,6 +17,8 @@ export interface LedgerEntry {
   /** Income category (request_type) or expense category. */
   category: string;
   label?: string;
+  /** The fund the money belongs to; null/absent reads as Operating. */
+  fund?: string | null;
 }
 
 export interface MonthlyBucket {
@@ -243,6 +245,34 @@ export function openingBalanceFromOrg(
   };
 }
 
+export interface FundOpeningLike {
+  id: string;
+  kind?: string | null;
+  status?: string | null;
+  opening_balance?: Money;
+  opening_balance_date?: string | null;
+}
+
+/**
+ * Opening balance for the report, read from funds (docs/spec-funds.md Q10):
+ * the chosen fund's, or Operating's when no fund is chosen. Without funds it
+ * is 0, the pre-existing "unset" behaviour.
+ */
+export function openingBalanceFromFunds(
+  funds: readonly FundOpeningLike[] | null | undefined,
+  fundId?: string | null
+): Required<OpeningBalanceOpts> {
+  const list = funds || [];
+  const ops = list.filter((f) => f.kind === "operating");
+  const fund = fundId
+    ? list.find((f) => f.id === fundId)
+    : ops.find((f) => (f.status ?? "active") === "active") ?? ops[0];
+  return {
+    openingBalance: toAmount(fund?.opening_balance),
+    openingBalanceAsOf: fund?.opening_balance_date || null,
+  };
+}
+
 /** Money fields are `number | string` because Directus decimals arrive as strings. */
 export type Money = number | string | null | undefined;
 
@@ -260,6 +290,62 @@ export interface ExpenseLike {
   amount?: Money;
   expense_date?: string | null;
   date_created?: string | null;
+  fund?: string | { id: string } | null;
+}
+
+/** One payment_allocations row (money in, signed: refunds are negative). */
+export interface AllocationLike {
+  fund?: string | { id: string } | null;
+  payment_request?: string | { id: string } | null;
+  kind?: string | null;
+  amount?: Money;
+  date?: string | null;
+}
+
+const idOf = (r: string | { id: string } | null | undefined): string | null =>
+  r == null ? null : typeof r === "string" ? r : r.id ?? null;
+
+/**
+ * Income from allocations: what was actually received, when it was received.
+ * A partial payment counts the day it landed, a payment spread over months
+ * lands in each month, and a refund is a negative entry that nets income down
+ * in the month it was refunded. Category is the charge's request type
+ * (`requestTypes` maps charge id to type); money with no charge is "credit".
+ * `credit_applied` rows are skipped: they move credit onto a charge and add no
+ * cash (the credit's own row counted when it arrived).
+ */
+export function incomeEntriesFromAllocations(
+  allocations: AllocationLike[],
+  requestTypes: ReadonlyMap<string, string | null | undefined> = new Map()
+): LedgerEntry[] {
+  const out: LedgerEntry[] = [];
+  for (const a of allocations) {
+    if (a.kind === "credit_applied") continue;
+    const amount = toAmount(a.amount);
+    if (!amount || !a.date) continue;
+    const charge = idOf(a.payment_request);
+    out.push({
+      date: a.date,
+      direction: "in",
+      amount,
+      category: charge ? requestTypes.get(charge) || "other" : "credit",
+      fund: idOf(a.fund),
+    });
+  }
+  return out;
+}
+
+/**
+ * One fund's entries; no `fundId` keeps all. Entries with no fund belong to
+ * `operatingId`.
+ */
+export function entriesForFund(
+  entries: LedgerEntry[],
+  fundId: string | null | undefined,
+  operatingId: string | null
+): LedgerEntry[] {
+  if (!fundId) return entries;
+  return entries.filter((e) => (e.fund ?? operatingId) === fundId);
 }
 
 /** Income entries from paid/partially-paid requests (money actually collected). */
@@ -293,6 +379,7 @@ export function expenseEntriesFromExpenses(expenses: ExpenseLike[]): LedgerEntry
       amount,
       category: e.category || "other",
       label: e.title || undefined,
+      fund: idOf(e.fund),
     });
   }
   return out;

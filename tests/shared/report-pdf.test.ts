@@ -80,3 +80,22 @@ describe("reportSlug", () => {
     [null, "community"],
   ])("%s → %s", (name, want) => expect(reportSlug(name)).toBe(want));
 });
+
+describe("per-fund section", () => {
+  const funds = [
+    { name: "Operating", opening: 1000, moneyIn: 900, moneyOut: 300, transfersIn: 0, transfersOut: 100, balance: 1500, committed: 50, target: null },
+    { name: "Reserve", opening: 5000, moneyIn: 0, moneyOut: 0, transfersIn: 100, transfersOut: 0, balance: 5100, committed: 0, target: 10000 },
+  ];
+  it("adds a Balance by fund table after the monthly summary, with committed and totals", () => {
+    const doc = buildFinancialReportDoc(input({ funds, fundLabel: null }));
+    expect(doc.tables[1]!.title).toBe("Balance by fund");
+    expect(doc.tables[1]!.head).toContain("Committed");
+    expect(doc.tables[1]!.body[0]).toEqual(["Operating", "$1,000.00", "$900.00", "$300.00", "-$100.00", "$1,500.00", "$50.00", "—"]);
+    expect(doc.tables[1]!.foot![5]).toBe("$6,600.00");
+    expect(doc.tables).toHaveLength(5);
+  });
+  it("names the filtered fund in the subtitle and leaves the table out without funds", () => {
+    expect(buildFinancialReportDoc(input({ funds: [funds[1]], fundLabel: "Reserve" })).subtitle).toContain("Reserve");
+    expect(buildFinancialReportDoc(input()).tables).toHaveLength(4);
+  });
+});

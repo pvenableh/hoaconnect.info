@@ -28,6 +28,19 @@ export interface ReportDoc {
   filename: string;
 }
 
+/** One fund's line in the per-fund table (dollars). `committed` is submitted + approved spending. */
+export interface FundReportRow {
+  name: string;
+  balance: number;
+  committed: number;
+  opening: number;
+  moneyIn: number;
+  moneyOut: number;
+  transfersIn: number;
+  transfersOut: number;
+  target?: number | null;
+}
+
 export interface ReportDocInput {
   orgName?: string | null;
   rangeLabel: string;
@@ -38,6 +51,10 @@ export interface ReportDocInput {
   incomeCats: CategoryTotal[];
   expenseCats: CategoryTotal[];
   aging: DelinquencyReport;
+  /** Per-fund balances; the table is left out when absent or empty. */
+  funds?: FundReportRow[];
+  /** The fund the report is filtered to, named in the subtitle. */
+  fundLabel?: string | null;
   currency: (v?: number | null) => string;
   monthLabel: (key: string) => string;
   catLabel: (c: string) => string;
@@ -131,12 +148,44 @@ export function buildFinancialReportDoc(i: ReportDocInput): ReportDoc {
     emptyText: "No outstanding balances.",
   };
 
+  const fundRows = i.funds ?? [];
+  const sum = (pick: (f: FundReportRow) => number) => fundRows.reduce((s, f) => s + pick(f), 0);
+  const funds: ReportTable | null = fundRows.length
+    ? {
+        title: "Balance by fund",
+        head: ["Fund", "Opening", "In", "Out", "Transfers", "Balance", "Committed", "Target"],
+        body: fundRows.map((f) => [
+          f.name,
+          i.currency(f.opening),
+          i.currency(f.moneyIn),
+          i.currency(f.moneyOut),
+          i.currency(f.transfersIn - f.transfersOut),
+          i.currency(f.balance),
+          i.currency(f.committed),
+          f.target ? i.currency(f.target) : "—",
+        ]),
+        foot: [
+          "Total",
+          i.currency(sum((f) => f.opening)),
+          i.currency(sum((f) => f.moneyIn)),
+          i.currency(sum((f) => f.moneyOut)),
+          i.currency(sum((f) => f.transfersIn - f.transfersOut)),
+          i.currency(sum((f) => f.balance)),
+          i.currency(sum((f) => f.committed)),
+          "",
+        ],
+        numeric: [1, 2, 3, 4, 5, 6, 7],
+        emptyText: "No funds.",
+      }
+    : null;
+
   return {
     title: `${i.orgName || "Community"} — Financial report`,
-    subtitle: `${i.rangeLabel} · generated ${i.fdate(i.generatedAt)}`,
+    subtitle: `${i.rangeLabel}${i.fundLabel ? ` · ${i.fundLabel}` : ""} · generated ${i.fdate(i.generatedAt)}`,
     kpis,
     tables: [
       monthly,
+      ...(funds ? [funds] : []),
       cats("Income by type", i.incomeCats, "No income recorded."),
       cats("Expenses by category", i.expenseCats, "No expenses recorded."),
       aging,

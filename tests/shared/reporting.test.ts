@@ -10,6 +10,9 @@ import {
   delinquencyAging,
   entriesSinceOpening,
   openingBalanceFromOrg,
+  openingBalanceFromFunds,
+  incomeEntriesFromAllocations,
+  entriesForFund,
   toCsv,
   type LedgerEntry,
 } from "#core/shared/reporting/ledger";
@@ -357,5 +360,49 @@ describe("toCsv", () => {
     expect(toCsv(["Name"], [['Smith, Jr'], ['She said "hi"']])).toBe(
       'Name\n"Smith, Jr"\n"She said ""hi"""'
     );
+  });
+});
+
+describe("income from allocations", () => {
+  const types = new Map([["c1", "monthly_dues"], ["c2", "assessment"]]);
+  const allocs = [
+    { fund: "op", payment_request: "c1", kind: "payment", amount: "40.00", date: "2026-01-10" },
+    { fund: "op", payment_request: "c1", kind: "payment", amount: "60.00", date: "2026-02-10" },
+    { fund: "res", payment_request: "c2", kind: "payment", amount: 25, date: "2026-02-11" },
+    { fund: "op", payment_request: null, kind: "credit", amount: 15, date: "2026-02-12" },
+    { fund: "op", payment_request: "c1", kind: "refund", amount: "-30.00", date: "2026-03-01" },
+    { fund: "op", payment_request: "c1", kind: "credit_applied", amount: 15, date: "2026-03-02" },
+    { fund: "op", payment_request: null, kind: "credit_applied", amount: -15, date: "2026-03-02" },
+  ];
+  it("counts partial payments on the day they landed and nets refunds", () => {
+    const entries = incomeEntriesFromAllocations(allocs, types);
+    const series = monthlySeries(entries);
+    expect(series.map((m) => [m.month, m.income])).toEqual([["2026-01", 40], ["2026-02", 100], ["2026-03", -30]]);
+    expect(summarize(entries).totalIncome).toBe(110);
+  });
+  it("categorizes by the charge's type; no charge is credit", () => {
+    const cats = byCategory(incomeEntriesFromAllocations(allocs, types), "in").map((c) => c.category);
+    expect(cats).toContain("credit");
+    expect(cats).toContain("assessment");
+  });
+  it("filters by fund; a null fund reads as operating", () => {
+    const entries = [...incomeEntriesFromAllocations(allocs, types), ...expenseEntriesFromExpenses([{ amount: 10, expense_date: "2026-02-01", fund: null }])];
+    expect(summarize(entriesForFund(entries, "res", "op")).totalIncome).toBe(25);
+    expect(summarize(entriesForFund(entries, "op", "op")).totalExpense).toBe(10);
+    expect(entriesForFund(entries, null, "op")).toHaveLength(entries.length);
+  });
+});
+
+describe("openingBalanceFromFunds", () => {
+  const funds = [
+    { id: "res", kind: "reserve", opening_balance: "5000.00", opening_balance_date: "2026-03-01" },
+    { id: "op", kind: "operating", status: "active", opening_balance: "1200.50", opening_balance_date: "2026-01-01" },
+  ];
+  it("reads Operating's by default and the chosen fund's when filtered", () => {
+    expect(openingBalanceFromFunds(funds)).toEqual({ openingBalance: 1200.5, openingBalanceAsOf: "2026-01-01" });
+    expect(openingBalanceFromFunds(funds, "res")).toEqual({ openingBalance: 5000, openingBalanceAsOf: "2026-03-01" });
+  });
+  it("is zero with no funds", () => {
+    expect(openingBalanceFromFunds([])).toEqual({ openingBalance: 0, openingBalanceAsOf: null });
   });
 });

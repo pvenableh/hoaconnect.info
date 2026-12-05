@@ -79,16 +79,22 @@ const { data: allExpenses } = await useAsyncData(
 // rejection or a void is not money spent.
 const expenses = computed(() => (allExpenses.value || []).filter(isCountedExpense));
 
-// Opening balance (Settings → Payments) — seeds the running balance in Reports.
-// Fetched here rather than off useSelectedOrg's membership payload, which
-// carries a fixed field list shared by every page.
-const { data: orgBalance } = await useAsyncData(
-  `admin-payments-opening-balance-${selectedOrgId.value}`,
+// Reports read the funds: opening balances, allocations (income), transfers
+// and each expense's fund. One route, books view (admin or a board seat).
+const { data: fundData } = await useAsyncData(
+  `admin-payments-fund-report-${selectedOrgId.value}`,
   async () => {
     if (!selectedOrgId.value) return null;
-    return (await getOrganization(selectedOrgId.value, {
-      fields: ["id", "name", "opening_balance", "opening_balance_date"],
-    })) as HoaOrganization;
+    return await $fetch<any>("/api/org/funds/report", { query: { orgId: selectedOrgId.value } }).catch(() => null);
+  },
+  { watch: [selectedOrgId], server: false }
+);
+// The community's name for the PDF title.
+const { data: orgBalance } = await useAsyncData(
+  `admin-payments-org-name-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return null;
+    return (await getOrganization(selectedOrgId.value, { fields: ["id", "name"] })) as HoaOrganization;
   },
   { watch: [selectedOrgId], server: false }
 );
@@ -579,6 +585,7 @@ const TYPE_FILTERS = [
           :expenses="expenses || []"
           :members="members || []"
           :organization="orgBalance || null"
+          :fund-data="fundData || null"
         />
       </template>
     </PageContainer>

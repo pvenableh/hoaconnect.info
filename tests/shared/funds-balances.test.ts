@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueToFunds, fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "#core/shared/funds/balances";
+import { dueToFunds, fundCommitted, fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "#core/shared/funds/balances";
 
 const funds: FundRow[] = [
   { id: "op", name: "Operating", kind: "operating", opening_balance: "1000.00", opening_balance_date: "2026-01-01" },
@@ -135,5 +135,23 @@ describe("unappliedCredit", () => {
       { member: "c", payment_request: "c2", kind: "payment", amount: 100 },
     ]);
     expect([...m]).toEqual([["a", 1345]]);
+  });
+});
+
+describe("fundCommitted", () => {
+  it("sums submitted and approved per fund; null reads as operating; paid and drafts are not committed", () => {
+    const c = fundCommitted({
+      funds,
+      expenses: [
+        { fund: "res", status: "approved", amount: "100.25" },
+        { fund: null, status: "submitted", amount: 40 },
+        { fund: "op", status: "approved", amount: 10 },
+        { fund: "op", status: "paid", amount: 999 },
+        { fund: "op", status: "draft", amount: 999 },
+      ],
+    });
+    expect(c.get("res")).toBe(100.25);
+    expect(c.get("op")).toBe(50);
+    expect(c.get("pool")).toBe(0);
   });
 });

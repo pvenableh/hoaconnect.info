@@ -141,6 +141,22 @@ export function fundBalances(input: {
 }
 
 /**
+ * Committed spending per fund, in dollars (Q6): expenses `submitted` or
+ * `approved`, which are not yet cash and so sit beside the balance, not in it.
+ * A null fund reads as Operating. Every fund appears (zero when none).
+ */
+export function fundCommitted(input: { funds: FundRow[]; expenses: ExpenseRow[] }): Map<string, number> {
+  const operating = operatingFundOf(input.funds);
+  const acc = new Map(input.funds.map((f) => [f.id, 0]));
+  for (const e of input.expenses) {
+    if (e.status !== "submitted" && e.status !== "approved") continue;
+    const id = refId(e.fund) ?? operating;
+    if (id && acc.has(id)) acc.set(id, acc.get(id)! + cents(e.amount));
+  }
+  return new Map([...acc].map(([id, c]) => [id, fromCents(c)]));
+}
+
+/**
  * What the operating account holds for other funds (Q9: every payment lands
  * in the operating account). Per non-operating fund: money allocated to it,
  * less done transfers from Operating to it, plus done transfers from it to

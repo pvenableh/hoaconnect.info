@@ -24,9 +24,9 @@ import {
   byCategory,
   delinquencyAging,
   expenseEntriesFromExpenses,
-  incomeEntriesFromRequests,
+  incomeEntriesFromAllocations,
   monthlySeries,
-  openingBalanceFromOrg,
+  openingBalanceFromFunds,
   summarize,
   type DelinquencyReport,
   type LedgerSummary,
@@ -73,13 +73,23 @@ export async function buildMoneyIntel(
   now: Date
 ): Promise<MoneyIntel | null> {
   try {
-    const [orgRows, requests, expenses, members] = await Promise.all([
+    const [funds, allocations, requests, expenses, members] = await Promise.all([
+      // Opening balance lives on the funds; income is what was allocated.
       directus
         .request(
-          ri("hoa_organizations", {
-            filter: { id: { _eq: organizationId } },
-            fields: ["opening_balance", "opening_balance_date"],
-            limit: 1,
+          ri("finance_funds", {
+            filter: { organization: { _eq: organizationId } },
+            fields: ["id", "kind", "status", "opening_balance", "opening_balance_date"],
+            limit: -1,
+          })
+        )
+        .catch(() => []),
+      directus
+        .request(
+          ri("payment_allocations", {
+            filter: { organization: { _eq: organizationId } },
+            fields: ["fund", "payment_request", "kind", "amount", "date"],
+            limit: -1,
           })
         )
         .catch(() => []),
@@ -125,9 +135,10 @@ export async function buildMoneyIntel(
         .catch(() => []),
     ]);
 
-    const opening = openingBalanceFromOrg((orgRows as any[])?.[0]);
+    const opening = openingBalanceFromFunds(funds as any[]);
+    const requestTypes = new Map<string, string | null>((requests as any[]).map((r) => [String(r.id), r.request_type ?? null]));
     const entries = [
-      ...incomeEntriesFromRequests(requests as any[]),
+      ...incomeEntriesFromAllocations(allocations as any[], requestTypes),
       ...expenseEntriesFromExpenses(expenses as any[]),
     ];
 
@@ -162,7 +173,7 @@ export async function buildMoneyIntel(
     const gaps: string[] = [];
     if (!(expenses as any[]).length) gaps.push("no expenses have been recorded");
     if (summary.totalIncome <= 0) gaps.push("no payments have been collected yet");
-    if (!opening.openingBalance) gaps.push("no opening balance is set in Settings → Payments");
+    if (!opening.openingBalance) gaps.push("no opening balance is set on the Operating fund (Setup → Funds)");
 
     const trendLine = months.length
       ? months
