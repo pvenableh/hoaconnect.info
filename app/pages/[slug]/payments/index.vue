@@ -308,7 +308,7 @@ const TYPE_LABEL: Record<string, string> = {
               <p class="text-xs t-text-muted mt-1">{{ currency(request.amount_paid) }} paid</p>
             </div>
 
-            <div class="mt-4 relative z-10 w-fit">
+            <div v-if="request.source !== 'quickbooks'" class="mt-4 relative z-10 w-fit">
               <AppButton class="rounded-full" @click="payRequest(request)">
                 <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay Now
               </AppButton>
@@ -376,6 +376,7 @@ const TYPE_LABEL: Record<string, string> = {
             </div>
           </div>
         </div>
+        <BankOwnerBalances v-if="selectedOrgId" :org-id="selectedOrgId" />
       </section>
 
       <HomePaySheet :charge-id="payingId" @close="payingId = null" @paid="handlePaymentSuccess" />

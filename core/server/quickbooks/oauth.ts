@@ -33,6 +33,7 @@ import { orgHatsFrom } from "#core/server/utils/money-access";
 import { orgGateSpecs, rememberOrgGate, requireModule, type OrgGateRow } from "#core/server/utils/addons";
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
 import { ProviderFailure } from "#core/server/connections/call";
+import { schemaMissing } from "#core/server/utils/quickbooks";
 
 // ── Keys ────────────────────────────────────────────────────────────────────
 
@@ -225,12 +226,6 @@ const REFUSAL_TEXT: Readonly<Record<QuickbooksRefusal, string>> = Object.freeze(
 
 export function refuseQuickbooks(statusCode: 400 | 403 | 404 | 409, reason: QuickbooksRefusal, data: Record<string, unknown> = {}): never {
   throw createError({ statusCode, statusMessage: REFUSAL_TEXT[reason], data: { reason, ...data } });
-}
-
-/** Directus answers FORBIDDEN for a collection that does not exist yet. */
-function schemaMissing(e: unknown): boolean {
-  const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
-  return err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403;
 }
 
 /** Run a read or write on the QuickBooks collections; a missing schema answers 409, never a 500. */

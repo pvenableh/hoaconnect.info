@@ -317,7 +317,7 @@ export async function useUpNextGlance(
         isEnabled("payments") && memberId.value
           ? quietly(
               chargeItems.list({
-                fields: ["id", "title", "status", "amount_remaining", "due_date"],
+                fields: ["id", "title", "status", "amount_remaining", "due_date", "source"],
                 filter: {
                   organization: { _eq: orgId.value },
                   member: { _eq: memberId.value },

@@ -791,11 +791,31 @@ async function sendReminders(
 
 // ── Per-org run ─────────────────────────────────────────────────────────────
 
+/**
+ * Does QuickBooks lead this community (docs/spec-quickbooks.md §4)? Its link is
+ * not frozen and its mode is `quickbooks_leads`. Before the schema the
+ * collection answers 403 and that means no link, never a failed run. The same
+ * test as core/server/utils/quickbooks.ts `accountingLead`, which needs Nuxt.
+ */
+async function quickbooksLeads(orgId: string): Promise<boolean> {
+  try {
+    const rows = await items("quickbooks_links", {
+      filter: { organization: { _eq: orgId }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } },
+      fields: ["id"],
+      limit: 1,
+    });
+    return rows.length > 0;
+  } catch (e: any) {
+    if (e?.errors?.[0]?.extensions?.code === "FORBIDDEN" || e?.response?.status === 403) return false;
+    throw e;
+  }
+}
+
 async function runOrg(org: OrgRow): Promise<RunCounts> {
   const counts: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
   console.log(`\n🏘  ${org.name ?? org.slug} (${org.slug})${org.is_demo ? " [demo]" : ""}`);
 
-  const [schedules, funds, memberRows, linkRows, chargeRows] = await Promise.all([
+  const [schedules, funds, memberRows, linkRows, chargeRows, qbLeads] = await Promise.all([
     items("payment_schedules", {
       filter: { organization: { _eq: org.id } },
       fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund"],
@@ -811,6 +831,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
       filter: { organization: { _eq: org.id } },
       fields: ["id", "member", "unit", "request_type", "status", "amount", "amount_paid", "amount_remaining", "due_date", "source", "source_id", "period_start", "title", "metadata", "reminder_sent", "fund", "date_created", "paid_at"],
     }),
+    quickbooksLeads(org.id),
   ]);
 
   const members = new Map<string, MemberRow>(memberRows.map((m) => [m.id, { ...m, user: id(m.user) }]));
@@ -830,12 +851,19 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const charges: ChargeRow[] = chargeRows.filter((c) => c.status !== "canceled").map((c) => ({ ...c, member: id(c.member)!, unit: id(c.unit), amount: c.amount == null ? null : Number(c.amount), amount_remaining: c.amount_remaining == null ? null : Number(c.amount_remaining) }));
   console.log(`   schedules=${schedules.filter((s) => s.status === "active").length}/${schedules.length} members=${members.size} links=${links.length} charges=${charges.length}`);
 
-  const generated = await generate(org, schedules, funds, links, charges, counts);
-  charges.push(...generated);
+  // QuickBooks leads: its invoices are the charges and its fees are the fees (Q6).
+  // Nothing is generated and no late fee is added; mirrored charges are never autopaid (Q3).
+  if (qbLeads) console.log("   QuickBooks leads this community: no charges generated, no late fees");
+  else {
+    const generated = await generate(org, schedules, funds, links, charges, counts);
+    charges.push(...generated);
+  }
   await applyHeldCredit(org, funds, charges);
-  const fees = await applyLateFees(org, funds, charges, counts);
-  charges.push(...fees);
-  await runAutopay(org, charges, members, counts);
+  if (!qbLeads) {
+    const fees = await applyLateFees(org, funds, charges, counts);
+    charges.push(...fees);
+  }
+  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts);
   // Once a board turns on the reminder engine's dues rule (Phase 5a,
   // core/shared/reminders/), it sends this community's dues reminders to
   // everyone with an app account — hourly, on the community's clock — and

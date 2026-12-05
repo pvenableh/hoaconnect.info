@@ -25,6 +25,7 @@
 
 import { updateItem } from "@directus/sdk";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
+import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { REFERENCE_MAX, isOfflinePayment } from "#core/shared/receivables/record";
@@ -73,10 +74,11 @@ export default defineEventHandler(async (event) => {
       limit: -1,
     };
   }
-  const read = (await readItemsBatch(specs)) as Record<string, any[]>;
+  const { read, lead } = await readBatchWithLead(readItemsBatch, specs, orgId);
 
   await requireReceivablesRecordFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
   await requireModule(event, orgId, "payments");
+  if (lead) refuseWhileQuickbooksLeads(); // spec-quickbooks.md Q6
 
   const tx = read.tx?.[0];
   if (!transactionId || !tx) throw createError({ statusCode: 404, statusMessage: "No such payment in this community." });

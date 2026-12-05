@@ -12,6 +12,7 @@
  */
 import { readItems } from "@directus/sdk";
 import { z } from "zod";
+import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
 const body = z
@@ -39,6 +40,8 @@ export default defineEventHandler(async (event) => {
 
   const admin = await requireAdminAccess(event, orgId);
   await requireModule(event, orgId, "payments");
+
+  await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
 
   const members = ((await getTypedDirectus().request(
     readItems("hoa_members" as never, { filter: { id: { _eq: charge.member }, organization: { _eq: orgId } } as never, fields: ["id"] as never, limit: 1 })

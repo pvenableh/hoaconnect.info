@@ -78,6 +78,8 @@ const approvals = computed(() => detail.value?.approvals ?? []);
 const receipt = computed(() => (charge.value ? chargeReceipt(charge.value, payments.value) : null));
 const note = (r: ChargeRow) => waiverNote(r, approvals.value);
 const open = computed(() => !!charge.value && isOpenCharge(charge.value as any));
+// Mirrored from QuickBooks: paid there, so no Pay button (spec-quickbooks.md Q3).
+const mirrored = computed(() => (charge.value as { source?: string | null } | null)?.source === "quickbooks");
 // Waived in full: the stored waiver link, or an approved waiver on a canceled charge.
 const isWaivedRow = (r: ChargeRow) => isWaived(r) || (r.status === "canceled" && note(r) === "Waived by the board");
 const waived = computed(() => !!charge.value && isWaivedRow(charge.value));
@@ -161,7 +163,7 @@ const statusClass = (r: ChargeRow) =>
               data-testid="charge-status"
             >{{ statusLabel(charge) }}</span>
           </div>
-          <div v-if="open" class="mt-4">
+          <div v-if="open && !mirrored" class="mt-4">
             <AppButton class="rounded-full w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
               <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> {{ (detail?.credit ?? 0) > 0 ? "Pay" : `Pay ${currency(due)}` }}
             </AppButton>

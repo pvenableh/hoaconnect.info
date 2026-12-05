@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { planAssessment } from "#core/shared/funds/assessment";
 import type { BillableLink } from "#core/shared/billing/engine";
+import { readBatchWithLead } from "#core/server/utils/quickbooks";
 
 const id = z.string().uuid("That isn't a valid id.");
 
@@ -56,10 +57,10 @@ type PlanInput = Pick<PublishAssessmentBody, "totalAmount" | "method" | "install
 const idOf = (v: unknown): string | null => (v == null ? null : typeof v === "object" ? String((v as any).id ?? "") || null : String(v));
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** The community's units, their links and active members: one batch, plus any `extra` specs riding along. */
-export async function readAssessmentRows(orgId: string, extra: Record<string, any> = {}): Promise<Record<string, any[]>> {
+/** The batch's specs: the community's units, their links and active members, plus any `extra` riding along. */
+function assessmentSpecs(orgId: string, extra: Record<string, any>) {
   const org = { organization: { _eq: orgId } };
-  return (await readItemsBatch({
+  return {
     units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number", "voting_weight", "status"], limit: -1 },
     links: {
       collection: "hoa_member_units",
@@ -69,7 +70,18 @@ export async function readAssessmentRows(orgId: string, extra: Record<string, an
     },
     members: { collection: "hoa_members", filter: { ...org, status: { _eq: "active" } }, fields: ["id", "first_name", "last_name"], limit: -1 },
     ...extra,
-  } as any)) as Record<string, any[]>;
+  } as Record<string, any>;
+}
+
+/** The community's units, their links and active members: one batch, plus any `extra` specs riding along. */
+export async function readAssessmentRows(orgId: string, extra: Record<string, any> = {}): Promise<Record<string, any[]>> {
+  return (await readItemsBatch(assessmentSpecs(orgId, extra) as any)) as Record<string, any[]>;
+}
+
+/** readAssessmentRows with the QuickBooks lead read inside the same batch (the publish route's lock). */
+export async function readAssessmentRowsWithLead(orgId: string, extra: Record<string, any> = {}): Promise<{ rows: Record<string, any[]>; lead: boolean }> {
+  const { read, lead } = await readBatchWithLead(readItemsBatch as any, assessmentSpecs(orgId, extra), orgId);
+  return { rows: read, lead };
 }
 
 /**

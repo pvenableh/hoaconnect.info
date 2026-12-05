@@ -848,7 +848,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                         <span class="block truncate text-sm font-medium t-text">{{ item.title }}</span>
                         <span class="block truncate text-sm t-text-muted">{{ item.sub }}</span>
                       </span>
-                      <AppButton v-if="has.acts('pay-sheet')" size="sm" @click="payingCharge = idOf(item.key)">Pay</AppButton>
+                      <AppButton v-if="has.acts('pay-sheet') && item.payable !== false" size="sm" @click="payingCharge = idOf(item.key)">Pay</AppButton>
                     </div>
                   </li>
                   <li v-for="item in nextByKind('poll')" v-show="has.needs('votes')" :key="item.key">

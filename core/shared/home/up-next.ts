@@ -15,6 +15,8 @@ export interface UpNextCharge {
   status?: string | null;
   amount_remaining?: number | string | null;
   due_date?: string | null;
+  /** `quickbooks`: mirrored from QuickBooks, paid there, never online (spec-quickbooks.md Q3). */
+  source?: string | null;
 }
 export interface UpNextMeeting {
   id: string;
@@ -51,6 +53,8 @@ export interface UpNextItem {
   icon: string;
   /** Sort key (ms): what the row is about, in time. */
   at: number;
+  /** A due charge that can be paid online; false for one mirrored from QuickBooks. */
+  payable?: boolean;
 }
 
 export interface UpNextInput {
@@ -114,6 +118,7 @@ export function buildUpNext(input: UpNextInput, opts: UpNextOptions): UpNextItem
       route: "/payments",
       icon: "i-lucide-credit-card",
       at: Date.UTC(due.year, due.month - 1, due.day),
+      payable: c.source !== "quickbooks",
     });
   }
 

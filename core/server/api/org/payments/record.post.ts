@@ -47,6 +47,7 @@ import {
 } from "#core/server/utils/allocations";
 import { operatingFundId } from "#core/server/utils/funds";
 import { createAs } from "#core/server/utils/create-as";
+import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { allocateExplicit, allocatePayment, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
@@ -171,10 +172,12 @@ export default defineEventHandler(async (event) => {
       limit: 1,
     };
   }
-  const read = (await readItemsBatch(specs)) as Record<string, any[]>;
+  const { read, lead } = await readBatchWithLead(readItemsBatch, specs, orgId);
 
   await requireReceivablesRecordFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
   await requireModule(event, orgId, "payments");
+  // QuickBooks leads: the payment is recorded there (spec-quickbooks.md Q6). Decided after the gate, so nobody learns it by asking.
+  if (lead) refuseWhileQuickbooksLeads();
 
   // ── What was entered ──────────────────────────────────────────────────────
   if (!memberId) throw bad("Pick the household that paid.");

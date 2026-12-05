@@ -17,6 +17,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import {
   amountRefusal,
   dueDateRefusal,
@@ -56,6 +57,7 @@ export default defineEventHandler(async (event) => {
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can correct a charge." });
   await requireModule(event, orgId, "payments");
 
+  await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);
   if (!isOpenChargeStatus(charge.status)) {
     throw createError({ statusCode: 409, message: "Only a charge that is still owed can be corrected." });

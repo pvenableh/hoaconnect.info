@@ -43,6 +43,7 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const OTHER_ORG = "44444444-4444-4444-8444-444444444444";
 const MEMBER = "22222222-2222-4222-8222-222222222222";
 const CHARGE = "33333333-3333-4333-8333-333333333333";
+const MIRRORED = "77777777-7777-4777-8777-777777777777";
 /** The caller's charges, by (org, member). Anything else misses the filter. */
 const CHARGES = [{ id: CHARGE, organization: ORG, member: MEMBER }];
 const event = {} as H3Event;
@@ -74,7 +75,7 @@ beforeEach(() => {
       const f = op.query.filter;
       return CHARGES.filter(
         (c) => c.id === f.id._eq && c.organization === f.organization._eq && c.member === f.member._eq
-      ).map((c) => ({ id: c.id }));
+      ).map((c) => ({ id: c.id, source: (c as { source?: string }).source ?? "manual" }));
     }
     return org;
   });
@@ -300,6 +301,17 @@ describe("whose charge this is", () => {
     body.paymentRequestId = "66666666-6666-4666-8666-666666666666";
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 });
     expect(paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a charge mirrored from QuickBooks: it is paid there (Q3), and no intent is made", async () => {
+    CHARGES.push({ id: MIRRORED, organization: ORG, member: MEMBER, source: "quickbooks" } as (typeof CHARGES)[number]);
+    try {
+      body.paymentRequestId = MIRRORED;
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 409 });
+      expect(paymentIntentsCreate).not.toHaveBeenCalled();
+    } finally {
+      CHARGES.pop();
+    }
   });
 
   it("books the caller's own member id even when the body names none", async () => {

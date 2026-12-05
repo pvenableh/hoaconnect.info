@@ -50,6 +50,7 @@ import {
   type StoredRow,
 } from "#core/server/utils/allocations";
 import { receivablesAccessFrom } from "#core/server/utils/billing-access";
+import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
@@ -128,11 +129,12 @@ export default defineEventHandler(async (event) => {
       limit: -1,
     };
   }
-  const read = (await readItemsBatch(specs)) as Record<string, any[]>;
+  const { read, lead } = await readBatchWithLead(readItemsBatch, specs, orgId);
 
   const access = await receivablesAccessFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
   if (!access.canReverse) throw createError({ statusCode: 403, message: "Only an admin can reverse a payment" });
   await requireModule(event, orgId, "payments");
+  if (lead) refuseWhileQuickbooksLeads(); // spec-quickbooks.md Q6
 
   const tx = read.tx?.[0];
   if (!transactionId || !tx) throw createError({ statusCode: 404, statusMessage: "No such payment in this community." });

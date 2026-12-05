@@ -102,12 +102,22 @@ export default defineEventHandler(async (event) => {
 						organization: { _eq: organizationId },
 						member: { _eq: memberId },
 					},
-					fields: ['id'],
+					fields: ['id', 'source'],
 					limit: 1,
 				} as any)
-			)) as unknown[];
+			)) as Array<{ source?: string | null }>;
 			if (!charges?.length) {
 				throw createError({ statusCode: 404, message: 'No such charge for you in this community.' });
+			}
+			// A charge mirrored from QuickBooks is paid there (spec-quickbooks.md Q3).
+			// Intents already in flight still book: the webhook is not touched.
+			if (charges[0]?.source === 'quickbooks') {
+				throw createError({
+					statusCode: 409,
+					statusMessage: 'This charge is paid through QuickBooks, not online.',
+					message: 'This charge is paid through QuickBooks, not online.',
+					data: { reason: 'quickbooks_mirrored' },
+				});
 			}
 		}
 

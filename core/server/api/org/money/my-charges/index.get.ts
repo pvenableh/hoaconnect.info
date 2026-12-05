@@ -22,7 +22,7 @@ import { creditCoverage } from "#core/shared/funds/allocate";
 import { asApplyOrder, toAllocCharge } from "#core/server/utils/allocations";
 
 const CHARGE_FIELDS = [
-  "id", "title", "description", "status", "request_type", "amount", "amount_paid", "amount_remaining",
+  "id", "title", "description", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining",
   "due_date", "paid_at", "reminder_sent_at", "organization", "member", "fund.id", "fund.name", "date_created",
 ];
 

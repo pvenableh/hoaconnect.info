@@ -21,6 +21,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import { cents, fromCents, isOpenChargeStatus, waiveRefusal } from "#core/shared/money/charge-corrections";
 
 const body = z.object({
@@ -38,6 +39,7 @@ export default defineEventHandler(async (event) => {
   const amount = parsed.data.amount == null ? null : fromCents(cents(parsed.data.amount));
 
   const viewer = await requireMoneyEnter(event, orgId);
+  await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);
   const facts = await chargeFacts(orgId, charge);
   const refusal = waiveRefusal(facts, amount);

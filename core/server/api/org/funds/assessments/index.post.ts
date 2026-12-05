@@ -17,6 +17,7 @@
 import { deleteItem, readItems } from "@directus/sdk";
 import { buildSpecialAssessmentPublishedEntry } from "#core/shared/ledger/entries";
 import { createManyAs } from "#core/server/utils/create-as";
+import { refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { assessmentDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 
 const refuse = (statusCode: number, message: string) => createError({ statusCode, message });
@@ -39,7 +40,7 @@ export default defineEventHandler(async (event) => {
     limit: -1,
   };
   const dedupe = fundsDedupeKeysOn();
-  const rows = await readAssessmentRows(orgId, {
+  const { rows, lead } = await readAssessmentRowsWithLead(orgId, {
     funds: { collection: "finance_funds", fields: [...FUND_FIELDS], filter: { organization: { _eq: orgId } }, sort: ["sort", "name"], limit: -1 },
     prior: priorQuery,
   });
@@ -49,6 +50,9 @@ export default defineEventHandler(async (event) => {
     const fundId = idOf((rows.prior![0] as any).fund);
     return { replayed: true, fund: fundOut(funds.find((f) => f.id === fundId) ?? { id: fundId }), created: rows.prior!.length, recorded: true };
   }
+
+  // QuickBooks leads: its invoices are the assessment (spec-quickbooks.md Q6). A replay above books nothing, so it still answers.
+  if (lead) refuseWhileQuickbooksLeads();
 
   // Everything that can be refused, before the first write.
   const target = body.fund;
