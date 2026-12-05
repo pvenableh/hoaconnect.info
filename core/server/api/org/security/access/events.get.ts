@@ -2,7 +2,7 @@
  * GET /api/org/security/access/events?orgId|slug&cursor&perPage&door&result
  * (docs/spec-connections.md, "Routes"): the community's door activity, newest
  * first, a page at a time. `door` is a door id from GET doors; `result` is
- * `granted` or `denied`. `next` is the cursor of the following page, or null.
+ * `granted`, `denied` or `motion`. `next` is the cursor of the following page, or null.
  *
  * Who: admins and the `security` area (404 to anyone else); the `security`
  * module; the `connection_access` add-on (402). Read through the 30-second
@@ -14,6 +14,7 @@ import type { AccessEvent, AccessResult } from "#core/shared/connections/categor
 
 const DEFAULT_PER_PAGE = 25;
 const MAX_PER_PAGE = 100;
+const ACCESS_RESULTS: readonly AccessResult[] = ["granted", "denied", "motion"];
 
 function optionalString(v: unknown, max: number): string | null {
   if (v === undefined || v === null || v === "") return null;
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
   const cursor = optionalString(q.cursor, 64);
   const door = optionalString(q.door, 120);
   const resultRaw = optionalString(q.result, 10);
-  if (resultRaw && resultRaw !== "granted" && resultRaw !== "denied") refuseConnection(400, "bad_filter");
+  if (resultRaw && !ACCESS_RESULTS.includes(resultRaw as AccessResult)) refuseConnection(400, "bad_filter");
   const result = resultRaw as AccessResult | null;
   const n = q.perPage === undefined || q.perPage === "" ? DEFAULT_PER_PAGE : Number(q.perPage);
   if (!Number.isInteger(n) || n < 1) refuseConnection(400, "bad_filter");

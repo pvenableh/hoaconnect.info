@@ -167,7 +167,7 @@ describe("every call", () => {
 });
 
 describe("listEvents", () => {
-  it("reads event-feed/ with page and per_page and maps each event, motion left out", async () => {
+  it("reads event-feed/ with page and per_page and maps each event, motion as its own result", async () => {
     const { a, calls } = adapter();
     const out = await a.listEvents({ perPage: 9 });
     const u = new URL(calls[0]!.url);
@@ -191,6 +191,7 @@ describe("listEvents", () => {
     expect(out.events).toEqual([
       ev(EV.faceGranted, "2026-12-05T12:28:10.000Z", A, "face", "granted", true),
       ev(EV.unrecognized, "2026-12-05T12:20:02.000Z", null, "face", "denied", true),
+      ev(EV.motion, "2026-12-05T12:10:44.000Z", null, "motion", "motion", true),
       ev(EV.exitButton, "2026-12-05T11:58:31.000Z", null, "exit", "granted", false),
       ev(EV.pin, "2026-12-05T11:40:00.000Z", B, "pin", "granted", true),
       ev(EV.visitor, "2026-12-05T11:31:12.000Z", A, "visitor", "granted", true),
@@ -212,10 +213,11 @@ describe("listEvents", () => {
 
   it("door, result and since filter the page (the feed takes no filters)", async () => {
     const { a, calls } = adapter();
-    expect((await a.listEvents({ door: DOOR })).events).toHaveLength(8);
+    expect((await a.listEvents({ door: DOOR })).events).toHaveLength(9);
     expect((await a.listEvents({ door: "1000000000000000999" })).events).toEqual([]);
     expect((await a.listEvents({ result: "denied" })).events.map((e) => e.id)).toEqual([EV.unrecognized, EV.incorrectPin, EV.denied]);
-    expect((await a.listEvents({ since: "2026-12-05T11:40:00Z" })).events.map((e) => e.id)).toEqual([EV.faceGranted, EV.unrecognized, EV.exitButton, EV.pin]);
+    expect((await a.listEvents({ result: "motion" })).events.map((e) => e.id)).toEqual([EV.motion]);
+    expect((await a.listEvents({ since: "2026-12-05T11:40:00Z" })).events.map((e) => e.id)).toEqual([EV.faceGranted, EV.unrecognized, EV.motion, EV.exitButton, EV.pin]);
     // Nothing but page and per_page is sent.
     for (const c of calls) expect([...new URL(c.url).searchParams.keys()]).toEqual(["page", "per_page"]);
   });
@@ -242,8 +244,9 @@ describe("the readers", () => {
     expect(swiftlaneEventOf(feedRow(EV.exitButton))?.person).toBeNull();
   });
 
-  it("events: motion is not an entry", () => {
-    expect(swiftlaneEventOf(feedRow(EV.motion))).toBeNull();
+  it("events: motion is its own result, with no person", () => {
+    expect(swiftlaneEventOf(feedRow(EV.motion))).toMatchObject({ result: "motion", method: "motion", person: null, hasPhoto: true });
+    expect(swiftlaneEventOf({ ...feedRow(EV.motion), access_status: null })).toBeNull();
   });
 
   it("people: name parts, status, unit by id", () => {
@@ -335,6 +338,32 @@ describe("eventPhoto", () => {
     const short = adapter((u) => (u.pathname === "/api/v1/event-feed/" ? feed([other], false) : undefined));
     expect(await short.a.eventPhoto(EV.denied)).toBeNull();
     expect(short.calls).toHaveLength(1);
+  });
+
+  it("with a hint, the search starts at the page the event was listed on", async () => {
+    const pages: string[] = [];
+    const target = feedRow(EV.denied);
+    const { a } = adapter(
+      fixtureRoutes((u) => {
+        if (u.pathname !== "/api/v1/event-feed/") return undefined;
+        const page = u.searchParams.get("page")!;
+        pages.push(page);
+        // Newer events pushed it one page further than where it was listed.
+        return page === "8" ? feed([target], true) : feed([{ ...feedRow(EV.pin), id_str: `1000000000000000${page.padStart(3, "0")}` }], true);
+      })
+    );
+    expect((await a.eventPhoto(EV.denied, { near: 625 }))?.contentType).toBe("image/jpeg");
+    expect(pages).toEqual(["7", "8"]);
+    for (const c of pages) expect(c).not.toBe("1");
+  });
+
+  it("a hint of 0, negative or not a whole number searches from the first page", async () => {
+    for (const near of [0, -5, 2.5, null]) {
+      clearSwiftlanePhotoMemory();
+      const { a, calls } = adapter();
+      await a.eventPhoto(EV.denied, { near });
+      expect(new URL(calls[0]!.url).searchParams.get("page")).toBe("1");
+    }
   });
 
   it("photos are remembered per token: another connection does not get this one's URL", async () => {

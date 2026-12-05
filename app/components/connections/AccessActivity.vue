@@ -9,10 +9,15 @@
 
   The door filter's list (GET doors, logged as `door_list`) is read only when
   the filter is opened, never with the tab. An entry's photo is fetched only
-  when its button is pressed (logged as `event_photo`).
+  when its button is pressed (logged as `event_photo`), with where its page
+  started in the feed (`near`), so a provider without a single-event read can
+  find it again.
+
+  Results: let in, refused, and motion (a reader saw someone; nobody tried to
+  come in), each with its own colour and words.
 -->
 <script setup lang="ts">
-import type { AccessEvent, AccessDoor } from "#core/shared/connections/categories";
+import type { AccessEvent, AccessDoor, AccessResult } from "#core/shared/connections/categories";
 import type { AccessSource, ConnectionError } from "#core/app/composables/useConnections";
 
 defineProps<{ admin: boolean }>();
@@ -30,6 +35,8 @@ const loading = ref(false);
 const error = ref<ConnectionError | null>(null);
 const loadedOnce = ref(false);
 const lastPageEmpty = ref(false);
+/** Each event's page start in the feed, for the photo route's `near`. */
+const nearOf = new Map<string, number>();
 
 let seq = 0;
 async function load(more = false) {
@@ -41,9 +48,12 @@ async function load(more = false) {
       perPage: PER_PAGE,
       cursor: more ? next.value : null,
       door: door.value === ALL ? null : door.value,
-      result: result.value === ALL ? null : (result.value as "granted" | "denied"),
+      result: result.value === ALL ? null : (result.value as AccessResult),
     });
     if (mine !== seq) return;
+    const page = more ? Number(next.value) || 1 : 1;
+    if (!more) nearOf.clear();
+    for (const e of res.events) nearOf.set(e.id, (page - 1) * PER_PAGE);
     events.value = more ? [...events.value, ...res.events] : res.events;
     next.value = res.next;
     source.value = res.connection;
@@ -100,7 +110,7 @@ async function fetchPhoto() {
   photoError.value = null;
   photoLoading.value = true;
   try {
-    const blob = await api.eventPhoto(photoFor.value.id);
+    const blob = await api.eventPhoto(photoFor.value.id, nearOf.get(photoFor.value.id) ?? null);
     photoUrl.value = URL.createObjectURL(blob);
   } catch (e) {
     const err = connectionErrorOf(e, "The photo could not be opened.");
@@ -121,7 +131,23 @@ watch(photoOpen, (open) => {
 onBeforeUnmount(dropPhoto);
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const METHOD: Record<string, string> = { face: "Face", pin: "PIN", mobile: "Phone", card: "Card", fob: "Fob", remote: "Remote unlock", exit: "Exit button", visitor: "Visitor" };
+const METHOD: Record<string, string> = {
+  face: "Face",
+  pin: "PIN",
+  mobile: "Phone",
+  card: "Card",
+  fob: "Fob",
+  remote: "Remote unlock",
+  exit: "Exit button",
+  visitor: "Visitor",
+  motion: "Camera",
+};
+const RESULT: Record<AccessResult, { text: string; icon: string; tone: string }> = {
+  granted: { text: "Let in", icon: "lucide:door-open", tone: "bg-success/15 text-success" },
+  denied: { text: "Refused", icon: "lucide:door-closed", tone: "bg-destructive/15 text-destructive" },
+  motion: { text: "Motion", icon: "lucide:scan-eye", tone: "bg-muted text-muted-foreground" },
+};
+const resultOf = (r: AccessResult) => RESULT[r] ?? RESULT.denied;
 const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + m.slice(1) : "—");
 </script>
 
@@ -141,6 +167,7 @@ const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + 
           <SelectItem :value="ALL">Any result</SelectItem>
           <SelectItem value="granted">Let in</SelectItem>
           <SelectItem value="denied">Refused</SelectItem>
+          <SelectItem value="motion">Motion</SelectItem>
         </AppSelectContent>
       </Select>
       <p class="col-span-2 text-xs t-text-muted sm:ml-auto">
@@ -158,19 +185,19 @@ const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + 
         <li v-for="e in events" :key="e.id" class="px-4 py-3 flex items-center gap-3" :data-event="e.id" :data-result="e.result">
           <span
             class="size-9 shrink-0 rounded-full flex items-center justify-center"
-            :class="e.result === 'granted' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
-            :aria-label="e.result === 'granted' ? 'Let in' : 'Refused'"
+            :class="resultOf(e.result).tone"
+            :aria-label="resultOf(e.result).text"
             role="img"
           >
-            <Icon :name="e.result === 'granted' ? 'lucide:door-open' : 'lucide:door-closed'" class="size-4" />
+            <Icon :name="resultOf(e.result).icon" class="size-4" />
           </span>
           <div class="min-w-0 flex-1">
             <p class="text-sm t-text truncate">
-              <span class="font-medium">{{ e.person?.name ?? "Unknown person" }}</span>
+              <span class="font-medium">{{ e.person?.name ?? (e.result === "motion" ? "Someone at the door" : "Unknown person") }}</span>
               <span class="t-text-muted"> · {{ e.door }}</span>
             </p>
             <p class="text-xs t-text-muted">
-              {{ when(e.at) }} · {{ methodText(e.method) }} · {{ e.result === "granted" ? "Let in" : "Refused" }}
+              {{ when(e.at) }} · {{ methodText(e.method) }} · {{ resultOf(e.result).text }}
             </p>
           </div>
           <AppButton v-if="e.hasPhoto" size="sm" variant="ghost" :aria-label="`Open the photo of this entry at ${e.door}`" :data-photo="e.id" @click="openPhoto(e)">

@@ -22,7 +22,8 @@
  *     `Expires` one day out), no token, no redirect, served as
  *     `binary/octet-stream`. So the feed's photo URLs are remembered in memory
  *     per connection (see "Photos"), and a photo is found again by reading the
- *     feed's first pages when it is not remembered.
+ *     feed again when it is not remembered, from where the page said it was
+ *     listed (`near`).
  *   - Doors are the `access_points` inside each of `sites/` (`access-points/`
  *     wants a `user_id`).
  *   - Users carry no unit: each tenant lists its `users`, and its
@@ -49,6 +50,7 @@ import type {
   AccessResult,
   ConnectionImage,
   ConnectionPage,
+  EventPhotoHint,
   ListEventsInput,
   ListEventsResult,
 } from "#core/shared/connections/categories";
@@ -62,7 +64,12 @@ export const SWIFTLANE_MAX_PER_PAGE = 100;
 export const SWIFTLANE_PEOPLE_PER_PAGE = 50;
 /** Tenant pages read to name units (a building's tenants rarely pass one page). */
 export const SWIFTLANE_MAX_TENANT_PAGES = 3;
-/** Feed pages of 100 read to find a photo that is not remembered (about 3 days at 1033 Lenox). */
+/**
+ * Feed pages of 100 read to find a photo that is not remembered: from the
+ * page the hint points at (or the first), onward, since newer events push an
+ * event to later pages after it was listed. Four pages are about 3 days at
+ * 1033 Lenox; with a hint, any age is found while it stays near its place.
+ */
 export const SWIFTLANE_PHOTO_SEARCH_PAGES = 4;
 export const SWIFTLANE_MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -116,14 +123,18 @@ function isoOf(v: unknown): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
 
-/** `access_status` values seen: Granted, completed (a visitor let in), Denied, Unrecognized Face, Incorrect Pin. */
+/**
+ * `access_status` values seen: Granted, completed (a visitor let in), Denied,
+ * Unrecognized Face, Incorrect Pin, and Motion Detected (a reader saw someone;
+ * nobody tried to come in).
+ */
 const GRANTED = new Set(["granted", "completed"]);
-/** Motion at a reader is not an attempt to come in: not shown as activity. */
-const NOT_ACCESS = new Set(["motion detected"]);
+const MOTION = new Set(["motion detected"]);
 
 function resultOf(status: string): AccessResult {
   const s = status.toLowerCase();
   if (GRANTED.has(s)) return "granted";
+  if (MOTION.has(s)) return "motion";
   return "denied";
 }
 
@@ -135,6 +146,7 @@ const METHODS: Record<string, string> = {
   remote_unlock: "remote",
   rex_unlock: "exit",
   visitor_access: "visitor",
+  motion_detection: "motion",
 };
 
 function methodOf(type: string | null): string {
@@ -143,15 +155,12 @@ function methodOf(type: string | null): string {
   return METHODS[key] ?? key;
 }
 
-/**
- * One event-feed row. Null when it has no id or time (it cannot be shown or
- * opened), or when it is motion, not an entry.
- */
+/** One event-feed row. Null when it has no id, time or status (it cannot be shown or opened). */
 export function swiftlaneEventOf(o: Obj): AccessEvent | null {
   const id = idOf(o.id_str);
   const at = isoOf(o.created_at);
   const status = str(o.access_status);
-  if (!id || !at || !status || NOT_ACCESS.has(status.toLowerCase())) return null;
+  if (!id || !at || !status) return null;
   // `employee_name` is set without a user on an exit button ("REX 1"): a person only with a user id.
   const userId = idOf(o.user_id_str);
   return {
@@ -343,11 +352,13 @@ export function swiftlaneAdapter(token: string, options: SwiftlaneOptions = {}):
       return { events, next: hasNext ? String(page + 1) : null };
     },
 
-    async eventPhoto(id: string): Promise<ConnectionImage | null> {
+    async eventPhoto(id: string, hint: EventPhotoHint = {}): Promise<ConnectionImage | null> {
       if (!idOf(id)) return null;
-      // No single-event endpoint: the URL the feed gave, else the feed's first pages.
+      // No single-event endpoint: the URL the feed gave, else the feed again, from where it was listed.
       let raw = recalledPhoto(scope, id);
-      for (let page = 1; !raw && page <= SWIFTLANE_PHOTO_SEARCH_PAGES; page++) {
+      const near = hint.near && Number.isInteger(hint.near) && hint.near > 0 ? hint.near : 0;
+      const first = Math.floor(near / SWIFTLANE_MAX_PER_PAGE) + 1;
+      for (let page = first; !raw && page < first + SWIFTLANE_PHOTO_SEARCH_PAGES; page++) {
         const { rows, hasNext } = await feedPage(page, SWIFTLANE_MAX_PER_PAGE);
         const row = rows.find((r) => idOf(r.id_str) === id);
         if (row) {

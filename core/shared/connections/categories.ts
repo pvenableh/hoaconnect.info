@@ -49,7 +49,20 @@ interface AdapterBase {
 
 // ── Access control ──────────────────────────────────────────────────────────
 
-export type AccessResult = "granted" | "denied";
+/**
+ * `motion`: a reader saw someone without anyone trying to come in (Swiftlane's
+ * "Motion Detected"). Shown, with its photo, but never as an entry.
+ */
+export type AccessResult = "granted" | "denied" | "motion";
+
+/**
+ * Where an event was listed, so a provider without a single-event read can find
+ * it again: `near` is the event's page's first position in the provider's
+ * newest-first feed ((page - 1) × perPage).
+ */
+export interface EventPhotoHint {
+  readonly near?: number | null;
+}
 
 export interface AccessEvent {
   /** The provider's event id. */
@@ -109,8 +122,8 @@ export interface AccessSync {
 export interface AccessControlAdapter extends AdapterBase {
   readonly category: "access_control";
   listEvents(input: ListEventsInput): Promise<ListEventsResult>;
-  /** Null when the event has no photo. */
-  eventPhoto(id: string): Promise<ConnectionImage | null>;
+  /** Null when the event has no photo (or it can no longer be found). */
+  eventPhoto(id: string, hint?: EventPhotoHint): Promise<ConnectionImage | null>;
   listPeople(input: { readonly cursor?: string | null }): Promise<ConnectionPage<AccessPerson>>;
   listDoors(): Promise<readonly AccessDoor[]>;
   /** Present once a provider's sync is built (second version). */

@@ -225,8 +225,11 @@ export const useConnections = () => {
    * reaches the page as a sentence instead of a broken image. The caller
    * makes an object URL and revokes it when the photo closes.
    */
-  const eventPhoto = (id: string) =>
-    call<Blob>(`${access}/events/${encodeURIComponent(id)}/photo`, { query: orgParam(), responseType: "blob" });
+  const eventPhoto = (id: string, near?: number | null) =>
+    call<Blob>(`${access}/events/${encodeURIComponent(id)}/photo`, {
+      query: { ...orgParam(), ...(near ? { near } : {}) },
+      responseType: "blob",
+    });
 
   const cams = "/api/org/security/cameras";
   const cam = (id: string) => `${cams}/${encodeURIComponent(id)}`;

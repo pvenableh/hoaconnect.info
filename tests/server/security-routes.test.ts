@@ -385,12 +385,14 @@ describe("GET events", () => {
         events: [
           { id: "a", at: "2026-12-01T00:00:00Z", door: "A", doorId: "d1", person: null, method: "pin", result: "granted", hasPhoto: false },
           { id: "b", at: "2026-12-01T00:00:00Z", door: "B", doorId: "d2", person: null, method: "pin", result: "denied", hasPhoto: false },
+          { id: "c", at: "2026-12-01T00:00:00Z", door: "B", doorId: "d2", person: null, method: "motion", result: "motion", hasPhoto: true },
         ],
         next: null,
       }),
     });
-    expect((await call("events", { door: "d2" })).body.events.map((e: any) => e.id)).toEqual(["b"]);
+    expect((await call("events", { door: "d2" })).body.events.map((e: any) => e.id)).toEqual(["b", "c"]);
     expect((await call("events", { result: "granted" })).body.events.map((e: any) => e.id)).toEqual(["a"]);
+    expect((await call("events", { result: "motion" })).body.events.map((e: any) => e.id)).toEqual(["c"]);
   });
 
   it("400 bad_filter for a bad result or page size, nothing logged", async () => {
@@ -423,6 +425,20 @@ describe("GET events/:id/photo", () => {
     const plain = body.events.find((e: any) => !e.hasPhoto);
     state.db.hoa_connection_views = [];
     await expect(call("photo", {}, plain.id)).rejects.toMatchObject({ statusCode: 404, data: { reason: "no_photo" } });
+    expect(views()).toEqual([]);
+  });
+
+  it("near reaches the adapter as the hint; a bad near is 400 before any provider read", async () => {
+    const hints: unknown[] = [];
+    const counts = countingDemo({ eventPhoto: async (_id: string, hint: unknown) => (hints.push(hint), { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: "image/jpeg" }) });
+    await call("photo", { near: "75" }, PHOTO_ID);
+    await call("photo", {}, PHOTO_ID);
+    expect(hints).toEqual([{ near: 75 }, { near: null }]);
+    state.db.hoa_connection_views = [];
+    for (const near of ["-1", "2.5", "abc", "100001"]) {
+      await expect(call("photo", { near }, PHOTO_ID)).rejects.toMatchObject({ statusCode: 400, data: { reason: "bad_filter" } });
+    }
+    expect(counts.eventPhoto).toBe(0);
     expect(views()).toEqual([]);
   });
 
