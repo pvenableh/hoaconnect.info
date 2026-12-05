@@ -239,6 +239,34 @@ describe("propose → decide → done", () => {
     expect(cap.ledger.some((e) => e.event_type === "fund_transfer_done")).toBe(false);
   });
 
+  it("a bank-pair transfer (docs/spec-bank-accounts.md Decided 4) is done when approved, on the later bank row's day; rejected, it is only rejected", async () => {
+    const pairOf = (id: string) => {
+      Object.assign(transfers().find((t) => t.id === id)!, { source: "bank_pair" });
+      state.db.bank_transactions = [
+        ...(state.db.bank_transactions ?? []),
+        { id: `${id}-out`, organization: ORG, transfer: id, date: "2026-11-30", amount: "-5000.00" },
+        { id: `${id}-in`, organization: ORG, transfer: id, date: "2026-12-02", amount: "5000.00" },
+        // Another community's row naming the same id is never read.
+        { id: `${id}-x`, organization: OTHER, transfer: id, date: "2026-12-09", amount: "5000.00" },
+      ];
+    };
+    const p = await proposed();
+    pairOf(p.id);
+    as(WHO.pat);
+    await decide(p.approval, "approve");
+    as(WHO.sam);
+    expect(await decide(p.approval, "approve")).toMatchObject({ state: "approved" });
+    expect(transfers()[0]).toMatchObject({ status: "done", date: "2026-12-02" });
+    expect(cap.ledger.find((e) => e.event_type === "fund_transfer_done")?.payload).toMatchObject({ seen_at_bank: "2026-12-02" });
+    expect(await status(done(p.id))).toBe(409);
+
+    const q = await proposed();
+    pairOf(q.id);
+    as(WHO.pat);
+    expect(await decide(q.approval, "reject")).toMatchObject({ state: "rejected" });
+    expect(transfers().find((t) => t.id === q.id)).toMatchObject({ status: "rejected" });
+  });
+
   it("refuses to record when a fund was closed after the approval, and defaults the date to today", async () => {
     const p = await approved();
     state.db.finance_funds!.find((f) => f.id === F.res)!.status = "closed";

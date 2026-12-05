@@ -29,6 +29,7 @@ import {
   buildExpenseApprovedEntry,
   buildExpenseVoidedEntry,
   transferPhrase,
+  buildFundTransferDoneEntry,
   type TransferSubject,
   chargePhrase,
   expensePhrase,
@@ -699,6 +700,35 @@ export async function settleApproval(input: {
   return { state: view.state, ledger };
 }
 
+/** The bank schema is not applied yet: Directus refuses the collection or field (as core/server/bank/sync.ts reads it). */
+const bankSchemaMissing = (e: unknown): boolean => {
+  const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
+  return err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403;
+};
+
+/**
+ * Whether a transfer came from a confirmed pair of bank feed rows
+ * (docs/spec-bank-accounts.md Decided 4), and the bank's day for it: the later
+ * of its rows still linked (a row the bank removed since may have lost its
+ * link; null when none is left). One request. Null for a manual transfer, and
+ * before the bank schema is applied (the fields do not exist, so nothing can
+ * be a bank pair).
+ */
+export async function bankPairOf(orgId: string, transferId: string): Promise<{ date: string | null } | null> {
+  try {
+    const read = (await readItemsBatch({
+      transfer: { collection: "fund_transfers", fields: ["id", "source"], filter: { organization: { _eq: orgId }, id: { _eq: transferId } }, limit: 1 },
+      rows: { collection: "bank_transactions", fields: ["id", "date"], filter: { organization: { _eq: orgId }, transfer: { _eq: transferId } }, limit: -1 },
+    } as Record<string, ReadSpec>)) as Record<string, any[]>;
+    if (read.transfer?.[0]?.source !== "bank_pair") return null;
+    const days = (read.rows ?? []).map((r) => String(r.date ?? "").slice(0, 10)).filter(Boolean).sort();
+    return { date: days.at(-1) ?? null };
+  } catch (e) {
+    if (bankSchemaMissing(e)) return null;
+    throw e;
+  }
+}
+
 /**
  * A fund transfer the rule decided (docs/spec-funds.md §4). Approved: the
  * transfer is `approved`, waiting to be recorded done; rejected: `rejected`.
@@ -706,11 +736,18 @@ export async function settleApproval(input: {
  * in the Ledger when it is recorded done. A transfer no longer proposed
  * (voided meanwhile) closes the approval as superseded. Whoever asked is
  * told, and for an approval, everyone who can record it done.
+ *
+ * A bank-pair transfer (docs/spec-bank-accounts.md Decided 4) has already
+ * happened at the bank: approved, it is `done` at once, dated by the later
+ * bank row (today when none is left), with no "record done" step, and
+ * `fund_transfer_done` says it was seen at the bank. The board ratifies the
+ * fund move; only whoever asked is told.
  */
 async function settleTransfer(input: {
   orgId: string;
   approval: ApprovalRow;
   view: ApprovalView;
+  decisions: readonly DecisionRow[];
   seats: readonly Seat[];
   actor: LedgerActor;
   now: string;
@@ -724,25 +761,57 @@ async function settleTransfer(input: {
     return { state: "superseded", ledger: null };
   }
   const approved = view.state === "approved";
+  const pair = approved ? await bankPairOf(orgId, String(transfer.id)) : null;
   await d.request(updateItem("money_approvals" as any, approval.id, { state: view.state, ...ruleFields(view), decided_at: now } as any));
-  await d.request(updateItem("fund_transfers" as any, transfer.id, { status: approved ? "approved" : "rejected" } as any));
+  const doneOn = pair ? (pair.date ?? now.slice(0, 10)) : null;
+  await d.request(
+    updateItem("fund_transfers" as any, transfer.id, (doneOn ? { status: "done", date: doneOn } : { status: approved ? "approved" : "rejected" }) as any)
+  );
+
+  const subject = await transferSubject(orgId, transfer);
+  let ledger: string | null = null;
+  if (doneOn) {
+    const names = await namesFor(orgId, input.decisions.map((x) => x.decided_by));
+    try {
+      ledger = await writeAuditEntry(
+        buildFundTransferDoneEntry({
+          organizationId: orgId,
+          organizationName: await orgName(orgId),
+          transferId: String(transfer.id),
+          from: { fundId: String(idOf(transfer.from_fund)), name: subject.fromName, kind: "", ownerVisible: subject.fromOwnerVisible },
+          to: { fundId: String(idOf(transfer.to_fund)), name: subject.toName, kind: "", ownerVisible: subject.toOwnerVisible },
+          amount: transfer.amount,
+          reason: subject.reason,
+          approvedBy: approverNames(input.decisions, names),
+          reference: transfer.reference ?? null,
+          seenAtBank: pair?.date ?? null,
+          actor: input.actor,
+          occurredAt: now,
+        })
+      );
+    } catch (e) {
+      console.error("[money-approvals] transfer ledger write failed:", e);
+    }
+  }
 
   const recipients = new Set<string>(approval.requested_by ? [approval.requested_by] : []);
-  if (approved) for (const u of await moneyEnterUserIds(orgId, input.seats)) recipients.add(u);
-  const what = transferPhrase(await transferSubject(orgId, transfer));
+  if (approved && !doneOn) for (const u of await moneyEnterUserIds(orgId, input.seats)) recipients.add(u);
+  const what = transferPhrase(subject);
   await notifyUsers({
     organizationId: orgId,
     recipientUserIds: [...recipients],
     category: "payment",
     subject: approved ? "Fund transfer approved" : "Fund transfer rejected",
-    message: `Moving ${what} was ${approved ? "approved and can be recorded done" : "rejected"}.`,
+    message: doneOn
+      ? `Moving ${what} was approved. The bank already shows it, so it is recorded done on ${formatDay(doneOn)}.`
+      : `Moving ${what} was ${approved ? "approved and can be recorded done" : "rejected"}.`,
     collection: "fund_transfers",
     item: transfer.id,
     path: "/admin/payments",
     origin: input.origin ?? null,
     excludeUserId: input.actor.userId,
   }).catch((e) => console.error("[money-approvals] transfer outcome notice failed:", e));
-  return { state: view.state, ledger: null };
+  return { state: view.state, ledger };
 }
 
 /**

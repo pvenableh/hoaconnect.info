@@ -2161,12 +2161,15 @@ export function buildFundTransferDoneEntry(input: {
   readonly reason: string;
   readonly approvedBy: readonly string[];
   readonly reference?: string | null;
+  /** A bank-pair transfer: the day the bank shows it (the later of its two rows). */
+  readonly seenAtBank?: string | null;
   readonly actor: LedgerActor;
   readonly occurredAt: string;
 }): LedgerEntry {
   const amount = toLedgerAmount(input.amount);
   const reason = input.reason.trim();
-  const tail = reason ? `: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : ".";
+  const seen = input.seenAtBank ? `, seen at the bank on ${formatDay(input.seenAtBank)}` : "";
+  const tail = reason ? `${seen}: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : `${seen}.`;
   const by = input.approvedBy.length ? ` Approved by ${andList(input.approvedBy)}.` : "";
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
@@ -2187,6 +2190,7 @@ export function buildFundTransferDoneEntry(input: {
       reason,
       approved_by: [...input.approvedBy],
       reference: input.reference ?? null,
+      ...(input.seenAtBank ? { seen_at_bank: input.seenAtBank } : {}),
     },
   };
 }
@@ -2353,6 +2357,103 @@ export function buildFinanceLevelChangedEntry(input: {
       from: input.from,
       to: input.to,
       funds_with_balance: input.fundsWithBalance.map((f) => ({ name: f.name, amount: f.cents / 100 })),
+    },
+  };
+}
+
+// ── Bank accounts (docs/spec-bank-accounts.md §2, Community Ledger) ─────────
+
+/** "Operating checking ••1234": a bank account as an entry names it. */
+export const bankAccountPhrase = (a: { readonly name?: string | null; readonly mask?: string | null }): string =>
+  `${a.name?.trim() || "Account"}${a.mask ? ` ••${a.mask}` : ""}`;
+
+function bankBase(type: "bank_connected" | "bank_disconnected" | "bank_account_mapped" | "deposit_matched", organizationId: string, actor: LedgerActor, occurredAt: string) {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: organizationId,
+    event_type: type,
+    occurred_at: occurredAt,
+    actor_user: actor.userId,
+    actor_name: actor.name,
+    actor_email: actor.email,
+    visibility: defaultVisibilityFor(type),
+  } as const;
+}
+
+/** "First Platypus Bank connected: Operating checking ••1234, Reserve savings ••5678." */
+export function buildBankConnectedEntry(input: {
+  readonly organizationId: string;
+  readonly institution: string;
+  readonly accounts: ReadonlyArray<{ readonly name?: string | null; readonly mask?: string | null }>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const names = input.accounts.map(bankAccountPhrase);
+  return {
+    ...bankBase("bank_connected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.institution} connected${names.length ? `: ${names.join(", ")}` : ""}.`,
+    payload: { institution: input.institution, accounts: input.accounts.map((a) => ({ name: a.name ?? null, mask: a.mask ?? null })) },
+  };
+}
+
+/** "First Platypus Bank disconnected; its history stays." */
+export function buildBankDisconnectedEntry(input: {
+  readonly organizationId: string;
+  readonly institution: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...bankBase("bank_disconnected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.institution} disconnected; its history stays.`,
+    payload: { institution: input.institution },
+  };
+}
+
+/** "Reserve savings ••5678 now holds the Reserve fund." */
+export function buildBankAccountMappedEntry(input: {
+  readonly organizationId: string;
+  readonly account: { readonly id?: string; readonly name?: string | null; readonly mask?: string | null };
+  readonly fundName: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...bankBase("bank_account_mapped", input.organizationId, input.actor, input.occurredAt),
+    summary: `${bankAccountPhrase(input.account)} now holds the ${input.fundName} fund.`,
+    payload: { account: input.account.id ?? null, accountName: input.account.name ?? null, mask: input.account.mask ?? null, fund: input.fundName },
+  };
+}
+
+/**
+ *   "Deposit closed Dec 4, 2026 ($4,310.00) found on Operating checking ••1234 on Dec 6, 2026."
+ * Board-only (the catalogue's default). Never names a household: the deposit
+ * is told by its day and the bank's amount.
+ */
+export function buildDepositMatchedEntry(input: {
+  readonly organizationId: string;
+  readonly depositId: string;
+  readonly depositDate: string | null;
+  readonly transactionId: string;
+  /** The feed row's amount, in dollars. */
+  readonly amount: unknown;
+  readonly bankDate: string;
+  readonly account: { readonly id?: string | null; readonly name?: string | null; readonly mask?: string | null };
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const amount = toLedgerAmount(input.amount);
+  const closed = input.depositDate ? ` closed ${formatDay(input.depositDate)}` : "";
+  return {
+    ...bankBase("deposit_matched", input.organizationId, input.actor, input.occurredAt),
+    summary: `Deposit${closed} (${formatMoney(amount)}) found on ${bankAccountPhrase(input.account)} on ${formatDay(input.bankDate)}.`,
+    payload: {
+      deposit_id: input.depositId,
+      deposit_date: input.depositDate,
+      transaction_id: input.transactionId,
+      amount,
+      bank_date: input.bankDate,
+      account: { id: input.account.id ?? null, name: input.account.name ?? null, mask: input.account.mask ?? null },
     },
   };
 }

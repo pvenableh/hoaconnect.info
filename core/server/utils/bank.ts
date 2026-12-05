@@ -21,8 +21,7 @@ import type { H3Event } from "h3";
 import { readItems, updateItems } from "@directus/sdk";
 import { bankAccessFrom, type BankAccess } from "#core/shared/bank/access";
 import { capabilitiesFor } from "#core/shared/permissions";
-import { defaultVisibilityFor } from "#core/shared/ledger/events";
-import { LEDGER_SCHEMA_VERSION, type LedgerActor, type LedgerEntry } from "#core/shared/ledger/entry";
+import type { LedgerEntry } from "#core/shared/ledger/entry";
 import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "#core/server/connections/call";
 import { SYNC_ROW_FIELDS, isSchemaMissing, type SyncRow } from "#core/server/bank/sync";
 import { ConnectionSecretsError, connectionKeysFromRuntime, openCredentials } from "#core/server/utils/connection-secrets";
@@ -371,52 +370,9 @@ export async function disconnectAccounts(ids: readonly string[]): Promise<void> 
 
 // ── Community Ledger ────────────────────────────────────────────────────────
 
-const accountPhrase = (a: { name?: string | null; mask?: string | null }): string => `${a.name?.trim() || "Account"}${a.mask ? ` ••${a.mask}` : ""}`;
-
-function base(type: "bank_connected" | "bank_disconnected" | "bank_account_mapped", organizationId: string, actor: LedgerActor, occurredAt: string) {
-  return {
-    schema_version: LEDGER_SCHEMA_VERSION,
-    organization: organizationId,
-    event_type: type,
-    occurred_at: occurredAt,
-    actor_user: actor.userId,
-    actor_name: actor.name,
-    actor_email: actor.email,
-    visibility: defaultVisibilityFor(type),
-  } as const;
-}
-
-/** "First Platypus Bank connected: Operating checking ••1234, Reserve savings ••5678." */
-export function buildBankConnectedEntry(input: {
-  organizationId: string; institution: string; accounts: ReadonlyArray<{ name?: string | null; mask?: string | null }>; actor: LedgerActor; occurredAt: string;
-}): LedgerEntry {
-  const names = input.accounts.map(accountPhrase);
-  return {
-    ...base("bank_connected", input.organizationId, input.actor, input.occurredAt),
-    summary: `${input.institution} connected${names.length ? `: ${names.join(", ")}` : ""}.`,
-    payload: { institution: input.institution, accounts: input.accounts.map((a) => ({ name: a.name ?? null, mask: a.mask ?? null })) },
-  } as LedgerEntry;
-}
-
-/** "First Platypus Bank disconnected; its history stays." */
-export function buildBankDisconnectedEntry(input: { organizationId: string; institution: string; actor: LedgerActor; occurredAt: string }): LedgerEntry {
-  return {
-    ...base("bank_disconnected", input.organizationId, input.actor, input.occurredAt),
-    summary: `${input.institution} disconnected; its history stays.`,
-    payload: { institution: input.institution },
-  } as LedgerEntry;
-}
-
-/** "Reserve savings ••5678 now holds the Reserve fund." */
-export function buildBankAccountMappedEntry(input: {
-  organizationId: string; account: { id?: string; name?: string | null; mask?: string | null }; fundName: string; actor: LedgerActor; occurredAt: string;
-}): LedgerEntry {
-  return {
-    ...base("bank_account_mapped", input.organizationId, input.actor, input.occurredAt),
-    summary: `${accountPhrase(input.account)} now holds the ${input.fundName} fund.`,
-    payload: { account: input.account.id ?? null, accountName: input.account.name ?? null, mask: input.account.mask ?? null, fund: input.fundName },
-  } as LedgerEntry;
-}
+// The builders live with the others in core/shared/ledger/entries.ts; the
+// routes keep importing them from here.
+export { buildBankAccountMappedEntry, buildBankConnectedEntry, buildBankDisconnectedEntry, buildDepositMatchedEntry } from "#core/shared/ledger/entries";
 
 /** Write an entry; a failure is logged and answered as `recorded: false`, never thrown. */
 export async function recordBankEntry(entry: LedgerEntry): Promise<boolean> {
