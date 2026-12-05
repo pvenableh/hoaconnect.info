@@ -2096,3 +2096,56 @@ export function buildFundTransferDoneEntry(input: {
     },
   };
 }
+
+/**
+ *   "A $40,000.00 special assessment for the roof, $400.00 per unit, due Jan 15, 2027."
+ * Owners see it (the catalogue's default). It carries the totals and the
+ * schedule only: never a household, a unit number or a member.
+ */
+export function buildSpecialAssessmentPublishedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly fund: FundSubject;
+  readonly purpose: string;
+  readonly totalCents: number;
+  readonly unitCount: number;
+  /** Smallest and largest per-unit share, in cents (equal under an equal split). */
+  readonly perUnitMinCents: number;
+  readonly perUnitMaxCents: number;
+  readonly installments: ReadonlyArray<{ readonly dueDate: string; readonly share: number }>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const purpose = input.purpose.trim().replace(/[.!?]+$/, "");
+  const total = input.totalCents / 100;
+  const min = input.perUnitMinCents / 100;
+  const max = input.perUnitMaxCents / 100;
+  const perUnit = min === max ? `${formatMoney(min)} per unit` : `${formatMoney(min)} to ${formatMoney(max)} per unit`;
+  const first = input.installments[0]?.dueDate ?? "";
+  const when =
+    input.installments.length > 1
+      ? `in ${input.installments.length} installments, the first due ${formatDay(first)}`
+      : `due ${formatDay(first)}`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "special_assessment_published",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("special_assessment_published"),
+    summary: `A ${formatMoney(total)} special assessment for ${purpose}, ${perUnit}, ${when}.`,
+    payload: {
+      organization_name: input.organizationName,
+      fund_id: input.fund.fundId,
+      fund_name: input.fund.name,
+      purpose,
+      total,
+      unit_count: input.unitCount,
+      per_unit_min: min,
+      per_unit_max: max,
+      installments: input.installments.map((i) => ({ due_date: i.dueDate, share: i.share })),
+    },
+  };
+}

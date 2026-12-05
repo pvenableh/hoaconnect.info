@@ -1,0 +1,122 @@
+/**
+ * POST /api/org/funds/assessments — publish a special assessment
+ * (docs/spec-funds.md §4, Q8). Admins only. Body: { orgId, key, purpose,
+ * totalAmount, method, installments, fund: { id } | { name, project? } }.
+ *
+ * The fund is an open `special_assessment` fund of the community, or a new one
+ * (kind special_assessment, target = the total). Anything else is refused with
+ * 400 before a write. The charges are exactly the preview's (`buildPlan`):
+ * request_type assessment, source manual, in the fund, written in one create
+ * and authored in one second write. `key` is the client's idempotency key,
+ * stored as the charges' `source_id`: a repeat with the same key writes
+ * nothing and answers `replayed: true`. The ledger entry names no household.
+ */
+import { deleteItem } from "@directus/sdk";
+import { buildSpecialAssessmentPublishedEntry } from "#core/shared/ledger/entries";
+import { createManyAs } from "#core/server/utils/create-as";
+
+const refuse = (statusCode: number, message: string) => createError({ statusCode, message });
+const idOf = (v: any): string => String(v?.id ?? v ?? "");
+
+export default defineEventHandler(async (event) => {
+  const session = await requireUserSession(event);
+  const parsed = publishAssessmentBody.safeParse(await readBody(event).catch(() => null));
+  if (!parsed.success) throw refuse(400, parsed.error.issues[0]?.message ?? "Check the form.");
+  const body = parsed.data;
+  const { orgId } = body;
+  const admin = await requireAdminAccess(event, orgId);
+
+  const rows = await readAssessmentRows(orgId, {
+    funds: { collection: "finance_funds", fields: [...FUND_FIELDS], filter: { organization: { _eq: orgId } }, sort: ["sort", "name"], limit: -1 },
+    prior: {
+      collection: "payment_requests",
+      fields: ["id", "fund"],
+      filter: { organization: { _eq: orgId }, source: { _eq: "manual" }, source_id: { _eq: body.key } },
+      limit: -1,
+    },
+  });
+  const funds = rows.funds!;
+
+  if (rows.prior!.length) {
+    const fundId = idOf((rows.prior![0] as any).fund);
+    return { replayed: true, fund: fundOut(funds.find((f) => f.id === fundId) ?? { id: fundId }), created: rows.prior!.length, recorded: true };
+  }
+
+  // Everything that can be refused, before the first write.
+  const target = body.fund;
+  let existing: any = null;
+  if ("id" in target) {
+    existing = funds.find((f) => f.id === target.id && (idOf(f.organization) || orgId) === orgId);
+    if (!existing) throw refuse(400, "That fund isn't in this community.");
+    if (existing.status === "closed") throw refuse(400, `The ${existing.name} fund is closed.`);
+    if (existing.kind !== "special_assessment") throw refuse(400, `The ${existing.name} fund isn't a special assessment fund.`);
+  } else {
+    if (fundNameTaken(funds, target.name)) throw refuse(409, "Another active fund has that name.");
+    await assertProjectInOrg(orgId, target.project);
+  }
+  const plan = buildPlan(rows, body);
+  if (!plan.charges.length) throw refuse(400, "No unit in this community has an owner to bill.");
+
+  const fund =
+    existing ??
+    (await createAs(
+      "finance_funds",
+      {
+        organization: orgId, name: "name" in target ? target.name : "", kind: "special_assessment", status: "active", owner_visible: true,
+        purpose: body.purpose, target_amount: body.totalAmount, project: ("project" in target ? target.project : null) ?? null, opening_balance: 0,
+      },
+      admin.userId,
+      { query: { fields: [...FUND_FIELDS] } }
+    ));
+
+  const many = plan.installments.length > 1;
+  try {
+    await createManyAs(
+      "payment_requests",
+      plan.charges.map((c) => ({
+        organization: orgId,
+        member: c.memberId,
+        unit: c.unitId,
+        request_type: "assessment",
+        title: many ? `${body.purpose} (${c.installment} of ${c.installments})` : body.purpose,
+        amount: c.amountCents / 100,
+        amount_paid: 0,
+        amount_remaining: c.amountCents / 100,
+        due_date: c.dueDate,
+        status: "active",
+        source: "manual",
+        source_id: body.key,
+        fund: fund.id,
+      })),
+      admin.userId
+    );
+  } catch (e) {
+    // Do not leave a new, empty fund behind to block a retry by name.
+    if (!existing) await getTypedDirectus().request(deleteItem("finance_funds" as never, fund.id)).catch(() => undefined);
+    throw e;
+  }
+
+  const unitCents = plan.perUnit.map((p) => p.cents);
+  let recorded = false;
+  try {
+    await writeAuditEntry(
+      buildSpecialAssessmentPublishedEntry({
+        organizationId: orgId,
+        organizationName: await orgName(orgId),
+        fund: { fundId: fund.id, name: fund.name, kind: fund.kind, purpose: fund.purpose, ownerVisible: !!fund.owner_visible },
+        purpose: body.purpose,
+        totalCents: plan.totalCents,
+        unitCount: plan.perUnit.length,
+        perUnitMinCents: Math.min(...unitCents),
+        perUnitMaxCents: Math.max(...unitCents),
+        installments: plan.installments,
+        actor: await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>),
+        occurredAt: new Date().toISOString(),
+      })
+    );
+    recorded = true;
+  } catch (e) {
+    console.error("[funds] ledger write failed:", e);
+  }
+  return { replayed: false, fund: fundOut(fund), plan, created: plan.charges.length, recorded };
+});
