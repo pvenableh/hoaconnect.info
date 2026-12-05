@@ -530,6 +530,22 @@
    {
     "module": "bank_feed"
    }
+  ],
+  "quickbooks": [
+   {
+    "admin": true
+   },
+   {
+    "module": "quickbooks"
+   }
+  ],
+  "quickbooks-mgr": [
+   {
+    "area": "billing"
+   },
+   {
+    "module": "quickbooks"
+   }
   ]
  },
  "routes": {
@@ -2370,6 +2386,20 @@
     "director",
     "treasurer",
     "president"
+   ]
+  },
+  "/admin/settings/quickbooks": {
+   "module": "quickbooks",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/manage/quickbooks": {
+   "module": "quickbooks",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:billing"
    ]
   }
  }

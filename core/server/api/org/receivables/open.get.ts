@@ -80,6 +80,7 @@ export default defineEventHandler(async (event) => {
         title: c.title ?? null,
         status: c.status ?? null,
         requestType: c.request_type ?? null,
+        source: c.source ?? null,
         amount: dollars(c.amount),
         amountPaid: dollars(c.amount_paid),
         remainingCents: alloc.remainingCents,

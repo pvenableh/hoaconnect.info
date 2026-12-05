@@ -36,7 +36,7 @@ export const idOf = (v: unknown): string | null =>
 export const OPEN_CHARGE_STATUSES = ["active", "overdue", "partially_paid"] as const;
 
 export const CHARGE_FIELDS = [
-  "id", "title", "status", "request_type", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at",
+  "id", "title", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at",
   "member.id", "member.first_name", "member.last_name", "unit.id", "unit.unit_number", "fund.id",
 ] as const;
 

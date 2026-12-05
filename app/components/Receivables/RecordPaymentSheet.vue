@@ -294,7 +294,10 @@ async function save() {
         <ul v-else class="divide-y rounded-xl border" data-testid="rp-lines">
           <li v-for="c in charges" :key="c.id" class="flex items-center gap-3 p-3">
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium t-text">{{ c.title || "Charge" }}</p>
+              <p class="truncate text-sm font-medium t-text">
+                {{ c.title || "Charge" }}
+                <span v-if="c.source === 'quickbooks'" class="ml-1 rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
+              </p>
               <p class="text-xs t-text-muted tabular-nums">
                 Due {{ fdate(c.dueDate) }} · owes {{ centsMoney(c.remainingCents) }}<template v-if="multipleFunds"> · {{ c.fundName }}</template>
               </p>

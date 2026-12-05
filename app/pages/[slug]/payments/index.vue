@@ -273,6 +273,7 @@ const TYPE_LABEL: Record<string, string> = {
                     class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
                     :class="statusClass(request)"
                   >{{ statusLabel(request) }}</span>
+                  <span v-if="request.source === 'quickbooks'" class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
                 </div>
                 <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
                 <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-sm t-text-muted mt-2">

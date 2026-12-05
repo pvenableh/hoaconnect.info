@@ -388,7 +388,7 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "tasks", "directory"]);
     // The persona holds every grant key; the Full service preset does not carry `billing`.
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "financial-reports-mgr", "receivables", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr",
+      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "financial-reports-mgr", "receivables", "quickbooks-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr",
     ]);
   });
 
@@ -436,6 +436,11 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
     expect(visiblePills("settings", atLevel("collect")).map((p) => p.id)).not.toContain("bank");
     expect(moduleForPath("/admin/bank")).toBe("bank_feed");
     expect(moduleForPath("/admin/settings/bank")).toBe("bank_feed");
+    // QuickBooks (docs/spec-quickbooks.md §6): a Track setup pill and a billing manager's door.
+    expect(visiblePills("settings", atLevel("track")).map((p) => p.id)).toContain("quickbooks");
+    expect(visiblePills("settings", atLevel("collect")).map((p) => p.id)).not.toContain("quickbooks");
+    expect(moduleForPath("/admin/settings/quickbooks")).toBe("quickbooks");
+    expect(moduleForPath("/manage/quickbooks")).toBe("quickbooks");
     const pill = (level: "records" | "collect" | "track") => visiblePills("settings", atLevel(level)).map((p) => p.id);
     expect(pill("track")).toContain("funds");
     expect(pill("collect")).not.toContain("funds");
@@ -463,7 +468,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   });
 
   it("Receivables: a Money pill for board and admin, a manager's slot only with the billing grant, Collect and up", () => {
-    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", "tasks", "receivables"]);
+    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", "tasks", "receivables", "quickbooks-mgr"]);
     expect(dock(PERSONAS["manager:documents"])).not.toContain("receivables");
     for (const who of ["admin", "treasurer", "director"] as const) {
       expect(routeAllowed("/admin/receivables", PERSONAS[who]!), who).toBe(true);

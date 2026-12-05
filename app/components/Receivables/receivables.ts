@@ -14,6 +14,8 @@ export interface OpenCharge {
   title: string | null;
   status: string | null;
   requestType: string | null;
+  /** "quickbooks" on a charge mirrored from QuickBooks; null or another value is the app's own. */
+  source?: string | null;
   amount: number;
   amountPaid: number;
   remainingCents: number;

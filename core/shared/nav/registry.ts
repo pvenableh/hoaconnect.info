@@ -197,6 +197,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
   // Bank accounts (docs/spec-bank-accounts.md §6): admins connect a bank and map each account to a fund.
   { id: "bank", kind: "setup", section: "settings", label: "Bank accounts", icon: "landmark", path: "/admin/settings/bank", needs: [A, mod("bank_feed")], description: "Connect your bank and say which fund each account holds." },
+  // QuickBooks (docs/spec-quickbooks.md §6): admins connect, map funds and disconnect; the Track `quickbooks` module gates it.
+  { id: "quickbooks", kind: "setup", section: "settings", label: "QuickBooks", icon: "book-open-check", path: "/admin/settings/quickbooks", needs: [A, mod("quickbooks")], description: "Copy invoices and payments from QuickBooks, match customers and map funds." },
   { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   { id: "billing", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
   { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A], description: "How the assistant and AI features use the credit wallet." },
@@ -262,6 +264,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // The same page for a manager the admin granted Invoices and payments (`billing`,
   // docs/spec-receivables.md §3, §6). The server decides record, close and reverse again.
   { id: "receivables", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", needs: [area("billing"), mod("receivables")] },
+  // The status, run log and customer matching for a manager with `billing` (docs/spec-quickbooks.md §3, §6); connecting and fund mapping stay the admin's.
+  { id: "quickbooks-mgr", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area("billing"), mod("quickbooks")] },
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
   { id: "financial-reports-mgr", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area("documents"), mod("financial_reports")] },
   { id: "feedback", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
@@ -315,8 +319,8 @@ export const NAV_LAYOUTS = {
    * An admin while the community is setting up: the checklist, then Setup's
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
-  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "domains", "billing", "ai-spend", "connections", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
+  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
@@ -356,7 +360,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   { id: "today", label: "Today", ids: ["queue", "home"] },
   // Tasks last: behind a phone's More, never one of its four slots.
   { id: "work", label: "Work", ids: ["inquiries", "approvals", "projects-mgr", "tasks"] },
-  { id: "money", label: "Money", ids: ["pay", "financials", "payments", "receivables", "financial-reports-mgr", "money-approvals", "ledger"] },
+  { id: "money", label: "Money", ids: ["pay", "financials", "payments", "receivables", "quickbooks-mgr", "financial-reports-mgr", "money-approvals", "ledger"] },
   // A resident's own pages sit with the community's: their Requests, the
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).
