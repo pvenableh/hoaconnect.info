@@ -34,6 +34,7 @@ import {
   loadMemberMap,
   loadUnitMap,
   normTs,
+  sameLegacyTime,
   orgFolder,
   printTallies,
   readSource,
@@ -113,10 +114,9 @@ async function migrateLeases(org: TargetOrg) {
 async function announcementToEmail(orgId: string): Promise<Map<number, string>> {
   const announcements = await readSource("announcements", "id,title,date_sent");
   const emails = await readTarget("hoa_emails", { organization: { _eq: orgId } }, "id,subject,sent_at");
-  const byKey = new Map(emails.map((e) => [`${e.subject}|${normTs(e.sent_at)}`, e.id as string]));
   const out = new Map<number, string>();
   for (const a of announcements) {
-    const id = byKey.get(`${clean(a.title)}|${normTs(a.date_sent)}`);
+    const id = emails.find((e) => e.subject === clean(a.title) && sameLegacyTime(e.sent_at, a.date_sent))?.id as string | undefined;
     if (id) out.set(a.id, id);
   }
   return out;

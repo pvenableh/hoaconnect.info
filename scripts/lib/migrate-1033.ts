@@ -166,6 +166,29 @@ export const normName = (first: unknown, last: unknown) =>
  */
 export const normTs = (v: any): string => (v ? String(v).replace(" ", "T").slice(0, 19) : "");
 
+/** The community's clock: legacy date and time values with no zone are Miami wall time. */
+const LEGACY_ZONE = "America/New_York";
+
+/** A legacy zone-less timestamp as the UTC instant it names, e.g. "2023-02-08T17:00:00" → "2023-02-08T22:00:00.000Z". */
+export function legacyToUtc(wall: string): string {
+  const asUtc = new Date(`${normTs(wall)}Z`).getTime();
+  const offsetAt = (instant: number) => {
+    const shown = new Date(instant).toLocaleString("sv-SE", { timeZone: LEGACY_ZONE }).replace(" ", "T");
+    return new Date(`${shown}Z`).getTime() - instant;
+  };
+  // Twice, so a time next to a daylight saving change takes the offset in force then.
+  return new Date(asUtc - offsetAt(asUtc - offsetAt(asUtc))).toISOString();
+}
+
+/**
+ * Whether a target timestamp is the legacy zone-less one: converted to UTC, or
+ * still as the August import wrote it (the wall time read as UTC).
+ */
+export function sameLegacyTime(stored: unknown, wall: string | null | undefined): boolean {
+  if (!wall) return !stored;
+  return normTs(stored) === normTs(wall) || normTs(stored) === normTs(legacyToUtc(wall));
+}
+
 /** A well-formed, stable stand-in uuid for dry runs. Never written anywhere. */
 export function dryUuid(collection: string, key: unknown): string {
   const seed = `${collection}:${JSON.stringify(key)}`;
@@ -314,6 +337,8 @@ export async function loadUnitMap(orgId = ORG_ID): Promise<Map<number, string>> 
  * else first + last name (normName). Pass the member rows already read.
  */
 export function memberIndex(members: Array<Record<string, any>>) {
+  // A household may share one address (legacy 1033 has such a pair), so the
+  // person whose name matches among those is preferred to the first by email.
   const byEmail = new Map<string, Record<string, any>>();
   const byName = new Map<string, Record<string, any>>();
   for (const m of members) {
@@ -325,9 +350,14 @@ export function memberIndex(members: Array<Record<string, any>>) {
     /** The target member for a legacy person row ({ email, first_name, last_name }), or null. */
     find(p: { email?: string | null; first_name?: string | null; last_name?: string | null }) {
       const email = clean(p.email)?.toLowerCase();
-      if (email) return byEmail.get(email) ?? null;
       const n = normName(clean(p.first_name), clean(p.last_name));
-      return n ? (byName.get(n) ?? null) : null;
+      const named = n ? (byName.get(n) ?? null) : null;
+      if (!email) return named;
+      const mailed = byEmail.get(email) ?? null;
+      if (mailed && normName(mailed.first_name, mailed.last_name) === n) return mailed;
+      // Named alike but with no address of their own: the other half of a shared one.
+      if (named && !clean(named.email)) return named;
+      return mailed;
     },
   };
 }

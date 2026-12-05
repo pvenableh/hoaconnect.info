@@ -1,6 +1,6 @@
 # Plan: finish the 1033 Lenox legacy migration
 
-Status: **phases 1–4 done** (2026-12-05); open decisions below, then phase 5 · written 2026-12-05
+Status: **verified and fixed** (2026-12-05); open: PCCM56 and the admin-page check, see "Built" · written 2026-12-05
 
 Source: the legacy 1033 Directus (`1033_DIRECTUS_URL` + `1033_DIRECTUS_SERVER_TOKEN`, 86 collections).
 Target: HOA Connect Directus, organization `1033-lenox` (`5f00fc6d-467d-4794-b1c0-b08b3088217c`).
@@ -156,6 +156,8 @@ finance pass), 1 project with 4 events and 1 file, 5 requests with 6 comments.
 - **Finance, for now:** accounts, transactions, monthly statements, budgets, fiscal years,
   reserves, reconciliation, assessments, payment allocations, violation reports, financial documents.
 - **Already moved:** announcements, recipients, email activity.
+- **No field for it:** vehicle `color` (35 rows) and `state` (1), people `url` slug (6), the
+  description of the 2023-01-03 and 2023-05-23 meetings (the agenda took the only text field).
 - **No home in HOA Connect:** unit `mailbox`, meeting `tags` and `recording_passcode`,
   meeting ↔ announcement links, `site_access` passphrase, `people.image` (1), `user_permissions`,
   `activity`, `audit_logs`, reaction types.
@@ -177,3 +179,193 @@ This session orchestrates and reads results; the work runs in nested sessions on
 and Sonnet (the rest), never Fable. Phase 1 runs alone. Phases 2, 3 and 4 then run side by side,
 each in its own script file, committing nothing; the orchestrator checks each log and commits to
 local main. Phase 5 closes it.
+
+## Built
+
+Phase 5, 2026-12-05. Read-only: the data checks only sent `GET`s and nothing was edited in the app
+(signing in and browsing may have logged page views). Counts are live, for org `1033-lenox`.
+
+| Check | Result |
+|---|---|
+| 1. Counts | **Fail**: phases 1–4 reconcile; the August data has unexplained gaps (issues 1, 3, 7) |
+| 2. Orphans and integrity | **Pass**, one note (issue 5) |
+| 3. Content spot check | **Fail**: sampled rows match, but meeting times are wrong as shown (issue 2) |
+| 4. App pages | **Fail**: data is there; issues 2, 9, 10, 11 show on screen |
+
+Issues 1, 2 and 3 were fixed the same day (see "Fixed after the check"); the table and issues below
+describe the state the check found.
+
+### Reconciliation
+
+| Data | Legacy | Expected after skips | Live | Difference |
+|---|---|---|---|---|
+| Units | 28 | 28 | 28 | none |
+| People → members | 89 | 87 (− vendor, test user) + 2 native test accounts = 89 | 88 | **−1, unexplained** (issue 3) |
+| Unit links | 93 | 80 usable (13 null side) + 1 kept edit = 81 | 80 | −1: the two people of issue 3 collapse into one link |
+| Vehicles | 46 | 36 (− 10 empty drafts) | 36 | none |
+| Vehicle photos | 22 | 22 | 22 | none |
+| Vehicles with a spot | 29 | 26 (− 2 empty drafts, PCCM56) | 26 | PCCM56, issue 6 |
+| Spaces | 19 distinct spots | 18 (spot 8 is only on an empty draft) | 18, 18 open assignments | none |
+| Pets / photos | 4 / 2 | 4 / 2 | 4 / 2 | none |
+| Board terms | 25 | 25 | 25 | none (4 test terms deleted) |
+| Meetings | 17 | 17 | 17 | none |
+| Meeting attendees | 128 | 124 (− 4 with no meeting) | 124 | none; 67 flagged as board, all consistent with terms |
+| Meeting files | 19 + 5 agenda + 4 minutes | 27 distinct (− 1 empty, file repeats) | 27 | none |
+| Presentations / slides | 2 / 47 | 2 / 41 (− 6 empty) | 2 / 41 | none |
+| Leases / document | 1 / 1 | 1 / 1 | 1 / 1 | none |
+| Announcements → emails | 108 | 108 | 106 from legacy + 2 test sends = 108 | **−2, hidden by the matching total** (issue 1) |
+| Recipients | 4734 | 3620 usable rows (− 998 empty, − 116 of issue 1) = 3563 distinct | 3573 (+ 10 for test sends) | only issue 1 |
+| Email activity | 10344 | 10220 distinct | 9619 from legacy + 61 app sends = 9680 | **−601** (577 issue 1 and later events, 24 issue 7) |
+| Announcement attachments | 10 | 0 (all detached) | 0 | none |
+| Vendors | 18 | 2 (− 16 finance payees) | 2 | none |
+| Vendor ↔ project | 1 | 0 (names no project) | 0 | none |
+| Projects / events / event files | 1 / 4 / 1 | 1 / 4 / 1 | 1 / 4 / 1 | none |
+| Requests / comments | 5 / 6 | 5 / 6 | 5 / 6 | none |
+| Corporation documents | 8 | 0 (all 8 byte-identical to governing sources, rechecked) | 0 added, 9 sources | none |
+| Bylaws and rules | 1 + 11 | rules not imported yet | 7 governing documents, 0 `hoa_governance` | known |
+| Channels | 2 / 19 messages | 0 (skipped, decision 3) | 0 | none |
+
+### Orphans and integrity
+
+- **Links:** member–unit, vehicle, pet, space, space assignment, lease (unit, tenant, owner),
+  attendee (meeting, member, board term of the same member), board term, meeting file, request,
+  comment, slide, project event and event file: no dangling or cross-org reference. Null where the
+  source has nothing (vehicle PCCM56 has no unit).
+- **Files:** all 94 referenced files exist, download, and are byte-identical to the legacy asset
+  (one transient 503 on a first pass).
+- **Duplicates:** none for unit number, member email or name, member–unit, board member + start +
+  title, attendee, meeting, meeting file, slide, vendor, request, comment, space or email. Two
+  repeats come from the source: plate 89A KBV (Tesla and Jeep, unit 205) and two unnamed Bulldogs
+  (unit 207).
+- Nine members have no unit link (the 2 test accounts, 5 archived, 2 inactive); legacy has none for
+  them either. Every unit has a member.
+
+### Spot check
+
+Random rows, field by field: people #20, #28, #60, #81, #89; vehicles #8, #15, #39, #40, #42;
+meetings #9, #10, #11, #14, #17; board terms #3, #8, #9, #13, #21. The one difference is #15's spot
+(issue 6). Meetings match as stored, which is itself the problem in issue 2.
+
+All rows compared beyond the sample: people differ only for issue 3; board terms only in Peter
+Wyatt's 2025 end date (deliberate, edited 2026-12-05). The 56 `inactive` statuses are later edits
+(revisions, 2026-11-12). No other later app edit turned up.
+
+### Issues
+
+1. **Two announcements are missing.** Legacy #128 "Board Meeting: Wednesday, September 9, 2026" and
+   #129 "Storage Room Lockers Vote" were sent after the August import, and no phase re-read
+   announcements. Their recipients (116 junction rows) and 496 activity events are missing too, plus
+   81 events since the import on older announcements. The total of 108 matched only because the
+   target holds two "[TEST …]" sends.
+   *Fix:* a create-only drift script for emails, recipients and activity (items API, nothing sent).
+   The legacy site was still sending in September, so run it again before cutover.
+2. **Meeting times show 4–5 hours early.** Legacy date + time is Miami wall time; the August import
+   stored it as UTC. All 17 are affected: 2023-02-08 17:00 shows as 12:00 PM, and the two with no
+   time (2026-03-10, 2026-06-24) show on the previous day at 8:00 PM. Computed for a browser in
+   America/New_York and confirmed on screen: Aug 12, 2026 (7:00 PM at source) shows 3:00 PM. `hoa_emails.sent_at` came from
+   naive legacy values the same way.
+   *Fix:* convert `meeting_date` (and imported `sent_at`) from America/New_York to UTC, only on rows
+   not edited since import. The migration scripts match on these values, so change their matching
+   in the same pass or a re-run will miss or duplicate rows.
+3. **Mickael Ohana was never imported.** Legacy #59 (owner, unit 201) and #62 Sandra Hamou
+   (property manager, unit 201) share one email, so both matched one member. The August import
+   alternated between them; the row is now named Sandra Hamou but has Mickael's member type `owner`
+   and phone (phase 1 filled the phone, logged as "Mickael Ohana"). The phase 1 note "all 87 eligible
+   legacy people already matched" is therefore wrong.
+   *Fix:* create Mickael Ohana (owner, inactive, unit 201, phone, no email unless a separate one is known);
+   clear Sandra's phone and set the right member type.
+4. **The lease PDF is not marked as a record file.** File `79f78c34…` has no `record-lease`
+   description. The app's asset route still limits it to admins, owner and tenant, but the member
+   file policy treats an unmarked library file as editable, so a signed-in member's own token could
+   move or replace it (read from `scripts/lib/member-files.ts`, not tried).
+   *Fix:* set the file's description to `record-lease`.
+5. **Two meeting files are unmarked** (March 7 2023 agenda and minutes, filed in Meetings ›
+   Agendas/Minutes) because they were also announcement attachments, but no attachment was linked in
+   the end. *Fix:* mark them `record-meeting` unless they should stay in the members' library.
+6. **PCCM56 has no space.** The source gives it spot 1 and no unit; spot 1 belongs to unit 201
+   (64BGHV). *Fix:* ask whose car it is, or archive it.
+7. **24 activity events from 2025 are missing** (opens, delivered, deferred, processed; no
+   announcement id). Cause not found. *Fix:* pick them up with issue 1's script.
+8. **Source fields dropped and not listed under "Left behind":** vehicle `color` (35 rows) and
+   `state` (1), people `url` slug (6), the description of the 2023-01-03 and 2023-05-23 meetings
+   (the agenda took the only text field), and IKAAN's contact person Sebastian Iturbe
+   (`hoa_vendors.name` is empty). *Fix:* add to "Left behind"; type Sebastian Iturbe into the vendor.
+
+9. **Former residents show as current occupants.** 23 unit links belong to `archived` members, in
+   13 units, none with an end date and all marked primary. Unit 201 lists Nick Valencia (archived)
+   first among "3 current", and the Units list names the unit after that person. Legacy holds no
+   move-out dates. *Fix:* archive or end-date those links (a write that needs your OK).
+10. **App bug: board term dates on `/board` are a day early.** A term from 2026-01-01 reads "Dec 2025
+    - Dec 2026"; the admin Board tab shows it correctly. `formatTermDate` in
+    `BoardMembersSection.vue` parses a date-only string as UTC. *Fix:* format it as a plain date.
+11. **App bug: empty pill beside board attendees.** `MeetingsPage.vue` draws `role_at_meeting` for
+    every board attendee, and the import left it empty on all 67. *Fix:* hide the pill when empty,
+    or show the term's office.
+
+### App
+
+Signed in by Peter on localhost as an admin of 1033 Lenox. Pages were opened, not edited.
+
+| Page | Seen |
+|---|---|
+| Members | 61 current (5 active, 56 inactive), 27 archived. Sandra Hamou shows as Owner (issue 3) |
+| Board (admin) | 5 current terms and 20 past, dates correct |
+| Board (`/board`) | Only Camila Hoffman: the page lists `active` members only, and the other 4 directors are `inactive` from the 2026-11-12 test change. They return when set active. Dates wrong (issue 10) |
+| Meetings | 17, with attendee and file counts; times wrong (issue 2). The Aug 12, 2026 detail shows agenda, recording link, attachment and attendees (issue 11) |
+| Presentation (June 2026) | Published, 28 slides, no broken images (not every thumbnail had loaded) |
+| Spaces | 18 parking spaces, all assigned |
+| Units 201, 203, 207 | Vehicle and pet photos on 203 load. 207: two unnamed Bulldogs, expired lease with its document link. 201: issue 9 |
+| Vendors | IKAAN Improvements, Waste Management |
+| Requests | Open view shows 2; "Fix this" shows its 6 comments. The list dates them Dec 5 (import day) and the tile counts 2 old requests as resolved in the last 30 days; both seem to follow the last-updated date (not checked) |
+| Projects | Swiftlane proposal with its 4 events, "Overdue" from the source's Jan 31, 2026 target |
+
+There is no separate Leases page; the lease is on unit 207. Console errors were all from loads
+before sign-in.
+
+Also seen in code, not tested: `MeetingsAdminPage.vue` saves meeting times with a fixed `-05:00`
+offset, which is an hour off during daylight saving.
+
+### Fixed after the check
+
+2026-12-05, approved by Peter: `scripts/migrate-1033/phase6-fixes.ts`, old values in
+`logs/1033-migration-phase6.md`. A second dry run reports no creates or fills.
+
+- **Meeting times (issue 2):** 17 converted from America/New_York to UTC; on screen Aug 12, 2026 now
+  reads 7:00 PM. The two with no time at source read 12:00 AM on the right day.
+- **Announcements (issue 1):** #128 and #129 added as `sent` (nothing was sent), with 114 recipients
+  and the 577 activity events since the import. The 24 older events (issue 7) are still missing.
+- **Mickael Ohana (issue 3):** created as an active owner of unit 201 with his phone and no email.
+  Sandra Hamou's phone and member type cleared. `memberIndex` and `phase1-drift.ts` changed so a
+  re-run does not fold the two together or copy the shared address back.
+- **Statuses:** the 56 members set `inactive` on 2026-11-12 are `active` again; the org is 62 active,
+  27 archived. All five directors show on `/board`. No reminder rule is on and nothing is queued, but
+  the next email to members reaches all of them.
+- `phase2-governance.ts` and `phase3-records.ts` now match meetings and emails in either time form.
+
+### Open items fixed
+
+2026-12-05, approved by Peter: `scripts/migrate-1033/phase7-open-items.ts`, old values in
+`logs/1033-migration-phase7.md`. A second dry run reports no creates or fills.
+
+- **Email times:** `sent_at` converted on 103 August-imported announcements. (An earlier note said
+  106; three of those were never sent and have no date.)
+- **Former residents (issue 9):** the 23 links now carry an end date and are `archived`. The date is
+  the day legacy marked the person archived, from its revision history; legacy records no move-out
+  date, so correct any that matter. All 58 current links belong to active members.
+- **File marks (issues 4, 5):** lease PDF marked `record-lease`; the March 7 2023 agenda and minutes
+  marked `record-meeting` and moved to Records › Meetings (no email attaches them).
+- **Activity (issue 7):** the 24 older events added.
+- **Vendor (issue 8):** IKAAN Improvements contact is Sebastian Iturbe. The other dropped fields are
+  under "Left behind".
+- **Board dates (issue 10):** term dates are formatted in UTC on `/board` and on the member
+  dashboard, which had the same fault.
+- **Attendee pill (issue 11):** reads "Board" when no role was recorded.
+- **Meeting edit form:** it opened an evening meeting a day late and saved times with a fixed
+  `-05:00`. Both sides now use the viewer's time zone (`core/shared/meetings/date-fields.ts`).
+
+Typecheck passes and the 7,200 tests pass. Seen in the app: `/board` dates, the attendee pill, the
+meeting times. Not seen: the meeting edit form, the unit pages and the Units list (the browser
+sign-in had expired); occupancy was checked by running `unitTiles` on the live rows.
+
+**Still open:** PCCM56 (issue 6). Legacy shows it created on one unit, moved to unit 314, then set
+to no unit, with a spot that belongs to unit 201. Whose it is needs a person to say.

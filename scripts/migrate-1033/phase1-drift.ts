@@ -131,6 +131,8 @@ async function migrateMembers(org: TargetOrg): Promise<Map<number, string>> {
       status: p.status === "archived" ? "archived" : "inactive",
     };
     const match = idx.find(p);
+    // An address another member already holds is not copied onto a second one.
+    if (match && !match.email && email && existing.some((m) => m.id !== match.id && norm(m.email) === email)) data.email = null;
     const res = await createOrFill("hoa_members", data, "members", { existing: match, createOnly: ["status"] });
     if (res.outcome === "created") created.push(`member: ${first ?? ""} ${last ?? ""} <${email ?? "no email"}> (${data.status}, legacy #${p.id})`);
     if (res.outcome === "filled") created.push(`member filled: ${first ?? ""} ${last ?? ""} ← ${res.filledFields.join(", ")}`);

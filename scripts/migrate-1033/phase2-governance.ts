@@ -36,7 +36,7 @@ import {
   isEmpty,
   loadMemberMap,
   normName,
-  normTs,
+  sameLegacyTime,
   orgFolder,
   printTallies,
   readSource,
@@ -157,7 +157,7 @@ async function loadMeetings(org: TargetOrg): Promise<Map<number, Meeting>> {
   for (const m of rows) {
     const title = clean(m.title) || "Board Meeting";
     const when = m.date ? `${m.date}T${m.time || "00:00:00"}` : null;
-    const match = existing.find((e) => !claimed.has(e.id) && e.title === title && normTs(e.meeting_date) === normTs(when));
+    const match = existing.find((e) => !claimed.has(e.id) && e.title === title && sameLegacyTime(e.meeting_date, when));
     if (!match) {
       notes.push(`meeting #${m.id} (${m.date}) has no match in HOA Connect; its attendees and files are left behind`);
       continue;
