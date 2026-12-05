@@ -61,7 +61,7 @@ import {
   humanizeKey,
   payloadRows,
 } from "#core/shared/ledger/format";
-import { MANAGER_GRANT_KEYS, NO_GRANTS, presetFor } from "#core/shared/transition/grants";
+import { NO_GRANTS, presetFor } from "#core/shared/transition/grants";
 import { buildTransitionAuditEntry } from "#core/shared/transition/audit";
 
 const admin: LedgerViewer = { isMember: true, isBoard: false, isManager: false, isAdmin: true };
