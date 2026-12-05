@@ -107,6 +107,7 @@ const resultGrace = computed(() => describeGrace(result.value?.graceEndsAt ?? nu
 
 const STEP_ICONS: Record<string, string> = {
   promote_admin: "lucide:user-check",
+  final_sync: "lucide:refresh-cw",
   revoke_grants: "lucide:key-round",
   deactivate_member: "lucide:user-minus",
   end_vendor: "lucide:calendar-x",

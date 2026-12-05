@@ -40,7 +40,9 @@
 import { MANAGER_GRANT_KEYS, type ManagerGrants } from "./grants";
 
 /** Bumped when the shape of a persisted plan or audit payload changes. */
-export const TRANSITION_SCHEMA_VERSION = 1;
+export const TRANSITION_SCHEMA_VERSION = 2;
+// v2 adds the `final_sync` step. A v1 plan (no such step) is still a valid
+// plan: nothing reads the version to gate behaviour, it only labels the shape.
 
 /**
  * How long a detached community keeps working while it sorts out its own
@@ -117,8 +119,17 @@ export interface OrgSnapshot {
   readonly graceEndsAt: string | null;
 }
 
+/** The community's QuickBooks link, when the schema is present and one exists. */
+export interface QuickbooksLinkSnapshot {
+  readonly id: string;
+  /** backfilling · live · failing · frozen. Frozen is no link at all here. */
+  readonly status: string;
+}
+
 export interface TransitionInput {
   readonly organization: OrgSnapshot;
+  /** Absent or null (no schema, no link) means no final-sync step. */
+  readonly quickbooksLink?: QuickbooksLinkSnapshot | null;
   readonly members: readonly MemberSnapshot[];
   /** `hoa_vendors` rows in the `management` category for this org. */
   readonly managementVendors: readonly VendorSnapshot[];
@@ -135,6 +146,7 @@ export interface TransitionInput {
 
 export type StepKind =
   | "promote_admin"
+  | "final_sync"
   | "revoke_grants"
   | "deactivate_member"
   | "end_vendor"
@@ -368,6 +380,23 @@ export function planTransition(input: TransitionInput): TransitionPlan {
     });
   }
 
+  // ── One last copy of the books, while the connection still stands ────────
+  // Placed after the promote and before any access is taken away. Only when
+  // someone is leaving and the community has a live link. Added to `steps`
+  // after the `nothing_to_do` check below so it never makes an otherwise
+  // empty transition look substantive.
+  const finalSyncStep: TransitionStep | null =
+    outgoing.length > 0 && input.quickbooksLink && input.quickbooksLink.status !== "frozen"
+      ? {
+          kind: "final_sync",
+          label: "Take a last copy of the QuickBooks books",
+          detail:
+            "Pulls the latest from QuickBooks once, so the community keeps its own record. If QuickBooks is slow or unavailable this is skipped and the transition carries on.",
+          targetIds: [input.quickbooksLink.id],
+        }
+      : null;
+  const finalSyncAt = steps.length;
+
   // ── Take back what the outgoing manager holds ────────────────────────────
   const withGrants = outgoing.filter((m) => m.hasGrants);
   if (withGrants.length > 0) {
@@ -525,6 +554,7 @@ export function planTransition(input: TransitionInput): TransitionPlan {
   }
 
   if (substantive) {
+    if (finalSyncStep) steps.splice(finalSyncAt, 0, finalSyncStep);
     steps.push({
       kind: "write_audit",
       label: "Record what happened",

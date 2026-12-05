@@ -7,7 +7,7 @@
  *
  *   **every prefix of this sequence is a safe state.**
  *
- *   promote → revoke → deactivate → end-date → detach → grace → export → audit
+ *   promote → final sync → revoke → deactivate → end-date → detach → grace → export → audit
  *
  * Stop after step 1 and the community has an extra administrator. Stop after
  * step 2 and the manager has lost their permissions but everything else stands.
@@ -85,6 +85,13 @@ export async function executeTransitionPlan(input: {
             updateItem("hoa_members", successorId, { role: input.hoaAdminRoleId } as any)
           );
           results.push({ ...base(step), status: "done" });
+          break;
+        }
+
+        case "final_sync": {
+          // Never throws and never fails the transition: the manager's
+          // offboarding does not wait on Intuit (spec-quickbooks Decided 7).
+          results.push(await runFinalSync(step, organizationId));
           break;
         }
 
@@ -233,6 +240,34 @@ export async function executeTransitionPlan(input: {
     exportId,
     graceEndsAt: plan.graceEndsAt,
   };
+}
+
+/** One pass's budget here: well inside the route's time, and one adapter call is capped at 25s. */
+export const FINAL_SYNC_BUDGET_MS = 20_000;
+
+/**
+ * Run one bounded sync pass for the community's link. Anything but a clean,
+ * finished pass is reported as skipped with a plain reason; this never throws.
+ */
+async function runFinalSync(step: TransitionStep, organizationId: string): Promise<StepResult> {
+  const skipped = (note: string): StepResult => ({ ...base(step), status: "skipped", note });
+  const linkId = step.targetIds[0];
+  if (!linkId) return skipped("No QuickBooks link to sync.");
+  try {
+    const { runSyncPass } = await import("#core/server/quickbooks/sync");
+    const run = await runSyncPass(
+      { id: linkId, organization: organizationId },
+      { trigger: "transition", budgetMs: FINAL_SYNC_BUDGET_MS }
+    );
+    if (run.state === "busy") return skipped("A QuickBooks sync was already running, so no last copy was taken.");
+    if (run.state === "skipped") return skipped("QuickBooks is no longer connected, so there was nothing to copy.");
+    if (run.outcome === "rate_limited") return skipped("QuickBooks asked us to slow down, so no last copy was taken.");
+    if (run.outcome === "failed") return skipped(`QuickBooks could not be reached${run.error ? `: ${run.error}` : "."}`);
+    if (run.outcome === "partial" || run.more) return skipped("QuickBooks was too slow to finish; the last copy is incomplete.");
+    return { ...base(step), status: "done" };
+  } catch (error: any) {
+    return skipped(`QuickBooks could not be reached${error?.message ? `: ${String(error.message).slice(0, 200)}` : "."}`);
+  }
 }
 
 function base(step: TransitionStep): { kind: TransitionStep["kind"]; label: string } {

@@ -134,6 +134,23 @@ export async function buildTransitionSnapshot(
     console.error("[transition-snapshot] helper grant read failed:", e);
   }
 
+  // ── QuickBooks link (docs/spec-quickbooks.md) ────────────────────────────
+  // Fail-soft: before the schema script there is no collection, and no link.
+  // Any read failure means no final-sync step, never a failed preview.
+  let quickbooksLink: { id: string; status: string } | null = null;
+  try {
+    const links = (await directus.request(
+      readItems("quickbooks_links" as any, {
+        filter: { organization: { _eq: organizationId }, status: { _neq: "frozen" } } as any,
+        fields: ["id", "status"] as any,
+        limit: 1,
+      })
+    )) as any[];
+    if (links?.[0]?.id) quickbooksLink = { id: String(links[0].id), status: String(links[0].status ?? "live") };
+  } catch {
+    quickbooksLink = null;
+  }
+
   // ── Who works for the management company ─────────────────────────────────
   // The agency's own staff hold memberships — often HOA Admin, because
   // `add-property.post.ts` makes the creating agency the admin outright. The
@@ -232,6 +249,7 @@ export async function buildTransitionSnapshot(
       organization,
       members,
       managementVendors,
+      quickbooksLink,
       successorMemberId: options.successorMemberId ?? null,
       outgoingMemberIds: options.outgoingMemberIds ?? null,
       includeExportForOutgoing: options.includeExportForOutgoing === true,
