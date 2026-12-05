@@ -133,6 +133,14 @@ function build(on: readonly ManagerGrantKey[]): ManagerGrants {
   ) as ManagerGrants;
 }
 
+/**
+ * Grants no preset includes: an admin turns each on by itself, on purpose.
+ * `security` is other people's movements (door activity, entry photos,
+ * camera snapshots; docs/spec-connections.md, Decided 3), so even Full
+ * service leaves it off.
+ */
+export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security"]);
+
 /** Every flag off. What revocation writes — never `null`, so the shape survives. */
 export const NO_GRANTS: ManagerGrants = build([]);
 
@@ -160,8 +168,8 @@ export const GRANT_PRESETS: readonly GrantPreset[] = [
     key: "full_service",
     label: "Full service",
     description:
-      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, writing the community's pages, seeing door activity and camera snapshots, seeing portal activity and keeping the responsibilities register. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
-    grants: build([...MANAGER_GRANT_KEYS]),
+      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, writing the community's pages, seeing portal activity and keeping the responsibilities register. Building access (door activity and camera snapshots) is not included: grant it on its own if the manager needs it. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
+    grants: build(MANAGER_GRANT_KEYS.filter((k) => !GRANTED_ON_PURPOSE.includes(k))),
   },
 ];
 

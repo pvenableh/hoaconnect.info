@@ -82,9 +82,7 @@ describe("the security area", () => {
     expect(HELPER_AREA_COPY.security.desc).toBe("See door activity and camera snapshots. Every photo you open is logged.");
   });
 
-  it("is not in Day-to-day management, and is in Full service", () => {
-    const preset = (k: string) => GRANT_PRESETS.find((p) => p.key === k)!;
-    expect(preset("standard").grants.security).toBe(false);
-    expect(preset("full_service").grants.security).toBe(true);
+  it("is in no preset, Full service included: it is granted on purpose (operator, 2026-12-04)", () => {
+    for (const p of GRANT_PRESETS) expect(p.grants.security, p.key).toBe(false);
   });
 });

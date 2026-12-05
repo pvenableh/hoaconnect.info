@@ -22,6 +22,7 @@ import {
 } from "#core/shared/transition/plan";
 import {
   GRANT_PRESETS,
+  GRANTED_ON_PURPOSE,
   MANAGER_GRANT_KEYS,
   MANAGER_GRANT_LABELS,
   matchPreset,
@@ -342,9 +343,18 @@ describe("a transition that changes nothing is not an event", () => {
 });
 
 describe("grant presets", () => {
-  it("gives full service every grant there is", () => {
+  it("gives full service every grant there is but those granted on purpose", () => {
     const full = presetFor("full_service")!;
-    expect(MANAGER_GRANT_KEYS.every((k) => full.grants[k])).toBe(true);
+    expect(MANAGER_GRANT_KEYS.filter((k) => !full.grants[k])).toEqual([...GRANTED_ON_PURPOSE]);
+  });
+
+  it("no preset includes a grant given on purpose: building access is never a preset's", () => {
+    expect(GRANTED_ON_PURPOSE).toEqual(["security"]);
+    for (const preset of GRANT_PRESETS) {
+      for (const k of GRANTED_ON_PURPOSE) expect(preset.grants[k], `${preset.key}.${k}`).toBe(false);
+    }
+    expect(presetFor("full_service")!.description).not.toMatch(/seeing door activity/);
+    expect(presetFor("full_service")!.description).toMatch(/Building access .* is not included/);
   });
 
   it("defines every key on every preset — a missing key reads as neither on nor off", () => {
