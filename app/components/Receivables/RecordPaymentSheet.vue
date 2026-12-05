@@ -1,0 +1,362 @@
+<!--
+  RecordPaymentSheet — record a payment that arrived outside the app: a
+  cheque, a transfer, cash (docs/spec-receivables.md §6, Decided 7, 8).
+
+  Pick a household or a unit; its open charges come from GET receivables/open
+  and the sheet proposes the apply-order split (allocatePayment, run here) that
+  the recorder may change line by line; the server checks every line again
+  (allocateExplicit). What the lines leave of the amount is the household's
+  credit, shown as it changes. The deposit control reads the open deposits and
+  hides itself, with a calm note, when the community's schema has none yet
+  (the 409). `clientKey` is made when the sheet opens and kept until the server
+  answers, so a double click or a retry after a timeout books once.
+
+  `prefill` opens it on one household, and on one charge's remaining (Mark Paid
+  on the charge panel). A bottom sheet wrapping AppBottomSheet.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { allocatePayment, type AllocCharge } from "#core/shared/funds/allocate";
+import { validateOfflinePayment } from "#core/shared/receivables/record";
+import {
+  OFFLINE_METHODS, METHOD_LABELS, centsMoney, depositsUnavailable, dollarsToCents, errorOf, fdate, todayKey, type DepositRow, type OfflineMethod,
+  type OpenCharge, type OpenResponse,
+} from "./receivables";
+
+export interface RecordPrefill {
+  memberId?: string | null;
+  chargeId?: string | null;
+}
+
+const props = defineProps<{ orgId: string; prefill?: RecordPrefill | null }>();
+const open = defineModel<boolean>("open", { default: false });
+const emit = defineEmits<{ recorded: [] }>();
+
+const { households, units, limited } = useReceivablesPeople(toRef(props, "orgId"));
+const subjectOptions = computed(() => [
+  ...households.value.map((h) => ({ value: `member:${h.value}`, label: h.label })),
+  ...units.value.map((u) => ({ value: `unit:${u.value}`, label: `${u.label} (household of the unit)` })),
+]);
+
+const subject = ref("");
+const memberId = ref("");
+const amount = ref("");
+const method = ref<OfflineMethod>("check");
+const reference = ref("");
+const receivedOn = ref(todayKey());
+const depositId = ref("");
+const notes = ref("");
+const lineText = reactive<Record<string, string>>({});
+const linesTouched = ref(false);
+const clientKey = ref("");
+const saving = ref(false);
+const error = ref("");
+
+// ── The household's open charges ─────────────────────────────────────────────
+const openData = ref<OpenResponse | null>(null);
+const loadingOpen = ref(false);
+const loadError = ref("");
+let loadToken = 0;
+/** The subject a load is running or ran for, so the picker's watcher does not load it twice. */
+let loadedFor = "";
+/** A charge to put the whole payment on, once its household's charges arrive (Mark Paid). */
+let pendingCharge: string | null = null;
+
+const charges = computed<OpenCharge[]>(() => (openData.value?.charges ?? []).filter((c) => c.memberId === memberId.value));
+const members = computed(() => openData.value?.members ?? []);
+const creditHeld = computed(() => openData.value?.credit.find((c) => c.memberId === memberId.value)?.cents ?? 0);
+const allocCharges = computed<AllocCharge[]>(() =>
+  charges.value.map((c) => ({ id: c.id, fundId: c.fundId, remainingCents: c.remainingCents, dueDate: c.dueDate, requestType: c.requestType })),
+);
+const multipleFunds = computed(() => new Set(charges.value.map((c) => c.fundId)).size > 1);
+
+async function loadOpen(kind: "member" | "unit", id: string, keepMember?: string | null) {
+  const token = ++loadToken;
+  loadedFor = `${kind}:${id}`;
+  loadingOpen.value = true;
+  loadError.value = "";
+  try {
+    const res = await $fetch<OpenResponse>("/api/org/receivables/open", { query: { orgId: props.orgId, [kind === "member" ? "memberId" : "unitId"]: id } });
+    if (token !== loadToken) return;
+    openData.value = res;
+    memberId.value = kind === "member" ? id : keepMember && res.members.some((m) => m.id === keepMember) ? keepMember : (res.members.length === 1 ? res.members[0]!.id : "");
+    resetLines();
+    const c = pendingCharge ? charges.value.find((x) => x.id === pendingCharge) : null;
+    pendingCharge = null;
+    // Mark Paid on one charge: its remaining, on that charge, not the usual order.
+    if (c) {
+      lineText[c.id] = (c.remainingCents / 100).toFixed(2);
+      linesTouched.value = true;
+      amount.value = lineText[c.id]!;
+    }
+  } catch (e) {
+    if (token !== loadToken) return;
+    openData.value = null;
+    loadError.value = errorOf(e);
+  } finally {
+    if (token === loadToken) loadingOpen.value = false;
+  }
+}
+
+function resetLines() {
+  for (const k of Object.keys(lineText)) delete lineText[k];
+  linesTouched.value = false;
+  proposeLines();
+}
+
+const amountCents = computed(() => dollarsToCents(amount.value));
+
+/** The apply-order split of the amount, until the recorder edits a line. */
+function proposeLines() {
+  if (linesTouched.value) return;
+  for (const k of Object.keys(lineText)) delete lineText[k];
+  const cents = amountCents.value;
+  if (!cents || !charges.value.length) return;
+  const split = allocatePayment({ amountCents: cents, charges: allocCharges.value, order: openData.value?.applyOrder, operatingFundId: "operating" });
+  for (const l of split.lines) if (l.kind === "payment" && l.chargeId) lineText[l.chargeId] = (l.amountCents / 100).toFixed(2);
+}
+watch(amountCents, proposeLines);
+
+const lineCentsOf = (id: string) => (lineText[id] ? dollarsToCents(lineText[id]) ?? 0 : 0);
+const lineBad = (c: OpenCharge) => !!lineText[c.id] && (dollarsToCents(lineText[c.id]) == null || lineCentsOf(c.id) > c.remainingCents);
+const pickedCents = computed(() => charges.value.reduce((t, c) => t + lineCentsOf(c.id), 0));
+const creditCents = computed(() => (amountCents.value ? Math.max(0, amountCents.value - pickedCents.value) : 0));
+const overpicked = computed(() => !!amountCents.value && pickedCents.value > amountCents.value);
+const anyBadLine = computed(() => charges.value.some(lineBad));
+
+function editLine(id: string, v: string | number) {
+  lineText[id] = String(v ?? "");
+  linesTouched.value = true;
+}
+function payInFull(c: OpenCharge) {
+  editLine(c.id, (c.remainingCents / 100).toFixed(2));
+}
+function resetSplit() {
+  linesTouched.value = false;
+  proposeLines();
+}
+
+// ── Deposits (behind the receivables schema) ─────────────────────────────────
+const openDeposits = ref<DepositRow[]>([]);
+const depositsOff = ref(false);
+async function loadDeposits() {
+  openDeposits.value = [];
+  depositsOff.value = false;
+  try {
+    const res = await $fetch<{ deposits: DepositRow[] }>("/api/org/receivables/deposits", { query: { orgId: props.orgId, status: "open" } });
+    openDeposits.value = res.deposits;
+    depositId.value = res.deposits[0]?.id ?? "";
+  } catch (e) {
+    depositsOff.value = depositsUnavailable(e);
+    depositId.value = "";
+  }
+}
+
+// ── Open and close ───────────────────────────────────────────────────────────
+watch(
+  () => open.value,
+  (isOpen) => {
+    if (!isOpen) return;
+    clientKey.value = crypto.randomUUID();
+    error.value = "";
+    subject.value = "";
+    memberId.value = "";
+    openData.value = null;
+    reference.value = "";
+    notes.value = "";
+    method.value = "check";
+    receivedOn.value = todayKey();
+    resetLines();
+    const pre = props.prefill;
+    amount.value = "";
+    loadedFor = "";
+    pendingCharge = pre?.chargeId ?? null;
+    if (pre?.memberId) {
+      subject.value = `member:${pre.memberId}`;
+      void loadOpen("member", pre.memberId);
+    }
+    void loadDeposits();
+  },
+  { immediate: true },
+);
+
+watch(subject, (v, old) => {
+  if (!v || v === old) return;
+  const [kind, ...rest] = v.split(":");
+  const id = rest.join(":");
+  if (v === loadedFor) return;
+  void loadOpen(kind as "member" | "unit", id);
+});
+
+const check = computed(() => validateOfflinePayment({ amount: amount.value, method: method.value, receivedOn: receivedOn.value, reference: reference.value, today: todayKey() }));
+const problem = computed(() => {
+  if (!memberId.value) return openData.value && members.value.length > 1 ? "Pick which member of the unit this payment is from." : "";
+  if (!check.value.ok) return amount.value || reference.value.length > 80 ? check.value.error : "";
+  if (anyBadLine.value) return "A line is more than its charge still owes.";
+  if (overpicked.value) return "The lines add up to more than the payment.";
+  return "";
+});
+const canSave = computed(() => !!memberId.value && check.value.ok && !anyBadLine.value && !overpicked.value && !saving.value && !loadingOpen.value);
+
+async function save() {
+  if (!canSave.value) return;
+  saving.value = true;
+  error.value = "";
+  const lines = charges.value.filter((c) => lineCentsOf(c.id) > 0).map((c) => ({ chargeId: c.id, amount: lineCentsOf(c.id) / 100 }));
+  try {
+    const res = await $fetch<{ credit: number; replayed?: boolean }>("/api/org/payments/record", {
+      method: "POST",
+      body: {
+        orgId: props.orgId,
+        memberId: memberId.value,
+        amount: (amountCents.value ?? 0) / 100,
+        method: method.value,
+        ...(reference.value.trim() ? { reference: reference.value.trim() } : {}),
+        receivedOn: receivedOn.value,
+        lines,
+        ...(depositId.value && !depositsOff.value ? { depositId: depositId.value } : {}),
+        ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+        clientKey: clientKey.value,
+      },
+    });
+    toast.success(res.credit > 0 ? `Payment recorded, ${centsMoney(Math.round(res.credit * 100))} held as credit` : "Payment recorded");
+    open.value = false;
+    emit("recorded");
+  } catch (e) {
+    error.value = errorOf(e);
+    // A refusal will not change on a retry: the next attempt is a new payment.
+    if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <AppBottomSheet v-model:open="open" title="Record a payment" size="lg">
+    <form class="space-y-5" novalidate data-testid="record-payment-sheet" @submit.prevent="save">
+      <div class="space-y-1.5">
+        <Label for="rp-subject">Household or unit</Label>
+        <AppCombobox
+          id="rp-subject"
+          v-model="subject"
+          :options="subjectOptions"
+          placeholder="Search by name or unit"
+          :empty-text="limited ? 'Only households that owe are listed.' : 'Nothing matches.'"
+          class="w-full"
+          data-testid="rp-subject"
+        />
+        <p v-if="limited" class="text-xs t-text-muted">You can pick households that owe something. Ask an admin for anyone else.</p>
+      </div>
+
+      <div v-if="openData && members.length > 1" class="space-y-1.5">
+        <Label for="rp-member">Paid by</Label>
+        <select id="rp-member" v-model="memberId" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-member" @change="resetLines">
+          <option value="" disabled>Pick a member</option>
+          <option v-for="m in members" :key="m.id" :value="m.id">{{ m.name }}</option>
+        </select>
+        <p class="text-xs t-text-muted">A payment names one household member. Charges on the unit billed to someone else need their own payment.</p>
+      </div>
+
+      <p v-if="loadError" role="alert" class="text-sm text-destructive">{{ loadError }}</p>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <Label for="rp-amount">Amount</Label>
+          <div class="flex items-center gap-1.5">
+            <span class="t-text-muted">$</span>
+            <AppInput id="rp-amount" v-model="amount" inputmode="decimal" placeholder="0.00" class="flex-1" data-testid="rp-amount" />
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <Label for="rp-method">How it was paid</Label>
+          <select id="rp-method" v-model="method" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-method">
+            <option v-for="m in OFFLINE_METHODS" :key="m" :value="m">{{ METHOD_LABELS[m] }}</option>
+          </select>
+        </div>
+        <div class="space-y-1.5">
+          <Label for="rp-reference">Cheque or confirmation number</Label>
+          <AppInput id="rp-reference" v-model="reference" maxlength="80" placeholder="Optional" data-testid="rp-reference" />
+        </div>
+        <div class="space-y-1.5">
+          <Label for="rp-received">Date received</Label>
+          <DateInput id="rp-received" v-model="receivedOn" :max="todayKey()" />
+        </div>
+      </div>
+
+      <section v-if="memberId" class="space-y-2" aria-labelledby="rp-lines-title">
+        <div class="flex items-center justify-between gap-2">
+          <h3 id="rp-lines-title" class="type-card t-text">Where it goes</h3>
+          <AppButton v-if="linesTouched" type="button" variant="ghost" size="sm" @click="resetSplit">Use the usual order</AppButton>
+        </div>
+        <p v-if="!charges.length" class="text-sm t-text-muted" data-testid="rp-no-charges">
+          Nothing is owed by this household. The whole payment is held as credit toward future charges.
+        </p>
+        <ul v-else class="divide-y rounded-xl border" data-testid="rp-lines">
+          <li v-for="c in charges" :key="c.id" class="flex items-center gap-3 p-3">
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-medium t-text">{{ c.title || "Charge" }}</p>
+              <p class="text-xs t-text-muted tabular-nums">
+                Due {{ fdate(c.dueDate) }} · owes {{ centsMoney(c.remainingCents) }}<template v-if="multipleFunds"> · {{ c.fundName }}</template>
+              </p>
+            </div>
+            <div class="w-32 shrink-0">
+              <div class="flex items-center gap-1">
+                <span class="t-text-muted">$</span>
+                <AppInput
+                  :model-value="lineText[c.id] ?? ''"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                  :aria-label="`Amount toward ${c.title || 'charge'}`"
+                  :aria-invalid="lineBad(c)"
+                  class="flex-1 text-right tabular-nums"
+                  @update:model-value="editLine(c.id, $event)"
+                />
+              </div>
+              <button v-if="lineCentsOf(c.id) !== c.remainingCents" type="button" class="mt-1 block w-full text-right text-xs t-text-muted underline" @click="payInFull(c)">
+                Pay in full
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p class="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums" data-testid="rp-credit">
+          <span class="t-text-muted">
+            <template v-if="creditHeld > 0">Already holds {{ centsMoney(creditHeld) }} in credit.</template>
+          </span>
+          <span :class="creditCents > 0 ? 't-text font-medium' : 't-text-muted'">
+            {{ creditCents > 0 ? `${centsMoney(creditCents)} left over, held as credit` : "Nothing left over" }}
+          </span>
+        </p>
+      </section>
+
+      <div v-if="!depositsOff && openDeposits.length" class="space-y-1.5">
+        <Label for="rp-deposit">Deposit</Label>
+        <select id="rp-deposit" v-model="depositId" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-deposit">
+          <option value="">Not in a deposit yet</option>
+          <option v-for="d in openDeposits" :key="d.id" :value="d.id">
+            {{ d.reference ? `Slip ${d.reference}` : "Open deposit" }} · {{ d.count }} {{ d.count === 1 ? "payment" : "payments" }} · {{ centsMoney(Math.round(d.total * 100)) }}
+          </option>
+        </select>
+      </div>
+      <p v-else-if="depositsOff" class="text-xs t-text-muted" data-testid="rp-deposits-off">
+        Deposits are not set up in this community yet. The payment is recorded without one.
+      </p>
+
+      <div class="space-y-1.5">
+        <Label for="rp-notes">Notes</Label>
+        <AppTextarea id="rp-notes" v-model="notes" rows="2" maxlength="1000" placeholder="Optional. Only the board sees this." />
+      </div>
+
+      <p v-if="problem" class="text-sm text-destructive" data-testid="rp-problem">{{ problem }}</p>
+      <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="rp-error">{{ error }}</p>
+
+      <div class="flex justify-end gap-2">
+        <AppButton type="button" variant="outline" class="rounded-full" @click="open = false">Cancel</AppButton>
+        <AppButton type="submit" class="rounded-full" :disabled="!canSave" data-testid="rp-save">
+          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+          Record Payment
+        </AppButton>
+      </div>
+    </form>
+  </AppBottomSheet>
+</template>

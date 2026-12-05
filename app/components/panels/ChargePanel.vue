@@ -6,7 +6,9 @@
   Reads the row from the Charges resource (`reuse: true`), so over its index it
   makes no request, and a deep link loads through the same gated route
   (GET /api/org/money/charges, money:read). Mark Paid is an admin's, as on the
-  index; Ask to waive and Move are any money:enter holder's (admins, every
+  index, but here it opens the Record payment sheet on this charge's remaining
+  (docs/spec-receivables.md §6) so the method, reference and day received are
+  entered with it; Ask to waive and Move are any money:enter holder's (admins, every
   board seat), Edit and Withdraw an admin's (docs/spec-charge-corrections.md),
   and a charge with a waiver or move awaiting approval says so instead. Nobody
   cancels a charge directly (docs/spec-money-approvals.md).
@@ -28,12 +30,17 @@ defineEmits<{ (e: "close"): void }>();
 
 const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain: canWrite } = useCurrentDomainAccess();
-const { resource, markPaid, markingId, withdraw, waivingId, canEnter, canCorrect } = useChargesResource(selectedOrgId, { reuse: true });
+const { resource, markingId, withdraw, waivingId, canEnter, canCorrect } = useChargesResource(selectedOrgId, { reuse: true });
 const sheet = ref<{ open: boolean; mode: ChargeSheetMode }>({ open: false, mode: "edit" });
 const openSheet = (mode: ChargeSheetMode) => (sheet.value = { open: true, mode });
+const recordOpen = ref(false);
 
 const charge = computed(() => resource.find(props.id));
 const open = computed(() => !!charge.value && isOpenCharge(charge.value));
+const recordPrefill = computed(() => {
+  const m = charge.value?.member as { id?: string } | string | null | undefined;
+  return { memberId: m && typeof m === "object" ? (m.id ?? null) : (m ?? null), chargeId: props.id };
+});
 
 // A due date is a calendar day, shown as written; the timeline's timestamps stay local.
 const fdate = (d?: string | null) => formatCalendarDay(d);
@@ -79,7 +86,7 @@ const timeline = computed(() => {
         size="sm"
         class="rounded-full"
         :disabled="markingId === charge.id"
-        @click="markPaid(charge)"
+        @click="recordOpen = true"
       >
         <Icon v-if="markingId === charge.id" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         <Icon v-else name="lucide:check" class="w-4 h-4 mr-1.5" />
@@ -168,6 +175,7 @@ const timeline = computed(() => {
         </ol>
       </section>
     </div>
+    <ReceivablesRecordPaymentSheet v-if="canWrite && selectedOrgId" v-model:open="recordOpen" :org-id="selectedOrgId" :prefill="recordPrefill" @recorded="resource.refresh()" />
     <PaymentChargeCorrectionSheet v-model:open="sheet.open" :mode="sheet.mode" :charge="charge ?? null" :org-id="selectedOrgId" />
   </AppSlideOverShell>
 </template>

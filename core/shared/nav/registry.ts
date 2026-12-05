@@ -97,8 +97,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
+  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
   { id: "payments-admin", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
+  // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
+  // aging and statements. The module is the level's (`receivables`, Collect and up);
+  // who may record or reverse is the server's, so the page shows only those controls.
+  { id: "receivables-admin", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", needs: [cap("money:read"), mod("receivables")], description: "Record cheques, deposits, who owes what, and statements." },
   { id: "expenses", kind: "operate", section: "payments", label: "Expenses", icon: "receipt", path: "/admin/expenses", needs: [cap("money:read"), mod("expenses")], description: "Track and categorize community expenses." },
   // Money approvals: the same page twice, as a pill in the Money hub and as a
   // member-layout slot after Money (a board seat's dock). Entries that tie on a
@@ -250,6 +254,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
   { id: "communications", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
   { id: "documents-mgr", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [area("documents"), mod("documents")] },
+  // The same page for a manager the admin granted Invoices and payments (`billing`,
+  // docs/spec-receivables.md §3, §6). The server decides record, close and reverse again.
+  { id: "receivables", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", needs: [area("billing"), mod("receivables")] },
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
   { id: "financial-reports-mgr", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area("documents"), mod("financial_reports")] },
   { id: "feedback", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
@@ -304,7 +311,7 @@ export const NAV_LAYOUTS = {
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
   setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "domains", "billing", "ai-spend", "connections", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
@@ -344,7 +351,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   { id: "today", label: "Today", ids: ["queue", "home"] },
   // Tasks last: behind a phone's More, never one of its four slots.
   { id: "work", label: "Work", ids: ["inquiries", "approvals", "projects-mgr", "tasks"] },
-  { id: "money", label: "Money", ids: ["pay", "financials", "payments", "financial-reports-mgr", "money-approvals", "ledger"] },
+  { id: "money", label: "Money", ids: ["pay", "financials", "payments", "receivables", "financial-reports-mgr", "money-approvals", "ledger"] },
   // A resident's own pages sit with the community's: their Requests, the
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).

@@ -198,6 +198,14 @@
     "module": "payments"
    }
   ],
+  "receivables-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "receivables"
+   }
+  ],
   "expenses": [
    {
     "capability": "money:read"
@@ -417,6 +425,14 @@
     "module": "financial_reports"
    }
   ],
+  "receivables": [
+   {
+    "area": "billing"
+   },
+   {
+    "module": "receivables"
+   }
+  ],
   "feedback": [
    {
     "area": "feedback"
@@ -526,7 +542,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/admin/activity": {
@@ -568,7 +585,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/admin/approvals": {
@@ -729,7 +747,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/admin/leads": {
@@ -933,7 +952,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/admin/teams/x": {
@@ -997,7 +1017,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/announcements": {
@@ -1025,7 +1046,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/approvals": {
@@ -1061,7 +1083,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/documents/x": {
@@ -1089,7 +1112,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/documents": {
@@ -1117,7 +1141,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/feed": {
@@ -1145,7 +1170,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/financials": {
@@ -1173,7 +1199,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing/x": {
@@ -1201,7 +1228,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/ideas": {
@@ -1229,7 +1257,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/ideas/x": {
@@ -1257,7 +1286,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing/audit": {
@@ -1285,7 +1315,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing": {
@@ -1313,7 +1344,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing/overview": {
@@ -1341,7 +1373,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing/provisions/x": {
@@ -1369,7 +1402,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing/review/x": {
@@ -1397,7 +1431,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing/search": {
@@ -1425,7 +1460,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/governing/upload": {
@@ -1453,7 +1489,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/": {
@@ -1481,7 +1518,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/ledger": {
@@ -1509,7 +1547,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/manage/communications/x": {
@@ -1570,7 +1609,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/manage/inquiries/x": {
@@ -1640,7 +1680,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/payments": {
@@ -1668,7 +1709,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/payments/x": {
@@ -1696,7 +1738,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/polls": {
@@ -1724,7 +1767,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/polls/x": {
@@ -1752,7 +1796,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/presentations/x": {
@@ -1780,7 +1825,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/profile": {
@@ -1808,7 +1854,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/projects/x": {
@@ -1836,7 +1883,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/projects": {
@@ -1864,7 +1912,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/request-join": {
@@ -1892,7 +1941,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/requests/x": {
@@ -1920,7 +1970,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/requests": {
@@ -1948,7 +1999,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/responsibilities": {
@@ -1976,7 +2028,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/rules": {
@@ -2004,7 +2057,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/signup": {
@@ -2032,7 +2086,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/support/x": {
@@ -2060,7 +2115,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/tasks": {
@@ -2081,7 +2137,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/vendors": {
@@ -2109,7 +2166,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/admin/spaces": {
@@ -2211,7 +2269,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/pages": {
@@ -2239,7 +2298,8 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
-    "manager:security"
+    "manager:security",
+    "manager:billing"
    ]
   },
   "/admin/settings/connections": {
@@ -2262,6 +2322,23 @@
     "admin",
     "fullService",
     "manager:security"
+   ]
+  },
+  "/admin/receivables": {
+   "module": "receivables",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/manage/receivables": {
+   "module": "receivables",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:billing"
    ]
   }
  }

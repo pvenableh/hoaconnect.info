@@ -18,6 +18,22 @@ const { list: listTransactions } = useDirectusItems<PaymentTransaction>("payment
 // The member's hoa_members id (payment_requests.member is a hoa_members M2O).
 const memberId = computed(() => currentOrg.value?.id ?? null);
 
+// Their own account statement as a PDF (docs/spec-receivables.md §6, Decided 9):
+// the route gives an owner only their own charges and credit. Receivables is a
+// Collect feature, so the button follows the module.
+const { isEnabled } = useModules();
+const orgName = computed(() => (currentOrg.value?.organization as { name?: string } | undefined)?.name ?? null);
+const { download: downloadStatement, busy: statementBusy } = useStatementPdf(selectedOrgId, orgName);
+async function saveStatement() {
+  try {
+    await downloadStatement();
+  } catch (e) {
+    const { toast } = await import("vue-sonner");
+    const x = e as { data?: { message?: string }; message?: string };
+    toast.error(x?.data?.message || x?.message || "The statement could not be made.");
+  }
+}
+
 // --- Data ---------------------------------------------------------------
 // The caller's own charges come from a server route (not the Directus SDK):
 // each carries its fund's name, which a member cannot read in Directus, and the
@@ -191,6 +207,13 @@ const TYPE_LABEL: Record<string, string> = {
               <template v-if="balance.dueNow > 0"> · </template>{{ currency(balance.upcoming) }} upcoming
             </span>
           </p>
+        </template>
+        <template v-if="isEnabled('receivables') && memberId" #actions>
+          <AppButton variant="outline" size="sm" class="rounded-full" :disabled="statementBusy" data-testid="payments-statement" @click="saveStatement">
+            <Icon v-if="statementBusy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+            <Icon v-else name="lucide:file-down" class="w-4 h-4 mr-1.5" />
+            Download Statement
+          </AppButton>
         </template>
       </AppPageHeader>
 

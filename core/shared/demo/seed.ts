@@ -27,7 +27,7 @@ import { seedDemoPages } from "./pages";
 import { seedDemoFinanceLevel, seedDemoFinancialReports } from "./financial-reports";
 import { seedDemoConnections } from "./connections";
 import type { ConnectionKeys } from "../../server/utils/connection-secrets";
-import { planDemoAllocations, planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
+import { planDemoAllocations, planDemoDeposits, planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
   buildDemoLedger,
@@ -393,18 +393,22 @@ async function runFinancialReports(c: Round3Ctx, t: { orgId: string; adminUserId
  */
 async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
   try {
+    // The receivables fields (docs/spec-receivables.md §2) exist only once the operator has applied the schema.
+    const receivables = await hasField(c, "payment_transactions", "method");
     const charges =
       (await c.dx(`/items/payment_requests${qs({ filter: { organization: { _eq: orgId }, notes: { _in: [...SEEDED_CHARGE_NOTES] } }, fields: "id,organization,member,title,amount,amount_paid,paid_at,status,notes,fund,due_date,request_type", limit: -1 })}`))?.data ?? [];
     const ids = charges.map((r: any) => String(r.id));
     const payments =
-      (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: "id,payment_request,status,notes,date_created", limit: -1 })}`))?.data ?? [];
-    const plan = planDemoPayments(charges, payments);
-    if (!plan.create.length && !plan.remove.length && !plan.redate.length) {
+      (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: `id,payment_request,status,notes,date_created${receivables ? ",method,stripe_payment_intent_id" : ""}`, limit: -1 })}`))?.data ?? [];
+    const plan = planDemoPayments(charges, payments, { receivables });
+    if (!plan.create.length && !plan.remove.length && !plan.redate.length && !plan.annotate?.length) {
       c.log(`  = demo payments already current (${payments.length})`);
       await seedDemoAllocations(c, orgId, charges);
+      await seedDemoDeposits(c, orgId, receivables);
       return;
     }
     if (plan.redate.length) await mut(c, `payments: date ${plan.redate.length} older ones to their paid day`, "PATCH", "/items/payment_transactions", plan.redate);
+    if (plan.annotate?.length) await mut(c, `payments: ${plan.annotate.length} offline ones get a method, reference and day received`, "PATCH", "/items/payment_transactions", plan.annotate);
     if (plan.remove.length) await mut(c, `payments: clear ${plan.remove.length} without their charge`, "DELETE", "/items/payment_transactions", plan.remove);
     for (let i = 0; i < plan.create.length; i += 100) {
       const chunk = plan.create.slice(i, i + 100);
@@ -414,8 +418,34 @@ async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
       if (dated.length) await mut(c, `payments: date ${dated.length} to their paid day`, "PATCH", "/items/payment_transactions", dated);
     }
     await seedDemoAllocations(c, orgId, charges);
+    await seedDemoDeposits(c, orgId, receivables);
   } catch (e) {
     c.log(`  Demo payments skipped: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * One closed deposit that matches its bank total and one open deposit, over
+ * the seed's offline payments (docs/spec-receivables.md §2; planDemoDeposits).
+ * Skipped until the receivables schema is applied (no `deposit` field), and a
+ * rerun writes nothing once the seed has deposits of its own.
+ */
+async function seedDemoDeposits(c: Round3Ctx, orgId: string, receivables: boolean): Promise<void> {
+  if (!receivables || !(await hasField(c, "payment_transactions", "deposit"))) return;
+  const existing = (await c.dx(`/items/payment_deposits${qs({ filter: { organization: { _eq: orgId }, notes: { _eq: DEMO_SEED_NOTE } }, fields: "id", limit: -1 })}`))?.data ?? [];
+  const payments =
+    (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, notes: { _eq: DEMO_SEED_NOTE }, status: { _eq: "succeeded" } }, fields: "id,status,amount,notes,method,received_on,deposit", limit: -1 })}`))?.data ?? [];
+  const plan = planDemoDeposits({ organization: orgId, payments, existing });
+  if (!plan.create.length) {
+    c.log(`  = demo deposits already current (${existing.length})`);
+    return;
+  }
+  for (const d of plan.create) {
+    const made = await mut(c, `deposit: ${d.key} (${plan.assign[d.key].length} payments)`, "POST", "/items/payment_deposits", d.row);
+    const id = made?.data?.id;
+    if (id && plan.assign[d.key].length) {
+      await mut(c, `deposit: file ${plan.assign[d.key].length} payments in it`, "PATCH", "/items/payment_transactions", plan.assign[d.key].map((tid) => ({ id: tid, deposit: id })));
+    }
   }
 }
 
