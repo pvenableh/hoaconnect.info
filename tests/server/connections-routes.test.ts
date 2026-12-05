@@ -281,7 +281,7 @@ describe("GET /connections", () => {
     );
     expect(answer.addons).toEqual({ access_control: true, cameras: false });
     expect(answer.providers).toEqual([
-      { provider: "demo", label: "Demo (sample data)", categories: ["access_control", "cameras"], credentialFields: [] },
+      { provider: "demo", label: "Demo (sample data)", categories: ["access_control", "cameras", "bank_feed"], credentialFields: [] },
       { provider: "swiftlane", label: "Swiftlane", categories: ["access_control"], credentialFields: [{ key: "token", label: "API token" }] },
       { provider: "verkada", label: "Verkada", categories: ["cameras"], credentialFields: [{ key: "apiKey", label: "API key" }] },
     ]);

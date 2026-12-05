@@ -325,7 +325,7 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // keeps each connection's settings, never a usable token. The view log is
   // full only: the shareable copy does not carry who looked at which photo.
   direct("hoa_connections", "Building access and camera connections", FULL_ONLY, {
-    omit: ["secret", "secret_hint", "key_version"],
+    omit: ["secret", "secret_hint", "key_version", "sync_cursor"],
   }),
   direct("hoa_connection_views", "Building access and camera view log", FULL_ONLY),
   direct("hoa_announcements", "Announcements", BOTH),
@@ -394,6 +394,11 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // were grouped into. No household is named; the totals are summed from payments.
   direct("payment_deposits", "Bank deposits", BOTH),
   direct("payment_expenses", "Expenses", BOTH),
+  // Bank feed (docs/spec-bank-accounts.md): what the bank said, with the
+  // matches a person confirmed. No sealed token lives here (that is on the
+  // connection row, full only); the feed names no household.
+  direct("bank_accounts", "Bank accounts", BOTH),
+  direct("bank_transactions", "Bank transactions", BOTH),
   // Funds (docs/spec-funds.md). A successor manager needs the funds, where each
   // payment went and the transfers; allocations name households as the
   // transactions they split already do.

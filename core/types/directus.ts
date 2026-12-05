@@ -706,9 +706,9 @@ export interface HoaConnection {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @description What the Building access page reads it as. One monthly add-on per category. @required */
-	category: 'access_control' | 'cameras';
+	category: 'access_control' | 'cameras' | 'bank_feed';
 	/** @description The adapter (core/server/connections/). One per community and provider (checked by the route). @required */
-	provider: 'swiftlane' | 'verkada' | 'demo';
+	provider: 'swiftlane' | 'verkada' | 'plaid' | 'demo';
 	/** @description "Front entrance", shown to admins. At most 80 characters. @required */
 	label: string;
 	/** @description Failing: a read failed for an auth reason; an admin replaces the credentials. Paused: by an admin or because the add-on was turned off. @required */
@@ -725,6 +725,13 @@ export interface HoaConnection {
 	last_ok_at?: string | null;
 	/** @description The last failure, in our words (never the provider's response body). */
 	last_error?: string | null;
+	/** @description Plaid item_id, for the webhook later. */
+	external_id?: string | null;
+	/** @description Plaid institution_id, for duplicate checks. */
+	institution?: string | null;
+	/** @description Plaid transactions sync cursor. Never exported. */
+	sync_cursor?: string | null;
+	last_synced_at?: string | null;
 	user_created?: DirectusUser | string | null;
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
@@ -2833,6 +2840,10 @@ export interface FundTransfer {
 	approval?: MoneyApproval | string | null;
 	/** @description Bank reference when done. */
 	reference?: string | null;
+	/** @description manual, or bank_pair when proposed from a pair of bank feed rows. */
+	source?: 'manual' | 'bank_pair';
+	from_account?: BankAccount | string | null;
+	to_account?: BankAccount | string | null;
 	proposed_by?: DirectusUser | string | null;
 	done_by?: DirectusUser | string | null;
 	date_created?: string | null;
@@ -3197,6 +3208,68 @@ export interface PaymentDeposit {
 	opened_by?: DirectusUser | string | null;
 	closed_by?: DirectusUser | string | null;
 	closed_at?: string | null;
+	/** @description The bank account this deposit was found on. */
+	bank_account?: BankAccount | string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface BankAccount {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Null after a disconnect; history stays. */
+	connection?: HoaConnection | string | null;
+	/** @description Plaid account_id. Unique. @required */
+	external_id: string;
+	name?: string | null;
+	mask?: string | null;
+	subtype?: string | null;
+	/** @description The fund this account holds. Null reads as Operating. */
+	fund?: FinanceFund | string | null;
+	owner_visible?: boolean;
+	/** @description At most one per organization (checked by the route). */
+	receives_payments?: boolean;
+	status?: 'active' | 'hidden' | 'disconnected';
+	balance_current?: number | null;
+	balance_available?: number | null;
+	balance_at?: string | null;
+	sort?: number | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface BankTransaction {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	account: BankAccount | string;
+	/** @description Plaid transaction_id: the replay key. Unique. @required */
+	external_id: string;
+	/** @description The pending row a posted one replaces. */
+	pending_external_id?: string | null;
+	/** @required */
+	date: string;
+	/** @description Positive is money in. @required */
+	amount: number;
+	name?: string | null;
+	merchant?: string | null;
+	category_hint?: string | null;
+	pending?: boolean;
+	/** @description Plaid removed it: marked, never deleted. */
+	removed_at?: string | null;
+	match_kind?: 'none' | 'deposit' | 'transfer' | 'expense' | 'ignored';
+	deposit?: PaymentDeposit | string | null;
+	transfer?: FundTransfer | string | null;
+	expense?: PaymentExpense | string | null;
+	/** @description The other side of a transfer. */
+	pair?: BankTransaction | string | null;
+	matched_by?: DirectusUser | string | null;
+	matched_at?: string | null;
+	note?: string | null;
 	date_created?: string | null;
 	date_updated?: string | null;
 }
@@ -3913,6 +3986,8 @@ export interface Schema {
 	payment_allocations: PaymentAllocation[];
 	payment_transactions: PaymentTransaction[];
 	payment_deposits: PaymentDeposit[];
+	bank_accounts: BankAccount[];
+	bank_transactions: BankTransaction[];
 	push_subscriptions: PushSubscription[];
 	subscription_plans: SubscriptionPlan[];
 	support_messages: SupportMessage[];
@@ -4077,6 +4152,8 @@ export enum CollectionNames {
 	payment_allocations = 'payment_allocations',
 	payment_transactions = 'payment_transactions',
 	payment_deposits = 'payment_deposits',
+	bank_accounts = 'bank_accounts',
+	bank_transactions = 'bank_transactions',
 	push_subscriptions = 'push_subscriptions',
 	subscription_plans = 'subscription_plans',
 	support_messages = 'support_messages',

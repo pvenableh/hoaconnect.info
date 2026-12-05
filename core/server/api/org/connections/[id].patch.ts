@@ -75,7 +75,8 @@ export default defineEventHandler(async (event) => {
   }
 
   if (!Object.keys(patch).length) refuseConnection(400, "nothing_to_change");
-  if (needsAddon && category) await requireAddon(event, orgId, CONNECTION_ADDON_BY_CATEGORY[category]);
+  const addonKey = category ? CONNECTION_ADDON_BY_CATEGORY[category] : undefined;
+  if (needsAddon && addonKey) await requireAddon(event, orgId, addonKey);
 
   const updated = await getTypedDirectus().request(
     updateItem("hoa_connections" as any, id, patch as any, { fields: [...CONNECTION_PUBLIC_FIELDS] } as any)

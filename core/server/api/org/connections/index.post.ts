@@ -56,7 +56,8 @@ export default defineEventHandler(async (event) => {
   const category = raw?.category == null && served.length === 1 ? served[0]! : connectionCategoryOf(raw?.category);
   if (!category || !providerServes(provider, category)) refuseConnection(400, "bad_category");
 
-  await requireAddon(event, orgId, CONNECTION_ADDON_BY_CATEGORY[category]);
+  const addonKey = CONNECTION_ADDON_BY_CATEGORY[category];
+  if (addonKey) await requireAddon(event, orgId, addonKey);
 
   const label = checkConnectionLabel(raw?.label);
   if ("reason" in label) refuseConnection(400, label.reason);

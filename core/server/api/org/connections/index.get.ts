@@ -28,7 +28,12 @@ export default defineEventHandler(async (event) => {
 
   return {
     connections: (rows.connections ?? []).map(connectionOut),
-    addons: Object.fromEntries(CONNECTION_CATEGORIES.map((c) => [c, addonOn(org, CONNECTION_ADDON_BY_CATEGORY[c])])),
+    addons: Object.fromEntries(
+      CONNECTION_CATEGORIES.flatMap((c) => {
+        const key = CONNECTION_ADDON_BY_CATEGORY[c];
+        return key ? [[c, addonOn(org, key)]] : [];
+      })
+    ),
     providers: registeredProviders()
       .filter((provider) => !org?.is_demo || provider === "demo")
       .map((provider) => ({

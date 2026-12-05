@@ -197,6 +197,40 @@ const CATALOGUE = [
     note: "A bank deposit of offline payments was closed (docs/spec-receivables.md). Never names a household.",
   },
   {
+    key: "bank_connected",
+    label: "Bank connected",
+    icon: "landmark",
+    category: "money",
+    // Board-only: the community's own banking.
+    defaultVisibility: "board",
+    note: "A bank was connected for the bank feed (docs/spec-bank-accounts.md). Names the accounts by name and last four digits.",
+  },
+  {
+    key: "bank_disconnected",
+    label: "Bank disconnected",
+    icon: "unplug",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A bank was disconnected. Its history stays.",
+  },
+  {
+    key: "bank_account_mapped",
+    label: "Bank account mapped to a fund",
+    icon: "link",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A bank account was set to hold a fund.",
+  },
+  {
+    key: "deposit_matched",
+    label: "Deposit found at the bank",
+    icon: "badge-check",
+    category: "money",
+    // Board-only and never names a household, like `deposit_closed`.
+    defaultVisibility: "board",
+    note: "A closed deposit was matched to a bank feed row. Never names a household.",
+  },
+  {
     key: "expense_recorded",
     label: "Expense recorded",
     icon: "banknote",
