@@ -1,7 +1,8 @@
 /**
  * The Building access routes (docs/spec-connections.md, "Routes", "Who sees
  * what"): GET /api/org/security/access/{events, events/:id/photo, people,
- * doors}.
+ * doors}, and the camera routes (Build order 5): GET
+ * /api/org/security/cameras, cameras/:id/snapshot and cameras/:id/live.
  *
  * Covered: who gets 404 (and that they all get the same one, with nothing
  * logged); the `security` module and the `connection_access` add-on, checked
@@ -597,5 +598,226 @@ describe("the 30-second list cache", () => {
   it("photos are never in the cache", async () => {
     await call("photo", {}, PHOTO_ID);
     expect(mod.cache.listCacheSize()).toBe(0);
+  });
+});
+
+// ── Cameras (Build order 5) ─────────────────────────────────────────────────
+
+describe("the camera routes", () => {
+  const C: Record<string, Handler> = {};
+  let verkadaAdapter: typeof import("#core/server/connections/verkada").verkadaAdapter;
+  let resetVerkadaTokens: () => void;
+  let demoCameraAdapter: typeof import("#core/server/connections/demo").demoCameraAdapter;
+  const VERKADA_KEY = "test-verkada-key-not-real-2222";
+
+  beforeAll(async () => {
+    C.list = (await import("#core/server/api/org/security/cameras/index.get")).default as Handler;
+    C.snapshot = (await import("#core/server/api/org/security/cameras/[id]/snapshot.get")).default as Handler;
+    C.live = (await import("#core/server/api/org/security/cameras/[id]/live.get")).default as Handler;
+    ({ verkadaAdapter, resetVerkadaTokens } = await import("#core/server/connections/verkada"));
+    ({ demoCameraAdapter } = await import("#core/server/connections/demo"));
+  });
+  beforeEach(() => {
+    state.db.hoa_organizations[0].active_addons = { connection_access: true, connection_cameras: true };
+    resetVerkadaTokens();
+  });
+
+  async function cam(route: "list" | "snapshot" | "live", query: Record<string, unknown> = {}, id?: string) {
+    const e = withEvent({ query: { orgId: ORG, ...query }, params: id ? { id } : {} });
+    const body = await C[route]!(e);
+    state.order.push("answer");
+    return { body, headers: (e as any).__headers ?? {} };
+  }
+  const CAM_ROUTES = [() => cam("list"), () => cam("snapshot", {}, "cam-front"), () => cam("live", {}, "cam-front")] as const;
+
+  /** The demo camera adapter, counted, with a live link (the real demo has none). */
+  function countingCameras(overrides: Record<string, unknown> = {}) {
+    const counts = { listCameras: 0, snapshot: 0, liveUrl: 0 };
+    restore.push(
+      mod.registerAdapter({
+        provider: "demo",
+        credentialFields: [],
+        create: (category) => {
+          if (category !== "cameras") return mod.demoAccessAdapter();
+          const d = demoCameraAdapter();
+          return {
+            ...d,
+            listCameras: (...a: []) => (counts.listCameras++, d.listCameras(...a)),
+            snapshot: (id: string) => (counts.snapshot++, d.snapshot(id)),
+            liveUrl: async (id: string) => (counts.liveUrl++, `https://command.verkada.com/cameras/${id}/live`),
+            ...overrides,
+          } as any;
+        },
+      })
+    );
+    return counts;
+  }
+
+  /** Verkada, registered with a stubbed fetch, as the community's camera connection. */
+  function verkadaAnswering(route: (url: URL) => Response | undefined) {
+    const calls: string[] = [];
+    const fetchStub = (async (input: string | URL) => {
+      calls.push(String(input));
+      const url = new URL(String(input));
+      if (url.pathname === "/token") return new Response(JSON.stringify({ token: "tok" }), { status: 200 });
+      return route(url) ?? new Response("nope", { status: 404 });
+    }) as typeof fetch;
+    restore.push(
+      mod.registerAdapter({
+        provider: "verkada",
+        credentialFields: [{ key: "apiKey", label: "API key", hint: true }],
+        create: (_c, { credentials, signal }) => verkadaAdapter(credentials.apiKey!, { signal, fetch: fetchStub }),
+      })
+    );
+    state.db.hoa_connections = state.db.hoa_connections.filter((c: any) => c.id !== "c-cams");
+    state.db.hoa_connections.push(conn("c-verkada", ORG, { category: "cameras", provider: "verkada", label: "Verkada" }, { apiKey: VERKADA_KEY }));
+    return calls;
+  }
+
+  it("members, board seats, outsiders and pending helpers get the same plain 404 from every camera route, nothing logged", async () => {
+    countingCameras();
+    const answers = new Set<string>();
+    for (const who of ["member", "board", "outsider", "pendingHelper"] as const) {
+      as(who);
+      for (const r of CAM_ROUTES) {
+        const e = await r().catch((x) => x);
+        answers.add(JSON.stringify({ s: e.statusCode, m: e.statusMessage, d: e.data ?? null }));
+      }
+    }
+    expect([...answers]).toEqual([JSON.stringify({ s: 404, m: "Not found", d: null })]);
+    expect(views()).toEqual([]);
+  });
+
+  it("401 without a session", async () => {
+    as("nobody");
+    for (const r of CAM_ROUTES) await expect(r()).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("an admin and a security helper read every camera route", async () => {
+    countingCameras();
+    for (const who of ["admin", "helper"] as const) {
+      as(who);
+      for (const r of CAM_ROUTES) await expect(r()).resolves.toBeTruthy();
+    }
+  });
+
+  it("module off: 404 module_off; without connection_cameras: 402 addon_required (connection_access is not enough); nothing logged", async () => {
+    countingCameras();
+    state.db.hoa_organizations[0].modules = { security: false };
+    for (const r of CAM_ROUTES) await expect(r()).rejects.toMatchObject({ statusCode: 404, data: { reason: "module_off" } });
+    state.db.hoa_organizations[0].modules = {};
+    state.db.hoa_organizations[0].active_addons = { connection_access: true };
+    for (const r of CAM_ROUTES) await expect(r()).rejects.toMatchObject({ statusCode: 402, data: { reason: "addon_required", addon: "connection_cameras" } });
+    expect(views()).toEqual([]);
+  });
+
+  it("no camera connection: 404 no_connection; only a paused one: 409, nothing logged", async () => {
+    const cams = state.db.hoa_connections.find((c: any) => c.id === "c-cams");
+    state.db.hoa_connections = state.db.hoa_connections.filter((c: any) => c.id !== "c-cams");
+    await expect(cam("list")).rejects.toMatchObject({ statusCode: 404, data: { reason: "no_connection" } });
+    state.db.hoa_connections.push({ ...cams, status: "paused" });
+    for (const r of CAM_ROUTES) await expect(r()).rejects.toMatchObject({ statusCode: 409, data: { reason: "connection_paused" } });
+    expect(views()).toEqual([]);
+  });
+
+  it("each camera route writes exactly one view of its kind before answering", async () => {
+    countingCameras();
+    as("helper");
+    const kinds: Array<["list" | "snapshot" | "live", string, string | null, string | undefined]> = [
+      ["list", "camera_list", null, undefined],
+      ["snapshot", "camera_snapshot", "cam-front", "cam-front"],
+      ["live", "camera_live", "cam-front", "cam-front"],
+    ];
+    for (const [route, kind, subject, id] of kinds) {
+      state.order = [];
+      const before = views().length;
+      await cam(route, {}, id);
+      expect(views().length).toBe(before + 1);
+      expect(views().at(-1)).toMatchObject({ organization: ORG, connection: "c-cams", user: "uS", kind, subject });
+      expect(state.order).toEqual(["view", "answer"]);
+    }
+  });
+
+  it("a failed log write fails every camera request: 503 view_not_logged", async () => {
+    countingCameras();
+    for (const r of CAM_ROUTES) {
+      state.failWrite = { cmd: "create", collection: "hoa_connection_views" };
+      await expect(r()).rejects.toMatchObject({ statusCode: 503, data: { reason: "view_not_logged" } });
+    }
+    expect(views()).toEqual([]);
+  });
+
+  it("the list: cameras, the connection and whether Live is offered; cached 30 s, a hit still logs", async () => {
+    const counts = countingCameras();
+    const { body } = await cam("list");
+    expect(body.connection).toEqual({ id: "c-cams", label: "Lobby cameras", provider: "demo" });
+    expect(body.live).toBe(false);
+    expect(body.cameras.map((c: any) => c.id)).toEqual(["cam-front", "cam-garage", "cam-mail", "cam-roof"]);
+    await cam("list");
+    expect(counts.listCameras).toBe(1);
+    expect(views()).toHaveLength(2);
+    expect(JSON.stringify(body)).not.toContain("cs1.");
+  });
+
+  it("the snapshot: bytes, private, no-store, nosniff; never cached", async () => {
+    const counts = countingCameras();
+    const { body, headers } = await cam("snapshot", {}, "cam-front");
+    expect(Buffer.isBuffer(body)).toBe(true);
+    expect(headers).toMatchObject({ "Content-Type": "image/png", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    await cam("snapshot", {}, "cam-front");
+    expect(counts.snapshot).toBe(2);
+    expect(views()).toHaveLength(2);
+  });
+
+  it("an offline camera: 404 no_snapshot, nothing logged", async () => {
+    countingCameras();
+    await expect(cam("snapshot", {}, "cam-roof")).rejects.toMatchObject({ statusCode: 404, data: { reason: "no_snapshot" } });
+    expect(views()).toEqual([]);
+  });
+
+  it("live: { url }, no-store; the demo has no player (404 no_live, nothing logged)", async () => {
+    countingCameras();
+    const { body, headers } = await cam("live", {}, "cam-front");
+    expect(body).toEqual({ url: "https://command.verkada.com/cameras/cam-front/live" });
+    expect(headers["Cache-Control"]).toBe("private, no-store");
+    mod.cache.resetListCache();
+    for (const r of restore.splice(0).reverse()) r();
+    state.db.hoa_connection_views = [];
+    await expect(cam("live", {}, "cam-front")).rejects.toMatchObject({ statusCode: 404, data: { reason: "no_live" } });
+    expect(views()).toEqual([]);
+  });
+
+  it("an over-long camera id: 400, nothing logged", async () => {
+    countingCameras();
+    await expect(cam("snapshot", {}, "x".repeat(200))).rejects.toMatchObject({ statusCode: 400 });
+    expect(views()).toEqual([]);
+  });
+
+  it("through Verkada: the list maps, Live is offered, the key never reaches the answer", async () => {
+    const calls = verkadaAnswering((url) =>
+      url.pathname === "/v2/cameras"
+        ? new Response(JSON.stringify({ items: [{ camera_id: "abc-1", name: "Lobby", status: "Live" }], cursor: null }), { status: 200 })
+        : undefined
+    );
+    const { body } = await cam("list");
+    expect(body).toMatchObject({ live: true, connection: { id: "c-verkada", provider: "verkada" }, cameras: [{ id: "abc-1", name: "Lobby", online: true }] });
+    expect(calls[0]).toBe("https://api.verkada.com/token");
+    expect(JSON.stringify(body)).not.toContain(VERKADA_KEY);
+    expect(views()).toEqual([expect.objectContaining({ kind: "camera_list", connection: "c-verkada" })]);
+  });
+
+  it("through Verkada: a 500 answers 502 provider_down with our sentence, never the body, nothing logged", async () => {
+    verkadaAnswering(() => new Response("verkada internal detail", { status: 500 }));
+    const e = await cam("snapshot", {}, "abc-1").catch((x) => x);
+    expect(e).toMatchObject({ statusCode: 502, data: { reason: "provider_down" } });
+    expect(e.statusMessage).toContain("Verkada");
+    expect(e.statusMessage).not.toContain("internal detail");
+    expect(views()).toEqual([]);
+  });
+
+  it("through Verkada: a 401 answers 502 provider_auth and sets the connection failing", async () => {
+    verkadaAnswering(() => new Response("{}", { status: 401 }));
+    await expect(cam("live", {}, "abc-1")).rejects.toMatchObject({ statusCode: 502, data: { reason: "provider_auth" } });
+    expect(row("c-verkada").status).toBe("failing");
   });
 });

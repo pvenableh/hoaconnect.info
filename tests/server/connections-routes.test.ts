@@ -283,6 +283,7 @@ describe("GET /connections", () => {
     expect(answer.providers).toEqual([
       { provider: "demo", label: "Demo (sample data)", categories: ["access_control", "cameras"], credentialFields: [] },
       { provider: "swiftlane", label: "Swiftlane", categories: ["access_control"], credentialFields: [{ key: "token", label: "API token" }] },
+      { provider: "verkada", label: "Verkada", categories: ["cameras"], credentialFields: [{ key: "apiKey", label: "API key" }] },
     ]);
     expect(leaks(answer)).toEqual([]);
     expect(JSON.stringify(answer)).not.toContain("Their gate");
@@ -336,12 +337,13 @@ describe("POST /connections", () => {
     expect(mod.openCredentials(row(answer.connection.id).secret, ORG, keys())).toEqual({ token: "tok_abcdefgh1234" });
   });
 
-  it("refuses missing credentials, a bad label, a provider it cannot call and a category the provider does not serve", async () => {
+  it("refuses missing credentials, a bad label, an unknown provider and a category the provider does not serve", async () => {
     tokenProvider();
     await expect(create({ provider: "swiftlane", label: "Doors", credentials: { token: "  " } })).rejects.toMatchObject({ statusCode: 400, data: { reason: "credentials_required", field: "token" } });
     await expect(create({ provider: "swiftlane", label: "", credentials: { token: "abcdefghijk" } })).rejects.toMatchObject({ data: { reason: "label_required" } });
     await expect(create({ provider: "swiftlane", label: "x".repeat(81), credentials: { token: "abcdefghijk" } })).rejects.toMatchObject({ data: { reason: "label_too_long" } });
-    await expect(create({ provider: "verkada", label: "Cams" })).rejects.toMatchObject({ statusCode: 400, data: { reason: "provider_unavailable" } });
+    // Every provider is registered since step 5; Verkada stops at the Cameras add-on here.
+    await expect(create({ provider: "verkada", label: "Cams" })).rejects.toMatchObject({ statusCode: 402, data: { reason: "addon_required" } });
     await expect(create({ provider: "nope", label: "Cams" })).rejects.toMatchObject({ statusCode: 400, data: { reason: "bad_provider" } });
     await expect(create({ provider: "swiftlane", category: "cameras", label: "Doors", credentials: { token: "abcdefghijk" } })).rejects.toMatchObject({ data: { reason: "bad_category" } });
     await expect(create({ provider: "demo", label: "Which?" })).rejects.toMatchObject({ data: { reason: "bad_category" } });

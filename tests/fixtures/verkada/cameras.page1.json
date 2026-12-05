@@ -1,0 +1,41 @@
+{
+  "items": [
+    {
+      "camera_id": "3f2b8c1e-6a4d-4e9b-9c7a-1d2e3f4a5b6c",
+      "serial": "ABCD-1234-EFGH",
+      "name": "Lobby Entrance",
+      "site_name": "Example Community",
+      "site_id": "7e1c9a2b-4d3f-4b8e-a6c5-0f1e2d3c4b5a",
+      "model": "CD52",
+      "location": "1 Example Way",
+      "device_retention_days": 30,
+      "cloud_retention_days": 30,
+      "local_ip": "192.0.2.25",
+      "firmware": "Up to date",
+      "mac": "00:00:5E:00:53:01",
+      "status": "Live",
+      "date_added": "2025-08-04T21:51:53+00:00",
+      "last_online": "2026-09-22T15:04:11+00:00",
+      "location_lat": 0,
+      "location_lon": 0,
+      "location_angle": 90.0,
+      "timezone": "America/Los_Angeles",
+      "people_history_enabled": true,
+      "vehicle_history_enabled": false,
+      "firmware_update_schedule": [{ "start_seconds_from_midnight": 7200, "end_seconds_from_midnight": 14400 }]
+    },
+    {
+      "camera_id": "5a6b7c8d-1e2f-4a3b-8c9d-0e1f2a3b4c5d",
+      "serial": "ABCD-5678-IJKL",
+      "name": "Garage Gate",
+      "site_name": "Example Community",
+      "site_id": "7e1c9a2b-4d3f-4b8e-a6c5-0f1e2d3c4b5a",
+      "model": "CB52-E",
+      "status": "Offline",
+      "date_added": "2025-08-04T21:55:10+00:00",
+      "last_online": "2026-09-20T08:12:44+00:00",
+      "timezone": "America/Los_Angeles"
+    }
+  ],
+  "cursor": "eyJpZCI6IjVhNmI3YzhkIn0"
+}
