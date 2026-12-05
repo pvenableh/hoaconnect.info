@@ -7,7 +7,7 @@
  *
  * Reads and writes use the app's token, always filtered by the community.
  */
-import { createItem, readItems, updateItem } from "@directus/sdk";
+import { createItem, readItems, updateItem, updateItems } from "@directus/sdk";
 import {
   canDecide,
   evaluateApproval,
@@ -28,6 +28,9 @@ import {
   buildChargeWaivedEntry,
   buildExpenseApprovedEntry,
   buildExpenseVoidedEntry,
+  transferPhrase,
+  buildFundTransferDoneEntry,
+  type TransferSubject,
   chargePhrase,
   expensePhrase,
   nameWithOffice,
@@ -42,7 +45,7 @@ import { ledgerActorFor } from "./member-names";
 import { orgName } from "./org-name";
 import type { H3Event } from "h3";
 
-export type ApprovalKind = "spend" | "void" | "waive" | "move";
+export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer";
 export type StoredState = "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
 
 export interface ApprovalRow {
@@ -51,6 +54,8 @@ export interface ApprovalRow {
   kind: ApprovalKind;
   expense: string | null;
   charge: string | null;
+  /** A transfer approval's fund transfer. */
+  transfer: string | null;
   round: number;
   state: StoredState;
   mode: string | null;
@@ -77,7 +82,7 @@ export interface DecisionRow {
 }
 
 export const APPROVAL_FIELDS = [
-  "id", "organization", "kind", "expense", "charge", "round", "state", "mode", "needed",
+  "id", "organization", "kind", "expense", "charge", "transfer", "round", "state", "mode", "needed",
   "requested_by", "excluded", "reason", "date_created", "decided_at", "amount", "proposed",
 ] as const;
 export const DECISION_FIELDS = ["id", "approval", "decided_by", "office", "decision", "note", "date_created"] as const;
@@ -101,6 +106,7 @@ export function normaliseApproval(row: any): ApprovalRow {
     kind: row.kind,
     expense: idOf(row.expense),
     charge: idOf(row.charge),
+    transfer: idOf(row.transfer),
     round: Number(row.round ?? 1),
     state: row.state ?? "pending",
     mode: row.mode ?? null,
@@ -384,6 +390,42 @@ export async function openWaiversFor(orgId: string, chargeId: string): Promise<A
   return loadApprovals(orgId, { charge: { _eq: chargeId }, kind: { _eq: "waive" }, state: { _in: [...OPEN_STATES] } });
 }
 
+export const TRANSFER_FIELDS = [
+  "id", "organization", "from_fund", "to_fund", "amount", "date", "reason", "status", "approval", "reference", "proposed_by", "done_by", "date_created",
+] as const;
+
+/** One fund transfer of the community, 404 otherwise. */
+export async function loadTransfer(orgId: string, id: string): Promise<any> {
+  const [row] = ((await getTypedDirectus().request(
+    readItems("fund_transfers" as any, { filter: { organization: { _eq: orgId }, id: { _eq: id } } as any, fields: [...TRANSFER_FIELDS] as any, limit: 1 })
+  )) ?? []) as any[];
+  if (!row) throw createError({ statusCode: 404, message: "No such transfer in this community." });
+  return row;
+}
+
+/** The transfer as a ledger subject: its two funds' names, read in one trip. */
+export async function transferSubject(orgId: string, row: any): Promise<TransferSubject & { fromOwnerVisible: boolean; toOwnerVisible: boolean }> {
+  const from = idOf(row.from_fund);
+  const to = idOf(row.to_fund);
+  const funds = ((await getTypedDirectus().request(
+    readItems("finance_funds" as any, {
+      filter: { organization: { _eq: orgId }, id: { _in: [from, to].filter(Boolean) } } as any,
+      fields: ["id", "name", "owner_visible"] as any,
+      limit: 2,
+    })
+  )) ?? []) as any[];
+  const f = (id: string | null) => funds.find((x) => String(x.id) === id);
+  return {
+    transferId: String(row.id),
+    fromName: f(from)?.name ?? "a fund",
+    toName: f(to)?.name ?? "a fund",
+    amount: row.amount,
+    reason: String(row.reason ?? ""),
+    fromOwnerVisible: !!f(from)?.owner_visible,
+    toOwnerVisible: !!f(to)?.owner_visible,
+  };
+}
+
 /** Everyone who may enter money here: admins, every board seat, managers with the projects grant. */
 export async function moneyEnterUserIds(orgId: string, seats: readonly Seat[]): Promise<string[]> {
   const ids = new Set(seats.map((s) => s.userId));
@@ -418,6 +460,7 @@ export async function openApproval(input: {
   kind: ApprovalKind;
   expense?: string | null;
   charge?: string | null;
+  transfer?: string | null;
   round: number;
   requestedBy: string;
   excluded: readonly string[];
@@ -437,6 +480,7 @@ export async function openApproval(input: {
       kind: input.kind,
       expense: input.expense ?? null,
       charge: input.charge ?? null,
+      transfer: input.transfer ?? null,
       round: input.round,
       state,
       ...ruleFields(view),
@@ -483,14 +527,18 @@ export async function notifyApprovers(input: {
   expense?: ExpenseSubject | null;
   /** A waiver's or a move's charge. */
   charge?: ChargeSubject | null;
+  /** A transfer's subject. */
+  transfer?: TransferSubject | null;
   origin?: string | null;
 }): Promise<void> {
   if (input.view.state !== "pending" || !input.view.waitingOn.length) return;
   const kind = input.approval.kind;
-  if (kind === "waive" || kind === "move" ? !input.charge : !input.expense) return;
-  const what = kind === "waive" ? waiverPhrase(input.charge!) : kind === "move" ? movePhrase(input.charge!) : expensePhrase(input.expense!);
+  if (kind === "transfer" ? !input.transfer : kind === "waive" || kind === "move" ? !input.charge : !input.expense) return;
+  const what = kind === "transfer" ? transferPhrase(input.transfer!) : kind === "waive" ? waiverPhrase(input.charge!) : kind === "move" ? movePhrase(input.charge!) : expensePhrase(input.expense!);
   const lead =
-    kind === "waive"
+    kind === "transfer"
+      ? `Moving ${what} between funds needs your approval.`
+      : kind === "waive"
       ? `Waiving ${what} needs your approval.`
       : kind === "move"
         ? `Moving ${what} needs your approval.`
@@ -503,7 +551,9 @@ export async function notifyApprovers(input: {
     recipientUserIds: [...input.view.waitingOn],
     category: "payment",
     subject:
-      kind === "waive"
+      kind === "transfer"
+        ? "A fund transfer needs your approval"
+        : kind === "waive"
         ? "Waiving a charge needs your approval"
         : kind === "move"
           ? "Moving a charge needs your approval"
@@ -561,6 +611,7 @@ export async function settleApproval(input: {
 
   if (approval.kind === "waive") return settleWaiver(input);
   if (approval.kind === "move") return settleMove(input);
+  if (approval.kind === "transfer") return settleTransfer(input);
   if (!approval.expense) return { state: approval.state, ledger: null };
 
   const expense = await loadExpense(orgId, approval.expense);
@@ -646,6 +697,155 @@ export async function settleApproval(input: {
     excludeUserId: input.actor.userId,
   }).catch((e) => console.error("[money-approvals] outcome notice failed:", e));
 
+  return { state: view.state, ledger };
+}
+
+/** The bank schema is not applied yet: Directus refuses the collection or field (as core/server/bank/sync.ts reads it). */
+const bankSchemaMissing = (e: unknown): boolean => {
+  const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
+  return err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403;
+};
+
+/**
+ * Whether a transfer came from a confirmed pair of bank feed rows
+ * (docs/spec-bank-accounts.md Decided 4), and the bank's day for it: the later
+ * of its rows still linked (a row the bank removed since may have lost its
+ * link; null when none is left). One request. Null for a manual transfer, and
+ * before the bank schema is applied (the fields do not exist, so nothing can
+ * be a bank pair).
+ */
+export async function bankPairOf(orgId: string, transferId: string): Promise<{ date: string | null; rowIds: string[] } | null> {
+  try {
+    const read = (await readItemsBatch({
+      transfer: { collection: "fund_transfers", fields: ["id", "source"], filter: { organization: { _eq: orgId }, id: { _eq: transferId } }, limit: 1 },
+      rows: { collection: "bank_transactions", fields: ["id", "date"], filter: { organization: { _eq: orgId }, transfer: { _eq: transferId } }, limit: -1 },
+    } as Record<string, ReadSpec>)) as Record<string, any[]>;
+    if (read.transfer?.[0]?.source !== "bank_pair") return null;
+    const days = (read.rows ?? []).map((r) => String(r.date ?? "").slice(0, 10)).filter(Boolean).sort();
+    return { date: days.at(-1) ?? null, rowIds: (read.rows ?? []).map((r) => String(r.id)) };
+  } catch (e) {
+    if (bankSchemaMissing(e)) return null;
+    throw e;
+  }
+}
+
+/**
+ * A bank-pair transfer that will not happen (rejected, voided, or the pair
+ * undone): its feed rows go back to unmatched, so they can be paired again or
+ * matched another way. Returns how many rows were released. A no-op for a
+ * manual transfer, and before the bank schema is applied.
+ */
+export async function releaseBankPair(orgId: string, transferId: string, rowIds?: readonly string[]): Promise<number> {
+  try {
+    const ids = rowIds
+      ? [...rowIds]
+      : (((await getTypedDirectus().request(
+          readItems("bank_transactions" as any, {
+            filter: { organization: { _eq: orgId }, transfer: { _eq: transferId } } as any,
+            fields: ["id"] as any,
+            limit: -1,
+          })
+        )) ?? []) as Array<{ id: string }>).map((r) => String(r.id));
+    if (!ids.length) return 0;
+    await getTypedDirectus().request(
+      updateItems("bank_transactions" as any, ids, { match_kind: "none", transfer: null, pair: null, matched_by: null, matched_at: null } as any, { fields: ["id"] } as any)
+    );
+    return ids.length;
+  } catch (e) {
+    if (bankSchemaMissing(e)) return 0;
+    throw e;
+  }
+}
+
+/**
+ * A fund transfer the rule decided (docs/spec-funds.md §4). Approved: the
+ * transfer is `approved`, waiting to be recorded done; rejected: `rejected`.
+ * The decisions are already in the Ledger (money_decision); the money moves
+ * in the Ledger when it is recorded done. A transfer no longer proposed
+ * (voided meanwhile) closes the approval as superseded. Whoever asked is
+ * told, and for an approval, everyone who can record it done.
+ *
+ * A bank-pair transfer (docs/spec-bank-accounts.md Decided 4) has already
+ * happened at the bank: approved, it is `done` at once, dated by the later
+ * bank row (today when none is left), with no "record done" step, and
+ * `fund_transfer_done` says it was seen at the bank. The board ratifies the
+ * fund move; only whoever asked is told. Rejected, its feed rows are released
+ * (releaseBankPair) so they can be paired or matched again.
+ */
+async function settleTransfer(input: {
+  orgId: string;
+  approval: ApprovalRow;
+  view: ApprovalView;
+  decisions: readonly DecisionRow[];
+  seats: readonly Seat[];
+  actor: LedgerActor;
+  now: string;
+  origin?: string | null;
+}): Promise<SettleResult> {
+  const { orgId, approval, view, now } = input;
+  const d = getTypedDirectus();
+  const transfer = approval.transfer ? await loadTransfer(orgId, approval.transfer).catch(() => null) : null;
+  if (!transfer || transfer.status !== "proposed") {
+    await supersede(approval, now);
+    return { state: "superseded", ledger: null };
+  }
+  const approved = view.state === "approved";
+  const pair = await bankPairOf(orgId, String(transfer.id));
+  await d.request(updateItem("money_approvals" as any, approval.id, { state: view.state, ...ruleFields(view), decided_at: now } as any));
+  const doneOn = approved && pair ? (pair.date ?? now.slice(0, 10)) : null;
+  await d.request(
+    updateItem("fund_transfers" as any, transfer.id, (doneOn ? { status: "done", date: doneOn } : { status: approved ? "approved" : "rejected" }) as any)
+  );
+  // A rejected bank pair: the money moved at the bank but the board did not
+  // ratify the fund move, so its rows go back to the feed to be paired or
+  // matched again.
+  if (!approved && pair?.rowIds.length) {
+    await releaseBankPair(orgId, String(transfer.id), pair.rowIds).catch((e) => console.error("[money-approvals] bank pair not released:", (e as Error)?.message ?? e));
+  }
+
+  const subject = await transferSubject(orgId, transfer);
+  let ledger: string | null = null;
+  if (doneOn) {
+    const names = await namesFor(orgId, input.decisions.map((x) => x.decided_by));
+    try {
+      ledger = await writeAuditEntry(
+        buildFundTransferDoneEntry({
+          organizationId: orgId,
+          organizationName: await orgName(orgId),
+          transferId: String(transfer.id),
+          from: { fundId: String(idOf(transfer.from_fund)), name: subject.fromName, kind: "", ownerVisible: subject.fromOwnerVisible },
+          to: { fundId: String(idOf(transfer.to_fund)), name: subject.toName, kind: "", ownerVisible: subject.toOwnerVisible },
+          amount: transfer.amount,
+          reason: subject.reason,
+          approvedBy: approverNames(input.decisions, names),
+          reference: transfer.reference ?? null,
+          seenAtBank: pair?.date ?? null,
+          actor: input.actor,
+          occurredAt: now,
+        })
+      );
+    } catch (e) {
+      console.error("[money-approvals] transfer ledger write failed:", e);
+    }
+  }
+
+  const recipients = new Set<string>(approval.requested_by ? [approval.requested_by] : []);
+  if (approved && !doneOn) for (const u of await moneyEnterUserIds(orgId, input.seats)) recipients.add(u);
+  const what = transferPhrase(subject);
+  await notifyUsers({
+    organizationId: orgId,
+    recipientUserIds: [...recipients],
+    category: "payment",
+    subject: approved ? "Fund transfer approved" : "Fund transfer rejected",
+    message: doneOn
+      ? `Moving ${what} was approved. The bank already shows it, so it is recorded done on ${formatDay(doneOn)}.`
+      : `Moving ${what} was ${approved ? "approved and can be recorded done" : "rejected"}.`,
+    collection: "fund_transfers",
+    item: transfer.id,
+    path: "/admin/payments",
+    origin: input.origin ?? null,
+    excludeUserId: input.actor.userId,
+  }).catch((e) => console.error("[money-approvals] transfer outcome notice failed:", e));
   return { state: view.state, ledger };
 }
 
@@ -956,6 +1156,12 @@ export async function resettleCommunity(
         if (expense) {
           reopened++;
           await notifyApprovers({ orgId, approval, view, expense: expenseSubject(expense), origin });
+        }
+      } else if (approval.transfer) {
+        const transfer = await loadTransfer(orgId, approval.transfer).catch(() => null);
+        if (transfer) {
+          reopened++;
+          await notifyApprovers({ orgId, approval, view, transfer: await transferSubject(orgId, transfer), origin });
         }
       } else if (approval.charge) {
         const charge = await loadCharge(orgId, approval.charge).catch(() => null);

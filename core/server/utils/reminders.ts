@@ -600,7 +600,23 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
       if (want.has("dues")) {
         tasks.push(
           (async () => {
-            const rows = await read<any>("payment_requests", {
+            // While QuickBooks leads (docs/spec-quickbooks.md Decided 12) no dues
+            // reminder goes out: QuickBooks invoices and reminds, and a charge the
+            // app made before connecting carries no new notice. Before the schema
+            // the collection answers 403, which means no link.
+            const leads = read<any>("quickbooks_links", {
+              filter: { organization: { _eq: org.id }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } },
+              fields: ["id"],
+              limit: 1,
+            }).then(
+              (links) => links.length > 0,
+              (e) => {
+                const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
+                if (err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403) return false;
+                throw e;
+              }
+            );
+            const [rows, quickbooksLeads] = await Promise.all([read<any>("payment_requests", {
               filter: {
                 organization: { _eq: org.id },
                 status: { _in: ["active", "partially_paid", "overdue"] },
@@ -611,7 +627,8 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 },
               },
               fields: ["id", "title", "request_type", "status", "amount_remaining", "due_date", "metadata", "unit", "member.id", "member.user"],
-            });
+            }), leads]);
+            if (quickbooksLeads) return;
             const units = [...new Set(rows.map((r) => idOf(r.unit)).filter(Boolean) as string[])];
             const residents = new Map<string, ChargeInput["residents"]>();
             if (units.length) {

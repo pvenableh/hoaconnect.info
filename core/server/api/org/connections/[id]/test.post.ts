@@ -28,7 +28,8 @@ export default defineEventHandler(async (event) => {
   const row = rows.connection?.[0] as SealedConnectionRow | undefined;
   if (!row) refuseConnection(404, "not_found");
   const category = connectionCategoryOf(row.category);
-  if (category) await requireAddon(event, orgId, CONNECTION_ADDON_BY_CATEGORY[category]);
+  const addonKey = category ? CONNECTION_ADDON_BY_CATEGORY[category] : undefined;
+  if (addonKey) await requireAddon(event, orgId, addonKey);
 
   let outcome: { ok: true } | { ok: false; reason: string; message: string };
   try {

@@ -24,14 +24,16 @@ import {
   byCategory,
   delinquencyAging,
   expenseEntriesFromExpenses,
-  incomeEntriesFromRequests,
+  incomeEntriesFromAllocations,
   monthlySeries,
-  openingBalanceFromOrg,
+  openingBalanceFromFunds,
+  entriesSinceFundOpenings,
   summarize,
   type DelinquencyReport,
   type LedgerSummary,
   type MonthlyBucket,
 } from "#core/shared/reporting/ledger";
+import { operatingFundOf } from "#core/shared/funds/balances";
 
 /**
  * `directus` arrives here as `any` (the notices engine passes its own client
@@ -73,13 +75,23 @@ export async function buildMoneyIntel(
   now: Date
 ): Promise<MoneyIntel | null> {
   try {
-    const [orgRows, requests, expenses, members] = await Promise.all([
+    const [funds, allocations, requests, expenses, members] = await Promise.all([
+      // Opening balance lives on the funds; income is what was allocated.
       directus
         .request(
-          ri("hoa_organizations", {
-            filter: { id: { _eq: organizationId } },
-            fields: ["opening_balance", "opening_balance_date"],
-            limit: 1,
+          ri("finance_funds", {
+            filter: { organization: { _eq: organizationId } },
+            fields: ["id", "kind", "status", "opening_balance", "opening_balance_date", "date_created"],
+            limit: -1,
+          })
+        )
+        .catch(() => []),
+      directus
+        .request(
+          ri("payment_allocations", {
+            filter: { organization: { _eq: organizationId } },
+            fields: ["fund", "payment_request", "kind", "amount", "date"],
+            limit: -1,
           })
         )
         .catch(() => []),
@@ -108,7 +120,7 @@ export async function buildMoneyIntel(
         .request(
           ri("payment_expenses", {
             filter: { organization: { _eq: organizationId } },
-            fields: ["id", "title", "category", "amount", "expense_date", "date_created"],
+            fields: ["id", "title", "category", "amount", "expense_date", "date_created", "fund"],
             limit: 500,
             sort: ["-expense_date"],
           })
@@ -125,11 +137,14 @@ export async function buildMoneyIntel(
         .catch(() => []),
     ]);
 
-    const opening = openingBalanceFromOrg((orgRows as any[])?.[0]);
-    const entries = [
-      ...incomeEntriesFromRequests(requests as any[]),
-      ...expenseEntriesFromExpenses(expenses as any[]),
-    ];
+    const opening = openingBalanceFromFunds(funds as any[]);
+    const requestTypes = new Map<string, string | null>((requests as any[]).map((r) => [String(r.id), r.request_type ?? null]));
+    // Every fund's opening balance summed; each entry before its own fund's date is inside it.
+    const entries = entriesSinceFundOpenings(
+      [...incomeEntriesFromAllocations(allocations as any[], requestTypes), ...expenseEntriesFromExpenses(expenses as any[])],
+      funds as any[],
+      operatingFundOf(funds as any[])
+    );
 
     // Nothing recorded at all is a real answer, not an error — and it is the
     // one case where inventing a figure would be most tempting.
@@ -162,7 +177,7 @@ export async function buildMoneyIntel(
     const gaps: string[] = [];
     if (!(expenses as any[]).length) gaps.push("no expenses have been recorded");
     if (summary.totalIncome <= 0) gaps.push("no payments have been collected yet");
-    if (!opening.openingBalance) gaps.push("no opening balance is set in Settings → Payments");
+    if (!opening.openingBalance) gaps.push("no opening balance is set on the Operating fund (Setup → Funds)");
 
     const trendLine = months.length
       ? months

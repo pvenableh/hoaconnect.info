@@ -5,7 +5,7 @@
  * charge is gone are cleared.
  */
 import { describe, it, expect } from "vitest";
-import { demoPaymentFor, planDemoPayments, SEEDED_CHARGE_NOTES } from "#core/shared/demo/receipts";
+import { demoOfflineFacts, demoPaymentFor, planDemoDeposits, planDemoPayments, SEEDED_CHARGE_NOTES } from "#core/shared/demo/receipts";
 import { DEMO_SEED_NOTE } from "#core/shared/demo/round3";
 import { chargeIdsOf, chargeReceipt, paymentMethodLabel, paymentReference, paymentsCovering } from "#core/shared/billing/charge-detail";
 
@@ -108,5 +108,58 @@ describe("demoPaymentFor", () => {
     const payments = paymentsCovering([{ id: "t-1", ...card }], "c-oct");
     expect(paymentReference(payments[0]!)).toBe("demo_ch_coct");
     expect(chargeReceipt(CHARGES[3]!, payments)).toMatchObject({ method: "Card ending 4242", amount: 250, reference: "demo_ch_coct" });
+  });
+});
+
+describe("receivables fields (docs/spec-receivables.md §2)", () => {
+  it("leaves the plan as it was until the schema is applied", () => {
+    const { create, annotate } = planDemoPayments(CHARGES, []);
+    expect(annotate).toBeUndefined();
+    expect(create.every((p) => p.method === undefined && p.received_on === undefined)).toBe(true);
+  });
+
+  it("gives each offline payment a method, a reference and the day it was received; cards get none", () => {
+    const { create } = planDemoPayments(CHARGES, [], { receivables: true });
+    const jul = create.find((p) => p.payment_request === "c-jul")!;
+    expect(jul).toMatchObject({ method: expect.any(String), received_on: "2026-07-03" });
+    expect(jul).toEqual(planDemoPayments(CHARGES, [], { receivables: true }).create.find((p) => p.payment_request === "c-jul"));
+    expect(create.find((p) => p.payment_request === "c-oct")!.method).toBeUndefined();
+    expect(paymentMethodLabel({ id: "t", ...jul })).toMatch(/received Jul 3, 2026$/);
+    expect(demoOfflineFacts("c-x", null).received_on).toBe("1970-01-01");
+  });
+
+  it("annotates the seed's older offline payments once, and not a card or a visitor's", () => {
+    const old = [
+      { id: "t-old", payment_request: "c-jul", status: "succeeded", notes: DEMO_SEED_NOTE, method: null, stripe_payment_intent_id: "manual_c-jul" },
+      { id: "t-card", payment_request: "c-oct", status: "succeeded", notes: DEMO_SEED_NOTE, method: null, stripe_payment_intent_id: "demo_pi_coct" },
+      { id: "t-real", payment_request: "c-aug", status: "succeeded", notes: null, method: null, stripe_payment_intent_id: "manual_c-aug" },
+    ];
+    const first = planDemoPayments(CHARGES, old, { receivables: true });
+    expect(first.annotate).toEqual([{ id: "t-old", ...demoOfflineFacts("c-jul", "2026-07-03T15:00:00.000Z") }]);
+    const again = old.map((p) => (p.id === "t-old" ? { ...p, method: first.annotate![0]!.method } : p));
+    expect(planDemoPayments(CHARGES, again, { receivables: true }).annotate).toEqual([]);
+  });
+});
+
+describe("planDemoDeposits", () => {
+  const pay = (id: string, amount: number, on: string, over: Record<string, unknown> = {}) => ({
+    id, status: "succeeded", amount, notes: DEMO_SEED_NOTE, method: "check", received_on: on, deposit: null, ...over,
+  });
+  const PAYMENTS = [
+    pay("t1", 250, "2026-09-03"), pay("t2", 250, "2026-09-10"), pay("t3", 125.5, "2026-10-01"),
+    pay("t4", 250, "2026-10-08"), pay("t5", 250, "2026-11-02"), pay("t6", 250, "2026-11-05"),
+  ];
+
+  it("closes the older cheques at a matching bank total and leaves the newest two open", () => {
+    const plan = planDemoDeposits({ organization: ORG, payments: PAYMENTS, existing: [] });
+    expect(plan.assign).toEqual({ closed: ["t1", "t2", "t3", "t4"], open: ["t5", "t6"] });
+    expect(plan.create.find((d) => d.key === "closed")!.row).toMatchObject({ status: "closed", bank_total: 875.5, deposit_date: "2026-10-08", notes: DEMO_SEED_NOTE });
+    expect(plan.create.find((d) => d.key === "open")!.row).toMatchObject({ status: "open", bank_total: null });
+  });
+
+  it("writes nothing once the seed has deposits, and skips filed, card and visitor payments", () => {
+    expect(planDemoDeposits({ organization: ORG, payments: PAYMENTS, existing: [{ id: "d1" }] }).create).toEqual([]);
+    const some = [pay("a", 10, "2026-01-01", { deposit: "d9" }), pay("b", 10, "2026-01-02", { method: null }), pay("c", 10, "2026-01-03", { notes: null }), pay("d", 10, "2026-01-04")];
+    expect(planDemoDeposits({ organization: ORG, payments: some, existing: [] }).create).toEqual([]);
   });
 });

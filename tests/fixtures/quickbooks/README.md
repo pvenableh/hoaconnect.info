@@ -1,0 +1,1 @@
+Hand-written from Intuit's documented sample shapes, invented people. `company-info`, `classes`, `items`, `customers`, `invoices`, `payments` and `credit-memos` are generated from core/shared/demo/quickbooks-sample.ts (a test keeps them identical); `token`, `token-refresh` and `cdc` are separate. The webhook fixture arrives with step 8.

@@ -1,0 +1,131 @@
+<!--
+  BankMatches — what the feed's open rows could be (docs/spec-bank-accounts.md
+  §4, §6, Q4, Q9). Proposals are computed on read; nothing is matched until a
+  person confirms one:
+
+    transfer pairs     Confirm. Between two funds it proposes a transfer the
+                       board approves (done on the bank's date); within one fund
+                       it only pairs the rows.
+    deposit candidates Match. A closed deposit found at the bank.
+    expense candidates Link. A paid expense of the same amount.
+
+  A manager with `billing` sees deposit candidates only (the route shapes it).
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { bankOff, errorOf, fdate, money, reasonOf, type MatchesAnswer } from "./bank";
+
+const props = defineProps<{ orgId: string; version: number }>();
+const emit = defineEmits<{ changed: [] }>();
+
+const { data, status, error, refresh } = await useAsyncData<MatchesAnswer | null>(
+  () => `bank-matches-${props.orgId}`,
+  async () => {
+    try {
+      return await $fetch<MatchesAnswer>("/api/org/bank/matches", { query: { orgId: props.orgId } });
+    } catch (e) {
+      if (bankOff(e)) return null;
+      throw e;
+    }
+  },
+  { server: false, watch: [() => props.orgId, () => props.version], default: () => null },
+);
+const pending = computed(() => status.value === "idle" || status.value === "pending");
+const viewer = computed(() => data.value?.viewer);
+const transfers = computed(() => data.value?.transfers ?? []);
+const deposits = computed(() => data.value?.deposits ?? []);
+const expenses = computed(() => data.value?.expenses ?? []);
+const total = computed(() => transfers.value.length + deposits.value.length + expenses.value.length);
+
+const busy = ref<string | null>(null);
+async function act(key: string, run: () => Promise<unknown>, done: string) {
+  if (busy.value) return;
+  busy.value = key;
+  try {
+    await run();
+    toast.success(done);
+    await refresh();
+    emit("changed");
+  } catch (e) {
+    toast.error(reasonOf(e) === "already_matched" ? "One of those rows was matched in the meantime." : errorOf(e));
+    await refresh();
+  } finally {
+    busy.value = null;
+  }
+}
+
+const confirmTransfer = (p: MatchesAnswer["transfers"][number]) =>
+  act(
+    `t-${p.out.id}`,
+    () => $fetch("/api/org/bank/matches/transfer", { method: "POST", body: { orgId: props.orgId, outId: p.out.id, inId: p.in.id } }),
+    p.sameFund ? "Rows paired" : "Transfer proposed for approval",
+  );
+const matchDeposit = (p: MatchesAnswer["deposits"][number]) =>
+  act(
+    `d-${p.transaction.id}`,
+    () => $fetch("/api/org/bank/matches/deposit", { method: "POST", body: { orgId: props.orgId, transactionId: p.transaction.id, depositId: p.deposit.id } }),
+    "Deposit matched",
+  );
+const linkExpense = (txId: string, expenseId: string) =>
+  act(`e-${txId}`, () => $fetch(`/api/org/bank/transactions/${encodeURIComponent(txId)}`, { method: "PATCH", body: { orgId: props.orgId, expense: expenseId } }), "Expense linked");
+</script>
+
+<template>
+  <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="bank-matches-title" data-testid="bank-matches">
+    <h2 id="bank-matches-title" class="type-card t-text">Matches</h2>
+    <div v-if="pending" class="py-8 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading matches" /></div>
+    <AppEmptyState v-else-if="error" icon="lucide:git-compare" title="Matches aren't available" :description="errorOf(error)" size="sm">
+      <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
+    </AppEmptyState>
+    <AppEmptyState v-else-if="!total" icon="lucide:git-compare" title="Nothing to match" description="When the bank shows a transfer between your accounts, a deposit you closed, or a payment you recorded, it is offered here." size="sm" />
+
+    <template v-else>
+      <div v-if="transfers.length" class="space-y-2" data-testid="bank-transfer-proposals">
+        <h3 class="text-sm font-medium t-text">Transfers between your accounts</h3>
+        <ul class="divide-y rounded-xl border">
+          <li v-for="p in transfers" :key="p.out.id" class="flex flex-wrap items-center gap-3 p-3" :data-pair="p.out.id">
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <p class="text-sm font-medium t-text tabular-nums">{{ money(p.amount) }} from {{ p.out.accountName }} to {{ p.in.accountName }}</p>
+              <p class="text-xs t-text-muted">
+                {{ fdate(p.out.date) }}<template v-if="p.days"> and {{ fdate(p.in.date) }}</template>
+                <template v-if="p.sameFund"> · Both hold {{ p.fromFund.name ?? "Operating" }}: the rows are only paired</template>
+                <template v-else> · {{ p.fromFund.name ?? "Operating" }} to {{ p.toFund.name ?? "a fund" }}: the board approves it</template>
+              </p>
+            </div>
+            <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :disabled="busy !== null" @click="confirmTransfer(p)">Confirm</AppButton>
+          </li>
+        </ul>
+      </div>
+
+      <div v-if="deposits.length" class="space-y-2" data-testid="bank-deposit-proposals">
+        <h3 class="text-sm font-medium t-text">Deposits found at the bank</h3>
+        <ul class="divide-y rounded-xl border">
+          <li v-for="p in deposits" :key="p.transaction.id" class="flex flex-wrap items-center gap-3 p-3" :data-deposit-row="p.transaction.id">
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <p class="text-sm font-medium t-text tabular-nums">
+                {{ p.deposit.reference ?? "Deposit" }} closed {{ fdate(p.deposit.depositDate) }} · {{ money(p.transaction.amount) }}
+              </p>
+              <p class="text-xs t-text-muted">Seen on {{ p.transaction.accountName }} {{ fdate(p.transaction.date) }}<template v-if="p.on === 'payments_total'"> · equals the payments' total, not the bank total</template></p>
+            </div>
+            <AppButton v-if="viewer?.canMatchDeposits" size="sm" variant="outline" :disabled="busy !== null" @click="matchDeposit(p)">Match</AppButton>
+          </li>
+        </ul>
+      </div>
+
+      <div v-if="expenses.length" class="space-y-2" data-testid="bank-expense-proposals">
+        <h3 class="text-sm font-medium t-text">Payments that could be expenses</h3>
+        <ul class="divide-y rounded-xl border">
+          <li v-for="x in expenses" :key="x.transaction.id" class="space-y-2 p-3" :data-expense-row="x.transaction.id">
+            <p class="text-sm font-medium t-text tabular-nums">{{ x.transaction.name ?? "Payment" }} · {{ money(Math.abs(x.transaction.amount ?? 0)) }} on {{ fdate(x.transaction.date) }}</p>
+            <ul class="space-y-1">
+              <li v-for="c in x.candidates" :key="c.id" class="flex flex-wrap items-center gap-3">
+                <span class="min-w-0 flex-1 text-sm t-text-muted">{{ c.title ?? "Expense" }}<template v-if="c.vendor"> · {{ c.vendor }}</template><template v-if="c.date"> · {{ fdate(c.date) }}</template></span>
+                <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :disabled="busy !== null" @click="linkExpense(x.transaction.id, c.id)">Link</AppButton>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </template>
+  </section>
+</template>

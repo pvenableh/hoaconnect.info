@@ -8,8 +8,14 @@ import {
   incomeEntriesFromRequests,
   expenseEntriesFromExpenses,
   delinquencyAging,
+  agingByFund,
   entriesSinceOpening,
   openingBalanceFromOrg,
+  openingBalanceFromFunds,
+  incomeEntriesFromAllocations,
+  transferEntriesForFund,
+  entriesForFund,
+  entriesSinceFundOpenings,
   toCsv,
   type LedgerEntry,
 } from "#core/shared/reporting/ledger";
@@ -357,5 +363,128 @@ describe("toCsv", () => {
     expect(toCsv(["Name"], [['Smith, Jr'], ['She said "hi"']])).toBe(
       'Name\n"Smith, Jr"\n"She said ""hi"""'
     );
+  });
+});
+
+describe("income from allocations", () => {
+  const types = new Map([["c1", "monthly_dues"], ["c2", "assessment"]]);
+  const allocs = [
+    { fund: "op", payment_request: "c1", kind: "payment", amount: "40.00", date: "2026-01-10" },
+    { fund: "op", payment_request: "c1", kind: "payment", amount: "60.00", date: "2026-02-10" },
+    { fund: "res", payment_request: "c2", kind: "payment", amount: 25, date: "2026-02-11" },
+    { fund: "op", payment_request: null, kind: "credit", amount: 15, date: "2026-02-12" },
+    { fund: "op", payment_request: "c1", kind: "refund", amount: "-30.00", date: "2026-03-01" },
+    { fund: "op", payment_request: "c1", kind: "credit_applied", amount: 15, date: "2026-03-02" },
+    { fund: "op", payment_request: null, kind: "credit_applied", amount: -15, date: "2026-03-02" },
+  ];
+  it("counts partial payments on the day they landed and nets refunds", () => {
+    const entries = incomeEntriesFromAllocations(allocs, types);
+    const series = monthlySeries(entries);
+    expect(series.map((m) => [m.month, m.income])).toEqual([["2026-01", 40], ["2026-02", 100], ["2026-03", -30]]);
+    expect(summarize(entries).totalIncome).toBe(110);
+  });
+  it("categorizes by the charge's type; no charge is credit", () => {
+    const cats = byCategory(incomeEntriesFromAllocations(allocs, types), "in").map((c) => c.category);
+    expect(cats).toContain("credit");
+    expect(cats).toContain("assessment");
+  });
+  it("filters by fund; a null fund reads as operating", () => {
+    const entries = [...incomeEntriesFromAllocations(allocs, types), ...expenseEntriesFromExpenses([{ amount: 10, expense_date: "2026-02-01", fund: null }])];
+    expect(summarize(entriesForFund(entries, "res", "op")).totalIncome).toBe(25);
+    expect(summarize(entriesForFund(entries, "op", "op")).totalExpense).toBe(10);
+    expect(entriesForFund(entries, null, "op")).toHaveLength(entries.length);
+  });
+});
+
+describe("openingBalanceFromFunds", () => {
+  const funds = [
+    { id: "res", kind: "reserve", opening_balance: "5000.00", opening_balance_date: "2026-03-01" },
+    { id: "op", kind: "operating", status: "active", opening_balance: "1200.50", opening_balance_date: "2026-01-01" },
+  ];
+  it("sums every fund's for all funds, and reads the chosen fund's when filtered", () => {
+    // Different dates: no shared as-of; each entry is cut by its own fund's date.
+    expect(openingBalanceFromFunds(funds)).toEqual({ openingBalance: 6200.5, openingBalanceAsOf: null });
+    expect(openingBalanceFromFunds(funds, "res")).toEqual({ openingBalance: 5000, openingBalanceAsOf: "2026-03-01" });
+    expect(openingBalanceFromFunds(funds.map((f) => ({ ...f, opening_balance_date: "2026-01-01" })))).toEqual({ openingBalance: 6200.5, openingBalanceAsOf: "2026-01-01" });
+  });
+  it("all funds closes on the sum of the fund balances: each entry before its own fund's date is dropped", () => {
+    const entries: LedgerEntry[] = [
+      { date: "2026-02-01", direction: "in", amount: 100, category: "assessment", fund: "res" },
+      { date: "2026-03-02", direction: "in", amount: 40, category: "assessment", fund: "res" },
+      { date: "2026-02-01", direction: "in", amount: 10, category: "monthly_dues", fund: null },
+      { date: "2025-12-31", direction: "out", amount: 7, category: "other", fund: "op" },
+    ];
+    const kept = entriesSinceFundOpenings(entries, funds, "op");
+    expect(kept.map((e) => e.amount)).toEqual([40, 10]);
+    expect(summarize(kept, openingBalanceFromFunds(funds)).closingBalance).toBe(6250.5);
+  });
+  it("is zero with no funds", () => {
+    expect(openingBalanceFromFunds([])).toEqual({ openingBalance: 0, openingBalanceAsOf: null });
+  });
+});
+
+describe("transferEntriesForFund", () => {
+  const transfers = [
+    { from_fund: "op", to_fund: "res", amount: "300.00", status: "done", date: "2026-03-01" },
+    { from_fund: { id: "res" }, to_fund: null, amount: 50, status: "done", date: "2026-04-01" },
+    { from_fund: "op", to_fund: "res", amount: 999, status: "approved", date: "2026-05-01" },
+    { from_fund: "pool", to_fund: "op", amount: 10, status: "done", date: "2026-05-01" },
+  ];
+  it("one fund: done transfers in are money in, out are money out, tagged with that fund", () => {
+    expect(transferEntriesForFund(transfers, "res", "op")).toEqual([
+      { date: "2026-03-01", direction: "in", amount: 300, category: "transfer_in", fund: "res" },
+      { date: "2026-04-01", direction: "out", amount: 50, category: "transfer_out", fund: "res" },
+    ]);
+    expect(transferEntriesForFund(transfers, "op", "op").map((e) => [e.direction, e.amount])).toEqual([
+      ["out", 300],
+      ["in", 50],
+      ["in", 10],
+    ]);
+  });
+  it("all funds: none (transfers net to zero)", () => {
+    expect(transferEntriesForFund(transfers, null, "op")).toEqual([]);
+  });
+});
+
+describe("agingByFund", () => {
+  const OP = "op";
+  const reqs = [
+    { member: "m1", unit: "u1", fund: null, amount_remaining: "100.00", due_date: "2026-02-15", status: "overdue" },
+    { member: "m2", unit: "u1", fund: { id: "res" }, amount_remaining: "250.00", due_date: "2026-01-01", status: "overdue" },
+    { member: "m1", unit: "u2", fund: "res", amount: "300.00", amount_paid: "100.00", due_date: "2026-03-10", status: "partially_paid" },
+    { member: "m3", unit: "u3", fund: "pool", amount_remaining: "40.00", due_date: "2026-03-01", status: "paid" },
+  ];
+  const byMember = (r: any) => ({ id: r.member, name: `Member ${r.member}` });
+  const byUnit = (r: any) => ({ id: r.unit, name: `Unit ${r.unit}` });
+
+  it("ages each fund on its own, null fund as Operating first, funds with nothing owed left out", () => {
+    const out = agingByFund(reqs, "2026-03-01", byMember, OP);
+    expect(out.map((f) => f.fundId)).toEqual([OP, "res"]);
+    expect(out[0]!.report.totals).toMatchObject({ d1_30: 100, outstanding: 100 });
+    const res = out[1]!.report;
+    expect(res.totals).toMatchObject({ current: 200, d31_60: 250, outstanding: 450 });
+    expect(res.rows.map((r) => [r.memberId, r.memberName, r.outstanding])).toEqual([
+      ["m2", "Member m2", 250],
+      ["m1", "Member m1", 200],
+    ]);
+  });
+
+  it("ages by unit when the resolver names units", () => {
+    const res = agingByFund(reqs, "2026-03-01", byUnit, OP).find((f) => f.fundId === "res")!.report;
+    expect(res.rows.map((r) => [r.memberId, r.memberName, r.outstanding])).toEqual([
+      ["u1", "Unit u1", 250],
+      ["u2", "Unit u2", 200],
+    ]);
+  });
+
+  it("filters to one fund, and the per-fund totals add up to the fund-blind report", () => {
+    const out = agingByFund(reqs, "2026-03-01", byMember, OP);
+    expect(out.find((f) => f.fundId === "pool")).toBeUndefined();
+    const all = delinquencyAging(reqs, "2026-03-01", (m) => ({ id: String(m), name: String(m) }));
+    expect(out.reduce((t, f) => t + f.report.totals.outstanding, 0)).toBe(all.totals.outstanding);
+  });
+
+  it("returns nothing for no requests", () => {
+    expect(agingByFund([], "2026-03-01", byMember, OP)).toEqual([]);
   });
 });

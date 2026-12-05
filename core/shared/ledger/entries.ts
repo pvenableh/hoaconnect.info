@@ -27,6 +27,8 @@ import type { LedgerActor, LedgerEntry, LedgerVisibility } from "./entry";
 import { LEDGER_SCHEMA_VERSION } from "./entry";
 import { defaultVisibilityFor } from "./events";
 import { ideaLedgerOutcome } from "../ideas/status";
+import { levelLabel, type FinanceLevel } from "../finance/levels";
+import { reportPeriodLabel } from "../finance/reports";
 import {
   MANAGER_GRANT_KEYS,
   grantLabel,
@@ -34,6 +36,8 @@ import {
   normalizeGrants,
   type ManagerGrantKey,
 } from "../transition/grants";
+import { METHOD_LABELS, isOfflineMethod } from "../receivables/record";
+import { depositClosedSummary, type DepositTotals } from "../receivables/deposits";
 
 
 export interface GrantChangeSubject {
@@ -1033,7 +1037,19 @@ function expensePayload(e: ExpenseSubject, organizationName: string | null) {
   };
 }
 
-export type MoneyApprovalKind = "spend" | "void" | "waive" | "move";
+export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer";
+
+/** A fund transfer as a ledger subject (docs/spec-funds.md §2). */
+export interface TransferSubject {
+  readonly transferId: string;
+  readonly fromName: string;
+  readonly toName: string;
+  readonly amount: unknown;
+  readonly reason: string;
+}
+
+/** "$5,000.00 from Operating to Reserve", for a decision or a notice. */
+export const transferPhrase = (t: TransferSubject): string => `${formatMoney(toLedgerAmount(t.amount))} from ${t.fromName} to ${t.toName}`;
 
 /**
  * An owner charge, as a waiver names it. It names a household, so every
@@ -1122,6 +1138,8 @@ export function buildMoneyDecisionEntry(input: {
   readonly expense?: ExpenseSubject | null;
   /** A waiver's charge. */
   readonly charge?: ChargeSubject | null;
+  /** A transfer's subject. */
+  readonly transfer?: TransferSubject | null;
   readonly decision: "approve" | "reject";
   /** The office label they held when they decided ("President"). */
   readonly officeLabel: string | null;
@@ -1132,7 +1150,9 @@ export function buildMoneyDecisionEntry(input: {
   const who = nameWithOffice(input.actor.name, input.officeLabel);
   const verb = input.decision === "approve" ? "approved" : "rejected";
   const what =
-    input.kind === "waive" && input.charge
+    input.kind === "transfer" && input.transfer
+      ? `moving ${transferPhrase(input.transfer)} between funds`
+      : input.kind === "waive" && input.charge
       ? `waiving ${waiverPhrase(input.charge)}`
       : input.kind === "move" && input.charge
         ? `moving ${movePhrase(input.charge)}`
@@ -1151,9 +1171,18 @@ export function buildMoneyDecisionEntry(input: {
     visibility: defaultVisibilityFor("money_decision"),
     summary: `${who} ${verb} ${what}.`,
     payload: {
-      ...((input.kind === "waive" || input.kind === "move") && input.charge
-        ? chargePayload(input.charge, input.organizationName)
-        : expensePayload(input.expense!, input.organizationName)),
+      ...(input.kind === "transfer" && input.transfer
+        ? {
+            organization_name: input.organizationName,
+            transfer_id: input.transfer.transferId,
+            from_fund: input.transfer.fromName,
+            to_fund: input.transfer.toName,
+            amount: toLedgerAmount(input.transfer.amount),
+            reason: input.transfer.reason,
+          }
+        : (input.kind === "waive" || input.kind === "move") && input.charge
+          ? chargePayload(input.charge, input.organizationName)
+          : expensePayload(input.expense!, input.organizationName)),
       approval_id: input.approvalId,
       kind: input.kind,
       round: input.round,
@@ -1483,8 +1512,23 @@ export interface PaymentSubject {
   readonly description?: string | null;
   /** "card", "us_bank_account", "offline". Deliberately NOT the last four digits. */
   readonly method?: string | null;
-  /** The Stripe PaymentIntent id, or the manual reference. */
+  /** The Stripe PaymentIntent id, or the manual reference. Offline (Phase 3): the check or confirmation number. */
   readonly reference?: string | null;
+  /** Offline payments: the day it was received (`YYYY-MM-DD`). */
+  readonly receivedOn?: string | null;
+  /** Offline payments: the deposit it went into. */
+  readonly deposit?: string | null;
+}
+
+/** Why an offline payment was reversed (docs/spec-receivables.md §2). */
+export type OfflineReversalReason = "returned" | "refund" | "entered_in_error";
+
+/** "Check 1042", "Cash": how an offline payment reads at the start of a sentence. */
+export function offlinePaymentPhrase(p: Pick<PaymentSubject, "method" | "reference">): string | null {
+  if (!isOfflineMethod(p.method)) return null;
+  const label = p.method === "other" ? "Payment" : METHOD_LABELS[p.method];
+  const ref = p.reference?.trim();
+  return ref ? `${label} ${ref}` : label;
 }
 
 /**
@@ -1527,8 +1571,13 @@ export function buildPaymentRecordedEntry(input: {
 
   // A payment taken online and a payment a manager marked received are
   // different claims about the world, and the sentence says which it is.
-  const summary =
-    input.source === "manual"
+  // An offline payment entered with its method (Phase 3) says how and when:
+  // "Check 1042 for $350.00 from Nina Alvarez, received Dec 2, 2026."
+  const offline = input.source === "manual" ? offlinePaymentPhrase(p) : null;
+  const received = p.receivedOn ? `, received ${formatDay(p.receivedOn)}` : "";
+  const summary = offline
+    ? `${offline} for ${money} from ${who}${forWhat}${received}.`
+    : input.source === "manual"
       ? `${who}'s payment of ${money} was recorded${forWhat}, received outside the app.`
       : `${who} paid ${money}${forWhat}.`;
 
@@ -1554,6 +1603,8 @@ export function buildPaymentRecordedEntry(input: {
       source: input.source,
       method: p.method ?? null,
       reference: p.reference ?? null,
+      received_on: p.receivedOn ?? null,
+      deposit: p.deposit ?? null,
     },
   };
 }
@@ -1578,6 +1629,10 @@ export function buildPaymentRefundedEntry(input: {
   readonly organizationName: string | null;
   readonly payment: PaymentSubject;
   readonly fullyRefunded: boolean;
+  /** Absent reads `stripe`. `manual` is an offline reversal (Phase 3). */
+  readonly source?: PaymentSource;
+  /** Offline reversals: why. */
+  readonly reason?: OfflineReversalReason | null;
   readonly actor: LedgerActor;
   readonly occurredAt: string;
 }): LedgerEntry | null {
@@ -1589,9 +1644,14 @@ export function buildPaymentRefundedEntry(input: {
   const who = p.memberName?.trim() || p.unitLabel?.trim() || "a household";
   const description = p.description?.trim() || null;
   const forWhat = description ? ` (${description})` : "";
-  const summary = input.fullyRefunded
-    ? `${money} was refunded to ${who}${forWhat} — the payment in full.`
-    : `${money} was refunded to ${who}${forWhat} — part of the payment.`;
+  const part = input.fullyRefunded ? "the payment in full" : "part of the payment";
+  const source: PaymentSource = input.source ?? "stripe";
+  const offline = source === "manual" ? offlinePaymentPhrase(p) ?? "Payment" : null;
+  let summary: string;
+  if (offline && input.reason === "returned") summary = `${offline} from ${who}${forWhat} was returned: ${money} reversed, ${part}.`;
+  else if (offline && input.reason === "entered_in_error") summary = `${offline} from ${who}${forWhat} was entered in error: ${money} reversed, ${part}.`;
+  else if (offline) summary = `${money} was refunded to ${who}${forWhat} outside the app — ${part}.`;
+  else summary = `${money} was refunded to ${who}${forWhat} — ${part}.`;
 
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
@@ -1614,6 +1674,65 @@ export function buildPaymentRefundedEntry(input: {
       description,
       fully_refunded: input.fullyRefunded,
       reference: p.reference ?? null,
+      ...(source === "manual"
+        ? { source, reason: input.reason ?? null, method: p.method ?? null, received_on: p.receivedOn ?? null }
+        : {}),
+    },
+  };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * deposit_closed
+ * ────────────────────────────────────────────────────────────────────────── */
+
+export interface DepositSubject {
+  readonly depositId: string;
+  /** The day it went to the bank. */
+  readonly depositDate: string | null;
+  /** The slip number. */
+  readonly reference?: string | null;
+}
+
+/**
+ * The entry for a deposit taken to the bank (docs/spec-receivables.md §2).
+ * Board-only (the catalogue's default), and it never names a household: it
+ * carries the count, the summed total and the bank's figure, nothing per
+ * payment.
+ *
+ *   "Deposit of 12 payments, $4,310.00, closed Dec 4 (slip 88); the bank total is $20.00 less."
+ */
+export function buildDepositClosedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly deposit: DepositSubject;
+  readonly totals: DepositTotals;
+  readonly currency?: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const d = input.deposit;
+  const t = input.totals;
+  const dollars = (c: number | null) => (c == null ? null : Math.round(c) / 100);
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "deposit_closed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("deposit_closed"),
+    summary: depositClosedSummary({ totals: t, depositDate: d.depositDate, reference: d.reference, currency: input.currency }),
+    payload: {
+      organization_name: input.organizationName,
+      deposit_id: d.depositId,
+      deposit_date: d.depositDate,
+      reference: d.reference?.trim() || null,
+      count: t.count,
+      total: dollars(t.totalCents),
+      bank_total: dollars(t.bankCents),
+      difference: dollars(t.differenceCents),
+      currency: (input.currency || "USD").toUpperCase(),
     },
   };
 }
@@ -1948,5 +2067,477 @@ export function buildMemberRestrictionEntry(input: {
       ends_at: input.endsAt,
       member_note: input.memberNote,
     },
+  };
+}
+
+// ── Funds (docs/spec-funds.md §2, Community Ledger) ─────────────────────────
+
+export interface FundSubject {
+  readonly fundId: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly purpose?: string | null;
+  /** Owners see the fund's entries only when this is true (Q1). */
+  readonly ownerVisible: boolean;
+}
+
+const fundPayload = (f: FundSubject, organizationName: string | null) => ({
+  organization_name: organizationName,
+  fund_id: f.fundId,
+  fund_name: f.name,
+  kind: f.kind,
+  purpose: f.purpose?.trim() || null,
+  owner_visible: f.ownerVisible,
+});
+
+/** Owners for an owner-visible fund, else the catalogue's default (board). */
+const fundVisibility = (eventType: string, ownerVisible: boolean): LedgerVisibility =>
+  ownerVisible ? "owners" : defaultVisibilityFor(eventType);
+
+/**
+ *   "Ada Admin opened the Roof Reserve fund: for the 2030 re-roofing."
+ */
+export function buildFundOpenedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly fund: FundSubject;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const purpose = input.fund.purpose?.trim();
+  const tail = purpose ? `: ${purpose}${/[.!?]$/.test(purpose) ? "" : "."}` : ".";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "fund_opened",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: fundVisibility("fund_opened", input.fund.ownerVisible),
+    summary: `${input.actor.name} opened the ${input.fund.name} fund${tail}`,
+    payload: fundPayload(input.fund, input.organizationName),
+  };
+}
+
+/**
+ *   "Ada Admin closed the Pool Assessment fund with $0.00 left."
+ */
+export function buildFundClosedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly fund: FundSubject;
+  /** What the fund held when it closed. */
+  readonly balance: unknown;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const balance = toLedgerAmount(input.balance);
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "fund_closed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: fundVisibility("fund_closed", input.fund.ownerVisible),
+    summary: `${input.actor.name} closed the ${input.fund.name} fund with ${formatMoney(balance)} left.`,
+    payload: { ...fundPayload(input.fund, input.organizationName), balance },
+  };
+}
+
+/**
+ *   "$5,000.00 moved from Operating to Reserve: Annual contribution. Approved by …"
+ * Owners see it only when both funds are owner-visible (Q1).
+ */
+export function buildFundTransferDoneEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly transferId: string;
+  readonly from: FundSubject;
+  readonly to: FundSubject;
+  readonly amount: unknown;
+  readonly reason: string;
+  readonly approvedBy: readonly string[];
+  readonly reference?: string | null;
+  /** A bank-pair transfer: the day the bank shows it (the later of its two rows). */
+  readonly seenAtBank?: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const amount = toLedgerAmount(input.amount);
+  const reason = input.reason.trim();
+  const seen = input.seenAtBank ? `, seen at the bank on ${formatDay(input.seenAtBank)}` : "";
+  const tail = reason ? `${seen}: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : `${seen}.`;
+  const by = input.approvedBy.length ? ` Approved by ${andList(input.approvedBy)}.` : "";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "fund_transfer_done",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: fundVisibility("fund_transfer_done", input.from.ownerVisible && input.to.ownerVisible),
+    summary: `${formatMoney(amount)} moved from ${input.from.name} to ${input.to.name}${tail}${by}`,
+    payload: {
+      organization_name: input.organizationName,
+      transfer_id: input.transferId,
+      from_fund: { fund_id: input.from.fundId, name: input.from.name },
+      to_fund: { fund_id: input.to.fundId, name: input.to.name },
+      amount,
+      reason,
+      approved_by: [...input.approvedBy],
+      reference: input.reference ?? null,
+      ...(input.seenAtBank ? { seen_at_bank: input.seenAtBank } : {}),
+    },
+  };
+}
+
+/**
+ *   "A $40,000.00 special assessment for the roof, $400.00 per unit, due Jan 15, 2027."
+ * Owners see it (the catalogue's default). It carries the totals and the
+ * schedule only: never a household, a unit number or a member.
+ */
+export function buildSpecialAssessmentPublishedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly fund: FundSubject;
+  readonly purpose: string;
+  readonly totalCents: number;
+  readonly unitCount: number;
+  /** Smallest and largest per-unit share, in cents (equal under an equal split). */
+  readonly perUnitMinCents: number;
+  readonly perUnitMaxCents: number;
+  readonly installments: ReadonlyArray<{ readonly dueDate: string; readonly share: number }>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const purpose = input.purpose.trim().replace(/[.!?]+$/, "");
+  const total = input.totalCents / 100;
+  const min = input.perUnitMinCents / 100;
+  const max = input.perUnitMaxCents / 100;
+  const perUnit = min === max ? `${formatMoney(min)} per unit` : `${formatMoney(min)} to ${formatMoney(max)} per unit`;
+  const first = input.installments[0]?.dueDate ?? "";
+  const when =
+    input.installments.length > 1
+      ? `in ${input.installments.length} installments, the first due ${formatDay(first)}`
+      : `due ${formatDay(first)}`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "special_assessment_published",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("special_assessment_published"),
+    summary: `A ${formatMoney(total)} special assessment for ${purpose}, ${perUnit}, ${when}.`,
+    payload: {
+      organization_name: input.organizationName,
+      fund_id: input.fund.fundId,
+      fund_name: input.fund.name,
+      purpose,
+      total,
+      unit_count: input.unitCount,
+      per_unit_min: min,
+      per_unit_max: max,
+      installments: input.installments.map((i) => ({ due_date: i.dueDate, share: i.share })),
+    },
+  };
+}
+
+/** The report a ledger entry describes. Never carries a household. */
+export interface FinancialReportSubject {
+  readonly reportId: string;
+  readonly title: string;
+  readonly reportType: string;
+  readonly periodStart: string | null;
+  readonly periodEnd: string;
+  /** Owners see the entry only when the report is for owners. */
+  readonly audience: "owners" | "board";
+}
+
+function reportPayload(report: FinancialReportSubject, organizationName: string | null) {
+  return {
+    organization_name: organizationName,
+    report_id: report.reportId,
+    title: report.title,
+    report_type: report.reportType,
+    period_start: report.periodStart,
+    period_end: report.periodEnd,
+    audience: report.audience,
+  };
+}
+
+const reportVisibility = (report: FinancialReportSubject, eventType: string): LedgerVisibility =>
+  report.audience === "owners" ? "owners" : defaultVisibilityFor(eventType);
+
+/**
+ *   "The board published the 2026 budget (Jan–Dec 2026)."
+ * Owners see it when the report's audience is owners, else the board only.
+ */
+export function buildFinancialReportPublishedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly report: FinancialReportSubject;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const r = input.report;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "financial_report_published",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: reportVisibility(r, "financial_report_published"),
+    summary: `The board published the ${r.title} (${reportPeriodLabel(r.periodStart, r.periodEnd)}).`,
+    payload: reportPayload(r, input.organizationName),
+  };
+}
+
+/**
+ *   "The June 2026 income statement was withdrawn: posted to the wrong year."
+ * Visible as the published entry was.
+ */
+export function buildFinancialReportWithdrawnEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly report: FinancialReportSubject;
+  readonly reason: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const r = input.report;
+  const reason = input.reason.trim();
+  const tail = reason ? `: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : ".";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "financial_report_withdrawn",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: reportVisibility(r, "financial_report_withdrawn"),
+    summary: `The ${r.title} was withdrawn${tail}`,
+    payload: { ...reportPayload(r, input.organizationName), reason },
+  };
+}
+
+/**
+ *   "Finances set to Collect (was Track)."
+ * Board-only. The payload lists the funds left holding a balance.
+ */
+export function buildFinanceLevelChangedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly from: FinanceLevel;
+  readonly to: FinanceLevel;
+  readonly fundsWithBalance: ReadonlyArray<{ readonly name: string; readonly cents: number }>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "finance_level_changed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("finance_level_changed"),
+    summary: `Finances set to ${levelLabel(input.to)} (was ${levelLabel(input.from)}).`,
+    payload: {
+      organization_name: input.organizationName,
+      from: input.from,
+      to: input.to,
+      funds_with_balance: input.fundsWithBalance.map((f) => ({ name: f.name, amount: f.cents / 100 })),
+    },
+  };
+}
+
+// ── Bank accounts (docs/spec-bank-accounts.md §2, Community Ledger) ─────────
+
+/** "Operating checking ••1234": a bank account as an entry names it. */
+export const bankAccountPhrase = (a: { readonly name?: string | null; readonly mask?: string | null }): string =>
+  `${a.name?.trim() || "Account"}${a.mask ? ` ••${a.mask}` : ""}`;
+
+function bankBase(type: "bank_connected" | "bank_disconnected" | "bank_account_mapped" | "deposit_matched", organizationId: string, actor: LedgerActor, occurredAt: string) {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: organizationId,
+    event_type: type,
+    occurred_at: occurredAt,
+    actor_user: actor.userId,
+    actor_name: actor.name,
+    actor_email: actor.email,
+    visibility: defaultVisibilityFor(type),
+  } as const;
+}
+
+/** "First Platypus Bank connected: Operating checking ••1234, Reserve savings ••5678." */
+export function buildBankConnectedEntry(input: {
+  readonly organizationId: string;
+  readonly institution: string;
+  readonly accounts: ReadonlyArray<{ readonly name?: string | null; readonly mask?: string | null }>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const names = input.accounts.map(bankAccountPhrase);
+  return {
+    ...bankBase("bank_connected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.institution} connected${names.length ? `: ${names.join(", ")}` : ""}.`,
+    payload: { institution: input.institution, accounts: input.accounts.map((a) => ({ name: a.name ?? null, mask: a.mask ?? null })) },
+  };
+}
+
+/** "First Platypus Bank disconnected; its history stays." */
+export function buildBankDisconnectedEntry(input: {
+  readonly organizationId: string;
+  readonly institution: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...bankBase("bank_disconnected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.institution} disconnected; its history stays.`,
+    payload: { institution: input.institution },
+  };
+}
+
+/** "Reserve savings ••5678 now holds the Reserve fund." */
+export function buildBankAccountMappedEntry(input: {
+  readonly organizationId: string;
+  readonly account: { readonly id?: string; readonly name?: string | null; readonly mask?: string | null };
+  readonly fundName: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...bankBase("bank_account_mapped", input.organizationId, input.actor, input.occurredAt),
+    summary: `${bankAccountPhrase(input.account)} now holds the ${input.fundName} fund.`,
+    payload: { account: input.account.id ?? null, accountName: input.account.name ?? null, mask: input.account.mask ?? null, fund: input.fundName },
+  };
+}
+
+/**
+ *   "Deposit closed Dec 4, 2026 ($4,310.00) found on Operating checking ••1234 on Dec 6, 2026."
+ * Board-only (the catalogue's default). Never names a household: the deposit
+ * is told by its day and the bank's amount.
+ */
+export function buildDepositMatchedEntry(input: {
+  readonly organizationId: string;
+  readonly depositId: string;
+  readonly depositDate: string | null;
+  readonly transactionId: string;
+  /** The feed row's amount, in dollars. */
+  readonly amount: unknown;
+  readonly bankDate: string;
+  readonly account: { readonly id?: string | null; readonly name?: string | null; readonly mask?: string | null };
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const amount = toLedgerAmount(input.amount);
+  const closed = input.depositDate ? ` closed ${formatDay(input.depositDate)}` : "";
+  return {
+    ...bankBase("deposit_matched", input.organizationId, input.actor, input.occurredAt),
+    summary: `Deposit${closed} (${formatMoney(amount)}) found on ${bankAccountPhrase(input.account)} on ${formatDay(input.bankDate)}.`,
+    payload: {
+      deposit_id: input.depositId,
+      deposit_date: input.depositDate,
+      transaction_id: input.transactionId,
+      amount,
+      bank_date: input.bankDate,
+      account: { id: input.account.id ?? null, name: input.account.name ?? null, mask: input.account.mask ?? null },
+    },
+  };
+}
+
+// ── QuickBooks Online (docs/spec-quickbooks.md §2, Community Ledger) ────────
+// No entry per mirrored row: only the link's life (connect, the first copy,
+// disconnect, a change of company). Matching and fund mapping write none (§2).
+
+type QuickbooksEvent = "quickbooks_connected" | "quickbooks_backfill_done" | "quickbooks_disconnected" | "quickbooks_company_changed";
+
+function quickbooksBase(type: QuickbooksEvent, organizationId: string, actor: LedgerActor, occurredAt: string) {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: organizationId,
+    event_type: type,
+    occurred_at: occurredAt,
+    actor_user: actor.userId,
+    actor_name: actor.name,
+    actor_email: actor.email,
+    visibility: defaultVisibilityFor(type),
+  } as const;
+}
+
+/** "Harbor Books (QuickBooks) connected by Pat Park. QuickBooks now leads invoices and payments." */
+export function buildQuickbooksConnectedEntry(input: {
+  readonly organizationId: string;
+  readonly company: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...quickbooksBase("quickbooks_connected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.company} (QuickBooks) connected by ${input.actor.name}. QuickBooks now leads invoices and payments.`,
+    payload: { company: input.company },
+  };
+}
+
+/** "QuickBooks disconnected by Pat Park. Copied rows are kept, read-only." */
+export function buildQuickbooksDisconnectedEntry(input: {
+  readonly organizationId: string;
+  readonly company: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...quickbooksBase("quickbooks_disconnected", input.organizationId, input.actor, input.occurredAt),
+    summary: `QuickBooks disconnected by ${input.actor.name}. Copied rows are kept, read-only.`,
+    payload: { company: input.company },
+  };
+}
+
+/** "QuickBooks company changed from Harbor Books to Harbor HOA; nothing before Dec 4, 2026 is imported from the new one." */
+export function buildQuickbooksCompanyChangedEntry(input: {
+  readonly organizationId: string;
+  readonly from: string;
+  readonly to: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const cutover = input.occurredAt.slice(0, 10);
+  return {
+    ...quickbooksBase("quickbooks_company_changed", input.organizationId, input.actor, input.occurredAt),
+    summary: `QuickBooks company changed from ${input.from} to ${input.to}; nothing before ${formatDay(cutover)} is imported from the new one.`,
+    payload: { from: input.from, to: input.to, cutover_date: cutover },
+  };
+}
+
+/** "Copied 1,240 invoices and 1,198 payments from QuickBooks; 3 customers wait on matching." */
+export function buildQuickbooksBackfillDoneEntry(input: {
+  readonly organizationId: string;
+  readonly invoices: number;
+  readonly payments: number;
+  /** Customers neither confirmed nor ignored. */
+  readonly waiting: number;
+  readonly company: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const s = (x: number) => (x === 1 ? "" : "s");
+  const { invoices, payments, waiting } = input;
+  return {
+    ...quickbooksBase("quickbooks_backfill_done", input.organizationId, input.actor, input.occurredAt),
+    summary: `Copied ${n(invoices)} invoice${s(invoices)} and ${n(payments)} payment${s(payments)} from QuickBooks; ${n(waiting)} customer${s(waiting)} wait${waiting === 1 ? "s" : ""} on matching.`,
+    payload: { invoices, payments, waiting, company: input.company },
   };
 }

@@ -25,6 +25,7 @@ vi.mock("stripe", () => {
 
 vi.mock("@directus/sdk", () => ({
   createItem: (collection: string, data: unknown) => ({ cmd: "createItem", collection, data }),
+  createItems: (collection: string, data: unknown) => ({ cmd: "createItems", collection, data }),
   updateItem: (collection: string, id: string, data: unknown) => ({
     cmd: "updateItem",
     collection,
@@ -49,6 +50,8 @@ const handler = (await import("#core/server/api/stripe/webhook.post")).default a
 const ORG = "11111111-1111-4111-8111-111111111111";
 const MEMBER = "22222222-2222-4222-8222-222222222222";
 const REQUEST = "33333333-3333-4333-8333-333333333333";
+const OPERATING = "fund-operating";
+const RESERVE = "fund-reserve";
 const event = {} as H3Event;
 
 type Cmd = { cmd: string; collection: string; id?: string; data?: any; query?: any };
@@ -64,7 +67,7 @@ let closeWaiversOfPaidCharge: ReturnType<typeof vi.fn>;
 
 /** Every command the handler sent to Directus, in order. */
 const commands = () => directusRequest.mock.calls.map((c) => c[0] as Cmd);
-const writes = (cmd: "createItem" | "updateItem", collection: string) =>
+const writes = (cmd: "createItem" | "createItems" | "updateItem", collection: string) =>
   commands().filter((c) => c.cmd === cmd && c.collection === collection);
 
 const paymentIntent = (over: Record<string, any> = {}) => ({
@@ -89,7 +92,13 @@ const fire = async (type: string, object: unknown, account?: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  reads = { payment_transactions: [], hoa_organizations: [], billing_accounts: [] };
+  reads = {
+    payment_transactions: [],
+    hoa_organizations: [],
+    billing_accounts: [],
+    finance_funds: [{ id: OPERATING, kind: "operating", status: "active" }],
+    payment_allocations: [],
+  };
   creditWallet = vi.fn(async () => ({ credited: true, balanceCredits: 1000 }));
   notifyPaymentReceived = vi.fn(async () => true);
   notifySubscriptionActivated = vi.fn(async () => true);
@@ -321,6 +330,7 @@ describe("payment_intent.succeeded with metadata.charge_ids (one payment, severa
   });
 
   const updates = () => Object.fromEntries(writes("updateItem", "payment_requests").map((u) => [u.id, u.data]));
+  const allocations = () => writes("createItems", "payment_allocations").flatMap((c) => c.data as any[]);
 
   it("settles the oldest due charge first, then the next, regardless of the ids' order", async () => {
     await fire("payment_intent.succeeded", multi([C, B, A], 25000)); // $250 toward $100 + $200 + $250
@@ -340,12 +350,46 @@ describe("payment_intent.succeeded with metadata.charge_ids (one payment, severa
     expect(u[C]).toMatchObject({ amount_paid: 300, amount_remaining: 0, status: "paid" });
   });
 
-  it("puts an overpayment on the last charge rather than dropping it", async () => {
+  it("books an overpayment as the member's credit in Operating, never above a charge's amount", async () => {
     await fire("payment_intent.succeeded", multi([A, B], 35000)); // $50 more than A + B
 
     const u = updates();
     expect(u[A]).toMatchObject({ amount_paid: 100, status: "paid" });
-    expect(u[B]).toMatchObject({ amount_paid: 250, amount_remaining: 0, status: "paid" });
+    expect(u[B]).toMatchObject({ amount_paid: 200, amount_remaining: 0, status: "paid" });
+    const rows = allocations();
+    expect(rows.map((r) => [r.kind, r.payment_request, r.amount])).toEqual([
+      ["payment", A, 100],
+      ["payment", B, 200],
+      ["credit", null, 50],
+    ]);
+    expect(rows.find((r) => r.kind === "credit")).toMatchObject({ fund: OPERATING, member: MEMBER });
+  });
+
+  it("writes one allocation row per charge paid, in one request, with the charge's fund (none: Operating)", async () => {
+    reads.payment_requests = reads.payment_requests!.map((c) => (c.id === B ? { ...c, fund: RESERVE } : c));
+    await fire("payment_intent.succeeded", multi([A, B, C], 55000));
+
+    expect(writes("createItems", "payment_allocations")).toHaveLength(1);
+    expect(allocations()).toEqual([
+      expect.objectContaining({ organization: ORG, transaction: "new-row", member: MEMBER, kind: "payment", payment_request: A, fund: OPERATING, amount: 100 }),
+      expect.objectContaining({ kind: "payment", payment_request: B, fund: RESERVE, amount: 200 }),
+      expect.objectContaining({ kind: "payment", payment_request: C, fund: OPERATING, amount: 250 }),
+    ]);
+    expect(allocations().every((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date))).toBe(true);
+  });
+
+  it("reads the charges through the payment's organization", async () => {
+    await fire("payment_intent.succeeded", multi([A, B], 30000));
+    const read = commands().find((c) => c.cmd === "readItems" && c.collection === "payment_requests");
+    expect(read!.query.filter).toEqual({ id: { _in: [A, B] }, organization: { _eq: ORG } });
+  });
+
+  it("puts the split on the ledger entry: per fund, and the credit", async () => {
+    const ledger: any[] = [];
+    vi.stubGlobal("writeAuditEntry", async (e: any) => ledger.push(e));
+    reads.hoa_organizations = [{ id: ORG, name: "Oak Court" }];
+    await fire("payment_intent.succeeded", multi([A, B], 35000));
+    expect(ledger[0].payload).toMatchObject({ allocations: [{ fund: OPERATING, amount: 300 }], credit: 50 });
   });
 
   it("links the transaction to the first charge and records the whole amount once", async () => {
@@ -370,6 +414,7 @@ describe("payment_intent.succeeded with metadata.charge_ids (one payment, severa
     await fire("payment_intent.succeeded", multi([A, B], 30000));
     expect(writes("updateItem", "payment_requests")).toHaveLength(0);
     expect(writes("createItem", "payment_transactions")).toHaveLength(0);
+    expect(writes("createItems", "payment_allocations")).toHaveLength(0);
   });
 });
 

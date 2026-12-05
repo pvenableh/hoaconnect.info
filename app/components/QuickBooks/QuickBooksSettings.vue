@@ -1,0 +1,252 @@
+<!--
+  QuickBooksSettings — Setup › QuickBooks (docs/spec-quickbooks.md §6). One
+  component for three doors: the admin's Setup page, a billing manager's
+  /manage/quickbooks and the Money hub's /admin/quickbooks (board seats read). What each person may do comes from the status answer's
+  `access` (§3), not from which door they used: connect, disconnect and fund
+  mapping are the admin's; matching and Sync now are the admin's and a billing
+  manager's; everyone else here reads.
+
+  Before the QuickBooks schema is applied (or below the Track level) the routes
+  say so, and the page says it calmly: nothing to click, no error wall. With no
+  Intuit keys on the server, Connect answers 503 and the page says so in a line.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import {
+  LINK_STATUS, NOT_CONFIGURED_TEXT, OFF_TEXT, connectErrorText, errorOf, fdate, ftime, qboOff, reasonOf, runSummary,
+  type QboStatus,
+} from "./quickbooks";
+
+const props = withDefaults(defineProps<{ backTo?: string; backLabel?: string }>(), { backTo: "/admin/settings", backLabel: "Settings" });
+
+const { selectedOrgId } = await useSelectedOrg();
+const { buildOrgPath } = useOrgNavigation();
+const { confirm } = useConfirm();
+const route = useRoute();
+const router = useRouter();
+
+interface Loaded { off: "schema" | "level" | null; status: QboStatus | null }
+const { data, status: loadState, error, refresh } = await useAsyncData<Loaded>(
+  () => `qbo-status-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return { off: null, status: null };
+    try {
+      return { off: null, status: await $fetch<QboStatus>("/api/org/quickbooks", { query: { orgId: selectedOrgId.value } }) };
+    } catch (e) {
+      const off = qboOff(e);
+      if (off) return { off, status: null };
+      throw e;
+    }
+  },
+  { server: false, watch: [selectedOrgId], default: () => ({ off: null, status: null }) },
+);
+const pending = computed(() => loadState.value === "idle" || loadState.value === "pending");
+const off = computed(() => data.value?.off ?? null);
+const qbo = computed(() => data.value?.status ?? null);
+const link = computed(() => qbo.value?.link ?? null);
+const live = computed(() => !!link.value && link.value.status !== "frozen");
+const access = computed(() => qbo.value?.access);
+
+// ── Notices from the return trip: ?connected=1 and ?error=<reason> ───────────
+const notice = ref<{ kind: "ok" | "error"; text: string } | null>(null);
+onMounted(() => {
+  const { connected, error: reason, ...rest } = route.query;
+  if (connected === "1") notice.value = { kind: "ok", text: "QuickBooks is connected. The first copy is starting; customers wait on you to match them." };
+  else if (typeof reason === "string" && reason) notice.value = { kind: "error", text: connectErrorText(reason) };
+  else return;
+  void router.replace({ query: rest });
+});
+
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+const tab = ref("status");
+const tabs = computed(() => {
+  const items: Array<{ value: string; label: string; count?: number }> = [{ value: "status", label: "Status" }];
+  if (link.value) {
+    // A board seat reads the status, funds and log; the customer list is the matchers' (§3).
+    if (access.value?.canMatchCustomers) items.push({ value: "customers", label: "Customers", count: qbo.value?.unmatched ?? 0 });
+    items.push({ value: "funds", label: "Funds", count: qbo.value?.unmapped ?? 0 });
+    items.push({ value: "runs", label: "Sync log" });
+  }
+  return items;
+});
+watch(tabs, (t) => {
+  if (!t.some((x) => x.value === tab.value)) tab.value = "status";
+});
+
+// ── Connect ──────────────────────────────────────────────────────────────────
+const connecting = ref<"quickbooks" | "demo" | null>(null);
+const connectError = ref("");
+const notConfigured = ref(false);
+
+async function connect(provider: "quickbooks" | "demo") {
+  if (connecting.value || !selectedOrgId.value) return;
+  connecting.value = provider;
+  connectError.value = "";
+  notConfigured.value = false;
+  try {
+    const r = await $fetch<{ url?: string }>("/api/org/quickbooks/connect", { method: "POST", body: { orgId: selectedOrgId.value, provider } });
+    if (provider === "quickbooks" && r.url) {
+      // Intuit's authorize page; the callback brings the admin back here.
+      window.location.assign(r.url);
+      return;
+    }
+    toast.success("Sample company connected");
+    await refresh();
+  } catch (e) {
+    if (qboOff(e) && reasonOf(e) === "quickbooks_not_available") await refresh();
+    else if (reasonOf(e) === "not_configured") notConfigured.value = true;
+    else connectError.value = errorOf(e);
+  } finally {
+    connecting.value = null;
+  }
+}
+
+// ── Sync now, disconnect ─────────────────────────────────────────────────────
+const syncing = ref(false);
+const runsKey = ref(0);
+async function syncNow() {
+  if (syncing.value || !selectedOrgId.value) return;
+  syncing.value = true;
+  try {
+    const r = await $fetch<{ run: { outcome: string | null; counts: Record<string, unknown> | null; more: boolean; error: string | null } }>("/api/org/quickbooks/sync", {
+      method: "POST",
+      body: { orgId: selectedOrgId.value },
+    });
+    if (r.run.outcome === "failed") toast.error(r.run.error ?? "The sync didn't finish.");
+    else toast.success(r.run.more ? "Synced part of QuickBooks. Sync again to continue." : `Synced. ${runSummary(r.run.counts)}.`);
+    runsKey.value++;
+    await refresh();
+  } catch (e) {
+    toast.error(reasonOf(e) === "sync_running" ? "A sync is already running. Try again in a minute." : errorOf(e));
+  } finally {
+    syncing.value = false;
+  }
+}
+
+const disconnecting = ref(false);
+async function disconnect() {
+  const ok = await confirm({
+    title: `Disconnect ${link.value?.companyName ?? "QuickBooks"}?`,
+    body: "Everything copied from QuickBooks stays, read-only: invoices, payments and your matching. Nothing new comes in until you connect again, and you can't change those rows here.",
+    confirmLabel: "Disconnect",
+    destructive: true,
+  });
+  if (!ok || !selectedOrgId.value) return;
+  disconnecting.value = true;
+  try {
+    await $fetch("/api/org/quickbooks/disconnect", { method: "POST", body: { orgId: selectedOrgId.value } });
+    toast.success("QuickBooks disconnected");
+    await refresh();
+  } catch (e) {
+    toast.error(errorOf(e));
+  } finally {
+    disconnecting.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="min-h-screen t-bg t-text">
+    <PageContainer class="space-y-6">
+      <AppPageHeader
+        :back-to="buildOrgPath(props.backTo)"
+        :back-label="props.backLabel"
+        title="QuickBooks"
+        description="QuickBooks keeps the invoices and payments; HOA Connect copies them so owners and the board see them here. Nothing is sent back to QuickBooks."
+      />
+
+      <p v-if="notice" :role="notice.kind === 'error' ? 'alert' : 'status'" class="rounded-xl border p-3 text-sm" :class="notice.kind === 'error' ? 'text-destructive' : 't-text'" data-testid="qbo-notice">{{ notice.text }}</p>
+
+      <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading QuickBooks" /></div>
+      <div v-else-if="off" class="ios-card" data-testid="qbo-off">
+        <AppEmptyState icon="lucide:book-open-check" :title="OFF_TEXT[off].title" :description="OFF_TEXT[off].body" size="sm" />
+      </div>
+      <div v-else-if="error" class="ios-card">
+        <AppEmptyState icon="lucide:book-open-check" title="QuickBooks isn't available" :description="errorOf(error)" size="sm">
+          <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
+        </AppEmptyState>
+      </div>
+
+      <template v-else-if="qbo && selectedOrgId">
+        <AppSegmentedControl v-if="tabs.length > 1" v-model="tab" :items="tabs" label="QuickBooks sections" />
+
+        <template v-if="tab === 'status'">
+          <!-- Not connected -->
+          <section v-if="!live" class="ios-card p-4 sm:p-6 space-y-4" data-testid="qbo-connect-card">
+            <AppEmptyState
+              icon="lucide:book-open-check"
+              :title="link ? 'QuickBooks is disconnected' : 'QuickBooks is not connected'"
+              :description="link ? `${link.companyName ?? 'The company'} was disconnected. Everything copied from it is kept, read-only.` : 'Connect your QuickBooks Online company and HOA Connect copies its invoices and payments. You choose which customer is which unit.'"
+              size="sm"
+            />
+            <div v-if="access?.canConnect" class="flex flex-wrap items-center justify-center gap-2">
+              <AppButton :disabled="!!connecting" data-testid="qbo-connect" @click="connect('quickbooks')">
+                <Icon v-if="connecting === 'quickbooks'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+                <Icon v-else name="lucide:plug" class="w-4 h-4 mr-1.5" />
+                Connect to QuickBooks
+              </AppButton>
+              <AppButton v-if="qbo.sampleOffered" variant="outline" :disabled="!!connecting" data-testid="qbo-connect-sample" @click="connect('demo')">
+                <Icon v-if="connecting === 'demo'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+                Use the sample company
+              </AppButton>
+            </div>
+            <p v-else class="text-sm t-text-muted text-center">An admin connects QuickBooks.</p>
+            <p v-if="!qbo.configured && access?.canConnect && !notConfigured" class="text-xs t-text-muted text-center">{{ NOT_CONFIGURED_TEXT }}</p>
+            <p v-if="notConfigured" role="status" class="text-sm t-text-muted text-center" data-testid="qbo-not-configured">{{ NOT_CONFIGURED_TEXT }}</p>
+            <p v-if="connectError" role="alert" class="text-sm text-destructive text-center" data-testid="qbo-connect-error">{{ connectError }}</p>
+          </section>
+
+          <!-- Connected -->
+          <section v-if="link" class="ios-card p-4 sm:p-6 space-y-4" data-testid="qbo-status" :aria-labelledby="'qbo-company'">
+            <div class="flex items-start gap-3">
+              <div class="min-w-0 flex-1 space-y-1">
+                <h2 id="qbo-company" class="type-card t-text flex flex-wrap items-center gap-2">
+                  <span class="truncate">{{ link.companyName ?? "QuickBooks" }}</span>
+                  <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="LINK_STATUS[link.status]?.cls ?? 't-bg-subtle t-text-muted'">{{ LINK_STATUS[link.status]?.label ?? link.status }}</span>
+                </h2>
+                <p class="text-xs t-text-muted">
+                  QuickBooks leads<template v-if="link.environment === 'demo'"> · Sample company</template><template v-else-if="link.environment === 'sandbox'"> · Test company</template>
+                  <template v-if="link.connectedAt"> · Connected {{ fdate(link.connectedAt) }}</template>
+                </p>
+              </div>
+              <AppButton v-if="live && access?.canSync" size="sm" :disabled="syncing" data-testid="qbo-sync" @click="syncNow">
+                <Icon name="lucide:refresh-cw" class="w-4 h-4 mr-1.5" :class="syncing && 'animate-spin'" />
+                Sync now
+              </AppButton>
+            </div>
+
+            <dl class="grid gap-3 sm:grid-cols-3 text-sm">
+              <div>
+                <dt class="text-xs t-text-muted">Last sync</dt>
+                <dd class="t-text">{{ qbo.lastRun?.at ? ftime(qbo.lastRun.at) : "Not yet" }}</dd>
+                <dd v-if="qbo.lastRun" class="text-xs t-text-muted">{{ runSummary(qbo.lastRun.counts) }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs t-text-muted">Customers to match</dt>
+                <dd class="t-text" data-testid="qbo-unmatched">{{ qbo.unmatched }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs t-text-muted">Unmapped lines (in Operating)</dt>
+                <dd class="t-text">{{ qbo.unmapped }}</dd>
+              </div>
+            </dl>
+
+            <p v-if="link.lastError" role="alert" class="rounded-xl border p-3 text-sm text-destructive" data-testid="qbo-last-error">{{ link.lastError }}</p>
+            <p v-if="live && !access?.canSync" class="text-xs t-text-muted">You can read this; an admin or billing manager syncs.</p>
+            <p v-if="link.status === 'frozen'" class="text-sm t-text-muted">The rows copied from this company are kept, read-only.</p>
+
+            <div v-if="live && access?.canConnect" class="border-t pt-4">
+              <AppButton variant="outline" size="sm" class="text-destructive" :disabled="disconnecting" data-testid="qbo-disconnect" @click="disconnect">
+                <Icon name="lucide:unplug" class="w-4 h-4 mr-1.5" /> Disconnect
+              </AppButton>
+            </div>
+          </section>
+        </template>
+
+        <QuickBooksCustomerMatching v-else-if="tab === 'customers'" :org-id="selectedOrgId" :can-match="access?.canMatchCustomers === true" @changed="refresh()" />
+        <QuickBooksFundMapping v-else-if="tab === 'funds'" :org-id="selectedOrgId" @changed="refresh()" />
+        <QuickBooksSyncRuns v-else-if="tab === 'runs'" :org-id="selectedOrgId" :refresh-key="runsKey" />
+      </template>
+    </PageContainer>
+  </div>
+</template>

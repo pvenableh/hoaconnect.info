@@ -1,0 +1,165 @@
+<!--
+  AssessmentWizard — publish a special assessment (docs/spec-funds.md §5, Q8:
+  admins only). Four steps: purpose and total; split method with the per-unit
+  preview; one date or installments; fund and review. Every number shown comes
+  from POST /api/org/funds/assessments/preview, and publishing sends the same
+  body to POST /api/org/funds/assessments, so what is reviewed is what is
+  billed. A new fund is opened by default (named after the purpose); an
+  existing one comes from FundSelect. Not wired into a page here.
+-->
+<script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import DateInput from "~/components/DateInput.vue";
+import FundSelect from "~/components/Funds/FundSelect.vue";
+
+const props = defineProps<{ orgId: string; projectId?: string | null }>();
+const emit = defineEmits<{ published: [result: { fund: { id: string; name: string }; created: number; replayed: boolean }] }>();
+
+type Method = "equal" | "per_unit_rate" | "ownership_pct";
+interface PlanCharge { unitId: string; unitNumber: string; memberId: string; memberName: string; dueDate: string; amountCents: number; installment: number; installments: number }
+interface Plan {
+  totalCents: number;
+  requestedCents: number;
+  charges: PlanCharge[];
+  perUnit: Array<{ unitId: string; unitNumber: string; cents: number }>;
+  unbilledUnits: Array<{ unitId: string; unitNumber: string }>;
+  installments: Array<{ dueDate: string; share: number }>;
+}
+
+const steps = ["Amount", "Split", "Dates", "Review"] as const;
+const step = ref(0);
+const purpose = ref("");
+const total = ref<number | null>(null);
+const method = ref<Method>("equal");
+const dates = ref<Array<{ dueDate: string; share: number }>>([{ dueDate: "", share: 1 }]);
+const existingFund = ref("");
+const fundName = ref("");
+const plan = ref<Plan | null>(null);
+const busy = ref(false);
+const error = ref("");
+// One key per wizard session: a double click or a retry never bills twice.
+const key = ref(crypto.randomUUID());
+
+const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const planBody = () => ({
+  orgId: props.orgId,
+  purpose: purpose.value.trim(),
+  totalAmount: Number(total.value),
+  method: method.value,
+  installments: dates.value.map((d) => ({ dueDate: d.dueDate || new Date().toISOString().slice(0, 10), share: Number(d.share) || 1 })),
+});
+const errorOf = (e: any) => e?.data?.message ?? e?.statusMessage ?? e?.message ?? "Something went wrong.";
+
+async function preview() {
+  busy.value = true;
+  error.value = "";
+  try {
+    plan.value = (await $fetch<{ plan: Plan }>("/api/org/funds/assessments/preview", { method: "POST", body: planBody() })).plan;
+    return true;
+  } catch (e) {
+    error.value = errorOf(e);
+    return false;
+  } finally {
+    busy.value = false;
+  }
+}
+
+const canNext = computed(() => {
+  if (step.value === 0) return purpose.value.trim().length > 0 && Number(total.value) > 0;
+  if (step.value === 2) return dates.value.every((d) => !!d.dueDate && Number(d.share) > 0);
+  return true;
+});
+
+async function next() {
+  if (step.value === 0 || step.value === 1 || step.value === 2) {
+    if (!(await preview())) return;
+  }
+  if (step.value === 2 && !fundName.value) fundName.value = purpose.value.trim().slice(0, 80);
+  step.value++;
+}
+
+async function publish() {
+  busy.value = true;
+  error.value = "";
+  try {
+    const fund = existingFund.value ? { id: existingFund.value } : { name: fundName.value.trim(), ...(props.projectId ? { project: props.projectId } : {}) };
+    const result = await $fetch<{ fund: { id: string; name: string }; created: number; replayed: boolean }>("/api/org/funds/assessments", {
+      method: "POST",
+      body: { ...planBody(), key: key.value, fund },
+    });
+    emit("published", result);
+  } catch (e) {
+    error.value = errorOf(e);
+  } finally {
+    busy.value = false;
+  }
+}
+
+const addDate = () => dates.value.push({ dueDate: "", share: 1 });
+</script>
+
+<template>
+  <div class="space-y-4">
+    <ol class="flex gap-2 text-sm text-muted-foreground">
+      <li v-for="(s, i) in steps" :key="s" :class="i === step ? 'font-semibold text-foreground' : ''">{{ i + 1 }}. {{ s }}</li>
+    </ol>
+
+    <div v-if="step === 0" class="space-y-3">
+      <label class="block text-sm">What is it for?
+        <input v-model="purpose" maxlength="200" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" placeholder="Roof replacement" />
+      </label>
+      <label class="block text-sm">Total to raise (USD)
+        <input v-model.number="total" type="number" min="0" step="0.01" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" />
+      </label>
+    </div>
+
+    <div v-else-if="step === 1" class="space-y-3">
+      <label class="block text-sm">How is it split?
+        <select v-model="method" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" @change="preview">
+          <option value="equal">Equally per unit</option>
+          <option value="per_unit_rate">Per unit rate</option>
+          <option value="ownership_pct">By ownership percentage</option>
+        </select>
+      </label>
+      <ul v-if="plan" class="text-sm divide-y border rounded-md max-h-64 overflow-auto">
+        <li v-for="u in plan.perUnit" :key="u.unitId" class="flex justify-between px-3 py-1.5"><span>Unit {{ u.unitNumber }}</span><span>{{ money(u.cents) }}</span></li>
+      </ul>
+      <p v-if="plan?.unbilledUnits.length" class="text-sm text-warning">
+        {{ plan.unbilledUnits.length }} unit(s) have no owner and are left out: {{ plan.unbilledUnits.map((u) => u.unitNumber).join(", ") }}.
+      </p>
+    </div>
+
+    <div v-else-if="step === 2" class="space-y-3">
+      <p class="text-sm text-muted-foreground">One due date, or add more to split each share into installments (weights are relative).</p>
+      <div v-for="(d, i) in dates" :key="i" class="flex gap-2 items-center">
+        <DateInput v-model="d.dueDate" :aria-label="`Due date ${i + 1}`" />
+        <input v-if="dates.length > 1" v-model.number="d.share" type="number" min="0" step="any" class="w-24 px-3 py-2 border rounded-md bg-background" :aria-label="`Share ${i + 1}`" />
+        <Button v-if="dates.length > 1" type="button" variant="outline" size="sm" @click="dates.splice(i, 1)">Remove</Button>
+      </div>
+      <Button type="button" variant="outline" size="sm" @click="addDate">Add installment</Button>
+    </div>
+
+    <div v-else class="space-y-3">
+      <label class="block text-sm">Fund
+        <FundSelect v-model="existingFund" :org-id="orgId" />
+      </label>
+      <p class="text-xs text-muted-foreground">Leave on Operating to open a new fund; or pick an existing special assessment fund.</p>
+      <label v-if="!existingFund" class="block text-sm">New fund name
+        <input v-model="fundName" maxlength="80" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" />
+      </label>
+      <div v-if="plan" class="text-sm border rounded-md p-3 space-y-1">
+        <p><strong>{{ money(plan.totalCents) }}</strong> for {{ purpose }}, across {{ plan.perUnit.length }} unit(s), {{ plan.charges.length }} charge(s).</p>
+        <p v-if="plan.totalCents !== plan.requestedCents" class="text-warning">The charges total {{ money(plan.totalCents) }}, not {{ money(plan.requestedCents) }}.</p>
+        <p v-for="d in plan.installments" :key="d.dueDate">Due {{ d.dueDate }}</p>
+      </div>
+    </div>
+
+    <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
+
+    <div class="flex justify-between">
+      <Button type="button" variant="outline" :disabled="step === 0 || busy" @click="step--">Back</Button>
+      <Button v-if="step < 3" type="button" :disabled="!canNext || busy" @click="next">Next</Button>
+      <Button v-else type="button" :disabled="busy || (!existingFund && !fundName.trim())" @click="publish">Publish assessment</Button>
+    </div>
+  </div>
+</template>

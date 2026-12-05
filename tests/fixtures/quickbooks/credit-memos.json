@@ -1,0 +1,47 @@
+{
+  "QueryResponse": {
+    "CreditMemo": [
+      {
+        "Id": "cm-1",
+        "SyncToken": "0",
+        "DocNumber": "C-1",
+        "TxnDate": "2026-11-20",
+        "CustomerRef": {
+          "value": "cu-2",
+          "name": "Blake Example - Unit 1B"
+        },
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Amount": 25,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-1",
+                "name": "Monthly dues"
+              },
+              "ClassRef": {
+                "value": "c-1",
+                "name": "Operating"
+              },
+              "Qty": 1,
+              "UnitPrice": 25
+            }
+          }
+        ],
+        "TotalAmt": 25,
+        "RemainingCredit": 25,
+        "Balance": 25,
+        "MetaData": {
+          "CreateTime": "2026-11-20T08:00:00-08:00",
+          "LastUpdatedTime": "2026-11-20T08:00:00-08:00"
+        }
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 1,
+    "totalCount": 1
+  },
+  "time": "2026-12-05T09:00:00.000-08:00"
+}

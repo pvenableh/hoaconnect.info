@@ -17,7 +17,6 @@ export function useMyChargesDue() {
   const rows = useState<ChargeRow[]>("my-charges-due-rows", () => []);
   const now = useState<number>("my-charges-due-now", () => Date.now());
   const { currentDomainOrgId, currentDomainMembership } = useCurrentDomainAccess();
-  const { list } = useDirectusItems("payment_requests");
   const memberId = computed(() => (currentDomainMembership.value?.id as string | undefined) ?? null);
 
   async function refresh() {
@@ -27,16 +26,9 @@ export function useMyChargesDue() {
       return;
     }
     try {
-      rows.value = ((await list({
-        fields: ["id", "status", "amount", "amount_paid", "amount_remaining", "due_date"],
-        filter: {
-          organization: { _eq: organization },
-          member: { _eq: memberId.value },
-          status: { _in: ["active", "partially_paid", "overdue"] },
-          amount_remaining: { _gt: 0 },
-        },
-        limit: 50,
-      })) || []) as ChargeRow[];
+      // The server read says which charges count (`counted`, spec-quickbooks Decided 12).
+      const res = await $fetch<{ charges: ChargeRow[] }>("/api/org/money/my-charges", { query: { orgId: organization } });
+      rows.value = (res.charges ?? []).filter((c) => ["active", "partially_paid", "overdue"].includes(String(c.status)) && Number(c.amount_remaining) > 0);
     } catch {
       /* keep the last rows */
     }

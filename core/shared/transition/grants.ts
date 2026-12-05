@@ -76,7 +76,9 @@ export const AREAS = [
   { key: "security", label: "Building access", gate: "core/server/utils/security-access.ts" },
   // Notify-only until their pages and routes exist (plan §3.1, §3.2).
   { key: "vendors", label: "Vendors and contracts", gate: null },
-  { key: "billing", label: "Invoices and payments", gate: null },
+  // Record offline payments, run deposits, read aging and statements
+  // (docs/spec-receivables.md, Decided 5, 6). Granted on purpose, not a helper area.
+  { key: "billing", label: "Invoices and payments", gate: "core/server/utils/billing-access.ts" },
 ] as const;
 
 export type AreaKey = (typeof AREAS)[number]["key"];
@@ -137,9 +139,10 @@ function build(on: readonly ManagerGrantKey[]): ManagerGrants {
  * Grants no preset includes: an admin turns each on by itself, on purpose.
  * `security` is other people's movements (door activity, entry photos,
  * camera snapshots; docs/spec-connections.md, Decided 3), so even Full
- * service leaves it off.
+ * service leaves it off. `billing` is the community's money (offline
+ * payments, deposits; docs/spec-receivables.md, Decided 5).
  */
-export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security"]);
+export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security", "billing"]);
 
 /** Every flag off. What revocation writes — never `null`, so the shape survives. */
 export const NO_GRANTS: ManagerGrants = build([]);
@@ -168,7 +171,7 @@ export const GRANT_PRESETS: readonly GrantPreset[] = [
     key: "full_service",
     label: "Full service",
     description:
-      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, writing the community's pages, seeing portal activity and keeping the responsibilities register. Building access (door activity and camera snapshots) is not included: grant it on its own if the manager needs it. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
+      "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, writing the community's pages, seeing portal activity and keeping the responsibilities register. Building access (door activity and camera snapshots) and Invoices and payments (recording cheques and bank deposits) are not included: grant each on its own if the manager needs it. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
     grants: build(MANAGER_GRANT_KEYS.filter((k) => !GRANTED_ON_PURPOSE.includes(k))),
   },
 ];

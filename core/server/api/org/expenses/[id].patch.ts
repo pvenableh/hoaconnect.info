@@ -14,9 +14,11 @@
  *   paid                          notes and receipt only
  *   void                          nothing
  * Status never changes here except through a new round. The row must be the
- * community's; a project must be one of its, a new receipt one of its files.
+ * community's; a project must be one of its, a new receipt one of its files,
+ * and a fund moved to must be one of its open ones (an expense keeps a fund
+ * that has since closed; it just cannot be moved into one).
  */
-import { updateItem } from "@directus/sdk";
+import { readItems, updateItem } from "@directus/sdk";
 import { editPlan, patchExpenseBody } from "#core/shared/expenses/expense-writes";
 import { assertProjectInOrg } from "#core/server/utils/responsibilities";
 import { assertReceiptInOrg } from "#core/server/utils/expense-receipts";
@@ -35,7 +37,16 @@ export default defineEventHandler(async (event) => {
   const row = await loadExpense(orgId, id);
 
   await requireExpenseAction(orgId, row, viewer, "edit");
-  const current = { ...row, project: asId(row.project), receipt: asId(row.receipt) };
+  // `fund` is not in the approval subject fields; read it only when the patch names one.
+  const fund =
+    patch.fund === undefined
+      ? null
+      : asId(
+          (((await getTypedDirectus().request(
+            readItems("payment_expenses" as never, { filter: { id: { _eq: id }, organization: { _eq: orgId } } as never, fields: ["fund"] as never, limit: 1 })
+          )) ?? []) as any[])[0]?.fund
+        );
+  const current = { ...row, project: asId(row.project), receipt: asId(row.receipt), fund };
   const round = row.approval ? (await loadApprovals(orgId, { id: { _eq: asId(row.approval) } }))[0] ?? null : null;
   const decided = round ? (await loadDecisions([round.id])).get(round.id)?.length ?? 0 : 0;
   const plan = editPlan(row.status, current, patch as Record<string, unknown>, decided);
@@ -43,6 +54,7 @@ export default defineEventHandler(async (event) => {
   if (!plan.changed.length) return numericMoney([row as object], ["amount"])[0];
 
   await assertProjectInOrg(orgId, patch.project);
+  if (plan.changed.includes("fund") && patch.fund) await resolveFund(orgId, patch.fund, undefined, await fundsOnFor(event, orgId));
   // The receipt it already has is its own; only a new one is checked.
   if (patch.receipt && patch.receipt !== asId(row.receipt)) await assertReceiptInOrg(orgId, patch.receipt, viewer.userId);
 

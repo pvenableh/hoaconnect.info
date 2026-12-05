@@ -28,7 +28,7 @@ const chargePanel = useAppSlideOver("charge");
 const approvalPanel = useAppSlideOver("approval");
 const busy = ref<string | null>(null);
 // The record opens over the home: a charge in its own panel, anything else
-// (an expense) in the approval panel. The link to Approvals stays for a new tab.
+// (an expense, a fund transfer) in the approval panel. The link to Approvals stays for a new tab.
 const openRecord = (a: Item, e: Event) => {
   e.preventDefault();
   if (a.subject?.type === "charge") chargePanel.open(a.subject.id);

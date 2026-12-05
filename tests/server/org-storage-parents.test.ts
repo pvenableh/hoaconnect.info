@@ -26,7 +26,8 @@ vi.stubGlobal("getTypedDirectus", () => ({
 }));
 vi.stubGlobal("createError", (e: any) => Object.assign(new Error(e.message ?? e.statusMessage), e));
 
-const { isWithinOrgRoot, forgetFolderParent } = await import("#core/server/utils/org-storage");
+const { isWithinOrgRoot, forgetFolderParent, STORAGE_TREE } = await import("#core/server/utils/org-storage");
+const { RECORD_FOLDER_KEYS } = await import("#core/shared/records/files");
 
 beforeEach(() => {
   Object.assign(PARENT, { root: null, docs: "root", test: "root" });
@@ -49,5 +50,14 @@ describe("folder parents", () => {
     expect(await isWithinOrgRoot("root", "docs")).toBe(true);
     expect(await isWithinOrgRoot("root", "docs", { fresh: true })).toBe(true);
     expect(await isWithinOrgRoot("elsewhere", "docs", { fresh: true })).toBe(false);
+  });
+});
+
+describe("the Records folder tree", () => {
+  it("has a child folder for every record kind the app uploads, financial reports included", () => {
+    const records = STORAGE_TREE.find((n) => n.key === "records");
+    const keys = (records?.children ?? []).map((c) => c.key);
+    for (const key of Object.values(RECORD_FOLDER_KEYS)) expect(keys).toContain(key);
+    expect(keys).toContain("records/financial-reports");
   });
 });

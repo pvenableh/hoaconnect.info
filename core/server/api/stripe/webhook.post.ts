@@ -1,9 +1,14 @@
 import Stripe from 'stripe';
-import { createItem, updateItem, readItems, readItem } from '@directus/sdk';
+import { createItem, updateItem, readItems } from '@directus/sdk';
 import type { AcaciaInvoice } from '#core/server/utils/stripe';
 import type { PaymentTransaction } from '#core/types/directus';
 import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shared/ledger/entries';
-import { planChargeRefund, requestStatusAfter } from '#core/shared/billing/refund';
+import { planChargeRefund } from '#core/shared/billing/refund';
+import { parseChargeIds } from '#core/shared/billing/charge-detail';
+import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, reverseTransaction } from '#core/server/utils/allocations';
+import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from '#core/shared/funds/backfill';
+import { isRecordNotUnique } from '#core/shared/funds/dedupe';
+import type { AllocLine } from '#core/shared/funds/allocate';
 import { orgStatusForStripeSubscription } from '#core/shared/billing/subscription-status';
 import { isHoaConnectObject } from '#core/shared/billing/stripe-app';
 import { activeAddonsFromPrices } from '#core/shared/billing/addons';
@@ -241,18 +246,50 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		// already booked a succeeded transaction for it, stop. Without this the
 		// retry both duplicates the ledger row and double-credits the linked
 		// payment request's amount_paid.
-		const existing = await directus.request(
+		const existing = (await directus.request(
 			readItems('payment_transactions', {
 				filter: {
 					stripe_payment_intent_id: { _eq: paymentIntent.id },
 					status: { _eq: 'succeeded' },
 				},
-				fields: ['id'],
+				fields: BACKFILL_TX_FIELDS as any,
 				limit: 1,
 			})
-		);
+		)) as any[];
 		if (existing?.length) {
-			console.log(`Payment intent ${paymentIntent.id} already recorded — skipping duplicate`);
+			// A resend after a delivery that wrote the transaction and then failed
+			// to book its allocations (that delivery threw, so Stripe resent):
+			// finish the booking, then write what that delivery never reached
+			// (review findings 6 and 8). A complete booking is a plain duplicate.
+			const prior = existing[0];
+			const priorOrg = typeof prior.organization === 'string' ? prior.organization : prior.organization?.id;
+			const done = priorOrg ? await completeBooking(directus, { orgId: priorOrg, transactionId: String(prior.id), tx: prior }) : null;
+			if (done?.mode !== 'booked' || done.replayed) {
+				console.log(`Payment intent ${paymentIntent.id} already recorded — skipping duplicate`);
+				return;
+			}
+			for (const id of done.paidChargeIds) await closeWaiversOfPaidCharge(priorOrg, id);
+			console.log(`Payment intent ${paymentIntent.id}: finished a booking an earlier delivery left part way`);
+			await recordPaymentInLedger(directus, {
+				organizationId: priorOrg,
+				memberId: memberId || null,
+				transactionId: String(prior.id),
+				amount: paymentIntent.amount / 100,
+				currency: paymentIntent.currency,
+				description: paymentIntent.description || null,
+				method: paymentIntent.payment_method_types?.[0] ?? null,
+				reference: paymentIntent.id,
+				source: 'stripe',
+				lines: done.lines,
+				creditCents: done.creditCents,
+			});
+			await notifyPaymentReceived(directus, {
+				organizationId: priorOrg,
+				memberId: memberId || null,
+				amount: paymentIntent.amount / 100,
+				currency: paymentIntent.currency,
+				label: paymentIntent.description || null,
+			});
 			return;
 		}
 
@@ -267,22 +304,42 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			stripe_payment_intent_id: paymentIntent.id,
 			stripe_customer_id: (paymentIntent.customer as string) || null,
 			receipt_email: paymentIntent.receipt_email,
-			metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
+			// Marked as booked through allocations: a resend after a failed
+			// allocation finishes the booking (completeBooking).
+			metadata: { ...(paymentIntent.metadata ?? {}), [ALLOCATION_MARK]: '1' } as unknown as PaymentTransaction['metadata'],
 		};
 
-		const transaction = (await directus.request(
-			createItem('payment_transactions', transactionData)
-		)) as { id?: string };
-
-		// Credit the charges: split across charge_ids oldest due first, or the
-		// one linked request.
-		if (chargeIds.length) {
-			await splitPaymentAcrossCharges(directus, chargeIds, paymentIntent.amount / 100);
-		} else if (paymentRequestId) {
-			await updatePaymentRequest(directus, paymentRequestId, paymentIntent.amount / 100);
+		// stripe_payment_intent_id is UNIQUE on the instance: a second delivery
+		// racing past the check above is refused here, and that is a replay.
+		let transaction: { id?: string };
+		try {
+			transaction = (await directus.request(createItem('payment_transactions', transactionData))) as { id?: string };
+		} catch (err) {
+			if (!isRecordNotUnique(err)) throw err;
+			console.log(`Payment intent ${paymentIntent.id} recorded by a concurrent delivery — skipping duplicate`);
+			return;
 		}
 
+		// Split it across the charges (this org's only) through allocate.ts and
+		// keep the split as payment_allocations rows: oldest due first, each
+		// charge at most what it owes, the rest the member's credit in
+		// Operating (docs/spec-funds.md §5). The duplicate guard above makes
+		// this once per PaymentIntent.
+		const booked = organizationId && transaction?.id
+			? await allocatePaymentOrThrow(directus, {
+					orgId: organizationId,
+					transactionId: transaction.id,
+					memberId: memberId || null,
+					date: allocationDate(paymentIntent.created ? paymentIntent.created * 1000 : null),
+					amountCents: paymentIntent.amount,
+					chargeIds: chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : [],
+				})
+			: null;
+
 		console.log('Payment transaction created successfully');
+
+		// A resend finished this booking a moment ago and wrote the ledger entry.
+		if (booked?.replayed) return;
 
 		// The Community Ledger's copy — board-only, because it names one
 		// household. Written here rather than by the payments UI because this is
@@ -298,6 +355,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			method: paymentIntent.payment_method_types?.[0] ?? null,
 			reference: paymentIntent.id,
 			source: 'stripe',
+			lines: booked?.lines ?? null,
+			creditCents: booked?.creditCents ?? 0,
 		});
 
 		// The member's receipt: bell + push. Never throws (see payment-notify.ts).
@@ -310,6 +369,10 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		});
 	} catch (err) {
 		console.error('Error creating payment transaction:', err);
+		// The transaction is written but its allocations are not: answer with
+		// an error so Stripe resends, and the resend finishes the booking
+		// (review finding 8). Other errors stay logged, as before.
+		if (err instanceof AllocationFailed) throw err.inner;
 	}
 }
 
@@ -426,6 +489,34 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 			return;
 		}
 
+		// Take it back off the payment's allocations (allocate.ts): credit
+		// first, then newest due first, as `refund` rows keyed by the charge
+		// and its refunded-to-date amount; the charges move by the same lines.
+		// BEFORE the transaction's net is written: the net is the delta guard,
+		// so a reversal that fails here throws, Stripe resends, and the resend
+		// still sees a delta and finishes the reversal (reverseTransaction
+		// reuses rows already written under this refund_ref and moves only the
+		// charges that do not show them yet).
+		const txOrg = typeof transaction.organization === 'string' ? transaction.organization : transaction.organization?.id;
+		if (txOrg) {
+			const { paidChargeIds, concurrent } = await reverseTransaction(directus, {
+				orgId: txOrg,
+				transactionId: transaction.id,
+				memberId: (typeof transaction.member === 'string' ? transaction.member : transaction.member?.id) || null,
+				date: allocationDate(),
+				refundCents: Math.round(plan.delta * 100),
+				refundRef: `${charge.id}:${charge.amount_refunded}`,
+				refundedToDateCents: charge.amount_refunded,
+			});
+			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(txOrg, id);
+			if (concurrent) {
+				// Another delivery of this refund wrote the rows (payment_allocations.dedupe_key)
+				// and writes the net and the ledger entry; if it fails, Stripe's resend finishes.
+				console.log(`Refund for charge ${charge.id} is being applied by a concurrent delivery — skipping duplicate`);
+				return;
+			}
+		}
+
 		await directus.request(
 			updateItem('payment_transactions', transaction.id, {
 				status: plan.status,
@@ -433,18 +524,6 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 				stripe_charge_id: charge.id,
 			})
 		);
-
-		// Take it back the way it was credited: a payment that covered several
-		// charges unwinds across all of them (newest due first); the older
-		// one-charge checkout reverses its one linked request.
-		const chargeIds = parseChargeIds(transactionMetadata(transaction).charge_ids);
-		if (chargeIds.length) {
-			await unwindRefundAcrossCharges(directus, chargeIds, plan.delta);
-		} else if (transaction.payment_request) {
-			const requestId =
-				typeof transaction.payment_request === 'string' ? transaction.payment_request : transaction.payment_request?.id;
-			if (requestId) await updatePaymentRequest(directus, requestId, -plan.delta);
-		}
 
 		await recordRefundInLedger(directus, {
 			organizationId: (typeof transaction.organization === 'string' ? transaction.organization : transaction.organization?.id) || null,
@@ -457,7 +536,10 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 			fullyRefunded: plan.fullyRefunded,
 		});
 	} catch (err) {
+		// Rethrown: the webhook answers with an error and Stripe resends. The
+		// net is written last, so a resend sees the same delta and completes.
 		console.error('Error updating refunded transaction:', err);
+		throw err;
 	}
 }
 
@@ -794,159 +876,36 @@ async function routeBillingAccountInvoice(
 	}
 }
 
-function parseChargeIds(raw: unknown): string[] {
-	if (typeof raw !== 'string' || !raw.trim()) return [];
-	return [...new Set(raw.split(',').map((s) => s.trim()).filter(Boolean))];
-}
-
-/** The PaymentIntent metadata booked on a transaction (a JSON field; tolerate a string). */
-function transactionMetadata(transaction: { metadata?: unknown }): Record<string, unknown> {
-	const raw = transaction.metadata;
-	if (raw && typeof raw === 'object') return raw as Record<string, unknown>;
-	if (typeof raw === 'string') {
-		try {
-			const parsed = JSON.parse(raw);
-			return parsed && typeof parsed === 'object' ? parsed : {};
-		} catch {
-			return {};
-		}
-	}
-	return {};
-}
-
-type ChargeRow = { id: string; amount?: number | null; amount_paid?: number | null; due_date?: string | null; date_created?: string | null };
-
-/** The charges a payment covered, oldest due first (then oldest created, then id). */
-async function chargesOldestDueFirst(directus: ReturnType<typeof getTypedDirectus>, chargeIds: string[]): Promise<ChargeRow[]> {
-	const rows = (await directus.request(
-		readItems('payment_requests', {
-			filter: { id: { _in: chargeIds } },
-			fields: ['id', 'amount', 'amount_paid', 'due_date', 'date_created'],
-			limit: -1,
-		})
-	)) as ChargeRow[];
-
-	return rows
-		.filter((r) => chargeIds.includes(r.id))
-		.sort((a, b) => {
-			const da = (a.due_date ?? '9999-12-31').slice(0, 10);
-			const db = (b.due_date ?? '9999-12-31').slice(0, 10);
-			if (da !== db) return da < db ? -1 : 1;
-			const ca = a.date_created ?? '';
-			const cb = b.date_created ?? '';
-			return ca < cb ? -1 : ca > cb ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-		});
-}
-
-/**
- * Allocate one payment across several charges, oldest due first, so a partial
- * payment settles the oldest bill before touching a newer one — the order a
- * board expects and the order late fees assume. Each charge takes at most its
- * remaining balance; the leftover (an overpayment) goes onto the last charge
- * so the money is never silently dropped from the record.
- *
- * Charges are looked up by id, not trusted from the metadata's order: the
- * client that built the intent may not have sorted them.
- */
-async function splitPaymentAcrossCharges(
-	directus: ReturnType<typeof getTypedDirectus>,
-	chargeIds: string[],
-	amount: number
-) {
-	try {
-		const charges = await chargesOldestDueFirst(directus, chargeIds);
-		if (!charges.length) {
-			console.warn('charge_ids matched no payment_requests:', chargeIds);
-			return;
-		}
-
-		// Cents, so the shares always add back up to the payment.
-		let leftCents = Math.round(amount * 100);
-		for (let i = 0; i < charges.length && leftCents > 0; i++) {
-			const c = charges[i]!;
-			const remainingCents = Math.max(0, Math.round((Number(c.amount ?? 0) - Number(c.amount_paid ?? 0)) * 100));
-			const last = i === charges.length - 1;
-			const shareCents = last ? leftCents : Math.min(remainingCents, leftCents);
-			if (shareCents <= 0) continue;
-			await updatePaymentRequest(directus, c.id, shareCents / 100);
-			leftCents -= shareCents;
-		}
-	} catch (err) {
-		console.error('Error splitting payment across charges:', err);
+/** An allocation failure after the transaction row was written: rethrown so Stripe resends. */
+class AllocationFailed extends Error {
+	constructor(readonly inner: unknown) {
+		super('allocation failed');
 	}
 }
 
 /**
- * Take a refund back off the charges one payment covered: NEWEST due first,
- * the reverse of splitPaymentAcrossCharges, so a partial refund reopens the
- * newest bill and leaves the oldest settled, the same order a partial payment
- * would have left them in. Each charge gives back at most what it has been
- * paid (an overpayment sat on the newest charge, so it comes back first).
- *
- * The caller passes only this refund's DELTA (planChargeRefund), so a replayed
- * refund event never reaches here.
+ * Book a payment's allocations and move its charges; a charge paid in full
+ * closes any waiver still open on it. Throws `AllocationFailed`: the
+ * transaction row is already written, and the webhook answers with an error
+ * so Stripe resends; the resend finds the transaction with no allocations and
+ * finishes it (completeBooking).
  */
-async function unwindRefundAcrossCharges(
+async function allocatePaymentOrThrow(
 	directus: ReturnType<typeof getTypedDirectus>,
-	chargeIds: string[],
-	amount: number
-) {
+	input: Parameters<typeof allocateTransaction>[1]
+): Promise<{ lines: AllocLine[]; creditCents: number; replayed: boolean }> {
+	let out: Awaited<ReturnType<typeof allocateTransaction>>;
 	try {
-		const charges = (await chargesOldestDueFirst(directus, chargeIds)).reverse();
-		if (!charges.length) {
-			console.warn('Refund: charge_ids matched no payment_requests:', chargeIds);
-			return;
-		}
-
-		let leftCents = Math.round(amount * 100);
-		for (const c of charges) {
-			if (leftCents <= 0) break;
-			const paidCents = Math.max(0, Math.round(Number(c.amount_paid ?? 0) * 100));
-			const shareCents = Math.min(paidCents, leftCents);
-			if (shareCents <= 0) continue;
-			await updatePaymentRequest(directus, c.id, -shareCents / 100);
-			leftCents -= shareCents;
-		}
-		if (leftCents > 0) {
-			console.warn('Refund: more than the charges held was asked back; left over (cents):', leftCents, chargeIds);
-		}
+		out = await allocateTransaction(directus, input);
 	} catch (err) {
-		console.error('Error unwinding refund across charges:', err);
+		throw new AllocationFailed(err);
 	}
-}
-
-async function updatePaymentRequest(directus: ReturnType<typeof getTypedDirectus>, paymentRequestId: string, amount: number) {
-	try {
-		// Get current payment request
-		const request = await directus.request(readItem('payment_requests', paymentRequestId));
-
-		if (request) {
-			const currentPaid = request.amount_paid || 0;
-			// Cents, so a refund back to zero lands on 0 and not 1e-14.
-			const newPaid = Math.max(0, Math.round((currentPaid + amount) * 100) / 100);
-			const totalAmount = request.amount ?? 0;
-			const remaining = totalAmount - newPaid;
-			const newStatus = requestStatusAfter(request, newPaid, new Date().toISOString());
-
-			await directus.request(
-				updateItem('payment_requests', paymentRequestId, {
-					amount_paid: newPaid,
-					amount_remaining: Math.max(0, remaining),
-					status: newStatus,
-					...(newStatus === 'paid' ? { paid_at: new Date().toISOString() } : request.paid_at ? { paid_at: null } : {}),
-				})
-			);
-			// Paid in full: a waiver of it still open has nothing left to give up.
-			if (newStatus === 'paid') {
-				const org = request.organization;
-				await closeWaiversOfPaidCharge(typeof org === 'string' ? org : (org as { id?: string } | null)?.id ?? null, paymentRequestId);
-			}
-		}
-	} catch (err) {
-		console.error('Error updating payment request:', err);
+	if (input.chargeIds.length && !out.lines.some((l) => l.chargeId)) {
+		console.warn('charge_ids matched no payment_requests in this organization:', input.chargeIds);
 	}
+	for (const id of out.paidChargeIds) await closeWaiversOfPaidCharge(input.orgId, id);
+	return { lines: out.lines, creditCents: out.creditCents, replayed: out.replayed };
 }
-
 
 /**
  * Write the ledger's copy of a payment.
@@ -972,6 +931,9 @@ async function recordPaymentInLedger(
 		method: string | null;
 		reference: string | null;
 		source: 'stripe' | 'manual';
+		/** The allocation lines booked for it, when any (docs/spec-funds.md §2). */
+		lines?: AllocLine[] | null;
+		creditCents?: number;
 	}
 ) {
 	if (!input.organizationId) return;
@@ -1002,7 +964,13 @@ async function recordPaymentInLedger(
 			occurredAt: new Date().toISOString(),
 		});
 
-		if (entry) await writeAuditEntry(entry);
+		if (entry) {
+			await writeAuditEntry(
+				input.lines?.length
+					? { ...entry, payload: { ...entry.payload, allocations: allocationsByFund(input.lines), credit: (input.creditCents ?? 0) / 100 } }
+					: entry
+			);
+		}
 	} catch (err) {
 		console.error('[stripe/webhook] ledger write failed for payment', input.reference, err);
 	}

@@ -20,6 +20,7 @@
  */
 import type { H3Event } from "h3";
 import type { BatchSpec } from "./directus-graphql";
+import { featureOn } from "#core/shared/finance/levels";
 import { ADDONS, hasAddon, type AddonKey } from "#core/shared/billing/addons";
 
 /** The batch key the org gate rides under. */
@@ -71,11 +72,12 @@ export async function orgGateOf(event: H3Event, orgId: string): Promise<OrgGateR
 
 // ── Pure answers ────────────────────────────────────────────────────────────
 
-/** Whether the module is on in a `modules` map: a missing or null key is on. */
+/**
+ * Whether the module is on in a `modules` map: a missing or null key is on. A
+ * finance feature also needs its level (core/shared/finance/levels.ts).
+ */
 export function moduleOn(modules: unknown, key: string): boolean {
-  if (!modules || typeof modules !== "object") return true;
-  const v = (modules as Record<string, unknown>)[key];
-  return v === undefined || v === null ? true : v !== false;
+  return featureOn(modules, key);
 }
 
 /** Whether the community has the add-on on. */

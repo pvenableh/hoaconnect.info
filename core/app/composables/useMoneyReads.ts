@@ -61,5 +61,13 @@ export function useMoneyReads() {
     return res?.expenses ?? [];
   };
 
-  return { listCharges, listChargesWithViewer, listSchedules, listExpenses };
+  /** The schedules and whether QuickBooks leads the community (no schedule editing then). */
+  const readSchedules = async (orgId: string, opts: { limit?: number } = {}): Promise<{ schedules: PaymentSchedule[]; quickbooksLeads: boolean }> => {
+    const res = await $fetch<{ schedules: PaymentSchedule[]; quickbooks_leads?: boolean }>("/api/org/money/schedules", {
+      query: { orgId, ...opts },
+    });
+    return { schedules: res?.schedules ?? [], quickbooksLeads: res?.quickbooks_leads === true };
+  };
+
+  return { listCharges, listChargesWithViewer, listSchedules, readSchedules, listExpenses };
 }

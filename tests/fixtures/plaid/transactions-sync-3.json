@@ -1,0 +1,14 @@
+{
+  "added": [
+    { "transaction_id": "txn-fixture-006", "account_id": "acct-fixture-chk", "amount": 89.1, "iso_currency_code": "USD", "date": "2026-12-04", "name": "HARDWARE STORE", "merchant_name": "Hardware Store", "pending": false, "pending_transaction_id": "txn-fixture-003", "personal_finance_category": { "primary": "HOME_IMPROVEMENT", "detailed": "HOME_IMPROVEMENT_HARDWARE" } }
+  ],
+  "modified": [],
+  "removed": [ { "transaction_id": "txn-fixture-003" }, { "transaction_id": "txn-fixture-002" } ],
+  "accounts": [
+    { "account_id": "acct-fixture-chk", "name": "Plaid Checking", "mask": "0000", "type": "depository", "subtype": "checking", "balances": { "available": 100, "current": 110 } },
+    { "account_id": "acct-fixture-sav", "name": "Plaid Saving", "mask": "1111", "type": "depository", "subtype": "savings", "balances": { "available": 200, "current": 210.55 } }
+  ],
+  "next_cursor": "cursor-fixture-3",
+  "has_more": false,
+  "request_id": "req-sync-3"
+}

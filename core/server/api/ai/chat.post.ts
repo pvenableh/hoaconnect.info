@@ -79,7 +79,8 @@ export default defineEventHandler(async (event) => {
       // plain answer after RAG_BUDGET_MS. (Voyage also self-aborts at 6s.)
       const RAG_BUDGET_MS = 4500;
       const rag = await Promise.race([
-        retrieveRagContext(orgId, message, userId),
+        // Compose access is admin / board / manager: all of them read both tiers.
+        retrieveRagContext(orgId, message, userId, ["owners", "board"]),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), RAG_BUDGET_MS)),
       ]);
       ragBlock = rag?.block ?? null;

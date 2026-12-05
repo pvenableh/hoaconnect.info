@@ -1,0 +1,208 @@
+/**
+ * Shapes and small helpers the Bank components share (docs/spec-bank-accounts.md
+ * §4, §6). The shapes are what the routes under /api/org/bank answer; money is
+ * dollars on the wire.
+ *
+ * Before `pnpm create:bank` is applied the routes answer 409 `bank_not_available`
+ * (and 404 below the Track level): `bankOff` names that state so every page says
+ * it calmly instead of showing an error.
+ */
+export { centsMoney, errorOf, fdate, money } from "~/components/Receivables/receivables";
+
+export interface BankConnection {
+  id: string;
+  provider: string | null;
+  label: string | null;
+  status: string | null;
+  institution: string | null;
+  last_ok_at: string | null;
+  last_error: string | null;
+  last_synced_at: string | null;
+}
+
+export interface BankAccount {
+  id: string;
+  connection: string | null;
+  name: string | null;
+  mask: string | null;
+  subtype: string | null;
+  fund: string | null;
+  fundName?: string | null;
+  owner_visible: boolean;
+  receives_payments: boolean;
+  status: "active" | "hidden" | "disconnected";
+  balance_current: number | null;
+  balance_available: number | null;
+  balance_at: string | null;
+  trend?: Array<{ date: string; balance: number }>;
+}
+
+export interface OwnerBankAccount {
+  id: string;
+  name: string | null;
+  mask: string | null;
+  subtype: string | null;
+  balance_current: number | null;
+  balance_at: string | null;
+  trend: Array<{ date: string; balance: number }>;
+}
+
+export interface FundVsBankRow {
+  fundId: string;
+  fundName: string | null;
+  fund: number;
+  bank: number;
+  difference: number;
+}
+
+export interface AccountsAnswer {
+  view: "books" | "owner";
+  /** Books view: Connect adds the sample bank (the demo community, or no Plaid keys on the server). */
+  sampleBank?: boolean;
+  connections?: BankConnection[];
+  accounts: Array<BankAccount | OwnerBankAccount>;
+  fundVsBank?: FundVsBankRow[];
+}
+
+export interface BankRow {
+  id: string;
+  account: string | null;
+  accountName?: string | null;
+  date: string | null;
+  amount: number | null;
+  name?: string | null;
+  merchant?: string | null;
+  category_hint?: string | null;
+  pending?: boolean;
+  removed_at?: string | null;
+  match_kind?: "none" | "deposit" | "transfer" | "expense" | "ignored";
+  note?: string | null;
+}
+
+export interface TransferProposal {
+  out: BankRow;
+  in: BankRow;
+  amount: number;
+  days: number;
+  fromFund: { id: string | null; name: string | null };
+  toFund: { id: string | null; name: string | null };
+  sameFund: boolean;
+}
+
+export interface DepositProposal {
+  transaction: BankRow;
+  deposit: { id: string; depositDate: string; reference: string | null; bankTotal: number | null; total: number };
+  on: "bank_total" | "payments_total";
+  days: number;
+}
+
+export interface ExpenseProposal {
+  transaction: BankRow;
+  candidates: Array<{ id: string; title: string | null; vendor: string | null; amount: number | null; date: string | null; days: number }>;
+}
+
+export interface MatchesAnswer {
+  viewer: { books: boolean; canMatch: boolean; canMatchDeposits: boolean };
+  transfers: TransferProposal[];
+  deposits: DepositProposal[];
+  expenses: ExpenseProposal[];
+}
+
+const codeOf = (e: unknown): { status: number | null; reason: string | null } => {
+  const x = e as { statusCode?: number; status?: number; data?: { reason?: string; data?: { reason?: string } } };
+  return { status: x?.statusCode ?? x?.status ?? null, reason: x?.data?.reason ?? x?.data?.data?.reason ?? null };
+};
+
+/**
+ * Why the bank pages have nothing to show, when that is a state and not a
+ * failure: `schema` (the bank records are not applied on this server yet) or
+ * `level` (the community is below Track). Null for a real error.
+ */
+export function bankOff(e: unknown): "schema" | "level" | null {
+  const { status, reason } = codeOf(e);
+  if (status === 409 && (reason === "bank_not_available" || reason === null)) return "schema";
+  if (status === 404) return "level";
+  return null;
+}
+
+/** True when a refusal is the deposits schema (not the bank's) being off. */
+export const depositsOff = (e: unknown): boolean => codeOf(e).reason === "deposits_not_available";
+
+/** The reason code a route answered, if any. */
+export const reasonOf = (e: unknown): string | null => codeOf(e).reason;
+
+/** A fresh key so a retried connect cannot connect twice (8 to 80 of A-Z a-z 0-9 _ -). */
+export function newClientKey(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return `ck_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** "Operating checking ••1234". */
+export const accountLabel = (a: { name: string | null; mask: string | null }): string => `${a.name ?? "Account"}${a.mask ? ` ••${a.mask}` : ""}`;
+
+/** The text under a not-available state; one place so every page says the same thing. */
+export const OFF_TEXT: Readonly<Record<"schema" | "level", { title: string; body: string }>> = Object.freeze({
+  schema: {
+    title: "Bank feeds aren't available yet",
+    body: "This server hasn't been set up for bank feeds. Nothing is wrong with your community, and nothing you do here changes it. Check back soon.",
+  },
+  level: {
+    title: "Bank feeds start at the Track level",
+    body: "Switch your finance level to Track under Setup, then Features, to connect a bank.",
+  },
+});
+
+// ── Plaid Link ───────────────────────────────────────────────────────────────
+
+/** The part of Plaid's browser object the pages use. */
+export interface PlaidHandler {
+  open: () => void;
+  destroy: () => void;
+}
+export interface PlaidLinkConfig {
+  token: string;
+  receivedRedirectUri?: string;
+  onSuccess: (publicToken: string, metadata: { institution?: { name?: string | null } | null }) => void;
+  onExit?: (error: unknown) => void;
+}
+interface PlaidGlobal {
+  create: (config: PlaidLinkConfig) => PlaidHandler;
+}
+
+export const PLAID_LINK_SRC = "https://cdn.plaid.com/link/v2/stable/link-initialize.js";
+
+let loading: Promise<PlaidGlobal> | null = null;
+
+/**
+ * Plaid's Link script, from Plaid's own CDN (Plaid requires it), loaded the
+ * first time someone connects a real bank. Never on page load, never on the
+ * sample bank, never when the server has no Plaid keys.
+ */
+export function loadPlaidLink(): Promise<PlaidGlobal> {
+  const w = window as unknown as { Plaid?: PlaidGlobal };
+  if (w.Plaid) return Promise.resolve(w.Plaid);
+  loading ??= new Promise<PlaidGlobal>((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = PLAID_LINK_SRC;
+    s.async = true;
+    s.onload = () => (w.Plaid ? resolve(w.Plaid) : reject(new Error("Plaid Link did not start.")));
+    s.onerror = () => {
+      loading = null;
+      s.remove();
+      reject(new Error("Couldn't reach Plaid. Check your connection and try again."));
+    };
+    document.head.appendChild(s);
+  });
+  return loading;
+}
+
+/** What the OAuth return page needs to reopen Link (kept before Link opens). */
+export const LINK_STORE_KEY = "hoaconnect:bank-link";
+export interface StoredLink {
+  orgId: string;
+  linkToken: string;
+  /** Where to go once the bank is connected (the settings page, org-relative path). */
+  returnTo: string;
+  clientKey: string;
+}

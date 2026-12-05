@@ -8,6 +8,10 @@
  * One run, per organization, in this order (see docs/billing-cron.md):
  *   1. generate   active schedules → engine → insert charges whose key is new,
  *                 then schedule.last_generated_period = newest period emitted
+ *   1b. credit    a member's held credit (an overpayment's `credit` rows) is
+ *                 applied to their open charges as `credit_applied` rows under
+ *                 the transaction it came from (docs/spec-funds.md Q3), before
+ *                 late fees, so a charge credit covers is never late
  *   2. late fees  every non-canceled charge → engine → insert late-fee charges;
  *                 open charges past the grace period are flipped to `overdue`
  *   3. autopay    members whose saved method's autopay_day is today → one
@@ -39,7 +43,7 @@
  *      NUXT_VAPID_SUBJECT, DEMO_ALLOW_EMAIL.
  */
 
-import { createDirectus, rest, staticToken, readItems, createItem, updateItem, readUsers, deleteItem } from "@directus/sdk";
+import { createDirectus, rest, staticToken, readItems, createItem, createItems, updateItem, readUsers, deleteItem } from "@directus/sdk";
 import Stripe from "stripe";
 import webpush from "web-push";
 // Reused app modules — imported by RELATIVE path (the `#core` alias is Nuxt-only).
@@ -55,6 +59,18 @@ import {
   type LateFeeDraft,
   type MethodLike,
 } from "../core/shared/billing/engine";
+import { orgsToBill } from "../core/shared/finance/levels";
+import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
+import {
+  DEFAULT_APPLY_ORDER,
+  chargeUpdates,
+  heldCreditByTransaction,
+  planCreditApplications,
+  type ApplyOrder,
+} from "../core/shared/funds/allocate";
+import { fromCents } from "../core/shared/money/charge-corrections";
+import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
+import { metadataOf, stampAfterDelta } from "../core/shared/funds/settle";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
@@ -177,6 +193,7 @@ interface OrgRow {
   name: string | null;
   slug: string;
   is_demo?: boolean | null;
+  modules?: unknown;
   settings?: any;
   late_fee_enabled?: boolean | null;
   late_fee_amount?: number | null;
@@ -186,6 +203,7 @@ interface OrgRow {
   payment_grace_period_days?: number | null;
   stripe_connect_account_id?: string | null;
   connect_charges_enabled?: boolean | null;
+  allocation_order?: string | null;
 }
 
 interface ChargeRow extends ChargeLike {
@@ -243,13 +261,19 @@ function existingKeysFor(charges: ChargeRow[], schedulesById: Map<string, any>):
   return keys;
 }
 
-async function generate(org: OrgRow, schedules: any[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
+async function generate(org: OrgRow, schedules: any[], funds: any[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
   const schedulesById = new Map(schedules.map((s) => [s.id, s]));
   const existingKeys = existingKeysFor(charges, schedulesById);
   const inserted: ChargeRow[] = [];
 
   for (const s of schedules) {
     if (s.status !== "active") continue;
+    // A closed fund, or one that is not this community's, takes no new charges.
+    const target = scheduleFundFor(org.id, funds, s.fund);
+    if (!target.ok) {
+      console.log(`   schedule "${s.title}" skipped: ${target.reason}`);
+      continue;
+    }
     const schedule: ScheduleLike = { ...s, amount: Number(s.amount) };
     const drafts: ChargeDraft[] = chargesDueForPeriod(schedule, linksFor(s, links), AS_OF, { existingKeys });
     if (!drafts.length) continue;
@@ -272,6 +296,7 @@ async function generate(org: OrgRow, schedules: any[], links: BillableLink[], ch
         period_end: d.period_end,
         source: d.source,
         source_id: d.source_id,
+        fund: target.fund,
       };
       const created = await insert("payment_requests", row);
       inserted.push({ ...(row as any), id: created?.id ?? `dry:${d.key}` });
@@ -292,9 +317,105 @@ async function generate(org: OrgRow, schedules: any[], links: BillableLink[], ch
   return inserted;
 }
 
+// ── 1b. Credit ──────────────────────────────────────────────────────────────
+
+const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
+const OPEN = new Set(["active", "overdue", "partially_paid"]);
+
+/**
+ * The one place held credit is applied (Q3): each member's unapplied credit
+ * goes onto their open charges in the community's apply order, oldest credit
+ * first, as `credit_applied` rows under the transaction the credit came from
+ * (planCreditApplications); the charges move by the same lines, here and in
+ * `charges`, so late fees and autopay see what is still owed. One read: the
+ * org's allocation rows with no charge. Until a run applies it, the owner's
+ * Pay amount nets the credit (GET /api/org/money/my-charges, creditCoverage).
+ */
+async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]): Promise<void> {
+  const operating = lateFeeFundFor(funds);
+  if (!operating) return;
+  const rows = await items("payment_allocations", {
+    filter: { organization: { _eq: org.id }, payment_request: { _null: true } },
+    fields: ["transaction", "member", "payment_request", "amount", "date"],
+  });
+  const credits = heldCreditByTransaction(rows);
+  if (!credits.length) return;
+
+  const open = charges.filter((c) => OPEN.has(String(c.status)) && c.member && !String(c.id).startsWith("dry:"));
+  const byId = new Map(open.map((c) => [String(c.id), c as any]));
+  const order = APPLY_ORDERS.includes(org.allocation_order as ApplyOrder) ? (org.allocation_order as ApplyOrder) : DEFAULT_APPLY_ORDER;
+  const plans = planCreditApplications(
+    credits,
+    open.map((c: any) => ({
+      id: String(c.id),
+      memberId: String(c.member),
+      fundId: id(c.fund),
+      remainingCents: Math.max(0, Math.round(Number(c.amount ?? 0) * 100) - Math.round(Number(c.amount_paid ?? 0) * 100)),
+      dueDate: c.due_date ?? null,
+      requestType: c.request_type ?? null,
+      createdAt: c.date_created ?? null,
+    })),
+    order,
+    operating,
+  );
+
+  const today = AS_OF;
+  const nowIso = new Date().toISOString();
+  const dedupe = fundsDedupeKeysOn();
+  const heldBefore = new Map(credits.map((c) => [`${c.transactionId}|${c.memberId}`, c.cents]));
+  for (const plan of plans) {
+    const used = plan.lines.filter((l) => l.chargeId).reduce((s, l) => s + l.amountCents, 0);
+    if (!DRY_RUN) {
+      const held = heldBefore.get(`${plan.transactionId}|${plan.memberId}`) ?? 0;
+      try {
+        // One request: the pair lands together or not at all.
+        await directus.request(
+          createItems("payment_allocations" as any, plan.lines.map((l) => ({
+            organization: org.id,
+            transaction: plan.transactionId,
+            payment_request: l.chargeId,
+            fund: l.fundId,
+            member: plan.memberId,
+            kind: l.kind,
+            amount: fromCents(l.amountCents),
+            date: today,
+            refund_ref: null,
+            ...(dedupe ? { dedupe_key: creditAppliedDedupeKey(plan.transactionId, held, l) } : {}),
+          })) as any),
+        );
+      } catch (e) {
+        if (!isRecordNotUnique(e)) throw e;
+        // An overlapping run applied this credit (payment_allocations.dedupe_key)
+        // and moves the charges; take its numbers for the steps after this one.
+        const ids = [...new Set(plan.lines.map((l) => l.chargeId).filter((x): x is string => !!x))];
+        const fresh = ids.length
+          ? await items("payment_requests", { filter: { id: { _in: ids } }, fields: ["id", "amount_paid", "amount_remaining", "status", "paid_at", "metadata"] })
+          : [];
+        for (const r of fresh) Object.assign(byId.get(String(r.id)) ?? {}, r);
+        console.log(`   credit from transaction ${plan.transactionId} already applied by another run · member ${plan.memberId}`);
+        continue;
+      }
+    }
+    const touched = [...new Set(plan.lines.map((l) => l.chargeId).filter((x): x is string => !!x))].map((cid) => byId.get(cid)).filter(Boolean);
+    for (const u of chargeUpdates(plan.lines, touched.map((c: any) => ({ id: String(c.id), amount: c.amount, amount_paid: c.amount_paid, due_date: c.due_date ?? null })), nowIso)) {
+      const c = byId.get(u.id);
+      const paidAt = u.status === "paid" ? c?.paid_at || nowIso : null;
+      // A charge settled from its allocations (core/shared/funds/settle.ts)
+      // records which allocation total its amount_paid reflects; moved here by
+      // these lines, that total moves with it.
+      const delta = plan.lines.filter((l) => l.chargeId === u.id).reduce((s, l) => s + l.amountCents, 0);
+      const metadata = stampAfterDelta(c?.metadata, delta);
+      const next = { amount_paid: u.amount_paid, amount_remaining: u.amount_remaining, status: u.status, paid_at: paidAt, ...(metadata ? { metadata } : {}) };
+      await patch("payment_requests", u.id, next);
+      if (c) Object.assign(c, next);
+    }
+    console.log(`   ${DRY_RUN ? "would apply" : "applied"} ${money(used / 100)} credit · member ${plan.memberId} · from transaction ${plan.transactionId}`);
+  }
+}
+
 // ── 2. Late fees ────────────────────────────────────────────────────────────
 
-async function applyLateFees(org: OrgRow, charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
+async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
   const policy = {
     enabled: !!org.late_fee_enabled,
     amount: Number(org.late_fee_amount ?? 0),
@@ -305,6 +426,8 @@ async function applyLateFees(org: OrgRow, charges: ChargeRow[], counts: RunCount
   };
   const drafts: LateFeeDraft[] = lateFeesToApply(charges, policy, AS_OF);
   const inserted: ChargeRow[] = [];
+  // Q4: a late fee lands in Operating, whatever the parent charge's fund.
+  const operating = lateFeeFundFor(funds);
 
   for (const d of drafts) {
     const row = {
@@ -324,6 +447,7 @@ async function applyLateFees(org: OrgRow, charges: ChargeRow[], counts: RunCount
       period_end: null,
       source: d.source,
       source_id: d.source_id,
+      fund: operating,
     };
     const created = await insert("payment_requests", row);
     inserted.push({ ...(row as any), id: created?.id ?? `dry:${d.key}` });
@@ -662,7 +786,11 @@ async function sendReminders(
     counts.reminders++;
     const stamp = new Date().toISOString();
     for (const l of list) {
-      const prev = (l.charge.metadata && typeof l.charge.metadata === "object" ? l.charge.metadata : {}) as Record<string, any>;
+      // Merged into a fresh read: a payment settled since this run read the
+      // charge stamped metadata.allocated_cents (core/shared/funds/settle.ts),
+      // which the run's snapshot would put back stale.
+      const fresh = DRY_RUN ? null : (await items("payment_requests", { filter: { id: { _eq: l.charge.id } }, fields: ["id", "metadata"] }))[0];
+      const prev = metadataOf(fresh ? fresh.metadata : l.charge.metadata) as Record<string, any>;
       const reminders = { ...(prev.reminders ?? {}) };
       for (const s of STAGE_ORDER) {
         if (STAGE_ORDER.indexOf(s) <= STAGE_ORDER.indexOf(l.stage) && !reminders[s]) reminders[s] = s === l.stage ? stamp : "skipped";
@@ -674,15 +802,36 @@ async function sendReminders(
 
 // ── Per-org run ─────────────────────────────────────────────────────────────
 
+/**
+ * Does QuickBooks lead this community (docs/spec-quickbooks.md §4)? Its link is
+ * not frozen and its mode is `quickbooks_leads`. Before the schema the
+ * collection answers 403 and that means no link, never a failed run. The same
+ * test as core/server/utils/quickbooks.ts `accountingLead`, which needs Nuxt.
+ */
+async function quickbooksLeads(orgId: string): Promise<boolean> {
+  try {
+    const rows = await items("quickbooks_links", {
+      filter: { organization: { _eq: orgId }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } },
+      fields: ["id"],
+      limit: 1,
+    });
+    return rows.length > 0;
+  } catch (e: any) {
+    if (e?.errors?.[0]?.extensions?.code === "FORBIDDEN" || e?.response?.status === 403) return false;
+    throw e;
+  }
+}
+
 async function runOrg(org: OrgRow): Promise<RunCounts> {
   const counts: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
   console.log(`\n🏘  ${org.name ?? org.slug} (${org.slug})${org.is_demo ? " [demo]" : ""}`);
 
-  const [schedules, memberRows, linkRows, chargeRows] = await Promise.all([
+  const [schedules, funds, memberRows, linkRows, chargeRows, qbLeads] = await Promise.all([
     items("payment_schedules", {
       filter: { organization: { _eq: org.id } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated"],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund"],
     }),
+    items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "kind", "status", "date_created"] }),
     items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" } }, fields: ["id", "first_name", "last_name", "email", "user", "email_bounced"] }),
     items("hoa_member_units", {
       // Status is filtered here, not in the query: `_neq` never matches a NULL.
@@ -691,8 +840,9 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
     }),
     items("payment_requests", {
       filter: { organization: { _eq: org.id } },
-      fields: ["id", "member", "unit", "request_type", "status", "amount", "amount_paid", "amount_remaining", "due_date", "source", "source_id", "period_start", "title", "metadata", "reminder_sent"],
+      fields: ["id", "member", "unit", "request_type", "status", "amount", "amount_paid", "amount_remaining", "due_date", "source", "source_id", "period_start", "title", "metadata", "reminder_sent", "fund", "date_created", "paid_at"],
     }),
+    quickbooksLeads(org.id),
   ]);
 
   const members = new Map<string, MemberRow>(memberRows.map((m) => [m.id, { ...m, user: id(m.user) }]));
@@ -712,11 +862,24 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const charges: ChargeRow[] = chargeRows.filter((c) => c.status !== "canceled").map((c) => ({ ...c, member: id(c.member)!, unit: id(c.unit), amount: c.amount == null ? null : Number(c.amount), amount_remaining: c.amount_remaining == null ? null : Number(c.amount_remaining) }));
   console.log(`   schedules=${schedules.filter((s) => s.status === "active").length}/${schedules.length} members=${members.size} links=${links.length} charges=${charges.length}`);
 
-  const generated = await generate(org, schedules, links, charges, counts);
+  // QuickBooks leads: its invoices are the charges and its fees are the fees (Q6).
+  // Nothing is generated (a schedule saved meanwhile bills nobody), no held
+  // credit is applied (an unapplied QuickBooks payment is applied in QuickBooks,
+  // and the mirror books it when it is: applying it here too would count it
+  // twice), and no late fee is added. No charge is autopaid and no dues
+  // reminder or late-fee notice goes out, for a mirrored charge (QuickBooks
+  // invoices and reminds) or one the app made before connecting (it stays as it
+  // was; no new money or notice moves through it): Decided 12.
+  if (qbLeads) {
+    console.log("   QuickBooks leads this community: no charges generated, no credit applied, no late fees, no autopay, no reminders");
+    return counts;
+  }
+  const generated = await generate(org, schedules, funds, links, charges, counts);
   charges.push(...generated);
-  const fees = await applyLateFees(org, charges, counts);
+  await applyHeldCredit(org, funds, charges);
+  const fees = await applyLateFees(org, funds, charges, counts);
   charges.push(...fees);
-  await runAutopay(org, charges, members, counts);
+  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts);
   // Once a board turns on the reminder engine's dues rule (Phase 5a,
   // core/shared/reminders/), it sends this community's dues reminders to
   // everyone with an app account — hourly, on the community's clock — and
@@ -757,7 +920,7 @@ async function main() {
     fields: [
       "id", "name", "slug", "is_demo", { settings: ["*"] },
       "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days",
-      "stripe_connect_account_id", "connect_charges_enabled",
+      "stripe_connect_account_id", "connect_charges_enabled", "allocation_order", "modules",
     ],
   });
   if (!orgs.length) {
@@ -765,8 +928,12 @@ async function main() {
     process.exit(1);
   }
 
+  // A Records org keeps no dues, late fees or autopay (docs/spec-finance-levels.md §4).
+  const billable = orgsToBill(orgs);
+  if (billable.length < orgs.length) console.log(`   skipping ${orgs.length - billable.length} org(s) with payments off (Records level or toggle)`);
+
   const totals: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
-  for (const org of orgs) {
+  for (const org of billable) {
     try {
       const c = await runOrg(org);
       for (const k of Object.keys(totals) as (keyof RunCounts)[]) totals[k] += c[k];
@@ -774,7 +941,7 @@ async function main() {
       console.error(`   ❌ ${org.slug}: ${(e as Error).message}`);
     }
   }
-  console.log(`\n✅ Done${DRY_RUN ? " (dry run — nothing written)" : ""}. orgs=${orgs.length} charges=${totals.charges} (${money(totals.chargesAmount)}) lateFees=${totals.lateFees} autopay=${totals.autopaySucceeded}/${totals.autopayAttempted} reminders=${totals.reminders}`);
+  console.log(`\n✅ Done${DRY_RUN ? " (dry run — nothing written)" : ""}. orgs=${billable.length} charges=${totals.charges} (${money(totals.chargesAmount)}) lateFees=${totals.lateFees} autopay=${totals.autopaySucceeded}/${totals.autopayAttempted} reminders=${totals.reminders}`);
 }
 
 // Records the run in ops_job_heartbeats (the console's health page); dry runs aren't.

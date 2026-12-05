@@ -1,0 +1,190 @@
+<script setup lang="ts">
+/**
+ * Reports (docs/spec-finance-levels.md §6): the writers' workspace for the
+ * reference reports a community posts, the one Money pill a Records community
+ * keeps. An admin, a board seat and a manager with Documents read every report
+ * (drafts, withdrawn, board-only); whoever may write also gets the upload sheet,
+ * publish, withdraw, delete-a-draft and the required-postings checklist (never
+ * enforced). Reads GET /api/org/financial-reports; each action is a route that
+ * decides the role again.
+ */
+import { toast } from "vue-sonner";
+import ReportRow, { type ReportItem } from "~/components/Finance/ReportRow.vue";
+import ReportUploadSheet from "~/components/Finance/ReportUploadSheet.vue";
+
+interface BooksResponse {
+  shape: "books" | "owner";
+  fiscalYears: number[];
+  groups: Array<{ fiscalYear: number; reports: ReportItem[] }>;
+  checklist: { fiscalYear: number; items: Array<{ key: string; label: string; done: boolean; report?: string }> } | null;
+  viewer: { canWrite: boolean };
+}
+const EMPTY: BooksResponse = { shape: "books", fiscalYears: [], groups: [], checklist: null, viewer: { canWrite: false } };
+
+const { buildOrgPath } = useOrgNavigation();
+const { prompt, confirm } = useConfirm();
+const { selectedOrgId } = await useSelectedOrg();
+
+const { data, status, error, refresh } = await useAsyncData(
+  () => `financial-reports-${selectedOrgId.value}`,
+  () => (selectedOrgId.value ? $fetch<BooksResponse>("/api/org/financial-reports", { query: { orgId: selectedOrgId.value } }) : Promise.resolve(EMPTY)),
+  { server: false, watch: [selectedOrgId], default: () => EMPTY }
+);
+const pending = computed(() => status.value === "idle" || status.value === "pending");
+const canWrite = computed(() => !!data.value?.viewer.canWrite);
+const checklist = computed(() => data.value?.checklist ?? null);
+
+const year = ref("all");
+const yearItems = computed(() => [{ value: "all", label: "All years" }, ...(data.value?.fiscalYears ?? []).map((y) => ({ value: String(y), label: `FY ${y}` }))]);
+watch(yearItems, (items) => {
+  if (!items.some((i) => i.value === year.value)) year.value = "all";
+});
+const groups = computed(() => (data.value?.groups ?? []).filter((g) => year.value === "all" || String(g.fiscalYear) === year.value));
+const total = computed(() => (data.value?.groups ?? []).reduce((n, g) => n + g.reports.length, 0));
+
+const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+
+const uploadOpen = ref(false);
+const busy = ref<string | null>(null);
+const rowError = reactive<Record<string, string>>({});
+
+async function patch(r: ReportItem, report: Record<string, unknown>, done: string) {
+  busy.value = r.id;
+  delete rowError[r.id];
+  try {
+    await $fetch(`/api/org/financial-reports/${r.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, report } });
+    toast.success(done);
+    await refresh();
+  } catch (e) {
+    rowError[r.id] = errorOf(e);
+  } finally {
+    busy.value = null;
+  }
+}
+
+const publish = async (r: ReportItem) => {
+  const who = r.audience === "board" ? "the board" : "every member";
+  const ok = await confirm({ title: `Publish ${r.title}?`, body: `It becomes readable by ${who}.`, confirmLabel: "Publish" });
+  if (ok) await patch(r, { status: "published" }, "Report published");
+};
+
+async function withdraw(r: ReportItem) {
+  const reason = await prompt({
+    title: `Withdraw ${r.title}?`,
+    body: "It stays on record but is no longer shown. The reason goes in the community ledger.",
+    label: "Why is it withdrawn?",
+    required: true,
+    maxLength: 300,
+    confirmLabel: "Withdraw",
+    destructive: true,
+  });
+  if (reason) await patch(r, { status: "withdrawn", reason }, "Report withdrawn");
+}
+
+async function remove(r: ReportItem) {
+  const ok = await confirm({ title: `Delete ${r.title}?`, body: "Only a draft can be deleted. This can't be undone.", confirmLabel: "Delete", destructive: true });
+  if (!ok) return;
+  busy.value = r.id;
+  delete rowError[r.id];
+  try {
+    await $fetch(`/api/org/financial-reports/${r.id}`, { method: "DELETE", query: { orgId: selectedOrgId.value } });
+    toast.success("Draft deleted");
+    await refresh();
+  } catch (e) {
+    rowError[r.id] = errorOf(e);
+  } finally {
+    busy.value = null;
+  }
+}
+</script>
+
+<template>
+  <div class="min-h-screen t-bg t-text">
+    <PageContainer class="space-y-6">
+      <AppPageHeader
+        :back-to="buildOrgPath('/admin/payments')"
+        back-label="Money"
+        title="Reports"
+        description="Budgets, statements, reserve studies and audits, filed by fiscal year. Owners read what you publish for them; drafts and board-only reports stay with the board."
+      >
+        <template v-if="canWrite" #actions>
+          <AppButton size="sm" data-testid="new-report" @click="uploadOpen = true">
+            <Icon name="lucide:upload" class="w-4 h-4 mr-1.5" /> Post a report
+          </AppButton>
+        </template>
+      </AppPageHeader>
+
+      <div v-if="pending && !total" class="py-16 flex justify-center">
+        <span class="spinner-ios" role="status" aria-label="Loading reports" />
+      </div>
+      <div v-else-if="error" class="ios-card">
+        <AppEmptyState icon="lucide:file-chart-column" title="Reports aren't available" :description="errorOf(error)" size="sm">
+          <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>
+        </AppEmptyState>
+      </div>
+
+      <template v-else>
+        <section v-if="checklist" class="ios-card p-4 sm:p-5 space-y-2" aria-labelledby="postings-title" data-testid="required-postings">
+          <h2 id="postings-title" class="type-card t-text">Usually posted for owners</h2>
+          <p class="text-sm t-text-muted">A checklist for FY {{ checklist.fiscalYear }}, from published reports. Your state may ask for more or less; nothing here is enforced.</p>
+          <ul class="space-y-1.5">
+            <li v-for="p in checklist.items" :key="p.key" class="flex items-start gap-2 text-sm" :data-posting="p.key" :data-done="p.done">
+              <Icon :name="p.done ? 'lucide:circle-check' : 'lucide:circle'" class="w-4 h-4 mt-0.5 shrink-0" :class="p.done ? 'text-success' : 't-text-muted'" aria-hidden="true" />
+              <span class="t-text">{{ p.label }}<span v-if="p.report" class="t-text-muted"> · {{ p.report }}</span></span>
+              <span class="sr-only">{{ p.done ? "posted" : "not posted yet" }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <div v-if="!total" class="ios-card">
+          <AppEmptyState
+            icon="lucide:file-chart-column"
+            title="No reports yet"
+            :description="canWrite ? 'Post your budget, year-end statements or reserve study as a PDF. You choose whether every member or only the board reads it.' : 'Nothing has been posted yet.'"
+            size="sm"
+          >
+            <template v-if="canWrite" #actions>
+              <AppButton data-testid="empty-new-report" @click="uploadOpen = true">Post a Report</AppButton>
+            </template>
+          </AppEmptyState>
+        </div>
+
+        <template v-else>
+          <AppSegmentedControl v-model="year" :items="yearItems" label="Fiscal year" />
+          <section v-for="g in groups" :key="g.fiscalYear" class="ios-card p-4 sm:p-6 space-y-3" :aria-labelledby="`fy-${g.fiscalYear}`">
+            <h2 :id="`fy-${g.fiscalYear}`" class="type-card t-text">Fiscal year {{ g.fiscalYear }}</h2>
+            <ul class="divide-y rounded-xl border" :data-year="g.fiscalYear">
+              <template v-for="r in g.reports" :key="r.id">
+                <ReportRow :report="r" books>
+                  <template v-if="canWrite && r.status !== 'withdrawn'" #actions>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger as-child>
+                        <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${r.title}`" :data-more="r.id">
+                          <Icon name="lucide:ellipsis" />
+                        </AppButton>
+                      </DropdownMenuTrigger>
+                      <AppDropdownMenuContent align="end">
+                        <DropdownMenuItem v-if="r.status === 'draft'" :disabled="busy === r.id" @select="publish(r)">
+                          <Icon name="lucide:send" class="w-4 h-4 mr-2" /> Publish
+                        </DropdownMenuItem>
+                        <DropdownMenuItem v-if="r.status === 'published'" class="text-destructive" :disabled="busy === r.id" @select="withdraw(r)">
+                          <Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Withdraw
+                        </DropdownMenuItem>
+                        <DropdownMenuItem v-if="r.status === 'draft'" class="text-destructive" :disabled="busy === r.id" @select="remove(r)">
+                          <Icon name="lucide:trash-2" class="w-4 h-4 mr-2" /> Delete draft
+                        </DropdownMenuItem>
+                      </AppDropdownMenuContent>
+                    </DropdownMenu>
+                  </template>
+                </ReportRow>
+                <li v-if="rowError[r.id]" role="alert" class="px-4 pb-3 text-sm text-destructive">{{ rowError[r.id] }}</li>
+              </template>
+            </ul>
+          </section>
+        </template>
+      </template>
+
+      <ReportUploadSheet v-if="selectedOrgId && canWrite" v-model:open="uploadOpen" :org-id="selectedOrgId" @saved="refresh()" />
+    </PageContainer>
+  </div>
+</template>

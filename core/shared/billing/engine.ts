@@ -337,7 +337,7 @@ function prorationFor(l: BillableLink, p: Period): { fraction: number; prorated:
 }
 
 /** Under fixed / per_unit_rate the unit's primary-unit owner pays; else the earliest owner. */
-function responsibleLink(links: BillableLink[]): BillableLink {
+export function responsibleLink(links: BillableLink[]): BillableLink {
   return [...links].sort((a, b) => {
     const pa = a.is_primary_unit ? 0 : 1;
     const pb = b.is_primary_unit ? 0 : 1;
@@ -354,7 +354,7 @@ function responsibleLink(links: BillableLink[]): BillableLink {
  * any percentage is missing. Rounding remainder goes to the first link so the
  * shares always sum to the total.
  */
-function splitCents(totalCents: number, links: BillableLink[]): number[] {
+export function splitCents(totalCents: number, links: BillableLink[]): number[] {
   const allKnown = links.every((l) => typeof l.ownership_percentage === "number" && l.ownership_percentage > 0);
   const weights = allKnown ? links.map((l) => l.ownership_percentage as number) : links.map(() => 1);
   const sum = weights.reduce((a, b) => a + b, 0);

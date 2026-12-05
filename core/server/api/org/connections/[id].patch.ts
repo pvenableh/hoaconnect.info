@@ -11,6 +11,12 @@
  * Replacing credentials or pausing clears the connection's 30-second list
  * cache (./list-cache.ts).
  *
+ * A Plaid connection is not paused or re-credentialed here (Decided 5: Plaid
+ * bills each Item while the token is valid, and its token only comes from a
+ * Link exchange): `paused` and `credentials` answer 400 `bad_status` /
+ * `provider_unavailable`; disconnect it with DELETE /api/org/bank/connections/:id.
+ * Renaming and settings stay.
+ *
  * Who: admins. Resuming and replacing credentials need the category's add-on
  * (402); renaming, pausing and settings do not, so an admin can tidy up a
  * connection whose add-on is off.
@@ -43,6 +49,10 @@ export default defineEventHandler(async (event) => {
   const row = rows.connection?.[0];
   if (!row) refuseConnection(404, "not_found");
   const category = connectionCategoryOf(row.category);
+  if (row.provider === "plaid") {
+    if (raw?.status === "paused") refuseConnection(400, "bad_status");
+    if (raw?.credentials !== undefined) refuseConnection(400, "provider_unavailable");
+  }
 
   const patch: Record<string, unknown> = {};
   let needsAddon = false;
@@ -75,7 +85,8 @@ export default defineEventHandler(async (event) => {
   }
 
   if (!Object.keys(patch).length) refuseConnection(400, "nothing_to_change");
-  if (needsAddon && category) await requireAddon(event, orgId, CONNECTION_ADDON_BY_CATEGORY[category]);
+  const addonKey = category ? CONNECTION_ADDON_BY_CATEGORY[category] : undefined;
+  if (needsAddon && addonKey) await requireAddon(event, orgId, addonKey);
 
   const updated = await getTypedDirectus().request(
     updateItem("hoa_connections" as any, id, patch as any, { fields: [...CONNECTION_PUBLIC_FIELDS] } as any)

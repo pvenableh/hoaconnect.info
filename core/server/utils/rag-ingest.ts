@@ -18,7 +18,7 @@ import { extractText, getDocumentProxy } from "unpdf";
 import { embed, isRagConfigured, VOYAGE_MODEL } from "./voyage";
 import { creditsForEmbedding, marginForAccount, type Wallet } from "../../shared/ai/credits";
 
-export type RagSourceCollection = "hoa_governance" | "hoa_documents";
+export type RagSourceCollection = "hoa_governance" | "hoa_documents" | "hoa_financial_reports";
 
 /** ~800-token chunks with ~100-token overlap, approximated by words (~1.3 tok/word). */
 const CHUNK_WORDS = 600;
@@ -51,6 +51,24 @@ async function dxFetch(path: string, init: RequestInit = {}): Promise<any> {
 
 const q = (obj: unknown) => encodeURIComponent(JSON.stringify(obj));
 
+/** Whether `ai_doc_chunks.audience` exists (Phase 2 schema). A yes is kept for the process; a no is asked again next time. */
+let audienceFieldSeen = false;
+async function audienceFieldExists(): Promise<boolean> {
+  if (audienceFieldSeen) return true;
+  try {
+    audienceFieldSeen = !!(await dxFetch(`/fields/ai_doc_chunks/audience`))?.data;
+  } catch {
+    audienceFieldSeen = false;
+  }
+  return audienceFieldSeen;
+}
+
+/** For tests: forget a seen audience field. */
+export function resetRagAudienceFieldMemo(): void {
+  audienceFieldSeen = false;
+}
+
+
 // ── Text extraction ─────────────────────────────────────────────────────────
 
 /** Strip HTML tags + decode the few entities our rich-text editor emits. */
@@ -74,6 +92,8 @@ interface SourceText {
   /** Empty when unpublished, missing, or unextractable — caller drops the index. */
   text: string;
   published: boolean;
+  /** Financial reports only. Governance and documents leave it unset, so their rows never write the column. */
+  audience?: "owners" | "board";
 }
 
 /** Read + flatten a governance row (bylaws/rules) into plain text. */
@@ -114,9 +134,13 @@ async function extractDocument(id: string): Promise<SourceText | null> {
     return { orgId, title, section: null, text: "", published };
   }
 
-  let text = "";
+  const text = await extractPdfText(fileId, fileType, `document ${id}`);
+  return { orgId, title, section: null, text, published };
+}
+
+/** Fetch a file's bytes and pull its text. PDFs only (images, docx and spreadsheets are not extractable here); "" on any failure. */
+async function extractPdfText(fileId: string, fileType: unknown, label: string): Promise<string> {
   try {
-    // PDFs only — other types (images, docx) aren't extractable here.
     if (!fileType || String(fileType).includes("pdf")) {
       const { url, token } = directusEnv();
       const res = await fetch(`${url}/assets/${fileId}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -124,18 +148,73 @@ async function extractDocument(id: string): Promise<SourceText | null> {
         const buf = new Uint8Array(await res.arrayBuffer());
         const pdf = await getDocumentProxy(buf);
         const extracted = await extractText(pdf, { mergePages: true });
-        text = stripHtml(Array.isArray(extracted.text) ? extracted.text.join("\n") : extracted.text);
+        return stripHtml(Array.isArray(extracted.text) ? extracted.text.join("\n") : extracted.text);
       }
     }
   } catch (err: any) {
-    console.warn(`[rag] PDF extract failed for document ${id}:`, err?.message || err);
-    text = "";
+    console.warn(`[rag] PDF extract failed for ${label}:`, err?.message || err);
   }
-  return { orgId, title, section: null, text, published };
+  return "";
+}
+
+const REPORT_TYPE_LABELS: Record<string, string> = {
+  balance_sheet: "Balance sheet",
+  income_statement: "Income statement",
+  budget: "Budget",
+  budget_vs_actual: "Budget vs actual",
+  reserve_study: "Reserve study",
+  audit: "Audit",
+  tax_return: "Tax return",
+  bank_statement: "Bank statement",
+  other: "Financial report",
+};
+
+/** "Jan 2026 – Dec 2026", or "as of Jun 30, 2026" for a point-in-time report. Dates are ISO strings, read in UTC. */
+export function reportPeriodLabel(start: unknown, end: unknown): string {
+  const fmt = (v: unknown, withDay: boolean) => {
+    const d = new Date(`${String(v).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-US", { month: "short", year: "numeric", ...(withDay ? { day: "numeric" } : {}), timeZone: "UTC" });
+  };
+  const e = fmt(end, !start);
+  if (!e) return "";
+  const s = start ? fmt(start, false) : "";
+  return s ? `${s} – ${e}` : `as of ${e}`;
+}
+
+/**
+ * A published financial report. The citation title carries the period
+ * ("2026 Budget (Jan 2026 – Dec 2026)") so an answer can say which report and
+ * which time it came from; the same line leads the text so every chunk of the
+ * first window names it too. The row's audience rides along to the chunks.
+ */
+async function extractFinancialReport(id: string): Promise<SourceText | null> {
+  const row = (
+    await dxFetch(
+      `/items/hoa_financial_reports/${id}?fields=${encodeURIComponent("title,report_type,period_start,period_end,status,audience,organization,file.id,file.type")}`
+    )
+  )?.data;
+  if (!row) return null;
+  const orgId = typeof row.organization === "string" ? row.organization : row.organization?.id;
+  if (!orgId) return null;
+  const published = row.status === "published";
+  const audience: "owners" | "board" = row.audience === "owners" || row.audience == null ? "owners" : "board";
+  const period = reportPeriodLabel(row.period_start, row.period_end);
+  const baseTitle = String(row.title ?? "Financial report");
+  const title = period ? `${baseTitle} (${period})` : baseTitle;
+  const fileId = typeof row.file === "string" ? row.file : row.file?.id;
+  const fileType = typeof row.file === "object" ? row.file?.type : null;
+  if (!published || !fileId) return { orgId, title, section: null, text: "", published, audience };
+
+  const body = await extractPdfText(fileId, fileType, `financial report ${id}`);
+  const head = `${title} — ${REPORT_TYPE_LABELS[row.report_type] ?? REPORT_TYPE_LABELS.other}`;
+  return { orgId, title, section: null, text: body ? `${head}\n${body}` : "", published, audience };
 }
 
 async function extractSourceText(collection: RagSourceCollection, id: string): Promise<SourceText | null> {
-  return collection === "hoa_governance" ? extractGovernance(id) : extractDocument(id);
+  if (collection === "hoa_governance") return extractGovernance(id);
+  if (collection === "hoa_financial_reports") return extractFinancialReport(id);
+  return extractDocument(id);
 }
 
 // ── Chunking ─────────────────────────────────────────────────────────────────
@@ -268,9 +347,21 @@ export async function ingestItem(
       return { status: "removed" };
     }
 
-    const hash = createHash("sha256").update(src.text).digest("hex");
+    // The audience is part of what was indexed: flipping owners <-> board must re-embed
+    // (rewrite the rows), not read as "unchanged". Documents and governance hash as before.
+    const hash = createHash("sha256")
+      .update(src.audience ? `${src.audience}\n${src.text}` : src.text)
+      .digest("hex");
     if ((await existingChunkHash(collection, id)) === hash) {
       return { status: "unchanged" };
+    }
+
+    // Fails closed: Directus drops a payload key it has no field for, so a
+    // board chunk written before `ai_doc_chunks.audience` exists would land
+    // with no audience and read as owners'. Index nothing until it does.
+    if (src.audience === "board" && !(await audienceFieldExists())) {
+      await removeItemChunks(collection, id);
+      return { status: "skipped" };
     }
 
     const chunks = chunkText(src.text);
@@ -298,6 +389,7 @@ export async function ingestItem(
       embedding: vectors[i],
       tokens: 0,
       content_hash: hash,
+      ...(src.audience ? { audience: src.audience } : {}),
     }));
     await dxFetch(`/items/ai_doc_chunks`, { method: "POST", body: JSON.stringify(rows) });
 

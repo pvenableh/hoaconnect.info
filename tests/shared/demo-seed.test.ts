@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_DEFS, purgeDemoContent, seedDemos, type DemoUser } from "../../core/shared/demo/seed";
 import { DEMO_ROUND3, DEMO_SEED_NOTE, DEMO_TIME_ZONE, ledgerMonths } from "../../core/shared/demo/round3";
 import { dmSlug, isValidDmRoster } from "../../core/shared/channels/rules";
+import { planDemoFinancialReports } from "../../core/shared/demo/financial-reports";
 import { REMINDER_RULES, resolveReminderSettings } from "../../core/shared/reminders/settings";
 
 // ── A Directus in a Map ──────────────────────────────────────────────────────
@@ -23,6 +24,8 @@ const NOW = new Date("2026-11-12T15:00:00Z");
 const ALL_FIELDS = [
   "hoa_organizations.is_demo",
   "hoa_organizations.opening_balance",
+  "finance_funds.opening_balance",
+  "payment_allocations.fund",
   "hoa_organizations.launched_at",
   "block_settings.reminders",
   "hoa_channels.is_dm",
@@ -93,6 +96,11 @@ function makeDirectus(opts: { missingFields?: string[] } = {}) {
         return row;
       };
       return respond(Array.isArray(body) ? body.map(make) : make(body));
+    }
+    if (method === "PATCH" && !id && Array.isArray(body)) {
+      // Directus's batch update: each item carries its own id.
+      for (const patch of body) Object.assign(rows.find((r) => r.id === patch.id) ?? {}, patch);
+      return respond(body);
     }
     if (method === "PATCH" && !id && body?.keys) {
       const hit = rows.filter((r) => body.keys.includes(r.id));
@@ -223,9 +231,19 @@ describe("seedDemos — Round 3, on a fresh database", () => {
     const mine = new Set(fake.table("hoa_members").filter((m) => m.organization === id).map((m) => m.id));
     expect(requests.every((r) => mine.has(r.member))).toBe(true);
     // The reserve the running balance starts from.
-    const org = fake.table("hoa_organizations").find((o) => o.id === id)!;
-    expect(org.opening_balance).toBe(DEMO_ROUND3[slug as keyof typeof DEMO_ROUND3].openingBalance);
-    expect(org.opening_balance_date).toBe("2025-12-01");
+    // It lives on the Operating fund now; the org's own fields are left alone.
+    const operating = fake.table("finance_funds").find((f) => f.organization === id && f.kind === "operating")!;
+    expect(operating.opening_balance).toBe(DEMO_ROUND3[slug as keyof typeof DEMO_ROUND3].openingBalance);
+    expect(operating.opening_balance_date).toBe("2025-12-01");
+    expect(fake.table("hoa_organizations").find((o) => o.id === id)).not.toHaveProperty("opening_balance");
+    // A Reserve beside it, one done transfer, and every seeded payment split into allocations.
+    expect(fake.table("finance_funds").some((f) => f.organization === id && f.kind === "reserve")).toBe(true);
+    expect(fake.table("fund_transfers").filter((t) => t.organization === id && t.status === "done")).toHaveLength(1);
+    const payments = fake.table("payment_transactions").filter((p) => p.organization === id && p.notes === DEMO_SEED_NOTE);
+    const allocs = fake.table("payment_allocations").filter((a) => a.organization === id);
+    expect(payments.length).toBeGreaterThan(0);
+    expect(new Set(allocs.map((a) => a.transaction))).toEqual(new Set(payments.map((p) => p.id)));
+    expect(allocs.every((a) => a.fund === operating.id)).toBe(true);
   });
 });
 
@@ -240,8 +258,8 @@ describe("seedDemos — Round 3 is idempotent", () => {
     expect(touched).toEqual([]);
     // Nor to reminders: the only block_settings write is the landing/theme one every run makes.
     for (const c of writes(fake.calls).filter((c) => c.path.includes("/block_settings"))) expect(c.body).not.toHaveProperty("reminders");
-    // …and the org PATCH for the opening balance did not happen again.
-    expect(writes(fake.calls).filter((c) => c.path.includes("/hoa_organizations") && c.body && "opening_balance" in c.body)).toEqual([]);
+    // …and nothing about the funds, their transfer or the allocations was written again.
+    expect(writes(fake.calls).filter((c) => /\/(finance_funds|fund_transfers|payment_allocations)/.test(c.path))).toEqual([]);
     // The seed's own baseline rewrite (amenities and so on) is the only thing that changed; Round 3 rows are identical.
     const after = JSON.parse(JSON.stringify(fake.tables));
     const strip = (t: any) => Object.fromEntries(Object.entries(t).filter(([k]) => ["hoa_emails", "hoa_channels", "hoa_channel_members", "payment_requests", "payment_expenses", "users"].includes(k)));
@@ -293,7 +311,7 @@ describe("seedDemos — Round 3 is idempotent", () => {
     const requests = fake.table("payment_requests").filter((r) => r.organization === id);
     expect(requests.some((r) => r.paid_at.startsWith("2025-12"))).toBe(false); // slid out
     expect(requests.some((r) => r.paid_at.startsWith("2026-12"))).toBe(true); // slid in
-    expect(fake.table("hoa_organizations").find((o) => o.id === id)!.opening_balance_date).toBe("2026-01-01");
+    expect(fake.table("finance_funds").find((f) => f.organization === id && f.kind === "operating")!.opening_balance_date).toBe("2026-01-01");
   });
 
   it("a visitor's edits to what the seed made are put back: reminders off, the channel archived, a seeded expense changed", async () => {
@@ -430,7 +448,7 @@ describe("seedDemos — dry run", () => {
 
 describe("seedDemos — a database that has not run every Round 3 script", () => {
   it("skips what is not migrated, says so, and still seeds the rest", async () => {
-    fake = makeDirectus({ missingFields: ["block_settings.reminders", "hoa_channels.is_dm", "hoa_emails.recurrence_timezone", "hoa_emails.email_class", "hoa_organizations.opening_balance"] });
+    fake = makeDirectus({ missingFields: ["block_settings.reminders", "hoa_channels.is_dm", "hoa_emails.recurrence_timezone", "hoa_emails.email_class", "finance_funds.opening_balance"] });
     vi.stubGlobal("fetch", fake.fetch);
     const log: string[] = [];
     await seedDemos(io(fake, { log: (m: string) => log.push(m) }), USER);
@@ -448,6 +466,7 @@ describe("seedDemos — a database that has not run every Round 3 script", () =>
     expect(email).not.toHaveProperty("recurrence_timezone");
     expect(email).not.toHaveProperty("email_class");
     expect(fake.table("block_settings").every((s) => !("reminders" in s))).toBe(true);
+    expect(fake.table("finance_funds")).toEqual([]);
     expect(fake.table("hoa_organizations").every((o) => !("opening_balance" in o))).toBe(true);
   });
 });
@@ -467,5 +486,34 @@ describe("seedDemos — the demo communities are running (docs/spec-setup-progre
     vi.stubGlobal("fetch", fake.fetch);
     await seed(fake);
     for (const o of fake.table("hoa_organizations")) expect(o).not.toHaveProperty("launched_at");
+  });
+});
+
+describe("seedDemos: finance level and reports (docs/spec-finance-levels.md)", () => {
+  it.each(DEMO_DEFS.map((d) => d.slug))("%s: set to Track, any other module key kept", async (slug) => {
+    fake.table("hoa_organizations").push({ id: "pre", slug, modules: { pets: false } });
+    await seed(fake);
+    const org = fake.table("hoa_organizations").find((o) => o.slug === slug)!;
+    expect(org.modules).toEqual({ pets: false, finance_level: "track" });
+    // A second run writes nothing to the modules map.
+    fake.calls.length = 0;
+    await seed(fake);
+    expect(fake.calls.filter((c) => c.method === "PATCH" && c.path === `/items/hoa_organizations/${org.id}` && c.body?.modules)).toHaveLength(0);
+  });
+
+  it("skips the reports where the collection has not been created", async () => {
+    await seed(fake);
+    expect(fake.table("hoa_financial_reports")).toHaveLength(0);
+  });
+
+  it("plans an owners budget, an owners year-end income statement and a board-only bank statement, dated from now", () => {
+    const plan = planDemoFinancialReports(NOW); // 2026-11-12
+    expect(plan.map((p) => [p.report_type, p.audience, p.period_start, p.period_end])).toEqual([
+      ["budget", "owners", "2027-01-01", "2027-12-31"],
+      ["income_statement", "owners", "2025-01-01", "2025-12-31"],
+      ["bank_statement", "board", "2026-10-01", "2026-10-31"],
+    ]);
+    expect(plan.map((p) => p.title)).toEqual(["Budget, 2027", "Income statement, 2025", "Bank statement, October 2026"]);
+    expect(planDemoFinancialReports(new Date("2027-01-05T12:00:00Z"))[2]).toMatchObject({ period_start: "2026-12-01", period_end: "2026-12-31" });
   });
 });

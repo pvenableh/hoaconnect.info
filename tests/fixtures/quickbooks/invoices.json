@@ -1,0 +1,212 @@
+{
+  "QueryResponse": {
+    "Invoice": [
+      {
+        "Id": "inv-1",
+        "SyncToken": "0",
+        "DocNumber": "1001",
+        "TxnDate": "2026-11-01",
+        "DueDate": "2026-11-15",
+        "CustomerRef": {
+          "value": "cu-1",
+          "name": "Avery Sample - Unit 1A"
+        },
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Amount": 190,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-1",
+                "name": "Monthly dues"
+              },
+              "ClassRef": {
+                "value": "c-1",
+                "name": "Operating"
+              },
+              "Qty": 1,
+              "UnitPrice": 190
+            }
+          },
+          {
+            "Id": "2",
+            "LineNum": 2,
+            "Amount": 25,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-2",
+                "name": "Reserve contribution"
+              },
+              "ClassRef": {
+                "value": "c-2",
+                "name": "Reserve"
+              },
+              "Qty": 1,
+              "UnitPrice": 25
+            }
+          }
+        ],
+        "TotalAmt": 215,
+        "Balance": 0,
+        "MetaData": {
+          "CreateTime": "2026-11-01T08:00:00-08:00",
+          "LastUpdatedTime": "2026-11-01T08:00:00-08:00"
+        }
+      },
+      {
+        "Id": "inv-2",
+        "SyncToken": "0",
+        "DocNumber": "1002",
+        "TxnDate": "2026-11-01",
+        "DueDate": "2026-11-15",
+        "CustomerRef": {
+          "value": "cu-2",
+          "name": "Blake Example - Unit 1B"
+        },
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Amount": 190,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-1",
+                "name": "Monthly dues"
+              },
+              "ClassRef": {
+                "value": "c-1",
+                "name": "Operating"
+              },
+              "Qty": 1,
+              "UnitPrice": 190
+            }
+          },
+          {
+            "Id": "2",
+            "LineNum": 2,
+            "Amount": 25,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-2",
+                "name": "Reserve contribution"
+              },
+              "ClassRef": {
+                "value": "c-2",
+                "name": "Reserve"
+              },
+              "Qty": 1,
+              "UnitPrice": 25
+            }
+          }
+        ],
+        "TotalAmt": 215,
+        "Balance": 215,
+        "MetaData": {
+          "CreateTime": "2026-11-01T08:00:00-08:00",
+          "LastUpdatedTime": "2026-11-01T08:00:00-08:00"
+        }
+      },
+      {
+        "Id": "inv-3",
+        "SyncToken": "0",
+        "DocNumber": "1003",
+        "TxnDate": "2026-11-01",
+        "DueDate": "2026-11-15",
+        "CustomerRef": {
+          "value": "cu-3",
+          "name": "Casey Demo - Unit 2A"
+        },
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Amount": 190,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-1",
+                "name": "Monthly dues"
+              },
+              "ClassRef": {
+                "value": "c-1",
+                "name": "Operating"
+              },
+              "Qty": 1,
+              "UnitPrice": 190
+            }
+          },
+          {
+            "Id": "2",
+            "LineNum": 2,
+            "Amount": 25,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-2",
+                "name": "Reserve contribution"
+              },
+              "ClassRef": {
+                "value": "c-2",
+                "name": "Reserve"
+              },
+              "Qty": 1,
+              "UnitPrice": 25
+            }
+          }
+        ],
+        "TotalAmt": 215,
+        "Balance": 0,
+        "MetaData": {
+          "CreateTime": "2026-11-01T08:00:00-08:00",
+          "LastUpdatedTime": "2026-11-01T08:00:00-08:00"
+        }
+      },
+      {
+        "Id": "inv-4",
+        "SyncToken": "0",
+        "DocNumber": "1004",
+        "TxnDate": "2026-11-10",
+        "DueDate": "2026-12-10",
+        "CustomerRef": {
+          "value": "cu-3",
+          "name": "Casey Demo - Unit 2A"
+        },
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Amount": 600,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "i-4",
+                "name": "Roof special assessment"
+              },
+              "ClassRef": {
+                "value": "c-3",
+                "name": "Roof assessment"
+              },
+              "Qty": 1,
+              "UnitPrice": 600
+            }
+          }
+        ],
+        "TotalAmt": 600,
+        "Balance": 400,
+        "MetaData": {
+          "CreateTime": "2026-11-10T08:00:00-08:00",
+          "LastUpdatedTime": "2026-11-10T08:00:00-08:00"
+        }
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 4,
+    "totalCount": 4
+  },
+  "time": "2026-12-05T09:00:00.000-08:00"
+}

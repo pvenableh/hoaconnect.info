@@ -33,7 +33,7 @@ definePageMeta({
   layout: "auth",
 });
 
-type ChargeRow = PaymentRequest & DetailCharge;
+type ChargeRow = PaymentRequest & DetailCharge & { fundName?: string | null };
 
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();
@@ -47,6 +47,10 @@ interface ChargeDetail {
   lateFees: ChargeRow[];
   payments: DetailPayment[];
   approvals: ChargeApprovalView[];
+  /** The member's held credit; the pay sheet nets the part this charge takes. */
+  credit?: number;
+  /** QuickBooks leads this community: no charge is paid online (spec-quickbooks.md Decided 12). */
+  quickbooks_leads?: boolean;
 }
 
 const { data: detail, status, refresh } = await useAsyncData(
@@ -76,6 +80,11 @@ const approvals = computed(() => detail.value?.approvals ?? []);
 const receipt = computed(() => (charge.value ? chargeReceipt(charge.value, payments.value) : null));
 const note = (r: ChargeRow) => waiverNote(r, approvals.value);
 const open = computed(() => !!charge.value && isOpenCharge(charge.value as any));
+// Mirrored from QuickBooks: paid there, so no Pay button (spec-quickbooks.md Q3).
+const mirrored = computed(() => (charge.value as { source?: string | null } | null)?.source === "quickbooks");
+// While QuickBooks leads, a charge made here before connecting is not paid online either (Decided 12).
+const leads = computed(() => detail.value?.quickbooks_leads === true);
+const payable = computed(() => !mirrored.value && (charge.value as { payable?: boolean } | null)?.payable !== false);
 // Waived in full: the stored waiver link, or an approved waiver on a canceled charge.
 const isWaivedRow = (r: ChargeRow) => isWaived(r) || (r.status === "canceled" && note(r) === "Waived by the board");
 const waived = computed(() => !!charge.value && isWaivedRow(charge.value));
@@ -147,6 +156,9 @@ const statusClass = (r: ChargeRow) =>
                 <template v-else-if="waived">Waived by the board</template>
                 <template v-else>Due {{ formatDate(charge.due_date) }}</template>
               </p>
+              <p v-if="charge.fundName" class="text-xs t-text-muted mt-0.5" data-testid="charge-fund-line">For the {{ charge.fundName }} fund</p>
+              <p v-if="mirrored" class="text-xs t-text-muted mt-0.5" data-testid="charge-from-quickbooks">From QuickBooks. It is paid there, and your balance updates here.</p>
+              <p v-else-if="leads && open" class="text-xs t-text-muted mt-0.5" data-testid="charge-before-quickbooks">Made here before your community moved its invoices to QuickBooks. It is not paid online and not counted in your balance; your community settles it in QuickBooks.</p>
               <!-- An open waiver or move, or what a partial waiver took off. -->
               <p v-if="!waived && note(charge)" class="text-sm t-text-secondary mt-1" data-testid="charge-waiver">
                 {{ note(charge) }}
@@ -158,9 +170,9 @@ const statusClass = (r: ChargeRow) =>
               data-testid="charge-status"
             >{{ statusLabel(charge) }}</span>
           </div>
-          <div v-if="open" class="mt-4">
+          <div v-if="open && payable" class="mt-4">
             <AppButton class="rounded-full w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
-              <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay {{ currency(due) }}
+              <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> {{ (detail?.credit ?? 0) > 0 ? "Pay" : `Pay ${currency(due)}` }}
             </AppButton>
           </div>
         </section>
@@ -180,6 +192,10 @@ const statusClass = (r: ChargeRow) =>
               <div class="flex justify-between gap-4 py-2">
                 <dt class="t-text-muted">For</dt>
                 <dd class="t-text text-right">{{ charge.title }}</dd>
+              </div>
+              <div v-if="charge.fundName" class="flex justify-between gap-4 py-2" data-testid="charge-fund">
+                <dt class="t-text-muted">Fund</dt>
+                <dd class="t-text text-right">{{ charge.fundName }}</dd>
               </div>
               <div v-if="home" class="flex justify-between gap-4 py-2">
                 <dt class="t-text-muted">Home</dt>

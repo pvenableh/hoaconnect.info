@@ -30,6 +30,10 @@ const X = {
   theirUpload: uuid(823),
   managerUpload: uuid(824),
   colleagueReceipt: uuid(825),
+  fundOp: uuid(841),
+  fundRes: uuid(842),
+  fundClosed: uuid(843),
+  fundTheirs: uuid(844),
 };
 
 function db(): Db {
@@ -45,6 +49,12 @@ function db(): Db {
       { id: X.theirUpload, uploaded_by: ID.userBob, folder: null, type: "application/pdf" },
       { id: X.managerUpload, uploaded_by: PERSONAS.manager.userId, folder: null, type: "image/jpeg" },
       { id: X.colleagueReceipt, uploaded_by: uuid(8), folder: null, type: "application/pdf" },
+    ],
+    finance_funds: [
+      { id: X.fundOp, organization: ORG, name: "Operating", kind: "operating", status: "active" },
+      { id: X.fundRes, organization: ORG, name: "Reserve", kind: "reserve", status: "active" },
+      { id: X.fundClosed, organization: ORG, name: "Old pool", kind: "other", status: "closed" },
+      { id: X.fundTheirs, organization: OTHER, name: "Reserve", kind: "reserve", status: "active" },
     ],
     payment_expenses: [
       { id: X.expense, organization: ORG, title: "Gutters", amount: 400, status: "draft", project: ID.project, receipt: X.colleagueReceipt },
@@ -73,9 +83,12 @@ const patchOf = (id: string, body: Record<string, unknown> = PATCH) => ev({ para
 
 beforeAll(async () => {
   fake = stubGlobals(state);
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("fundsOnFor", async () => true);
   // An admin of ORG only; a manager whose projects grant is for ORG only.
   // An admin of ORG only; a manager whose projects grant is for ORG only; a seat's office in ORG.
   await stubMoney(state);
+  vi.stubGlobal("resolveFund", (await import("#core/server/utils/funds")).resolveFund);
   post = (await import("#core/server/api/org/expenses/index.post")).default;
   patch = (await import("#core/server/api/org/expenses/[id].patch")).default;
 });
@@ -116,6 +129,43 @@ describe("who may call", () => {
     expect(row(made.id)).toMatchObject({ organization: ORG, receipt: X.managerUpload });
     await patch(patchOf(X.expense));
     expect(row(X.expense)).toMatchObject({ amount: 425 });
+  });
+});
+
+describe("the fund an expense is paid from (docs/spec-funds.md §4)", () => {
+  it("takes an open fund of the community on entering, and none reads as Operating", async () => {
+    const made = await post(ev({ body: { ...CREATE, expense: { ...NEW, fund: X.fundRes } } }));
+    expect(row(made.id)).toMatchObject({ fund: X.fundRes });
+    const plain = await post(ev({ body: CREATE }));
+    expect(row(plain.id)!.fund ?? null).toBeNull();
+  });
+
+  it("refuses a closed fund, another community's fund and one that does not exist, on entering", async () => {
+    for (const fund of [X.fundClosed, X.fundTheirs, uuid(899)]) {
+      await expect(post(ev({ body: { ...CREATE, expense: { ...NEW, fund } } }))).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("moves an expense to an open fund, refuses a closed or foreign one, and clears it", async () => {
+    await patch(patchOf(X.expense, { orgId: ORG, patch: { fund: X.fundRes } }));
+    expect(row(X.expense)).toMatchObject({ fund: X.fundRes });
+    for (const fund of [X.fundClosed, X.fundTheirs]) {
+      await expect(patch(patchOf(X.expense, { orgId: ORG, patch: { fund } }))).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(row(X.expense)).toMatchObject({ fund: X.fundRes });
+    await patch(patchOf(X.expense, { orgId: ORG, patch: { fund: null } }));
+    expect(row(X.expense)!.fund).toBeNull();
+  });
+
+  it("lets an expense keep a fund that has since closed while its other fields change", async () => {
+    row(X.expense)!.fund = X.fundClosed;
+    await patch(patchOf(X.expense, { orgId: ORG, patch: { fund: X.fundClosed, notes: "Still the pool" } }));
+    expect(row(X.expense)).toMatchObject({ fund: X.fundClosed, notes: "Still the pool" });
+  });
+
+  it("leaves a paid expense in its fund: only notes and receipt change", async () => {
+    await expect(patch(patchOf(X.expensePaid, { orgId: ORG, patch: { fund: X.fundRes } }))).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 

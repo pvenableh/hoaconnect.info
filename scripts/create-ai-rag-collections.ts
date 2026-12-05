@@ -124,6 +124,7 @@ async function createRelation(relationConfig: Record<string, any>): Promise<void
 const SOURCE_CHOICES = [
   { text: "Governance (bylaws/rules)", value: "hoa_governance" },
   { text: "Document (uploaded file)", value: "hoa_documents" },
+  { text: "Financial report (uploaded PDF)", value: "hoa_financial_reports" },
 ];
 
 async function main() {
@@ -207,6 +208,16 @@ async function main() {
   await createField("ai_doc_chunks", "content_hash", {
     type: "string",
     meta: { interface: "input", width: "half", note: "sha256 of the source text — re-ingestion skips unchanged sources." },
+  });
+  await createField("ai_doc_chunks", "audience", {
+    type: "string",
+    schema: { default_value: "owners" },
+    meta: {
+      interface: "select-dropdown",
+      width: "half",
+      options: { choices: [{ text: "Owners (every member)", value: "owners" }, { text: "Board", value: "board" }] },
+      note: "Who may be answered from this chunk. Rows without a value read as owners.",
+    },
   });
 
   await createField("ai_doc_chunks", "date_created", {

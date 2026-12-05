@@ -11,10 +11,15 @@ const props = defineProps<{ chargeId: string | null }>();
 const emit = defineEmits<{ close: []; paid: [] }>();
 
 const { user } = useDirectusAuth();
-const { get } = useDirectusItems<PaymentRequest>("payment_requests");
-const charge = ref<PaymentRequest | null>(null);
+// The community in view (useSelectedOrg keeps it in this state).
+const orgId = useState<string | null>("selectedOrgId");
+type OwnCharge = PaymentRequest & { credit_covers?: number | null; payable?: boolean };
+const charge = ref<OwnCharge | null>(null);
 const failed = ref(false);
 
+// The caller's own charges come from GET /api/org/money/my-charges, which also
+// says how much of each the member's held credit will pay (credit_covers):
+// the Pay amount nets it, so credit is never paid for twice.
 watch(
   () => props.chargeId,
   async (id) => {
@@ -22,9 +27,11 @@ watch(
     failed.value = false;
     if (!id) return;
     try {
-      charge.value = (await get(id, {
-        fields: ["id", "title", "amount", "amount_remaining", "organization", "member", "status"],
-      })) as PaymentRequest;
+      if (!orgId.value) throw new Error("No community selected");
+      const res = await $fetch<{ charges: OwnCharge[] }>("/api/org/money/my-charges", { query: { orgId: orgId.value } });
+      const found = (res.charges ?? []).find((c) => String(c.id) === String(id)) ?? null;
+      if (!found) throw new Error("Not found");
+      charge.value = found;
     } catch {
       failed.value = true;
     }
@@ -33,7 +40,9 @@ watch(
 );
 
 // Directus returns decimals as strings ("250.00"); PaymentMethods takes a number.
-const amount = computed(() => Number(charge.value?.amount_remaining ?? charge.value?.amount ?? 0));
+const remaining = computed(() => Number(charge.value?.amount_remaining ?? charge.value?.amount ?? 0));
+const covered = computed(() => Math.min(remaining.value, Number(charge.value?.credit_covers ?? 0)));
+const amount = computed(() => Math.max(0, Math.round((remaining.value - covered.value) * 100) / 100));
 const money = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
 const onPaid = () => {
   emit("paid");
@@ -45,12 +54,19 @@ const onPaid = () => {
   <AppBottomSheet
     :open="!!chargeId"
     :title="charge?.title ?? 'Pay'"
-    :description="charge ? `${money(amount)} due` : undefined"
+    :description="charge ? (covered > 0 ? `${money(amount)} due after ${money(covered)} credit` : `${money(amount)} due`) : undefined"
     @update:open="(v: boolean) => !v && emit('close')"
   >
     <div data-testid="home-pay-sheet">
       <p v-if="failed" class="text-sm t-text-muted">That charge could not be loaded. Try the Payments page.</p>
       <div v-else-if="!charge" class="flex justify-center py-8"><div class="spinner-ios" /></div>
+      <!-- QuickBooks leads, or the charge is a QuickBooks copy: nothing is paid online (spec-quickbooks.md Decided 3, 12). -->
+      <p v-else-if="charge.payable === false" class="text-sm t-text-muted" data-testid="pay-sheet-not-online">
+        Your community takes payments through QuickBooks. Pay as your QuickBooks invoice says; your balance here updates after it syncs.
+      </p>
+      <p v-else-if="amount <= 0" class="text-sm t-text-muted" data-testid="pay-sheet-credit-covers">
+        Your credit of {{ money(covered) }} covers this charge. It is applied at the next billing run; nothing to pay.
+      </p>
       <PaymentMethods
         v-else
         :email="user?.email || ''"

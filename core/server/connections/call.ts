@@ -36,12 +36,20 @@ import {
   connectionKeysFromRuntime,
   openCredentials,
   type ConnectionCredentials,
+  sealCredentials,
   type ConnectionKeys,
 } from "#core/server/utils/connection-secrets";
 import { adapterEntryOf } from "./index";
 
 /** Every provider read gives up after this long. */
 export const CONNECTION_TIMEOUT_MS = 10_000;
+
+/**
+ * The budget a sync pass passes as `timeoutMs` (docs/spec-quickbooks.md §1.5):
+ * a pass makes many calls, so it gets its own, longer budget. The adapter
+ * still aborts each fetch at CONNECTION_TIMEOUT_MS.
+ */
+export const CONNECTION_SYNC_TIMEOUT_MS = 25_000;
 
 /**
  * A success within this long of the last recorded one is not written again:
@@ -140,6 +148,11 @@ async function writeOutcome(id: string, data: Record<string, unknown>): Promise<
   }
 }
 
+/** Like writeOutcome, but a failure is thrown: a rotated token that was not saved must not be used. */
+async function writeSecret(id: string, data: { secret: string; key_version: number }): Promise<void> {
+  await getTypedDirectus().request(updateItem("hoa_connections" as any, id, data as any, { fields: ["id"] } as any));
+}
+
 function fail(statusCode: number, reason: string, text: string): never {
   throw createError({ statusCode, statusMessage: text, data: { reason } });
 }
@@ -167,8 +180,9 @@ export async function withConnection<T>(
 
   const orgId = orgIdOf(row);
   let credentials: ConnectionCredentials;
+  let keys: ConnectionKeys;
   try {
-    const keys = opts.keys ?? connectionKeysFromRuntime();
+    keys = opts.keys ?? connectionKeysFromRuntime();
     credentials = openCredentials(String(row.secret ?? ""), orgId, keys);
   } catch (e) {
     if (e instanceof ConnectionSecretsError && (e.reason === "key_missing" || e.reason === "key_invalid")) {
@@ -195,7 +209,21 @@ export async function withConnection<T>(
   });
 
   try {
-    const adapter = entry.create(category, { credentials, settings: row.settings ?? null, signal: controller.signal });
+    // Writes are chained: two saves in one call land in order, the last one wins.
+    // Once written, the caller's row carries the new secret too: a sync pass
+    // makes many calls with the row it read once, and a later call that opened
+    // the old secret would refresh again with a refresh token Intuit has
+    // already replaced (invalid_grant, and the link would go failing).
+    let saving: Promise<void> = Promise.resolve();
+    const saveCredentials = (next: ConnectionCredentials): Promise<void> => {
+      saving = saving.then(async () => {
+        const sealed = sealCredentials(next, orgId, keys);
+        await writeSecret(row.id, { secret: sealed.sealed, key_version: sealed.keyVersion });
+        (row as { secret?: string | null }).secret = sealed.sealed;
+      });
+      return saving;
+    };
+    const adapter = entry.create(category, { credentials, settings: row.settings ?? null, signal: controller.signal, saveCredentials });
     const result = await Promise.race([run(adapter), timedOut]);
     const at = now();
     const lastOk = row.last_ok_at ? Date.parse(row.last_ok_at) : Number.NaN;

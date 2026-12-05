@@ -130,3 +130,29 @@ describe("requireModule", () => {
     await expect(requireModule(e, "org-1", "security")).rejects.toMatchObject({ statusCode: 404 });
   });
 });
+
+describe("requireModule at each finance level (docs/spec-finance-levels.md §4)", () => {
+  const at = async (modules: unknown, key: string) => {
+    const e = ev();
+    rememberOrgGate(e, "org-1", { [ORG_GATE_KEY]: [{ id: "org-1", modules }] });
+    return requireModule(e, "org-1", key).then(() => 200, (x) => x.statusCode);
+  };
+
+  it("funds: 404 at Collect and when unset, 200 at Track, 404 at Track with the toggle off", async () => {
+    expect(await at({ finance_level: "collect" }, "funds")).toBe(404);
+    expect(await at({}, "funds")).toBe(404);
+    expect(await at({ finance_level: "track" }, "funds")).toBe(200);
+    expect(await at({ finance_level: "track", funds: false }, "funds")).toBe(404);
+  });
+
+  it("payments: 404 at Records, 200 at Collect and when unset", async () => {
+    expect(await at({ finance_level: "records" }, "payments")).toBe(404);
+    expect(await at({ finance_level: "collect" }, "payments")).toBe(200);
+    expect(await at(null, "payments")).toBe(200);
+  });
+
+  it("a non-finance key follows the plain toggle at every level", async () => {
+    expect(await at({ finance_level: "records" }, "security")).toBe(200);
+    expect(moduleOn({ finance_level: "records", security: false }, "security")).toBe(false);
+  });
+});

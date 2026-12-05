@@ -391,6 +391,10 @@ describe("POST /api/ai/director/plan — grounded before the model runs", () => 
       { id: "m1", organization: HOME, first_name: "Ada", last_name: "Chen" },
       { id: "m2", organization: HOME, first_name: "Bo", last_name: "Reyes" },
     ];
+    // Income is what was allocated, when it landed (docs/spec-funds.md §1.5).
+    rows.payment_allocations = [
+      { id: "al1", organization: HOME, fund: null, payment_request: "pr2", kind: "payment", amount: "400.00", date: daysAgo(20).slice(0, 10) },
+    ];
     turns = [{ text: "Money briefing.", toolCalls: [taskStep()] }];
     const handler = await loadPlan();
     const res = await handler({ __body: { orgId: HOME, subject: "money" } });

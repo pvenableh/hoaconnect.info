@@ -50,7 +50,7 @@ describe("which areas a helper can hold", () => {
   });
 
   it("the areas that read Directus with the user's token, or are not a neighbour's, are absent", () => {
-    const absent = ["activity", "contact_platform"];
+    const absent = ["activity", "billing", "contact_platform"];
     for (const k of absent) expect(isHelperArea(k), k).toBe(false);
     expect([...NON_HELPER_GRANT_KEYS].sort()).toEqual(absent);
     expect(isHelperArea("vendors")).toBe(false);

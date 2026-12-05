@@ -136,8 +136,12 @@ export function addonStorageBytes(activeAddons: unknown): number {
   return bytes;
 }
 
-/** The add-on that turns on a connection category (Decided 5). */
-export const CONNECTION_ADDON_BY_CATEGORY: Readonly<Record<ConnectionCategory, AddonKey>> = Object.freeze({
+/**
+ * The add-on that turns on a connection category (Decided 5). Partial:
+ * `bank_feed` has no add-on, the Track finance level gates it
+ * (docs/spec-bank-accounts.md, Decided 1).
+ */
+export const CONNECTION_ADDON_BY_CATEGORY: Readonly<Partial<Record<ConnectionCategory, AddonKey>>> = Object.freeze({
   access_control: "connection_access",
   cameras: "connection_cameras",
 });

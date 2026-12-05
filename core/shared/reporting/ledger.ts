@@ -17,6 +17,8 @@ export interface LedgerEntry {
   /** Income category (request_type) or expense category. */
   category: string;
   label?: string;
+  /** The fund the money belongs to; null/absent reads as Operating. */
+  fund?: string | null;
 }
 
 export interface MonthlyBucket {
@@ -243,6 +245,62 @@ export function openingBalanceFromOrg(
   };
 }
 
+export interface FundOpeningLike {
+  id: string;
+  kind?: string | null;
+  status?: string | null;
+  /** Directus decimals arrive as strings; anything else reads as 0. */
+  opening_balance?: unknown;
+  opening_balance_date?: string | null;
+}
+
+/**
+ * Opening balance for the report, read from funds (docs/spec-funds.md Q10).
+ * One fund: that fund's balance and date. All funds: the sum of every fund's
+ * opening balance, so the report closes on the sum of the fund balances. Funds
+ * strike their balances on different dates, so the all-funds as-of date is set
+ * only when every fund shares one; otherwise it is null and the caller drops
+ * each entry dated before its own fund's date with `entriesSinceFundOpenings`.
+ * Without funds it is 0, the pre-existing "unset" behaviour.
+ */
+export function openingBalanceFromFunds(
+  funds: readonly FundOpeningLike[] | null | undefined,
+  fundId?: string | null
+): Required<OpeningBalanceOpts> {
+  const list = funds || [];
+  if (fundId) {
+    const fund = list.find((f) => f.id === fundId);
+    return {
+      openingBalance: toAmount(fund?.opening_balance),
+      openingBalanceAsOf: fund?.opening_balance_date || null,
+    };
+  }
+  const cents = list.reduce((s, f) => s + Math.round(toAmount(f.opening_balance) * 100), 0);
+  const dates = new Set(list.map((f) => (f.opening_balance_date ? String(f.opening_balance_date).slice(0, 10) : "")));
+  const shared = dates.size === 1 ? [...dates][0] || null : null;
+  return { openingBalance: cents / 100, openingBalanceAsOf: shared };
+}
+
+/**
+ * Drop each entry dated before its own fund's opening-balance date (it is
+ * already inside that fund's opening balance). Entries with no fund belong to
+ * `operatingId`. A fund with no date keeps everything.
+ */
+export function entriesSinceFundOpenings(
+  entries: LedgerEntry[],
+  funds: readonly FundOpeningLike[] | null | undefined,
+  operatingId: string | null
+): LedgerEntry[] {
+  const from = new Map((funds || []).map((f) => [f.id, f.opening_balance_date ? String(f.opening_balance_date).slice(0, 10) : null]));
+  return entries.filter((e) => {
+    const fund = e.fund ?? operatingId;
+    const d = fund ? from.get(fund) : null;
+    if (!d) return true;
+    const day = String(e.date ?? "").slice(0, 10);
+    return !day || day >= d;
+  });
+}
+
 /** Money fields are `number | string` because Directus decimals arrive as strings. */
 export type Money = number | string | null | undefined;
 
@@ -260,6 +318,99 @@ export interface ExpenseLike {
   amount?: Money;
   expense_date?: string | null;
   date_created?: string | null;
+  fund?: string | { id: string } | null;
+}
+
+/** One payment_allocations row (money in, signed: refunds are negative). */
+export interface AllocationLike {
+  fund?: string | { id: string } | null;
+  payment_request?: string | { id: string } | null;
+  kind?: string | null;
+  amount?: Money;
+  date?: string | null;
+}
+
+const idOf = (r: string | { id: string } | null | undefined): string | null =>
+  r == null ? null : typeof r === "string" ? r : r.id ?? null;
+
+/**
+ * Income from allocations: what was actually received, when it was received.
+ * A partial payment counts the day it landed, a payment spread over months
+ * lands in each month, and a refund is a negative entry that nets income down
+ * in the month it was refunded. Category is the charge's request type
+ * (`requestTypes` maps charge id to type); money with no charge is "credit".
+ * `credit_applied` rows are skipped: they move credit onto a charge and add no
+ * cash (the credit's own row counted when it arrived).
+ */
+export function incomeEntriesFromAllocations(
+  allocations: AllocationLike[],
+  requestTypes: ReadonlyMap<string, string | null | undefined> = new Map()
+): LedgerEntry[] {
+  const out: LedgerEntry[] = [];
+  for (const a of allocations) {
+    if (a.kind === "credit_applied") continue;
+    const amount = toAmount(a.amount);
+    if (!amount || !a.date) continue;
+    const charge = idOf(a.payment_request);
+    out.push({
+      date: a.date,
+      direction: "in",
+      amount,
+      category: charge ? requestTypes.get(charge) || "other" : "credit",
+      fund: idOf(a.fund),
+    });
+  }
+  return out;
+}
+
+/**
+ * One fund's entries; no `fundId` keeps all. Entries with no fund belong to
+ * `operatingId`.
+ */
+export function entriesForFund(
+  entries: LedgerEntry[],
+  fundId: string | null | undefined,
+  operatingId: string | null
+): LedgerEntry[] {
+  if (!fundId) return entries;
+  return entries.filter((e) => (e.fund ?? operatingId) === fundId);
+}
+
+/** One `fund_transfers` row as the report reads it. */
+export interface TransferLike {
+  from_fund?: string | { id: string } | null;
+  to_fund?: string | { id: string } | null;
+  amount?: Money;
+  status?: string | null;
+  date?: string | null;
+}
+
+/**
+ * One fund's done transfers as entries: a transfer into `fundId` is money in
+ * (`transfer_in`), one out of it money out (`transfer_out`), each tagged with
+ * that fund so `entriesForFund` and `entriesSinceFundOpenings` treat it like
+ * any other entry. No `fundId` (all funds) gives none: across every fund a
+ * transfer nets to zero and is neither income nor expense. A null side reads
+ * as `operatingId`; a transfer from a fund to itself gives none.
+ */
+export function transferEntriesForFund(
+  transfers: TransferLike[],
+  fundId: string | null | undefined,
+  operatingId: string | null
+): LedgerEntry[] {
+  if (!fundId) return [];
+  const out: LedgerEntry[] = [];
+  for (const t of transfers) {
+    if (t.status !== "done" || !t.date) continue;
+    const amount = toAmount(t.amount);
+    if (amount <= 0) continue;
+    const from = idOf(t.from_fund ?? null) ?? operatingId;
+    const to = idOf(t.to_fund ?? null) ?? operatingId;
+    if (from === to) continue;
+    if (to === fundId) out.push({ date: t.date, direction: "in", amount, category: "transfer_in", fund: fundId });
+    else if (from === fundId) out.push({ date: t.date, direction: "out", amount, category: "transfer_out", fund: fundId });
+  }
+  return out;
 }
 
 /** Income entries from paid/partially-paid requests (money actually collected). */
@@ -293,6 +444,7 @@ export function expenseEntriesFromExpenses(expenses: ExpenseLike[]): LedgerEntry
       amount,
       category: e.category || "other",
       label: e.title || undefined,
+      fund: idOf(e.fund),
     });
   }
   return out;
@@ -372,6 +524,43 @@ export function delinquencyAging(
     rows: [...rows.values()].sort((a, b) => b.outstanding - a.outstanding),
     totals,
   };
+}
+
+/**
+ * Aging per fund (docs/spec-receivables.md §5): `delinquencyAging` run once
+ * per fund the outstanding requests belong to, a null fund reading as
+ * Operating. `resolveKey` gets the whole request and names the row, so the
+ * same call ages by member (`r.member`) or by unit (`r.unit`). Operating comes
+ * first, then funds in the order they first appear; a fund with nothing
+ * outstanding is left out.
+ */
+export function agingByFund<R extends OutstandingRequestLike & { fund?: unknown; unit?: unknown }>(
+  requests: R[],
+  asOf: string,
+  resolveKey: (r: R) => { id: string; name: string },
+  operatingFundId: string
+): Array<{ fundId: string; report: DelinquencyReport }> {
+  const groups = new Map<string, R[]>([[operatingFundId, []]]);
+  for (const r of requests) {
+    const f = r.fund;
+    const fundId =
+      (f && typeof f === "object" ? ((f as { id?: unknown }).id as string | undefined) : f ? String(f) : null) ||
+      operatingFundId;
+    const list = groups.get(fundId) ?? [];
+    list.push(r);
+    groups.set(fundId, list);
+  }
+  const out: Array<{ fundId: string; report: DelinquencyReport }> = [];
+  for (const [fundId, list] of groups) {
+    // The request rides in `member`'s place so the resolver sees all of it.
+    const report = delinquencyAging(
+      list.map((r) => ({ ...r, member: r })),
+      asOf,
+      (r) => resolveKey(r as R)
+    );
+    if (report.rows.length) out.push({ fundId, report });
+  }
+  return out;
 }
 
 // ── CSV export ─────────────────────────────────────────────────────────────

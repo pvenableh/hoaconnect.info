@@ -399,7 +399,7 @@ describe("POST /api/ai/chat — grounding", () => {
     ragResult = { block: "PASSAGES: pool hours 9-9" };
     turns = [{ text: "ok" }];
     await chat({});
-    expect(ragCalls).toEqual([[HOME, "When is the pool open?", ME]]);
+    expect(ragCalls).toEqual([[HOME, "When is the pool open?", ME, ["owners", "board"]]]);
     expect(systemTexts().at(-1)).toBe("PASSAGES: pool hours 9-9");
     expect(llmCalls[0].system.at(-1).cache).toBeUndefined();
     expect(llmCalls[0].model).toBe(MODEL_TIERS.standard);

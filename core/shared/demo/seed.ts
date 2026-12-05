@@ -24,9 +24,11 @@ import { seedManagerSecondCommunity, seedScenario } from "./scenario";
 import { purgeVisitorIdeas, seedDemoIdeas } from "./ideas";
 import { purgeDemoSpaces, seedDemoSpaces } from "./spaces";
 import { seedDemoPages } from "./pages";
+import { seedDemoFinanceLevel, seedDemoFinancialReports } from "./financial-reports";
 import { seedDemoConnections } from "./connections";
+import { seedDemoBank } from "./bank";
 import type { ConnectionKeys } from "../../server/utils/connection-secrets";
-import { planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
+import { planDemoAllocations, planDemoDeposits, planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
 import {
   buildDemoLedger,
@@ -259,7 +261,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
       phone: def.phone, email: def.email, type: "residential", show_board: true, status: "active",
       subscription_status: "trial", is_free_account: true, is_demo: true,
     };
-    let org = await findOne("hoa_organizations", { slug: { _eq: def.slug } }, canLaunch ? "id,folder,settings,hero,launched_at" : "id,folder,settings,hero");
+    let org = await findOne("hoa_organizations", { slug: { _eq: def.slug } }, canLaunch ? "id,folder,settings,hero,modules,launched_at" : "id,folder,settings,hero,modules");
     if (canLaunch && !org?.launched_at) {
       base.launched_at = launchedAt;
       log(`+ launched_at ${launchedAt.slice(0, 10)}${dry ? " (dry)" : ""}`);
@@ -271,6 +273,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
       if (dry) org = { id: "DRY_ORG" };
       else org = (await dx(`/items/hoa_organizations`, { method: "POST", body: JSON.stringify(base) }))?.data;
     }
+    // The demo community keeps its books at Track (docs/spec-finance-levels.md, Decided 3).
+    if (!String(org.id).startsWith("DRY_")) await seedDemoFinanceLevel(ctx, org.id, org.modules);
     if (dry) {
       // Round 3 reads what is there and says what it would write; every write
       // it makes goes through mut(), which logs instead of sending on a dry run.
@@ -285,6 +289,9 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
+        // After Payments and Funds: the sample bank's deposit row waits for the demo's closed deposit.
+        if (def.slug === "demo") await runBank(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
+        if (def.slug === "demo") await runFinancialReports(ctx, { orgId: org.id, adminUserId: demoUserId });
       }
       continue;
     }
@@ -358,6 +365,19 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
     await seedDemoPayments(ctx, org.id);
+    // After Payments and Funds: the sample bank's deposit row waits for the demo's closed deposit.
+    if (def.slug === "demo") await runBank(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
+    // After Payments: reports are reference files beside the books and read nothing from them.
+    if (def.slug === "demo") await runFinancialReports(ctx, { orgId: org.id, adminUserId: demoUserId });
+  }
+}
+
+/** Best-effort, as the other demo steps: a failure is logged and the rest of the demo stands. */
+async function runFinancialReports(c: Round3Ctx, t: { orgId: string; adminUserId: string }): Promise<void> {
+  try {
+    await seedDemoFinancialReports(c, t);
+  } catch (e: any) {
+    c.log(`  Financial reports skipped: ${e?.message ?? e}`);
   }
 }
 
@@ -378,17 +398,22 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
  */
 async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
   try {
+    // The receivables fields (docs/spec-receivables.md §2) exist only once the operator has applied the schema.
+    const receivables = await hasField(c, "payment_transactions", "method");
     const charges =
-      (await c.dx(`/items/payment_requests${qs({ filter: { organization: { _eq: orgId }, notes: { _in: [...SEEDED_CHARGE_NOTES] } }, fields: "id,organization,member,title,amount,amount_paid,paid_at,status,notes", limit: -1 })}`))?.data ?? [];
+      (await c.dx(`/items/payment_requests${qs({ filter: { organization: { _eq: orgId }, notes: { _in: [...SEEDED_CHARGE_NOTES] } }, fields: "id,organization,member,title,amount,amount_paid,paid_at,status,notes,fund,due_date,request_type", limit: -1 })}`))?.data ?? [];
     const ids = charges.map((r: any) => String(r.id));
     const payments =
-      (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: "id,payment_request,status,notes,date_created", limit: -1 })}`))?.data ?? [];
-    const plan = planDemoPayments(charges, payments);
-    if (!plan.create.length && !plan.remove.length && !plan.redate.length) {
+      (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: `id,payment_request,status,notes,date_created${receivables ? ",method,stripe_payment_intent_id" : ""}`, limit: -1 })}`))?.data ?? [];
+    const plan = planDemoPayments(charges, payments, { receivables });
+    if (!plan.create.length && !plan.remove.length && !plan.redate.length && !plan.annotate?.length) {
       c.log(`  = demo payments already current (${payments.length})`);
+      await seedDemoAllocations(c, orgId, charges);
+      await seedDemoDeposits(c, orgId, receivables);
       return;
     }
     if (plan.redate.length) await mut(c, `payments: date ${plan.redate.length} older ones to their paid day`, "PATCH", "/items/payment_transactions", plan.redate);
+    if (plan.annotate?.length) await mut(c, `payments: ${plan.annotate.length} offline ones get a method, reference and day received`, "PATCH", "/items/payment_transactions", plan.annotate);
     if (plan.remove.length) await mut(c, `payments: clear ${plan.remove.length} without their charge`, "DELETE", "/items/payment_transactions", plan.remove);
     for (let i = 0; i < plan.create.length; i += 100) {
       const chunk = plan.create.slice(i, i + 100);
@@ -397,8 +422,103 @@ async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
       const dated = made.map((row, k) => ({ id: row.id, date_created: chunk[k]!.date_created })).filter((r) => r.id);
       if (dated.length) await mut(c, `payments: date ${dated.length} to their paid day`, "PATCH", "/items/payment_transactions", dated);
     }
+    await seedDemoAllocations(c, orgId, charges);
+    await seedDemoDeposits(c, orgId, receivables);
   } catch (e) {
     c.log(`  Demo payments skipped: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * One closed deposit that matches its bank total and one open deposit, over
+ * the seed's offline payments (docs/spec-receivables.md §2; planDemoDeposits).
+ * Skipped until the receivables schema is applied (no `deposit` field), and a
+ * rerun writes nothing once the seed has deposits of its own.
+ */
+async function seedDemoDeposits(c: Round3Ctx, orgId: string, receivables: boolean): Promise<void> {
+  if (!receivables || !(await hasField(c, "payment_transactions", "deposit"))) return;
+  const existing = (await c.dx(`/items/payment_deposits${qs({ filter: { organization: { _eq: orgId }, notes: { _eq: DEMO_SEED_NOTE } }, fields: "id", limit: -1 })}`))?.data ?? [];
+  const payments =
+    (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, notes: { _eq: DEMO_SEED_NOTE }, status: { _eq: "succeeded" } }, fields: "id,status,amount,notes,method,received_on,deposit", limit: -1 })}`))?.data ?? [];
+  const plan = planDemoDeposits({ organization: orgId, payments, existing });
+  if (!plan.create.length) {
+    c.log(`  = demo deposits already current (${existing.length})`);
+    return;
+  }
+  for (const d of plan.create) {
+    const made = await mut(c, `deposit: ${d.key} (${plan.assign[d.key].length} payments)`, "POST", "/items/payment_deposits", d.row);
+    const id = made?.data?.id;
+    if (id && plan.assign[d.key].length) {
+      await mut(c, `deposit: file ${plan.assign[d.key].length} payments in it`, "PATCH", "/items/payment_transactions", plan.assign[d.key].map((tid) => ({ id: tid, deposit: id })));
+    }
+  }
+}
+
+/**
+ * The fund rows each seeded payment still lacks (docs/spec-funds.md section 2),
+ * split by planDemoAllocations as a real payment's are, so the demo's fund
+ * balances, statements and charge pages read from allocations. Only the seed's
+ * own succeeded payments with no allocation yet; a rerun writes nothing.
+ * Skipped where the funds collections have not been created, or the community
+ * has no Operating fund (seedDemoFunds makes it with the ledger).
+ */
+async function seedDemoAllocations(c: Round3Ctx, orgId: string, charges: any[]): Promise<void> {
+  if (!(await hasField(c, "payment_allocations", "fund"))) return;
+  const operating = (await c.dx(`/items/finance_funds${qs({ filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } }, fields: "id", limit: 1 })}`))?.data?.[0];
+  if (!operating?.id) {
+    c.log("  allocations skipped: the community has no Operating fund yet");
+    return;
+  }
+  const payments =
+    (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, notes: { _eq: DEMO_SEED_NOTE }, status: { _eq: "succeeded" } }, fields: "id,organization,member,payment_request,status,amount,notes,date_created", limit: -1 })}`))?.data ?? [];
+  const allocated = payments.length
+    ? (await c.dx(`/items/payment_allocations${qs({ filter: { organization: { _eq: orgId }, transaction: { _in: payments.map((p: any) => p.id) } }, fields: "transaction", limit: -1 })}`))?.data ?? []
+    : [];
+  const writes = planDemoAllocations({
+    payments,
+    charges,
+    allocated: allocated.map((a: any) => a.transaction),
+    operatingFundId: String(operating.id),
+  });
+  if (!writes.length) {
+    c.log(`  = demo allocations already current (${allocated.length})`);
+    return;
+  }
+  for (let i = 0; i < writes.length; i += 100) {
+    await mut(c, `allocations: + ${Math.min(100, writes.length - i)} for the seed's payments`, "POST", "/items/payment_allocations", writes.slice(i, i + 100));
+  }
+}
+
+/** The funds a demo community shows: Operating carries the opening balance, a Reserve holds a transfer. */
+async function seedDemoFunds(c: Round3Ctx, orgId: string, openingBalance: number, asOf: string): Promise<void> {
+  if (!(await hasField(c, "finance_funds", "opening_balance"))) return;
+  const funds: any[] = (await c.dx(`/items/finance_funds${qs({ filter: { organization: { _eq: orgId } }, fields: "id,kind,name,opening_balance,opening_balance_date", limit: 50 })}`))?.data ?? [];
+  let operating = funds.find((f) => f.kind === "operating");
+  if (!operating) {
+    const made = await mut(c, `fund: Operating, opening $${openingBalance} as of ${asOf}`, "POST", "/items/finance_funds", {
+      organization: orgId, name: "Operating", kind: "operating", status: "active", owner_visible: true, sort: 0,
+      opening_balance: openingBalance, opening_balance_date: asOf,
+    });
+    operating = made?.data;
+  } else if (Number(operating.opening_balance ?? 0) !== openingBalance || String(operating.opening_balance_date ?? "").slice(0, 10) !== asOf) {
+    await mut(c, `fund Operating: opening $${openingBalance} as of ${asOf}`, "PATCH", `/items/finance_funds/${operating.id}`, { opening_balance: openingBalance, opening_balance_date: asOf });
+  }
+  let reserve = funds.find((f) => f.kind === "reserve");
+  if (!reserve) {
+    const made = await mut(c, "fund: Reserve", "POST", "/items/finance_funds", {
+      organization: orgId, name: "Reserve", kind: "reserve", status: "active", owner_visible: true, sort: 1,
+      purpose: "Long-term repairs and replacements.", target_amount: 60000, opening_balance: 12000, opening_balance_date: asOf,
+    });
+    reserve = made?.data;
+  }
+  if (!operating?.id || !reserve?.id) return;
+  const reason = "Monthly reserve contribution";
+  const have = (await c.dx(`/items/fund_transfers${qs({ filter: { organization: { _eq: orgId }, reason: { _eq: reason } }, fields: "id", limit: 1 })}`))?.data ?? [];
+  if (!have.length) {
+    await mut(c, "fund transfer: $1,500 Operating to Reserve", "POST", "/items/fund_transfers", {
+      organization: orgId, from_fund: operating.id, to_fund: reserve.id, amount: 1500, reason, status: "done",
+      date: new Date(c.now.getTime() - 14 * 86400000).toISOString().slice(0, 10), reference: "Demo",
+    });
   }
 }
 
@@ -546,6 +666,15 @@ async function runConnections(ctx: Round3Ctx, t: { orgId: string; adminUserId: s
     await seedDemoConnections(ctx, t);
   } catch (e) {
     ctx.log(`  Connections skipped: ${(e as Error).message}`);
+  }
+}
+
+/** The sample bank feed (./bank.ts), best-effort in the same way; skipped until `pnpm create:bank` is applied. */
+async function runBank(ctx: Round3Ctx, t: { orgId: string; adminUserId: string; keys: ConnectionKeys | null }): Promise<void> {
+  try {
+    await seedDemoBank(ctx, t);
+  } catch (e) {
+    ctx.log(`  Bank feed skipped: ${(e as Error).message}`);
   }
 }
 
@@ -845,14 +974,9 @@ async function seedLedger(c: Round3Ctx, def: DemoDef, cfg: DemoRound3Def, t: Rou
   else c.log(`  ledger${c.dry ? " would be" : ""}: ${want.requests.length} paid charges + ${want.expenses.length} paid expenses`);
   if (billedByOthers.length) c.log(`  ledger: left ${billedByOthers.length} dues charge(s) billed by someone else as they are`);
 
-  // The balance the reserve held when the window opened, so the running balance reads as an account.
-  if (await hasField(c, "hoa_organizations", "opening_balance")) {
-    const asOf = ledgerWindowStart(c.now);
-    const cur = (await c.dx(`/items/hoa_organizations/${t.orgId}${qs({ fields: "opening_balance,opening_balance_date" })}`))?.data;
-    if (Number(cur?.opening_balance ?? 0) !== cfg.openingBalance || String(cur?.opening_balance_date ?? "").slice(0, 10) !== asOf) {
-      await mut(c, `opening balance $${cfg.openingBalance} as of ${asOf}`, "PATCH", `/items/hoa_organizations/${t.orgId}`, { opening_balance: cfg.openingBalance, opening_balance_date: asOf });
-    }
-  }
+  // The balance the community held when the window opened now lives on its
+  // Operating fund (docs/spec-funds.md Q10); the org's own fields are not touched.
+  await seedDemoFunds(c, t.orgId, cfg.openingBalance, ledgerWindowStart(c.now));
 }
 
 /**

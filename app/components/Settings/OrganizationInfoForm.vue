@@ -164,6 +164,22 @@
           </div>
         </div>
 
+        <!-- Fiscal year (docs/spec-finance-levels.md, Decided 10): files each financial report under its fiscal year -->
+        <div class="pt-4 border-t space-y-2">
+          <Label for="fiscal_year_start_month">Fiscal year starts in</Label>
+          <select
+            id="fiscal_year_start_month"
+            v-model.number="form.fiscal_year_start_month"
+            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors"
+            :disabled="isSaving"
+          >
+            <option v-for="(m, i) in MONTHS" :key="m" :value="i + 1">{{ m }}</option>
+          </select>
+          <p class="text-xs text-muted-foreground">
+            Financial reports are listed by fiscal year. A fiscal year is named for the year it ends in.
+          </p>
+        </div>
+
         <!-- Display Options Section -->
         <div class="pt-4 border-t">
           <h4 class="font-medium mb-4">Display Options</h4>
@@ -236,7 +252,11 @@ const form = reactive({
   zip: props.organization.zip || "",
   maintenance_mode: props.organization.maintenance_mode ?? false,
   show_board: props.organization.show_board ?? true,
+  fiscal_year_start_month: Number((props.organization as any).fiscal_year_start_month) || 1,
 });
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const startMonthOf = (o: HoaOrganization) => Number((o as any).fiscal_year_start_month) || 1;
 
 // Site URL
 const siteUrl = computed(() => {
@@ -257,7 +277,8 @@ const hasChanges = computed(() => {
     form.state !== (props.organization.state || "") ||
     form.zip !== (props.organization.zip || "") ||
     form.maintenance_mode !== (props.organization.maintenance_mode ?? false) ||
-    form.show_board !== (props.organization.show_board ?? true)
+    form.show_board !== (props.organization.show_board ?? true) ||
+    form.fiscal_year_start_month !== startMonthOf(props.organization)
   );
 });
 
@@ -280,6 +301,7 @@ watch(
     form.zip = newOrg.zip || "";
     form.maintenance_mode = newOrg.maintenance_mode ?? false;
     form.show_board = newOrg.show_board ?? true;
+    form.fiscal_year_start_month = startMonthOf(newOrg);
   },
   { deep: true }
 );
@@ -303,7 +325,9 @@ const saveChanges = async () => {
       zip: form.zip,
       maintenance_mode: form.maintenance_mode,
       show_board: form.show_board,
-    });
+      // Only when changed: a database without the field (pnpm create:financial-reports) still saves the rest.
+      ...(form.fiscal_year_start_month !== startMonthOf(props.organization) ? { fiscal_year_start_month: form.fiscal_year_start_month } : {}),
+    } as Partial<HoaOrganization>);
 
     emit("updated", { ...props.organization, ...updated });
   } catch (error: any) {

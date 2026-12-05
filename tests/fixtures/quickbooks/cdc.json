@@ -1,0 +1,10 @@
+{
+  "CDCResponse": [
+    {
+      "QueryResponse": [
+        { "Invoice": [{ "Id": "inv-2", "SyncToken": "1", "DocNumber": "1002", "TxnDate": "2026-11-01", "DueDate": "2026-11-15", "CustomerRef": { "value": "cu-2", "name": "Blake Example - Unit 1B" }, "TotalAmt": 215, "Balance": 0, "MetaData": { "LastUpdatedTime": "2026-12-03T10:00:00-08:00" } }, { "Id": "inv-4", "status": "Deleted", "MetaData": { "LastUpdatedTime": "2026-12-03T11:00:00-08:00" } }], "startPosition": 1, "maxResults": 2 }
+      ]
+    }
+  ],
+  "time": "2026-12-05T09:00:00.000-08:00"
+}

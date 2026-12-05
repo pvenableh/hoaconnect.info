@@ -6,7 +6,7 @@
  *   POST /api/org/money/approvals/[id]/decide      approve or reject it; met, the charge is canceled
  *   GET  /api/org/money/approvals                  the charge as the subject (money:read)
  *   GET  /api/org/money/charges                    which charges have a waiver waiting, and canEnter
- *   POST /api/org/payments/record                  Mark Paid: closes a waiver still open
+ *   POST /api/org/payments/record                  Mark Paid (the receivables body): closes a waiver still open
  *   closeWaiversOfPaidCharge                       the same, for a payment through Stripe
  *
  * And two requests that raced: a second waiver of one charge, a second void
@@ -95,6 +95,10 @@ const charge = (id: string) => state.db.payment_requests!.find((c) => c.id === i
 const approvalOf = (id: string) => state.db.money_approvals!.find((a) => a.id === id);
 const writes = () => fake.calls.filter((c) => !c.op.startsWith("read"));
 
+/** Mark paid as the charge panel sends it: all it still owes, one line on it, one key per click. */
+const record = (id: string, amount: number, clientKey: string = crypto.randomUUID()) =>
+  h.record!(ev({ body: { orgId: ORG, memberId: ID.memberBob, amount, method: "check", reference: "1042", receivedOn: "2026-11-14", lines: [{ chargeId: id, amount }], clientKey } }));
+
 const waive = (id = C.open, reason: unknown = "Storm damage to the unit") => h.waive!(ev({ params: { id }, body: { orgId: ORG, reason } }));
 const decide = (approvalId: string, decision: "approve" | "reject", extra: Record<string, unknown> = {}) =>
   h.decide!(ev({ params: { id: approvalId }, body: { orgId: ORG, decision, ...extra } }));
@@ -103,6 +107,9 @@ beforeAll(async () => {
   fake = stubGlobals(state);
   cap = await stubMoney(state);
   vi.stubGlobal("notifyPaymentReceived", async () => true);
+  // The level gate is its own test's (addons-check, funds-routes); here every community is at Track.
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("fundsOnFor", async () => true);
   for (const [k, path] of Object.entries(ROUTES)) h[k] = (await import(/* @vite-ignore */ path)).default;
 });
 
@@ -307,7 +314,7 @@ describe("a waiver still open when the charge is paid", () => {
     as(WHO.ann);
     const { approval } = await waive();
     as(WHO.admin);
-    await h.record!(ev({ body: { orgId: ORG, paymentRequestId: C.open } }));
+    await record(C.open, 300);
     expect(charge(C.open).status).toBe("paid");
     expect(approvalOf(approval.id)!.state).toBe("superseded");
     expect(cap.notices.find((n) => n.subject === "Waiver closed: the charge was paid")).toMatchObject({
@@ -325,6 +332,79 @@ describe("a waiver still open when the charge is paid", () => {
     expect(approvalOf(approval.id)!.state).toBe("pending");
     expect(await (globalThis as any).closeWaiversOfPaidCharge(ORG, C.open)).toBe(1);
     expect(approvalOf(approval.id)!.state).toBe("superseded");
+  });
+});
+
+describe("Mark paid books allocations (docs/spec-funds.md Q5)", () => {
+  const allocs = () => state.db.payment_allocations ?? [];
+
+  it("writes the charge's allocation in its fund, dated the day received, and a replayed key writes none", async () => {
+    state.db.finance_funds = [
+      { id: "f-op", organization: ORG, kind: "operating", name: "Operating" },
+      { id: "f-roof", organization: ORG, kind: "reserve", name: "Roof Reserve" },
+    ];
+    charge(C.partly).fund = "f-roof";
+    const key = crypto.randomUUID();
+
+    const out = await record(C.partly, 200, key);
+    expect(out).toMatchObject({ recordedPayment: true, replayed: false });
+    const tx = state.db.payment_transactions!.find((t) => t.stripe_payment_intent_id === `offline_${key}`)!;
+    expect(tx).toMatchObject({ amount: 200, status: "succeeded", member: ID.memberBob, payment_request: C.partly });
+    expect(allocs()).toEqual([
+      expect.objectContaining({ organization: ORG, transaction: tx.id, payment_request: C.partly, fund: "f-roof", member: ID.memberBob, kind: "payment", amount: 200, date: "2026-11-14" }),
+    ]);
+    expect(charge(C.partly)).toMatchObject({ status: "paid", amount_paid: 300, amount_remaining: 0 });
+    expect(cap.ledger.at(-1)?.payload).toMatchObject({ allocations: [{ fund: "f-roof", amount: 200 }], credit: 0, method: "check", reference: "1042", received_on: "2026-11-14" });
+
+    expect(await record(C.partly, 200, key)).toMatchObject({ recordedPayment: true, replayed: true, transactionId: tx.id });
+    expect(allocs()).toHaveLength(1);
+    expect(state.db.payment_transactions).toHaveLength(1);
+  });
+
+  it("a second click racing the first is refused by the unique intent id and answered as the first", async () => {
+    const real = (globalThis as any).getTypedDirectus;
+    const key = crypto.randomUUID();
+    let landed: any = null;
+    // The batch read missed it; by the create, the first click's transaction had landed and Directus refuses offline_<key> again.
+    vi.stubGlobal("getTypedDirectus", () => {
+      const client = real();
+      return {
+        ...client,
+        request: async (op: any) => {
+          if (op?.collection === "payment_transactions" && op?.op === "createItem") {
+            landed = { id: uuid(990), organization: ORG, member: ID.memberBob, amount: 300, status: "succeeded", stripe_payment_intent_id: `offline_${key}` };
+            state.db.payment_transactions = [landed];
+            throw Object.assign(new Error("unique"), { errors: [{ message: "unique", extensions: { code: "RECORD_NOT_UNIQUE" } }] });
+          }
+          return client.request(op);
+        },
+      };
+    });
+    try {
+      const ledgerBefore = cap.ledger.length;
+      const out = await record(C.open, 300, key);
+      expect(out).toMatchObject({ recordedPayment: true, replayed: true, transactionId: landed.id });
+      expect(allocs()).toHaveLength(0);
+      expect(charge(C.open)).toMatchObject({ amount_paid: 0, status: "overdue" });
+      expect(cap.ledger.length).toBe(ledgerBefore);
+    } finally {
+      vi.stubGlobal("getTypedDirectus", real);
+    }
+  });
+
+  it("puts an unfunded charge in Operating, creating the fund when the community has none", async () => {
+    await record(C.open, 300);
+    const funds = (state.db.finance_funds ?? []).filter((f) => f.organization === ORG && f.kind === "operating");
+    expect(funds).toHaveLength(1);
+    expect(allocs()).toEqual([expect.objectContaining({ payment_request: C.open, fund: funds[0]!.id, kind: "payment", amount: 300 })]);
+  });
+
+  it("refuses a canceled charge: no transaction, and no credit for the whole amount", async () => {
+    charge(C.open).status = "canceled";
+    const err: any = await record(C.open, 300).catch((e: unknown) => e);
+    expect(err?.statusCode).toBe(409);
+    expect(state.db.payment_transactions ?? []).toHaveLength(0);
+    expect(allocs()).toHaveLength(0);
   });
 });
 

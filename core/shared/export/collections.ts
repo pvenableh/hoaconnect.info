@@ -325,7 +325,7 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // keeps each connection's settings, never a usable token. The view log is
   // full only: the shareable copy does not carry who looked at which photo.
   direct("hoa_connections", "Building access and camera connections", FULL_ONLY, {
-    omit: ["secret", "secret_hint", "key_version"],
+    omit: ["secret", "secret_hint", "key_version", "sync_cursor"],
   }),
   direct("hoa_connection_views", "Building access and camera view log", FULL_ONLY),
   direct("hoa_announcements", "Announcements", BOTH),
@@ -376,11 +376,43 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // ── Documents ─────────────────────────────────────────────────────────────
   direct("hoa_documents", "Documents", BOTH),
   direct("hoa_document_categories", "Document categories", BOTH),
+  // Financial reports (docs/spec-finance-levels.md §2): a successor manager
+  // needs the board-only statements too, so the full copy carries every row.
+  // The shareable copy can reach an owner, so it keeps the owners' rows only.
+  direct("hoa_financial_reports", "Financial reports", BOTH, {
+    shareableRows: {
+      field: "audience",
+      keep: ["owners"],
+      note: "Reports for owners only. Board-only reports stay in the community's own full export.",
+    },
+  }),
 
   // ── Money ─────────────────────────────────────────────────────────────────
   direct("payment_requests", "Dues and invoices", BOTH),
   direct("payment_transactions", "Payments received", BOTH),
+  // Receivables (docs/spec-receivables.md): the bank deposits offline payments
+  // were grouped into. No household is named; the totals are summed from payments.
+  direct("payment_deposits", "Bank deposits", BOTH),
   direct("payment_expenses", "Expenses", BOTH),
+  // Bank feed (docs/spec-bank-accounts.md): what the bank said, with the
+  // matches a person confirmed. No sealed token lives here (that is on the
+  // connection row, full only); the feed names no household.
+  direct("bank_accounts", "Bank accounts", BOTH),
+  direct("bank_transactions", "Bank transactions", BOTH),
+  // QuickBooks (docs/spec-quickbooks.md): the link, the customer matching and
+  // the fund mapping go with the shareable copy (a successor manager needs the
+  // matching). No token lives here: it is sealed on the connection row, full
+  // only. The sync log is the board's own copy only.
+  direct("quickbooks_links", "QuickBooks connections", BOTH),
+  direct("quickbooks_customer_map", "QuickBooks customer matching", BOTH),
+  direct("quickbooks_fund_map", "QuickBooks fund mapping", BOTH),
+  direct("quickbooks_sync_runs", "QuickBooks sync log", FULL_ONLY),
+  // Funds (docs/spec-funds.md). A successor manager needs the funds, where each
+  // payment went and the transfers; allocations name households as the
+  // transactions they split already do.
+  direct("finance_funds", "Funds", BOTH),
+  direct("payment_allocations", "Payment allocations", BOTH),
+  direct("fund_transfers", "Fund transfers", BOTH),
   // Money approvals (docs/spec-money-approvals.md). Whether spending was
   // approved is owners' to see, as the ledger's `expense_approved` is; who
   // voted which way is the board's, as `money_decision` is.

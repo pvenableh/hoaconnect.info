@@ -1,6 +1,10 @@
 // What a member owes, from the charges themselves. `hoa_members.outstanding_balance`
 // is never written, so every reader derives the figure from open `payment_requests`
 // (`amount_remaining`) — the same source the Units page uses (`owedByUnit`).
+// Unapplied credit (`payment_allocations` rows with no charge) comes off it, so a
+// balance can read negative: "Credit $X".
+
+import { unappliedCredit, type AllocRow } from "../funds/balances";
 
 /** Statuses of a charge that is still owed. */
 export const OPEN_CHARGE_STATUSES = ["active", "partially_paid", "overdue"] as const;
@@ -23,11 +27,27 @@ export function balancesByMember(charges: OpenCharge[]): Map<string, number> {
   return owed;
 }
 
-/** Stamp each member row's `outstanding_balance` with what the charges say (0 when none). */
+/** Dollars of unapplied credit per member id, from allocation rows. Members with none are absent. */
+export function creditByMember(allocations: AllocRow[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [id, c] of unappliedCredit(allocations)) out.set(id, c / 100);
+  return out;
+}
+
+/**
+ * Stamp each member row's `outstanding_balance` with what the charges say less
+ * any unapplied credit (0 when neither). Negative means the member holds credit.
+ */
 export function withBalances<T extends { id?: string }>(
   members: T[],
   charges: OpenCharge[],
+  allocations: AllocRow[] = [],
 ): Array<T & { outstanding_balance: number }> {
   const owed = balancesByMember(charges);
-  return members.map((m) => ({ ...m, outstanding_balance: owed.get(String(m.id)) ?? 0 }));
+  const credit = creditByMember(allocations);
+  return members.map((m) => {
+    const id = String(m.id);
+    const cents = Math.round((owed.get(id) ?? 0) * 100) - Math.round((credit.get(id) ?? 0) * 100);
+    return { ...m, outstanding_balance: cents / 100 };
+  });
 }

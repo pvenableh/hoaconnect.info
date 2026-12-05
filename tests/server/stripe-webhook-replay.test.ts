@@ -15,7 +15,7 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
 import { MemoryDirectus } from "./support/memory-directus";
 
@@ -50,7 +50,11 @@ const deliver = async (name: string) => {
   return handler({} as H3Event);
 };
 
+const OPERATING = "fund-operating";
 const txns = () => db.all("payment_transactions");
+const allocs = () => db.all("payment_allocations");
+/** Σ allocations in cents: the invariant is transaction amount − refunded. */
+const allocSum = () => allocs().reduce((s, r) => s + Math.round(r.amount * 100), 0);
 const request = () => db.one("payment_requests", REQUEST)!;
 const ledger = (type?: string) => db.all("org_audit_log", type ? { event_type: { _eq: type } } : undefined);
 const org = () => db.one("hoa_organizations", ORG)!;
@@ -58,7 +62,9 @@ const org = () => db.one("hoa_organizations", ORG)!;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "log").mockImplementation(() => {});
-  db = new MemoryDirectus();
+  // As on the instance: the intent id is unique; dedupe_key once the operator
+  // has run `pnpm create:funds-dedupe` (written only with FUNDS_DEDUPE_KEYS=1).
+  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"] });
   db.seed("hoa_organizations", [
     {
       id: ORG,
@@ -76,6 +82,7 @@ beforeEach(() => {
   db.seed("payment_requests", [
     { id: REQUEST, organization: ORG, title: "November dues", amount: 250, amount_paid: 0, amount_remaining: 250, status: "active", due_date: "2026-11-01", paid_at: null },
   ]);
+  db.seed("finance_funds", [{ id: OPERATING, organization: ORG, name: "Operating", kind: "operating", status: "active" }]);
   receipts = [];
 
   constructEvent.mockImplementation((body: string) => JSON.parse(body));
@@ -117,6 +124,10 @@ describe("payment_intent.succeeded — replayed", () => {
       stripe_payment_intent_id: "pi_3QfixtureDues",
     });
     expect(request()).toMatchObject({ amount_paid: 250, amount_remaining: 0, status: "paid" });
+    // One allocation row, written once across the three deliveries.
+    expect(allocs()).toEqual([
+      expect.objectContaining({ organization: ORG, transaction: txns()[0]!.id, payment_request: REQUEST, fund: OPERATING, member: MEMBER, kind: "payment", amount: 250 }),
+    ]);
 
     const rows = ledger("payment_recorded");
     expect(rows).toHaveLength(1);
@@ -158,6 +169,9 @@ describe("charge.refunded — partial, then full, each replayed", () => {
 
     expect(txns()[0]).toMatchObject({ status: "succeeded", net_amount: 200 });
     expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50, status: "partially_paid" });
+    const back = allocs().filter((r) => r.kind === "refund");
+    expect(back).toEqual([expect.objectContaining({ payment_request: REQUEST, fund: OPERATING, amount: -50, refund_ref: "ch_3QfixtureDues:5000" })]);
+    expect(allocSum()).toBe(20000);
     const refunds = ledger("payment_refunded");
     expect(refunds).toHaveLength(1);
     expect(refunds[0]).toMatchObject({
@@ -174,6 +188,8 @@ describe("charge.refunded — partial, then full, each replayed", () => {
     await deliver("charge.refunded.partial.json"); // a late redelivery of the first refund
 
     expect(txns()[0]).toMatchObject({ status: "refunded", net_amount: 0 });
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50, -200]);
+    expect(allocSum()).toBe(0);
     // Due Nov 1 and now unpaid: overdue — not "partially_paid" at $0, and no paid_at.
     expect(request()).toMatchObject({ amount_paid: 0, amount_remaining: 250, status: "overdue", paid_at: null });
     const refunds = ledger("payment_refunded").map((r) => [r.payload.amount, r.payload.fully_refunded]);
@@ -189,6 +205,98 @@ describe("charge.refunded — partial, then full, each replayed", () => {
     const before = { ...ledger("payment_recorded")[0] };
     await deliver("charge.refunded.full.json");
     expect(ledger("payment_recorded")).toEqual([before]);
+  });
+});
+
+describe("two deliveries at the same instant (FUNDS_DEDUPE_KEYS=1)", () => {
+  beforeEach(() => vi.stubEnv("FUNDS_DEDUPE_KEYS", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+  const creates = (op: string, collection: string) => db.ops.filter((o) => o.op === op && o.collection === collection).length;
+
+  it("payment_intent.succeeded: the second is refused by the unique intent id and books nothing", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    rawBody = fixture("payment_intent.succeeded.json");
+    expect(await Promise.all([handler({} as H3Event), handler({} as H3Event)])).toEqual([{ received: true }, { received: true }]);
+
+    expect(creates("createItem", "payment_transactions")).toBe(2); // both passed the read
+    expect(txns()).toHaveLength(1);
+    expect(allocs()).toEqual([expect.objectContaining({ kind: "payment", amount: 250, dedupe_key: `pay:${txns()[0]!.id}:${REQUEST}` })]);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(ledger("payment_recorded")).toHaveLength(1);
+    expect(receipts).toHaveLength(1);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("charge.refunded: one set of refund rows, the charge moved once, one net and one ledger entry", async () => {
+    await deliver("payment_intent.succeeded.json");
+    await deliver("charge.succeeded.json");
+    rawBody = fixture("charge.refunded.partial.json");
+    expect(await Promise.all([handler({} as H3Event), handler({} as H3Event)])).toEqual([{ received: true }, { received: true }]);
+
+    // Both planned the reversal and tried to write it.
+    expect(db.ops.filter((o) => o.op === "createItems" && o.collection === "payment_allocations" && o.data[0]?.kind === "refund")).toHaveLength(2);
+    expect(allocs().filter((r) => r.kind === "refund")).toEqual([
+      expect.objectContaining({ amount: -50, refund_ref: "ch_3QfixtureDues:5000", dedupe_key: `refund:ch_3QfixtureDues:5000:${REQUEST}` }),
+    ]);
+    expect(allocSum()).toBe(20000);
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50, status: "partially_paid" });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(ledger("payment_refunded")).toHaveLength(1);
+  });
+});
+
+describe("charge.refunded — a reversal that fails is retried, never doubled", () => {
+  beforeEach(async () => {
+    await deliver("payment_intent.succeeded.json");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  /** Fail the first write that matches, once. */
+  const failOnce = (when: (op: any) => boolean) => {
+    const real = db.request.bind(db);
+    let failed = false;
+    vi.spyOn(db, "request").mockImplementation(async (op: any) => {
+      if (!failed && when(op)) {
+        failed = true;
+        throw new Error("Directus hiccup");
+      }
+      return real(op);
+    });
+  };
+
+  it("the charge update fails: the webhook errors, the net stays, and Stripe's resend finishes the reversal once", async () => {
+    failOnce((op) => op.op === "updateItem" && op.collection === "payment_requests");
+    await expect(deliver("charge.refunded.partial.json")).rejects.toThrow("Directus hiccup");
+    expect(txns()[0]!.net_amount ?? null).not.toBe(200);
+    expect(request()).toMatchObject({ amount_paid: 250 });
+
+    await deliver("charge.refunded.partial.json");
+    await deliver("charge.refunded.partial.json");
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50]);
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50 });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(ledger("payment_refunded")).toHaveLength(1);
+  });
+
+  it("the transaction update fails after the charge moved: the resend writes the net and does not move the charge again", async () => {
+    failOnce((op) => op.op === "updateItem" && op.collection === "payment_transactions");
+    await expect(deliver("charge.refunded.partial.json")).rejects.toThrow("Directus hiccup");
+    expect(request()).toMatchObject({ amount_paid: 200 });
+
+    await deliver("charge.refunded.partial.json");
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50]);
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50 });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(allocSum()).toBe(20000);
+  });
+
+  it("a later refund after a failed one never takes the failed one's rows back a second time", async () => {
+    failOnce((op) => op.op === "updateItem" && op.collection === "payment_requests");
+    await expect(deliver("charge.refunded.partial.json")).rejects.toThrow("Directus hiccup");
+    await deliver("charge.refunded.full.json");
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50, -200]);
+    expect(allocSum()).toBe(0);
+    expect(txns()[0]).toMatchObject({ status: "refunded", net_amount: 0 });
   });
 });
 
@@ -228,9 +336,13 @@ describe("charge.refunded — one payment that covered two charges", () => {
     });
   });
 
-  it("the payment settled both charges", () => {
+  it("the payment settled both charges, one allocation row each", () => {
     expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
     expect(december()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(allocs().map((r) => [r.kind, r.payment_request, r.amount])).toEqual([
+      ["payment", REQUEST, 250],
+      ["payment", DECEMBER, 250],
+    ]);
   });
 
   it("a $100 partial refund comes off the newest charge only, once", async () => {
@@ -257,6 +369,13 @@ describe("charge.refunded — one payment that covered two charges", () => {
       [100, false],
       [400, true],
     ]);
+    // Newest first: December gives back 100, then its 150, then November its 250.
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => [r.payment_request, r.amount])).toEqual([
+      [DECEMBER, -100],
+      [DECEMBER, -150],
+      [REQUEST, -250],
+    ]);
+    expect(allocSum()).toBe(0);
   });
 
   it("a refund that reaches into the older charge takes the newest down to zero first", async () => {
@@ -264,6 +383,67 @@ describe("charge.refunded — one payment that covered two charges", () => {
 
     expect(december()).toMatchObject({ amount_paid: 0 });
     expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50, status: "partially_paid" });
+  });
+});
+
+describe("payment_intent.succeeded — overpayment and another community's charge", () => {
+  const OTHER_ORG = "99999999-9999-4999-8999-999999999999";
+  const THEIRS = "55555555-5555-4555-8555-555555555555";
+  const deliverEdited = async (name: string, edit: (o: any) => void) => {
+    const event = JSON.parse(fixture(name));
+    edit(event.data.object);
+    rawBody = JSON.stringify(event);
+    return handler({} as H3Event);
+  };
+  const pay = (cents: number, ids: string) =>
+    deliverEdited("payment_intent.succeeded.json", (pi) => {
+      pi.amount = pi.amount_received = cents;
+      pi.metadata = { organization_id: ORG, member_id: MEMBER, charge_ids: ids };
+    });
+
+  beforeEach(() => {
+    db.seed("payment_requests", [
+      { id: THEIRS, organization: OTHER_ORG, title: "Their dues", amount: 250, amount_paid: 0, amount_remaining: 250, status: "active", due_date: "2026-10-01", paid_at: null },
+    ]);
+  });
+
+  it("never credits a charge id from another community: the money is this member's credit", async () => {
+    await pay(25000, `${THEIRS}`);
+    await pay(25000, `${THEIRS}`);
+
+    expect(db.one("payment_requests", THEIRS)).toMatchObject({ amount_paid: 0, status: "active" });
+    expect(allocs()).toEqual([expect.objectContaining({ kind: "credit", payment_request: null, fund: OPERATING, amount: 250 })]);
+  });
+
+  it("an overpayment pays the charge to its amount and books the rest as credit; a refund takes the credit first", async () => {
+    await pay(30000, `${REQUEST},${THEIRS}`);
+    expect(request()).toMatchObject({ amount_paid: 250, amount_remaining: 0, status: "paid" });
+    expect(allocs().map((r) => [r.kind, r.payment_request, r.amount])).toEqual([
+      ["payment", REQUEST, 250],
+      ["credit", null, 50],
+    ]);
+
+    await deliverEdited("charge.refunded.partial.json", (c) => {
+      c.amount = c.amount_captured = 30000;
+      c.amount_refunded = 7000;
+      c.refunded = false;
+    });
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => [r.payment_request, r.amount])).toEqual([
+      [null, -50],
+      [REQUEST, -20],
+    ]);
+    expect(request()).toMatchObject({ amount_paid: 230, status: "partially_paid" });
+    expect(allocSum()).toBe(23000);
+  });
+
+  it("creates the operating fund for a community that has none yet, once", async () => {
+    db.rows.set("finance_funds", []);
+    await pay(25000, REQUEST);
+    await pay(25000, REQUEST);
+    const funds = db.all("finance_funds").filter((f) => f.kind === "operating");
+    expect(funds).toEqual([expect.objectContaining({ organization: ORG, kind: "operating", name: "Operating" })]);
+    expect(db.all("finance_funds").map((f) => f.name).sort()).toEqual(["Operating", "Reserve"]);
+    expect(allocs()).toEqual([expect.objectContaining({ fund: funds[0]!.id, payment_request: REQUEST })]);
   });
 });
 
@@ -328,5 +508,51 @@ describe("customer.subscription.* — the org's own subscription", () => {
     await deliver("customer.subscription.updated.active.json");
     await deliver("customer.subscription.updated.incomplete_expired.json");
     expect(org()).toMatchObject({ subscription_status: "active", stripe_subscription_id: "sub_1Qfixture" });
+  });
+});
+
+describe("payment_intent.succeeded — the allocation write fails (review finding 8)", () => {
+  it("the webhook errors so Stripe resends, and the resend finishes the booking once", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const real = db.request.bind(db);
+    let failed = false;
+    vi.spyOn(db, "request").mockImplementation(async (op: any) => {
+      if (!failed && op.op === "createItems" && op.collection === "payment_allocations") {
+        failed = true;
+        throw new Error("Directus hiccup");
+      }
+      return real(op);
+    });
+    await expect(deliver("payment_intent.succeeded.json")).rejects.toThrow("Directus hiccup");
+    expect(txns()).toHaveLength(1);
+    expect(request()).toMatchObject({ amount_paid: 0 });
+    expect(ledger("payment_recorded")).toHaveLength(0);
+
+    expect(await deliver("payment_intent.succeeded.json")).toEqual({ received: true });
+    expect(await deliver("payment_intent.succeeded.json")).toEqual({ received: true });
+    expect(txns()).toHaveLength(1);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(allocs()).toEqual([expect.objectContaining({ kind: "payment", payment_request: REQUEST, amount: 250 })]);
+    expect(ledger("payment_recorded")).toHaveLength(1);
+    expect(receipts).toHaveLength(1);
+  });
+});
+
+describe("charge.refunded — a payment booked before allocations (review finding 1)", () => {
+  it("the refund still reopens the charge it paid", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    Object.assign(request(), { amount_paid: 250, amount_remaining: 0, status: "paid", paid_at: "2026-11-02T00:00:00Z" });
+    db.seed("payment_transactions", [
+      { id: "tx-legacy", organization: ORG, member: MEMBER, payment_request: REQUEST, amount: 250, net_amount: 250, status: "succeeded", stripe_payment_intent_id: "pi_3QfixtureDues", stripe_charge_id: "ch_3QfixtureDues", date_created: "2026-11-02T00:00:00Z" },
+    ]);
+    await deliver("charge.refunded.partial.json");
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50 });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(allocSum()).toBe(20000);
+
+    await deliver("charge.refunded.full.json");
+    expect(request()).toMatchObject({ amount_paid: 0, amount_remaining: 250 });
+    expect(allocSum()).toBe(0);
   });
 });

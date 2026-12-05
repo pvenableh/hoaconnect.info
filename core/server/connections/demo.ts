@@ -16,13 +16,20 @@
  * instance, so their shapes are exercised before any real provider has them.
  */
 import { deflateSync } from "node:zlib";
+import type { PlaidTransaction } from "#core/shared/bank/plaid-map";
+import { DEMO_QBO_COMPANY_NAME, DEMO_QBO_REALM, DEMO_QBO_ROWS } from "#core/shared/demo/quickbooks-sample";
 import type {
   AccessControlAdapter,
+  AccountingAdapter,
+  AccountingEntity,
   AccessDoor,
   AccessEvent,
   AccessPerson,
   AccessResult,
   AccessSync,
+  BankAccountInfo,
+  BankFeedAdapter,
+  BankSyncPage,
   Camera,
   CameraAdapter,
   ConnectionImage,
@@ -334,6 +341,136 @@ export function demoCameraAdapter(): CameraAdapter {
     // The demo has no vendor player: Live is not offered for it.
     async liveUrl(_id: string) {
       return null;
+    },
+  };
+}
+
+// ── Bank feed ───────────────────────────────────────────────────────────────
+
+export const DEMO_BANK_ACCOUNTS: readonly BankAccountInfo[] = Object.freeze([
+  { account_id: "demo-acct-1", name: "Demo Operating Checking", mask: "0001", type: "depository", subtype: "checking", balances: { current: 18250.4, available: 18250.4 } },
+  { account_id: "demo-acct-2", name: "Demo Reserve Savings", mask: "0002", type: "depository", subtype: "savings", balances: { current: 64000, available: 64000 } },
+]);
+
+/** Rows per fake page. */
+export const DEMO_BANK_PAGE_SIZE = 10;
+/** Days of history the demo feed lays back from `now`. */
+export const DEMO_BANK_DAYS = 60;
+export const DEMO_BANK_PENDING_ID = "demo-txn-pending";
+export const DEMO_BANK_POSTED_ID = "demo-txn-posted";
+
+const MS_DAY = 24 * 60 * 60 * 1000;
+const isoDay = (now: Date, daysAgo: number) => new Date(now.getTime() - daysAgo * MS_DAY).toISOString().slice(0, 10);
+
+/**
+ * About 60 days of fixed rows, money out positive (Plaid's sign): weekly and
+ * monthly bills, a transfer pair (Operating out, Reserve in), a deposit, and a
+ * pending row that posts on the last page (the pending id is then removed).
+ */
+function demoBankRows(now: Date): { all: PlaidTransaction[]; posted: PlaidTransaction } {
+  const rows: PlaidTransaction[] = [];
+  const add = (id: string, account: string, daysAgo: number, amount: number, name: string, merchant: string | null, category: string, extra: Partial<PlaidTransaction> = {}) =>
+    rows.push({ transaction_id: id, account_id: account, amount, date: isoDay(now, daysAgo), name, merchant_name: merchant, pending: false, personal_finance_category: { primary: category }, ...extra });
+
+  for (let week = 0; week < 8; week++) {
+    const day = 58 - week * 7;
+    add(`demo-txn-landscape-${week}`, "demo-acct-1", day, 410 + week * 5, "GREEN LAWN LANDSCAPING", "Green Lawn Landscaping", "GENERAL_SERVICES");
+    if (week % 2 === 0) add(`demo-txn-cleaning-${week}`, "demo-acct-1", day - 1, 275, "SPARKLE CLEAN SVC", "Sparkle Clean", "GENERAL_SERVICES");
+  }
+  for (let month = 0; month < 2; month++) {
+    const day = 55 - month * 30;
+    add(`demo-txn-util-${month}`, "demo-acct-1", day, 640.25 + month * 12.5, "CITY WATER AND POWER", "City Water and Power", "RENT_AND_UTILITIES");
+    add(`demo-txn-ins-${month}`, "demo-acct-1", day - 3, 1180, "HARBOR INSURANCE PREMIUM", "Harbor Insurance", "GENERAL_SERVICES");
+    add(`demo-txn-interest-${month}`, "demo-acct-2", day - 5, -12.34, "INTEREST PAID", null, "INCOME");
+  }
+  // Dues deposits (money in: negative).
+  add("demo-txn-deposit-1", "demo-acct-1", 40, -3250, "DEPOSIT HOA DUES BATCH", null, "INCOME");
+  add("demo-txn-deposit-2", "demo-acct-1", 12, -2800.5, "DEPOSIT HOA DUES BATCH", null, "INCOME");
+  // The transfer pair: Operating out, Reserve in, same day.
+  add("demo-txn-xfer-out", "demo-acct-1", 20, 1500, "ONLINE TRANSFER TO SAV 0002", null, "TRANSFER_OUT");
+  add("demo-txn-xfer-in", "demo-acct-2", 20, -1500, "ONLINE TRANSFER FROM CHK 0001", null, "TRANSFER_IN");
+  // Pending now, posted on the last page.
+  add(DEMO_BANK_PENDING_ID, "demo-acct-1", 2, 96.4, "HARDWARE STORE", "Hardware Store", "HOME_IMPROVEMENT", { pending: true });
+  const posted: PlaidTransaction = {
+    transaction_id: DEMO_BANK_POSTED_ID,
+    account_id: "demo-acct-1",
+    amount: 96.4,
+    date: isoDay(now, 1),
+    name: "HARDWARE STORE",
+    merchant_name: "Hardware Store",
+    pending: false,
+    pending_transaction_id: DEMO_BANK_PENDING_ID,
+    personal_finance_category: { primary: "HOME_IMPROVEMENT" },
+  };
+  // Oldest first, so the pending row falls on a page before the last.
+  rows.sort((a, b) => (a.date === b.date ? a.transaction_id.localeCompare(b.transaction_id) : a.date < b.date ? -1 : 1));
+  return { all: rows, posted };
+}
+
+const demoAccounts = (): BankAccountInfo[] => DEMO_BANK_ACCOUNTS.map((a) => ({ ...a, balances: { ...a.balances } }));
+
+/** A fake cursor is `demo-<offset>`; anything else starts over. */
+function demoCursorOffset(cursor: string | null | undefined): number {
+  const m = /^demo-(\d+)$/.exec(cursor ?? "");
+  return m ? Number(m[1]) : 0;
+}
+
+/** Fixed bank data with no network: two accounts, paged with fake cursors. `removeItem` does nothing. */
+export function demoBankAdapter(now: () => Date = () => new Date()): BankFeedAdapter {
+  return {
+    provider: "demo",
+    category: "bank_feed",
+    async test() {
+      return { ok: true };
+    },
+    async listAccounts() {
+      return demoAccounts();
+    },
+    async syncTransactions(cursor): Promise<BankSyncPage> {
+      const { all, posted } = demoBankRows(now());
+      const from = demoCursorOffset(cursor);
+      // The rows come first; one last page posts the pending row and removes its pending id.
+      if (from >= all.length) {
+        return { added: [posted], modified: [], removed: [DEMO_BANK_PENDING_ID], accounts: demoAccounts(), nextCursor: `demo-${all.length + 1}`, hasMore: false };
+      }
+      const to = Math.min(from + DEMO_BANK_PAGE_SIZE, all.length);
+      return { added: all.slice(from, to), modified: [], removed: [], accounts: demoAccounts(), nextCursor: `demo-${to}`, hasMore: true };
+    },
+    async removeItem() {},
+  };
+}
+
+// ── Accounting ──────────────────────────────────────────────────────────────
+
+const QBO_DATE_FILTER = /TxnDate\s*>=\s*'(\d{4}-\d{2}-\d{2})'/;
+
+/**
+ * The sample QuickBooks company (core/shared/demo/quickbooks-sample.ts), no
+ * network. `query` pages it by position like Intuit's query language and
+ * honours the one `where` the backfill sends (`TxnDate >= 'date'`); the
+ * `Active` clause is ignored (every sample row is returned). `changedSince`
+ * returns nothing: the sample never changes. Read-only, so no `push`.
+ */
+export function demoAccountingAdapter(): AccountingAdapter {
+  return {
+    provider: "demo",
+    category: "accounting",
+    async test() {
+      return { ok: true };
+    },
+    async companyInfo() {
+      return { realmId: DEMO_QBO_REALM, companyName: DEMO_QBO_COMPANY_NAME };
+    },
+    async query(entity, { where, startPosition, maxResults }) {
+      let rows: readonly any[] = DEMO_QBO_ROWS[entity];
+      const from = typeof where === "string" ? QBO_DATE_FILTER.exec(where)?.[1] : undefined;
+      if (from) rows = rows.filter((r) => typeof r.TxnDate === "string" && r.TxnDate >= from);
+      const start = Math.max(1, Math.floor(startPosition) || 1) - 1;
+      const size = Math.max(0, Math.floor(maxResults) || 0);
+      return { items: structuredClone(rows.slice(start, start + size)) as any, total: rows.length };
+    },
+    async changedSince(entities: readonly AccountingEntity[]) {
+      return Object.fromEntries(entities.map((e) => [e, []]));
     },
   };
 }

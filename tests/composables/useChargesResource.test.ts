@@ -237,10 +237,66 @@ describe("Charges resource", () => {
     await markPaid(c1); // a second click while the first is in flight
     await first;
     expect(fetches).toEqual([
-      { url: "/api/org/payments/record", opts: { method: "POST", body: { orgId: "org1", paymentRequestId: "c1" } } },
+      {
+        url: "/api/org/payments/record",
+        opts: {
+          method: "POST",
+          body: {
+            orgId: "org1",
+            memberId: "m1",
+            amount: 300,
+            method: "other",
+            receivedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+            lines: [{ chargeId: "c1", amount: 300 }],
+            clientKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          },
+        },
+      },
     ]);
     expect(markingId.value).toBeNull();
     expect(listCharges).toHaveBeenCalledTimes(2);
+  });
+
+  it("Mark paid sends what is left on a partly paid charge, and the sheet's entries when given", async () => {
+    const { resource, markPaid } = useChargesResource(ref("org1"));
+    await flush();
+    await markPaid(resource.find("c2")!);
+    expect((fetches[0]!.opts as any).body).toMatchObject({ memberId: "m2", amount: 450, lines: [{ chargeId: "c2", amount: 450 }] });
+    await markPaid(resource.find("c2")!, { amount: 100, method: "check", reference: "1042", receivedOn: "2026-12-02" });
+    expect((fetches[1]!.opts as any).body).toMatchObject({ amount: 100, method: "check", reference: "1042", receivedOn: "2026-12-02", lines: [{ chargeId: "c2", amount: 100 }] });
+    // Two payments are two keys.
+    expect((fetches[1]!.opts as any).body.clientKey).not.toBe((fetches[0]!.opts as any).body.clientKey);
+  });
+
+  it("a retry after a failed send reuses the key, so the server books it once; a refusal starts over", async () => {
+    const { resource, markPaid } = useChargesResource(ref("org1"));
+    await flush();
+    let fail: unknown = Object.assign(new Error("timeout"), { statusCode: 504 });
+    vi.stubGlobal("$fetch", async (url: string, opts: unknown) => {
+      fetches.push({ url, opts });
+      if (fail) throw fail;
+      return {};
+    });
+    const c6 = resource.find("c6")!;
+    await markPaid(c6);
+    fail = null;
+    await markPaid(c6);
+    const keys = fetches.map((f) => (f.opts as any).body.clientKey);
+    expect(keys[0]).toBe(keys[1]);
+
+    fail = Object.assign(new Error("already paid"), { statusCode: 409 });
+    await markPaid(c6);
+    fail = null;
+    await markPaid(c6);
+    const after = fetches.map((f) => (f.opts as any).body.clientKey);
+    expect(after[3]).not.toBe(after[2]);
+  });
+
+  it("Mark paid sends nothing for a charge with no household", async () => {
+    const { resource, markPaid } = useChargesResource(ref("org1"));
+    await flush();
+    await markPaid(resource.find("c7")!);
+    expect(fetches).toHaveLength(0);
   });
 });
 

@@ -5,8 +5,8 @@
 //
 // Reads go through GET /api/org/money/charges (admins and every board seat,
 // `money:read`); nothing here reads or writes `payment_requests` through
-// Directus. Mark paid is the server's (admins; pages hide it behind
-// `canWrite`). Nobody cancels a charge directly: cancelling gives up income,
+// Directus. Mark paid is the server's (POST /api/org/payments/record: admins,
+// board seats, managers with `billing`; pages hide it behind `canWrite`). Nobody cancels a charge directly: cancelling gives up income,
 // so it is a waiver the board approves like spending
 // (docs/spec-money-approvals.md). Ask to waive is for money:enter holders,
 // which the read says (`canEnter`); a charge whose waiver awaits approval
@@ -136,6 +136,30 @@ export function chargeMemberName(m: unknown): string {
 export const chargeCurrency = (v?: number | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
 
+/**
+ * What still owes on a charge, in dollars, as the server reckons it: amount
+ * less paid (`amount_remaining` can lag), else the remaining, else the amount.
+ */
+export function remainingOf(r: Pick<ChargeRow, "amount" | "amount_paid" | "amount_remaining" | "status">): number {
+  if (r.status === "paid" || r.status === "canceled") return 0;
+  const toCents = (v: unknown) => Math.round((Number(v) || 0) * 100);
+  const owed =
+    r.amount_paid != null ? toCents(r.amount) - toCents(r.amount_paid) : r.amount_remaining != null ? toCents(r.amount_remaining) : toCents(r.amount);
+  return Math.max(0, owed) / 100;
+}
+
+/** What the record sheet entered; Mark paid alone sends none of it. */
+export interface MarkPaidInput {
+  /** Dollars; default all the charge still owes. More than it owes is the member's credit. */
+  amount?: number;
+  method?: "check" | "ach" | "cash" | "money_order" | "wire" | "other";
+  reference?: string | null;
+  /** YYYY-MM-DD; default today. */
+  receivedOn?: string;
+  depositId?: string | null;
+  notes?: string | null;
+}
+
 export function useChargesResource(orgId: Ref<string | null | undefined>, opts: { reuse?: boolean } = {}) {
   const money = useMoneyReads();
   // Shared with the panel (`reuse: true`), which makes no read of its own.
@@ -167,11 +191,29 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
   // One id at a time, shared by the row and the panel, so a double click (or a
   // click in both) records one payment.
   const markingId = useState<string | null>("charges:marking", () => null);
+  // The replay key per charge until the server answers: a retry after a
+  // timeout (the first may have booked) sends the same key, and the server
+  // returns the first payment instead of booking a second.
+  const markKeys = useState<Record<string, string>>("charges:markKeys", () => ({}));
 
-  async function markPaid(r: ChargeRow) {
+  /**
+   * Record an offline payment of this charge (docs/spec-receivables.md §4):
+   * by default all it still owes, received today, as one line on it. The
+   * record sheet passes what the recorder entered.
+   */
+  async function markPaid(r: ChargeRow, input: MarkPaidInput = {}) {
     if (markingId.value) return;
+    const memberId = r.member && typeof r.member === "object" ? (r.member as { id?: string }).id : (r.member as string | null | undefined);
+    const owed = remainingOf(r);
+    const amount = input.amount ?? owed;
+    if (!memberId || !(amount > 0)) {
+      const { toast } = await import("vue-sonner");
+      toast.error(!memberId ? "This charge has no household to record a payment for." : "Nothing is owed on this charge.");
+      return;
+    }
     markingId.value = r.id;
     const { toast } = await import("vue-sonner");
+    const clientKey = (markKeys.value[r.id] ??= crypto.randomUUID());
     try {
       // The offline transaction, the charge's status, and the community's
       // permanent record of the payment all happen in one place —
@@ -179,13 +221,28 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
       // one that later gets disputed, which is exactly why it needs the record.
       await $fetch("/api/org/payments/record", {
         method: "POST",
-        body: { orgId: orgId.value, paymentRequestId: r.id },
+        body: {
+          orgId: orgId.value,
+          memberId,
+          amount,
+          method: input.method ?? "other",
+          ...(input.reference ? { reference: input.reference } : {}),
+          receivedOn: input.receivedOn ?? localDayKey(Date.now()),
+          lines: [{ chargeId: r.id, amount: Math.min(amount, owed) }],
+          ...(input.depositId ? { depositId: input.depositId } : {}),
+          ...(input.notes ? { notes: input.notes } : {}),
+          clientKey,
+        },
       });
-      toast.success("Marked as paid");
+      delete markKeys.value[r.id];
+      toast.success(amount < owed ? "Payment recorded" : "Marked as paid");
       await resource.refresh();
     } catch (e) {
       console.error("Failed to mark paid:", e);
-      toast.error((e as { message?: string })?.message || "Failed to mark paid");
+      const err = e as { data?: { message?: string; statusMessage?: string }; statusCode?: number; message?: string };
+      // A refusal (4xx) will not change on a retry: the next attempt is a new payment.
+      if (err?.statusCode && err.statusCode < 500) delete markKeys.value[r.id];
+      toast.error(err?.data?.message || err?.data?.statusMessage || err?.message || "Failed to mark paid");
     } finally {
       markingId.value = null;
     }

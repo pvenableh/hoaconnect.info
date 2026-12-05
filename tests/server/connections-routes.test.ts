@@ -223,6 +223,36 @@ function demoWith(testImpl: () => Promise<any>) {
   );
 }
 
+/** Plaid's adapter replaced by one that counts `removeItem` (and can fail it); returns the call log. */
+function plaidWith(removeItem: () => Promise<void> = async () => {}) {
+  const calls: string[] = [];
+  restore.push(
+    mod.registerAdapter({
+      provider: "plaid",
+      credentialFields: [],
+      addable: false,
+      create: () =>
+        ({
+          provider: "plaid", category: "bank_feed", test: async () => ({ ok: true }), listAccounts: async () => [],
+          syncTransactions: async () => ({ added: [], modified: [], removed: [], accounts: [], nextCursor: "c", hasMore: false }),
+          removeItem: async () => { calls.push("removeItem"); await removeItem(); },
+        }) as any,
+    })
+  );
+  return calls;
+}
+
+function plaidRow(id = "c-plaid", extra: Record<string, unknown> = {}) {
+  const s = seal({ accessToken: "access-test-0001", itemId: "item-test-0001" }, ORG);
+  const r = {
+    id, organization: ORG, category: "bank_feed", provider: "plaid", label: "First Platypus Bank", status: "active", secret: s.sealed,
+    key_version: s.keyVersion, secret_hint: null, settings: null, last_ok_at: null, last_error: null, sync_cursor: null, last_synced_at: null,
+    institution: "ins_1", external_id: "item-test-0001", user_created: "uA", date_created: "2026-11-01T00:00:00.000Z", date_updated: "2026-11-01T00:00:00.000Z", ...extra,
+  };
+  state.db.hoa_connections.push(r);
+  return r;
+}
+
 const SECRET_MARKERS = ["cs1.", "\"secret\"", "key_version"];
 const leaks = (answer: unknown) => SECRET_MARKERS.filter((m) => JSON.stringify(answer).includes(m));
 
@@ -287,6 +317,16 @@ describe("GET /connections", () => {
     ]);
     expect(leaks(answer)).toEqual([]);
     expect(JSON.stringify(answer)).not.toContain("Their gate");
+  });
+
+  it("leaves bank feeds out: their rows and the bank_feed category", async () => {
+    plaidRow();
+    state.db.hoa_connections.push({ ...state.db.hoa_connections[0], id: "c-demo-bank", category: "bank_feed" });
+    const answer = await list();
+    expect(answer.connections.map((c: any) => c.id)).toEqual(["c-access", "c-cams"]);
+    expect(Object.keys(answer.addons)).toEqual(["access_control", "cameras"]);
+    expect(answer.providers.flatMap((p: any) => p.categories)).not.toContain("bank_feed");
+    expect(answer.providers.map((p: any) => p.provider)).not.toContain("plaid");
   });
 
   it("by slug; one request with the role context and the org gate", async () => {
@@ -354,6 +394,33 @@ describe("POST /connections", () => {
 
   it("one per community, provider and category: 409 duplicate_provider", async () => {
     await expect(create({ provider: "demo", category: "access_control", label: "Again" })).rejects.toMatchObject({ statusCode: 409, data: { reason: "duplicate_provider" } });
+  });
+
+  it("plaid is refused on the generic create (400 provider_unavailable), whatever it is sent; bank_feed too", async () => {
+    plaidWith();
+    const before = state.db.hoa_connections.length;
+    for (const body of [
+      { provider: "plaid", label: "Bank", credentials: { accessToken: "x".repeat(20) } },
+      { provider: "plaid", category: "bank_feed", label: "Bank" },
+      { provider: "demo", category: "bank_feed", label: "Sample bank" },
+    ]) {
+      await expect(create(body)).rejects.toMatchObject({ statusCode: 400, data: { reason: "provider_unavailable" } });
+    }
+    expect(state.db.hoa_connections).toHaveLength(before);
+  });
+
+  it("quickbooks is refused on the generic create (400 provider_unavailable), with or without credentials; so is accounting", async () => {
+    const before = state.db.hoa_connections.length;
+    for (const body of [
+      { provider: "quickbooks", label: "Books" },
+      { provider: "quickbooks", category: "accounting", label: "Books", credentials: { accessToken: "x".repeat(20), refreshToken: "y".repeat(20) } },
+      { provider: "demo", category: "accounting", label: "Sample books" },
+    ]) {
+      await expect(create(body)).rejects.toMatchObject({ statusCode: 400, data: { reason: "provider_unavailable" } });
+    }
+    // The adapter entry itself says why: its credentials only come from Intuit's sign-in.
+    expect((await import("#core/server/connections")).adapterEntryOf("quickbooks")).toMatchObject({ oauth: true, credentialFields: [] });
+    expect(state.db.hoa_connections).toHaveLength(before);
   });
 
   it("402 addon_required without the category's add-on, before anything is written", async () => {
@@ -463,6 +530,77 @@ describe("DELETE /connections/:id", () => {
 });
 
 // ── Test ────────────────────────────────────────────────────────────────────
+
+describe("DELETE /connections/:id: a Plaid connection", () => {
+  it("removes the Item at Plaid first, then deletes the row", async () => {
+    const calls = plaidWith();
+    plaidRow();
+    await expect(remove("c-plaid")).resolves.toEqual({ deleted: "c-plaid" });
+    expect(calls).toEqual(["removeItem"]);
+    expect(row("c-plaid")).toBeUndefined();
+  });
+
+  it("a failed removal answers 502 and keeps the row, secret and all", async () => {
+    const calls = plaidWith(async () => { throw new Error("plaid down"); });
+    plaidRow();
+    await expect(remove("c-plaid")).rejects.toMatchObject({ statusCode: 502 });
+    expect(calls).toEqual(["removeItem"]);
+    expect(row("c-plaid")).toBeDefined();
+  });
+
+  it("another provider's delete calls no removeItem", async () => {
+    const calls = plaidWith();
+    await remove("c-access");
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("PATCH /connections/:id: a Plaid connection", () => {
+  it("cannot be paused or given typed credentials (400), nothing changes; a rename is fine", async () => {
+    plaidWith();
+    plaidRow();
+    await expect(patch("c-plaid", { status: "paused" })).rejects.toMatchObject({ statusCode: 400, data: { reason: "bad_status" } });
+    await expect(patch("c-plaid", { credentials: { accessToken: "x".repeat(20) } })).rejects.toMatchObject({ statusCode: 400, data: { reason: "provider_unavailable" } });
+    expect(row("c-plaid")).toMatchObject({ status: "active", label: "First Platypus Bank" });
+    await expect(patch("c-plaid", { label: "Bank" })).resolves.toMatchObject({ connection: { label: "Bank" } });
+  });
+});
+
+describe("DELETE: an Item already gone at Plaid", () => {
+  it("ITEM_NOT_FOUND counts as removed: the row goes; any other failure keeps it", async () => {
+    plaidWith(async () => { throw Object.assign(new Error("gone"), { code: "ITEM_NOT_FOUND" }); });
+    plaidRow();
+    await expect(remove("c-plaid")).resolves.toEqual({ deleted: "c-plaid" });
+    expect(row("c-plaid")).toBeUndefined();
+  });
+});
+
+describe("pausing", () => {
+  it("a Plaid connection is removed at Plaid before it is paused; one whose removal fails is left active", async () => {
+    let fail = false;
+    const calls = plaidWith(async () => { if (fail) throw new Error("plaid down"); });
+    plaidRow("c-plaid-a");
+    plaidRow("c-plaid-b");
+    const { pauseConnections } = await import("#core/server/connections/pause");
+    fail = false;
+    await expect(pauseConnections(ORG, ["bank_feed"])).resolves.toBe(2);
+    expect(calls).toEqual(["removeItem", "removeItem"]);
+    expect(row("c-plaid-a").status).toBe("paused");
+
+    state.db.hoa_connections.find((c: any) => c.id === "c-plaid-b").status = "active";
+    fail = true;
+    calls.length = 0;
+    await expect(pauseConnections(ORG, ["bank_feed"])).resolves.toBe(0);
+    expect(row("c-plaid-b").status).toBe("active");
+  });
+
+  it("other providers are paused with no removeItem", async () => {
+    const calls = plaidWith();
+    const { pauseConnections } = await import("#core/server/connections/pause");
+    await expect(pauseConnections(ORG, ["access_control"])).resolves.toBe(1);
+    expect(calls).toEqual([]);
+  });
+});
 
 describe("POST /connections/:id/test", () => {
   it("ok: last_ok_at written, the error cleared, no secret in the answer", async () => {

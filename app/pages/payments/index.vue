@@ -115,7 +115,7 @@
             </div>
 
             <div class="flex items-center space-x-3">
-              <AppButton @click="payRequest(request)" class="flex-1">
+              <AppButton v-if="request.source !== 'quickbooks'" @click="payRequest(request)" class="flex-1">
                 <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" />
                 Pay Now
               </AppButton>

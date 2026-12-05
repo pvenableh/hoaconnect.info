@@ -9,6 +9,8 @@
  * the second version (Decided 2): nothing calls it yet, but it is here so the
  * adapters' shapes do not change later.
  */
+import type { PlaidAccount, PlaidTransaction } from "../bank/plaid-map";
+import type { QboCreditMemo, QboCustomer, QboInvoice, QboPayment } from "../quickbooks/mirror";
 import type { ConnectionCategory, ConnectionProvider } from "./records";
 
 // ── Shared ──────────────────────────────────────────────────────────────────
@@ -152,7 +154,109 @@ export interface CameraAdapter extends AdapterBase {
   liveUrl(id: string): Promise<string | null>;
 }
 
-export type ConnectionAdapter = AccessControlAdapter | CameraAdapter;
+// ── Bank feed ───────────────────────────────────────────────────────────────
+
+/** An account as the bank feed's provider gives it (Plaid's shape; the demo mirrors it). */
+export type BankAccountInfo = PlaidAccount;
+
+/** One `/transactions/sync` page. `removed` is the bare transaction ids. */
+export interface BankSyncPage {
+  readonly added: readonly PlaidTransaction[];
+  readonly modified: readonly PlaidTransaction[];
+  readonly removed: readonly string[];
+  readonly accounts: readonly BankAccountInfo[];
+  readonly nextCursor: string;
+  readonly hasMore: boolean;
+}
+
+export interface BankFeedAdapter extends AdapterBase {
+  readonly category: "bank_feed";
+  listAccounts(): Promise<readonly BankAccountInfo[]>;
+  /** One page after `cursor` (null: from the start). */
+  syncTransactions(cursor: string | null): Promise<BankSyncPage>;
+  /** Stop the provider's billing for this connection and drop its access. */
+  removeItem(): Promise<void>;
+}
+
+// ── Accounting ──────────────────────────────────────────────────────────────
+
+/** The QuickBooks entities the mirror reads (docs/spec-quickbooks.md §5). Read-only: no write method exists. */
+export type AccountingEntity = "Class" | "Item" | "Customer" | "Invoice" | "CreditMemo" | "Payment";
+
+/** A class, as QuickBooks gives it (class tracking). */
+export interface QboClass {
+  Id: string;
+  Name: string;
+  FullyQualifiedName?: string;
+  Active?: boolean;
+  SubClass?: boolean;
+  ParentRef?: { value: string; name?: string };
+}
+
+/** An item (a product or service line on an invoice). */
+export interface QboItem {
+  Id: string;
+  Name: string;
+  FullyQualifiedName?: string;
+  Type?: string;
+  Active?: boolean;
+}
+
+/** The company, from CompanyInfo. */
+export interface AccountingCompany {
+  /** The realm (company) id. */
+  readonly realmId: string;
+  readonly companyName: string;
+}
+
+/** The row type each entity's `query` returns. */
+export interface AccountingRows {
+  Class: QboClass;
+  Item: QboItem;
+  Customer: QboCustomer;
+  Invoice: QboInvoice;
+  CreditMemo: QboCreditMemo;
+  Payment: QboPayment;
+}
+
+/** One page of a query. `total` is the count the query matched before paging. */
+export interface AccountingPage<T> {
+  readonly items: readonly T[];
+  readonly total: number;
+}
+
+/** A change-data-capture answer: the changed object, or just its id when it was deleted. */
+export type AccountingChange<T> = T | { readonly id: string; readonly deleted: true };
+
+/**
+ * Writing to QuickBooks. Designed now, built with `app_leads` (spec Q1):
+ * nothing in v1 implements it, so the adapter has no write method.
+ */
+export interface AccountingPush {
+  createInvoice(input: Record<string, unknown>): Promise<{ id: string }>;
+  receivePayment(input: Record<string, unknown>): Promise<{ id: string }>;
+}
+
+export interface AccountingAdapter extends AdapterBase {
+  readonly category: "accounting";
+  companyInfo(): Promise<AccountingCompany>;
+  query<E extends AccountingEntity>(
+    entity: E,
+    input: { readonly where?: string | null; readonly startPosition: number; readonly maxResults: number }
+  ): Promise<AccountingPage<AccountingRows[E]>>;
+  /** What changed since `since` (ISO). Entities with nothing are empty arrays. */
+  changedSince(entities: readonly AccountingEntity[], since: string): Promise<{ [E in AccountingEntity]?: Array<AccountingChange<AccountingRows[E]>> }>;
+  /** Present once pushing is built (`app_leads`). */
+  readonly push?: AccountingPush;
+}
+
+export type ConnectionAdapter = AccessControlAdapter | CameraAdapter | BankFeedAdapter | AccountingAdapter;
 
 /** The adapter type for a category. */
-export type AdapterFor<C extends ConnectionCategory> = C extends "access_control" ? AccessControlAdapter : CameraAdapter;
+export type AdapterFor<C extends ConnectionCategory> = C extends "access_control"
+  ? AccessControlAdapter
+  : C extends "cameras"
+    ? CameraAdapter
+    : C extends "bank_feed"
+      ? BankFeedAdapter
+      : AccountingAdapter;

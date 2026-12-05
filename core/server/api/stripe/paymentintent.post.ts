@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { STRIPE_APP } from '#core/shared/billing/stripe-app';
 import { z } from 'zod';
 import { readItem, readItems } from '@directus/sdk';
+import { QUICKBOOKS_LEADS_TEXT, accountingLead } from '#core/server/utils/quickbooks';
 // getTypedDirectus is auto-imported from server/utils/directus.ts
 
 const SUPPORTED_PAYMENT_TYPES = ['card', 'us_bank_account'] as const;
@@ -87,6 +88,24 @@ export default defineEventHandler(async (event) => {
 			throw createError({ statusCode: 403, message: 'You can only pay your own charges.' });
 		}
 
+		// A community charge (never an AI-credit purchase) is paid only where the
+		// community collects online: not at the Records level (404 module_off).
+		if (validatedData.paymentRequestId || validatedData.routeDuesToConnect) {
+			await requireModule(event, organizationId, 'payments');
+			// While QuickBooks leads (spec-quickbooks.md Decided 6 and 12) no community
+			// charge is paid online, a mirrored one or one the app made before
+			// connecting: QuickBooks invoices and takes the money. In-flight intents
+			// still book: the webhook is not touched.
+			if (await accountingLead(organizationId)) {
+				throw createError({
+					statusCode: 409,
+					statusMessage: QUICKBOOKS_LEADS_TEXT,
+					message: 'Your community takes payments through QuickBooks now. Pay as your QuickBooks invoice says.',
+					data: { reason: 'quickbooks_leads' },
+				});
+			}
+		}
+
 		// A named charge must be this member's, in this community.
 		if (validatedData.paymentRequestId) {
 			const charges = (await getTypedDirectus().request(
@@ -96,12 +115,22 @@ export default defineEventHandler(async (event) => {
 						organization: { _eq: organizationId },
 						member: { _eq: memberId },
 					},
-					fields: ['id'],
+					fields: ['id', 'source'],
 					limit: 1,
 				} as any)
-			)) as unknown[];
+			)) as Array<{ source?: string | null }>;
 			if (!charges?.length) {
 				throw createError({ statusCode: 404, message: 'No such charge for you in this community.' });
+			}
+			// A charge mirrored from QuickBooks is paid there (spec-quickbooks.md Q3).
+			// Intents already in flight still book: the webhook is not touched.
+			if (charges[0]?.source === 'quickbooks') {
+				throw createError({
+					statusCode: 409,
+					statusMessage: 'This charge is paid through QuickBooks, not online.',
+					message: 'This charge is paid through QuickBooks, not online.',
+					data: { reason: 'quickbooks_mirrored' },
+				});
 			}
 		}
 
@@ -239,6 +268,12 @@ export default defineEventHandler(async (event) => {
 				message: 'Validation failed',
 				data: error.errors,
 			});
+		}
+
+		// The route's own refusals (401, 403, 404, 409 with a reason) go out as
+		// they were made, so the pay sheet can say why.
+		if (!(error instanceof Stripe.errors.StripeError) && error?.statusCode >= 400 && error.statusCode < 500) {
+			throw error;
 		}
 
 		// Handle Stripe specific errors

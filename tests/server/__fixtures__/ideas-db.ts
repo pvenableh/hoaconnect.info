@@ -5,7 +5,7 @@
  * second community.
  *
  * Unlike decisions-db.ts this is a small generic Directus: a filter matcher
- * (`_eq`, `_neq`, `_in`, `_null`, `_gte`, `_lte`, `_or`, `_and`, and
+ * (`_eq`, `_neq`, `_in`, `_null`, `_gte`, `_lte`, `_starts_with`, `_or`, `_and`, and
  * relational filters through RELATIONS), dotted `fields` expanded through the
  * same map, `count: "*"` specs, sort, and the `user-created` / date stamps a
  * create or update made with the app's token gets. `stubIdeaGlobals` stands
@@ -157,7 +157,7 @@ export function ideasDb(): Db {
 
 // ── A small Directus ────────────────────────────────────────────────────────
 
-const OPS = ["_eq", "_neq", "_in", "_nin", "_null", "_nnull", "_gte", "_lte", "_gt", "_lt"];
+const OPS = ["_eq", "_neq", "_in", "_nin", "_null", "_nnull", "_gte", "_lte", "_gt", "_lt", "_starts_with", "_nstarts_with"];
 const isOp = (v: any) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).some((k) => OPS.includes(k));
 const rawId = (v: any) => (v && typeof v === "object" ? (v.id ?? null) : (v ?? null));
 
@@ -181,6 +181,8 @@ function compare(value: any, ops: Record<string, any>): boolean {
     if (op === "_lte" && !(v != null && String(v) <= String(arg))) return false;
     if (op === "_gt" && !(v != null && String(v) > String(arg))) return false;
     if (op === "_lt" && !(v != null && String(v) < String(arg))) return false;
+    if (op === "_starts_with" && !(v != null && String(v).startsWith(String(arg)))) return false;
+    if (op === "_nstarts_with" && !(v != null && !String(v).startsWith(String(arg)))) return false; // SQL: a null never passes NOT LIKE
   }
   return true;
 }

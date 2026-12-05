@@ -1,0 +1,131 @@
+/**
+ * GET /api/org/money/my-charges: a resident's own charges with the name of the
+ * fund each lands in (none set reads as Operating) and the credit they hold
+ * (docs/spec-funds.md §6). Nobody else's charge, no draft, nothing from
+ * another community.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const LENOX = "org-lenox";
+const OWEN = { id: "m-owen", user: "u-owen" };
+const SOFIA = { id: "m-sofia", user: "u-sofia" };
+
+let TABLES: Record<string, any[]>;
+let memberOf: string[];
+
+function match(row: any, filter: any): boolean {
+  if (!filter) return true;
+  return Object.entries(filter).every(([k, cond]: [string, any]) => {
+    if (k === "_and") return cond.every((f: any) => match(row, f));
+    const v = row[k];
+    if (cond && typeof cond === "object" && !("_eq" in cond) && !("_neq" in cond)) return v && typeof v === "object" ? match(v, cond) : false;
+    const scalar = v && typeof v === "object" ? v.id : v;
+    if ("_eq" in cond) return scalar === cond._eq;
+    if ("_neq" in cond) return scalar !== cond._neq;
+    return false;
+  });
+}
+
+const charge = (over: Record<string, any>) => ({ organization: LENOX, member: OWEN, status: "active", request_type: "monthly_dues", amount: "250.00", ...over });
+
+beforeEach(() => {
+  memberOf = [LENOX];
+  TABLES = {
+    // No QuickBooks link: the lead lock is off (core/server/utils/quickbooks.ts).
+    quickbooks_links: [],
+    finance_funds: [{ id: "f-op", organization: LENOX, kind: "operating", name: "Operating" }],
+    hoa_organizations: [{ id: LENOX, allocation_order: "due_date_then_type" }],
+    payment_requests: [
+      charge({ id: "c-dues" }),
+      charge({ id: "c-roof", request_type: "assessment", fund: { id: "f-roof", name: "Roof Assessment" } }),
+      charge({ id: "c-draft", status: "draft" }),
+      charge({ id: "c-sofia", member: SOFIA }),
+      charge({ id: "c-elsewhere", organization: "org-other" }),
+    ],
+    payment_allocations: [
+      { organization: LENOX, member: "m-owen", payment_request: null, kind: "credit", amount: "40.00" },
+      { organization: LENOX, member: "m-owen", payment_request: null, kind: "credit_applied", amount: "-15.00" },
+      { organization: LENOX, member: "m-owen", payment_request: "c-dues", kind: "payment", amount: "250.00" },
+      { organization: LENOX, member: "m-sofia", payment_request: null, kind: "credit", amount: "900.00" },
+    ],
+  };
+  vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
+  vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message), o));
+  vi.stubGlobal("requireAuthenticatedUser", async () => ({ userId: "u-owen" }));
+  vi.stubGlobal("requireMembership", async (_e: any, orgId: string) => {
+    if (!memberOf.includes(orgId)) throw Object.assign(new Error("You must be a member of this organization"), { statusCode: 403 });
+    return { isMember: true, memberId: OWEN.id };
+  });
+  vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) =>
+    Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, TABLES[s.collection].filter((r) => match(r, s.filter)).map((r) => ({ ...r }))]))
+  );
+});
+
+const call = async (orgId: string | null = LENOX) => {
+  const { default: handler } = await import("#core/server/api/org/money/my-charges/index.get");
+  return (handler as any)({ __query: orgId ? { orgId } : {} });
+};
+
+describe("a resident's own charges", () => {
+  it("returns only the caller's, none of another household's, drafts or other communities'", async () => {
+    const out = await call();
+    expect(out.charges.map((c: any) => c.id).sort()).toEqual(["c-dues", "c-roof"]);
+  });
+
+  it("names each charge's fund; none set reads as Operating", async () => {
+    const out = await call();
+    const by = Object.fromEntries(out.charges.map((c: any) => [c.id, c]));
+    expect(by["c-dues"]).toMatchObject({ fundName: "Operating", fund: "f-op" });
+    expect(by["c-roof"]).toMatchObject({ fundName: "Roof Assessment", fund: "f-roof" });
+  });
+
+  it("returns the credit they hold, from their own allocations only", async () => {
+    expect((await call()).credit).toBe(25);
+  });
+
+  it("says how much of each open charge the held credit will pay, oldest due first, so Pay can net it", async () => {
+    TABLES.payment_requests[0]!.due_date = "2026-12-01";
+    TABLES.payment_requests[1]!.due_date = "2026-11-01";
+    TABLES.payment_requests[1]!.amount = "10.00";
+    const by = Object.fromEntries((await call()).charges.map((c: any) => [c.id, c.credit_covers]));
+    expect(by).toEqual({ "c-roof": 10, "c-dues": 15 });
+  });
+
+  it("no credit covers nothing", async () => {
+    TABLES.payment_allocations = TABLES.payment_allocations.filter((a) => a.payment_request);
+    expect((await call()).charges.every((c: any) => c.credit_covers === 0)).toBe(true);
+  });
+
+  it("without a QuickBooks link every charge is payable and counted, mirrored ones never payable", async () => {
+    TABLES.payment_requests.push(charge({ id: "c-qbo", source: "quickbooks" }));
+    const out = await call();
+    const by = Object.fromEntries(out.charges.map((c: any) => [c.id, [c.payable, c.counted]]));
+    expect(by).toEqual({ "c-dues": [true, true], "c-roof": [true, true], "c-qbo": [false, true] });
+    expect(out.quickbooks_leads).toBe(false);
+  });
+
+  // docs/spec-quickbooks.md Decided 12: one source of truth while QuickBooks leads.
+  it("while QuickBooks leads: nothing is payable, only the mirror counts, and the credit is the mirror's, promised to no charge", async () => {
+    TABLES.quickbooks_links = [{ id: "link-1", organization: LENOX, mode: "quickbooks_leads", status: "live" }];
+    TABLES.payment_requests.push(charge({ id: "c-qbo", source: "quickbooks", amount: "215.00" }));
+    // An unapplied QuickBooks payment (the mirror's rows carry refund_ref qbo:…), beside the app credit held from before.
+    TABLES.payment_allocations.push({ organization: LENOX, member: "m-owen", payment_request: null, kind: "credit", amount: "60.00", refund_ref: "qbo:realm:Payment:9:v1" });
+    const out = await call();
+    const by = Object.fromEntries(out.charges.map((c: any) => [c.id, [c.payable, c.counted, c.credit_covers]]));
+    expect(by).toEqual({ "c-dues": [false, false, 0], "c-roof": [false, false, 0], "c-qbo": [false, true, 0] });
+    expect(out).toMatchObject({ credit: 60, quickbooks_leads: true });
+
+    // Frozen (disconnected): the app's own rows count again, app credit included.
+    TABLES.quickbooks_links[0]!.status = "frozen";
+    const after = await call();
+    expect(after).toMatchObject({ credit: 85, quickbooks_leads: false });
+    expect(after.charges.find((c: any) => c.id === "c-dues")).toMatchObject({ payable: true, counted: true });
+  });
+
+  it("is 403 for a non-member and 400 without a community", async () => {
+    memberOf = [];
+    await expect(call()).rejects.toMatchObject({ statusCode: 403 });
+    await expect(call(null)).rejects.toMatchObject({ statusCode: 400 });
+  });
+});

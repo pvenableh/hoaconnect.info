@@ -90,7 +90,7 @@ export interface AiDocChunk {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @description Which collection the chunk's source row lives in. @required */
-	source_collection: 'hoa_governance' | 'hoa_documents';
+	source_collection: 'hoa_governance' | 'hoa_documents' | 'hoa_financial_reports';
 	/** @description The source row id (governance or document). @required */
 	source_id: string;
 	/** @description Source title, denormalized for citation display. */
@@ -108,6 +108,8 @@ export interface AiDocChunk {
 	/** @description sha256 of the source text — re-ingestion skips unchanged sources. */
 	content_hash?: string | null;
 	date_created?: string | null;
+	/** @description Who may be answered from this chunk. Existing rows read as owners. */
+	audience?: 'owners' | 'board' | null;
 }
 
 export interface AiLedgerChunk {
@@ -219,6 +221,75 @@ export interface AiWallet {
 	/** @description Balance below which auto-refill triggers. */
 	auto_refill_threshold?: number | null;
 	auto_refill_pack?: 'small' | 'medium' | 'large' | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface BankAccount {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Null after a disconnect; history stays. */
+	connection?: HoaConnection | string | null;
+	/** @description Plaid account_id (demo: demo-acct-1). Unique. */
+	external_id?: string;
+	name?: string | null;
+	/** @description Last four digits. */
+	mask?: string | null;
+	/** @description checking, savings, ... */
+	subtype?: string | null;
+	/** @description The fund this account holds. Null reads as Operating. */
+	fund?: FinanceFund | string | null;
+	/** @description Owners see this account's balance. Defaults on for Operating-mapped accounts (set by the route). */
+	owner_visible?: boolean;
+	/** @description At most one per organization (checked by the route): where Stripe payouts and unassigned deposits land. */
+	receives_payments?: boolean;
+	/** @description Hidden: left out of the feed and the holdings, e.g. a card account. */
+	status?: 'active' | 'hidden' | 'disconnected';
+	/** @description From the last sync. */
+	balance_current?: number | null;
+	/** @description From the last sync. */
+	balance_available?: number | null;
+	balance_at?: string | null;
+	sort?: number | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface BankTransaction {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	account: BankAccount | string;
+	/** @description Plaid transaction_id: the replay key. Unique. */
+	external_id?: string;
+	/** @description The pending row a posted one replaces. */
+	pending_external_id?: string | null;
+	/** @required */
+	date: string;
+	/** @description Positive is money in. */
+	amount?: number;
+	/** @description Plaid's name for it. */
+	name?: string | null;
+	merchant?: string | null;
+	/** @description Plaid personal_finance_category.primary. */
+	category_hint?: string | null;
+	pending?: boolean;
+	/** @description Plaid removed it: marked, never deleted; any match it had is dropped. */
+	removed_at?: string | null;
+	match_kind?: 'none' | 'deposit' | 'transfer' | 'expense' | 'ignored';
+	deposit?: PaymentDeposit | string | null;
+	transfer?: FundTransfer | string | null;
+	expense?: PaymentExpense | string | null;
+	/** @description The other side of a transfer. */
+	pair?: BankTransaction | string | null;
+	matched_by?: DirectusUser | string | null;
+	matched_at?: string | null;
+	/** @description At most 500 characters (route-checked). */
+	note?: string | null;
 	date_created?: string | null;
 	date_updated?: string | null;
 }
@@ -386,6 +457,67 @@ export interface CouponUsage {
 	used_at?: string | null;
 	discount_applied?: number | null;
 	subscription_plan?: SubscriptionPlan | string | null;
+}
+
+export interface FinanceFund {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Unique per organization among active funds (checked by the route). At most 80 characters. @required */
+	name: string;
+	/** @description Exactly one operating fund per organization (checked by the route). @required */
+	kind: 'operating' | 'reserve' | 'special_assessment' | 'other';
+	/** @description Closed: no new charges, schedules or expenses. */
+	status?: 'active' | 'closed';
+	/** @description May be negative. */
+	opening_balance?: number | null;
+	/** @description Rows dated before it are inside the balance. */
+	opening_balance_date?: string | null;
+	/** @description Owners see this fund's balance, target and transfers (Q1: true by default). */
+	owner_visible?: boolean;
+	/** @description One owner-facing sentence. */
+	purpose?: string | null;
+	/** @description Reserve goal or special-assessment total. */
+	target_amount?: number | null;
+	project?: HoaProject | string | null;
+	sort?: number | null;
+	closed_at?: string | null;
+	closed_by?: DirectusUser | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface FundTransfer {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	from_fund: FinanceFund | string;
+	/** @description Different from from_fund, same organization (checked by the route). @required */
+	to_fund: FinanceFund | string;
+	/** @description Greater than zero. @required */
+	amount: number;
+	/** @description Set when done. */
+	date?: string | null;
+	/** @required */
+	reason: string;
+	/** @required */
+	status: 'proposed' | 'approved' | 'rejected' | 'done' | 'void';
+	approval?: MoneyApproval | string | null;
+	/** @description Bank reference when done. */
+	reference?: string | null;
+	proposed_by?: DirectusUser | string | null;
+	done_by?: DirectusUser | string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+	/** @description bank_pair: proposed from a pair of bank feed rows. */
+	source?: 'manual' | 'bank_pair';
+	from_account?: BankAccount | string | null;
+	to_account?: BankAccount | string | null;
 }
 
 export interface HoaAcknowledgment {
@@ -704,9 +836,9 @@ export interface HoaConnection {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @description What the Building access page reads it as. One monthly add-on per category. @required */
-	category: 'access_control' | 'cameras';
+	category: 'access_control' | 'cameras' | 'bank_feed' | 'accounting';
 	/** @description The adapter (core/server/connections/). One per community and provider (checked by the route). @required */
-	provider: 'swiftlane' | 'verkada' | 'demo';
+	provider: 'swiftlane' | 'verkada' | 'demo' | 'plaid' | 'quickbooks';
 	/** @description "Front entrance", shown to admins. At most 80 characters. @required */
 	label: string;
 	/** @description Failing: a read failed for an auth reason; an admin replaces the credentials. Paused: by an admin or because the add-on was turned off. @required */
@@ -727,6 +859,13 @@ export interface HoaConnection {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description Plaid item_id, for the webhook later. */
+	external_id?: string | null;
+	/** @description Plaid institution_id, for duplicate checks. */
+	institution?: string | null;
+	/** @description Plaid transactions sync cursor. Never exported. */
+	sync_cursor?: string | null;
+	last_synced_at?: string | null;
 }
 
 export interface HoaConnectionView {
@@ -1138,6 +1277,40 @@ export interface HoaEmailTemplate {
 	salutation?: string | null;
 	/** @description Owning organization (leave empty for a global template) */
 	organization?: HoaOrganization | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface HoaFinancialReport {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Defaults from type and period. At most 160 characters. @required */
+	title: string;
+	/** @required */
+	report_type: 'balance_sheet' | 'income_statement' | 'budget' | 'budget_vs_actual' | 'reserve_study' | 'audit' | 'tax_return' | 'bank_statement' | 'other';
+	/** @description Null for a point-in-time report such as a balance sheet. */
+	period_start?: string | null;
+	/** @required */
+	period_end: string;
+	/** @description The year the fiscal year ends in. Written by the route from period_end and the organization's start month. @required */
+	fiscal_year: number;
+	/** @description Marked record-financial-report, in records/financial-reports. @required */
+	file: DirectusFile | string;
+	/** @description Labels "from your bookkeeper". */
+	source?: 'manager' | 'bookkeeper' | 'board' | 'bank';
+	/** @description Withdrawn stays on record; only drafts delete. */
+	status?: 'draft' | 'published' | 'withdrawn';
+	/** @description Owners: every member. Board: board seats, admins and managers with the documents grant. */
+	audience?: 'owners' | 'board';
+	/** @description A reserve study's fund; shown only at Track. */
+	fund?: FinanceFund | string | null;
+	notes?: string | null;
+	published_at?: string | null;
+	published_by?: DirectusUser | string | null;
 	user_created?: DirectusUser | string | null;
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
@@ -1915,6 +2088,10 @@ export interface HoaOrganization {
 	responsibilities_show_unassigned?: boolean;
 	/** @description When an admin pressed Go live. Empty means the community is still setting up. Clear it here to put a community back into setup. */
 	launched_at?: string | null;
+	/** @description How a payment is applied across open charges. No settings UI in Phase 1 (Q2). */
+	allocation_order?: 'due_date_then_type' | null;
+	/** @description Month (1-12) the fiscal year starts in. 1 is a calendar year. */
+	fiscal_year_start_month?: number | null;
 	amenities?: HoaAmenity[] | string[];
 }
 
@@ -2767,7 +2944,7 @@ export interface MoneyApproval {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @required */
-	kind: 'spend' | 'void' | 'waive' | 'move';
+	kind: 'spend' | 'void' | 'waive' | 'move' | 'transfer';
 	/** @description The expense, for spend and void. */
 	expense?: PaymentExpense | string | null;
 	/** @description The owner charge, for waive. */
@@ -2792,6 +2969,8 @@ export interface MoneyApproval {
 	amount?: number | null;
 	/** @description A move's change: { member, unit, from_member, from_unit }. */
 	proposed?: Record<string, any> | null;
+	/** @description The fund transfer, for transfer. */
+	transfer?: FundTransfer | string | null;
 }
 
 export interface OpsAuditLog {
@@ -2865,6 +3044,55 @@ export interface OrgAuditLog {
 	date_created?: string | null;
 }
 
+export interface PaymentAllocation {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	transaction: PaymentTransaction | string;
+	/** @description Null for credit rows. */
+	payment_request?: PaymentRequest | string | null;
+	/** @description Resolved at write time, never null. @required */
+	fund: FinanceFund | string;
+	/** @description Denormalized, for credits and statements. */
+	member?: HoaMember | string | null;
+	/** @description Credits are allocation kinds, not their own table (Q3). @required */
+	kind: 'payment' | 'credit' | 'credit_applied' | 'refund';
+	/** @description Negative for refund rows and for the credit side of credit_applied. @required */
+	amount: number;
+	/** @description The transaction's date (refund: the refund's date). @required */
+	date: string;
+	/** @description Refund rows: the Stripe charge id and refunded-to-date amount. Replay key with payment_request. */
+	refund_ref?: string | null;
+	date_created?: string | null;
+	/** @description Replay key (core/shared/funds/dedupe.ts): pay:<transaction>:<charge|credit>, refund:<refund_ref>:<charge|credit:<fund>>, credit_applied:<transaction>:<held cents>:<charge|credit>. A second copy of a row is refused. */
+	dedupe_key?: string | null;
+}
+
+export interface PaymentDeposit {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Closed takes no payments; void only while empty. */
+	status?: 'open' | 'closed' | 'void';
+	/** @description The day it went to the bank; set on close. */
+	deposit_date?: string | null;
+	/** @description What the slip or bank says. Compared with the summed payments, never forced. */
+	bank_total?: number | null;
+	/** @description Slip number. */
+	reference?: string | null;
+	notes?: string | null;
+	opened_by?: DirectusUser | string | null;
+	closed_by?: DirectusUser | string | null;
+	closed_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+	/** @description The bank account this deposit was found on. */
+	bank_account?: BankAccount | string | null;
+}
+
 export interface PaymentExpense {
 	/** @primaryKey */
 	id: string;
@@ -2903,6 +3131,8 @@ export interface PaymentExpense {
 	/** @description Recorded paid before its approval was met. Stays true for good. */
 	paid_without_approval?: boolean;
 	void_reason?: string | null;
+	/** @description Null reads as the organization's operating fund. */
+	fund?: FinanceFund | string | null;
 }
 
 export interface PaymentMethod {
@@ -2963,7 +3193,7 @@ export interface PaymentRequest {
 	period_start?: string | null;
 	period_end?: string | null;
 	/** @description Manual = created by a board member directly, not by this engine. */
-	source?: 'schedule' | 'manual' | 'late_fee' | 'plan' | null;
+	source?: 'schedule' | 'manual' | 'late_fee' | 'plan' | 'quickbooks' | null;
 	/** @description id of the schedule/charge/plan named by `source`. No FK: the target collection varies. */
 	source_id?: string | null;
 	/** @description The open or last waive approval. */
@@ -2973,6 +3203,14 @@ export interface PaymentRequest {
 	/** @description Who withdrew it. */
 	withdrawn_by?: DirectusUser | string | null;
 	withdrawn_reason?: string | null;
+	/** @description Null reads as the organization's operating fund. */
+	fund?: FinanceFund | string | null;
+	/** @description Replay key for assessment-published charges (assessment:<key>:<member>:<unit>:<installment>); null for every other charge. */
+	dedupe_key?: string | null;
+	/** @description QuickBooks company id, on mirrored charges. */
+	qbo_realm?: string | null;
+	/** @description QuickBooks invoice id. The mirror keys on (qbo_realm, qbo_id); source_id stays a uuid. */
+	qbo_id?: string | null;
 	transactions?: PaymentTransaction[] | string[];
 }
 
@@ -3010,6 +3248,8 @@ export interface PaymentSchedule {
 	generate_days_ahead?: number | null;
 	/** @description YYYY-MM of the last period this schedule generated. Written by the worker; idempotency key. */
 	last_generated_period?: string | null;
+	/** @description Null reads as the organization's operating fund. */
+	fund?: FinanceFund | string | null;
 }
 
 export interface PaymentTransaction {
@@ -3039,6 +3279,20 @@ export interface PaymentTransaction {
 	notes?: string | null;
 	metadata?: 'json' | null;
 	payment_request?: PaymentRequest | string | null;
+	/** @description Null reads online (Stripe rows, old rows); the webhook leaves it null. */
+	method?: 'online' | 'check' | 'ach' | 'cash' | 'money_order' | 'wire' | 'other' | 'credit_memo' | null;
+	/** @description Cheque or confirmation number, as written by the recorder. */
+	reference?: string | null;
+	/** @description Offline payments: the day it was received. Allocations are dated by it. */
+	received_on?: string | null;
+	/** @description The deposit this payment went to the bank in. */
+	deposit?: PaymentDeposit | string | null;
+	/** @description Who entered an offline payment (the app token is user_created). */
+	recorded_by?: DirectusUser | string | null;
+	/** @description QuickBooks company id, on mirrored payments. */
+	qbo_realm?: string | null;
+	/** @description QuickBooks entity id (Payment or CreditMemo). The mirror keys on (qbo_realm, qbo_id); stripe_payment_intent_id = qbo_<realm>_<Entity>_<id> stays the replay key. */
+	qbo_id?: string | null;
 }
 
 export interface PushSubscription {
@@ -3056,6 +3310,112 @@ export interface PushSubscription {
 	user_agent?: string | null;
 	/** @description Stamped on each successful send. Stale rows are pruning candidates. */
 	last_used_at?: string | null;
+	date_created?: string | null;
+}
+
+export interface QuickbooksCustomerMap {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	link: QuickbooksLink | string;
+	/** @required */
+	qbo_customer_id: string;
+	display_name?: string | null;
+	/** @description Snapshot for matching, so matching never calls Intuit. */
+	address?: string | null;
+	unit?: HoaUnit | string | null;
+	/** @description The member billed. */
+	member?: HoaMember | string | null;
+	status?: 'unmatched' | 'suggested' | 'confirmed' | 'ignored';
+	/** @description Match score, 0 to 100. */
+	score?: number | null;
+	confirmed_by?: DirectusUser | string | null;
+	confirmed_at?: string | null;
+	/** @description Set on confirm: the next pass mirrors this customer's held invoices. */
+	needs_backfill?: boolean;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface QuickbooksFundMap {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	link: QuickbooksLink | string;
+	/** @required */
+	qbo_kind: 'class' | 'item';
+	/** @required */
+	qbo_id: string;
+	qbo_name?: string | null;
+	/** @description Null reads as Operating. */
+	fund?: FinanceFund | string | null;
+	/** @description Items only. Null reads as other. */
+	request_type?: 'monthly_dues' | 'assessment' | 'late_fee' | 'other' | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface QuickbooksLink {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Null once disconnected or swept. */
+	connection?: HoaConnection | string | null;
+	/** @description QuickBooks company id. @required */
+	realm_id: string;
+	/** @description From CompanyInfo. @required */
+	company_name: string;
+	/** @required */
+	environment: 'sandbox' | 'production' | 'demo';
+	/** @description app_leads is refused until it is built. */
+	mode?: 'quickbooks_leads' | 'app_leads';
+	/** @description Frozen: disconnected or replaced; rows kept. One link not frozen per organization (route-checked). */
+	status?: 'backfilling' | 'live' | 'failing' | 'frozen';
+	/** @description Company change: nothing dated before it is imported. */
+	cutover_date?: string | null;
+	/** @description { entity, startPosition }; null when the backfill is done. */
+	backfill_cursor?: Record<string, any> | null;
+	/** @description Next change-data-capture start. */
+	cdc_since?: string | null;
+	/** @description Set by the webhook, cleared by a pass. */
+	dirty_since?: string | null;
+	/** @description One writer per realm. */
+	lease_until?: string | null;
+	lease_owner?: string | null;
+	/** @description Set in a second write: the app token is the author of a create. */
+	connected_by?: DirectusUser | string | null;
+	connected_at?: string | null;
+	disconnected_by?: DirectusUser | string | null;
+	disconnected_at?: string | null;
+	last_run_at?: string | null;
+	/** @description Our sentence, never Intuit's body. */
+	last_error?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface QuickbooksSyncRun {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	link?: QuickbooksLink | string | null;
+	/** @required */
+	trigger: 'connect' | 'cron' | 'webhook' | 'manual' | 'transition';
+	started_at?: string;
+	finished_at?: string | null;
+	outcome?: 'ok' | 'partial' | 'rate_limited' | 'failed' | null;
+	/** @description Intuit calls made. */
+	calls?: number;
+	/** @description { created, updated, voided, held, unmapped } */
+	counts?: Record<string, any> | null;
+	/** @description Our sentence, never Intuit's body. */
+	error?: string | null;
 	date_created?: string | null;
 }
 
@@ -3633,6 +3993,8 @@ export interface Schema {
 	ai_notice_history: AiNoticeHistory[];
 	ai_transactions: AiTransaction[];
 	ai_wallets: AiWallet[];
+	bank_accounts: BankAccount[];
+	bank_transactions: BankTransaction[];
 	billing_account_members: BillingAccountMember[];
 	billing_accounts: BillingAccount[];
 	block_hero: BlockHero[];
@@ -3640,6 +4002,8 @@ export interface Schema {
 	coupons: Coupon[];
 	coupons_subscription_plans: CouponsSubscriptionPlan[];
 	coupon_usage: CouponUsage[];
+	finance_funds: FinanceFund[];
+	fund_transfers: FundTransfer[];
 	hoa_acknowledgments: HoaAcknowledgment[];
 	hoa_activity: HoaActivity[];
 	hoa_amenities: HoaAmenity[];
@@ -3668,6 +4032,7 @@ export interface Schema {
 	hoa_email_send_leases: HoaEmailSendLease[];
 	hoa_emails_files: HoaEmailsFile[];
 	hoa_email_templates: HoaEmailTemplate[];
+	hoa_financial_reports: HoaFinancialReport[];
 	hoa_forms: HoaForm[];
 	hoa_form_signatures: HoaFormSignature[];
 	hoa_governance: HoaGovernance[];
@@ -3743,12 +4108,18 @@ export interface Schema {
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
 	org_audit_log: OrgAuditLog[];
+	payment_allocations: PaymentAllocation[];
+	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
 	payment_methods: PaymentMethod[];
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
 	push_subscriptions: PushSubscription[];
+	quickbooks_customer_map: QuickbooksCustomerMap[];
+	quickbooks_fund_map: QuickbooksFundMap[];
+	quickbooks_links: QuickbooksLink[];
+	quickbooks_sync_runs: QuickbooksSyncRun[];
 	subscription_plans: SubscriptionPlan[];
 	support_messages: SupportMessage[];
 	support_requests: SupportRequest[];
@@ -3792,6 +4163,8 @@ export enum CollectionNames {
 	ai_notice_history = 'ai_notice_history',
 	ai_transactions = 'ai_transactions',
 	ai_wallets = 'ai_wallets',
+	bank_accounts = 'bank_accounts',
+	bank_transactions = 'bank_transactions',
 	billing_account_members = 'billing_account_members',
 	billing_accounts = 'billing_accounts',
 	block_hero = 'block_hero',
@@ -3799,6 +4172,8 @@ export enum CollectionNames {
 	coupons = 'coupons',
 	coupons_subscription_plans = 'coupons_subscription_plans',
 	coupon_usage = 'coupon_usage',
+	finance_funds = 'finance_funds',
+	fund_transfers = 'fund_transfers',
 	hoa_acknowledgments = 'hoa_acknowledgments',
 	hoa_activity = 'hoa_activity',
 	hoa_amenities = 'hoa_amenities',
@@ -3827,6 +4202,7 @@ export enum CollectionNames {
 	hoa_email_send_leases = 'hoa_email_send_leases',
 	hoa_emails_files = 'hoa_emails_files',
 	hoa_email_templates = 'hoa_email_templates',
+	hoa_financial_reports = 'hoa_financial_reports',
 	hoa_forms = 'hoa_forms',
 	hoa_form_signatures = 'hoa_form_signatures',
 	hoa_governance = 'hoa_governance',
@@ -3902,12 +4278,18 @@ export enum CollectionNames {
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',
 	org_audit_log = 'org_audit_log',
+	payment_allocations = 'payment_allocations',
+	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
 	payment_methods = 'payment_methods',
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
 	push_subscriptions = 'push_subscriptions',
+	quickbooks_customer_map = 'quickbooks_customer_map',
+	quickbooks_fund_map = 'quickbooks_fund_map',
+	quickbooks_links = 'quickbooks_links',
+	quickbooks_sync_runs = 'quickbooks_sync_runs',
 	subscription_plans = 'subscription_plans',
 	support_messages = 'support_messages',
 	support_requests = 'support_requests',

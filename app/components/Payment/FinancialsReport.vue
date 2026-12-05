@@ -5,14 +5,20 @@
 import type { PaymentRequest, PaymentExpense, HoaMember, HoaOrganization } from "#core/types/directus";
 import {
   incomeEntriesFromRequests,
+  incomeEntriesFromAllocations,
+  entriesForFund,
+  entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
+  transferEntriesForFund,
   summarize,
   monthlySeries,
   byCategory,
+  agingByFund,
   delinquencyAging,
-  openingBalanceFromOrg,
+  openingBalanceFromFunds,
   toCsv,
 } from "#core/shared/reporting/ledger";
+import { fundBalances, fundCommitted, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFinancialReportDoc } from "#core/shared/reporting/report-pdf";
 import { toast } from "vue-sonner";
 
@@ -20,8 +26,16 @@ const props = defineProps<{
   requests: PaymentRequest[];
   expenses: PaymentExpense[];
   members: HoaMember[];
-  /** Carries opening_balance + opening_balance_date (Settings → Payments). */
-  organization?: (Pick<HoaOrganization, "opening_balance" | "opening_balance_date"> & { name?: string | null }) | null;
+  organization?: (Pick<HoaOrganization, "name"> & { name?: string | null }) | null;
+  /** GET /api/org/funds/report: funds (with opening balances), allocations, done transfers, expense funds. */
+  fundData?: {
+    funds: Array<FundRow & { name: string }>;
+    allocations: any[];
+    transfers: any[];
+    expenses: any[];
+    /** Each charge's fund, so aging can follow the filter. */
+    charges?: Array<{ id: string; fund: string | { id: string } | null }>;
+  } | null;
 }>();
 
 // "as of" for aging — captured once on mount so the report is stable while open.
@@ -36,13 +50,45 @@ const cutoffMonth = computed(() => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 });
 
-const entries = computed(() => [
-  ...incomeEntriesFromRequests(props.requests || []),
-  ...expenseEntriesFromExpenses(props.expenses || []),
-]);
+// --- Funds ----------------------------------------------------------------
+const funds = computed(() => props.fundData?.funds || []);
+const operatingId = computed(() => operatingFundOf(funds.value));
+const fundFilter = ref("");
+const showFunds = computed(() => funds.value.length > 1);
+const activeFund = computed(() => (showFunds.value ? fundFilter.value : ""));
+const fundLabel = computed(() => funds.value.find((f) => f.id === activeFund.value)?.name || null);
 
-// Where the running balance starts. Unset → 0, i.e. the pre-existing behaviour.
-const opening = computed(() => openingBalanceFromOrg(props.organization));
+// Income is what was allocated, when it landed (partial payments count, a
+// refund nets). Without fund data the old paid-charge reading stands in.
+const requestTypes = computed(() => new Map((props.requests || []).map((r) => [String(r.id), r.request_type as string | null])));
+const expenseFund = computed(() => new Map((props.fundData?.expenses || []).map((e: any) => [String(e.id), e.fund ?? null])));
+const entries = computed(() => {
+  const income = props.fundData
+    ? incomeEntriesFromAllocations(props.fundData.allocations, requestTypes.value)
+    : incomeEntriesFromRequests(props.requests || []);
+  const out = expenseEntriesFromExpenses(
+    (props.expenses || []).map((e) => ({ ...e, fund: expenseFund.value.get(String(e.id)) ?? null }))
+  );
+  // One fund's report counts its done transfers in and out (all funds: they net to zero).
+  const moved = transferEntriesForFund(props.fundData?.transfers || [], activeFund.value, operatingId.value);
+  // Each entry dated before its own fund's opening balance is inside it.
+  return entriesSinceFundOpenings(entriesForFund([...income, ...out, ...moved], activeFund.value, operatingId.value), funds.value, operatingId.value);
+});
+
+// Where the running balance starts: the chosen fund's, or every fund's summed
+// for all funds (so the report closes on the sum of the fund balances), not
+// the organization's. No funds → 0.
+const opening = computed(() => openingBalanceFromFunds(funds.value, activeFund.value || null));
+
+// Per-fund balance: cash only (paid expenses), with committed spending beside it.
+const fundRows = computed(() => {
+  if (!props.fundData || !showFunds.value) return [];
+  const d = props.fundData;
+  const committed = fundCommitted({ funds: d.funds, expenses: d.expenses });
+  return fundBalances({ funds: d.funds, allocations: d.allocations, expenses: d.expenses, transfers: d.transfers })
+    .filter((b) => !activeFund.value || b.fundId === activeFund.value)
+    .map((b) => ({ ...b, committed: committed.get(b.fundId) ?? 0 }));
+});
 const hasOpening = computed(
   () => !!opening.value.openingBalance || !!opening.value.openingBalanceAsOf
 );
@@ -78,7 +124,16 @@ const resolveMember = (member: unknown): { id: string; name: string } => {
   return { id, name: memberIndex.value.get(id) || "—" };
 };
 
-const aging = computed(() => delinquencyAging(props.requests || [], asOf.value, resolveMember));
+// Aging follows the fund filter: one fund's charges (a charge with no fund is
+// Operating's), or every charge when no fund is picked.
+const chargeFund = computed(() => new Map((props.fundData?.charges || []).map((c) => [String(c.id), c.fund ?? null])));
+const aging = computed(() => {
+  const reqs = props.requests || [];
+  if (!activeFund.value) return delinquencyAging(reqs, asOf.value, resolveMember);
+  const tagged = reqs.map((r) => ({ ...r, fund: chargeFund.value.get(String((r as any).id)) ?? null }));
+  const byFund = agingByFund(tagged, asOf.value, (r) => resolveMember(r.member), operatingId.value);
+  return byFund.find((g) => g.fundId === activeFund.value)?.report ?? delinquencyAging([], asOf.value, resolveMember);
+});
 
 // --- Formatting ---------------------------------------------------------
 const currency = (v?: number | null) =>
@@ -91,6 +146,7 @@ const CAT_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues", assessment: "Assessment", late_fee: "Late Fee",
   maintenance: "Maintenance", utilities: "Utilities", insurance: "Insurance",
   landscaping: "Landscaping", admin: "Administration", other: "Other",
+  transfer_in: "Transfers in", transfer_out: "Transfers out",
 };
 const catLabel = (c: string) => CAT_LABEL[c] || c;
 // UTC, like monthLabel: Directus date-only values ("2026-01-01") parse as UTC
@@ -138,7 +194,7 @@ const exportDelinquency = () => {
       r.memberName, r.current, r.d1_30, r.d31_60, r.d61_90, r.d90_plus, r.outstanding, r.oldestDueDate || "",
     ])
   );
-  download("delinquency-aging.csv", csv);
+  download(fundLabel.value ? `delinquency-aging-${fundLabel.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv` : "delinquency-aging.csv", csv);
 };
 
 // --- PDF export ---------------------------------------------------------
@@ -152,6 +208,8 @@ const exportPdf = async () => {
         orgName: props.organization?.name,
         rangeLabel: range.value === "all" ? "All time" : "Last 12 months",
         generatedAt: new Date().toISOString(),
+        funds: fundRows.value.map((f) => ({ ...f, name: f.name || "Fund" })),
+        fundLabel: fundLabel.value,
         summary: summary.value,
         hasOpening: hasOpening.value,
         series: series.value,
@@ -187,6 +245,13 @@ const AGING_COLS = [
         PDF
       </AppButton>
     </div>
+    <div v-if="showFunds" class="flex items-center gap-2 justify-end">
+      <label for="reports-fund" class="text-xs uppercase tracking-wide t-text-muted">Fund</label>
+      <select id="reports-fund" v-model="fundFilter" class="rounded-full border border-black/10 dark:border-white/15 bg-transparent px-3 py-1 text-sm" data-testid="reports-fund-filter">
+        <option value="">All funds</option>
+        <option v-for="f in funds" :key="f.id" :value="f.id">{{ f.name }}</option>
+      </select>
+    </div>
     <!-- Summary -->
     <div class="grid grid-cols-2 gap-4" :class="hasOpening ? 'md:grid-cols-5' : 'md:grid-cols-4'">
       <div class="ios-card p-5">
@@ -213,6 +278,43 @@ const AGING_COLS = [
       <div class="ios-card p-5">
         <p class="text-xs uppercase tracking-wide t-text-muted">Outstanding</p>
         <p class="text-2xl font-semibold tabular-nums t-text mt-1">{{ currency(aging.totals.outstanding) }}</p>
+      </div>
+    </div>
+
+    <!-- Balance by fund -->
+    <div v-if="fundRows.length" class="ios-card overflow-hidden" data-testid="reports-fund-balances">
+      <div class="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+        <h3 class="font-semibold t-text">Balance by fund</h3>
+        <p class="text-xs t-text-muted">Cash only: paid expenses. Committed is spending submitted or approved but not yet paid.</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-black/[0.06] dark:border-white/[0.08]">
+              <th class="text-left py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Fund</th>
+              <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Opening</th>
+              <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">In</th>
+              <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Out</th>
+              <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Transfers</th>
+              <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Balance</th>
+              <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Committed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="f in fundRows" :key="f.fundId" class="border-b border-black/[0.04] dark:border-white/[0.05] last:border-0">
+              <td class="py-2.5 px-4 t-text whitespace-nowrap">
+                {{ f.name }}
+                <span v-if="f.target" class="text-xs t-text-muted">· target {{ currency(f.target) }}</span>
+              </td>
+              <td class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ currency(f.opening) }}</td>
+              <td class="py-2.5 px-4 text-right tabular-nums text-emerald-600">{{ currency(f.moneyIn) }}</td>
+              <td class="py-2.5 px-4 text-right tabular-nums text-red-600">{{ currency(f.moneyOut) }}</td>
+              <td class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ currency(f.transfersIn - f.transfersOut) }}</td>
+              <td class="py-2.5 px-4 text-right tabular-nums font-semibold" :class="f.balance >= 0 ? 't-text' : 'text-red-600'">{{ currency(f.balance) }}</td>
+              <td class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ f.committed ? currency(f.committed) : "—" }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -304,8 +406,8 @@ const AGING_COLS = [
     <div class="ios-card overflow-hidden">
       <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
         <div>
-          <h3 class="font-semibold t-text">Delinquency aging</h3>
-          <p class="text-xs t-text-muted">Unpaid charges by days past due, as of {{ fdate(asOf) }}.</p>
+          <h3 class="font-semibold t-text">Delinquency aging<template v-if="fundLabel"> — {{ fundLabel }}</template></h3>
+          <p class="text-xs t-text-muted">Unpaid charges by days past due, as of {{ fdate(asOf) }}{{ showFunds ? ", across all funds" : "" }}.</p>
         </div>
         <AppButton variant="outline" size="sm" class="rounded-full" :disabled="!aging.rows.length" @click="exportDelinquency">
           <Icon name="lucide:download" class="w-3.5 h-3.5 mr-1" /> CSV

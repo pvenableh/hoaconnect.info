@@ -1,0 +1,1 @@
+{ "item": { "item_id": "item-fixture-0001", "institution_id": "ins_fixture_1", "available_products": [], "billed_products": ["transactions"], "error": null }, "status": { "transactions": { "last_successful_update": "2026-12-05T10:00:00Z" } }, "request_id": "req-item-1" }

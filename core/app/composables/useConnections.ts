@@ -46,7 +46,8 @@ export interface ConnectionProviderOption {
 
 export interface ConnectionsSetup {
   connections: Connection[];
-  addons: Record<ConnectionCategory, boolean>;
+  /** Only the categories that have an add-on (bank_feed is gated by the finance level). */
+  addons: Partial<Record<ConnectionCategory, boolean>>;
   providers: ConnectionProviderOption[];
 }
 

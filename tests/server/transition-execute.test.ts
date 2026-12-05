@@ -27,6 +27,11 @@ vi.mock("@directus/sdk", () => ({
   readItems: (collection: string, query: unknown) => ({ op: "read", collection, query }),
 }));
 
+let syncImpl: (link: any, opts: any) => Promise<any>;
+vi.mock("#core/server/quickbooks/sync", () => ({
+  runSyncPass: (link: any, opts: any) => syncImpl(link, opts),
+}));
+
 import { executeTransitionPlan } from "#core/server/utils/transition-execute";
 import { planTransition, type TransitionInput } from "#core/shared/transition/plan";
 import { MANAGER_GRANT_KEYS } from "#core/shared/transition/grants";
@@ -91,8 +96,11 @@ function input(): TransitionInput {
   };
 }
 
-function run(over: Partial<Parameters<typeof executeTransitionPlan>[0]> = {}) {
-  const plan = planTransition(input());
+function run(
+  over: Partial<Parameters<typeof executeTransitionPlan>[0]> = {},
+  inputOver: Partial<TransitionInput> = {}
+) {
+  const plan = planTransition({ ...input(), ...inputOver });
   return executeTransitionPlan({
     plan,
     organizationId: "org-1",
@@ -326,4 +334,55 @@ describe("revoking ends helper rows too (docs/spec-delegation.md)", () => {
     const result = await run();
     expect(result.steps.find((s) => s.kind === "revoke_grants")?.status).toBe("done");
   });
+});
+
+describe("the QuickBooks final sync", () => {
+  const withLink = { quickbooksLink: { id: "link-1", status: "live" } };
+  const ran = (over: any = {}) => ({
+    linkId: "link-1", state: "ran", outcome: "ok", calls: 3, pages: 1,
+    counts: {}, error: null, more: false, ...over,
+  });
+  let passes: any[];
+  beforeEach(() => {
+    passes = [];
+    syncImpl = async (link, opts) => (passes.push({ link, opts }), ran());
+  });
+
+  it("runs one bounded pass with the transition trigger, then everything else", async () => {
+    const result = await run({}, withLink);
+    expect(result.completed).toBe(true);
+    expect(passes).toHaveLength(1);
+    expect(passes[0].link.id).toBe("link-1");
+    expect(passes[0].opts.trigger).toBe("transition");
+    expect(passes[0].opts.budgetMs).toBeLessThanOrEqual(25_000);
+    const kinds = result.steps.map((s) => s.kind);
+    expect(kinds[1]).toBe("final_sync");
+    expect(result.steps[1]!.status).toBe("done");
+  });
+
+  it("does not run without the step", async () => {
+    await run();
+    expect(passes).toHaveLength(0);
+  });
+
+  const bad: Array<[string, () => Promise<any>]> = [
+    ["throws", async () => { throw new Error("boom"); }],
+    ["lease held", async () => ran({ state: "busy", outcome: null })],
+    ["rate limited", async () => ran({ outcome: "rate_limited" })],
+    ["failed", async () => ran({ outcome: "failed", error: "Intuit down" })],
+    ["partial", async () => ran({ outcome: "partial", more: true })],
+  ];
+  for (const [name, impl] of bad) {
+    it(`reports a sync that ${name} as skipped and carries on`, async () => {
+      syncImpl = impl;
+      const result = await run({}, withLink);
+      const step = result.steps.find((s) => s.kind === "final_sync")!;
+      expect(step.status).toBe("skipped");
+      expect(step.note).toBeTruthy();
+      expect(result.completed).toBe(true);
+      expect(result.steps.at(-1)!.kind).toBe("write_audit");
+      expect(result.steps.at(-1)!.status).toBe("done");
+      expect(mutations().some((w) => w.payload?.manager_permissions)).toBe(true);
+    });
+  }
 });

@@ -20,6 +20,11 @@ import {
   sealedKeyVersion,
 } from "#core/server/utils/connection-secrets";
 
+// Only `withConnection`'s writes go through this: an update is recorded, not sent.
+vi.mock("@directus/sdk", () => ({
+  updateItem: (collection: string, id: string, data: Record<string, unknown>) => ({ cmd: "update", collection, id, data }),
+}));
+
 const newKey = () => randomBytes(32).toString("base64");
 const ORG = "org-a";
 const OTHER_ORG = "org-b";
@@ -193,5 +198,190 @@ describe("fails closed", () => {
   it("refuses to seal without an organization", () => {
     const keys = connectionKeysFrom(newKey());
     expect(reason(() => sealSecret("x", "", keys))).toBe("malformed");
+  });
+});
+
+// ── Rotated credentials: saveCredentials reseals (docs/spec-quickbooks.md §1.4) ──
+
+describe("saveCredentials (a rotated refresh token)", () => {
+  const OLD = { accessToken: "access-1", refreshToken: "refresh-1", accessExpiresAt: "2026-12-05T10:00:00.000Z", refreshExpiresAt: "2027-03-15T10:00:00.000Z", realmId: "9341450000000001" };
+  const NEXT = { ...OLD, accessToken: "access-2", refreshToken: "refresh-2" };
+  const oldKey = newKey();
+  const curKey = newKey();
+  // The row was sealed before a rotation; the server now holds the new key and the old as previous.
+  const keys = connectionKeysFrom(curKey, oldKey);
+  const writes: Array<{ id: string; data: Record<string, any> }> = [];
+  let failWrite = false;
+
+  async function modules() {
+    return { call: await import("#core/server/connections/call"), registry: await import("#core/server/connections") };
+  }
+
+  function stubDirectus() {
+    vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.statusMessage || o.message), o));
+    vi.stubGlobal("getTypedDirectus", () => ({
+      request: async (cmd: any) => {
+        if (cmd.cmd !== "update") return null;
+        if (failWrite && cmd.data.secret) throw new Error("write failed");
+        writes.push({ id: cmd.id, data: cmd.data });
+        return {};
+      },
+    }));
+  }
+
+  const sealedRow = (secret: string) => ({ id: "c-qbo", organization: ORG, category: "accounting", provider: "quickbooks", status: "active", secret, settings: null, last_ok_at: new Date().toISOString(), last_error: null });
+
+  it("reseals the new tokens with the current key and writes secret and key_version before the call returns", async () => {
+    stubDirectus();
+    writes.length = 0;
+    failWrite = false;
+    const { call, registry } = await modules();
+    const sealedWithOld = sealCredentials(OLD, ORG, connectionKeysFrom(oldKey)).sealed;
+    let seenByAdapter: Record<string, string> | null = null;
+    const restore = registry.registerAdapter({
+      provider: "quickbooks",
+      credentialFields: [],
+      oauth: true,
+      create: (_c, ctx) => {
+        seenByAdapter = { ...ctx.credentials };
+        return {
+          provider: "quickbooks",
+          category: "accounting",
+          test: async () => {
+            await ctx.saveCredentials(NEXT);
+            // Saved already: the write is recorded before the adapter goes on to use the new token.
+            expect(writes).toHaveLength(1);
+            return { ok: true } as const;
+          },
+        } as any;
+      },
+    });
+    try {
+      await call.withConnection(sealedRow(sealedWithOld) as any, (a) => a.test(), { keys });
+    } finally {
+      restore();
+    }
+    expect(seenByAdapter).toEqual(OLD);
+    const secretWrite = writes.find((w) => w.data.secret)!;
+    expect(secretWrite.id).toBe("c-qbo");
+    expect(secretWrite.data.key_version).toBe(keys.current.version);
+    expect(sealedKeyVersion(secretWrite.data.secret)).toBe(keys.current.version);
+    expect(needsReseal(secretWrite.data.secret, keys)).toBe(false);
+    // It opens with the current key alone, for this community only, and holds the new refresh token.
+    const onlyCurrent = connectionKeysFrom(curKey);
+    expect(openCredentials(secretWrite.data.secret, ORG, onlyCurrent)).toEqual(NEXT);
+    expect(reason(() => openCredentials(secretWrite.data.secret, OTHER_ORG, onlyCurrent))).toBe("tampered");
+    expect(secretWrite.data.secret).not.toContain("refresh-2");
+    // Only the secret columns: the hint and the settings are untouched.
+    expect(Object.keys(secretWrite.data).sort()).toEqual(["key_version", "secret"]);
+  });
+
+  it("a write that fails is thrown to the adapter (the unsaved token is never used) and answers 502, not the token", async () => {
+    stubDirectus();
+    writes.length = 0;
+    failWrite = true;
+    const { call, registry } = await modules();
+    let after = false;
+    const restore = registry.registerAdapter({
+      provider: "quickbooks",
+      credentialFields: [],
+      oauth: true,
+      create: (_c, ctx) =>
+        ({
+          provider: "quickbooks",
+          category: "accounting",
+          test: async () => {
+            await ctx.saveCredentials(NEXT);
+            after = true;
+            return { ok: true };
+          },
+        }) as any,
+    });
+    try {
+      const sealed = sealCredentials(OLD, ORG, keys).sealed;
+      const e: any = await call.withConnection(sealedRow(sealed) as any, (a) => a.test(), { keys }).catch((x) => x);
+      expect(e).toMatchObject({ statusCode: 502 });
+      expect(JSON.stringify(e.data) + e.statusMessage).not.toMatch(/refresh-|access-/);
+    } finally {
+      restore();
+      failWrite = false;
+    }
+    expect(after).toBe(false);
+  });
+
+  it("two saves in one call land in order: the last wins", async () => {
+    stubDirectus();
+    writes.length = 0;
+    const { call, registry } = await modules();
+    const THIRD = { ...NEXT, refreshToken: "refresh-3" };
+    const restore = registry.registerAdapter({
+      provider: "quickbooks",
+      credentialFields: [],
+      oauth: true,
+      create: (_c, ctx) =>
+        ({
+          provider: "quickbooks",
+          category: "accounting",
+          test: async () => {
+            void ctx.saveCredentials(NEXT);
+            await ctx.saveCredentials(THIRD);
+            return { ok: true };
+          },
+        }) as any,
+    });
+    try {
+      await call.withConnection(sealedRow(sealCredentials(OLD, ORG, keys).sealed) as any, (a) => a.test(), { keys });
+    } finally {
+      restore();
+    }
+    const secrets = writes.filter((w) => w.data.secret).map((w) => openCredentials(w.data.secret, ORG, keys).refreshToken);
+    expect(secrets).toEqual(["refresh-2", "refresh-3"]);
+  });
+
+  it("the caller's row carries the resealed secret: the next call on the same row opens the new tokens", async () => {
+    stubDirectus();
+    writes.length = 0;
+    const { call, registry } = await modules();
+    const seen: string[] = [];
+    let rotate = true;
+    const restore = registry.registerAdapter({
+      provider: "quickbooks",
+      credentialFields: [],
+      oauth: true,
+      create: (_c, ctx) =>
+        ({
+          provider: "quickbooks",
+          category: "accounting",
+          test: async () => {
+            seen.push(String(ctx.credentials.refreshToken));
+            if (rotate) await ctx.saveCredentials(NEXT);
+            return { ok: true };
+          },
+        }) as any,
+    });
+    const row = sealedRow(sealCredentials(OLD, ORG, keys).sealed);
+    try {
+      await call.withConnection(row as any, (a) => a.test(), { keys });
+      rotate = false;
+      await call.withConnection(row as any, (a) => a.test(), { keys });
+    } finally {
+      restore();
+    }
+    expect(seen).toEqual(["refresh-1", "refresh-2"]);
+    expect(row.secret).toBe(writes.find((w) => w.data.secret)!.data.secret);
+  });
+
+  it("a sync pass can ask for a longer budget than the 10-second default", async () => {
+    const { call } = await modules();
+    expect(call.CONNECTION_TIMEOUT_MS).toBe(10_000);
+    expect(call.CONNECTION_SYNC_TIMEOUT_MS).toBeGreaterThan(call.CONNECTION_TIMEOUT_MS);
+  });
+
+  it("QuickBooks is an oauth entry: no typed credential fields, and not offered to the admin picker", async () => {
+    const { registry } = await modules();
+    const entry = registry.adapterEntryOf("quickbooks")!;
+    expect(entry).toMatchObject({ oauth: true, credentialFields: [] });
+    expect(registry.registeredProviders()).not.toContain("quickbooks");
+    expect(registry.registeredProviders()).toEqual(expect.arrayContaining(["demo", "swiftlane", "verkada"]));
   });
 });

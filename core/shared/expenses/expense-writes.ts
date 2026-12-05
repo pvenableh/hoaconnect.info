@@ -48,6 +48,8 @@ const fields = {
   notes: text(5000),
   receipt: id.nullable().optional(),
   project: id.nullable().optional(),
+  /** The fund it is paid from; none reads as Operating (docs/spec-funds.md). The routes refuse a closed or foreign one. */
+  fund: id.nullable().optional(),
 };
 
 const orgId = z.string().min(1, "orgId is required");
@@ -93,7 +95,7 @@ export type ExpensePatch = PatchExpenseBody["patch"];
 /** A change to any of these, once submitted, opens a new approval round. */
 export const RESHAPE_FIELDS = ["amount", "vendor", "title"] as const;
 /** These change freely while submitted or approved. */
-export const FREE_FIELDS = ["notes", "category", "receipt", "description", "project", "expense_date"] as const;
+export const FREE_FIELDS = ["notes", "category", "receipt", "description", "project", "expense_date", "fund"] as const;
 /** A paid expense: only these. To correct one, void it and enter it again. */
 export const PAID_FIELDS = ["notes", "receipt"] as const;
 

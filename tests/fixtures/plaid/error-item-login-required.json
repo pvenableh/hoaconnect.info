@@ -1,0 +1,1 @@
+{ "error_type": "ITEM_ERROR", "error_code": "ITEM_LOGIN_REQUIRED", "error_message": "the login details of this item have changed (account number SECRET-0000)", "display_message": null, "request_id": "req-err", "status": null }

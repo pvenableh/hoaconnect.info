@@ -96,6 +96,37 @@ function baseInput(over: Partial<TransitionInput> = {}): TransitionInput {
 
 const kinds = (p: ReturnType<typeof planTransition>) => p.steps.map((s) => s.kind);
 
+describe("the QuickBooks final sync", () => {
+  const link = (status: string) => ({ id: "link-1", status });
+
+  it("is absent without a link, and for a frozen one", () => {
+    expect(kinds(planTransition(baseInput()))).not.toContain("final_sync");
+    expect(kinds(planTransition(baseInput({ quickbooksLink: null })))).not.toContain("final_sync");
+    expect(kinds(planTransition(baseInput({ quickbooksLink: link("frozen") })))).not.toContain("final_sync");
+  });
+
+  it("sits after promote_admin and before revoke_grants with a live link", () => {
+    for (const status of ["live", "backfilling", "failing"]) {
+      const order = kinds(planTransition(baseInput({ quickbooksLink: link(status) })));
+      expect(order.indexOf("final_sync")).toBe(order.indexOf("promote_admin") + 1);
+      expect(order.indexOf("final_sync")).toBeLessThan(order.indexOf("revoke_grants"));
+    }
+  });
+
+  it("targets the link, says what it does in one line, and the plan is version 2", () => {
+    const plan = planTransition(baseInput({ quickbooksLink: link("live") }));
+    const step = plan.steps.find((s) => s.kind === "final_sync");
+    expect(step?.targetIds).toEqual(["link-1"]);
+    expect(step?.detail).toMatch(/skipped/);
+    expect(plan.schemaVersion).toBe(2);
+  });
+
+  it("is not added when nobody is leaving (billing-only detach)", () => {
+    const plan = planTransition(baseInput({ quickbooksLink: link("live"), outgoingMemberIds: [] }));
+    expect(kinds(plan)).not.toContain("final_sync");
+  });
+});
+
 describe("the community is never left without an administrator", () => {
   it("promotes before it revokes anything", () => {
     const plan = planTransition(baseInput());
@@ -348,13 +379,14 @@ describe("grant presets", () => {
     expect(MANAGER_GRANT_KEYS.filter((k) => !full.grants[k])).toEqual([...GRANTED_ON_PURPOSE]);
   });
 
-  it("no preset includes a grant given on purpose: building access is never a preset's", () => {
-    expect(GRANTED_ON_PURPOSE).toEqual(["security"]);
+  it("no preset includes a grant given on purpose: building access and payments are never a preset's", () => {
+    expect(GRANTED_ON_PURPOSE).toEqual(["security", "billing"]);
     for (const preset of GRANT_PRESETS) {
       for (const k of GRANTED_ON_PURPOSE) expect(preset.grants[k], `${preset.key}.${k}`).toBe(false);
     }
     expect(presetFor("full_service")!.description).not.toMatch(/seeing door activity/);
-    expect(presetFor("full_service")!.description).toMatch(/Building access .* is not included/);
+    expect(presetFor("full_service")!.description).toMatch(/Building access .* are not included/);
+    expect(presetFor("full_service")!.description).toMatch(/Invoices and payments/);
   });
 
   it("defines every key on every preset — a missing key reads as neither on nor off", () => {

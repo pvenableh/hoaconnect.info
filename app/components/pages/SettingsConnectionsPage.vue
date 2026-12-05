@@ -36,7 +36,9 @@ const segments = [
   { value: "audit", label: "Audit", icon: "lucide:scroll-text" },
 ];
 
-const ADDON_OF: Record<ConnectionCategory, ConnectionAddonKey> = { access_control: "connection_access", cameras: "connection_cameras" };
+/** The cards on this page: categories bought as add-ons. Bank feeds are gated by the finance level. */
+const ADDON_CATEGORIES = CONNECTION_CATEGORIES.filter((c) => c !== "bank_feed" && c !== "accounting");
+const ADDON_OF: Partial<Record<ConnectionCategory, ConnectionAddonKey>> = { access_control: "connection_access", cameras: "connection_cameras" };
 const CARD: Record<ConnectionCategory, { icon: string; title: string; blurb: string; none: string }> = {
   access_control: {
     icon: "lucide:door-open",
@@ -50,6 +52,10 @@ const CARD: Record<ConnectionCategory, { icon: string; title: string; blurb: str
     blurb: "Camera snapshots and a link to your camera system's own live view, for the same people.",
     none: "No camera system connected yet.",
   },
+  // Bank feeds are set up on their own page (a later step); no card here.
+  bank_feed: { icon: "lucide:landmark", title: "Bank feed", blurb: "", none: "No bank connected yet." },
+  // QuickBooks has its own page (docs/spec-quickbooks.md step 12); no card here.
+  accounting: { icon: "lucide:calculator", title: "Accounting", blurb: "", none: "No accounting system connected yet." },
 };
 
 const { data, status, error, refresh } = await useAsyncData("connections-setup", () => api.setup(), {
@@ -218,7 +224,7 @@ useHead({ title: "Connections" });
 
         <template v-else>
           <section
-            v-for="c in CONNECTION_CATEGORIES"
+            v-for="c in ADDON_CATEGORIES"
             :key="c"
             class="ios-card p-4 sm:p-6 space-y-4"
             :aria-labelledby="`conn-card-${c}`"

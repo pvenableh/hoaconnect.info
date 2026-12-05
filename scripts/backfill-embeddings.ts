@@ -73,13 +73,15 @@ async function main() {
   for (const org of orgs) {
     const gov = await publishedIds("hoa_governance", org.id);
     const docs = await publishedIds("hoa_documents", org.id);
-    console.log(`🏠 ${org.name ?? org.slug ?? org.id} — ${gov.length} governance, ${docs.length} documents`);
+    const reports = await publishedIds("hoa_financial_reports", org.id);
+    console.log(`🏠 ${org.name ?? org.slug ?? org.id} — ${gov.length} governance, ${docs.length} documents, ${reports.length} financial reports`);
 
     if (!APPLY) continue;
 
     for (const [collection, ids] of [
       ["hoa_governance", gov],
       ["hoa_documents", docs],
+      ["hoa_financial_reports", reports],
     ] as [RagSourceCollection, string[]][]) {
       for (const id of ids) {
         const r = await ingestItem(collection, id);

@@ -28,6 +28,7 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
   // A waiver's charge names a household: these routes are money:read only
   // (every board seat, admins), the people who read the charges already.
   const chargeIds = [...new Set(approvals.map((a) => a.charge).filter((x): x is string => !!x))];
+  const transferIds = [...new Set(approvals.map((a) => a.transfer).filter((x): x is string => !!x))];
   const householdIds = [
     ...new Set(approvals.flatMap((a) => (a.kind === "move" ? [a.proposed?.member, a.proposed?.from_member] : [])).filter((x): x is string => !!x)),
   ];
@@ -42,7 +43,7 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
     rows.forEach((s) => ids.add(s.userId));
     return namesFor(orgId, ids).then((names) => ({ ids, names }));
   });
-  const [seats, decisions, expenses, charges, feesByCharge, households, first] = await Promise.all([
+  const [seats, decisions, expenses, charges, feesByCharge, households, transfers, first] = await Promise.all([
     seatsRead,
     loadDecisions(approvals.map((a) => a.id)),
     expenseIds.length
@@ -80,6 +81,18 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
           )
           .then((r) => ((r ?? []) as any[]))
       : Promise.resolve([] as any[]),
+    // A transfer names two funds, not a household.
+    transferIds.length
+      ? getTypedDirectus()
+          .request(
+            readItems("fund_transfers" as any, {
+              filter: { id: { _in: transferIds }, organization: { _eq: orgId } } as any,
+              fields: ["id", "organization", "amount", "reason", "status", "from_fund.name", "to_fund.name"] as any,
+              limit: -1,
+            })
+          )
+          .then((r) => ((r ?? []) as any[]))
+      : Promise.resolve([] as any[]),
     knownNames,
   ]);
   const expenseById = new Map(expenses.map((e) => [String(e.id), e]));
@@ -90,7 +103,8 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
   for (const list of decisions.values()) for (const d of list) if (d.decided_by && !first.ids.has(d.decided_by)) stray.add(d.decided_by);
   const names = stray.size ? new Map([...first.names, ...(await namesFor(orgId, stray))]) : first.names;
 
-  return { seats, decisions, expenseById, chargeById, feesByCharge, householdName, names };
+  const transferById = new Map(transfers.map((t) => [String(t.id), t]));
+  return { seats, decisions, expenseById, chargeById, transferById, feesByCharge, householdName, names };
 }
 
 /** The same facts from `readApprovalList`; only a full waiver's late fees still need a read of their own. */
@@ -99,7 +113,7 @@ async function gatherFromList(approvals: ApprovalRow[], list: ApprovalList): Pro
   const feesByCharge = new Map(fullWaiverCharges.flatMap((c) => (list.owedLateFees.has(c) ? [[c, list.owedLateFees.get(c)!] as const] : [])));
   const householdName = new Map(list.members.map((m) => [String(m.id), chargeHousehold(m)]));
   const names = namesByUser(list.members.filter((m) => !!m.user));
-  return { seats: list.seats, decisions: list.decisions, expenseById: list.expenseById, chargeById: list.chargeById, feesByCharge, householdName, names };
+  return { seats: list.seats, decisions: list.decisions, expenseById: list.expenseById, chargeById: list.chargeById, transferById: list.transferById, feesByCharge, householdName, names };
 }
 
 /** Everything `describeApprovals` reads besides the approvals themselves. */
@@ -108,6 +122,7 @@ interface Gathered {
   decisions: Map<string, DecisionRow[]>;
   expenseById: Map<string, any>;
   chargeById: Map<string, any>;
+  transferById: Map<string, any>;
   feesByCharge: Map<string, LateFeeFacts[]>;
   householdName: Map<string, string | null>;
   names: Map<string, string>;
@@ -121,6 +136,9 @@ const CHARGE_NESTED = [
   "charge.id", "charge.organization", "charge.title", "charge.amount", "charge.amount_remaining", "charge.status",
   "charge.member.first_name", "charge.member.last_name", "charge.member.email",
 ] as const;
+const TRANSFER_NESTED = [
+  "transfer.id", "transfer.organization", "transfer.amount", "transfer.reason", "transfer.status", "transfer.from_fund.name", "transfer.to_fund.name",
+] as const;
 
 /** What the list route starts from the org alone, in one round trip (see `readApprovalList`). */
 export interface ApprovalList {
@@ -129,6 +147,7 @@ export interface ApprovalList {
   decisions: Map<string, DecisionRow[]>;
   expenseById: Map<string, any>;
   chargeById: Map<string, any>;
+  transferById: Map<string, any>;
   members: any[];
   /** Late fees with something still owed, by charge: a full waiver's cost, read without waiting for its charge. */
   owedLateFees: Map<string, LateFeeFacts[]>;
@@ -153,7 +172,7 @@ export async function readApprovalList(orgId: string, approvalFilter: Record<str
     approvals: {
       collection: "money_approvals",
       filter: { organization: { _eq: orgId }, ...approvalFilter },
-      fields: [...APPROVAL_FIELDS, ...EXPENSE_NESTED, ...CHARGE_NESTED],
+      fields: [...APPROVAL_FIELDS, ...EXPENSE_NESTED, ...CHARGE_NESTED, ...TRANSFER_NESTED],
       sort: ["-date_created"],
       limit: -1,
     },
@@ -176,14 +195,17 @@ export async function readApprovalList(orgId: string, approvalFilter: Record<str
   // The subject must be the community's own, as the id-filtered reads required.
   const expenseById = new Map<string, any>();
   const chargeById = new Map<string, any>();
+  const transferById = new Map<string, any>();
   for (const r of raw) {
     const e = r.expense && typeof r.expense === "object" ? r.expense : null;
     if (e && String(e.organization?.id ?? e.organization ?? "") === orgId) expenseById.set(String(e.id), e);
     const c = r.charge && typeof r.charge === "object" ? r.charge : null;
     if (c && String(c.organization?.id ?? c.organization ?? "") === orgId) chargeById.set(String(c.id), c);
+    const t = r.transfer && typeof r.transfer === "object" ? r.transfer : null;
+    if (t && String(t.organization?.id ?? t.organization ?? "") === orgId) transferById.set(String(t.id), t);
   }
   const rows = raw.map(normaliseApproval).filter((a) => a.organization === orgId);
-  return { rows, seats, decisions, expenseById, chargeById, members, owedLateFees };
+  return { rows, seats, decisions, expenseById, chargeById, transferById, members, owedLateFees };
 }
 
 export async function describeApprovals(
@@ -194,13 +216,14 @@ export async function describeApprovals(
   list?: ApprovalList
 ) {
   const g = list ? await gatherFromList(approvals, list) : await gatherByIds(orgId, approvals, seatsArg);
-  const { seats, decisions, expenseById, chargeById, feesByCharge, householdName, names } = g;
+  const { seats, decisions, expenseById, chargeById, transferById, feesByCharge, householdName, names } = g;
 
   return approvals.map((a) => {
     const own = decisions.get(a.id) ?? [];
     const view = readViewOf(a, seats, own);
     const e = a.expense ? expenseById.get(a.expense) : null;
     const c = a.charge ? chargeById.get(a.charge) : null;
+    const t = a.transfer ? transferById.get(a.transfer) : null;
     return {
       id: a.id,
       kind: a.kind,
@@ -227,7 +250,17 @@ export async function describeApprovals(
         office: OFFICE_LABELS[d.office ?? ""] ?? null,
         name: d.decided_by ? names.get(d.decided_by) ?? "A board member" : "A former board member",
       })),
-      subject: e
+      subject: t
+        ? {
+            type: "transfer" as const,
+            id: String(t.id),
+            from: t.from_fund?.name ?? null,
+            to: t.to_fund?.name ?? null,
+            amount: t.amount == null ? null : Number(t.amount),
+            reason: t.reason ?? null,
+            status: t.status ?? null,
+          }
+        : e
         ? {
             type: "expense" as const,
             id: String(e.id),

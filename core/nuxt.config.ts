@@ -235,6 +235,22 @@ export default defineNuxtConfig({
     // (core/server/utils/connection-secrets.ts).
     connectionsSecretKey: process.env.CONNECTIONS_SECRET_KEY || "",
     connectionsSecretKeyPrevious: process.env.CONNECTIONS_SECRET_KEY_PREVIOUS || "",
+    // Plaid (docs/spec-bank-accounts.md §9): server-only, empty until the operator
+    // has an account. PLAID_ENV is `sandbox` or `production`; PLAID_REDIRECT_URI is
+    // the exact URI registered with Plaid for OAuth banks (/bank/oauth).
+    plaidClientId: process.env.PLAID_CLIENT_ID || "",
+    plaidSecret: process.env.PLAID_SECRET || "",
+    plaidEnv: process.env.PLAID_ENV || "",
+    plaidRedirectUri: process.env.PLAID_REDIRECT_URI || "",
+    // QuickBooks Online (docs/spec-quickbooks.md, "What the operator supplies"):
+    // server-only, empty until the operator has an Intuit app. QUICKBOOKS_ENVIRONMENT
+    // is `sandbox` or `production`; QUICKBOOKS_REDIRECT_URI is the exact URI registered
+    // with Intuit (/api/quickbooks/callback).
+    quickbooksClientId: process.env.QUICKBOOKS_CLIENT_ID || "",
+    quickbooksClientSecret: process.env.QUICKBOOKS_CLIENT_SECRET || "",
+    quickbooksEnvironment: process.env.QUICKBOOKS_ENVIRONMENT || "",
+    quickbooksRedirectUri: process.env.QUICKBOOKS_REDIRECT_URI || "",
+    quickbooksWebhookVerifierToken: process.env.QUICKBOOKS_WEBHOOK_VERIFIER_TOKEN || "",
     // SendGrid configuration
     sendgridApiKey: process.env.SENDGRID_API_KEY,
     // Universal invite email template (handles invitation, welcome, and accepted notification emails)

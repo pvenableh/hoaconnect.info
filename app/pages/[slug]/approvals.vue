@@ -22,7 +22,7 @@ definePageMeta({
 interface Person { userId: string; name: string; office?: string | null }
 interface ApprovalItem {
   id: string;
-  kind: "spend" | "void" | "waive" | "move";
+  kind: "spend" | "void" | "waive" | "move" | "transfer";
   round: number;
   state: "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
   mode: "committee" | "majority";
@@ -40,6 +40,7 @@ interface ApprovalItem {
   waiting_on: Person[];
   decisions: { id: string; decision: "approve" | "reject"; note: string | null; date_created: string | null; office: string | null; name: string }[];
   subject:
+    | { type: "transfer"; id: string; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
     | { type: "expense"; id: string; title: string; vendor: string | null; amount: number | null; status: string | null; paid_without_approval: boolean }
     | {
         type: "charge";
@@ -85,7 +86,7 @@ const fdate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-US"
 const headline = (a: ApprovalItem) => approvalHeadline(a.kind, a.subject);
 const paidEarly = (a: ApprovalItem) => a.subject?.type === "expense" && a.subject.paid_without_approval;
 
-const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move" };
+const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move", transfer: "Fund transfer" };
 const STATE_LABEL: Record<string, string> = {
   pending: "Waiting",
   approved: "Approved",
@@ -168,7 +169,7 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
         v-else-if="!items.length"
         icon="lucide:clipboard-check"
         :title="view === 'awaiting-me' ? 'Nothing needs you' : view === 'open' ? 'Nothing is waiting' : 'No approvals yet'"
-        description="When someone submits an expense, asks to void one, or asks to waive or move a charge, it appears here."
+        description="When someone submits an expense, asks to void one, asks to waive or move a charge, or proposes moving money between funds, it appears here."
       />
 
       <div v-else class="space-y-4">

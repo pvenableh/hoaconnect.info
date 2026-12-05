@@ -49,7 +49,7 @@ const dockFor = (state: CommunityState | null, managerHat = false, c = admin()) 
 
 const SETUP_AREAS = [
   "organization", "unit-structure", "member-import", "board-terms", "teams", "users",
-  "features", "payment-setup", "domains", "billing", "ai-spend", "connections", "data",
+  "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data",
 ];
 
 describe("layoutFor reads the community's state", () => {
@@ -80,7 +80,7 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
   it.each([
     ["dashboard", ["overview", "building"]],
     ["requests", ["requests-admin", "projects-admin", "tasks-admin", "approvals-admin", "leads"]],
-    ["payments", ["payments-admin", "expenses", "money-approvals-admin"]],
+    ["payments", ["payments-admin", "receivables-admin", "bank-admin", "quickbooks-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]],
     ["community", ["email", "channels", "polls-admin", "ideas-admin", "pages-admin", "meetings-admin", "documents-admin", "storage", "moderation"]],
     ["people", ["members", "units", "spaces-admin", "security-admin", "vendors-admin"]],
     ["board-hub", ["boardroom", "board-roster", "responsibilities-register", "rules-admin", "governing-admin", "activity", "ledger-admin"]],

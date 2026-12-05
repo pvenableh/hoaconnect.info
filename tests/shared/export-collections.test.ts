@@ -262,10 +262,18 @@ describe("tiers", () => {
 
   it("filters no other collection by row, so an unfiltered entry stays unfiltered", () => {
     for (const entry of EXPORT_MAP) {
-      if (entry.collection === "org_audit_log" || GOVERNING_FILTERED.includes(entry.collection)) continue;
+      if (entry.collection === "org_audit_log" || entry.collection === "hoa_financial_reports" || GOVERNING_FILTERED.includes(entry.collection)) continue;
       expect(rowFilterFor(entry, "shareable"), `${entry.collection}`).toBeNull();
       expect(keepsRow(entry, "shareable", { anything: "at all" })).toBe(true);
     }
+  });
+
+  it("keeps board-only financial reports out of the shareable tier", () => {
+    const entry = EXPORT_MAP.find((e) => e.collection === "hoa_financial_reports")!;
+    expect(keepsRow(entry, "full", { audience: "board" })).toBe(true);
+    expect(keepsRow(entry, "shareable", { audience: "owners" })).toBe(true);
+    expect(keepsRow(entry, "shareable", { audience: "board" })).toBe(false);
+    expect(keepsRow(entry, "shareable", { audience: null })).toBe(false);
   });
 
   it("declares a row filter only on entries that reach the shareable tier", () => {
@@ -288,7 +296,7 @@ describe("tiers", () => {
   it("exports connections to the full tier only, never their sealed credentials", () => {
     const connections = entryFor("hoa_connections")!;
     expect(connections.tiers).toEqual(["full"]);
-    expect([...(connections.omit ?? [])].sort()).toEqual(["key_version", "secret", "secret_hint"]);
+    expect([...(connections.omit ?? [])].sort()).toEqual(["key_version", "secret", "secret_hint", "sync_cursor"]);
     // Who looked at which photo stays with the board's own copy.
     expect(entryFor("hoa_connection_views")!.tiers).toEqual(["full"]);
   });

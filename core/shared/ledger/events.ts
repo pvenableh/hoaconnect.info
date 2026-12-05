@@ -187,6 +187,82 @@ const CATALOGUE = [
     note: "Money from a recorded payment went back to the payer (in full or in part). Names a household — board-only.",
   },
   {
+    key: "deposit_closed",
+    label: "Deposit closed",
+    icon: "landmark",
+    category: "money",
+    // Board-only: the community's own banking. It never names a household; the
+    // summary carries the count, the total and any difference from the bank's.
+    defaultVisibility: "board",
+    note: "A bank deposit of offline payments was closed (docs/spec-receivables.md). Never names a household.",
+  },
+  {
+    key: "bank_connected",
+    label: "Bank connected",
+    icon: "landmark",
+    category: "money",
+    // Board-only: the community's own banking.
+    defaultVisibility: "board",
+    note: "A bank was connected for the bank feed (docs/spec-bank-accounts.md). Names the accounts by name and last four digits.",
+  },
+  {
+    key: "bank_disconnected",
+    label: "Bank disconnected",
+    icon: "unplug",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A bank was disconnected. Its history stays.",
+  },
+  {
+    key: "bank_account_mapped",
+    label: "Bank account mapped to a fund",
+    icon: "link",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A bank account was set to hold a fund.",
+  },
+  {
+    key: "deposit_matched",
+    label: "Deposit found at the bank",
+    icon: "badge-check",
+    category: "money",
+    // Board-only and never names a household, like `deposit_closed`.
+    defaultVisibility: "board",
+    note: "A closed deposit was matched to a bank feed row. Never names a household.",
+  },
+  {
+    key: "quickbooks_connected",
+    label: "QuickBooks connected",
+    icon: "plug-zap",
+    category: "money",
+    defaultVisibility: "board",
+    note: "QuickBooks was connected and now leads invoices and payments (docs/spec-quickbooks.md).",
+  },
+  {
+    key: "quickbooks_backfill_done",
+    label: "QuickBooks copy finished",
+    icon: "download",
+    category: "money",
+    defaultVisibility: "board",
+    note: "The first copy of invoices and payments from QuickBooks finished. Counts only; never names a household.",
+  },
+  {
+    key: "quickbooks_disconnected",
+    label: "QuickBooks disconnected",
+    icon: "unplug",
+    category: "money",
+    defaultVisibility: "board",
+    note: "QuickBooks was disconnected. The copied rows are kept, read-only.",
+  },
+  {
+    key: "quickbooks_company_changed",
+    label: "QuickBooks company changed",
+    icon: "repeat",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A different QuickBooks company was connected; nothing dated before the cutover is imported from it.",
+  },
+  {
     key: "expense_recorded",
     label: "Expense recorded",
     icon: "banknote",
@@ -272,12 +348,78 @@ const CATALOGUE = [
     note: "The billing worker generated dues, applied late fees, ran autopay and sent reminders.",
   },
   {
+    key: "fund_opened",
+    label: "Fund opened",
+    icon: "piggy-bank",
+    category: "money",
+    // Board-only by default; the writer widens it to owners when the fund is
+    // owner_visible (docs/spec-funds.md §2).
+    defaultVisibility: "board",
+    note: "The board opened a fund, such as a reserve or a special-assessment fund.",
+  },
+  {
+    key: "fund_closed",
+    label: "Fund closed",
+    icon: "piggy-bank",
+    category: "money",
+    // Same widening as `fund_opened`.
+    defaultVisibility: "board",
+    note: "A fund was closed. It stays on record; nothing is deleted.",
+  },
+  {
+    key: "fund_transfer_done",
+    label: "Funds transferred",
+    icon: "arrow-right-left",
+    category: "money",
+    // Board-only by default; the writer widens it to owners when both funds are
+    // owner_visible (docs/spec-funds.md Q1).
+    defaultVisibility: "board",
+    note: "Money moved from one fund to another after the board approved it.",
+  },
+  {
+    key: "special_assessment_published",
+    label: "Special assessment published",
+    icon: "landmark",
+    category: "money",
+    // Owners: the total, the per-unit share and the due date are the
+    // community's, and the entry never names a household.
+    defaultVisibility: "owners",
+    note: "A special assessment was published with its purpose, total and due date. Never names a household.",
+  },
+  {
     key: "document_published",
     label: "Document published",
     icon: "file-text",
     category: "records",
     defaultVisibility: "owners",
     note: "A document became part of the community's library. Publishing is the outcome; drafts are not record.",
+  },
+  {
+    key: "financial_report_published",
+    label: "Financial report published",
+    icon: "file-bar-chart",
+    category: "records",
+    // Owners when the report's audience is owners, else the board; the writer
+    // picks (docs/spec-finance-levels.md §2). Never names a household.
+    defaultVisibility: "board",
+    note: "The board published a financial report: a budget, a statement, a reserve study or an audit.",
+  },
+  {
+    key: "financial_report_withdrawn",
+    label: "Financial report withdrawn",
+    icon: "file-x",
+    category: "records",
+    // Visible as the published entry was.
+    defaultVisibility: "board",
+    note: "A published financial report was withdrawn, with the reason. It stays on record.",
+  },
+  {
+    key: "finance_level_changed",
+    label: "Finance level changed",
+    icon: "layers",
+    category: "money",
+    defaultVisibility: "board",
+    note: "The community moved between Records, Collect and Track. Funds left holding a balance are listed.",
   },
   {
     key: "meeting_minutes_published",

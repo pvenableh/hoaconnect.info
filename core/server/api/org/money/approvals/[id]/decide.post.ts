@@ -16,8 +16,9 @@
  */
 import { createItem } from "@directus/sdk";
 import { z } from "zod";
-import { buildMoneyDecisionEntry, expensePhrase, movePhrase, waiverPhrase } from "#core/shared/ledger/entries";
+import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, waiverPhrase } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
+import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
 
 const body = z
   .object({
@@ -40,7 +41,12 @@ export default defineEventHandler(async (event) => {
   const approval = await loadApproval(orgId, String(getRouterParam(event, "id") || ""));
   if (!isOpen(approval.state)) throw createError({ statusCode: 409, message: "This approval is already settled." });
   const onCharge = approval.kind === "waive" || approval.kind === "move";
-  const charge = onCharge && approval.charge ? await loadCharge(orgId, approval.charge).catch(() => null) : null;
+  // Settling a waiver or a move writes the charge: refused while QuickBooks leads
+  // (spec-quickbooks.md §4, Q6), and on a QuickBooks copy at any time. The
+  // approval stays open, nothing is written.
+  if (onCharge) await requireNoAccountingLead(orgId);
+  const charge = onCharge && approval.charge ? await loadCharge(orgId, approval.charge, ["source"]).catch(() => null) : null;
+  refuseMirroredCharge(charge);
   if (onCharge && (!charge || !isWaivableCharge(charge.status))) {
     await supersede(approval, new Date().toISOString());
     throw createError({
@@ -55,6 +61,13 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 409, message: "This expense is already void, so there is nothing left to decide." });
     }
   }
+
+  const transferRow = approval.kind === "transfer" && approval.transfer ? await loadTransfer(orgId, approval.transfer).catch(() => null) : null;
+  if (approval.kind === "transfer" && (!transferRow || transferRow.status !== "proposed")) {
+    await supersede(approval, new Date().toISOString());
+    throw createError({ statusCode: 409, message: "This transfer was voided, so there is nothing left to decide." });
+  }
+  const transfer = transferRow ? await transferSubject(orgId, transferRow) : null;
 
   const seats = await loadCurrentSeats(orgId);
   const before = (await loadDecisions([approval.id])).get(approval.id) ?? [];
@@ -93,7 +106,7 @@ export default defineEventHandler(async (event) => {
   const decisions = [...before, { id: String((made as any)?.id ?? ""), approval: approval.id, decided_by: userId, office, decision, note, date_created: now }];
   const actor = await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>);
   const expense = approval.expense ? await loadExpense(orgId, approval.expense).catch(() => null) : null;
-  if (expense || charge) {
+  if (expense || charge || transfer) {
     await writeAuditEntry(
       buildMoneyDecisionEntry({
         organizationId: orgId,
@@ -103,6 +116,7 @@ export default defineEventHandler(async (event) => {
         round: approval.round,
         expense: expense ? expenseSubject(expense) : null,
         charge: charge ? await chargeApprovalSubject(orgId, charge, approval) : null,
+        transfer,
         decision,
         officeLabel: label,
         note,
@@ -117,9 +131,11 @@ export default defineEventHandler(async (event) => {
   const result = await settleApproval({ orgId, approval, view: after, decisions, seats, actor, now, origin });
 
   // Each decision: whoever asked for it. The outcome notice, if any, came from settleApproval.
-  if (result.state === "pending" && approval.requested_by && (expense || charge)) {
+  if (result.state === "pending" && approval.requested_by && (expense || charge || transfer)) {
     const who = label ? `${actor.name} (${label})` : actor.name;
-    const what = charge
+    const what = transfer
+      ? `moving ${transferPhrase(transfer)} between funds`
+      : charge
       ? approval.kind === "move"
         ? `moving ${movePhrase(await moveSubject(orgId, charge, approval))}`
         : `waiving ${waiverPhrase(await waiverSubject(orgId, charge, approval))}`

@@ -46,14 +46,19 @@ const sheet = ref<{ open: boolean; mode: ChargeSheetMode; charge: ChargeRow | nu
 const openSheet = (mode: ChargeSheetMode, charge: ChargeRow) => (sheet.value = { open: true, mode, charge });
 const requests = computed(() => charges.rows);
 
-const { data: schedules, refresh: refreshSchedules } = await useAsyncData(
+const { data: scheduleRead, refresh: refreshSchedules } = await useAsyncData(
   `admin-schedules-${selectedOrgId.value}`,
   async () => {
-    if (!selectedOrgId.value) return [];
-    return money.listSchedules(selectedOrgId.value, { limit: 200 });
+    if (!selectedOrgId.value) return { schedules: [] as PaymentSchedule[], quickbooksLeads: false };
+    return money.readSchedules(selectedOrgId.value, { limit: 200 });
   },
   { watch: [selectedOrgId], server: false }
 );
+const schedules = computed(() => scheduleRead.value?.schedules ?? []);
+// While QuickBooks leads (docs/spec-quickbooks.md Decided 6) charges and
+// recurring charges are made there: no schedule editing here, and the
+// billing worker generates nothing for this community meanwhile.
+const quickbooksLeads = computed(() => scheduleRead.value?.quickbooksLeads === true);
 
 const { data: members } = await useAsyncData(
   `admin-payments-members-${selectedOrgId.value}`,
@@ -79,16 +84,22 @@ const { data: allExpenses } = await useAsyncData(
 // rejection or a void is not money spent.
 const expenses = computed(() => (allExpenses.value || []).filter(isCountedExpense));
 
-// Opening balance (Settings → Payments) — seeds the running balance in Reports.
-// Fetched here rather than off useSelectedOrg's membership payload, which
-// carries a fixed field list shared by every page.
-const { data: orgBalance } = await useAsyncData(
-  `admin-payments-opening-balance-${selectedOrgId.value}`,
+// Reports read the funds: opening balances, allocations (income), transfers
+// and each expense's fund. One route, books view (admin or a board seat).
+const { data: fundData } = await useAsyncData(
+  `admin-payments-fund-report-${selectedOrgId.value}`,
   async () => {
     if (!selectedOrgId.value) return null;
-    return (await getOrganization(selectedOrgId.value, {
-      fields: ["id", "name", "opening_balance", "opening_balance_date"],
-    })) as HoaOrganization;
+    return await $fetch<any>("/api/org/funds/report", { query: { orgId: selectedOrgId.value } }).catch(() => null);
+  },
+  { watch: [selectedOrgId], server: false }
+);
+// The community's name for the PDF title.
+const { data: orgBalance } = await useAsyncData(
+  `admin-payments-org-name-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return null;
+    return (await getOrganization(selectedOrgId.value, { fields: ["id", "name"] })) as HoaOrganization;
   },
   { watch: [selectedOrgId], server: false }
 );
@@ -157,6 +168,7 @@ const onSaved = async (kind: "charge" | "schedule") => {
 
 // --- Row actions --------------------------------------------------------
 const setScheduleStatus = async (s: PaymentSchedule, status: PaymentSchedule["status"]) => {
+  if (quickbooksLeads.value) return;
   try {
     await updateSchedule(s.id, { status } as Partial<PaymentSchedule>);
     await refreshSchedules();
@@ -507,6 +519,9 @@ const TYPE_FILTERS = [
 
       <!-- Recurring tab -->
       <template v-else-if="tab === 'recurring'">
+        <p v-if="quickbooksLeads" role="status" class="rounded-xl border p-3 text-sm t-text-muted" data-testid="schedules-quickbooks-leads">
+          QuickBooks leads this community's invoices, so recurring charges are made and changed in QuickBooks. Nothing here bills while it does.
+        </p>
         <div class="ios-card overflow-hidden px-2 pb-2">
           <AppDataTable
             :columns="scheduleColumns"
@@ -535,7 +550,7 @@ const TYPE_FILTERS = [
               <span class="t-text-muted capitalize">{{ value }}</span>
             </template>
             <template #cell-actions="{ row }">
-              <div v-if="canWrite" class="flex items-center justify-end gap-2">
+              <div v-if="canWrite && !quickbooksLeads" class="flex items-center justify-end gap-2">
                 <AppButton
                   v-if="row.status === 'active'"
                   variant="outline"
@@ -579,6 +594,7 @@ const TYPE_FILTERS = [
           :expenses="expenses || []"
           :members="members || []"
           :organization="orgBalance || null"
+          :fund-data="fundData || null"
         />
       </template>
     </PageContainer>
@@ -586,7 +602,7 @@ const TYPE_FILTERS = [
     <PaymentChargeCorrectionSheet v-model:open="sheet.open" :mode="sheet.mode" :charge="sheet.charge" :org-id="selectedOrgId" />
 
     <AppBottomSheet v-if="canWrite" v-model:open="showNew" title="New charge" size="lg">
-      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" @saved="onSaved" @cancel="showNew = false" />
+      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" @saved="onSaved" @cancel="showNew = false" />
     </AppBottomSheet>
   </div>
 </template>

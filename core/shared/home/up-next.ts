@@ -15,6 +15,12 @@ export interface UpNextCharge {
   status?: string | null;
   amount_remaining?: number | string | null;
   due_date?: string | null;
+  /** `quickbooks`: mirrored from QuickBooks, paid there, never online (spec-quickbooks.md Q3). */
+  source?: string | null;
+  /** From GET my-charges (spec-quickbooks Decided 12): false = not payable online. Absent: decided by `source`. */
+  payable?: boolean;
+  /** false = QuickBooks leads and the app made this charge: no row, no notice. Absent: counts. */
+  counted?: boolean;
 }
 export interface UpNextMeeting {
   id: string;
@@ -51,6 +57,8 @@ export interface UpNextItem {
   icon: string;
   /** Sort key (ms): what the row is about, in time. */
   at: number;
+  /** A due charge that can be paid online; false for one mirrored from QuickBooks. */
+  payable?: boolean;
 }
 
 export interface UpNextInput {
@@ -90,6 +98,7 @@ export function buildUpNext(input: UpNextInput, opts: UpNextOptions): UpNextItem
   const out: UpNextItem[] = [];
 
   for (const c of input.charges ?? []) {
+    if (c.counted === false) continue;
     const remaining = Number(c.amount_remaining) || 0;
     if (!OPEN_CHARGE.has(c.status ?? "") || !(remaining > 0)) continue;
     const due = localDay(c.due_date, opts.timeZone);
@@ -114,6 +123,7 @@ export function buildUpNext(input: UpNextInput, opts: UpNextOptions): UpNextItem
       route: "/payments",
       icon: "i-lucide-credit-card",
       at: Date.UTC(due.year, due.month - 1, due.day),
+      payable: c.payable !== false && c.source !== "quickbooks",
     });
   }
 

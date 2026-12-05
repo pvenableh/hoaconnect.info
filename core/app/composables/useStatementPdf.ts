@@ -1,0 +1,58 @@
+// useStatementPdf — read one account statement and save it as a PDF
+// (docs/spec-receivables.md §6, Decided 9). GET receivables/statement answers
+// the `buildStatement` result; `buildStatementDoc` turns it into the document
+// model and `useReportPdf` draws it in the browser (jsPDF loads on the click).
+// The route decides who may ask: an owner gets their own household, a caller
+// with receivables read any unit or household.
+import { buildStatementDoc } from "../../shared/reporting/statement-pdf";
+import type { Statement } from "../../shared/receivables/statement";
+import { formatCalendarDay } from "../../shared/calendar-day";
+
+interface StatementResponse {
+  subject: { kind: "unit" | "member"; id: string; name: string };
+  from: string;
+  to: string;
+  fundNames: Record<string, string>;
+  statement: Statement;
+}
+
+export interface StatementQuery {
+  unitId?: string;
+  memberId?: string;
+  from?: string;
+  to?: string;
+}
+
+export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?: Ref<string | null | undefined>) {
+  const { busy: drawing, downloadReportPdf } = useReportPdf();
+  const reading = ref(false);
+  const busy = computed(() => reading.value || drawing.value);
+
+  const currency = (v?: number | null) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
+  const fdate = (d?: string | null) => formatCalendarDay(d ?? null);
+
+  /** Read and save; throws the route's refusal so the caller can say it. */
+  async function download(q: StatementQuery = {}): Promise<void> {
+    if (!orgId.value || busy.value) return;
+    reading.value = true;
+    try {
+      const res = await $fetch<StatementResponse>("/api/org/receivables/statement", { query: { orgId: orgId.value, ...q } });
+      const doc = buildStatementDoc({
+        orgName: orgName?.value ?? null,
+        subject: res.subject.name,
+        statement: res.statement,
+        fundNames: new Map(Object.entries(res.fundNames ?? {})),
+        currency,
+        fdate,
+        periodLabel: `${fdate(res.from)} – ${fdate(res.to)}`,
+        to: res.to,
+        generatedAt: new Date().toISOString(),
+      });
+      await downloadReportPdf(doc);
+    } finally {
+      reading.value = false;
+    }
+  }
+
+  return { download, busy };
+}

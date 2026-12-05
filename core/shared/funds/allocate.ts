@@ -1,0 +1,398 @@
+/**
+ * Splitting money across charges and funds (docs/spec-funds.md §5). Pure, in
+ * integer cents. The webhook and `record.post.ts` call these and write the
+ * lines as `payment_allocations` rows; they no longer compute splits
+ * themselves.
+ *
+ * - A payment goes oldest due first; within a due date, dues and assessments
+ *   before late fees (`due_date_then_type`, Q2). A charge takes at most what
+ *   it still owes; the rest is the member's credit (Q3), held in Operating.
+ * - A refund comes back credit first, then newest due first, each line giving
+ *   back at most what it holds (Q11).
+ */
+import { cents, fromCents } from "../money/charge-corrections";
+import { requestStatusAfter } from "../billing/refund";
+
+export type ApplyOrder = "due_date_then_type" | "due_date_only" | "fees_last";
+export const DEFAULT_APPLY_ORDER: ApplyOrder = "due_date_then_type";
+
+export type AllocKind = "payment" | "credit" | "credit_applied" | "refund";
+
+/** A charge as the allocator reads it. */
+export interface AllocCharge {
+  id: string;
+  /** Null reads as the org's operating fund. */
+  fundId: string | null;
+  remainingCents: number;
+  dueDate: string | null;
+  requestType?: string | null;
+  createdAt?: string | null;
+}
+
+/** One allocation row to write. `chargeId` is null for the credit side. */
+export interface AllocLine {
+  kind: AllocKind;
+  chargeId: string | null;
+  fundId: string;
+  /** Negative for refunds and the credit side of `credit_applied`. */
+  amountCents: number;
+}
+
+/** An allocation row already written for one transaction. */
+export interface StoredAlloc {
+  kind: AllocKind;
+  chargeId: string | null;
+  fundId: string;
+  amountCents: number;
+  /** The charge's due date, for newest-due-first reversal. */
+  dueDate?: string | null;
+  requestType?: string | null;
+  createdAt?: string | null;
+}
+
+const isFee = (t: string | null | undefined) => t === "late_fee";
+const day = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : null);
+
+/** Null due dates sort last: a charge with no date is the newest. */
+function byDue(a: string | null | undefined, b: string | null | undefined): number {
+  const da = day(a);
+  const db = day(b);
+  if (da === db) return 0;
+  if (da === null) return 1;
+  if (db === null) return -1;
+  return da < db ? -1 : 1;
+}
+
+type Orderable = { id?: string | null; chargeId?: string | null; dueDate?: string | null; requestType?: string | null; createdAt?: string | null };
+
+function tieBreak(a: Orderable, b: Orderable): number {
+  const ca = a.createdAt ?? "";
+  const cb = b.createdAt ?? "";
+  if (ca !== cb) return ca < cb ? -1 : 1;
+  const ia = String(a.id ?? a.chargeId ?? "");
+  const ib = String(b.id ?? b.chargeId ?? "");
+  return ia < ib ? -1 : ia > ib ? 1 : 0;
+}
+
+/** Comparator for the order a payment is applied in. */
+export function applyOrderCompare(order: ApplyOrder): (a: Orderable, b: Orderable) => number {
+  return (a, b) => {
+    if (order === "fees_last") {
+      const fa = isFee(a.requestType) ? 1 : 0;
+      const fb = isFee(b.requestType) ? 1 : 0;
+      if (fa !== fb) return fa - fb;
+    }
+    const d = byDue(a.dueDate, b.dueDate);
+    if (d !== 0) return d;
+    if (order === "due_date_then_type") {
+      const fa = isFee(a.requestType) ? 1 : 0;
+      const fb = isFee(b.requestType) ? 1 : 0;
+      if (fa !== fb) return fa - fb;
+    }
+    return tieBreak(a, b);
+  };
+}
+
+const whole = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
+
+/** Fill charges in apply order; returns the lines and what was left over. */
+function fill(
+  amountCents: number,
+  charges: AllocCharge[],
+  order: ApplyOrder,
+  operatingFundId: string,
+  kind: AllocKind,
+): { lines: AllocLine[]; leftCents: number } {
+  let left = whole(amountCents);
+  const lines: AllocLine[] = [];
+  for (const c of [...charges].sort(applyOrderCompare(order))) {
+    if (left <= 0) break;
+    const take = Math.min(whole(c.remainingCents), left);
+    if (take <= 0) continue;
+    lines.push({ kind, chargeId: c.id, fundId: c.fundId ?? operatingFundId, amountCents: take });
+    left -= take;
+  }
+  return { lines, leftCents: left };
+}
+
+/**
+ * Split a payment across charges. `lines` holds one `payment` line per charge
+ * paid and, when anything is left, one `credit` line on the operating fund, so
+ * the lines always sum to the payment. `creditCents` repeats that leftover.
+ */
+export function allocatePayment(input: {
+  amountCents: number;
+  charges: AllocCharge[];
+  order?: ApplyOrder;
+  operatingFundId: string;
+}): { lines: AllocLine[]; creditCents: number } {
+  const { lines, leftCents } = fill(input.amountCents, input.charges, input.order ?? DEFAULT_APPLY_ORDER, input.operatingFundId, "payment");
+  if (leftCents > 0) lines.push({ kind: "credit", chargeId: null, fundId: input.operatingFundId, amountCents: leftCents });
+  return { lines, creditCents: leftCents };
+}
+
+/**
+ * Apply a member's unapplied credit to open charges. Each charge paid gets a
+ * positive `credit_applied` line in its fund; one negative `credit_applied`
+ * line on the operating fund takes the same total off the credit. Credit the
+ * charges cannot use stays credit (no line).
+ */
+export function applyCredit(
+  creditCents: number,
+  charges: AllocCharge[],
+  order: ApplyOrder,
+  operatingFundId: string,
+): AllocLine[] {
+  const { lines } = fill(creditCents, charges, order, operatingFundId, "credit_applied");
+  const used = lines.reduce((s, l) => s + l.amountCents, 0);
+  if (used > 0) lines.push({ kind: "credit_applied", chargeId: null, fundId: operatingFundId, amountCents: -used });
+  return lines;
+}
+
+/** Credit a member still holds from one transaction (its `credit` rows less what was applied or refunded). */
+export interface HeldCredit {
+  transactionId: string;
+  memberId: string;
+  cents: number;
+  /** The transaction's day, oldest credit applied first. */
+  date?: string | null;
+}
+
+const refOf = (v: unknown): string | null =>
+  v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
+
+/**
+ * Held credit per (transaction, member), from allocation rows: the rows with
+ * no charge (`credit` in; the credit side of `credit_applied` and credit
+ * refunds out). A `credit_applied` row must carry the transaction its credit
+ * came from (`transaction` is required, and a later refund of that transaction
+ * then reaches the charges its credit paid), so credit is held per transaction.
+ */
+export function heldCreditByTransaction(
+  rows: Array<{ transaction?: unknown; member?: unknown; payment_request?: unknown; amount: unknown; date?: string | null }>,
+): HeldCredit[] {
+  const held = new Map<string, HeldCredit>();
+  for (const r of rows) {
+    if (refOf(r.payment_request) != null) continue;
+    const transactionId = refOf(r.transaction);
+    const memberId = refOf(r.member);
+    if (!transactionId || !memberId) continue;
+    const key = `${transactionId}|${memberId}`;
+    const cur = held.get(key) ?? { transactionId, memberId, cents: 0, date: null };
+    cur.cents += cents(r.amount);
+    const d = day(r.date);
+    if (d && (!cur.date || d < cur.date)) cur.date = d;
+    held.set(key, cur);
+  }
+  return [...held.values()].filter((h) => h.cents > 0);
+}
+
+/** One transaction's credit applied to its member's charges: the lines to write under that transaction. */
+export interface CreditApplication {
+  transactionId: string;
+  memberId: string;
+  lines: AllocLine[];
+}
+
+/**
+ * Apply every member's held credit to their open charges (`applyCredit`, in
+ * the community's apply order), oldest credit first. Each application's lines
+ * net to zero, so a transaction's allocations still sum to what it holds.
+ */
+export function planCreditApplications(
+  credits: HeldCredit[],
+  charges: Array<AllocCharge & { memberId: string }>,
+  order: ApplyOrder,
+  operatingFundId: string,
+): CreditApplication[] {
+  const remaining = new Map(charges.map((c) => [c.id, whole(c.remainingCents)]));
+  const byMember = new Map<string, Array<AllocCharge & { memberId: string }>>();
+  for (const c of charges) {
+    const list = byMember.get(c.memberId) ?? [];
+    list.push(c);
+    byMember.set(c.memberId, list);
+  }
+  const oldestFirst = [...credits].sort((a, b) => {
+    const d = byDue(a.date, b.date);
+    if (d !== 0) return d;
+    return a.transactionId < b.transactionId ? -1 : a.transactionId > b.transactionId ? 1 : 0;
+  });
+  const out: CreditApplication[] = [];
+  for (const cr of oldestFirst) {
+    const open = (byMember.get(cr.memberId) ?? [])
+      .map((c) => ({ ...c, remainingCents: remaining.get(c.id) ?? 0 }))
+      .filter((c) => c.remainingCents > 0);
+    if (!open.length) continue;
+    const lines = applyCredit(cr.cents, open, order, operatingFundId);
+    if (!lines.length) continue;
+    for (const l of lines) if (l.chargeId) remaining.set(l.chargeId, (remaining.get(l.chargeId) ?? 0) - l.amountCents);
+    out.push({ transactionId: cr.transactionId, memberId: cr.memberId, lines });
+  }
+  return out;
+}
+
+/**
+ * How much of each open charge a member's held credit will pay when it is
+ * applied (the owner's Pay amount nets this), in cents by charge id.
+ */
+export function creditCoverage(creditCents: number, charges: AllocCharge[], order: ApplyOrder): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of applyCredit(creditCents, charges, order, "")) if (l.chargeId) out.set(l.chargeId, l.amountCents);
+  return out;
+}
+
+/**
+ * Take a refund back off one transaction's allocations: unapplied credit
+ * first, then charges newest due first (the reverse of the apply order). Each
+ * charge or the credit gives back at most what it still holds after earlier
+ * refunds. Lines are negative `refund` lines. A refund larger than everything
+ * held returns only what is held; the caller compares the sum.
+ */
+export function reverseAllocations(refundCents: number, lines: StoredAlloc[]): AllocLine[] {
+  let left = whole(refundCents);
+  const out: AllocLine[] = [];
+  if (left <= 0) return out;
+
+  // What the credit side holds, per fund (credit rows always sit in Operating,
+  // but keep the fund they were written with).
+  const creditHeld = new Map<string, number>();
+  const chargeHeld = new Map<string, { held: number; fundId: string; meta: Orderable }>();
+  for (const l of lines) {
+    if (l.chargeId == null) {
+      creditHeld.set(l.fundId, (creditHeld.get(l.fundId) ?? 0) + l.amountCents);
+    } else {
+      const cur = chargeHeld.get(l.chargeId);
+      if (cur) {
+        cur.held += l.amountCents;
+        if (l.kind !== "refund") cur.fundId = l.fundId;
+      } else {
+        chargeHeld.set(l.chargeId, {
+          held: l.amountCents,
+          fundId: l.fundId,
+          meta: { chargeId: l.chargeId, dueDate: l.dueDate ?? null, requestType: l.requestType ?? null, createdAt: l.createdAt ?? null },
+        });
+      }
+    }
+  }
+
+  for (const [fundId, held] of creditHeld) {
+    if (left <= 0) break;
+    const back = Math.min(Math.max(0, held), left);
+    if (back <= 0) continue;
+    out.push({ kind: "refund", chargeId: null, fundId, amountCents: -back });
+    left -= back;
+  }
+
+  const forward = applyOrderCompare(DEFAULT_APPLY_ORDER);
+  const newestFirst = [...chargeHeld.entries()].sort((a, b) => forward(b[1].meta, a[1].meta));
+  for (const [chargeId, { held, fundId }] of newestFirst) {
+    if (left <= 0) break;
+    const back = Math.min(Math.max(0, held), left);
+    if (back <= 0) continue;
+    out.push({ kind: "refund", chargeId, fundId, amountCents: -back });
+    left -= back;
+  }
+  return out;
+}
+
+/** A charge as `chargeUpdates` reads it: Directus money in dollars. */
+export interface ChargeForUpdate {
+  id: string;
+  amount: unknown;
+  amount_paid?: unknown;
+  due_date?: string | null;
+}
+
+/**
+ * The `payment_requests` updates that follow from allocation lines (dollars,
+ * as Directus stores them). Lines without a charge are skipped. `amount_paid`
+ * stays between 0 and the charge's amount.
+ */
+export function chargeUpdates(
+  lines: AllocLine[],
+  charges: ChargeForUpdate[],
+  nowIso: string = new Date().toISOString(),
+): Array<{ id: string; amount_paid: number; amount_remaining: number; status: ReturnType<typeof requestStatusAfter> }> {
+  const delta = new Map<string, number>();
+  for (const l of lines) {
+    if (l.chargeId == null) continue;
+    delta.set(l.chargeId, (delta.get(l.chargeId) ?? 0) + l.amountCents);
+  }
+  const out: Array<{ id: string; amount_paid: number; amount_remaining: number; status: ReturnType<typeof requestStatusAfter> }> = [];
+  for (const c of charges) {
+    const d = delta.get(c.id);
+    if (d === undefined) continue;
+    const amountCents = Math.max(0, cents(c.amount));
+    const paidCents = Math.min(amountCents, Math.max(0, cents(c.amount_paid) + d));
+    const amount_paid = fromCents(paidCents);
+    out.push({
+      id: c.id,
+      amount_paid,
+      amount_remaining: fromCents(amountCents - paidCents),
+      status: requestStatusAfter({ amount: fromCents(amountCents), due_date: c.due_date ?? null }, amount_paid, nowIso),
+    });
+  }
+  return out;
+}
+
+/** A line the recorder picked: this much of the payment to this charge. */
+export interface AllocPick {
+  chargeId: string;
+  cents: number;
+}
+
+/**
+ * Split a payment by lines the recorder chose (docs/spec-receivables.md §5,
+ * Decided 8): the sheet proposes `allocatePayment`'s split and the recorder may
+ * change it, so the server re-checks every line here. Each pick becomes a
+ * `payment` line in its charge's fund; whatever the picks leave of the amount
+ * is one `credit` line on the operating fund, so the lines sum to the payment.
+ *
+ * Errors (any one returns no lines): an amount that is not a positive whole
+ * number of cents, a pick that is not, a charge not in `charges`, the same
+ * charge twice, a pick over what its charge still owes, picks over the amount.
+ */
+export function allocateExplicit(input: {
+  amountCents: number;
+  picks: AllocPick[];
+  charges: AllocCharge[];
+  operatingFundId: string;
+}): { lines: AllocLine[]; creditCents: number; errors: string[] } {
+  const errors: string[] = [];
+  const amount = input.amountCents;
+  if (!Number.isInteger(amount) || amount <= 0) errors.push("The amount must be more than zero.");
+
+  const byId = new Map(input.charges.map((c) => [c.id, c]));
+  const seen = new Set<string>();
+  const lines: AllocLine[] = [];
+  let picked = 0;
+  for (const p of input.picks) {
+    const id = String(p.chargeId ?? "");
+    if (seen.has(id)) {
+      errors.push(`Charge ${id} is picked more than once.`);
+      continue;
+    }
+    seen.add(id);
+    const charge = byId.get(id);
+    if (!charge) {
+      errors.push(`Charge ${id} is not one of this member's open charges.`);
+      continue;
+    }
+    if (!Number.isInteger(p.cents) || p.cents <= 0) {
+      errors.push(`The amount for charge ${id} must be more than zero.`);
+      continue;
+    }
+    if (p.cents > whole(charge.remainingCents)) {
+      errors.push(`The amount for charge ${id} is more than it still owes.`);
+      continue;
+    }
+    picked += p.cents;
+    lines.push({ kind: "payment", chargeId: id, fundId: charge.fundId ?? input.operatingFundId, amountCents: p.cents });
+  }
+  if (Number.isInteger(amount) && amount > 0 && picked > amount) errors.push("The lines add up to more than the payment.");
+  if (errors.length) return { lines: [], creditCents: 0, errors };
+
+  const creditCents = amount - picked;
+  if (creditCents > 0) lines.push({ kind: "credit", chargeId: null, fundId: input.operatingFundId, amountCents: creditCents });
+  return { lines, creditCents, errors };
+}

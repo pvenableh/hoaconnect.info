@@ -177,7 +177,7 @@ const primaryActions = computed(() =>
       path: "/payments",
       // A tenant's home has no balance (§5): offer Pay only to a role that pays,
       // or to anyone who actually has a charge open.
-      available: isEnabled("payments") && (has.acts("pay-sheet") || hasOpenCharge.value),
+      available: isEnabled("payments") && !payClosed.value && (has.acts("pay-sheet") || hasOpenCharge.value),
     },
     {
       key: "request",
@@ -482,7 +482,6 @@ const votingPoll = ref<string | null>(null);
 // Stripe confirms by webhook, so read again shortly after (as the payments page does).
 const onHomePaid = () => setTimeout(() => refreshUpNext(), 1500);
 
-const { list: listCharges } = useDirectusItems("payment_requests");
 const { list: listMyRequests } = useDirectusItems("hoa_requests");
 const memberId = computed(() => currentOrg.value?.id || null);
 
@@ -491,12 +490,9 @@ const { data: homeCharges, status: homeChargesStatus } = await useAsyncData(
   async () => {
     if (!orgId.value || !memberId.value || !isEnabled("payments")) return [];
     try {
-      return ((await listCharges({
-        fields: ["amount", "amount_paid", "amount_remaining", "status", "due_date", "paid_at"],
-        filter: { organization: { _eq: orgId.value }, member: { _eq: memberId.value } },
-        sort: ["-due_date"],
-        limit: 60,
-      })) || []) as HomeCharge[];
+      // The server read carries `counted` (spec-quickbooks Decided 12).
+      const res = await $fetch<{ charges: HomeCharge[] }>("/api/org/money/my-charges", { query: { orgId: orgId.value } });
+      return res.charges ?? [];
     } catch {
       return [];
     }
@@ -504,8 +500,11 @@ const { data: homeCharges, status: homeChargesStatus } = await useAsyncData(
   { watch: [orgId, memberId], server: false, default: () => [] as HomeCharge[] },
 );
 
+// While QuickBooks leads nothing is paid through the app (spec-quickbooks Decided 12):
+// when every charge read says `payable: false`, Home offers no Pay action. No flags: as before.
+const payClosed = computed(() => (homeCharges.value ?? []).length > 0 && (homeCharges.value ?? []).every((c) => c.payable === false));
 const hasOpenCharge = computed(() =>
-  (homeCharges.value ?? []).some((c) => c.status !== "paid" && c.status !== "draft" && c.status !== "canceled" && Number(c.amount_remaining) > 0),
+  (homeCharges.value ?? []).some((c) => c.status !== "paid" && c.status !== "draft" && c.status !== "canceled" && c.counted !== false && Number(c.amount_remaining) > 0),
 );
 
 const { data: homeRequests, status: homeRequestsStatus } = await useAsyncData(
@@ -850,7 +849,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                         <span class="block truncate text-sm font-medium t-text">{{ item.title }}</span>
                         <span class="block truncate text-sm t-text-muted">{{ item.sub }}</span>
                       </span>
-                      <AppButton v-if="has.acts('pay-sheet')" size="sm" @click="payingCharge = idOf(item.key)">Pay</AppButton>
+                      <AppButton v-if="has.acts('pay-sheet') && item.payable !== false" size="sm" @click="payingCharge = idOf(item.key)">Pay</AppButton>
                     </div>
                   </li>
                   <li v-for="item in nextByKind('poll')" v-show="has.needs('votes')" :key="item.key">

@@ -1,0 +1,135 @@
+/**
+ * GET /api/org/receivables/statement?orgId=&unitId= | &memberId=&from=&to= —
+ * the rows `buildStatement` turns into an account statement, plus the
+ * statement itself (docs/spec-receivables.md §3, §4, Decided 9). A caller with
+ * receivables read sees any unit or household. Any other active member sees
+ * only their own: charges where they are the member and the allocation rows
+ * of their own membership (credit included). Asking for someone else's
+ * household is a 403; a unit shows just their own charges on it.
+ *
+ * One Directus request (readItemsBatch): the shared specs, the charges (not
+ * canceled or draft), every allocation row for the subject with the payment's
+ * method and reference, and for a unit its number. Who the caller is decides
+ * which of those rows are kept; nothing is returned until it is known.
+ * `from` defaults to January 1 of this year, `to` to today. The payment's
+ * method and reference are read only once the receivables fields exist
+ * (RECEIVABLES_FIELDS=1); before that every line says "Payment".
+ *
+ * Each charge carries its `amount_paid`: a charge paid before payments were
+ * split into allocation rows shows that payment as its own line, so the
+ * statement's closing matches aging for the same household and day, apart
+ * from what the Statements tab says (charges not due yet, held credit).
+ */
+import { buildStatement, type AllocRow, type StatementCharge } from "#core/shared/receivables/statement";
+import { receivablesFieldsOn } from "#core/server/utils/allocations";
+
+export default defineEventHandler(async (event) => {
+  const { orgId, userId } = await receivablesOrgId(event);
+  const q = getQuery(event);
+  const memberParam = queryId(q.memberId, "memberId");
+  const unitId = queryId(q.unitId, "unitId");
+  if (memberParam && unitId) throw createError({ statusCode: 400, message: "Pass memberId or unitId, not both." });
+  const today = todayDay();
+  const from = queryDay(q.from, "from") ?? `${today.slice(0, 4)}-01-01`;
+  const to = queryDay(q.to, "to") ?? today;
+  if (from > to) throw createError({ statusCode: 400, message: "from is after to." });
+
+  // With no subject the read is the caller's own household: a manager gets a 400 below.
+  const org = { organization: { _eq: orgId } };
+  const subject = unitId
+    ? { unit: { _eq: unitId } }
+    : memberParam
+      ? { member: { _eq: memberParam } }
+      : { member: { user: { _eq: userId } } };
+  const allocSubject = unitId
+    ? {
+        _or: [
+          { payment_request: { unit: { _eq: unitId } } },
+          { payment_request: { _null: true }, member: { units: { unit_id: { _eq: unitId } } } },
+        ],
+      }
+    : memberParam
+      ? { member: { _eq: memberParam } }
+      : { member: { user: { _eq: userId } } };
+
+  const read = await readItemsBatch<string>({
+    ...receivablesSpecs(orgId),
+    charges: {
+      collection: "payment_requests",
+      fields: CHARGE_FIELDS,
+      filter: { ...org, status: { _nin: ["canceled", "draft"] }, ...subject },
+      sort: ["due_date", "date_created"],
+      limit: -1,
+    },
+    allocations: {
+      collection: "payment_allocations",
+      fields: [
+        "id", "kind", "payment_request", "fund", "member", "amount", "date", "transaction.id",
+        ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference"] : []),
+      ],
+      filter: { ...org, ...allocSubject },
+      sort: ["date"],
+      limit: -1,
+    },
+    ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
+  });
+  const { ownMemberId } = await receivablesViewer(event, orgId, read, { owner: true });
+
+  if (ownMemberId && memberParam && memberParam !== ownMemberId) {
+    throw createError({ statusCode: 403, message: "You can only download your own statement." });
+  }
+  if (!ownMemberId && !memberParam && !unitId) throw createError({ statusCode: 400, message: "Pass memberId or unitId." });
+
+  const funds = fundContext(read.funds ?? []);
+  const mine = (m: unknown) => !ownMemberId || idOf(m) === ownMemberId;
+  const charges: StatementCharge[] = (read.charges as any[])
+    .filter((c) => mine(c.member))
+    .map((c) => ({
+      id: String(c.id),
+      title: c.title ?? null,
+      amount: c.amount,
+      fundId: idOf(c.fund),
+      dueDate: c.due_date ?? null,
+      createdAt: c.date_created ?? null,
+      status: c.status ?? null,
+      memberId: idOf(c.member),
+      memberName: c.member ? memberName(c.member) : null,
+      unitId: idOf(c.unit),
+      amountPaid: c.amount_paid,
+      paidAt: c.paid_at ?? null,
+    }));
+  const allocations: AllocRow[] = (read.allocations as any[])
+    .filter((a) => mine(a.member))
+    .map((a) => ({
+      kind: a.kind,
+      chargeId: idOf(a.payment_request),
+      fundId: idOf(a.fund),
+      amount: a.amount,
+      date: String(a.date ?? "").slice(0, 10),
+      transactionId: idOf(a.transaction),
+      method: a.transaction?.method ?? null,
+      reference: a.transaction?.reference ?? null,
+    }));
+
+  let subjectOut: { kind: "unit" | "member"; id: string; name: string };
+  if (unitId) {
+    const u = read.unit?.[0];
+    if (!u) throw createError({ statusCode: 404, message: "No such unit in this community." });
+    subjectOut = { kind: "unit", id: unitId, name: u.unit_number ? `Unit ${u.unit_number}` : "Unit" };
+  } else {
+    const id = ownMemberId ?? memberParam!;
+    const m = (read.members ?? []).find((x: any) => String(x.id) === id);
+    if (!m) throw createError({ statusCode: 404, message: "No such member in this community." });
+    subjectOut = { kind: "member", id, name: memberName(m) };
+  }
+
+  const statement = buildStatement({ charges, allocations, from, to, operatingFundId: funds.operatingId });
+  return {
+    subject: subjectOut,
+    from,
+    to,
+    operatingFundId: funds.operatingId,
+    fundNames: Object.fromEntries(funds.names),
+    statement,
+  };
+});

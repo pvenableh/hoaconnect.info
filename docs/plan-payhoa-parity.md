@@ -151,6 +151,8 @@ This is the money path ROADMAP flags as untested.
 
 Plaid gives the transparency story its teeth. No journal, no reconciliation
 engine. The feed is the truth; HOA Connect annotates it and reports on it.
+Money rows carry a fund tag (fund tagging, not fund accounting); see
+[plan-funds-and-ar.md](plan-funds-and-ar.md) §0.
 
 **Schema** (`scripts/create-bank-feed.ts`)
 - `bank_connections`: org, Plaid Item id, encrypted access token, institution,
@@ -172,7 +174,9 @@ engine. The feed is the truth; HOA Connect annotates it and reports on it.
 **Feed pipeline**
 - Plaid Link in Settings → Finances → Bank accounts (admin or treasurer).
 - Daily sync in the billing worker; CSV upload fallback through the same
-  normalizer for banks Plaid lacks.
+  normalizer for banks Plaid lacks. (Built differently: the sync is a Vercel
+  cron route, `GET /api/bank/sync`, because the worker runs outside Nitro and
+  cannot open sealed secrets; see [spec-bank-accounts.md](spec-bank-accounts.md).)
 - Auto-categorize: rules first, then an AI suggestion with confidence, treasurer
   confirms or corrects; corrections become rules. "Uncategorized" is the only
   queue the treasurer works.
@@ -208,16 +212,23 @@ same-amount hint, vendor payments, 1099, lockbox.
 The manager or bookkeeper already produces monthly and annual financials. Make
 those first-class instead of forcing them into a ledger.
 
-**Schema**: `hoa_financial_reports` (or a typed category on `hoa_documents` if
-the fields fit): org, `report_type` (`balance_sheet | income_statement |
-budget | budget_vs_actual | reserve_study | audit | tax_return | bank_statement
-| other`), `period_start/end`, `fiscal_year`, file, `uploaded_by`, `source`
-(`manager | bookkeeper | board`), `published_to_owners`, `notes`.
+> Phase 2 of the funds plan builds this section. Its schema, routes, build order
+> and decisions are in [spec-finance-levels.md](spec-finance-levels.md) (the
+> Records level in [plan-funds-and-ar.md](plan-funds-and-ar.md) §7). Question 4
+> in §12 is answered: `hoa_financial_reports` is its own collection, with an
+> `audience` field (`owners | board`) in place of `published_to_owners`. Phase 2
+> is PDF only; XLSX chunking is deferred until a parser dependency is approved.
+
+**Schema**: `hoa_financial_reports` (own collection, per §12 question 4): org,
+`report_type` (`balance_sheet | income_statement | budget | budget_vs_actual |
+reserve_study | audit | tax_return | bank_statement | other`), `period_start/end`,
+`fiscal_year`, file, `user_created`, `source` (`manager | bookkeeper | board |
+bank`), `status`, `audience` (`owners | board`), `notes`.
 
 **Upload UX**: a "Financial reports" area under Finances for admins, treasurer,
-and property managers with the `documents` grant. Drag a PDF or XLSX, pick type
-and period (the AI pre-fills both from the file), toggle owner visibility.
-Publishing writes a ledger entry and notifies owners.
+and property managers with the `documents` grant. Drag a PDF, pick type and
+period (last month as the default; no AI pre-fill in Phase 2), choose audience.
+Publishing writes a ledger entry; no bell or email in Phase 2.
 
 **Owner UX**: the Finances hub lists reports by fiscal year with a period
 picker, alongside the live reports from P2, clearly labeled "from your

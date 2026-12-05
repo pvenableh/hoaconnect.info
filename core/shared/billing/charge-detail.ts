@@ -4,14 +4,17 @@
 // (core/server/api/org/money/my-charges/[id].get.ts) reads the rows and these
 // decide what they say.
 //
-// A payment is a `payment_transactions` row. A one-charge payment links it by
-// `payment_request`; autopay pays several charges at once and records them all
-// in the PaymentIntent metadata's `charge_ids` (comma-separated), which the
-// webhook books onto the transaction's `metadata`, linking `payment_request`
-// to the first only. Stripe payments carry the method and last four; an
-// admin's "Mark paid" writes one with a `manual_<charge id>` intent id
-// (core/server/api/org/payments/record.post.ts).
+// A payment is a `payment_transactions` row; which charges it paid, and how
+// much of it each took, are its `payment_allocations` rows (docs/spec-funds.md
+// §2), written by the webhook and by an admin's "Mark paid"
+// (core/server/api/org/payments/record.post.ts: `offline_<client key>`, and
+// `manual_<charge id>` on rows from before Phase 3). Stripe payments carry the
+// method and last four; offline ones their method, reference and the day they
+// were received (docs/spec-receivables.md §2). The older link — the
+// transaction's `payment_request` plus the metadata's `charge_ids` — is still
+// read by `chargeIdsOf` for the Pay list.
 import { num } from "../home/glances";
+import { METHOD_LABELS, isCalendarDay, isOfflineMethod, isOfflinePayment } from "../receivables/record";
 
 const dollars = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
 
@@ -25,8 +28,16 @@ export interface DetailPayment {
   stripe_payment_intent_id?: string | null;
   stripe_charge_id?: string | null;
   receipt_url?: string | null;
+  /** Offline payments (Phase 3): check, ach, cash, …; null reads online, or "recorded" on an old offline row. */
+  method?: string | null;
+  /** Offline payments: the check or confirmation number, as the recorder wrote it. */
+  reference?: string | null;
+  /** Offline payments: the day it was received (YYYY-MM-DD). */
+  received_on?: string | null;
   /** How many charges this one payment covers (1 unless autopay paid several). */
   covers?: number;
+  /** What this payment put on this charge, after any refund (from its allocations). */
+  applied?: number;
 }
 
 /** A transaction as the server reads it: the links that say which charges it pays. */
@@ -57,11 +68,27 @@ export interface ChargeReceipt {
   receiptUrl: string | null;
 }
 
-const isManual = (p: DetailPayment) => String(p.stripe_payment_intent_id ?? "").startsWith("manual_");
+/** "Dec 2, 2026", read as the calendar day it names (no timezone shift). */
+function dayLabel(d: string): string {
+  const [y, m, day] = d.slice(0, 10).split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y!, m! - 1, day!))
+  );
+}
 
-/** How a payment was made, in words: "Card ending 4242", "Recorded by your community". */
+/**
+ * How a payment was made, in words: "Card ending 4242", "Check 1042, received
+ * Dec 2, 2026", "Cash", or "Recorded by your community" for an offline row
+ * that says no more (one from before the method field).
+ */
 export function paymentMethodLabel(p: DetailPayment): string {
-  if (isManual(p)) return "Recorded by your community";
+  if (isOfflinePayment(p)) {
+    if (!isOfflineMethod(p.method)) return "Recorded by your community";
+    const ref = p.reference?.trim();
+    const how = p.method === "other" ? (ref ? "Payment" : "Payment outside the app") : METHOD_LABELS[p.method];
+    const received = p.received_on && isCalendarDay(String(p.received_on).slice(0, 10)) ? `, received ${dayLabel(String(p.received_on))}` : "";
+    return `${how}${ref ? ` ${ref}` : ""}${received}`;
+  }
   const last4 = p.last4 ? ` ending ${p.last4}` : "";
   if (p.stripe_payment_method === "card") return `Card${last4}`;
   if (p.stripe_payment_method === "us_bank_account") return `Bank account${last4}`;
@@ -70,7 +97,7 @@ export function paymentMethodLabel(p: DetailPayment): string {
 
 /** The reference a resident quotes if they ask about it. */
 export function paymentReference(p: DetailPayment): string {
-  if (isManual(p)) return `HOA-${String(p.id).slice(0, 8).toUpperCase()}`;
+  if (isOfflinePayment(p)) return p.reference?.trim() || `HOA-${String(p.id).slice(0, 8).toUpperCase()}`;
   return p.stripe_charge_id || p.stripe_payment_intent_id || String(p.id);
 }
 
@@ -129,6 +156,59 @@ export function paymentsCovering(rows: StoredPayment[], chargeId: string): Detai
     });
 }
 
+/** A `payment_allocations` row as the charge page reads it, its transaction expanded. */
+export interface StoredAllocation {
+  kind?: string | null;
+  amount?: number | string | null;
+  payment_request?: string | { id: string } | null;
+  transaction?: DetailPayment | string | null;
+}
+
+const cents = (v: unknown) => Math.round(num(v as number | string | null | undefined) * 100);
+const idOf = (v: string | { id: string } | null | undefined) => (v && typeof v === "object" ? v.id : v) ?? null;
+
+/**
+ * The payments that went through for this charge, oldest first, from the
+ * member's allocation rows: a payment counts when one of its rows is on this
+ * charge. `covers` is how many charges the payment paid; `applied` what this
+ * charge took of it, net of refunds.
+ */
+export function paymentsFromAllocations(rows: StoredAllocation[], chargeId: string): DetailPayment[] {
+  const byTx = new Map<string, { tx: DetailPayment; rows: StoredAllocation[] }>();
+  for (const r of rows) {
+    const tx = r.transaction && typeof r.transaction === "object" ? r.transaction : null;
+    if (!tx?.id) continue;
+    const key = String(tx.id);
+    if (!byTx.has(key)) byTx.set(key, { tx, rows: [] });
+    byTx.get(key)!.rows.push(r);
+  }
+  const out: DetailPayment[] = [];
+  for (const { tx, rows: mine } of byTx.values()) {
+    if (tx.status !== "succeeded") continue;
+    const here = mine.filter((r) => String(idOf(r.payment_request) ?? "") === String(chargeId));
+    if (!here.length) continue;
+    const paid = new Set(
+      mine
+        .filter((r) => (r.kind === "payment" || r.kind === "credit_applied") && cents(r.amount) > 0 && idOf(r.payment_request))
+        .map((r) => String(idOf(r.payment_request)))
+    );
+    const applied = here.reduce((s, r) => s + cents(r.amount), 0) / 100;
+    // The page needs neither the transaction's links nor its PaymentIntent keys.
+    const { payment_request: _link, metadata: _meta, ...rest } = tx as StoredPayment;
+    out.push({ ...rest, covers: Math.max(1, paid.size), applied });
+  }
+  return out.sort((a, b) => time(a.date_created) - time(b.date_created));
+}
+
+/** The fund a charge is in, by name: its own, else the community's operating fund. */
+export function chargeFundName(
+  charge: { fund?: { name?: string | null } | string | null },
+  operating: { name?: string | null } | null | undefined
+): string | null {
+  const own = charge.fund && typeof charge.fund === "object" ? charge.fund.name : null;
+  return own || operating?.name || null;
+}
+
 /**
  * The receipt, for a paid charge only. A charge paid in parts names each
  * method once. When a payment covers several charges its amount is all of
@@ -140,11 +220,14 @@ export function chargeReceipt(charge: DetailCharge, payments: DetailPayment[]): 
   const last = payments[payments.length - 1];
   const shared = payments.some((p) => (p.covers ?? 1) > 1);
   const paidTotal = payments.reduce((s, p) => s + num(p.amount), 0);
+  // From allocations, what this charge took is known exactly (an overpayment's
+  // credit and other charges' shares left out).
+  const applied = Math.round(payments.reduce((s, p) => s + (p.applied ?? 0), 0) * 100) / 100;
   const ownShare = num(charge.amount_paid) || num(charge.amount);
   const methods = [...new Set(payments.map(paymentMethodLabel))];
   return {
     paidOn: charge.paid_at ?? last?.date_created ?? null,
-    amount: shared || paidTotal <= 0 ? ownShare : paidTotal,
+    amount: applied > 0 ? applied : shared || paidTotal <= 0 ? ownShare : paidTotal,
     method: methods.length ? methods.join(", ") : "Not recorded",
     reference: last ? paymentReference(last) : `HOA-${String(charge.id).slice(0, 8).toUpperCase()}`,
     receiptUrl: last?.receipt_url ?? null,

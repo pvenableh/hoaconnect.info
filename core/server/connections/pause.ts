@@ -8,10 +8,16 @@
  * the Stripe webhook when its reconcile turns an add-on off. Turning an add-on
  * back on does not resume anything: an admin resumes each connection (PATCH
  * status `active`), so nothing starts reading again unseen.
+ *
+ * A Plaid connection is the exception that cannot simply wait (Decided 5):
+ * Plaid bills each Item while its token is valid, so pausing one removes the
+ * Item at Plaid first. A row whose removal fails is left as it was (logged),
+ * not paused: it would keep billing unseen.
  */
 import { readItems, updateItems } from "@directus/sdk";
 import { connectionCategoriesTurnedOff } from "#core/shared/billing/addons";
 import type { ConnectionCategory } from "#core/shared/connections/records";
+import { dropPlaidItem, readPlaidRows } from "#core/server/utils/bank";
 import { clearConnectionCache } from "./list-cache";
 
 /** Pause every connection of `categories` in `orgId` that is not paused yet. Returns how many. */
@@ -21,11 +27,20 @@ export async function pauseConnections(orgId: string, categories: readonly Conne
   const rows = ((await directus.request(
     readItems("hoa_connections" as any, {
       filter: { organization: { _eq: orgId }, category: { _in: [...categories] }, status: { _neq: "paused" } },
-      fields: ["id"],
+      fields: ["id", "provider"],
       limit: -1,
     } as any)
-  )) ?? []) as Array<{ id: string }>;
-  const ids = rows.map((r) => r.id).filter(Boolean);
+  )) ?? []) as Array<{ id: string; provider?: string | null }>;
+  const failed = new Set<string>();
+  for (const sealed of await readPlaidRows(rows.filter((r) => r.provider === "plaid").map((r) => r.id))) {
+    try {
+      await dropPlaidItem(sealed);
+    } catch (e) {
+      failed.add(sealed.id);
+      console.error(`[connections] ${sealed.id}: Plaid Item not removed; left as it was:`, (e as { data?: { reason?: string } })?.data?.reason ?? "error");
+    }
+  }
+  const ids = rows.map((r) => r.id).filter((id) => id && !failed.has(id));
   if (!ids.length) return 0;
   await directus.request(updateItems("hoa_connections" as any, ids, { status: "paused" } as any, { fields: ["id"] } as any));
   clearConnectionCache(ids);
