@@ -121,7 +121,7 @@ watch(photoOpen, (open) => {
 onBeforeUnmount(dropPhoto);
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const METHOD: Record<string, string> = { face: "Face", pin: "PIN", mobile: "Phone", card: "Card", fob: "Fob", remote: "Remote unlock" };
+const METHOD: Record<string, string> = { face: "Face", pin: "PIN", mobile: "Phone", card: "Card", fob: "Fob", remote: "Remote unlock", exit: "Exit button", visitor: "Visitor" };
 const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + m.slice(1) : "—");
 </script>
 

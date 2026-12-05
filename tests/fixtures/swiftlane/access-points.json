@@ -1,9 +1,0 @@
-{
-  "count": 2,
-  "next": null,
-  "previous": null,
-  "results": [
-    { "id": "ap_front", "name": "Front Lobby" },
-    { "id": "ap_garage", "name": "Garage Gate" }
-  ]
-}

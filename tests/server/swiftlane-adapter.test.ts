@@ -1,26 +1,32 @@
 /**
  * The Swiftlane adapter (docs/spec-connections.md, "Adapters"; Build order 3),
- * against stubbed fetch and the hand-written fixtures in
- * tests/fixtures/swiftlane/ (every shape a guess until the step 6 live check).
+ * against stubbed fetch and the fixtures in tests/fixtures/swiftlane/ (the
+ * real shapes from the 2026-12-05 live check, every value invented).
  *
  * Covered: the base URL, the `api-token` header and the signal on every
- * fetch; events, people (with tenant names), doors (with the 404 fallback);
- * paging; the loose readers; a photo through the allowed hosts only, the
- * token never sent off Swiftlane; non-2xx → ProviderHttpError with the body
- * unread; a bad answer → provider_down; and through withConnection, a
- * timeout and a 401 that sets the connection `failing`.
+ * fetch; the `{ data: { … }, metadata: { has_next } }` envelope; events (the
+ * `*_id_str` ids, RFC 1123 times, results and methods, motion left out),
+ * people (units from tenants/), doors (from sites/); paging; a photo from the
+ * feed's signed S3 URL, remembered or found again in the feed, never with the
+ * token and never off the bucket; non-2xx → ProviderHttpError with the body
+ * unread; a bad answer → provider_down; and through withConnection, a timeout
+ * and a 401 that sets the connection `failing`.
  */
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   SWIFTLANE_BASE_URL,
+  SWIFTLANE_PHOTO_SEARCH_PAGES,
+  clearSwiftlanePhotoMemory,
+  sniffImageType,
   swiftlaneAdapter,
   swiftlaneDoorOf,
   swiftlaneEventOf,
   swiftlanePersonOf,
   swiftlanePhotoTarget,
+  swiftlaneUnitOf,
 } from "#core/server/connections/swiftlane";
 import { ProviderFailure, ProviderHttpError } from "#core/server/connections/call";
 
@@ -30,6 +36,21 @@ const FIX = join(__dirname, "..", "fixtures", "swiftlane");
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIX, name), "utf8"));
 const TOKEN = "test-token-not-real-0000";
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+const PHOTO_HOST = "prod-sp-workspaces.s3.amazonaws.com";
+
+/** Event ids in the fixture, newest first. */
+const EV = {
+  faceGranted: "1063321738511342901",
+  unrecognized: "1063321738511342900",
+  motion: "1063321738511342899",
+  exitButton: "1063321738511342898",
+  pin: "1063321738511342897",
+  visitor: "1063321738511342896",
+  incorrectPin: "1063321738511342895",
+  denied: "1063321738511342894",
+  mobile: "1063321738511342893",
+} as const;
+const DOOR = "1000000000000000824";
 
 interface Call {
   url: string;
@@ -62,31 +83,36 @@ function stubFetch(route: Route) {
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+/** S3 serves the photos as octet-stream. */
+const s3Image = (bytes: Uint8Array = JPEG, type = "binary/octet-stream") =>
+  new Response(bytes, { status: 200, headers: { "content-type": type, "content-length": String(bytes.byteLength) } });
 
-/** The fixtures, served at their guessed paths. */
+/** The fixtures, served at their real paths; every photo on the bucket answers JPEG bytes. */
 function fixtureRoutes(extra: Route = () => undefined): Route {
   return (url) => {
-    const p = url.pathname.replace("/api/v1/", "");
     const own = extra(url);
     if (own) return own;
+    const p = url.pathname.replace("/api/v1/", "");
     if (url.origin === "https://admin.swiftlane.com") {
       if (p === "event-feed/") return json(fixture("event-feed.page1.json"));
-      if (p === "event-feed/ev_9001/") return json(fixture("event-feed.event.json"));
       if (p === "users/") return json(fixture("users.page1.json"));
       if (p === "tenants/") return json(fixture("tenants.json"));
-      if (p === "access-points/") return json(fixture("access-points.json"));
+      if (p === "sites/") return json(fixture("sites.json"));
     }
-    if (url.toString() === "https://storage.googleapis.com/example-swiftlane-events/ev_9001.jpg") {
-      return new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg", "content-length": String(JPEG.byteLength) } });
-    }
+    if (url.hostname === PHOTO_HOST) return s3Image();
     return undefined;
   };
 }
 
-function adapter(route: Route = fixtureRoutes(), signal = new AbortController().signal) {
+function adapter(route: Route = fixtureRoutes(), signal = new AbortController().signal, token = TOKEN) {
   const f = stubFetch(route);
-  return { a: swiftlaneAdapter(TOKEN, { fetch: f.fn, signal }), ...f };
+  return { a: swiftlaneAdapter(token, { fetch: f.fn, signal }), ...f };
 }
+
+const feedRow = (id: string) => (fixture("event-feed.page1.json").data.events_feed as any[]).find((r) => r.id_str === id);
+const feed = (rows: unknown[], hasNext = false) => json({ data: { events_feed: rows }, metadata: { has_next: hasNext, has_prev: false, total_count: rows.length } });
+
+beforeEach(() => clearSwiftlanePhotoMemory());
 
 describe("every call", () => {
   it("goes to the base URL with the api-token header, the signal, JSON accepted, and no redirects", async () => {
@@ -96,9 +122,11 @@ describe("every call", () => {
     await a.listPeople({});
     await a.listDoors();
     await a.test();
-    expect(calls.length).toBeGreaterThanOrEqual(5);
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/event-feed/", "/api/v1/users/", "/api/v1/tenants/", "/api/v1/sites/", "/api/v1/users/"]);
     for (const c of calls) {
       expect(c.url.startsWith(SWIFTLANE_BASE_URL)).toBe(true);
+      // Every path keeps its trailing slash: without it Swiftlane answers 308 to http://.
+      expect(new URL(c.url).pathname.endsWith("/")).toBe(true);
       expect(c.headers["api-token"]).toBe(TOKEN);
       expect(c.headers.accept).toBe("application/json");
       expect(c.signal).toBe(signal);
@@ -107,6 +135,7 @@ describe("every call", () => {
   });
 
   it("a non-2xx throws ProviderHttpError with the status only, and the body is dropped unread", async () => {
+    // 401 without a token, 403 with a wrong one (both seen live); the rest for safety.
     for (const status of [401, 403, 429, 500, 503]) {
       const { a, cancelled } = adapter(() => new Response("secret error body: internal stack", { status }));
       const e = await a.listEvents({}).catch((x) => x);
@@ -117,11 +146,13 @@ describe("every call", () => {
     }
   });
 
-  it("an answer that is not JSON, or not a list, is provider_down", async () => {
+  it("an answer that is not JSON, or not the data envelope, is provider_down", async () => {
     const notJson = adapter(() => new Response("<html>", { status: 200 }));
     await expect(notJson.a.listEvents({})).rejects.toMatchObject({ reason: "provider_down" });
-    const notList = adapter(() => json({ detail: "odd" }));
-    await expect(notList.a.listPeople({})).rejects.toBeInstanceOf(ProviderFailure);
+    const bare = adapter(() => json([{ id_str: "1" }]));
+    await expect(bare.a.listPeople({})).rejects.toBeInstanceOf(ProviderFailure);
+    const wrongName = adapter(() => json({ data: { results: [] }, metadata: {} }));
+    await expect(wrongName.a.listDoors()).rejects.toMatchObject({ reason: "provider_down" });
   });
 
   it("an abort reaches the caller as an AbortError (withConnection maps it to provider_timeout)", async () => {
@@ -136,22 +167,40 @@ describe("every call", () => {
 });
 
 describe("listEvents", () => {
-  it("reads event-feed/ with page and per_page and maps each event", async () => {
+  it("reads event-feed/ with page and per_page and maps each event, motion left out", async () => {
     const { a, calls } = adapter();
-    const out = await a.listEvents({ perPage: 3 });
+    const out = await a.listEvents({ perPage: 9 });
     const u = new URL(calls[0]!.url);
     expect(u.pathname).toBe("/api/v1/event-feed/");
     expect(u.searchParams.get("page")).toBe("1");
-    expect(u.searchParams.get("per_page")).toBe("3");
+    expect(u.searchParams.get("per_page")).toBe("9");
     expect(out.next).toBe("2");
+    const ev = (id: string, at: string, person: { id: string; name: string } | null, method: string, result: string, hasPhoto: boolean) => ({
+      id,
+      at,
+      door: "Main Door",
+      doorId: DOOR,
+      person,
+      method,
+      result,
+      hasPhoto,
+    });
+    const A = { id: "1000000000000000101", name: "Resident A" };
+    const B = { id: "1000000000000000102", name: "Resident B" };
+    const C = { id: "1000000000000000103", name: "Resident C" };
     expect(out.events).toEqual([
-      { id: "ev_9001", at: "2026-12-03T18:42:10.000Z", door: "Front Lobby", doorId: "ap_front", person: { id: "u_101", name: "Rowan Invented" }, method: "face", result: "granted", hasPhoto: true },
-      { id: "ev_9000", at: "2026-12-03T18:30:00.000Z", door: "Garage Gate", doorId: "ap_garage", person: null, method: "pin", result: "denied", hasPhoto: false },
-      { id: "ev_8999", at: "2026-12-03T17:05:44.000Z", door: "Front Lobby", doorId: "ap_front", person: { id: "u_102", name: "Sloane Madeup" }, method: "mobile", result: "granted", hasPhoto: false },
+      ev(EV.faceGranted, "2026-12-05T12:28:10.000Z", A, "face", "granted", true),
+      ev(EV.unrecognized, "2026-12-05T12:20:02.000Z", null, "face", "denied", true),
+      ev(EV.exitButton, "2026-12-05T11:58:31.000Z", null, "exit", "granted", false),
+      ev(EV.pin, "2026-12-05T11:40:00.000Z", B, "pin", "granted", true),
+      ev(EV.visitor, "2026-12-05T11:31:12.000Z", A, "visitor", "granted", true),
+      ev(EV.incorrectPin, "2026-12-05T11:02:09.000Z", null, "pin", "denied", true),
+      ev(EV.denied, "2026-12-05T10:45:57.000Z", C, "face", "denied", true),
+      ev(EV.mobile, "2026-12-05T10:30:00.000Z", B, "mobile", "granted", false),
     ]);
   });
 
-  it("the cursor is the page number; per_page is clamped to 1–100", async () => {
+  it("the cursor is the page number; per_page is clamped to 1–100 (Swiftlane's own cap)", async () => {
     const { a, calls } = adapter();
     await a.listEvents({ cursor: "3", perPage: 500 });
     await a.listEvents({ cursor: "nonsense", perPage: 0 });
@@ -161,144 +210,197 @@ describe("listEvents", () => {
     expect(new URL(calls[1]!.url).searchParams.get("per_page")).toBe("25");
   });
 
-  it("door, result and since filter the page", async () => {
-    const { a } = adapter();
-    expect((await a.listEvents({ door: "ap_front" })).events.map((e) => e.id)).toEqual(["ev_9001", "ev_8999"]);
-    expect((await a.listEvents({ result: "denied" })).events.map((e) => e.id)).toEqual(["ev_9000"]);
-    expect((await a.listEvents({ since: "2026-12-03T18:00:00Z" })).events.map((e) => e.id)).toEqual(["ev_9001", "ev_9000"]);
+  it("door, result and since filter the page (the feed takes no filters)", async () => {
+    const { a, calls } = adapter();
+    expect((await a.listEvents({ door: DOOR })).events).toHaveLength(8);
+    expect((await a.listEvents({ door: "1000000000000000999" })).events).toEqual([]);
+    expect((await a.listEvents({ result: "denied" })).events.map((e) => e.id)).toEqual([EV.unrecognized, EV.incorrectPin, EV.denied]);
+    expect((await a.listEvents({ since: "2026-12-05T11:40:00Z" })).events.map((e) => e.id)).toEqual([EV.faceGranted, EV.unrecognized, EV.exitButton, EV.pin]);
+    // Nothing but page and per_page is sent.
+    for (const c of calls) expect([...new URL(c.url).searchParams.keys()]).toEqual(["page", "per_page"]);
   });
 
-  it("a bare array answer works; next comes from a full page", async () => {
-    const rows = fixture("event-feed.page1.json").results;
-    const { a } = adapter(() => json(rows));
-    expect((await a.listEvents({ perPage: 3 })).next).toBe("2");
-    expect((await a.listEvents({ perPage: 10 })).next).toBeNull();
-  });
-
-  it("the last page has next null (DRF `next: null`)", async () => {
-    const body = { ...fixture("event-feed.page1.json"), next: null };
+  it("next comes from metadata.has_next", async () => {
+    const body = fixture("event-feed.page1.json");
+    body.metadata.has_next = false;
     const { a } = adapter(() => json(body));
-    expect((await a.listEvents({ perPage: 3 })).next).toBeNull();
+    expect((await a.listEvents({})).next).toBeNull();
   });
 });
 
-describe("the loose readers (guessed field names)", () => {
-  it("events under other names: flat fields, epoch seconds, boolean outcome", () => {
-    expect(
-      swiftlaneEventOf({ event_id: 77, created_at: 1764787200, door_name: "Side door", door_id: "d9", user_id: "u1", user_name: "Ari Notreal", method: "Card", access_granted: false, photo_url: "https://x.swiftlane.com/p.jpg" })
-    ).toEqual({ id: "77", at: "2025-12-03T18:40:00.000Z", door: "Side door", doorId: "d9", person: { id: "u1", name: "Ari Notreal" }, method: "card", result: "denied", hasPhoto: true });
-    expect(swiftlaneEventOf({ id: "x" })).toBeNull();
-    expect(swiftlaneEventOf({ id: "x", timestamp: "2026-01-01T00:00:00Z", event_type: "unlock_failed" })?.result).toBe("denied");
+describe("the readers", () => {
+  it("events: ids from the _str fields only, never the unsafe numbers", () => {
+    const row = feedRow(EV.faceGranted);
+    expect(String(row.id)).not.toBe(EV.faceGranted); // parsed as a number, it has already lost digits
+    expect(swiftlaneEventOf({ ...row, id_str: "None" })).toBeNull();
+    expect(swiftlaneEventOf({ ...row, created_at: "not a date" })).toBeNull();
+    expect(swiftlaneEventOf({ ...row, access_point_id_str: "None" })?.doorId).toBeNull();
+    expect(swiftlaneEventOf({ ...row, access_type: "Some New Way" })?.method).toBe("some_new_way");
   });
 
-  it("people: name parts, tenant inline or by id, active from several flags", () => {
-    const tenants = new Map([["t1", "Unit 1"]]);
-    expect(swiftlanePersonOf({ id: "a", name: "Mae Fake", tenant: { id: "t9", name: "Unit 9" }, status: "suspended" })).toEqual({ id: "a", name: "Mae Fake", email: null, unit: "Unit 9", active: false });
-    expect(swiftlanePersonOf({ uuid: "b", first_name: "Lu", tenant_id: "t1", is_suspended: false }, tenants)).toEqual({ id: "b", name: "Lu", email: null, unit: "Unit 1", active: true });
-    expect(swiftlanePersonOf({ name: "no id" })).toBeNull();
+  it("events: an exit button names itself in employee_name, but is no person", () => {
+    expect(swiftlaneEventOf(feedRow(EV.exitButton))?.person).toBeNull();
+  });
+
+  it("events: motion is not an entry", () => {
+    expect(swiftlaneEventOf(feedRow(EV.motion))).toBeNull();
+  });
+
+  it("people: name parts, status, unit by id", () => {
+    const [a, b, c] = fixture("users.page1.json").data.users;
+    const units = new Map([["1000000000000000101", "101"]]);
+    expect(swiftlanePersonOf(a, units)).toEqual({ id: "1000000000000000101", name: "Resident A", email: "a@example.com", unit: "101", active: true });
+    expect(swiftlanePersonOf(b, units)?.active).toBe(true); // Invite Sent
+    expect(swiftlanePersonOf(c, units)).toMatchObject({ unit: null, active: false }); // Deactivated
+    expect(swiftlanePersonOf({ ...a, id_str: "None" })).toBeNull();
+    expect(swiftlanePersonOf({ ...a, first_name: null, last_name: null })?.name).toBe("a@example.com");
+  });
+
+  it("units: the part of display_name before its colon", () => {
+    expect(swiftlaneUnitOf({ display_name: "204: Household B", name: "Household B" })).toBe("204");
+    expect(swiftlaneUnitOf({ display_name: "Penthouse", name: "x" })).toBe("Penthouse");
+    expect(swiftlaneUnitOf({ display_name: null, name: "Household C" })).toBe("Household C");
   });
 
   it("doors", () => {
-    expect(swiftlaneDoorOf({ id: 5, display_name: "Pool gate" })).toEqual({ id: "5", name: "Pool gate" });
-    expect(swiftlaneDoorOf({ id: "6" })).toEqual({ id: "6", name: "Door 6" });
-    expect(swiftlaneDoorOf({ name: "no id" })).toBeNull();
+    const ap = fixture("sites.json").data.sites[0].access_points[0];
+    expect(swiftlaneDoorOf(ap)).toEqual({ id: DOOR, name: "Main Door" });
+    expect(swiftlaneDoorOf({ ...ap, short_name: null })).toEqual({ id: DOOR, name: "Main Door" });
+    expect(swiftlaneDoorOf({ ...ap, short_name: null, description: null })).toEqual({ id: DOOR, name: "Door 0824" });
+    expect(swiftlaneDoorOf({ ...ap, id_str: "None" })).toBeNull();
   });
 });
 
 describe("listPeople", () => {
-  it("reads users/ and names each unit from tenants/", async () => {
+  it("reads users/ and names each unit from the tenants' user lists", async () => {
     const { a, calls } = adapter();
     const out = await a.listPeople({});
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/users/", "/api/v1/tenants/"]);
+    expect(new URL(calls[0]!.url).searchParams.get("per_page")).toBe("50");
     expect(out).toEqual({
       items: [
-        { id: "u_101", name: "Rowan Invented", email: "rowan@example.com", unit: "Unit 4A", active: true },
-        { id: "u_102", name: "Sloane Madeup", email: "sloane@example.com", unit: "Unit 2C", active: true },
-        { id: "u_103", name: "Quinn Fictional", email: "quinn@example.com", unit: null, active: false },
+        { id: "1000000000000000101", name: "Resident A", email: "a@example.com", unit: "101", active: true },
+        { id: "1000000000000000102", name: "Resident B", email: "b@example.com", unit: "204", active: true },
+        { id: "1000000000000000103", name: "Resident C", email: "c@example.com", unit: null, active: false },
       ],
       next: null,
     });
   });
 
-  it("does not read tenants/ when every user carries its unit", async () => {
-    const { a, calls } = adapter(() => json({ next: null, results: [{ id: "u1", name: "A", unit_name: "3B" }] }));
-    expect((await a.listPeople({})).items[0]!.unit).toBe("3B");
-    expect(calls).toHaveLength(1);
+  it("follows tenants' has_next, at most three pages; an empty users page reads no tenants", async () => {
+    const tenants = fixture("tenants.json");
+    tenants.metadata.has_next = true;
+    const many = adapter(fixtureRoutes((u) => (u.pathname === "/api/v1/tenants/" ? json(tenants) : undefined)));
+    await many.a.listPeople({});
+    expect(many.calls.filter((c) => c.url.includes("/tenants/")).map((c) => new URL(c.url).searchParams.get("page"))).toEqual(["1", "2", "3"]);
+    const none = adapter(() => json({ data: { users: [] }, metadata: { has_next: false } }));
+    expect(await none.a.listPeople({})).toEqual({ items: [], next: null });
+    expect(none.calls).toHaveLength(1);
   });
 });
 
 describe("listDoors", () => {
-  it("reads access-points/", async () => {
-    const { a } = adapter();
-    expect(await a.listDoors()).toEqual([
-      { id: "ap_front", name: "Front Lobby" },
-      { id: "ap_garage", name: "Garage Gate" },
-    ]);
-  });
-
-  it("falls back to doors/ after a 404, and throws 404 when neither exists", async () => {
-    const fallback = adapter((u) => (u.pathname === "/api/v1/doors/" ? json([{ id: "d1", name: "Door one" }]) : undefined));
-    expect(await fallback.a.listDoors()).toEqual([{ id: "d1", name: "Door one" }]);
-    expect(fallback.calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/access-points/", "/api/v1/doors/"]);
-    const neither = adapter(() => undefined);
-    await expect(neither.a.listDoors()).rejects.toMatchObject({ status: 404 });
+  it("reads every site's access points from sites/", async () => {
+    const { a, calls } = adapter();
+    expect(await a.listDoors()).toEqual([{ id: DOOR, name: "Main Door" }]);
+    expect(calls.map((c) => c.url)).toEqual([`${SWIFTLANE_BASE_URL}sites/?page=1&per_page=100`]);
   });
 });
 
 describe("eventPhoto", () => {
-  it("reads the event, then its image, without the token off Swiftlane", async () => {
+  it("a photo the feed listed is fetched from its signed URL, with no second feed read and no token", async () => {
     const { a, calls } = adapter();
-    const img = await a.eventPhoto("ev_9001");
+    await a.listEvents({});
+    const img = await a.eventPhoto(EV.faceGranted);
     expect(img?.contentType).toBe("image/jpeg");
     expect([...(img?.bytes ?? [])]).toEqual([...JPEG]);
-    expect(calls.map((c) => c.url)).toEqual([
-      `${SWIFTLANE_BASE_URL}event-feed/ev_9001/`,
-      "https://storage.googleapis.com/example-swiftlane-events/ev_9001.jpg",
-    ]);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.url).toBe(feedRow(EV.faceGranted).photo_path);
+    expect(new URL(calls[1]!.url).hostname).toBe(PHOTO_HOST);
     expect(calls[1]!.headers["api-token"]).toBeUndefined();
     expect(calls[1]!.redirect).toBe("error");
   });
 
-  it("null for an unknown event, an event without a photo, a missing image, or an id that is not an id", async () => {
-    const noPhoto = adapter((u) => (u.pathname === "/api/v1/event-feed/ev_1/" ? json({ id: "ev_1", timestamp: "2026-01-01T00:00:00Z" }) : undefined));
-    expect(await noPhoto.a.eventPhoto("ev_1")).toBeNull();
-    expect(await noPhoto.a.eventPhoto("ev_unknown")).toBeNull();
-    const gone = adapter(fixtureRoutes((u) => (u.hostname === "storage.googleapis.com" ? new Response("", { status: 404 }) : undefined)));
-    expect(await gone.a.eventPhoto("ev_9001")).toBeNull();
+  it("a photo not remembered is found in the feed's pages of 100, up to the limit", async () => {
+    const { a, calls } = adapter();
+    expect((await a.eventPhoto(EV.denied))?.contentType).toBe("image/jpeg");
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/event-feed/", new URL(feedRow(EV.denied).photo_path).pathname]);
+    expect(new URL(calls[0]!.url).searchParams.get("per_page")).toBe("100");
+
+    clearSwiftlanePhotoMemory();
+    const other = { ...feedRow(EV.pin), id_str: "1000000000000000555" };
+    const far = adapter((u) => (u.pathname === "/api/v1/event-feed/" ? feed([other], true) : undefined));
+    expect(await far.a.eventPhoto(EV.denied)).toBeNull();
+    expect(far.calls).toHaveLength(SWIFTLANE_PHOTO_SEARCH_PAGES);
+    const short = adapter((u) => (u.pathname === "/api/v1/event-feed/" ? feed([other], false) : undefined));
+    expect(await short.a.eventPhoto(EV.denied)).toBeNull();
+    expect(short.calls).toHaveLength(1);
+  });
+
+  it("photos are remembered per token: another connection does not get this one's URL", async () => {
+    const one = adapter();
+    await one.a.listEvents({});
+    const two = adapter(() => feed([]), undefined, "another-token-0000");
+    expect(await two.a.eventPhoto(EV.faceGranted)).toBeNull();
+    expect(two.calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/event-feed/"]);
+  });
+
+  it("null for an event without a photo, a gone image, or an id that is not an id", async () => {
+    const { a, calls } = adapter();
+    expect(await a.eventPhoto(EV.exitButton)).toBeNull();
+    expect(calls).toHaveLength(1);
+    const gone = adapter(fixtureRoutes((u) => (u.hostname === PHOTO_HOST ? new Response("", { status: 404 }) : undefined)));
+    expect(await gone.a.eventPhoto(EV.faceGranted)).toBeNull();
     const odd = adapter();
-    expect(await odd.a.eventPhoto("../users")).toBeNull();
+    for (const id of ["../users", "ev_1", "", "1".repeat(31)]) expect(await odd.a.eventPhoto(id)).toBeNull();
     expect(odd.calls).toHaveLength(0);
   });
 
-  it("refuses a photo URL off the allowed hosts, without fetching it", async () => {
-    for (const url of ["http://storage.googleapis.com/a.jpg", "https://evil.example.com/a.jpg", "https://169.254.169.254/latest", "https://user:pw@x.swiftlane.com/a.jpg", "https://swiftlane.com.evil.io/a.jpg"]) {
-      const { a, calls } = adapter((u) => (u.pathname === "/api/v1/event-feed/e1/" ? json({ id: "e1", timestamp: "2026-01-01T00:00:00Z", image_url: url }) : undefined));
-      await expect(a.eventPhoto("e1")).rejects.toMatchObject({ reason: "provider_down" });
+  it("an expired signature is not reused: the feed is read again", async () => {
+    const expired = { ...feedRow(EV.faceGranted), photo_path: feedRow(EV.faceGranted).photo_path.replace("Expires=4102444800", "Expires=1000") };
+    const { a, calls } = adapter(fixtureRoutes((u) => (u.pathname === "/api/v1/event-feed/" ? feed([expired]) : undefined)));
+    await a.listEvents({});
+    await a.eventPhoto(EV.faceGranted);
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/event-feed/", "/api/v1/event-feed/", new URL(expired.photo_path).pathname]);
+  });
+
+  it("refuses a photo URL off the bucket, without fetching it", async () => {
+    for (const url of [
+      "http://prod-sp-workspaces.s3.amazonaws.com/a.jpg",
+      "https://prod-sp-user-photos.s3.amazonaws.com/a.jpg",
+      "https://evil.example.com/a.jpg",
+      "https://169.254.169.254/latest",
+      "https://user:pw@prod-sp-workspaces.s3.amazonaws.com/a.jpg",
+      "https://prod-sp-workspaces.s3.amazonaws.com.evil.io/a.jpg",
+      "https://admin.swiftlane.com/media/a.jpg",
+    ]) {
+      const row = { ...feedRow(EV.faceGranted), photo_path: url };
+      const { a, calls } = adapter((u) => (u.pathname === "/api/v1/event-feed/" ? feed([row]) : undefined));
+      await expect(a.eventPhoto(EV.faceGranted)).rejects.toMatchObject({ reason: "provider_down" });
       expect(calls).toHaveLength(1);
     }
   });
 
-  it("sends the token to a Swiftlane-hosted image, and refuses what is not an image", async () => {
-    const ok = adapter((u) =>
-      u.pathname === "/api/v1/event-feed/e2/"
-        ? json({ id: "e2", timestamp: "2026-01-01T00:00:00Z", image_url: "/media/e2.png" })
-        : u.pathname === "/media/e2.png"
-          ? new Response(JPEG, { headers: { "content-type": "image/png" } })
-          : undefined
-    );
-    expect((await ok.a.eventPhoto("e2"))?.contentType).toBe("image/png");
-    expect(ok.calls[1]!.url).toBe("https://admin.swiftlane.com/media/e2.png");
-    expect(ok.calls[1]!.headers["api-token"]).toBe(TOKEN);
-
-    const html = adapter(fixtureRoutes((u) => (u.hostname === "storage.googleapis.com" ? new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } }) : undefined)));
-    await expect(html.a.eventPhoto("ev_9001")).rejects.toMatchObject({ reason: "provider_down" });
+  it("takes the type from the bytes, and refuses what is not an image", async () => {
+    const svg = adapter(fixtureRoutes((u) => (u.hostname === PHOTO_HOST ? s3Image(new TextEncoder().encode("<svg/>")) : undefined)));
+    await expect(svg.a.eventPhoto(EV.faceGranted)).rejects.toMatchObject({ reason: "provider_down" });
+    const html = adapter(fixtureRoutes((u) => (u.hostname === PHOTO_HOST ? s3Image(JPEG, "text/html") : undefined)));
+    await expect(html.a.eventPhoto(EV.faceGranted)).rejects.toMatchObject({ reason: "provider_down" });
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const ok = adapter(fixtureRoutes((u) => (u.hostname === PHOTO_HOST ? s3Image(png, "image/png") : undefined)));
+    expect((await ok.a.eventPhoto(EV.faceGranted))?.contentType).toBe("image/png");
   });
 
-  it("the photo target rules", () => {
-    expect(swiftlanePhotoTarget("https://cdn.swiftlane.com/x.jpg")).toEqual({ url: "https://cdn.swiftlane.com/x.jpg", withToken: true });
-    expect(swiftlanePhotoTarget("https://storage.googleapis.com/b/x.jpg")).toEqual({ url: "https://storage.googleapis.com/b/x.jpg", withToken: false });
-    expect(swiftlanePhotoTarget("https://storage.googleapis.com:8443/b/x.jpg")).toBeNull();
+  it("the photo target and sniffing rules", () => {
+    const signed = "https://prod-sp-workspaces.s3.amazonaws.com/1/failed_access/2/3.jpg?AWSAccessKeyId=A&Signature=S&Expires=1";
+    expect(swiftlanePhotoTarget(signed)).toBe(signed);
+    expect(swiftlanePhotoTarget("https://prod-sp-workspaces.s3.us-west-2.amazonaws.com/x.jpg")).toBe("https://prod-sp-workspaces.s3.us-west-2.amazonaws.com/x.jpg");
+    expect(swiftlanePhotoTarget("https://prod-sp-workspaces.s3.amazonaws.com:8443/x.jpg")).toBeNull();
+    expect(swiftlanePhotoTarget("/media/x.jpg")).toBeNull();
     expect(swiftlanePhotoTarget("javascript:alert(1)")).toBeNull();
+    expect(sniffImageType(JPEG)).toBe("image/jpeg");
+    expect(sniffImageType(new TextEncoder().encode("RIFF0000WEBPVP8 "))).toBe("image/webp");
+    expect(sniffImageType(new Uint8Array([0x3c, 0x73]))).toBeNull();
   });
 });
 
@@ -353,7 +455,7 @@ describe("through withConnection", () => {
   it("opens the sealed token and sends it", async () => {
     const f = useFetch(fixtureRoutes());
     const out = await mod.withConnection(row(), (a) => (a as any).listDoors(), { keys });
-    expect(out).toHaveLength(2);
+    expect(out).toEqual([{ id: DOOR, name: "Main Door" }]);
     expect(f.calls[0]!.headers["api-token"]).toBe(TOKEN);
   });
 

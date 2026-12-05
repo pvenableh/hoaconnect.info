@@ -1,0 +1,67 @@
+{
+  "data": {
+    "sites": [
+      {
+        "access_point_count": 1,
+        "access_points": [
+          {
+            "access_groups": null,
+            "access_schedules": [],
+            "address": "1 Example St, Example City, ST 00000",
+            "cameras": null,
+            "color": "#00e5ff",
+            "compact_reader_serial_number": null,
+            "company_id": 1000000000000000001,
+            "company_id_str": "1000000000000000001",
+            "created_at": "2025-01-01T00:00:00.000000",
+            "description": "Main Door",
+            "elevators": null,
+            "has_compact_reader": null,
+            "has_stid_reader": null,
+            "has_zk_reader": null,
+            "id": 1000000000000000824,
+            "id_str": "1000000000000000824",
+            "is_live_view_and_call_back": null,
+            "is_reset_app_enabled": null,
+            "key_card_readers": null,
+            "last_live_view_updated_at": "2026-12-05T12:00:00.000000",
+            "live_photo_url": "1000000000000000001/live-view/1000000000000000824.jpg",
+            "lock_status": null,
+            "photo_path": null,
+            "reader_model": null,
+            "reader_serial_number": null,
+            "relay_mapping": null,
+            "remote_unlock": null,
+            "schedule": null,
+            "settings": null,
+            "short_name": "Main Door",
+            "site_id": 1000000000000000003,
+            "site_id_str": "1000000000000000003",
+            "site_name": null,
+            "status": "ACTIVE",
+            "timezone": null,
+            "unlock_methods": null,
+            "updated_at": "2026-12-05T12:00:00.000000",
+            "user_group_schedule_enabled": null,
+            "user_groups_with_schedule": null
+          }
+        ],
+        "address": "1 Example St, Example City, ST 00000",
+        "country": "United States",
+        "floors": null,
+        "id": 1000000000000000003,
+        "id_str": "1000000000000000003",
+        "name": "Example St",
+        "phone_number": "",
+        "site_activated_at": null,
+        "status": null,
+        "timezone": "America/New_York"
+      }
+    ]
+  },
+  "metadata": {
+    "has_next": false,
+    "has_prev": false,
+    "total_count": 1
+  }
+}

@@ -462,7 +462,7 @@ describe("GET people and doors", () => {
 describe("provider errors, through the Swiftlane adapter", () => {
   it("a 500 answers 502 provider_down with our sentence, never the body", async () => {
     swiftlaneAnswering(() => new Response("Traceback: db at 10.0.0.5 password=hunter2", { status: 500 }));
-    for (const r of [() => call("events"), () => call("people"), () => call("doors"), () => call("photo", {}, "ev_1")]) {
+    for (const r of [() => call("events"), () => call("people"), () => call("doors"), () => call("photo", {}, "1063321738511342901")]) {
       const e = await r().catch((x) => x);
       expect(e).toMatchObject({ statusCode: 502, data: { reason: "provider_down" } });
       expect(JSON.stringify({ m: e.statusMessage, d: e.data })).not.toMatch(/Traceback|hunter2|10\.0\.0\.5/);
@@ -480,13 +480,13 @@ describe("provider errors, through the Swiftlane adapter", () => {
 
   it("a good answer maps through: the token sent, the view logged", async () => {
     const calls = swiftlaneAnswering((u) =>
-      u.pathname === "/api/v1/access-points/"
-        ? new Response(JSON.stringify({ next: null, results: [{ id: "ap1", name: "Gate" }] }), { status: 200 })
+      u.pathname === "/api/v1/sites/"
+        ? new Response(JSON.stringify({ data: { sites: [{ id_str: "10", access_points: [{ id_str: "11", short_name: "Gate" }] }] }, metadata: { has_next: false } }), { status: 200 })
         : new Response("", { status: 404 })
     );
     const { body } = await call("doors");
-    expect(body).toEqual({ connection: { id: "c-swift", label: "Swiftlane", provider: "swiftlane" }, doors: [{ id: "ap1", name: "Gate" }] });
-    expect(calls).toEqual(["https://admin.swiftlane.com/api/v1/access-points/?page=1&per_page=100"]);
+    expect(body).toEqual({ connection: { id: "c-swift", label: "Swiftlane", provider: "swiftlane" }, doors: [{ id: "11", name: "Gate" }] });
+    expect(calls).toEqual(["https://admin.swiftlane.com/api/v1/sites/?page=1&per_page=100"]);
     expect(views()).toEqual([expect.objectContaining({ kind: "door_list", connection: "c-swift" })]);
   });
 });

@@ -1,9 +1,57 @@
 {
-  "count": 2,
-  "next": null,
-  "previous": null,
-  "results": [
-    { "id": "t_4a", "name": "Unit 4A" },
-    { "id": "t_2c", "name": "Unit 2C" }
-  ]
+  "data": {
+    "tenants": [
+      {
+        "company_id": 1000000000000000001,
+        "company_id_str": "1000000000000000001",
+        "display_name": "101: Household A",
+        "display_name_set_by": null,
+        "id": 1000000000000000201,
+        "id_str": "1000000000000000201",
+        "name": "Household A",
+        "pending_display_name": null,
+        "site_id": 1000000000000000003,
+        "site_id_str": "1000000000000000003",
+        "site_name": "Example St",
+        "source": null,
+        "users": [
+          {
+            "email": "a@example.com",
+            "first_name": "Resident",
+            "id": 1000000000000000101,
+            "id_str": "1000000000000000101",
+            "last_name": "A"
+          }
+        ]
+      },
+      {
+        "company_id": 1000000000000000001,
+        "company_id_str": "1000000000000000001",
+        "display_name": "204: Household B",
+        "display_name_set_by": null,
+        "id": 1000000000000000202,
+        "id_str": "1000000000000000202",
+        "name": "Household B",
+        "pending_display_name": null,
+        "site_id": 1000000000000000003,
+        "site_id_str": "1000000000000000003",
+        "site_name": "Example St",
+        "source": null,
+        "users": [
+          {
+            "email": "b@example.com",
+            "first_name": "Resident",
+            "id": 1000000000000000102,
+            "id_str": "1000000000000000102",
+            "last_name": "B"
+          }
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "has_next": false,
+    "has_prev": false,
+    "total_count": 2
+  }
 }
