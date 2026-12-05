@@ -8,6 +8,9 @@
  *   status       `active` (resume) or `paused`; `failing` is the server's to set
  *   settings     the non-secret choices, or null
  *
+ * Replacing credentials or pausing clears the connection's 30-second list
+ * cache (./list-cache.ts).
+ *
  * Who: admins. Resuming and replacing credentials need the category's add-on
  * (402); renaming, pausing and settings do not, so an admin can tidy up a
  * connection whose add-on is off.
@@ -29,6 +32,7 @@ import {
   settingsOf,
 } from "#core/server/connections/admin";
 import { adapterEntryOf } from "#core/server/connections";
+import { clearConnectionCache } from "#core/server/connections/list-cache";
 
 export default defineEventHandler(async (event) => {
   const id = connectionParam(event);
@@ -74,5 +78,7 @@ export default defineEventHandler(async (event) => {
   const updated = await getTypedDirectus().request(
     updateItem("hoa_connections" as any, id, patch as any, { fields: [...CONNECTION_PUBLIC_FIELDS] } as any)
   );
+  // New credentials or a pause: nothing read with the old state is reused.
+  if (patch.secret !== undefined || patch.status === "paused") clearConnectionCache([id]);
   return { connection: connectionOut({ ...row, ...(updated as Record<string, unknown>) }) };
 });

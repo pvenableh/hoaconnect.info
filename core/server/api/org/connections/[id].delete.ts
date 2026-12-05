@@ -7,6 +7,7 @@
  */
 import { deleteItem } from "@directus/sdk";
 import { requireSetsUpConnections } from "#core/server/utils/security-access";
+import { clearConnectionCache } from "#core/server/connections/list-cache";
 import { connectionParam, connectionSpec, connectionsOrgId, readConnectionsAs, refuseConnection } from "#core/server/connections/admin";
 
 export default defineEventHandler(async (event) => {
@@ -18,5 +19,6 @@ export default defineEventHandler(async (event) => {
   if (!rows.connection?.[0]) refuseConnection(404, "not_found");
 
   await getTypedDirectus().request(deleteItem("hoa_connections" as any, id));
+  clearConnectionCache([id]);
   return { deleted: id };
 });

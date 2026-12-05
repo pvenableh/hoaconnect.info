@@ -12,6 +12,7 @@
 import { readItems, updateItems } from "@directus/sdk";
 import { connectionCategoriesTurnedOff } from "#core/shared/billing/addons";
 import type { ConnectionCategory } from "#core/shared/connections/records";
+import { clearConnectionCache } from "./list-cache";
 
 /** Pause every connection of `categories` in `orgId` that is not paused yet. Returns how many. */
 export async function pauseConnections(orgId: string, categories: readonly ConnectionCategory[]): Promise<number> {
@@ -27,6 +28,7 @@ export async function pauseConnections(orgId: string, categories: readonly Conne
   const ids = rows.map((r) => r.id).filter(Boolean);
   if (!ids.length) return 0;
   await directus.request(updateItems("hoa_connections" as any, ids, { status: "paused" } as any, { fields: ["id"] } as any));
+  clearConnectionCache(ids);
   return ids.length;
 }
 
