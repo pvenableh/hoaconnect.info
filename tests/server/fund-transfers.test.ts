@@ -65,6 +65,8 @@ const ROUTES = {
   done: "#core/server/api/org/funds/transfers/[id]/done.post",
   void: "#core/server/api/org/funds/transfers/[id]/void.post",
   decide: "#core/server/api/org/money/approvals/[id]/decide.post",
+  approvals: "#core/server/api/org/money/approvals/index.get",
+  approval: "#core/server/api/org/money/approvals/[id].get",
 };
 
 const as = (who: Who) => (state.who = who);
@@ -130,6 +132,18 @@ describe("gates", () => {
     expect(await status(propose())).toBe(200);
     as(WHO.admin);
     expect(await status(propose({}, OTHER))).toBe(403);
+  });
+});
+
+describe("the Approvals page", () => {
+  it("shows a transfer's amount, funds and reason on the list and on its own read", async () => {
+    const p = await proposed();
+    const list = await h.approvals!(ev({ query: { orgId: ORG, view: "open" } }));
+    const item = list.approvals.find((a: any) => a.id === p.approval);
+    expect(item.kind).toBe("transfer");
+    expect(item.subject).toEqual({ type: "transfer", id: p.id, from: "Operating", to: "Reserve", amount: 5000, reason: "Annual contribution", status: "proposed" });
+    const one = await h.approval!(ev({ params: { id: p.approval }, query: { orgId: ORG } }));
+    expect(one.approval.subject).toMatchObject({ type: "transfer", from: "Operating", to: "Reserve", amount: 5000 });
   });
 });
 

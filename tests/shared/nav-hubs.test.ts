@@ -49,7 +49,7 @@ const dockFor = (state: CommunityState | null, managerHat = false, c = admin()) 
 
 const SETUP_AREAS = [
   "organization", "unit-structure", "member-import", "board-terms", "teams", "users",
-  "features", "payment-setup", "domains", "billing", "ai-spend", "connections", "data",
+  "features", "payment-setup", "funds", "domains", "billing", "ai-spend", "connections", "data",
 ];
 
 describe("layoutFor reads the community's state", () => {

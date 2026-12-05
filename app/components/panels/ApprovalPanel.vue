@@ -101,6 +101,11 @@ async function decide(decision: "approve" | "reject") {
         <div><dt class="text-xs t-text-muted">Amount</dt><dd class="t-text tabular-nums">{{ money(approval.subject.amount) }}</dd></div>
         <div class="col-span-2"><dt class="text-xs t-text-muted">For</dt><dd class="t-text">{{ approval.subject.title || "—" }}</dd></div>
       </dl>
+      <dl v-else-if="approval.subject?.type === 'transfer'" class="grid grid-cols-2 gap-3 text-sm" data-testid="approval-transfer">
+        <div><dt class="text-xs t-text-muted">From</dt><dd class="t-text">{{ approval.subject.from || "—" }}</dd></div>
+        <div><dt class="text-xs t-text-muted">To</dt><dd class="t-text">{{ approval.subject.to || "—" }}</dd></div>
+        <div class="col-span-2"><dt class="text-xs t-text-muted">Amount</dt><dd class="t-text tabular-nums">{{ money(approval.subject.amount) }}</dd></div>
+      </dl>
       <p v-if="approval.reason" class="text-sm t-text"><span class="t-text-muted">Reason:</span> {{ approval.reason }}</p>
 
       <div>

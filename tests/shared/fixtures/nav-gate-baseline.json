@@ -445,6 +445,11 @@
     "admin": true
    }
   ],
+  "funds": [
+   {
+    "admin": true
+   }
+  ],
   "security": [
    {
     "area": "security"
@@ -824,6 +829,12 @@
    ]
   },
   "/admin/settings/domains": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/funds": {
    "module": null,
    "admits": [
     "admin"

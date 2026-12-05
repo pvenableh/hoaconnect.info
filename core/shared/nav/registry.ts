@@ -180,6 +180,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "users", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
   { id: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
   { id: "payment-setup", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A], description: "Connect payouts so residents can pay online." },
+  // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
+  { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A], description: "Operating, reserves and special assessments, and the money moved between them." },
   { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   { id: "billing", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
   { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A], description: "How the assistant and AI features use the credit wallet." },
@@ -291,7 +293,7 @@ export const NAV_LAYOUTS = {
    * An admin while the community is setting up: the checklist, then Setup's
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
-  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "domains", "billing", "ai-spend", "connections", "data"],
+  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "domains", "billing", "ai-spend", "connections", "data"],
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).

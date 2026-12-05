@@ -1,0 +1,256 @@
+<!--
+  FundTransfers — money moved between funds (docs/spec-funds.md §4, Q8). Lists
+  the community's transfers with each approval's state, proposes one in a sheet
+  (POST /api/org/funds/transfers), records an approved one done with its date
+  and bank reference, and withdraws a proposal nobody has decided. The same
+  approval rule as spending decides it on the Approvals page; nothing here
+  decides. The page is admin-only, so every action here is open to the viewer.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+
+interface FundOption { id: string; name: string; kind: string; status: string }
+interface Transfer {
+  id: string;
+  from_name: string | null;
+  to_name: string | null;
+  amount: number;
+  date: string | null;
+  reason: string;
+  status: "proposed" | "approved" | "rejected" | "done" | "void";
+  reference: string | null;
+  date_created: string | null;
+  approval: { id: string; state: string | null; needed: number | null } | null;
+}
+
+const props = defineProps<{ orgId: string; funds: FundOption[] }>();
+const emit = defineEmits<{ changed: [] }>();
+// Before the first await, as defineExpose must be; startPropose is hoisted.
+defineExpose({ startPropose });
+const { confirm } = useConfirm();
+const { buildOrgPath } = useOrgNavigation();
+
+const { data, status, refresh } = await useAsyncData(
+  () => `fund-transfers-${props.orgId}`,
+  () => $fetch<{ transfers: Transfer[] }>("/api/org/funds/transfers", { query: { orgId: props.orgId } }),
+  { server: false, default: () => ({ transfers: [] as Transfer[] }) }
+);
+const pending = computed(() => status.value === "idle" || status.value === "pending");
+const transfers = computed(() => data.value?.transfers ?? []);
+const openFunds = computed(() => props.funds.filter((f) => f.status !== "closed"));
+
+const money = (v: number | null | undefined) => (v ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const fdate = (d?: string | null) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
+const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+
+const STATUS: Record<string, { text: string; class: string }> = {
+  proposed: { text: "Waiting for approval", class: "bg-info/15 text-info" },
+  approved: { text: "Approved, not yet moved", class: "bg-warning/15 text-warning" },
+  rejected: { text: "Rejected", class: "bg-destructive/15 text-destructive" },
+  done: { text: "Done", class: "bg-success/15 text-success" },
+  void: { text: "Withdrawn", class: "t-bg-subtle t-text-muted" },
+};
+
+// ── Propose ──────────────────────────────────────────────────────────────────
+const proposeOpen = ref(false);
+const proposing = ref(false);
+const proposeError = ref("");
+const draft = ref({ from: "", to: "", amount: null as number | null, reason: "" });
+
+function startPropose(prefill?: { from: string; to: string; amount: number } | null) {
+  const operating = openFunds.value.find((f) => f.kind === "operating");
+  const other = openFunds.value.find((f) => f.kind !== "operating");
+  draft.value = {
+    from: prefill?.from ?? operating?.id ?? "",
+    to: prefill?.to ?? other?.id ?? "",
+    amount: prefill?.amount ?? null,
+    reason: "",
+  };
+  proposeError.value = "";
+  proposeOpen.value = true;
+}
+
+const canPropose = computed(
+  () => !!draft.value.from && !!draft.value.to && draft.value.from !== draft.value.to && Number(draft.value.amount) > 0 && !!draft.value.reason.trim()
+);
+
+async function propose() {
+  if (!canPropose.value || proposing.value) return;
+  proposing.value = true;
+  proposeError.value = "";
+  try {
+    await $fetch("/api/org/funds/transfers", {
+      method: "POST",
+      body: {
+        orgId: props.orgId,
+        transfer: { from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim() },
+      },
+    });
+    toast.success("Transfer proposed. The board can approve it now.");
+    proposeOpen.value = false;
+    await refresh();
+    emit("changed");
+  } catch (e) {
+    proposeError.value = errorOf(e);
+  } finally {
+    proposing.value = false;
+  }
+}
+
+// ── Done ─────────────────────────────────────────────────────────────────────
+const doneFor = ref<Transfer | null>(null);
+const doneOpen = computed({ get: () => !!doneFor.value, set: (v) => { if (!v) doneFor.value = null; } });
+const doneForm = ref({ date: "", reference: "" });
+const doneBusy = ref(false);
+const doneError = ref("");
+
+function startDone(t: Transfer) {
+  doneForm.value = { date: new Date().toISOString().slice(0, 10), reference: "" };
+  doneError.value = "";
+  doneFor.value = t;
+}
+
+async function recordDone() {
+  if (!doneFor.value || doneBusy.value) return;
+  doneBusy.value = true;
+  doneError.value = "";
+  try {
+    await $fetch(`/api/org/funds/transfers/${doneFor.value.id}/done`, {
+      method: "POST",
+      body: { orgId: props.orgId, date: doneForm.value.date || null, reference: doneForm.value.reference.trim() || null },
+    });
+    toast.success("Transfer recorded");
+    doneFor.value = null;
+    await refresh();
+    emit("changed");
+  } catch (e) {
+    doneError.value = errorOf(e);
+  } finally {
+    doneBusy.value = false;
+  }
+}
+
+// ── Void ─────────────────────────────────────────────────────────────────────
+const rowBusy = ref<string | null>(null);
+async function voidTransfer(t: Transfer) {
+  const ok = await confirm({
+    title: "Withdraw this transfer?",
+    body: `${money(t.amount)} from ${t.from_name ?? "a fund"} to ${t.to_name ?? "a fund"} will no longer wait for approval.`,
+    confirmLabel: "Withdraw",
+    destructive: true,
+  });
+  if (!ok) return;
+  rowBusy.value = t.id;
+  try {
+    await $fetch(`/api/org/funds/transfers/${t.id}/void`, { method: "POST", body: { orgId: props.orgId } });
+    toast.success("Transfer withdrawn");
+    await refresh();
+    emit("changed");
+  } catch (e) {
+    toast.error(errorOf(e));
+  } finally {
+    rowBusy.value = null;
+  }
+}
+</script>
+
+<template>
+  <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="fund-transfers-title" data-testid="fund-transfers">
+    <header class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0 space-y-1">
+        <h2 id="fund-transfers-title" class="type-card t-text">Transfers</h2>
+        <p class="text-sm t-text-muted">
+          Moving money between funds needs the same approval as spending, on the
+          <NuxtLink :to="buildOrgPath('/approvals')" class="underline">Approvals page</NuxtLink>.
+        </p>
+      </div>
+      <AppButton size="sm" :disabled="openFunds.length < 2" data-testid="propose-transfer" @click="startPropose()">
+        <Icon name="lucide:arrow-left-right" class="w-4 h-4 mr-1.5" /> Propose a transfer
+      </AppButton>
+    </header>
+
+    <div v-if="pending && !transfers.length" class="py-6 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading transfers" /></div>
+    <p v-else-if="!transfers.length" class="text-sm t-text-muted">No transfers yet.</p>
+    <ul v-else class="divide-y rounded-xl border">
+      <li v-for="t in transfers" :key="t.id" class="p-3 sm:p-4 space-y-2" :data-transfer="t.id">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="font-medium t-text">
+              {{ money(t.amount) }} <span class="t-text-muted font-normal">from</span> {{ t.from_name ?? "a fund" }}
+              <span class="t-text-muted font-normal">to</span> {{ t.to_name ?? "a fund" }}
+            </p>
+            <p class="text-sm t-text-muted">{{ t.reason }}</p>
+            <p class="text-xs t-text-muted">
+              <template v-if="t.status === 'done'">Moved {{ fdate(t.date) }}<template v-if="t.reference"> · ref {{ t.reference }}</template></template>
+              <template v-else>Proposed {{ fdate(t.date_created) }}</template>
+            </p>
+          </div>
+          <span class="rounded-full px-2 py-0.5 text-xs font-medium shrink-0" :class="STATUS[t.status]?.class" :data-status="t.status">
+            {{ STATUS[t.status]?.text ?? t.status }}
+          </span>
+        </div>
+        <div v-if="t.status === 'approved' || t.status === 'proposed'" class="flex justify-end gap-2">
+          <AppButton v-if="t.status === 'proposed'" size="sm" variant="outline" :disabled="rowBusy === t.id" @click="voidTransfer(t)">Withdraw</AppButton>
+          <AppButton v-else size="sm" :data-record-done="t.id" @click="startDone(t)">Record as moved</AppButton>
+        </div>
+      </li>
+    </ul>
+
+    <AppBottomSheet v-model:open="proposeOpen" title="Propose a transfer" size="md">
+      <form class="space-y-4" novalidate data-testid="transfer-form" @submit.prevent="propose">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="space-y-1.5">
+            <Label for="tr-from">From</Label>
+            <select id="tr-from" v-model="draft.from" class="w-full px-3 py-2 border rounded-md bg-background">
+              <option v-for="f in openFunds" :key="f.id" :value="f.id">{{ f.name }}</option>
+            </select>
+          </div>
+          <div class="space-y-1.5">
+            <Label for="tr-to">To</Label>
+            <select id="tr-to" v-model="draft.to" class="w-full px-3 py-2 border rounded-md bg-background">
+              <option v-for="f in openFunds" :key="f.id" :value="f.id">{{ f.name }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <Label for="tr-amount">Amount</Label>
+          <div class="flex items-center gap-1.5">
+            <span class="t-text-muted">$</span>
+            <AppInput id="tr-amount" v-model.number="draft.amount" type="number" min="0" step="0.01" placeholder="0.00" class="flex-1" />
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <Label for="tr-reason">Why</Label>
+          <AppInput id="tr-reason" v-model="draft.reason" maxlength="1000" placeholder="e.g. Annual reserve contribution" />
+        </div>
+        <p v-if="draft.from && draft.from === draft.to" class="text-sm text-warning">Pick two different funds.</p>
+        <p v-if="proposeError" role="alert" class="text-sm text-destructive">{{ proposeError }}</p>
+        <div class="flex justify-end gap-2">
+          <AppButton type="button" variant="outline" class="rounded-full" @click="proposeOpen = false">Cancel</AppButton>
+          <AppButton type="submit" class="rounded-full" :disabled="!canPropose || proposing">Propose</AppButton>
+        </div>
+      </form>
+    </AppBottomSheet>
+
+    <AppBottomSheet v-model:open="doneOpen" title="Record the transfer as moved" size="sm">
+      <form v-if="doneFor" class="space-y-4" novalidate @submit.prevent="recordDone">
+        <p class="text-sm t-text-muted">
+          {{ money(doneFor.amount) }} from {{ doneFor.from_name }} to {{ doneFor.to_name }}. From now it counts in both funds' balances.
+        </p>
+        <div class="space-y-1.5">
+          <Label for="done-date">Date it moved</Label>
+          <DateInput id="done-date" v-model="doneForm.date" />
+        </div>
+        <div class="space-y-1.5">
+          <Label for="done-ref">Bank reference (optional)</Label>
+          <AppInput id="done-ref" v-model="doneForm.reference" maxlength="80" />
+        </div>
+        <p v-if="doneError" role="alert" class="text-sm text-destructive">{{ doneError }}</p>
+        <div class="flex justify-end gap-2">
+          <AppButton type="button" variant="outline" class="rounded-full" @click="doneFor = null">Cancel</AppButton>
+          <AppButton type="submit" class="rounded-full" :disabled="doneBusy">Record</AppButton>
+        </div>
+      </form>
+    </AppBottomSheet>
+  </section>
+</template>

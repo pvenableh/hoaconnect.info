@@ -33,7 +33,7 @@ definePageMeta({
   layout: "auth",
 });
 
-type ChargeRow = PaymentRequest & DetailCharge;
+type ChargeRow = PaymentRequest & DetailCharge & { fundName?: string | null };
 
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();
@@ -147,6 +147,7 @@ const statusClass = (r: ChargeRow) =>
                 <template v-else-if="waived">Waived by the board</template>
                 <template v-else>Due {{ formatDate(charge.due_date) }}</template>
               </p>
+              <p v-if="charge.fundName" class="text-xs t-text-muted mt-0.5" data-testid="charge-fund-line">For the {{ charge.fundName }} fund</p>
               <!-- An open waiver or move, or what a partial waiver took off. -->
               <p v-if="!waived && note(charge)" class="text-sm t-text-secondary mt-1" data-testid="charge-waiver">
                 {{ note(charge) }}
@@ -180,6 +181,10 @@ const statusClass = (r: ChargeRow) =>
               <div class="flex justify-between gap-4 py-2">
                 <dt class="t-text-muted">For</dt>
                 <dd class="t-text text-right">{{ charge.title }}</dd>
+              </div>
+              <div v-if="charge.fundName" class="flex justify-between gap-4 py-2" data-testid="charge-fund">
+                <dt class="t-text-muted">Fund</dt>
+                <dd class="t-text text-right">{{ charge.fundName }}</dd>
               </div>
               <div v-if="home" class="flex justify-between gap-4 py-2">
                 <dt class="t-text-muted">Home</dt>

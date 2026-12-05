@@ -13,34 +13,38 @@ const { selectedOrgId, currentOrg } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
 // Each charge opens its own page: what it is for, its payments, its receipt.
 const chargePath = (id: string | number) => buildOrgPath(`/payments/${id}`);
-const { list: listRequests } = useDirectusItems<PaymentRequest>("payment_requests");
 const { list: listTransactions } = useDirectusItems<PaymentTransaction>("payment_transactions");
 
 // The member's hoa_members id (payment_requests.member is a hoa_members M2O).
 const memberId = computed(() => currentOrg.value?.id ?? null);
 
 // --- Data ---------------------------------------------------------------
-const { data: requests, status, refresh } = await useAsyncData(
+// The caller's own charges come from a server route (not the Directus SDK):
+// each carries its fund's name, which a member cannot read in Directus, and the
+// credit they hold (docs/spec-funds.md §6).
+type OwnCharge = PaymentRequest & { fundName?: string | null };
+const { data: statement, status, refresh } = await useAsyncData(
   `member-payments-${selectedOrgId.value}`,
   async () => {
-    if (!selectedOrgId.value || !memberId.value) return [];
-    const rows = await listRequests({
-      fields: [
-        "id", "title", "description", "status", "request_type",
-        "amount", "amount_paid", "amount_remaining", "due_date", "paid_at", "reminder_sent_at",
-        "organization", "member",
-      ],
-      filter: {
-        organization: { _eq: selectedOrgId.value },
-        member: { _eq: memberId.value },
-        status: { _neq: "draft" },
-      },
-      sort: ["-date_created"],
-    });
-    return (rows || []) as PaymentRequest[];
+    if (!selectedOrgId.value || !memberId.value) return { charges: [] as OwnCharge[], credit: 0 };
+    return await $fetch<{ charges: OwnCharge[]; credit: number }>("/api/org/money/my-charges", { query: { orgId: selectedOrgId.value } });
   },
   { watch: [selectedOrgId, memberId], server: false }
 );
+const requests = computed(() => statement.value?.charges ?? []);
+const credit = computed(() => statement.value?.credit ?? 0);
+
+// Community funds the board has opened to owners: balance and progress to target.
+interface CommunityFund { id: string; name: string; kind: string; purpose: string | null; balance: number; target: number | null; progress: number | null }
+const { data: fundsData } = await useAsyncData(
+  `member-funds-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return { funds: [] as CommunityFund[] };
+    return await $fetch<{ funds: CommunityFund[] }>("/api/org/funds", { query: { orgId: selectedOrgId.value } }).catch(() => ({ funds: [] as CommunityFund[] }));
+  },
+  { watch: [selectedOrgId], server: false }
+);
+const communityFunds = computed(() => (fundsData.value?.funds ?? []).filter((f) => (f as any).status !== "closed"));
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
@@ -75,6 +79,19 @@ const outstanding = computed(() =>
     .filter((r) => ["active", "overdue", "partially_paid"].includes(r.status as string))
     .sort((a, b) => dueTime(a) - dueTime(b))
 );
+// The statement is grouped by fund once the charges span more than one.
+const fundGroups = computed(() => {
+  const groups = new Map<string, { name: string; items: OwnCharge[]; owed: number }>();
+  for (const r of outstanding.value) {
+    const name = r.fundName || "Operating";
+    if (!groups.has(name)) groups.set(name, { name, items: [], owed: 0 });
+    const g = groups.get(name)!;
+    g.items.push(r);
+    g.owed += num(owed(r));
+  }
+  return [...groups.values()];
+});
+const grouped = computed(() => fundGroups.value.length > 1);
 const paid = computed(() =>
   (requests.value || []).filter((r) => r.status === "paid")
 );
@@ -162,8 +179,11 @@ const TYPE_LABEL: Record<string, string> = {
   <div class="ui-kit min-h-screen t-bg">
     <PageContainer class="space-y-6">
       <AppPageHeader title="Payments" description="View and pay your HOA dues, assessments, and other charges.">
-        <template v-if="balance.dueNow > 0 || balance.upcoming > 0" #meta>
-          <p class="mt-3 text-lg font-semibold t-text tabular-nums" data-testid="payments-due-now">
+        <template v-if="balance.dueNow > 0 || balance.upcoming > 0 || credit > 0" #meta>
+          <p v-if="credit > 0" class="mt-3 text-sm t-text-muted tabular-nums" data-testid="payments-credit">
+            Credit {{ currency(credit) }} <span class="t-text-muted">will be applied to your next charge</span>
+          </p>
+          <p v-if="balance.dueNow > 0 || balance.upcoming > 0" class="mt-3 text-lg font-semibold t-text tabular-nums" data-testid="payments-due-now">
             <template v-if="balance.dueNow > 0">
               {{ currency(balance.dueNow) }} <span class="t-text-muted font-normal">due now</span>
             </template>
@@ -202,9 +222,14 @@ const TYPE_LABEL: Record<string, string> = {
           <h2 class="type-section">Outstanding</h2>
           <!-- Own container so `.stagger-item`'s :nth-child counts cards rather
                than giving the first slot to the <h2>. -->
+          <div v-for="g in fundGroups" :key="g.name" class="space-y-3" :data-fund-group="g.name">
+          <div v-if="grouped" class="flex items-baseline justify-between gap-3 px-1">
+            <h3 class="text-sm font-medium t-text-secondary">{{ g.name }}</h3>
+            <span class="text-sm t-text-muted tabular-nums">{{ currency(g.owed) }}</span>
+          </div>
           <div class="grid gap-3">
           <div
-            v-for="request in outstanding"
+            v-for="request in g.items"
             :key="request.id"
             data-record-row
             class="stagger-item ios-card p-5 relative"
@@ -267,6 +292,7 @@ const TYPE_LABEL: Record<string, string> = {
             </div>
           </div>
           </div>
+          </div>
         </section>
 
         <!-- Payment history (transactions with receipts) -->
@@ -308,6 +334,26 @@ const TYPE_LABEL: Record<string, string> = {
           </div>
         </section>
       </template>
+
+      <!-- Community funds the board has opened to owners (docs/spec-funds.md Q1) -->
+      <section v-if="communityFunds.length" class="space-y-3" data-testid="community-funds">
+        <h2 class="type-section">Community funds</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div v-for="f in communityFunds" :key="f.id" class="ios-card p-5 space-y-2" :data-fund="f.id">
+            <div class="flex items-start justify-between gap-3">
+              <h3 class="font-semibold t-text min-w-0">{{ f.name }}</h3>
+              <p class="text-lg font-semibold tabular-nums t-text shrink-0">{{ currency(f.balance) }}</p>
+            </div>
+            <p v-if="f.purpose" class="text-sm t-text-muted">{{ f.purpose }}</p>
+            <div v-if="f.target" class="space-y-1">
+              <div class="w-full bg-black/[0.06] dark:bg-white/[0.08] rounded-full h-2">
+                <div class="bg-blue-600 h-2 rounded-full" :style="{ width: `${Math.max(0, Math.min(100, (f.progress ?? 0) * 100))}%` }" />
+              </div>
+              <p class="text-xs t-text-muted tabular-nums">{{ currency(f.balance) }} of {{ currency(f.target) }} goal</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <HomePaySheet :charge-id="payingId" @close="payingId = null" @paid="handlePaymentSuccess" />
     </PageContainer>

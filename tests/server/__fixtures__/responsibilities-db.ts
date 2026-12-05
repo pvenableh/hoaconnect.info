@@ -66,7 +66,9 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_invitations: { organization: "hoa_organizations", invited_by: "directus_users", role: "directus_roles", unit: "hoa_units" },
   // tests/server/expense-writes.test.ts, money-approvals.test.ts (docs/spec-money-approvals.md)
   payment_expenses: { project: "hoa_projects", receipt: "directus_files", entered_by: "directus_users", paid_by: "directus_users", approval: "money_approvals", organization: "hoa_organizations" },
-  money_approvals: { organization: "hoa_organizations", expense: "payment_expenses", charge: "payment_requests", requested_by: "directus_users" },
+  money_approvals: { organization: "hoa_organizations", expense: "payment_expenses", charge: "payment_requests", transfer: "fund_transfers", requested_by: "directus_users" },
+  // tests/server/fund-transfers.test.ts (docs/spec-funds.md)
+  fund_transfers: { organization: "hoa_organizations", from_fund: "finance_funds", to_fund: "finance_funds", approval: "money_approvals" },
   money_approval_decisions: { approval: "money_approvals", decided_by: "directus_users" },
   // tests/server/money-waivers.test.ts
   payment_requests: { member: "hoa_members", organization: "hoa_organizations", waiver: "money_approvals" },
