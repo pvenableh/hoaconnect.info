@@ -11,6 +11,12 @@
  * `active_addons` map is written at once; the Stripe webhook reconciles it
  * too, so the two never drift.
  *
+ * A free (comped) community (`is_free_account`) has full access without paying:
+ * its add-ons are switched on the org directly and Stripe is never touched, so
+ * nothing is charged. (If such a community still has a running subscription,
+ * the webhook rebuilds `active_addons` from that subscription's items on its
+ * next event; the ops comp answer already warns that it is still billed.)
+ *
  * Refused: a demo community (403), no price configured (503, before Stripe is
  * read), no paid subscription (409).
  */
@@ -33,13 +39,15 @@ export async function toggleAddon(orgId: string, addon: AddonKey, enabled: boole
   const admin = getTypedDirectus();
   const org = (await admin.request(
     readItem("hoa_organizations", orgId, {
-      fields: ["id", "is_demo", "stripe_customer_id", "stripe_subscription_id", "active_addons"],
+      fields: ["id", "is_demo", "is_free_account", "stripe_customer_id", "stripe_subscription_id", "active_addons"],
     })
   )) as any;
 
   if (org?.is_demo) {
     throw createError({ statusCode: 403, statusMessage: "Add-ons are disabled in the demo." });
   }
+
+  if (org?.is_free_account === true) return writeAddon(admin, orgId, org, addon, enabled);
 
   const allPrices = addonPriceIds();
   const prices = allPrices[addon];
@@ -89,6 +97,17 @@ export async function toggleAddon(orgId: string, addon: AddonKey, enabled: boole
   }
 
   // Reflect the change on the org immediately (webhook also reconciles).
+  return writeAddon(admin, orgId, org, addon, enabled);
+}
+
+/** Write the add-on into the org's `active_addons` map and answer before and after. */
+async function writeAddon(
+  admin: ReturnType<typeof getTypedDirectus>,
+  orgId: string,
+  org: { active_addons?: unknown } | null,
+  addon: AddonKey,
+  enabled: boolean
+): Promise<AddonToggle> {
   const before = mapOf(org?.active_addons);
   const after = { ...before };
   if (enabled) after[addon] = true;
