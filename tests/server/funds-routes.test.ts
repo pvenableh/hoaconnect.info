@@ -181,11 +181,12 @@ describe("GET funds: the view by caller (spec §3)", () => {
     }
   });
 
-  it("books also say what Operating owes the other funds", async () => {
+  it("books also say what Operating owes the other funds (less what Operating paid out for them)", async () => {
     const r = await list();
     expect(r.dueToFunds).toEqual(expect.arrayContaining([
       expect.objectContaining({ from: OP, to: RES, toName: "Reserve", amount: 260 }),
-      expect.objectContaining({ from: OP, to: POOL, amount: 150 }),
+      // 150 collected for Pool, less its 50 pump paid from the operating account.
+      expect.objectContaining({ from: OP, to: POOL, amount: 100 }),
     ]));
   });
 
@@ -227,11 +228,12 @@ describe("GET funds: the view by caller (spec §3)", () => {
     expect(state.requests).toEqual(["batch"]);
   });
 
-  it("seeds Operating (opening balance copied) and Reserve for a community with no funds", async () => {
+  it("seeds Operating and Reserve for a community with no funds, never reading the org's old opening balance (Q10)", async () => {
     state.db.finance_funds = state.db.finance_funds.filter((f: any) => f.organization !== ORG);
     const r = await list();
     expect(r.funds.map((f: any) => f.name)).toEqual(["Operating", "Reserve"]);
-    expect(r.funds[0]).toMatchObject({ kind: "operating", opening: 1000, opening_balance_date: "2026-01-01", owner_visible: true });
+    expect(r.funds[0]).toMatchObject({ kind: "operating", opening: 0, owner_visible: true });
+    expect(state.requests).not.toContain("read:hoa_organizations");
     expect(state.db.finance_funds.filter((f: any) => f.organization === ORG)).toHaveLength(2);
   });
 

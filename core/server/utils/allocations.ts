@@ -9,14 +9,17 @@
  * Every read is through the organization filter: a charge id from another
  * community is never credited.
  */
-import { createItem, createItems, readItems, updateItem } from "@directus/sdk";
+import { createItems, readItems, updateItem } from "@directus/sdk";
+import { operatingFundId } from "#core/server/utils/funds";
 import {
+  DEFAULT_APPLY_ORDER,
   allocatePayment,
   chargeUpdates,
   reverseAllocations,
   type AllocCharge,
   type AllocKind,
   type AllocLine,
+  type ApplyOrder,
   type StoredAlloc,
 } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
@@ -49,7 +52,7 @@ export async function readChargesForAllocation(directus: Client, orgId: string, 
   const unique = [...new Set(ids.filter(Boolean))];
   if (!orgId || !unique.length) return [];
   const rows = ((await directus.request(
-    readItems("payment_requests", {
+    readItems("payment_requests" as never, {
       filter: { id: { _in: unique }, organization: { _eq: orgId } },
       fields: ALLOC_CHARGE_FIELDS,
       limit: -1,
@@ -58,43 +61,26 @@ export async function readChargesForAllocation(directus: Client, orgId: string, 
   return rows.filter((r) => unique.includes(String(r.id)));
 }
 
-/**
- * The organization's operating fund, created when the org has none yet (one
- * read, plus one read and one create the first time). Allocations need a fund
- * and an organization created after the funds script ran has none until
- * something asks.
- */
-export async function allocationOperatingFund(directus: Client, orgId: string): Promise<string> {
-  const found = ((await directus.request(
-    readItems("finance_funds", {
-      filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } },
-      fields: ["id"],
-      sort: ["date_created"],
-      limit: 1,
-    } as any),
-  )) ?? []) as Array<{ id: string }>;
-  if (found[0]?.id) return String(found[0].id);
+const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
 
-  const orgs = ((await directus.request(
-    readItems("hoa_organizations", {
-      filter: { id: { _eq: orgId } },
-      fields: ["opening_balance", "opening_balance_date"],
-      limit: 1,
-    } as any),
-  )) ?? []) as Array<{ opening_balance?: unknown; opening_balance_date?: string | null }>;
-  const made = (await directus.request(
-    createItem("finance_funds", {
-      organization: orgId,
-      name: "Operating",
-      kind: "operating",
-      status: "active",
-      owner_visible: true,
-      opening_balance: fromCents(cents(orgs[0]?.opening_balance)),
-      opening_balance_date: orgs[0]?.opening_balance_date ?? null,
-    } as any),
-  )) as { id: string };
-  return String(made.id);
+/**
+ * The community's apply order (`hoa_organizations.allocation_order`, Q2), the
+ * default when unset, unknown or unreadable: a failed read never stops money
+ * being booked.
+ */
+export async function readAllocationOrder(directus: Client, orgId: string): Promise<ApplyOrder> {
+  try {
+    const rows = ((await directus.request(
+      readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } }, fields: ["allocation_order"], limit: 1 } as any),
+    )) ?? []) as Array<{ allocation_order?: string | null }>;
+    return asApplyOrder(Array.isArray(rows) ? rows[0]?.allocation_order : null);
+  } catch {
+    return DEFAULT_APPLY_ORDER;
+  }
 }
+
+export const asApplyOrder = (v: unknown): ApplyOrder =>
+  APPLY_ORDERS.includes(v as ApplyOrder) ? (v as ApplyOrder) : DEFAULT_APPLY_ORDER;
 
 /** What the allocator reads from a charge. A canceled charge owes nothing. */
 export function toAllocCharge(c: AllocChargeRow): AllocCharge {
@@ -136,7 +122,7 @@ export function allocationRows(lines: AllocLine[], ctx: AllocContext) {
 async function writeRows(directus: Client, lines: AllocLine[], ctx: AllocContext) {
   if (!lines.length) return;
   // One request: the rows land together or not at all.
-  await directus.request(createItems("payment_allocations", allocationRows(lines, ctx) as any));
+  await directus.request(createItems("payment_allocations" as never, allocationRows(lines, ctx) as any));
 }
 
 /**
@@ -162,8 +148,14 @@ export async function applyChargeUpdates(
   const paid: string[] = [];
   for (const u of updates) {
     const was = byId.get(u.id);
+    // A canceled charge stays canceled and owes nothing: a refund of money it
+    // once took moves what it was paid, never reopens it as owed.
+    if (was?.status === "canceled") {
+      await directus.request(updateItem("payment_requests" as never, u.id, { amount_paid: u.amount_paid } as any));
+      continue;
+    }
     await directus.request(
-      updateItem("payment_requests", u.id, {
+      updateItem("payment_requests" as never, u.id, {
         amount_paid: u.amount_paid,
         amount_remaining: u.amount_remaining,
         status: u.status,
@@ -188,15 +180,19 @@ export async function allocateTransaction(
     chargeIds: string[];
     /** The charges, when the caller already read them (ALLOC_CHARGE_FIELDS, through the org filter). */
     charges?: AllocChargeRow[];
+    /** The community's apply order, when the caller already read it. */
+    order?: ApplyOrder;
   },
 ): Promise<{ lines: AllocLine[]; creditCents: number; paidChargeIds: string[] }> {
-  const [charges, fundId] = await Promise.all([
+  const [charges, fundId, order] = await Promise.all([
     input.charges ?? readChargesForAllocation(directus, input.orgId, input.chargeIds),
-    allocationOperatingFund(directus, input.orgId),
+    operatingFundId(input.orgId, directus),
+    input.order ?? readAllocationOrder(directus, input.orgId),
   ]);
   const { lines, creditCents } = allocatePayment({
     amountCents: input.amountCents,
     charges: charges.map(toAllocCharge),
+    order,
     operatingFundId: fundId,
   });
   await writeRows(directus, lines, input);
@@ -224,7 +220,7 @@ export async function reverseTransaction(
   input: AllocContext & { refundCents: number; refundRef: string },
 ): Promise<{ lines: AllocLine[]; paidChargeIds: string[] }> {
   const rows = ((await directus.request(
-    readItems("payment_allocations", {
+    readItems("payment_allocations" as never, {
       filter: { transaction: { _eq: input.transactionId }, organization: { _eq: input.orgId } },
       fields: ["kind", "amount", "payment_request", "fund", "refund_ref"],
       limit: -1,

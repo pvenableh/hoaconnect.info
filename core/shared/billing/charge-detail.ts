@@ -139,7 +139,7 @@ export interface StoredAllocation {
   transaction?: DetailPayment | string | null;
 }
 
-const cents = (v: unknown) => Math.round(num(v) * 100);
+const cents = (v: unknown) => Math.round(num(v as number | string | null | undefined) * 100);
 const idOf = (v: string | { id: string } | null | undefined) => (v && typeof v === "object" ? v.id : v) ?? null;
 
 /**

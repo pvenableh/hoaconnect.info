@@ -25,6 +25,7 @@ export interface FundRow {
   opening_balance?: unknown;
   opening_balance_date?: string | null;
   target_amount?: unknown;
+  date_created?: string | null;
 }
 
 export interface AllocRow {
@@ -68,10 +69,22 @@ export interface FundBalance {
   progress: number | null;
 }
 
-/** The operating fund's id: the one fund of kind `operating` (active first). */
-export function operatingFundOf(funds: FundRow[]): string | null {
+/**
+ * The operating fund's id: the one fund of kind `operating`. Should a race
+ * ever leave two, every caller picks the same one whatever order the rows came
+ * in: active first, then the oldest, then the lowest id.
+ */
+export function operatingFundOf(funds: readonly Pick<FundRow, "id" | "kind" | "status" | "date_created">[]): string | null {
   const ops = funds.filter((f) => f.kind === "operating");
-  return (ops.find((f) => (f.status ?? "active") === "active") ?? ops[0])?.id ?? null;
+  const rank = (f: (typeof ops)[number]) => ((f.status ?? "active") === "active" ? 0 : 1);
+  const sorted = [...ops].sort((a, b) => {
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    const ca = a.date_created ?? "";
+    const cb = b.date_created ?? "";
+    if (ca !== cb) return !ca ? 1 : !cb ? -1 : ca < cb ? -1 : 1;
+    return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+  });
+  return sorted[0]?.id ?? null;
 }
 
 export function fundBalances(input: {
@@ -158,15 +171,20 @@ export function fundCommitted(input: { funds: FundRow[]; expenses: ExpenseRow[] 
 
 /**
  * What the operating account holds for other funds (Q9: every payment lands
- * in the operating account). Per non-operating fund: money allocated to it,
+ * in the operating account, and Phase 1 has no other account, so every paid
+ * expense leaves from it too). Per non-operating fund: money allocated to it,
+ * less its paid expenses (the operating account paid them on its behalf),
  * less done transfers from Operating to it, plus done transfers from it to
  * Operating. A negative figure means the fund owes Operating instead. Zero
  * pairs are left out. Transfers between two other funds do not touch the
- * operating account and are ignored.
+ * operating account and are ignored. Opening balances are not counted: a
+ * fund's opening balance is money it already held, wherever it was banked.
  */
 export function dueToFunds(input: {
   allocations: AllocRow[];
   transfers: TransferRow[];
+  /** Paid expenses; others are skipped. Omitted means none. */
+  expenses?: ExpenseRow[];
   operatingFundId: string;
 }): Array<{ from: string; to: string; amountCents: number }> {
   const op = input.operatingFundId;
@@ -176,6 +194,11 @@ export function dueToFunds(input: {
   for (const a of input.allocations) {
     const id = refId(a.fund) ?? op;
     if (id !== op) add(id, cents(a.amount));
+  }
+  for (const e of input.expenses ?? []) {
+    if (e.status !== "paid") continue;
+    const id = refId(e.fund) ?? op;
+    if (id !== op) add(id, -cents(e.amount));
   }
   for (const t of input.transfers) {
     if (t.status !== "done") continue;

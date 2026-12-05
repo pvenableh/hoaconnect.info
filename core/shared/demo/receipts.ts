@@ -69,7 +69,7 @@ export interface DemoPaymentWrite {
   date_created: string;
 }
 
-const idOf = (v: string | { id: string } | null | undefined) => (v && typeof v === "object" ? v.id : v) ?? null;
+const idOf = (v: string | { id: string } | null | undefined): string | null => (v && typeof v === "object" ? v.id : (v as string | null | undefined)) ?? null;
 const time = (d?: string | null) => {
   const t = Date.parse(d ?? "");
   return Number.isFinite(t) ? t : 0;

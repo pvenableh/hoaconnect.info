@@ -181,7 +181,7 @@ const TYPE_LABEL: Record<string, string> = {
       <AppPageHeader title="Payments" description="View and pay your HOA dues, assessments, and other charges.">
         <template v-if="balance.dueNow > 0 || balance.upcoming > 0 || credit > 0" #meta>
           <p v-if="credit > 0" class="mt-3 text-sm t-text-muted tabular-nums" data-testid="payments-credit">
-            Credit {{ currency(credit) }} <span class="t-text-muted">will be applied to your next charge</span>
+            Credit {{ currency(credit) }} <span class="t-text-muted">on your account</span>
           </p>
           <p v-if="balance.dueNow > 0 || balance.upcoming > 0" class="mt-3 text-lg font-semibold t-text tabular-nums" data-testid="payments-due-now">
             <template v-if="balance.dueNow > 0">

@@ -13,6 +13,7 @@ import {
   openingBalanceFromFunds,
   incomeEntriesFromAllocations,
   entriesForFund,
+  entriesSinceFundOpenings,
   toCsv,
   type LedgerEntry,
 } from "#core/shared/reporting/ledger";
@@ -398,9 +399,22 @@ describe("openingBalanceFromFunds", () => {
     { id: "res", kind: "reserve", opening_balance: "5000.00", opening_balance_date: "2026-03-01" },
     { id: "op", kind: "operating", status: "active", opening_balance: "1200.50", opening_balance_date: "2026-01-01" },
   ];
-  it("reads Operating's by default and the chosen fund's when filtered", () => {
-    expect(openingBalanceFromFunds(funds)).toEqual({ openingBalance: 1200.5, openingBalanceAsOf: "2026-01-01" });
+  it("sums every fund's for all funds, and reads the chosen fund's when filtered", () => {
+    // Different dates: no shared as-of; each entry is cut by its own fund's date.
+    expect(openingBalanceFromFunds(funds)).toEqual({ openingBalance: 6200.5, openingBalanceAsOf: null });
     expect(openingBalanceFromFunds(funds, "res")).toEqual({ openingBalance: 5000, openingBalanceAsOf: "2026-03-01" });
+    expect(openingBalanceFromFunds(funds.map((f) => ({ ...f, opening_balance_date: "2026-01-01" })))).toEqual({ openingBalance: 6200.5, openingBalanceAsOf: "2026-01-01" });
+  });
+  it("all funds closes on the sum of the fund balances: each entry before its own fund's date is dropped", () => {
+    const entries: LedgerEntry[] = [
+      { date: "2026-02-01", direction: "in", amount: 100, category: "assessment", fund: "res" },
+      { date: "2026-03-02", direction: "in", amount: 40, category: "assessment", fund: "res" },
+      { date: "2026-02-01", direction: "in", amount: 10, category: "monthly_dues", fund: null },
+      { date: "2025-12-31", direction: "out", amount: 7, category: "other", fund: "op" },
+    ];
+    const kept = entriesSinceFundOpenings(entries, funds, "op");
+    expect(kept.map((e) => e.amount)).toEqual([40, 10]);
+    expect(summarize(kept, openingBalanceFromFunds(funds)).closingBalance).toBe(6250.5);
   });
   it("is zero with no funds", () => {
     expect(openingBalanceFromFunds([])).toEqual({ openingBalance: 0, openingBalanceAsOf: null });

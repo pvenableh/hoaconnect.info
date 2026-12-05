@@ -122,6 +122,32 @@ describe("dueToFunds (Q9: all money lands in the operating account)", () => {
       dueToFunds({ operatingFundId: "op", allocations: [{ fund: "res", kind: "payment", amount: 100 }], transfers: [{ from_fund: "op", to_fund: "res", amount: 150, status: "done" }] }),
     ).toEqual([{ from: "res", to: "op", amountCents: 5000 }]);
   });
+
+  it("a paid expense of another fund was paid from the operating account: it lowers what Operating owes", () => {
+    expect(
+      dueToFunds({
+        operatingFundId: "op",
+        allocations: [{ fund: "res", kind: "payment", amount: 500 }],
+        transfers: [],
+        expenses: [
+          { fund: "res", status: "paid", amount: "120.00" },
+          { fund: "res", status: "approved", amount: 1000 },
+          { fund: null, status: "paid", amount: 70 },
+        ],
+      }),
+    ).toEqual([{ from: "op", to: "res", amountCents: 38000 }]);
+  });
+});
+
+describe("operatingFundOf with a duplicate (a seeding race)", () => {
+  it("every caller picks the same one, whatever the row order: active, then oldest, then lowest id", () => {
+    const a = { id: "b-op", kind: "operating", status: "active", date_created: "2026-12-01T00:00:01Z" };
+    const b = { id: "a-op", kind: "operating", status: "active", date_created: "2026-12-01T00:00:02Z" };
+    const c = { id: "0-op", kind: "operating", status: "closed", date_created: "2026-01-01T00:00:00Z" };
+    expect(operatingFundOf([a, b, c])).toBe("b-op");
+    expect(operatingFundOf([c, b, a])).toBe("b-op");
+    expect(operatingFundOf([{ ...a, date_created: b.date_created }, b])).toBe("a-op");
+  });
 });
 
 describe("unappliedCredit", () => {

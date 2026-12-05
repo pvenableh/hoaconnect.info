@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
       id: a.id, fund: a.fund, payment_request: a.payment_request, kind: a.kind, amount: fundMoney(a.amount) ?? 0, date: a.date,
     })),
     transfers: read.transfers.map((t: any) => ({ ...t, amount: fundMoney(t.amount) ?? 0 })),
-    expenses: [...read.expenses, ...read.committed].map((e: any) => ({
+    expenses: [...read.expenses, ...(read.committed ?? [])].map((e: any) => ({
       id: e.id, fund: e.fund, status: e.status, amount: fundMoney(e.amount) ?? 0, paid_date: e.paid_date ?? null, expense_date: e.expense_date ?? null,
     })),
   };

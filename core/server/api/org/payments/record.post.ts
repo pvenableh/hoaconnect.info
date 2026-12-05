@@ -20,8 +20,8 @@
 
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { createItem, readItems } from "@directus/sdk";
-import { buildPaymentRecordedEntry, toLedgerAmount } from "#core/shared/ledger/entries";
-import { allocateTransaction, allocationDate, allocationsByFund } from "#core/server/utils/allocations";
+import { buildPaymentRecordedEntry } from "#core/shared/ledger/entries";
+import { allocateTransaction, allocationDate, allocationsByFund, asApplyOrder, toAllocCharge } from "#core/server/utils/allocations";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_organizations", {
         filter: { id: { _eq: orgId } },
-        fields: ["name"] as any,
+        fields: ["name", "allocation_order"] as any,
         limit: 1,
       })
     ) as Promise<any[]>,
@@ -85,16 +85,18 @@ export default defineEventHandler(async (event) => {
   if (!request) {
     throw createError({ statusCode: 404, statusMessage: "No such charge in this community." });
   }
-  if (request.status === "paid") {
+  if (request.status === "canceled") {
+    // Nothing is owed on it: the whole cheque would land as credit.
+    throw createError({ statusCode: 409, statusMessage: "That charge was canceled, so there is nothing to record against it." });
+  }
+  // What the charge still owes, in cents, from its amount and what it was paid
+  // (decimal columns arrive as strings; `amount_remaining` can lag behind).
+  const owedCents = toAllocCharge(request).remainingCents;
+  if (request.status === "paid" || owedCents <= 0) {
     // Already settled: no second transaction, no second entry.
     return { recordedPayment: false, recorded: false, recordError: null, summary: null };
   }
-
-  // Decimal columns arrive as strings; a concatenated amount here would write a
-  // wrong number into a record that cannot be corrected in place.
-  const total = toLedgerAmount(request.amount);
-  const remaining = toLedgerAmount(request.amount_remaining ?? request.amount);
-  const amount = remaining > 0 ? remaining : total;
+  const amount = owedCents / 100;
 
   const member = request.member && typeof request.member === "object" ? request.member : null;
   const memberId = member?.id ? String(member.id) : null;
@@ -126,9 +128,10 @@ export default defineEventHandler(async (event) => {
         transactionId: String(transaction.id),
         memberId,
         date: allocationDate(paidAt),
-        amountCents: Math.round(amount * 100),
+        amountCents: owedCents,
         chargeIds: [requestId],
         charges: [request],
+        order: asApplyOrder(orgs?.[0]?.allocation_order),
       })
     : null;
 

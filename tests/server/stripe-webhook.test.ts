@@ -96,7 +96,7 @@ beforeEach(() => {
     payment_transactions: [],
     hoa_organizations: [],
     billing_accounts: [],
-    finance_funds: [{ id: OPERATING }],
+    finance_funds: [{ id: OPERATING, kind: "operating", status: "active" }],
     payment_allocations: [],
   };
   creditWallet = vi.fn(async () => ({ credited: true, balanceCredits: 1000 }));

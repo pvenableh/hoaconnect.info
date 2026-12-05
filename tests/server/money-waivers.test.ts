@@ -358,6 +358,14 @@ describe("Mark paid books allocations (docs/spec-funds.md Q5)", () => {
     expect(funds).toHaveLength(1);
     expect(allocs()).toEqual([expect.objectContaining({ payment_request: C.open, fund: funds[0]!.id, kind: "payment", amount: 300 })]);
   });
+
+  it("refuses a canceled charge: no transaction, and no credit for the whole amount", async () => {
+    charge(C.open).status = "canceled";
+    const err: any = await h.record!(ev({ body: { orgId: ORG, paymentRequestId: C.open } })).catch((e: unknown) => e);
+    expect(err?.statusCode).toBe(409);
+    expect(state.db.payment_transactions ?? []).toHaveLength(0);
+    expect(allocs()).toHaveLength(0);
+  });
 });
 
 describe("requests that raced", () => {

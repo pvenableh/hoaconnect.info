@@ -27,11 +27,13 @@ import {
   incomeEntriesFromAllocations,
   monthlySeries,
   openingBalanceFromFunds,
+  entriesSinceFundOpenings,
   summarize,
   type DelinquencyReport,
   type LedgerSummary,
   type MonthlyBucket,
 } from "#core/shared/reporting/ledger";
+import { operatingFundOf } from "#core/shared/funds/balances";
 
 /**
  * `directus` arrives here as `any` (the notices engine passes its own client
@@ -79,7 +81,7 @@ export async function buildMoneyIntel(
         .request(
           ri("finance_funds", {
             filter: { organization: { _eq: organizationId } },
-            fields: ["id", "kind", "status", "opening_balance", "opening_balance_date"],
+            fields: ["id", "kind", "status", "opening_balance", "opening_balance_date", "date_created"],
             limit: -1,
           })
         )
@@ -118,7 +120,7 @@ export async function buildMoneyIntel(
         .request(
           ri("payment_expenses", {
             filter: { organization: { _eq: organizationId } },
-            fields: ["id", "title", "category", "amount", "expense_date", "date_created"],
+            fields: ["id", "title", "category", "amount", "expense_date", "date_created", "fund"],
             limit: 500,
             sort: ["-expense_date"],
           })
@@ -137,10 +139,12 @@ export async function buildMoneyIntel(
 
     const opening = openingBalanceFromFunds(funds as any[]);
     const requestTypes = new Map<string, string | null>((requests as any[]).map((r) => [String(r.id), r.request_type ?? null]));
-    const entries = [
-      ...incomeEntriesFromAllocations(allocations as any[], requestTypes),
-      ...expenseEntriesFromExpenses(expenses as any[]),
-    ];
+    // Every fund's opening balance summed; each entry before its own fund's date is inside it.
+    const entries = entriesSinceFundOpenings(
+      [...incomeEntriesFromAllocations(allocations as any[], requestTypes), ...expenseEntriesFromExpenses(expenses as any[])],
+      funds as any[],
+      operatingFundOf(funds as any[])
+    );
 
     // Nothing recorded at all is a real answer, not an error — and it is the
     // one case where inventing a figure would be most tempting.

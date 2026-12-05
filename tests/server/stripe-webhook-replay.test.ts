@@ -346,8 +346,9 @@ describe("payment_intent.succeeded — overpayment and another community's charg
     db.rows.set("finance_funds", []);
     await pay(25000, REQUEST);
     await pay(25000, REQUEST);
-    const funds = db.all("finance_funds");
+    const funds = db.all("finance_funds").filter((f) => f.kind === "operating");
     expect(funds).toEqual([expect.objectContaining({ organization: ORG, kind: "operating", name: "Operating" })]);
+    expect(db.all("finance_funds").map((f) => f.name).sort()).toEqual(["Operating", "Reserve"]);
     expect(allocs()).toEqual([expect.objectContaining({ fund: funds[0]!.id, payment_request: REQUEST })]);
   });
 });

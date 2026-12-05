@@ -13,6 +13,7 @@ interface FundLike {
   organization?: unknown;
   kind?: string | null;
   status?: string | null;
+  date_created?: string | null;
 }
 
 const idOf = (v: unknown): string | null =>
@@ -30,8 +31,21 @@ export function scheduleFundFor(orgId: string, funds: readonly FundLike[], sched
   return { ok: true, fund: fund.id };
 }
 
-/** Operating's id (active first), or null when the community has no funds yet (null reads as Operating). */
+/**
+ * Operating's id, or null when the community has no funds yet (null reads as
+ * Operating). The same pick as `operatingFundOf` (core/shared/funds/balances.ts:
+ * active first, then the oldest, then the lowest id), kept here because the
+ * worker cannot load that module's `#core` imports.
+ */
 export function lateFeeFundFor(funds: readonly FundLike[]): string | null {
   const ops = funds.filter((f) => f.kind === "operating");
-  return (ops.find((f) => (f.status ?? "active") === "active") ?? ops[0])?.id ?? null;
+  const rank = (f: FundLike) => ((f.status ?? "active") === "active" ? 0 : 1);
+  const sorted = [...ops].sort((a, b) => {
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    const ca = a.date_created ?? "";
+    const cb = b.date_created ?? "";
+    if (ca !== cb) return !ca ? 1 : !cb ? -1 : ca < cb ? -1 : 1;
+    return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+  });
+  return sorted[0]?.id ?? null;
 }

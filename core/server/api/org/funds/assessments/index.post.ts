@@ -51,8 +51,9 @@ export default defineEventHandler(async (event) => {
     if (existing.status === "closed") throw refuse(400, `The ${existing.name} fund is closed.`);
     if (existing.kind !== "special_assessment") throw refuse(400, `The ${existing.name} fund isn't a special assessment fund.`);
   } else {
-    if (fundNameTaken(funds, target.name)) throw refuse(409, "Another active fund has that name.");
-    await assertProjectInOrg(orgId, target.project);
+    const named = target as { name: string; project?: string | null };
+    if (fundNameTaken(funds, named.name)) throw refuse(409, "Another active fund has that name.");
+    await assertProjectInOrg(orgId, named.project);
   }
   const plan = buildPlan(rows, body);
   if (!plan.charges.length) throw refuse(400, "No unit in this community has an owner to bill.");

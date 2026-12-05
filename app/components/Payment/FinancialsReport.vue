@@ -7,6 +7,7 @@ import {
   incomeEntriesFromRequests,
   incomeEntriesFromAllocations,
   entriesForFund,
+  entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
   summarize,
   monthlySeries,
@@ -64,11 +65,13 @@ const entries = computed(() => {
   const out = expenseEntriesFromExpenses(
     (props.expenses || []).map((e) => ({ ...e, fund: expenseFund.value.get(String(e.id)) ?? null }))
   );
-  return entriesForFund([...income, ...out], activeFund.value, operatingId.value);
+  // Each entry dated before its own fund's opening balance is inside it.
+  return entriesSinceFundOpenings(entriesForFund([...income, ...out], activeFund.value, operatingId.value), funds.value, operatingId.value);
 });
 
-// Where the running balance starts: the fund's (Operating's for all funds),
-// not the organization's. No funds → 0.
+// Where the running balance starts: the chosen fund's, or every fund's summed
+// for all funds (so the report closes on the sum of the fund balances), not
+// the organization's. No funds → 0.
 const opening = computed(() => openingBalanceFromFunds(funds.value, activeFund.value || null));
 
 // Per-fund balance: cash only (paid expenses), with committed spending beside it.

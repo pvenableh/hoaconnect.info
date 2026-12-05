@@ -135,8 +135,6 @@ interface OrgRow {
   slug: string;
   legal_name: string | null;
   folder: string | { id: string } | null;
-  opening_balance: number | string | null;
-  opening_balance_date: string | null;
 }
 
 const items = (collection: string, query: Record<string, unknown>): Promise<Row[]> =>
@@ -759,8 +757,6 @@ async function runJob(job: ExportJob): Promise<void> {
         "slug",
         "legal_name",
         "folder",
-        "opening_balance",
-        "opening_balance_date",
       ],
     } as never)
   )) as unknown as OrgRow;

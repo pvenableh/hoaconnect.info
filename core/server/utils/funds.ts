@@ -7,7 +7,7 @@
  * route on the app token, and every read here carries the org filter.
  */
 import type { H3Event } from "h3";
-import { createItems, readItems } from "@directus/sdk";
+import { createItems, deleteItem, readItems } from "@directus/sdk";
 import { z } from "zod";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 
@@ -92,34 +92,67 @@ export async function readFundRows(
   return (await readItemsBatch(specs as any)) as FundRows;
 }
 
+type FundsClient = { request: (cmd: any) => Promise<any> };
+
+const readFunds = async (directus: FundsClient, orgId: string): Promise<any[]> =>
+  ((await directus.request(
+    readItems("finance_funds" as never, { filter: { organization: { _eq: orgId } } as never, fields: [...FUND_FIELDS] as never, sort: ["sort", "name"] as never, limit: -1 })
+  )) ?? []) as any[];
+
 /**
- * The community's funds with Operating present. Seeds from nothing: a
- * community with no funds gets Operating (the org's opening balance copied
- * onto it) and Reserve; one that has funds but no Operating gets Operating
- * only. At most two creates; one read of the org's opening balance, and only
- * when it seeds. Pass the fund rows already read to save the read.
+ * The community's funds with Operating present: the one way to get or make
+ * Operating (the funds routes, the allocation writers, transfers). Seeds from
+ * nothing: a community with no funds gets Operating and Reserve; one that has
+ * funds but no Operating gets Operating only. Opening balances start at 0 and
+ * are set in Setup › Funds (the org's own opening-balance fields are not read,
+ * Q10). Pass the fund rows already read to save the read, and a client when
+ * the caller has one (the webhook).
+ *
+ * Two callers seeding at once could each create Operating. After a create the
+ * funds are read again; `operatingFundOf` picks the same winner for every
+ * caller, and a row this call created that lost is deleted (a fund already
+ * referenced cannot be: RESTRICT keeps it, and every reader still agrees on
+ * the winner).
  */
-export async function ensureFunds(orgId: string, existing?: any[]): Promise<any[]> {
-  const directus = getTypedDirectus();
-  const funds =
-    existing ??
-    (((await directus.request(
-      readItems("finance_funds" as never, { filter: { organization: { _eq: orgId } } as never, fields: [...FUND_FIELDS] as never, sort: ["sort", "name"] as never, limit: -1 })
-    )) ?? []) as any[]);
+export async function ensureFunds(orgId: string, existing?: any[], client?: FundsClient): Promise<any[]> {
+  const directus = client ?? getTypedDirectus();
+  const funds = existing ?? (await readFunds(directus, orgId));
   if (operatingFundOf(funds as FundRow[])) return funds;
 
-  const org = (((await directus.request(
-    readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["opening_balance", "opening_balance_date"] as never, limit: 1 })
-  )) ?? []) as any[])[0];
   const rows: Record<string, unknown>[] = [
-    {
-      organization: orgId, name: "Operating", kind: "operating", status: "active", owner_visible: true, sort: 0,
-      opening_balance: fundMoney(org?.opening_balance) ?? 0, opening_balance_date: org?.opening_balance_date ?? null,
-    },
+    { organization: orgId, name: "Operating", kind: "operating", status: "active", owner_visible: true, sort: 0, opening_balance: 0 },
   ];
   if (!funds.length) rows.push({ organization: orgId, name: "Reserve", kind: "reserve", status: "active", owner_visible: true, sort: 1, opening_balance: 0 });
-  const created = ((await directus.request(createItems("finance_funds" as never, rows as never, { fields: [...FUND_FIELDS] } as never))) ?? []) as any[];
-  return [...created, ...funds];
+  const made = await directus.request(createItems("finance_funds" as never, rows as never, { fields: [...FUND_FIELDS] } as never));
+  const created = (Array.isArray(made) ? made : made ? [made] : []) as any[];
+
+  // Did another request seed at the same moment?
+  const after = await readFunds(directus, orgId).catch(() => null);
+  if (!Array.isArray(after) || !after.length) return [...created, ...funds];
+  const winner = operatingFundOf(after as FundRow[]);
+  const lost = created.filter((c) => {
+    if (c?.id == null) return false;
+    if (c.kind === "operating") return c.id !== winner;
+    // A second "Reserve" seeded beside an older one.
+    return after.some((o) => o.id !== c.id && o.kind === c.kind && o.name === c.name && String(o.date_created ?? "") < String(c.date_created ?? "~"));
+  });
+  const gone = new Set<string>();
+  for (const c of lost) {
+    try {
+      await directus.request(deleteItem("finance_funds" as never, c.id as never));
+      gone.add(String(c.id));
+    } catch (e) {
+      console.warn(`[funds] duplicate ${c.kind} fund ${c.id} for ${orgId} not removed:`, e);
+    }
+  }
+  return after.filter((f) => !gone.has(String(f.id)));
+}
+
+/** The id of the community's operating fund, seeding it when missing (ensureFunds). */
+export async function operatingFundId(orgId: string, client?: FundsClient): Promise<string> {
+  const id = operatingFundOf((await ensureFunds(orgId, undefined, client)) as FundRow[]);
+  if (!id) throw new Error(`no operating fund for ${orgId}`);
+  return id;
 }
 
 /**
@@ -214,8 +247,8 @@ export const patchFundBody = z
   })
   .strict();
 
-export const fundsBodyError = (parsed: { error: { issues: Array<{ message: string }> } }) =>
-  refuse(400, parsed.error.issues[0]?.message ?? "Check the form.");
+export const fundsBodyError = (parsed: { error?: { issues: Array<{ message: string }> } | null }) =>
+  refuse(400, parsed.error?.issues[0]?.message ?? "Check the form.");
 
 /** A name already used by another active fund (case-insensitive). */
 export const fundNameTaken = (funds: readonly any[], name: string, exceptId?: string): boolean =>

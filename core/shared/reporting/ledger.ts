@@ -249,28 +249,56 @@ export interface FundOpeningLike {
   id: string;
   kind?: string | null;
   status?: string | null;
-  opening_balance?: Money;
+  /** Directus decimals arrive as strings; anything else reads as 0. */
+  opening_balance?: unknown;
   opening_balance_date?: string | null;
 }
 
 /**
- * Opening balance for the report, read from funds (docs/spec-funds.md Q10):
- * the chosen fund's, or Operating's when no fund is chosen. Without funds it
- * is 0, the pre-existing "unset" behaviour.
+ * Opening balance for the report, read from funds (docs/spec-funds.md Q10).
+ * One fund: that fund's balance and date. All funds: the sum of every fund's
+ * opening balance, so the report closes on the sum of the fund balances. Funds
+ * strike their balances on different dates, so the all-funds as-of date is set
+ * only when every fund shares one; otherwise it is null and the caller drops
+ * each entry dated before its own fund's date with `entriesSinceFundOpenings`.
+ * Without funds it is 0, the pre-existing "unset" behaviour.
  */
 export function openingBalanceFromFunds(
   funds: readonly FundOpeningLike[] | null | undefined,
   fundId?: string | null
 ): Required<OpeningBalanceOpts> {
   const list = funds || [];
-  const ops = list.filter((f) => f.kind === "operating");
-  const fund = fundId
-    ? list.find((f) => f.id === fundId)
-    : ops.find((f) => (f.status ?? "active") === "active") ?? ops[0];
-  return {
-    openingBalance: toAmount(fund?.opening_balance),
-    openingBalanceAsOf: fund?.opening_balance_date || null,
-  };
+  if (fundId) {
+    const fund = list.find((f) => f.id === fundId);
+    return {
+      openingBalance: toAmount(fund?.opening_balance),
+      openingBalanceAsOf: fund?.opening_balance_date || null,
+    };
+  }
+  const cents = list.reduce((s, f) => s + Math.round(toAmount(f.opening_balance) * 100), 0);
+  const dates = new Set(list.map((f) => (f.opening_balance_date ? String(f.opening_balance_date).slice(0, 10) : "")));
+  const shared = dates.size === 1 ? [...dates][0] || null : null;
+  return { openingBalance: cents / 100, openingBalanceAsOf: shared };
+}
+
+/**
+ * Drop each entry dated before its own fund's opening-balance date (it is
+ * already inside that fund's opening balance). Entries with no fund belong to
+ * `operatingId`. A fund with no date keeps everything.
+ */
+export function entriesSinceFundOpenings(
+  entries: LedgerEntry[],
+  funds: readonly FundOpeningLike[] | null | undefined,
+  operatingId: string | null
+): LedgerEntry[] {
+  const from = new Map((funds || []).map((f) => [f.id, f.opening_balance_date ? String(f.opening_balance_date).slice(0, 10) : null]));
+  return entries.filter((e) => {
+    const fund = e.fund ?? operatingId;
+    const d = fund ? from.get(fund) : null;
+    if (!d) return true;
+    const day = String(e.date ?? "").slice(0, 10);
+    return !day || day >= d;
+  });
 }
 
 /** Money fields are `number | string` because Directus decimals arrive as strings. */

@@ -694,7 +694,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
       filter: { organization: { _eq: org.id } },
       fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund"],
     }),
-    items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "kind", "status"] }),
+    items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "kind", "status", "date_created"] }),
     items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" } }, fields: ["id", "first_name", "last_name", "email", "user", "email_bounced"] }),
     items("hoa_member_units", {
       // Status is filtered here, not in the query: `_neq` never matches a NULL.
