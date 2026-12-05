@@ -1,6 +1,6 @@
 # Plan: finish the 1033 Lenox legacy migration
 
-Status: **verified and fixed** (2026-12-05); PCCM56 left as is, see "Built" · written 2026-12-05
+Status: **done** (2026-12-05); see "Built" and "Closed last"; two Communications display issues noted · written 2026-12-05
 
 Source: the legacy 1033 Directus (`1033_DIRECTUS_URL` + `1033_DIRECTUS_SERVER_TOKEN`, 86 collections).
 Target: HOA Connect Directus, organization `1033-lenox` (`5f00fc6d-467d-4794-b1c0-b08b3088217c`).
@@ -147,9 +147,9 @@ finance pass), 1 project with 4 events and 1 file, 5 requests with 6 comments.
    Hoffman president, Alejandro Salinas vice president, Peter Wyatt secretary, Nenad Rakita
    treasurer, Nidia Cortes director; 2025 Peter Wyatt president. The 56 `inactive` members were set
    so by hand for testing on 2026-11-12 (Directus revisions), not by any import.
-2. **House rules.** Import the 11 into `hoa_governance` as proposed, after removing the laundry door
+2. ~~**House rules.**~~ Done ("Closed last"). Import the 11 into `hoa_governance` as proposed, after removing the laundry door
    code and copying the parking map off the legacy server.
-3. **Storage counter.** About 34 MB of copied files is not counted against the org's storage.
+3. ~~**Storage counter.**~~ Done ("Closed last"). About 34 MB of copied files is not counted against the org's storage.
 
 ## Left behind
 
@@ -371,5 +371,17 @@ the two moved meeting files opening; corrected times in Communications.
 Seen there, not changed or looked into: the imported announcements read "0/0" recipients, and the
 Communications list is not in send-date order.
 
-**Left as is (decided 2026-12-05):** PCCM56 (issue 6). Legacy shows it created on one unit, moved to unit 314, then set
-to no unit, with a spot that belongs to unit 201. Whose it is needs a person to say.
+### Closed last
+
+2026-12-05, decided by Peter:
+
+- **PCCM56** (issue 6; Audi S5 convertible, no unit, no member, no space): deleted with its photo.
+  Nothing referred to either.
+- **House rules:** `scripts/migrate-1033/phase8-house-rules.ts` imported all 11 into
+  `hoa_governance` (5 published, 6 draft; Rentals as `policy`, the rest `rule`). The laundry door
+  code is kept as written, on Peter's call. The parking map was copied off the legacy server and
+  both links point at `/assets/81a4cf9a-…` on HOA Connect; it renders for a signed-in admin (no
+  member login tried; Parking is a draft). A second dry run creates nothing.
+- **Storage:** `scripts/migrate-1033/phase9-storage.ts` recomputes `storage_used_bytes` from the
+  files in the org's folders: 61,186,104 → 102,268,792 bytes (108 files). A second dry run changes
+  nothing.
