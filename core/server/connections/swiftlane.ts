@@ -412,5 +412,9 @@ export function swiftlaneAdapter(token: string, options: SwiftlaneOptions = {}):
       }
       return doors;
     },
+
+    async personUnits(): Promise<Readonly<Record<string, string>>> {
+      return Object.fromEntries(await unitsByUser());
+    },
   };
 }

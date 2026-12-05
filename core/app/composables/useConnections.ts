@@ -16,7 +16,8 @@
  * Thin by design: each function is one request and returns the route's
  * answer. `connectionErrorOf` turns a refusal into the sentence to show.
  */
-import type { AccessDoor, AccessEvent, AccessPerson, AccessResult, Camera } from "#core/shared/connections/categories";
+import type { AccessDoor, AccessResult, Camera } from "#core/shared/connections/categories";
+import type { LinkedAccessEvent, LinkedAccessPerson } from "#core/shared/connections/roster";
 import type { ConnectionCategory, ConnectionProvider, ConnectionStatus, ConnectionViewKind } from "#core/shared/connections/records";
 
 /** A connection as the admin routes answer it (CONNECTION_PUBLIC_FIELDS). */
@@ -93,13 +94,15 @@ export interface AccessSource {
 
 export interface AccessEventsPage {
   connection: AccessSource;
-  events: AccessEvent[];
+  /** Each with the unit of the person who came in (docs/spec-connections.md, "Units and members"). */
+  events: LinkedAccessEvent[];
   next: string | null;
 }
 
 export interface AccessPeoplePage {
   connection: AccessSource;
-  people: AccessPerson[];
+  /** Each with its unit, member (admins only) and flags. */
+  people: LinkedAccessPerson[];
   next: string | null;
 }
 

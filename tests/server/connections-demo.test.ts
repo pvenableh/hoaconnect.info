@@ -134,12 +134,14 @@ describe("entry photos", () => {
 });
 
 describe("people and doors", () => {
-  it("lists the invented people, at example.com, and the doors", async () => {
+  it("lists the demo community's invented residents, at invented domains only, and the doors", async () => {
     const adapter = demoAccessAdapter();
     const page = await adapter.listPeople({});
     expect(page.items.length).toBe(DEMO_PEOPLE.length);
     expect(page.next).toBeNull();
-    for (const p of page.items) if (p.email) expect(p.email.endsWith("@example.com")).toBe(true);
+    for (const p of page.items) if (p.email) expect(p.email).toMatch(/@(example\.com|harborviewlofts\.demo|hoaconnect\.info)$/);
+    // personUnits names the same units as the people.
+    expect(await adapter.personUnits!()).toEqual(Object.fromEntries(DEMO_PEOPLE.filter((p) => p.unit).map((p) => [p.id, p.unit])));
     expect(await adapter.listDoors()).toEqual(DEMO_DOORS);
   });
 
@@ -155,7 +157,7 @@ describe("sync (designed now, Decided 2)", () => {
   it("finds by email, then by name, and suspends and restores per adapter", async () => {
     const adapter = demoAccessAdapter();
     const sync = adapter.sync!;
-    const byEmail = await sync.findPerson({ email: "  CASEY@example.com " });
+    const byEmail = await sync.findPerson({ email: "  PRIYA.nair@harborviewlofts.demo " });
     expect(byEmail?.id).toBe("p-03");
     expect((await sync.findPerson({ name: "cleaning crew" }))?.id).toBe("p-11");
     expect(await sync.findPerson({ email: "nobody@example.com" })).toBeNull();

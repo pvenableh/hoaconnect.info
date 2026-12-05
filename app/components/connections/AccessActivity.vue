@@ -13,11 +13,15 @@
   started in the feed (`near`), so a provider without a single-event read can
   find it again.
 
+  Each entry with a person shows their unit, matched to the community's
+  (docs/spec-connections.md, "Units and members").
+
   Results: let in, refused, and motion (a reader saw someone; nobody tried to
   come in), each with its own colour and words.
 -->
 <script setup lang="ts">
 import type { AccessEvent, AccessDoor, AccessResult } from "#core/shared/connections/categories";
+import type { LinkedAccessEvent } from "#core/shared/connections/roster";
 import type { AccessSource, ConnectionError } from "#core/app/composables/useConnections";
 
 defineProps<{ admin: boolean }>();
@@ -28,7 +32,7 @@ const PER_PAGE = 25;
 const ALL = "all";
 const door = ref(ALL);
 const result = ref(ALL);
-const events = ref<AccessEvent[]>([]);
+const events = ref<LinkedAccessEvent[]>([]);
 const next = ref<string | null>(null);
 const source = ref<AccessSource | null>(null);
 const loading = ref(false);
@@ -194,6 +198,7 @@ const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + 
           <div class="min-w-0 flex-1">
             <p class="text-sm t-text truncate">
               <span class="font-medium">{{ e.person?.name ?? (e.result === "motion" ? "Someone at the door" : "Unknown person") }}</span>
+              <span v-if="e.unit" class="t-text-muted" data-testid="access-event-unit"> · Unit {{ e.unit.number }}</span>
               <span class="t-text-muted"> · {{ e.door }}</span>
             </p>
             <p class="text-xs t-text-muted">

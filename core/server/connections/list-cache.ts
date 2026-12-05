@@ -24,7 +24,8 @@ export const LIST_CACHE_TTL_MS = 30_000;
 /** At most this many entries per server instance; the oldest go first. */
 export const LIST_CACHE_MAX_ENTRIES = 500;
 
-export const LIST_CACHE_KINDS = ["events", "people", "doors", "cameras"] as const;
+/** `units`: the door system's person → unit map, read beside events. */
+export const LIST_CACHE_KINDS = ["events", "people", "doors", "cameras", "units"] as const;
 export type ListCacheKind = (typeof LIST_CACHE_KINDS)[number];
 
 interface Entry {

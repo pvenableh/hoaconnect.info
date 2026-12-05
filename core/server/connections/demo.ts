@@ -3,8 +3,9 @@
  * from fixed sample data, with no network. The demo community and the tests
  * use it, so no real credentials are ever needed to show or test the feature.
  *
- * None of it is personal data: the people are invented, their emails are at
- * example.com, and the entry photos and camera snapshots are PNGs drawn here
+ * None of it is personal data: the people are the demo community's invented
+ * residents (their emails at harborviewlofts.demo, hoaconnect.info demo
+ * personas or example.com), and the entry photos and camera snapshots are PNGs drawn here
  * (a coloured frame per door or camera), never photographs.
  *
  * Door events are a fixed pattern laid back from `now` (passed in, so tests
@@ -44,18 +45,22 @@ export const DEMO_DOORS: readonly AccessDoor[] = Object.freeze([
 ]);
 
 export const DEMO_PEOPLE: readonly AccessPerson[] = Object.freeze([
-  { id: "p-01", name: "Avery Sample", email: "avery@example.com", unit: "1A", active: true },
-  { id: "p-02", name: "Blake Example", email: "blake@example.com", unit: "1B", active: true },
-  { id: "p-03", name: "Casey Demo", email: "casey@example.com", unit: "2A", active: true },
-  { id: "p-04", name: "Devon Placeholder", email: "devon@example.com", unit: "2B", active: true },
-  { id: "p-05", name: "Emery Testwell", email: "emery@example.com", unit: "3A", active: true },
-  { id: "p-06", name: "Finley Mock", email: "finley@example.com", unit: "3B", active: true },
-  { id: "p-07", name: "Gray Fixture", email: "gray@example.com", unit: "4A", active: true },
-  { id: "p-08", name: "Harper Stub", email: "harper@example.com", unit: "4B", active: true },
-  { id: "p-09", name: "Indy Sampleton", email: "indy@example.com", unit: "5A", active: true },
-  { id: "p-10", name: "Jules Dummy", email: "jules@example.com", unit: "5B", active: false },
+  // The demo community's own residents (core/shared/demo/seed.ts DEMO_UNITS and
+  // scenario.ts PERSONAS), so People links each to a Harborview unit and
+  // member. Three are there to be flagged: Marcus in the wrong unit, Riley
+  // who moved out but can still open doors, and a unit HOA Connect lacks.
+  { id: "p-01", name: "Ava Bennett", email: "ava.bennett@harborviewlofts.demo", unit: "101", active: true },
+  { id: "p-02", name: "Daniel Okafor", email: "daniel.okafor@harborviewlofts.demo", unit: "101", active: true },
+  { id: "p-03", name: "Priya Nair", email: "priya.nair@harborviewlofts.demo", unit: "201", active: true },
+  { id: "p-04", name: "Marcus Reyes", email: "marcus.reyes@harborviewlofts.demo", unit: "103", active: true },
+  { id: "p-05", name: "Sofia Marchetti", email: "sofia.marchetti@harborviewlofts.demo", unit: "202", active: true },
+  { id: "p-06", name: "Owen Owner", email: "demo-owner@hoaconnect.info", unit: "104", active: true },
+  { id: "p-07", name: "Tessa Tenant", email: "demo-tenant@hoaconnect.info", unit: "204", active: true },
+  { id: "p-08", name: "Bea Board", email: "demo-board@hoaconnect.info", unit: "103", active: true },
+  { id: "p-09", name: "Riley Moved", email: "riley.moved@example.com", unit: "302", active: true },
+  { id: "p-10", name: "Terry Team", email: "demo-team@hoaconnect.info", unit: "203", active: false },
   { id: "p-11", name: "Cleaning crew", email: null, unit: null, active: true },
-  { id: "p-12", name: "Building manager", email: "manager@example.com", unit: null, active: true },
+  { id: "p-12", name: "Guest suite", email: null, unit: "PH1", active: true },
 ]);
 
 export const DEMO_CAMERAS: readonly Camera[] = Object.freeze([
@@ -303,6 +308,9 @@ export function demoAccessAdapter(options: DemoOptions = {}): AccessControlAdapt
     },
     async listDoors() {
       return DEMO_DOORS.map((d) => ({ ...d }));
+    },
+    async personUnits() {
+      return Object.fromEntries(people.filter((p) => p.unit).map((p) => [p.id, p.unit!]));
     },
     sync: demoSync(people),
   };

@@ -53,7 +53,7 @@ export async function readCamerasAs(event: H3Event): Promise<CameraCaller> {
   await requireAddon(event, orgId, "connection_cameras");
   const row = chooseCameraConnection(rows.cameras as SealedConnectionRow[] | undefined);
   if (!row) throw createError({ statusCode: 404, statusMessage: NO_CAMERA_CONNECTION_TEXT, data: { reason: "no_connection" } });
-  return { orgId, userId, row };
+  return { orgId, userId, row, admin: viewer.admin, roster: null };
 }
 
 /** The camera list through the cache. A paused connection is never answered from the cache. */

@@ -25,6 +25,7 @@ import { connectionsOrgId, readConnectionsAs } from "./admin";
 import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "./call";
 import { cachedList, type ListCacheKind } from "./list-cache";
 import { logConnectionView } from "./views";
+import { buildRoster, type Roster, type RosterHomeRow, type RosterMemberRow, type RosterUnitRow } from "#core/shared/connections/roster";
 
 /** Every access connection of the community, oldest first, with the sealed secret (adapter path only). */
 export function accessConnectionsSpec(orgId: string): BatchSpec {
@@ -49,19 +50,62 @@ export interface AccessCaller {
   readonly orgId: string;
   readonly userId: string;
   readonly row: SealedConnectionRow;
+  /** An admin here (a `security` helper is not): admins see the matched member. */
+  readonly admin: boolean;
+  /** The community's units and members, when the route asked for them. */
+  readonly roster: Roster | null;
 }
 
-/** Steps 1–3 and the connection, in one read. */
-export async function readAccessAs(event: H3Event): Promise<AccessCaller> {
+/**
+ * The community's side of "Units and members" (docs/spec-connections.md):
+ * units, members (with their user's email) and current homes, in the same
+ * batch as the role context.
+ */
+export function rosterSpecs(orgId: string): Record<"rosterUnits" | "rosterMembers" | "rosterHomes", BatchSpec> {
+  return {
+    rosterUnits: {
+      collection: "hoa_units",
+      filter: { organization: { _eq: orgId }, status: { _neq: "archived" } },
+      fields: ["id", "unit_number", "status"],
+      limit: -1,
+    },
+    rosterMembers: {
+      collection: "hoa_members",
+      filter: { organization: { _eq: orgId } },
+      fields: ["id", "email", "first_name", "last_name", "status", "user.email"],
+      limit: -1,
+    },
+    rosterHomes: {
+      collection: "hoa_member_units",
+      filter: { unit_id: { organization: { _eq: orgId } } },
+      fields: ["member_id", "unit_id", "end_date", "status"],
+      limit: -1,
+    },
+  };
+}
+
+/** Steps 1–3 and the connection, in one read; with `roster`, the community's units and members too. */
+export async function readAccessAs(event: H3Event, opts: { readonly roster?: boolean } = {}): Promise<AccessCaller> {
   const q = getQuery(event);
   const orgId = await connectionsOrgId({ orgId: q.orgId, slug: q.slug });
-  const { viewer, rows, userId } = await readConnectionsAs(event, orgId, { access: accessConnectionsSpec(orgId) });
+  const specs = { access: accessConnectionsSpec(orgId), ...(opts.roster ? rosterSpecs(orgId) : {}) };
+  const { viewer, rows, userId } = await readConnectionsAs(event, orgId, specs as Record<string, BatchSpec>);
   requireSeesConnectionData(viewer);
   await requireModule(event, orgId, "security");
   await requireAddon(event, orgId, "connection_access");
   const row = chooseAccessConnection(rows.access as SealedConnectionRow[] | undefined);
   if (!row) throw createError({ statusCode: 404, statusMessage: NO_ACCESS_CONNECTION_TEXT, data: { reason: "no_connection" } });
-  return { orgId, userId, row };
+  const roster = opts.roster
+    ? buildRoster(
+        {
+          units: rows.rosterUnits as RosterUnitRow[] | undefined,
+          members: rows.rosterMembers as RosterMemberRow[] | undefined,
+          homes: rows.rosterHomes as RosterHomeRow[] | undefined,
+        },
+        new Date().toISOString().slice(0, 10)
+      )
+    : null;
+  return { orgId, userId, row, admin: viewer.admin, roster };
 }
 
 /** What a page may know of the connection it is reading. */

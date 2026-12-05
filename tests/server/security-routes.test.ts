@@ -455,7 +455,7 @@ describe("GET people and doors", () => {
   it("people, a page at a time", async () => {
     const { body } = await call("people");
     expect(body.people).toHaveLength(12);
-    expect(body.people[0]).toMatchObject({ id: "p-01", name: "Avery Sample" });
+    expect(body.people[0]).toMatchObject({ id: "p-01", name: "Ava Bennett" });
     expect(body.next).toBeNull();
   });
 
@@ -835,5 +835,113 @@ describe("the camera routes", () => {
     verkadaAnswering(() => new Response("{}", { status: 401 }));
     await expect(cam("live", {}, "abc-1")).rejects.toMatchObject({ statusCode: 502, data: { reason: "provider_auth" } });
     expect(row("c-verkada").status).toBe("failing");
+  });
+});
+
+// ── Units and members ───────────────────────────────────────────────────────
+
+describe("units and members (docs/spec-connections.md, \"Units and members\")", () => {
+  /** The community's side, for the demo adapter's people (core/server/connections/demo.ts). */
+  function seedRoster() {
+    const unit = (id: string, n: string, org = ORG) => ({ id, organization: org, unit_number: n, status: "active" });
+    state.db.hoa_units = [
+      unit("u101", "101"), unit("u102", "102"), unit("u103", "103"), unit("u104", "104"),
+      unit("u201", "201"), unit("u202", "0202"), unit("u203", "203"), unit("u204", "204"), unit("u302", "302"),
+      unit("uX", "PH1", OTHER), // another community's unit: never matched here
+    ];
+    const member = (id: string, email: string | null, first: string, last: string, status = "active", org = ORG, user: string | null = null) =>
+      ({ id, organization: org, email, first_name: first, last_name: last, status, user });
+    state.db.hoa_members ??= [];
+    state.db.directus_users.push({ id: "u-sofia", email: "Sofia.Marchetti@harborviewlofts.demo", first_name: "Sofia", last_name: "M" });
+    state.db.hoa_members.push(
+      member("h-ava", "ava.bennett@harborviewlofts.demo", "Ava", "Bennett"),
+      member("h-daniel", "DANIEL.okafor@harborviewlofts.demo", "Dan", "Okafor"),
+      member("h-priya", "priya.nair@harborviewlofts.demo", "Priya", "Nair", "inactive"),
+      member("h-marcus", "marcus.reyes@harborviewlofts.demo", "Marcus", "Reyes"),
+      // Matched by the user's email: the member row has none.
+      member("h-sofia", null, "Sofia", "Marchetti", "active", ORG, "u-sofia"),
+      // Riley's email, but in another community: never matched here.
+      member("h-riley-elsewhere", "riley.moved@example.com", "Riley", "Moved", "active", OTHER)
+    );
+    const home = (m: string, u: string, end_date: string | null = null) => ({ id: `${m}-${u}`, member_id: m, unit_id: u, end_date, status: "published" });
+    state.db.hoa_member_units = [home("h-ava", "u101"), home("h-daniel", "u101"), home("h-priya", "u201"), home("h-marcus", "u102"), home("h-marcus", "u103", "2020-01-01"), home("h-sofia", "u202")];
+  }
+  const byId = (people: any[]) => Object.fromEntries(people.map((p) => [p.id, p]));
+
+  it("an admin sees each person's unit, the member matched by email, and the flags", async () => {
+    seedRoster();
+    const { body } = await call("people");
+    const p = byId(body.people);
+    expect(p["p-01"].link).toEqual({ unit: { id: "u101", number: "101" }, member: { id: "h-ava", name: "Ava Bennett", status: "active", units: ["101"] }, matchedBy: "email", flags: [] });
+    // Case ignored; a different first name is still the member.
+    expect(p["p-02"].link).toMatchObject({ member: { id: "h-daniel", name: "Dan Okafor" }, flags: [] });
+    expect(p["p-03"].link).toMatchObject({ unit: { id: "u201" }, member: { status: "inactive" }, flags: ["member_inactive"] });
+    // Marcus's home in 103 ended: the door system's 103 is not his unit any more.
+    expect(p["p-04"].link).toMatchObject({ unit: { id: "u103", number: "103" }, member: { id: "h-marcus", units: ["102"] }, flags: ["unit_differs"] });
+    // Leading zeros ignored ("0202"), and the member found by the user's email.
+    expect(p["p-05"].link).toMatchObject({ unit: { id: "u202", number: "0202" }, member: { id: "h-sofia" }, matchedBy: "email", flags: [] });
+    // Riley: a unit here, an email no member here has (the other community's member does not count).
+    expect(p["p-09"].link).toEqual({ unit: { id: "u302", number: "302" }, member: null, matchedBy: "unit", flags: ["no_member"] });
+    // Suspended in the door system: nothing to flag.
+    expect(p["p-10"].link.flags).toEqual([]);
+    // No email, no unit: unmatched, unflagged.
+    expect(p["p-11"].link).toEqual({ unit: null, member: null, matchedBy: null, flags: [] });
+    // A unit HOA Connect does not have (another community's PH1 does not count).
+    expect(p["p-12"].link).toEqual({ unit: { id: null, number: "PH1" }, member: null, matchedBy: null, flags: ["unknown_unit"] });
+  });
+
+  it("a security helper sees units and flags, never the member", async () => {
+    seedRoster();
+    as("helper");
+    const { body } = await call("people");
+    for (const person of body.people) expect(person.link.member).toBeNull();
+    const p = byId(body.people);
+    expect(p["p-03"].link).toEqual({ unit: { id: "u201", number: "201" }, member: null, matchedBy: "email", flags: ["member_inactive"] });
+    expect(JSON.stringify(body)).not.toMatch(/h-ava|Dan Okafor|"status":"inactive"/);
+  });
+
+  it("members and board seats still get a plain 404, with no roster in it", async () => {
+    seedRoster();
+    for (const who of ["member", "board"] as const) {
+      as(who);
+      const e = await call("people").catch((x) => x);
+      expect(e).toMatchObject({ statusCode: 404 });
+      expect(JSON.stringify({ m: e.statusMessage, d: e.data })).not.toMatch(/harborview|u101|h-ava/);
+    }
+  });
+
+  it("the roster rides in the one batch with the role context", async () => {
+    seedRoster();
+    await call("people");
+    // One read; the writes are the view row and last_ok_at.
+    expect(state.requests.filter((r: string) => !/^(create|update):/.test(r))).toEqual(["batch+context"]);
+  });
+
+  it("events carry the unit of the person who came in; nobody, no unit", async () => {
+    seedRoster();
+    const { body } = await call("events", { perPage: "60" });
+    for (const e of body.events) {
+      if (!e.person) expect(e.unit).toBeNull();
+      else if (e.person.id === "p-01") expect(e.unit).toEqual({ id: "u101", number: "101" });
+      else if (e.person.id === "p-11") expect(e.unit).toBeNull();
+      else if (e.person.id === "p-12") expect(e.unit).toEqual({ id: null, number: "PH1" });
+    }
+    expect(body.events.some((e: any) => e.unit?.id)).toBe(true);
+  });
+
+  it("the person → unit map is read once through the list cache, and not for a page with nobody on it", async () => {
+    seedRoster();
+    const units = { n: 0 };
+    countingDemo({ personUnits: async () => (units.n++, { "p-01": "101" }) });
+    await call("events", { perPage: "60" });
+    await call("events", { perPage: "60", door: "door-front" });
+    expect(units.n).toBe(1);
+    mod.cache.resetListCache();
+    countingDemo({
+      personUnits: async () => (units.n++, {}),
+      listEvents: async () => ({ events: [{ id: "z", at: "2026-12-01T00:00:00Z", door: "A", doorId: "d1", person: null, method: "motion", result: "motion", hasPhoto: true }], next: null }),
+    });
+    await call("events");
+    expect(units.n).toBe(1);
   });
 });

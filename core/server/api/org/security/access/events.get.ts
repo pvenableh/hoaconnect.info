@@ -7,10 +7,16 @@
  * Who: admins and the `security` area (404 to anyone else); the `security`
  * module; the `connection_access` add-on (402). Read through the 30-second
  * list cache; logs `event_list` before answering, on a cache hit too.
+ *
+ * Each event carries `unit`: the unit the door system files its person under,
+ * matched to the community's (docs/spec-connections.md, "Units and members").
+ * The person → unit map is read through the same cache, and only when the page
+ * has someone on it.
  */
 import { accessConnectionOut, accessList, logAccessView, readAccessAs } from "#core/server/connections/access-routes";
 import { refuseConnection } from "#core/server/connections/admin";
 import type { AccessEvent, AccessResult } from "#core/shared/connections/categories";
+import { unitLinkOf, type LinkedAccessEvent } from "#core/shared/connections/roster";
 
 const DEFAULT_PER_PAGE = 25;
 const MAX_PER_PAGE = 100;
@@ -24,7 +30,7 @@ function optionalString(v: unknown, max: number): string | null {
 
 export default defineEventHandler(async (event) => {
   // Who first: anyone who may not see door data gets the same 404, whatever they sent.
-  const caller = await readAccessAs(event);
+  const caller = await readAccessAs(event, { roster: true });
   const q = getQuery(event);
   const cursor = optionalString(q.cursor, 64);
   const door = optionalString(q.door, 120);
@@ -38,6 +44,10 @@ export default defineEventHandler(async (event) => {
   const page = await accessList(caller, "events", { cursor, perPage, door, result }, (a) => a.listEvents({ cursor, perPage, door, result }));
   // The filters again, in case a provider passed them over.
   const events = page.events.filter((e: AccessEvent) => (!door || e.doorId === door) && (!result || e.result === result));
+  const units = events.some((e) => e.person)
+    ? await accessList(caller, "units", {}, async (a) => (a.personUnits ? await a.personUnits() : {}))
+    : {};
+  const linked: LinkedAccessEvent[] = events.map((e) => ({ ...e, unit: e.person ? unitLinkOf(units[e.person.id], caller.roster!) : null }));
   await logAccessView(caller, "event_list");
-  return { connection: accessConnectionOut(caller.row), events, next: page.next };
+  return { connection: accessConnectionOut(caller.row), events: linked, next: page.next };
 });

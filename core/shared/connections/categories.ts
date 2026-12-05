@@ -126,6 +126,11 @@ export interface AccessControlAdapter extends AdapterBase {
   eventPhoto(id: string, hint?: EventPhotoHint): Promise<ConnectionImage | null>;
   listPeople(input: { readonly cursor?: string | null }): Promise<ConnectionPage<AccessPerson>>;
   listDoors(): Promise<readonly AccessDoor[]>;
+  /**
+   * Person id → the unit number the door system files them under, for the
+   * unit beside each entry. Absent when the provider cannot say.
+   */
+  personUnits?(): Promise<Readonly<Record<string, string>>>;
   /** Present once a provider's sync is built (second version). */
   readonly sync?: AccessSync;
 }

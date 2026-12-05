@@ -302,6 +302,14 @@ describe("listPeople", () => {
   });
 });
 
+describe("personUnits", () => {
+  it("maps each tenant's users to its unit, from tenants/ only", async () => {
+    const { a, calls } = adapter();
+    expect(await a.personUnits!()).toEqual({ "1000000000000000101": "101", "1000000000000000102": "204" });
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/tenants/"]);
+  });
+});
+
 describe("listDoors", () => {
   it("reads every site's access points from sites/", async () => {
     const { a, calls } = adapter();
