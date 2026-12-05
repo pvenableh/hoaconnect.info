@@ -6,12 +6,14 @@
  * deletes nothing; big backlogs go in chunks. The route is a registered
  * Vercel cron and an ops job.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { randomBytes } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readSpec } from "./__fixtures__/ideas-db";
 
 vi.mock("@directus/sdk", () => ({
   readItems: (collection: string, query: any) => ({ cmd: "read", collection, query }),
   deleteItems: (collection: string, ids: string[]) => ({ cmd: "delete", collection, ids }),
+  updateItem: (collection: string, id: string, data: any) => ({ cmd: "update", collection, id, data }),
 }));
 
 let db: Record<string, any[]> = {};
@@ -20,11 +22,17 @@ vi.stubGlobal("getTypedDirectus", () => ({
   request: async (cmd: any) => {
     calls.push(`${cmd.cmd}:${cmd.collection}`);
     if (cmd.cmd === "read") return readSpec(db, { collection: cmd.collection, ...cmd.query });
+    if (cmd.cmd === "update") return Object.assign(db[cmd.collection]!.find((r) => r.id === cmd.id) ?? {}, cmd.data);
     db[cmd.collection] = db[cmd.collection]!.filter((r) => !cmd.ids.includes(r.id));
     return null;
   },
 }));
 
+const KEY = randomBytes(32).toString("base64");
+vi.stubGlobal("useRuntimeConfig", () => ({ connectionsSecretKey: KEY, public: {} }));
+vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.statusMessage ?? "error"), o));
+const secrets = await import("#core/server/utils/connection-secrets");
+const { registerAdapter } = await import("#core/server/connections/index");
 const { sweepConnections, SWEEP_CHUNK } = await import("#core/server/connections/sweep");
 const NOW = new Date("2026-12-04T03:40:00.000Z");
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
@@ -86,5 +94,60 @@ describe("the sweep is scheduled", () => {
     const job = OPS_JOBS.find((j) => j.key === "connections-sweep");
     expect(job).toMatchObject({ runner: "vercel", everyMinutes: 1440, source: "/api/connections/sweep" });
     expect(crons).toContainEqual({ path: "/api/connections/sweep", schedule: job!.schedule });
+  });
+});
+
+describe("a Plaid connection in the sweep", () => {
+  let restore: () => void = () => {};
+  const removed: string[] = [];
+  let failFor = new Set<string>();
+
+  const plaidRow = (id: string, daysOld: number) => ({
+    id, organization: "org-1", category: "bank_feed", provider: "plaid", status: "paused", date_updated: daysAgo(daysOld),
+    secret: secrets.sealCredentials({ accessToken: `access-${id}`, itemId: `item-${id}` }, "org-1", secrets.connectionKeysFrom(KEY)).sealed,
+    settings: null, last_ok_at: null, last_error: null, label: id,
+  });
+
+  beforeEach(() => {
+    removed.length = 0;
+    failFor = new Set();
+    db.hoa_connections!.push(plaidRow("c-plaid-old", 100), plaidRow("c-plaid-stuck", 120), plaidRow("c-plaid-new", 10));
+    restore = registerAdapter({
+      provider: "plaid",
+      credentialFields: [],
+      addable: false,
+      create: (_c, { credentials }) =>
+        ({
+          provider: "plaid", category: "bank_feed",
+          removeItem: async () => {
+            const id = String(credentials.accessToken).replace("access-", "");
+            removed.push(id);
+            if (failFor.has(id)) throw new Error("plaid down");
+          },
+        }) as any,
+    });
+  });
+  afterEach(() => restore());
+
+  it("removes the Item at Plaid before the row is deleted, and only for rows being deleted", async () => {
+    const r = await sweepConnections({ now: NOW });
+    expect(r.connectionsDeleted).toBe(3);
+    expect(removed.sort()).toEqual(["c-plaid-old", "c-plaid-stuck"]);
+    expect(db.hoa_connections!.map((c) => c.id)).toEqual(["c-paused-new", "c-active-old", "c-failing-old", "c-plaid-new"]);
+  });
+
+  it("a row whose removal fails is kept (secret and all), tried once, and the rest still go", async () => {
+    failFor.add("c-plaid-stuck");
+    const r = await sweepConnections({ now: NOW });
+    expect(r.connectionsDeleted).toBe(2);
+    expect(removed.filter((id) => id === "c-plaid-stuck")).toHaveLength(1);
+    expect(db.hoa_connections!.map((c) => c.id)).toContain("c-plaid-stuck");
+    expect(db.hoa_connections!.map((c) => c.id)).not.toContain("c-plaid-old");
+  });
+
+  it("a dry run calls Plaid for nothing", async () => {
+    await sweepConnections({ now: NOW, dry: true });
+    expect(removed).toEqual([]);
+    expect(db.hoa_connections).toHaveLength(7);
   });
 });

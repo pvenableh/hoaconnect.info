@@ -9,11 +9,14 @@
  *           whole row goes: `secret` is required, so the credentials cannot be
  *           removed on their own. The view log keeps its rows (SET NULL).
  *
- * Deletes go by id in chunks, so one run's work is bounded; what is left is
+ * A Plaid connection is removed at Plaid first (Decided 5: Plaid bills each
+ * Item while the token is valid); a row whose removal fails is kept, and not
+ * read again by this run. Deletes go by id in chunks, so one run's work is bounded; what is left is
  * taken the next night. A dry run reads and counts, deleting nothing.
  */
 import { deleteItems, readItems } from "@directus/sdk";
 import { pausedSecretCutoff, viewRetentionCutoff } from "#core/shared/connections/records";
+import { dropPlaidItem, readPlaidRows } from "#core/server/utils/bank";
 
 /** Ids read and deleted per round. */
 export const SWEEP_CHUNK = 500;
@@ -30,18 +33,43 @@ export interface ConnectionsSweep {
 
 async function sweepCollection(collection: string, filter: Record<string, unknown>, dry: boolean): Promise<number> {
   const directus = getTypedDirectus();
+  // Ids a Plaid removal failed for: kept, and left out of the later reads.
+  const kept = new Set<string>();
   const read = async (limit: number) =>
-    (((await directus.request(readItems(collection as any, { filter, fields: ["id"], sort: ["id"], limit } as any))) ?? []) as Array<{ id: string }>).map((r) => r.id);
+    (
+      ((await directus.request(
+        readItems(collection as any, {
+          filter: kept.size ? { _and: [filter, { id: { _nin: [...kept] } }] } : filter,
+          fields: ["id"],
+          sort: ["id"],
+          limit,
+        } as any)
+      )) ?? []) as Array<{ id: string }>
+    ).map((r) => r.id);
   if (dry) return (await read(SWEEP_CHUNK * SWEEP_MAX_ROUNDS)).length;
   let total = 0;
   for (let round = 0; round < SWEEP_MAX_ROUNDS; round++) {
-    const ids = await read(SWEEP_CHUNK);
-    if (!ids.length) break;
-    await directus.request(deleteItems(collection as any, ids));
+    const read1 = await read(SWEEP_CHUNK);
+    if (!read1.length) break;
+    const ids = collection === "hoa_connections" ? await withoutFailedPlaidItems(read1, kept) : read1;
+    if (ids.length) await directus.request(deleteItems(collection as any, ids));
     total += ids.length;
-    if (ids.length < SWEEP_CHUNK) break;
+    if (read1.length < SWEEP_CHUNK) break;
   }
   return total;
+}
+
+/** `ids` less the Plaid connections whose Item could not be removed (added to `kept`). */
+async function withoutFailedPlaidItems(ids: string[], kept: Set<string>): Promise<string[]> {
+  for (const row of await readPlaidRows(ids)) {
+    try {
+      await dropPlaidItem(row);
+    } catch (e) {
+      kept.add(row.id);
+      console.error(`[connections-sweep] ${row.id}: Plaid Item not removed; kept:`, (e as { data?: { reason?: string } })?.data?.reason ?? "error");
+    }
+  }
+  return ids.filter((id) => !kept.has(id));
 }
 
 export async function sweepConnections(opts: { now?: Date; dry?: boolean } = {}): Promise<ConnectionsSweep> {

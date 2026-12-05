@@ -10,6 +10,11 @@
  * community, provider and category (checked here: Directus cannot declare a
  * three-column unique). The author is set in a second write (create-as.ts).
  *
+ * Plaid and bank feeds are not made here: the access token only comes from a
+ * Link exchange (POST /api/org/bank/connections), so `plaid` answers 400
+ * `provider_unavailable` and so does the `bank_feed` category. The one-per-
+ * provider check leaves `plaid` out (one connection per bank login).
+ *
  * Who: admins. The category's add-on must be on (402 `addon_required`).
  * The demo community (a shared, public login) takes the demo provider only
  * (403 `demo_sample_only`): a visitor's real token would show their
@@ -50,11 +55,12 @@ export default defineEventHandler(async (event) => {
   if (!provider) refuseConnection(400, "bad_provider");
   if (org?.is_demo && provider !== "demo") refuseConnection(403, "demo_sample_only");
   const entry = adapterEntryOf(provider);
-  if (!entry) refuseConnection(400, "provider_unavailable");
+  if (!entry || entry.addable === false || (provider as string) === "plaid") refuseConnection(400, "provider_unavailable");
 
   const served = PROVIDER_CATEGORIES[provider];
   const category = raw?.category == null && served.length === 1 ? served[0]! : connectionCategoryOf(raw?.category);
   if (!category || !providerServes(provider, category)) refuseConnection(400, "bad_category");
+  if (category === "bank_feed") refuseConnection(400, "provider_unavailable");
 
   const addonKey = CONNECTION_ADDON_BY_CATEGORY[category];
   if (addonKey) await requireAddon(event, orgId, addonKey);
@@ -62,7 +68,7 @@ export default defineEventHandler(async (event) => {
   const label = checkConnectionLabel(raw?.label);
   if ("reason" in label) refuseConnection(400, label.reason);
 
-  if ((rows.connections ?? []).some((c) => c.provider === provider && c.category === category)) {
+  if ((provider as string) !== "plaid" && (rows.connections ?? []).some((c) => c.provider === provider && c.category === category)) {
     refuseConnection(409, "duplicate_provider");
   }
 

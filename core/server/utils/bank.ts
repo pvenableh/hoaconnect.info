@@ -1,0 +1,430 @@
+/**
+ * What the bank routes share (docs/spec-bank-accounts.md §3, §4): the caller's
+ * rights, the gates, the answer shapes, the duplicate-Item check, the Community
+ * Ledger entries and the one way a Plaid Item is dropped.
+ *
+ *   - Who is asking comes from rows the route's batch read (members and the
+ *     org gate), through `bankAccessFrom`. The role is decided first, then
+ *     `requireModule(…, "bank_feed")`, so a refused caller learns nothing about
+ *     the community's level.
+ *   - Before `pnpm create:bank` is applied Directus answers FORBIDDEN for the
+ *     bank collections and the new connection fields: `guardBank` turns that
+ *     into 409 `bank_not_available`, never a 500.
+ *   - `dropPlaidItem` is the one place a Plaid Item is removed at the bank
+ *     (R1: Plaid bills per Item while the token is valid). Disconnect, delete,
+ *     pause and the 90-day sweep all call it before they drop or park a secret.
+ *   - Secrets are never answered or logged. The only place besides
+ *     withConnection that opens one is `accessTokenOf`, for a Link update-mode
+ *     token; its value goes to Plaid and nowhere else.
+ */
+import type { H3Event } from "h3";
+import { readItems, updateItems } from "@directus/sdk";
+import { bankAccessFrom, type BankAccess } from "#core/shared/bank/access";
+import { capabilitiesFor } from "#core/shared/permissions";
+import { defaultVisibilityFor } from "#core/shared/ledger/events";
+import { LEDGER_SCHEMA_VERSION, type LedgerActor, type LedgerEntry } from "#core/shared/ledger/entry";
+import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "#core/server/connections/call";
+import { SYNC_ROW_FIELDS, isSchemaMissing, type SyncRow } from "#core/server/bank/sync";
+import { ConnectionSecretsError, connectionKeysFromRuntime, openCredentials } from "#core/server/utils/connection-secrets";
+import { orgHatsFrom } from "#core/server/utils/money-access";
+import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
+import { orgGateSpecs, rememberOrgGate, requireModule, type OrgGateRow } from "#core/server/utils/addons";
+import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
+
+/** Between two "Sync now" runs of one connection. */
+export const SYNC_NOW_MIN_MS = 10 * 60 * 1000;
+
+// ── Refusals ────────────────────────────────────────────────────────────────
+
+export type BankRefusal =
+  | "bank_not_available"
+  | "not_found"
+  | "client_key_required"
+  | "public_token_required"
+  | "demo_sample_only"
+  | "demo_unavailable"
+  | "duplicate_item"
+  | "duplicate_demo"
+  | "sync_too_soon"
+  | "nothing_to_change"
+  | "bad_fund"
+  | "bad_status"
+  | "bad_name"
+  | "bad_note"
+  | "bad_match_kind"
+  | "bad_expense"
+  | "bad_filter"
+  | "account_disconnected"
+  | "already_matched"
+  | "expense_taken"
+  | "row_removed";
+
+const REFUSAL_TEXT: Readonly<Record<BankRefusal, string>> = Object.freeze({
+  bank_not_available: "Bank feeds are not available yet on this server.",
+  not_found: "Not found",
+  client_key_required: "Send a clientKey so a retry cannot connect twice.",
+  public_token_required: "Finish the bank's sign-in first.",
+  demo_sample_only: "The demo community connects the sample bank only.",
+  demo_unavailable: "The sample bank is not offered here: real bank feeds are configured.",
+  duplicate_item: "That bank is already connected to this community.",
+  duplicate_demo: "The sample bank is already connected.",
+  sync_too_soon: "This bank was synced a moment ago. Try again in a few minutes.",
+  nothing_to_change: "Nothing to change.",
+  bad_fund: "Choose one of this community's open funds.",
+  bad_status: "An account can be shown or hidden.",
+  bad_name: "Name the account in 1 to 120 characters.",
+  bad_note: "Keep the note to 500 characters.",
+  bad_match_kind: "A row can be ignored, or put back.",
+  bad_expense: "Link a paid expense of the same amount, from this community.",
+  bad_filter: "One of the filters isn't valid.",
+  account_disconnected: "That account is disconnected from its bank.",
+  already_matched: "That row is matched already. Undo the match first.",
+  expense_taken: "That expense is linked to another bank row.",
+  row_removed: "The bank no longer reports that row.",
+});
+
+export function refuseBank(statusCode: 400 | 403 | 404 | 409 | 429, reason: BankRefusal, data: Record<string, unknown> = {}): never {
+  throw createError({ statusCode, statusMessage: REFUSAL_TEXT[reason], data: { reason, ...data } });
+}
+
+/** The bank schema is not applied: a clear answer, not a 500. */
+export function bankUnavailable(): never {
+  return refuseBank(409, "bank_not_available");
+}
+
+/** Run a read or write on the bank collections; a missing schema answers 409. */
+export async function guardBank<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (isSchemaMissing(e)) return bankUnavailable();
+    throw e;
+  }
+}
+
+/** `readItems` on a collection named at runtime, guarded. */
+export async function readBankRows<T = Record<string, any>>(collection: string, query: Record<string, unknown>): Promise<T[]> {
+  return guardBank(async () => ((await getTypedDirectus().request(readItems(collection as any, query as any))) ?? []) as T[]);
+}
+
+// ── Who is asking ───────────────────────────────────────────────────────────
+
+/** The query or body's orgId: 401 first, then 400. */
+export async function bankOrgId(event: H3Event, given: unknown): Promise<string> {
+  await requireUserSession(event);
+  const orgId = String(given ?? "").trim();
+  if (!orgId) throw createError({ statusCode: 400, statusMessage: "orgId is required" });
+  return orgId;
+}
+
+/** The batch every bank route reads first: memberships (seats, hats) and the org gate. */
+export function bankSpecs(orgId: string): Record<string, ReadSpec> {
+  return { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId) } as Record<string, ReadSpec>;
+}
+
+export interface BankViewer {
+  readonly userId: string;
+  readonly isAdmin: boolean;
+  /** An active Property Manager membership: no owner view of the accounts (§3). */
+  readonly isManager: boolean;
+  readonly access: BankAccess;
+  readonly org: OrgGateRow | null;
+}
+
+/** The caller's bank rights from the batch's rows (no read of its own). */
+export async function bankViewerFrom(event: H3Event, orgId: string, read: Record<string, any[]>): Promise<BankViewer> {
+  const org = rememberOrgGate(event, orgId, read);
+  const members = read.members ?? [];
+  const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
+  const access = bankAccessFrom({
+    isAdmin: hats.isAdmin,
+    caps: capabilitiesFor(hats.offices),
+    billing: hats.managerGrants?.billing === true,
+    member: hats.isMember,
+  });
+  return { userId: hats.userId, isAdmin: hats.isAdmin, isManager: hats.managerGrants !== null, access, org };
+}
+
+export type BankNeed = keyof Omit<BankAccess, "ownerAccounts"> | "view";
+
+/**
+ * Who is asking, then the module. `need` names the §3 right the route needs;
+ * `view` lets the books view or an owner through (GET accounts). 403 for a
+ * caller without it, then 404 `module_off` below Track.
+ */
+export async function bankGate(event: H3Event, orgId: string, need: BankNeed, doing: string): Promise<BankViewer> {
+  const read = (await readItemsBatch(bankSpecs(orgId))) as Record<string, any[]>;
+  const viewer = await bankViewerFrom(event, orgId, read);
+  const a = viewer.access;
+  // §3: a manager (with or without `billing`) has no accounts view; only owners and the books.
+  const ok = need === "view" ? a.canReadFeed || (a.ownerAccounts && !viewer.isManager) : a[need];
+  if (!ok) {
+    const owner = need === "view" ? "Members of this community only." : `${doing} is for ${need === "canConnect" || need === "canMap" ? "admins" : "the board and admins"}.`;
+    throw createError({ statusCode: 403, statusMessage: owner });
+  }
+  await requireModule(event, orgId, "bank_feed");
+  return viewer;
+}
+
+/** 409 `bank_not_available` unless the bank collections exist (one cheap read). */
+export async function requireBankSchema(orgId: string): Promise<void> {
+  await readBankRows("bank_accounts", { filter: { organization: { _eq: orgId } }, fields: ["id"], limit: 1 });
+}
+
+// ── Rows ────────────────────────────────────────────────────────────────────
+
+export const bankRefId = (v: unknown): string | null =>
+  v == null ? null : typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : String(v) || null;
+
+/** Directus sends decimals as text; the routes answer numbers. */
+export const bankNum = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+export const ACCOUNT_FIELDS = [
+  "id", "connection", "external_id", "name", "mask", "subtype", "fund", "owner_visible", "receives_payments", "status",
+  "balance_current", "balance_available", "balance_at", "sort",
+] as const;
+
+export const TRANSACTION_FIELDS = [
+  "id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind",
+  "deposit", "transfer", "expense", "pair", "matched_by", "matched_at", "note",
+] as const;
+
+/** Connection fields a bank answer may carry: never `secret`, `key_version`, `settings` or the cursor. */
+export const BANK_CONNECTION_FIELDS = [
+  "id", "provider", "label", "status", "institution", "external_id", "last_ok_at", "last_error", "last_synced_at", "date_created", "settings",
+] as const;
+
+export function bankConnectionOut(c: Record<string, any>) {
+  return {
+    id: c.id,
+    provider: c.provider ?? null,
+    label: c.label ?? null,
+    status: c.status ?? null,
+    institution: c.institution ?? null,
+    last_ok_at: c.last_ok_at ?? null,
+    last_error: c.last_error ?? null,
+    last_synced_at: c.last_synced_at ?? null,
+    date_created: c.date_created ?? null,
+  };
+}
+
+export function accountOut(a: Record<string, any>) {
+  return {
+    id: a.id,
+    connection: bankRefId(a.connection),
+    name: a.name ?? null,
+    mask: a.mask ?? null,
+    subtype: a.subtype ?? null,
+    fund: bankRefId(a.fund),
+    owner_visible: a.owner_visible !== false,
+    receives_payments: a.receives_payments === true,
+    status: a.status ?? "active",
+    balance_current: bankNum(a.balance_current),
+    balance_available: bankNum(a.balance_available),
+    balance_at: a.balance_at ?? null,
+  };
+}
+
+/** What an owner sees of an owner-visible account: the balance, never the feed. */
+export function ownerAccountOut(a: Record<string, any>, trend: ReadonlyArray<{ date: string; cents: number }>) {
+  return {
+    id: a.id,
+    name: a.name ?? null,
+    mask: a.mask ?? null,
+    subtype: a.subtype ?? null,
+    balance_current: bankNum(a.balance_current),
+    balance_at: a.balance_at ?? null,
+    trend: trend.map((t) => ({ date: t.date, balance: t.cents / 100 })),
+  };
+}
+
+export function transactionOut(t: Record<string, any>) {
+  return {
+    id: t.id,
+    account: bankRefId(t.account),
+    date: t.date ? String(t.date).slice(0, 10) : null,
+    amount: bankNum(t.amount),
+    name: t.name ?? null,
+    merchant: t.merchant ?? null,
+    category_hint: t.category_hint ?? null,
+    pending: t.pending === true,
+    removed_at: t.removed_at ?? null,
+    match_kind: t.match_kind ?? "none",
+    deposit: bankRefId(t.deposit),
+    transfer: bankRefId(t.transfer),
+    expense: bankRefId(t.expense),
+    pair: bankRefId(t.pair),
+    matched_by: bankRefId(t.matched_by),
+    matched_at: t.matched_at ?? null,
+    note: t.note ?? null,
+  };
+}
+
+/** A bank connection with its secret, for the adapter path only (sync, remove). Null when not this community's. */
+export async function readSealedBankConnection(orgId: string, id: string): Promise<(SyncRow & { label?: string | null; institution?: string | null; external_id?: string | null }) | null> {
+  const rows = await readBankRows("hoa_connections", {
+    filter: { _and: [{ id: { _eq: id } }, { organization: { _eq: orgId } }, { category: { _eq: "bank_feed" } }] },
+    fields: [...SYNC_ROW_FIELDS, "label", "institution", "external_id"],
+    limit: 1,
+  });
+  return (rows[0] as (SyncRow & { label?: string | null; institution?: string | null; external_id?: string | null }) | undefined) ?? null;
+}
+
+/** The community's bank connections, public fields (and `settings`, for the replay key; never answered). */
+export async function readBankConnections(orgId: string): Promise<Array<Record<string, any>>> {
+  return readBankRows("hoa_connections", {
+    filter: { organization: { _eq: orgId }, category: { _eq: "bank_feed" } },
+    fields: [...BANK_CONNECTION_FIELDS],
+    sort: ["date_created"],
+    limit: -1,
+  });
+}
+
+export async function readBankAccounts(orgId: string, extraFilter: Record<string, unknown> = {}): Promise<Array<Record<string, any>>> {
+  return readBankRows("bank_accounts", {
+    filter: { organization: { _eq: orgId }, ...extraFilter },
+    fields: [...ACCOUNT_FIELDS],
+    sort: ["sort", "name"],
+    limit: -1,
+  });
+}
+
+// ── Duplicate Items (Q11) ───────────────────────────────────────────────────
+
+/**
+ * Whether a new Item repeats one already connected: the same institution, and
+ * an account mask in common (or no masks to tell them apart). Plaid bills each
+ * Item, so a second login to the same accounts is refused; re-link goes
+ * through update mode.
+ */
+export function isDuplicateItem(
+  next: { institution: string | null; masks: readonly (string | null | undefined)[] },
+  connected: ReadonlyArray<{ institution: string | null; masks: readonly (string | null | undefined)[] }>
+): boolean {
+  if (!next.institution) return false;
+  const mine = next.masks.filter((m): m is string => !!m);
+  return connected.some((c) => {
+    if (c.institution !== next.institution) return false;
+    const theirs = c.masks.filter((m): m is string => !!m);
+    return !mine.length || !theirs.length || mine.some((m) => theirs.includes(m));
+  });
+}
+
+// ── Plaid Items ─────────────────────────────────────────────────────────────
+
+/**
+ * Remove a Plaid Item at the bank before its secret is dropped or parked
+ * (Decided 5). A no-op for any other provider. A failure throws
+ * withConnection's 502 (and marks the row's outcome): the caller keeps the row.
+ * Plaid answering ITEM_NOT_FOUND (already gone) counts as removed. A paused row is still called: the secret exists, so the bill does.
+ */
+export async function dropPlaidItem(row: SealedConnectionRow): Promise<boolean> {
+  if (row.provider !== "plaid") return false;
+  await withConnection(
+    row,
+    async (a) => {
+      if (a.category !== "bank_feed") throw new Error("not a bank feed");
+      try {
+        await a.removeItem();
+      } catch (e) {
+        // The Item is already gone at Plaid: nothing left to bill, so the row may go.
+        if ((e as { code?: string | null } | null)?.code === "ITEM_NOT_FOUND") return;
+        throw e;
+      }
+    },
+    { allowPaused: true }
+  );
+  return true;
+}
+
+/** Rows of `ids` that are Plaid connections, with their secrets, for `dropPlaidItem`. */
+export async function readPlaidRows(ids: readonly string[]): Promise<SealedConnectionRow[]> {
+  if (!ids.length) return [];
+  return (await getTypedDirectus().request(
+    readItems("hoa_connections" as any, { filter: { id: { _in: [...ids] }, provider: { _eq: "plaid" } }, fields: [...CONNECTION_SECRET_FIELDS], limit: -1 } as any)
+  )) as unknown as SealedConnectionRow[];
+}
+
+/** The access token of a sealed Plaid row, for a Link update-mode token only. Never returned or logged. */
+export function accessTokenOf(row: SealedConnectionRow): string | null {
+  const orgId = (typeof row.organization === "string" ? row.organization : row.organization?.id) ?? "";
+  try {
+    const credentials = openCredentials(String(row.secret ?? ""), orgId, connectionKeysFromRuntime());
+    return typeof credentials.accessToken === "string" && credentials.accessToken ? credentials.accessToken : null;
+  } catch (e) {
+    if (e instanceof ConnectionSecretsError && (e.reason === "key_missing" || e.reason === "key_invalid")) {
+      throw createError({ statusCode: 503, statusMessage: "Connections are not configured on this server yet.", data: { reason: "not_configured" } });
+    }
+    throw createError({ statusCode: 502, statusMessage: "The saved credentials no longer open. Disconnect the bank and connect it again.", data: { reason: "provider_auth" } });
+  }
+}
+
+/** Mark every account of a connection `disconnected` (history stays). */
+export async function disconnectAccounts(ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  await getTypedDirectus().request(updateItems("bank_accounts" as any, [...ids], { status: "disconnected", connection: null } as any, { fields: ["id"] } as any));
+}
+
+// ── Community Ledger ────────────────────────────────────────────────────────
+
+const accountPhrase = (a: { name?: string | null; mask?: string | null }): string => `${a.name?.trim() || "Account"}${a.mask ? ` ••${a.mask}` : ""}`;
+
+function base(type: "bank_connected" | "bank_disconnected" | "bank_account_mapped", organizationId: string, actor: LedgerActor, occurredAt: string) {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: organizationId,
+    event_type: type,
+    occurred_at: occurredAt,
+    actor_user: actor.userId,
+    actor_name: actor.name,
+    actor_email: actor.email,
+    visibility: defaultVisibilityFor(type),
+  } as const;
+}
+
+/** "First Platypus Bank connected: Operating checking ••1234, Reserve savings ••5678." */
+export function buildBankConnectedEntry(input: {
+  organizationId: string; institution: string; accounts: ReadonlyArray<{ name?: string | null; mask?: string | null }>; actor: LedgerActor; occurredAt: string;
+}): LedgerEntry {
+  const names = input.accounts.map(accountPhrase);
+  return {
+    ...base("bank_connected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.institution} connected${names.length ? `: ${names.join(", ")}` : ""}.`,
+    payload: { institution: input.institution, accounts: input.accounts.map((a) => ({ name: a.name ?? null, mask: a.mask ?? null })) },
+  } as LedgerEntry;
+}
+
+/** "First Platypus Bank disconnected; its history stays." */
+export function buildBankDisconnectedEntry(input: { organizationId: string; institution: string; actor: LedgerActor; occurredAt: string }): LedgerEntry {
+  return {
+    ...base("bank_disconnected", input.organizationId, input.actor, input.occurredAt),
+    summary: `${input.institution} disconnected; its history stays.`,
+    payload: { institution: input.institution },
+  } as LedgerEntry;
+}
+
+/** "Reserve savings ••5678 now holds the Reserve fund." */
+export function buildBankAccountMappedEntry(input: {
+  organizationId: string; account: { id?: string; name?: string | null; mask?: string | null }; fundName: string; actor: LedgerActor; occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...base("bank_account_mapped", input.organizationId, input.actor, input.occurredAt),
+    summary: `${accountPhrase(input.account)} now holds the ${input.fundName} fund.`,
+    payload: { account: input.account.id ?? null, accountName: input.account.name ?? null, mask: input.account.mask ?? null, fund: input.fundName },
+  } as LedgerEntry;
+}
+
+/** Write an entry; a failure is logged and answered as `recorded: false`, never thrown. */
+export async function recordBankEntry(entry: LedgerEntry): Promise<boolean> {
+  try {
+    await writeAuditEntry(entry as any);
+    return true;
+  } catch (e) {
+    console.error("[bank] ledger write failed:", (e as Error)?.message ?? e);
+    return false;
+  }
+}

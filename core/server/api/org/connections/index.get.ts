@@ -11,7 +11,9 @@
  * connections gets 404; a `security` helper 403. Listing needs no add-on: an
  * admin sees paused connections and turns the add-on on from here. One
  * request: the rows ride with the role context. The demo community is offered
- * the demo provider only (index.post.ts refuses the others there).
+ * the demo provider only (index.post.ts refuses the others there). Bank feeds
+ * (`bank_feed`) are not listed here: they have their own page and routes
+ * (docs/spec-bank-accounts.md §4), so their rows and category are left out.
  */
 import { requireSetsUpConnections } from "#core/server/utils/security-access";
 import { addonOn } from "#core/server/utils/addons";
@@ -27,9 +29,9 @@ export default defineEventHandler(async (event) => {
   requireSetsUpConnections(viewer, "Setting up connections");
 
   return {
-    connections: (rows.connections ?? []).map(connectionOut),
+    connections: (rows.connections ?? []).filter((c) => c.category !== "bank_feed").map(connectionOut),
     addons: Object.fromEntries(
-      CONNECTION_CATEGORIES.flatMap((c) => {
+      CONNECTION_CATEGORIES.filter((c) => c !== "bank_feed").flatMap((c) => {
         const key = CONNECTION_ADDON_BY_CATEGORY[c];
         return key ? [[c, addonOn(org, key)]] : [];
       })
@@ -39,7 +41,7 @@ export default defineEventHandler(async (event) => {
       .map((provider) => ({
       provider,
       label: PROVIDER_LABELS[provider],
-      categories: [...PROVIDER_CATEGORIES[provider]],
+      categories: PROVIDER_CATEGORIES[provider].filter((c) => c !== "bank_feed"),
       credentialFields: (adapterEntryOf(provider)?.credentialFields ?? []).map((f) => ({ key: f.key, label: f.label })),
     })),
   };
