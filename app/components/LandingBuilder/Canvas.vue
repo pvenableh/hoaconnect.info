@@ -7,7 +7,9 @@
 // Takes any block list with ids: the landing's sections, or a page's blocks.
 // A host with its own block types renders each card through the `card` slot
 // (block, index, isFirst, isLast, expanded, setExpanded); the landing uses the
-// default, LandingBuilderBlockCard. The empty state's copy is a prop.
+// default, LandingBuilderBlockCard. The empty state's copy is a prop. The slot
+// sits in a <div>: vuedraggable drags only an item root it can mark
+// `data-draggable`, and a bare <slot> (a fragment) can't carry the mark.
 import draggable from "vuedraggable";
 import type { LandingBlock } from "#core/shared/utils/landing";
 
@@ -78,16 +80,17 @@ function setExpanded(id: string, open: boolean) {
       @end="onDragEnd"
     >
       <template #item="{ element, index }">
-        <slot
-          v-if="$slots.card"
-          name="card"
-          :block="element"
-          :index="index"
-          :is-first="index === 0"
-          :is-last="index === localBlocks.length - 1"
-          :expanded="expandedId === element.id"
-          :set-expanded="(open: boolean) => setExpanded(element.id, open)"
-        />
+        <div v-if="$slots.card">
+          <slot
+            name="card"
+            :block="element"
+            :index="index"
+            :is-first="index === 0"
+            :is-last="index === localBlocks.length - 1"
+            :expanded="expandedId === element.id"
+            :set-expanded="(open: boolean) => setExpanded(element.id, open)"
+          />
+        </div>
         <LandingBuilderBlockCard
           v-else
           :block="element"
