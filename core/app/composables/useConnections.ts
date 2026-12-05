@@ -8,15 +8,15 @@
  *   add-ons, the providers that can be added, row actions and the audit.
  *   Credentials only ever travel up: nothing here reads one back, and the
  *   route never answers `secret` (only `secret_hint`, the last four).
- * - **See** (admins and the `security` area): door activity, people, doors and
- *   an entry's photo. **Every one of these requests logs a view** before the
+ * - **See** (admins and the `security` area): door activity, people, doors,
+ *   an entry's photo, and the cameras with their snapshots and live links. **Every one of these requests logs a view** before the
  *   route answers, so a page calls them only for what the person opened: no
  *   prefetching another tab, no polling.
  *
  * Thin by design: each function is one request and returns the route's
  * answer. `connectionErrorOf` turns a refusal into the sentence to show.
  */
-import type { AccessDoor, AccessEvent, AccessPerson, AccessResult } from "#core/shared/connections/categories";
+import type { AccessDoor, AccessEvent, AccessPerson, AccessResult, Camera } from "#core/shared/connections/categories";
 import type { ConnectionCategory, ConnectionProvider, ConnectionStatus, ConnectionViewKind } from "#core/shared/connections/records";
 
 /** A connection as the admin routes answer it (CONNECTION_PUBLIC_FIELDS). */
@@ -106,6 +106,13 @@ export interface AccessPeoplePage {
 export interface AccessDoors {
   connection: AccessSource;
   doors: AccessDoor[];
+}
+
+export interface CameraList {
+  connection: AccessSource;
+  /** Whether the provider has a player to open (the demo has none). */
+  live: boolean;
+  cameras: Camera[];
 }
 
 export interface AccessEventFilters {
@@ -221,5 +228,17 @@ export const useConnections = () => {
   const eventPhoto = (id: string) =>
     call<Blob>(`${access}/events/${encodeURIComponent(id)}/photo`, { query: orgParam(), responseType: "blob" });
 
-  return { setup, setAddon, create, update, remove, test, audit, auditCsvUrl, events, people, doors, eventPhoto };
+  const cams = "/api/org/security/cameras";
+  const cam = (id: string) => `${cams}/${encodeURIComponent(id)}`;
+
+  /** The community's cameras (logged as `camera_list`). */
+  const cameras = () => call<CameraList>(cams, { query: orgParam() });
+
+  /** A camera's latest image as a Blob (logged as `camera_snapshot`); as eventPhoto. */
+  const cameraSnapshot = (id: string) => call<Blob>(`${cam(id)}/snapshot`, { query: orgParam(), responseType: "blob" });
+
+  /** The vendor's player link (logged as `camera_live`). The page opens it in a new tab. */
+  const cameraLive = (id: string) => call<{ url: string }>(`${cam(id)}/live`, { query: orgParam() });
+
+  return { setup, setAddon, create, update, remove, test, audit, auditCsvUrl, events, people, doors, eventPhoto, cameras, cameraSnapshot, cameraLive };
 };

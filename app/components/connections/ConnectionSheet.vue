@@ -33,7 +33,10 @@ const api = useConnections();
 /** Where each provider issues the credentials it asks for. */
 const ISSUED_AT: Partial<Record<ConnectionProvider, { href: string; text: string }>> = {
   swiftlane: { href: "https://admin.swiftlane.com", text: "Swiftlane issues API tokens to a site's admins. Ask Swiftlane support if your console doesn't offer one." },
-  verkada: { href: "https://command.verkada.com", text: "Verkada Command issues API keys to an organization's admins." },
+  verkada: {
+    href: "https://command.verkada.com",
+    text: "An org admin creates an API key in Verkada Command, under Organization Settings › Verkada API. Read-only camera access is enough.",
+  },
 };
 
 const offered = computed(() => props.providers.filter((p) => p.categories.includes(props.category)));

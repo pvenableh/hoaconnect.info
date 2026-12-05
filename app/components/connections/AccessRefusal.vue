@@ -9,32 +9,48 @@
     view_not_logged    the view couldn't be logged, so nothing is shown; Try again
 
   A plain 404 never reaches here: the page sends the person away instead.
+
+  `category` words it for the Cameras tab ("cameras") or the door tabs
+  (default).
 -->
 <script setup lang="ts">
 import type { ConnectionError } from "#core/app/composables/useConnections";
 
-const props = defineProps<{ error: ConnectionError; admin: boolean }>();
+const props = withDefaults(defineProps<{ error: ConnectionError; admin: boolean; category?: "access" | "cameras" }>(), { category: "access" });
 const emit = defineEmits<{ retry: [] }>();
 const { buildOrgPath } = useOrgNavigation();
 
 const setupPath = computed(() => buildOrgPath("/admin/settings/connections"));
+const CAMERAS = {
+  feature: "Cameras",
+  is: "are",
+  system: "camera system",
+  what: "camera snapshots",
+};
+const ACCESS = {
+  feature: "Building access",
+  is: "is",
+  system: "door-access system",
+  what: "door activity",
+};
 const view = computed(() => {
   const r = props.error.reason ?? "";
+  const w = props.category === "cameras" ? CAMERAS : ACCESS;
   if (r === "addon_required")
     return {
       icon: "lucide:lock",
-      title: "Building access isn't turned on",
+      title: `${w.feature} ${w.is === "are" ? "aren't" : "isn't"} turned on`,
       text: props.admin
-        ? "Building access is a paid add-on for this community. Turn it on in Setup › Connections, then connect your door-access system."
-        : "Building access is a paid add-on that isn't on for this community. An admin can turn it on in Setup.",
+        ? `${w.feature} ${w.is} a paid add-on for this community. Turn it on in Setup › Connections, then connect your ${w.system}.`
+        : `${w.feature} ${w.is} a paid add-on that isn't on for this community. An admin can turn it on in Setup.`,
       setup: props.admin ? "Open Setup › Connections" : null,
       retry: false,
     };
   if (r === "no_connection")
     return {
       icon: "lucide:plug",
-      title: "No door-access system connected",
-      text: props.admin ? "Connect your door-access system in Setup › Connections to see door activity here." : props.error.message,
+      title: `No ${w.system} connected`,
+      text: props.admin ? `Connect your ${w.system} in Setup › Connections to see ${w.what} here.` : props.error.message,
       setup: props.admin ? "Add a connection" : null,
       retry: false,
     };
@@ -42,14 +58,14 @@ const view = computed(() => {
     return {
       icon: "lucide:pause-circle",
       title: "The connection is paused",
-      text: props.admin ? "Resume it in Setup › Connections to see door activity again." : props.error.message,
+      text: props.admin ? `Resume it in Setup › Connections to see ${w.what} again.` : props.error.message,
       setup: props.admin ? "Open Setup › Connections" : null,
       retry: false,
     };
   if (r.startsWith("provider_"))
     return {
       icon: "lucide:cloud-off",
-      title: r === "provider_auth" ? "The door-access system refused us" : "The door-access system didn't answer",
+      title: r === "provider_auth" ? `The ${w.system} refused us` : `The ${w.system} didn't answer`,
       text: props.error.message,
       setup: props.admin && r === "provider_auth" ? "Replace the credentials" : null,
       retry: true,
