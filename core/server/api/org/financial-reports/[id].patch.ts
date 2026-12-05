@@ -70,6 +70,13 @@ export default defineEventHandler(async (event) => {
       entryKind === "published" ? buildFinancialReportPublishedEntry(common) : buildFinancialReportWithdrawnEntry({ ...common, reason: patch.reason! })
     );
   }
-  // TODO(step 6, Ask the HOA): ingestItem("hoa_financial_reports", id) on publish or an audience change; removeItemChunks on withdraw.
+  // Ask the HOA. Neither call throws; the catch covers anything before their own try.
+  // Withdrawn leaves the index; a published report is re-read on any edit (audience, title, period).
+  try {
+    if (after.status === "withdrawn") await removeItemChunks("hoa_financial_reports", id);
+    else if (after.status === "published") await ingestItem("hoa_financial_reports", id, { userId: viewer.userId });
+  } catch (e: any) {
+    console.warn("[financial-reports] index update failed:", e?.message ?? e);
+  }
   return { report: reportOut(after, false), recorded };
 });

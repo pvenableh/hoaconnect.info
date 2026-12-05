@@ -101,6 +101,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     modules: [
       { key: "payments", label: "Payments", description: "Resident dues and online payments." },
       { key: "expenses", label: "Expenses", description: "Track money out (vendors, bills)." },
+      { key: "financial_reports", label: "Financial reports", description: "Budgets, statements and audits posted for owners and the board." },
     ],
   },
   {

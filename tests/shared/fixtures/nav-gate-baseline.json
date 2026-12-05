@@ -185,7 +185,8 @@
    {
     "module": [
      "payments",
-     "expenses"
+     "expenses",
+     "financial_reports"
     ]
    }
   ],
@@ -214,6 +215,14 @@
      "payments",
      "expenses"
     ]
+   }
+  ],
+  "financial-reports-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "financial_reports"
    }
   ],
   "responsibilities-register": [
@@ -333,6 +342,11 @@
     "module": "payments"
    }
   ],
+  "financials": [
+   {
+    "module": "financial_reports"
+   }
+  ],
   "money-approvals": [
    {
     "capability": "money:read"
@@ -393,6 +407,14 @@
    },
    {
     "module": "documents"
+   }
+  ],
+  "financial-reports-mgr": [
+   {
+    "area": "documents"
+   },
+   {
+    "module": "financial_reports"
    }
   ],
   "feedback": [
@@ -467,6 +489,11 @@
    },
    {
     "module": "security"
+   }
+  ],
+  "payment-setup": [
+   {
+    "admin": true
    }
   ]
  },
@@ -661,6 +688,17 @@
    "module": "files",
    "admits": [
     "admin"
+   ]
+  },
+  "/admin/financial-reports": {
+   "module": "financial_reports",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:documents"
    ]
   },
   "/admin": {
@@ -1081,6 +1119,34 @@
   },
   "/feed": {
    "module": "feed",
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings",
+    "manager:spaces",
+    "manager:pages",
+    "manager:security"
+   ]
+  },
+  "/financials": {
+   "module": "financial_reports",
    "admits": [
     "admin",
     "owner",

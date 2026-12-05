@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_DEFS, purgeDemoContent, seedDemos, type DemoUser } from "../../core/shared/demo/seed";
 import { DEMO_ROUND3, DEMO_SEED_NOTE, DEMO_TIME_ZONE, ledgerMonths } from "../../core/shared/demo/round3";
 import { dmSlug, isValidDmRoster } from "../../core/shared/channels/rules";
+import { planDemoFinancialReports } from "../../core/shared/demo/financial-reports";
 import { REMINDER_RULES, resolveReminderSettings } from "../../core/shared/reminders/settings";
 
 // ── A Directus in a Map ──────────────────────────────────────────────────────
@@ -485,5 +486,34 @@ describe("seedDemos — the demo communities are running (docs/spec-setup-progre
     vi.stubGlobal("fetch", fake.fetch);
     await seed(fake);
     for (const o of fake.table("hoa_organizations")) expect(o).not.toHaveProperty("launched_at");
+  });
+});
+
+describe("seedDemos: finance level and reports (docs/spec-finance-levels.md)", () => {
+  it.each(DEMO_DEFS.map((d) => d.slug))("%s: set to Track, any other module key kept", async (slug) => {
+    fake.table("hoa_organizations").push({ id: "pre", slug, modules: { pets: false } });
+    await seed(fake);
+    const org = fake.table("hoa_organizations").find((o) => o.slug === slug)!;
+    expect(org.modules).toEqual({ pets: false, finance_level: "track" });
+    // A second run writes nothing to the modules map.
+    fake.calls.length = 0;
+    await seed(fake);
+    expect(fake.calls.filter((c) => c.method === "PATCH" && c.path === `/items/hoa_organizations/${org.id}` && c.body?.modules)).toHaveLength(0);
+  });
+
+  it("skips the reports where the collection has not been created", async () => {
+    await seed(fake);
+    expect(fake.table("hoa_financial_reports")).toHaveLength(0);
+  });
+
+  it("plans an owners budget, an owners year-end income statement and a board-only bank statement, dated from now", () => {
+    const plan = planDemoFinancialReports(NOW); // 2026-11-12
+    expect(plan.map((p) => [p.report_type, p.audience, p.period_start, p.period_end])).toEqual([
+      ["budget", "owners", "2027-01-01", "2027-12-31"],
+      ["income_statement", "owners", "2025-01-01", "2025-12-31"],
+      ["bank_statement", "board", "2026-10-01", "2026-10-31"],
+    ]);
+    expect(plan.map((p) => p.title)).toEqual(["Budget, 2027", "Income statement, 2025", "Bank statement, October 2026"]);
+    expect(planDemoFinancialReports(new Date("2027-01-05T12:00:00Z"))[2]).toMatchObject({ period_start: "2026-12-01", period_end: "2026-12-31" });
   });
 });

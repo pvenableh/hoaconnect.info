@@ -97,13 +97,17 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses"])], match: ["/admin/payments", "/admin/expenses", "/approvals"] },
+  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
   { id: "payments-admin", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
   { id: "expenses", kind: "operate", section: "payments", label: "Expenses", icon: "receipt", path: "/admin/expenses", needs: [cap("money:read"), mod("expenses")], description: "Track and categorize community expenses." },
   // Money approvals: the same page twice, as a pill in the Money hub and as a
   // member-layout slot after Money (a board seat's dock). Entries that tie on a
   // path are any-of for the gate; both need the same here.
   { id: "money-approvals-admin", kind: "operate", section: "payments", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])], description: "Spending and voids waiting on the board." },
+  // Reference reports (docs/spec-finance-levels.md §6): the only pill a Records
+  // community's Money hub keeps. Writers' controls are the server's (money:enter
+  // or the Documents grant); the manager's door is the tied entry below.
+  { id: "financial-reports-admin", kind: "operate", section: "payments", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [cap("money:read"), mod("financial_reports")], description: "Budgets, statements and audits posted for owners and the board." },
 
   // Community: what the community says and reads together.
   { id: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/ideas", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation", "/admin/pages"] },
@@ -179,6 +183,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "teams", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },
   { id: "users", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
   { id: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
+  // No `mod("payments")`: the route gate keys on the path alone, so it would gate the whole
+  // Organization page. The Payment settings tab hides itself at Records (SettingsOrganizationPage).
   { id: "payment-setup", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A], description: "Connect payouts so residents can pay online." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
   { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
@@ -204,6 +210,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Ungated (Pillar B): an owner sees what their board decided without asking.
   { id: "ledger", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [] },
   { id: "pay", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
+  // What the board posted for owners, by fiscal year (docs/spec-finance-levels.md §6).
+  { id: "financials", kind: "operate", label: "Financials", icon: "file-chart-column", path: "/financials", needs: [mod("financial_reports")], description: "Budgets, statements and audits your board has posted." },
   // What the board is waiting on (docs/spec-money-approvals.md). Every board seat.
   { id: "money-approvals", kind: "operate", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])] },
   { id: "my-requests", kind: "operate", label: "Requests", icon: "clipboard-list", path: "/requests", needs: [mod("requests")] },
@@ -242,6 +250,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
   { id: "communications", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
   { id: "documents-mgr", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [area("documents"), mod("documents")] },
+  // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
+  { id: "financial-reports-mgr", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area("documents"), mod("financial_reports")] },
   { id: "feedback", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
   // The same board page as a member's Ideas: its run controls show from the routes' `viewer` and `can`.
   { id: "ideas-mgr", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [area("feedback"), mod("ideas")] },
@@ -294,10 +304,10 @@ export const NAV_LAYOUTS = {
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
   setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "domains", "billing", "ai-spend", "connections", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
+  member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
   /** What the phone's Apps card adds beyond the dock (a member's Vendors): once
    *  the mobile menu sheet's "Navigation" list; the dock skips what it holds. */
   sheet: ["home", "board", "documents", "vendors"],
@@ -334,7 +344,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   { id: "today", label: "Today", ids: ["queue", "home"] },
   // Tasks last: behind a phone's More, never one of its four slots.
   { id: "work", label: "Work", ids: ["inquiries", "approvals", "projects-mgr", "tasks"] },
-  { id: "money", label: "Money", ids: ["pay", "payments", "money-approvals", "ledger"] },
+  { id: "money", label: "Money", ids: ["pay", "financials", "payments", "financial-reports-mgr", "money-approvals", "ledger"] },
   // A resident's own pages sit with the community's: their Requests, the
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).

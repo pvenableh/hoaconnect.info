@@ -30,7 +30,7 @@ const WHO = {
   outsider: { userId: "uX", role: null, term: false, none: true },
 } as Record<string, any>;
 
-const state: any = { who: "admin", db: {}, ledger: [], failLedger: false, storage: 0 };
+const state: any = { who: "admin", db: {}, ledger: [], failLedger: false, storage: 0, indexed: [], unindexed: [], failIndex: false };
 
 const report = (id: string, extra: Record<string, unknown>) => ({
   id, organization: ORG, title: `Report ${id}`, report_type: "budget", period_start: "2026-01-01", period_end: "2026-12-31", fiscal_year: 2026,
@@ -123,6 +123,15 @@ beforeAll(async () => {
     state.ledger.push(entry);
     return "led-1";
   });
+  vi.stubGlobal("ingestItem", async (c: string, id: string) => {
+    if (state.failIndex) throw new Error("index down");
+    state.indexed.push([c, id]);
+    return { status: "indexed" };
+  });
+  vi.stubGlobal("removeItemChunks", async (c: string, id: string) => {
+    if (state.failIndex) throw new Error("index down");
+    state.unindexed.push([c, id]);
+  });
   const utils = await import("#core/server/utils/financial-reports");
   for (const [k, v] of Object.entries(utils)) vi.stubGlobal(k, v);
   const uploads = await import("#core/server/utils/private-uploads");
@@ -142,6 +151,9 @@ beforeEach(() => {
   state.ledger = [];
   state.failLedger = false;
   state.storage = 0;
+  state.indexed = [];
+  state.unindexed = [];
+  state.failIndex = false;
   counter = 100;
 });
 
@@ -301,6 +313,17 @@ describe("PATCH: edit, publish, withdraw", () => {
       ["financial_report_withdrawn", "owners"],
     ]);
     expect(state.ledger[0].summary).toContain("wrong year");
+  });
+
+  it("Ask the HOA: publish and edits index the report, withdraw removes its chunks, a failing index never fails the request", async () => {
+    await patch("draft", { status: "published" });
+    await patch("pub-owners", { audience: "board" });
+    await patch("pub-board", { status: "withdrawn", reason: "wrong year" });
+    expect(state.indexed).toEqual([["hoa_financial_reports", "draft"], ["hoa_financial_reports", "pub-owners"]]);
+    expect(state.unindexed).toEqual([["hoa_financial_reports", "pub-board"]]);
+    state.failIndex = true;
+    expect((await patch("pub-owners", { title: "Renamed" })).report.title).toBe("Renamed");
+    expect((await upload({ publish: "true" })).report.status).toBe("published");
   });
 
   it("a withdrawn report no longer changes", async () => {

@@ -90,7 +90,10 @@ export default defineEventHandler(async (event) => {
         occurredAt: now,
       })
     );
-    // TODO(step 6, Ask the HOA): ingestItem("hoa_financial_reports", row.id) once rag-ingest knows the collection.
+    // Ask the HOA: ingestItem never throws; the guard is for a failure before its own try.
+    await ingestItem("hoa_financial_reports", String(row.id), { userId: viewer.userId }).catch((e) =>
+      console.warn("[financial-reports] index failed:", e?.message ?? e)
+    );
   }
   return { report: reportOut(row, false), recorded };
 });

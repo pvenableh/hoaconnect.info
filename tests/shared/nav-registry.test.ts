@@ -4,7 +4,7 @@
  * its page opens for that person; if the nav hides an entry for a module, the
  * route refuses it too (module.global reads the registry's table).
  */
-import { FINANCE_FEATURES } from "#core/shared/finance/levels";
+import { FINANCE_FEATURES, featureOn } from "#core/shared/finance/levels";
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -254,7 +254,7 @@ describe("what each role's dock shows", () => {
   });
 
   it("owner and tenant: the member apps, grouped by §3.2's hubs", () => {
-    const today = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
+    const today = ["home", "pay", "financials", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     // A tenant pays only once billed (a fine, a fee): Payments joins then.
     expect(dock({ ...PERSONAS.tenant!, billed: true })).toEqual(today);
@@ -386,7 +386,7 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", "tasks"]);
     expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "tasks", "directory"]);
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr",
+      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "financial-reports-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr",
     ]);
   });
 
@@ -396,7 +396,7 @@ describe("what each role's dock shows", () => {
 
   it("follows the module toggles", () => {
     const off = (...m: string[]) => ctx({ admin: true, actors: ["admin"], isEnabled: (k) => !m.includes(k) });
-    expect(dock(off("payments", "expenses"))).not.toContain("payments");
+    expect(dock(off("payments", "expenses", "financial_reports"))).not.toContain("payments");
     // Community holds meetings and documents too, so the three message modules alone do not hide it.
     expect(dock(off("email", "channels", "polls"))).toContain("community");
     expect(dock(off("email", "channels", "polls", "ideas", "pages", "meetings", "documents", "files", "moderation"))).not.toContain("community");
@@ -409,8 +409,52 @@ describe("what each role's dock shows", () => {
     const es = navEntriesFor("admin", ctx({ admin: true, actors: ["admin"], isEnabled: (k) => k !== "directory" }));
     expect(es.find((e) => e.id === "people")?.path).toBe("/admin/spaces");
     expect(es.find((e) => e.id === "settings")?.path).toBe("/admin/settings");
-    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "expenses", "money-approvals-admin"]);
+    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
     expect(isHub("home")).toBe(false);
+  });
+});
+
+describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
+  // The level's ceiling and the toggles, as useModules' isEnabled reads them.
+  const atLevel = (level: "records" | "collect" | "track", base: Partial<NavContext> = {}) =>
+    ctx({ admin: true, actors: ["admin"], isEnabled: (k) => featureOn({ finance_level: level }, k), ...base });
+
+  it("Records: the Money hub keeps only Reports, and opens on it", () => {
+    const c = atLevel("records");
+    expect(dock(c)).toContain("payments");
+    expect(visiblePills("payments", c).map((p) => p.id)).toEqual(["financial-reports-admin"]);
+    expect(navEntriesFor("admin", c).find((e) => e.id === "payments")?.path).toBe("/admin/financial-reports");
+  });
+
+  it("Collect and Track keep every Money pill; Funds is a Track pill", () => {
+    for (const level of ["collect", "track"] as const) {
+      expect(visiblePills("payments", atLevel(level)).map((p) => p.id)).toEqual(["payments-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
+    }
+    const pill = (level: "records" | "collect" | "track") => visiblePills("settings", atLevel(level)).map((p) => p.id);
+    expect(pill("track")).toContain("funds");
+    expect(pill("collect")).not.toContain("funds");
+    expect(pill("records")).not.toContain("funds");
+  });
+
+  it("owners: Financials beside Payments; Records drops Payments and keeps Financials", () => {
+    expect(dock(ctx({ isEnabled: (k) => featureOn({ finance_level: "records" }, k) }))).toEqual(expect.arrayContaining(["financials"]));
+    expect(dock(ctx({ isEnabled: (k) => featureOn({ finance_level: "records" }, k) }))).not.toContain("pay");
+    expect(dock(ctx({ isEnabled: (k) => featureOn({ finance_level: "collect" }, k) }))).toEqual(expect.arrayContaining(["pay", "financials"]));
+  });
+
+  it("the reports page opens for a board seat and a manager with Documents, and /financials for everyone", () => {
+    expect(routeAllowed("/admin/financial-reports", PERSONAS.treasurer!)).toBe(true);
+    expect(routeAllowed("/admin/financial-reports", PERSONAS["manager:documents"]!)).toBe(true);
+    expect(routeAllowed("/admin/financial-reports", PERSONAS["manager:projects"]!)).toBe(false);
+    expect(routeAllowed("/admin/financial-reports", PERSONAS.owner!)).toBe(false);
+    expect(routeAllowed("/financials", PERSONAS.owner!)).toBe(true);
+    expect(moduleForPath("/financials")).toBe("financial_reports");
+    expect(moduleForPath("/admin/financial-reports")).toBe("financial_reports");
+  });
+
+  it("a Documents manager gets the Reports entry", () => {
+    expect(dock(PERSONAS["manager:documents"])).toContain("financial-reports-mgr");
+    expect(dock(PERSONAS["manager:inquiries"])).not.toContain("financial-reports-mgr");
   });
 });
 
@@ -429,7 +473,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "pay", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
+  const owner = ["home", "pay", "financials", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
   /** The owner's dock with `ids` added, each in its §3.2 group (after that group's own entries). */
   const withAdded = (...ids: string[]) => {
     const g = (id: string) => DOCK_GROUPS.findIndex((x) => x.ids.includes(id));
@@ -523,7 +567,7 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
     expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings", "documents"]);
     const { slots, more } = phoneSlots("member", apps(ctx()));
     expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
-    expect(keys(more)).toEqual(["ledger", "projects", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"]);
+    expect(keys(more)).toEqual(["financials", "ledger", "projects", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"]);
   });
 
   it("a board seat gets the same four slots, Money behind More", () => {
@@ -539,7 +583,7 @@ describe("the phone's member dock (Session 12 fix #2)", () => {
     const unbilledTenant = ctx({ residency: "tenant", billed: false });
     expect(keys(phoneSlots("member", apps(unbilledTenant)).slots)).toEqual(["home", "my-requests", "meetings", "documents"]);
     const noPayNoDocs = ctx({ isEnabled: (k) => k !== "payments" && k !== "documents" });
-    expect(keys(phoneSlots("member", apps(noPayNoDocs)).slots)).toEqual(["home", "my-requests", "meetings", "ledger"]);
+    expect(keys(phoneSlots("member", apps(noPayNoDocs)).slots)).toEqual(["home", "my-requests", "meetings", "financials"]);
   });
 
   it("a layout without fixed slots takes its first four", () => {

@@ -24,6 +24,7 @@ import { seedManagerSecondCommunity, seedScenario } from "./scenario";
 import { purgeVisitorIdeas, seedDemoIdeas } from "./ideas";
 import { purgeDemoSpaces, seedDemoSpaces } from "./spaces";
 import { seedDemoPages } from "./pages";
+import { seedDemoFinanceLevel, seedDemoFinancialReports } from "./financial-reports";
 import { seedDemoConnections } from "./connections";
 import type { ConnectionKeys } from "../../server/utils/connection-secrets";
 import { planDemoAllocations, planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
@@ -259,7 +260,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
       phone: def.phone, email: def.email, type: "residential", show_board: true, status: "active",
       subscription_status: "trial", is_free_account: true, is_demo: true,
     };
-    let org = await findOne("hoa_organizations", { slug: { _eq: def.slug } }, canLaunch ? "id,folder,settings,hero,launched_at" : "id,folder,settings,hero");
+    let org = await findOne("hoa_organizations", { slug: { _eq: def.slug } }, canLaunch ? "id,folder,settings,hero,modules,launched_at" : "id,folder,settings,hero,modules");
     if (canLaunch && !org?.launched_at) {
       base.launched_at = launchedAt;
       log(`+ launched_at ${launchedAt.slice(0, 10)}${dry ? " (dry)" : ""}`);
@@ -271,6 +272,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
       if (dry) org = { id: "DRY_ORG" };
       else org = (await dx(`/items/hoa_organizations`, { method: "POST", body: JSON.stringify(base) }))?.data;
     }
+    // The demo community keeps its books at Track (docs/spec-finance-levels.md, Decided 3).
+    if (!String(org.id).startsWith("DRY_")) await seedDemoFinanceLevel(ctx, org.id, org.modules);
     if (dry) {
       // Round 3 reads what is there and says what it would write; every write
       // it makes goes through mut(), which logs instead of sending on a dry run.
@@ -285,6 +288,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
+        if (def.slug === "demo") await runFinancialReports(ctx, { orgId: org.id, adminUserId: demoUserId });
       }
       continue;
     }
@@ -358,6 +362,17 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
     await seedDemoPayments(ctx, org.id);
+    // After Payments: reports are reference files beside the books and read nothing from them.
+    if (def.slug === "demo") await runFinancialReports(ctx, { orgId: org.id, adminUserId: demoUserId });
+  }
+}
+
+/** Best-effort, as the other demo steps: a failure is logged and the rest of the demo stands. */
+async function runFinancialReports(c: Round3Ctx, t: { orgId: string; adminUserId: string }): Promise<void> {
+  try {
+    await seedDemoFinancialReports(c, t);
+  } catch (e: any) {
+    c.log(`  Financial reports skipped: ${e?.message ?? e}`);
   }
 }
 

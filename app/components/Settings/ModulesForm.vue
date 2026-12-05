@@ -6,6 +6,15 @@
         <CardDescription>{{ group.description }}</CardDescription>
       </div>
       <CardContent>
+        <!-- Money: the finance level is a ceiling over the toggles below (docs/spec-finance-levels.md §6). -->
+        <FinanceLevelPicker
+          v-if="group.label === 'Money'"
+          class="mb-4 pb-4 border-b"
+          :org-id="organization.id"
+          :modules="storedModules"
+          :disabled="hasChanges"
+          @changed="onLevelChanged"
+        />
         <div class="divide-y">
           <div
             v-for="mod in group.modules"
@@ -15,6 +24,7 @@
             <div class="space-y-0.5 pr-4">
               <Label>{{ mod.label }}</Label>
               <p class="text-sm text-muted-foreground">{{ mod.description }}</p>
+              <p v-if="aboveLevel(mod.key)" class="text-xs text-warning">Not part of the {{ levelLabel(level) }} level.</p>
             </div>
             <AppSwitch v-model="form[mod.key]" :disabled="isSaving" />
           </div>
@@ -39,6 +49,8 @@
 <script setup lang="ts">
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
+import FinanceLevelPicker from "~/components/Finance/LevelPicker.vue";
+import { financeLevelOf, isFinanceFeature, levelIncludes, levelLabel } from "#core/shared/finance/levels";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -58,6 +70,16 @@ const GROUPS = MODULE_GROUPS;
 const ALL_KEYS = ALL_MODULE_KEYS;
 
 const isSaving = ref(false);
+
+// The level is a ceiling: a toggle for a feature above it stays as set but does nothing.
+const storedModules = computed(() => (props.organization as any).modules);
+const level = computed(() => financeLevelOf(storedModules.value));
+const aboveLevel = (key: string) => isFinanceFeature(key) && !levelIncludes(level.value, key);
+
+// The level saves through its own route; fold what it wrote into the organization the page holds.
+const onLevelChanged = (modules: Record<string, unknown>) => {
+  emit("updated", { ...props.organization, modules } as HoaOrganization);
+};
 
 // Build the working map, defaulting any missing key to enabled (matches
 // useModules — existing orgs whose column is null lose nothing).

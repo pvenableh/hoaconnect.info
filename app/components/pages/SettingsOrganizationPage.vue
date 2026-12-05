@@ -112,6 +112,7 @@
 <script setup lang="ts">
 import type { HoaOrganization, BlockSetting } from "#core/types/directus";
 import { toast } from "vue-sonner";
+import { featureOn } from "#core/shared/finance/levels";
 const { navigateToOrg } = useOrgNavigation();
 const { patchActiveHoa } = useActiveHoa();
 
@@ -142,10 +143,15 @@ const allTabs = [
 // Filter out subscription tab for free accounts
 // A free account has no subscription to manage, so that tab is dropped rather
 // than shown leading nowhere.
+// Payment settings is a Collect-and-up surface: at Records (or with Payments
+// off) the tab is dropped. The route gate ignores the query, so the tab does it.
+const paymentsOn = computed(() => featureOn((organization.value as any)?.modules, "payments"));
 const tabItems = computed(() => {
-  const list = organization.value?.is_free_account
-    ? allTabs.filter((tab) => tab.id !== "subscription")
-    : allTabs;
+  const list = allTabs.filter(
+    (tab) =>
+      !(tab.id === "subscription" && organization.value?.is_free_account) &&
+      !(tab.id === "payments" && organization.value && !paymentsOn.value)
+  );
   return list.map((t) => ({ value: t.id, label: t.label, icon: t.icon }));
 });
 
@@ -159,6 +165,10 @@ const activeTab = useTabQuery({
 
 // Organization data
 const organization = ref<HoaOrganization | null>(null);
+// A ?tab=payments link followed at Records lands on General, not on a hidden tab.
+watch([activeTab, organization], () => {
+  if (organization.value && activeTab.value === "payments" && !paymentsOn.value) activeTab.value = "general";
+});
 const settings = ref<BlockSetting | null>(null);
 
 // Fetch organization details with settings

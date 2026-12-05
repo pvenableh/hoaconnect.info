@@ -29,6 +29,8 @@ export default defineEventHandler(async (event) => {
 
   const directus = getTypedDirectus();
   await directus.request(deleteItem("hoa_financial_reports" as never, id as never));
+  // A draft was never indexed; this clears any stray chunks and never fails the request.
+  await removeItemChunks("hoa_financial_reports", id).catch((e) => console.warn("[financial-reports] chunk cleanup failed:", e?.message ?? e));
   const fileId = idOf(row.file);
   if (fileId) {
     // The row is gone and nothing names the file (served to no one): a failed delete leaves an orphan, not a leak.
