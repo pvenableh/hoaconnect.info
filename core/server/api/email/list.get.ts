@@ -21,13 +21,13 @@ export default defineEventHandler(async (event) => {
   // any community's emails (subjects, dates, counts) by its id.
   await requireAreaWork(event, organizationId, "communications");
 
-  const filter = emailListFilter(organizationId, status);
+  const filter = emailListFilter(organizationId);
 
   // After the gate: a refusal reads nothing (email-list-reads.ts).
   try {
     const rows = await getTypedDirectus().request(readItems("hoa_emails", emailListQuery(filter) as any));
 
-    return { success: true, ...emailListPage(rows as any[], page, limit) };
+    return { success: true, ...emailListPage(rows as any[], page, limit, status) };
   } catch (error: any) {
     console.error("Email list error:", error);
     throw createError({

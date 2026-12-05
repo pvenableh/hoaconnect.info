@@ -1,9 +1,10 @@
 /**
  * The read behind GET /api/email/list.
  *
- * Every email the filter names, in one request: the route orders them by when
+ * All the community's emails, in one request: the route orders them by when
  * each went out or is due (core/shared/email/list-order.ts), which Directus
- * cannot sort on, then cuts the page and counts them from the same rows.
+ * cannot sort on, then takes the tab's status, cuts the page, and counts both
+ * the pages and the summary cards from the same rows.
  * Read once the caller has passed the route's access check (a refusal reads
  * nothing, email-read-gates.test.ts).
  */
@@ -22,11 +23,8 @@ export const EMAIL_LIST_FIELDS = [
   "failed_count",
 ] as const;
 
-/** The community's emails (optionally of one status) as the route filtered them. */
-export function emailListFilter(orgId: string, status?: string): Record<string, any> {
-  const filter: Record<string, any> = { organization: { _eq: orgId } };
-  if (status) filter.status = { _eq: status };
-  return filter;
+export function emailListFilter(orgId: string): Record<string, any> {
+  return { organization: { _eq: orgId } };
 }
 
 /** `-date_created` only settles ties; the order shown is `emailListPage`'s. */
@@ -34,10 +32,29 @@ export function emailListQuery(filter: Record<string, any>) {
   return { filter, fields: [...EMAIL_LIST_FIELDS], sort: ["-date_created"], limit: -1 };
 }
 
-/** One page of the emails in list order, and the pagination for it. */
-export function emailListPage<T extends DatedEmail>(rows: readonly T[], page: number, limit: number) {
+/** How many of the community's emails have each status the summary cards show. */
+export interface EmailStatusCounts {
+  sent: number;
+  scheduled: number;
+  draft: number;
+  failed: number;
+}
+
+/**
+ * One page of the emails (of one status, when asked) in list order, its
+ * pagination, and the counts of every email whatever the status asked.
+ */
+export function emailListPage<T extends DatedEmail>(rows: readonly T[], page: number, limit: number, status?: string) {
+  const of = (s: string) => rows.filter((r) => r.status === s);
+  const shown = status ? of(status) : rows;
   return {
-    emails: sortEmailList(rows).slice((page - 1) * limit, page * limit),
-    pagination: { page, limit, total: rows.length, totalPages: Math.ceil(rows.length / limit) },
+    emails: sortEmailList(shown).slice((page - 1) * limit, page * limit),
+    pagination: { page, limit, total: shown.length, totalPages: Math.ceil(shown.length / limit) },
+    counts: {
+      sent: of("sent").length,
+      scheduled: of("scheduled").length,
+      draft: of("draft").length,
+      failed: of("failed").length,
+    } satisfies EmailStatusCounts,
   };
 }

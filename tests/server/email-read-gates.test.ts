@@ -47,7 +47,7 @@ beforeEach(() => {
       h.reads.push(`${op.op}:${op.collection}`);
       if (op.op === "readItem") return EMAILS[op.id] ?? null;
       if (op.op === "readItems" && op.collection === "hoa_email_recipients") return [{ id: "r1", recipient_email: "dana@example.com" }];
-      if (op.op === "readItems") return [{ id: "e1", subject: "Dues" }];
+      if (op.op === "readItems") return [{ id: "e1", subject: "Dues", status: "sent" }];
       return null;
     },
   }));

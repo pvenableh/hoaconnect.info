@@ -114,6 +114,8 @@ export interface EmailListResponse {
     total: number;
     totalPages: number;
   };
+  /** The community's emails by status, whatever status was asked for. */
+  counts?: { sent: number; scheduled: number; draft: number; failed: number };
 }
 
 export interface EmailSendResponse {

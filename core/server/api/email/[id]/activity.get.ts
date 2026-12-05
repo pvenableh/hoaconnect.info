@@ -49,7 +49,8 @@ export default defineEventHandler(async (event) => {
             email_recipient: ["id", "recipient_email", "recipient_name"],
           },
         ],
-        sort: ["-date_created"],
+        // When it happened: an imported event was written long after.
+        sort: ["-event_timestamp", "-date_created"],
         limit: 500,
       })
     ) as HoaEmailActivity[];
@@ -123,7 +124,7 @@ export default defineEventHandler(async (event) => {
         event: a.event,
         email: a.email,
         clickedUrl: a.clicked_url,
-        timestamp: a.date_created,
+        timestamp: a.event_timestamp ? new Date(Number(a.event_timestamp) * 1000).toISOString() : a.date_created,
         recipientName: (a.email_recipient as any)?.recipient_name,
       })),
     };

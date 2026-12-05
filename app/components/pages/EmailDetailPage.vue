@@ -463,10 +463,9 @@ const deliveryItems = computed(() => {
                     </div>
                     <CardTitle class="text-xl">{{ email.subject }}</CardTitle>
                     <CardDescription class="text-xs">
-                      {{ formatDate(email.date_created) }}
-                      <span v-if="email.sent_at" class="block mt-0.5">
-                        Sent {{ formatDate(email.sent_at) }}
-                      </span>
+                      <!-- Once sent, when it went; before that, when it was written. -->
+                      <template v-if="email.sent_at">Sent {{ formatDate(email.sent_at) }}</template>
+                      <template v-else>{{ formatDate(email.date_created) }}</template>
                     </CardDescription>
                   </div>
                   <div class="flex gap-2">

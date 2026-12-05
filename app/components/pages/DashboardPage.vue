@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sortEmailList } from "#core/shared/email/list-order";
 import type { HoaEmail, HoaAnnouncement, HoaChannel } from "#core/types/directus"
 
 const { list: listDocuments } = useDirectusItems("hoa_documents");
@@ -88,14 +89,15 @@ const { data: emails } = await useAsyncData(
     if (!orgId.value) return [];
     try {
       const result = await listEmails({
-        fields: ["id", "subject", "status", "email_type", "recipient_count", "delivered_count", "failed_count", "sent_at", "date_created"],
+        fields: ["id", "subject", "status", "email_type", "recipient_count", "delivered_count", "failed_count", "sent_at", "scheduled_at", "date_created"],
         filter: {
           organization: { _eq: orgId.value },
         },
+        // Every email: the order is by send date, which Directus cannot sort on.
         sort: ["-date_created"],
-        limit: 10,
+        limit: -1,
       });
-      return (result || []) as HoaEmail[];
+      return sortEmailList((result || []) as HoaEmail[]);
     } catch (e) {
       return [];
     }

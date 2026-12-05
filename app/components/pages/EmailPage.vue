@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { HoaEmail } from "#core/types/directus";
+import type { EmailListResponse } from "#core/app/composables/useEmailSystem";
 
 const { navigateToOrg } = useOrgNavigation();
 const comms = useCommsBase();
@@ -55,6 +56,12 @@ const statusFilter = computed(() => {
   }
 });
 
+const noEmails = (): EmailListResponse => ({
+  success: false,
+  emails: [],
+  pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+});
+
 // Fetch emails list
 const {
   data: emailsData,
@@ -63,7 +70,7 @@ const {
 } = await useAsyncData(
   `hoa-emails-list-${orgId.value}-${activeTab.value}`,
   async () => {
-    if (!orgId.value) return { emails: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+    if (!orgId.value) return noEmails();
 
     try {
       return await emailSystem.listEmails(orgId.value, {
@@ -73,7 +80,7 @@ const {
       });
     } catch (error) {
       console.error("Error fetching emails:", error);
-      return { emails: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+      return noEmails();
     }
   },
   {
@@ -84,6 +91,8 @@ const {
 
 const emails = computed(() => emailsData.value?.emails || []);
 const pagination = computed(() => emailsData.value?.pagination || { page: 1, limit: 20, total: 0, totalPages: 0 });
+// The whole community's, not the page's.
+const counts = computed(() => emailsData.value?.counts || { sent: 0, scheduled: 0, draft: 0, failed: 0 });
 
 // Delete confirmation
 const showDeleteDialog = ref(false);
@@ -241,22 +250,22 @@ useSeoMeta({
             <!-- The four buckets, so they add up; the tabs below already show the total. -->
             <AppStatCard
               label="Sent"
-              :value="emails.filter((e: HoaEmail) => e.status === 'sent').length"
+              :value="counts.sent"
               icon="lucide:check-circle"
             />
             <AppStatCard
               label="Scheduled"
-              :value="emails.filter((e: HoaEmail) => e.status === 'scheduled').length"
+              :value="counts.scheduled"
               icon="lucide:clock"
             />
             <AppStatCard
               label="Drafts"
-              :value="emails.filter((e: HoaEmail) => e.status === 'draft').length"
+              :value="counts.draft"
               icon="lucide:file-edit"
             />
             <AppStatCard
               label="Failed"
-              :value="emails.filter((e: HoaEmail) => e.status === 'failed').length"
+              :value="counts.failed"
               icon="lucide:alert-triangle"
             />
           </AppStatBand>

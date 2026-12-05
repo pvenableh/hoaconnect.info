@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HoaEmail } from "#core/types/directus"
+import { emailListDate } from "#core/shared/email/list-order"
 
 const props = defineProps<{
   emails: HoaEmail[]
@@ -73,7 +74,7 @@ const formatDate = (dateString: string | null | undefined) => {
           </div>
           <p class="type-meta mt-1">
             {{ email.recipient_count || 0 }} recipients •
-            {{ formatDate(email.sent_at || email.date_created) }}
+            {{ formatDate(emailListDate(email)) }}
           </p>
           <div v-if="email.delivered_count !== undefined" class="flex items-center gap-2 mt-1">
             <span class="text-xs text-green-600">{{ email.delivered_count }} delivered</span>
