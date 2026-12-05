@@ -1,4 +1,13 @@
 /**
+ * ⚠️ SUPERSEDED — DO NOT RE-RUN AS IS (2026-12-05).
+ * This first-pass import (2026-08-22) overwrites matched rows, so a re-run would
+ * undo edits made in the app since (56 members set `inactive` would flip back
+ * to `active`). Its unit links are also wrong: it read `units.people`, an M2M
+ * alias that returns `units_people` junction ids, as person ids. The second
+ * pass lives in `scripts/migrate-1033/` on `scripts/lib/migrate-1033.ts`
+ * (create-or-fill, never overwrite); see docs/plan-1033-legacy-migration.md.
+ * The script refuses to run unless `--i-know-it-overwrites` is passed.
+ *
  * Migrate 1033 Lenox in as an HOA Connect tenant.
  *
  * 1033 (the Nuxt 3 editorial site at ~/Sites/1033/main, live at 1033lenox.com)
@@ -51,6 +60,12 @@ const SOURCE_TOKEN =
   process.env["1033_DIRECTUS_SERVER_TOKEN"] || process.env.SOURCE_1033_TOKEN;
 
 const DRY = process.argv.includes("--dry") || process.argv.includes("--dry-run");
+
+if (!process.argv.includes("--i-know-it-overwrites")) {
+  console.error("❌ scripts/migrate-1033.ts is superseded: it overwrites edits made since August.");
+  console.error("   Use the phase scripts in scripts/migrate-1033/ (pnpm migrate:1033:phase1 -- --dry).");
+  process.exit(1);
+}
 const ONLY = (process.argv.find((a) => a.startsWith("--only=")) || "").replace("--only=", "");
 
 if (!TARGET_URL || !TARGET_TOKEN) {

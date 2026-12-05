@@ -158,6 +158,8 @@
     "add:landing-stats": "dotenv -- tsx scripts/add-landing-stats-field.ts",
     "create:member-count-flow": "dotenv -- tsx scripts/create-member-count-flow.ts",
     "migrate:1033": "dotenv -- tsx scripts/migrate-1033.ts",
+    "migrate:1033:phase1": "dotenv -- tsx scripts/migrate-1033/phase1-drift.ts",
+    "migrate:1033:unit-links": "dotenv -- tsx scripts/migrate-1033/phase1-unit-links.ts",
     "migrate:parking-spots": "dotenv -- tsx scripts/migrate-parking-spots.ts",
     "backfill:storage": "dotenv -- tsx scripts/backfill-org-storage.ts",
     "setup:org-storage-fields": "dotenv -- tsx scripts/setup-org-storage-fields.ts",

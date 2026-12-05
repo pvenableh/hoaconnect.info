@@ -1,6 +1,6 @@
 # Plan: finish the 1033 Lenox legacy migration
 
-Status: **planned, nothing run** · written 2026-12-05
+Status: **phase 1 done** (2026-12-05); phases 2–5 planned · written 2026-12-05
 
 Source: the legacy 1033 Directus (`1033_DIRECTUS_URL` + `1033_DIRECTUS_SERVER_TOKEN`, 86 collections).
 Target: HOA Connect Directus, organization `1033-lenox` (`5f00fc6d-467d-4794-b1c0-b08b3088217c`).
@@ -63,6 +63,19 @@ points at come across. Legacy assets download with the server token (checked).
 ## Phases
 
 ### 1. Foundation and drift (Opus) — runs alone, first
+
+**Done 2026-12-05.** `scripts/lib/migrate-1033.ts` (createOrFill, copyFile, orgFolder, loadUnitMap,
+loadMemberMap, memberIndex, tallies, appendLog), `pnpm migrate:1033:phase1` and
+`pnpm migrate:1033:unit-links`; the August script now refuses to run. What moved: 1 vehicle (a Tesla
+that shares plate 89A KBV with the Jeep already there), 1 pet (a second unnamed Bulldog, unit 207),
+22 vehicle and 2 pet photos into the org's Images folder under their legacy ids, 1 member phone filled.
+No new person: all 87 eligible legacy people already matched. 10 of the 11 "missing" vehicles were
+empty legacy drafts and were skipped. Neither new-vehicle candidate has a spot, so parking had nothing
+to do. **Unit links were wrong:** the August script read `units.people` (junction ids) as person ids,
+so 71 of 79 links joined a member to the wrong unit. Repaired with approval: 70 import-written wrong
+links deleted, 71 right ones created; one wrong link edited in the app (Rachel Ehrenreich → 310) was
+kept. Member status unchanged at 5 / 27 / 56. Counts in `logs/1033-migration-phase1.md` (gitignored).
+Later phases: the target's unit links are now trustworthy.
 
 - Lift the clients, org lookup, `upsert`, tallies and the unit and member id maps out of
   `migrate-1033.ts` into `scripts/lib/migrate-1033.ts`. Make `upsert` create-or-fill-empty.
