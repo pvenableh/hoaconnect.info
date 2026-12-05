@@ -8,8 +8,16 @@
  *   "Waive $300.00 owed by Bob Diaz for March dues, and its late fees ($25.00)"
  *   "Move $300.00 for March dues from Bob Diaz to Carol Eve"
  *   "Void $2,400.00 to Acme Roofing for gutter repair"
+ *   "Move $5,000.00 from Operating to Reserve: annual contribution"
  */
 export type ApprovalSubject =
+  | {
+      type: "transfer";
+      from: string | null;
+      to: string | null;
+      amount: number | null;
+      reason: string | null;
+    }
   | {
       type: "expense";
       title: string;
@@ -30,7 +38,11 @@ export type ApprovalSubject =
 const currency = (v?: number | null) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
 
 export function approvalHeadline(kind: string, s: ApprovalSubject | null): string {
-  if (!s) return kind === "move" ? "Move a charge" : kind === "waive" ? "Waive a charge" : "An expense";
+  if (!s) return kind === "transfer" ? "Move money between funds" : kind === "move" ? "Move a charge" : kind === "waive" ? "Waive a charge" : "An expense";
+  if (s.type === "transfer") {
+    const reason = s.reason?.trim();
+    return `Move ${currency(s.amount)} from ${s.from ?? "a fund"} to ${s.to ?? "a fund"}${reason ? `: ${reason}` : ""}`;
+  }
   if (s.type === "charge") {
     const title = s.title || "an unnamed charge";
     if (kind === "move") {

@@ -1033,7 +1033,19 @@ function expensePayload(e: ExpenseSubject, organizationName: string | null) {
   };
 }
 
-export type MoneyApprovalKind = "spend" | "void" | "waive" | "move";
+export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer";
+
+/** A fund transfer as a ledger subject (docs/spec-funds.md §2). */
+export interface TransferSubject {
+  readonly transferId: string;
+  readonly fromName: string;
+  readonly toName: string;
+  readonly amount: unknown;
+  readonly reason: string;
+}
+
+/** "$5,000.00 from Operating to Reserve", for a decision or a notice. */
+export const transferPhrase = (t: TransferSubject): string => `${formatMoney(toLedgerAmount(t.amount))} from ${t.fromName} to ${t.toName}`;
 
 /**
  * An owner charge, as a waiver names it. It names a household, so every
@@ -1122,6 +1134,8 @@ export function buildMoneyDecisionEntry(input: {
   readonly expense?: ExpenseSubject | null;
   /** A waiver's charge. */
   readonly charge?: ChargeSubject | null;
+  /** A transfer's subject. */
+  readonly transfer?: TransferSubject | null;
   readonly decision: "approve" | "reject";
   /** The office label they held when they decided ("President"). */
   readonly officeLabel: string | null;
@@ -1132,7 +1146,9 @@ export function buildMoneyDecisionEntry(input: {
   const who = nameWithOffice(input.actor.name, input.officeLabel);
   const verb = input.decision === "approve" ? "approved" : "rejected";
   const what =
-    input.kind === "waive" && input.charge
+    input.kind === "transfer" && input.transfer
+      ? `moving ${transferPhrase(input.transfer)} between funds`
+      : input.kind === "waive" && input.charge
       ? `waiving ${waiverPhrase(input.charge)}`
       : input.kind === "move" && input.charge
         ? `moving ${movePhrase(input.charge)}`
@@ -1151,9 +1167,18 @@ export function buildMoneyDecisionEntry(input: {
     visibility: defaultVisibilityFor("money_decision"),
     summary: `${who} ${verb} ${what}.`,
     payload: {
-      ...((input.kind === "waive" || input.kind === "move") && input.charge
-        ? chargePayload(input.charge, input.organizationName)
-        : expensePayload(input.expense!, input.organizationName)),
+      ...(input.kind === "transfer" && input.transfer
+        ? {
+            organization_name: input.organizationName,
+            transfer_id: input.transfer.transferId,
+            from_fund: input.transfer.fromName,
+            to_fund: input.transfer.toName,
+            amount: toLedgerAmount(input.transfer.amount),
+            reason: input.transfer.reason,
+          }
+        : (input.kind === "waive" || input.kind === "move") && input.charge
+          ? chargePayload(input.charge, input.organizationName)
+          : expensePayload(input.expense!, input.organizationName)),
       approval_id: input.approvalId,
       kind: input.kind,
       round: input.round,

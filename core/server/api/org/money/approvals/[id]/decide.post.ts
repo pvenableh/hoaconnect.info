@@ -16,7 +16,7 @@
  */
 import { createItem } from "@directus/sdk";
 import { z } from "zod";
-import { buildMoneyDecisionEntry, expensePhrase, movePhrase, waiverPhrase } from "#core/shared/ledger/entries";
+import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, waiverPhrase } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 
 const body = z
@@ -56,6 +56,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const transferRow = approval.kind === "transfer" && approval.transfer ? await loadTransfer(orgId, approval.transfer).catch(() => null) : null;
+  if (approval.kind === "transfer" && (!transferRow || transferRow.status !== "proposed")) {
+    await supersede(approval, new Date().toISOString());
+    throw createError({ statusCode: 409, message: "This transfer was voided, so there is nothing left to decide." });
+  }
+  const transfer = transferRow ? await transferSubject(orgId, transferRow) : null;
+
   const seats = await loadCurrentSeats(orgId);
   const before = (await loadDecisions([approval.id])).get(approval.id) ?? [];
   const view = viewOf(approval, seats, before);
@@ -93,7 +100,7 @@ export default defineEventHandler(async (event) => {
   const decisions = [...before, { id: String((made as any)?.id ?? ""), approval: approval.id, decided_by: userId, office, decision, note, date_created: now }];
   const actor = await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>);
   const expense = approval.expense ? await loadExpense(orgId, approval.expense).catch(() => null) : null;
-  if (expense || charge) {
+  if (expense || charge || transfer) {
     await writeAuditEntry(
       buildMoneyDecisionEntry({
         organizationId: orgId,
@@ -103,6 +110,7 @@ export default defineEventHandler(async (event) => {
         round: approval.round,
         expense: expense ? expenseSubject(expense) : null,
         charge: charge ? await chargeApprovalSubject(orgId, charge, approval) : null,
+        transfer,
         decision,
         officeLabel: label,
         note,
@@ -117,9 +125,11 @@ export default defineEventHandler(async (event) => {
   const result = await settleApproval({ orgId, approval, view: after, decisions, seats, actor, now, origin });
 
   // Each decision: whoever asked for it. The outcome notice, if any, came from settleApproval.
-  if (result.state === "pending" && approval.requested_by && (expense || charge)) {
+  if (result.state === "pending" && approval.requested_by && (expense || charge || transfer)) {
     const who = label ? `${actor.name} (${label})` : actor.name;
-    const what = charge
+    const what = transfer
+      ? `moving ${transferPhrase(transfer)} between funds`
+      : charge
       ? approval.kind === "move"
         ? `moving ${movePhrase(await moveSubject(orgId, charge, approval))}`
         : `waiving ${waiverPhrase(await waiverSubject(orgId, charge, approval))}`
