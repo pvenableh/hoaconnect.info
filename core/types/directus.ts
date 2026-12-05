@@ -698,22 +698,6 @@ export interface HoaComment {
 	date_updated?: string | null;
 }
 
-export interface HoaConnectionView {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @description Null once the connection is deleted; the row stays. */
-	connection?: HoaConnection | string | null;
-	/** @description Who looked. */
-	user?: DirectusUser | string | null;
-	/** @description What they opened. @required */
-	kind: 'event_list' | 'event_photo' | 'people_list' | 'door_list' | 'camera_list' | 'camera_snapshot' | 'camera_live';
-	/** @description The provider's event or camera id, when one item was opened. */
-	subject?: string | null;
-	date_created?: string | null;
-}
-
 export interface HoaConnection {
 	/** @primaryKey */
 	id: string;
@@ -743,6 +727,22 @@ export interface HoaConnection {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+}
+
+export interface HoaConnectionView {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Null once the connection is deleted; the row stays. */
+	connection?: HoaConnection | string | null;
+	/** @description Who looked. */
+	user?: DirectusUser | string | null;
+	/** @description What they opened. @required */
+	kind: 'event_list' | 'event_photo' | 'people_list' | 'door_list' | 'camera_list' | 'camera_snapshot' | 'camera_live';
+	/** @description The provider's event or camera id, when one item was opened. */
+	subject?: string | null;
+	date_created?: string | null;
 }
 
 export interface HoaDataExport {
@@ -3653,8 +3653,8 @@ export interface Schema {
 	hoa_channels: HoaChannel[];
 	hoa_comment_reports: HoaCommentReport[];
 	hoa_comments: HoaComment[];
-	hoa_connection_views: HoaConnectionView[];
 	hoa_connections: HoaConnection[];
+	hoa_connection_views: HoaConnectionView[];
 	hoa_data_exports: HoaDataExport[];
 	hoa_director_briefings: HoaDirectorBriefing[];
 	hoa_director_minutes: HoaDirectorMinute[];
@@ -3812,8 +3812,8 @@ export enum CollectionNames {
 	hoa_channels = 'hoa_channels',
 	hoa_comment_reports = 'hoa_comment_reports',
 	hoa_comments = 'hoa_comments',
-	hoa_connection_views = 'hoa_connection_views',
 	hoa_connections = 'hoa_connections',
+	hoa_connection_views = 'hoa_connection_views',
 	hoa_data_exports = 'hoa_data_exports',
 	hoa_director_briefings = 'hoa_director_briefings',
 	hoa_director_minutes = 'hoa_director_minutes',
