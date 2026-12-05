@@ -135,7 +135,7 @@ configurable public landing page (editorial *classic* or glassy *modern*).
 | Architecture | **Single multi-tenant SaaS**; 1033 becomes tenant #1 | Fastest path to revenue; no split codebases |
 | Custom/APEX domains | ~~Removed~~ → **BUILT** (2026-07): verify + serve org landing at the clean root (605lincolnroad.com live) | Sovereignty story needs the community on its own domain; host-first upgrade planned (VISION.md Pillar E) |
 | Custom bespoke frontends | **Standalone Nuxt projects** consuming a public site API — NOT in-monorepo apps | See [plan-bespoke-removal.md](plan-bespoke-removal.md); `apps/_bespoke-starter` to be removed |
-| Finances scope | **Simple reporting, NOT QuickBooks** | 1033's fund-segregation/reconciliation engine is the cautionary tale — do not port it |
+| Finances scope | **Simple reporting with fund tagging; QuickBooks stays the general ledger** — see [plan-funds-and-ar.md](plan-funds-and-ar.md) | Fund tagging, not fund accounting: no journal, no reconciliation engine. 1033's fund-segregation/reconciliation engine is the cautionary tale — do not port it |
 | SaaS billing | Stripe Subscriptions (built) | Refactor to data-driven plan config (Earnest's `EARNEST_PLANS` pattern) |
 | Dues collection | **Stripe Connect (Express)** — to be built | Funds land in the association's bank; platform application fee = our cut |
 
@@ -191,7 +191,7 @@ Data lives in `payment_requests` (money in), `payment_transactions` (Stripe/manu
       (`pnpm add:opening-balance`), threaded through `ledger.ts` (`summarize`/`monthlySeries`
       take the balance and drop entries dated before the as-of date) and edited in
       **Settings → Payments → Opening Balance**
-- Explicitly NOT: fund segregation, reconciliation engine, transfer auto-linking
+- Explicitly NOT: fund sub-ledgers (funds are tags on money rows; see [plan-funds-and-ar.md](plan-funds-and-ar.md)), reconciliation engine, transfer auto-linking
 
 ### Phase 3 — Earnest admin UX (design track) — SHIPPED
 Port Earnest's design system into HOA Connect, additively.

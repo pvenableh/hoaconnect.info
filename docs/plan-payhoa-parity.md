@@ -151,6 +151,8 @@ This is the money path ROADMAP flags as untested.
 
 Plaid gives the transparency story its teeth. No journal, no reconciliation
 engine. The feed is the truth; HOA Connect annotates it and reports on it.
+Money rows carry a fund tag (fund tagging, not fund accounting); see
+[plan-funds-and-ar.md](plan-funds-and-ar.md) §0.
 
 **Schema** (`scripts/create-bank-feed.ts`)
 - `bank_connections`: org, Plaid Item id, encrypted access token, institution,

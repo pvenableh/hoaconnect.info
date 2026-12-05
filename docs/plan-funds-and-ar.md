@@ -335,7 +335,7 @@ Status: ☐ not started · ◐ in progress · ☑ merged · ✗ blocked (say why
 
 | Id | Model | Package | Done when | Status |
 |---|---|---|---|---|
-| P0.1 | Haiku | Amend ROADMAP's "Finances scope" row and Phase 2 "Explicitly NOT" line, and plan-payhoa-parity §4, to point here | Both docs link to this plan and no longer exclude fund tagging | ☐ |
+| P0.1 | Haiku | Amend ROADMAP's "Finances scope" row and Phase 2 "Explicitly NOT" line, and plan-payhoa-parity §4, to point here | Both docs link to this plan and no longer exclude fund tagging | ☑ |
 | R1 | Haiku | Plaid: accounts per connection, statement coverage, pricing per connection, production review steps. Official docs only | A short findings section appended to this file, with links | ☐ |
 | R2 | Haiku | QuickBooks Online: class-tracking tiers, API metering and cost, app review, webhook entities, token lifetime | Same | ☐ |
 | R3 | Haiku | Stripe Connect Express: multiple external accounts and payouts to a chosen one | Same, with a yes/no | ☐ |
