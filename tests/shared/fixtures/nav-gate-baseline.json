@@ -431,6 +431,35 @@
    {
     "area": "activity"
    }
+  ],
+  "security-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "security"
+   }
+  ],
+  "connections": [
+   {
+    "admin": true
+   }
+  ],
+  "security": [
+   {
+    "area": "security"
+   },
+   {
+    "module": "security"
+   }
+  ],
+  "security-mgr": [
+   {
+    "area": "security"
+   },
+   {
+    "module": "security"
+   }
   ]
  },
  "routes": {
@@ -2127,6 +2156,28 @@
     "manager:meetings",
     "manager:spaces",
     "manager:pages",
+    "manager:security"
+   ]
+  },
+  "/admin/settings/connections": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/manage/security": {
+   "module": "security",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:security"
+   ]
+  },
+  "/security": {
+   "module": "security",
+   "admits": [
+    "admin",
+    "fullService",
     "manager:security"
    ]
   }

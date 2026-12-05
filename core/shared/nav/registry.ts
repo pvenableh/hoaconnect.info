@@ -125,11 +125,15 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
 
   // Homes: the record you look up (who lives there, what they owe). Defining
   // the units is Setup's (Building).
-  { id: "people", kind: "operate", label: "Homes", icon: "house", path: "/admin/people", needs: [A], match: ["/admin/people", "/admin/members", "/admin/units", "/admin/spaces", "/admin/vendors"] },
+  { id: "people", kind: "operate", label: "Homes", icon: "house", path: "/admin/people", needs: [A], match: ["/admin/people", "/admin/members", "/admin/units", "/admin/spaces", "/admin/vendors", "/security"] },
   { id: "members", kind: "operate", section: "people", label: "Members", icon: "users-round", path: "/admin/members", needs: [A, mod("directory")], description: "Owners, tenants, and their contact details." },
   { id: "units", kind: "operate", section: "people", label: "Units", icon: "door-closed", path: "/admin/units", needs: [A, mod("directory")], description: "Units, addresses, and occupancy." },
   // Spaces sit with the units they are assigned to (docs/spec-spaces.md, "Pages").
   { id: "spaces-admin", kind: "operate", section: "people", label: "Spaces", icon: "square-parking", path: "/admin/spaces", needs: [A, mod("spaces")], description: "Parking, storage and other spaces, who holds them, and their maps." },
+  // Building access (docs/spec-connections.md, "Pages"): door activity from the
+  // community's door-access system. The add-on is the server's check (402); the
+  // page says so and links to Setup › Connections.
+  { id: "security-admin", kind: "operate", section: "people", label: "Building access", icon: "door-open", path: "/security", needs: [A, mod("security")], description: "Door activity, people and doors from your door-access system. Every view is logged." },
   { id: "vendors-admin", kind: "operate", section: "people", label: "Vendors & management", icon: "contact", path: "/admin/vendors", needs: [A, mod("vendors")], description: "Service providers and property-manager access." },
 
   // Board: how the board governs, in the open. `routes` keeps the retired
@@ -179,6 +183,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   { id: "billing", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
   { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A], description: "How the assistant and AI features use the credit wallet." },
+  // Door-access and camera systems (docs/spec-connections.md, "Pages"): admins only.
+  { id: "connections", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
   { id: "data", kind: "setup", section: "settings", label: "Data", icon: "database", path: "/admin/settings/data", needs: [A], description: "Export your community's records." },
 
   // ── Member apps ────────────────────────────────────────────────────────────
@@ -224,6 +230,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // seat, or the area). money:read is every board seat's capability, as for the Board
   // Room. The same run page as a helper's; it takes the resident Spaces' slot.
   { id: "spaces-board", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [cap("money:read"), mod("spaces")] },
+  // Building access (docs/spec-connections.md, "Who sees what"; Decided 3):
+  // admins and whoever works the `security` area, never a board seat alone.
+  // `security` is a helper's (the member dock); `security-mgr` is the same page
+  // in a manager's layout.
+  { id: "security", kind: "operate", label: "Building access", icon: "door-open", path: "/security", needs: [area("security"), mod("security")] },
+  { id: "security-mgr", kind: "operate", label: "Building access", icon: "door-open", path: "/manage/security", needs: [area("security"), mod("security")] },
   // The server (isChangeReviewer) lets a manager or helper with Directory review changes.
   { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
   { id: "communications", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
@@ -279,8 +291,8 @@ export const NAV_LAYOUTS = {
    * An admin while the community is setting up: the checklist, then Setup's
    * areas as the dock (§3.1), in the order of the Setup hub's pills.
    */
-  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "domains", "billing", "ai-spend", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
+  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "domains", "billing", "ai-spend", "connections", "data"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
@@ -308,7 +320,7 @@ export type CommunityState = "setting_up" | "running";
  * pages show their manage controls from the server's `viewer`. Kept out of
  * NAV_LAYOUTS.member so page transitions and MEMBER_APPS are unchanged.
  */
-export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "responsibilities-mgr", "tasks"] as const;
+export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "security", "responsibilities-mgr", "tasks"] as const;
 
 /**
  * The hubs of §3.2 as groups for the member and manager docks, which offer
@@ -325,7 +337,7 @@ export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly st
   // read-only Projects, the house Rules and Governing Documents. Work and Board
   // are what staff and the board do (and the page eyebrow says so, §3.3).
   { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "pages", "pages-mgr", "rules", "governing"] },
-  { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "spaces-board", "vendors"] },
+  { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "spaces-board", "security", "security-mgr", "vendors"] },
   { id: "board", label: "Board", ids: ["boardroom", "board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
 ];
 

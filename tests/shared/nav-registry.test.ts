@@ -229,9 +229,8 @@ describe("no grant without a gate", () => {
   });
 
   it("gives every grantable area an entry, or says why it waits", () => {
-    // contact_platform is an action, not a destination; security has its gate now and
-    // its Building access entries in Connections step 4 (docs/spec-connections.md, "Build order").
-    const WAITS = new Set(["contact_platform", "security"]);
+    // contact_platform is an action, not a destination.
+    const WAITS = new Set(["contact_platform"]);
     const names = (a: string | readonly string[]) => (typeof a === "string" ? [a] : a);
     for (const k of MANAGER_GRANT_KEYS) {
       if (WAITS.has(k)) continue;
@@ -386,7 +385,7 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", "tasks"]);
     expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "tasks", "directory"]);
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "responsibilities-mgr", "activity-mgr",
+      "queue", "inquiries", "approvals", "projects-mgr", "tasks", "communications", "documents-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr",
     ]);
   });
 
@@ -487,6 +486,16 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     expect(seat.filter((id) => id.startsWith("spaces"))).toEqual(["spaces-mgr"]);
     // No home, no resident Spaces: a helper with no unit still gets the run page.
     expect(helperDock(ctx({ areas: ["spaces"], residency: "none" }), ["spaces"])).toContain("spaces-mgr");
+  });
+
+  it("security: Building access joins Homes; a board seat alone never gets it (docs/spec-connections.md, Decided 3)", () => {
+    expect(helperDock(ctx({ areas: ["security"] }), ["security"])).toEqual(withAdded("tasks", "security"));
+    expect(helperDock(ctx({ actors: ["member", "board_president"] }), [])).not.toContain("security");
+    expect(dock(PERSONAS.owner)).not.toContain("security");
+    // The module off hides it, area or not.
+    expect(helperDock(ctx({ areas: ["security"], isEnabled: (m: string) => m !== "security" }), ["security"])).not.toContain("security");
+    // A manager granted it alone: the queue, Tasks and the page in the manager's layout.
+    expect(dock(PERSONAS["manager:security"])).toEqual(["queue", "tasks", "security-mgr"]);
   });
 
   it("documents and feedback add only Tasks: those pages are already in the dock", () => {
