@@ -115,7 +115,7 @@ async function executeOperation(
 }
 
 /** Collections whose rows feed doc/bylaw RAG retrieval. */
-const RAG_SOURCE_COLLECTIONS = new Set(["hoa_governance", "hoa_documents"]);
+const RAG_SOURCE_COLLECTIONS = new Set(["hoa_governance", "hoa_documents", "hoa_financial_reports"]);
 
 /**
  * Re-index a governing-document write into ai_doc_chunks. Awaited by the caller
@@ -131,7 +131,7 @@ async function maybeReindexRag(
   result: any
 ): Promise<void> {
   if (!isRagConfigured() || !RAG_SOURCE_COLLECTIONS.has(collection)) return;
-  const source = collection as "hoa_governance" | "hoa_documents";
+  const source = collection as "hoa_governance" | "hoa_documents" | "hoa_financial_reports";
 
   if (operation === "delete") {
     const ids = Array.isArray(id) ? id : id != null ? [id] : [];

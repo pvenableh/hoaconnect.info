@@ -17,7 +17,16 @@ const RAG_MIN_SCORE = 0.45;
 /** Upper bound on chunks scanned per query (brute-force cosine in JS). */
 const MAX_SCAN = 1000;
 
+/** Who a chunk is for. A chunk with no audience (every row before the field existed) is for owners. */
+export type RagAudience = "owners" | "board";
+
+/** Fails closed: anything that is not exactly `owners` (or missing) is treated as board. */
+function chunkAudience(value: unknown): RagAudience {
+  return value == null || value === "owners" ? "owners" : "board";
+}
+
 interface ChunkRow {
+  audience?: string | null;
   source_title?: string | null;
   section?: string | null;
   chunk_text?: string | null;
@@ -35,11 +44,17 @@ export interface RagRetrieval {
  * Retrieve the top governing-document passages for `query` in `orgId`. Always
  * embeds + charges the query (the cost is incurred regardless of match); returns
  * a non-null `block` only when the best match clears RAG_MIN_SCORE.
+ *
+ * `tiers` is what the caller may read (the ledger's `visibleTiersFor`). Owners
+ * pass `["owners"]` and never receive a `board` chunk: the filter runs in the
+ * query AND again on the rows. The default is owners-only, so a caller that
+ * forgets the argument fails closed.
  */
 export async function retrieveRagContext(
   orgId: string,
   query: string,
-  userId: string | null
+  userId: string | null,
+  tiers: readonly RagAudience[] = ["owners"]
 ): Promise<RagRetrieval> {
   const url = process.env.DIRECTUS_URL;
   const token = process.env.DIRECTUS_STATIC_TOKEN;
@@ -58,13 +73,28 @@ export async function retrieveRagContext(
   if (!qv) return { block: null, topScore: 0 };
 
   // Pull the org's chunks and score them in-process.
-  const filter = encodeURIComponent(JSON.stringify({ organization: { _eq: orgId } }));
-  const fields = encodeURIComponent("source_title,section,chunk_text,embedding");
+  // Staff and board read both tiers, so they send no audience filter (and need
+  // no audience column). Everyone else is narrowed in the query: rows without
+  // an audience are owners', which is what every pre-existing chunk is.
+  const sawBoard = tiers.includes("board");
+  const sawOwners = tiers.includes("owners");
+  if (!sawBoard && !sawOwners) return { block: null, topScore: 0 };
+  const narrowed = !sawBoard;
+  const filter = encodeURIComponent(
+    JSON.stringify(
+      narrowed
+        ? { _and: [{ organization: { _eq: orgId } }, { _or: [{ audience: { _eq: "owners" } }, { audience: { _null: true } }] }] }
+        : { organization: { _eq: orgId } }
+    )
+  );
+  const fields = encodeURIComponent(narrowed ? "source_title,section,chunk_text,embedding,audience" : "source_title,section,chunk_text,embedding");
   const res = await fetch(`${url}/items/ai_doc_chunks?filter=${filter}&fields=${fields}&limit=${MAX_SCAN}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) return { block: null, topScore: 0 };
-  const rows = (((await res.json()) as { data?: ChunkRow[] })?.data ?? []).filter((r) => Array.isArray(r.embedding));
+  const rows = (((await res.json()) as { data?: ChunkRow[] })?.data ?? []).filter((r) => Array.isArray(r.embedding))
+    // Belt and braces: the query already narrowed, but a tier decision should not rest on one layer.
+    .filter((r) => (narrowed ? chunkAudience(r.audience) === "owners" : true));
   if (!rows.length) return { block: null, topScore: 0 };
 
   const scored = rows
@@ -80,7 +110,8 @@ export async function retrieveRagContext(
     return `[${i + 1}] ${cite}\n${String(s.r.chunk_text ?? "").trim()}`;
   });
   const block = [
-    "Relevant passages from this association's governing documents. Use them to",
+    "Relevant passages from this association's governing documents and published",
+    "financial reports. Use them to",
     "answer the user's question, and CITE the source inline as [Title §section].",
     "If the answer isn't in these passages, say so rather than inventing it.",
     "",

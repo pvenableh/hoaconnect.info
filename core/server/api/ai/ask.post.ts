@@ -43,7 +43,7 @@ import {
   ledgerCitation,
 } from "#core/shared/ai/ask";
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
-import { canViewLedger } from "#core/shared/ledger/visibility";
+import { canViewLedger, visibleTiersFor } from "#core/shared/ledger/visibility";
 import { descriptorFor } from "#core/shared/ledger/events";
 import { readItems } from "@directus/sdk";
 
@@ -111,7 +111,7 @@ export default defineEventHandler(async (event) => {
   // Both sources, in parallel. Either may come back empty; neither may throw.
   const [docs, ledger] = await Promise.all([
     isRagConfigured()
-      ? retrieveRagContext(orgId, question, userId).catch((err: any) => {
+      ? retrieveRagContext(orgId, question, userId, visibleTiersFor(viewer)).catch((err: any) => {
           console.warn("[ask] doc retrieval failed:", err?.message || err);
           return { block: null as string | null, topScore: 0 };
         })
