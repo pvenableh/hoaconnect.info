@@ -37,14 +37,22 @@
  *   with the rows it replaced, and two runs planning from the same state agree
  *   on the number. Its reversal carries `refund_ref = <unit>:v<seq>`.
  *
- * The keys are written only when FUNDS_DEDUPE_KEYS=1: until the operator has
- * run the script, the fields do not exist and a write naming them would fail.
+ * The keys are written unless FUNDS_DEDUPE_KEYS=0: the fields exist live
+ * (2026-12-05). On an instance where the script has not run, set it to 0, or
+ * a write naming them fails.
  */
 import type { AllocLine } from "./allocate";
 
-/** Whether to write `dedupe_key` (env FUNDS_DEDUPE_KEYS=1; off by default). */
+/** An env switch that is on unless set to 0, false or off. */
+export const onUnlessOff = (v: string | undefined): boolean => !["0", "false", "off"].includes(String(v ?? "").trim().toLowerCase());
+
+/**
+ * Whether to write `dedupe_key`. On by default: the unique fields are applied
+ * on the live instance (2026-12-05). FUNDS_DEDUPE_KEYS=0 turns it off, for an
+ * instance where `pnpm create:funds-dedupe` has not run.
+ */
 export const fundsDedupeKeysOn = (env: Record<string, string | undefined> = process.env): boolean =>
-  String(env.FUNDS_DEDUPE_KEYS ?? "").trim() === "1";
+  onUnlessOff(env.FUNDS_DEDUPE_KEYS);
 
 /** A Directus write refused by a unique constraint. */
 export function isRecordNotUnique(e: unknown): boolean {

@@ -510,3 +510,49 @@ describe("customer.subscription.* — the org's own subscription", () => {
     expect(org()).toMatchObject({ subscription_status: "active", stripe_subscription_id: "sub_1Qfixture" });
   });
 });
+
+describe("payment_intent.succeeded — the allocation write fails (review finding 8)", () => {
+  it("the webhook errors so Stripe resends, and the resend finishes the booking once", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const real = db.request.bind(db);
+    let failed = false;
+    vi.spyOn(db, "request").mockImplementation(async (op: any) => {
+      if (!failed && op.op === "createItems" && op.collection === "payment_allocations") {
+        failed = true;
+        throw new Error("Directus hiccup");
+      }
+      return real(op);
+    });
+    await expect(deliver("payment_intent.succeeded.json")).rejects.toThrow("Directus hiccup");
+    expect(txns()).toHaveLength(1);
+    expect(request()).toMatchObject({ amount_paid: 0 });
+    expect(ledger("payment_recorded")).toHaveLength(0);
+
+    expect(await deliver("payment_intent.succeeded.json")).toEqual({ received: true });
+    expect(await deliver("payment_intent.succeeded.json")).toEqual({ received: true });
+    expect(txns()).toHaveLength(1);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(allocs()).toEqual([expect.objectContaining({ kind: "payment", payment_request: REQUEST, amount: 250 })]);
+    expect(ledger("payment_recorded")).toHaveLength(1);
+    expect(receipts).toHaveLength(1);
+  });
+});
+
+describe("charge.refunded — a payment booked before allocations (review finding 1)", () => {
+  it("the refund still reopens the charge it paid", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    Object.assign(request(), { amount_paid: 250, amount_remaining: 0, status: "paid", paid_at: "2026-11-02T00:00:00Z" });
+    db.seed("payment_transactions", [
+      { id: "tx-legacy", organization: ORG, member: MEMBER, payment_request: REQUEST, amount: 250, net_amount: 250, status: "succeeded", stripe_payment_intent_id: "pi_3QfixtureDues", stripe_charge_id: "ch_3QfixtureDues", date_created: "2026-11-02T00:00:00Z" },
+    ]);
+    await deliver("charge.refunded.partial.json");
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50 });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(allocSum()).toBe(20000);
+
+    await deliver("charge.refunded.full.json");
+    expect(request()).toMatchObject({ amount_paid: 0, amount_remaining: 250 });
+    expect(allocSum()).toBe(0);
+  });
+});

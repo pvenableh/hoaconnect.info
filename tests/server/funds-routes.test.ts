@@ -475,7 +475,7 @@ describe("GET funds: Operating owes Reserve follows the bank accounts (docs/spec
   const account = (id: string, extra: Record<string, unknown>) => ({ id, organization: ORG, fund: null, status: "active", receives_payments: false, ...extra });
 
   afterEach(() => {
-    delete process.env.RECEIVABLES_FIELDS;
+    process.env.RECEIVABLES_FIELDS = "0";
   });
 
   it("before the bank schema is applied: Phase 1's answer, not an error", async () => {

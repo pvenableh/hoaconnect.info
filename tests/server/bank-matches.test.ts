@@ -147,7 +147,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
-  delete process.env.RECEIVABLES_FIELDS;
+  process.env.RECEIVABLES_FIELDS = "0";
   vi.restoreAllMocks();
 });
 
@@ -183,7 +183,7 @@ describe("GET bank/matches: proposals on read (§4, §5)", () => {
   });
 
   it("no deposits before the receivables schema; 404 below Track; 409 before the bank schema", async () => {
-    delete process.env.RECEIVABLES_FIELDS;
+    process.env.RECEIVABLES_FIELDS = "0";
     expect((await matches()).deposits).toEqual([]);
     state.db.hoa_organizations!.find((o) => o.id === ORG)!.modules = { finance_level: "collect" };
     expect(await status(matches())).toBe(404);
@@ -392,7 +392,7 @@ describe("POST/DELETE bank/matches/deposit (§4)", () => {
   });
 
   it("deposits must be on; an owner gets 403", async () => {
-    delete process.env.RECEIVABLES_FIELDS;
+    process.env.RECEIVABLES_FIELDS = "0";
     expect(await reason(matchDeposit("dep", "dep1"))).toBe("deposits_not_available");
     process.env.RECEIVABLES_FIELDS = "1";
     as(WHO.bob);

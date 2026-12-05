@@ -40,6 +40,7 @@ import { buildPaymentRecordedEntry } from "#core/shared/ledger/entries";
 import {
   ALLOC_CHARGE_FIELDS,
   allocateTransaction,
+  completeBooking,
   allocationsByFund,
   asApplyOrder,
   receivablesFieldsOn,
@@ -52,6 +53,7 @@ import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access"
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { allocateExplicit, allocatePayment, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
+import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from "#core/shared/funds/backfill";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { METHOD_LABELS, isClientKey, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
 import { canAddToDeposit } from "#core/shared/receivables/deposits";
@@ -85,8 +87,13 @@ const bad = (statusMessage: string) => createError({ statusCode: 400, statusMess
  * The first answer for a key already booked: the transaction and what its
  * allocations put where. A key reused for a different member or amount is
  * refused, never read as the same payment.
+ *
+ * With `unfinished` the caller asks to know instead whether the booking is
+ * complete: null when the transaction has no `payment`/`credit` rows (an
+ * earlier request wrote it and failed before its allocations), and the caller
+ * finishes it with `completeBooking` (review finding 6).
  */
-async function replayOf(directus: Client, orgId: string, prior: any, memberId: string, amountCents: number) {
+async function replayOf(directus: Client, orgId: string, prior: any, memberId: string, amountCents: number, unfinished = false) {
   if (idOf(prior.member) !== memberId || cents(prior.amount) !== amountCents) {
     throw createError({ statusCode: 409, statusMessage: "That payment key was already used for a different payment. Reopen the form and try again." });
   }
@@ -97,6 +104,7 @@ async function replayOf(directus: Client, orgId: string, prior: any, memberId: s
       limit: -1,
     } as any),
   )) ?? []) as Array<{ kind: AllocLine["kind"]; amount: unknown; payment_request?: unknown; fund: unknown }>;
+  if (unfinished && !rows.length) return null;
   const lines: AllocLine[] = rows.map((r) => ({ kind: r.kind, chargeId: idOf(r.payment_request), fundId: String(idOf(r.fund)), amountCents: cents(r.amount) }));
   const creditCents = lines.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
   return {
@@ -159,7 +167,7 @@ export default defineEventHandler(async (event) => {
   if (intentId) {
     specs.prior = {
       collection: "payment_transactions",
-      fields: ["id", "member", "amount", "status"],
+      fields: [...BACKFILL_TX_FIELDS],
       filter: { organization: { _eq: orgId }, stripe_payment_intent_id: { _eq: intentId } },
       limit: 1,
     };
@@ -200,8 +208,13 @@ export default defineEventHandler(async (event) => {
   const directus = getTypedDirectus();
 
   // ── A replayed key: the first answer, nothing booked ──────────────────────
+  // Unless the first request wrote the transaction and failed before its
+  // allocations: then this request finishes that booking, below.
   const prior = read.prior?.[0];
-  if (prior) return replayOf(directus, orgId, prior, memberId, amountCents);
+  if (prior) {
+    const answer = await replayOf(directus, orgId, prior, memberId, amountCents, true);
+    if (answer) return answer;
+  }
 
   if (depositId) {
     if (!fieldsOn) throw createError({ statusCode: 409, statusMessage: "Deposits are not set up in this community yet. Record the payment without one." });
@@ -256,7 +269,22 @@ export default defineEventHandler(async (event) => {
   // `stripe_payment_intent_id` is UNIQUE on the instance: a second request
   // with this key racing the first is refused here and answered as the first.
   let transaction: { id?: string };
-  try {
+  let finished: Awaited<ReturnType<typeof completeBooking>> | null = null;
+  if (prior) {
+    // The same request again, for a booking that stopped part way: finish it
+    // with this request's split (the charges have not moved since).
+    finished = await completeBooking(directus, {
+      orgId,
+      transactionId: String(prior.id),
+      tx: prior,
+      lines: split.lines,
+      charges,
+      order,
+      date: receivedOn,
+    });
+    if (finished.mode !== "booked") return replayOf(directus, orgId, prior, memberId, amountCents);
+    transaction = { id: String(prior.id) };
+  } else try {
     transaction = await createAs<{ id?: string }>(
       "payment_transactions",
       {
@@ -264,7 +292,9 @@ export default defineEventHandler(async (event) => {
         member: memberId,
         // The first charge, as before; every charge it paid is in its allocations.
         payment_request: paidIds[0] ?? null,
-        ...(paidIds.length > 1 ? { metadata: { charge_ids: paidIds.join(",") } } : {}),
+        // Marked as booked through allocations: if the allocations below fail,
+        // a retry of this key finishes the booking (completeBooking).
+        metadata: { [ALLOCATION_MARK]: "1", ...(paidIds.length > 1 ? { charge_ids: paidIds.join(",") } : {}) },
         amount: fromCents(amountCents),
         currency: "usd",
         status: "succeeded",
@@ -291,7 +321,9 @@ export default defineEventHandler(async (event) => {
   }
   const transactionId = transaction?.id ? String(transaction.id) : null;
 
-  const booked = transactionId
+  const booked = finished?.mode === "booked"
+    ? finished
+    : transactionId
     ? await allocateTransaction(directus, {
         orgId,
         transactionId,
@@ -363,6 +395,7 @@ export default defineEventHandler(async (event) => {
   return {
     recordedPayment: true,
     replayed: false,
+    ...(finished ? { finished: true } : {}),
     transactionId,
     allocations: allocationsByFund(lines),
     credit: fromCents(booked?.creditCents ?? split.creditCents),

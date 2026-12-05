@@ -72,10 +72,12 @@ describe("key shapes", () => {
 });
 
 describe("flag and error", () => {
-  it("is off unless FUNDS_DEDUPE_KEYS=1", () => {
-    expect(fundsDedupeKeysOn({})).toBe(false);
-    expect(fundsDedupeKeysOn({ FUNDS_DEDUPE_KEYS: "0" })).toBe(false);
+  it("is on unless FUNDS_DEDUPE_KEYS=0 (the schema is live, review finding 7)", () => {
+    expect(fundsDedupeKeysOn({})).toBe(true);
+    expect(fundsDedupeKeysOn({ FUNDS_DEDUPE_KEYS: "" })).toBe(true);
     expect(fundsDedupeKeysOn({ FUNDS_DEDUPE_KEYS: "1" })).toBe(true);
+    expect(fundsDedupeKeysOn({ FUNDS_DEDUPE_KEYS: "0" })).toBe(false);
+    expect(fundsDedupeKeysOn({ FUNDS_DEDUPE_KEYS: "off" })).toBe(false);
   });
 
   it("recognises Directus's RECORD_NOT_UNIQUE in either shape", () => {
@@ -88,9 +90,9 @@ describe("flag and error", () => {
   it("rows carry dedupe_key only when the flag is on", () => {
     const lines: AllocLine[] = [{ kind: "payment", chargeId: "c1", fundId: OP, amountCents: 100 }];
     const ctx = { orgId: ORG, transactionId: TX, memberId: "m1", date: "2026-12-01" };
-    expect(allocationRows(lines, ctx)[0]).not.toHaveProperty("dedupe_key");
-    vi.stubEnv("FUNDS_DEDUPE_KEYS", "1");
     expect(allocationRows(lines, ctx)[0]).toMatchObject({ dedupe_key: "pay:tx-1:c1" });
+    vi.stubEnv("FUNDS_DEDUPE_KEYS", "0");
+    expect(allocationRows(lines, ctx)[0]).not.toHaveProperty("dedupe_key");
   });
 });
 

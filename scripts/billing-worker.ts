@@ -70,6 +70,7 @@ import {
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
 import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
+import { stampAfterDelta } from "../core/shared/funds/settle";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
@@ -388,7 +389,7 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
         // and moves the charges; take its numbers for the steps after this one.
         const ids = [...new Set(plan.lines.map((l) => l.chargeId).filter((x): x is string => !!x))];
         const fresh = ids.length
-          ? await items("payment_requests", { filter: { id: { _in: ids } }, fields: ["id", "amount_paid", "amount_remaining", "status", "paid_at"] })
+          ? await items("payment_requests", { filter: { id: { _in: ids } }, fields: ["id", "amount_paid", "amount_remaining", "status", "paid_at", "metadata"] })
           : [];
         for (const r of fresh) Object.assign(byId.get(String(r.id)) ?? {}, r);
         console.log(`   credit from transaction ${plan.transactionId} already applied by another run · member ${plan.memberId}`);
@@ -399,8 +400,14 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
     for (const u of chargeUpdates(plan.lines, touched.map((c: any) => ({ id: String(c.id), amount: c.amount, amount_paid: c.amount_paid, due_date: c.due_date ?? null })), nowIso)) {
       const c = byId.get(u.id);
       const paidAt = u.status === "paid" ? c?.paid_at || nowIso : null;
-      await patch("payment_requests", u.id, { amount_paid: u.amount_paid, amount_remaining: u.amount_remaining, status: u.status, paid_at: paidAt });
-      if (c) Object.assign(c, { amount_paid: u.amount_paid, amount_remaining: u.amount_remaining, status: u.status, paid_at: paidAt });
+      // A charge settled from its allocations (core/shared/funds/settle.ts)
+      // records which allocation total its amount_paid reflects; moved here by
+      // these lines, that total moves with it.
+      const delta = plan.lines.filter((l) => l.chargeId === u.id).reduce((s, l) => s + l.amountCents, 0);
+      const metadata = stampAfterDelta(c?.metadata, delta);
+      const next = { amount_paid: u.amount_paid, amount_remaining: u.amount_remaining, status: u.status, paid_at: paidAt, ...(metadata ? { metadata } : {}) };
+      await patch("payment_requests", u.id, next);
+      if (c) Object.assign(c, next);
     }
     console.log(`   ${DRY_RUN ? "would apply" : "applied"} ${money(used / 100)} credit · member ${plan.memberId} · from transaction ${plan.transactionId}`);
   }

@@ -288,8 +288,8 @@ beforeEach(() => {
   beforeCreate = null;
   leaseBlind = false;
   onCall = null;
-  delete process.env.FUNDS_DEDUPE_KEYS;
-  delete process.env.RECEIVABLES_FIELDS;
+  process.env.FUNDS_DEDUPE_KEYS = "0";
+  process.env.RECEIVABLES_FIELDS = "0";
 });
 afterEach(() => {
   restoreAdapter?.();

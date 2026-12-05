@@ -135,7 +135,7 @@ beforeEach(() => {
   cap.ledger.length = 0;
   cap.notices.length = 0;
   notified = [];
-  vi.stubEnv("RECEIVABLES_FIELDS", "");
+  vi.stubEnv("RECEIVABLES_FIELDS", "0");
 });
 
 afterEach(() => {
@@ -269,6 +269,35 @@ describe("a replayed client key", () => {
     await record({ clientKey, amount: 100 });
     expect((await fail({ clientKey, amount: 120 }))?.statusCode).toBe(409);
     expect(txs()).toHaveLength(1);
+  });
+});
+
+describe("a booking whose allocations failed (review finding 6)", () => {
+  afterEach(() => {
+    (state as any).fail = undefined;
+  });
+
+  it("the retry with the same key finishes it: the charges move, one ledger entry, one receipt", async () => {
+    const clientKey = crypto.randomUUID();
+    const lines = [{ chargeId: C.march, amount: 300 }];
+    (state as any).fail = { failCreate: "payment_allocations" };
+    expect(await fail({ clientKey, lines })).toBeInstanceOf(Error);
+    expect(txs()).toHaveLength(1);
+    expect(txs()[0]!.metadata).toMatchObject({ books_allocations: "1" });
+    expect(charge(C.march)).toMatchObject({ amount_paid: 0 });
+
+    (state as any).fail = undefined;
+    const again = await record({ clientKey, lines });
+    expect(again).toMatchObject({ recordedPayment: true, finished: true, transactionId: txs()[0]!.id, credit: 0 });
+    expect(txs()).toHaveLength(1);
+    expect(charge(C.march)).toMatchObject({ amount_paid: 300, status: "paid" });
+    expect(allocs().map((a) => [a.kind, a.payment_request, a.amount, a.date])).toEqual([["payment", C.march, 300, "2026-11-14"]]);
+    expect(cap.ledger.filter((e) => e.event_type === "payment_recorded")).toHaveLength(1);
+    expect(notified).toHaveLength(1);
+
+    // A third send is a plain replay.
+    expect(await record({ clientKey, lines })).toMatchObject({ replayed: true, transactionId: txs()[0]!.id });
+    expect(allocs()).toHaveLength(1);
   });
 });
 

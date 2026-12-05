@@ -129,7 +129,7 @@ beforeEach(() => {
   state.requests = [];
 });
 afterEach(() => {
-  delete process.env.RECEIVABLES_FIELDS;
+  process.env.RECEIVABLES_FIELDS = "0";
 });
 
 const as = (w: string) => (state.who = w);
@@ -169,7 +169,7 @@ describe("who may (§3)", () => {
 
 describe("before the schema is applied (RECEIVABLES_FIELDS unset)", () => {
   it("answers 409 to a permitted caller and writes nothing; a stranger still gets 403", async () => {
-    delete process.env.RECEIVABLES_FIELDS;
+    process.env.RECEIVABLES_FIELDS = "0";
     state.db.payment_deposits = undefined; // the collection does not exist
     expect(await status(list())).toBe(409);
     expect(await status(open())).toBe(409);

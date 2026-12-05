@@ -275,7 +275,7 @@ describe("GET receivables/payments", () => {
   });
 
   it("reads before the schema exists: rows without the new fields come back as online or old manual payments", async () => {
-    vi.stubEnv("RECEIVABLES_FIELDS", "");
+    vi.stubEnv("RECEIVABLES_FIELDS", "0");
     for (const t of state.db.payment_transactions) for (const f of ["method", "reference", "received_on", "deposit", "recorded_by"]) delete t[f];
     state.db.payment_transactions[0].stripe_payment_intent_id = "manual_c2";
     const r = await call("payments");
@@ -290,7 +290,7 @@ describe("GET receivables/payments", () => {
   });
 
   it("before the schema, no route names a field Directus does not have yet (it would refuse the read)", async () => {
-    vi.stubEnv("RECEIVABLES_FIELDS", "");
+    vi.stubEnv("RECEIVABLES_FIELDS", "0");
     const LATER = /(^|\.)(method|reference|received_on|recorded_by|deposit)(\.|$)/;
     await call("payments", { method: "check", depositId: "d1", from: "2026-11-01" });
     await call("statement", { memberId: "m-owner", from: "2026-01-01", to: "2026-12-04" });

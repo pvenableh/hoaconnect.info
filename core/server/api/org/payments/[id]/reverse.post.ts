@@ -36,12 +36,14 @@
  * ledger entry says "Payment" for the method.
  */
 
-import { updateItem } from "@directus/sdk";
+import { readItems, updateItem } from "@directus/sdk";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { buildPaymentRefundedEntry, type OfflineReversalReason } from "#core/shared/ledger/entries";
 import {
+  ReversalConflictError,
   STORED_ALLOC_FIELDS,
   allocationDate,
+  completeBooking,
   allocationsByFund,
   asLine,
   receivablesFieldsOn,
@@ -161,8 +163,32 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const rows = (read.rows ?? []) as StoredRow[];
+  const directus = getTypedDirectus();
+  let rows = (read.rows ?? []) as StoredRow[];
+  // A payment booked before allocations existed (or one whose booking stopped
+  // part way) is completed first, so it can be reversed like any other
+  // (review findings 1, 2 and 6).
+  if (tx.status === "succeeded" && !rows.some((r) => r.kind === "payment" || r.kind === "credit")) {
+    const done = await completeBooking(directus, { orgId, transactionId });
+    if (done.mode !== "none" && done.mode !== "already") {
+      rows = ((await directus.request(
+        readItems("payment_allocations" as never, {
+          filter: { transaction: { _eq: transactionId }, organization: { _eq: orgId } },
+          fields: STORED_ALLOC_FIELDS,
+          limit: -1,
+        } as any),
+      )) ?? []) as StoredRow[];
+    }
+  }
   const refundRef = `offline:${transactionId}:${clientKey}`;
+  // The reversal's place among this payment's reversals keys its rows: two
+  // reversals planned from the same rows collide on the unique key and the
+  // second is refused (review finding 5). A replay of one key keeps its ref.
+  const offlinePrefix = `offline:${transactionId}:`;
+  const earlier = new Set(
+    rows.filter((r) => r.kind === "refund" && String(r.refund_ref ?? "").startsWith(offlinePrefix) && r.refund_ref !== refundRef).map((r) => r.refund_ref),
+  );
+  const dedupeRef = `${offlinePrefix}n${earlier.size}`;
   const mine = rows.filter((r) => r.kind === "refund" && r.refund_ref === refundRef);
   const replay = mine.length > 0;
   if (replay && -sumCents(mine) !== refundCents) {
@@ -171,7 +197,7 @@ export default defineEventHandler(async (event) => {
 
   const heldCents = sumCents(rows);
   if (!replay) {
-    if (!rows.length) throw conflict("This payment has no lines to reverse: it was recorded before payments were split across charges.");
+    if (!rows.length) throw conflict("This payment has no lines to reverse.");
     if (tx.status !== "succeeded" || heldCents <= 0) throw conflict("This payment has already been reversed in full.");
     if (refundCents > heldCents) throw conflict(`Only ${fromCents(heldCents).toFixed(2)} of this payment is left to reverse.`);
     if (picks) {
@@ -180,23 +206,32 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const directus = getTypedDirectus();
   const memberId = idOf(tx.member);
 
   // ── The reversal ──────────────────────────────────────────────────────────
   // A replay passes the rows through: reverseTransaction finds this key's rows
   // and moves only the charges that do not show them yet (none, unless the
   // first run stopped part way).
-  const { lines, paidChargeIds, concurrent } = await reverseTransaction(directus, {
-    orgId,
-    transactionId,
-    memberId,
-    date: allocationDate(),
-    refundCents,
-    refundRef,
-    rows,
-    ...(picks && !replay ? { picks } : {}),
-  });
+  let reversed: Awaited<ReturnType<typeof reverseTransaction>>;
+  try {
+    reversed = await reverseTransaction(directus, {
+      orgId,
+      transactionId,
+      memberId,
+      date: allocationDate(),
+      refundCents,
+      refundRef,
+      dedupeRef,
+      rows,
+      ...(picks && !replay ? { picks } : {}),
+    });
+  } catch (e) {
+    if (e instanceof ReversalConflictError) {
+      throw conflict("Another reversal of this payment was saved a moment ago. Reopen the payment and check what is left to reverse.");
+    }
+    throw e;
+  }
+  const { lines, paidChargeIds, concurrent } = reversed;
   for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
 
   // The net is the sum of the allocations, refunds included. A replay whose

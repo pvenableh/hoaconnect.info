@@ -106,7 +106,7 @@ describe("what can change", () => {
 });
 
 describe("before the schema (RECEIVABLES_FIELDS unset)", () => {
-  beforeEach(() => vi.stubEnv("RECEIVABLES_FIELDS", ""));
+  beforeEach(() => vi.stubEnv("RECEIVABLES_FIELDS", "0"));
 
   it("notes change and keep the recorded line; reference and deposit are refused", async () => {
     await patch(T.legacy, { notes: "Signed by both owners" });

@@ -109,7 +109,7 @@ beforeEach(() => {
   as(WHO.admin);
   fake.reset();
   cap.ledger.length = 0;
-  vi.stubEnv("RECEIVABLES_FIELDS", "");
+  vi.stubEnv("RECEIVABLES_FIELDS", "0");
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -289,5 +289,36 @@ describe("who reverses", () => {
     expect((await fail(id))?.statusCode).toBe(404);
     as(WHO.ann);
     expect((await fail(id))?.statusCode).toBe(403);
+  });
+});
+
+describe("a payment recorded before payments were split across charges (review findings 2 and 5)", () => {
+  const LEGACY = uuid(950);
+  beforeEach(() => {
+    // A cheque recorded by the old route: March shows it paid, no allocation rows.
+    Object.assign(charge(C.march), { status: "paid", amount_paid: 300, amount_remaining: 0, paid_at: "2026-03-02T00:00:00Z" });
+    state.db.payment_transactions!.push({
+      id: LEGACY, organization: ORG, member: ID.memberBob, amount: 300, status: "succeeded", payment_request: C.march,
+      description: "Offline payment — March dues", stripe_payment_intent_id: `offline_${crypto.randomUUID()}`, date_created: "2026-03-02T00:00:00Z",
+    });
+  });
+
+  it("is reversed like any other: its rows are backfilled, the cheque reopens March", async () => {
+    const out = await reverse(LEGACY, { amount: 300 });
+    expect(out).toMatchObject({ reversed: true, net: 0, status: "refunded" });
+    expect(charge(C.march)).toMatchObject({ amount_paid: 0, amount_remaining: 300, paid_at: null });
+    expect(allocsOf(LEGACY).map((a) => [a.kind, a.payment_request, a.amount]).sort()).toEqual([
+      ["payment", C.march, 300],
+      ["refund", C.march, -300],
+    ]);
+    expect(tx(LEGACY)).toMatchObject({ status: "refunded", net_amount: 0 });
+  });
+
+  it("each reversal of one payment is keyed by its place, so two planned from the same rows collide", async () => {
+    await reverse(LEGACY, { amount: 100, reason: "refund" });
+    await reverse(LEGACY, { amount: 100, reason: "refund" });
+    const keys = allocsOf(LEGACY).filter((a) => a.kind === "refund").map((a) => a.dedupe_key);
+    expect(keys).toEqual([`refund:offline:${LEGACY}:n0:${C.march}`, `refund:offline:${LEGACY}:n1:${C.march}`]);
+    expect(charge(C.march)).toMatchObject({ amount_paid: 100 });
   });
 });
