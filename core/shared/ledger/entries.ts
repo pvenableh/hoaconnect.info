@@ -27,6 +27,8 @@ import type { LedgerActor, LedgerEntry, LedgerVisibility } from "./entry";
 import { LEDGER_SCHEMA_VERSION } from "./entry";
 import { defaultVisibilityFor } from "./events";
 import { ideaLedgerOutcome } from "../ideas/status";
+import { levelLabel, type FinanceLevel } from "../finance/levels";
+import { reportPeriodLabel } from "../finance/reports";
 import {
   MANAGER_GRANT_KEYS,
   grantLabel,
@@ -2146,6 +2148,119 @@ export function buildSpecialAssessmentPublishedEntry(input: {
       per_unit_min: min,
       per_unit_max: max,
       installments: input.installments.map((i) => ({ due_date: i.dueDate, share: i.share })),
+    },
+  };
+}
+
+/** The report a ledger entry describes. Never carries a household. */
+export interface FinancialReportSubject {
+  readonly reportId: string;
+  readonly title: string;
+  readonly reportType: string;
+  readonly periodStart: string | null;
+  readonly periodEnd: string;
+  /** Owners see the entry only when the report is for owners. */
+  readonly audience: "owners" | "board";
+}
+
+function reportPayload(report: FinancialReportSubject, organizationName: string | null) {
+  return {
+    organization_name: organizationName,
+    report_id: report.reportId,
+    title: report.title,
+    report_type: report.reportType,
+    period_start: report.periodStart,
+    period_end: report.periodEnd,
+    audience: report.audience,
+  };
+}
+
+const reportVisibility = (report: FinancialReportSubject, eventType: string): LedgerVisibility =>
+  report.audience === "owners" ? "owners" : defaultVisibilityFor(eventType);
+
+/**
+ *   "The board published the 2026 budget (Jan–Dec 2026)."
+ * Owners see it when the report's audience is owners, else the board only.
+ */
+export function buildFinancialReportPublishedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly report: FinancialReportSubject;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const r = input.report;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "financial_report_published",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: reportVisibility(r, "financial_report_published"),
+    summary: `The board published the ${r.title} (${reportPeriodLabel(r.periodStart, r.periodEnd)}).`,
+    payload: reportPayload(r, input.organizationName),
+  };
+}
+
+/**
+ *   "The June 2026 income statement was withdrawn: posted to the wrong year."
+ * Visible as the published entry was.
+ */
+export function buildFinancialReportWithdrawnEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly report: FinancialReportSubject;
+  readonly reason: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const r = input.report;
+  const reason = input.reason.trim();
+  const tail = reason ? `: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : ".";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "financial_report_withdrawn",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: reportVisibility(r, "financial_report_withdrawn"),
+    summary: `The ${r.title} was withdrawn${tail}`,
+    payload: { ...reportPayload(r, input.organizationName), reason },
+  };
+}
+
+/**
+ *   "Finances set to Collect (was Track)."
+ * Board-only. The payload lists the funds left holding a balance.
+ */
+export function buildFinanceLevelChangedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly from: FinanceLevel;
+  readonly to: FinanceLevel;
+  readonly fundsWithBalance: ReadonlyArray<{ readonly name: string; readonly cents: number }>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "finance_level_changed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("finance_level_changed"),
+    summary: `Finances set to ${levelLabel(input.to)} (was ${levelLabel(input.from)}).`,
+    payload: {
+      organization_name: input.organizationName,
+      from: input.from,
+      to: input.to,
+      funds_with_balance: input.fundsWithBalance.map((f) => ({ name: f.name, amount: f.cents / 100 })),
     },
   };
 }
