@@ -1,0 +1,90 @@
+/**
+ * The nightly connections sweep (core/server/connections/sweep.ts, run by
+ * GET /api/connections/sweep; docs/spec-connections.md, Decided 4): view rows
+ * older than two years go; connections paused longer than 90 days go whole
+ * (their sealed secret with them); nothing else moves; a dry run counts and
+ * deletes nothing; big backlogs go in chunks. The route is a registered
+ * Vercel cron and an ops job.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readSpec } from "./__fixtures__/ideas-db";
+
+vi.mock("@directus/sdk", () => ({
+  readItems: (collection: string, query: any) => ({ cmd: "read", collection, query }),
+  deleteItems: (collection: string, ids: string[]) => ({ cmd: "delete", collection, ids }),
+}));
+
+let db: Record<string, any[]> = {};
+const calls: string[] = [];
+vi.stubGlobal("getTypedDirectus", () => ({
+  request: async (cmd: any) => {
+    calls.push(`${cmd.cmd}:${cmd.collection}`);
+    if (cmd.cmd === "read") return readSpec(db, { collection: cmd.collection, ...cmd.query });
+    db[cmd.collection] = db[cmd.collection]!.filter((r) => !cmd.ids.includes(r.id));
+    return null;
+  },
+}));
+
+const { sweepConnections, SWEEP_CHUNK } = await import("#core/server/connections/sweep");
+const NOW = new Date("2026-12-04T03:40:00.000Z");
+const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
+
+beforeEach(() => {
+  calls.length = 0;
+  db = {
+    hoa_connection_views: [
+      { id: "v-old", date_created: daysAgo(731) },
+      { id: "v-edge", date_created: daysAgo(729) },
+      { id: "v-new", date_created: daysAgo(1) },
+    ],
+    hoa_connections: [
+      { id: "c-paused-old", status: "paused", date_updated: daysAgo(91), secret: "cs1.x" },
+      { id: "c-paused-new", status: "paused", date_updated: daysAgo(89), secret: "cs1.x" },
+      { id: "c-active-old", status: "active", date_updated: daysAgo(400), secret: "cs1.x" },
+      { id: "c-failing-old", status: "failing", date_updated: daysAgo(400), secret: "cs1.x" },
+    ],
+  };
+});
+
+describe("sweepConnections", () => {
+  it("deletes views past two years and connections paused past 90 days, nothing else", async () => {
+    const r = await sweepConnections({ now: NOW });
+    expect(r).toMatchObject({ dry: false, viewsDeleted: 1, connectionsDeleted: 1 });
+    expect(r.viewsCutoff).toBe(daysAgo(730));
+    expect(r.pausedCutoff).toBe(daysAgo(90));
+    expect(db.hoa_connection_views!.map((v) => v.id)).toEqual(["v-edge", "v-new"]);
+    expect(db.hoa_connections!.map((c) => c.id)).toEqual(["c-paused-new", "c-active-old", "c-failing-old"]);
+  });
+
+  it("a dry run counts and deletes nothing", async () => {
+    const r = await sweepConnections({ now: NOW, dry: true });
+    expect(r).toMatchObject({ dry: true, viewsDeleted: 1, connectionsDeleted: 1 });
+    expect(calls.every((c) => c.startsWith("read:"))).toBe(true);
+    expect(db.hoa_connection_views).toHaveLength(3);
+  });
+
+  it("nothing to do: reads only", async () => {
+    db.hoa_connection_views = [];
+    db.hoa_connections = [];
+    await expect(sweepConnections({ now: NOW })).resolves.toMatchObject({ viewsDeleted: 0, connectionsDeleted: 0 });
+    expect(calls).toEqual(["read:hoa_connection_views", "read:hoa_connections"]);
+  });
+
+  it("a backlog goes in chunks", async () => {
+    db.hoa_connection_views = Array.from({ length: SWEEP_CHUNK + 3 }, (_, i) => ({ id: `v${String(i).padStart(5, "0")}`, date_created: daysAgo(800) }));
+    const r = await sweepConnections({ now: NOW });
+    expect(r.viewsDeleted).toBe(SWEEP_CHUNK + 3);
+    expect(calls.filter((c) => c === "delete:hoa_connection_views")).toHaveLength(2);
+    expect(db.hoa_connection_views).toEqual([]);
+  });
+});
+
+describe("the sweep is scheduled", () => {
+  it("Vercel Cron calls the route nightly, and the ops health page knows the job", async () => {
+    const crons = (await import("../../vercel.json")).default.crons as Array<{ path: string; schedule: string }>;
+    const { OPS_JOBS } = await import("#core/shared/ops/jobs");
+    const job = OPS_JOBS.find((j) => j.key === "connections-sweep");
+    expect(job).toMatchObject({ runner: "vercel", everyMinutes: 1440, source: "/api/connections/sweep" });
+    expect(crons).toContainEqual({ path: "/api/connections/sweep", schedule: job!.schedule });
+  });
+});

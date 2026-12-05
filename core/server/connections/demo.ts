@@ -123,6 +123,7 @@ function eventAt(p: EventPattern, now: number): AccessEvent {
     id: p.id,
     at: new Date(now - p.agoMs).toISOString(),
     door: DEMO_DOORS[p.doorIndex]!.name,
+    doorId: DEMO_DOORS[p.doorIndex]!.id,
     person: person ? { id: person.id, name: person.name } : null,
     method: p.method,
     result: p.result,
@@ -279,7 +280,12 @@ export function demoAccessAdapter(options: DemoOptions = {}): AccessControlAdapt
     async listEvents(input: ListEventsInput = {}): Promise<ListEventsResult> {
       const now = clock().getTime();
       const since = input.since ? Date.parse(input.since) : Number.NaN;
-      const all = PATTERN.map((p) => eventAt(p, now)).filter((e) => Number.isNaN(since) || Date.parse(e.at) >= since);
+      const all = PATTERN.map((p) => eventAt(p, now)).filter(
+        (e) =>
+          (Number.isNaN(since) || Date.parse(e.at) >= since) &&
+          (!input.door || e.doorId === input.door) &&
+          (!input.result || e.result === input.result)
+      );
       const from = offsetOf(input.cursor);
       const per = perPageOf(input.perPage);
       const events = all.slice(from, from + per);

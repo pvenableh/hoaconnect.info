@@ -61,7 +61,7 @@ import {
   humanizeKey,
   payloadRows,
 } from "#core/shared/ledger/format";
-import { MANAGER_GRANT_KEYS, NO_GRANTS } from "#core/shared/transition/grants";
+import { NO_GRANTS, presetFor } from "#core/shared/transition/grants";
 import { buildTransitionAuditEntry } from "#core/shared/transition/audit";
 
 const admin: LedgerViewer = { isMember: true, isBoard: false, isManager: false, isAdmin: true };
@@ -325,8 +325,7 @@ describe("grant-change entries", () => {
   });
 
   it("names the preset when the change was a preset", () => {
-    const all = Object.fromEntries(MANAGER_GRANT_KEYS.map((k) => [k, true]));
-    const built = build({}, all, "full_service");
+    const built = build({}, { ...presetFor("full_service")!.grants }, "full_service");
     expect(built?.payload.preset).toBe("Full service");
     expect(built?.payload.preset_applied).toBe("full_service");
   });

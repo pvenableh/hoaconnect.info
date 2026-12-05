@@ -8,6 +8,10 @@ import {
   addonPriceForInterval,
   subscriptionInterval,
   activeAddonsFromPrices,
+  CONNECTION_ADDON_BY_CATEGORY,
+  connectionCategoriesTurnedOff,
+  isConnectionAddon,
+  isStorageAddon,
 } from "#core/shared/billing/addons";
 
 describe("billing/addons", () => {
@@ -78,5 +82,35 @@ describe("billing/addons — monthly and yearly prices", () => {
     expect(activeAddonsFromPrices(["band", "price_m"], byAddon)).toEqual({ extra_storage_100: true });
     expect(activeAddonsFromPrices(["band", null], byAddon)).toEqual({});
     expect(activeAddonsFromPrices(["band"], { extra_storage_100: {} })).toEqual({});
+  });
+
+  describe("connection add-ons (docs/spec-connections.md, Decided 5)", () => {
+    it("one per category, monthly, granting no storage", () => {
+      expect(CONNECTION_ADDON_BY_CATEGORY).toEqual({ access_control: "connection_access", cameras: "connection_cameras" });
+      for (const key of ["connection_access", "connection_cameras"] as const) {
+        expect(ADDONS[key].storageBytes).toBe(0);
+        expect(ADDONS[key].monthlyPrice).toBeGreaterThan(0);
+        expect(ADDONS[key].yearlyPrice).toBeGreaterThan(0);
+      }
+      expect(ADDONS.connection_access.connectionCategory).toBe("access_control");
+      expect(ADDONS.connection_cameras.connectionCategory).toBe("cameras");
+      expect(ADDONS.extra_storage_100.connectionCategory).toBeNull();
+      expect(addonStorageBytes({ connection_access: true, connection_cameras: true })).toBe(0);
+    });
+
+    it("tells the kinds apart", () => {
+      expect(isConnectionAddon("connection_access")).toBe(true);
+      expect(isConnectionAddon("extra_storage_100")).toBe(false);
+      expect(isConnectionAddon("nope")).toBe(false);
+      expect(isStorageAddon("extra_storage_100")).toBe(true);
+      expect(isStorageAddon("connection_cameras")).toBe(false);
+    });
+
+    it("names the categories a change turned off", () => {
+      expect(connectionCategoriesTurnedOff({ connection_access: true, connection_cameras: true }, { connection_cameras: true })).toEqual(["access_control"]);
+      expect(connectionCategoriesTurnedOff({ connection_access: true }, { connection_access: true, connection_cameras: true })).toEqual([]);
+      expect(connectionCategoriesTurnedOff(null, {})).toEqual([]);
+      expect(connectionCategoriesTurnedOff({ connection_access: true, connection_cameras: true }, null)).toEqual(["access_control", "cameras"]);
+    });
   });
 });

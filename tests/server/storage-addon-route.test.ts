@@ -109,4 +109,11 @@ describe("POST /api/org/storage/addon", () => {
     await expect(route(event)).rejects.toMatchObject({ statusCode: 403 });
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
   });
+
+  it("takes storage add-ons only: a connection add-on has its own toggle", async () => {
+    body.addon = "connection_access";
+    await expect(route(event)).rejects.toMatchObject({ statusCode: 400 });
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
 });

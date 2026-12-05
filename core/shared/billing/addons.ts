@@ -12,6 +12,8 @@
  * this module stays pure so both client and server can import it.
  */
 
+import type { ConnectionCategory } from "../connections/records";
+
 /** Bytes in one gigabyte (binary). */
 export const GB = 1024 ** 3;
 
@@ -28,6 +30,12 @@ export interface AddonDef {
   yearlyPrice: number;
   /** Extra file storage this add-on grants, in bytes (0 = not a storage add-on). */
   storageBytes: number;
+  /**
+   * The connection category this add-on turns on (docs/spec-connections.md,
+   * Decided 5: one add-on per category, so two door systems pay once). Null
+   * for an add-on that is not a connection.
+   */
+  connectionCategory: ConnectionCategory | null;
 }
 
 export const ADDONS = {
@@ -39,6 +47,27 @@ export const ADDONS = {
     monthlyPrice: 10,
     yearlyPrice: 100,
     storageBytes: 100 * GB,
+    connectionCategory: null,
+  },
+  connection_access: {
+    key: "connection_access",
+    name: "Building access",
+    blurb: "Door activity",
+    description: "Connect your door-access system: door activity, entry photos, people and doors for admins and whoever works Building access. Every view is logged.",
+    monthlyPrice: 25,
+    yearlyPrice: 250,
+    storageBytes: 0,
+    connectionCategory: "access_control",
+  },
+  connection_cameras: {
+    key: "connection_cameras",
+    name: "Cameras",
+    blurb: "Camera snapshots",
+    description: "Connect your cloud cameras: snapshots and a link to the vendor's live player for admins and whoever works Building access. Every view is logged.",
+    monthlyPrice: 25,
+    yearlyPrice: 250,
+    storageBytes: 0,
+    connectionCategory: "cameras",
   },
 } as const satisfies Record<string, AddonDef>;
 
@@ -105,4 +134,30 @@ export function addonStorageBytes(activeAddons: unknown): number {
     }
   }
   return bytes;
+}
+
+/** The add-on that turns on a connection category (Decided 5). */
+export const CONNECTION_ADDON_BY_CATEGORY: Readonly<Record<ConnectionCategory, AddonKey>> = Object.freeze({
+  access_control: "connection_access",
+  cameras: "connection_cameras",
+});
+
+/** True for an add-on that is a connection category's. */
+export function isConnectionAddon(key: unknown): key is "connection_access" | "connection_cameras" {
+  return typeof key === "string" && key in ADDONS && ADDONS[key as AddonKey].connectionCategory !== null;
+}
+
+/** True for an add-on that grants storage. */
+export function isStorageAddon(key: unknown): key is "extra_storage_100" {
+  return typeof key === "string" && key in ADDONS && ADDONS[key as AddonKey].storageBytes > 0;
+}
+
+/**
+ * The connection categories an `active_addons` change turned off: on before,
+ * off after. Their connections are paused.
+ */
+export function connectionCategoriesTurnedOff(before: unknown, after: unknown): ConnectionCategory[] {
+  return (Object.entries(CONNECTION_ADDON_BY_CATEGORY) as Array<[ConnectionCategory, AddonKey]>)
+    .filter(([, key]) => hasAddon(before, key) && !hasAddon(after, key))
+    .map(([category]) => category);
 }

@@ -8,6 +8,7 @@ import { orgStatusForStripeSubscription } from '#core/shared/billing/subscriptio
 import { isHoaConnectObject } from '#core/shared/billing/stripe-app';
 import { activeAddonsFromPrices } from '#core/shared/billing/addons';
 import { addonPriceIds } from '#core/server/utils/addon-prices';
+import { pauseConnectionsForAddonChange } from '#core/server/connections/pause';
 // Note: getTypedDirectus is auto-imported from server/utils/directus.ts in Nuxt 4
 
 export default defineEventHandler(async (event) => {
@@ -532,6 +533,10 @@ async function handleSubscriptionEvent(directus: ReturnType<typeof getTypedDirec
 
 			await directus.request(updateItem('hoa_organizations', org.id, updateData));
 			console.log(`Updated organization ${org.id} subscription status to ${orgStatus}`);
+
+			// A connection add-on the reconcile turned off pauses that category's
+			// connections, as the toggle does (docs/spec-connections.md). Never throws.
+			await pauseConnectionsForAddonChange(org.id, org.active_addons, updateData.active_addons);
 
 			// Tell HOA Connect when a community starts paying (launch-followups
 			// Session 2). Only on the move into active: a replay or a renewal finds

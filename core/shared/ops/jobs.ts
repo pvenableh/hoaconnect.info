@@ -1,7 +1,7 @@
 // HOA Connect's scheduled jobs, as the operator console's health page knows
 // them (docs/plan-operator-console.md §5, Phase 4).
 //
-// Two systems run them (docs/go-live-checklist.md §3): Vercel Cron calls seven
+// Two systems run them (docs/go-live-checklist.md §3): Vercel Cron calls eight
 // routes; GitHub Actions runs three worker scripts that need the repo. Each
 // records a heartbeat (`ops_job_heartbeats`, one row per job) when it runs, so
 // "when did it last run" has an answer even when a run found nothing to do.
@@ -16,7 +16,8 @@ export type OpsJobKey =
   | "billing-worker"
   | "rebanding"
   | "support-uploads-sweep"
-  | "money-approvals-settle";
+  | "money-approvals-settle"
+  | "connections-sweep";
 
 export interface OpsJob {
   key: OpsJobKey;
@@ -37,6 +38,7 @@ export const OPS_JOBS: readonly OpsJob[] = [
   { key: "rebanding", label: "Re-banding", runner: "vercel", schedule: "30 9 * * *", everyMinutes: 1440, source: "/api/billing/reband/run" },
   { key: "support-uploads-sweep", label: "Unattached support uploads", runner: "vercel", schedule: "50 9 * * *", everyMinutes: 1440, source: "/api/support/attachments/sweep" },
   { key: "money-approvals-settle", label: "Money approvals after board changes", runner: "vercel", schedule: "20 0 * * *", everyMinutes: 1440, source: "/api/money/approvals/settle" },
+  { key: "connections-sweep", label: "Connections retention", runner: "vercel", schedule: "40 3 * * *", everyMinutes: 1440, source: "/api/connections/sweep" },
   { key: "ai-actions-expire", label: "Stale AI proposals", runner: "vercel", schedule: "40 7 * * 0", everyMinutes: 10080, source: "/api/ai/actions/expire-stale" },
   { key: "notification-digest", label: "Notification digests", runner: "github", schedule: "7 * * * *", everyMinutes: 60, source: ".github/workflows/notification-digest.yml" },
   { key: "data-export", label: "Data exports", runner: "github", schedule: "23 * * * *", everyMinutes: 60, source: ".github/workflows/data-export.yml" },

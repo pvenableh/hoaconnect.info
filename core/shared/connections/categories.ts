@@ -58,6 +58,8 @@ export interface AccessEvent {
   readonly at: string;
   /** The door's name as the provider gives it. */
   readonly door: string;
+  /** The door's id (as `listDoors` gives it), when the provider says which door. */
+  readonly doorId?: string | null;
   readonly person: { readonly id: string; readonly name: string } | null;
   /** How they came in: "face", "pin", "mobile", "card", … as the provider says. */
   readonly method: string;
@@ -83,6 +85,10 @@ export interface ListEventsInput {
   readonly perPage?: number;
   /** ISO timestamp: only events at or after it. */
   readonly since?: string | null;
+  /** Only this door's events (a door id from `listDoors`). */
+  readonly door?: string | null;
+  /** Only granted, or only denied, entries. */
+  readonly result?: AccessResult | null;
 }
 
 export interface ListEventsResult {
