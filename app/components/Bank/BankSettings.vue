@@ -16,19 +16,18 @@ import {
   type AccountsAnswer, type BankAccount, type BankConnection, type PlaidLinkConfig, type StoredLink,
 } from "./bank";
 
-const { selectedOrgId, currentOrg } = await useSelectedOrg();
+const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
-const isDemoOrg = computed(() => (currentOrg.value?.organization as { is_demo?: boolean } | undefined)?.is_demo === true);
 
-interface Loaded { off: "schema" | "level" | null; connections: BankConnection[]; accounts: BankAccount[] }
+interface Loaded { off: "schema" | "level" | null; connections: BankConnection[]; accounts: BankAccount[]; sampleBank?: boolean }
 const { data, status, error, refresh } = await useAsyncData<Loaded>(
   () => `bank-settings-${selectedOrgId.value}`,
   async () => {
     if (!selectedOrgId.value) return { off: null, connections: [], accounts: [] };
     try {
       const r = await $fetch<AccountsAnswer>("/api/org/bank/accounts", { query: { orgId: selectedOrgId.value } });
-      return { off: null, connections: r.connections ?? [], accounts: (r.accounts as BankAccount[]) ?? [] };
+      return { off: null, connections: r.connections ?? [], accounts: (r.accounts as BankAccount[]) ?? [], sampleBank: r.sampleBank === true };
     } catch (e) {
       const off = bankOff(e);
       if (off) return { off, connections: [], accounts: [] };
@@ -38,6 +37,8 @@ const { data, status, error, refresh } = await useAsyncData<Loaded>(
   { server: false, watch: [selectedOrgId], default: () => ({ off: null, connections: [], accounts: [] }) },
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
+/** The server says Connect adds the sample bank (the demo community, or no Plaid keys): the org payload has no `is_demo`. */
+const offersSampleBank = computed(() => data.value?.sampleBank === true);
 const off = computed(() => data.value?.off ?? null);
 const connections = computed(() => data.value?.connections ?? []);
 const accountsOf = (c: BankConnection) => (data.value?.accounts ?? []).filter((a) => a.connection === c.id);
@@ -190,7 +191,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
           <AppButton size="sm" :disabled="connecting" data-testid="bank-connect" @click="connect">
             <Icon v-if="connecting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             <Icon v-else name="lucide:landmark" class="w-4 h-4 mr-1.5" />
-            {{ isDemoOrg ? "Connect the Sample Bank" : "Connect a Bank" }}
+            {{ offersSampleBank ? "Connect the Sample Bank" : "Connect a Bank" }}
           </AppButton>
         </template>
       </AppPageHeader>
@@ -212,7 +213,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
           <AppEmptyState
             icon="lucide:landmark"
             title="No bank connected"
-            :description="isDemoOrg ? 'Connect the sample bank to see how a feed, matches and balances look. It reads no real bank.' : 'Connect your bank, then say which fund each account holds.'"
+            :description="offersSampleBank ? 'Connect the sample bank to see how a feed, matches and balances look. It reads no real bank.' : 'Connect your bank, then say which fund each account holds.'"
             size="sm"
           />
         </div>

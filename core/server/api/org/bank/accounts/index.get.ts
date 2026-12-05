@@ -4,7 +4,8 @@
  *
  *   books   an admin or a board seat (`money:read`): every account with its
  *           mapping, balances and 30-day trend, the connections, and fund vs
- *           bank per fund
+ *           bank per fund, and `sampleBank` (Connect adds the sample bank:
+ *           the demo community, or a server with no Plaid keys)
  *   owner   any other active member: `owner_visible` accounts that are active,
  *           with the balance and trend only (never the feed, the mapping or a
  *           connection)
@@ -16,8 +17,10 @@ import { balanceTrend, fundVsBank } from "#core/shared/bank/balances";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { cents } from "#core/shared/money/charge-corrections";
 import { readFundRows } from "#core/server/utils/funds";
+import { readItemsBatch } from "#core/server/utils/directus-graphql";
+import { plaidConfigFromRuntime } from "#core/server/connections/plaid";
 import {
-  accountOut, bankConnectionOut, bankGate, bankOrgId, bankNum, ownerAccountOut, readBankAccounts, readBankConnections, readBankRows, bankRefId,
+  ACCOUNT_FIELDS, BANK_CONNECTION_FIELDS, accountOut, bankConnectionOut, bankGate, bankOrgId, bankNum, guardBank, ownerAccountOut, bankRefId,
 } from "#core/server/utils/bank";
 
 /** Days of balance trend. */
@@ -28,18 +31,27 @@ export default defineEventHandler(async (event) => {
   const viewer = await bankGate(event, orgId, "view", "The bank accounts");
   const books = viewer.access.canReadFeed;
 
-  const all = await readBankAccounts(orgId);
-  const shown = books ? all : all.filter((a) => a.owner_visible !== false && (a.status ?? "active") === "active");
-
-  // The trend walks back from the balance through the feed: one read for every account shown.
+  // One request after the gate (Directus reads queue): the accounts, the feed
+  // rows the trend walks back through, and for the books view the connections
+  // and the fund rows. The rows of accounts an owner may not see are read but
+  // never answered.
+  const org = { organization: { _eq: orgId } };
   const since = new Date(Date.now() - (TREND_DAYS + 2) * 86_400_000).toISOString().slice(0, 10);
-  const rows = shown.length
-    ? await readBankRows("bank_transactions", {
-        filter: { organization: { _eq: orgId }, account: { _in: shown.map((a) => a.id) }, date: { _gte: since } },
-        fields: ["account", "date", "amount", "pending", "removed_at"],
-        limit: -1,
-      })
-    : [];
+  const bank = {
+    bankAccounts: { collection: "bank_accounts", fields: [...ACCOUNT_FIELDS], filter: org, sort: ["sort", "name"], limit: -1 },
+    bankRows: { collection: "bank_transactions", fields: ["account", "date", "amount", "pending", "removed_at"], filter: { ...org, date: { _gte: since } }, limit: -1 },
+  };
+  const read = (await guardBank(async () =>
+    books
+      ? readFundRows(orgId, {
+          extra: { ...bank, bankConnections: { collection: "hoa_connections", fields: [...BANK_CONNECTION_FIELDS], filter: { ...org, category: { _eq: "bank_feed" } }, sort: ["date_created"], limit: -1 } },
+        })
+      : readItemsBatch(bank as any)
+  )) as Record<string, any[]>;
+
+  const all = read.bankAccounts ?? [];
+  const shown = books ? all : all.filter((a) => a.owner_visible !== false && (a.status ?? "active") === "active");
+  const rows = read.bankRows ?? [];
   const trendOf = (a: Record<string, any>) => {
     const bal = bankNum(a.balance_current);
     if (bal == null || !a.balance_at) return [];
@@ -52,14 +64,14 @@ export default defineEventHandler(async (event) => {
 
   if (!books) return { view: "owner", accounts: shown.map((a) => ownerAccountOut(a, trendOf(a))) };
 
-  const fundRows = await readFundRows(orgId);
-  const funds = fundRows.funds as FundRow[];
-  const balances = fundBalances({ funds, allocations: fundRows.allocations, expenses: fundRows.expenses, transfers: fundRows.transfers });
+  const funds = (read.funds ?? []) as FundRow[];
+  const balances = fundBalances({ funds, allocations: read.allocations ?? [], expenses: read.expenses ?? [], transfers: read.transfers ?? [] } as any);
   const operating = operatingFundOf(funds);
   const nameOf = new Map(funds.map((f) => [f.id, (f as { name?: string | null }).name ?? null]));
-  const connections = await readBankConnections(orgId);
+  const connections = read.bankConnections ?? [];
   return {
     view: "books",
+    sampleBank: viewer.org?.is_demo === true || !plaidConfigFromRuntime(),
     connections: connections.map(bankConnectionOut),
     accounts: shown.map((a) => ({ ...accountOut(a), fundName: nameOf.get(bankRefId(a.fund) ?? operating ?? "") ?? null, trend: trendOf(a).map((t) => ({ date: t.date, balance: t.cents / 100 })) })),
     fundVsBank: fundVsBank(balances, shown as any[], { operatingFundId: operating }).map((r) => ({

@@ -100,6 +100,8 @@ describe("levelChange", () => {
     expect(r.hides).toEqual(["funds", "bank_feed", "quickbooks"]);
     expect(r.warnings.some((w) => w.includes("Roof Reserve") && w.includes("$12,500.00"))).toBe(true);
     expect(r.warnings.some((w) => w.includes("Pool"))).toBe(false);
+    // Decided 5 (spec-bank-accounts): the bank stays connected, and billed, until an admin disconnects it.
+    expect(r.warnings.some((w) => w.includes("disconnect it under Setup, Bank accounts"))).toBe(true);
   });
   it("Collect to Records is refused while charges are open", () => {
     const r = levelChange("collect", "records", { ...none, openCharges: 3 });

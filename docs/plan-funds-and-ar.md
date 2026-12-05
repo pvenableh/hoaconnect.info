@@ -62,7 +62,7 @@ section in package S1 before anything is built; treat line references as hints.
   admin-only, always pays the full remaining amount, takes no method, reference
   or date, and writes `stripe_payment_intent_id: manual_<chargeId>`, a unique
   value that blocks a second partial payment on the same charge.
-- Not built: bank feed (Plaid), `hoa_financial_reports`, budgets, any
+- Not built: bank feed (Plaid; since built on this branch in Phase 4, see §9), `hoa_financial_reports`, budgets, any
   QuickBooks code, and `payment_plans` (it is not in
   `scripts/create-billing-engine.ts`), so assessment installments are plain
   dated charges in Phase 1.
@@ -184,15 +184,28 @@ in Phase 3; the full design is [spec-receivables.md](spec-receivables.md).
 Extends Phase 2 of plan-payhoa-parity, with two changes to its schema:
 
 - Accounts are **rows** (`bank_accounts`), not JSON on the connection, so each
-  can carry `fund` (default fund), `owner_visible` and a balance history.
+  can carry `fund` (default fund), `owner_visible` and `receives_payments`.
+  There is no balance-history table: past balances are walked back from the
+  current balance through the feed (`balanceTrend`).
 - A matched pair of rows between two connected accounts becomes a proposed
-  `fund_transfers` row. That is the only transfer detection.
+  `fund_transfers` row (`source: bank_pair`) through the approval rule;
+  approved, it is done on the bank's date. That is the only transfer
+  detection. Rejected or undone, its rows go back to the feed.
 
 One Plaid connection covers every account under one bank login; a second bank
 is a second connection. Communities that keep reserves in the operating account
 still work: the fund balance will not equal the bank balance, and the report
 says so. Statement PDFs through Plaid have limited coverage, so manual upload
 stays as the fallback (research package **R1** confirms the details).
+
+What the spec ([spec-bank-accounts.md](spec-bank-accounts.md)) settled: bank
+connections are gated by the Track level and the `bank_feed` toggle, with no
+add-on key; owners see the balances of `owner_visible` accounts only (on for
+Operating-mapped accounts), and the feed stays board-only; the sync is a daily
+Vercel cron plus "Sync now", not the billing worker, with no Plaid webhook yet;
+`plaid` connections are never paused, and every path that drops a token calls
+`/item/remove` first; categories, coding rules and payout matching are out of
+Phase 4.
 
 ---
 
@@ -425,10 +438,19 @@ Suite 456 files / 7636 tests green, typecheck clean, `pnpm audit:all` green.
 
 ### Phase 4 — Bank accounts (needs Plaid keys from the user)
 
-Packages are cut after R1 lands, Connections is applied and the user has a
-Plaid account. Tokens are stored through the Connections secret storage. Outline:
-schema and sync worker; account-to-fund mapping and feed UI; transfer pairing
-and deposit matching; review.
+The build order in `docs/spec-bank-accounts.md` §8 replaces the old outline. Steps 1 and 3–8 are built on the branch against the no-network demo adapter and hand-written Plaid fixtures; step 2 (apply `pnpm create:bank`), step 9 (Sandbox check) and step 11 (Production) wait on the operator, and so does the merge into `main`.
+
+Step 10 review (2026-12-05). **Built:** (1) `create:bank` (dry-run only): `bank_accounts`, `bank_transactions`, the new `hoa_connections` fields, `payment_deposits.bank_account`, `fund_transfers.source`/`from_account`/`to_account`; hand-written types, `bank_feed` and `plaid` choices, the Partial add-on map, the export map (`sync_cursor` stripped), four ledger keys. (3) The pure modules in `core/shared/bank/` (Plaid mapping with the sign flip in cents, pairing, deposit and expense matching, holdings with `dueToFunds` delegating and the no-mapped-account invariant tested over every funds case, balance trend, fund vs bank, access). (4) The Plaid adapter on plain `fetch` (error codes matched against a fixed list, no body kept), the platform calls (link token, exchange; 503 without keys) and the demo bank adapter. (5) `syncConnection` and the daily cron (`GET /api/bank/sync`): one stored-row read per page, the cursor saved only after every page is written, one restart on mutation during pagination, removed rows marked and their deposit or expense match dropped; a no-op before the schema. (6) Link token, connect (duplicate Item refused and removed at Plaid, replayed `clientKey`, first sync inline), disconnect, sync now, accounts and transactions routes; `dropPlaidItem` before any Plaid secret is dropped (bank disconnect, generic delete, pause, the sweep; ITEM_NOT_FOUND counts as removed); `plaid` refused on the generic create and its pause and credential replacement. (7) Deposit and transfer matching; a confirmed pair between funds becomes a `bank_pair` transfer through the approval rule and is done on the bank's date when approved; "Operating owes Reserve" follows the mapped accounts. (8) Setup › Bank accounts, Money › Bank, the OAuth return page, "Seen at the bank" on closed deposits, the owner's account balances, nav and pills, the demo seed (not run), a calm not-available state before the schema.
+
+Checked and holding: every path that drops a Plaid secret removes the Item first and treats ITEM_NOT_FOUND as success; money is cents inside and dollars at the edges; a crash mid-sync re-reads from the saved cursor and the stored-row lookup (pending ids included) writes no duplicate; §3's gates (role first, then `requireModule`); nothing reads a new field or collection unless the bank collections answered or `RECEIVABLES_FIELDS` gates it (Directus 403 becomes 409 `bank_not_available`, or Phase 1's answer in `GET org/funds`); no secret, cursor or Plaid text in an answer or a log.
+
+**Fixed in review:** (1) A rejected bank-pair transfer left its rows matched, and nothing could undo a pair: `releaseBankPair` (`core/server/utils/money-approvals.ts:738`) puts both rows back on rejection (`:802`, the row ids come from the read `bankPairOf` already makes) and on a void through `POST funds/transfers/[id]/void` (`void.post.ts:32`); new `DELETE /api/org/bank/matches/transfer` undoes a pair (a same-fund pair unpairs; an undecided transfer is voided with its approval; 409 `transfer_decided` once anyone has voted, `transfer_done` once it is on the books), with "Undo the pair" and "Unlink the expense" in the feed's row menu (`BankFeed.vue:215`). (2) The Connect button read "Connect a Bank" on the demo because the client has no `is_demo`: `GET bank/accounts` now answers `sampleBank` (demo community, or no Plaid keys; `accounts/index.get.ts:74`) and Setup reads it (`BankSettings.vue:41`). (3) The demo seed now removes a bank-pair transfer a visitor proposed, with its approval and votes (`core/shared/demo/bank.ts:333`). (4) The Track blurb names the bank feed, and moving below Track warns that a connected bank stays connected until an admin disconnects it (Decided 5's warning was missing; `core/shared/finance/levels.ts:81`, `:176`). (5) The sample bank serves the same ids to every community and `external_id` is unique across the instance, so a second community connecting it (any test org once the demo is seeded; every org uses it until Plaid keys exist) would fail its first sync on the unique constraint: the sync stores a demo connection's ids under the community (`core/server/bank/sync.ts:184`, `core/shared/bank/demo-ids.ts`) and the seed plans them the same way (`core/shared/demo/bank.ts:151`, `:167`). (6) Accounts the sync created had `owner_visible` false (the schema default) though Decided 2 says on for Operating-mapped accounts: a new account (no fund, so Operating) is created visible (`sync.ts:250`), and mapping an account to a fund other than Operating without saying turns it off (`accounts/[id].patch.ts:54`). (7) `GET bank/accounts` made four reads after the gate; it now makes one batch (`accounts/index.get.ts:44`).
+
+**Listed, not fixed:** (1) Two syncs of one connection at once (the cron and "Sync now") have no lock: the second can hit the unique `external_id` and fail that run. Nothing is lost or duplicated; the next run catches up. (2) A connection whose sealed secret no longer opens cannot be disconnected or deleted (`dropPlaidItem` answers 502 every time) while Plaid keeps billing its Item; it needs removing in the Plaid Dashboard or an admin "forget" path. (3) Below Track the bank pages and routes are hidden and the generic Connections list leaves `bank_feed` out, so an admin must move back to Track to disconnect; the level warning now says to disconnect first. (4) If the author write after the connection row is made fails, the new Item is removed at Plaid but the row stays with a dead token. (5) Two matches of one deposit racing can both write (no lock; Phase 3's same shape). (6) The shareable data export carries `bank_transactions` (spec §2: both tiers) though the feed is board-only (Decided 2: an outbound refund can name an owner); settle this before an export is shared with owners. (7) "Sync now" is rate-limited by `last_synced_at`, which only a successful sync writes: a failing bank can be retried at will, one Plaid call each. (8) `GET bank/transactions` reads twice after the gate (accounts, then rows); `GET bank/matches` reads every open row and up to 5,000 deposit payments per call. (9) A first pull larger than 20 pages of 500 rows finishes over the following daily runs. (10) The demo seed's removal of a visitor's bank-pair transfer leaves any ledger entries that transfer wrote (the ledger is append-only). (11) An approved (done) bank-pair transfer is not undone from the feed by design: move the money back with a manual transfer.
+
+Suite 480 files / 8197 tests green. `pnpm typecheck` reports one error, in `core/server/quickbooks/sync.ts` (QuickBooks step 7, being built in parallel; not this phase's). No Directus schema or permission change was applied and no call reached Plaid.
+
+**Waiting on the operator:** apply `pnpm create:receivables`, then `pnpm create:bank` (both dry-run only so far), then `pnpm generate:types` and set `RECEIVABLES_FIELDS=1`; `CONNECTIONS_SECRET_KEY` in every environment; a Plaid account with Sandbox keys (`PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=sandbox`, `PLAID_REDIRECT_URI`) in the local `.env` and Vercel Preview and Development, and the Dashboard settings in spec §9 (multi-select accounts, Transactions, US, the exact redirect URIs) for the step 9 Sandbox check; Production access, the compliance registration and OAuth institution approval, then the Production secret and `PLAID_ENV=production` in Vercel Production, for step 11; then the merge into `main`.
 
 ### Phase 5 — QuickBooks Online (needs an Intuit developer app from the user)
 

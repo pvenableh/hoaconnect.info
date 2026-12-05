@@ -114,6 +114,16 @@ async function setKind(r: BankRow, kind: "ignored" | "none") {
     toast.error(errorOf(e));
   }
 }
+/** Undo a confirmed transfer pair: a transfer nobody has decided is voided with it; one on the books stays (the route says why). */
+async function unpair(r: BankRow) {
+  try {
+    const res = await $fetch<{ voided?: boolean }>("/api/org/bank/matches/transfer", { method: "DELETE", query: { orgId: selectedOrgId.value, transactionId: r.id } });
+    toast.success(res.voided ? "Pair undone and its transfer withdrawn" : "Pair undone");
+    changed();
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
+}
 const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(Math.abs(r.amount ?? 0))}`;
 </script>
 
@@ -196,12 +206,14 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                 </p>
               </div>
               <p class="text-sm font-medium tabular-nums t-text" :class="(r.amount ?? 0) > 0 ? 'text-success' : ''">{{ amountText(r) }}</p>
-              <DropdownMenu v-if="canAct && (r.match_kind === 'none' || r.match_kind === 'ignored') && !r.removed_at">
+              <DropdownMenu v-if="canAct && (((r.match_kind === 'none' || r.match_kind === 'ignored') && !r.removed_at) || r.match_kind === 'transfer' || r.match_kind === 'expense')">
                 <DropdownMenuTrigger as-child>
                   <AppButton variant="ghost" size="icon-sm" aria-label="More actions for this row"><Icon name="lucide:ellipsis" /></AppButton>
                 </DropdownMenuTrigger>
                 <AppDropdownMenuContent align="end">
                   <DropdownMenuItem v-if="r.match_kind === 'none'" @select="setKind(r, 'ignored')"><Icon name="lucide:eye-off" class="w-4 h-4 mr-2" /> Ignore</DropdownMenuItem>
+                  <DropdownMenuItem v-else-if="r.match_kind === 'transfer'" @select="unpair(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo the pair</DropdownMenuItem>
+                  <DropdownMenuItem v-else-if="r.match_kind === 'expense'" @select="setKind(r, 'none')"><Icon name="lucide:unlink" class="w-4 h-4 mr-2" /> Unlink the expense</DropdownMenuItem>
                   <DropdownMenuItem v-else @select="setKind(r, 'none')"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Put back</DropdownMenuItem>
                 </AppDropdownMenuContent>
               </DropdownMenu>

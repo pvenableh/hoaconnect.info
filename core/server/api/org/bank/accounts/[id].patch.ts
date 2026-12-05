@@ -3,7 +3,9 @@
  * receives_payments?, status?, name? } (docs/spec-bank-accounts.md §4).
  *
  *   fund               this community's open fund, or null (reads as Operating)
- *   owner_visible      whether owners see the balance (Q2)
+ *   owner_visible      whether owners see the balance (Q2). Mapping the account
+ *                      to a fund other than Operating, without saying, turns it
+ *                      off (Decided 2: on for Operating-mapped accounts only)
  *   receives_payments  true clears every other account's flag (at most one)
  *   status             `hidden` or `active`; a disconnected account stays so
  *   name               1 to 120 characters
@@ -27,6 +29,7 @@ export default defineEventHandler(async (event) => {
   const patch: Record<string, unknown> = {};
   let fundName: string | null = null;
   let fundChanged = false;
+  let nonOperating = false;
 
   if (raw?.fund !== undefined) {
     if (raw.fund === null) {
@@ -35,11 +38,12 @@ export default defineEventHandler(async (event) => {
     } else {
       const fundId = typeof raw.fund === "string" ? raw.fund.trim() : "";
       const [fund] = fundId
-        ? await readBankRows("finance_funds", { filter: { id: { _eq: fundId }, organization: { _eq: orgId } }, fields: ["id", "name", "status"], limit: 1 })
+        ? await readBankRows("finance_funds", { filter: { id: { _eq: fundId }, organization: { _eq: orgId } }, fields: ["id", "name", "kind", "status"], limit: 1 })
         : [];
       if (!fund || (fund.status ?? "active") === "closed") refuseBank(400, "bad_fund");
       patch.fund = fund.id;
       fundName = String(fund.name ?? "the");
+      nonOperating = fund.kind !== "operating";
     }
     fundChanged = (bankRefId(account.fund) ?? null) !== (patch.fund ?? null);
     if (!fundChanged) delete patch.fund;
@@ -47,6 +51,9 @@ export default defineEventHandler(async (event) => {
   if (raw?.owner_visible !== undefined) {
     if (typeof raw.owner_visible !== "boolean") refuseBank(400, "nothing_to_change");
     patch.owner_visible = raw.owner_visible;
+  } else if (fundChanged && nonOperating && account.owner_visible !== false) {
+    // A reserve's balance is not shown to owners unless an admin says so.
+    patch.owner_visible = false;
   }
   if (raw?.receives_payments !== undefined) {
     if (typeof raw.receives_payments !== "boolean") refuseBank(400, "nothing_to_change");

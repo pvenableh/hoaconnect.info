@@ -33,6 +33,7 @@ import { applySyncPage, toAccountDraft, type StoredTransaction, type Transaction
 import { featureOn } from "#core/shared/finance/levels";
 import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "#core/server/connections/call";
 import { isMutationDuringPagination } from "#core/server/connections/plaid";
+import { demoBankExternalId } from "#core/shared/bank/demo-ids";
 import type { ConnectionKeys } from "#core/server/utils/connection-secrets";
 
 /** The sync's provider budget (spec §5 step 1). */
@@ -179,6 +180,24 @@ function removedData(row: StoredRow | undefined, at: string): Record<string, unk
   return data;
 }
 
+/** A demo page with every id stored under the community (./demo-ids.ts): the sample bank's ids are the same for every community. */
+function scopedDemoPage(page: BankSyncPage, orgId: string): BankSyncPage {
+  const s = (id: string) => demoBankExternalId(orgId, id);
+  const tx = (t: BankSyncPage["added"][number]) => ({
+    ...t,
+    transaction_id: s(t.transaction_id),
+    account_id: s(t.account_id),
+    ...(t.pending_transaction_id ? { pending_transaction_id: s(t.pending_transaction_id) } : {}),
+  });
+  return {
+    ...page,
+    added: page.added.map(tx),
+    modified: page.modified.map(tx),
+    removed: page.removed.map(s),
+    accounts: page.accounts.map((a) => ({ ...a, account_id: s(a.account_id) })),
+  };
+}
+
 /** Sync one bank connection. Throws withConnection's 502/503/409 for a provider failure; writes nothing then. */
 export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Promise<SyncResult> {
   const now = opts.now ?? (() => new Date());
@@ -186,7 +205,7 @@ export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Prom
   const saved = row.sync_cursor || null;
 
   // 1. The bank, and nothing else, inside withConnection.
-  const { pages, restarted, more, listed } = await withConnection(
+  const read = await withConnection(
     row,
     async (a: ConnectionAdapter) => {
       if (a.category !== "bank_feed") throw new Error("not a bank feed");
@@ -199,6 +218,10 @@ export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Prom
     },
     { timeoutMs: opts.timeoutMs ?? SYNC_TIMEOUT_MS, now, keys: opts.keys }
   );
+  const { restarted, more } = read;
+  const demo = row.provider === "demo";
+  const pages = demo ? read.pages.map((p) => scopedDemoPage(p, orgId)) : read.pages;
+  const listed = demo ? read.listed.map((a) => ({ ...a, account_id: demoBankExternalId(orgId, a.account_id) })) : read.listed;
   const at = now().toISOString();
 
   // The latest description of each account the bank named.
@@ -223,7 +246,8 @@ export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Prom
     const created = (await directus().request(
       sdk.createItems(
         "bank_accounts" as any,
-        toCreate.map((a) => ({ ...toAccountDraft(a), organization: orgId, connection: row.id, balance_at: at })) as any,
+        // A new account holds no fund yet, which reads as Operating: owners see its balance (Decided 2).
+        toCreate.map((a) => ({ ...toAccountDraft(a), organization: orgId, connection: row.id, owner_visible: true, balance_at: at })) as any,
         { fields: ["id", "external_id"] } as any
       )
     )) as unknown as Array<{ id: string; external_id: string }>;

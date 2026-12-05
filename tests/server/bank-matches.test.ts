@@ -108,6 +108,8 @@ const ROUTES = {
   deposit: "#core/server/api/org/bank/matches/deposit.post",
   undeposit: "#core/server/api/org/bank/matches/deposit.delete",
   transfer: "#core/server/api/org/bank/matches/transfer.post",
+  unpair: "#core/server/api/org/bank/matches/transfer.delete",
+  void: "#core/server/api/org/funds/transfers/[id]/void.post",
   decide: "#core/server/api/org/money/approvals/[id]/decide.post",
   done: "#core/server/api/org/funds/transfers/[id]/done.post",
 };
@@ -120,6 +122,7 @@ const matches = (orgId = ORG) => h.matches!(ev({ query: { orgId } }));
 const matchDeposit = (transactionId: string, depositId: string, orgId = ORG) => h.deposit!(ev({ body: { orgId, transactionId, depositId } }));
 const unmatchDeposit = (transactionId: string) => h.undeposit!(ev({ query: { orgId: ORG, transactionId } }));
 const confirmPair = (outId: string, inId: string, extra: Record<string, unknown> = {}) => h.transfer!(ev({ body: { orgId: ORG, outId, inId, ...extra } }));
+const unpair = (transactionId: string) => h.unpair!(ev({ query: { orgId: ORG, transactionId } }));
 const decide = (approvalId: string, decision: "approve" | "reject") => h.decide!(ev({ params: { id: approvalId }, body: { orgId: ORG, decision } }));
 
 beforeAll(async () => {
@@ -284,6 +287,68 @@ describe("POST bank/matches/transfer: a confirmed pair goes proposed → approve
       expect(await status(confirmPair("out1", "in1"))).toBe(403);
     }
     expect(state.db.fund_transfers).toEqual([]);
+  });
+});
+
+describe("a bank pair that does not happen gives its rows back (review, Phase 4)", () => {
+  const unmatched = { match_kind: "none", transfer: null, pair: null, matched_by: null, matched_at: null };
+
+  it("rejected: the transfer is rejected and both rows go back to the feed, to be paired again", async () => {
+    as(WHO.ann);
+    const r = await confirmPair("out1", "in1");
+    as(WHO.pat);
+    await decide(r.approval.id, "reject");
+    if (state.db.fund_transfers![0]!.status === "proposed") {
+      as(WHO.sam);
+      await decide(r.approval.id, "reject");
+    }
+    expect(state.db.fund_transfers![0]).toMatchObject({ status: "rejected" });
+    expect(row("out1")).toMatchObject(unmatched);
+    expect(row("in1")).toMatchObject(unmatched);
+    as(WHO.ann);
+    expect((await matches()).transfers.map((p: any) => p.out.id)).toContain("out1");
+  });
+
+  it("voided through the funds route: the rows go back", async () => {
+    as(WHO.ann);
+    const r = await confirmPair("out1", "in1");
+    expect(await h.void!(ev({ params: { id: r.transfer.id }, body: { orgId: ORG } }))).toEqual({ voided: true });
+    expect(row("out1")).toMatchObject(unmatched);
+    expect(row("in1")).toMatchObject(unmatched);
+  });
+
+  it("DELETE bank/matches/transfer: undecided, the transfer is voided with its approval; a same-fund pair just unpairs; a double click writes nothing", async () => {
+    as(WHO.ann);
+    const r = await confirmPair("out1", "in1");
+    expect(await unpair("in1")).toMatchObject({ unpaired: true, voided: true, transaction: { id: "in1", match_kind: "none" } });
+    expect(state.db.fund_transfers![0]).toMatchObject({ status: "void" });
+    expect(state.db.money_approvals!.find((a) => a.id === r.approval.id)).toMatchObject({ state: "superseded" });
+    expect(row("out1")).toMatchObject(unmatched);
+    expect(row("in1")).toMatchObject(unmatched);
+    expect(await unpair("in1")).toMatchObject({ unpaired: false });
+
+    await confirmPair("out2", "in2");
+    expect(await unpair("out2")).toMatchObject({ unpaired: true, voided: false });
+    expect(row("out2")).toMatchObject(unmatched);
+    expect(row("in2")).toMatchObject(unmatched);
+  });
+
+  it("DELETE bank/matches/transfer refuses once anyone has decided, and once the transfer is done; callers without money:enter get 403", async () => {
+    as(WHO.ann);
+    const r = await confirmPair("out1", "in1");
+    as(WHO.pat);
+    await decide(r.approval.id, "approve");
+    as(WHO.ann);
+    expect(await reason(unpair("out1"))).toBe("transfer_decided");
+    as(WHO.sam);
+    await decide(r.approval.id, "approve");
+    as(WHO.ann);
+    expect(await reason(unpair("out1"))).toBe("transfer_done");
+    expect(row("out1")).toMatchObject({ match_kind: "transfer" });
+    for (const who of [WHO.bill, WHO.bob]) {
+      as(who);
+      expect(await status(unpair("out1"))).toBe(403);
+    }
   });
 });
 

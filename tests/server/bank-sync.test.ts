@@ -219,6 +219,8 @@ describe("one connection, the three fixture pages", () => {
       ["acct-fixture-chk", "c-plaid", ORG, 110, NOW.toISOString()],
       ["acct-fixture-sav", "c-plaid", ORG, 210.55, NOW.toISOString()],
     ]);
+    // A new account holds no fund yet, so it reads as Operating: owners see its balance (Decided 2).
+    expect(db.bank_accounts!.map((a) => a.owner_visible)).toEqual([true, true]);
     expect(externals()).toEqual(CLEAN);
     expect(byExt("txn-fixture-001")).toMatchObject({ amount: -455.5, name: "GREEN LAWN LANDSCAPING" });
     expect(byExt("txn-fixture-002")).toMatchObject({ removed_at: NOW.toISOString() });
@@ -370,8 +372,10 @@ describe("the demo adapter", () => {
     const first = await sync("c-demo");
     expect(first.pages).toBeGreaterThan(1);
     const rows = externals();
-    expect(rows).toContain("demo-txn-posted");
-    expect(rows).not.toContain("demo-txn-pending");
+    // Stored under the community: the sample bank's ids are the same for every community, and external_id is unique.
+    expect(rows).toContain(`${ORG}:demo-txn-posted`);
+    expect(rows).not.toContain(`${ORG}:demo-txn-pending`);
+    expect(rows.every((id: string) => id.startsWith(`${ORG}:`))).toBe(true);
     expect(new Set(rows).size).toBe(rows.length);
 
     // Again from the saved cursor (the last page again), then from scratch.
@@ -379,6 +383,16 @@ describe("the demo adapter", () => {
     db.hoa_connections![0]!.sync_cursor = null;
     expect(await sync("c-demo")).toMatchObject({ created: 0, accountsCreated: 0 });
     expect(externals()).toEqual(rows);
+  });
+
+  it("two communities connect the sample bank on one instance: both sync (external ids are unique across the instance)", async () => {
+    const TWO = "22222222-2222-4222-8222-222222222222";
+    db.hoa_connections = [connection("c-demo", ORG, "demo"), connection("c-demo-2", TWO, "demo")];
+    const a = await sync("c-demo");
+    const b = await sync("c-demo-2");
+    expect(b).toMatchObject({ created: a.created, accountsCreated: 2 });
+    expect(db.bank_accounts!.filter((x) => x.organization === TWO)).toHaveLength(2);
+    expect(txs().filter((t) => t.organization === TWO)).toHaveLength(a.created);
   });
 });
 

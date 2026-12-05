@@ -3,10 +3,11 @@
  * withdraw a proposal nobody has decided. money:enter. Only a `proposed`
  * transfer with no decisions voids, at once, and its approval closes as
  * superseded; once anyone has decided, or it is approved, rejected or done,
- * it is 409.
+ * it is 409. A bank-pair transfer's feed rows go back to unmatched.
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { releaseBankPair } from "#core/server/utils/money-approvals";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required") }).strict();
 
@@ -27,5 +28,7 @@ export default defineEventHandler(async (event) => {
   const now = new Date().toISOString();
   await getTypedDirectus().request(updateItem("fund_transfers" as never, transfer.id as never, { status: "void" } as never));
   await supersede(approval, now);
+  // A voided bank-pair transfer gives its feed rows back (docs/spec-bank-accounts.md §4); a manual one has none.
+  await releaseBankPair(orgId, String(transfer.id));
   return { voided: true };
 });

@@ -78,7 +78,7 @@ export const FINANCE_LEVELS: ReadonlyArray<{
   {
     key: "track",
     label: "Track",
-    blurb: "Everything in Collect, plus funds, transfers, special assessments and per-fund reports.",
+    blurb: "Everything in Collect, plus funds, transfers, special assessments, per-fund reports and your bank's feed beside them.",
     features: featuresOf("track"),
   },
 ];
@@ -172,6 +172,10 @@ export function levelChange(from: FinanceLevel, to: FinanceLevel, state: LevelCh
   const warnings: string[] = [];
   if (hides.length) {
     warnings.push(`${hides.map((f) => FINANCE_FEATURE_LABELS[f]).join(", ")} will be hidden. Nothing is deleted; choose ${levelLabel(from)} again to bring it back.`);
+  }
+  if (hides.includes("bank_feed")) {
+    // Decided 5 (docs/spec-bank-accounts.md): the bank stops syncing but stays connected, and Plaid bills it, until an admin disconnects it.
+    warnings.push("A connected bank stops syncing but stays connected. To end it, disconnect it under Setup, Bank accounts, before you switch.");
   }
   if (hides.includes("funds")) {
     for (const f of state.fundsWithBalance) {

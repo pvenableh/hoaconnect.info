@@ -174,7 +174,9 @@ Money rows carry a fund tag (fund tagging, not fund accounting); see
 **Feed pipeline**
 - Plaid Link in Settings → Finances → Bank accounts (admin or treasurer).
 - Daily sync in the billing worker; CSV upload fallback through the same
-  normalizer for banks Plaid lacks.
+  normalizer for banks Plaid lacks. (Built differently: the sync is a Vercel
+  cron route, `GET /api/bank/sync`, because the worker runs outside Nitro and
+  cannot open sealed secrets; see [spec-bank-accounts.md](spec-bank-accounts.md).)
 - Auto-categorize: rules first, then an AI suggestion with confidence, treasurer
   confirms or corrects; corrections become rules. "Uncategorized" is the only
   queue the treasurer works.

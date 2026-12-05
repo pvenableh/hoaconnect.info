@@ -9,6 +9,7 @@ import { toTransactionDraft, type PlaidTransaction } from "../../core/shared/ban
 import { proposeTransferPairs } from "../../core/shared/bank/pairing";
 import { proposeDepositMatches } from "../../core/shared/bank/deposit-match";
 import { providerServes } from "../../core/shared/connections/records";
+import { demoBankExternalId } from "../../core/shared/bank/demo-ids";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2026-12-04T12:00:00Z");
@@ -33,6 +34,12 @@ describe("planDemoBank", () => {
     expect(plan.accounts.every((a) => a.connection === demoBankConnectionId(ORG))).toBe(true);
   });
 
+  it("external ids are stored under the community: two communities on one instance never collide (they are unique)", () => {
+    const other = planDemoBank("22222222-2222-4222-8222-222222222222", NOW, FUNDS, DEPOSIT);
+    const mine = new Set([...plan.accounts, ...plan.transactions].map((r) => r.external_id));
+    expect([...other.accounts, ...other.transactions].some((r) => mine.has(r.external_id))).toBe(false);
+  });
+
   it("ids are per community and stable", () => {
     expect(planDemoBank(ORG, NOW, FUNDS, DEPOSIT)).toEqual(plan);
     expect(demoBankAccountId(ORG, "demo-acct-1")).not.toBe(demoBankAccountId("22222222-2222-4222-8222-222222222222", "demo-acct-1"));
@@ -54,13 +61,18 @@ describe("planDemoBank", () => {
       cursor = page.nextCursor;
       if (!page.hasMore) break;
     }
-    const want = [...stored.values()].map((t) => toTransactionDraft(t, accountIds)!);
-    const have = plan.transactions.filter((r) => r.external_id !== DEMO_BANK_DEPOSIT_ID);
+    // The sync stores a demo connection's ids under the community, as the plan does.
+    const scoped = (t: PlaidTransaction): PlaidTransaction => ({
+      ...t, transaction_id: demoBankExternalId(ORG, t.transaction_id), account_id: demoBankExternalId(ORG, t.account_id),
+      ...(t.pending_transaction_id ? { pending_transaction_id: demoBankExternalId(ORG, t.pending_transaction_id) } : {}),
+    });
+    const want = [...stored.values()].map((t) => toTransactionDraft(scoped(t), accountIds)!);
+    const have = plan.transactions.filter((r) => r.external_id !== demoBankExternalId(ORG, DEMO_BANK_DEPOSIT_ID));
     const pick = (r: { external_id: string; account: string; date: string; amount: number; name: string | null; merchant: string | null; category_hint: string | null; pending_external_id: string | null }) =>
       ({ external_id: r.external_id, account: r.account, date: r.date, amount: r.amount, name: r.name, merchant: r.merchant, category_hint: r.category_hint, pending_external_id: r.pending_external_id });
     const byId = (a: { external_id: string }, b: { external_id: string }) => a.external_id.localeCompare(b.external_id);
     expect(have.map(pick).sort(byId)).toEqual(want.map(pick).sort(byId));
-    expect((await adapter.listAccounts()).map((a) => [a.account_id, a.name, a.mask, a.balances.current])).toEqual(
+    expect((await adapter.listAccounts()).map((a) => [demoBankExternalId(ORG, a.account_id), a.name, a.mask, a.balances.current])).toEqual(
       plan.accounts.map((a) => [a.external_id, a.name, a.mask, a.balance_current]),
     );
   });
@@ -75,9 +87,9 @@ describe("planDemoBank", () => {
   });
 
   it("plans no deposit row without a closed deposit, and never dates it in the future", () => {
-    expect(planDemoBank(ORG, NOW, FUNDS).transactions.some((r) => r.external_id === DEMO_BANK_DEPOSIT_ID)).toBe(false);
+    expect(planDemoBank(ORG, NOW, FUNDS).transactions.some((r) => r.external_id === demoBankExternalId(ORG, DEMO_BANK_DEPOSIT_ID))).toBe(false);
     const today = planDemoBank(ORG, NOW, FUNDS, { ...DEPOSIT, depositDate: "2026-12-04" });
-    expect(today.transactions.find((r) => r.external_id === DEMO_BANK_DEPOSIT_ID)!.date).toBe("2026-12-04");
+    expect(today.transactions.find((r) => r.external_id === demoBankExternalId(ORG, DEMO_BANK_DEPOSIT_ID))!.date).toBe("2026-12-04");
   });
 });
 
@@ -149,7 +161,7 @@ describe("seedDemoBank", () => {
     expect(d.t.bank_accounts!.map((a) => [a.mask, a.fund])).toEqual([["0001", "fund-op"], ["0002", "fund-res"]]);
     const rows = d.t.bank_transactions!;
     expect(rows.length).toBe(planDemoBank(ORG, NOW, FUNDS, DEPOSIT).transactions.length);
-    expect(rows.find((r) => r.external_id === DEMO_BANK_DEPOSIT_ID)).toMatchObject({ amount: 4310, date: "2026-11-25", match_kind: "none" });
+    expect(rows.find((r) => r.external_id === demoBankExternalId(ORG, DEMO_BANK_DEPOSIT_ID))).toMatchObject({ amount: 4310, date: "2026-11-25", match_kind: "none" });
   });
 
   it("a second run writes nothing", async () => {
@@ -178,6 +190,24 @@ describe("seedDemoBank", () => {
     expect(d.t.hoa_connections!.map((r) => r.id)).toEqual([demoBankConnectionId(ORG)]);
     expect(d.t.bank_transactions!.some((r) => r.id === "visitor-row")).toBe(false);
     expect(d.t.payment_deposits![0]!.bank_account).toBeNull();
+  });
+
+  it("removes a transfer a visitor proposed from a bank pair, with its approval and votes; a seeded manual transfer stays", async () => {
+    const d = fakeDirectus({
+      fund_transfers: [
+        { id: "tr-visitor", organization: ORG, source: "bank_pair", status: "proposed", approval: "ap-visitor" },
+        { id: "tr-seeded", organization: ORG, source: "manual", status: "done" },
+      ],
+      money_approvals: [{ id: "ap-visitor", organization: ORG, kind: "transfer", transfer: "tr-visitor" }, { id: "ap-other", organization: ORG, kind: "spend", transfer: null }],
+      money_approval_decisions: [{ id: "vote-1", approval: "ap-visitor" }, { id: "vote-2", approval: "ap-other" }],
+    });
+    await seedDemoBank(d.ctx(), target());
+    expect(d.t.fund_transfers!.map((x) => x.id)).toEqual(["tr-seeded"]);
+    expect(d.t.money_approvals!.map((x) => x.id)).toEqual(["ap-other"]);
+    expect(d.t.money_approval_decisions!.map((x) => x.id)).toEqual(["vote-2"]);
+    const before = d.writes.length;
+    await seedDemoBank(d.ctx(), target());
+    expect(d.writes.slice(before)).toEqual([]);
   });
 
   it("skips quietly before create:bank is applied; creates nothing without the key; refuses a real community", async () => {

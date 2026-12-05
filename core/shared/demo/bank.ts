@@ -14,7 +14,9 @@
  *                Phase 3 demo closed deposit (a candidate, never matched here).
  *
  * The rows are the adapter's final state, written by id (UUIDv5 of the
- * Plaid-style transaction id) so a rerun finds them. They are copied, not
+ * Plaid-style transaction id) so a rerun finds them. Their external ids are
+ * the adapter's under the community (../bank/demo-ids.ts), as the sync
+ * stores them, so a later "Sync now" finds every row. They are copied, not
  * imported: this file runs under tsx (scripts/seed-demo.ts), which does not
  * resolve `#core/…`, and demo.ts uses it. tests/shared/demo-bank.test.ts runs
  * the adapter to the end and keeps the two identical.
@@ -26,9 +28,10 @@
  *   seedDemoBank()   — makes the community's bank exactly the plan: removes
  *                      the connections, accounts and rows it did not make (what
  *                      a visitor connected), puts back every field a visitor
- *                      changed (a match, a note, a mapping) and clears a
- *                      deposit's account. A second run on the same day writes
- *                      nothing.
+ *                      changed (a match, a note, a mapping), removes a
+ *                      bank-pair transfer a visitor proposed (with its
+ *                      approval and votes) and clears a deposit's account. A
+ *                      second run on the same day writes nothing.
  *
  * Run by `pnpm seed:demo` and `/api/demo/reset`; skipped where `pnpm
  * create:bank` has not been applied. Without CONNECTIONS_SECRET_KEY nothing is
@@ -36,6 +39,7 @@
  */
 import { spaceUuid } from "../../server/utils/space-ids";
 import { sealCredentials, type ConnectionKeys } from "../../server/utils/connection-secrets";
+import { demoBankExternalId } from "../bank/demo-ids";
 import type { ScenarioCtx } from "./scenario";
 
 export const DEMO_BANK_LABEL = "Sample bank";
@@ -143,7 +147,8 @@ export function planDemoBank(
     id: demoBankAccountId(orgId, a.external_id),
     organization: orgId,
     connection: connectionId,
-    external_id: a.external_id,
+    // Stored under the community, as the sync stores a demo connection's ids (../bank/demo-ids.ts).
+    external_id: demoBankExternalId(orgId, a.external_id),
     name: a.name,
     mask: a.mask,
     subtype: a.subtype,
@@ -159,8 +164,8 @@ export function planDemoBank(
     id: demoBankTransactionId(orgId, externalId),
     organization: orgId,
     account: demoBankAccountId(orgId, account),
-    external_id: externalId,
-    pending_external_id: pendingId,
+    external_id: demoBankExternalId(orgId, externalId),
+    pending_external_id: pendingId ? demoBankExternalId(orgId, pendingId) : null,
     date,
     amount: dollars(amount),
     name,
@@ -321,6 +326,19 @@ export async function seedDemoBank(
     if (!found) continue;
     const patch = changed(found, { ...r, ...clean }, ROW_OWNED);
     if (Object.keys(patch).length) await mut(`bank row ${r.external_id}: put back ${Object.keys(patch).join(", ")}`, "PATCH", `/items/bank_transactions/${r.id}`, patch);
+  }
+
+  // ── A transfer a visitor proposed from a bank pair: it goes, with its approval and votes ──
+  // (the rows above are already unpaired; both links are SET NULL, so the order is safe)
+  const pairTransfers = await read("fund_transfers", { filter: { organization: { _eq: t.orgId }, source: { _eq: "bank_pair" } }, fields: "id", limit: -1 }).catch(() => []);
+  if (pairTransfers.length) {
+    const transferIds = pairTransfers.map((x) => String(x.id));
+    const approvals = await read("money_approvals", { filter: { organization: { _eq: t.orgId }, transfer: { _in: transferIds } }, fields: "id", limit: -1 }).catch(() => []);
+    const approvalIds = approvals.map((x) => String(x.id));
+    const votes = approvalIds.length ? await read("money_approval_decisions", { filter: { approval: { _in: approvalIds } }, fields: "id", limit: -1 }).catch(() => []) : [];
+    if (votes.length) await mut(`bank-pair transfer votes: remove ${votes.length}`, "DELETE", "/items/money_approval_decisions", votes.map((x) => String(x.id)));
+    if (approvalIds.length) await mut(`bank-pair transfer approvals: remove ${approvalIds.length}`, "DELETE", "/items/money_approvals", approvalIds);
+    await mut(`bank-pair transfers: remove ${transferIds.length} a visitor proposed`, "DELETE", "/items/fund_transfers", transferIds);
   }
 
   // ── A deposit a visitor matched: its account goes ──

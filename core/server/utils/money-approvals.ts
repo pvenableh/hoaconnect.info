@@ -7,7 +7,7 @@
  *
  * Reads and writes use the app's token, always filtered by the community.
  */
-import { createItem, readItems, updateItem } from "@directus/sdk";
+import { createItem, readItems, updateItem, updateItems } from "@directus/sdk";
 import {
   canDecide,
   evaluateApproval,
@@ -714,7 +714,7 @@ const bankSchemaMissing = (e: unknown): boolean => {
  * before the bank schema is applied (the fields do not exist, so nothing can
  * be a bank pair).
  */
-export async function bankPairOf(orgId: string, transferId: string): Promise<{ date: string | null } | null> {
+export async function bankPairOf(orgId: string, transferId: string): Promise<{ date: string | null; rowIds: string[] } | null> {
   try {
     const read = (await readItemsBatch({
       transfer: { collection: "fund_transfers", fields: ["id", "source"], filter: { organization: { _eq: orgId }, id: { _eq: transferId } }, limit: 1 },
@@ -722,9 +722,37 @@ export async function bankPairOf(orgId: string, transferId: string): Promise<{ d
     } as Record<string, ReadSpec>)) as Record<string, any[]>;
     if (read.transfer?.[0]?.source !== "bank_pair") return null;
     const days = (read.rows ?? []).map((r) => String(r.date ?? "").slice(0, 10)).filter(Boolean).sort();
-    return { date: days.at(-1) ?? null };
+    return { date: days.at(-1) ?? null, rowIds: (read.rows ?? []).map((r) => String(r.id)) };
   } catch (e) {
     if (bankSchemaMissing(e)) return null;
+    throw e;
+  }
+}
+
+/**
+ * A bank-pair transfer that will not happen (rejected, voided, or the pair
+ * undone): its feed rows go back to unmatched, so they can be paired again or
+ * matched another way. Returns how many rows were released. A no-op for a
+ * manual transfer, and before the bank schema is applied.
+ */
+export async function releaseBankPair(orgId: string, transferId: string, rowIds?: readonly string[]): Promise<number> {
+  try {
+    const ids = rowIds
+      ? [...rowIds]
+      : (((await getTypedDirectus().request(
+          readItems("bank_transactions" as any, {
+            filter: { organization: { _eq: orgId }, transfer: { _eq: transferId } } as any,
+            fields: ["id"] as any,
+            limit: -1,
+          })
+        )) ?? []) as Array<{ id: string }>).map((r) => String(r.id));
+    if (!ids.length) return 0;
+    await getTypedDirectus().request(
+      updateItems("bank_transactions" as any, ids, { match_kind: "none", transfer: null, pair: null, matched_by: null, matched_at: null } as any, { fields: ["id"] } as any)
+    );
+    return ids.length;
+  } catch (e) {
+    if (bankSchemaMissing(e)) return 0;
     throw e;
   }
 }
@@ -741,7 +769,8 @@ export async function bankPairOf(orgId: string, transferId: string): Promise<{ d
  * happened at the bank: approved, it is `done` at once, dated by the later
  * bank row (today when none is left), with no "record done" step, and
  * `fund_transfer_done` says it was seen at the bank. The board ratifies the
- * fund move; only whoever asked is told.
+ * fund move; only whoever asked is told. Rejected, its feed rows are released
+ * (releaseBankPair) so they can be paired or matched again.
  */
 async function settleTransfer(input: {
   orgId: string;
@@ -761,12 +790,18 @@ async function settleTransfer(input: {
     return { state: "superseded", ledger: null };
   }
   const approved = view.state === "approved";
-  const pair = approved ? await bankPairOf(orgId, String(transfer.id)) : null;
+  const pair = await bankPairOf(orgId, String(transfer.id));
   await d.request(updateItem("money_approvals" as any, approval.id, { state: view.state, ...ruleFields(view), decided_at: now } as any));
-  const doneOn = pair ? (pair.date ?? now.slice(0, 10)) : null;
+  const doneOn = approved && pair ? (pair.date ?? now.slice(0, 10)) : null;
   await d.request(
     updateItem("fund_transfers" as any, transfer.id, (doneOn ? { status: "done", date: doneOn } : { status: approved ? "approved" : "rejected" }) as any)
   );
+  // A rejected bank pair: the money moved at the bank but the board did not
+  // ratify the fund move, so its rows go back to the feed to be paired or
+  // matched again.
+  if (!approved && pair?.rowIds.length) {
+    await releaseBankPair(orgId, String(transfer.id), pair.rowIds).catch((e) => console.error("[money-approvals] bank pair not released:", (e as Error)?.message ?? e));
+  }
 
   const subject = await transferSubject(orgId, transfer);
   let ledger: string | null = null;

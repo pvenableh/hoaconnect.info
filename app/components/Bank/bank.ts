@@ -57,6 +57,8 @@ export interface FundVsBankRow {
 
 export interface AccountsAnswer {
   view: "books" | "owner";
+  /** Books view: Connect adds the sample bank (the demo community, or no Plaid keys on the server). */
+  sampleBank?: boolean;
   connections?: BankConnection[];
   accounts: Array<BankAccount | OwnerBankAccount>;
   fundVsBank?: FundVsBankRow[];

@@ -329,6 +329,8 @@ describe("who may do what (§3)", () => {
       as(who);
       const r = await accounts();
       expect(r.view).toBe("books");
+      // Plaid keys are set and this is not the demo: Connect opens Plaid Link.
+      expect(r.sampleBank).toBe(false);
       expect(r.accounts.map((a: any) => a.id)).toEqual(["a-hid", "a-old", "a-chk", "a-sav"]);
       expect(r.accounts[3]).toMatchObject({ fund: RES, fundName: "Reserve", balance_current: 5000, owner_visible: false });
       expect(r.connections.map((c: any) => c.id)).toEqual(["c-demo"]);
@@ -601,12 +603,23 @@ describe("PATCH bank/accounts/:id", () => {
   it("maps an account to a fund, writes bank_account_mapped, and leaves nothing else changed", async () => {
     const r = await patchAccount("a-chk", { fund: RES });
     expect(r.account).toMatchObject({ id: "a-chk", fund: RES });
-    expect(rowOf("bank_accounts", "a-chk")).toMatchObject({ fund: RES, receives_payments: true });
+    // Mapped to a fund other than Operating without saying: owners no longer see the balance (Decided 2).
+    expect(rowOf("bank_accounts", "a-chk")).toMatchObject({ fund: RES, receives_payments: true, owner_visible: false });
     expect(state.ledger).toHaveLength(1);
     expect(state.ledger[0]).toMatchObject({ event_type: "bank_account_mapped", visibility: "board" });
     expect(state.ledger[0].summary).toBe("Operating checking ••1234 now holds the Reserve fund.");
     // The same fund again changes nothing.
     expect(await reason(patchAccount("a-chk", { fund: RES }))).toBe("nothing_to_change");
+  });
+
+  it("an admin who says owner_visible keeps it when mapping to a reserve", async () => {
+    await patchAccount("a-chk", { fund: RES, owner_visible: true });
+    expect(rowOf("bank_accounts", "a-chk")).toMatchObject({ fund: RES, owner_visible: true });
+  });
+
+  it("the books view says when Connect adds the sample bank: the demo community, or no Plaid keys", async () => {
+    runtime = { ...runtime, plaidClientId: "" };
+    expect((await accounts()).sampleBank).toBe(true);
   });
 
   it("null reads as Operating", async () => {
