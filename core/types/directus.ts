@@ -3169,6 +3169,36 @@ export interface PaymentTransaction {
 	notes?: string | null;
 	metadata?: 'json' | null;
 	payment_request?: PaymentRequest | string | null;
+	/** @description Null reads online (Stripe rows, old rows); the webhook leaves it null. */
+	method?: 'online' | 'check' | 'ach' | 'cash' | 'money_order' | 'wire' | 'other' | null;
+	/** @description Cheque or confirmation number, as written by the recorder. */
+	reference?: string | null;
+	/** @description Offline payments: the day it was received. Allocations are dated by it. */
+	received_on?: string | null;
+	deposit?: PaymentDeposit | string | null;
+	/** @description Who entered an offline payment (the app token is user_created). */
+	recorded_by?: DirectusUser | string | null;
+}
+
+export interface PaymentDeposit {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Closed takes no payments; void only while empty. */
+	status?: 'open' | 'closed' | 'void';
+	/** @description The day it went to the bank; set on close. */
+	deposit_date?: string | null;
+	/** @description What the slip or bank says. Compared with the summed payments, never forced. */
+	bank_total?: number | null;
+	/** @description Slip number. */
+	reference?: string | null;
+	notes?: string | null;
+	opened_by?: DirectusUser | string | null;
+	closed_by?: DirectusUser | string | null;
+	closed_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
 }
 
 export interface PushSubscription {
@@ -3882,6 +3912,7 @@ export interface Schema {
 	payment_schedules: PaymentSchedule[];
 	payment_allocations: PaymentAllocation[];
 	payment_transactions: PaymentTransaction[];
+	payment_deposits: PaymentDeposit[];
 	push_subscriptions: PushSubscription[];
 	subscription_plans: SubscriptionPlan[];
 	support_messages: SupportMessage[];
@@ -4045,6 +4076,7 @@ export enum CollectionNames {
 	payment_schedules = 'payment_schedules',
 	payment_allocations = 'payment_allocations',
 	payment_transactions = 'payment_transactions',
+	payment_deposits = 'payment_deposits',
 	push_subscriptions = 'push_subscriptions',
 	subscription_plans = 'subscription_plans',
 	support_messages = 'support_messages',

@@ -390,6 +390,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // ── Money ─────────────────────────────────────────────────────────────────
   direct("payment_requests", "Dues and invoices", BOTH),
   direct("payment_transactions", "Payments received", BOTH),
+  // Receivables (docs/spec-receivables.md): the bank deposits offline payments
+  // were grouped into. No household is named; the totals are summed from payments.
+  direct("payment_deposits", "Bank deposits", BOTH),
   direct("payment_expenses", "Expenses", BOTH),
   // Funds (docs/spec-funds.md). A successor manager needs the funds, where each
   // payment went and the transfers; allocations name households as the

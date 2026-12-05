@@ -187,6 +187,16 @@ const CATALOGUE = [
     note: "Money from a recorded payment went back to the payer (in full or in part). Names a household — board-only.",
   },
   {
+    key: "deposit_closed",
+    label: "Deposit closed",
+    icon: "landmark",
+    category: "money",
+    // Board-only: the community's own banking. It never names a household; the
+    // summary carries the count, the total and any difference from the bank's.
+    defaultVisibility: "board",
+    note: "A bank deposit of offline payments was closed (docs/spec-receivables.md). Never names a household.",
+  },
+  {
     key: "expense_recorded",
     label: "Expense recorded",
     icon: "banknote",

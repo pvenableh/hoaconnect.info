@@ -129,6 +129,7 @@
     "create:billing-engine": "dotenv -- tsx scripts/create-billing-engine.ts",
     "create:funds": "dotenv -- tsx scripts/create-funds-collections.ts",
     "create:funds-dedupe": "dotenv -- tsx scripts/create-funds-dedupe-keys.ts",
+    "create:receivables": "dotenv -- tsx scripts/create-receivables.ts",
     "create:financial-reports": "dotenv -- tsx scripts/create-financial-reports.ts",
     "create:governance": "dotenv -- tsx scripts/create-governance-collection.ts",
     "add:org-modules": "dotenv -- tsx scripts/add-org-modules-field.ts",
