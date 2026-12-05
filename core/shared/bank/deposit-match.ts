@@ -9,8 +9,8 @@
  * candidate wins (bank total first, then the nearest date); a tie gives no
  * proposal, and each row and deposit is in at most one proposal.
  */
-import { cents } from "#core/shared/money/charge-corrections";
-import { daysBetween, isOpenRow, mutualBest, refId, type FeedRow } from "#core/shared/bank/pairing";
+import { cents } from "../money/charge-corrections";
+import { daysBetween, isOpenRow, mutualBest, refId, type FeedRow } from "./pairing";
 
 export interface DepositFacts {
   id: string;

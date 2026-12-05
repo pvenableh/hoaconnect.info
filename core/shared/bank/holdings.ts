@@ -25,8 +25,8 @@
  * Invariant: with no account mapped to a fund other than Operating, the
  * answer equals the Phase 1 `dueToFunds` for the same rows, in the same order.
  */
-import { cents } from "#core/shared/money/charge-corrections";
-import type { AllocRow, ExpenseRow, FundRow, TransferRow } from "#core/shared/funds/balances";
+import { cents } from "../money/charge-corrections";
+import type { AllocRow, ExpenseRow, FundRow, TransferRow } from "../funds/balances";
 
 type Ref = string | { id: string } | null | undefined;
 const refId = (r: Ref): string | null => (r == null ? null : typeof r === "string" ? r : (r.id ?? null));

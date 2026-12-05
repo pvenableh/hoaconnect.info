@@ -29,15 +29,15 @@
  * pays is now over-allocated; otherwise its rows stay, so a second run of the
  * same input plans nothing.
  */
-import { allocatePayment, applyOrderCompare, DEFAULT_APPLY_ORDER, type ApplyOrder } from "#core/shared/funds/allocate";
+import { allocatePayment, applyOrderCompare, DEFAULT_APPLY_ORDER, type ApplyOrder } from "../funds/allocate";
 import {
   qboAllocationDedupeKey,
   qboBookingRef,
   qboIntentId,
   qboKey,
   type QboEntity,
-} from "#core/shared/funds/dedupe";
-import { cents } from "#core/shared/money/charge-corrections";
+} from "../funds/dedupe";
+import { cents } from "../money/charge-corrections";
 
 // ---------------------------------------------------------------------------
 // Intuit's shapes (QuickBooks Online Accounting API, the fields we read).

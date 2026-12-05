@@ -4,7 +4,7 @@
  * reconciliation: the bank total is compared, never forced. A deposit's count
  * and total are always summed from its transactions here, never stored.
  */
-import { cents } from "#core/shared/money/charge-corrections";
+import { cents } from "../money/charge-corrections";
 
 export type DepositStatus = "open" | "closed" | "void";
 

@@ -4,7 +4,7 @@
 // Unapplied credit (`payment_allocations` rows with no charge) comes off it, so a
 // balance can read negative: "Credit $X".
 
-import { unappliedCredit, type AllocRow } from "#core/shared/funds/balances";
+import { unappliedCredit, type AllocRow } from "../funds/balances";
 
 /** Statuses of a charge that is still owed. */
 export const OPEN_CHARGE_STATUSES = ["active", "partially_paid", "overdue"] as const;

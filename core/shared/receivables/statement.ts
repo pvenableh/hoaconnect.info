@@ -16,8 +16,8 @@
  * the difference is a payment line of its own, dated the day the charge was
  * paid, so the statement closes on what aging says is owed.
  */
-import { cents } from "#core/shared/money/charge-corrections";
-import type { AllocKind } from "#core/shared/funds/allocate";
+import { cents } from "../money/charge-corrections";
+import type { AllocKind } from "../funds/allocate";
 import { METHOD_LABELS, isOfflineMethod } from "./record";
 
 /** A charge on the statement. Canceled and draft charges are left out. */

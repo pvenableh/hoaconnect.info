@@ -8,7 +8,7 @@
  * reference `offline_<clientKey>` is both the row's `stripe_payment_intent_id`
  * and its replay key; rows written before Phase 3 carry `manual_<chargeId>`.
  */
-import { cents } from "#core/shared/money/charge-corrections";
+import { cents } from "../money/charge-corrections";
 
 export type OfflineMethod = "check" | "ach" | "cash" | "money_order" | "wire" | "other";
 export type PaymentMethod = "online" | OfflineMethod;

@@ -4,8 +4,8 @@
 // `useReportPdf` draws in the browser. One table per fund when more than one
 // fund appears, then a summary of what is owed and the credit held.
 
-import { fromCents } from "#core/shared/money/charge-corrections";
-import type { Statement, StatementLine } from "#core/shared/receivables/statement";
+import { fromCents } from "../money/charge-corrections";
+import type { Statement, StatementLine } from "../receivables/statement";
 import { reportSlug, type ReportDoc, type ReportTable } from "./report-pdf";
 
 export interface StatementDocInput {

@@ -8,7 +8,7 @@
  * a tie gives no proposal. Each row is in at most one proposal. Rows come as
  * Directus returns them (dollars); amounts come back in cents.
  */
-import { cents } from "#core/shared/money/charge-corrections";
+import { cents } from "../money/charge-corrections";
 
 type Ref = string | { id: string } | null | undefined;
 export const refId = (r: Ref): string | null => (r == null ? null : typeof r === "string" ? r : (r.id ?? null));

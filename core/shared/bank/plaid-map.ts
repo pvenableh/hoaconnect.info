@@ -15,7 +15,7 @@
  *   its match. A pending row replaced in the same page is not removed.
  * Rows on an account the org does not have are skipped.
  */
-import { cents, fromCents } from "#core/shared/money/charge-corrections";
+import { cents, fromCents } from "../money/charge-corrections";
 
 /** The fields of a Plaid account this module reads. */
 export interface PlaidAccount {

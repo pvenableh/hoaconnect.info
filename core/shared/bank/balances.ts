@@ -9,8 +9,8 @@
  *   and disconnected accounts, and accounts with no synced balance, count
  *   nothing.
  */
-import { cents } from "#core/shared/money/charge-corrections";
-import { daysBetween, refId, type FeedRow } from "#core/shared/bank/pairing";
+import { cents } from "../money/charge-corrections";
+import { daysBetween, refId, type FeedRow } from "./pairing";
 
 const addDays = (d: string, n: number) => {
   const [y, m, dd] = String(d).slice(0, 10).split("-").map(Number);

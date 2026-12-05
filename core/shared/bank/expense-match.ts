@@ -6,8 +6,8 @@
  * expense date) within `windowDays` (10) of the row either way, nearest
  * first, then by id. A row that is not an open outflow has none.
  */
-import { cents } from "#core/shared/money/charge-corrections";
-import { daysBetween, type FeedRow } from "#core/shared/bank/pairing";
+import { cents } from "../money/charge-corrections";
+import { daysBetween, type FeedRow } from "./pairing";
 
 export interface ExpenseFacts {
   id: string;

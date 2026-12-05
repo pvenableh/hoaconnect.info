@@ -11,8 +11,8 @@
  * - Rows dated before a fund's `opening_balance_date` are inside the opening
  *   balance and skipped; rows after `asOf` are skipped.
  */
-import { cents, fromCents } from "#core/shared/money/charge-corrections";
-import { dueBetweenFunds } from "#core/shared/bank/holdings";
+import { cents, fromCents } from "../money/charge-corrections";
+import { dueBetweenFunds } from "../bank/holdings";
 
 type Ref = string | { id: string } | null | undefined;
 const refId = (r: Ref): string | null => (r == null ? null : typeof r === "string" ? r : (r.id ?? null));

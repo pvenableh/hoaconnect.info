@@ -15,7 +15,7 @@
  * Units with no owner link cannot be billed: they are left out of the split
  * and listed in `unbilledUnits`.
  */
-import { responsibleLink, splitCents, type BillableLink } from "#core/shared/billing/engine";
+import { responsibleLink, splitCents, type BillableLink } from "../billing/engine";
 
 export type AssessMethod = "equal" | "per_unit_rate" | "ownership_pct";
 
