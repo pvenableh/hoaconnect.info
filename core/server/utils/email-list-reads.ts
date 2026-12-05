@@ -1,15 +1,13 @@
 /**
- * The reads behind GET /api/email/list, as batch specs.
+ * The read behind GET /api/email/list.
  *
- * The route read a page of the community's emails and then counted them for
- * the pagination: two requests one after another, after the access check's.
- * Directus serves requests in turn (~40ms of CPU each), so both go as one
- * batch, read once the caller has passed the route's access check (a refusal
- * reads nothing, email-read-gates.test.ts).
+ * Every email the filter names, in one request: the route orders them by when
+ * each went out or is due (core/shared/email/list-order.ts), which Directus
+ * cannot sort on, then cuts the page and counts them from the same rows.
+ * Read once the caller has passed the route's access check (a refusal reads
+ * nothing, email-read-gates.test.ts).
  */
-import type { BatchSpec } from "./directus-graphql";
-
-export type EmailListKey = "el_emails" | "el_total";
+import { sortEmailList, type DatedEmail } from "#core/shared/email/list-order";
 
 export const EMAIL_LIST_FIELDS = [
   "id",
@@ -31,17 +29,15 @@ export function emailListFilter(orgId: string, status?: string): Record<string, 
   return filter;
 }
 
-/** One page of the emails, newest first, and their count. */
-export function emailListSpecs(filter: Record<string, any>, page: number, limit: number): Record<EmailListKey, BatchSpec> {
+/** `-date_created` only settles ties; the order shown is `emailListPage`'s. */
+export function emailListQuery(filter: Record<string, any>) {
+  return { filter, fields: [...EMAIL_LIST_FIELDS], sort: ["-date_created"], limit: -1 };
+}
+
+/** One page of the emails in list order, and the pagination for it. */
+export function emailListPage<T extends DatedEmail>(rows: readonly T[], page: number, limit: number) {
   return {
-    el_emails: {
-      collection: "hoa_emails",
-      filter,
-      fields: EMAIL_LIST_FIELDS,
-      sort: ["-date_created"],
-      limit,
-      offset: (page - 1) * limit,
-    },
-    el_total: { collection: "hoa_emails", count: "*", filter },
+    emails: sortEmailList(rows).slice((page - 1) * limit, page * limit),
+    pagination: { page, limit, total: rows.length, totalPages: Math.ceil(rows.length / limit) },
   };
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { navEntry } from "#core/shared/nav/registry";
+import { emailListDate } from "#core/shared/email/list-order";
 import { toast } from "vue-sonner";
 import {
   Dialog,
@@ -288,7 +289,7 @@ useSeoMeta({
                           <span v-if="row.failed_count" class="text-destructive">({{ row.failed_count }} failed)</span>
                           ·
                         </template>
-                        {{ formatDate(row.sent_at || row.date_created) }}
+                        {{ formatDate(emailListDate(row)) }}
                       </span>
                     </span>
                     <span

@@ -16,7 +16,6 @@ const h = vi.hoisted(() => ({ reads: [] as string[], query: {} as Record<string,
 vi.mock("@directus/sdk", () => ({
   readItem: (collection: string, id: string, query: any) => ({ op: "readItem", collection, id, query }),
   readItems: (collection: string, query: any) => ({ op: "readItems", collection, query }),
-  aggregate: (collection: string, options: any) => ({ op: "aggregate", collection, options }),
 }));
 vi.mock("#core/server/utils/email-compliance", () => ({ emailComplianceSchema: async () => ({ members: true, emailClass: true }) }));
 vi.mock("#core/server/utils/email-send-queue", () => ({ emailQueueSchema: async () => true }));
@@ -43,18 +42,12 @@ beforeEach(() => {
   vi.stubGlobal("requireAreaWork", async (_e: unknown, org: string, grant: string) => {
     if (org !== "org-lenox" || grant !== "communications") throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
   });
-  // The list's page and count go as one batch: here, the same specs read one by one.
-  vi.stubGlobal("readItemsBatch", async (specs: any) => {
-    h.reads.push("batch");
-    return (await import("#core/server/utils/directus-graphql")).readItemsBatchRest(specs);
-  });
   vi.stubGlobal("getTypedDirectus", () => ({
     request: async (op: any) => {
       h.reads.push(`${op.op}:${op.collection}`);
       if (op.op === "readItem") return EMAILS[op.id] ?? null;
       if (op.op === "readItems" && op.collection === "hoa_email_recipients") return [{ id: "r1", recipient_email: "dana@example.com" }];
       if (op.op === "readItems") return [{ id: "e1", subject: "Dues" }];
-      if (op.op === "aggregate") return [{ count: 1 }];
       return null;
     },
   }));
@@ -84,19 +77,10 @@ describe("GET /api/email/list", () => {
     expect(h.reads).toEqual([]);
   });
 
-  it("reads the page and its count in one batch", async () => {
-    h.query = { organizationId: "org-lenox", status: "sent", page: "2", limit: "5" };
+  it("reads the emails once, and counts the pages from them", async () => {
+    h.query = { organizationId: "org-lenox", status: "sent", page: "1", limit: "5" };
     const res = await list({} as H3Event);
-    expect(h.reads).toEqual(["batch", "readItems:hoa_emails", "aggregate:hoa_emails"]);
-    expect(res.pagination).toEqual({ page: 2, limit: 5, total: 1, totalPages: 1 });
-  });
-
-  it("answers the same, one read at a time, when the batch fails", async () => {
-    h.query = { organizationId: "org-lenox" };
-    const ok = await list({} as H3Event);
-    vi.stubGlobal("readItemsBatch", async () => {
-      throw new Error("graphql down");
-    });
-    expect(await list({} as H3Event)).toEqual(ok);
+    expect(h.reads).toEqual(["readItems:hoa_emails"]);
+    expect(res.pagination).toEqual({ page: 1, limit: 5, total: 1, totalPages: 1 });
   });
 });

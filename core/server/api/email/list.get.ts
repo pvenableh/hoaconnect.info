@@ -1,5 +1,5 @@
-import { readItems, aggregate } from "@directus/sdk";
-import { EMAIL_LIST_FIELDS, emailListFilter, emailListSpecs } from "#core/server/utils/email-list-reads";
+import { readItems } from "@directus/sdk";
+import { emailListFilter, emailListPage, emailListQuery } from "#core/server/utils/email-list-reads";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -23,51 +23,11 @@ export default defineEventHandler(async (event) => {
 
   const filter = emailListFilter(organizationId, status);
 
-  // The page and its count go as one request (email-list-reads.ts), after the
-  // gate: a refusal reads nothing. A failed batch reads one by one as before,
-  // failing the same way.
-  const batched = await Promise.resolve()
-    .then(() => readItemsBatch(emailListSpecs(filter, page, limit)))
-    .catch(() => null);
-
+  // After the gate: a refusal reads nothing (email-list-reads.ts).
   try {
-    const directus = getTypedDirectus();
+    const rows = await getTypedDirectus().request(readItems("hoa_emails", emailListQuery(filter) as any));
 
-    // Get emails with pagination
-    const emails = batched
-      ? batched.el_emails
-      : await directus.request(
-          readItems("hoa_emails", {
-            filter,
-            fields: [...EMAIL_LIST_FIELDS],
-            sort: ["-date_created"],
-            limit,
-            offset: (page - 1) * limit,
-          })
-        );
-
-    // Get total count for pagination
-    const countResult = batched
-      ? batched.el_total
-      : await directus.request(
-          aggregate("hoa_emails", {
-            aggregate: { count: "*" },
-            query: { filter },
-          })
-        );
-
-    const total = countResult[0]?.count || 0;
-
-    return {
-      success: true,
-      emails,
-      pagination: {
-        page,
-        limit,
-        total: typeof total === "string" ? parseInt(total) : total,
-        totalPages: Math.ceil((typeof total === "string" ? parseInt(total) : total) / limit),
-      },
-    };
+    return { success: true, ...emailListPage(rows as any[], page, limit) };
   } catch (error: any) {
     console.error("Email list error:", error);
     throw createError({
