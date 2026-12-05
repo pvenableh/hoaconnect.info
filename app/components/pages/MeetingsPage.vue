@@ -273,7 +273,7 @@ useMarkItemRead("hoa_meetings", () =>
                 <span class="t-text">{{ memberName(a.hoa_member) }}</span>
                 <span class="flex items-center gap-2">
                   <span v-if="a.is_board_member" class="rounded-full px-2 py-0.5 text-[10px] font-medium t-bg-accent/20 t-text-accent">
-                    {{ a.role_at_meeting }}
+                    {{ a.role_at_meeting || "Board" }}
                   </span>
                   <span class="text-xs t-text-muted capitalize">{{ a.attendance }}</span>
                 </span>

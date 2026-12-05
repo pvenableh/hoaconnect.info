@@ -72,9 +72,11 @@ function getTitleColorClass(title: string | null): string {
 function formatTermDate(dateString: string | null): string {
   if (!dateString) return "";
   const date = new Date(dateString);
+  // A term date has no time: read and shown in UTC, it stays the stored day.
   return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
+    timeZone: "UTC",
   });
 }
 

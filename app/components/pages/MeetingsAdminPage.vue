@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { agendaItems, agendaText, type AgendaItem } from "#core/shared/meetings/agenda-order";
+import { meetingInputsToTimestamp, meetingTimestampToInputs } from "#core/shared/meetings/date-fields";
 import { meetingDecksOf } from "#core/shared/presentations/meeting-decks";
 import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
 import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut, type MeetingAttachment } from "#core/shared/meetings/files";
@@ -278,21 +279,8 @@ const originalAttendeeIds = ref<string[]>([]);
 const attendeePick = ref<string>("");
 
 const meetingDateISO = computed(() =>
-  form.meeting_date_date
-    ? `${form.meeting_date_date}T${form.meeting_date_time || DEFAULT_TIME}:00.000-05:00`
-    : null
+  meetingInputsToTimestamp(form.meeting_date_date, form.meeting_date_time || DEFAULT_TIME)
 );
-
-const parseDatetime = (dt?: string | null) => {
-  if (!dt) return { date: "", time: DEFAULT_TIME };
-  const d = new Date(dt);
-  const date = d.toISOString().split("T")[0];
-  const time = `${d.getHours().toString().padStart(2, "0")}:${d
-    .getMinutes()
-    .toString()
-    .padStart(2, "0")}`;
-  return { date, time };
-};
 
 const resetForm = () => {
   form.title = "";
@@ -333,7 +321,7 @@ const handleEdit = (m: any) => {
   form.title = m.title || "";
   form.type = m.type || "board";
   form.status = m.status || "scheduled";
-  const p = parseDatetime(m.meeting_date);
+  const p = meetingTimestampToInputs(m.meeting_date, DEFAULT_TIME);
   form.meeting_date_date = p.date;
   form.meeting_date_time = p.time;
   form.location = m.location || "";
@@ -801,7 +789,7 @@ const agendaList = computed<AgendaItem[]>({
               <span class="t-text">{{ memberName(a.hoa_member) }}</span>
               <span class="flex items-center gap-2">
                 <span v-if="a.is_board_member" class="rounded-full px-2 py-0.5 text-[10px] font-medium t-bg-accent/20 t-text-accent">
-                  {{ a.role_at_meeting }}
+                  {{ a.role_at_meeting || "Board" }}
                 </span>
                 <select v-model="a.attendance" class="rounded px-1.5 py-1 text-xs t-text">
                   <option value="present">Present</option>
