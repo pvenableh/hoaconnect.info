@@ -4,6 +4,7 @@
  * its page opens for that person; if the nav hides an entry for a module, the
  * route refuses it too (module.global reads the registry's table).
  */
+import { FINANCE_FEATURES } from "#core/shared/finance/levels";
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -138,7 +139,7 @@ describe("registry shape", () => {
 
   it("names only real module keys", () => {
     // `projects` is a ModuleKey that Settings → Modules has no switch for yet.
-    const known = new Set([...ALL_MODULE_KEYS, "projects", ...ROUTE_ONLY_GATES.map((g) => g.module)]);
+    const known = new Set([...ALL_MODULE_KEYS, ...FINANCE_FEATURES, "projects", ...ROUTE_ONLY_GATES.map((g) => g.module)]);
     for (const e of NAV_ENTRIES)
       for (const n of e.needs)
         if ("module" in n) for (const k of typeof n.module === "string" ? [n.module] : n.module) expect(known.has(k), `${e.id}: ${k}`).toBe(true);

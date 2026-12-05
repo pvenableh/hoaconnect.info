@@ -38,13 +38,14 @@ export default defineEventHandler(async (event) => {
   const { orgId, charge } = parsed.data;
 
   const admin = await requireAdminAccess(event, orgId);
+  await requireModule(event, orgId, "payments");
 
   const members = ((await getTypedDirectus().request(
     readItems("hoa_members" as never, { filter: { id: { _eq: charge.member }, organization: { _eq: orgId } } as never, fields: ["id"] as never, limit: 1 })
   )) ?? []) as any[];
   if (!members.length) throw createError({ statusCode: 400, message: "That member isn't in this community." });
 
-  const fund = await resolveFund(orgId, charge.request_type === "late_fee" ? null : charge.fund);
+  const fund = await resolveFund(orgId, charge.request_type === "late_fee" ? null : charge.fund, undefined, await fundsOnFor(event, orgId));
 
   const row = await createAs(
     "payment_requests",

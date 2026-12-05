@@ -59,6 +59,7 @@ import {
   type LateFeeDraft,
   type MethodLike,
 } from "../core/shared/billing/engine";
+import { orgsToBill } from "../core/shared/finance/levels";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
 import {
   DEFAULT_APPLY_ORDER,
@@ -191,6 +192,7 @@ interface OrgRow {
   name: string | null;
   slug: string;
   is_demo?: boolean | null;
+  modules?: unknown;
   settings?: any;
   late_fee_enabled?: boolean | null;
   late_fee_amount?: number | null;
@@ -874,7 +876,7 @@ async function main() {
     fields: [
       "id", "name", "slug", "is_demo", { settings: ["*"] },
       "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days",
-      "stripe_connect_account_id", "connect_charges_enabled", "allocation_order",
+      "stripe_connect_account_id", "connect_charges_enabled", "allocation_order", "modules",
     ],
   });
   if (!orgs.length) {
@@ -882,8 +884,12 @@ async function main() {
     process.exit(1);
   }
 
+  // A Records org keeps no dues, late fees or autopay (docs/spec-finance-levels.md §4).
+  const billable = orgsToBill(orgs);
+  if (billable.length < orgs.length) console.log(`   skipping ${orgs.length - billable.length} org(s) with payments off (Records level or toggle)`);
+
   const totals: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
-  for (const org of orgs) {
+  for (const org of billable) {
     try {
       const c = await runOrg(org);
       for (const k of Object.keys(totals) as (keyof RunCounts)[]) totals[k] += c[k];
@@ -891,7 +897,7 @@ async function main() {
       console.error(`   ❌ ${org.slug}: ${(e as Error).message}`);
     }
   }
-  console.log(`\n✅ Done${DRY_RUN ? " (dry run — nothing written)" : ""}. orgs=${orgs.length} charges=${totals.charges} (${money(totals.chargesAmount)}) lateFees=${totals.lateFees} autopay=${totals.autopaySucceeded}/${totals.autopayAttempted} reminders=${totals.reminders}`);
+  console.log(`\n✅ Done${DRY_RUN ? " (dry run — nothing written)" : ""}. orgs=${billable.length} charges=${totals.charges} (${money(totals.chargesAmount)}) lateFees=${totals.lateFees} autopay=${totals.autopaySucceeded}/${totals.autopayAttempted} reminders=${totals.reminders}`);
 }
 
 // Records the run in ops_job_heartbeats (the console's health page); dry runs aren't.

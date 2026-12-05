@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
   if (!plan.changed.length) return numericMoney([row as object], ["amount"])[0];
 
   await assertProjectInOrg(orgId, patch.project);
-  if (plan.changed.includes("fund") && patch.fund) await resolveFund(orgId, patch.fund);
+  if (plan.changed.includes("fund") && patch.fund) await resolveFund(orgId, patch.fund, undefined, await fundsOnFor(event, orgId));
   // The receipt it already has is its own; only a new one is checked.
   if (patch.receipt && patch.receipt !== asId(row.receipt)) await assertReceiptInOrg(orgId, patch.receipt, viewer.userId);
 

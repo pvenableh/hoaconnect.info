@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId } = parsed.data;
   const viewer = await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "funds");
   const transfer = await loadTransfer(orgId, String(getRouterParam(event, "id") || ""));
   if (transfer.status !== "approved") {
     throw createError({

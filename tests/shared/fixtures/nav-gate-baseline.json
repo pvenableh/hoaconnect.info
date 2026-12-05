@@ -448,6 +448,9 @@
   "funds": [
    {
     "admin": true
+   },
+   {
+    "module": "funds"
    }
   ],
   "security": [
@@ -835,7 +838,7 @@
    ]
   },
   "/admin/settings/funds": {
-   "module": null,
+   "module": "funds",
    "admits": [
     "admin"
    ]

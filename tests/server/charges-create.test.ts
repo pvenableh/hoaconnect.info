@@ -31,6 +31,8 @@ const charges = () => state.db.payment_requests!;
 
 beforeAll(async () => {
   fake = stubGlobals(state);
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("fundsOnFor", async () => true);
   vi.stubGlobal("requireAdminAccess", async (_e: unknown, org: string) => {
     if (!state.who.admin || org !== ORG) throw Object.assign(new Error("Admin access required"), { statusCode: 403 });
     return { isAdmin: true, userId: state.who.userId };

@@ -83,6 +83,8 @@ const patchOf = (id: string, body: Record<string, unknown> = PATCH) => ev({ para
 
 beforeAll(async () => {
   fake = stubGlobals(state);
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("fundsOnFor", async () => true);
   // An admin of ORG only; a manager whose projects grant is for ORG only.
   // An admin of ORG only; a manager whose projects grant is for ORG only; a seat's office in ORG.
   await stubMoney(state);

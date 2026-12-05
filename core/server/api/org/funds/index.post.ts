@@ -16,9 +16,11 @@ export default defineEventHandler(async (event) => {
   const parsed = createFundBody.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw fundsBodyError(parsed);
   const { orgId, fund } = parsed.data;
-  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId) } });
+  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId) } });
+  rememberOrgGate(event, orgId, read);
   const viewer = await fundsViewerFrom(event, read.members!, orgId);
   requireFundsAdmin(viewer, "Opening a fund");
+  await requireModule(event, orgId, "funds");
 
   const funds = await ensureFunds(orgId, read.funds);
   if (fundNameTaken(funds, fund.name)) throw createError({ statusCode: 409, message: "Another active fund has that name." });

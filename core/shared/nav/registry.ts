@@ -181,7 +181,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
   { id: "payment-setup", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A], description: "Connect payouts so residents can pay online." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
-  { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A], description: "Operating, reserves and special assessments, and the money moved between them." },
+  { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
   { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   { id: "billing", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
   { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A], description: "How the assistant and AI features use the credit wallet." },

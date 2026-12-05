@@ -9,6 +9,8 @@
 import type { H3Event } from "h3";
 import { createItems, deleteItem, readItems } from "@directus/sdk";
 import { z } from "zod";
+import { orgGateOf } from "./addons";
+import { featureOn } from "#core/shared/finance/levels";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 
 export const FUND_KINDS = ["operating", "reserve", "special_assessment", "other"] as const;
@@ -161,13 +163,26 @@ export async function operatingFundId(orgId: string, client?: FundsClient): Prom
  * community's; the same answer for a fund that does not exist, so nothing
  * leaks about other communities. Pass the fund rows already read to save the read.
  */
-export async function resolveFund(orgId: string, fundId: string | null | undefined, existing?: any[]): Promise<any> {
+export async function resolveFund(orgId: string, fundId: string | null | undefined, existing?: any[], fundsOn = true): Promise<any> {
   const funds = await ensureFunds(orgId, existing);
   if (fundId == null || fundId === "") return funds.find((f) => f.id === operatingFundOf(funds as FundRow[]))!;
   const fund = funds.find((f) => f.id === fundId && (idOf(f.organization) ?? orgId) === orgId);
   if (!fund) throw refuse(400, "That fund isn't in this community.");
   if (fund.status === "closed") throw refuse(400, `The ${fund.name} fund is closed.`);
+  // Below Track funds are hidden: money lands in Operating only (docs/spec-finance-levels.md Q6).
+  if (!fundsOn && fund.id !== operatingFundOf(funds as FundRow[])) throw refuse(400, "Funds are off for this community, so money goes to Operating.");
   return fund;
+}
+
+/**
+ * Whether the community's level includes funds (and its toggle is not off),
+ * from the org gate row the route batched or one read kept for the request.
+ * Pass it to `resolveFund` so a write naming a non-operating fund is refused
+ * below Track.
+ */
+export async function fundsOnFor(event: H3Event, orgId: string): Promise<boolean> {
+  const org = await orgGateOf(event, orgId);
+  return !!org && featureOn(org.modules, "funds");
 }
 
 /** What the caller may see of a community's funds (spec §3). */

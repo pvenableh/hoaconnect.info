@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
   await assertProjectInOrg(orgId, expense.project);
   await assertReceiptInOrg(orgId, expense.receipt, userId);
-  if (expense.fund) await resolveFund(orgId, expense.fund);
+  if (expense.fund) await resolveFund(orgId, expense.fund, undefined, await fundsOnFor(event, orgId));
 
   const row = (await getTypedDirectus().request(
     createItem("payment_expenses" as never, { ...expense, status: "draft", entered_by: userId, organization: orgId } as never)

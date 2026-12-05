@@ -16,9 +16,13 @@ import { dueToFunds, fundBalances, operatingFundOf, type FundRow } from "#core/s
 
 export default defineEventHandler(async (event) => {
   const orgId = await fundsOrgId(event, getQuery(event).orgId);
-  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId) } });
+  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId) } });
+  rememberOrgGate(event, orgId, read);
   const viewer = await fundsViewerFrom(event, read.members!, orgId);
-  const funds = await ensureFunds(orgId, read.funds);
+  const all = await ensureFunds(orgId, read.funds);
+  // Below Track the list is Operating alone; the rows and balances stay on record (spec-finance-levels Q6).
+  const operatingId = operatingFundOf(all as FundRow[]);
+  const funds = (await fundsOnFor(event, orgId)) ? all : all.filter((f) => f.id === operatingId);
   const out = { viewer: { view: viewer.view, isAdmin: viewer.isAdmin, canEnter: viewer.canEnter } };
 
   if (viewer.view === "names") {
@@ -26,7 +30,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const balances = new Map(
-    fundBalances({ funds: funds as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers }).map((b) => [b.fundId, b])
+    fundBalances({ funds: all as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers }).map((b) => [b.fundId, b])
   );
 
   if (viewer.view === "owner") {
@@ -42,12 +46,12 @@ export default defineEventHandler(async (event) => {
   }
 
   const operating = operatingFundOf(funds as FundRow[]);
-  const nameOf = new Map(funds.map((f) => [f.id, f.name]));
+  const nameOf = new Map(all.map((f) => [f.id, f.name]));
   return {
     ...out,
     funds: funds.map((f) => ({ ...fundOut(f), ...balances.get(f.id)!, id: f.id, name: f.name, kind: f.kind, status: f.status ?? "active", target: balances.get(f.id)!.target })),
-    dueToFunds: operating
-      ? dueToFunds({ allocations: read.allocations, transfers: read.transfers, expenses: read.expenses, operatingFundId: operating, funds: funds as FundRow[] }).map((d) => ({
+    dueToFunds: operating && funds.length > 1
+      ? dueToFunds({ allocations: read.allocations, transfers: read.transfers, expenses: read.expenses, operatingFundId: operating, funds: all as FundRow[] }).map((d) => ({
           from: d.from, fromName: nameOf.get(d.from) ?? null, to: d.to, toName: nameOf.get(d.to) ?? null, amount: d.amountCents / 100,
         }))
       : [],

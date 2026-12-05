@@ -27,6 +27,8 @@ export type ModuleKey =
   | "leases"
   | "payments"
   | "expenses"
+  | "funds"
+  | "financial_reports"
   | "email"
   | "board"
   | "channels"
@@ -34,6 +36,8 @@ export type ModuleKey =
   | "spaces"
   | "pages"
   | "security";
+
+import { featureOn } from "#core/shared/finance/levels";
 
 // Core apps are never toggleable — they must always be reachable.
 export const CORE_MODULE_KEYS = ["dashboard", "home", "settings"] as const;
@@ -136,8 +140,7 @@ export function useModules() {
    */
   const isEnabled = (key: string): boolean => {
     if ((CORE_MODULE_KEYS as readonly string[]).includes(key)) return true;
-    const v = modules.value[key];
-    return v === undefined || v === null ? true : v !== false;
+    return featureOn(modules.value, key);
   };
 
   /**

@@ -54,6 +54,7 @@ export default defineEventHandler(async (event) => {
 
   const admin = await checkAdminAccess(event, orgId);
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can correct a charge." });
+  await requireModule(event, orgId, "payments");
 
   const charge = await loadCorrectableCharge(orgId, id);
   if (!isOpenChargeStatus(charge.status)) {

@@ -95,6 +95,7 @@ beforeEach(() => {
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("isDemoOrg", async () => false);
+  vi.stubGlobal("requireModule", async () => undefined);
   vi.stubGlobal("getTypedDirectus", () => ({ request: directusRequest }));
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});

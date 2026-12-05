@@ -27,13 +27,16 @@ export default defineEventHandler(async (event) => {
   const read = await readFundRows(orgId, {
     extra: {
       members: orgMembersSpec(orgId),
+      ...orgGateSpecs(orgId),
       ...(closing
         ? { open: { collection: "payment_requests", fields: ["id"], filter: { organization: { _eq: orgId }, fund: { _eq: id }, status: { _in: OPEN_CHARGE } }, limit: 1 } }
         : {}),
     },
   });
+  rememberOrgGate(event, orgId, read);
   const viewer = await fundsViewerFrom(event, read.members!, orgId);
   requireFundsAdmin(viewer, "Changing a fund");
+  await requireModule(event, orgId, "funds");
 
   const funds = await ensureFunds(orgId, read.funds);
   const fund = funds.find((f) => f.id === id);

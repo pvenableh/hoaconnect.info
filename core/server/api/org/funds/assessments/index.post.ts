@@ -29,6 +29,7 @@ export default defineEventHandler(async (event) => {
   const body = parsed.data;
   const { orgId } = body;
   const admin = await requireAdminAccess(event, orgId);
+  await requireModule(event, orgId, "funds");
 
   // Charges already published under this key (the client's idempotency key).
   const priorQuery = {

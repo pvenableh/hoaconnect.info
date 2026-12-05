@@ -84,6 +84,8 @@ let publish: (e: any) => Promise<any>;
 
 beforeAll(async () => {
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("fundsOnFor", async () => true);
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message), o));
   vi.stubGlobal("readBody", async (e: any) => e.__body);
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "uA", first_name: "Ada", last_name: "Admin" } }));

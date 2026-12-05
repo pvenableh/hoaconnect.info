@@ -87,6 +87,12 @@ export default defineEventHandler(async (event) => {
 			throw createError({ statusCode: 403, message: 'You can only pay your own charges.' });
 		}
 
+		// A community charge (never an AI-credit purchase) is paid only where the
+		// community collects online: not at the Records level (404 module_off).
+		if (validatedData.paymentRequestId || validatedData.routeDuesToConnect) {
+			await requireModule(event, organizationId, 'payments');
+		}
+
 		// A named charge must be this member's, in this community.
 		if (validatedData.paymentRequestId) {
 			const charges = (await getTypedDirectus().request(

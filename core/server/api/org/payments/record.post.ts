@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Only an administrator can record a payment.",
     });
   }
+  await requireModule(event, orgId, "payments");
 
   const directus = getTypedDirectus();
 

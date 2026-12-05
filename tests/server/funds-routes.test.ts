@@ -45,7 +45,7 @@ function seed() {
   });
   return {
     hoa_members: members,
-    hoa_organizations: [{ id: ORG, name: "Oak HOA", opening_balance: "1000.00", opening_balance_date: "2026-01-01" }, { id: OTHER, name: "Elm" }],
+    hoa_organizations: [{ id: ORG, name: "Oak HOA", opening_balance: "1000.00", opening_balance_date: "2026-01-01", modules: { finance_level: "track" } }, { id: OTHER, name: "Elm" }],
     hoa_projects: [{ id: U(50), organization: ORG }, { id: U(51), organization: OTHER }],
     finance_funds: [
       fund(OP, { name: "Operating", kind: "operating", opening_balance: "1000.00", sort: 0 }),
@@ -140,6 +140,8 @@ beforeAll(async () => {
     state.ledger.push(entry);
     return "led-1";
   });
+  const addons = await import("#core/server/utils/addons");
+  for (const k of ["requireModule", "orgGateSpecs", "rememberOrgGate"] as const) vi.stubGlobal(k, addons[k]);
   const funds = await import("#core/server/utils/funds");
   for (const [k, v] of Object.entries(funds)) vi.stubGlobal(k, v);
   const load = async (p: string) => (await import(/* @vite-ignore */ p)).default;
@@ -408,5 +410,43 @@ describe("PATCH funds/[id]", () => {
     expect(await status(patch(OLD, { name: "Renamed" }))).toBe(409);
     expect(await status(patch(OLD, { status: "closed" }))).toBe(409);
     expect(state.db.finance_funds.find((f: any) => f.id === OLD)).toMatchObject({ status: "closed", name: "Old" });
+  });
+});
+
+describe("the finance level (docs/spec-finance-levels.md §4, Q6, Decided 11)", () => {
+  const setLevel = (level: string | undefined) => {
+    state.db.hoa_organizations[0].modules = level ? { finance_level: level } : null;
+  };
+
+  it("writes answer 404 module_off below Track, after the role check; Track passes", async () => {
+    for (const level of ["collect", "records", undefined]) {
+      setLevel(level);
+      as("admin");
+      expect(await status(create({ kind: "reserve", name: "Roof" }))).toBe(404);
+      expect(await status(patch(RES, { name: "Roof fund" }))).toBe(404);
+      as("owner");
+      expect(await status(create({ kind: "reserve", name: "Roof" }))).toBe(403);
+    }
+    setLevel("track");
+    as("admin");
+    expect(await status(create({ kind: "reserve", name: "Roof" }))).toBe(200);
+  });
+
+  it("GET funds below Track lists Operating alone, for books, names and owners", async () => {
+    setLevel("collect");
+    for (const w of ["admin", "manager", "owner"]) {
+      as(w);
+      const r = await list();
+      expect(r.funds.map((f: any) => f.id)).toEqual([OP]);
+      if (w === "admin") expect(r.dueToFunds).toEqual([]);
+    }
+  });
+
+  it("resolveFund refuses a non-operating fund below Track, and still takes none or Operating", async () => {
+    const { resolveFund } = await import("#core/server/utils/funds");
+    expect(await resolveFund(ORG, RES, undefined, true)).toMatchObject({ id: RES });
+    await expect(resolveFund(ORG, RES, undefined, false)).rejects.toMatchObject({ statusCode: 400 });
+    expect(await resolveFund(ORG, OP, undefined, false)).toMatchObject({ id: OP });
+    expect(await resolveFund(ORG, null, undefined, false)).toMatchObject({ id: OP });
   });
 });

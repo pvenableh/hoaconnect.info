@@ -11,6 +11,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const body = parsed.data;
   await requireAdminAccess(event, body.orgId);
+  await requireModule(event, body.orgId, "funds");
 
   const plan = buildPlan(await readAssessmentRows(body.orgId), body);
   return { plan, totalMatches: plan.totalCents === plan.requestedCents };

@@ -16,6 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId } = parsed.data;
   await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "funds");
   const transfer = await loadTransfer(orgId, String(getRouterParam(event, "id") || ""));
   if (transfer.status !== "proposed") throw createError({ statusCode: 409, message: "Only a proposed transfer can be voided." });
   const approvalId = transfer.approval ? String(transfer.approval?.id ?? transfer.approval) : null;
