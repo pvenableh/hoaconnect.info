@@ -64,7 +64,11 @@ function seed(): Record<string, Row[]> {
     hoa_connections: [],
     quickbooks_links: [],
     quickbooks_customer_map: [],
+    quickbooks_fund_map: [],
     quickbooks_sync_runs: [],
+    finance_funds: [],
+    hoa_units: [],
+    hoa_member_units: [],
   };
 }
 
@@ -98,6 +102,10 @@ function request(op: any): any {
       state.writes.push(`update:${c}`);
       return { ...row };
     }
+    case "updateBatch":
+      for (const { id, ...data } of op.items) Object.assign(table.find((r) => r.id === id)!, data);
+      state.writes.push(`updateBatch:${c}`);
+      return op.items.map((i: Row) => ({ id: i.id }));
     case "delete":
       db[c!] = table.filter((r) => !op.ids.includes(r.id));
       state.writes.push(`delete:${c}`);
@@ -174,6 +182,10 @@ beforeAll(async () => {
   h.status = await load("#core/server/api/org/quickbooks/index.get");
   h.callback = await load("#core/server/api/quickbooks/callback.get");
   h.disconnected = await load("#core/server/api/quickbooks/disconnected.get");
+  h.customers = await load("#core/server/api/org/quickbooks/customers.get");
+  h.match = await load("#core/server/api/org/quickbooks/customers/match.post");
+  h.fundsGet = await load("#core/server/api/org/quickbooks/funds.get");
+  h.fundsPut = await load("#core/server/api/org/quickbooks/funds.put");
 });
 
 beforeEach(async () => {
@@ -579,5 +591,221 @@ describe("GET quickbooks/disconnected", () => {
     expect(e.__headers["content-type"]).toContain("text/html");
     expect(page).toContain("QuickBooks was disconnected");
     expect(state.requests).toEqual([]);
+  });
+});
+
+// ── Matching and fund mapping (step 10) ─────────────────────────────────────
+
+const mapRoutes = {
+  customers: (orgId = ORG, query: Record<string, any> = {}) => h.customers!(ev({ query: { orgId, ...query } })),
+  match: (actions: any[], orgId = ORG) => h.match!(ev({ body: { orgId, actions } })),
+  funds: (orgId = ORG) => h.fundsGet!(ev({ query: { orgId } })),
+  mapFunds: (mappings: any[], orgId = ORG) => h.fundsPut!(ev({ body: { orgId, mappings } })),
+};
+
+/** A connected community with units, owners, customers, classes and items. */
+async function seedMatching() {
+  await callbackOk();
+  const link = table("quickbooks_links")[0]!;
+  const t = state.db as Record<string, Row[]>;
+  t.hoa_units = [
+    { id: "u-12b", organization: ORG, unit_number: "12B", status: "active" },
+    { id: "u-4", organization: ORG, unit_number: "4", status: "active" },
+    { id: "u-old", organization: ORG, unit_number: "9", status: "archived" },
+    { id: "u-elm", organization: OTHER, unit_number: "7", status: "active" },
+  ];
+  t.hoa_member_units = [
+    { id: "mu-1", unit_id: "u-12b", member_id: `m-${ORG}-owner`, end_date: null, member_type: "owner", status: "published" },
+    { id: "mu-2", unit_id: "u-4", member_id: `m-${ORG}-board`, end_date: null, member_type: "owner", status: "published" },
+  ];
+  const cust = (id: string, name: string, extra: Row = {}) => ({
+    id: `cm-${id}`, organization: ORG, link: link.id, qbo_customer_id: id, display_name: name, address: "1 Secret Lane", unit: null, member: null,
+    status: "unmatched", score: 0, needs_backfill: false, ...extra,
+  });
+  t.quickbooks_customer_map = [cust("1", "Unit 12B - Owner Person"), cust("2", "Somebody Else"), cust("3", "Unit 4", { status: "ignored" })];
+  const f = (kind: string, id: string, name: string, extra: Row = {}) => ({ id: `fm-${kind}-${id}`, organization: ORG, link: link.id, qbo_kind: kind, qbo_id: id, qbo_name: name, fund: null, request_type: null, ...extra });
+  t.quickbooks_fund_map = [f("class", "c-1", "Reserve"), f("item", "i-1", "Dues"), f("item", "i-2", "Roof")];
+  t.finance_funds = [
+    { id: "f-op", organization: ORG, name: "Operating", kind: "operating", status: "active" },
+    { id: "f-res", organization: ORG, name: "Reserve", kind: "reserve", status: "active" },
+    { id: "f-old", organization: ORG, name: "Old", kind: "other", status: "closed" },
+    { id: "f-elm", organization: OTHER, name: "Elm reserve", kind: "reserve", status: "active" },
+  ];
+  state.writes = [];
+  state.requests = [];
+  return link;
+}
+
+describe("matching routes: who, schema, link", () => {
+  it("401, 404 for members, 403 for a board seat; billing manager and admin pass; nothing written", async () => {
+    await seedMatching();
+    const calls = [() => mapRoutes.customers(), () => mapRoutes.match([{ customerId: "cm-1", action: "ignore" }]), () => mapRoutes.funds(), () => mapRoutes.mapFunds([])];
+    as("nobody");
+    for (const c of calls) expect(await status(c())).toBe(401);
+    for (const who of ["owner", "manager", "pending", "outsider"]) {
+      as(who);
+      for (const c of calls) expect(await status(c()), who).toBe(404);
+    }
+    as("board");
+    expect(await status(mapRoutes.customers())).toBe(403);
+    expect(await status(mapRoutes.match([{ customerId: "cm-1", action: "ignore" }]))).toBe(403);
+    expect(await status(mapRoutes.funds())).toBe(200);
+    expect(await status(mapRoutes.mapFunds([{ kind: "class", qboId: "c-1", fundId: null }]))).toBe(403);
+    as("billing");
+    expect(await status(mapRoutes.customers())).toBe(200);
+    expect(await status(mapRoutes.funds())).toBe(200);
+    expect(await status(mapRoutes.mapFunds([{ kind: "class", qboId: "c-1", fundId: null }]))).toBe(403);
+    expect(await status(mapRoutes.match([{ customerId: "cm-2", action: "ignore" }]))).toBe(200);
+    expect(state.writes).toEqual(["updateBatch:quickbooks_customer_map"]);
+  });
+
+  it("404 module_off below Track; another community is not reachable", async () => {
+    await seedMatching();
+    expect(await status(mapRoutes.customers(OTHER))).toBe(404);
+    table("hoa_organizations")[0]!.modules = { finance_level: "collect" };
+    for (const c of [() => mapRoutes.customers(), () => mapRoutes.funds()]) expect(await reason(c())).toBe("module_off");
+  });
+
+  it("409 quickbooks_not_available before the schema, 409 not_connected with no link; nothing written", async () => {
+    state.schemaMissing = true;
+    for (const c of [() => mapRoutes.customers(), () => mapRoutes.match([{ customerId: "x", action: "ignore" }]), () => mapRoutes.funds(), () => mapRoutes.mapFunds([{ kind: "class", qboId: "c", fundId: null }])]) {
+      expect(await reason(c())).toBe("quickbooks_not_available");
+    }
+    state.schemaMissing = false;
+    for (const c of [() => mapRoutes.customers(), () => mapRoutes.match([{ customerId: "x", action: "ignore" }]), () => mapRoutes.funds(), () => mapRoutes.mapFunds([{ kind: "class", qboId: "c", fundId: null }])]) {
+      expect(await reason(c())).toBe("not_connected");
+    }
+    expect(state.writes).toEqual([]);
+  });
+
+  it("a frozen link is readable but refuses every write: 409 link_frozen", async () => {
+    const link = await seedMatching();
+    link.status = "frozen";
+    expect((await mapRoutes.customers()).frozen).toBe(true);
+    expect((await mapRoutes.funds()).canEdit).toBe(false);
+    expect(await reason(mapRoutes.match([{ customerId: "cm-1", action: "ignore" }]))).toBe("link_frozen");
+    expect(await reason(mapRoutes.mapFunds([{ kind: "class", qboId: "c-1", fundId: "f-res" }]))).toBe("link_frozen");
+    expect(state.writes).toEqual([]);
+  });
+});
+
+describe("GET org/quickbooks/customers", () => {
+  it("lists open customers first with suggestions, names and ids only, in one batch of reads", async () => {
+    await seedMatching();
+    const out = await mapRoutes.customers();
+    expect(out.counts).toEqual({ unmatched: 2, suggested: 0, confirmed: 0, ignored: 1 });
+    expect(out.customers.map((c: any) => c.qboCustomerId)).toEqual(["2", "1", "3"]);
+    const c1 = out.customers.find((c: any) => c.qboCustomerId === "1");
+    expect(c1.suggestion).toEqual({ unitId: "u-12b", unitNumber: "12B", memberId: `m-${ORG}-owner`, memberName: "owner Person", score: 90, reason: "unit_number" });
+    expect(out.customers.find((c: any) => c.qboCustomerId === "2").suggestion).toBeNull();
+    expect(out.customers.find((c: any) => c.qboCustomerId === "3").suggestion).toBeNull();
+    // Archived and other communities' units are not offered.
+    expect(out.units.map((u: any) => u.unitNumber)).toEqual(["4", "12B"]);
+    expect(JSON.stringify(out)).not.toContain("Secret Lane");
+    // Units, owner links and members are each read once, not per customer.
+    for (const c of ["hoa_units", "hoa_member_units", "quickbooks_customer_map"]) expect(state.requests.filter((r: string) => r === `read:${c}`)).toHaveLength(1);
+  });
+
+  it("filters by status and pages", async () => {
+    await seedMatching();
+    expect((await mapRoutes.customers(ORG, { status: "ignored" })).customers.map((c: any) => c.qboCustomerId)).toEqual(["3"]);
+    const p = await mapRoutes.customers(ORG, { limit: 2 });
+    expect(p).toMatchObject({ hasMore: true, page: 1 });
+    expect(p.customers).toHaveLength(2);
+  });
+});
+
+describe("POST org/quickbooks/customers/match", () => {
+  it("confirm sets the unit, member, needs_backfill and who and when; ignore clears them", async () => {
+    await seedMatching();
+    const owner = `m-${ORG}-owner`;
+    const out = await mapRoutes.match([
+      { customerId: "cm-1", action: "confirm", unitId: "u-12b", memberId: owner },
+      { customerId: "cm-2", action: "ignore", unitId: "ignored", memberId: "ignored" },
+    ]);
+    expect(out).toEqual({ confirmed: 1, ignored: 1, unchanged: 0 });
+    const rows = table("quickbooks_customer_map");
+    expect(rows.find((r) => r.id === "cm-1")).toMatchObject({ status: "confirmed", unit: "u-12b", member: owner, needs_backfill: true, confirmed_by: "uA" });
+    expect(rows.find((r) => r.id === "cm-1")!.confirmed_at).toEqual(expect.any(String));
+    expect(rows.find((r) => r.id === "cm-2")).toMatchObject({ status: "ignored", unit: null, member: null, needs_backfill: false });
+    expect(state.writes).toEqual(["updateBatch:quickbooks_customer_map"]);
+
+    // Same again: nothing to write. Ignoring a confirmed customer clears the link.
+    state.writes = [];
+    expect(await mapRoutes.match([{ customerId: "cm-1", action: "confirm", unitId: "u-12b", memberId: owner }])).toEqual({ confirmed: 0, ignored: 0, unchanged: 1 });
+    expect(state.writes).toEqual([]);
+    await mapRoutes.match([{ customerId: "cm-1", action: "ignore" }]);
+    expect(rows.find((r) => r.id === "cm-1")).toMatchObject({ status: "ignored", unit: null, member: null, needs_backfill: false });
+  });
+
+  it("a billing manager matches; one bad action refuses the whole batch and writes nothing", async () => {
+    await seedMatching();
+    const owner = `m-${ORG}-owner`;
+    as("billing");
+    const bad: Array<[any, string]> = [
+      [{ customerId: "cm-1", action: "confirm", unitId: "u-elm", memberId: owner }, "unit_not_found"],
+      [{ customerId: "cm-1", action: "confirm", unitId: "u-old", memberId: owner }, "unit_not_found"],
+      [{ customerId: "cm-1", action: "confirm", unitId: "u-12b", memberId: `m-${DEMO}-owner` }, "member_not_found"],
+      [{ customerId: "cm-1", action: "confirm", unitId: "u-12b", memberId: `m-${ORG}-pending` }, "member_not_found"],
+      [{ customerId: "cm-1", action: "confirm", unitId: "u-12b" }, "unit_and_member_required"],
+      [{ customerId: "cm-nope", action: "ignore" }, "customer_not_found"],
+      [{ customerId: "cm-1", action: "merge" }, "bad_action"],
+    ];
+    for (const [a, why] of bad) {
+      expect(await reason(mapRoutes.match([{ customerId: "cm-2", action: "ignore" }, a])), why).toBe(why);
+    }
+    expect(await reason(mapRoutes.match([]))).toBe("actions_required");
+    expect(await reason(mapRoutes.match([{ customerId: "cm-1", action: "ignore" }, { customerId: "cm-1", action: "ignore" }]))).toBe("duplicate_customer");
+    expect(state.writes).toEqual([]);
+    expect(table("quickbooks_customer_map").every((r) => r.status !== "confirmed")).toBe(true);
+  });
+
+  it("a customer of another community's link is not reachable", async () => {
+    await seedMatching();
+    table("quickbooks_customer_map").push({ id: "cm-elm", organization: OTHER, link: "elm-link", qbo_customer_id: "1", display_name: "x", status: "unmatched" });
+    expect(await reason(mapRoutes.match([{ customerId: "cm-elm", action: "ignore" }]))).toBe("customer_not_found");
+  });
+});
+
+describe("GET and PUT org/quickbooks/funds", () => {
+  it("lists classes and items with their fund and request type, and the funds to choose from", async () => {
+    await seedMatching();
+    const out = await mapRoutes.funds();
+    expect(out.canEdit).toBe(true);
+    expect(out.classes).toEqual([{ id: "fm-class-c-1", qboId: "c-1", name: "Reserve", fundId: null, fundName: null, requestType: null, mapped: false }]);
+    expect(out.items.map((i: any) => i.name)).toEqual(["Dues", "Roof"]);
+    expect(out.funds.map((f: any) => f.id)).toEqual(["f-op", "f-res"]);
+  });
+
+  it("admin maps a class and an item; the operating fund is stored as null; unchanged rows write nothing", async () => {
+    await seedMatching();
+    const out = await mapRoutes.mapFunds([
+      { kind: "class", qboId: "c-1", fundId: "f-res" },
+      { kind: "item", qboId: "i-1", fundId: "f-op", requestType: "monthly_dues" },
+      { kind: "item", qboId: "i-2", fundId: null, requestType: null },
+    ]);
+    expect(out).toEqual({ updated: 2, unchanged: 1 });
+    const rows = table("quickbooks_fund_map");
+    expect(rows.find((r) => r.qbo_id === "c-1")).toMatchObject({ fund: "f-res", request_type: null });
+    expect(rows.find((r) => r.qbo_id === "i-1")).toMatchObject({ fund: null, request_type: "monthly_dues" });
+    const got = await mapRoutes.funds();
+    expect(got.classes[0]).toMatchObject({ fundId: "f-res", fundName: "Reserve", mapped: true });
+    expect(got.items.find((i: any) => i.qboId === "i-1")).toMatchObject({ requestType: "monthly_dues", mapped: true });
+  });
+
+  it("refuses another community's fund, a closed one, a request type on a class, unknown rows and bad types, writing nothing", async () => {
+    await seedMatching();
+    const ok = { kind: "item", qboId: "i-2", fundId: "f-res" };
+    const bad: Array<[any, string]> = [
+      [{ kind: "class", qboId: "c-1", fundId: "f-elm" }, "fund_not_found"],
+      [{ kind: "class", qboId: "c-1", fundId: "f-old" }, "fund_closed"],
+      [{ kind: "class", qboId: "c-1", fundId: "f-res", requestType: "other" }, "request_type_for_items"],
+      [{ kind: "item", qboId: "i-1", fundId: "f-res", requestType: "rent" }, "bad_request_type"],
+      [{ kind: "item", qboId: "nope", fundId: null }, "mapping_not_found"],
+      [{ kind: "thing", qboId: "c-1", fundId: null }, "bad_kind"],
+    ];
+    for (const [m, why] of bad) expect(await reason(mapRoutes.mapFunds([ok, m])), why).toBe(why);
+    expect(await reason(mapRoutes.mapFunds([ok, ok]))).toBe("duplicate_mapping");
+    expect(state.writes).toEqual([]);
   });
 });
