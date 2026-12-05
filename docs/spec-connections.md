@@ -184,11 +184,11 @@ Members and board seats without the area get the same plain `404 Not found` from
 - **Uniqueness** is per community, provider *and* category, so the demo provider can serve both categories on one community.
 
 **Operator to-dos:**
-1. **Stripe prices.** The test-mode prices exist ($25/month, $250/year per category). They were created on 2026-12-04 by `pnpm stripe:addon-prices --write-env`, which wrote the four `_TEST` ids into the local `.env`. Still to do:
+1. **Stripe prices.** The prices exist in both modes, at $25/month and $250/year per category: test mode since 2026-12-04, live since 2026-12-05. Both runs used `pnpm stripe:addon-prices [--mode=live] --write-env`, which wrote all eight ids into the local `.env`. Still to do:
    - Add the four `_TEST` values to Vercel's Preview and Development environments.
-   - When the prices are confirmed, run `pnpm stripe:addon-prices --mode=live` and set the four `_LIVE` values in Vercel's Production environment.
+   - Add the four `_LIVE` values to Vercel's Production environment.
    Until a mode's values are set, turning an add-on on answers 503.
-2. **Prices confirmed** (2026-12-05): $25/month and $250/year for each category, kept until a few communities use it. The live run can go ahead.
+2. **Prices confirmed** (2026-12-05): $25/month and $250/year for each category, kept until a few communities use it.
 3. **Deploy**, so Vercel picks up the `connections-sweep` cron (`40 3 * * *`). Every environment needs `CONNECTIONS_SECRET_KEY`.
 4. **Enter a Swiftlane token and a Verkada key** through Setup › Connections on a real community, then run the live checks below.
 
