@@ -53,6 +53,12 @@
  *     (core/shared/meetings/files.ts). An unmarked meeting PDF still reaches
  *     the same rule below.
  *
+ *   - **A financial report's PDF** (`record-financial-report`) is decided by
+ *     `mayOpenFinancialReportFile` (financial-reports.ts): a published
+ *     `owners` report to every member of its community; a draft, a withdrawn
+ *     report and a `board` report to an admin, a board seat and a manager with
+ *     the Documents grant. One no report names is served to no one.
+ *
  * Deliberately NOT a general Directus passthrough. It takes a file id and the
  * image transform parameters, nothing else, so it can never be steered into
  * serving something the caller named a different way.
@@ -70,6 +76,7 @@ import { mayOpenDecisionFile } from "#core/server/utils/decision-files";
 import { mayOpenIdeaFile } from "#core/server/utils/idea-files";
 import { mayOpenSpaceMapFile } from "#core/server/utils/space-files";
 import { mayOpenPageFile } from "#core/server/utils/page-files";
+import { mayOpenFinancialReportFile } from "#core/server/utils/financial-reports";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -151,6 +158,16 @@ export default defineEventHandler(async (event) => {
   // no meeting names is served to no one. Transforms stay allowed.
   if (file.description === RECORD_FILE_MARKS.meeting) {
     if ((await mayOpenMeetingFile(event, id)) !== true) {
+      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
+    }
+    return streamDirectusFile(event, file);
+  }
+
+  // A financial report's PDF: file → report → its status and audience → who
+  // reads the books, or any member for a published owners report. A marked file
+  // no report names is served to no one.
+  if (file.description === RECORD_FILE_MARKS.financialReport) {
+    if ((await mayOpenFinancialReportFile(event, id)) !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
     return streamDirectusFile(event, file);
