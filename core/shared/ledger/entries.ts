@@ -1950,3 +1950,124 @@ export function buildMemberRestrictionEntry(input: {
     },
   };
 }
+
+// ── Funds (docs/spec-funds.md §2, Community Ledger) ─────────────────────────
+
+export interface FundSubject {
+  readonly fundId: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly purpose?: string | null;
+  /** Owners see the fund's entries only when this is true (Q1). */
+  readonly ownerVisible: boolean;
+}
+
+const fundPayload = (f: FundSubject, organizationName: string | null) => ({
+  organization_name: organizationName,
+  fund_id: f.fundId,
+  fund_name: f.name,
+  kind: f.kind,
+  purpose: f.purpose?.trim() || null,
+  owner_visible: f.ownerVisible,
+});
+
+/** Owners for an owner-visible fund, else the catalogue's default (board). */
+const fundVisibility = (eventType: string, ownerVisible: boolean): LedgerVisibility =>
+  ownerVisible ? "owners" : defaultVisibilityFor(eventType);
+
+/**
+ *   "Ada Admin opened the Roof Reserve fund: for the 2030 re-roofing."
+ */
+export function buildFundOpenedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly fund: FundSubject;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const purpose = input.fund.purpose?.trim();
+  const tail = purpose ? `: ${purpose}${/[.!?]$/.test(purpose) ? "" : "."}` : ".";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "fund_opened",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: fundVisibility("fund_opened", input.fund.ownerVisible),
+    summary: `${input.actor.name} opened the ${input.fund.name} fund${tail}`,
+    payload: fundPayload(input.fund, input.organizationName),
+  };
+}
+
+/**
+ *   "Ada Admin closed the Pool Assessment fund with $0.00 left."
+ */
+export function buildFundClosedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly fund: FundSubject;
+  /** What the fund held when it closed. */
+  readonly balance: unknown;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const balance = toLedgerAmount(input.balance);
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "fund_closed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: fundVisibility("fund_closed", input.fund.ownerVisible),
+    summary: `${input.actor.name} closed the ${input.fund.name} fund with ${formatMoney(balance)} left.`,
+    payload: { ...fundPayload(input.fund, input.organizationName), balance },
+  };
+}
+
+/**
+ *   "$5,000.00 moved from Operating to Reserve: Annual contribution. Approved by …"
+ * Owners see it only when both funds are owner-visible (Q1).
+ */
+export function buildFundTransferDoneEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly transferId: string;
+  readonly from: FundSubject;
+  readonly to: FundSubject;
+  readonly amount: unknown;
+  readonly reason: string;
+  readonly approvedBy: readonly string[];
+  readonly reference?: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const amount = toLedgerAmount(input.amount);
+  const reason = input.reason.trim();
+  const tail = reason ? `: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : ".";
+  const by = input.approvedBy.length ? ` Approved by ${andList(input.approvedBy)}.` : "";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "fund_transfer_done",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: fundVisibility("fund_transfer_done", input.from.ownerVisible && input.to.ownerVisible),
+    summary: `${formatMoney(amount)} moved from ${input.from.name} to ${input.to.name}${tail}${by}`,
+    payload: {
+      organization_name: input.organizationName,
+      transfer_id: input.transferId,
+      from_fund: { fund_id: input.from.fundId, name: input.from.name },
+      to_fund: { fund_id: input.to.fundId, name: input.to.name },
+      amount,
+      reason,
+      approved_by: [...input.approvedBy],
+      reference: input.reference ?? null,
+    },
+  };
+}

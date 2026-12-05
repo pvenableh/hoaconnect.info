@@ -345,7 +345,7 @@ Status: ☐ not started · ◐ in progress · ☑ merged · ✗ blocked (say why
 
 Outline only. The build order in `docs/spec-funds.md` (S1) replaces this table.
 
-Progress against the spec's build order (2026-12-04): step 1 ☑ committed, dry-run only, step 2 ☑ applied 2026-12-04 on the operator's approval, second run skipped everything, generated types match except `payment_allocations.amount` and `fund_transfers.amount`, whose columns are NOT NULL but were created with `meta.required` false (script fixed; live meta flag set on the operator's approval, so the types now match); step 3 ☑ committed. Open for step 11: `dueToFunds` ignores expenses tagged to a non-operating fund but paid from the operating account (Q9), so it overstates what Operating owes in that case.
+Progress against the spec's build order (2026-12-04): step 1 ☑ committed, dry-run only, step 2 ☑ applied 2026-12-04 on the operator's approval, second run skipped everything, generated types match except `payment_allocations.amount` and `fund_transfers.amount`, whose columns are NOT NULL but were created with `meta.required` false (script fixed; live meta flag set on the operator's approval, so the types now match); step 3 ☑ committed. Step 4 ☑ committed (32 route tests). Carried to step 8: the Q6 "committed" figure beside each fund balance. Open for step 11: `dueToFunds` ignores expenses tagged to a non-operating fund but paid from the operating account (Q9), so it overstates what Operating owes in that case.
 
 | Id | Model | Depends on | Package | Done when | Status |
 |---|---|---|---|---|---|
