@@ -1,13 +1,16 @@
 # Plan — Funds, receivables, bank accounts and QuickBooks
 
-> Drafted 2026-12-03. Companion to [plan-payhoa-parity.md](plan-payhoa-parity.md)
+> Drafted 2026-12-03, re-based 2026-12-04 on `main` at `ca57a47d` (after the
+> package upgrade and the Decisions, Ideas, Spaces and Pages blocks). Companion to [plan-payhoa-parity.md](plan-payhoa-parity.md)
 > (billing engine, bank feed, reference reports) and [ROADMAP.md](ROADMAP.md).
 > Status: **proposed — nothing here is built** except the transition handover
 > checklist (`3e1fb31d`).
 >
 > This plan is written to be run by a **conductor session** that hands each work
-> package to a nested session on the cheapest model that can do it. See §8 before
-> starting any work.
+> package to a nested session on the cheapest model that can do it. It follows
+> the conductor conventions of
+> [plan-community-building-blocks.md](plan-community-building-blocks.md), which
+> may still be running in another session. See §8 before starting any work.
 
 ---
 
@@ -40,7 +43,11 @@ Package **P0.1** amends ROADMAP and plan-payhoa-parity to match.
 
 ## 1. Where the code is today
 
-Checked 2026-12-03 on `main` at `8a84f4b1`.
+Checked 2026-12-04 on `main` at `ca57a47d`. The conductor re-checks this
+section in package S1 before anything is built; treat line references as hints.
+
+- Stack after the upgrade: Nuxt 4.7, `@directus/sdk` 27, Vitest 5, Stripe 20,
+  Node 24. Types live in `core/types/directus.ts`.
 
 - Money in: `payment_requests` (charges) and `payment_transactions`. Money out:
   `payment_expenses`. Schedules, late fees and saved methods shipped with the
@@ -56,8 +63,20 @@ Checked 2026-12-03 on `main` at `8a84f4b1`.
   or date, and writes `stripe_payment_intent_id: manual_<chargeId>`, a unique
   value that blocks a second partial payment on the same charge.
 - Not built: bank feed (Plaid), `hoa_financial_reports`, budgets, any
-  QuickBooks code. `payment_plans` was optional in the billing-engine phase;
-  check whether it shipped before the assessment wizard relies on it.
+  QuickBooks code, and `payment_plans` (it is not in
+  `scripts/create-billing-engine.ts`), so assessment installments are plain
+  dated charges in Phase 1.
+- A `billing` manager grant ("Invoices and payments") already exists in
+  `core/shared/transition/grants.ts` with `gate: null`, meaning nothing enforces
+  it yet. The receivables workspace wires that key; it does not add a new one.
+- Owner balances are computed in `core/shared/money/member-balance.ts`; credits
+  and allocations must flow through it, not beside it.
+- Connections (`docs/spec-connections.md`) is adding per-org encrypted secret
+  storage and a connector pattern. Plaid and QuickBooks reuse it; they do not
+  invent their own.
+- Module enforcement is client-only today. The building-blocks plan builds a
+  server-side module check in the first block that needs it; finance levels
+  (§7) reuse that check, or build it if it has not landed.
 - Every org on the Directus instance is test data. No migration scripts are
   needed; schema scripts may reshape rows freely.
 
@@ -65,7 +84,7 @@ Checked 2026-12-03 on `main` at `8a84f4b1`.
 
 ## 2. Funds
 
-**Schema** (`scripts/create-funds.ts`, idempotent, `pnpm create:funds`)
+**Schema** (`scripts/create-funds-collections.ts`, idempotent, `pnpm create:funds`)
 
 - `finance_funds`: `organization`, `name`, `kind`
   (`operating | reserve | special_assessment | other`), `status`
@@ -133,9 +152,9 @@ For a treasurer or a property manager taking payments outside the app.
 - `record.post.ts` is replaced by a route that takes amount, method, reference,
   date and explicit allocations, and uses a generated reference instead of
   `manual_<chargeId>`.
-- Managers get this through a new `payments` area grant, **off** by default for
-  existing managers (the grant tests already assert that new grants default
-  off).
+- Managers get this through the existing `billing` grant, which gains a real
+  gate (`core/server/utils/billing-access.ts`). It stays **off** for any
+  manager who does not already hold it.
 - Aging by fund; per-unit statement PDF by fund; reminders and credits visible
   to the owner on their own ledger.
 - Later, with the bank feed: a deposit row suggests matching open charges.
@@ -233,29 +252,62 @@ Fable is not used unless the escalation rule below is met.
 
 ### Conductor rules
 
-1. **One package, one session, fresh context.** Never fork the conductor's
-   conversation into a worker. The brief is: the package id, "read
-   `docs/plan-funds-and-ar.md` §N", the files in scope, and the done-when line.
-   Do not paste plan text into briefs.
-2. **Workers in their own worktree**, one writer per set of files. Packages
-   marked parallel in §9 touch disjoint files and may run at the same time;
-   everything else is sequential.
-3. **Workers report in ten lines or fewer**: what changed, the test command and
+These match plan-community-building-blocks.md. Where they differ it is to cut
+tokens or to keep two conductors from colliding.
+
+1. **Spec first, per phase.** The conductor has a worker write
+   `docs/spec-<phase>.md` from the codebase as it is: records, who sees what,
+   routes, pages, tests and a numbered build order. The package tables in §9
+   are the starting outline; the spec's build order replaces them once
+   committed.
+2. **Questions go to the operator before any build starts.** Record the answers
+   in a "Decided" section of the spec and commit it. §10 lists the known ones.
+3. **One package, one session, fresh context.** Never fork the conductor's
+   conversation into a worker. The brief is: the package id, the spec section
+   to read, the files in scope, and the done-when line. Do not paste spec or
+   plan text into briefs.
+4. **Workers report in ten lines or fewer**: what changed, the test command and
    its result, anything left undone. No diffs in the report.
-4. **The conductor verifies, it does not re-read.** For each finished package:
-   `git diff --stat` on the branch, run the package's test command, and read
-   only the files the done-when line names. A report is a claim, not proof.
-5. **Merging.** The user's kickoff prompt authorizes merging each verified
-   branch into local `main`. Never push. If a package fails verification, send
-   the failure back to the same session; do not start a new one.
-6. **Checks sized to the change.** Per package: its own tests and lint on the
-   touched files. Full suite and typecheck once, in the phase's review package.
-7. **Schema packages run alone.** Anything that runs a `scripts/create-*.ts`
-   against Directus finishes, including `pnpm generate:types` and
-   `pnpm setup:permissions`, before any dependent package starts.
-8. **Stop and ask the user** for: anything needing an account or key (Plaid,
-   Intuit), pricing, the open decisions in §10, or a Fable escalation.
+5. **The conductor verifies, it does not re-read.** For each finished package:
+   `git diff --stat`, the package's test command, and only the files the
+   done-when line names. A report is a claim, not proof.
+6. **Schema and permissions need the operator each time.** Collection scripts,
+   `scripts/setup-directus-permissions.ts` and field drops are prepared with
+   `--dry-run` and applied only on the operator's approval for that action. New
+   collections start at permission level none; access is through
+   `/api/org/...` routes on the app token. Types are hand-written with the
+   script, then `pnpm generate:types` must match them after it is applied.
+7. **Checks sized to the change.** Per package: its own tests and lint on the
+   touched files. `pnpm vitest run` and `pnpm typecheck` once, in the phase's
+   review package.
+8. **Stop and ask the operator** for: schema application, anything needing an
+   account or key (Plaid, Intuit), pricing, an unanswered question in §10, or a
+   Fable escalation.
 9. After each phase, update §9 and stop. One phase per conductor run.
+
+### Working beside the building-blocks plan
+
+That plan commits straight to `main` from the main checkout and may have
+uncommitted work there at any moment.
+
+- **Never work in the main checkout while it is dirty with someone else's
+  files.** Run `git status` first. If the building-blocks plan is still running,
+  this plan lives in one worktree on branch `funds-ar`; every worker uses that
+  worktree, one writer at a time, or its own worktree cut from `funds-ar`.
+- **Merge `main` into `funds-ar` before every package**, so conflicts surface
+  one package at a time.
+- **Merge `funds-ar` into `main` only at the end of a phase**, after the review
+  package, and only when the operator says so. Never push.
+- **Files both plans edit.** Expect conflicts and keep edits to them small and
+  additive: `core/shared/export/collections.ts`,
+  `scripts/setup-directus-permissions.ts`, `core/shared/nav/registry.ts`,
+  `tests/shared/fixtures/nav-gate-baseline.json`,
+  `core/shared/transition/grants.ts`, `core/shared/ledger/events.ts` and
+  `entries.ts`, `core/types/directus.ts`, `package.json` scripts.
+- **One Directus instance.** Both plans apply schema to it. Funds scripts only
+  add; they never drop or rename anything another block created.
+- Phase 0 is documents and research only, so it can run at once. Phases 4 and 5
+  wait for Connections to be applied.
 
 ### Standing constraints for every worker brief
 
@@ -267,7 +319,9 @@ Fable is not used unless the escalation rule below is met.
 - Never edit `app/components/ui`; wrap shadcn in a project component.
 - Creates through the app token are authored as the token's user; set the real
   author in a second write.
-- Cut Directus read counts instead of parallelizing them.
+- Directus reads serialize: cut the read count, do not just parallelize.
+- Files are record files served through the asset proxy.
+- Every org is test data. No migration or backfill is needed.
 - Never read `node_modules/`, `.nuxt/`, `.output/`, `dist/`, `.claude/worktrees/`
   or lockfiles.
 
@@ -285,19 +339,25 @@ Status: ☐ not started · ◐ in progress · ☑ merged · ✗ blocked (say why
 | R1 | Haiku | Plaid: accounts per connection, statement coverage, pricing per connection, production review steps. Official docs only | A short findings section appended to this file, with links | ☐ |
 | R2 | Haiku | QuickBooks Online: class-tracking tiers, API metering and cost, app review, webhook entities, token lifetime | Same | ☐ |
 | R3 | Haiku | Stripe Connect Express: multiple external accounts and payouts to a chosen one | Same, with a yes/no | ☐ |
+| S1 | Opus | `docs/spec-funds.md` for Phase 1: re-check §1 against the code, then records, visibility, routes, pages, tests, numbered build order, and the questions from §10 that Phase 1 needs | Spec committed with a "Questions" section; the operator's answers recorded under "Decided" before P1.1 starts | ☐ |
 
 ### Phase 1 — Funds and allocation
 
+Outline only. The build order in `docs/spec-funds.md` (S1) replaces this table.
+
 | Id | Model | Depends on | Package | Done when | Status |
 |---|---|---|---|---|---|
-| P1.1 | Sonnet | — | `scripts/create-funds.ts`: collections and fields in §2 and §3, seeds, export map, permissions, types | Script is idempotent on a second run; types regenerated | ☐ |
-| P1.2 | Opus | — (parallel with P1.1) | `core/shared/funds/`: `allocate.ts`, `balances.ts`, `assessment.ts`, pure, with tests | Tests cover partial, mixed, overpayment, apply order, refund reversal, rounding to the cent | ☐ |
+| P1.1 | Sonnet | S1 | `scripts/create-funds-collections.ts` (`pnpm create:funds`): collections and fields in §2 and §3 at permission level none, seeds, export map entries, hand-written types | `--dry-run` output shown to the operator and applied on approval; idempotent on a second run; `pnpm generate:types` matches the hand-written types | ☐ |
+| P1.2 | Opus | S1 (parallel with P1.1) | `core/shared/funds/`: `allocate.ts`, `balances.ts`, `assessment.ts`, pure, with tests | Tests cover partial, mixed, overpayment, apply order, refund reversal, rounding to the cent | ☐ |
 | P1.3 | Sonnet | P1.1, P1.2 | Write paths: webhook writes allocations for every charge id; fund on charge, schedule and expense routes; `fund_transfers` routes with approvals | `tests/server/stripe-webhook*.test.ts` extended and passing; replayed webhook writes no duplicate allocations | ☐ |
 | P1.4 | Sonnet | P1.1, P1.2 (parallel with P1.3) | Per-fund reports in `core/shared/reporting/ledger.ts`, `FinancialsReport.vue` and the PDF | Fund filter and per-fund balances; existing report tests still pass | ☐ |
 | P1.5 | Sonnet | P1.3 | UI: Settings → Funds, fund picker on charge, schedule and expense forms, special assessment wizard, owner statement grouped by fund | Verified in the browser preview on a test org, light and dark, phone width | ☐ |
 | P1.6 | Opus | all | Review of the phase's money paths, then full suite and typecheck | Findings fixed or listed here; suite green | ☐ |
 
 ### Phase 2 — Finance levels and reference reports
+
+Starts with its own spec package (`docs/spec-finance-levels.md`, Opus), as does
+every later phase.
 
 | Id | Model | Depends on | Package | Done when | Status |
 |---|---|---|---|---|---|
@@ -310,20 +370,22 @@ Status: ☐ not started · ◐ in progress · ☑ merged · ✗ blocked (say why
 
 | Id | Model | Depends on | Package | Done when | Status |
 |---|---|---|---|---|---|
-| P3.1 | Sonnet | Phase 1 | Replace `record.post.ts`: amount, method, reference, date, allocations; `payments` area grant | Two partial payments on one charge both record; manager without the grant gets 403 | ☐ |
+| P3.1 | Sonnet | Phase 1 | Replace `record.post.ts`: amount, method, reference, date, allocations; a real gate for the existing `billing` grant | Two partial payments on one charge both record; manager without the grant gets 403 | ☐ |
 | P3.2 | Sonnet | P3.1 | Receive-payments screen with batch deposits | Verified in the browser preview | ☐ |
 | P3.3 | Sonnet | P3.1 (parallel with P3.2) | Aging by fund, per-unit statement PDF by fund, credits on the owner ledger | Report tests pass | ☐ |
 | P3.4 | Opus | all | Review, full suite, typecheck | Suite green | ☐ |
 
 ### Phase 4 — Bank accounts (needs Plaid keys from the user)
 
-Packages are cut after R1 lands and the user has a Plaid account. Outline:
+Packages are cut after R1 lands, Connections is applied and the user has a
+Plaid account. Tokens are stored through the Connections secret storage. Outline:
 schema and sync worker; account-to-fund mapping and feed UI; transfer pairing
 and deposit matching; review.
 
 ### Phase 5 — QuickBooks Online (needs an Intuit developer app from the user)
 
-Packages are cut after R2 lands and decision 2 in §10 is made. Outline:
+Packages are cut after R2 lands, Connections is applied and decision 2 in §10
+is made. Tokens are stored through the Connections secret storage. Outline:
 connection and token storage; unit-to-customer matching; mirror with backfill;
 push mode; final-sync transition step; review.
 
@@ -344,11 +406,8 @@ push mode; final-sync transition step; review.
 
 ## 11. Kickoff prompt for the conductor
 
-Start the conductor session on Opus, then paste:
+Open a new session in this repo, set its model to Opus, then paste:
 
-> You are the conductor for `docs/plan-funds-and-ar.md`. Read §8 and §9 and
-> follow the conductor rules exactly. Run Phase 0, then Phase 1, starting one
-> nested session per package on the model the table names. Do not use Fable
-> unless the escalation rule is met, and tell me first. After you verify a
-> package, merge its branch into local main; never push. Update the status
-> column as you go and stop at the end of Phase 1.
+```text
+Run docs/plan-funds-and-ar.md as conductor. Read §8 and §9 first and follow the conductor rules exactly. Check git status: if another session has work in the main checkout, set up the funds-ar worktree as §8 says. Run Phase 0 now: P0.1 and R1 to R3 on Haiku, S1 on Opus, each in its own fresh nested session. Bring me the spec's questions and stop. After I answer, build Phase 1 step by step in fresh sessions on the model each step names. Do not use Fable unless the escalation rule is met, and tell me first. Commit locally, never push, and ask me before applying any schema or merging funds-ar into main.
+```
