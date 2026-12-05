@@ -212,12 +212,24 @@ interface StoredRow {
  * Take a refund back off one transaction's allocations (credit first, then
  * newest due first, Q11), as `refund` rows keyed by `refundRef`. A refund
  * whose rows are already written (a run that stopped before the transaction
- * was updated) reuses them instead of writing a second set. The charges move
- * by the same lines.
+ * was updated) reuses them instead of writing a second set, and moves only the
+ * charges that do not show it yet. The charges move by the same lines. The
+ * webhook runs this before it writes the transaction's net, so a failure here
+ * is retried by Stripe.
  */
 export async function reverseTransaction(
   directus: Client,
-  input: AllocContext & { refundCents: number; refundRef: string },
+  input: AllocContext & {
+    refundCents: number;
+    refundRef: string;
+    /**
+     * Stripe's cumulative refunded amount on the charge, with `refundRef`'s
+     * prefix (`<charge id>:`): the reversal is capped at this less what refund
+     * rows under that prefix already took back, so a refund whose rows were
+     * written by a run that then failed is never taken back again by a later one.
+     */
+    refundedToDateCents?: number;
+  },
 ): Promise<{ lines: AllocLine[]; paidChargeIds: string[] }> {
   const rows = ((await directus.request(
     readItems("payment_allocations" as never, {
@@ -243,7 +255,11 @@ export async function reverseTransaction(
   const already = rows.filter((r) => r.kind === "refund" && r.refund_ref === input.refundRef);
   let lines: AllocLine[];
   if (already.length) {
-    lines = already.map(asLine);
+    // A resend after a run that wrote the rows but stopped before every charge
+    // moved (or before the transaction's net was written). Move only the
+    // charges that do not show the refund yet, so a charge is never reversed
+    // twice.
+    lines = await linesNotYetOnCharges(directus, input.orgId, already.map(asLine), charges);
   } else {
     const meta = new Map(charges.map((c) => [String(c.id), c]));
     const stored: StoredAlloc[] = rows.map((r) => {
@@ -251,15 +267,53 @@ export async function reverseTransaction(
       const c = line.chargeId ? meta.get(line.chargeId) : undefined;
       return { ...line, dueDate: c?.due_date ?? null, requestType: c?.request_type ?? null, createdAt: c?.date_created ?? null };
     });
-    lines = reverseAllocations(input.refundCents, stored);
+    let refundCents = input.refundCents;
+    if (input.refundedToDateCents != null) {
+      const prefix = input.refundRef.slice(0, input.refundRef.lastIndexOf(":") + 1);
+      const taken = -rows
+        .filter((r) => r.kind === "refund" && !!prefix && String(r.refund_ref ?? "").startsWith(prefix))
+        .reduce((s, r) => s + cents(r.amount), 0);
+      refundCents = Math.max(0, Math.min(refundCents, input.refundedToDateCents - taken));
+    }
+    lines = reverseAllocations(refundCents, stored);
     const back = -lines.reduce((s, l) => s + l.amountCents, 0);
-    if (back < input.refundCents) {
-      console.warn(`[allocations] refund ${input.refundRef}: ${input.refundCents - back} cents more than the allocations held`);
+    if (back < refundCents) {
+      console.warn(`[allocations] refund ${input.refundRef}: ${refundCents - back} cents more than the allocations held`);
     }
     await writeRows(directus, lines, input);
   }
   const paidChargeIds = await applyChargeUpdates(directus, lines, charges);
   return { lines, paidChargeIds };
+}
+
+/**
+ * Of a refund's stored lines, those whose charge has not moved yet. A charge
+ * has moved when its `amount_paid` already equals the sum of every allocation
+ * on it (the refund rows included); one read, only on a resend.
+ */
+async function linesNotYetOnCharges(
+  directus: Client,
+  orgId: string,
+  lines: AllocLine[],
+  charges: AllocChargeRow[],
+): Promise<AllocLine[]> {
+  const ids = [...new Set(lines.map((l) => l.chargeId).filter((x): x is string => !!x))];
+  if (!ids.length) return [];
+  const onCharges = ((await directus.request(
+    readItems("payment_allocations" as never, {
+      filter: { payment_request: { _in: ids }, organization: { _eq: orgId } },
+      fields: ["payment_request", "amount"],
+      limit: -1,
+    } as any),
+  )) ?? []) as Array<{ payment_request?: unknown; amount: unknown }>;
+  const sum = new Map<string, number>();
+  for (const r of onCharges) {
+    const id = idOf(r.payment_request);
+    if (id) sum.set(id, (sum.get(id) ?? 0) + cents(r.amount));
+  }
+  const paid = new Map(charges.map((c) => [String(c.id), cents(c.amount_paid)]));
+  const moved = new Set(ids.filter((id) => paid.has(id) && paid.get(id) === Math.max(0, sum.get(id) ?? 0)));
+  return lines.filter((l) => l.chargeId && !moved.has(l.chargeId));
 }
 
 /**

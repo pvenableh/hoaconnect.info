@@ -96,6 +96,23 @@ describe("fundBalances", () => {
   });
 });
 
+describe("dueToFunds — opening dates", () => {
+  it("cuts rows dated before the other fund's opening date: they are inside its opening balance", () => {
+    expect(
+      dueToFunds({
+        operatingFundId: "op",
+        funds: [{ id: "op", opening_balance_date: null }, { id: "res", opening_balance_date: "2026-03-01" }],
+        allocations: [
+          { fund: "res", kind: "payment", amount: 400, date: "2026-02-15" },
+          { fund: "res", kind: "payment", amount: 100, date: "2026-03-01" },
+        ],
+        transfers: [{ from_fund: "op", to_fund: "res", amount: 300, status: "done", date: "2026-02-20" }],
+        expenses: [{ fund: "res", status: "paid", amount: 50, paid_date: "2026-01-10" }],
+      }),
+    ).toEqual([{ from: "op", to: "res", amountCents: 10000 }]);
+  });
+});
+
 describe("dueToFunds (Q9: all money lands in the operating account)", () => {
   it("nets money received for other funds against done transfers", () => {
     const out = dueToFunds({

@@ -3,6 +3,9 @@ import {
   allocatePayment,
   applyCredit,
   chargeUpdates,
+  creditCoverage,
+  heldCreditByTransaction,
+  planCreditApplications,
   reverseAllocations,
   type AllocCharge,
   type StoredAlloc,
@@ -218,5 +221,65 @@ describe("chargeUpdates", () => {
       { id: "a", amount_paid: 0, amount_remaining: 0 + 100, status: "overdue" },
     ]);
     expect(chargeUpdates([{ kind: "payment", chargeId: "a", fundId: OP, amountCents: 99999 }], [{ id: "a", amount: 10, amount_paid: 0 }], now)[0]!.amount_paid).toBe(10);
+  });
+});
+
+describe("held credit, applied by the billing worker", () => {
+  it("is held per transaction and member, net of what was applied or refunded", () => {
+    const held = heldCreditByTransaction([
+      { transaction: "t1", member: "m1", payment_request: null, amount: "50.00", date: "2026-03-01" },
+      { transaction: "t1", member: "m1", payment_request: null, amount: "-20.00", date: "2026-03-05" },
+      { transaction: "t1", member: "m1", payment_request: "c1", amount: "20.00", date: "2026-03-05" },
+      { transaction: { id: "t2" }, member: { id: "m1" }, payment_request: null, amount: "10.00", date: "2026-02-01" },
+      { transaction: "t3", member: "m2", payment_request: null, amount: "5.00", date: "2026-02-01" },
+      { transaction: "t3", member: "m2", payment_request: null, amount: "-5.00", date: "2026-02-02" },
+    ]);
+    expect(held).toEqual([
+      { transactionId: "t1", memberId: "m1", cents: 3000, date: "2026-03-01" },
+      { transactionId: "t2", memberId: "m1", cents: 1000, date: "2026-02-01" },
+    ]);
+  });
+
+  it("applies the oldest credit first to the member's own charges, each under its own transaction, never twice", () => {
+    const plans = planCreditApplications(
+      [
+        { transactionId: "t1", memberId: "m1", cents: 3000, date: "2026-03-01" },
+        { transactionId: "t2", memberId: "m1", cents: 1000, date: "2026-02-01" },
+        { transactionId: "t9", memberId: "m2", cents: 9999, date: "2026-01-01" },
+      ],
+      [
+        { ...ch("a", 2500, "2026-04-01", { fundId: "res" }), memberId: "m1" },
+        { ...ch("b", 5000, "2026-05-01"), memberId: "m1" },
+        { ...ch("x", 0, "2026-04-01"), memberId: "m2" },
+      ],
+      "due_date_then_type",
+      OP,
+    );
+    expect(plans).toEqual([
+      {
+        transactionId: "t2",
+        memberId: "m1",
+        lines: [
+          { kind: "credit_applied", chargeId: "a", fundId: "res", amountCents: 1000 },
+          { kind: "credit_applied", chargeId: null, fundId: OP, amountCents: -1000 },
+        ],
+      },
+      {
+        transactionId: "t1",
+        memberId: "m1",
+        lines: [
+          { kind: "credit_applied", chargeId: "a", fundId: "res", amountCents: 1500 },
+          { kind: "credit_applied", chargeId: "b", fundId: OP, amountCents: 1500 },
+          { kind: "credit_applied", chargeId: null, fundId: OP, amountCents: -3000 },
+        ],
+      },
+    ]);
+    for (const p of plans) expect(sum(p.lines)).toBe(0);
+  });
+
+  it("creditCoverage says what each charge will take, for the owner's Pay amount", () => {
+    const cover = creditCoverage(3000, [ch("late", 5000, "2026-05-01"), ch("early", 2000, "2026-04-01")], "due_date_then_type");
+    expect(Object.fromEntries(cover)).toEqual({ early: 2000, late: 1000 });
+    expect(creditCoverage(0, [ch("a", 100, null)], "due_date_then_type").size).toBe(0);
   });
 });

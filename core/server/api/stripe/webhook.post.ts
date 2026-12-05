@@ -439,6 +439,28 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 			return;
 		}
 
+		// Take it back off the payment's allocations (allocate.ts): credit
+		// first, then newest due first, as `refund` rows keyed by the charge
+		// and its refunded-to-date amount; the charges move by the same lines.
+		// BEFORE the transaction's net is written: the net is the delta guard,
+		// so a reversal that fails here throws, Stripe resends, and the resend
+		// still sees a delta and finishes the reversal (reverseTransaction
+		// reuses rows already written under this refund_ref and moves only the
+		// charges that do not show them yet).
+		const txOrg = typeof transaction.organization === 'string' ? transaction.organization : transaction.organization?.id;
+		if (txOrg) {
+			const { paidChargeIds } = await reverseTransaction(directus, {
+				orgId: txOrg,
+				transactionId: transaction.id,
+				memberId: (typeof transaction.member === 'string' ? transaction.member : transaction.member?.id) || null,
+				date: allocationDate(),
+				refundCents: Math.round(plan.delta * 100),
+				refundRef: `${charge.id}:${charge.amount_refunded}`,
+				refundedToDateCents: charge.amount_refunded,
+			});
+			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(txOrg, id);
+		}
+
 		await directus.request(
 			updateItem('payment_transactions', transaction.id, {
 				status: plan.status,
@@ -446,26 +468,6 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 				stripe_charge_id: charge.id,
 			})
 		);
-
-		// Take it back off the payment's allocations (allocate.ts): credit
-		// first, then newest due first, as `refund` rows keyed by the charge
-		// and its refunded-to-date amount; the charges move by the same lines.
-		const txOrg = typeof transaction.organization === 'string' ? transaction.organization : transaction.organization?.id;
-		if (txOrg) {
-			try {
-				const { paidChargeIds } = await reverseTransaction(directus, {
-					orgId: txOrg,
-					transactionId: transaction.id,
-					memberId: (typeof transaction.member === 'string' ? transaction.member : transaction.member?.id) || null,
-					date: allocationDate(),
-					refundCents: Math.round(plan.delta * 100),
-					refundRef: `${charge.id}:${charge.amount_refunded}`,
-				});
-				for (const id of paidChargeIds) await closeWaiversOfPaidCharge(txOrg, id);
-			} catch (err) {
-				console.error('Error reversing allocations for refund:', charge.id, err);
-			}
-		}
 
 		await recordRefundInLedger(directus, {
 			organizationId: (typeof transaction.organization === 'string' ? transaction.organization : transaction.organization?.id) || null,
@@ -478,7 +480,10 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 			fullyRefunded: plan.fullyRefunded,
 		});
 	} catch (err) {
+		// Rethrown: the webhook answers with an error and Stripe resends. The
+		// net is written last, so a resend sees the same delta and completes.
 		console.error('Error updating refunded transaction:', err);
+		throw err;
 	}
 }
 

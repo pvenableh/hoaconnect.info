@@ -149,6 +149,98 @@ export function applyCredit(
   return lines;
 }
 
+/** Credit a member still holds from one transaction (its `credit` rows less what was applied or refunded). */
+export interface HeldCredit {
+  transactionId: string;
+  memberId: string;
+  cents: number;
+  /** The transaction's day, oldest credit applied first. */
+  date?: string | null;
+}
+
+const refOf = (v: unknown): string | null =>
+  v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
+
+/**
+ * Held credit per (transaction, member), from allocation rows: the rows with
+ * no charge (`credit` in; the credit side of `credit_applied` and credit
+ * refunds out). A `credit_applied` row must carry the transaction its credit
+ * came from (`transaction` is required, and a later refund of that transaction
+ * then reaches the charges its credit paid), so credit is held per transaction.
+ */
+export function heldCreditByTransaction(
+  rows: Array<{ transaction?: unknown; member?: unknown; payment_request?: unknown; amount: unknown; date?: string | null }>,
+): HeldCredit[] {
+  const held = new Map<string, HeldCredit>();
+  for (const r of rows) {
+    if (refOf(r.payment_request) != null) continue;
+    const transactionId = refOf(r.transaction);
+    const memberId = refOf(r.member);
+    if (!transactionId || !memberId) continue;
+    const key = `${transactionId}|${memberId}`;
+    const cur = held.get(key) ?? { transactionId, memberId, cents: 0, date: null };
+    cur.cents += cents(r.amount);
+    const d = day(r.date);
+    if (d && (!cur.date || d < cur.date)) cur.date = d;
+    held.set(key, cur);
+  }
+  return [...held.values()].filter((h) => h.cents > 0);
+}
+
+/** One transaction's credit applied to its member's charges: the lines to write under that transaction. */
+export interface CreditApplication {
+  transactionId: string;
+  memberId: string;
+  lines: AllocLine[];
+}
+
+/**
+ * Apply every member's held credit to their open charges (`applyCredit`, in
+ * the community's apply order), oldest credit first. Each application's lines
+ * net to zero, so a transaction's allocations still sum to what it holds.
+ */
+export function planCreditApplications(
+  credits: HeldCredit[],
+  charges: Array<AllocCharge & { memberId: string }>,
+  order: ApplyOrder,
+  operatingFundId: string,
+): CreditApplication[] {
+  const remaining = new Map(charges.map((c) => [c.id, whole(c.remainingCents)]));
+  const byMember = new Map<string, Array<AllocCharge & { memberId: string }>>();
+  for (const c of charges) {
+    const list = byMember.get(c.memberId) ?? [];
+    list.push(c);
+    byMember.set(c.memberId, list);
+  }
+  const oldestFirst = [...credits].sort((a, b) => {
+    const d = byDue(a.date, b.date);
+    if (d !== 0) return d;
+    return a.transactionId < b.transactionId ? -1 : a.transactionId > b.transactionId ? 1 : 0;
+  });
+  const out: CreditApplication[] = [];
+  for (const cr of oldestFirst) {
+    const open = (byMember.get(cr.memberId) ?? [])
+      .map((c) => ({ ...c, remainingCents: remaining.get(c.id) ?? 0 }))
+      .filter((c) => c.remainingCents > 0);
+    if (!open.length) continue;
+    const lines = applyCredit(cr.cents, open, order, operatingFundId);
+    if (!lines.length) continue;
+    for (const l of lines) if (l.chargeId) remaining.set(l.chargeId, (remaining.get(l.chargeId) ?? 0) - l.amountCents);
+    out.push({ transactionId: cr.transactionId, memberId: cr.memberId, lines });
+  }
+  return out;
+}
+
+/**
+ * How much of each open charge a member's held credit will pay when it is
+ * applied (the owner's Pay amount nets this), in cents by charge id.
+ */
+export function creditCoverage(creditCents: number, charges: AllocCharge[], order: ApplyOrder): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of applyCredit(creditCents, charges, order, "")) if (l.chargeId) out.set(l.chargeId, l.amountCents);
+  return out;
+}
+
 /**
  * Take a refund back off one transaction's allocations: unapplied credit
  * first, then charges newest due first (the reverse of the apply order). Each

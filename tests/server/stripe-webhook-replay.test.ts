@@ -206,6 +206,61 @@ describe("charge.refunded — partial, then full, each replayed", () => {
   });
 });
 
+describe("charge.refunded — a reversal that fails is retried, never doubled", () => {
+  beforeEach(async () => {
+    await deliver("payment_intent.succeeded.json");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  /** Fail the first write that matches, once. */
+  const failOnce = (when: (op: any) => boolean) => {
+    const real = db.request.bind(db);
+    let failed = false;
+    vi.spyOn(db, "request").mockImplementation(async (op: any) => {
+      if (!failed && when(op)) {
+        failed = true;
+        throw new Error("Directus hiccup");
+      }
+      return real(op);
+    });
+  };
+
+  it("the charge update fails: the webhook errors, the net stays, and Stripe's resend finishes the reversal once", async () => {
+    failOnce((op) => op.op === "updateItem" && op.collection === "payment_requests");
+    await expect(deliver("charge.refunded.partial.json")).rejects.toThrow("Directus hiccup");
+    expect(txns()[0]!.net_amount ?? null).not.toBe(200);
+    expect(request()).toMatchObject({ amount_paid: 250 });
+
+    await deliver("charge.refunded.partial.json");
+    await deliver("charge.refunded.partial.json");
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50]);
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50 });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(ledger("payment_refunded")).toHaveLength(1);
+  });
+
+  it("the transaction update fails after the charge moved: the resend writes the net and does not move the charge again", async () => {
+    failOnce((op) => op.op === "updateItem" && op.collection === "payment_transactions");
+    await expect(deliver("charge.refunded.partial.json")).rejects.toThrow("Directus hiccup");
+    expect(request()).toMatchObject({ amount_paid: 200 });
+
+    await deliver("charge.refunded.partial.json");
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50]);
+    expect(request()).toMatchObject({ amount_paid: 200, amount_remaining: 50 });
+    expect(txns()[0]).toMatchObject({ net_amount: 200 });
+    expect(allocSum()).toBe(20000);
+  });
+
+  it("a later refund after a failed one never takes the failed one's rows back a second time", async () => {
+    failOnce((op) => op.op === "updateItem" && op.collection === "payment_requests");
+    await expect(deliver("charge.refunded.partial.json")).rejects.toThrow("Directus hiccup");
+    await deliver("charge.refunded.full.json");
+    expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-50, -200]);
+    expect(allocSum()).toBe(0);
+    expect(txns()[0]).toMatchObject({ status: "refunded", net_amount: 0 });
+  });
+});
+
 describe("charge.refunded — one payment that covered two charges", () => {
   // The owner's "Pay" button and autopay send every charge a payment covers in
   // metadata.charge_ids. A $500 payment settles November ($250, due Nov 1) and

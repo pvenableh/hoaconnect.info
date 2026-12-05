@@ -376,6 +376,43 @@ export function entriesForFund(
   return entries.filter((e) => (e.fund ?? operatingId) === fundId);
 }
 
+/** One `fund_transfers` row as the report reads it. */
+export interface TransferLike {
+  from_fund?: string | { id: string } | null;
+  to_fund?: string | { id: string } | null;
+  amount?: Money;
+  status?: string | null;
+  date?: string | null;
+}
+
+/**
+ * One fund's done transfers as entries: a transfer into `fundId` is money in
+ * (`transfer_in`), one out of it money out (`transfer_out`), each tagged with
+ * that fund so `entriesForFund` and `entriesSinceFundOpenings` treat it like
+ * any other entry. No `fundId` (all funds) gives none: across every fund a
+ * transfer nets to zero and is neither income nor expense. A null side reads
+ * as `operatingId`; a transfer from a fund to itself gives none.
+ */
+export function transferEntriesForFund(
+  transfers: TransferLike[],
+  fundId: string | null | undefined,
+  operatingId: string | null
+): LedgerEntry[] {
+  if (!fundId) return [];
+  const out: LedgerEntry[] = [];
+  for (const t of transfers) {
+    if (t.status !== "done" || !t.date) continue;
+    const amount = toAmount(t.amount);
+    if (amount <= 0) continue;
+    const from = idOf(t.from_fund ?? null) ?? operatingId;
+    const to = idOf(t.to_fund ?? null) ?? operatingId;
+    if (from === to) continue;
+    if (to === fundId) out.push({ date: t.date, direction: "in", amount, category: "transfer_in", fund: fundId });
+    else if (from === fundId) out.push({ date: t.date, direction: "out", amount, category: "transfer_out", fund: fundId });
+  }
+  return out;
+}
+
 /** Income entries from paid/partially-paid requests (money actually collected). */
 export function incomeEntriesFromRequests(requests: RequestLike[]): LedgerEntry[] {
   const out: LedgerEntry[] = [];

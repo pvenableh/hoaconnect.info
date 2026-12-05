@@ -95,8 +95,17 @@ export default defineEventHandler(async (event) => {
   const op = (operating ?? [])[0] as { name?: string | null } | undefined;
   const withFund = <T extends { fund?: any }>(c: T) => ({ ...c, fundName: chargeFundName(c, op) });
 
+  // The member's held credit (rows with no charge), from the rows already read:
+  // the page's Pay button names no amount while credit is held, because the
+  // pay sheet nets the part of it this charge will take.
+  let creditCents = 0;
+  for (const a of (allocations ?? []) as Array<{ payment_request?: unknown; amount?: unknown }>) {
+    if (a.payment_request == null) creditCents += Math.round((Number(a.amount) || 0) * 100);
+  }
+
   return {
     charge: withFund(charge),
+    credit: Math.max(0, creditCents) / 100,
     lateFees: lateFees.map(withFund),
     payments: paymentsFromAllocations((allocations ?? []) as StoredAllocation[], id),
     approvals: (approvals ?? []).map(approvalView).filter((a: ChargeApprovalView | null): a is ChargeApprovalView => !!a),

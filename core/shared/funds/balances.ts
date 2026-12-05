@@ -178,7 +178,10 @@ export function fundCommitted(input: { funds: FundRow[]; expenses: ExpenseRow[] 
  * Operating. A negative figure means the fund owes Operating instead. Zero
  * pairs are left out. Transfers between two other funds do not touch the
  * operating account and are ignored. Opening balances are not counted: a
- * fund's opening balance is money it already held, wherever it was banked.
+ * fund's opening balance is money it already held, wherever it was banked —
+ * so, with `funds`, a row dated before that fund's `opening_balance_date` is
+ * inside its opening balance and cut, as `entriesSinceFundOpenings` cuts it
+ * from the report.
  */
 export function dueToFunds(input: {
   allocations: AllocRow[];
@@ -186,26 +189,37 @@ export function dueToFunds(input: {
   /** Paid expenses; others are skipped. Omitted means none. */
   expenses?: ExpenseRow[];
   operatingFundId: string;
+  /** The funds, for their opening-balance dates. Omitted: nothing is cut. */
+  funds?: readonly Pick<FundRow, "id" | "opening_balance_date">[];
 }): Array<{ from: string; to: string; amountCents: number }> {
   const op = input.operatingFundId;
   const owed = new Map<string, number>();
-  const add = (fund: string, c: number) => owed.set(fund, (owed.get(fund) ?? 0) + c);
+  const opens = new Map((input.funds ?? []).map((f) => [f.id, day(f.opening_balance_date)]));
+  // A row on `fund` counts unless it is dated before that fund's opening date.
+  const since = (fund: string, date: string | null | undefined) => {
+    const from = opens.get(fund);
+    const d = day(date);
+    return !from || !d || d >= from;
+  };
+  const add = (fund: string, c: number, date?: string | null) => {
+    if (since(fund, date)) owed.set(fund, (owed.get(fund) ?? 0) + c);
+  };
 
   for (const a of input.allocations) {
     const id = refId(a.fund) ?? op;
-    if (id !== op) add(id, cents(a.amount));
+    if (id !== op) add(id, cents(a.amount), a.date);
   }
   for (const e of input.expenses ?? []) {
     if (e.status !== "paid") continue;
     const id = refId(e.fund) ?? op;
-    if (id !== op) add(id, -cents(e.amount));
+    if (id !== op) add(id, -cents(e.amount), e.paid_date ?? e.expense_date);
   }
   for (const t of input.transfers) {
     if (t.status !== "done") continue;
     const from = refId(t.from_fund) ?? op;
     const to = refId(t.to_fund) ?? op;
-    if (from === op && to !== op) add(to, -cents(t.amount));
-    else if (to === op && from !== op) add(from, cents(t.amount));
+    if (from === op && to !== op) add(to, -cents(t.amount), t.date);
+    else if (to === op && from !== op) add(from, cents(t.amount), t.date);
   }
 
   const out: Array<{ from: string; to: string; amountCents: number }> = [];

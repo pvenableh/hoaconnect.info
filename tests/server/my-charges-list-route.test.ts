@@ -32,6 +32,7 @@ beforeEach(() => {
   memberOf = [LENOX];
   TABLES = {
     finance_funds: [{ id: "f-op", organization: LENOX, kind: "operating", name: "Operating" }],
+    hoa_organizations: [{ id: LENOX, allocation_order: "due_date_then_type" }],
     payment_requests: [
       charge({ id: "c-dues" }),
       charge({ id: "c-roof", request_type: "assessment", fund: { id: "f-roof", name: "Roof Assessment" } }),
@@ -79,6 +80,19 @@ describe("a resident's own charges", () => {
 
   it("returns the credit they hold, from their own allocations only", async () => {
     expect((await call()).credit).toBe(25);
+  });
+
+  it("says how much of each open charge the held credit will pay, oldest due first, so Pay can net it", async () => {
+    TABLES.payment_requests[0]!.due_date = "2026-12-01";
+    TABLES.payment_requests[1]!.due_date = "2026-11-01";
+    TABLES.payment_requests[1]!.amount = "10.00";
+    const by = Object.fromEntries((await call()).charges.map((c: any) => [c.id, c.credit_covers]));
+    expect(by).toEqual({ "c-roof": 10, "c-dues": 15 });
+  });
+
+  it("no credit covers nothing", async () => {
+    TABLES.payment_allocations = TABLES.payment_allocations.filter((a) => a.payment_request);
+    expect((await call()).charges.every((c: any) => c.credit_covers === 0)).toBe(true);
   });
 
   it("is 403 for a non-member and 400 without a community", async () => {

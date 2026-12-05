@@ -9,6 +9,7 @@ import {
   entriesForFund,
   entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
+  transferEntriesForFund,
   summarize,
   monthlySeries,
   byCategory,
@@ -65,8 +66,10 @@ const entries = computed(() => {
   const out = expenseEntriesFromExpenses(
     (props.expenses || []).map((e) => ({ ...e, fund: expenseFund.value.get(String(e.id)) ?? null }))
   );
+  // One fund's report counts its done transfers in and out (all funds: they net to zero).
+  const moved = transferEntriesForFund(props.fundData?.transfers || [], activeFund.value, operatingId.value);
   // Each entry dated before its own fund's opening balance is inside it.
-  return entriesSinceFundOpenings(entriesForFund([...income, ...out], activeFund.value, operatingId.value), funds.value, operatingId.value);
+  return entriesSinceFundOpenings(entriesForFund([...income, ...out, ...moved], activeFund.value, operatingId.value), funds.value, operatingId.value);
 });
 
 // Where the running balance starts: the chosen fund's, or every fund's summed
@@ -131,6 +134,7 @@ const CAT_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues", assessment: "Assessment", late_fee: "Late Fee",
   maintenance: "Maintenance", utilities: "Utilities", insurance: "Insurance",
   landscaping: "Landscaping", admin: "Administration", other: "Other",
+  transfer_in: "Transfers in", transfer_out: "Transfers out",
 };
 const catLabel = (c: string) => CAT_LABEL[c] || c;
 // UTC, like monthLabel: Directus date-only values ("2026-01-01") parse as UTC

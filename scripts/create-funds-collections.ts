@@ -369,8 +369,15 @@ async function extendExisting(): Promise<void> {
 
 async function seedFunds(): Promise<void> {
   console.log("\n🌱 Seeding Operating and Reserve funds");
+  // The org opening-balance fields go once Q10's drop is approved: read only
+  // those still on the instance (Directus refuses a request naming a missing
+  // field); without them Operating opens at 0.
+  const orgFields = ["id", "name"];
+  for (const f of ["opening_balance", "opening_balance_date"]) {
+    if (await exists(`/fields/hoa_organizations/${f}`)) orgFields.push(f);
+  }
   const orgs: { id: string; name: string; opening_balance?: number | string | null; opening_balance_date?: string | null }[] =
-    (await directusFetch("/items/hoa_organizations?limit=-1&fields=id,name,opening_balance,opening_balance_date"))?.data ?? [];
+    (await directusFetch(`/items/hoa_organizations?limit=-1&fields=${orgFields.join(",")}`))?.data ?? [];
   const fundsExist = !plannedCollections.has("finance_funds") && (await exists("/collections/finance_funds"));
   const have = new Map<string, Set<string>>();
   if (fundsExist) {

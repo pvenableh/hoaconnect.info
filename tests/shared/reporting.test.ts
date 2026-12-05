@@ -12,6 +12,7 @@ import {
   openingBalanceFromOrg,
   openingBalanceFromFunds,
   incomeEntriesFromAllocations,
+  transferEntriesForFund,
   entriesForFund,
   entriesSinceFundOpenings,
   toCsv,
@@ -418,5 +419,28 @@ describe("openingBalanceFromFunds", () => {
   });
   it("is zero with no funds", () => {
     expect(openingBalanceFromFunds([])).toEqual({ openingBalance: 0, openingBalanceAsOf: null });
+  });
+});
+
+describe("transferEntriesForFund", () => {
+  const transfers = [
+    { from_fund: "op", to_fund: "res", amount: "300.00", status: "done", date: "2026-03-01" },
+    { from_fund: { id: "res" }, to_fund: null, amount: 50, status: "done", date: "2026-04-01" },
+    { from_fund: "op", to_fund: "res", amount: 999, status: "approved", date: "2026-05-01" },
+    { from_fund: "pool", to_fund: "op", amount: 10, status: "done", date: "2026-05-01" },
+  ];
+  it("one fund: done transfers in are money in, out are money out, tagged with that fund", () => {
+    expect(transferEntriesForFund(transfers, "res", "op")).toEqual([
+      { date: "2026-03-01", direction: "in", amount: 300, category: "transfer_in", fund: "res" },
+      { date: "2026-04-01", direction: "out", amount: 50, category: "transfer_out", fund: "res" },
+    ]);
+    expect(transferEntriesForFund(transfers, "op", "op").map((e) => [e.direction, e.amount])).toEqual([
+      ["out", 300],
+      ["in", 50],
+      ["in", 10],
+    ]);
+  });
+  it("all funds: none (transfers net to zero)", () => {
+    expect(transferEntriesForFund(transfers, null, "op")).toEqual([]);
   });
 });

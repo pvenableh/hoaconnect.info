@@ -8,6 +8,10 @@
  * One run, per organization, in this order (see docs/billing-cron.md):
  *   1. generate   active schedules → engine → insert charges whose key is new,
  *                 then schedule.last_generated_period = newest period emitted
+ *   1b. credit    a member's held credit (an overpayment's `credit` rows) is
+ *                 applied to their open charges as `credit_applied` rows under
+ *                 the transaction it came from (docs/spec-funds.md Q3), before
+ *                 late fees, so a charge credit covers is never late
  *   2. late fees  every non-canceled charge → engine → insert late-fee charges;
  *                 open charges past the grace period are flipped to `overdue`
  *   3. autopay    members whose saved method's autopay_day is today → one
@@ -39,7 +43,7 @@
  *      NUXT_VAPID_SUBJECT, DEMO_ALLOW_EMAIL.
  */
 
-import { createDirectus, rest, staticToken, readItems, createItem, updateItem, readUsers, deleteItem } from "@directus/sdk";
+import { createDirectus, rest, staticToken, readItems, createItem, createItems, updateItem, readUsers, deleteItem } from "@directus/sdk";
 import Stripe from "stripe";
 import webpush from "web-push";
 // Reused app modules — imported by RELATIVE path (the `#core` alias is Nuxt-only).
@@ -56,6 +60,14 @@ import {
   type MethodLike,
 } from "../core/shared/billing/engine";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
+import {
+  DEFAULT_APPLY_ORDER,
+  chargeUpdates,
+  heldCreditByTransaction,
+  planCreditApplications,
+  type ApplyOrder,
+} from "../core/shared/funds/allocate";
+import { fromCents } from "../core/shared/money/charge-corrections";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
@@ -187,6 +199,7 @@ interface OrgRow {
   payment_grace_period_days?: number | null;
   stripe_connect_account_id?: string | null;
   connect_charges_enabled?: boolean | null;
+  allocation_order?: string | null;
 }
 
 interface ChargeRow extends ChargeLike {
@@ -298,6 +311,79 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
     console.log(`   schedule "${s.title}" → last_generated_period ${newest}`);
   }
   return inserted;
+}
+
+// ── 1b. Credit ──────────────────────────────────────────────────────────────
+
+const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
+const OPEN = new Set(["active", "overdue", "partially_paid"]);
+
+/**
+ * The one place held credit is applied (Q3): each member's unapplied credit
+ * goes onto their open charges in the community's apply order, oldest credit
+ * first, as `credit_applied` rows under the transaction the credit came from
+ * (planCreditApplications); the charges move by the same lines, here and in
+ * `charges`, so late fees and autopay see what is still owed. One read: the
+ * org's allocation rows with no charge. Until a run applies it, the owner's
+ * Pay amount nets the credit (GET /api/org/money/my-charges, creditCoverage).
+ */
+async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]): Promise<void> {
+  const operating = lateFeeFundFor(funds);
+  if (!operating) return;
+  const rows = await items("payment_allocations", {
+    filter: { organization: { _eq: org.id }, payment_request: { _null: true } },
+    fields: ["transaction", "member", "payment_request", "amount", "date"],
+  });
+  const credits = heldCreditByTransaction(rows);
+  if (!credits.length) return;
+
+  const open = charges.filter((c) => OPEN.has(String(c.status)) && c.member && !String(c.id).startsWith("dry:"));
+  const byId = new Map(open.map((c) => [String(c.id), c as any]));
+  const order = APPLY_ORDERS.includes(org.allocation_order as ApplyOrder) ? (org.allocation_order as ApplyOrder) : DEFAULT_APPLY_ORDER;
+  const plans = planCreditApplications(
+    credits,
+    open.map((c: any) => ({
+      id: String(c.id),
+      memberId: String(c.member),
+      fundId: id(c.fund),
+      remainingCents: Math.max(0, Math.round(Number(c.amount ?? 0) * 100) - Math.round(Number(c.amount_paid ?? 0) * 100)),
+      dueDate: c.due_date ?? null,
+      requestType: c.request_type ?? null,
+      createdAt: c.date_created ?? null,
+    })),
+    order,
+    operating,
+  );
+
+  const today = AS_OF;
+  const nowIso = new Date().toISOString();
+  for (const plan of plans) {
+    const used = plan.lines.filter((l) => l.chargeId).reduce((s, l) => s + l.amountCents, 0);
+    if (!DRY_RUN) {
+      // One request: the pair lands together or not at all.
+      await directus.request(
+        createItems("payment_allocations" as any, plan.lines.map((l) => ({
+          organization: org.id,
+          transaction: plan.transactionId,
+          payment_request: l.chargeId,
+          fund: l.fundId,
+          member: plan.memberId,
+          kind: l.kind,
+          amount: fromCents(l.amountCents),
+          date: today,
+          refund_ref: null,
+        })) as any),
+      );
+    }
+    const touched = [...new Set(plan.lines.map((l) => l.chargeId).filter((x): x is string => !!x))].map((cid) => byId.get(cid)).filter(Boolean);
+    for (const u of chargeUpdates(plan.lines, touched.map((c: any) => ({ id: String(c.id), amount: c.amount, amount_paid: c.amount_paid, due_date: c.due_date ?? null })), nowIso)) {
+      const c = byId.get(u.id);
+      const paidAt = u.status === "paid" ? c?.paid_at || nowIso : null;
+      await patch("payment_requests", u.id, { amount_paid: u.amount_paid, amount_remaining: u.amount_remaining, status: u.status, paid_at: paidAt });
+      if (c) Object.assign(c, { amount_paid: u.amount_paid, amount_remaining: u.amount_remaining, status: u.status, paid_at: paidAt });
+    }
+    console.log(`   ${DRY_RUN ? "would apply" : "applied"} ${money(used / 100)} credit · member ${plan.memberId} · from transaction ${plan.transactionId}`);
+  }
 }
 
 // ── 2. Late fees ────────────────────────────────────────────────────────────
@@ -703,7 +789,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
     }),
     items("payment_requests", {
       filter: { organization: { _eq: org.id } },
-      fields: ["id", "member", "unit", "request_type", "status", "amount", "amount_paid", "amount_remaining", "due_date", "source", "source_id", "period_start", "title", "metadata", "reminder_sent"],
+      fields: ["id", "member", "unit", "request_type", "status", "amount", "amount_paid", "amount_remaining", "due_date", "source", "source_id", "period_start", "title", "metadata", "reminder_sent", "fund", "date_created", "paid_at"],
     }),
   ]);
 
@@ -726,6 +812,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
 
   const generated = await generate(org, schedules, funds, links, charges, counts);
   charges.push(...generated);
+  await applyHeldCredit(org, funds, charges);
   const fees = await applyLateFees(org, funds, charges, counts);
   charges.push(...fees);
   await runAutopay(org, charges, members, counts);
@@ -769,7 +856,7 @@ async function main() {
     fields: [
       "id", "name", "slug", "is_demo", { settings: ["*"] },
       "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days",
-      "stripe_connect_account_id", "connect_charges_enabled",
+      "stripe_connect_account_id", "connect_charges_enabled", "allocation_order",
     ],
   });
   if (!orgs.length) {

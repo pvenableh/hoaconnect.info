@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
     ...out,
     funds: funds.map((f) => ({ ...fundOut(f), ...balances.get(f.id)!, id: f.id, name: f.name, kind: f.kind, status: f.status ?? "active", target: balances.get(f.id)!.target })),
     dueToFunds: operating
-      ? dueToFunds({ allocations: read.allocations, transfers: read.transfers, expenses: read.expenses, operatingFundId: operating }).map((d) => ({
+      ? dueToFunds({ allocations: read.allocations, transfers: read.transfers, expenses: read.expenses, operatingFundId: operating, funds: funds as FundRow[] }).map((d) => ({
           from: d.from, fromName: nameOf.get(d.from) ?? null, to: d.to, toName: nameOf.get(d.to) ?? null, amount: d.amountCents / 100,
         }))
       : [],

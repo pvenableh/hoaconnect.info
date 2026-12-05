@@ -11,14 +11,22 @@
  * left out), and credit counts only the caller's own allocation rows. A
  * charge with no fund set reads as Operating. Nothing about other funds, or
  * other households, is returned.
+ *
+ * Each open charge carries `credit_covers`: how much of it the held credit
+ * will pay when the billing worker next applies it (creditCoverage, in the
+ * community's apply order). The owner's Pay amount is what is left after it.
  */
 import { unappliedCredit } from "#core/shared/funds/balances";
 import { chargeFundName } from "#core/shared/billing/charge-detail";
+import { creditCoverage } from "#core/shared/funds/allocate";
+import { asApplyOrder, toAllocCharge } from "#core/server/utils/allocations";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "amount", "amount_paid", "amount_remaining",
-  "due_date", "paid_at", "reminder_sent_at", "organization", "member", "fund.id", "fund.name",
+  "due_date", "paid_at", "reminder_sent_at", "organization", "member", "fund.id", "fund.name", "date_created",
 ];
+
+const OPEN = new Set(["active", "overdue", "partially_paid"]);
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireAuthenticatedUser(event);
@@ -26,7 +34,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const { memberId } = (await requireMembership(event, orgId)) as { memberId?: string | null };
 
-  const { charges, operating, allocations } = await readItemsBatch({
+  const { charges, operating, allocations, org } = await readItemsBatch({
     charges: {
       collection: "payment_requests",
       filter: { _and: [{ organization: { _eq: orgId } }, { member: { user: { _eq: String(userId) } } }, { status: { _neq: "draft" } }] },
@@ -46,10 +54,19 @@ export default defineEventHandler(async (event) => {
       fields: ["member", "payment_request", "amount"],
       limit: 2000,
     },
+    org: {
+      collection: "hoa_organizations",
+      filter: { id: { _eq: orgId } },
+      fields: ["allocation_order"],
+      limit: 1,
+    },
   });
 
   const op = ((operating ?? []) as Array<{ id?: string; name?: string | null }>)[0];
   const credit = memberId ? (unappliedCredit((allocations ?? []) as any[]).get(String(memberId)) ?? 0) / 100 : 0;
+  const order = asApplyOrder(((org ?? []) as Array<{ allocation_order?: string | null }>)[0]?.allocation_order);
+  const open = ((charges ?? []) as any[]).filter((c) => OPEN.has(String(c.status)));
+  const covers = credit > 0 ? creditCoverage(Math.round(credit * 100), open.map(toAllocCharge), order) : new Map<string, number>();
   return {
     charges: ((charges ?? []) as any[]).map((c) => {
       const own = c.fund && typeof c.fund === "object" ? c.fund : null;
@@ -57,6 +74,7 @@ export default defineEventHandler(async (event) => {
         ...c,
         fund: own?.id ?? op?.id ?? null,
         fundName: chargeFundName(c, op) ?? "Operating",
+        credit_covers: (covers.get(String(c.id)) ?? 0) / 100,
       };
     }),
     credit,

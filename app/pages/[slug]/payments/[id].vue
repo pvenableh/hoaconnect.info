@@ -47,6 +47,8 @@ interface ChargeDetail {
   lateFees: ChargeRow[];
   payments: DetailPayment[];
   approvals: ChargeApprovalView[];
+  /** The member's held credit; the pay sheet nets the part this charge takes. */
+  credit?: number;
 }
 
 const { data: detail, status, refresh } = await useAsyncData(
@@ -161,7 +163,7 @@ const statusClass = (r: ChargeRow) =>
           </div>
           <div v-if="open" class="mt-4">
             <AppButton class="rounded-full w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
-              <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay {{ currency(due) }}
+              <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> {{ (detail?.credit ?? 0) > 0 ? "Pay" : `Pay ${currency(due)}` }}
             </AppButton>
           </div>
         </section>
