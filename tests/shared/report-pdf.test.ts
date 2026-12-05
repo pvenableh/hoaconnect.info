@@ -2,6 +2,8 @@
 // in the order a board reads them, with an opening balance and totals rows.
 import { describe, it, expect } from "vitest";
 import { buildFinancialReportDoc, reportSlug } from "#core/shared/reporting/report-pdf";
+import { buildStatementDoc } from "#core/shared/reporting/statement-pdf";
+import { buildStatement } from "#core/shared/receivables/statement";
 
 const currency = (v?: number | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
@@ -97,5 +99,78 @@ describe("per-fund section", () => {
   it("names the filtered fund in the subtitle and leaves the table out without funds", () => {
     expect(buildFinancialReportDoc(input({ funds: [funds[1]], fundLabel: "Reserve" })).subtitle).toContain("Reserve");
     expect(buildFinancialReportDoc(input()).tables).toHaveLength(4);
+  });
+});
+
+describe("buildStatementDoc", () => {
+  const OP = "op";
+  const names = new Map([[OP, "Operating"], ["res", "Roof Reserve"]]);
+  const base = {
+    orgName: "Oak Court HOA",
+    subject: "Unit 4B",
+    fundNames: names,
+    currency,
+    fdate: (d?: string | null) => (d ? d.slice(0, 10) : "—"),
+    periodLabel: "Dec 2026",
+    to: "2026-12-31",
+  };
+  const oneFund = buildStatement({
+    charges: [{ id: "d", title: "December dues", amount: 100, fundId: null, dueDate: "2026-12-01" }],
+    allocations: [
+      { kind: "payment", chargeId: "d", fundId: OP, amount: 100, date: "2026-12-02", method: "check", reference: "1042" },
+      { kind: "credit", chargeId: null, fundId: OP, amount: 20, date: "2026-12-02", method: "check", reference: "1042" },
+    ],
+    from: "2026-12-01",
+    to: "2026-12-31",
+    operatingFundId: OP,
+  });
+
+  it("one fund: one activity table with the opening and running balance, then the summary", () => {
+    const doc = buildStatementDoc({ ...base, statement: oneFund });
+    expect(doc.title).toBe("Oak Court HOA — Statement");
+    expect(doc.subtitle).toBe("Unit 4B · Dec 2026");
+    expect(doc.filename).toBe("oak-court-hoa-statement-unit-4b-2026-12-31.pdf");
+    expect(doc.tables.map((t) => t.title)).toEqual(["Activity", "Summary"]);
+    expect(doc.tables[0]!.body).toEqual([
+      ["", "", "Opening balance", "", "$0.00"],
+      ["2026-12-01", "Charge", "December dues", "$100.00", "$100.00"],
+      ["2026-12-02", "Payment", "Check 1042 toward December dues", "-$100.00", "$0.00"],
+      ["2026-12-02", "Credit", "Check 1042: held as credit", "-$20.00", "-$20.00"],
+    ]);
+    expect(doc.kpis).toEqual([
+      { label: "Opening balance", value: "$0.00" },
+      { label: "Owed", value: "$0.00" },
+      { label: "Credit", value: "$20.00" },
+      { label: "Balance", value: "-$20.00" },
+    ]);
+    expect(doc.tables[1]!.body.at(-1)).toEqual(["Credit held", "", "", "", "-$20.00"]);
+  });
+
+  it("more than one fund: a table per fund with its own balance, a credit table, a summary", () => {
+    const st = buildStatement({
+      charges: [
+        { id: "d", title: "December dues", amount: 100, fundId: null, dueDate: "2026-11-01" },
+        { id: "r", title: "Roof assessment", amount: 200, fundId: "res", dueDate: "2026-12-15" },
+      ],
+      allocations: [
+        { kind: "payment", chargeId: "r", fundId: "res", amount: 50, date: "2026-12-16" },
+        { kind: "credit", chargeId: null, fundId: OP, amount: 10, date: "2026-12-16" },
+      ],
+      from: "2026-12-01",
+      to: "2026-12-31",
+      operatingFundId: OP,
+    });
+    const doc = buildStatementDoc({ ...base, statement: st });
+    expect(doc.tables.map((t) => t.title)).toEqual(["Operating", "Roof Reserve", "Credit", "Summary"]);
+    expect(doc.tables[0]!.body).toEqual([["", "", "Opening balance", "", "$100.00"]]);
+    expect(doc.tables[0]!.foot).toEqual(["Owed", "", "", "", "$100.00"]);
+    expect(doc.tables[1]!.body.map((r) => r[4])).toEqual(["$200.00", "$150.00"]);
+    expect(doc.tables[2]!.body).toEqual([["2026-12-16", "Credit", "Payment: held as credit", "-$10.00", "$10.00"]]);
+    expect(doc.tables[3]!.body).toEqual([
+      ["Operating", "$100.00", "$0.00", "$0.00", "$100.00"],
+      ["Roof Reserve", "$0.00", "$200.00", "$50.00", "$150.00"],
+      ["Credit held", "", "", "", "-$10.00"],
+    ]);
+    expect(doc.tables[3]!.foot).toEqual(["Balance", "", "", "", "$240.00"]);
   });
 });

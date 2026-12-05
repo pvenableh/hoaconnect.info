@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  allocateExplicit,
   allocatePayment,
   applyCredit,
   chargeUpdates,
@@ -281,5 +282,90 @@ describe("held credit, applied by the billing worker", () => {
     const cover = creditCoverage(3000, [ch("late", 5000, "2026-05-01"), ch("early", 2000, "2026-04-01")], "due_date_then_type");
     expect(Object.fromEntries(cover)).toEqual({ early: 2000, late: 1000 });
     expect(creditCoverage(0, [ch("a", 100, null)], "due_date_then_type").size).toBe(0);
+  });
+});
+
+describe("allocateExplicit", () => {
+  const charges = [ch("jan", 20000, "2026-01-01"), ch("feb", 20000, "2026-02-01"), ch("roof", 15000, "2026-01-15", { fundId: "res", requestType: "assessment" })];
+  const run = (amountCents: number, picks: Array<{ chargeId: string; cents: number }>) =>
+    allocateExplicit({ amountCents, picks, charges, operatingFundId: OP });
+
+  it("pays exactly the picked lines, in the order picked", () => {
+    const r = run(40000, [{ chargeId: "feb", cents: 20000 }, { chargeId: "jan", cents: 20000 }]);
+    expect(r.errors).toEqual([]);
+    expect(r.creditCents).toBe(0);
+    expect(r.lines).toEqual([
+      { kind: "payment", chargeId: "feb", fundId: OP, amountCents: 20000 },
+      { kind: "payment", chargeId: "jan", fundId: OP, amountCents: 20000 },
+    ]);
+  });
+
+  it("pays part of a charge when the recorder picks less than it owes", () => {
+    const r = run(5000, [{ chargeId: "feb", cents: 5000 }]);
+    expect(r.errors).toEqual([]);
+    expect(r.lines).toEqual([{ kind: "payment", chargeId: "feb", fundId: OP, amountCents: 5000 }]);
+  });
+
+  it("turns what the picks leave of the amount into credit on the operating fund", () => {
+    const r = run(30000, [{ chargeId: "jan", cents: 20000 }]);
+    expect(r.creditCents).toBe(10000);
+    expect(r.lines.at(-1)).toEqual({ kind: "credit", chargeId: null, fundId: OP, amountCents: 10000 });
+    expect(sum(r.lines)).toBe(30000);
+  });
+
+  it("with no picks, the whole payment is credit", () => {
+    expect(run(2500, [])).toEqual({ lines: [{ kind: "credit", chargeId: null, fundId: OP, amountCents: 2500 }], creditCents: 2500, errors: [] });
+  });
+
+  it("puts each line in its charge's fund, null as operating", () => {
+    const r = run(25000, [{ chargeId: "roof", cents: 15000 }, { chargeId: "jan", cents: 10000 }]);
+    expect(r.lines.map((l) => [l.chargeId, l.fundId, l.amountCents])).toEqual([
+      ["roof", "res", 15000],
+      ["jan", OP, 10000],
+    ]);
+  });
+
+  it("splits a payment in thirds without losing a cent", () => {
+    const thirds = [ch("a", 3333, "2026-01-01"), ch("b", 3333, "2026-01-01"), ch("c", 3334, "2026-01-01", { fundId: "res" })];
+    const r = allocateExplicit({
+      amountCents: 10000,
+      picks: [{ chargeId: "a", cents: 3333 }, { chargeId: "b", cents: 3333 }, { chargeId: "c", cents: 3334 }],
+      charges: thirds,
+      operatingFundId: OP,
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.creditCents).toBe(0);
+    expect(sum(r.lines)).toBe(10000);
+  });
+
+  it("refuses a pick over what its charge still owes", () => {
+    const r = run(30000, [{ chargeId: "jan", cents: 20001 }]);
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/more than it still owes/);
+    expect(r.lines).toEqual([]);
+  });
+
+  it("refuses a charge that is not in the open charges", () => {
+    const r = run(1000, [{ chargeId: "someone-else", cents: 1000 }]);
+    expect(r.errors[0]).toMatch(/not one of this member's open charges/);
+    expect(r.lines).toEqual([]);
+  });
+
+  it("refuses the same charge picked twice", () => {
+    const r = run(20000, [{ chargeId: "jan", cents: 5000 }, { chargeId: "jan", cents: 5000 }]);
+    expect(r.errors[0]).toMatch(/more than once/);
+  });
+
+  it("refuses picks that add up to more than the payment", () => {
+    const r = run(10000, [{ chargeId: "jan", cents: 8000 }, { chargeId: "feb", cents: 8000 }]);
+    expect(r.errors).toEqual(["The lines add up to more than the payment."]);
+    expect(r.creditCents).toBe(0);
+  });
+
+  it("refuses a zero, negative or fractional pick and a non-positive amount", () => {
+    expect(run(1000, [{ chargeId: "jan", cents: 0 }]).errors[0]).toMatch(/more than zero/);
+    expect(run(1000, [{ chargeId: "jan", cents: -5 }]).errors[0]).toMatch(/more than zero/);
+    expect(run(1000, [{ chargeId: "jan", cents: 10.5 }]).errors[0]).toMatch(/more than zero/);
+    expect(run(0, []).errors).toEqual(["The amount must be more than zero."]);
   });
 });

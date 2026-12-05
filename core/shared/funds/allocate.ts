@@ -334,3 +334,65 @@ export function chargeUpdates(
   }
   return out;
 }
+
+/** A line the recorder picked: this much of the payment to this charge. */
+export interface AllocPick {
+  chargeId: string;
+  cents: number;
+}
+
+/**
+ * Split a payment by lines the recorder chose (docs/spec-receivables.md §5,
+ * Decided 8): the sheet proposes `allocatePayment`'s split and the recorder may
+ * change it, so the server re-checks every line here. Each pick becomes a
+ * `payment` line in its charge's fund; whatever the picks leave of the amount
+ * is one `credit` line on the operating fund, so the lines sum to the payment.
+ *
+ * Errors (any one returns no lines): an amount that is not a positive whole
+ * number of cents, a pick that is not, a charge not in `charges`, the same
+ * charge twice, a pick over what its charge still owes, picks over the amount.
+ */
+export function allocateExplicit(input: {
+  amountCents: number;
+  picks: AllocPick[];
+  charges: AllocCharge[];
+  operatingFundId: string;
+}): { lines: AllocLine[]; creditCents: number; errors: string[] } {
+  const errors: string[] = [];
+  const amount = input.amountCents;
+  if (!Number.isInteger(amount) || amount <= 0) errors.push("The amount must be more than zero.");
+
+  const byId = new Map(input.charges.map((c) => [c.id, c]));
+  const seen = new Set<string>();
+  const lines: AllocLine[] = [];
+  let picked = 0;
+  for (const p of input.picks) {
+    const id = String(p.chargeId ?? "");
+    if (seen.has(id)) {
+      errors.push(`Charge ${id} is picked more than once.`);
+      continue;
+    }
+    seen.add(id);
+    const charge = byId.get(id);
+    if (!charge) {
+      errors.push(`Charge ${id} is not one of this member's open charges.`);
+      continue;
+    }
+    if (!Number.isInteger(p.cents) || p.cents <= 0) {
+      errors.push(`The amount for charge ${id} must be more than zero.`);
+      continue;
+    }
+    if (p.cents > whole(charge.remainingCents)) {
+      errors.push(`The amount for charge ${id} is more than it still owes.`);
+      continue;
+    }
+    picked += p.cents;
+    lines.push({ kind: "payment", chargeId: id, fundId: charge.fundId ?? input.operatingFundId, amountCents: p.cents });
+  }
+  if (Number.isInteger(amount) && amount > 0 && picked > amount) errors.push("The lines add up to more than the payment.");
+  if (errors.length) return { lines: [], creditCents: 0, errors };
+
+  const creditCents = amount - picked;
+  if (creditCents > 0) lines.push({ kind: "credit", chargeId: null, fundId: input.operatingFundId, amountCents: creditCents });
+  return { lines, creditCents, errors };
+}

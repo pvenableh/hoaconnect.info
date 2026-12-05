@@ -8,6 +8,7 @@ import {
   incomeEntriesFromRequests,
   expenseEntriesFromExpenses,
   delinquencyAging,
+  agingByFund,
   entriesSinceOpening,
   openingBalanceFromOrg,
   openingBalanceFromFunds,
@@ -442,5 +443,48 @@ describe("transferEntriesForFund", () => {
   });
   it("all funds: none (transfers net to zero)", () => {
     expect(transferEntriesForFund(transfers, null, "op")).toEqual([]);
+  });
+});
+
+describe("agingByFund", () => {
+  const OP = "op";
+  const reqs = [
+    { member: "m1", unit: "u1", fund: null, amount_remaining: "100.00", due_date: "2026-02-15", status: "overdue" },
+    { member: "m2", unit: "u1", fund: { id: "res" }, amount_remaining: "250.00", due_date: "2026-01-01", status: "overdue" },
+    { member: "m1", unit: "u2", fund: "res", amount: "300.00", amount_paid: "100.00", due_date: "2026-03-10", status: "partially_paid" },
+    { member: "m3", unit: "u3", fund: "pool", amount_remaining: "40.00", due_date: "2026-03-01", status: "paid" },
+  ];
+  const byMember = (r: any) => ({ id: r.member, name: `Member ${r.member}` });
+  const byUnit = (r: any) => ({ id: r.unit, name: `Unit ${r.unit}` });
+
+  it("ages each fund on its own, null fund as Operating first, funds with nothing owed left out", () => {
+    const out = agingByFund(reqs, "2026-03-01", byMember, OP);
+    expect(out.map((f) => f.fundId)).toEqual([OP, "res"]);
+    expect(out[0]!.report.totals).toMatchObject({ d1_30: 100, outstanding: 100 });
+    const res = out[1]!.report;
+    expect(res.totals).toMatchObject({ current: 200, d31_60: 250, outstanding: 450 });
+    expect(res.rows.map((r) => [r.memberId, r.memberName, r.outstanding])).toEqual([
+      ["m2", "Member m2", 250],
+      ["m1", "Member m1", 200],
+    ]);
+  });
+
+  it("ages by unit when the resolver names units", () => {
+    const res = agingByFund(reqs, "2026-03-01", byUnit, OP).find((f) => f.fundId === "res")!.report;
+    expect(res.rows.map((r) => [r.memberId, r.memberName, r.outstanding])).toEqual([
+      ["u1", "Unit u1", 250],
+      ["u2", "Unit u2", 200],
+    ]);
+  });
+
+  it("filters to one fund, and the per-fund totals add up to the fund-blind report", () => {
+    const out = agingByFund(reqs, "2026-03-01", byMember, OP);
+    expect(out.find((f) => f.fundId === "pool")).toBeUndefined();
+    const all = delinquencyAging(reqs, "2026-03-01", (m) => ({ id: String(m), name: String(m) }));
+    expect(out.reduce((t, f) => t + f.report.totals.outstanding, 0)).toBe(all.totals.outstanding);
+  });
+
+  it("returns nothing for no requests", () => {
+    expect(agingByFund([], "2026-03-01", byMember, OP)).toEqual([]);
   });
 });

@@ -36,6 +36,8 @@ import {
   normalizeGrants,
   type ManagerGrantKey,
 } from "../transition/grants";
+import { METHOD_LABELS, isOfflineMethod } from "../receivables/record";
+import { depositClosedSummary, type DepositTotals } from "../receivables/deposits";
 
 
 export interface GrantChangeSubject {
@@ -1510,8 +1512,23 @@ export interface PaymentSubject {
   readonly description?: string | null;
   /** "card", "us_bank_account", "offline". Deliberately NOT the last four digits. */
   readonly method?: string | null;
-  /** The Stripe PaymentIntent id, or the manual reference. */
+  /** The Stripe PaymentIntent id, or the manual reference. Offline (Phase 3): the check or confirmation number. */
   readonly reference?: string | null;
+  /** Offline payments: the day it was received (`YYYY-MM-DD`). */
+  readonly receivedOn?: string | null;
+  /** Offline payments: the deposit it went into. */
+  readonly deposit?: string | null;
+}
+
+/** Why an offline payment was reversed (docs/spec-receivables.md §2). */
+export type OfflineReversalReason = "returned" | "refund" | "entered_in_error";
+
+/** "Check 1042", "Cash": how an offline payment reads at the start of a sentence. */
+export function offlinePaymentPhrase(p: Pick<PaymentSubject, "method" | "reference">): string | null {
+  if (!isOfflineMethod(p.method)) return null;
+  const label = p.method === "other" ? "Payment" : METHOD_LABELS[p.method];
+  const ref = p.reference?.trim();
+  return ref ? `${label} ${ref}` : label;
 }
 
 /**
@@ -1554,8 +1571,13 @@ export function buildPaymentRecordedEntry(input: {
 
   // A payment taken online and a payment a manager marked received are
   // different claims about the world, and the sentence says which it is.
-  const summary =
-    input.source === "manual"
+  // An offline payment entered with its method (Phase 3) says how and when:
+  // "Check 1042 for $350.00 from Nina Alvarez, received Dec 2, 2026."
+  const offline = input.source === "manual" ? offlinePaymentPhrase(p) : null;
+  const received = p.receivedOn ? `, received ${formatDay(p.receivedOn)}` : "";
+  const summary = offline
+    ? `${offline} for ${money} from ${who}${forWhat}${received}.`
+    : input.source === "manual"
       ? `${who}'s payment of ${money} was recorded${forWhat}, received outside the app.`
       : `${who} paid ${money}${forWhat}.`;
 
@@ -1581,6 +1603,8 @@ export function buildPaymentRecordedEntry(input: {
       source: input.source,
       method: p.method ?? null,
       reference: p.reference ?? null,
+      received_on: p.receivedOn ?? null,
+      deposit: p.deposit ?? null,
     },
   };
 }
@@ -1605,6 +1629,10 @@ export function buildPaymentRefundedEntry(input: {
   readonly organizationName: string | null;
   readonly payment: PaymentSubject;
   readonly fullyRefunded: boolean;
+  /** Absent reads `stripe`. `manual` is an offline reversal (Phase 3). */
+  readonly source?: PaymentSource;
+  /** Offline reversals: why. */
+  readonly reason?: OfflineReversalReason | null;
   readonly actor: LedgerActor;
   readonly occurredAt: string;
 }): LedgerEntry | null {
@@ -1616,9 +1644,14 @@ export function buildPaymentRefundedEntry(input: {
   const who = p.memberName?.trim() || p.unitLabel?.trim() || "a household";
   const description = p.description?.trim() || null;
   const forWhat = description ? ` (${description})` : "";
-  const summary = input.fullyRefunded
-    ? `${money} was refunded to ${who}${forWhat} — the payment in full.`
-    : `${money} was refunded to ${who}${forWhat} — part of the payment.`;
+  const part = input.fullyRefunded ? "the payment in full" : "part of the payment";
+  const source: PaymentSource = input.source ?? "stripe";
+  const offline = source === "manual" ? offlinePaymentPhrase(p) ?? "Payment" : null;
+  let summary: string;
+  if (offline && input.reason === "returned") summary = `${offline} from ${who}${forWhat} was returned: ${money} reversed, ${part}.`;
+  else if (offline && input.reason === "entered_in_error") summary = `${offline} from ${who}${forWhat} was entered in error: ${money} reversed, ${part}.`;
+  else if (offline) summary = `${money} was refunded to ${who}${forWhat} outside the app — ${part}.`;
+  else summary = `${money} was refunded to ${who}${forWhat} — ${part}.`;
 
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
@@ -1641,6 +1674,65 @@ export function buildPaymentRefundedEntry(input: {
       description,
       fully_refunded: input.fullyRefunded,
       reference: p.reference ?? null,
+      ...(source === "manual"
+        ? { source, reason: input.reason ?? null, method: p.method ?? null, received_on: p.receivedOn ?? null }
+        : {}),
+    },
+  };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * deposit_closed
+ * ────────────────────────────────────────────────────────────────────────── */
+
+export interface DepositSubject {
+  readonly depositId: string;
+  /** The day it went to the bank. */
+  readonly depositDate: string | null;
+  /** The slip number. */
+  readonly reference?: string | null;
+}
+
+/**
+ * The entry for a deposit taken to the bank (docs/spec-receivables.md §2).
+ * Board-only (the catalogue's default), and it never names a household: it
+ * carries the count, the summed total and the bank's figure, nothing per
+ * payment.
+ *
+ *   "Deposit of 12 payments, $4,310.00, closed Dec 4 (slip 88); the bank total is $20.00 less."
+ */
+export function buildDepositClosedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly deposit: DepositSubject;
+  readonly totals: DepositTotals;
+  readonly currency?: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const d = input.deposit;
+  const t = input.totals;
+  const dollars = (c: number | null) => (c == null ? null : Math.round(c) / 100);
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "deposit_closed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("deposit_closed"),
+    summary: depositClosedSummary({ totals: t, depositDate: d.depositDate, reference: d.reference, currency: input.currency }),
+    payload: {
+      organization_name: input.organizationName,
+      deposit_id: d.depositId,
+      deposit_date: d.depositDate,
+      reference: d.reference?.trim() || null,
+      count: t.count,
+      total: dollars(t.totalCents),
+      bank_total: dollars(t.bankCents),
+      difference: dollars(t.differenceCents),
+      currency: (input.currency || "USD").toUpperCase(),
     },
   };
 }

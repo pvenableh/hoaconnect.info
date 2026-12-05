@@ -526,6 +526,43 @@ export function delinquencyAging(
   };
 }
 
+/**
+ * Aging per fund (docs/spec-receivables.md §5): `delinquencyAging` run once
+ * per fund the outstanding requests belong to, a null fund reading as
+ * Operating. `resolveKey` gets the whole request and names the row, so the
+ * same call ages by member (`r.member`) or by unit (`r.unit`). Operating comes
+ * first, then funds in the order they first appear; a fund with nothing
+ * outstanding is left out.
+ */
+export function agingByFund<R extends OutstandingRequestLike & { fund?: unknown; unit?: unknown }>(
+  requests: R[],
+  asOf: string,
+  resolveKey: (r: R) => { id: string; name: string },
+  operatingFundId: string
+): Array<{ fundId: string; report: DelinquencyReport }> {
+  const groups = new Map<string, R[]>([[operatingFundId, []]]);
+  for (const r of requests) {
+    const f = r.fund;
+    const fundId =
+      (f && typeof f === "object" ? ((f as { id?: unknown }).id as string | undefined) : f ? String(f) : null) ||
+      operatingFundId;
+    const list = groups.get(fundId) ?? [];
+    list.push(r);
+    groups.set(fundId, list);
+  }
+  const out: Array<{ fundId: string; report: DelinquencyReport }> = [];
+  for (const [fundId, list] of groups) {
+    // The request rides in `member`'s place so the resolver sees all of it.
+    const report = delinquencyAging(
+      list.map((r) => ({ ...r, member: r })),
+      asOf,
+      (r) => resolveKey(r as R)
+    );
+    if (report.rows.length) out.push({ fundId, report });
+  }
+  return out;
+}
+
 // ── CSV export ─────────────────────────────────────────────────────────────
 
 /**
