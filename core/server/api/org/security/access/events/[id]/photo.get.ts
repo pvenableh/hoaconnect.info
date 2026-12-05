@@ -1,0 +1,30 @@
+/**
+ * GET /api/org/security/access/events/:id/photo?orgId|slug
+ * (docs/spec-connections.md, "Routes"): the entry photo's bytes, straight from
+ * the provider, `Cache-Control: private, no-store`. Never cached here either.
+ *
+ * Who: admins and the `security` area (404 to anyone else); the `security`
+ * module; the `connection_access` add-on (402). Logs `event_photo` with the
+ * event id as the subject before answering. An event without a photo answers
+ * 404 `no_photo` and logs nothing (nothing was shown).
+ */
+import { logAccessView, readAccessAs } from "#core/server/connections/access-routes";
+import { withConnection } from "#core/server/connections/call";
+import { MAX_VIEW_SUBJECT_LENGTH } from "#core/shared/connections/records";
+import type { AccessControlAdapter } from "#core/shared/connections/categories";
+
+export default defineEventHandler(async (event) => {
+  const caller = await readAccessAs(event);
+  const id = String(getRouterParam(event, "id") ?? "").trim();
+  if (!id || id.length > MAX_VIEW_SUBJECT_LENGTH) throw createError({ statusCode: 400, statusMessage: "An event id is required." });
+
+  const photo = await withConnection(caller.row, (a) => (a as AccessControlAdapter).eventPhoto(id));
+  if (!photo) throw createError({ statusCode: 404, statusMessage: "This entry has no photo.", data: { reason: "no_photo" } });
+
+  await logAccessView(caller, "event_photo", id);
+  setResponseHeader(event, "Content-Type", photo.contentType);
+  setResponseHeader(event, "Cache-Control", "private, no-store");
+  setResponseHeader(event, "X-Content-Type-Options", "nosniff");
+  setResponseHeader(event, "Content-Disposition", "inline");
+  return Buffer.from(photo.bytes);
+});
