@@ -345,6 +345,8 @@ Status: ☐ not started · ◐ in progress · ☑ merged · ✗ blocked (say why
 
 Outline only. The build order in `docs/spec-funds.md` (S1) replaces this table.
 
+Progress against the spec's build order (2026-12-04): step 1 ☑ committed, dry-run only, waiting on the operator to apply the schema (step 2); step 3 ☑ committed. Open for step 11: `dueToFunds` ignores expenses tagged to a non-operating fund but paid from the operating account (Q9), so it overstates what Operating owes in that case.
+
 | Id | Model | Depends on | Package | Done when | Status |
 |---|---|---|---|---|---|
 | P1.1 | Sonnet | S1 | `scripts/create-funds-collections.ts` (`pnpm create:funds`): collections and fields in §2 and §3 at permission level none, seeds, export map entries, hand-written types | `--dry-run` output shown to the operator and applied on approval; idempotent on a second run; `pnpm generate:types` matches the hand-written types | ☐ |

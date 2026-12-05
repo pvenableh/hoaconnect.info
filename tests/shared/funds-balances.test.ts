@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { dueToFunds, fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "#core/shared/funds/balances";
+
+const funds: FundRow[] = [
+  { id: "op", name: "Operating", kind: "operating", opening_balance: "1000.00", opening_balance_date: "2026-01-01" },
+  { id: "res", name: "Reserve", kind: "reserve", opening_balance: 5000, target_amount: "10000.00" },
+  { id: "pool", name: "Pool", kind: "special_assessment", status: "closed", opening_balance: 0 },
+];
+const byId = (rows: ReturnType<typeof fundBalances>) => Object.fromEntries(rows.map((r) => [r.fundId, r]));
+
+describe("fundBalances", () => {
+  it("opening balance and its date: rows before the date are inside the opening", () => {
+    const r = byId(
+      fundBalances({
+        funds,
+        allocations: [
+          { fund: "op", kind: "payment", amount: "200.00", date: "2025-12-31" },
+          { fund: "op", kind: "payment", amount: "300.00", date: "2026-01-01" },
+        ],
+        expenses: [],
+        transfers: [],
+      }),
+    );
+    expect(r.op).toMatchObject({ opening: 1000, moneyIn: 300, balance: 1300 });
+  });
+
+  it("counts only paid expenses (Q6)", () => {
+    const r = byId(
+      fundBalances({
+        funds,
+        allocations: [],
+        expenses: [
+          { fund: "res", status: "paid", amount: "1200.50", paid_date: "2026-03-01" },
+          { fund: "res", status: "approved", amount: 900 },
+          { fund: "res", status: "submitted", amount: 800 },
+          { fund: "res", status: "void", amount: 700 },
+        ],
+        transfers: [],
+      }),
+    );
+    expect(r.res).toMatchObject({ moneyOut: 1200.5, balance: 3799.5 });
+  });
+
+  it("done transfers both ways; proposed and approved ones do not move money", () => {
+    const r = byId(
+      fundBalances({
+        funds,
+        allocations: [],
+        expenses: [],
+        transfers: [
+          { from_fund: "op", to_fund: "res", amount: 500, status: "done", date: "2026-02-01" },
+          { from_fund: { id: "res" }, to_fund: { id: "op" }, amount: "100", status: "done", date: "2026-03-01" },
+          { from_fund: "op", to_fund: "res", amount: 9999, status: "approved" },
+        ],
+      }),
+    );
+    expect(r.op).toMatchObject({ transfersIn: 100, transfersOut: 500, balance: 600 });
+    expect(r.res).toMatchObject({ transfersIn: 500, transfersOut: 100, balance: 5400, target: 10000, progress: 0.54 });
+  });
+
+  it("closed funds still report their balance", () => {
+    const r = byId(fundBalances({ funds, allocations: [{ fund: "pool", kind: "payment", amount: 40, date: "2026-02-01" }], expenses: [], transfers: [] }));
+    expect(r.pool).toMatchObject({ status: "closed", balance: 40, target: null, progress: null });
+  });
+
+  it("a null fund reads as operating", () => {
+    const r = byId(
+      fundBalances({
+        funds,
+        allocations: [{ fund: null, kind: "payment", amount: 25, date: "2026-02-01" }],
+        expenses: [{ fund: null, status: "paid", amount: 10, paid_date: "2026-02-02" }],
+        transfers: [],
+      }),
+    );
+    expect(r.op).toMatchObject({ moneyIn: 25, moneyOut: 10, balance: 1015 });
+    expect(operatingFundOf(funds)).toBe("op");
+  });
+
+  it("refunds reduce money in; asOf leaves out later rows; sums stay to the cent", () => {
+    const r = byId(
+      fundBalances({
+        funds,
+        allocations: [
+          { fund: "res", kind: "payment", amount: 0.1, date: "2026-02-01" },
+          { fund: "res", kind: "payment", amount: 0.2, date: "2026-02-01" },
+          { fund: "res", kind: "refund", amount: -0.1, date: "2026-02-03" },
+          { fund: "res", kind: "payment", amount: 100, date: "2026-05-01" },
+        ],
+        expenses: [],
+        transfers: [],
+        asOf: "2026-04-30",
+      }),
+    );
+    expect(r.res!.moneyIn).toBe(0.2);
+    expect(r.res!.balance).toBe(5000.2);
+  });
+});
+
+describe("dueToFunds (Q9: all money lands in the operating account)", () => {
+  it("nets money received for other funds against done transfers", () => {
+    const out = dueToFunds({
+      operatingFundId: "op",
+      allocations: [
+        { fund: "op", kind: "payment", amount: 300 },
+        { fund: "res", kind: "payment", amount: 500 },
+        { fund: "res", kind: "refund", amount: -50 },
+        { fund: "pool", kind: "payment", amount: 100 },
+      ],
+      transfers: [
+        { from_fund: "op", to_fund: "res", amount: 200, status: "done" },
+        { from_fund: "res", to_fund: "op", amount: 25, status: "done" },
+        { from_fund: "op", to_fund: "res", amount: 1000, status: "approved" },
+        { from_fund: "op", to_fund: "pool", amount: 100, status: "done" },
+        { from_fund: "res", to_fund: "pool", amount: 5, status: "done" },
+      ],
+    });
+    expect(out).toEqual([{ from: "op", to: "res", amountCents: 27500 }]);
+  });
+
+  it("flips direction when more was transferred than received", () => {
+    expect(
+      dueToFunds({ operatingFundId: "op", allocations: [{ fund: "res", kind: "payment", amount: 100 }], transfers: [{ from_fund: "op", to_fund: "res", amount: 150, status: "done" }] }),
+    ).toEqual([{ from: "res", to: "op", amountCents: 5000 }]);
+  });
+});
+
+describe("unappliedCredit", () => {
+  it("sums each member's credit rows less what was applied or refunded", () => {
+    const m = unappliedCredit([
+      { member: "a", payment_request: null, kind: "credit", amount: "23.45" },
+      { member: "a", payment_request: null, kind: "credit_applied", amount: -10 },
+      { member: "a", payment_request: "c1", kind: "credit_applied", amount: 10 },
+      { member: { id: "b" }, payment_request: null, kind: "credit", amount: 5 },
+      { member: "b", payment_request: null, kind: "refund", amount: -5 },
+      { member: "c", payment_request: "c2", kind: "payment", amount: 100 },
+    ]);
+    expect([...m]).toEqual([["a", 1345]]);
+  });
+});
