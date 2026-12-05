@@ -249,6 +249,7 @@ async function createAccounts(): Promise<void> {
   await addRef(c, "connection", "hoa_connections", "SET NULL", { note: "Null after a disconnect; history stays.", template: "{{label}}" });
   await createField(c, "external_id", {
     ...text(MAX_ID_LENGTH, "Plaid account_id (demo: demo-acct-1). Unique."),
+    meta: { ...text(MAX_ID_LENGTH, "Plaid account_id (demo: demo-acct-1). Unique.").meta, required: true },
     schema: { is_nullable: false, max_length: MAX_ID_LENGTH, is_unique: true },
   });
   await createField(c, "name", text(120));
@@ -291,11 +292,12 @@ async function createTransactions(): Promise<void> {
   await addRef(c, "account", "bank_accounts", "CASCADE", { required: true, template: "{{name}}" });
   await createField(c, "external_id", {
     ...text(MAX_ID_LENGTH, "Plaid transaction_id: the replay key. Unique."),
+    meta: { ...text(MAX_ID_LENGTH, "Plaid transaction_id: the replay key. Unique.").meta, required: true },
     schema: { is_nullable: false, max_length: MAX_ID_LENGTH, is_unique: true },
   });
   await createField(c, "pending_external_id", text(MAX_ID_LENGTH, "The pending row a posted one replaces."));
   await createField(c, "date", { type: "date", schema: { is_nullable: false }, meta: { interface: "datetime", required: true, width: "half" } });
-  await createField(c, "amount", { ...money("Positive is money in."), schema: { is_nullable: false, numeric_precision: 12, numeric_scale: 2 } });
+  await createField(c, "amount", { ...money("Positive is money in."), meta: { ...money("Positive is money in.").meta, required: true }, schema: { is_nullable: false, numeric_precision: 12, numeric_scale: 2 } });
   await createField(c, "name", text(200, "Plaid's name for it."));
   await createField(c, "merchant", text(120));
   await createField(c, "category_hint", text(80, "Plaid personal_finance_category.primary."));

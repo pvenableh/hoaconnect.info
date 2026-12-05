@@ -390,7 +390,7 @@ async function createSyncRuns(): Promise<void> {
   await addRef(c, "organization", "hoa_organizations", "CASCADE", { required: true, template: "{{name}}" });
   await addRef(c, "link", "quickbooks_links", "SET NULL", { template: "{{company_name}}" });
   await createField(c, "trigger", { type: "string", schema: { is_nullable: false }, meta: dropdown(choicesOf(RUN_TRIGGERS), { required: true }) });
-  await createField(c, "started_at", { ...timestamp(), schema: { is_nullable: false } });
+  await createField(c, "started_at", { ...timestamp(), meta: { ...timestamp().meta, required: true }, schema: { is_nullable: false } });
   await createField(c, "finished_at", timestamp());
   await createField(c, "outcome", enumField(RUN_OUTCOMES, { nullable: true }));
   await createField(c, "calls", integer("Intuit calls made.", 0));
