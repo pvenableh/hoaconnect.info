@@ -3,8 +3,7 @@
  * HOA Connect can call, the credential fields each one takes, and how to make
  * its adapter for one category.
  *
- * Registered: the demo adapter and Swiftlane (step 3). Verkada joins in
- * step 5. A provider that is not registered cannot be
+ * Registered: the demo adapter, Swiftlane (step 3) and Verkada (step 5). A provider that is not registered cannot be
  * added (the create route answers 400 `provider_unavailable`), so no token is
  * ever stored for something HOA Connect cannot read.
  *
@@ -17,6 +16,7 @@ import type { ConnectionCategory, ConnectionProvider } from "#core/shared/connec
 import type { ConnectionCredentials } from "#core/server/utils/connection-secrets";
 import { demoAccessAdapter, demoCameraAdapter } from "./demo";
 import { swiftlaneAdapter } from "./swiftlane";
+import { verkadaAdapter } from "./verkada";
 
 /** One credential the admin types in Setup › Connections. Write-only: never read back. */
 export interface CredentialField {
@@ -54,9 +54,18 @@ const swiftlane: AdapterEntry = {
   create: (_category, { credentials, signal }) => swiftlaneAdapter(credentials.token ?? "", { signal }),
 };
 
+const verkada: AdapterEntry = {
+  provider: "verkada",
+  // The region is found from the key (verkada.ts); `settings.region` pins it.
+  credentialFields: [{ key: "apiKey", label: "API key", hint: true }],
+  create: (_category, { credentials, settings, signal }) =>
+    verkadaAdapter(credentials.apiKey ?? "", { signal, region: typeof settings?.region === "string" ? settings.region : null }),
+};
+
 const registry = new Map<ConnectionProvider, AdapterEntry>([
   [demo.provider, demo],
   [swiftlane.provider, swiftlane],
+  [verkada.provider, verkada],
 ]);
 
 /** The registered entry for `provider`, or null when HOA Connect cannot call it yet. */

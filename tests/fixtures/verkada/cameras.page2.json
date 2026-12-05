@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "camera_id": "9c8b7a6d-5e4f-4321-9a8b-7c6d5e4f3a2b",
+      "serial": "ABCD-9012-MNOP",
+      "name": "Pool Deck",
+      "site_name": "Example Community",
+      "site_id": "7e1c9a2b-4d3f-4b8e-a6c5-0f1e2d3c4b5a",
+      "model": "CD42",
+      "status": "Live",
+      "date_added": "2025-09-01T10:00:00+00:00",
+      "last_online": "2026-09-22T15:04:11+00:00",
+      "timezone": "America/Los_Angeles"
+    }
+  ],
+  "cursor": null
+}
