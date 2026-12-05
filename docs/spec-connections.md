@@ -152,3 +152,77 @@ None. Viewing is audited in `hoa_connection_views`; nothing a connection does is
 4. **The view log is kept two years**, then removed by the nightly cron.
 5. **Billing is per category**: one monthly add-on for access control, one for cameras. The server-side add-on and module checks are built in this block.
 6. **The 1033 repository was never shared**, so its credentials are not rotated now. They are never copied into HOA Connect.
+
+## Built (2026-12-04)
+
+All six steps are committed on local `main` (not pushed).
+
+| Step | Commits |
+|---|---|
+| 1. Schema, secrets and pure rules | `ca57a47d` collections script, types and export entries · `2999e2b0` sealed credentials and the reseal script · `ce4d33b7` adapter interfaces, who sees what, the `security` area · `6e0c2443` the demo adapter · `d49ba062` types regenerated after the apply · `d8ba022e` the collections script reads "absent" only when Directus says so |
+| 2. The server check and Connections admin | `c16d7feb` `requireAddon` and `requireModule` · `309a6974` Full service leaves building access out · `7076dd01` the two add-ons and a shared toggle · `3523a0f8` the view log, written before answering · `5bcd96c4` the admin routes and the one adapter-call path · `10e2a934` the nightly retention sweep |
+| 3. Swiftlane | `ca0712ee` the adapter, from hand-written fixtures · `38860653` the 30-second list cache · `518d8850` the Building access routes |
+| 4. Pages | `9077131b` `useConnections` · `209286b5` Setup › Connections with the audit · `243285c8` the Building access page · `4430d6aa` nav entries · `12aefb53` no retry on security reads |
+| 5. Cameras | `7ece50b9` the Verkada adapter · `842977e7` the camera routes · `2fdbfca4` the Cameras tab |
+| 6. Seed and review | `ee4ef8bd` the demo seed · `ee3c4867` the demo takes the demo provider only · `352b3ef4` the audit sends no request for a half-typed year |
+
+**The demo.** `core/shared/demo/connections.ts`, run by `pnpm seed:demo` and `/api/demo/reset`, gives Harborview Lofts:
+- both add-ons on;
+- "Lobby and garage doors" (access control) and "Lobby cameras" (cameras), both from the demo provider, each with `{}` sealed by the server's key;
+- an empty view log.
+
+The seed removes any other connection, puts back what a visitor changed, and reseals a secret that no longer opens. A second run writes nothing. Without `CONNECTIONS_SECRET_KEY` it creates no connection and says so.
+
+**The review** walked admin, a `security` helper on a phone, a manager with and without `manager:security`, a board member without the area and a tenant, in dark and light. It found two defects and fixed both:
+- **The demo accepted real credentials.** The demo is a shared public login. A visitor's Swiftlane token would have shown their building's door log to every later visitor. Create and credential replacement now answer 403 `demo_sample_only` there, and Setup offers only the demo provider.
+- **The audit's date filter sent a request for each digit of the year,** such as `to=0002-12-03` while 2026 was typed.
+
+Members and board seats without the area get the same plain `404 Not found` from all ten routes, and their pages redirect home with no mention of building access.
+
+**Where the code differs from this spec, on purpose:**
+- **The add-on check** guards the routes that read a provider or start reading again: create, test, resume, new credentials, and every Building access route. Listing, rename, pause, settings, delete, the audit and the add-on toggle do not check it, so an admin can always see, pause and remove a connection, and read the log.
+- **Uniqueness** is per community, provider *and* category, so the demo provider can serve both categories on one community.
+
+**Operator to-dos:**
+1. **Stripe prices.** Create the prices in test mode first, then live, and set these eight env vars: `STRIPE_PRICE_ADDON_CONNECTION_ACCESS_TEST`, `STRIPE_PRICE_ADDON_CONNECTION_ACCESS_LIVE`, `STRIPE_PRICE_ADDON_CONNECTION_ACCESS_YEARLY_TEST`, `STRIPE_PRICE_ADDON_CONNECTION_ACCESS_YEARLY_LIVE`, and the same four for `CAMERAS`. Until they are set, turning an add-on on answers 503.
+2. **Confirm the placeholder prices:** $25/month and $250/year for each category.
+3. **Deploy**, so Vercel picks up the `connections-sweep` cron (`40 3 * * *`). Every environment needs `CONNECTIONS_SECRET_KEY`.
+4. **Enter a Swiftlane token and a Verkada key** through Setup › Connections on a real community, then run the live checks below.
+
+### Open: live checks
+
+Both adapters were built from documentation and guesses, without real credentials. Whoever next has a Swiftlane token or a Verkada key runs these checks. They are read-only: use Test, then open each Building access tab once. Afterwards, replace the fixtures in `tests/fixtures/swiftlane/` and `tests/fixtures/verkada/` with the real shapes, personal data removed, and trim the loose readers to the real field names.
+
+**Swiftlane** (`core/server/connections/swiftlane.ts`; Swiftlane publishes no API reference):
+- [ ] The envelope and paging of `event-feed/`, `users/` and `tenants/`: `results`, `count`, `next`? Does `per_page` work, and what is its maximum?
+- [ ] The real event fields: id, time format and zone, door id and name, person, method values, and the granted/denied field and its values.
+- [ ] The doors endpoint name (`access-points/`? `doors/`?) and its fields.
+- [ ] How a photo is reached:
+  - a URL on the event, or a separate endpoint?
+  - does `event-feed/<id>/` exist?
+  - which host serves the image? Fix the allow-list in `swiftlanePhotoTarget`.
+  - does it need the token? Is it signed or short-lived?
+  - is it a redirect? Redirects are refused today.
+- [ ] Whether the event feed filters by door, result or `since` on the server.
+- [ ] Status codes: 401 vs 403 for a bad token, and any 429 or rate limit.
+- [ ] Whether `users/` carries a unit or tenant inline or only a `tenant_id`, and the active/suspended flag.
+- [ ] Whether a trailing-slash redirect happens (`redirect: "error"` would make it `provider_down`).
+
+**Verkada** (`core/server/connections/verkada.ts`):
+- [ ] The key's region is found. Which host answered `/token`, and how long does the search take for a non-US key? If slow, add `settings.region` to the Setup sheet.
+- [ ] `/token` answers exactly `{ token }`; the token works for 30 minutes; the 401 body on expiry.
+- [ ] `GET /v2/cameras`:
+  - the real `status` values (fix `verkadaOnlineOf`);
+  - whether `name` is always present;
+  - whether `cursor` is null or absent on the last page.
+- [ ] Thumbnails:
+  - the content type and the size at low-res;
+  - what an offline camera answers (404? 400? an old image?);
+  - how stale the image is (`X-Verkada-Timestamp`), and whether to show that.
+- [ ] The footage link:
+  - its host (still `command.verkada.com`?);
+  - whether it opens without a Command login;
+  - how long it stays valid;
+  - whether it is really live.
+- [ ] A read-only camera key passes Test; 403 vs 401 for a key without camera access.
+- [ ] No endpoint redirects (`redirect: "error"` would make it `provider_down`).
