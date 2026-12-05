@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
   if (!id) throw bad("id is required");
   const on = receivablesFieldsOn();
 
-  const read = await readItemsBatch({
+  const read = await readItemsBatch<string>({
     ...receivablesSpecs(orgId),
     ...(on
       ? {
@@ -86,6 +86,8 @@ export default defineEventHandler(async (event) => {
   // ── close ────────────────────────────────────────────────────────────────
   const depositDate = body.depositDate == null || body.depositDate === "" ? todayDay() : String(body.depositDate);
   if (!isCalendarDay(depositDate)) throw bad("depositDate must be a day, like 2026-12-04.");
+  // The latest calendar day anywhere (UTC+14), as the record route allows for the day received.
+  if (depositDate > new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10)) throw bad("The deposit date can't be in the future.");
   let bankTotal: number | null = null;
   if (body.bankTotal != null && body.bankTotal !== "") {
     const c = bankCentsOf(body.bankTotal);

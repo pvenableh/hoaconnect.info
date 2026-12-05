@@ -213,8 +213,13 @@ const ROWS: Row[] = [
   },
   {
     name: "a stored grant on a notify-only area is ignored",
-    membership: member({ role: PM, member_type: null, manager_permissions: { vendors: true, billing: true } }),
+    membership: member({ role: PM, member_type: null, manager_permissions: { vendors: true } }),
     expect: { residency: "none", hats: { ...NO_HATS, manager: true }, work: [], isAccountOwner: false },
+  },
+  {
+    name: "a stored billing grant works the billing area once it has a gate (docs/spec-receivables.md §3)",
+    membership: member({ role: PM, member_type: null, manager_permissions: { billing: true } }),
+    expect: { residency: "none", hats: { ...NO_HATS, manager: true }, work: ["billing"], isAccountOwner: false },
   },
   {
     name: "residency comes from the unit link first",

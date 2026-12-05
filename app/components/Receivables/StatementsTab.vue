@@ -10,7 +10,7 @@ import { errorOf, todayKey } from "./receivables";
 
 const props = defineProps<{ orgId: string; orgName?: string | null }>();
 
-const { households, units, limited } = useReceivablesPeople(toRef(props, "orgId"));
+const { households, units } = useReceivablesPeople(toRef(props, "orgId"));
 const options = computed(() => [
   ...units.value.map((u) => ({ value: `unit:${u.value}`, label: u.label })),
   ...households.value.map((h) => ({ value: `member:${h.value}`, label: h.label })),
@@ -39,12 +39,14 @@ async function save() {
     <div class="space-y-1">
       <h2 id="st-title" class="type-card t-text">Account statement</h2>
       <p class="text-sm t-text-muted">What was charged, paid and is still owed for one unit or household, with credit shown on its own lines.</p>
+      <p class="text-xs t-text-muted" data-testid="st-aging-note">
+        Its closing balance can differ from Aging on the same day: Aging also counts charges not due yet and leaves held credit out, while the statement stops at its end date and takes credit off.
+      </p>
     </div>
     <form class="space-y-4" novalidate @submit.prevent="save">
       <div class="space-y-1.5">
         <Label for="st-subject">Unit or household</Label>
         <AppCombobox id="st-subject" v-model="subject" :options="options" placeholder="Search by unit or name" class="w-full" data-testid="st-subject" />
-        <p v-if="limited" class="text-xs t-text-muted">Only households that owe are listed.</p>
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="space-y-1.5">

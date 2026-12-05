@@ -9,6 +9,12 @@
  * Credit is never netted silently: money that became credit is its own line,
  * credit applied to a charge shows both sides, and `creditCents` repeats what
  * is held at the end of the period.
+ *
+ * A charge's own `amountPaid` is the books' word on what it got. Where it is
+ * more than the allocation rows on that charge add up to (a payment from
+ * before payments were split into allocation rows, or a seed that wrote none),
+ * the difference is a payment line of its own, dated the day the charge was
+ * paid, so the statement closes on what aging says is owed.
  */
 import { cents } from "#core/shared/money/charge-corrections";
 import type { AllocKind } from "#core/shared/funds/allocate";
@@ -28,6 +34,10 @@ export interface StatementCharge {
   memberId?: string | null;
   memberName?: string | null;
   unitId?: string | null;
+  /** Dollars, as stored: what the charge says it was paid. */
+  amountPaid?: unknown;
+  /** When it was paid in full, if it was. */
+  paidAt?: string | null;
 }
 
 /** A `payment_allocations` row on the statement. */
@@ -124,6 +134,16 @@ export function buildStatement(input: {
     const amountCents = cents(c.amount);
     if (amountCents === 0) continue;
     raw.push({ date: chargeDay(c), kind: "charge", label: titleOf(c), fundId: c.fundId ?? op, amountCents, chargeId: c.id, fundOwed: true, seq: seq++ });
+  }
+  // What the allocation rows put on each charge, refunds taken off, whatever their date.
+  const allocated = new Map<string, number>();
+  for (const a of input.allocations) {
+    if (a.chargeId) allocated.set(a.chargeId, (allocated.get(a.chargeId) ?? 0) + cents(a.amount));
+  }
+  for (const c of charges) {
+    const unrecorded = cents(c.amountPaid) - (allocated.get(c.id) ?? 0);
+    if (unrecorded <= 0) continue;
+    raw.push({ date: day(c.paidAt) || chargeDay(c), kind: "payment", label: `Paid toward ${titleOf(c)}`, fundId: c.fundId ?? op, amountCents: -unrecorded, chargeId: c.id, fundOwed: true, seq: seq++ });
   }
   for (const a of input.allocations) {
     const amount = cents(a.amount);

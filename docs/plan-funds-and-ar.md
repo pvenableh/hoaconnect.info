@@ -143,20 +143,38 @@ possible; nothing depends on the answer.
 
 ## 4. Receivables workspace
 
-For a treasurer or a property manager taking payments outside the app.
+For a treasurer or a property manager taking payments outside the app. Built
+in Phase 3; the full design is [spec-receivables.md](spec-receivables.md).
 
-- **Receive payments** screen: pick a unit or owner, see open charges, enter
-  amount, method, reference (cheque number), date received; allocation is
-  proposed and editable; several payments batch into one deposit whose total
-  should match the bank.
-- `record.post.ts` is replaced by a route that takes amount, method, reference,
-  date and explicit allocations, and uses a generated reference instead of
-  `manual_<chargeId>`.
-- Managers get this through the existing `billing` grant, which gains a real
-  gate (`core/server/utils/billing-access.ts`). It stays **off** for any
-  manager who does not already hold it.
-- Aging by fund; per-unit statement PDF by fund; reminders and credits visible
-  to the owner on their own ledger.
+- **Receivables** page (`/admin/receivables` in the Money hub,
+  `/manage/receivables` for a manager): tabs Receive, Payments, Deposits,
+  Aging, Statements. The **Record payment** sheet picks a household or a unit,
+  lists its open charges with the apply-order split proposed (each line
+  editable), and takes amount, method (cheque, ACH, cash, money order, wire,
+  other), reference, day received, deposit and notes; what is left over is
+  the household's credit. Mark paid on a charge opens the same sheet.
+- `POST payments/record` takes amount, method, reference, date and explicit
+  lines (re-checked by `allocateExplicit`), one member per payment, and
+  writes `stripe_payment_intent_id = offline_<clientKey>` (a UUID from the
+  sheet): a replayed key books once. `POST payments/[id]/reverse` takes an
+  offline payment back (returned cheque, refund, entered in error) by the
+  default order or admin-picked lines; Stripe payments are refunded in Stripe
+  only. `PATCH payments/[id]` changes reference, notes and deposit only.
+- **Deposits** (`payment_deposits`, open · closed · void): payments recorded
+  into the open one; closing takes the bank total and slip, shows the
+  difference (never forced) and writes `deposit_closed` (board only, no
+  household named).
+- Who: an admin, any board seat (`money:enter`) and a manager with the
+  `billing` grant record and run deposits (`core/server/utils/billing-access.ts`);
+  only an admin reverses. `billing` is off until an admin grants it, in no
+  preset, not a helper area. The workspace is at **Collect** (moved from
+  Track).
+- Aging by fund (by household or unit, CSV); per-unit (or per-household)
+  statement PDF by fund, built in the browser; owners download their own.
+  Reminders and credits were already on the owner's ledger.
+- Before the schema is applied (`RECEIVABLES_FIELDS` unset) Mark paid and
+  every read work without the new fields: method, reference and day received
+  go into the payment's notes, deposits answer "not set up yet".
 - Later, with the bank feed: a deposit row suggests matching open charges.
 
 ---
@@ -223,8 +241,8 @@ written only by `PATCH org/finance-level`. Full design, routes and build order:
 | Level | Includes |
 |---|---|
 | **Records** | Reference reports: the bookkeeper's statements, budgets and reserve studies as uploaded PDFs, published to owners or the board. Required-postings checklist. No dues or payments |
-| **Collect** | Records + dues, charges, autopay, owner ledger, expenses and spending approvals |
-| **Track** | Collect + funds, transfers, assessments, per-fund report. Bank feed, receivables and QuickBooks follow in later phases |
+| **Collect** | Records + dues, charges, autopay, owner ledger, expenses and spending approvals, and the receivables workspace (offline payments, deposits, aging, statements; moved here in Phase 3) |
+| **Track** | Collect + funds, transfers, assessments, per-fund report. Bank feed and QuickBooks follow in later phases |
 
 - Records' budget is an uploaded budget file; the `budgets` tables are
   payhoa-parity Phase 2. Bank balances wait for Phase 4 (Plaid).
@@ -388,10 +406,22 @@ Listed, not fixed: (1) the demo purge does not remove visitor-uploaded reports (
 
 | Id | Model | Depends on | Package | Done when | Status |
 |---|---|---|---|---|---|
-| P3.1 | Sonnet | Phase 1 | Replace `record.post.ts`: amount, method, reference, date, allocations; a real gate for the existing `billing` grant | Two partial payments on one charge both record; manager without the grant gets 403 | ☐ |
-| P3.2 | Sonnet | P3.1 | Receive-payments screen with batch deposits | Verified in the browser preview | ☐ |
-| P3.3 | Sonnet | P3.1 (parallel with P3.2) | Aging by fund, per-unit statement PDF by fund, credits on the owner ledger | Report tests pass | ☐ |
-| P3.4 | Opus | all | Review, full suite, typecheck | Suite green | ☐ |
+| P3.1 | Sonnet | Phase 1 | Replace `record.post.ts`: amount, method, reference, date, allocations; a real gate for the existing `billing` grant | Two partial payments on one charge both record; manager without the grant gets 403 | ◐ built on the branch; schema apply and merge held for the operator |
+| P3.2 | Sonnet | P3.1 | Receive-payments screen with batch deposits | Verified in the browser preview | ◐ built on the branch; schema apply and merge held for the operator |
+| P3.3 | Sonnet | P3.1 (parallel with P3.2) | Aging by fund, per-unit statement PDF by fund, credits on the owner ledger | Report tests pass | ◐ built on the branch; schema apply and merge held for the operator |
+| P3.4 | Opus | all | Review, full suite, typecheck | Suite green | ◐ built on the branch; schema apply and merge held for the operator |
+
+The build order in `docs/spec-receivables.md` replaces this table. Steps 1 and 3–10 are built on the branch; step 2 (apply `pnpm create:receivables`) waits on the operator, then `RECEIVABLES_FIELDS=1` for the app; the merge into `main` waits on the operator after that.
+
+Step 11 review (2026-12-04). **Built:** the schema script (dry-run only), the pure modules (`allocateExplicit`, record, deposits, statement, `agingByFund`, statement PDF), the `billing` gate (`billing-access.ts`, in `GRANTED_ON_PURPOSE`, not a helper area) and `receivables` at Collect, the record route rewrite (amount, method, reference, day received, lines, `offline_<clientKey>` replay key, deposit), reverse (admin only, offline only) and edit routes, deposits (open, close with bank total and `deposit_closed`, void), the open, payments, aging and statement reads, aging by fund on screen, CSV and PDF, the Receivables page for the Money hub and for a manager, the owner's statement download and receipt wording, nav and the demo seed (not run).
+
+**Fixed in review:** (1) statement and aging disagreed for the same household and day (demo: $3,810 against $1,410). Not the statement's arithmetic: the demo instance has no `payment_allocations` rows at all, so every charge paid the old way (its `amount_paid` set, no allocation row) read as still owed. `buildStatement` now takes each charge's `amount_paid` and shows what it says was paid beyond its allocation rows as a "Paid toward …" line on the day it was paid, so the two agree; what still differs by design (aging counts charges not due yet and leaves held credit out; the statement stops at its end date and takes credit off) is said on the Statements tab. (2) Before the schema the reads would have failed on the live instance: Directus refuses a REST read naming an unknown field (403 FORBIDDEN, checked against the instance), and `readItemsBatch` falls back to REST whenever its schema map is not loaded yet or GraphQL refuses the query, so "a missing field is dropped by the batch" held only some of the time. `receivables/payments` (fields and the method, deposit and date filters), `receivables/statement` (the payment's method and reference) and `money/my-charges/[id]` now name the new fields only with `RECEIVABLES_FIELDS=1`; before that the method filter goes by the `manual_`/`offline_` reference and the date filter by the day the row was made; a test pins that no read names them. (3) The owner's receipt now reads method, reference and day received (behind the same flag). (4) A manager with `billing` could not pick a household without a directory read: `GET receivables/people` (names and ids only, receivables read) replaces the client's `hoa_members`/`hoa_units` reads and the "only who owes" fallback. (5) The `billing` grant had no switch on the manager settings screen, so no admin could turn it on (or off): added ("Record payments and deposits"); the Full service description says it is not included. (6) The data export failed outright while `payment_deposits` (or `hoa_financial_reports`) is missing on the instance: the worker now leaves out a collection the schema does not have yet. (7) A deposit can no longer be closed with a date in the future. (8) Typecheck: the receivables reads' batch typing, the record sheet's and route's validation narrowing, Mark paid's prefill, and an empty-state variant. (9) Three tests still pinned the old `billing` (notify-only, not on purpose).
+
+**Listed, not fixed:** (1) the Payment Overview feed and "Collected" still read `amount_paid` from charges (Phase 1 carry-over): partial payments and credit do not show in the feed; reading `receivables/payments` there would fix it. (2) Mark paid in the charge panel opens the record sheet, which reads `receivables/open`: with the `receivables` module toggled off inside Collect the sheet cannot load (the index's own Mark paid still works). (3) Two reversals of one payment racing with the same key can both write until `FUNDS_DEDUPE_KEYS=1` (Phase 1's listed item); two closes of one deposit racing can write `deposit_closed` twice. The sheets disable their buttons while saving; the record route's replay key is safe (`stripe_payment_intent_id` is unique on the instance). (4) An owner asking for a unit that is not theirs gets an empty statement titled with that unit's number (no charges or names). (5) The demo seed has not been run: the demo community's offline payments carry no allocation rows until it is (the statement now copes either way).
+
+Suite 456 files / 7636 tests green, typecheck clean, `pnpm audit:all` green.
+
+**Waiting on the operator:** apply `pnpm create:receivables` (step 2), run `pnpm generate:types`, then set `RECEIVABLES_FIELDS=1` for the app; then the merge into `main`.
 
 ### Phase 4 — Bank accounts (needs Plaid keys from the user)
 

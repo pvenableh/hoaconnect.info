@@ -186,7 +186,7 @@ export default defineEventHandler(async (event) => {
     reference: body.reference,
     today: latestToday(),
   });
-  if (!checked.ok) throw bad(checked.error);
+  if (checked.ok === false) throw bad(checked.error);
   const { amountCents, method, receivedOn, reference } = checked;
   if (body.notes != null && typeof body.notes !== "string") throw bad("notes must be text");
   const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, NOTES_MAX) || null : null;

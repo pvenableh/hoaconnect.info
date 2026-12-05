@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
   const offset = Math.max(Math.floor(Number(q.offset)) || 0, 0);
   const on = receivablesFieldsOn();
 
-  const read = await readItemsBatch({
+  const read = await readItemsBatch<string>({
     ...receivablesSpecs(orgId),
     ...(on
       ? {

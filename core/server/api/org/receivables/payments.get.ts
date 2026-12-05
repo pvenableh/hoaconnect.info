@@ -11,16 +11,24 @@
  * transaction, and the page's ids are not known until it is read). The
  * deposit rides nested under each transaction, so no deposits read is made.
  *
- * Until the receivables schema is applied the method, reference, received_on
- * and deposit fields read null (a row with a `manual_` reference reads as an
- * offline payment of method `other`); filtering by them needs the schema.
+ * Until the receivables schema is applied (RECEIVABLES_FIELDS unset) the
+ * method, reference, received_on, recorded_by and deposit fields are not asked
+ * for (Directus refuses a read naming a field it does not have) and read null:
+ * a row with a `manual_` or `offline_` reference is an offline payment of
+ * method `other`, any other row is online. The method filter then goes by that
+ * reference, the date filter by the day the row was made, and a deposit
+ * filter matches nothing.
  */
+import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isOfflineMethod, isOfflinePayment, methodOf, OFFLINE_METHODS } from "#core/shared/receivables/record";
 
 const ALLOCATION_CAP = 5000;
+/** The references an offline payment was written under: `manual_<charge>` before Phase 3, `offline_<key>` since. */
+const OFFLINE_PREFIXES = ["manual_", "offline_"];
 
-const dayBetween = (from: string | null, to: string | null) => {
+const dayBetween = (from: string | null, to: string | null, fieldsOn: boolean) => {
   const range = (suffixFrom: string, suffixTo: string) => ({ ...(from ? { _gte: `${from}${suffixFrom}` } : {}), ...(to ? { _lte: `${to}${suffixTo}` } : {}) });
+  if (!fieldsOn) return { date_created: range("T00:00:00.000Z", "T23:59:59.999Z") };
   return {
     _or: [
       { received_on: range("", "") },
@@ -42,20 +50,32 @@ export default defineEventHandler(async (event) => {
   const limit = Math.min(Math.max(Math.floor(Number(q.limit)) || 50, 1), 200);
   const offset = Math.max(Math.floor(Number(q.offset)) || 0, 0);
 
+  const fieldsOn = receivablesFieldsOn();
   const and: Record<string, unknown>[] = [{ organization: { _eq: orgId } }, { status: { _in: ["succeeded", "refunded"] } }];
-  if (depositId) and.push({ deposit: { _eq: depositId } });
-  if (method === "online") and.push({ _or: [{ method: { _null: true } }, { method: { _eq: "online" } }] });
-  else if (method) and.push({ method: { _eq: method } });
-  if (from || to) and.push(dayBetween(from, to));
+  // Before the schema: nothing sits in a deposit, and only `other` is an offline method.
+  const nothing = !fieldsOn && (!!depositId || (!!method && method !== "online" && method !== "other"));
+  if (fieldsOn) {
+    if (depositId) and.push({ deposit: { _eq: depositId } });
+    if (method === "online") and.push({ _or: [{ method: { _null: true } }, { method: { _eq: "online" } }] });
+    else if (method) and.push({ method: { _eq: method } });
+  } else if (method === "online") {
+    and.push({ _or: [{ stripe_payment_intent_id: { _null: true } }, { _and: OFFLINE_PREFIXES.map((p) => ({ stripe_payment_intent_id: { _nstarts_with: p } })) }] });
+  } else if (method === "other") {
+    and.push({ _or: OFFLINE_PREFIXES.map((p) => ({ stripe_payment_intent_id: { _starts_with: p } })) });
+  }
+  if (from || to) and.push(dayBetween(from, to, fieldsOn));
+  if (nothing) and.push({ id: { _null: true } });
 
-  const read = await readItemsBatch({
+  const read = await readItemsBatch<string>({
     ...receivablesSpecs(orgId),
     payments: {
       collection: "payment_transactions",
       fields: [
-        "id", "status", "amount", "date_created", "stripe_payment_intent_id", "notes", "method", "reference", "received_on", "recorded_by",
+        "id", "status", "amount", "date_created", "stripe_payment_intent_id", "notes",
         "member.id", "member.first_name", "member.last_name",
-        "deposit.id", "deposit.status", "deposit.reference", "deposit.deposit_date",
+        ...(fieldsOn
+          ? ["method", "reference", "received_on", "recorded_by", "deposit.id", "deposit.status", "deposit.reference", "deposit.deposit_date"]
+          : []),
       ],
       filter: { _and: and },
       sort: ["-date_created"],
@@ -72,7 +92,7 @@ export default defineEventHandler(async (event) => {
   });
   await receivablesViewer(event, orgId, read);
 
-  const funds = fundContext(read.funds);
+  const funds = fundContext(read.funds ?? []);
   const rows = read.payments as any[];
   const page = rows.slice(0, limit);
   const ids = new Set(page.map((p) => String(p.id)));

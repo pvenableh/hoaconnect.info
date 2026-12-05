@@ -20,7 +20,12 @@
  *    asked, who voted, or why (approvalView).
  *
  * Two round trips: the charge first (the rest hang on its member and fees).
+ * An offline payment's method, reference and day received
+ * (docs/spec-receivables.md §2) are read once those fields exist
+ * (RECEIVABLES_FIELDS=1); before that the receipt says "Recorded by your
+ * community".
  */
+import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import {
   approvalView,
   chargeDetailFilter,
@@ -38,11 +43,11 @@ const CHARGE_FIELDS = [
   "member.units.is_primary_unit", "member.units.end_date", "member.units.unit_id.unit_number",
 ];
 
-const ALLOCATION_FIELDS = [
+const TRANSACTION_FIELDS = ["id", "amount", "status", "date_created", "stripe_payment_method", "last4", "stripe_payment_intent_id", "stripe_charge_id", "receipt_url"];
+/** The receivables fields, only once the instance has them. */
+const allocationFields = () => [
   "kind", "amount", "payment_request",
-  ...["id", "amount", "status", "date_created", "stripe_payment_method", "last4", "stripe_payment_intent_id", "stripe_charge_id", "receipt_url"].map(
-    (f) => `transaction.${f}`
-  ),
+  ...[...TRANSACTION_FIELDS, ...(receivablesFieldsOn() ? ["method", "reference", "received_on"] : [])].map((f) => `transaction.${f}`),
 ];
 
 export default defineEventHandler(async (event) => {
@@ -73,7 +78,7 @@ export default defineEventHandler(async (event) => {
     allocations: {
       collection: "payment_allocations",
       filter: { organization: { _eq: orgId }, member: { _eq: memberId } },
-      fields: ALLOCATION_FIELDS,
+      fields: allocationFields(),
       sort: ["date_created"],
       limit: 2000,
     },

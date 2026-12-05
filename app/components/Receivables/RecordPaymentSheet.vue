@@ -32,7 +32,7 @@ const props = defineProps<{ orgId: string; prefill?: RecordPrefill | null }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ recorded: [] }>();
 
-const { households, units, limited } = useReceivablesPeople(toRef(props, "orgId"));
+const { households, units } = useReceivablesPeople(toRef(props, "orgId"));
 const subjectOptions = computed(() => [
   ...households.value.map((h) => ({ value: `member:${h.value}`, label: h.label })),
   ...units.value.map((u) => ({ value: `unit:${u.value}`, label: `${u.label} (household of the unit)` })),
@@ -191,7 +191,8 @@ watch(subject, (v, old) => {
 const check = computed(() => validateOfflinePayment({ amount: amount.value, method: method.value, receivedOn: receivedOn.value, reference: reference.value, today: todayKey() }));
 const problem = computed(() => {
   if (!memberId.value) return openData.value && members.value.length > 1 ? "Pick which member of the unit this payment is from." : "";
-  if (!check.value.ok) return amount.value || reference.value.length > 80 ? check.value.error : "";
+  const c = check.value;
+  if (c.ok === false) return amount.value || reference.value.length > 80 ? c.error : "";
   if (anyBadLine.value) return "A line is more than its charge still owes.";
   if (overpicked.value) return "The lines add up to more than the payment.";
   return "";
@@ -242,11 +243,9 @@ async function save() {
           v-model="subject"
           :options="subjectOptions"
           placeholder="Search by name or unit"
-          :empty-text="limited ? 'Only households that owe are listed.' : 'Nothing matches.'"
           class="w-full"
           data-testid="rp-subject"
         />
-        <p v-if="limited" class="text-xs t-text-muted">You can pick households that owe something. Ask an admin for anyone else.</p>
       </div>
 
       <div v-if="openData && members.length > 1" class="space-y-1.5">

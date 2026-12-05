@@ -83,7 +83,7 @@ const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props
     <AppEmptyState v-else-if="error" icon="lucide:hand-coins" title="Payments aren't available" :description="errorOf(error)" size="sm">
       <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
     </AppEmptyState>
-    <AppEmptyState v-else-if="!rows.length" variant="filtered" icon="lucide:hand-coins" title="No payments here yet" description="Payments recorded or paid online show up here." size="sm" />
+    <AppEmptyState v-else-if="!rows.length" icon="lucide:hand-coins" title="No payments here yet" description="Payments recorded or paid online show up here." size="sm" />
 
     <ul v-else class="divide-y rounded-xl border" data-testid="payments-list">
       <li v-for="p in rows" :key="p.id" class="flex items-start gap-3 p-3" :data-payment="p.id">

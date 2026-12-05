@@ -36,7 +36,7 @@ const WHO = {
   outsider: { userId: "uX", none: true },
 } as Record<string, any>;
 
-const state: any = { who: "admin", db: {}, requests: [], headers: {} };
+const state: any = { who: "admin", db: {}, requests: [], headers: {}, specs: [] };
 
 function seed() {
   const members = Object.entries(WHO)
@@ -130,6 +130,7 @@ beforeAll(async () => {
   }));
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
     state.requests.push("batch");
+    state.specs.push(specs);
     return Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, paged(readSpec(state.db, { ...s, filter: unfoldUnits(state.db, s.filter), limit: s.offset ? -1 : s.limit }), s)]));
   });
   vi.stubGlobal("isAppAdminSession", () => false);
@@ -153,6 +154,7 @@ beforeAll(async () => {
     payments: await load("#core/server/api/org/receivables/payments.get"),
     aging: await load("#core/server/api/org/receivables/aging.get"),
     statement: await load("#core/server/api/org/receivables/statement.get"),
+    people: await load("#core/server/api/org/receivables/people.get"),
   };
 });
 
@@ -161,6 +163,8 @@ beforeEach(() => {
   state.db = seed();
   state.requests = [];
   state.headers = {};
+  state.specs = [];
+  vi.stubEnv("RECEIVABLES_FIELDS", "1");
 });
 
 const as = (w: string) => (state.who = w);
@@ -170,6 +174,7 @@ const oneBatch = () => expect(state.requests).toEqual(["batch"]);
 
 const ROUTES: Array<[string, any]> = [
   ["open", { memberId: "m-owner" }],
+  ["people", {}],
   ["payments", {}],
   ["aging", {}],
 ];
@@ -270,11 +275,37 @@ describe("GET receivables/payments", () => {
   });
 
   it("reads before the schema exists: rows without the new fields come back as online or old manual payments", async () => {
+    vi.stubEnv("RECEIVABLES_FIELDS", "");
     for (const t of state.db.payment_transactions) for (const f of ["method", "reference", "received_on", "deposit", "recorded_by"]) delete t[f];
     state.db.payment_transactions[0].stripe_payment_intent_id = "manual_c2";
     const r = await call("payments");
     expect(r.payments.find((p: any) => p.id === "t1")).toMatchObject({ method: "other", offline: true, deposit: null, receivedOn: "2026-11-25" });
     expect(r.payments.find((p: any) => p.id === "t3")).toMatchObject({ method: "online" });
+    const ids = async (q: any) => (await call("payments", q)).payments.map((p: any) => p.id);
+    expect(await ids({ method: "online" })).toEqual(["t3"]);
+    expect(await ids({ method: "other" })).toEqual(["t2", "t1"]);
+    expect(await ids({ method: "check" })).toEqual([]);
+    expect(await ids({ depositId: "d1" })).toEqual([]);
+    expect(await ids({ from: "2026-11-01", to: "2026-11-25" })).toEqual(["t1"]);
+  });
+
+  it("before the schema, no route names a field Directus does not have yet (it would refuse the read)", async () => {
+    vi.stubEnv("RECEIVABLES_FIELDS", "");
+    const LATER = /(^|\.)(method|reference|received_on|recorded_by|deposit)(\.|$)/;
+    await call("payments", { method: "check", depositId: "d1", from: "2026-11-01" });
+    await call("statement", { memberId: "m-owner", from: "2026-01-01", to: "2026-12-04" });
+    await call("open", { memberId: "m-owner" });
+    await call("aging");
+    await call("people");
+    const named = (f: any): string[] => (f && typeof f === "object" ? Object.entries(f).flatMap(([k, v]) => [k, ...named(v)]) : []);
+    for (const specs of state.specs) {
+      for (const [key, spec] of Object.entries<any>(specs)) {
+        if (!["payment_transactions", "payment_allocations"].includes(spec.collection)) continue;
+        const txFields = spec.collection === "payment_transactions" ? spec.fields : spec.fields.filter((f: string) => f.startsWith("transaction."));
+        expect(txFields.filter((f: string) => LATER.test(f.replace(/^transaction\./, ""))), key).toEqual([]);
+        expect(named(spec.filter).filter((k) => ["method", "reference", "received_on", "deposit"].includes(k)), key).toEqual([]);
+      }
+    }
   });
 });
 
@@ -359,5 +390,40 @@ describe("GET receivables/statement", () => {
     expect(await status(call("statement", { unitId: "u-x", ...span }))).toBe(404);
     expect(await status(call("statement", { memberId: "m-x", ...span }))).toBe(404);
     expect(await status(call("statement", { memberId: "m-owner", from: "2026-12-05", to: "2026-12-01" }))).toBe(400);
+  });
+});
+
+describe("statement and aging agree", () => {
+  it("a charge paid before payments had allocation rows shows that payment, so the closing matches aging", async () => {
+    // c7: $120 billed, $120 paid in the old way (amount_paid, no allocation row).
+    state.db.payment_requests.push({
+      id: "c7", organization: ORG, title: "Charge c7", request_type: "monthly_dues", fund: null, unit: "u-14", member: "m-board",
+      amount: "120.00", amount_paid: "120.00", amount_remaining: "0.00", due_date: "2026-03-01", paid_at: "2026-03-04T12:00:00.000Z",
+      date_created: "2026-02-01T00:00:00.000Z", status: "paid",
+    });
+    // c4 is due after the end date: aging counts it (current), the statement does not.
+    const r = await call("statement", { memberId: "m-board", from: "2026-01-01", to: "2026-12-04" });
+    const paid = r.statement.lines.find((l: any) => l.chargeId === "c7" && l.kind === "payment");
+    expect(paid).toMatchObject({ date: "2026-03-04", amountCents: -12000, label: "Paid toward Charge c7" });
+    expect(r.statement.closing).toBe(0);
+    const aging = await call("aging", { asOf: "2026-12-04" });
+    const row = aging.funds[0].report.rows.find((x: any) => x.memberName === "board Person");
+    expect(row.outstanding).toBe(60);
+    expect(row.current).toBe(60);
+    const through = await call("statement", { memberId: "m-board", from: "2026-01-01", to: "2026-12-31" });
+    expect(through.statement.closing).toBe(6000);
+  });
+});
+
+describe("GET receivables/people", () => {
+  it("every household not archived and every unit, names only, for any receivables reader; one batch", async () => {
+    state.db.hoa_members.push({ id: "m-gone", user: null, organization: ORG, status: "archived", first_name: "gone", last_name: "Person" });
+    as("billing");
+    const r = await call("people");
+    oneBatch();
+    expect(r.households.map((h: any) => h.id)).toContain("m-owner");
+    expect(r.households.map((h: any) => h.id)).not.toContain("m-gone");
+    expect(Object.keys(r.households[0]).sort()).toEqual(["id", "name"]);
+    expect(r.units).toEqual([{ id: "u-12", unitNumber: "12" }, { id: "u-14", unitNumber: "14" }]);
   });
 });

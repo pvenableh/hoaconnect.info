@@ -11,9 +11,17 @@
  * canceled or draft), every allocation row for the subject with the payment's
  * method and reference, and for a unit its number. Who the caller is decides
  * which of those rows are kept; nothing is returned until it is known.
- * `from` defaults to January 1 of this year, `to` to today.
+ * `from` defaults to January 1 of this year, `to` to today. The payment's
+ * method and reference are read only once the receivables fields exist
+ * (RECEIVABLES_FIELDS=1); before that every line says "Payment".
+ *
+ * Each charge carries its `amount_paid`: a charge paid before payments were
+ * split into allocation rows shows that payment as its own line, so the
+ * statement's closing matches aging for the same household and day, apart
+ * from what the Statements tab says (charges not due yet, held credit).
  */
 import { buildStatement, type AllocRow, type StatementCharge } from "#core/shared/receivables/statement";
+import { receivablesFieldsOn } from "#core/server/utils/allocations";
 
 export default defineEventHandler(async (event) => {
   const { orgId, userId } = await receivablesOrgId(event);
@@ -44,7 +52,7 @@ export default defineEventHandler(async (event) => {
       ? { member: { _eq: memberParam } }
       : { member: { user: { _eq: userId } } };
 
-  const read = await readItemsBatch({
+  const read = await readItemsBatch<string>({
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
@@ -56,8 +64,8 @@ export default defineEventHandler(async (event) => {
     allocations: {
       collection: "payment_allocations",
       fields: [
-        "id", "kind", "payment_request", "fund", "member", "amount", "date",
-        "transaction.id", "transaction.method", "transaction.reference",
+        "id", "kind", "payment_request", "fund", "member", "amount", "date", "transaction.id",
+        ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference"] : []),
       ],
       filter: { ...org, ...allocSubject },
       sort: ["date"],
@@ -72,7 +80,7 @@ export default defineEventHandler(async (event) => {
   }
   if (!ownMemberId && !memberParam && !unitId) throw createError({ statusCode: 400, message: "Pass memberId or unitId." });
 
-  const funds = fundContext(read.funds);
+  const funds = fundContext(read.funds ?? []);
   const mine = (m: unknown) => !ownMemberId || idOf(m) === ownMemberId;
   const charges: StatementCharge[] = (read.charges as any[])
     .filter((c) => mine(c.member))
@@ -87,6 +95,8 @@ export default defineEventHandler(async (event) => {
       memberId: idOf(c.member),
       memberName: c.member ? memberName(c.member) : null,
       unitId: idOf(c.unit),
+      amountPaid: c.amount_paid,
+      paidAt: c.paid_at ?? null,
     }));
   const allocations: AllocRow[] = (read.allocations as any[])
     .filter((a) => mine(a.member))
@@ -108,7 +118,7 @@ export default defineEventHandler(async (event) => {
     subjectOut = { kind: "unit", id: unitId, name: u.unit_number ? `Unit ${u.unit_number}` : "Unit" };
   } else {
     const id = ownMemberId ?? memberParam!;
-    const m = read.members.find((x: any) => String(x.id) === id);
+    const m = (read.members ?? []).find((x: any) => String(x.id) === id);
     if (!m) throw createError({ statusCode: 404, message: "No such member in this community." });
     subjectOut = { kind: "member", id, name: memberName(m) };
   }

@@ -241,6 +241,7 @@ describe("open → record into it → close", () => {
   it("refuses an empty deposit, a bad day or bank total, an unknown action and another community's deposit", async () => {
     expect(await status(patch("d2", { action: "close", depositDate: "2026-12-04" }))).toBe(409);
     expect(await status(patch("d1", { action: "close", depositDate: "yesterday" }))).toBe(400);
+    expect(await status(patch("d1", { action: "close", depositDate: "2099-01-01" }))).toBe(400);
     expect(await status(patch("d1", { action: "close", bankTotal: "-1" }))).toBe(400);
     expect(await status(patch("d1", { action: "close", bankTotal: "1.234" }))).toBe(400);
     expect(await status(patch("d1", { action: "shred" }))).toBe(400);

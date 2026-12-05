@@ -39,7 +39,7 @@ const charge = computed(() => resource.find(props.id));
 const open = computed(() => !!charge.value && isOpenCharge(charge.value));
 const recordPrefill = computed(() => {
   const m = charge.value?.member as { id?: string } | string | null | undefined;
-  return { memberId: m && typeof m === "object" ? (m.id ?? null) : (m ?? null), chargeId: props.id };
+  return { memberId: typeof m === "string" ? m : (m?.id ?? null), chargeId: props.id };
 });
 
 // A due date is a calendar day, shown as written; the timeline's timestamps stay local.

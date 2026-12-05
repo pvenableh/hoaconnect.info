@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   const asOf = queryDay(q.asOf, "asOf") ?? todayDay();
   const csv = queryText(q.format) === "csv";
 
-  const read = await readItemsBatch({
+  const read = await readItemsBatch<string>({
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
   });
   await receivablesViewer(event, orgId, read);
 
-  const funds = fundContext(read.funds);
+  const funds = fundContext(read.funds ?? []);
   const key = (r: any) =>
     by === "unit"
       ? { id: idOf(r.unit) ?? "none", name: r.unit?.unit_number ? `Unit ${r.unit.unit_number}` : "No unit" }

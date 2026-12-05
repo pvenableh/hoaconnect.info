@@ -89,6 +89,7 @@ const GRANTS = [
   { key: "spaces", label: "Assign spaces", desc: "Assign parking, storage and other spaces, and keep their maps." },
   { key: "pages", label: "Write pages", desc: "Write the community's pages and choose who sees them." },
   { key: "security", label: "See building access", desc: "See door activity and camera snapshots. Every photo you open is logged." },
+  { key: "billing", label: "Record payments and deposits", desc: "Record cheques and transfers, group them into bank deposits, and see who owes what and account statements. Reversing a payment stays with admins; expenses and funds are not included." },
 ] as const;
 
 const categoryLabel = (v: HoaVendor) =>

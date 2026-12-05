@@ -174,6 +174,17 @@ describe("a resident's own charge", () => {
     expect(allocations.filter).toEqual({ organization: { _eq: LENOX }, member: { _eq: OWEN.id } });
     expect(operating.filter).toEqual({ organization: { _eq: LENOX }, kind: { _eq: "operating" } });
   });
+
+  it("asks for an offline payment's method, reference and day received only once the instance has them", async () => {
+    const txFields = () => (batches.at(-1)!.allocations.fields as string[]).filter((f) => /method$|reference$|received_on$/.test(f));
+    vi.stubEnv("RECEIVABLES_FIELDS", "");
+    await call("c-oct");
+    expect(txFields()).toEqual(["transaction.stripe_payment_method"]);
+    vi.stubEnv("RECEIVABLES_FIELDS", "1");
+    await call("c-oct");
+    expect(txFields()).toEqual(["transaction.stripe_payment_method", "transaction.method", "transaction.reference", "transaction.received_on"]);
+    vi.unstubAllEnvs();
+  });
 });
 
 describe("refused", () => {

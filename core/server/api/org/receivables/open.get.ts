@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!memberId === !unitId) throw createError({ statusCode: 400, message: "Pass memberId or unitId." });
 
   const org = { organization: { _eq: orgId } };
-  const read = await readItemsBatch({
+  const read = await readItemsBatch<string>({
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
   const people = new Map<string, string>();
   let unit: { id: string; unitNumber: string | null } | null = null;
   if (memberId) {
-    const m = read.members.find((x: any) => String(x.id) === memberId);
+    const m = (read.members ?? []).find((x: any) => String(x.id) === memberId);
     if (!m) throw createError({ statusCode: 404, message: "No such member in this community." });
     people.set(memberId, memberName(m));
   } else {
@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const funds = fundContext(read.funds);
+  const funds = fundContext(read.funds ?? []);
   const charges = (read.charges as any[])
     .map((c) => ({ c, alloc: toAllocCharge({ ...c, fund: c.fund?.id ?? null }) }))
     .filter(({ alloc }) => alloc.remainingCents > 0)

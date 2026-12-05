@@ -348,13 +348,14 @@ describe("grant presets", () => {
     expect(MANAGER_GRANT_KEYS.filter((k) => !full.grants[k])).toEqual([...GRANTED_ON_PURPOSE]);
   });
 
-  it("no preset includes a grant given on purpose: building access is never a preset's", () => {
-    expect(GRANTED_ON_PURPOSE).toEqual(["security"]);
+  it("no preset includes a grant given on purpose: building access and payments are never a preset's", () => {
+    expect(GRANTED_ON_PURPOSE).toEqual(["security", "billing"]);
     for (const preset of GRANT_PRESETS) {
       for (const k of GRANTED_ON_PURPOSE) expect(preset.grants[k], `${preset.key}.${k}`).toBe(false);
     }
     expect(presetFor("full_service")!.description).not.toMatch(/seeing door activity/);
-    expect(presetFor("full_service")!.description).toMatch(/Building access .* is not included/);
+    expect(presetFor("full_service")!.description).toMatch(/Building access .* are not included/);
+    expect(presetFor("full_service")!.description).toMatch(/Invoices and payments/);
   });
 
   it("defines every key on every preset — a missing key reads as neither on nor off", () => {

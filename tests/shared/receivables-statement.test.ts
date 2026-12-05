@@ -105,3 +105,42 @@ describe("buildStatement", () => {
     expect(s.closing).toBe(10000);
   });
 });
+
+describe("buildStatement and a charge's own amount paid", () => {
+  it("shows what the charge says it was paid beyond its allocation rows as a payment, on the day it was paid", () => {
+    const s = buildStatement({
+      charges: [
+        { id: "old", title: "March dues", amount: "100.00", amountPaid: "100.00", paidAt: "2026-03-04T12:00:00Z", dueDate: "2026-03-01", status: "paid" },
+        { id: "part", title: "April dues", amount: "100.00", amountPaid: "60.00", dueDate: "2026-04-01", status: "partially_paid" },
+      ],
+      allocations: [{ kind: "payment", chargeId: "part", fundId: OP, amount: "20.00", date: "2026-04-03" }],
+      from: "2026-01-01",
+      to: "2026-12-31",
+      operatingFundId: OP,
+    });
+    const paid = s.lines.filter((l) => l.kind === "payment").map((l) => [l.date, l.chargeId, l.amountCents, l.label]);
+    expect(paid).toEqual([
+      ["2026-03-04", "old", -10000, "Paid toward March dues"],
+      ["2026-04-01", "part", -4000, "Paid toward April dues"],
+      ["2026-04-03", "part", -2000, "Payment toward April dues"],
+    ]);
+    // What aging says is owed: 40 on April.
+    expect(s.closing).toBe(4000);
+    expect(s.byFund).toEqual([{ fundId: OP, openingCents: 0, chargedCents: 20000, paidCents: 16000, owedCents: 4000 }]);
+  });
+
+  it("adds nothing when the allocation rows already cover it, or a refund took it back", () => {
+    const s = buildStatement({
+      charges: [{ id: "c", title: "Dues", amount: "100.00", amountPaid: "0.00", dueDate: "2026-03-01", status: "active" }],
+      allocations: [
+        { kind: "payment", chargeId: "c", fundId: OP, amount: "100.00", date: "2026-03-02" },
+        { kind: "refund", chargeId: "c", fundId: OP, amount: "-100.00", date: "2026-03-09" },
+      ],
+      from: "2026-01-01",
+      to: "2026-12-31",
+      operatingFundId: OP,
+    });
+    expect(s.lines.map((l) => l.kind)).toEqual(["charge", "payment", "refund"]);
+    expect(s.closing).toBe(10000);
+  });
+});

@@ -11,11 +11,13 @@
  * never learns whether the community has the workspace on.
  *
  * Fields the instance may not have yet (`method`, `reference`, `received_on`,
- * `deposit`, and the `payment_deposits` row nested under `deposit`) are only
- * asked for as plain or nested fields of collections that exist: the batch
- * leaves out a field the collection lacks, so a route still answers before
- * `pnpm create:receivables` is applied (those fields read null). A filter on
- * them is added only when the caller asks to filter by them.
+ * `deposit`, `recorded_by` on `payment_transactions`, and `payment_deposits`
+ * itself) are asked for only when RECEIVABLES_FIELDS=1 (receivablesFieldsOn):
+ * Directus refuses a REST read naming a field it does not know (403
+ * FORBIDDEN), and `readItemsBatch` falls back to REST whenever its schema map
+ * is not loaded yet or GraphQL refuses the query, so a route that named them
+ * would fail before `pnpm create:receivables` is applied. Until then those
+ * fields read null.
  */
 import type { H3Event } from "h3";
 import { fullName } from "#core/shared/members/display-name";
@@ -34,7 +36,7 @@ export const idOf = (v: unknown): string | null =>
 export const OPEN_CHARGE_STATUSES = ["active", "overdue", "partially_paid"] as const;
 
 export const CHARGE_FIELDS = [
-  "id", "title", "status", "request_type", "amount", "amount_paid", "amount_remaining", "due_date", "date_created",
+  "id", "title", "status", "request_type", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at",
   "member.id", "member.first_name", "member.last_name", "unit.id", "unit.unit_number", "fund.id",
 ] as const;
 

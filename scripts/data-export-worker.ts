@@ -653,6 +653,13 @@ async function buildArchive(
   const csvs: string[] = [];
 
   for (const entry of entries) {
+    // A collection the export map names before its schema script has been
+    // applied (payment_deposits before `pnpm create:receivables`) is not in
+    // the schema read above: leave it out rather than fail the whole export.
+    if (!pks.has(entry.collection)) {
+      console.warn(`   ⚠️  ${entry.collection}: not on this instance yet; left out`);
+      continue;
+    }
     const summary = await stageCollection(
       entry,
       tier,
