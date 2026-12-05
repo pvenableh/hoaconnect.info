@@ -1890,6 +1890,8 @@ export interface HoaOrganization {
 	opening_balance?: number | null;
 	/** @description Date the opening balance was struck. Income/expenses dated before it are excluded from reports (already inside the balance). */
 	opening_balance_date?: string | null;
+	/** @description How a payment is applied across open charges. No settings UI in Phase 1 (Q2). */
+	allocation_order?: 'due_date_then_type' | null;
 	/** @description Management-transition grace window. While this is in the future the community keeps working even though its subscription status says otherwise. */
 	grace_ends_at?: string | null;
 	/** @description Interpretation of the existing late_fee_amount. */
@@ -2745,6 +2747,63 @@ export interface HoaVendor {
 	contract_end?: string | null;
 }
 
+export interface FinanceFund {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Unique per organization among active funds (checked by the route). At most 80 characters. @required */
+	name: string;
+	/** @description Exactly one operating fund per organization (checked by the route). @required */
+	kind: 'operating' | 'reserve' | 'special_assessment' | 'other';
+	/** @description Closed: no new charges, schedules or expenses. */
+	status?: 'active' | 'closed';
+	/** @description May be negative. */
+	opening_balance?: number | null;
+	/** @description Rows dated before it are inside the balance. */
+	opening_balance_date?: string | null;
+	/** @description Owners see this fund's balance, target and transfers (Q1: true by default). */
+	owner_visible?: boolean;
+	/** @description One owner-facing sentence. */
+	purpose?: string | null;
+	/** @description Reserve goal or special-assessment total. */
+	target_amount?: number | null;
+	project?: HoaProject | string | null;
+	sort?: number | null;
+	closed_at?: string | null;
+	closed_by?: DirectusUser | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface FundTransfer {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	from_fund: FinanceFund | string;
+	/** @description Different from from_fund, same organization (checked by the route). @required */
+	to_fund: FinanceFund | string;
+	/** @description Greater than zero. @required */
+	amount: number;
+	/** @description Set when done. */
+	date?: string | null;
+	/** @required */
+	reason: string;
+	/** @required */
+	status: 'proposed' | 'approved' | 'rejected' | 'done' | 'void';
+	approval?: MoneyApproval | string | null;
+	/** @description Bank reference when done. */
+	reference?: string | null;
+	proposed_by?: DirectusUser | string | null;
+	done_by?: DirectusUser | string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
 export interface MoneyApprovalDecision {
 	/** @primaryKey */
 	id: string;
@@ -2767,7 +2826,7 @@ export interface MoneyApproval {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @required */
-	kind: 'spend' | 'void' | 'waive' | 'move';
+	kind: 'spend' | 'void' | 'waive' | 'move' | 'transfer';
 	/** @description The expense, for spend and void. */
 	expense?: PaymentExpense | string | null;
 	/** @description The owner charge, for waive. */
@@ -2792,6 +2851,8 @@ export interface MoneyApproval {
 	amount?: number | null;
 	/** @description A move's change: { member, unit, from_member, from_unit }. */
 	proposed?: Record<string, any> | null;
+	/** @description The fund transfer, for transfer. */
+	transfer?: FundTransfer | string | null;
 }
 
 export interface OpsAuditLog {
@@ -2865,6 +2926,30 @@ export interface OrgAuditLog {
 	date_created?: string | null;
 }
 
+export interface PaymentAllocation {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	transaction: PaymentTransaction | string;
+	/** @description Null for credit rows. */
+	payment_request?: PaymentRequest | string | null;
+	/** @description Resolved at write time, never null. @required */
+	fund: FinanceFund | string;
+	/** @description Denormalized, for credits and statements. */
+	member?: HoaMember | string | null;
+	/** @description Credits are allocation kinds, not their own table (Q3). @required */
+	kind: 'payment' | 'credit' | 'credit_applied' | 'refund';
+	/** @description Negative for refund rows and for the credit side of credit_applied. @required */
+	amount: number;
+	/** @description The transaction's date (refund: the refund's date). @required */
+	date: string;
+	/** @description Refund rows: the Stripe charge id and refunded-to-date amount. Replay key with payment_request. */
+	refund_ref?: string | null;
+	date_created?: string | null;
+}
+
 export interface PaymentExpense {
 	/** @primaryKey */
 	id: string;
@@ -2903,6 +2988,8 @@ export interface PaymentExpense {
 	/** @description Recorded paid before its approval was met. Stays true for good. */
 	paid_without_approval?: boolean;
 	void_reason?: string | null;
+	/** @description Null reads as the organization's operating fund. */
+	fund?: FinanceFund | string | null;
 }
 
 export interface PaymentMethod {
@@ -2973,6 +3060,8 @@ export interface PaymentRequest {
 	/** @description Who withdrew it. */
 	withdrawn_by?: DirectusUser | string | null;
 	withdrawn_reason?: string | null;
+	/** @description Null reads as the organization's operating fund. */
+	fund?: FinanceFund | string | null;
 	transactions?: PaymentTransaction[] | string[];
 }
 
@@ -3010,6 +3099,8 @@ export interface PaymentSchedule {
 	generate_days_ahead?: number | null;
 	/** @description YYYY-MM of the last period this schedule generated. Written by the worker; idempotency key. */
 	last_generated_period?: string | null;
+	/** @description Null reads as the organization's operating fund. */
+	fund?: FinanceFund | string | null;
 }
 
 export interface PaymentTransaction {
@@ -3739,6 +3830,8 @@ export interface Schema {
 	hoa_vehicles: HoaVehicle[];
 	hoa_vendors: HoaVendor[];
 	money_approval_decisions: MoneyApprovalDecision[];
+	finance_funds: FinanceFund[];
+	fund_transfers: FundTransfer[];
 	money_approvals: MoneyApproval[];
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
@@ -3747,6 +3840,7 @@ export interface Schema {
 	payment_methods: PaymentMethod[];
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
+	payment_allocations: PaymentAllocation[];
 	payment_transactions: PaymentTransaction[];
 	push_subscriptions: PushSubscription[];
 	subscription_plans: SubscriptionPlan[];
@@ -3898,6 +3992,8 @@ export enum CollectionNames {
 	hoa_vehicles = 'hoa_vehicles',
 	hoa_vendors = 'hoa_vendors',
 	money_approval_decisions = 'money_approval_decisions',
+	finance_funds = 'finance_funds',
+	fund_transfers = 'fund_transfers',
 	money_approvals = 'money_approvals',
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',
@@ -3906,6 +4002,7 @@ export enum CollectionNames {
 	payment_methods = 'payment_methods',
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
+	payment_allocations = 'payment_allocations',
 	payment_transactions = 'payment_transactions',
 	push_subscriptions = 'push_subscriptions',
 	subscription_plans = 'subscription_plans',

@@ -381,6 +381,12 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("payment_requests", "Dues and invoices", BOTH),
   direct("payment_transactions", "Payments received", BOTH),
   direct("payment_expenses", "Expenses", BOTH),
+  // Funds (docs/spec-funds.md). A successor manager needs the funds, where each
+  // payment went and the transfers; allocations name households as the
+  // transactions they split already do.
+  direct("finance_funds", "Funds", BOTH),
+  direct("payment_allocations", "Payment allocations", BOTH),
+  direct("fund_transfers", "Fund transfers", BOTH),
   // Money approvals (docs/spec-money-approvals.md). Whether spending was
   // approved is owners' to see, as the ledger's `expense_approved` is; who
   // voted which way is the board's, as `money_decision` is.

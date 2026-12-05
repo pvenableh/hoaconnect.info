@@ -272,6 +272,45 @@ const CATALOGUE = [
     note: "The billing worker generated dues, applied late fees, ran autopay and sent reminders.",
   },
   {
+    key: "fund_opened",
+    label: "Fund opened",
+    icon: "piggy-bank",
+    category: "money",
+    // Board-only by default; the writer widens it to owners when the fund is
+    // owner_visible (docs/spec-funds.md §2).
+    defaultVisibility: "board",
+    note: "The board opened a fund, such as a reserve or a special-assessment fund.",
+  },
+  {
+    key: "fund_closed",
+    label: "Fund closed",
+    icon: "piggy-bank",
+    category: "money",
+    // Same widening as `fund_opened`.
+    defaultVisibility: "board",
+    note: "A fund was closed. It stays on record; nothing is deleted.",
+  },
+  {
+    key: "fund_transfer_done",
+    label: "Funds transferred",
+    icon: "arrow-right-left",
+    category: "money",
+    // Board-only by default; the writer widens it to owners when both funds are
+    // owner_visible (docs/spec-funds.md Q1).
+    defaultVisibility: "board",
+    note: "Money moved from one fund to another after the board approved it.",
+  },
+  {
+    key: "special_assessment_published",
+    label: "Special assessment published",
+    icon: "landmark",
+    category: "money",
+    // Owners: the total, the per-unit share and the due date are the
+    // community's, and the entry never names a household.
+    defaultVisibility: "owners",
+    note: "A special assessment was published with its purpose, total and due date. Never names a household.",
+  },
+  {
     key: "document_published",
     label: "Document published",
     icon: "file-text",
