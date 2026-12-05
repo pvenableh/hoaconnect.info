@@ -336,9 +336,9 @@ Status: ☐ not started · ◐ in progress · ☑ merged · ✗ blocked (say why
 | Id | Model | Package | Done when | Status |
 |---|---|---|---|---|
 | P0.1 | Haiku | Amend ROADMAP's "Finances scope" row and Phase 2 "Explicitly NOT" line, and plan-payhoa-parity §4, to point here | Both docs link to this plan and no longer exclude fund tagging | ☑ |
-| R1 | Haiku | Plaid: accounts per connection, statement coverage, pricing per connection, production review steps. Official docs only | A short findings section appended to this file, with links | ☐ |
-| R2 | Haiku | QuickBooks Online: class-tracking tiers, API metering and cost, app review, webhook entities, token lifetime | Same | ☐ |
-| R3 | Haiku | Stripe Connect Express: multiple external accounts and payouts to a chosen one | Same, with a yes/no | ☐ |
+| R1 | Haiku | Plaid: accounts per connection, statement coverage, pricing per connection, production review steps. Official docs only | A short findings section appended to this file, with links | ☑ |
+| R2 | Haiku | QuickBooks Online: class-tracking tiers, API metering and cost, app review, webhook entities, token lifetime | Same | ☑ |
+| R3 | Haiku | Stripe Connect Express: multiple external accounts and payouts to a chosen one | Same, with a yes/no | ☑ |
 | S1 | Opus | `docs/spec-funds.md` for Phase 1: re-check §1 against the code, then records, visibility, routes, pages, tests, numbered build order, and the questions from §10 that Phase 1 needs | Spec committed with a "Questions" section; the operator's answers recorded under "Decided" before P1.1 starts | ☐ |
 
 ### Phase 1 — Funds and allocation
@@ -411,3 +411,51 @@ Open a new session in this repo, set its model to Opus, then paste:
 ```text
 Run docs/plan-funds-and-ar.md as conductor. Read §8 and §9 first and follow the conductor rules exactly. Check git status: if another session has work in the main checkout, set up the funds-ar worktree as §8 says. Run Phase 0 now: P0.1 and R1 to R3 on Haiku, S1 on Opus, each in its own fresh nested session. Bring me the spec's questions and stop. After I answer, build Phase 1 step by step in fresh sessions on the model each step names. Do not use Fable unless the escalation rule is met, and tell me first. Commit locally, never push, and ask me before applying any schema or merging funds-ar into main.
 ```
+
+---
+
+## 12. Research findings (Phase 0)
+
+From official vendor docs only; items marked "unconfirmed" were not found stated on an official page.
+
+### R1 — Plaid (checked 2026-12-04)
+
+- **Accounts per Item:** An Item is one login at one institution, so one Item can carry several accounts there (operating + reserve checking). Plaid's Items doc describes an Item as a login and says re-linking the same account creates a new Item_id; it does not state multi-account behavior outright. Source: https://plaid.com/docs/api/items/ (multi-account wording: unconfirmed as an explicit statement).
+- **User account selection:** Yes. The Link Account Select pane lets users choose which accounts to share, set to single select, multi select, or "Require all" (all preselected). Plaid recommends multi select for banking. Configured in the Link customization in the Dashboard. Source: https://plaid.com/docs/link/customization/
+- **Transactions history:** `days_requested` sets initial pull; default 90 days, maximum 730 days (about 24 months). Kept history grows while the connection stays active. Source: https://plaid.com/docs/transactions/
+- **Statements product:** Exists (`/statements/list`, `/statements/refresh`, STATEMENTS_REFRESH_COMPLETE webhook). Covers bank depository accounts (checking/savings); money market listed on the underwriting page. US only. Not all institutions are supported, and Plaid says a fallback is needed. Sources: https://plaid.com/docs/statements/ , https://plaid.com/docs/api/products/statements/ . Statement lookback depth: unconfirmed.
+- **Pricing model:** Transactions is a monthly subscription per Item, billed per calendar month (UTC), not pro-rated, charged even with no API calls while the access_token is valid. `/transactions/refresh` is billed per request. Balance is per successful request. Auth is one-time per Item. Source: https://plaid.com/docs/account/billing/
+- **Public list prices:** Not published. The pricing page shows no per-Item or per-call rates; volume pricing goes through sales. Plaid says rates are shown when applying for Production. Source: https://plaid.com/pricing/ . Statements per-Item price: unconfirmed.
+- **Limited Production:** Up to 200 API calls per product with live data at no cost. Source: https://plaid.com/pricing/
+- **Production steps (US/CA):** (1) Get Production access; requires a paid plan or trial, and Plaid enables the account. (2) Complete compliance-center registration: app display info, company info, Master Services Agreement, and a security questionnaire before bank APIs. (3) Wait for OAuth institution approval. Source: https://plaid.com/docs/link/oauth/
+- **OAuth timing:** Most institutions are available within hours of registration. Fidelity and Schwab can take longer (Schwab up to 5 business days after Production approval). Chase requires the questionnaire. Overall review timeline: unconfirmed. Source: https://plaid.com/docs/link/oauth/
+
+### R2 — QuickBooks Online (checked 2026-12-04)
+
+- **Class/Location tracking tiers:** Plus includes it, capped at 40 combined tracked classes and locations; Advanced includes it uncapped; Simple Start and Essentials do not include it. Pricing page is labeled 2025. Source: https://quickbooks.intuit.com/subscription/ (fetched)
+- **Class vs location:** Class can be set per line; location applies to the whole transaction. Classes nest up to 5 levels. Source: search snippets from quickbooks.intuit.com learn/support pages (unconfirmed on official page).
+- **App Partner Program tiers and prices:** Builder has no program fee and a 500,000 CorePlus calls/month allowance. Silver/Gold/Platinum fees of $300/$1,700/$4,500 and 1M/10M/75M allowances appear in search snippets from https://help.developer.intuit.com/s/article/platform-service-fees. Could not fetch the page. Unconfirmed on an official page.
+- **Core vs CorePlus metering:** Snippets say Core (mostly data-in) is free and CorePlus (mostly data-out, such as reads and reports) is metered. Sandbox is reportedly not metered. Source: https://help.developer.intuit.com/s/article/API-classification-for-the-Intuit-App-Partner-Program. Unconfirmed (fetch failed).
+- **Overage behavior:** Builder CorePlus calls beyond the allowance are throttled with HTTP 429, retry after 60s. Source: https://developer.intuit.com/app/developer/qbo/docs/learn/limits-and-throttles (fetched, via the static mirror).
+- **REST rate limits:** 500 requests/min per realm ID; 10 requests/sec per realm ID and app. Source: same limits page (fetched).
+- **Production keys:** A self-assessment questionnaire is required before production credentials are issued, and apps undergo an annual security assessment. Source: https://static.developer.intuit.com/output_html/qbo/docs/go-live/publish-app/platform-requirements.html (fetched).
+- **App Store listing:** Snippets describe technical, security, and marketing review stages plus EULA and privacy URLs. Unconfirmed on an official page. Source: https://developer.intuit.com/app/developer/qbo/docs/go-live/list-on-the-app-store (not fetched).
+- **Webhook entities:** Account, Bill, BillPayment, Budget, Class, CreditMemo, Currency, Customer, Department, Deposit, Employee, Estimate, Invoice, Item, JournalCode, JournalEntry, Payment, PaymentMethod, Preferences, Purchase, PurchaseOrder, RefundReceipt, SalesReceipt, TaxAgency, Term, TimeActivity, Transfer, Vendor, VendorCredit. Customer, Invoice, Payment, and Class all support webhooks, with Create/Update/Delete and Merge or Void events as applicable. Source: https://static.developer.intuit.com/output_html/qbo/docs/develop/webhooks/configure-webhooks.html (fetched).
+- **CDC:** Snippets say CDC covers most Accounting entities, has a 30-day window, and returns at most 1,000 objects per response. Source: https://developer.intuit.com/app/developer/qbo/docs/learn/explore-the-quickbooks-online-api/change-data-capture (not fetched). Unconfirmed. Intuit's best practices recommend webhooks as the primary feed with CDC as a catch-up. Source: https://developer.intuit.com/app/developer/qbo/docs/develop/webhooks/best-practices (not fetched).
+- **Access token:** Valid for 60 minutes (3,600 s). Source: https://static.developer.intuit.com/output_html/qbo/docs/develop/authentication-and-authorization/oauth-2.0.html (fetched).
+- **Refresh token:** Rolling 100-day expiry, extended on each use. Hard cap of 5 years, visible via x_refresh_token_hard_expires_in when requested. Source: same OAuth page (fetched).
+- **Refresh token rotation:** Each refresh returns a new refresh token, and the old one stops working. Store the latest. The "updated every 24 hours" detail is unconfirmed. Forum reports of invalid_grant after reuse exist; no official fix found.
+
+### R3 — Stripe Connect Express payouts (checked 2026-12-04)
+
+**Yes, with conditions.** An HOA's Express account can hold several external bank accounts in USD and pay out to a chosen one by passing `destination`, provided the accounts are added by the account holder in the Express Dashboard (platform cannot add them via API for Express) and the payout is created as a manual payout on the connected account.
+
+- Multiple accounts: a connected account can have multiple external accounts; limit 10 per currency; platform can disable "collect multiple external accounts per currency" in settings. https://docs.stripe.com/connect/payouts-bank-accounts
+- Who adds them: Express has a Stripe-hosted dashboard, so the platform cannot create, update, or delete external accounts via API; the account holder manages them in the Express Dashboard. Platform may only prefill/collect during onboarding. https://docs.stripe.com/connect/payouts-bank-accounts ; https://docs.stripe.com/connect/manage-connected-account-payouts
+- Adding a second account via API (if ever needed, non-Express only): use the create bank account endpoint, not `external_account` (which overwrites). https://docs.stripe.com/connect/payouts-bank-accounts
+- Choosing the account: `destination` on `POST /v1/payouts` with `Stripe-Account` header; if omitted, the `default_for_currency` account is used. https://docs.stripe.com/api/payouts/create ; https://docs.stripe.com/connect/manual-payouts
+- Manual vs automatic: the documented on-demand pattern is `payments.payouts.schedule.interval=manual` (funds held in balance; holding period US 2 years). Platform controls schedule for Express. https://docs.stripe.com/connect/manual-payouts
+- Unconfirmed: whether `destination` is accepted while the schedule is still automatic (unconfirmed, not stated on the payouts create page).
+- Unconfirmed: exact controller properties (`controller.dashboard.type`, `controller.requirement_collection`) and whether they change any of the above; the Express doc is marked legacy (v1), and v2 Accounts is recommended for new platforms. https://docs.stripe.com/connect/express-accounts
+- Note: updating a default external account requires deleting-order rules: cannot delete the default for a currency unless another is made default first. https://docs.stripe.com/connect/payouts-bank-accounts
+- Failed payout disables that external account until the holder fixes it. https://docs.stripe.com/connect/manage-connected-account-payouts
