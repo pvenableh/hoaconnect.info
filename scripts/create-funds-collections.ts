@@ -280,6 +280,7 @@ async function createAllocations(): Promise<void> {
   });
   await createField(c, "amount", {
     ...money("Negative for refund rows and for the credit side of credit_applied."),
+    meta: { ...money().meta, required: true, note: "Negative for refund rows and for the credit side of credit_applied." },
     schema: { is_nullable: false, numeric_precision: 12, numeric_scale: 2 },
   });
   await createField(c, "date", {
@@ -310,7 +311,7 @@ async function createTransfers(): Promise<void> {
   await addRef(c, "organization", "hoa_organizations", "CASCADE", { required: true, template: "{{name}}" });
   await addRef(c, "from_fund", "finance_funds", "RESTRICT", { required: true, template: "{{name}}" });
   await addRef(c, "to_fund", "finance_funds", "RESTRICT", { required: true, note: "Different from from_fund, same organization (checked by the route).", template: "{{name}}" });
-  await createField(c, "amount", { ...money("Greater than zero."), schema: { is_nullable: false, numeric_precision: 12, numeric_scale: 2 } });
+  await createField(c, "amount", { ...money("Greater than zero."), meta: { ...money().meta, required: true, note: "Greater than zero." }, schema: { is_nullable: false, numeric_precision: 12, numeric_scale: 2 } });
   await createField(c, "date", { type: "date", schema: { is_nullable: true }, meta: { interface: "datetime", width: "half", note: "Set when done." } });
   await createField(c, "reason", {
     type: "text",
