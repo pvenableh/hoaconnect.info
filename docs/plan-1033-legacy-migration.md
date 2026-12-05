@@ -1,6 +1,6 @@
 # Plan: finish the 1033 Lenox legacy migration
 
-Status: **verified and fixed** (2026-12-05); open: PCCM56 and the admin-page check, see "Built" · written 2026-12-05
+Status: **verified and fixed** (2026-12-05); PCCM56 left as is, see "Built" · written 2026-12-05
 
 Source: the legacy 1033 Directus (`1033_DIRECTUS_URL` + `1033_DIRECTUS_SERVER_TOKEN`, 86 collections).
 Target: HOA Connect Directus, organization `1033-lenox` (`5f00fc6d-467d-4794-b1c0-b08b3088217c`).
@@ -364,8 +364,12 @@ offset, which is an hour off during daylight saving.
   `-05:00`. Both sides now use the viewer's time zone (`core/shared/meetings/date-fields.ts`).
 
 Typecheck passes and the 7,200 tests pass. Seen in the app: `/board` dates, the attendee pill, the
-meeting times. Not seen: the meeting edit form, the unit pages and the Units list (the browser
-sign-in had expired); occupancy was checked by running `unitTiles` on the live rows.
+meeting times; the edit form opening each meeting on the day and time the list shows (not saved);
+unit 201 with 3 current occupants and 1 in history; the Units list; unit 207's lease document and
+the two moved meeting files opening; corrected times in Communications.
 
-**Still open:** PCCM56 (issue 6). Legacy shows it created on one unit, moved to unit 314, then set
+Seen there, not changed or looked into: the imported announcements read "0/0" recipients, and the
+Communications list is not in send-date order.
+
+**Left as is (decided 2026-12-05):** PCCM56 (issue 6). Legacy shows it created on one unit, moved to unit 314, then set
 to no unit, with a spot that belongs to unit 201. Whose it is needs a person to say.
