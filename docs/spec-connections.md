@@ -194,22 +194,34 @@ Members and board seats without the area get the same plain `404 Not found` from
 
 ### Open: live checks
 
-Both adapters were built from documentation and guesses, without real credentials. Whoever next has a Swiftlane token or a Verkada key runs these checks. They are read-only: use Test, then open each Building access tab once. Afterwards, replace the fixtures in `tests/fixtures/swiftlane/` and `tests/fixtures/verkada/` with the real shapes, personal data removed, and trim the loose readers to the real field names.
+Both adapters were built from documentation and guesses, without real credentials. Whoever next has a Swiftlane token or a Verkada key runs these checks. They are read-only: use Test, then open each Building access tab once. Afterwards, replace the fixtures in `tests/fixtures/swiftlane/` and `tests/fixtures/verkada/` with the real shapes, personal data removed, and trim the loose readers to the real field names. Swiftlane was checked on 2026-12-05, and its list below is done. Verkada is still open: no community has a Verkada key yet.
 
-**Swiftlane** (`core/server/connections/swiftlane.ts`; Swiftlane publishes no API reference):
-- [ ] The envelope and paging of `event-feed/`, `users/` and `tenants/`: `results`, `count`, `next`? Does `per_page` work, and what is its maximum?
-- [ ] The real event fields: id, time format and zone, door id and name, person, method values, and the granted/denied field and its values.
-- [ ] The doors endpoint name (`access-points/`? `doors/`?) and its fields.
-- [ ] How a photo is reached:
-  - a URL on the event, or a separate endpoint?
-  - does `event-feed/<id>/` exist?
-  - which host serves the image? Fix the allow-list in `swiftlanePhotoTarget`.
-  - does it need the token? Is it signed or short-lived?
-  - is it a redirect? Redirects are refused today.
-- [ ] Whether the event feed filters by door, result or `since` on the server.
-- [ ] Status codes: 401 vs 403 for a bad token, and any 429 or rate limit.
-- [ ] Whether `users/` carries a unit or tenant inline or only a `tenant_id`, and the active/suspended flag.
-- [ ] Whether a trailing-slash redirect happens (`redirect: "error"` would make it `provider_down`).
+**Swiftlane** (`core/server/connections/swiftlane.ts`; Swiftlane publishes no API reference). Checked live and read-only on 2026-12-05 against 1033 Lenox's account, with about 45 GET calls. The adapter, the fixtures and the tests now follow these answers.
+- [x] **Envelope and paging.** Every list answers `{ data: { <name>: [...] }, metadata: { has_next, has_prev, total_count } }`. The names are `events_feed` (from `event-feed/`), `users`, `tenants` and `sites`. `page` and `per_page` work. `per_page` defaults to 20 and is capped at 100: asking for 500 answers 100 rows, with no error.
+- [x] **Event fields.**
+  - Ids are 18–19-digit integers, past JavaScript's safe range. Each id has an `*_str` twin (`id_str`, `access_point_id_str`, `user_id_str`), and only those are read. A missing id is the string `"None"`.
+  - `created_at` is RFC 1123 in GMT ("Sat, 05 Dec 2026 12:28:10 GMT"). The site's `timezone` is `America/New_York`.
+  - The door is `access_point_id_str` and `access_point_name`.
+  - The person is `user_id_str`, `employee_name` and `user_email`. An exit button sets `employee_name` ("REX 1") with no user, so a person is read only with a user id.
+  - The method is `access_type`: FACE_ONLY, Pin Unlock, MOBILE_ONLY, Remote Unlock, REX Unlock, VISITOR_ACCESS, Motion Detection. These are mapped to face, pin, mobile, remote, exit and visitor.
+  - The result is `access_status`. Granted and completed (a visitor let in) are granted. Denied, Unrecognized Face and Incorrect Pin are denied.
+  - **Motion Detected rows are left out**: they are not entries. They were 30 of 200 rows.
+  - The row also has `description` and `subject` (sentences with names, never read), `site_*`, `company_*`, `sequence_id`, `pass_name`, `card_num_hex`, `tailgate_metadata_v2` and `user_profile_photo_path` (the person's profile photo, never read).
+- [x] **Doors.** There is no `doors/`, and `access-points/` answers 400 "user_id query param is required". The doors are the `access_points` inside each of `sites/`, read with `id_str` and `short_name` (`description` is the same name).
+- [x] **Photos.**
+  - The photo URL is on the event row, as `photo_path` (`""` when there is none). `event-feed/<id>/` does not exist: it answers 500.
+  - The host is `prod-sp-workspaces.s3.amazonaws.com`. Entry photos are under `…/user_photos/` and refused or unknown faces under `…/failed_access/`. The allow-list in `swiftlanePhotoTarget` is that bucket only. The token is never sent to it.
+  - The URL is signed with S3 query auth (`AWSAccessKeyId`, `Signature`, `Expires`) and expires 24 hours after the feed answers. It needs no token.
+  - The image is served directly with 200, with no redirect, so redirects stay refused. The content type is `binary/octet-stream`, so the type is now taken from the image's first bytes (JPEG seen).
+  - With no single-event endpoint, the adapter remembers each photo URL the feed gave, in memory per connection, until the URL expires. When the URL is not remembered, it reads the feed's first 4 pages of 100 to find it, which covers about 3 days at 1033.
+- [x] **Server-side filters: none found.** `access_point_id`, `access_point_ids`, `access_status`, `status`, `start_time`, `start_date`, `from`, `since` and `start_ts` all left `total_count` unchanged. Door, result and since stay filtered per page in the adapter.
+- [x] **Status codes.**
+  - No token answers 401. A wrong token answers 403. Both set the connection `failing`.
+  - No 429 was seen in about 45 calls, and no answer carried rate-limit headers. The answers come through Cloudflare.
+- [x] **Users and tenants.**
+  - A user carries no unit or tenant. Instead, each tenant lists its `users` (`id_str`, names, email). A tenant's `display_name` is "<unit>: <name>", so the unit is the part before the colon.
+  - A user's `status` is one of active, Invite Sent or Deactivated. Only Deactivated is shown as inactive. Users also carry `deactivation_date`, `role` (admin or user) and `phone_number`, which is never read.
+- [x] **Trailing slashes.** A path without its slash answers 308 to `http://…/` (plain http). Every path keeps its slash, and `redirect: "error"` would refuse that redirect.
 
 **Verkada** (`core/server/connections/verkada.ts`):
 - [ ] The key's region is found. Which host answered `/token`, and how long does the search take for a non-US key? If slow, add `settings.region` to the Setup sheet.
