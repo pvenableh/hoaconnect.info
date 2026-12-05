@@ -339,7 +339,7 @@ Status: ☐ not started · ◐ in progress · ☑ merged · ✗ blocked (say why
 | R1 | Haiku | Plaid: accounts per connection, statement coverage, pricing per connection, production review steps. Official docs only | A short findings section appended to this file, with links | ☑ |
 | R2 | Haiku | QuickBooks Online: class-tracking tiers, API metering and cost, app review, webhook entities, token lifetime | Same | ☑ |
 | R3 | Haiku | Stripe Connect Express: multiple external accounts and payouts to a chosen one | Same, with a yes/no | ☑ |
-| S1 | Opus | `docs/spec-funds.md` for Phase 1: re-check §1 against the code, then records, visibility, routes, pages, tests, numbered build order, and the questions from §10 that Phase 1 needs | Spec committed with a "Questions" section; the operator's answers recorded under "Decided" before P1.1 starts | ◐ spec committed; waiting on the operator's answers |
+| S1 | Opus | `docs/spec-funds.md` for Phase 1: re-check §1 against the code, then records, visibility, routes, pages, tests, numbered build order, and the questions from §10 that Phase 1 needs | Spec committed with a "Questions" section; the operator's answers recorded under "Decided" before P1.1 starts | ☑ answers recorded 2026-12-04 |
 
 ### Phase 1 — Funds and allocation
 

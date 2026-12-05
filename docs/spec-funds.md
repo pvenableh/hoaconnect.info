@@ -218,3 +218,5 @@ Each step: merge `main` first, one writer, commit locally, report in ten lines. 
 
 ## Decided
 
+
+2026-12-04 — the operator answered Questions 0 to 11: "Accept all". Every recommendation above is decided as written. This approves the design only: applying schema or permission changes, dropping the org opening-balance fields (Q10) and merging into `main` each still need the operator's approval at that step.
