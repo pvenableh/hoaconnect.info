@@ -1,6 +1,6 @@
 # Plan: finish the 1033 Lenox legacy migration
 
-Status: **phase 1 done** (2026-12-05); phases 2–5 planned · written 2026-12-05
+Status: **phases 1–4 done** (2026-12-05); open decisions below, then phase 5 · written 2026-12-05
 
 Source: the legacy 1033 Directus (`1033_DIRECTUS_URL` + `1033_DIRECTUS_SERVER_TOKEN`, 86 collections).
 Target: HOA Connect Directus, organization `1033-lenox` (`5f00fc6d-467d-4794-b1c0-b08b3088217c`).
@@ -103,6 +103,10 @@ Later phases: the target's unit links are now trustworthy.
 - Done when: 25 legacy terms are accounted for, 128 attendee rows match, every meeting's file count
   equals legacy.
 
+**Done 2026-12-05.** 25 board terms (20 ended, 5 to 2026-12-31), 124 attendees (4 legacy rows name no
+meeting), 27 meeting files, 2 presentations with 41 slides (6 legacy slide rows are empty). None of the
+4 terms entered in the app matched a legacy term, so offices now overlap: see "Open after phases 2–4".
+
 ### 3. Residency and records (Sonnet) — after phase 1, parallel with 2 and 4
 
 - `leases` → `hoa_leases`: unit from the tenant's unit link, tenant member, owner member of that
@@ -111,6 +115,11 @@ Later phases: the target's unit links are now trustworthy.
 - `announcements_files` → `hoa_emails_files`, joined through the announcement → email match the
   August script already uses.
 - Bylaws and rules: compare against the seeded governing documents and report differences. Write nothing.
+
+**Done 2026-12-05.** 1 lease (unit 207, 2023, expired) with its PDF. No announcement attachments: all 10
+legacy rows were detached before sending. Corporation PDFs not copied: they are byte-identical to the
+governing sources already in HOA Connect. House rules not written; proposal in
+`logs/1033-house-rules-proposal.md` (target `hoa_governance`, 5 published and 6 draft).
 
 ### 4. Operations (Sonnet) — after phase 1, parallel with 2 and 3
 
@@ -121,12 +130,23 @@ Later phases: the target's unit links are now trustworthy.
 - `requests` → `hoa_requests` (unit, category → type, status map, the submitter's name, email and
   phone into `metadata`, member matched by email), then `comments` on them → `hoa_comments`.
 
+**Done 2026-12-05.** 2 vendors (IKAAN Improvements, Waste Management; 16 finance payees left for the
+finance pass), 1 project with 4 events and 1 file, 5 requests with 6 comments.
+
 ### 5. Verification (Sonnet, read-only) — last
 
 - Reconcile every row of the table above from live counts, list orphans (links whose member, unit
   or file is missing), and open the org in the app to look at Members, Board, Meetings, Parking,
   Vendors and Documents.
 - Writes the result into this doc under "Built".
+
+## Open after phases 2–4
+
+1. **Overlapping board terms.** Current seats are 8: the 5 legacy 2026 terms (to 2026-12-31) and the 3
+   entered in the app from 2026-11-17 (president, secretary, treasurer). 2025 also has two presidents.
+2. **House rules.** Import the 11 into `hoa_governance` as proposed, after removing the laundry door
+   code and copying the parking map off the legacy server.
+3. **Storage counter.** About 34 MB of copied files is not counted against the org's storage.
 
 ## Left behind
 
