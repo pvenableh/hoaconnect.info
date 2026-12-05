@@ -216,20 +216,26 @@ reports (§7).
 
 ## 7. Finance levels (simple mode)
 
-A per-org setting on the existing modules field.
+The level is stored in `modules.finance_level` (`records | collect | track`) and
+written only by `PATCH org/finance-level`. Full design, routes and build order:
+[spec-finance-levels.md](spec-finance-levels.md).
 
 | Level | Includes |
 |---|---|
-| **Records** | Bank statements, financial reports, budget, required postings, optional read-only bank balances |
-| **Collect** | Records + dues, autopay, owner ledger |
-| **Track** | Collect + funds, bank feed, receivables workspace, QuickBooks |
+| **Records** | Reference reports: the bookkeeper's statements, budgets and reserve studies as uploaded PDFs, published to owners or the board. Required-postings checklist. No dues or payments |
+| **Collect** | Records + dues, charges, autopay, owner ledger, expenses and spending approvals |
+| **Track** | Collect + funds, transfers, assessments, per-fund report. Bank feed, receivables and QuickBooks follow in later phases |
 
-- Records is Phase 3 of plan-payhoa-parity (`hoa_financial_reports`), moved up.
+- Records' budget is an uploaded budget file; the `budgets` tables are
+  payhoa-parity Phase 2. Bank balances wait for Phase 4 (Plaid).
+- Required postings is a generic checklist, shown to report writers and never
+  enforced (spec Q5).
+- Unset reads as Collect. A level is a ceiling: a feature's own module toggle
+  can still turn it off inside its level.
 - With funds off, everything sits in the implicit Operating fund, so the same
-  code serves every level. No level has its own code path beyond navigation and
-  capability checks.
-- Pricing: Plaid and QuickBooks carry per-connection costs, so Track is the
-  natural paid tier. Decide in **P2.1**.
+  code serves every level.
+- Pricing stays open (§10). The level is built as a capability that a plan or
+  add-on can set later; Phase 2 sets no price.
 
 ---
 
@@ -367,10 +373,12 @@ every later phase.
 
 | Id | Model | Depends on | Package | Done when | Status |
 |---|---|---|---|---|---|
-| P2.1 | Sonnet | Phase 1 | Finance level setting, capability checks, navigation per level | Each level shows only its surfaces; tests on the capability function | ☐ |
-| P2.2 | Sonnet | — (parallel) | `hoa_financial_reports`: schema, upload, publish, owner list by fiscal year, ledger entry | Upload-to-owner-view works on a test org | ☐ |
-| P2.3 | Sonnet | P2.2 | Index reports for Ask the HOA | A question about an uploaded report cites it | ☐ |
+| P2.1 | Sonnet | Phase 1 | Finance level setting, capability checks, navigation per level | Each level shows only its surfaces; tests on the capability function | ◐ built on the branch; schema apply and merge held for the operator |
+| P2.2 | Sonnet | — (parallel) | `hoa_financial_reports`: schema, upload, publish, owner list by fiscal year, ledger entry | Upload-to-owner-view works on a test org | ◐ built on the branch; schema apply and merge held for the operator |
+| P2.3 | Sonnet | P2.2 | Index reports for Ask the HOA | A question about an uploaded report cites it | ◐ built on the branch; schema apply and merge held for the operator |
 | P2.4 | Opus | all | Review, full suite, typecheck | Suite green | ☐ |
+
+The build order in `docs/spec-finance-levels.md` replaces this table. Steps 1 and 3–7 are built on the branch; step 2 (apply `pnpm create:financial-reports`) waits on the operator; step 9 (review) is pending.
 
 ### Phase 3 — Receivables workspace
 
