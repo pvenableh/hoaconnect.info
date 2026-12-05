@@ -16,6 +16,7 @@ import { readItems } from "@directus/sdk";
 import { seedDemos, purgeDemoContent, DEMO_SLUGS, type DemoUser } from "#core/shared/demo/seed";
 import { indexUnindexedLedgerEntriesSafely, type SweepResult } from "../../utils/ledger-index";
 import { requireCronOrAppAdmin } from "../../utils/cron-auth";
+import { connectionKeysFromRuntime, type ConnectionKeys } from "../../utils/connection-secrets";
 
 export default defineEventHandler(async (event) => {
   await requireCronOrAppAdmin(event);
@@ -30,7 +31,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const user: DemoUser = { email, password, first_name: "Demo", last_name: "Admin" };
-  const io = { baseUrl, token, log: (m: string) => console.log(`[demo:reset] ${m}`) };
+  // The demo connections' sealed `{}` (core/shared/demo/connections.ts); without a key they are left as they are.
+  let connectionKeys: ConnectionKeys | null = null;
+  try {
+    connectionKeys = connectionKeysFromRuntime();
+  } catch {
+    console.warn("[demo:reset] connections key not configured: demo connections not created");
+  }
+  const io = { baseUrl, token, log: (m: string) => console.log(`[demo:reset] ${m}`), connectionKeys };
 
   const purged = await purgeDemoContent(io);
   await seedDemos(io, user);
