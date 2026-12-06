@@ -11,7 +11,7 @@
 import { toast } from "vue-sonner";
 import { REPORT_TYPE_LABELS, defaultReportTitle, type ReportType } from "#core/shared/finance/reports";
 
-const props = defineProps<{ orgId: string }>();
+const props = defineProps<{ orgId: string; /** A period to start the form on (a gap to fill), as calendar days. */ prefill?: { start: string; end: string } | null }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ saved: [] }>();
 
@@ -47,6 +47,7 @@ const error = ref("");
 watch(open, (isOpen) => {
   if (!isOpen) return;
   form.value = blank();
+  if (props.prefill) form.value = { ...form.value, type: "bank_statement", start: props.prefill.start, end: props.prefill.end };
   file.value = null;
   error.value = "";
 });

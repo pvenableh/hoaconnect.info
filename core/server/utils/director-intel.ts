@@ -34,6 +34,7 @@ import {
   type MonthlyBucket,
 } from "#core/shared/reporting/ledger";
 import { operatingFundOf } from "#core/shared/funds/balances";
+import { fundsMissingOpening, missingStatementMonths, statementGapLabel } from "#core/shared/finance/reports";
 
 /**
  * `directus` arrives here as `any` (the notices engine passes its own client
@@ -75,13 +76,13 @@ export async function buildMoneyIntel(
   now: Date
 ): Promise<MoneyIntel | null> {
   try {
-    const [funds, allocations, requests, expenses, members] = await Promise.all([
+    const [funds, allocations, requests, expenses, members, statements] = await Promise.all([
       // Opening balance lives on the funds; income is what was allocated.
       directus
         .request(
           ri("finance_funds", {
             filter: { organization: { _eq: organizationId } },
-            fields: ["id", "kind", "status", "opening_balance", "opening_balance_date", "date_created"],
+            fields: ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created"],
             limit: -1,
           })
         )
@@ -135,6 +136,16 @@ export async function buildMoneyIntel(
           })
         )
         .catch(() => []),
+      // One filtered read: which months have a published bank statement on file.
+      directus
+        .request(
+          ri("hoa_financial_reports", {
+            filter: { organization: { _eq: organizationId }, report_type: { _eq: "bank_statement" }, status: { _eq: "published" } },
+            fields: ["report_type", "status", "period_start", "period_end"],
+            limit: -1,
+          })
+        )
+        .catch(() => []),
     ]);
 
     const opening = openingBalanceFromFunds(funds as any[]);
@@ -177,7 +188,12 @@ export async function buildMoneyIntel(
     const gaps: string[] = [];
     if (!(expenses as any[]).length) gaps.push("no expenses have been recorded");
     if (summary.totalIncome <= 0) gaps.push("no payments have been collected yet");
-    if (!opening.openingBalance) gaps.push("no opening balance is set on the Operating fund (Setup → Funds)");
+    for (const f of fundsMissingOpening(funds as any[])) {
+      gaps.push(`no opening balance is set on the ${f.name || (f.kind === "operating" ? "Operating" : "unnamed")} fund (Setup → Funds)`);
+    }
+    for (const g of missingStatementMonths(statements as any[], now.toISOString().slice(0, 10))) {
+      gaps.push(`no bank statements are on record for ${statementGapLabel(g)}`);
+    }
 
     const trendLine = months.length
       ? months

@@ -184,3 +184,94 @@ export function reportCitation(row: {
   const label = REPORT_TYPE_LABELS[row.report_type as ReportType] ?? REPORT_TYPE_LABELS.other;
   return { title: row.title, section: `${label}, ${reportPeriodLabel(row.period_start, row.period_end)}` };
 }
+
+// --- Missing records (docs/plan-missing-statements.md, option A) -------------
+
+/** A run of consecutive months no published bank statement covers; `from` and `to` are "YYYY-MM". */
+export interface StatementGap {
+  readonly from: string;
+  readonly to: string;
+  readonly months: number;
+}
+
+const monthIndex = (day: string): number => {
+  const { y, m } = parts(day);
+  return y * 12 + m - 1;
+};
+const monthKeyOf = (idx: number): string => `${Math.floor(idx / 12)}-${pad((idx % 12) + 1)}`;
+
+const isStatement = (r: ReportRow) => r.report_type === "bank_statement";
+
+/**
+ * The months, up to last month, that no published bank statement covers.
+ * Coverage is the union of each statement's `period_start`..`period_end` (one
+ * report may span many months). The walk starts at the earliest covered month,
+ * so months before the community began filing are never flagged, and the
+ * current month is never a gap. No statements, no gaps. Drafts and withdrawn
+ * do not count. Pure: `today` is passed in.
+ */
+export function missingStatementMonths(reports: readonly ReportRow[], today: string): StatementGap[] {
+  const live = reports.filter((r) => isStatement(r) && (r.status === undefined || r.status === "published"));
+  if (!live.length) return [];
+  const covered = new Set<number>();
+  let first = Infinity;
+  for (const r of live) {
+    const end = monthIndex(r.period_end);
+    const start = r.period_start ? Math.min(monthIndex(r.period_start), end) : end;
+    first = Math.min(first, start);
+    for (let i = start; i <= end; i++) covered.add(i);
+  }
+  const last = monthIndex(today) - 1;
+  const gaps: StatementGap[] = [];
+  let runStart: number | null = null;
+  for (let i = first; i <= last + 1; i++) {
+    const missing = i <= last && !covered.has(i);
+    if (missing && runStart === null) runStart = i;
+    if (!missing && runStart !== null) {
+      gaps.push({ from: monthKeyOf(runStart), to: monthKeyOf(i - 1), months: i - runStart });
+      runStart = null;
+    }
+  }
+  return gaps;
+}
+
+/** First and last day of a gap, as calendar days (for prefilling an upload). */
+export function statementGapPeriod(gap: StatementGap): { start: string; end: string } {
+  const [ty, tm] = gap.to.split("-").map(Number) as [number, number];
+  return { start: `${gap.from}-01`, end: `${gap.to}-${pad(daysIn(ty, tm))}` };
+}
+
+/** "Jun–Nov 2026 (6 months)", "Mar 2026 (1 month)". */
+export function statementGapLabel(gap: StatementGap): string {
+  const { start, end } = statementGapPeriod(gap);
+  return `${reportPeriodLabel(start, end)} (${gap.months} ${gap.months === 1 ? "month" : "months"})`;
+}
+
+/** Draft bank statements whose period touches a gap: filed, but not yet published. */
+export function draftStatementsForGaps(reports: readonly ReportRow[], gaps: readonly StatementGap[]): number {
+  return reports.filter((r) => {
+    if (!isStatement(r) || r.status !== "draft") return false;
+    const end = monthIndex(r.period_end);
+    const start = r.period_start ? Math.min(monthIndex(r.period_start), end) : end;
+    return gaps.some((g) => start <= monthIndex(`${g.to}-01`) && end >= monthIndex(`${g.from}-01`));
+  }).length;
+}
+
+/** The fields `fundsMissingOpening` reads; a finance_funds row satisfies it. */
+export interface FundOpeningRow {
+  readonly id: string;
+  readonly name?: string | null;
+  readonly kind?: string;
+  readonly status?: string | null;
+  readonly opening_balance?: unknown;
+  readonly opening_balance_date?: string | null;
+}
+
+/** Active funds with no opening balance or no date for it. A zero balance with a date is set. */
+export function fundsMissingOpening<T extends FundOpeningRow>(funds: readonly T[]): T[] {
+  return funds.filter((f) => {
+    if (f.status === "closed") return false;
+    const b = f.opening_balance;
+    return b === null || b === undefined || b === "" || !f.opening_balance_date;
+  });
+}

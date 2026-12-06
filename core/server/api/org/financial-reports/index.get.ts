@@ -8,10 +8,22 @@
  *     report with drafts and withdrawn, `viewer.canWrite`, and the
  *     required-postings checklist for the current fiscal year, shown to
  *     writers only.
+ * Writers also get `records` (docs/plan-missing-statements.md): months no
+ * published bank statement covers, drafts waiting to close them, and (funds
+ * on) funds without an opening balance; funds are read only for them.
  * The role is decided first, then the `financial_reports` module (404
  * `module_off`). Every read carries the org filter.
  */
-import { fiscalYearOf, groupReportsByYear, requiredPostings } from "#core/shared/finance/reports";
+import {
+  draftStatementsForGaps,
+  fiscalYearOf,
+  fundsMissingOpening,
+  groupReportsByYear,
+  missingStatementMonths,
+  requiredPostings,
+  statementGapLabel,
+  statementGapPeriod,
+} from "#core/shared/finance/reports";
 import { featureOn } from "#core/shared/finance/levels";
 
 export default defineEventHandler(async (event) => {
@@ -43,12 +55,33 @@ export default defineEventHandler(async (event) => {
     return { shape: "owner", fiscalYears: years, groups: groupReportsByYear(shown).map((g) => ({ fiscalYear: g.fiscalYear, reports: g.reports.map(ownerReportOut) })), viewer: { canWrite: false } };
   }
   const fiscalYear = fyRaw ?? fiscalYearOf(today, startMonthOf(org));
+  // Gaps in the file record, for writers. Funds are read only where funds are on.
+  let records: Record<string, any> | null = null;
+  if (viewer.writes) {
+    const gaps = missingStatementMonths(all, today);
+    const fundRows = fundsOn
+      ? (((await readItemsBatch({
+          funds: {
+            collection: "finance_funds",
+            filter: { organization: { _eq: orgId } },
+            fields: ["id", "name", "kind", "status", "opening_balance", "opening_balance_date"],
+            limit: -1,
+          },
+        } as any)) as Record<string, any[]>).funds ?? [])
+      : [];
+    records = {
+      gaps: gaps.map((g) => ({ ...g, ...statementGapPeriod(g), label: statementGapLabel(g) })),
+      draftsWaiting: draftStatementsForGaps(all, gaps),
+      fundsMissingOpening: fundsMissingOpening(fundRows).map((f) => ({ id: String(f.id), name: f.name || "Fund" })),
+    };
+  }
   return {
     shape: "books",
     fiscalYears: years,
     groups: groupReportsByYear(shown).map((g) => ({ fiscalYear: g.fiscalYear, reports: g.reports.map((r) => reportOut(r, fundsOn)) })),
     // Counted from published reports only, across every year read.
     checklist: viewer.writes ? { fiscalYear, items: requiredPostings(all, fiscalYear, today) } : null,
+    records,
     viewer: { canWrite: viewer.writes },
   };
 });

@@ -11,12 +11,14 @@
 import { toast } from "vue-sonner";
 import ReportRow, { type ReportItem } from "~/components/Finance/ReportRow.vue";
 import ReportUploadSheet from "~/components/Finance/ReportUploadSheet.vue";
+import MissingRecords, { type RecordsFindings } from "~/components/Finance/MissingRecords.vue";
 
 interface BooksResponse {
   shape: "books" | "owner";
   fiscalYears: number[];
   groups: Array<{ fiscalYear: number; reports: ReportItem[] }>;
   checklist: { fiscalYear: number; items: Array<{ key: string; label: string; done: boolean; report?: string }> } | null;
+  records?: RecordsFindings | null;
   viewer: { canWrite: boolean };
 }
 const EMPTY: BooksResponse = { shape: "books", fiscalYears: [], groups: [], checklist: null, viewer: { canWrite: false } };
@@ -45,6 +47,14 @@ const total = computed(() => (data.value?.groups ?? []).reduce((n, g) => n + g.r
 const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
 
 const uploadOpen = ref(false);
+const prefill = ref<{ start: string; end: string } | null>(null);
+function uploadFor(period: { start: string; end: string }) {
+  prefill.value = period;
+  uploadOpen.value = true;
+}
+watch(uploadOpen, (isOpen) => {
+  if (!isOpen) prefill.value = null;
+});
 const busy = ref<string | null>(null);
 const rowError = reactive<Record<string, string>>({});
 
@@ -136,6 +146,8 @@ async function remove(r: ReportItem) {
           </ul>
         </section>
 
+        <MissingRecords v-if="data?.records" :records="data.records" @upload="uploadFor" />
+
         <div v-if="!total" class="ios-card">
           <AppEmptyState
             icon="lucide:file-chart-column"
@@ -184,7 +196,7 @@ async function remove(r: ReportItem) {
         </template>
       </template>
 
-      <ReportUploadSheet v-if="selectedOrgId && canWrite" v-model:open="uploadOpen" :org-id="selectedOrgId" @saved="refresh()" />
+      <ReportUploadSheet v-if="selectedOrgId && canWrite" v-model:open="uploadOpen" :org-id="selectedOrgId" :prefill="prefill" @saved="refresh()" />
     </PageContainer>
   </div>
 </template>

@@ -362,3 +362,19 @@ describe("DELETE: drafts only", () => {
     expect(await status(del("theirs"))).toBe(404);
   });
 });
+
+describe("GET: records on file (docs/plan-missing-statements.md)", () => {
+  it("a writer gets gaps, drafts waiting and funds without an opening balance; an owner gets none", async () => {
+    state.db.hoa_financial_reports.push(report("jan", { report_type: "bank_statement", period_start: "2020-01-01", period_end: "2020-03-31" }));
+    state.db.finance_funds = [
+      { id: "f1", organization: ORG, name: "Reserve", kind: "reserve", status: "active", opening_balance: null, opening_balance_date: null },
+      { id: "f2", organization: ORG, name: "Operating", kind: "operating", status: "active", opening_balance: 0, opening_balance_date: "2020-01-01" },
+    ];
+    const r = await list();
+    expect(r.records.gaps.length).toBe(1);
+    expect(r.records.gaps[0].from).toBe("2020-04");
+    expect(r.records.fundsMissingOpening).toEqual([{ id: "f1", name: "Reserve" }]);
+    as("owner");
+    expect((await list()).records).toBeUndefined();
+  });
+});
