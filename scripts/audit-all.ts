@@ -43,6 +43,7 @@ export const AUDITS = [
   "card-anatomy",
   "form-dialogs",
   "filter-pills",
+  "pill-budget",
   // Motion reads the house curves (docs/plan-apple-platform-direction.md, session 3).
   "easing",
   // Glass is for chrome, not content (session 10).

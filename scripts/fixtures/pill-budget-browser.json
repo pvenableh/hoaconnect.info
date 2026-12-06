@@ -1,0 +1,12 @@
+{
+  "_about": "Pill-shaped controls above the fold, measured in the Browser pane at 1440x900 as demo admin on 2026-12-06: visible elements with border-radius >= height/2, wider than tall, with text, outermost leaf only. Documentation for scripts/audit-pill-budget.ts --calibrate, not a gate.",
+  "measuredOn": "2026-12-06",
+  "viewport": "1440x900",
+  "pages": {
+    "/[slug]/admin/members/index": { "route": "/demo/admin/members", "browser": 24, "note": "plan §1 said about 26" },
+    "/[slug]/admin/requests/index": { "route": "/demo/admin/requests", "browser": 18 },
+    "/[slug]/admin/payments/index": { "route": "/demo/admin/payments", "browser": 17 },
+    "/[slug]/admin/meetings/index": { "route": "/demo/admin/meetings", "browser": 15 },
+    "/[slug]/index": { "route": "/demo", "browser": 10 }
+  }
+}

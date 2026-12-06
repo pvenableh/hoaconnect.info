@@ -44,6 +44,7 @@
     "audit:card-anatomy": "tsx scripts/audit-card-anatomy.ts",
     "audit:form-dialogs": "tsx scripts/audit-form-dialogs.ts",
     "audit:filter-pills": "tsx scripts/audit-filter-pills.ts",
+    "audit:pill-budget": "tsx scripts/audit-pill-budget.ts",
     "audit:hover-reveal": "tsx scripts/audit-hover-reveal.ts",
     "generate:types": "dotenv -- sh -c 'directus-sdk-typegen -u $DIRECTUS_URL -t $DIRECTUS_STATIC_TOKEN -o ./core/types/directus.ts'",
     "release:minor": "node scripts/bump-version.mjs minor",

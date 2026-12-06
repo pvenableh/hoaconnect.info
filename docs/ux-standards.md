@@ -16,6 +16,7 @@ long-form source; this is what you need while writing a component._
 | **Type** | `type-display / section / card / body / meta / label / micro`, or Tailwind's scale. Meta-labels are UPPERCASE via `type-micro`. | `text-[13px]`, `leading-[15px]`, `font-size: 13px`. | `type-scale` |
 | **Headings** | `<h1-6>` for the document outline only. | A `<h3 class="text-xs uppercase tracking-wide">` dressed as a label — use `<p class="type-micro">`. | `heading-labels` |
 | **Buttons** | `<AppButton>` (T1 primary / T2 outline) and `<ActionButton>` (T3 28px pill, T4 micro) — they carry focus ring, press state, haptic, disabled. | A bare `<button>` re-doing all of that. | `raw-buttons` |
+| **Shapes** (calm shell) | Navigation is a text list or `AppTabLine`, never a pill. One filled primary action, 8px radius, top right (`AppSplitButton` when it has two forms); the rest behind one ⋯ (`PageHeader` `more`). Views of one list: `AppTabLine`, counts as plain numbers. Filters: one Filter button, a chip only for an applied filter. Status: `AppStatusDot` (a dot and a word); a filled badge only for a count that needs action. Summary numbers: one `AppFactsLine` sentence (cards only where the number is the page's job, Money). Help text in the empty state or the control's own menu. Warnings: one line with its fix as a link. | A pill strip, a pill dock, loose outline pills, segmented pills with count badges, always-visible filter selects, filled status badges, a stat card per number, a standing help card. | `pill-budget` (the ratchet; `--pages [filter]` is the per-page report and `--calibrate` its check against the browser) |
 | **Dialogs** | `useConfirm()` (an options **object**), toasts for notices. | `confirm()` / `alert()` / `prompt()`. | `native-dialogs` |
 | **Dates** | The shared `DateInput` / `DateTimeInput` (`app/components/DateInput.vue`, `DateTimeInput.vue`). | `<input type="date">` / `datetime-local` / `month` / `week`. | `raw-date-inputs` |
 | **Empty states** | `<AppEmptyState title description>` (+ an action). Search "No results" is not an empty state. | A naked `<p>No requests yet</p>`. | `empty-states` |
@@ -62,6 +63,7 @@ A marker is a comment on the line or within two lines above it (six for the box 
 | `allow-type-px` | template / `<style>` | A pixel size that cannot be on the scale (a glyph-fitted icon label). |
 | `allow-bare-empty` | template | An inline "No pets on file" that is a field value, not an empty collection. |
 | `allow-nested-box` | template | A card in an overlay / a second settings card that is content. |
+| `allow-pill` | template | A control that is genuinely a pill (a person chip in a token field, a selected-filter chip). |
 | `allow-detached-promise` | script | Deliberate fire-and-forget, with **why it wins its race**. |
 
 Example: `<!-- allow-raw-button: calendar day cell, 42 per month, its own material -->`.
