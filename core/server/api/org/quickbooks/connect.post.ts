@@ -17,6 +17,7 @@ import { deleteItem } from "@directus/sdk";
 import { authorizeUrl } from "#core/shared/quickbooks/oauth";
 import { signState, STATE_TTL_MS } from "#core/shared/quickbooks/state";
 import { createAs } from "#core/server/utils/create-as";
+import { syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
 import { sealedColumnsOf } from "#core/server/connections/admin";
 import { demoAccountingAdapter } from "#core/server/connections/demo";
 import {
@@ -91,6 +92,7 @@ export default defineEventHandler(async (event) => {
     throw e;
   }
 
+  await syncQuickbooksLeadFlag(orgId);
   const session = await requireUserSession(event);
   const recorded = await recordQuickbooksEntry(
     qboConnectedEntry({

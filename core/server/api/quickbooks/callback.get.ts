@@ -18,6 +18,7 @@ import { deleteItem, readItems, updateItem } from "@directus/sdk";
 import { tokensFrom } from "#core/shared/quickbooks/oauth";
 import { verifyState } from "#core/shared/quickbooks/state";
 import { createAs } from "#core/server/utils/create-as";
+import { syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
 import { CONNECTION_SECRET_FIELDS, failureReasonOf, type SealedConnectionRow } from "#core/server/connections/call";
 import { sealedColumnsOf } from "#core/server/connections/admin";
 import { quickbooksAdapter } from "#core/server/connections/quickbooks";
@@ -139,6 +140,7 @@ export default defineEventHandler(async (event) => {
     return fail("not_saved");
   }
 
+  await syncQuickbooksLeadFlag(orgId);
   const actor = await ledgerActorFor(orgId, session.user as Record<string, any>);
   await recordQuickbooksEntry(
     companyChanged && previous

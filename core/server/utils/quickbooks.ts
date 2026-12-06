@@ -10,7 +10,7 @@
  * minute so the route pays for no second failed read. A check that fails for
  * any other reason throws, as any read does.
  */
-import { readItems } from "@directus/sdk";
+import { readItems, updateItem } from "@directus/sdk";
 
 const MISSING_FOR_MS = 60_000;
 let missingUntil = 0;
@@ -82,6 +82,25 @@ export function refuseWhileQuickbooksLeads(): never {
 /** The guard for a route with no batch of its own. */
 export async function requireNoAccountingLead(orgId: string): Promise<void> {
   if (await accountingLead(orgId)) refuseWhileQuickbooksLeads();
+}
+
+/**
+ * Keep `hoa_organizations.quickbooks_leads` equal to `accountingLead`. The HOA
+ * Admin policy's payment_schedules update and delete permissions read it, since
+ * schedules are written from the browser straight to Directus (see
+ * scripts/add-quickbooks-lead-flag.ts). Call it after a link is created or
+ * frozen. A failed write is logged, not thrown: the link write already
+ * happened, and the app's own routes read the link, not the flag. Before the
+ * flag's field exists Directus answers 403, which is the same "no schema yet".
+ */
+export async function syncQuickbooksLeadFlag(orgId: string): Promise<void> {
+  if (!orgId) return;
+  try {
+    const leads = await accountingLead(orgId);
+    await getTypedDirectus().request(updateItem("hoa_organizations" as never, orgId as never, { quickbooks_leads: leads } as never, { fields: ["id"] } as never));
+  } catch (e) {
+    if (!schemaMissing(e)) console.warn(`[quickbooks] ${orgId}: could not update quickbooks_leads (${(e as Error)?.message ?? "unknown"}).`);
+  }
 }
 
 export const QUICKBOOKS_MIRRORED_TEXT = "This charge is a copy of a QuickBooks invoice. Change it in QuickBooks.";

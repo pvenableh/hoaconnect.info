@@ -12,6 +12,7 @@
  * with no live link.
  */
 import { deleteItem, readItems, updateItem } from "@directus/sdk";
+import { syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
 import { CONNECTION_SECRET_FIELDS, failureReasonOf, type SealedConnectionRow } from "#core/server/connections/call";
 import { ConnectionSecretsError, connectionKeysFromRuntime, openCredentials } from "#core/server/utils/connection-secrets";
 import {
@@ -50,6 +51,7 @@ export default defineEventHandler(async (event) => {
     )
   );
 
+  await syncQuickbooksLeadFlag(orgId);
   const session = await requireUserSession(event);
   const recorded = await recordQuickbooksEntry(
     qboDisconnectedEntry({

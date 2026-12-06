@@ -357,6 +357,8 @@ describe("POST org/quickbooks/connect", () => {
     expect(table("hoa_connections")[0]).toMatchObject({ category: "accounting", provider: "demo", user_created: "uA" });
     expect(table("quickbooks_links")[0]).toMatchObject({ connection: table("hoa_connections")[0]!.id, realm_id: REALM, connected_by: "uA" });
     expect(state.ledger.map((l: any) => l.event_type)).toEqual(["quickbooks_connected"]);
+    // The Directus schedule lock reads this flag on the community.
+    expect(table("hoa_organizations").find((o) => o.id === ORG)).toMatchObject({ quickbooks_leads: true });
     expect(await reason(connect({ provider: "demo" }).run())).toBe("already_connected");
     expect(intuit.calls).toEqual([]);
   });
@@ -550,6 +552,8 @@ describe("POST org/quickbooks/disconnect", () => {
     expect(intuit.calls[0]).toMatchObject({ url: REVOKE_URL, body: JSON.stringify({ token: "fixture-refresh-token-1" }) });
     expect(table("hoa_connections")).toEqual([]);
     expect(table("quickbooks_links")[0]).toMatchObject({ status: "frozen", connection: null, disconnected_by: "uA" });
+    // The Directus schedule lock reads this flag: off again once the link is frozen.
+    expect(table("hoa_organizations").find((o) => o.id === ORG)).toMatchObject({ quickbooks_leads: false });
     expect(table("quickbooks_links")[0]!.disconnected_at).toBeTruthy();
     expect(state.ledger.map((l: any) => l.event_type)).toEqual(["quickbooks_disconnected"]);
     expect(leaks(r)).toEqual([]);
