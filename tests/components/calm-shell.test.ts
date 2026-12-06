@@ -91,11 +91,20 @@ describe("AppTabBar", () => {
     expect(wrapper.find('[data-tab-app="money"]').attributes("aria-current")).toBe("true");
     expect(wrapper.find('[data-tab-app="today"]').attributes("aria-current")).toBeUndefined();
     await wrapper.find('[data-tab-app="today"]').trigger("click");
-    expect(wrapper.emitted("reselect")).toBeUndefined();
+    expect(wrapper.emitted("open")).toBeUndefined();
     await wrapper.find('[data-tab-app="money"]').trigger("click");
-    expect(wrapper.emitted("reselect")).toEqual([["money"]]);
+    expect(wrapper.emitted("open")).toEqual([["money"]]);
     await wrapper.find("[data-tab-more]").trigger("click");
     expect(wrapper.emitted("more")).toHaveLength(1);
+  });
+
+  it("opens a listed app's pages from any tab, so every page is two taps away", async () => {
+    wrapper = mount(TabBar, { props: { items: apps, activeId: "money", listed: ["today"] }, global });
+    expect(wrapper.find('[data-tab-app="today"]').attributes("aria-haspopup")).toBe("dialog");
+    await wrapper.find('[data-tab-app="today"]').trigger("click");
+    expect(wrapper.emitted("open")).toEqual([["today"]]);
+    await wrapper.find('[data-tab-app="today"]').trigger("click", { metaKey: true });
+    expect(wrapper.emitted("open")).toHaveLength(1);
   });
 
   it("moves with Left, Right, Home and End, More included", async () => {

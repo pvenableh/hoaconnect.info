@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { floorGroups as groupsOfApp } from "#core/shared/nav/shell";
+import type { NavAppId } from "#core/shared/nav/registry";
 
 const { user } = useDirectusAuth();
 
@@ -58,15 +59,19 @@ const moreIds = computed(() => shell.phoneApps.more);
 const moreBadge = computed(() =>
   railItems.value.reduce((n, i) => n + (moreIds.value.includes(i.id) ? (i.badge ?? 0) : 0), 0)
 );
-const pageSheet = ref<"app" | "more" | null>(null);
+// A tab opens its app's list (one-page apps just go there); More lists the rest.
+const listedApps = computed(() =>
+  shell.appPages
+    .filter((a) => a.ungrouped.length + a.groups.reduce((n, g) => n + g.entries.length, 0) > 1)
+    .map((a) => a.app.id)
+);
+const pageSheet = ref<NavAppId | "more" | null>(null);
 const sheetTitle = ref("");
 const sheetLists = computed(() => {
   const lists =
     pageSheet.value === "more"
       ? shell.appPages.filter((a) => moreIds.value.includes(a.app.id))
-      : shell.shownList
-        ? [shell.shownList]
-        : [];
+      : shell.appPages.filter((a) => a.app.id === pageSheet.value);
   return lists.map((a) => ({
     id: a.app.id,
     title: a.app.label,
@@ -74,8 +79,9 @@ const sheetLists = computed(() => {
   }));
 });
 // The title is kept through the sheet's leave, when pageSheet is already null.
-const openPageSheet = (which: "app" | "more") => {
-  sheetTitle.value = which === "more" ? "More" : (shell.shownList?.app.label ?? "");
+const openPageSheet = (which: NavAppId | "more" | undefined) => {
+  if (!which) return;
+  sheetTitle.value = which === "more" ? "More" : (shell.appPages.find((a) => a.app.id === which)?.app.label ?? "");
   pageSheet.value = which;
 };
 watch(
@@ -225,7 +231,7 @@ onMounted(() => {
     <AppHeaderOutlet
       class="app-inspector-pad"
       :title-menu="shell.compact && !!shell.current"
-      @title-menu="openPageSheet('app')"
+      @title-menu="openPageSheet(shell.shownList?.app.id)"
     />
 
     <main
@@ -245,7 +251,8 @@ onMounted(() => {
           :has-more="moreIds.length > 0"
           :more-active="!!shell.activeApp && moreIds.includes(shell.activeApp)"
           :more-badge="moreBadge"
-          @reselect="openPageSheet('app')"
+          :listed="listedApps"
+          @open="openPageSheet"
           @more="openPageSheet('more')"
         />
         <AppPageListSheet

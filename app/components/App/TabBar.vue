@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // The calm shell below 1024px: a floating bar of up to four apps and More
-// (calm shell P4c, plan §2 concept A). Presentational. Tapping the app you are
-// already in asks for its page list instead of navigating. Left and Right move
+// (calm shell P4c, plan §2 concept A). Presentational. Tapping an app with
+// several pages, or the one you are already in, asks for its page list instead
+// of navigating, so any page is two taps away (P4r). Left and Right move
 // along the bar; Home and End jump.
 import type { RailItem } from "#core/shared/nav/shell";
 import type { NavAppId } from "#core/shared/nav/registry";
 
-defineProps<{
+const props = defineProps<{
   items: RailItem[];
   activeId?: NavAppId | null;
   /** There are apps behind More. */
@@ -14,17 +15,20 @@ defineProps<{
   /** The open page belongs to one of them. */
   moreActive?: boolean;
   moreBadge?: number;
+  /** Apps with more than one page: tapping one opens its list. */
+  listed?: NavAppId[];
 }>();
-const emit = defineEmits<{ reselect: [id: NavAppId]; more: [] }>();
+const emit = defineEmits<{ open: [id: NavAppId]; more: [] }>();
 
 // The immersive pages and toasts stand clear of the bar by this height.
 const bar = ref<HTMLElement | null>(null);
 useChromeHeight(bar, "--app-dock-h");
 
-function onTab(event: MouseEvent, id: NavAppId, current: boolean) {
-  if (!current || event.metaKey || event.ctrlKey || event.shiftKey) return;
+const opensList = (id: NavAppId) => id === props.activeId || !!props.listed?.includes(id);
+function onTab(event: MouseEvent, id: NavAppId) {
+  if (!opensList(id) || event.metaKey || event.ctrlKey || event.shiftKey) return;
   event.preventDefault();
-  emit("reselect", id);
+  emit("open", id);
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -54,9 +58,9 @@ const count = (n: number) => (n > 99 ? "99+" : n);
       class="app-tabbar__item"
       :class="{ 'app-tabbar__item--on': item.id === activeId }"
       :aria-current="item.id === activeId ? 'true' : undefined"
-      :aria-haspopup="item.id === activeId ? 'dialog' : undefined"
+      :aria-haspopup="opensList(item.id) ? 'dialog' : undefined"
       :data-tab-app="item.id"
-      @click.capture="onTab($event, item.id, item.id === activeId)"
+      @click.capture="onTab($event, item.id)"
     >
       <Icon :name="`lucide:${item.icon}`" class="app-tabbar__icon" aria-hidden="true" />
       <span class="app-tabbar__label">{{ item.label }}</span>
