@@ -51,8 +51,9 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * 2026-12-06 (P2g) — 117: Today and Setup pages (dashboard, users, connections, domains, funds, home stacks).
  * 2026-12-06 (P2r) — 116: AI wallet meter in Draft with AI is 8px (a status pill on compose).
  * 2026-12-06 (P4d) — 113: the dock and the section strip are deleted.
+ * 2026-12-06 (P4d) — 112: AppButton's default is 8px, not a pill.
  */
-const BASELINE = 113;
+const BASELINE = 112;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");

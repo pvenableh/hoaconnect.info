@@ -53,9 +53,9 @@ describe("scanSource", () => {
   });
 
   it("an own-pill component counts unless it is an icon button or has another radius", () => {
-    expect(ownPillUseCounts("AppButton", 'variant="outline"')).toBe(true);
-    expect(ownPillUseCounts("AppButton", 'size="icon" aria-label="Close"')).toBe(false);
-    expect(ownPillUseCounts("AppButton", 'class="rounded-md"')).toBe(false);
-    expect(ownPillUseCounts("AppCard", "")).toBe(false);
+    expect(ownPillUseCounts("AppSegmentedControl", "")).toBe(true);
+    expect(ownPillUseCounts("AppSegmentedControl", 'size="icon" aria-label="Close"')).toBe(false);
+    expect(ownPillUseCounts("AppSegmentedControl", 'class="rounded-md"')).toBe(false);
+    expect(ownPillUseCounts("AppButton", "")).toBe(false); // 8px since P4d
   });
 });

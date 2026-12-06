@@ -36,7 +36,6 @@ export const CALM = new Set(["AppTabLine", "AppStatusDot", "AppFactsLine", "AppS
  * file and a pattern for the line(s) that make it a pill, so the gate sees them.
  */
 export const OWN_PILL: Record<string, { weight: number; site: { file: string; re: RegExp } }> = {
-  AppButton: { weight: 1, site: { file: "app/components/App/button-variants.ts", re: /"rounded-full"/ } },
   AppSegmentedControl: { weight: 3, site: { file: "app/components/App/SegmentedControl.vue", re: /border-radius:\s*999px/ } },
 };
 
