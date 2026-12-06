@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOA Connect: calm shell mock-ups</title>
+<!-- allow-css-color: a standalone mock-up, not app code (docs/plan-calm-shell.md) -->
+<style>
+  :root {
+    --bg: #eef0f4; --panel: #ffffff; --ink: #14171c; --ink2: #4a5261; --ink3: #8a92a1;
+    --line: #e2e5eb; --soft: #f4f5f8; --accent: #2f5fd0; --warn: #b4530a; --ok: #1f7a4d; --bad: #b3261e;
+    --r: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1218; --panel: #181c24; --ink: #eef0f4; --ink2: #b3bac6; --ink3: #7c8494;
+      --line: #2a303b; --soft: #1f242e; --accent: #7ea2ff; --warn: #f0a55a; --ok: #5fcf97; --bad: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, "Inter", "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--ink2); margin: 0 0 18px; max-width: 70ch; }
+  .switch { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap; }
+  .switch button { background: none; border: 0; padding: 8px 0 10px; color: var(--ink3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .switch button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .note { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 28px; margin: 0 0 16px; }
+  .note div { color: var(--ink2); font-size: 13px; }
+  .note b { display: block; color: var(--ink); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+  .frame { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; height: 600px; position: relative; display: flex; }
+  .muted { color: var(--ink3); } .small { font-size: 12px; }
+
+  /* ---- shared app pieces ---- */
+  .top { height: 48px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; padding: 0 16px; flex: none; }
+  .top .org { font-weight: 600; } .grow { flex: 1; }
+  .search { border: 1px solid var(--line); border-radius: var(--r); padding: 5px 10px; color: var(--ink3); min-width: 200px; background: var(--soft); }
+  .av { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; display: grid; place-items: center; }
+  .col { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .page { padding: 22px 28px; overflow: auto; flex: 1; }
+  .eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); }
+  .titlerow { display: flex; align-items: center; gap: 10px; margin: 2px 0 4px; }
+  .titlerow h2 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: var(--r); padding: 6px 12px; }
+  .btn.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); font-weight: 600; }
+  .btn.icon { padding: 6px 9px; }
+  .facts { color: var(--ink2); margin: 0 0 14px; }
+  .facts b { color: var(--ink); }
+  .tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .tabs span { padding: 7px 0 9px; color: var(--ink3); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  .tabs span.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .tabs i { font-style: normal; color: var(--ink3); font-weight: 400; margin-left: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); font-weight: 500; padding: 10px 8px 6px; }
+  td { padding: 9px 8px; border-top: 1px solid var(--line); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--ink3); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .inline-note { border-left: 2px solid var(--warn); padding: 2px 0 2px 10px; margin: 0 0 12px; color: var(--ink2); }
+  .inline-note a { color: var(--ink); }
+
+  /* ---- "as is" ---- */
+  .pill { border-radius: 999px; border: 1px solid var(--line); padding: 5px 12px; background: var(--panel); white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+  .pill.dark { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  .pill.on { background: var(--soft); font-weight: 600; }
+  .strip { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); }
+  .strip .pill { border: 0; background: none; } .strip .pill.on { background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .badge { border-radius: 999px; font-size: 11px; padding: 2px 8px; background: var(--soft); border: 1px solid var(--line); }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+  .card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .card b { font-size: 18px; display: block; }
+  .dock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+  .dock span { width: 54px; text-align: center; font-size: 9px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink3); padding: 6px 0 3px; border-radius: 999px; }
+  .dock span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 3px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .dock span.on { color: var(--ink); background: var(--soft); }
+  .count { position: absolute; bottom: 14px; right: 14px; font-size: 12px; background: var(--bad); color: #fff; border-radius: 6px; padding: 3px 8px; }
+
+  /* ---- A: rail + floors ---- */
+  .rail { width: 64px; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; flex: none; background: var(--soft); }
+  .rail button { width: 52px; border: 0; background: none; border-radius: var(--r); padding: 7px 0 5px; font-size: 10px; color: var(--ink3); }
+  .rail button::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 4px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .rail button.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+  .rail .sp { flex: 1; }
+  .floors { width: 190px; border-right: 1px solid var(--line); padding: 14px 10px; flex: none; overflow: auto; }
+  .floors h3 { font-size: 15px; margin: 0 8px 10px; }
+  .floors .grp { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); margin: 12px 8px 4px; }
+  .floors a { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 6px; color: var(--ink2); cursor: pointer; }
+  .floors a.on { background: var(--soft); color: var(--ink); font-weight: 600; }
+  .floors a em { font-style: normal; color: var(--ink3); font-weight: 400; }
+
+  /* ---- B: dock + tab line ---- */
+  .bdock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 2px; padding: 5px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+  .bdock button { border: 0; background: none; border-radius: 10px; padding: 7px 14px; color: var(--ink3); }
+  .bdock button.on { background: var(--soft); color: var(--ink); font-weight: 600; }
+
+  /* ---- C: today first ---- */
+  .queue { max-width: 620px; margin: 0 auto; }
+  .ask { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--soft); color: var(--ink3); margin: 6px 0 18px; display: flex; justify-content: space-between; }
+  .qrow { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--line); }
+  .qrow div { flex: 1; } .qrow small { color: var(--ink3); display: block; }
+  .lib { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 18px; }
+  .lib span { border: 1px solid var(--line); border-radius: var(--r); padding: 10px; text-align: center; color: var(--ink2); }
+
+  /* ---- Features ---- */
+  .feat { max-width: 640px; }
+  .frow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .frow.sub { padding-left: 22px; } .frow div { flex: 1; } .frow small { color: var(--ink3); display: block; }
+  .frow.off div { opacity: .45; }
+  .sw { width: 36px; height: 20px; border-radius: 999px; border: 0; background: var(--line); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .sw[aria-checked="true"] { background: var(--ok); } .sw[aria-checked="true"]::after { left: 18px; }
+  .sw:disabled { opacity: .4; cursor: not-allowed; }
+  .lock { font-size: 12px; color: var(--warn); }
+  .fgroup { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); margin: 20px 0 6px; }
+
+  /* ---- phone ---- */
+  .phones { display: flex; gap: 22px; margin-top: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .phone { width: 250px; height: 420px; border: 1px solid var(--line); border-radius: 26px; background: var(--panel); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .phone .ph { padding: 12px 14px 6px; } .phone .ph h4 { margin: 0; font-size: 18px; }
+  .phone .pb { flex: 1; padding: 0 14px; overflow: hidden; font-size: 13px; }
+  .phone .pb p { border-top: 1px solid var(--line); margin: 0; padding: 8px 0; }
+  .ptabs { display: flex; border-top: 1px solid var(--line); background: var(--soft); }
+  .ptabs span { flex: 1; text-align: center; font-size: 10px; padding: 8px 0 10px; color: var(--ink3); }
+  .ptabs span::before { content: ""; display: block; width: 16px; height: 16px; margin: 0 auto 3px; border-radius: 4px; border: 1.5px solid currentColor; }
+  .ptabs span.on { color: var(--ink); font-weight: 600; }
+  .pcap { font-size: 12px; color: var(--ink3); margin-top: 6px; max-width: 250px; }
+  @media (max-width: 760px) { .floors { width: 140px; } .cards { grid-template-columns: 1fr; } .search { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>A calmer shell for HOA Connect</h1>
+  <p class="lede">The same Members page, four ways. Open <b>Features &amp; AI</b>, switch something off, then come back to a concept: the app, its pages and the "ask" half of search leave with it.</p>
+  <div class="switch" role="tablist" id="switch"></div>
+  <div class="note" id="note"></div>
+  <div class="frame" id="frame"></div>
+  <div id="extra"></div>
+</div>
+
+<script>
+const F = { ai: true, aiAsk: true, aiDraft: true, aiNotices: true, channels: true, ideas: true, polls: true, pages: true, spaces: true, security: true, vendors: true, moderation: true, quickbooks: true, bank: true };
+const LOCKED = { security: "Add-on not on this plan" }; // set by the platform operator
+const APPS = [
+  { id: "today", label: "Today", groups: [["", [["Overview"], ["Building feed"], ["Activity"]]]] },
+  { id: "work", label: "Work", groups: [["", [["Requests", 5], ["Projects"], ["Tasks"], ["Approvals", 1], ["Leads"], ["Moderation", 0, "moderation"]]]] },
+  { id: "money", label: "Money", groups: [["Coming in", [["Payments"], ["Receivables"]]], ["Going out", [["Expenses"], ["Approvals"]]], ["Books", [["Bank", 0, "bank"], ["QuickBooks", 0, "quickbooks"], ["Reports"]]]] },
+  { id: "community", label: "Community", groups: [["Talk", [["Email"], ["Channels", 9, "channels"]]], ["Decide", [["Meetings"], ["Decisions", 0, "polls"], ["Ideas", 0, "ideas"]]], ["Publish", [["Documents"], ["Pages", 0, "pages"], ["Storage"]]], ["Board", [["Boardroom"], ["Roster"], ["Responsibilities"]]]] },
+  { id: "homes", label: "Homes", groups: [["", [["Members", 13], ["Units", 6], ["Spaces", 0, "spaces"], ["Building access", 0, "security"], ["Vendors", 0, "vendors"]]]] },
+];
+const on = (k) => !k || (F[k] && !LOCKED[k]);
+const floorsOf = (app) => app.groups.map(([g, items]) => [g, items.filter((i) => on(i[2]))]).filter(([, items]) => items.length);
+const flat = (app) => floorsOf(app).flatMap(([, items]) => items);
+let view = "now", appId = "homes";
+const searchLabel = () => (F.ai && F.aiAsk ? "Search or ask" : "Search");
+
+const VIEWS = [
+  ["now", "Today's app"], ["a", "A · Rail and floors"], ["b", "B · Dock and one tab line"], ["c", "C · Today first"], ["features", "Features & AI"],
+];
+const NOTES = {
+  now: [["What is on screen", "About 26 pill-shaped controls above the fold: header, section strip, title buttons, sub-tabs, action row, dock."], ["Why it tires", "One shape means six things: app, page, view, action, filter, status. The eye cannot rank them."], ["Scale", "Six dock hubs front 51 admin pages. Community has 9 pills, Setup 16 and scrolls sideways."]],
+  a: [["Recommended", "Five apps in a slim rail. Each app's pages are a plain grouped list beside it: Earnest's apps and floors."], ["What changed on the page", "One filled button. Other actions sit behind ⋯. Views are an underlined line. Status is a dot and a word. Stat cards became one sentence."], ["Cost", "Largest shell change: Dock, SubNav and PageHeader. The nav registry already holds every fact it needs."]],
+  b: [["Smallest change", "Keep the floating dock at five. The pill strip becomes one tab line that shows five and folds the rest under More."], ["Same page rules", "The page body is identical to A: the control rules are independent of the shell."], ["Trade-off", "Community's 11 pages do not fit a line, so six of them sit one click deeper, and view tabs stack under page tabs."]],
+  c: [["Most radical", "No app bar at rest. Today is a queue; everything else is reached from search or the app library."], ["Good for", "Residents and board members who come to do one thing."], ["Trade-off", "An admin loses the map of the product, and it leans on the assistant, which this plan lets an org switch off."]],
+  features: [["One place", "Apps and the assistant are switched here by an org admin. Sub-features hang under their app."], ["Two layers", "A platform operator can lock a feature for a community (plan, add-on, policy). A locked row says why and cannot be flipped."], ["Off means off", "No nav entry, no create verb, no widget, no search result, no email or cron for it, and its API refuses."]],
+};
+
+const membersBody = (tabsAbove) => `
+  <div class="page">
+    <div class="eyebrow">Homes</div>
+    <div class="titlerow"><h2>Members</h2><span class="grow"></span>
+      <button class="btn icon" title="Import, Manage units, Export">⋯</button>
+      <button class="btn primary">Add member ▾</button></div>
+    <p class="facts"><b>13</b> people in <b>6</b> units · <b>5</b> active · <b>3</b> board seats filled</p>
+    <p class="inline-note">2 active members have no unit. <a href="#">Link them</a></p>
+    <div class="tabs"><span class="on">All<i>13</i></span><span>Owners<i>8</i></span><span>Tenants<i>2</i></span><span>Pending<i>3</i></span></div>
+    <table><thead><tr><th>Name</th><th>Unit</th><th>Type</th><th>Status</th><th>Dues</th></tr></thead><tbody>
+      <tr><td>Ana Reyes</td><td>2A</td><td>Owner</td><td><span class="dot ok"></span>Active</td><td>Paid</td></tr>
+      <tr><td>Marcus Bell</td><td>3C</td><td>Owner · Treasurer</td><td><span class="dot ok"></span>Active</td><td>Paid</td></tr>
+      <tr><td>Priya Nair</td><td>1B</td><td>Tenant</td><td><span class="dot warn"></span>Invited</td><td class="muted">n/a</td></tr>
+      <tr><td>Tom Okafor</td><td>4A</td><td>Owner</td><td><span class="dot ok"></span>Active</td><td><span class="dot bad"></span>35 days late</td></tr>
+      <tr><td>Lena Fischer</td><td class="muted">none</td><td>Owner</td><td><span class="dot"></span>No login</td><td>Paid</td></tr>
+    </tbody></table>
+  </div>`;
+const topBar = (crumb) => `<div class="top"><span class="org">Harborview Lofts</span><span class="muted">${crumb || ""}</span><span class="grow"></span><button class="btn">+ New</button><span class="search">${searchLabel()} &nbsp; ⌘K</span><span class="av">PH</span></div>`;
+
+function renderNow() {
+  return `<div class="col"><span class="count">26 pills</span>
+    <div class="top"><span class="pill">HL ⌄</span><span class="grow"></span><span class="org" style="letter-spacing:.14em;font-weight:500">HARBORVIEW LOFTS</span><span class="grow"></span><span class="pill">+ New</span><span class="pill">Search or ask ⌘K</span><span class="av">9+</span></div>
+    <div class="page">
+      <div class="strip"><span class="pill on">Members</span><span class="pill">Units</span><span class="pill">Spaces</span><span class="pill">Building access</span><span class="pill">Vendors &amp; management</span></div>
+      <div class="eyebrow" style="margin-top:14px">Homes</div>
+      <div class="titlerow"><h2>Members</h2><span class="grow"></span><span class="pill">Import</span></div>
+      <div class="strip"><span class="pill on">Members <span class="badge">13</span></span><span class="pill">Invite</span><span class="pill">Pending</span><span class="pill">Board <span class="badge">5</span></span></div>
+      <div class="cards"><div class="card"><b>5</b>Active</div><div class="card"><b>6</b>Units</div><div class="card"><b>3</b>Board seats filled</div></div>
+      <div class="card" style="background:var(--soft)">Two ways to add members: <b style="display:inline;font-size:14px">Add Member</b> creates a record. <b style="display:inline;font-size:14px">Invite Member</b> sends an email invitation.</div>
+      <div style="display:flex;gap:8px;margin-top:12px"><span class="pill">Manage Units</span><span class="grow"></span><span class="pill">Invite Member</span><span class="pill dark">+ Add Member</span></div>
+      <div class="card" style="margin-top:12px;border-color:var(--warn)">2 active members have no unit <span class="badge">Fix</span></div>
+    </div>
+    <div class="dock"><span>Today</span><span>Work</span><span>Money</span><span>Community</span><span class="on">Homes</span><span>Board</span></div></div>`;
+}
+function renderA() {
+  const app = APPS.find((a) => a.id === appId);
+  const first = flat(app)[0]?.[0];
+  return `<div class="rail">${APPS.map((a) => `<button data-app="${a.id}" class="${a.id === appId ? "on" : ""}">${a.label}</button>`).join("")}<span class="sp"></span><button title="Setup, reached from here once a community is running">Setup</button></div>
+    <div class="floors"><h3>${app.label}</h3>${floorsOf(app).map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ""}${items.map((i) => `<a class="${i[0] === (appId === "homes" ? "Members" : first) ? "on" : ""}">${i[0]}${i[1] ? `<em>${i[1]}</em>` : ""}</a>`).join("")}`).join("")}</div>
+    <div class="col">${topBar("")}${appId === "homes" ? membersBody() : `<div class="page"><div class="eyebrow">${app.label}</div><div class="titlerow"><h2>${first}</h2></div><p class="muted">Pick Homes to see the Members page. The list on the left is this app's whole map: ${flat(app).length} pages, no sideways scroll.</p></div>`}</div>`;
+}
+function renderB() {
+  const app = APPS.find((a) => a.id === appId);
+  const items = flat(app), show = items.slice(0, 5), more = items.length - show.length;
+  const active = appId === "homes" ? "Members" : show[0][0];
+  return `<div class="col">${topBar("")}
+    <div style="padding:6px 28px 0"><div class="tabs">${show.map((i) => `<span class="${i[0] === active ? "on" : ""}">${i[0]}${i[1] ? `<i>${i[1]}</i>` : ""}</span>`).join("")}${more > 0 ? `<span>More ▾<i>${more}</i></span>` : ""}</div></div>
+    ${appId === "homes" ? membersBody() : `<div class="page"><div class="titlerow"><h2>${active}</h2></div><p class="muted">${more > 0 ? `${more} of this app's ${items.length} pages sit under More.` : "All pages fit the line."}</p></div>`}
+    <div class="bdock">${APPS.map((a) => `<button data-app="${a.id}" class="${a.id === appId ? "on" : ""}">${a.label}</button>`).join("")}</div></div>`;
+}
+function renderC() {
+  return `<div class="col">${topBar("")}<div class="page"><div class="queue">
+    <div class="eyebrow">Sunday 6 December</div><div class="titlerow"><h2>3 things need you</h2></div>
+    <div class="ask"><span>${F.ai && F.aiAsk ? "Search, or ask about your community…" : "Search members, units, documents…"}</span><span>⌘K</span></div>
+    <div class="qrow"><div>Payouts are not connected<small>Residents cannot pay online yet</small></div><button class="btn primary">Connect</button></div>
+    <div class="qrow"><div>Approve a $1,240 elevator invoice<small>Entered by Marcus Bell · needs 2 of 3</small></div><button class="btn">Review</button></div>
+    <div class="qrow"><div>11 have not acknowledged the water shut-off<small>Thursday 10am to 1pm</small></div><button class="btn">Remind</button></div>
+    <div class="lib">${APPS.map((a) => `<span>${a.label}</span>`).join("")}</div>
+    <p class="muted small" style="margin-top:10px">The five apps are a library under the queue, not a bar that follows you.</p>
+  </div></div></div>`;
+}
+const FEATS = [
+  ["Assistant", [["ai", "AI assistant", "Everything below. Off removes every AI surface and stops AI spend."], ["aiAsk", "Ask about the community", "The ask half of search, and the assistant panel", "ai"], ["aiDraft", "Draft with AI", "In email, pages and meeting minutes", "ai"], ["aiNotices", "Notices and suggestions", "What the assistant raises on Today", "ai"]]],
+  ["Community", [["channels", "Channels", "Chat for admins and the board"], ["polls", "Decisions", "Polls and ballots"], ["ideas", "Ideas", "Members share ideas"], ["pages", "Pages", "Your own pages"], ["moderation", "Moderation", "Comment reports"]]],
+  ["Homes", [["spaces", "Spaces", "Parking and storage"], ["security", "Building access", "Door activity and cameras"], ["vendors", "Vendors", "Service providers"]]],
+  ["Money", [["bank", "Bank accounts", "Connect a bank"], ["quickbooks", "QuickBooks", "Sync the books"]]],
+];
+function renderFeatures() {
+  return `<div class="col">${topBar("Setup · Features")}<div class="page"><div class="feat">
+    <div class="eyebrow">Setup</div><div class="titlerow"><h2>Features</h2></div>
+    <p class="facts">Switch off what this community does not use. Nothing is deleted: the records wait until it is switched back on.</p>
+    ${FEATS.map(([g, rows]) => `<div class="fgroup">${g}</div>${rows.map(([k, label, desc, parent]) => {
+      const locked = LOCKED[k], parentOff = parent && !F[parent];
+      return `<div class="frow ${parent ? "sub" : ""} ${parentOff || locked ? "off" : ""}"><div>${label}<small>${locked ? `<span class="lock">Locked by HOA Connect: ${locked}</span>` : desc}</small></div><button class="sw" role="switch" data-f="${k}" aria-checked="${!!F[k] && !locked && !parentOff}" ${locked || parentOff ? "disabled" : ""} aria-label="${label}"></button></div>`;
+    }).join("")}`).join("")}
+  </div></div></div>`;
+}
+function phones() {
+  const app = APPS.find((a) => a.id === "homes");
+  return `<div class="phones">
+    <div><div class="phone"><div class="ph"><div class="eyebrow">Homes</div><h4>Members</h4></div><div class="pb"><p>Ana Reyes · 2A</p><p>Marcus Bell · 3C</p><p>Priya Nair · 1B</p><p>Tom Okafor · 4A</p><p>Lena Fischer</p></div><div class="ptabs"><span>Today</span><span>Work</span><span>Money</span><span class="on">Homes</span><span>More</span></div></div><p class="pcap">Phone, admin: four apps and More. The title opens the app's page list.</p></div>
+    <div><div class="phone"><div class="ph"><div class="eyebrow">Harborview Lofts</div><h4>Today</h4></div><div class="pb"><p>$250.00 due · Pay now</p><p>Water shut-off Thursday · Acknowledge</p><p>Pet registration · Sign</p><p>Board meeting Dec 14 · RSVP</p></div><div class="ptabs"><span class="on">Today</span><span>Pay</span><span>Requests</span><span>Community</span></div></div><p class="pcap">Phone, resident: the role picks the four. A resident never sees an app that opens onto a refusal.</p></div>
+    <div><div class="phone"><div class="ph"><div class="eyebrow">Homes</div><h4>Pages in Homes</h4></div><div class="pb">${flat(app).map((i) => `<p>${i[0]}${i[1] ? ` <span class="muted">${i[1]}</span>` : ""}</p>`).join("")}</div><div class="ptabs"><span>Today</span><span>Work</span><span>Money</span><span class="on">Homes</span><span>More</span></div></div><p class="pcap">The same list as the desktop column, as a sheet. Switch Spaces off in Features and it leaves here too.</p></div>
+  </div>`;
+}
+function render() {
+  document.getElementById("switch").innerHTML = VIEWS.map(([id, label]) => `<button role="tab" data-view="${id}" aria-selected="${id === view}">${label}</button>`).join("");
+  document.getElementById("note").innerHTML = NOTES[view].map(([b, t]) => `<div><b>${b}</b>${t}</div>`).join("");
+  document.getElementById("frame").innerHTML = { now: renderNow, a: renderA, b: renderB, c: renderC, features: renderFeatures }[view]();
+  document.getElementById("extra").innerHTML = view === "a" ? phones() : "";
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-view],[data-app],[data-f]");
+  if (!t) return;
+  if (t.dataset.view) view = t.dataset.view;
+  if (t.dataset.app) appId = t.dataset.app;
+  if (t.dataset.f && !t.disabled) F[t.dataset.f] = !F[t.dataset.f];
+  render();
+});
+render();
+</script>
+</body>
+</html>

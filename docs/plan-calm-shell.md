@@ -1,0 +1,137 @@
+# Plan — Calm shell: fewer apps, fewer pills, features an admin can switch off
+
+> Drafted 2026-12-06 on `main` at `1e553797`. Status: **shell A chosen (§6.1), nothing built.**
+> Mock-ups: [calm-shell-mockups.html](calm-shell-mockups.html) (open in a browser; the Features switches change the other views).
+> Inspiration: Earnest's `docs/role-ux-plan.md` (apps and floors, role presets, one global +, the U2 phone toolbar).
+> Run by a **conductor session** that hands each package to a nested session. See §7 before starting.
+
+**Start with:** `You are the conductor for docs/plan-calm-shell.md. Read that file only, settle §6 with Peter, then run P1.`
+
+---
+
+## 1. What is wrong today
+
+Measured on the demo community (`/demo`, admin, 1440px) and in `core/shared/nav/registry.ts`.
+
+| Finding | Evidence |
+|---|---|
+| Too many destinations behind too few signposts | 104 registry entries. An admin's six dock hubs front 35 pages; Setup adds 16. Community's strip has 9 pills; Setup's scrolls sideways. `NAV_LAYOUTS.member` lists 21 entries and `manager` 19. |
+| One shape means six things | On `/admin/members`, about 26 pill-shaped controls sit above the fold: header (org, New, Search, avatar), section strip (5), title button, view tabs (4, two with count badges), action row (3), dock (6 plus 2 badges). App, page, view, action, filter and status all look alike. |
+| Three stacked levels of pills | Section strip, then view tabs, then filter or toggle pills (Requests: strip, selects, Table/Board). |
+| Actions scattered | Members has Import top right, Manage Units left, Invite Member and Add Member right, and an "Invite" tab that is an action, plus a card explaining the difference. |
+| No AI switch | `MODULE_GROUPS` has 25 toggles and none for AI. `/api/ai/*` has no org-level gate; only `ai_autonomy_tier` exists. |
+| One layer of control | Module toggles are the org admin's. The platform operator (`/ops`) cannot lock a feature for a community. |
+
+## 2. Four concepts
+
+All four share the page rules in §3 and the feature control in §4. They differ in the shell.
+
+| | Shell | Strength | Weakness |
+|---|---|---|---|
+| **A. Rail and floors** (recommended) | Slim rail of five apps. The open app's pages are a plain grouped list beside it. Phone: four apps and More; the page title opens the list as a sheet. | Shows a whole app's map at once with no sideways scroll, and groups absorb growth (Community's 11 pages become four groups). Pills leave navigation entirely. Matches Earnest, which helps the shared layer. | Largest change: Dock, SubNav, PageHeader. Uses 250px of width at desktop (the list collapses). |
+| **B. Dock and one tab line** | Keep the floating dock, capped at five. The pill strip becomes one underlined tab line showing five, the rest under More. | Smallest change. Keeps the dock's look. | Community hides six pages one click deeper. Page tabs sit directly over view tabs: two lines of the same thing. |
+| **C. Today first** | No app bar at rest. Today is a queue; apps are a library under it and in search. | Right for a resident who comes to do one thing. | An admin loses the map. Leans on the assistant, which §4 lets an org switch off. |
+| **D. Keep the shell, fix the pages** | §3 and §4 only. | Cheapest; answers the pill complaint. | Leaves 9- and 16-pill strips. |
+
+**Recommendation: A for admins and managers, with C's queue as the resident's Today.** D is A's first two phases, so choosing A costs nothing if it stops early: P2 and P3 ship value on their own, and P4 (the shell) is the only phase that depends on the choice.
+
+### The five apps (to be confirmed by the P1 spec)
+
+| App | Pages |
+|---|---|
+| Today | Overview, Building feed, Activity. Managers: Queue first. |
+| Work | Requests, Projects, Tasks, Approvals, Leads, Moderation |
+| Money | Coming in: Payments, Receivables · Going out: Expenses, Approvals · Books: Bank, QuickBooks, Reports |
+| Community | Talk: Email, Channels · Decide: Meetings, Decisions, Ideas · Publish: Documents, Pages, Storage · Board: Boardroom, Roster, Responsibilities, Ledger |
+| Homes | Members, Units, Spaces, Building access, Vendors |
+
+Setup stays out of the five (bottom of the rail for an admin), as the dock already hides it once a community runs.
+
+## 3. Page rules (shell-independent)
+
+Shape carries meaning. Each rule gets an audit so it holds.
+
+| Thing | Rule | Today |
+|---|---|---|
+| Navigation | Text list or tab bar. Never a pill. | Pill strip, pill dock |
+| Primary action | One filled button per page, 8px radius, top right. A split button when it has two forms ("Add member ▾": add a record, invite by email). | Up to four buttons in three places |
+| Other actions | Behind one ⋯ menu (`AppHeaderMore` exists). | Loose outline pills |
+| Views of one list | One underlined tab line, counts as plain numbers. A tab is never an action. | Segmented pills with count badges |
+| Filters | One Filter button; a chip appears only for a filter that is applied. | Always-visible selects and toggles |
+| Status | A dot and a word. A filled badge only for a count that needs action. | Filled badges |
+| Summary numbers | One sentence under the title when they are facts ("13 people in 6 units"). Cards only when the number is the page's job (Money). | Three to four stat cards on every page |
+| Help text | In the empty state or the control's own menu, not a standing card. | "Two ways to add members" card |
+| Warnings | One line with its fix as a link. | Bordered card |
+
+Target for Members: 26 pill-shaped controls above the fold down to 0, and 8 controls of any shape.
+
+## 4. Feature control
+
+**Two layers, one resolver.** `featureState(org, key)` returns `on`, `off` (the org admin's choice) or `locked` (the operator's, with a reason). Everything reads it: nav registry `needs`, create verbs, dashboard widgets, Spotlight, server routes, crons and email.
+
+- **AI.** New module key `ai` (a master switch) with children `ai_ask`, `ai_draft`, `ai_notices`, `ai_director`. Off means: the assistant panel, Draft with AI, awareness chips, the Director layer and the AI spend page are not rendered; search reads "Search", not "Search or ask"; every `/api/ai/*` route answers 403 from one `requireFeature(event, "ai")`; the notices and action-expiry crons skip the org; no wallet spend.
+- **Operator lock.** `hoa_organizations.feature_locks` (JSON: key to reason), written only from `/ops/communities`. A locked row in Setup shows the reason and a disabled switch. This is also the hook for plan tiers and paid add-ons (Building access already says "Paid add-on").
+- **Features page.** Rows grouped by the five apps plus Assistant, children indented under their parent, replacing the five cards in `Settings/ModulesForm.vue`. Saves per switch; no Save button.
+- **Off means off.** A test walks every module key and asserts: no nav entry, no create verb, no widget, route refuses. `tests/shared/nav-hubs.test.ts` is the model.
+- Missing keys still default to on, so no data change is needed for existing orgs (all test data anyway).
+
+## 5. Phases and packages
+
+Models: **Haiku** for read-only surveys and doc edits; **Sonnet** for every build package; **Opus** for the conductor and each phase's review. **Fable only after Opus has failed the same package twice**, and the conductor tells Peter first.
+
+| ID | Package | Model | Budget | Done when |
+|---|---|---|---|---|
+| **P0** | Peter picks a concept and answers §6 | conductor | 30k | Answers recorded in §6 |
+| **P1a** | Census: every registry entry mapped to app and group; pill count per page (script, not by eye); every AI surface and `/api/ai` route | Haiku | 80k | Three tables in `docs/spec-calm-shell.md` |
+| **P1b** | Spec: build order for P2 to P4, component API for the new primitives, schema for `feature_locks` | Sonnet | 120k | Spec committed; open questions listed |
+| **P2a** | Primitives in `app/components/App/`: tab line, status dot, facts line, split button, PageHeader with one primary and ⋯. Stock `ui/` untouched. `ui-kit.vue` shows them. | Sonnet | 150k | Kit page renders; lint clean |
+| **P2b** | Audit `pill-budget` (ratchet) in the audit kit; `docs/ux-standards.md` gains the §3 rows | Sonnet | 80k | `pnpm audit:pill-budget --check` passes at today's baseline |
+| **P2c–g** | Migrate pages, one app per package: Homes, Work, Money, Community, Today and Setup. Disjoint files, so two may run at once in separate worktrees. | Sonnet | 150k each | Baseline lowered in the same commit; screenshots at 375 and 1440 |
+| **P2r** | Review | Opus | 80k | Full suite and typecheck once; before and after counts in the run log |
+| **P3a** | `featureState` resolver, `ai` keys, `requireFeature` on `/api/ai/*` and crons, "off means off" test | Sonnet | 150k | Test green; AI off in the demo shows no AI surface |
+| **P3b** | Operator lock: schema script with `--dry-run` (**Peter approves the apply**), `/ops` control, types regenerated | Sonnet | 120k | Locked row cannot be flipped by an org admin, server-side |
+| **P3c** | Features page rebuilt | Sonnet | 100k | Every key in `ALL_MODULE_KEYS` has a row |
+| **P3r** | Review | Opus | 60k | Suite once; permission check of the lock route |
+| **P4a** | Registry: `app` and `group` on entries; five-app layouts per role; role presets for the phone's four tabs. No visual change yet. | Sonnet | 150k | `nav-hubs` test covers every route |
+| **P4b** | Rail and floor list at desktop behind a per-person switch (old dock stays the default) | Sonnet | 200k | Both shells work from one registry |
+| **P4c** | Phone and tablet: tab bar, More, page-list sheet | Sonnet | 150k | Checked at 375, 768, 1023 |
+| **P4d** | Make it the default; retire `Dock.vue`, `SubNav.vue` strip code and the dock-order preference | Sonnet | 100k | No dead imports; audits pass |
+| **P4r** | Review and walkthrough with Peter | Opus | 100k | Screenshots, light and dark, four widths; any admin page in two clicks |
+
+Order: P1, then P2 and P3 side by side (different files), then P4. Stop after any phase and the app is better than before.
+
+## 6. Decisions for Peter
+
+1. **Which shell?** **Decided 2026-12-06: A, rail and floors.**
+2. **Who is "admin" for switching features off?** Recommended: both layers. Org admins switch; you, as operator, can lock.
+3. **Board: a sixth app, or a group inside Community?** Recommended: a group, shown only to board seats and admins.
+4. **AI: one master switch, or master plus four children?** Recommended: master plus children, since "no drafting but keep search" is a likely ask.
+5. **May the floating dock leave the desktop?** **Decided with 1: yes.** A rail replaces it there; the phone keeps a floating bar.
+
+## 7. How the conductor runs it
+
+Same conventions as [plan-funds-and-ar.md](plan-funds-and-ar.md) §8. In short:
+
+- The conductor writes no code. It reads this file, run-log entries and `git diff --stat`, and opens a file only to settle a question.
+- One package, one fresh nested session, never a fork of the conductor. A worker sends searches to Explore subagents and reads only what its brief names.
+- A worker reports in ten lines: what changed, the check it ran and the result, what is left. At 80% of budget it commits and stops.
+- Checks sized to the change: per package, lint and tests on touched files and the route's own audits. The full suite and typecheck run once, in the phase's review.
+- Schema and permission changes are prepared with `--dry-run` and applied only when Peter approves that action.
+- Commit to local `main` (or a worktree branch merged at phase end). Never push.
+- One writer per set of files. Run `git status` first; if another plan is working in the main checkout, use a worktree.
+- One phase per conductor run. Update §8 and stop.
+
+**Brief template**
+
+```text
+You are running package <ID> of docs/plan-calm-shell.md in the HOA Connect repo. Model: <Haiku | Sonnet | Opus>.
+Budget: <N>k tokens. Read docs/spec-calm-shell.md section <S> and only the files it names.
+Do not survey the repo; send any search to an Explore subagent.
+Done means: <the package's done-when line>.
+Constraints: never edit app/components/ui; never raise an audit baseline; no schema apply without Peter.
+Finish with a ten-line report and a local commit. Do not push.
+```
+
+## 8. Run log
+
+_Empty. The conductor appends each package's entry here._
