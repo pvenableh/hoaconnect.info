@@ -204,7 +204,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "quickbooks", kind: "setup", section: "settings", label: "QuickBooks", icon: "book-open-check", path: "/admin/settings/quickbooks", needs: [A, mod("quickbooks")], description: "Copy invoices and payments from QuickBooks, match customers and map funds." },
   { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   { id: "billing", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
-  { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A], description: "How the assistant and AI features use the credit wallet." },
+  { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A, mod("ai")], description: "How the assistant and AI features use the credit wallet." },
   // Door-access and camera systems (docs/spec-connections.md, "Pages"): admins only.
   { id: "connections", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
   { id: "data", kind: "setup", section: "settings", label: "Data", icon: "database", path: "/admin/settings/data", needs: [A], description: "Export your community's records." },

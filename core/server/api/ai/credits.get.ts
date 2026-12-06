@@ -17,6 +17,7 @@ export default defineEventHandler(async (event) => {
   // batch, goes through getWalletSummary as before, which creates or refreshes it.
   const batched = await batchWithAccessSnapshot(event, orgId, { cr_wallet: walletSpec(orgId) }).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai", orgId);
 
   const wallet = batched?.cr_wallet[0];
   const summary =

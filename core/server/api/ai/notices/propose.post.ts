@@ -64,6 +64,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_notices", orgId);
 
   // Re-derive the notice. Entity-scoped when we know the record (one generator),
   // org-wide otherwise.

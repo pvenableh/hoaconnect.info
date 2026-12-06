@@ -166,6 +166,7 @@ const { isPreviewingMember } = useViewAs();
 const showAssistant = computed(
   () =>
     !!user.value &&
+    (isModuleEnabled("ai_ask") || isModuleEnabled("ai_notices")) &&
     isOnOrgPage.value &&
     !isPreviewingMember.value &&
     (isAdminOfCurrentDomain.value ||
@@ -173,10 +174,14 @@ const showAssistant = computed(
       isPropertyManagerOfCurrentDomain.value)
 );
 
+// "Search or ask" wording: only with the Ask feature on (spec 6a); with only
+// Notices on the avatar menu still lists the review queue, but search says "Search".
+const showAsk = computed(() => showAssistant.value && isModuleEnabled("ai_ask"));
+
 // Keep the AI-review badge fresh for staff who can act on them.
 const selectedOrgIdForAi = useState<string | null>("selectedOrgId", () => null);
 async function refreshAiPending() {
-  if (!showAssistant.value || !selectedOrgIdForAi.value) return;
+  if (!showAssistant.value || !isModuleEnabled("ai_notices") || !selectedOrgIdForAi.value) return;
   try {
     const r = await $fetch<{ count: number }>("/api/ai/actions/pending-count", {
       query: { orgId: selectedOrgIdForAi.value },
@@ -395,21 +400,21 @@ const userAvatarUrl = computed(() => {
             v-if="isOnOrgPage"
             type="button"
             class="hidden sm:inline-flex items-center gap-2 header-pill header-pill--wide app-nav__search"
-            :title="`${showAssistant ? 'Search or ask the assistant' : 'Search'} (${spotlightShortcut})`"
-            :aria-label="showAssistant ? 'Search or ask the assistant' : 'Search'"
+            :title="`${showAsk ? 'Search or ask the assistant' : 'Search'} (${spotlightShortcut})`"
+            :aria-label="showAsk ? 'Search or ask the assistant' : 'Search'"
             aria-keyshortcuts="Meta+K Control+K"
             data-spotlight-trigger
             @click="spotlight.open()"
           >
             <Icon name="i-lucide-search" class="w-4 h-4 shrink-0" />
-            <span class="text-sm">{{ showAssistant ? "Search or ask" : "Search" }}</span>
+            <span class="text-sm">{{ showAsk ? "Search or ask" : "Search" }}</span>
             <kbd class="app-nav__kbd text-xs">{{ spotlightShortcut }}</kbd>
           </button>
           <button
             v-if="isOnOrgPage"
             type="button"
             class="inline-grid place-items-center sm:hidden app-nav__icon-btn"
-            :aria-label="showAssistant ? 'Search or ask the assistant' : 'Search'"
+            :aria-label="showAsk ? 'Search or ask the assistant' : 'Search'"
             @click="spotlight.open()"
           >
             <Icon name="i-lucide-search" class="w-5 h-5" />

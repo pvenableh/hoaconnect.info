@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
   // Setting autonomy is admin-only; requireOrgComposeAccess admits board/PM too,
   // so assert admin explicitly.
   const actors = await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai", orgId);
   if (!actors.includes("admin")) {
     throw createError({ statusCode: 403, message: "Only an administrator can change the AI trust level." });
   }

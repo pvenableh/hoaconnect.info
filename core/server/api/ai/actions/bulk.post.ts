@@ -64,6 +64,8 @@ export default defineEventHandler(async (event) => {
 
   await requireOrgComposeAccess(event, orgId);
 
+  await requireFeature(event, "ai_notices", orgId);
+
   const results: Array<{ id: string; status: string; result?: any; error?: string }> = [];
   let approved = 0;
   let rejected = 0;

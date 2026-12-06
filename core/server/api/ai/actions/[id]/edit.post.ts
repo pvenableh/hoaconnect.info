@@ -16,6 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   if (!payload || typeof payload !== "object") throw createError({ statusCode: 400, message: "payload is required" });
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai_notices", orgId);
 
   const directus = getTypedDirectus();
   const row = (await directus.request(

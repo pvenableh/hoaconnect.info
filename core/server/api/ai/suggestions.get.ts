@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
     any[]
   > | null;
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai_notices", orgId);
 
   // When a specific record is focused, lead with prompts about it — they land on
   // the injected dossier and teach "the assistant knows this record."

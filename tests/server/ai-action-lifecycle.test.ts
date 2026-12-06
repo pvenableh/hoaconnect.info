@@ -118,6 +118,8 @@ beforeEach(() => {
   delete process.env.CRON_SECRET;
 
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+
+  vi.stubGlobal("requireFeature", async () => {}); // feature on; "off means off" lives in ai-features.test.ts
   vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
   vi.stubGlobal("readBody", async (e: any) => e?.__body ?? {});
   vi.stubGlobal("getHeader", (e: any, k: string) => e?.__headers?.[k]);

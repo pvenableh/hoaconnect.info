@@ -36,6 +36,8 @@ interface AskResponse {
   balanceCredits: number;
 }
 
+const { isEnabled } = useModules();
+const askOn = computed(() => isEnabled("ai_ask"));
 const question = ref("");
 const asking = ref(false);
 const answer = ref<AskResponse | null>(null);
@@ -93,7 +95,7 @@ const reset = () => {
 </script>
 
 <template>
-  <div class="ios-card rounded-xl overflow-hidden">
+  <div v-if="askOn" class="ios-card rounded-xl overflow-hidden">
     <div class="p-4 sm:p-5">
       <div class="flex items-start gap-3">
         <span class="mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-full t-bg-accent/15 t-text-accent">

@@ -25,6 +25,7 @@ export default defineEventHandler(async (event) => {
 
   // Authorization — must be a comms-capable actor in this org.
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai_draft", orgId);
 
   // Refuse at zero balance (friendly, not a hard error the UI can't read).
   const summary = await getWalletSummary(orgId);

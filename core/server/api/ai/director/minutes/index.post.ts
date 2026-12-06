@@ -54,6 +54,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_director", orgId);
 
   // The org filter rides inside loadPlanSteps, so a guessed plan id cannot pull
   // another community's steps into this community's minutes.

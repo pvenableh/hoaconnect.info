@@ -38,6 +38,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_director", orgId);
 
   // Only the first share tells anyone: the flip is idempotent, the notification is not.
   const before = await loadMinutes(minutesId, orgId);

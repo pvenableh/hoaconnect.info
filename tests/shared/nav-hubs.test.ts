@@ -7,6 +7,11 @@
  * gate are pinned to the fingerprint taken before it (fixtures/nav-gate-baseline.json),
  * and every page under app/pages/[slug] is reached by some entry or named as
  * route-only.
+ *
+ * Baseline change, 2026-12-06 (calm shell P3a, conflict C6): `ai-spend` now
+ * needs mod("ai") and /admin/ai-spend is gated by module "ai", so an admin of a
+ * community with the Assistant off sees no AI spend page. The only fixture
+ * change; every other gate is as the regroup left it.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";

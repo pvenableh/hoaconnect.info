@@ -16,6 +16,9 @@ const content = defineModel<string>("content", { default: "" });
 
 const orgIdRef = toRef(props, "orgId");
 const { summary, refresh, streamDraft, buyPack } = useAiCredits(orgIdRef);
+const { isEnabled } = useModules();
+// "Off means off": hidden unless the Draft feature (and so the Assistant) is on.
+const draftOn = computed(() => isEnabled("ai_draft"));
 const route = useRoute();
 
 onMounted(refresh);
@@ -81,7 +84,7 @@ async function purchase(packId: string) {
 
 <template>
   <!-- Only render once we know the org has a wallet and AI is configured. -->
-  <div v-if="summary && summary.aiConfigured" class="flex items-center gap-2 flex-wrap">
+  <div v-if="draftOn && summary && summary.aiConfigured" class="flex items-center gap-2 flex-wrap">
     <AppButton type="button" variant="outline" size="sm" @click="showPrompt = true">
       <Icon name="i-lucide-sparkles" class="w-4 h-4 mr-1.5" />
       {{ isRewrite ? "Rewrite with AI" : "Draft with AI" }}

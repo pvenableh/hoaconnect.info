@@ -117,8 +117,23 @@ export function redactLandingForPublic(landing: unknown): unknown {
   };
 }
 
+/** The keys an operator has locked, from a stored `feature_locks` map. */
+export function lockedKeysOf(locks: unknown): string[] {
+  if (!locks || typeof locks !== "object" || Array.isArray(locks)) return [];
+  return Object.entries(locks as Record<string, unknown>)
+    .filter(([, v]) => v && typeof v === "object")
+    .map(([k]) => k);
+}
+
 /** The public shape of a row read with PUBLIC_ORG_FIELDS. */
 export function toPublicOrg<T extends Record<string, any>>(org: T): T {
+  // Operator locks reach the browser as keys only (spec 6f, Q5): the reason text
+  // is for org admins. `feature_locks` joins PUBLIC_ORG_FIELDS when P3b's schema
+  // script has created the column; until then there is nothing to read.
+  if (org && "feature_locks" in org) {
+    const { feature_locks, ...rest } = org as Record<string, any>;
+    org = { ...rest, locked_keys: lockedKeysOf(feature_locks) } as unknown as T;
+  }
   const settings = org?.settings;
   if (!settings || typeof settings !== "object" || !("landing" in settings)) return org;
   return { ...org, settings: { ...settings, landing: redactLandingForPublic(settings.landing) } };

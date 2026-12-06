@@ -17,6 +17,7 @@ export default defineEventHandler(async (event) => {
   // these rows is used. A failed batch reads on its own below, as before.
   const batched = await batchWithAccessSnapshot(event, orgId, { al_rows: actionListSpec(orgId, q) }).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai_notices", orgId);
 
   const rows = batched
     ? batched.al_rows

@@ -10,7 +10,7 @@ import {
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
 // the Channels panel). Read-only: it answers org-aware questions and drafts
 // communications; it never takes actions. Mounted once in auth.vue.
-const { isOpen, activeConversationId, close, setConversation, consumePendingPrompt, requestedView, consumeRequestedView } = useAiAssistant();
+const { available, isOpen, activeConversationId, close, setConversation, consumePendingPrompt, requestedView, consumeRequestedView } = useAiAssistant();
 
 // Synchronous selected-org state (same source the dashboard/composer use).
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -226,7 +226,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       enter-from-class="opacity-0"
       leave-to-class="opacity-0"
     >
-      <div v-if="isOpen" class="fixed inset-0 z-[60]" role="dialog" aria-label="AI assistant">
+      <div v-if="isOpen && available" class="fixed inset-0 z-[60]" role="dialog" aria-label="AI assistant">
         <!-- Glass focus backdrop (the workspace frosts behind the takeover) -->
         <div class="absolute inset-0 dialog-overlay-glass" @click="close" />
 

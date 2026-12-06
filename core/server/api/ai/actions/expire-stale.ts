@@ -42,6 +42,7 @@ import { readItems, updateItems } from "@directus/sdk";
 import { AUTO_EXPIRED_PREFIX } from "#core/shared/ai/actions";
 import { cronSecretMatches } from "#core/server/utils/cron-auth";
 import { cronJobHandler, dryRunInBody } from "#core/server/utils/job-heartbeat";
+import { readOrgsWithFeatures, featureIsOn } from "#core/server/utils/features";
 
 /** How long a proposal may sit unanswered. Override with AI_ACTION_EXPIRY_DAYS. */
 export const DEFAULT_EXPIRY_DAYS = 14;
@@ -90,11 +91,20 @@ export default cronJobHandler(
   const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
   const directus = getTypedDirectus();
 
+  // The cron skips communities with Notices off (spec 6d). A session call keeps
+  // its behavior: an admin may still clear a named community's backlog.
+  const offOrgs = viaCron
+    ? (await readOrgsWithFeatures(orgId ? { id: { _eq: orgId } } : {}, ["id"]))
+        .filter((o) => !featureIsOn(o, "ai_notices"))
+        .map((o) => String(o.id))
+    : [];
+
   const filter: any = {
     _and: [
       { status: { _eq: "pending" } },
       { date_created: { _lte: cutoff } },
       ...(orgId ? [{ organization: { _eq: orgId } }] : []),
+      ...(offOrgs.length ? [{ organization: { _nin: offOrgs } }] : []),
     ],
   };
 

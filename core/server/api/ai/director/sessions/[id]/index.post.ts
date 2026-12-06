@@ -62,6 +62,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_director", orgId);
 
   const session = await loadSession(sessionId, orgId);
   if (!session) throw createError({ statusCode: 404, message: "Session not found" });

@@ -42,6 +42,7 @@ import { requireCronOrAppAdmin } from "../../../utils/cron-auth";
 import { cronJobHandler, dryRunInBody } from "../../../utils/job-heartbeat";
 import { createItem, readItems } from "@directus/sdk";
 import { collectOrgNotices, type AINotice } from "#core/server/utils/ai-notices";
+import { readOrgsWithFeatures, featureIsOn } from "#core/server/utils/features";
 
 /** Only these interrupt anybody. */
 const ESCALATE = new Set(["urgent", "high"]);
@@ -109,17 +110,12 @@ export default cronJobHandler(
     );
   }
 
-  const orgs = body?.orgId
-    ? [{ id: body.orgId }]
-    : (((await directus
-        .request(
-          (readItems as any)("hoa_organizations", {
-            filter: { status: { _neq: "archived" } },
-            fields: ["id", "name"],
-            limit: -1,
-          })
-        )
-        .catch(() => [])) as any[]) || []);
+  // One read carries the feature fields too (spec 6d): a community with the
+  // Notices feature off (or the Assistant master off or locked) is not swept.
+  const orgs = await readOrgsWithFeatures(
+    body?.orgId ? { id: { _eq: body.orgId } } : { status: { _neq: "archived" } },
+    ["id", "name"],
+  ).catch(() => [] as any[]);
 
   const summary: Array<{
     organization: string;
@@ -130,6 +126,7 @@ export default cronJobHandler(
   }> = [];
 
   for (const org of orgs as any[]) {
+    if (!featureIsOn(org, "ai_notices")) continue;
     const orgId = String(org.id);
 
     const all = await collectOrgNotices(directus, orgId, now).catch(() => [] as AINotice[]);

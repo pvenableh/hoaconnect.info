@@ -49,6 +49,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_director", orgId);
 
   // The host's name rides on the attendee entry so the room can say who is at
   // the table without every follower resolving user ids of their own.

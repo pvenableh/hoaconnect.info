@@ -29,9 +29,14 @@ export interface StreamDraftOptions {
 export function useAiCredits(orgId: Ref<string | null | undefined>) {
   const summary = ref<AiWalletSummary | null>(null);
   const loading = ref(false);
+  const { isEnabled } = useModules();
 
   async function refresh() {
-    if (!orgId.value) return;
+    // Assistant off or locked: no wallet read, no meter (spec 6b: credits are `ai`).
+    if (!orgId.value || !isEnabled("ai")) {
+      summary.value = null;
+      return;
+    }
     loading.value = true;
     try {
       summary.value = await $fetch<AiWalletSummary>("/api/ai/credits", {

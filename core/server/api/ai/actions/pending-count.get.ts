@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
   // count is used. A failed batch counts on its own below, as before.
   const batched = await batchWithAccessSnapshot(event, orgId, { pc_count: pendingCountSpec(orgId) }).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai_notices", orgId);
 
   if (batched) return { count: Number(batched.pc_count[0]?.count ?? 0) };
 

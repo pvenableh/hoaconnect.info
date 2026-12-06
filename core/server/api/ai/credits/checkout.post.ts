@@ -15,6 +15,8 @@ export default defineEventHandler(async (event) => {
 
   await requireOrgComposeAccess(event, orgId);
 
+  await requireFeature(event, "ai", orgId);
+
   // Demo guardrail: no real Stripe purchases from a public demo org.
   if (await isDemoOrg(orgId)) {
     throw createError({ statusCode: 403, message: "Purchases are disabled in the demo." });

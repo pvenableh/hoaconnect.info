@@ -16,6 +16,8 @@ export default defineEventHandler(async (event) => {
 
   await requireOrgComposeAccess(event, orgId);
 
+  await requireFeature(event, "ai_ask", orgId);
+
   const directus = getTypedDirectus();
 
   // Verify the conversation belongs to this org + user before returning turns.

@@ -49,6 +49,7 @@ beforeEach(async () => {
     hoa_organizations: [{ id: HOME, subscription_plan: { included_credits: 8000 } }],
   };
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("requireFeature", async () => {}); // feature on; "off means off" lives in ai-features.test.ts
   vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message), o));
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "me" } }));

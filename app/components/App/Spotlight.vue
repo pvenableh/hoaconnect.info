@@ -90,6 +90,7 @@ const canSearchRecords = computed(
 const canAsk = computed(
   () =>
     !props.searchFn &&
+    isEnabled("ai_ask") &&
     !props.destinations &&
     !isPreviewingMember.value &&
     isOnOrgPage.value &&

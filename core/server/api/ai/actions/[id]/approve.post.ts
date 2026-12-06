@@ -12,6 +12,7 @@ export default defineEventHandler(async (event) => {
   const orgId = String((await readBody(event))?.orgId || "").trim();
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai_notices", orgId);
 
   const result = await decideAiAction({
     id,

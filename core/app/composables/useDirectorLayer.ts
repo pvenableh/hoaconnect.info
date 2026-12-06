@@ -154,6 +154,11 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   const route = useRoute();
   const { currentContext } = useAiContext();
   const { open: openAssistant, openWith } = useAiAssistant();
+  // "Off means off": the Director layer needs ai_director; its notices and
+  // proposals need ai_notices (spec 6b mapping). Every fetch below checks first.
+  const { isEnabled } = useModules();
+  const enabled = computed(() => isEnabled("ai_director"));
+  const noticesOn = computed(() => isEnabled("ai_notices"));
 
   // The same synchronous source the assistant panel and the nav badge read.
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -219,7 +224,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   });
 
   async function refreshNotices() {
-    if (!orgId.value) return;
+    if (!orgId.value || !noticesOn.value) return;
     if (hasEntity.value) {
       if (!hasNotices.value) return;
       await noticesApi.refresh({
@@ -237,6 +242,10 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
 
   async function refreshEntityPending() {
     if (import.meta.server) return;
+    if (!noticesOn.value) {
+      entityPendingCount.value = 0;
+      return;
+    }
     if (!hasEntity.value || !orgId.value || !groundedType.value) {
       entityPendingCount.value = 0;
       return;
@@ -264,7 +273,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
 
   /** Load the queue this surface would expand to. */
   async function loadQueue() {
-    if (!orgId.value) return;
+    if (!orgId.value || !noticesOn.value) return;
     await actions.fetchActions(
       hasEntity.value && groundedType.value
         ? { status: "pending", entityType: groundedType.value, entityId: String(resolved.value.entityId) }
@@ -362,6 +371,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
    * reaches this endpoint, from the pill and from the room alike.
    */
   async function planThis(opts?: DirectorPlanRequest): Promise<DirectorPlan | null> {
+    if (!enabled.value) return null;
     if (!orgId.value || planning.value) return null;
     planning.value = true;
     planError.value = null;
@@ -411,6 +421,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   return {
     // context
     orgId,
+    enabled,
     resolved,
     hasEntity,
     groundedType,

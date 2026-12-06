@@ -35,9 +35,14 @@ export type ModuleKey =
   | "responsibilities"
   | "spaces"
   | "pages"
-  | "security";
+  | "security"
+  | "ai"
+  | "ai_ask"
+  | "ai_draft"
+  | "ai_notices"
+  | "ai_director";
 
-import { featureOn } from "#core/shared/finance/levels";
+import { featureIsOn, orgWithLockedKeys } from "#core/shared/features/feature-state";
 
 // Core apps are never toggleable — they must always be reachable.
 export const CORE_MODULE_KEYS = ["dashboard", "home", "settings"] as const;
@@ -55,6 +60,8 @@ export interface ModuleDefinition {
   key: string;
   label: string;
   description: string;
+  /** A child switch: off whenever its parent is off or locked (spec 6a). */
+  parent?: string;
 }
 
 export interface ModuleGroup {
@@ -119,6 +126,17 @@ export const MODULE_GROUPS: ModuleGroup[] = [
       { key: "email", label: "Communications", description: "Email broadcasts, newsletters, alerts, templates, and delivery activity." },
     ],
   },
+  {
+    label: "Assistant",
+    description: "AI help for your board and staff. Off means no AI anywhere in this community.",
+    modules: [
+      { key: "ai", label: "Assistant", description: "The master switch. Off hides every AI feature and stops AI spend." },
+      { key: "ai_ask", parent: "ai", label: "Ask and search", description: "Ask a question in Search and open the assistant panel." },
+      { key: "ai_draft", parent: "ai", label: "Draft with AI", description: "Draft messages, notices and minutes for you to edit." },
+      { key: "ai_notices", parent: "ai", label: "Notices", description: "Awareness chips and proposed actions, including the daily sweep." },
+      { key: "ai_director", parent: "ai", label: "Director", description: "The Director layer in the Board Room and the home stacks." },
+    ],
+  },
 ];
 
 /** Every toggleable module key, flattened. */
@@ -141,7 +159,7 @@ export function useModules() {
    */
   const isEnabled = (key: string): boolean => {
     if ((CORE_MODULE_KEYS as readonly string[]).includes(key)) return true;
-    return featureOn(modules.value, key);
+    return featureIsOn(orgWithLockedKeys(activeHoa.value as any), key);
   };
 
   /**

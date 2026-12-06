@@ -98,6 +98,8 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  await requireFeature(event, "ai_ask", orgId);
+
   const organizationName = orgs?.[0]?.name ?? "your association";
 
   // Refuse at zero balance the way chat does — friendly, and readable by the UI.

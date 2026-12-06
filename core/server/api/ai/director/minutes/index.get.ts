@@ -29,6 +29,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_director", orgId);
 
   const limit = Math.min(100, Math.max(1, Number(q.limit) || 40));
   return { minutes: await listMinutes(orgId, limit) };

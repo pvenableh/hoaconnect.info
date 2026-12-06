@@ -43,6 +43,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_notices", orgId);
 
   const now = new Date();
   const entityType = q.entityType ? String(q.entityType) : null;

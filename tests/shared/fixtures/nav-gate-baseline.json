@@ -36,6 +36,9 @@
   "ai-spend": [
    {
     "admin": true
+   },
+   {
+    "module": "ai"
    }
   ],
   "people": [
@@ -595,7 +598,7 @@
    ]
   },
   "/admin/ai-spend": {
-   "module": null,
+   "module": "ai",
    "admits": [
     "admin"
    ]

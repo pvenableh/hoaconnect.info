@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
   // tier is used. A failed batch reads it on its own below, as before.
   const batched = await batchWithAccessSnapshot(event, orgId, { at_org: autonomyTierSpec(orgId) }).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai", orgId);
   if (batched) return { tier: clampAutonomyTier(batched.at_org[0]?.ai_autonomy_tier ?? DEFAULT_AUTONOMY_TIER) };
   return { tier: await getOrgAutonomyTier(orgId) };
 });

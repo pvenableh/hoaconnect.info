@@ -16,17 +16,26 @@ const pendingPrompt = ref<string | null>(null);
 const requestedView = ref<"actions" | null>(null);
 
 export const useAiAssistant = () => {
+  // "Off means off": the panel opens for chat only with ai_ask, and for its review
+  // queue only with ai_notices; with neither on, nothing can open it.
+  const { isEnabled } = useModules();
+  const askOn = computed(() => isEnabled("ai_ask"));
+  const reviewOn = computed(() => isEnabled("ai_notices"));
+  const available = computed(() => askOn.value || reviewOn.value);
   const open = (conversationId?: string | null) => {
+    if (!askOn.value) return;
     if (conversationId !== undefined) activeConversationId.value = conversationId;
     isOpen.value = true;
   };
   /** Open the panel and auto-send `prompt` (lands in the focused item's thread). */
   const openWith = (prompt: string) => {
+    if (!askOn.value) return;
     pendingPrompt.value = prompt;
     isOpen.value = true;
   };
   /** Open the panel on its review queue: the dial, what waits, what ran. */
   const openReview = () => {
+    if (!reviewOn.value) return;
     requestedView.value = "actions";
     isOpen.value = true;
   };
@@ -46,6 +55,7 @@ export const useAiAssistant = () => {
     isOpen.value = false;
   };
   const toggle = () => {
+    if (!available.value) return;
     isOpen.value = !isOpen.value;
   };
   const setConversation = (id: string | null) => {
@@ -53,6 +63,9 @@ export const useAiAssistant = () => {
   };
 
   return {
+    askOn,
+    reviewOn,
+    available,
     isOpen,
     activeConversationId,
     open,

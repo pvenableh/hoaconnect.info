@@ -41,6 +41,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
+  await requireFeature(event, "ai_director", orgId);
 
   // `loadSession` re-checks the org itself — a session id is a bare uuid in a
   // URL, and being an admin somewhere is not being an admin here.
