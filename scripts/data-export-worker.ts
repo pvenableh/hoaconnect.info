@@ -75,12 +75,14 @@ import { csvCell, readPath, toCsv } from "../core/shared/export/csv";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
 import { exportReadyNotice } from "../core/shared/export/ready-notice";
 import {
-  entriesSinceOpening,
+  entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
+  incomeEntriesFromAllocations,
   incomeEntriesFromRequests,
-  openingBalanceFromOrg,
+  openingBalanceFromFunds,
   type LedgerEntry,
 } from "../core/shared/reporting/ledger";
+import { operatingFundOf } from "../core/shared/funds/balances";
 
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -392,34 +394,33 @@ async function stageCsv(
  * started at zero on its first recorded transaction.
  */
 async function stageLedgerCsv(org: OrgRow, workDir: string): Promise<string | null> {
-  const requests: Row[] = [];
-  for await (const page of pages(
-    "payment_requests",
-    { organization: { _eq: org.id } },
-    ["request_type", "title", "amount_paid", "paid_at", "status"],
-    "id"
-  )) {
-    requests.push(...page);
-  }
+  const collect = async (collection: string, fields: string[]): Promise<Row[]> => {
+    const out: Row[] = [];
+    for await (const page of pages(collection, { organization: { _eq: org.id } }, fields, "id")) out.push(...page);
+    return out;
+  };
 
-  const expenses: Row[] = [];
-  for await (const page of pages(
-    "payment_expenses",
-    { organization: { _eq: org.id } },
-    ["category", "title", "amount", "expense_date", "date_created"],
-    "id"
-  )) {
-    expenses.push(...page);
-  }
+  const requests = await collect("payment_requests", ["id", "request_type", "title", "amount_paid", "paid_at", "status"]);
+  const expenses = await collect("payment_expenses", ["category", "title", "amount", "expense_date", "date_created", "fund"]);
+  // The opening balance lives on the funds (docs/spec-funds.md Q10), as in the
+  // Finances tab: every fund's summed, and each entry dated before its own
+  // fund's opening date is inside it. Income is what was allocated.
+  const funds = await collect("finance_funds", ["id", "kind", "status", "opening_balance", "opening_balance_date", "date_created"]);
+  const allocations = funds.length
+    ? await collect("payment_allocations", ["fund", "payment_request", "kind", "amount", "date"])
+    : [];
 
-  const opts = openingBalanceFromOrg(org);
-  const entries: LedgerEntry[] = entriesSinceOpening(
-    [
-      ...incomeEntriesFromRequests(requests as never),
-      ...expenseEntriesFromExpenses(expenses as never),
-    ],
-    opts
-  ).sort((a, b) => a.date.localeCompare(b.date));
+  const opts = openingBalanceFromFunds(funds as never);
+  const requestTypes = new Map(requests.map((r) => [String(r.id), (r.request_type as string | null) ?? null]));
+  const raw: LedgerEntry[] = [
+    ...(funds.length
+      ? incomeEntriesFromAllocations(allocations as never, requestTypes)
+      : incomeEntriesFromRequests(requests as never)),
+    ...expenseEntriesFromExpenses(expenses as never),
+  ];
+  const entries: LedgerEntry[] = entriesSinceFundOpenings(raw, funds as never, operatingFundOf(funds as never)).sort(
+    (a, b) => a.date.localeCompare(b.date)
+  );
 
   let running = opts.openingBalance;
   const rows: Array<Array<string | number | null>> = [
