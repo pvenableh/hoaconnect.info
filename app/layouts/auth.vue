@@ -41,6 +41,20 @@ useTitleCollapse();
 // into --app-dock-h by App/Dock.vue.
 const immersiveDockPad = computed(() => (immersive.value ? "app-main--dock-pad" : null));
 
+// ── The calm shell (P4b) ────────────────────────────────────────────────────
+// A person who turns on Sidebar navigation gets the rail and page list at
+// 1024px and up; the dock and the section strip stand down while they show.
+const shell = reactive(useCalmShell());
+const { badges: shellBadges } = useShellBadges(toRef(shell, "active"));
+const railItems = computed(() => shell.railItemsFor(shellBadges.value));
+const floorGroups = computed(() => shell.floorGroupsFor(shellBadges.value));
+const showFloors = computed(() => shell.listOpen && !!shell.shownList);
+const shellStyle = computed(() =>
+  shell.active
+    ? { "--app-shell-w": showFloors.value ? "17.5rem" : "4.5rem", "--app-dock-h": "0px" }
+    : undefined
+);
+
 // ── Persistent "view as member" preview (admins) ────────────────────────────
 // `?as=member` is the entry point (OrgSelector menu, the view switcher); arriving
 // with it flips the sticky cookie so the member preview survives navigation. A
@@ -116,13 +130,33 @@ onMounted(() => {
 <template>
   <div
     class="ui-kit bg-background flex flex-col"
-    :class="immersive ? 'h-dvh overflow-hidden' : 'min-h-screen'"
+    :class="[immersive ? 'h-dvh overflow-hidden' : 'min-h-screen', shell.active && 'app-shell--rail']"
+    :style="shellStyle"
   >
+    <ClientOnly>
+      <div v-if="shell.active" class="app-shell__side" data-app-shell>
+        <AppRail
+          :items="railItems"
+          :active-id="shell.activeApp"
+          :collapsed="!showFloors"
+          @select="shell.setListOpen(true)"
+          @expand="shell.setListOpen(true)"
+        />
+        <AppFloorList
+          v-if="showFloors"
+          :title="shell.shownList!.app.label"
+          :groups="floorGroups"
+          :active-id="shell.current?.entry"
+          collapsible
+          @collapse="shell.setListOpen(false)"
+        />
+      </div>
+    </ClientOnly>
     <AppNav />
 
     <!-- Secondary sub-nav: the section's child pages as pills. -->
     <ClientOnly>
-      <AppSubNav class="app-inspector-pad" />
+      <AppSubNav v-if="!shell.active" class="app-inspector-pad" />
     </ClientOnly>
 
     <!-- Persistent "previewing member view" banner (admins only) — rides every
@@ -178,7 +212,7 @@ onMounted(() => {
 
     <!-- Floating app dock (macOS-style); additive alongside the top nav. -->
     <ClientOnly>
-      <AppDock />
+      <AppDock v-if="!shell.active" />
     </ClientOnly>
 
     <!-- Slide-over Channels panel (chat as an overlay, not a full page) -->
@@ -238,6 +272,25 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* The rail and page list are fixed at the left; the whole column, header
+   included, starts beside them. */
+.app-shell--rail {
+  padding-left: var(--app-shell-w);
+}
+.app-shell--rail .app-main--dock-pad {
+  padding-bottom: calc(2rem + var(--safe-bottom));
+}
+/* An immersive page runs to the foot: there is no dock to clear. */
+.app-shell--rail .app-main--dock-pad.min-h-0 {
+  padding-bottom: var(--safe-bottom);
+}
+.app-shell__side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 40;
+  display: flex;
+  padding-left: var(--safe-left);
+}
 /* Immersive pages run to the foot of the viewport; the floating dock sits over
    that foot at every width, so the page stops above it: the pill's measured
    height (--app-dock-h, App/Dock.vue), its 1rem offset and a 1rem breath.

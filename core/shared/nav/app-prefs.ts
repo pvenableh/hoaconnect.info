@@ -8,7 +8,7 @@
  * default). Per person rather than per device: a board member who keeps it
  * shut on the laptop keeps it shut on the phone.
  *
- * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs } }`. Every key optional, and
+ * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs }, shell: { rail, list } }`. Every key optional, and
  * a default is never stored: Tint on, the community's swatch and names on are
  * what an absent key means, so a person who never changed them stores nothing
  * (`dock.names: false` is the only dock value ever written), and the
@@ -56,7 +56,18 @@ export interface AttentionPrefs {
   hubs?: boolean;
 }
 
+/** The desktop shell (calm shell P4b). The floating dock is the default. */
+export interface ShellPrefs {
+  /** The rail and page list instead of the dock, at 1024px and up. Off (absent) by default. */
+  rail?: boolean;
+  /** The page list beside the rail is open. Open (absent) by default. */
+  list?: boolean;
+}
+
+export const DEFAULT_SHELL: Required<ShellPrefs> = { rail: false, list: true };
+
 export interface AppPrefs {
+  shell?: ShellPrefs;
   tint?: TintPrefs;
   dock?: DockPrefs;
   attention?: AttentionPrefs;
@@ -77,6 +88,7 @@ function compact(prefs: AppPrefs): AppPrefs {
   if (prefs.tint && Object.keys(prefs.tint).length) out.tint = prefs.tint;
   if (prefs.dock && Object.keys(prefs.dock).length) out.dock = prefs.dock;
   if (prefs.attention && Object.keys(prefs.attention).length) out.attention = prefs.attention;
+  if (prefs.shell && Object.keys(prefs.shell).length) out.shell = prefs.shell;
   return out;
 }
 
@@ -100,7 +112,12 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
     if (typeof input.attention.home === "boolean") attention.home = input.attention.home;
     if (typeof input.attention.hubs === "boolean") attention.hubs = input.attention.hubs;
   }
-  return compact({ tint, dock, attention });
+  const shell: ShellPrefs = {};
+  if (isRecord(input.shell)) {
+    if (typeof input.shell.rail === "boolean") shell.rail = input.shell.rail;
+    if (typeof input.shell.list === "boolean") shell.list = input.shell.list;
+  }
+  return compact({ tint, dock, attention, shell });
 }
 
 /** Drop what an absent key already means. */
@@ -113,7 +130,10 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   const attention: AttentionPrefs = { ...prefs.attention };
   if (attention.home === DEFAULT_ATTENTION_OPEN.home) delete attention.home;
   if (attention.hubs === DEFAULT_ATTENTION_OPEN.hubs) delete attention.hubs;
-  return compact({ tint, dock, attention });
+  const shell: ShellPrefs = { ...prefs.shell };
+  if (shell.rail === DEFAULT_SHELL.rail) delete shell.rail;
+  if (shell.list === DEFAULT_SHELL.list) delete shell.list;
+  return compact({ tint, dock, attention, shell });
 }
 
 /**
@@ -127,5 +147,6 @@ export function mergeAppPrefs(base: unknown, patch: unknown): AppPrefs {
     tint: { ...a.tint, ...b.tint },
     dock: { ...a.dock, ...b.dock },
     attention: { ...a.attention, ...b.attention },
+    shell: { ...a.shell, ...b.shell },
   });
 }

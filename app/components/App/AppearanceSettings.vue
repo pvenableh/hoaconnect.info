@@ -20,7 +20,7 @@
 import { TINT_SWATCHES, swatchAccent, type TintSwatchId } from "#core/shared/branding/accent";
 import type { AppearanceMode } from "#core/app/composables/useAppearance";
 
-const { mode, isDark, setMode, tintOn, tintSwatch, communityColor, setTintOn, setTintSwatch, dockNames, setDockNames } =
+const { mode, isDark, setMode, tintOn, tintSwatch, communityColor, setTintOn, setTintSwatch, dockNames, setDockNames, shellRail, setShell } =
   useAppearance();
 const { solidSurfaces, setSolidSurfaces } = useSolidSurfaces();
 
@@ -101,6 +101,15 @@ function onSwatchKey(e: KeyboardEvent, i: number) {
         <span class="type-meta t-text-muted">{{ dockNames ? "Under each icon in the dock." : "Icons only." }}</span>
       </span>
       <AppSwitch :model-value="dockNames" aria-label="Show app names" @update:model-value="setDockNames" @click.stop />
+    </div>
+
+    <div class="appearance__toggle" data-appearance-shell @click="setShell({ rail: !shellRail })">
+      <Icon name="lucide:panel-left" class="appearance__toggle-icon" />
+      <span class="appearance__toggle-body">
+        <span class="type-body t-text">Sidebar navigation</span>
+        <span class="type-meta t-text-muted">{{ shellRail ? "A rail and page list, on wide screens." : "The dock at the bottom." }}</span>
+      </span>
+      <AppSwitch :model-value="shellRail" aria-label="Sidebar navigation" @update:model-value="(v: boolean) => setShell({ rail: v })" @click.stop />
     </div>
 
     <div class="appearance__toggle" data-appearance-solid @click="setSolidSurfaces(!solidSurfaces)">
