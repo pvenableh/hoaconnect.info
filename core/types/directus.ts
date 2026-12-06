@@ -2093,6 +2093,8 @@ export interface HoaOrganization {
 	/** @description Month (1-12) the fiscal year starts in. 1 is a calendar year. */
 	fiscal_year_start_month?: number | null;
 	amenities?: HoaAmenity[] | string[];
+	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
+	quickbooks_links?: QuickbooksLink[] | string[];
 }
 
 export interface HoaPage {
