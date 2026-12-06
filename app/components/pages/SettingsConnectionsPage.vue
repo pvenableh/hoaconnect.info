@@ -189,10 +189,10 @@ async function remove(x: Connection) {
 }
 
 // ── Display ──────────────────────────────────────────────────────────────────
-const STATUS: Record<string, { text: string; class: string }> = {
-  active: { text: "On", class: "bg-success/15 text-success" },
-  paused: { text: "Paused", class: "t-bg-subtle t-text-muted" },
-  failing: { text: "Needs attention", class: "bg-destructive/15 text-destructive" },
+const STATUS: Record<string, { text: string; tone: "good" | "neutral" | "bad" }> = {
+  active: { text: "On", tone: "good" },
+  paused: { text: "Paused", tone: "neutral" },
+  failing: { text: "Needs attention", tone: "bad" },
 };
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : null;
@@ -210,7 +210,7 @@ useHead({ title: "Connections" });
         description="Link the door-access and camera systems your community already uses. Credentials are sealed on our server and never shown again, and every look at the data is recorded."
       />
 
-      <AppSegmentedControl v-model="view" :items="segments" label="Connections views" />
+      <AppTabLine v-model="view" :items="segments" label="Connections views" />
 
       <template v-if="view === 'connections'">
         <div v-if="pending && !data?.providers.length" class="py-16 flex justify-center">
@@ -238,7 +238,7 @@ useHead({ title: "Connections" });
                 <h2 :id="`conn-card-${c}`" class="type-card t-text flex items-center gap-2">
                   {{ CARD[c].title }}
                   <span
-                    class="rounded-full px-2 py-0.5 text-xs font-medium"
+                    class="rounded-md px-2 py-0.5 text-xs font-medium"
                     :class="addonOn(c) ? 'bg-success/15 text-success' : 't-bg-subtle t-text-muted'"
                     :data-addon-state="addonOn(c) ? 'on' : 'off'"
                   >{{ addonOn(c) ? "Add-on on" : "Add-on off" }}</span>
@@ -264,9 +264,7 @@ useHead({ title: "Connections" });
                   <div class="min-w-0 flex-1">
                     <p class="font-medium t-text flex flex-wrap items-center gap-2">
                       <span class="truncate">{{ x.label }}</span>
-                      <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="STATUS[x.status]?.class" :data-status="x.status">
-                        {{ STATUS[x.status]?.text ?? x.status }}
-                      </span>
+                      <AppStatusDot :tone="STATUS[x.status]?.tone ?? 'neutral'" :label="STATUS[x.status]?.text ?? x.status" :data-status="x.status" />
                     </p>
                     <p class="text-sm t-text-muted">
                       {{ PROVIDER_LABELS[x.provider] ?? x.provider }}

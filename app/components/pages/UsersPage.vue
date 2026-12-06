@@ -47,14 +47,6 @@ const getRoleDisplay = (roleId: string | null | undefined): string => {
   return role?.label || "Member";
 };
 
-// Get role badge color
-const getRoleBadgeClass = (roleId: string | null | undefined): string => {
-  if (roleId === config.public.directusRoleHoaAdmin) {
-    return "bg-primary/12 text-primary";
-  }
-  return "t-bg-subtle t-text-secondary";
-};
-
 // Fetch members with linked user accounts
 const { data: membersWithAccounts, refresh: refreshMembers } = await useAsyncData(
   `hoa-members-with-accounts-${orgId.value}`,
@@ -427,16 +419,8 @@ const formatDate = (date: string) => {
 
 // Every one of these was a light-only pair, so a status badge in dark mode was
 // dark text on a near-white chip. Status tokens carry both grounds.
-const getStatusBadgeClass = (status: string) => {
-  const classes: Record<string, string> = {
-    active: "bg-success/15 text-success",
-    inactive: "t-bg-subtle t-text-secondary",
-    pending: "bg-warning/15 text-warning",
-    suspended: "bg-destructive/15 text-destructive",
-    archived: "t-bg-subtle t-text-muted",
-  };
-  return classes[status] || "t-bg-subtle t-text-secondary";
-};
+const statusTone = (status: string): "good" | "warn" | "bad" | "neutral" =>
+  ({ active: "good", pending: "warn", suspended: "bad" } as Record<string, "good" | "warn" | "bad">)[status] ?? "neutral";
 
 const getPrimaryUnit = (member: any) => {
   if (!member.units || member.units.length === 0) return null;
@@ -496,7 +480,7 @@ useSeoMeta({
             </div>
           </AppCard>
 
-          <AppSegmentedControl v-model="activeTab" :items="tabItems" label="User views" />
+          <AppTabLine v-model="activeTab" :items="tabItems" label="User views" />
 
           <AppTabPanels :value="activeTab" :items="tabItems">
             <!-- Users with Accounts Tab -->
@@ -551,12 +535,8 @@ useSeoMeta({
                       {{ row.user?.email || row.email }}<template v-if="formatUnits(row) !== 'N/A'"> · {{ formatUnits(row) }}</template>
                     </p>
                     <p class="type-meta mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span class="text-xs px-2 py-0.5 rounded-full font-medium" :class="getRoleBadgeClass(row.role)">
-                        {{ getRoleDisplay(row.role) }}
-                      </span>
-                      <span class="text-xs px-2 py-0.5 rounded-full font-medium capitalize" :class="getStatusBadgeClass(row.status as string)">
-                        {{ row.status }}
-                      </span>
+                      <span class="font-medium t-text-secondary">{{ getRoleDisplay(row.role) }}</span>
+                      <AppStatusDot :tone="statusTone(row.status as string)" :label="String(row.status ?? '')" class="capitalize" />
                       <template v-for="seen in [seenFor(row.user?.id)]" :key="seen.kind">
                         <span v-if="seen.kind === 'loading'" class="inline-block h-3 w-20 rounded bg-muted animate-pulse" aria-hidden="true" />
                         <time v-else-if="seen.kind === 'seen'" :datetime="seen.iso" :title="new Date(seen.iso).toLocaleString()">{{ seen.label }}</time>

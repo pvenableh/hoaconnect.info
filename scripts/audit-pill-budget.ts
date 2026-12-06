@@ -48,8 +48,9 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * 2026-12-06 (P2d) — 306: Work pages (requests, projects, teams, inquiries, leads, moderation).
  * 2026-12-06 (P2e) — 235: Money pages (one primary, tab lines, 8px actions and chips; stat cards stay).
  * 2026-12-06 (P2f) — 158: Community pages (meetings, email, channels, ideas, polls, governing, responsibilities, boardroom).
+ * 2026-12-06 (P2g) — 117: Today and Setup pages (dashboard, users, connections, domains, funds, home stacks).
  */
-const BASELINE = 158;
+const BASELINE = 117;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");

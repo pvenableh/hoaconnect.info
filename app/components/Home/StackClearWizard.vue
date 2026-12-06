@@ -109,10 +109,10 @@ function skip() {
         </Transition>
 
         <div class="flex items-center justify-between gap-2">
-          <AppButton variant="ghost" size="sm" class="rounded-full" @click="open = false">
+          <AppButton variant="ghost" size="sm" class="rounded-md" @click="open = false">
             Done for now
           </AppButton>
-          <AppButton variant="outline" size="sm" class="rounded-full" @click="skip">
+          <AppButton variant="outline" size="sm" class="rounded-md" @click="skip">
             <Icon name="i-lucide-fast-forward" class="w-3.5 h-3.5 mr-1.5" />
             Skip for now
           </AppButton>
@@ -124,7 +124,7 @@ function skip() {
         <p class="text-sm font-medium t-text">
           {{ doneCount ? "Pile cleared — nice work." : "Nothing left to walk through." }}
         </p>
-        <AppButton size="sm" class="rounded-full" @click="open = false">Close</AppButton>
+        <AppButton size="sm" class="rounded-md" @click="open = false">Close</AppButton>
       </div>
     </div>
   </AppBottomSheet>

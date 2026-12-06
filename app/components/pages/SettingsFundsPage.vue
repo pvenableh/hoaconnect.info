@@ -132,9 +132,9 @@ const proposeFor = (d: Due) => transfers.value?.startPropose({ from: d.from, to:
                 <div class="min-w-0 flex-1 space-y-0.5">
                   <p class="font-medium t-text flex flex-wrap items-center gap-2">
                     <span class="truncate">{{ f.name }}</span>
-                    <span v-if="(KIND_LABEL[f.kind] ?? f.kind) !== f.name" class="rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">{{ KIND_LABEL[f.kind] ?? f.kind }}</span>
-                    <span v-if="f.status === 'closed'" class="rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Closed</span>
-                    <span v-else-if="!f.owner_visible" class="rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Board only</span>
+                    <span v-if="(KIND_LABEL[f.kind] ?? f.kind) !== f.name" class="type-meta t-text-muted">{{ KIND_LABEL[f.kind] ?? f.kind }}</span>
+                    <AppStatusDot v-if="f.status === 'closed'" tone="neutral" label="Closed" />
+                    <span v-else-if="!f.owner_visible" class="type-meta t-text-muted">Board only</span>
                   </p>
                   <p v-if="f.purpose" class="text-sm t-text-muted">{{ f.purpose }}</p>
                   <p v-if="f.opening_balance || f.opening_balance_date" class="text-xs t-text-muted">

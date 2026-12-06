@@ -366,7 +366,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                   <AppButton
                     variant="ghost"
                     size="sm"
-                    class="rounded-full"
+                    class="rounded-md"
                     :title="`Background: ${ambient.label.value}. Tap for ${ambient.nextLabel.value}.`"
                     @click="ambient.cycle()"
                   >
@@ -374,7 +374,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                     {{ ambient.label.value }}
                   </AppButton>
                 </ClientOnly>
-                <AppButton variant="outline" size="sm" class="rounded-full" @click="toggleEdit">
+                <AppButton variant="outline" size="sm" class="rounded-md" @click="toggleEdit">
                   <Icon :name="isEditing ? 'lucide:check' : 'lucide:layout-grid'" class="w-4 h-4 mr-1.5" />
                   {{ isEditing ? "Done" : "Customize" }}
                 </AppButton>
@@ -413,23 +413,23 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                   <div v-if="w.key === 'quick-actions'" class="ios-card p-5">
                     <h3 class="font-semibold t-text mb-3">Quick Actions</h3>
                     <div class="flex flex-wrap gap-2">
-                      <AppButton @click="navigateToOrg('/admin/documents/upload')" class="rounded-full">
+                      <AppButton @click="navigateToOrg('/admin/documents/upload')" class="rounded-md">
                         <Icon name="heroicons:arrow-up-tray" class="h-4 w-4 mr-2" />
                         Upload Document
                       </AppButton>
-                      <AppButton @click="navigateToOrg('/admin/members')" variant="outline" class="rounded-full">
+                      <AppButton @click="navigateToOrg('/admin/members')" variant="outline" class="rounded-md">
                         <Icon name="heroicons:user-plus" class="h-4 w-4 mr-2" />
                         Invite Member
                       </AppButton>
-                      <AppButton @click="navigateToOrg('/admin/communications/compose')" variant="outline" class="rounded-full">
+                      <AppButton @click="navigateToOrg('/admin/communications/compose')" variant="outline" class="rounded-md">
                         <Icon name="heroicons:envelope" class="h-4 w-4 mr-2" />
                         Send Email
                       </AppButton>
-                      <AppButton @click="navigateToOrg('/admin/units')" variant="outline" class="rounded-full">
+                      <AppButton @click="navigateToOrg('/admin/units')" variant="outline" class="rounded-md">
                         <Icon name="heroicons:building-office" class="h-4 w-4 mr-2" />
                         Manage Units
                       </AppButton>
-                      <AppButton @click="navigateToOrg('/admin/settings')" variant="outline" class="rounded-full">
+                      <AppButton @click="navigateToOrg('/admin/settings')" variant="outline" class="rounded-md">
                         <Icon name="heroicons:cog-6-tooth" class="h-4 w-4 mr-2" />
                         Settings
                       </AppButton>
@@ -450,7 +450,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                         <span class="text-sm font-medium t-text truncate">{{ s.label }}</span>
                         <span
                           v-if="s.to === '/admin/approvals' && pendingApprovals > 0"
-                          class="ml-auto inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-warning text-warning-foreground text-[11px] font-semibold"
+                          class="ml-auto inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-md bg-warning text-warning-foreground text-[11px] font-semibold"
                           >{{ pendingApprovals }}</span
                         >
                       </NuxtLink>
@@ -535,7 +535,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                       </NuxtLink>
                     </div>
                     <p v-else class="t-text-muted py-4 text-center flex-1">No documents yet</p>
-                    <AppButton @click="navigateToOrg('/documents')" variant="outline" class="w-full mt-3 rounded-full">
+                    <AppButton @click="navigateToOrg('/documents')" variant="outline" class="w-full mt-3 rounded-md">
                       View All Documents
                     </AppButton>
                   </div>
@@ -547,7 +547,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                   <div v-else-if="w.key === 'channels'" class="ios-card p-5 flex flex-col">
                     <div class="flex items-center justify-between mb-3">
                       <h3 class="font-semibold t-text">Channels</h3>
-                      <AppButton variant="ghost" size="sm" class="rounded-full" @click="channelsPanel.open()">
+                      <AppButton variant="ghost" size="sm" class="rounded-md" @click="channelsPanel.open()">
                         <Icon name="lucide:messages-square" class="w-4 h-4 mr-1.5" />
                         Open chat
                       </AppButton>
@@ -591,7 +591,7 @@ const ambientVariant = computed<"waves" | "orbs">(() =>
                 </p>
               </div>
               <NuxtLink :to="buildOrgPath('/polls')">
-                <AppButton variant="outline" class="rounded-full">
+                <AppButton variant="outline" class="rounded-md">
                   <Icon name="lucide:bar-chart-3" class="w-4 h-4 mr-1.5" />
                   Decisions
                 </AppButton>

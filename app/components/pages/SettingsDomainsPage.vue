@@ -96,10 +96,7 @@ const statusLabel = computed(() => {
   if (!hasDomain.value) return "Not connected";
   return isVerified.value ? "Live" : "Pending verification";
 });
-const statusClass = computed(() => {
-  if (!hasDomain.value) return "t-bg-subtle t-text-secondary";
-  return isVerified.value ? "bg-success/15 text-success" : "bg-warning/15 text-warning";
-});
+const statusTone = computed(() => (!hasDomain.value ? "neutral" : isVerified.value ? "good" : "warn"));
 
 const connect = async () => {
   if (!orgId.value || !domainInput.value.trim()) return;
@@ -188,7 +185,7 @@ useSeoMeta({ title: "Public site" });
             rel="noopener"
             variant="outline"
             size="sm"
-            class="rounded-full"
+            class="rounded-md"
           >
             <Icon name="lucide:external-link" class="w-4 h-4 mr-1.5" />
             View site
@@ -210,7 +207,7 @@ useSeoMeta({ title: "Public site" });
               </p>
             </div>
           </div>
-          <AppButton class="rounded-full" @click="navigateToOrg('/admin/settings/site')">
+          <AppButton class="rounded-md" @click="navigateToOrg('/admin/settings/site')">
             <Icon name="lucide:paintbrush" class="w-4 h-4 mr-1.5" />
             Open builder
           </AppButton>
@@ -268,7 +265,7 @@ useSeoMeta({ title: "Public site" });
             <button type="button" class="t-link" @click="navigateToOrg('/admin/settings/site')">Design it →</button>
           </p>
 
-          <AppButton class="rounded-full" :disabled="savingExternal" @click="saveExternalUrl">
+          <AppButton class="rounded-md" :disabled="savingExternal" @click="saveExternalUrl">
             <Icon v-if="savingExternal" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
             <Icon v-else name="lucide:check" class="w-4 h-4 mr-2" />
             Save landing setting
@@ -278,9 +275,7 @@ useSeoMeta({ title: "Public site" });
         <!-- Custom domain -->
         <div class="pt-2 flex items-center gap-3">
           <h2 class="type-section">Custom domain</h2>
-          <span class="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full" :class="statusClass">
-            {{ statusLabel }}
-          </span>
+          <AppStatusDot :tone="statusTone" :label="statusLabel" />
         </div>
 
         <!-- Connect form -->
@@ -293,7 +288,7 @@ useSeoMeta({ title: "Public site" });
               (<span class="font-mono">portal.yourbuilding.com</span>). You'll add a couple of DNS records next.
             </p>
           </div>
-          <AppButton class="rounded-full" :disabled="connecting || !domainInput.trim()" @click="connect">
+          <AppButton class="rounded-md" :disabled="connecting || !domainInput.trim()" @click="connect">
             <Icon v-if="connecting" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
             <Icon v-else name="lucide:globe" class="w-4 h-4 mr-2" />
             Connect domain
@@ -307,7 +302,7 @@ useSeoMeta({ title: "Public site" });
               <div class="flex items-center gap-2 min-w-0">
                 <Icon name="lucide:globe" class="w-5 h-5 t-text-muted shrink-0" />
                 <span class="font-mono font-medium truncate">{{ org?.custom_domain }}</span>
-                <span class="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full" :class="statusClass">{{ statusLabel }}</span>
+                <AppStatusDot :tone="statusTone" :label="statusLabel" />
               </div>
               <AppButton variant="ghost" size="sm" :disabled="disconnecting" @click="showDisconnectConfirm = true">
                 <Icon name="lucide:unlink" class="w-4 h-4 mr-1.5" />
@@ -363,7 +358,7 @@ useSeoMeta({ title: "Public site" });
               </div>
 
               <div class="flex items-center gap-3 pt-1">
-                <AppButton class="rounded-full" :disabled="verifying" @click="verify">
+                <AppButton class="rounded-md" :disabled="verifying" @click="verify">
                   <Icon v-if="verifying" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
                   <Icon v-else name="lucide:badge-check" class="w-4 h-4 mr-2" />
                   {{ isVerified ? "Re-check" : "Verify domain" }}

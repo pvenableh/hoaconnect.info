@@ -67,7 +67,7 @@
             <span class="font-medium">{{ domain }}</span>
             <span
               :class="[
-                'text-xs px-2 py-0.5 rounded-full font-semibold',
+                'text-xs px-2 py-0.5 rounded-md font-semibold',
                 verified
                   ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
                   : 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300',

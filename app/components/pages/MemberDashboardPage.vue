@@ -669,17 +669,17 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
           </h1>
 
           <div class="flex items-center flex-wrap gap-2 mt-4">
-            <span v-if="showResidentActions" class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-full t-bg-subtle t-text-secondary">
+            <span v-if="showResidentActions" class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-md t-bg-subtle t-text-secondary">
               <Icon :name="isOwner ? 'i-lucide-home' : 'i-lucide-user'" class="w-3.5 h-3.5" />
               {{ memberTypeDisplay }}
             </span>
-            <span v-if="isManagerHere" class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-full t-bg-accent/15 t-text-accent" data-testid="home-manager-chip">
+            <span v-if="isManagerHere" class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-md t-bg-accent/15 t-text-accent" data-testid="home-manager-chip">
               <Icon name="i-lucide-briefcase" class="w-3.5 h-3.5" />
               {{ managerChip(roleContext) || "Manager" }}
             </span>
             <span
               v-if="isBoardMember && boardTitleDisplay"
-              class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-full t-bg-accent/15 t-text-accent"
+              class="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-md t-bg-accent/15 t-text-accent"
             >
               <Icon name="i-lucide-star" class="w-3.5 h-3.5" />
               Board {{ boardTitleDisplay }}
@@ -701,7 +701,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
           </div>
         </header>
 
-        <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Portal views" />
+        <AppTabLine v-model="activeTab" :items="tabItems" label="Portal views" />
 
         <AppTabPanels :value="activeTab" :items="tabItems">
           <div v-if="activeTab === 'overview'" class="space-y-10">
@@ -1131,7 +1131,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                     </p>
                   </div>
                 </div>
-                <span class="px-2.5 py-1 text-xs font-medium rounded-full t-bg-accent/15 t-text-accent">
+                <span class="px-2.5 py-1 text-xs font-medium rounded-md t-bg-accent/15 t-text-accent">
                   Active
                 </span>
               </div>
@@ -1196,7 +1196,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                 </p>
               </div>
               <NuxtLink :to="buildOrgPath('/polls')">
-                <AppButton variant="outline" class="rounded-full">
+                <AppButton variant="outline" class="rounded-md">
                   <Icon name="i-lucide-bar-chart-3" class="w-4 h-4 mr-1.5" />
                   Decisions
                 </AppButton>

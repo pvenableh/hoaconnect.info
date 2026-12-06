@@ -104,7 +104,7 @@ function openRoute() {
           <AppButton
             v-if="item.notice?.proposedAction"
             size="sm"
-            class="rounded-full"
+            class="rounded-md"
             :disabled="proposingId === item.notice.id"
             :title="item.notice.proposedAction.title"
             @click="emit('propose', item.notice.id)"
@@ -117,13 +117,13 @@ function openRoute() {
             Propose
           </AppButton>
           <NuxtLink v-else-if="item.route" :to="buildOrgPath(item.route)">
-            <AppButton variant="outline" size="sm" class="rounded-full">
+            <AppButton variant="outline" size="sm" class="rounded-md">
               {{ item.routeLabel || "Open" }}
             </AppButton>
           </NuxtLink>
           <button
             type="button"
-            class="p-1.5 rounded-full t-text-muted hover:t-text transition-colors"
+            class="p-1.5 rounded-md t-text-muted hover:t-text transition-colors"
             :title="`Dismiss “${item.title}”`"
             :aria-label="`Dismiss ${item.title}`"
             @click="emit('dismiss', item.notice!.id)"
@@ -133,7 +133,7 @@ function openRoute() {
         </template>
 
         <template v-else-if="item.kind === 'channel'">
-          <AppButton variant="outline" size="sm" class="rounded-full" @click="openRoute">
+          <AppButton variant="outline" size="sm" class="rounded-md" @click="openRoute">
             {{ item.routeLabel || "Open" }}
           </AppButton>
         </template>
@@ -142,7 +142,7 @@ function openRoute() {
         <template v-else-if="item.route">
           <button
             type="button"
-            class="p-1.5 rounded-full t-text-muted hover:t-text transition-colors"
+            class="p-1.5 rounded-md t-text-muted hover:t-text transition-colors"
             :title="item.routeLabel || 'Open'"
             :aria-label="item.routeLabel || 'Open'"
             @click="openRoute"
