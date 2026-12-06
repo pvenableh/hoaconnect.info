@@ -419,9 +419,10 @@ export const NAV_LAYOUTS = {
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
   // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
   // in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
-  /** What the phone's Apps card adds beyond the dock (a member's Vendors): once
-   *  the mobile menu sheet's "Navigation" list; the dock skips what it holds. */
+  member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "vendors", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
+  /** The retired dock's phone-only extras. Nothing reads it now: My home is
+   *  Today's Overview, Board and Documents sit under Community › Publish, and
+   *  Vendors is in the member layout (Homes). */
   sheet: ["home", "board", "documents", "vendors"],
 } as const satisfies Record<string, readonly string[]>;
 

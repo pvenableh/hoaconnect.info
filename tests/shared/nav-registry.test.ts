@@ -253,7 +253,7 @@ describe("what each role's dock shows", () => {
   });
 
   it("owner and tenant: the member apps, grouped by §3.2's hubs", () => {
-    const today = ["home", "pay", "financials", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
+    const today = ["home", "pay", "financials", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     // A tenant pays only once billed (a fine, a fee): Payments joins then.
     expect(dock({ ...PERSONAS.tenant!, billed: true })).toEqual(today);
@@ -506,7 +506,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "pay", "financials", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"];
+  const owner = ["home", "pay", "financials", "ledger", "my-requests", "projects", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
   /** The owner's dock with `ids` added, each in its §3.2 group (after that group's own entries). */
   const withAdded = (...ids: string[]) => {
     const g = (id: string) => DOCK_GROUPS.findIndex((x) => x.ids.includes(id));

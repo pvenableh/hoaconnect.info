@@ -6,7 +6,7 @@
 // Signs in through POST /api/demo/login (the one-click demo account — no
 // password is typed here) on the `demo` org, opens the composer and sends to
 // 60 people, then watches the send dialog go Getting ready → Sending → Sent and
-// checks that the numbers it shows are the aggregate's. Also: the comms dock
+// checks that the numbers it shows are the aggregate's. Also: the Community rail
 // badge while a send is in flight, and the dialog in light and dark.
 //
 // Two modes:
@@ -97,7 +97,7 @@ async function newPage(browser, { mode = "light", width = 1280, height = 900 } =
 }
 const signIn = (page) => page.request.post(`${BASE}/api/demo/login`).then((r) => r.ok());
 const commsBadge = (page) =>
-  page.locator('[aria-label="Communications"] .dock-item__badge').first().textContent({ timeout: 1500 })
+  page.locator('[data-rail-app="community"] .app-rail__badge').first().textContent({ timeout: 1500 })
     .then((t) => (t || "").trim()).catch(() => "");
 const labelOf = (page) =>
   page.locator('[data-testid="send-progress-dialog"] [data-testid="send-progress-label"]').first().textContent().then((t) => (t || "").trim()).catch(() => "");
@@ -166,7 +166,7 @@ async function runMocked(browser, mode) {
   await page.waitForTimeout(800);
   const badgeDuring = await commsBadge(page);
   check(
-    `[${mode}] the Communications dock badge counts the send in flight (mocked)`,
+    `[${mode}] the Community rail badge counts the send in flight (mocked)`,
     badgeDuring === "9+" || Number(badgeDuring) === badgeBefore + 1,
     `${badgeBefore} → ${badgeDuring || "none"}`
   );

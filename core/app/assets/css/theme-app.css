@@ -94,11 +94,6 @@ html.theme-app {
 	   on. */
 	--theme-card-bg: light-dark(#ffffff, #151d25);
 	--theme-nav-bg: light-dark(rgba(255, 255, 255, 0.72), rgba(21, 29, 37, 0.72));
-	/* The section capsule under the top bar (SubNav, Phase 4 part 3): the
-	   segmented control's neutral track, solid here so audit:contrast-pairs can
-	   grade the pills on it. The capsule shows it at 82% over a blur, and solid
-	   under Reduce Transparency. No accent: the tint is on the thumb. */
-	--theme-nav-capsule-bg: var(--theme-bg-secondary);
 	--theme-drawer-bg: light-dark(rgba(255, 255, 255, 0.95), rgba(21, 29, 37, 0.96));
 
 	/* --- Typography ---------------------------------------------------------

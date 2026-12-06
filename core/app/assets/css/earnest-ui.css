@@ -1101,12 +1101,10 @@ a[role='button']:not([data-no-press]):active,
 }
 
 /* =============================================================================
-   GLASS CHROME BAR — the top bar (AppNav), and only the top bar: the section
-   pills under it are a floating capsule now, not a second bar (SubNav.vue,
-   plan §2.4 "Chrome without a bar").
+   GLASS CHROME BAR — the top bar (AppNav), and only the top bar.
    A translucent NEUTRAL substrate + backdrop blur so page content reads through
    the chrome (iOS "materials"). No accent wash: the person's tint colours the
-   controls (the dock, the primary button, the thumb), not the chrome — the
+   controls (the rail, the primary button, the thumb), not the chrome — the
    accent gradient this used to paint read as a dated coloured band. Degrades to
    the solid elevated ground where backdrop filters aren't supported or the
    person prefers reduced transparency (neutral there too, not `--glass-solid`,
@@ -1371,7 +1369,7 @@ a[role='button']:not([data-no-press]):active,
    old class names (.glass-surface, --strong, .glass-bar, toast) are ALIASES of
    these four until Session 2 deletes them.
 
-     material-bar    top bar, section capsule, dock
+     material-bar    top bar
      material-menu   dropdown, popover, select, tooltip, toast
      material-sheet  dialog, bottom sheet, slide-over, Spotlight
      material-solid  every content card, table, field, chart
@@ -1505,7 +1503,6 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--mat-blur-chrome: 20px;
 	--mat-blur-soft: 8px;
 	--mat-blur-scrim: 6px;
-	--mat-blur-capsule: 16px;
 	--mat-blur-modal: 4px;
 	--mat-blur-tscrim: 3px;
 }
@@ -1521,10 +1518,6 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	-webkit-backdrop-filter: blur(var(--mat-blur-scrim)) saturate(140%);
 	backdrop-filter: blur(var(--mat-blur-scrim)) saturate(140%);
 }
-.mat-blur-capsule {
-	-webkit-backdrop-filter: blur(var(--mat-blur-capsule));
-	backdrop-filter: blur(var(--mat-blur-capsule));
-}
 .mat-blur-modal {
 	-webkit-backdrop-filter: blur(var(--mat-blur-modal));
 	backdrop-filter: blur(var(--mat-blur-modal));
@@ -1534,7 +1527,7 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	backdrop-filter: blur(var(--mat-blur-tscrim)) saturate(1.04);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-capsule, .mat-blur-modal, .t-scrim {
+	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 	}

@@ -1,4 +1,5 @@
-// Phase 2 browser verification (Round 3): dock, navigation and page titles.
+// Phase 2 browser verification (Round 3): navigation and page titles.
+// The dock, SubNav and App Library checks went with the dock (calm shell P4r).
 //
 //   PORT=3123 node .output/server/index.mjs &          (a built server)
 //   NODE_PATH=<dir holding playwright> node scripts/browser/verify-p2-nav.cjs http://localhost:3123 [--session]
@@ -7,8 +8,7 @@
 // --session it also signs in through POST /api/demo/login (the one-click demo
 // account — no password is typed here; the server holds it) and walks the
 // workspace on the `demo` org. It CREATES NOTHING: create flows are opened and
-// dismissed, never submitted. The one write is the dock-prefs round trip on
-// the demo user's own `app_prefs`, restored at the end.
+// dismissed, never submitted. It writes nothing.
 //
 // Every context emulates prefers-reduced-transparency: no-preference, because
 // a Mac with Reduce Transparency on reports `reduce` to headless Chromium too.
@@ -59,21 +59,6 @@ const alphaOf = (c) => {
   return p.length > 3 ? Number(p[3]) : 1;
 };
 
-// The transition the app chose for a navigation: the name the page-transition
-// middleware stores for <NuxtPage :transition> (pickPageTransition's answer),
-// read once the navigation has landed on `urlPart`. Observing the classes in
-// the DOM instead proved racy — a class can come and go between two samples.
-async function transitionsDuring(page, fn, urlPart) {
-  await fn();
-  if (urlPart) await page.waitForURL((u) => u.pathname.endsWith(urlPart), { timeout: 15000 }).catch(() => {});
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await settle(page, 1200);
-  return [await transitionName(page)];
-}
-
-const transitionName = (page) =>
-  page.evaluate(() => document.querySelector("#__nuxt").__vue_app__.$nuxt.payload.state["$spage-transition-name"]);
-
 // ── /ui-kit: the specimens, no session ──────────────────────────────────────
 async function runKit(browser, mode) {
   const { context, page, errors } = await newPage(browser, { mode });
@@ -85,17 +70,6 @@ async function runKit(browser, mode) {
   check(`[kit ${mode}] page is in ${mode} mode`, (await isDark(page)) === (mode === "dark"));
   const section = page.locator('[data-kit="nav-system"]');
   check(`[kit ${mode}] Navigation section renders`, await section.isVisible());
-  const lib = await page.evaluate(() => {
-    const grid = document.querySelector('[data-kit="app-library"] .app-library__grid');
-    if (!grid) return null;
-    return {
-      cols: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
-      chips: grid.querySelectorAll(".app-library__item").length,
-      anim: getComputedStyle(grid.querySelector(".app-library__item")).animationName,
-    };
-  });
-  check(`[kit ${mode}] App Library is a 4-column grid of the dock's apps`, lib?.cols === 4 && lib?.chips >= 5, JSON.stringify(lib));
-  check(`[kit ${mode}] App Library chips enter on apps-chip-in`, lib?.anim === "apps-chip-in", lib?.anim);
   const verbs = await page.locator('[data-kit="create-verbs"] li').count();
   check(`[kit ${mode}] all eleven create verbs listed`, verbs === 11, String(verbs));
   const inline = await section.locator("header.page-header h1").textContent().catch(() => null);
@@ -230,23 +204,6 @@ async function runWorkspace(browser, mode) {
   await page.keyboard.press("Escape");
   await settle(page, 400);
 
-  // SubNav: the orphans are reachable.
-  await spa(page, org("/admin/communications"));
-  const comms = await page.locator("[data-app-subnav] a").allTextContents();
-  check(`[ws ${mode}] Comms pills include Polls`, comms.map((s) => s.trim()).includes("Polls"), comms.join(" · "));
-  await spa(page, org("/admin/requests"));
-  const reqs = await page.locator("[data-app-subnav] a").allTextContents();
-  check(`[ws ${mode}] Requests pills include Leads`, reqs.map((s) => s.trim()).includes("Leads"), reqs.join(" · "));
-
-  // Directional transitions: floor strip for a pill, dock order across apps.
-  await spa(page, org("/admin/members"));
-  let seen = await transitionsDuring(page, () => page.locator("[data-app-subnav] a", { hasText: "Units" }).click(), "/admin/units");
-  check(`[ws ${mode}] SubNav Members → Units plays floor-forward`, seen.includes("floor-forward"), seen.join(","));
-  seen = await transitionsDuring(page, () => page.locator('.dock-item[aria-label="Money"]').click(), "/admin/payments");
-  check(`[ws ${mode}] dock People → Money slides forward`, seen.includes("page-forward"), seen.join(","));
-  seen = await transitionsDuring(page, () => page.locator('.dock-item[aria-label="People"]').click(), "/admin/members");
-  check(`[ws ${mode}] dock Money → People slides back`, seen.includes("page-back"), seen.join(","));
-
   // Channels: immersive inside the shell.
   await spa(page, org("/admin/channels"));
   // Async page setup (the channel-access middleware, the org read) resolves
@@ -256,10 +213,6 @@ async function runWorkspace(browser, mode) {
   const ch = await page.evaluate(() => ({
     workspace: !!document.querySelector("[data-channels-workspace]"),
     footer: !!document.querySelector("footer"),
-    dock: (() => {
-      const d = document.querySelector(".app-dock");
-      return !!d && getComputedStyle(d).display !== "none";
-    })(),
     nav: !!document.querySelector("[data-app-nav]"),
     windowScrolls: document.documentElement.scrollHeight > window.innerHeight + 1,
     main: [...(document.querySelector("main")?.children || [])].map((e) => e.className.slice(0, 70)),
@@ -282,7 +235,7 @@ async function runWorkspace(browser, mode) {
       name: document.querySelector("#__nuxt").__vue_app__.$nuxt.payload.state["$spage-transition-name"],
     }))));
   }
-  check(`[ws ${mode}] Channels renders in the shell: nav + dock, no footer`, ch.workspace && ch.nav && ch.dock && !ch.footer, `${page.url()} ${JSON.stringify(ch)}`);
+  check(`[ws ${mode}] Channels renders in the shell: nav, no footer`, ch.workspace && ch.nav && !ch.footer, `${page.url()} ${JSON.stringify(ch)}`);
   check(`[ws ${mode}] Channels is immersive (the window does not scroll)`, !ch.windowScrolls);
   await page.screenshot({ path: `${OUT}/p2-channels-${mode}.png` });
   await spa(page, org("/admin/communications/channels"));
@@ -322,86 +275,6 @@ async function runWorkspace(browser, mode) {
   await context.close();
 }
 
-// ── Below md: the App Library replaces the dock ─────────────────────────────
-async function runPhone(browser, mode) {
-  const { context, page, errors } = await newPage(browser, { mode, width: 390, height: 844 });
-  await boot(page);
-  await spa(page, `/${ORG}/admin/members`);
-  const dockShown = await page.evaluate(() => {
-    const d = document.querySelector(".app-dock");
-    return !!d && getComputedStyle(d).display !== "none";
-  });
-  check(`[phone ${mode}] no dock below md`, !dockShown);
-  await page.locator("[data-app-library-trigger]").click();
-  await page.waitForSelector("[data-app-library].is-open", { timeout: 4000 }).catch(() => {});
-  const lib = await page.evaluate(() => {
-    const p = document.querySelector("[data-app-library]");
-    const g = p?.querySelector(".app-library__grid");
-    return p && {
-      open: p.classList.contains("is-open"),
-      cols: getComputedStyle(g).gridTemplateColumns.split(" ").length,
-      chips: g.querySelectorAll(".app-library__item").length,
-      staggering: g.classList.contains("is-entering"),
-    };
-  });
-  check(`[phone ${mode}] grid button opens the App Library, 4 across`, lib?.open && lib?.cols === 4 && lib?.chips >= 5, JSON.stringify(lib));
-  await settle(page, 900);
-  check(`[phone ${mode}] the stagger switches itself off`, !(await page.evaluate(() => document.querySelector("[data-app-library] .app-library__grid")?.classList.contains("is-entering"))));
-  await page.screenshot({ path: `${OUT}/p2-library-${mode}.png` });
-  await page.keyboard.press("Escape");
-  await settle(page, 400);
-  check(`[phone ${mode}] Esc closes it`, (await page.locator("[data-app-library]").count()) === 0);
-  await page.locator("[data-app-library-trigger]").click();
-  await settle(page, 600);
-  await page.locator('[data-app-library-app="payments"]').click();
-  await page.waitForURL(/\/admin\/payments/, { timeout: 8000 }).catch(() => {});
-  // The panel closes on the route change the layout sees, which commits once
-  // the incoming page has resolved — a moment after the URL changes.
-  await page.waitForSelector("[data-app-library]", { state: "detached", timeout: 8000 }).catch(() => {});
-  check(`[phone ${mode}] tapping an app navigates and closes`, /\/admin\/payments/.test(page.url()) && (await page.locator("[data-app-library]").count()) === 0, page.url());
-  check(`[phone ${mode}] no page errors`, errors.length === 0, errors.slice(0, 2).join(" | "));
-  await context.close();
-}
-
-// ── Reduced motion and the dock prefs round trip ────────────────────────────
-async function runPrefs(browser) {
-  const { context, page } = await newPage(browser, { width: 390, height: 844, reducedMotion: "reduce" });
-  await boot(page);
-  await spa(page, `/${ORG}/admin/members`);
-  await page.locator("[data-app-library-trigger]").click();
-  await settle(page, 300);
-  const anim = await page.evaluate(() => {
-    const it = document.querySelector("[data-app-library] .app-library__item");
-    return it ? getComputedStyle(it).animationName : null;
-  });
-  check("[rm] App Library chips do not stagger", anim === "none", anim);
-  await context.close();
-
-  // Dock prefs follow the user: PATCH, then a fresh device (empty localStorage) reads them back.
-  const a = await newPage(browser);
-  await signIn(a.page);
-  const before = await (await a.page.request.get(`${BASE}/api/user/app-prefs`)).json();
-  if (!before.available) {
-    const r = await a.page.request.patch(`${BASE}/api/user/app-prefs`, { data: { dock: { labels: true } } });
-    check("[prefs] field not provisioned: PATCH 503s and GET degrades", r.status() === 503 && before.available === false, `status ${r.status()}`);
-    await a.context.close();
-    return;
-  }
-  const original = before.prefs?.dock?.labels ?? false;
-  const r = await a.page.request.patch(`${BASE}/api/user/app-prefs`, { data: { dock: { labels: !original }, role: "x" } });
-  check("[prefs] PATCH writes the session user's dock prefs", r.ok(), `status ${r.status()}`);
-  await a.context.close();
-
-  const b = await newPage(browser);
-  await boot(b.page);
-  await spa(b.page, `/${ORG}/admin/members`);
-  const labels = await b.page.evaluate(() => !!document.querySelector(".app-dock--labels"));
-  check("[prefs] a fresh device paints the account's dock prefs", labels === !original, `labels=${labels}`);
-  const restore = await b.page.request.patch(`${BASE}/api/user/app-prefs`, { data: { dock: { labels: original } } });
-  check("[prefs] restored the demo user's original value", restore.ok());
-  await b.context.close();
-}
-
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -410,9 +283,6 @@ async function runPrefs(browser) {
     if (SESSION) {
       await runWorkspace(browser, "light");
       await runWorkspace(browser, "dark");
-      await runPhone(browser, "light");
-      await runPhone(browser, "dark");
-      await runPrefs(browser);
     } else {
       console.log("(no --session: workspace checks skipped)");
     }
