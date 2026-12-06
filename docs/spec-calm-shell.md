@@ -627,7 +627,7 @@ What the client sees: `public-org.ts` currently returns `modules` to the browser
 
 ## 7. Open questions
 
-Each has a recommended answer; the conductor takes the recommendation unless Peter says otherwise.
+**Decided 2026-12-06:** Peter took every recommendation except Q9, where `projects` goes under Work. These answers bind P2 to P4.
 
 1. **Does a lock only force a feature off?** Recommend yes. A lock means "not available to this community" (plan tiers, paid add-ons), so `locked` always reads as off. Forcing on is not needed and would fight the admin's own toggle.
 2. **Where do residents reach Roster, Who handles what and Ledger once Board is seats-only?** Recommend Community / Publish via `fallbackGroup` (2b), shown as "Board roster", "Who handles what" and "Ledger".
@@ -637,7 +637,7 @@ Each has a recommended answer; the conductor takes the recommendation unless Pet
 6. **Should Setup be grouped (2c) or stay flat?** Recommend the four groups of 2c; 16 pages as one list is the sideways scroll the plan is removing.
 7. **Is Moderation Work or Community?** Recommend Work (plan §2): it is a queue someone acts on.
 8. **What should `ai-actions-expire` do for an org with AI off?** Recommend: skip the org (per the plan), and when an admin switches `ai_notices` off, expire that org's pending proposals once at that moment so none sit unseen. Otherwise a switch back on shows weeks-old proposals.
-9. **`projects` and `funds` have no `MODULE_GROUPS` row.** Recommend adding `projects` under Community (it is a Work page, group label stays Community in the form) and leaving `funds`, `receivables`, `bank_feed`, `quickbooks` to the finance level. P3c's row test then covers 26 plus 5 AI keys.
+9. **`projects` and `funds` have no `MODULE_GROUPS` row.** **Decided 2026-12-06 (Peter): `projects` gets a row under Work** on the Features page, beside Requests, and `funds`, `funds`, `receivables`, `bank_feed`, `quickbooks` to the finance level. P3c's row test then covers 26 plus 5 AI keys.
 10. **Saving one switch: read-modify-write race?** The form saves per switch into one `modules` JSON, so two quick toggles can overwrite each other. Recommend a server route that merges one key (`PATCH /api/hoa/modules/:key`) and returns the full map; the form applies the answer.
 11. **Gate unit for `pill-budget`: unique sites or per page?** Recommend unique source sites for the gate (stable, data-independent) and the weighted per-page report for the done-when (section 5).
 12. **Two "Approvals" entries (Work's resident-change approvals and Money's board approvals).** Recommend renaming Work's to "Change requests" in P2d, because the registry says every destination has one name.
