@@ -490,42 +490,6 @@ const SHADOWED_BY: Readonly<Record<string, readonly string[]>> = {
   "spaces-board": ["spaces-mgr"],
 };
 
-/**
- * The phone's member dock: these four and More, on every route (Session 12 fix
- * #2, §3.3). A slot whose entry is hidden is taken by the entry that replaces
- * it (a helper's Meetings), else by the next entry in the dock's order.
- */
-export const PHONE_SLOTS: Partial<Record<NavLayoutId, readonly string[]>> = {
-  // Documents fills a slot whose entry is hidden (a tenant with no charges,
-  // Payments switched off) before the dock's order does.
-  member: ["home", "pay", "my-requests", "meetings", "documents"],
-};
-
-/**
- * Which of a dock's entries a phone shows as its four slots, the rest going
- * behind More. Fixed for a layout with PHONE_SLOTS; otherwise the first four.
- * Pure: the dock decides only whether More is needed.
- */
-export function phoneSlots<T extends { key: string }>(
-  layout: NavLayoutId,
-  apps: readonly T[],
-  count = 4,
-): { slots: T[]; more: T[] } {
-  const wanted = PHONE_SLOTS[layout] ?? [];
-  const picked: T[] = [];
-  for (const id of wanted) {
-    const hit = apps.find((a) => a.key === id) ?? apps.find((a) => navEntry(a.key)?.replaces === id);
-    if (hit && !picked.includes(hit)) picked.push(hit);
-  }
-  for (const a of apps) {
-    if (picked.length >= count) break;
-    if (!picked.includes(a)) picked.push(a);
-  }
-  const slots = picked.slice(0, count);
-  return { slots, more: apps.filter((a) => !slots.includes(a)) };
-}
-
-
 /** Hubs that keep a landing page of their own instead of opening on a pill. */
 const HUB_HOME_OVERRIDE: Readonly<Record<string, string>> = { dashboard: "/", settings: "/admin/settings" };
 

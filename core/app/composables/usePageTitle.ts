@@ -115,7 +115,7 @@ export function useTitleCollapse() {
     const heading = document.querySelector<HTMLElement>("[data-page-title-heading]");
     const chromeBottom = Math.max(
       0,
-      ...Array.from(document.querySelectorAll<HTMLElement>("[data-app-nav], [data-app-subnav]")).map(
+      ...Array.from(document.querySelectorAll<HTMLElement>("[data-app-nav]")).map(
         (el) => el.getBoundingClientRect().bottom
       )
     );

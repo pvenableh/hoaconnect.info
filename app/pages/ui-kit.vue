@@ -745,19 +745,17 @@ const materials = [
           as the dock. The header is the community switcher, its name, and
           + New, Search and the avatar: notifications, messages and the
           assistant live in the avatar's menu, under one badge. Channels runs
-          inside the shell as an immersive page (full height, no footer, dock
-          kept).
+          inside the shell as an immersive page (full height, no footer,
+          navigation kept).
         </p>
 
         <div class="mt-4 grid gap-6 md:grid-cols-2">
           <div>
-            <p class="type-micro">The dock on a phone — below md</p>
+            <p class="type-micro">The shell</p>
             <p class="helper-text mb-3">
-              Four of the dock's apps (useDockApps) and Apps. The card above the
-              pill lists the rest, four across, with their badges, then Create;
-              its chips stagger in on open (<code>apps-chip-in</code>). Apps
-              shows a dot when an app in the card has something unread. Resize
-              this page under 768px to see it on the real dock.
+              From 1024px, a rail of apps and the open app's grouped page list.
+              Below that, a tab bar with More, and the page list as a sheet.
+              Resize this page to see both on a workspace page.
             </p>
           </div>
 
@@ -793,8 +791,8 @@ const materials = [
         <div class="mt-2">
           <p class="type-micro">Page motion</p>
           <ul class="helper-text list-disc list-inside space-y-1">
-            <li><strong>Across dock apps</strong> — a full slide in dock order (<code>page-forward</code> / <code>page-back</code>).</li>
-            <li><strong>Across SubNav pills</strong> — the floor strip, a short slide in pill order (<code>floor-forward</code> / <code>floor-back</code>).</li>
+            <li><strong>Across apps</strong> — a full slide in section order (<code>page-forward</code> / <code>page-back</code>).</li>
+            <li><strong>Across a section's pages</strong> — a short slide in list order (<code>floor-forward</code> / <code>floor-back</code>).</li>
             <li><strong>Into a record and back</strong> — the navigation-stack push and pop.</li>
             <li><strong>Same page</strong> — a quick fade. Reduced motion: all instant.</li>
           </ul>

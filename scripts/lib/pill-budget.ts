@@ -35,12 +35,9 @@ export const CALM = new Set(["AppTabLine", "AppStatusDot", "AppFactsLine", "AppS
  * per use times the weight (a strip of items), and not entered. `site` is the
  * file and a pattern for the line(s) that make it a pill, so the gate sees them.
  */
-/** Dock weight 0: not drawn at 1440px (measured, see scripts/fixtures/pill-budget-browser.json); the gate still counts its CSS site. */
 export const OWN_PILL: Record<string, { weight: number; site: { file: string; re: RegExp } }> = {
   AppButton: { weight: 1, site: { file: "app/components/App/button-variants.ts", re: /"rounded-full"/ } },
   AppSegmentedControl: { weight: 3, site: { file: "app/components/App/SegmentedControl.vue", re: /border-radius:\s*999px/ } },
-  AppSubNav: { weight: 5, site: { file: "app/components/App/SubNav.vue", re: /border-radius:\s*999px/ } },
-  AppDock: { weight: 0, site: { file: "app/components/App/Dock.vue", re: /border-radius:\s*999px/ } },
 };
 
 export interface Site {

@@ -21,7 +21,6 @@ import { findRawButtons } from "./lib/audit-matchers";
  * so a rename can't silently turn the exemption into a no-op.
  */
 const PRIMITIVES = [
-  "app/components/App/Dock.vue",
   "app/components/App/Nav.vue",
   "app/components/App/AccountMenu.vue",
   "app/components/App/AccountMenuBody.vue",
@@ -63,7 +62,7 @@ const PRIMITIVES = [
  * 2026-11-18 (Phase 4, Session 17) — **293**: the Board Room's hand-made
  * `t-btn` buttons are the kit's pill `<Button>`.
  */
-const BASELINE = 288;
+const BASELINE = 287;
 
 runFileAudit({
   name: "raw-buttons",

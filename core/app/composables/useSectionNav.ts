@@ -65,14 +65,6 @@ export function useSectionNav() {
   /** Is this section link the current page (ignoring its siblings)? */
   const isLinkActive = (path: string): boolean => linkMatchScore(buildOrgPath(path), here(), orgRoot()) > 0;
 
-  /**
-   * Which of a hub's links is the current page: the most specific match, so a
-   * pill naming `?tab=building` wins over the plain page beside it. -1 when
-   * none matches (a section root).
-   */
-  const activeLinkIndex = (links: readonly { path: string }[]): number =>
-    bestLinkIndex(links.map((l) => buildOrgPath(l.path)), here(), orgRoot());
-
   /** The rail's page list for one app, grouped (calm shell; P4b renders it). */
   const appPageList = (appId: string) => appPagesFor(nav.layout.value, nav.ctx.value, { managerHat: nav.managerHat.value }).find((a) => a.app.id === appId) ?? null;
 
@@ -86,7 +78,6 @@ export function useSectionNav() {
   return {
     sectionLinksFor,
     isLinkActive,
-    activeLinkIndex,
     hasChildren,
     appPageList,
     resolveSectionHome,

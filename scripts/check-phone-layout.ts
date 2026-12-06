@@ -7,9 +7,8 @@
  * row's top is above 700 px. The measuring is scripts/phone-gate-probe.js, the single
  * source; this file signs in, loads each route and prints one line per route.
  *
- * `--deep` also follows, from each page, its section pills (`[data-app-subnav]` links, the
- * registry's sub-pages for that hub) and the first record row's link (`[data-record-row]`),
- * once each; the pages they reach are held to the same gates.
+ * `--deep` also follows, from each page, the first record row's link (`[data-record-row]`),
+ * once; the page it reaches is held to the same gates.
  *
  * Needs a running dev server (default http://localhost:3000, or --base / BASE_URL) and
  * Playwright's Chromium (`npx playwright install chromium`). Signs in with
@@ -87,7 +86,6 @@ for (let qi = 0; qi < queue.length; qi++) {
     if (!r.pass && r.overflow?.length) console.log("   ", JSON.stringify(r.overflow.slice(0, 3)));
     if (deep && kind !== "record") {
       const found = await page.evaluate(() => {
-        const pills = [...document.querySelectorAll("[data-app-subnav] a[href]")].map((a) => (a as HTMLAnchorElement).href);
         // The first record row that links somewhere: a marked row, a record tile, a grouped row, a table row or a list item.
         const rows = document.querySelectorAll(
           "main [data-record-row], main [data-slot=record-tile], main .record-tile, main .grouped-row, main tbody tr, main ul > li",
@@ -101,7 +99,7 @@ for (let qi = 0; qi < queue.length; qi++) {
             break;
           }
         }
-        return { pills, record: link ? link.href : null };
+        return { pills: [] as string[], record: link ? link.href : null };
       });
       for (const next of deepRoutes(found, base, seen, false)) {
         seen.add(next.path);

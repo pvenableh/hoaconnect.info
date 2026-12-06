@@ -385,10 +385,9 @@ const userAvatarUrl = computed(() => {
              one badge (plan §2.4, "One account menu"). -->
         <div v-if="user" class="col-start-3 row-start-1 justify-self-end flex items-center gap-0 sm:gap-2">
           <!-- "+ New": the create verbs this viewer may run here (useCreateVerbs).
-               Renders nothing for members. On a phone it lives in the dock's
-               Apps card instead. -->
+               Renders nothing for members. -->
           <ClientOnly>
-            <div v-if="isOnOrgPage" class="hidden sm:flex">
+            <div v-if="isOnOrgPage" class="flex">
               <AppCreateMenu />
             </div>
           </ClientOnly>

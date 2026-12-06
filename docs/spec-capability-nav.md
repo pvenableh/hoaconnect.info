@@ -2,7 +2,7 @@
 
 Plan: `docs/plan-role-first-ux.md` §2.2. Builds on `docs/spec-role-context.md`. Written 2026-11-14.
 
-One registry, `core/shared/nav/registry.ts`, is the only source of nav entries. The dock, the App Library, the section pills, Spotlight, the mobile sheet, `module.global.ts` and the new `nav-gate` middleware all read it.
+One registry, `core/shared/nav/registry.ts`, is the only source of nav entries. The rail, tab bar and page lists (docs/spec-calm-shell.md; they replaced the dock and section pills, so read "dock" below as history), Spotlight, `module.global.ts` and the new `nav-gate` middleware all read it.
 
 ## Entry shape
 

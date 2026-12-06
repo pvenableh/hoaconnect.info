@@ -1169,18 +1169,6 @@ a[role='button']:not([data-no-press]):active,
 }
 
 /* =============================================================================
-   APPS CHIP ENTRANCE — the phone dock's Apps card (App/Dock.vue), below md
-   Global, not in the component's scoped block: Vue renames a scoped keyframe
-   per file (`apps-chip-in-<hash>`), and the name is Earnest's, kept so the two
-   apps' motion stays recognisably one system. The component staggers it by
-   `--i` and turns it off under reduced motion.
-============================================================================= */
-@keyframes apps-chip-in {
-	from { opacity: 0; transform: scale(0.6); }
-	to   { opacity: 1; transform: none; }
-}
-
-/* =============================================================================
    LIST STAGGER — a pure-CSS entrance for lists that arrive together
    Put `.stagger-item` on each child of a freshly-rendered list. Items enter in
    sequence, which reads as the list assembling rather than snapping into place.
@@ -1549,39 +1537,6 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-capsule, .mat-blur-modal, .t-scrim {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
-	}
-}
-
-/* ---- The soft scroll edge (compact) -----------------------------------------
-   App/Dock.vue's band at the foot of a phone's screen: the page passing under
-   the dock blurs a little and takes a wash of the page ground, both masked to
-   nothing at the top, so text never meets the pill at full strength. It runs
-   from the screen's foot to 28px above the dock's live top (--app-dock-live-h,
-   which drops while the dock is folded). Behind the dock, no touches.
-   Plan-apple-platform-direction session 5, after Earnest's E§6e. */
-.app-scroll-edge {
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	z-index: 49;
-	height: calc(max(1rem, var(--safe-bottom)) + var(--app-dock-live-h, var(--app-dock-h, 4.5rem)) + 28px);
-	pointer-events: none;
-	background-color: color-mix(in srgb, var(--background) 72%, transparent);
-	-webkit-backdrop-filter: blur(var(--mat-blur-scrim));
-	backdrop-filter: blur(var(--mat-blur-scrim));
-	-webkit-mask-image: linear-gradient(to top, black 45%, transparent);
-	mask-image: linear-gradient(to top, black 45%, transparent);
-	transition: height var(--motion-base, 240ms) var(--spring-out);
-}
-/* Reduce Transparency, Increase Contrast and Solid surfaces: no blur, a plain
-   fade of the ground. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.app-scroll-edge {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background-color: transparent;
-		background-image: linear-gradient(to top, var(--background) 30%, transparent);
 	}
 }
 

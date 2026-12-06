@@ -133,13 +133,12 @@ html.theme-app {
 	--theme-transition-slow: 300ms ease;
 
 	/* --- Sticky chrome --------------------------------------------------------
-	   The top bar and the section capsule publish their rendered heights
-	   (useChromeHeight: `--app-nav-h` from Nav.vue, `--app-subnav-h` from
-	   SubNav.vue, inline on <html>); what sticks under the chrome (grouped table
+	   The top bar publishes its rendered height (useChromeHeight:
+	   `--app-nav-h` from Nav.vue, inline on <html>); what sticks under the chrome (grouped table
 	   headers, the map's rail, the dashboard's chart rail, a document's table of
-	   contents) reads the sum instead of hardcoding it. Declared here, on the
-	   same element the heights are written to, so the sum is never stale. */
-	--app-chrome-h: calc(var(--app-nav-h, 4rem) + var(--app-subnav-h, 0px));
+	   contents) reads it instead of hardcoding it. Declared here, on the
+	   same element the heights are written to, so it is never stale. */
+	--app-chrome-h: var(--app-nav-h, 4rem);
 
 	/* --- Spacing -------------------------------------------------------------- */
 	--theme-space-xs: 0.5rem;

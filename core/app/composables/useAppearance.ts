@@ -26,10 +26,8 @@
 // person's app prefs (`/api/user/app-prefs`), so it follows them to another
 // device; localStorage caches it for the first frame.
 //
-// THE DOCK'S APP NAMES (Session 18) live beside the tint, owned the same way:
-// off by default, `{ dock: { names: true } }` in the app prefs when a person
-// turns them on, cached on the device first and replaced by the account copy.
-// So does whether the attention line is open (What needs you on the dashboard,
+// Whether the page list beside the rail is open lives beside the tint, owned the
+// same way (`{ shell: { list } }`), and so does whether the attention line is open (What needs you on the dashboard,
 // Worth a look on the hubs; Session 18): `attentionOpen(surface)`.
 
 import {
@@ -40,11 +38,9 @@ import {
 } from "#core/shared/branding/accent";
 import {
   DEFAULT_ATTENTION_OPEN,
-  DEFAULT_DOCK_NAMES,
   DEFAULT_SHELL,
   type ShellPrefs,
   type AttentionPrefs,
-  type DockPrefs,
   type TintPrefs,
   sanitizeAppPrefs,
 } from "#core/shared/nav/app-prefs";
@@ -60,11 +56,9 @@ const STORAGE_KEY = "appearance";
 const LEGACY_STORAGE_KEY = "design-theme";
 /** This device's cache of the person's tint ({ on?, swatch? }). */
 const TINT_STORAGE_KEY = "app-tint";
-/** This device's cache of the person's dock prefs ({ names? }). */
-const DOCK_STORAGE_KEY = "app-dock";
 /** This device's cache of where the attention line is open ({ home?, hubs? }). */
 const ATTENTION_STORAGE_KEY = "app-attention";
-/** This device's cache of the person's shell choice ({ rail?, list? }). */
+/** This device's cache of the person's shell choice ({ list? }). */
 const SHELL_STORAGE_KEY = "app-shell";
 /** The six dock knobs' old cache keys: removed on first load (Phase 4). */
 const RETIRED_KEYS = ["app-nav-palette", "app-nav-position", "app-nav-labels", "app-nav-glass"];
@@ -106,7 +100,6 @@ const state = reactive({
   systemDark: false,
   hydrated: false,
   tint: {} as TintPrefs,
-  dock: {} as DockPrefs,
   attention: {} as AttentionPrefs,
   shell: {} as ShellPrefs,
 });
@@ -119,25 +112,6 @@ function readStoredTint(): TintPrefs {
     return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
-  }
-}
-
-function readStoredDock(): DockPrefs {
-  if (!import.meta.client) return {};
-  try {
-    const raw = JSON.parse(localStorage.getItem(DOCK_STORAGE_KEY) || "null") as DockPrefs | null;
-    return raw && typeof raw === "object" && typeof raw.names === "boolean" ? { names: raw.names } : {};
-  } catch {
-    return {};
-  }
-}
-
-function cacheDock() {
-  if (!import.meta.client) return;
-  try {
-    localStorage.setItem(DOCK_STORAGE_KEY, JSON.stringify(state.dock));
-  } catch {
-    // Storage full or blocked: the account copy still holds it.
   }
 }
 
@@ -191,7 +165,7 @@ function cacheShell() {
   }
 }
 
-// ── The account copy of the tint and the dock ────────────────────────────
+// ── The account copy of the tint and the shell ────────────────────────────
 // Pulled once per signed-in user per page load; a stored key overrides the
 // cache. Pushed on every change, debounced. Both best-effort: an unprovisioned
 // field answers `available: false` / 503 and the cache stands.
@@ -205,15 +179,13 @@ async function pullTint(userId: string, onArrive: () => void) {
   pulledFor = userId;
   const editsBefore = localEdits;
   try {
-    const res = await $fetch<{ available: boolean; prefs: { tint?: TintPrefs; dock?: DockPrefs; attention?: AttentionPrefs; shell?: ShellPrefs } }>(
+    const res = await $fetch<{ available: boolean; prefs: { tint?: TintPrefs; attention?: AttentionPrefs; shell?: ShellPrefs } }>(
       "/api/user/app-prefs",
     );
     if (!res?.available || localEdits !== editsBefore) return;
     state.tint = { ...(res.prefs?.tint ?? {}) };
-    state.dock = { ...(res.prefs?.dock ?? {}) };
     state.attention = { ...(res.prefs?.attention ?? {}) };
     cacheTint();
-    cacheDock();
     state.shell = { ...(res.prefs?.shell ?? {}) };
     cacheAttention();
     cacheShell();
@@ -233,20 +205,6 @@ function pushTint() {
     // The whole choice, defaults included: the route drops what is a default.
     const tint = { on: state.tint.on ?? true, swatch: state.tint.swatch ?? "community" };
     $fetch("/api/user/app-prefs", { method: "PATCH", body: { tint } }).catch(() => {});
-  }, 400);
-}
-
-let dockTimer: ReturnType<typeof setTimeout> | null = null;
-function pushDock() {
-  localEdits++;
-  cacheDock();
-  if (!import.meta.client || !pulledFor) return;
-  if (dockTimer) clearTimeout(dockTimer);
-  dockTimer = setTimeout(() => {
-    dockTimer = null;
-    // The route drops the default (names on), so turning names on clears the key.
-    const dock = { names: state.dock.names ?? DEFAULT_DOCK_NAMES };
-    $fetch("/api/user/app-prefs", { method: "PATCH", body: { dock } }).catch(() => {});
   }, 400);
 }
 
@@ -301,8 +259,6 @@ export function useAppearance() {
   const tintOn = computed(() => tint.value.on);
   /** The chosen swatch (the community's when none is stored). Kept while Tint is off. */
   const tintSwatch = computed<TintSwatchId>(() => state.tint.swatch ?? "community");
-  /** The dock names its apps under their icons. Off by default. */
-  const dockNames = computed(() => state.dock.names ?? DEFAULT_DOCK_NAMES);
   /** Is the attention line open on this surface (dashboard or hubs)? */
   const attentionOpen = (surface: keyof AttentionPrefs) =>
     computed(() => state.attention[surface] ?? DEFAULT_ATTENTION_OPEN[surface]);
@@ -346,7 +302,6 @@ export function useAppearance() {
 
     if (!state.hydrated) {
       state.tint = readStoredTint();
-      state.dock = readStoredDock();
       state.attention = readStoredAttention();
       state.shell = readStoredShell();
     }
@@ -363,13 +318,7 @@ export function useAppearance() {
     pushTint();
   }
 
-  function setDockNames(names: boolean) {
-    state.dock = { ...state.dock, names };
-    pushDock();
-  }
-
-  /** The rail instead of the dock (desktop), and whether its page list is open. */
-  const shellRail = computed(() => state.shell.rail ?? DEFAULT_SHELL.rail);
+  /** Whether the rail's page list is open. */
   const shellList = computed(() => state.shell.list ?? DEFAULT_SHELL.list);
 
   function setShell(patch: ShellPrefs) {
@@ -432,11 +381,8 @@ export function useAppearance() {
     communityColor,
     setTintOn,
     setTintSwatch,
-    dockNames,
-    setDockNames,
     attentionOpen,
     setAttentionOpen,
-    shellRail,
     shellList,
     setShell,
     setMode,

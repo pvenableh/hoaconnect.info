@@ -12,7 +12,7 @@ The codebase is organized around a few big systems: a resident **portal**, an ad
 - **Auth** — login, registration, password reset, member invitations, and a hardened session layer (`nuxt-auth-utils` + Directus token refresh).
 - **Roles & capabilities** — code-first capability matrix (`shared/permissions.ts`): admin, board officers, property manager, team lead, member. `RoleGate` / `useCapabilities` gate the UI; server routes enforce.
 - **Resident portal** — module-gated dashboard hub (household, documents, payments, meetings, announcements, requests, rules, board, projects) with motion-aware entrances and a unified notification center.
-- **Admin workspace** — theme-driven nav (collapsible sidebar for classic/luxury orgs, floating dock for modern), consolidated section hubs, customizable dashboard widgets.
+- **Admin workspace** — a rail and grouped page list on wide screens, a tab bar with page-list sheet on phones, consolidated section hubs, customizable dashboard widgets.
 - **Communications** — branded transactional + bulk email (SendGrid/MJML, templates, merge fields, scheduled & recurring sends) plus **Channels**, a Slack-style internal admin/board chat (slide-over panel, mentions, reactions, realtime).
 - **Payments** — resident dues & assessments via **Stripe Connect**, simple expense/budget tracking, and **agency** (multi-property) subscription billing.
 - **Project management** — projects with nested milestones (business-day scheduling, dependencies, approvals), polymorphic tasks, budgets, vendor assignment, and a Gantt/timeline view.

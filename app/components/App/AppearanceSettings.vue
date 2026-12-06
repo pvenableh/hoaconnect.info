@@ -7,20 +7,14 @@
 //     opaque, and the row of swatches appears; the first is the community's
 //     own colour and is the default. Stored with the person's app prefs, so it
 //     follows them to another device.
-//   Show app names — the dock's names under its icons (Session 18). On by
-//     default since operate-first Session 6 (D1); off leaves the icons, the
-//     open app's ring and a pointer's tooltip. Stored with the tint, so it
-//     follows the person too.
 //   Solid surfaces — no blur, opaque surfaces, drawn edges: what Reduce
 //     Transparency and Increase Contrast give where the device reports them.
 //     iOS does not report either to a page, so this is the only way to get
 //     them there (plan-apple-platform-direction §7, session 2). Per device.
-// Everything else the old panel offered is gone: dock palettes (the tint
-// replaces them) and dock position (bottom).
 import { TINT_SWATCHES, swatchAccent, type TintSwatchId } from "#core/shared/branding/accent";
 import type { AppearanceMode } from "#core/app/composables/useAppearance";
 
-const { mode, isDark, setMode, tintOn, tintSwatch, communityColor, setTintOn, setTintSwatch, dockNames, setDockNames, shellRail, setShell } =
+const { mode, isDark, setMode, tintOn, tintSwatch, communityColor, setTintOn, setTintSwatch } =
   useAppearance();
 const { solidSurfaces, setSolidSurfaces } = useSolidSurfaces();
 
@@ -92,24 +86,6 @@ function onSwatchKey(e: KeyboardEvent, i: number) {
       >
         <Icon v-if="s.id === 'community'" name="lucide:house" class="appearance__swatch-icon" aria-hidden="true" />
       </button>
-    </div>
-
-    <div class="appearance__toggle" data-appearance-dock-names @click="setDockNames(!dockNames)">
-      <Icon name="lucide:tag" class="appearance__toggle-icon" />
-      <span class="appearance__toggle-body">
-        <span class="type-body t-text">Show app names</span>
-        <span class="type-meta t-text-muted">{{ dockNames ? "Under each icon in the dock." : "Icons only." }}</span>
-      </span>
-      <AppSwitch :model-value="dockNames" aria-label="Show app names" @update:model-value="setDockNames" @click.stop />
-    </div>
-
-    <div class="appearance__toggle" data-appearance-shell @click="setShell({ rail: !shellRail })">
-      <Icon name="lucide:panel-left" class="appearance__toggle-icon" />
-      <span class="appearance__toggle-body">
-        <span class="type-body t-text">Sidebar navigation</span>
-        <span class="type-meta t-text-muted">{{ shellRail ? "A sidebar on wide screens, a tab bar on small ones." : "The dock at the bottom." }}</span>
-      </span>
-      <AppSwitch :model-value="shellRail" aria-label="Sidebar navigation" @update:model-value="(v: boolean) => setShell({ rail: v })" @click.stop />
     </div>
 
     <div class="appearance__toggle" data-appearance-solid @click="setSolidSurfaces(!solidSurfaces)">

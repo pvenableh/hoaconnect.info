@@ -28,25 +28,17 @@ const route = useRoute();
 
 // ── Immersive pages (Channels) ──────────────────────────────────────────────
 // A page that owns the whole viewport and scrolls internally sets
-// `definePageMeta({ immersive: true })`: the shell pins to h-dvh and the dock
-// STAYS — it used to take a separate `channels` layout
-// that dropped the dock, which left the surface people keep open longest with
-// no way across to the rest of the app. The page pads its foot for the
-// floating dock (at every width: below md it is the phone's dock, four apps
-// and an Apps card).
+// `definePageMeta({ immersive: true })`: the shell pins to h-dvh and the
+// navigation STAYS — it used to take a separate `channels` layout
+// that dropped the navigation. The page pads its foot for the tab bar.
 const immersive = computed(() => !!route.meta.immersive);
 // The page title lives in the shell (AppHeaderOutlet, below); this hands it to
 // the Nav as it scrolls under the chrome, and earns the Nav its hairline.
 useTitleCollapse();
 
-// The dock is always at the bottom; its height (names on or off) is measured
-// into --app-dock-h by App/Dock.vue.
-const immersiveDockPad = computed(() => (immersive.value ? "app-main--dock-pad" : null));
-
-// ── The calm shell (P4b) ────────────────────────────────────────────────────
-// A person who turns on Sidebar navigation gets the rail and page list at
-// 1024px and up, and a tab bar with the page list as a sheet below that; the
-// dock and the section strip stand down while either shows.
+// ── The shell ───────────────────────────────────────────────────────────────
+// The rail and page list at 1024px and up, a tab bar with the page list as a
+// sheet below that. The tab bar's height is measured into --app-dock-h.
 const shell = reactive(useCalmShell());
 const { badges: shellBadges } = useShellBadges(toRef(shell, "enabled"));
 const railItems = computed(() => shell.railItemsFor(shellBadges.value));
@@ -190,11 +182,6 @@ onMounted(() => {
     </ClientOnly>
     <AppNav />
 
-    <!-- Secondary sub-nav: the section's child pages as pills. -->
-    <ClientOnly>
-      <AppSubNav v-if="!shell.active && !shell.compact" class="app-inspector-pad" />
-    </ClientOnly>
-
     <!-- Persistent "previewing member view" banner (admins only) — rides every
          workspace page while the sticky member preview is active. -->
     <div
@@ -216,7 +203,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- Breadcrumbs removed: the secondary sub-nav bar carries the "where am I"
+    <!-- Breadcrumbs removed: the rail and page list carry the "where am I"
          context, so a separate crumb row is redundant clutter. Detail pages keep
          their own headers. -->
     <!-- Subscription warning banner -->
@@ -243,16 +230,14 @@ onMounted(() => {
 
     <main
       class="app-main flex-1"
-      :class="immersive ? ['min-h-0', immersiveDockPad] : 'app-main--dock-pad'"
+      :class="['app-main--dock-pad', immersive && 'min-h-0']"
     >
       <slot />
     </main>
-    <!-- No footer: an in-app page ends at its content, above the dock. The
+    <!-- No footer: an in-app page ends at its content, above the tab bar. The
          account menu carries Account, Your profile and Help & support. -->
 
-    <!-- Floating app dock (macOS-style); additive alongside the top nav. -->
     <ClientOnly>
-      <AppDock v-if="!shell.active && !shell.compact" />
       <template v-if="shell.compact">
         <AppTabBar
           :items="tabItems"
@@ -338,7 +323,7 @@ onMounted(() => {
 .app-shell--rail .app-main--dock-pad {
   padding-bottom: calc(2rem + var(--safe-bottom));
 }
-/* An immersive page runs to the foot: there is no dock to clear. */
+/* An immersive page runs to the foot: there is no tab bar to clear. */
 .app-shell--rail .app-main--dock-pad.min-h-0 {
   padding-bottom: var(--safe-bottom);
 }
@@ -349,13 +334,8 @@ onMounted(() => {
   display: flex;
   padding-left: var(--safe-left);
 }
-/* Immersive pages run to the foot of the viewport; the floating dock sits over
-   that foot at every width, so the page stops above it: the pill's measured
-   height (--app-dock-h, App/Dock.vue), its 1rem offset and a 1rem breath.
-   The fallback is the tallest pill (names on). */
-.app-main--dock-pad {
-  padding-bottom: calc(var(--app-dock-h, 4.5rem) + 2rem + var(--safe-bottom));
-}
+/* Pages stop above the tab bar (its measured height, --app-dock-h) and a
+   breath; the rail shell above overrides this. */
 /* A phone on its side has a notch and rounded corners at left and right; the
    page's own gutter starts inside them. 0 upright, so nothing moves there. */
 .app-main {
@@ -364,8 +344,8 @@ onMounted(() => {
 }
 /* A docked inspector (≥1280px, App/SlideOverStack.vue) sets --inspector-pad on
    <html>: the column's width plus a 24px gap, 0 otherwise. The page, its title
-   and the sub-nav step in by it so the list stays readable and clickable beside
-   the record; the Nav and the dock read it themselves. */
+   step in by it so the list stays readable and clickable beside
+   the record; the Nav reads it itself. */
 .app-inspector-pad {
   padding-right: var(--inspector-pad, 0px);
 }

@@ -1,5 +1,5 @@
-// Unread counts for the rail and page list: the dock's own mapping
-// (badgeCountsFor), read only while the rail shows (the dock reads them itself).
+// Unread counts for the rail, tab bar and page list (badgeCountsFor), read
+// only while the shell shows.
 import { badgeCountsFor } from "#core/app/composables/useAppNav";
 
 export function useShellBadges(active: Ref<boolean>) {

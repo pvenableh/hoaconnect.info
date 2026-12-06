@@ -12,7 +12,6 @@ import {
   NAV_ENTRIES,
   NAV_LAYOUTS,
   DOCK_GROUPS,
-  PHONE_SLOTS,
   ROUTE_ONLY_GATES,
   coveredPrefixes,
   entriesForPath,
@@ -24,7 +23,6 @@ import {
   moduleRoutePrefixes,
   moduleGatedPrefixes,
   navEntriesFor,
-  phoneSlots,
   pillsOf,
   previewContext,
   routeAllowed,
@@ -591,39 +589,6 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   it("a manager's dock is unchanged but for Tasks", () => {
     expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", "tasks"]);
     expect(dock(PERSONAS.fullService)).not.toContain("projects");
-  });
-});
-
-describe("the phone's member dock (Session 12 fix #2)", () => {
-  const apps = (c: NavContext) => navEntriesFor("member", c, {}).map((e) => ({ key: e.id }));
-  const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
-
-  it("is Home, Payments, Requests, Meetings, whatever else the person has", () => {
-    expect(PHONE_SLOTS.member).toEqual(["home", "pay", "my-requests", "meetings", "documents"]);
-    const { slots, more } = phoneSlots("member", apps(ctx()));
-    expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
-    expect(keys(more)).toEqual(["financials", "ledger", "projects", "documents", "polls", "ideas", "rules", "governing", "spaces", "board", "responsibilities"]);
-  });
-
-  it("a board seat gets the same four slots, Money behind More", () => {
-    const { slots, more } = phoneSlots("member", apps(PERSONAS.treasurer!));
-    expect(keys(slots)).toEqual(["home", "pay", "my-requests", "meetings"]);
-    expect(keys(more)).toContain("payments");
-  });
-
-  it("a helper's Meetings takes the Meetings slot; a hidden slot goes to Documents, then the dock's order", () => {
-    expect(keys(phoneSlots("member", apps(ctx({ areas: ["meetings"] }))).slots)).toEqual(["home", "pay", "my-requests", "meetings-mgr"]);
-    const noPay = ctx({ isEnabled: (k) => k !== "payments" });
-    expect(keys(phoneSlots("member", apps(noPay)).slots)).toEqual(["home", "my-requests", "meetings", "documents"]);
-    const unbilledTenant = ctx({ residency: "tenant", billed: false });
-    expect(keys(phoneSlots("member", apps(unbilledTenant)).slots)).toEqual(["home", "my-requests", "meetings", "documents"]);
-    const noPayNoDocs = ctx({ isEnabled: (k) => k !== "payments" && k !== "documents" });
-    expect(keys(phoneSlots("member", apps(noPayNoDocs)).slots)).toEqual(["home", "my-requests", "meetings", "financials"]);
-  });
-
-  it("a layout without fixed slots takes its first four", () => {
-    const { slots } = phoneSlots("manager", navEntriesFor("manager", PERSONAS.fullService!, {}).map((e) => ({ key: e.id })));
-    expect(keys(slots)).toEqual(["queue", "inquiries", "approvals", "projects-mgr"]);
   });
 });
 
