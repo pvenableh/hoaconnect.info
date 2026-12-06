@@ -1,6 +1,7 @@
 # Plan: 1033 Lenox finance history, as reports
 
-Status: **F1 uploaded as drafts (2026-12-06); F2 and F3 not started** · written 2026-12-05 · branch
+Status: **F1 uploaded as drafts (2026-12-06); F2 fund added, opening balances waiting on the
+November statements; F3 not started** · written 2026-12-05 · branch
 `claude/funds-ar-b51a1f` reviewed, fixed and merged (`acedd17a`)
 
 Companion to [plan-1033-legacy-migration.md](plan-1033-legacy-migration.md), which moved everything
@@ -93,6 +94,13 @@ publish. To fix a draft, delete it and rerun the script.
 - Set each fund's opening balance and date, and the org's, from decision 1.
 - Done when the Reports tab and the owner fund balances show the three balances on the right date,
   and nothing before that date is counted twice.
+
+**Run 2026-12-06:** `scripts/migrate-1033/finance2-funds.ts` added **40-Year Special Assessment**
+(`special_assessment`, owner-visible, purpose 40-year recertification). Checked in Directus. All three
+opening balances are still 0 with no date: Peter doesn't have the November 2026 statements yet. When
+he does, run it with `--operating= --reserve= --special= --date=YYYY-MM-DD`. It only fills balances
+still at the seed's empty state. The org-level `opening_balance` is left alone because the app reads
+the fund rows (`docs/spec-funds.md`, Q10).
 
 ### F3. Verification (Sonnet, read-only) — last
 
