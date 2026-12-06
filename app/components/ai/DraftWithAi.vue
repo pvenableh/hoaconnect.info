@@ -93,7 +93,7 @@ async function purchase(packId: string) {
     <!-- Wallet meter -->
     <button
       type="button"
-      class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+      class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
       :class="summary.lowBalance ? 'text-amber-700 bg-amber-50 hover:bg-amber-100' : 't-bg-subtle t-text-secondary hover:t-bg'"
       :title="`${formatCredits(summary.balanceCredits)} AI credits`"
       @click="showBuy = true"

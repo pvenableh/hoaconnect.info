@@ -119,7 +119,7 @@ onMounted(scrollToHash);
 
         <div class="ios-card p-4 space-y-3">
           <div class="flex flex-wrap items-center gap-2">
-            <AppBadge v-if="doc.status !== 'published'" variant="secondary">{{ statusLabel(doc.status) }}</AppBadge>
+            <span v-if="doc.status !== 'published'" class="type-meta t-text-secondary">{{ statusLabel(doc.status) }}</span>
             <span class="type-meta t-text-muted">
               {{ provisions.length }} {{ provisions.length === 1 ? "provision" : "provisions" }}
             </span>
@@ -227,8 +227,8 @@ onMounted(scrollToHash);
                       {{ p.citation ?? p.original_label ?? "Draft provision" }}<template v-if="p.heading"> · {{ p.heading }}</template>
                     </NuxtLink>
                   </h2>
-                  <AppBadge v-if="p.review_state === 'ocr_draft'" variant="secondary">Not yet reviewed</AppBadge>
-                  <AppBadge v-if="p.uncertain" variant="secondary">Uncertain reading</AppBadge>
+                  <span v-if="p.review_state === 'ocr_draft'" class="type-meta t-text-secondary">Not yet reviewed</span>
+                  <span v-if="p.uncertain" class="type-meta t-text-secondary">Uncertain reading</span>
                 </div>
                 <p class="governing-text type-body t-text-secondary">{{ p.text }}</p>
               </section>

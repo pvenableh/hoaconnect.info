@@ -88,7 +88,7 @@ async function onClear(what: "bounced" | "opt_out") {
   align-items: center;
   gap: 0.25rem;
   padding: 0.0625rem 0.5rem;
-  border-radius: 9999px;
+  border-radius: 6px; /* calm shell: a status chip is not a pill */
   font-size: 0.6875rem;
   font-weight: 500;
   line-height: 1.25rem;

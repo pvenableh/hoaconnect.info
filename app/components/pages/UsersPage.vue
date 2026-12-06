@@ -417,8 +417,7 @@ const formatDate = (date: string) => {
 };
 
 
-// Every one of these was a light-only pair, so a status badge in dark mode was
-// dark text on a near-white chip. Status tokens carry both grounds.
+// Account status as a dot and a word (calm shell: status is never a pill).
 const statusTone = (status: string): "good" | "warn" | "bad" | "neutral" =>
   ({ active: "good", pending: "warn", suspended: "bad" } as Record<string, "good" | "warn" | "bad">)[status] ?? "neutral";
 
@@ -697,12 +696,7 @@ useSeoMeta({
                       </div>
                     </div>
                     <div class="flex items-center gap-4">
-                      <span
-                        class="text-xs px-2 py-1 rounded font-medium capitalize"
-                        :class="getStatusBadgeClass(member.status)"
-                      >
-                        {{ member.status }}
-                      </span>
+                      <AppStatusDot :tone="statusTone(member.status)" :label="String(member.status ?? '')" class="capitalize" />
                       <AppButton @click="openConnectModal(member)" size="sm" variant="outline">
                         <Icon name="lucide:link" class="w-4 h-4 mr-1" />
                         Connect Account

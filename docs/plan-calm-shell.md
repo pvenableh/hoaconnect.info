@@ -139,3 +139,23 @@ Finish with a ten-line report and a local commit. Do not push.
 **P1b spec (Sonnet), 2026-12-06, `7558f335`.** About 128k of the 120k budget. Rules and governing documents (4 entries) go to Community / Publish. Board shows to admins and `money:read`; residents keep Roster, Who handles what and Ledger through `fallbackGroup: publish`. It lists 9 P2/P3 file conflicts in spec §3. P3a's AI gates land after P2's page edits, and P2g runs after P3a and P3c. Five registry `needs` keys (`projects`, `funds`, `receivables`, `bank_feed`, `quickbooks`) have no `MODULE_GROUPS` row. There are 15 open questions in spec §7, each with a recommendation; the conductor takes the recommendations unless Peter overrides. Only `audit:all` ran (pre-commit hook, green); the spec is docs only.
 
 **Conductor review.** Read spec §7. The recommendations are consistent with §6. Peter's ruling (2026-12-06): take every §7 recommendation, except that `projects` gets its Features row under Work (Q9). P1 is closed.
+
+**P2r review (Opus), 2026-12-06.** About 80k of the 80k budget. Suite 498 files / 8464 tests green; `audit:all` 29 green; typecheck has the 2 known `useModules.ts` errors plus one P2g defect, now fixed: `UsersPage` still called the deleted `getStatusBadgeClass` in the "members without accounts" list (a runtime error on that tab); it is an `AppStatusDot` now. Other fixes: the AI wallet meter on compose and the Members email-bounce chip (a CSS `9999px` the audit cannot see) are no longer pills. The uncommitted `governing/[document].vue` edit (status badges to plain text) was finished P2f work and is committed here. Baselines: pill-budget 117 → 116, filter-pills 8 → 4.
+
+| Gate / page | P2b | P2c | P2d | P2e | P2f | P2g | P2r |
+|---|---|---|---|---|---|---|---|
+| pill-budget sites | 413 | 377 | 306 | 235 | 158 | 117 | 116 |
+| Homes: members (own+children / chrome) | 28 total | 19 | | | | | 12 / 7 |
+| Work: requests | 16 | | 8 | | | | 1 / 7 |
+| Money: payments | 29 | | | ? | | | 11 / 7 |
+| Community: compose / polls/[id] | | | | | not done | | 44 / 7, 37 / 7 |
+| Setup: users | | | | | | ? | 5 / 7 |
+
+Browser, 1440, `main` only, above the fold (pills / controls): members 3 / 11 (Add, Invite, Import), requests 0 / 4, payments 0 / 4, compose 3 / 23 (email class segmented, Draft with AI, Add), users 1 / 10. No horizontal overflow. 375 not checked (budget).
+
+What is left, for the conductor:
+1. **`AppButton` is a pill by default** (`app/components/App/button-variants.ts:47`, `rounded-full`). Every remaining page-owned pill on Members (12), compose and polls is an `AppButton` without a radius override; P2 packages added per-tag `rounded-md` instead. Plan §3 says actions are 8px, so the one-line fix is `rounded-full` → `rounded-md` there; it changes every button in the app, so it is a design call, not a review fix. Members cannot reach 0 without it.
+2. **Chrome is 7 on every signed-in page** (`AppSubNav` weight 5, a `Nav` button, the posting-paused banner button): navigation pills that belong to P4.
+3. **Compose and polls** are editor forms, not list pages, so the 8-control rule does not apply; their pills are actions (`AppButton`, point 1) and two form choices (`AppSegmentedControl` for email class, decision kind and results visibility). No navigation or status pills remain on them.
+4. **The page report's `controls` column counts chrome (14) and the whole page**, so every page reads "over"; the browser numbers above are the real above-the-fold measure. Requests and payments meet 8; members (11) and users (10) do not, mainly the filter selects and row actions near the top.
+5. P2e and P2g commit bodies left page before/after numbers out ("see commit run", "?" above).

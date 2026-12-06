@@ -20,8 +20,9 @@ import { findFilterPills } from "./lib/audit-matchers";
  *
  * 2026-11-14 (role-first Session 3) — measured **8** after Charges moved to
  * `AppSegmentedControl` and a type `Select` (−3 from the census).
+ * 2026-12-06 (P2r) — 4: P2 tab lines replaced the view pills.
  */
-const BASELINE = 8;
+const BASELINE = 4;
 
 runFileAudit({
   name: "filter-pills",
