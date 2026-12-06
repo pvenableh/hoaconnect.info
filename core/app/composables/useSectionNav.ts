@@ -13,6 +13,7 @@
 import { capabilitiesFor } from "#core/shared/permissions";
 import {
   NAV_LAYOUTS,
+  appPagesFor,
   hubHome,
   isHub,
   pillsOf,
@@ -72,6 +73,9 @@ export function useSectionNav() {
   const activeLinkIndex = (links: readonly { path: string }[]): number =>
     bestLinkIndex(links.map((l) => buildOrgPath(l.path)), here(), orgRoot());
 
+  /** The rail's page list for one app, grouped (calm shell; P4b renders it). */
+  const appPageList = (appId: string) => appPagesFor(nav.layout.value, nav.ctx.value, { managerHat: nav.managerHat.value }).find((a) => a.app.id === appId) ?? null;
+
   const hasChildren = (key: string | null | undefined): boolean =>
     sectionLinksFor(key).length > 0;
 
@@ -84,6 +88,7 @@ export function useSectionNav() {
     isLinkActive,
     activeLinkIndex,
     hasChildren,
+    appPageList,
     resolveSectionHome,
     buildOrgPath,
   };

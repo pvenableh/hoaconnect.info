@@ -81,8 +81,14 @@ export const MODULE_GROUPS: ModuleGroup[] = [
       { key: "ideas", label: "Ideas", description: "Members share ideas; the board moves them to a vote or a project." },
       { key: "pages", label: "Pages", description: "Pages: your own pages for members or the public, with live decisions, ideas, documents and maps." },
       { key: "requests", label: "Requests", description: "Maintenance and service tickets." },
-      { key: "projects", label: "Projects", description: "Track capital and maintenance projects, with budgets, vendors and updates." },
       { key: "moderation", label: "Moderation", description: "Comment reports and review queue." },
+    ],
+  },
+  {
+    label: "Work",
+    description: "What someone has to act on and see through.",
+    modules: [
+      { key: "projects", label: "Projects", description: "Track capital and maintenance projects, with budgets, vendors and updates." },
     ],
   },
   {

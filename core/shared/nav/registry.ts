@@ -34,8 +34,20 @@ export type NavNeed =
  */
 export type NavKind = "setup" | "operate";
 
+/** The five apps and Setup (docs/spec-calm-shell.md §2c). Setup sits at the rail's foot. */
+export type NavAppId = "today" | "work" | "money" | "community" | "homes" | "setup";
+
 export interface NavEntry {
   id: string;
+  /** The app the entry belongs to (calm shell P4a). A hub root is the app itself, so its own app is where it sits. */
+  app: NavAppId;
+  /** The group inside the app (a key of `NAV_APPS[app].groups`), or none. */
+  group?: string;
+  /**
+   * Where the entry goes when its `group` is hidden for the viewer (Board, to
+   * everyone who holds no seat); without one it is not offered there.
+   */
+  fallbackGroup?: string;
   kind: NavKind;
   /**
    * The destination's one name: the dock, the pill, the page title and Search
@@ -70,95 +82,95 @@ const cap = (c: Capability) => ({ capability: c }) as const;
 export const NAV_ENTRIES: readonly NavEntry[] = [
   // ── The manager's queue ────────────────────────────────────────────────────
   // /manage resolves to the first area the manager can work.
-  { id: "queue", kind: "operate", label: "Queue", icon: "inbox", path: "/manage", needs: [area("any")], match: ["/manage"] },
+  { id: "queue", app: "today", kind: "operate", label: "Queue", icon: "inbox", path: "/manage", needs: [area("any")], match: ["/manage"] },
 
   // ── A running community's admin: six hubs by job (plan-operate-first-ux §3.2) ──
   // Ids are the old sections' where a hub took over one (dashboard → Today,
   // requests → Work, people → Homes, settings → Setup): their roots, badges and
   // bookmarks keep working. Community and Board are new; they replaced Comms and
   // Records, whose needs named modules and would hide the hub with them off.
-  { id: "dashboard", kind: "operate", label: "Today", icon: "sun", path: "/", needs: [A], match: ["__root__"] },
-  { id: "overview", kind: "operate", section: "dashboard", label: "Overview", icon: "layout-dashboard", path: "/", needs: [A], description: "Your community at a glance." },
+  { id: "dashboard", app: "today", kind: "operate", label: "Today", icon: "sun", path: "/", needs: [A], match: ["__root__"] },
+  { id: "overview", app: "today", kind: "operate", section: "dashboard", label: "Overview", icon: "layout-dashboard", path: "/", needs: [A], description: "Your community at a glance." },
   // The dashboard's second view, a pill since 2026-11-18. Same page,
   // `?tab=building`: useSectionNav matches a pill's query. It stays under Today
   // (§3.2 puts the feed in Community): the dock picks its slot by path alone,
   // so on `/?tab=building` Today is the active hub and Community's pills could
   // never show it as the current page.
-  { id: "building", kind: "operate", section: "dashboard", label: "Building", icon: "building-2", path: "/?tab=building", needs: [A, mod("feed")], description: "The building feed: announcements, documents and mail as they happen." },
+  { id: "building", app: "today", kind: "operate", section: "dashboard", label: "Building", icon: "building-2", path: "/?tab=building", needs: [A, mod("feed")], description: "The building feed: announcements, documents and mail as they happen." },
 
   // Work: everything someone has to act on, in one place.
-  { id: "requests", kind: "operate", label: "Work", icon: "briefcase", path: "/admin/more", needs: [A], match: ["/admin/more", "/admin/requests", "/admin/projects", "/tasks", "/admin/approvals", "/admin/leads"] },
-  { id: "requests-admin", kind: "operate", section: "requests", label: "Requests", icon: "clipboard-list", path: "/admin/requests", needs: [A, mod("requests")], description: "Resident maintenance, architectural, and general requests." },
-  { id: "projects-admin", kind: "operate", section: "requests", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [A, mod("projects")], description: "Track community projects and tasks to completion." },
-  { id: "tasks-admin", kind: "operate", section: "requests", label: "Tasks", icon: "circle-check-big", path: "/tasks", needs: [A], description: "The tasks assigned to you, overdue first." },
-  { id: "approvals-admin", kind: "operate", section: "requests", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [A], description: "Review resident-submitted changes to contact info, mailing address, vehicles, and pets." },
-  { id: "leads", kind: "operate", section: "requests", label: "Leads", icon: "inbox", path: "/admin/leads", needs: [A], description: "Inquiries from your public site's contact form." },
+  { id: "requests", app: "work", kind: "operate", label: "Work", icon: "briefcase", path: "/admin/more", needs: [A], match: ["/admin/more", "/admin/requests", "/admin/projects", "/tasks", "/admin/approvals", "/admin/leads"] },
+  { id: "requests-admin", app: "work", kind: "operate", section: "requests", label: "Requests", icon: "clipboard-list", path: "/admin/requests", needs: [A, mod("requests")], description: "Resident maintenance, architectural, and general requests." },
+  { id: "projects-admin", app: "work", kind: "operate", section: "requests", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [A, mod("projects")], description: "Track community projects and tasks to completion." },
+  { id: "tasks-admin", app: "work", kind: "operate", section: "requests", label: "Tasks", icon: "circle-check-big", path: "/tasks", needs: [A], description: "The tasks assigned to you, overdue first." },
+  { id: "approvals-admin", app: "work", kind: "operate", section: "requests", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [A], description: "Review resident-submitted changes to contact info, mailing address, vehicles, and pets." },
+  { id: "leads", app: "work", kind: "operate", section: "requests", label: "Leads", icon: "inbox", path: "/admin/leads", needs: [A], description: "Inquiries from your public site's contact form." },
 
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/bank", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
-  { id: "payments-admin", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
+  { id: "payments", app: "money", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/bank", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
+  { id: "payments-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
   // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
   // aging and statements. The module is the level's (`receivables`, Collect and up);
   // who may record or reverse is the server's, so the page shows only those controls.
-  { id: "receivables-admin", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", needs: [cap("money:read"), mod("receivables")], description: "Record cheques, deposits, who owes what, and statements." },
+  { id: "receivables-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", needs: [cap("money:read"), mod("receivables")], description: "Record cheques, deposits, who owes what, and statements." },
   // Bank (docs/spec-bank-accounts.md §6): the feed, matches and balances. The module is the
   // level's (`bank_feed`, Track); who reads it is money:read, and the routes decide the rest.
-  { id: "bank-admin", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
+  { id: "bank-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
   // QuickBooks status for whoever reads money (docs/spec-quickbooks.md §3): every board seat
   // reads the status and the sync log; what else shows is the status answer's `access`.
-  { id: "quickbooks-admin", kind: "operate", section: "payments", label: "QuickBooks", icon: "book-open-check", path: "/admin/quickbooks", needs: [cap("money:read"), mod("quickbooks")], description: "What QuickBooks sent last, and whether the copy is up to date." },
-  { id: "expenses", kind: "operate", section: "payments", label: "Expenses", icon: "receipt", path: "/admin/expenses", needs: [cap("money:read"), mod("expenses")], description: "Track and categorize community expenses." },
+  { id: "quickbooks-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "QuickBooks", icon: "book-open-check", path: "/admin/quickbooks", needs: [cap("money:read"), mod("quickbooks")], description: "What QuickBooks sent last, and whether the copy is up to date." },
+  { id: "expenses", app: "money", group: "going-out", kind: "operate", section: "payments", label: "Expenses", icon: "receipt", path: "/admin/expenses", needs: [cap("money:read"), mod("expenses")], description: "Track and categorize community expenses." },
   // Money approvals: the same page twice, as a pill in the Money hub and as a
   // member-layout slot after Money (a board seat's dock). Entries that tie on a
   // path are any-of for the gate; both need the same here.
-  { id: "money-approvals-admin", kind: "operate", section: "payments", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])], description: "Spending and voids waiting on the board." },
+  { id: "money-approvals-admin", app: "money", group: "going-out", kind: "operate", section: "payments", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])], description: "Spending and voids waiting on the board." },
   // Reference reports (docs/spec-finance-levels.md §6): the only pill a Records
   // community's Money hub keeps. Writers' controls are the server's (money:enter
   // or the Documents grant); the manager's door is the tied entry below.
-  { id: "financial-reports-admin", kind: "operate", section: "payments", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [cap("money:read"), mod("financial_reports")], description: "Budgets, statements and audits posted for owners and the board." },
+  { id: "financial-reports-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [cap("money:read"), mod("financial_reports")], description: "Budgets, statements and audits posted for owners and the board." },
 
   // Community: what the community says and reads together.
-  { id: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/ideas", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation", "/admin/pages"] },
-  { id: "email", kind: "operate", section: "community", label: "Email", icon: "mail", path: "/admin/communications", needs: [A, mod("email")], routes: ["/admin/email"], description: "Compose and send to your community." },
-  { id: "channels", kind: "operate", section: "community", label: "Channels", icon: "messages-square", path: "/admin/channels", needs: [A, mod("channels")], description: "Group chat for the board and committees." },
+  { id: "community", app: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/ideas", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation", "/admin/pages"] },
+  { id: "email", app: "community", group: "talk", kind: "operate", section: "community", label: "Email", icon: "mail", path: "/admin/communications", needs: [A, mod("email")], routes: ["/admin/email"], description: "Compose and send to your community." },
+  { id: "channels", app: "community", group: "talk", kind: "operate", section: "community", label: "Channels", icon: "messages-square", path: "/admin/channels", needs: [A, mod("channels")], description: "Group chat for the board and committees." },
   // Polls has no /admin page: the member route carries the create form and
   // results for anyone the polls routes call a manager.
-  { id: "polls-admin", kind: "operate", section: "community", label: "Decisions", icon: "vote", path: "/polls", needs: [A, mod("polls")], routes: ["/admin/polls"], description: "Polls and ballots put to the community." },
+  { id: "polls-admin", app: "community", group: "decide", kind: "operate", section: "community", label: "Decisions", icon: "vote", path: "/polls", needs: [A, mod("polls")], routes: ["/admin/polls"], description: "Polls and ballots put to the community." },
   // Ideas works in place for whoever runs it (docs/spec-ideas.md, "Pages"):
   // the board page carries the categories sheet and each idea's Board panel.
-  { id: "ideas-admin", kind: "operate", section: "community", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [A, mod("ideas")], description: "Ideas members share, moved to a vote or a project." },
+  { id: "ideas-admin", app: "community", group: "decide", kind: "operate", section: "community", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [A, mod("ideas")], description: "Ideas members share, moved to a vote or a project." },
   // The community's own pages (docs/spec-pages.md, "Nav"): the list and the editor.
-  { id: "pages-admin", kind: "operate", section: "community", label: "Pages", icon: "layout-template", path: "/admin/pages", needs: [A, mod("pages")], description: "Your own pages for members or the public, with live decisions, ideas, documents and maps." },
-  { id: "meetings-admin", kind: "operate", section: "community", label: "Meetings", icon: "calendar-days", path: "/admin/meetings", needs: [A, mod("meetings")], routes: ["/admin/presentations"], description: "Agendas, minutes, RSVPs, and votes." },
-  { id: "documents-admin", kind: "operate", section: "community", label: "Documents", icon: "file-text", path: "/admin/documents", needs: [A, mod("documents")], description: "The curated, published document library." },
+  { id: "pages-admin", app: "community", group: "publish", kind: "operate", section: "community", label: "Pages", icon: "layout-template", path: "/admin/pages", needs: [A, mod("pages")], description: "Your own pages for members or the public, with live decisions, ideas, documents and maps." },
+  { id: "meetings-admin", app: "community", group: "decide", kind: "operate", section: "community", label: "Meetings", icon: "calendar-days", path: "/admin/meetings", needs: [A, mod("meetings")], routes: ["/admin/presentations"], description: "Agendas, minutes, RSVPs, and votes." },
+  { id: "documents-admin", app: "community", group: "publish", kind: "operate", section: "community", label: "Documents", icon: "file-text", path: "/admin/documents", needs: [A, mod("documents")], description: "The curated, published document library." },
   // Raw files sit under Documents (§3.2, D4).
-  { id: "storage", kind: "operate", section: "community", label: "Storage", icon: "folder", path: "/admin/files", needs: [A, mod("files")], description: "Dropbox-style manager for raw folders and files." },
-  { id: "moderation", kind: "operate", section: "community", label: "Moderation", icon: "shield-alert", path: "/admin/moderation", needs: [A, mod("moderation")], description: "Review flagged posts, comments, and reports." },
+  { id: "storage", app: "community", group: "publish", kind: "operate", section: "community", label: "Storage", icon: "folder", path: "/admin/files", needs: [A, mod("files")], description: "Dropbox-style manager for raw folders and files." },
+  { id: "moderation", app: "work", kind: "operate", section: "community", label: "Moderation", icon: "shield-alert", path: "/admin/moderation", needs: [A, mod("moderation")], description: "Review flagged posts, comments, and reports." },
 
   // Homes: the record you look up (who lives there, what they owe). Defining
   // the units is Setup's (Building).
-  { id: "people", kind: "operate", label: "Homes", icon: "house", path: "/admin/people", needs: [A], match: ["/admin/people", "/admin/members", "/admin/units", "/admin/spaces", "/admin/vendors", "/security"] },
-  { id: "members", kind: "operate", section: "people", label: "Members", icon: "users-round", path: "/admin/members", needs: [A, mod("directory")], description: "Owners, tenants, and their contact details." },
-  { id: "units", kind: "operate", section: "people", label: "Units", icon: "door-closed", path: "/admin/units", needs: [A, mod("directory")], description: "Units, addresses, and occupancy." },
+  { id: "people", app: "homes", kind: "operate", label: "Homes", icon: "house", path: "/admin/people", needs: [A], match: ["/admin/people", "/admin/members", "/admin/units", "/admin/spaces", "/admin/vendors", "/security"] },
+  { id: "members", app: "homes", kind: "operate", section: "people", label: "Members", icon: "users-round", path: "/admin/members", needs: [A, mod("directory")], description: "Owners, tenants, and their contact details." },
+  { id: "units", app: "homes", kind: "operate", section: "people", label: "Units", icon: "door-closed", path: "/admin/units", needs: [A, mod("directory")], description: "Units, addresses, and occupancy." },
   // Spaces sit with the units they are assigned to (docs/spec-spaces.md, "Pages").
-  { id: "spaces-admin", kind: "operate", section: "people", label: "Spaces", icon: "square-parking", path: "/admin/spaces", needs: [A, mod("spaces")], description: "Parking, storage and other spaces, who holds them, and their maps." },
+  { id: "spaces-admin", app: "homes", kind: "operate", section: "people", label: "Spaces", icon: "square-parking", path: "/admin/spaces", needs: [A, mod("spaces")], description: "Parking, storage and other spaces, who holds them, and their maps." },
   // Building access (docs/spec-connections.md, "Pages"): door activity from the
   // community's door-access system. The add-on is the server's check (402); the
   // page says so and links to Setup › Connections.
-  { id: "security-admin", kind: "operate", section: "people", label: "Building access", icon: "door-open", path: "/security", needs: [A, mod("security")], description: "Door activity, people and doors from your door-access system. Every view is logged." },
-  { id: "vendors-admin", kind: "operate", section: "people", label: "Vendors & management", icon: "contact", path: "/admin/vendors", needs: [A, mod("vendors")], description: "Service providers and property-manager access." },
+  { id: "security-admin", app: "homes", kind: "operate", section: "people", label: "Building access", icon: "door-open", path: "/security", needs: [A, mod("security")], description: "Door activity, people and doors from your door-access system. Every view is logged." },
+  { id: "vendors-admin", app: "homes", kind: "operate", section: "people", label: "Vendors & management", icon: "contact", path: "/admin/vendors", needs: [A, mod("vendors")], description: "Service providers and property-manager access." },
 
   // Board: how the board governs, in the open. `routes` keeps the retired
   // Records root (/admin/reporting) under the same admin-only gate it had.
-  { id: "board-hub", kind: "operate", label: "Board", icon: "landmark", path: "/admin/boardroom", needs: [A], routes: ["/admin/reporting"], match: ["/admin/boardroom", "/board", "/admin/responsibilities", "/rules", "/governing", "/admin/activity", "/admin/ledger", "/admin/reporting"] },
+  { id: "board-hub", app: "community", group: "board", kind: "operate", label: "Board", icon: "landmark", path: "/admin/boardroom", needs: [A], routes: ["/admin/reporting"], match: ["/admin/boardroom", "/board", "/admin/responsibilities", "/rules", "/governing", "/admin/activity", "/admin/ledger", "/admin/reporting"] },
   // The Board Room plans the WHOLE association with the assistant. Every board
   // seat, not only admins: `money:read` is held by admins and every seat, the
   // same people `/api/ai/director/*` admits (admin or active board member). The
   // hub above stays admin-only; a seat reaches this from its own dock's Board group.
-  { id: "boardroom", kind: "operate", section: "board-hub", label: "Board Room", icon: "gavel", path: "/admin/boardroom", needs: [cap("money:read")], description: "Have the assistant brief the board and draft a plan you approve step by step." },
-  { id: "board-roster", kind: "operate", section: "board-hub", label: "Roster", icon: "award", path: "/board", needs: [A, mod("board")], description: "Board roster and current terms." },
+  { id: "boardroom", app: "community", group: "board", kind: "operate", section: "board-hub", label: "Board Room", icon: "gavel", path: "/admin/boardroom", needs: [cap("money:read")], description: "Have the assistant brief the board and draft a plan you approve step by step." },
+  { id: "board-roster", app: "community", group: "board", kind: "operate", section: "board-hub", label: "Roster", icon: "award", path: "/board", needs: [A, mod("board")], description: "Board roster and current terms." },
   // The responsibilities register (plan §3.4). Two entries on one path, because
   // needs are ANDed and it has two doors: `responsibilities:read` (admins hold
   // every capability, and so does every board seat) and the manager's area
@@ -166,125 +178,206 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // gate, which is how Documents and Projects already do it. Writes are the
   // editors' (admin or the grant). A pill here; a slot of its own in a board
   // seat's member dock.
-  { id: "responsibilities-register", kind: "operate", section: "board-hub", label: "Responsibilities", icon: "list-checks", path: "/admin/responsibilities", needs: [cap("responsibilities:read"), mod("responsibilities")], description: "Who handles what, and the register behind it." },
-  { id: "rules-admin", kind: "operate", section: "board-hub", label: "Rules", icon: "scale", path: "/rules", needs: [A, mod("rules")], description: "By-laws, CC&Rs, and searchable governance." },
-  { id: "governing-admin", kind: "operate", section: "board-hub", label: "Governing Documents", icon: "scroll-text", path: "/governing", needs: [A, mod("governing")], description: "The recorded declaration, by-laws and amendments, word for word." },
-  { id: "activity", kind: "operate", section: "board-hub", label: "Activity", icon: "activity", path: "/admin/activity", needs: [A], description: "Resident page views, downloads, and logins." },
+  { id: "responsibilities-register", app: "community", group: "board", kind: "operate", section: "board-hub", label: "Responsibilities", icon: "list-checks", path: "/admin/responsibilities", needs: [cap("responsibilities:read"), mod("responsibilities")], description: "Who handles what, and the register behind it." },
+  { id: "rules-admin", app: "community", group: "publish", kind: "operate", section: "board-hub", label: "Rules", icon: "scale", path: "/rules", needs: [A, mod("rules")], description: "By-laws, CC&Rs, and searchable governance." },
+  { id: "governing-admin", app: "community", group: "publish", kind: "operate", section: "board-hub", label: "Governing Documents", icon: "scroll-text", path: "/governing", needs: [A, mod("governing")], description: "The recorded declaration, by-laws and amendments, word for word." },
+  { id: "activity", app: "today", kind: "operate", section: "board-hub", label: "Activity", icon: "activity", path: "/admin/activity", needs: [A], description: "Resident page views, downloads, and logins." },
   // No module gate: a community's permanent record of itself is not optional.
   // §3.2 lists it under Money, but Money hides when payments and expenses are
   // both off, and the ledger must not hide with them.
-  { id: "ledger-admin", kind: "operate", section: "board-hub", label: "Ledger", icon: "history", path: "/admin/ledger", needs: [A], description: "The permanent record of what happened to your community." },
+  { id: "ledger-admin", app: "community", group: "board", kind: "operate", section: "board-hub", label: "Ledger", icon: "history", path: "/admin/ledger", needs: [A], description: "The permanent record of what happened to your community." },
 
   // ── Setup: the workspace a community is built in (§3.1) ────────────────────
   // While setting up it is the whole dock (its areas as slots, the checklist
   // first). Once running it is one entry, `settings` (SETUP_HUB), with these as
   // its pills, reached from the switcher and Search rather than the dock.
   // Settings keeps a real landing page (the map of every settings screen).
-  { id: "settings", kind: "setup", label: "Setup", icon: "settings", path: "/admin/settings", needs: [A], match: ["/admin/settings", "/admin/users", "/admin/teams", "/admin/ai-spend"] },
+  { id: "settings", app: "setup", kind: "setup", label: "Setup", icon: "settings", path: "/admin/settings", needs: [A], match: ["/admin/settings", "/admin/users", "/admin/teams", "/admin/ai-spend"] },
   // The checklist: `/{slug}` renders it for an admin while setting up.
-  { id: "setup-home", kind: "setup", label: "Checklist", icon: "list-todo", path: "/", needs: [A], match: ["__root__"], description: "What is left before the community goes live." },
-  { id: "organization", kind: "setup", section: "settings", label: "Organization", icon: "building-2", path: "/admin/settings/organization", needs: [A], description: "Identity, branding, and SEO." },
+  { id: "setup-home", app: "setup", kind: "setup", label: "Checklist", icon: "list-todo", path: "/", needs: [A], match: ["__root__"], description: "What is left before the community goes live." },
+  { id: "organization", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Organization", icon: "building-2", path: "/admin/settings/organization", needs: [A], description: "Identity, branding, and SEO." },
   // The unit structure, defined once: the Units page with its "Add several" sheet open.
-  { id: "unit-structure", kind: "setup", section: "settings", label: "Building", icon: "building", path: "/admin/units?bulk=1", needs: [A, mod("directory")], description: "Floors and unit numbers, from a pattern or pasted rows." },
-  { id: "member-import", kind: "setup", section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/members?import=1", needs: [A, mod("directory")], description: "Import residents from pasted rows or a CSV and invite them." },
-  { id: "board-terms", kind: "setup", section: "settings", label: "Board & terms", icon: "award", path: "/board", needs: [A, mod("board")], description: "Who sits on the board, and until when." },
+  { id: "unit-structure", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Building", icon: "building", path: "/admin/units?bulk=1", needs: [A, mod("directory")], description: "Floors and unit numbers, from a pattern or pasted rows." },
+  { id: "member-import", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/members?import=1", needs: [A, mod("directory")], description: "Import residents from pasted rows or a CSV and invite them." },
+  { id: "board-terms", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Board & terms", icon: "award", path: "/board", needs: [A, mod("board")], description: "Who sits on the board, and until when." },
   // Directory is "Members, units, and teams" (Settings → Modules), and the
   // route was always gated on it; the pill says so too.
-  { id: "teams", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },
-  { id: "users", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
-  { id: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
+  { id: "teams", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },
+  { id: "users", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
+  { id: "features", app: "setup", group: "features-and-assistant", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
   // A tab of Organization: `mod("payments")` hides the pill at Records and gates no route
   // (moduleGatedPrefixes); the tab hides itself there too (SettingsOrganizationPage).
-  { id: "payment-setup", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
+  { id: "payment-setup", app: "setup", group: "money", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
-  { id: "funds", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
+  { id: "funds", app: "setup", group: "money", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
   // Bank accounts (docs/spec-bank-accounts.md §6): admins connect a bank and map each account to a fund.
-  { id: "bank", kind: "setup", section: "settings", label: "Bank accounts", icon: "landmark", path: "/admin/settings/bank", needs: [A, mod("bank_feed")], description: "Connect your bank and say which fund each account holds." },
+  { id: "bank", app: "setup", group: "money", kind: "setup", section: "settings", label: "Bank accounts", icon: "landmark", path: "/admin/settings/bank", needs: [A, mod("bank_feed")], description: "Connect your bank and say which fund each account holds." },
   // QuickBooks (docs/spec-quickbooks.md §6): admins connect, map funds and disconnect; the Track `quickbooks` module gates it.
-  { id: "quickbooks", kind: "setup", section: "settings", label: "QuickBooks", icon: "book-open-check", path: "/admin/settings/quickbooks", needs: [A, mod("quickbooks")], description: "Copy invoices and payments from QuickBooks, match customers and map funds." },
-  { id: "domains", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
-  { id: "billing", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
-  { id: "ai-spend", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A, mod("ai")], description: "How the assistant and AI features use the credit wallet." },
+  { id: "quickbooks", app: "setup", group: "money", kind: "setup", section: "settings", label: "QuickBooks", icon: "book-open-check", path: "/admin/settings/quickbooks", needs: [A, mod("quickbooks")], description: "Copy invoices and payments from QuickBooks, match customers and map funds." },
+  { id: "domains", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
+  { id: "billing", app: "setup", group: "money", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
+  { id: "ai-spend", app: "setup", group: "features-and-assistant", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A, mod("ai")], description: "How the assistant and AI features use the credit wallet." },
   // Door-access and camera systems (docs/spec-connections.md, "Pages"): admins only.
-  { id: "connections", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
-  { id: "data", kind: "setup", section: "settings", label: "Data", icon: "database", path: "/admin/settings/data", needs: [A], description: "Export your community's records." },
+  { id: "connections", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
+  { id: "data", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Data", icon: "database", path: "/admin/settings/data", needs: [A], description: "Export your community's records." },
 
   // ── Member apps ────────────────────────────────────────────────────────────
-  { id: "home", kind: "operate", label: "Home", icon: "home", path: "/", needs: [], match: ["__root__"] },
+  { id: "home", app: "today", kind: "operate", label: "Home", icon: "home", path: "/", needs: [], match: ["__root__"] },
   // A deck opens in the viewer at /presentations/:id, from its meeting.
-  { id: "meetings", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/meetings", needs: [mod("meetings")], routes: ["/presentations"] },
-  { id: "documents", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [mod("documents")] },
-  { id: "rules", kind: "operate", label: "Rules", icon: "scale", path: "/rules", needs: [mod("rules")] },
+  { id: "meetings", app: "community", group: "decide", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/meetings", needs: [mod("meetings")], routes: ["/presentations"] },
+  { id: "documents", app: "community", group: "publish", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [mod("documents")] },
+  { id: "rules", app: "community", group: "publish", kind: "operate", label: "Rules", icon: "scale", path: "/rules", needs: [mod("rules")] },
   // The recorded declaration, by-laws and amendments — not house Rules.
-  { id: "governing", kind: "operate", label: "Governing Documents", icon: "scroll-text", path: "/governing", needs: [mod("governing")] },
-  { id: "board", kind: "operate", label: "Board", icon: "award", path: "/board", needs: [mod("board"), { orgFlag: "show_board" }] },
+  { id: "governing", app: "community", group: "publish", kind: "operate", label: "Governing Documents", icon: "scroll-text", path: "/governing", needs: [mod("governing")] },
+  { id: "board", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Board", icon: "award", path: "/board", needs: [mod("board"), { orgFlag: "show_board" }] },
   // The published register: who handles what, today. The board decides when it
   // is published (the page says so until then), so the entry needs only the module.
-  { id: "responsibilities", kind: "operate", label: "Who handles what", icon: "hand-helping", path: "/responsibilities", needs: [mod("responsibilities")] },
+  { id: "responsibilities", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Who handles what", icon: "hand-helping", path: "/responsibilities", needs: [mod("responsibilities")] },
   // Ungated (Pillar B): an owner sees what their board decided without asking.
-  { id: "ledger", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [] },
-  { id: "pay", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
+  { id: "ledger", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [] },
+  { id: "pay", app: "money", group: "coming-in", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
   // What the board posted for owners, by fiscal year (docs/spec-finance-levels.md §6).
-  { id: "financials", kind: "operate", label: "Financials", icon: "file-chart-column", path: "/financials", needs: [mod("financial_reports")], description: "Budgets, statements and audits your board has posted." },
+  { id: "financials", app: "money", group: "books", kind: "operate", label: "Financials", icon: "file-chart-column", path: "/financials", needs: [mod("financial_reports")], description: "Budgets, statements and audits your board has posted." },
   // What the board is waiting on (docs/spec-money-approvals.md). Every board seat.
-  { id: "money-approvals", kind: "operate", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])] },
-  { id: "my-requests", kind: "operate", label: "Requests", icon: "clipboard-list", path: "/requests", needs: [mod("requests")] },
-  { id: "projects", kind: "operate", label: "Projects", icon: "kanban-square", path: "/projects", needs: [mod("projects")] },
-  { id: "polls", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [mod("polls")] },
-  { id: "ideas", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [mod("ideas")] },
+  { id: "money-approvals", app: "money", group: "going-out", kind: "operate", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])] },
+  { id: "my-requests", app: "work", kind: "operate", label: "Requests", icon: "clipboard-list", path: "/requests", needs: [mod("requests")] },
+  { id: "projects", app: "work", kind: "operate", label: "Projects", icon: "kanban-square", path: "/projects", needs: [mod("projects")] },
+  { id: "polls", app: "community", group: "decide", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [mod("polls")] },
+  { id: "ideas", app: "community", group: "decide", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [mod("ideas")] },
   // The community's own pages (docs/spec-pages.md, "Nav"; Decided 5): the list,
   // and each page under /p/<page>. The module alone opens them: the page route
   // decides who sees a page (a page they may not open is a 404), and the dock
   // offers this entry only when the viewer has a page listed (useNavContext).
   // Each pinned page gets its own entry after the registry's (page-entries.ts);
   // `match` keeps the trailing slash so /payments and /polls never match "/p".
-  { id: "pages", kind: "operate", label: "Pages", icon: "layout-template", path: "/pages", routes: ["/p"], match: ["/pages", "/p/"], needs: [mod("pages")], description: "The community's own pages." },
-  { id: "vendors", kind: "operate", label: "Vendors", icon: "contact", path: "/vendors", needs: [mod("vendors")] },
+  { id: "pages", app: "community", group: "publish", kind: "operate", label: "Pages", icon: "layout-template", path: "/pages", routes: ["/p"], match: ["/pages", "/p/"], needs: [mod("pages")], description: "The community's own pages." },
+  { id: "vendors", app: "homes", kind: "operate", label: "Vendors", icon: "contact", path: "/vendors", needs: [mod("vendors")] },
   // A resident's own spaces (docs/spec-spaces.md): only someone with a home has any.
-  { id: "spaces", kind: "operate", label: "Spaces", icon: "square-parking", path: "/spaces", needs: [mod("spaces"), { residency: "any" }] },
+  { id: "spaces", app: "homes", kind: "operate", label: "Spaces", icon: "square-parking", path: "/spaces", needs: [mod("spaces"), { residency: "any" }] },
 
   // ── Manager areas: one entry per area that has a page ─────────────────────
   // Violations are worked on the inquiries page: the violation requests, and "New violation".
-  { id: "inquiries", kind: "operate", label: "Inquiries", icon: "mailbox", path: "/manage/inquiries", needs: [area(["inquiries", "violations"])] },
-  { id: "directory", kind: "operate", label: "Directory", icon: "users", path: "/manage/directory", needs: [area("directory")] },
+  { id: "inquiries", app: "work", kind: "operate", label: "Inquiries", icon: "mailbox", path: "/manage/inquiries", needs: [area(["inquiries", "violations"])] },
+  { id: "directory", app: "homes", kind: "operate", label: "Directory", icon: "users", path: "/manage/directory", needs: [area("directory")] },
   // The admin's Spaces page for whoever works the `spaces` area (docs/spec-spaces.md, Decided 6).
   // A helper's takes the place of the resident Spaces (one "Spaces" slot); their own spaces stay a link away on Home.
-  { id: "spaces-mgr", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [area("spaces"), mod("spaces")], replaces: "spaces" },
+  { id: "spaces-mgr", app: "homes", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [area("spaces"), mod("spaces")], replaces: "spaces" },
   // A board seat runs spaces too (docs/spec-spaces.md, "Who may do what": admin, a board
   // seat, or the area). money:read is every board seat's capability, as for the Board
   // Room. The same run page as a helper's; it takes the resident Spaces' slot.
-  { id: "spaces-board", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [cap("money:read"), mod("spaces")] },
+  { id: "spaces-board", app: "homes", kind: "operate", label: "Spaces", icon: "square-parking", path: "/manage/spaces", needs: [cap("money:read"), mod("spaces")] },
   // Building access (docs/spec-connections.md, "Who sees what"; Decided 3):
   // admins and whoever works the `security` area, never a board seat alone.
   // `security` is a helper's (the member dock); `security-mgr` is the same page
   // in a manager's layout.
-  { id: "security", kind: "operate", label: "Building access", icon: "door-open", path: "/security", needs: [area("security"), mod("security")] },
-  { id: "security-mgr", kind: "operate", label: "Building access", icon: "door-open", path: "/manage/security", needs: [area("security"), mod("security")] },
+  { id: "security", app: "homes", kind: "operate", label: "Building access", icon: "door-open", path: "/security", needs: [area("security"), mod("security")] },
+  { id: "security-mgr", app: "homes", kind: "operate", label: "Building access", icon: "door-open", path: "/manage/security", needs: [area("security"), mod("security")] },
   // The server (isChangeReviewer) lets a manager or helper with Directory review changes.
-  { id: "approvals", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
-  { id: "communications", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
-  { id: "documents-mgr", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [area("documents"), mod("documents")] },
+  { id: "approvals", app: "work", kind: "operate", label: "Approvals", icon: "clipboard-check", path: "/admin/approvals", needs: [area("directory")] },
+  { id: "communications", app: "community", group: "talk", kind: "operate", label: "Communications", icon: "mail", path: "/manage/communications", needs: [area("communications")] },
+  { id: "documents-mgr", app: "community", group: "publish", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [area("documents"), mod("documents")] },
   // The same page for a manager the admin granted Invoices and payments (`billing`,
   // docs/spec-receivables.md §3, §6). The server decides record, close and reverse again.
-  { id: "receivables", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", needs: [area("billing"), mod("receivables")] },
+  { id: "receivables", app: "money", group: "coming-in", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", needs: [area("billing"), mod("receivables")] },
   // The status, run log and customer matching for a manager with `billing` (docs/spec-quickbooks.md §3, §6); connecting and fund mapping stay the admin's.
-  { id: "quickbooks-mgr", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area("billing"), mod("quickbooks")] },
+  { id: "quickbooks-mgr", app: "money", group: "books", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area("billing"), mod("quickbooks")] },
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
-  { id: "financial-reports-mgr", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area("documents"), mod("financial_reports")] },
-  { id: "feedback", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
+  { id: "financial-reports-mgr", app: "money", group: "books", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area("documents"), mod("financial_reports")] },
+  { id: "feedback", app: "community", group: "decide", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
   // The same board page as a member's Ideas: its run controls show from the routes' `viewer` and `can`.
-  { id: "ideas-mgr", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [area("feedback"), mod("ideas")] },
+  { id: "ideas-mgr", app: "community", group: "decide", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [area("feedback"), mod("ideas")] },
   // The admin's Pages for whoever works the `pages` area (docs/spec-pages.md, Decided 3).
-  { id: "pages-mgr", kind: "operate", label: "Pages", icon: "layout-template", path: "/manage/pages", needs: [area("pages"), mod("pages")] },
+  { id: "pages-mgr", app: "community", group: "publish", kind: "operate", label: "Pages", icon: "layout-template", path: "/manage/pages", needs: [area("pages"), mod("pages")] },
   // The meetings page for whoever works the area; a helper's takes the resident Meetings' place.
-  { id: "meetings-mgr", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/manage/meetings", needs: [area("meetings"), mod("meetings")], routes: ["/manage/presentations"], replaces: "meetings" },
-  { id: "projects-mgr", kind: "operate", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [area("projects"), mod("projects")], replaces: "projects" },
-  { id: "responsibilities-mgr", kind: "operate", label: "Responsibilities", icon: "list-checks", path: "/admin/responsibilities", needs: [area("responsibilities"), mod("responsibilities")] },
-  { id: "activity-mgr", kind: "operate", label: "Activity", icon: "activity", path: "/admin/activity", needs: [area("activity")] },
+  { id: "meetings-mgr", app: "community", group: "decide", kind: "operate", label: "Meetings", icon: "calendar-days", path: "/manage/meetings", needs: [area("meetings"), mod("meetings")], routes: ["/manage/presentations"], replaces: "meetings" },
+  { id: "projects-mgr", app: "work", kind: "operate", label: "Projects", icon: "kanban-square", path: "/admin/projects", needs: [area("projects"), mod("projects")], replaces: "projects" },
+  { id: "responsibilities-mgr", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Responsibilities", icon: "list-checks", path: "/admin/responsibilities", needs: [area("responsibilities"), mod("responsibilities")] },
+  { id: "activity-mgr", app: "today", kind: "operate", label: "Activity", icon: "activity", path: "/admin/activity", needs: [area("activity")] },
   // The tasks assigned to me (Home's "Needs you" lists the first few). Anyone
   // who works an area holds tasks: a helper, a committee member, a manager.
-  { id: "tasks", kind: "operate", label: "Tasks", icon: "circle-check-big", path: "/tasks", needs: [area("any")], description: "The tasks assigned to you, overdue first." },
+  { id: "tasks", app: "work", kind: "operate", label: "Tasks", icon: "circle-check-big", path: "/tasks", needs: [area("any")], description: "The tasks assigned to you, overdue first." },
 ];
+
+/** A group's heading and list show only when its `need` holds. */
+export interface NavGroup {
+  id: string;
+  label: string;
+  need?: NavNeed;
+}
+
+export interface NavApp {
+  id: NavAppId;
+  label: string;
+  /** lucide name, without the i-lucide- prefix. */
+  icon: string;
+  /** Rail foot, not the main list (Setup). */
+  foot?: true;
+  groups: readonly NavGroup[];
+}
+
+/**
+ * The apps of the calm shell, in rail order (docs/spec-calm-shell.md §2c).
+ * Board is a group of Community, not an app: its `need` is a board seat or an
+ * admin (every seat holds `money:read`, and admin holds every capability).
+ */
+export const NAV_APPS: readonly NavApp[] = [
+  { id: "today", label: "Today", icon: "sun", groups: [] },
+  { id: "work", label: "Work", icon: "briefcase", groups: [] },
+  {
+    id: "money",
+    label: "Money",
+    icon: "wallet",
+    groups: [
+      { id: "coming-in", label: "Coming in" },
+      { id: "going-out", label: "Going out" },
+      { id: "books", label: "Books" },
+    ],
+  },
+  {
+    id: "community",
+    label: "Community",
+    icon: "messages-square",
+    groups: [
+      { id: "talk", label: "Talk" },
+      { id: "decide", label: "Decide" },
+      { id: "publish", label: "Publish" },
+      { id: "board", label: "Board", need: { capability: "money:read" } },
+    ],
+  },
+  { id: "homes", label: "Homes", icon: "house", groups: [] },
+  {
+    id: "setup",
+    label: "Setup",
+    icon: "settings",
+    foot: true,
+    groups: [
+      { id: "people-and-building", label: "People and building" },
+      { id: "features-and-assistant", label: "Features and assistant" },
+      { id: "money", label: "Money" },
+      { id: "site-and-data", label: "Site and data" },
+    ],
+  },
+];
+
+const APP_BY_ID: ReadonlyMap<NavAppId, NavApp> = new Map(NAV_APPS.map((a) => [a.id, a]));
+
+export function navApp(id: NavAppId): NavApp {
+  return APP_BY_ID.get(id)!;
+}
+
+/**
+ * Which apps each layout's rail offers, in order (the five-app layouts per role).
+ * An app with no page this person may open is left out when resolved
+ * (`appsFor`). Setup is admin only: its entries all need admin.
+ */
+export const APP_LAYOUTS = {
+  admin: ["today", "work", "money", "community", "homes", "setup"],
+  /** While setting up, the checklist and Setup's areas are the whole product. */
+  setup: ["setup"],
+  manager: ["today", "work", "money", "community", "homes"],
+  member: ["today", "work", "money", "community", "homes"],
+  sheet: [],
+} as const satisfies Record<keyof typeof NAV_LAYOUTS, readonly NavAppId[]>;
 
 /** Routes with a module gate and no nav entry. */
 export const ROUTE_ONLY_GATES: readonly { path: string; module: string }[] = [
@@ -597,6 +690,93 @@ export function navEntriesFor(layout: NavLayoutId, ctx: NavContext, opts: { mana
     .map((e, i) => ({ e, i }))
     .sort((a, b) => groupIndex(a.e.id) - groupIndex(b.e.id) || a.i - b.i)
     .map(({ e }) => e);
+}
+
+// ── Apps and groups (calm shell P4a; no surface reads these yet) ────────────
+
+/** Is this group shown to this viewer? A group with no `need` always is. */
+export function groupShown(appId: NavAppId, groupId: string, ctx: NavContext): boolean {
+  const g = navApp(appId).groups.find((x) => x.id === groupId);
+  return !!g && (!g.need || holds(g.need, ctx));
+}
+
+/**
+ * Where an entry sits for this viewer: its app and group, the group falling
+ * back to `fallbackGroup` when hidden for them (a resident's Roster moves from
+ * Board to Publish). Null when the group is hidden and there is no fallback.
+ */
+export function placeEntry(entry: NavEntry, ctx: NavContext): { app: NavAppId; group: string | null } | null {
+  if (!entry.group) return { app: entry.app, group: null };
+  if (groupShown(entry.app, entry.group, ctx)) return { app: entry.app, group: entry.group };
+  return entry.fallbackGroup ? { app: entry.app, group: entry.fallbackGroup } : null;
+}
+
+/**
+ * The pages a layout offers, before they are sorted into apps: an admin's are
+ * every pill of the layout's hubs (the hubs themselves become the apps);
+ * a member's and manager's are the dock's entries, one slot per destination.
+ */
+function layoutPages(layout: NavLayoutId, ctx: NavContext, opts: { managerHat?: boolean }): NavEntry[] {
+  if (!isAdminLayout(layout)) return navEntriesFor(layout, ctx, opts);
+  const hubs = layout === "setup" ? [SETUP_HUB] : NAV_LAYOUTS.admin.filter((id) => isHub(id));
+  const out: NavEntry[] = [];
+  if (opts.managerHat) {
+    const queue = BY_ID.get("queue");
+    if (queue && meets(queue, ctx)) out.push(queue);
+  }
+  for (const h of hubs) out.push(...visiblePills(h, ctx));
+  return out;
+}
+
+export interface AppPageList {
+  app: NavApp;
+  /** Pages with no group, then each group that has a page, in the app's order. */
+  ungrouped: NavEntry[];
+  groups: { group: NavGroup; entries: NavEntry[] }[];
+}
+
+/**
+ * The rail's content for a layout: each app with a page this person may open,
+ * its pages sorted into groups. Pure; the layout and the hat pick it, `needs`
+ * decide what shows.
+ */
+export function appPagesFor(layout: NavLayoutId, ctx: NavContext, opts: { managerHat?: boolean } = {}): AppPageList[] {
+  const pages = layoutPages(layout, ctx, opts);
+  const out: AppPageList[] = [];
+  for (const id of APP_LAYOUTS[layout] as readonly NavAppId[]) {
+    const app = navApp(id);
+    const list: AppPageList = { app, ungrouped: [], groups: app.groups.map((group) => ({ group, entries: [] })) };
+    for (const e of pages) {
+      const at = placeEntry(e, ctx);
+      if (!at || at.app !== id) continue;
+      if (!at.group) list.ungrouped.push(e);
+      else list.groups.find((g) => g.group.id === at.group)?.entries.push(e);
+    }
+    list.groups = list.groups.filter((g) => g.entries.length > 0);
+    if (list.ungrouped.length || list.groups.length) out.push(list);
+  }
+  return out;
+}
+
+/**
+ * The phone's tab bar: these apps and More, per layout (spec §2c, "Phone").
+ * A resident gets Today, Money, Work, Community; a manager Today, Work and
+ * Money (Money only shows when they hold a Money page, as `area:billing`
+ * does); an admin Today, Work, Money, Community. What a preset leaves out, and
+ * any app of it that has no page for this person, goes behind More.
+ */
+export const PHONE_APP_SLOTS: Partial<Record<NavLayoutId, readonly NavAppId[]>> = {
+  member: ["today", "money", "work", "community"],
+  manager: ["today", "work", "money"],
+  admin: ["today", "work", "money", "community"],
+};
+
+export function phoneAppSlots(
+  layout: NavLayoutId,
+  offered: readonly NavAppId[],
+): { slots: NavAppId[]; more: NavAppId[] } {
+  const slots = (PHONE_APP_SLOTS[layout] ?? []).filter((a) => offered.includes(a));
+  return { slots, more: offered.filter((a) => !slots.includes(a)) };
 }
 
 /** The context an admin previewing the member view is shown: no hats, areas or capabilities. */

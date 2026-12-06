@@ -55,6 +55,9 @@ export function pinnedPageEntries(pages: readonly PinnedPage[]): NavEntry[] {
     const label = (page.title ?? "").trim() || slug;
     out.push({
       id: pageEntryId(slug),
+      // Pinned pages are the community's own words: Community / Publish, like Pages.
+      app: "community",
+      group: "publish",
       kind: "operate",
       label,
       icon: page.nav_icon?.trim() || DEFAULT_PAGE_ICON,

@@ -12,7 +12,9 @@
 import type { Capability } from "#core/shared/permissions";
 import { AREA_KEYS, type AreaKey } from "#core/shared/transition/grants";
 import {
+  appPagesFor,
   layoutFor,
+  phoneAppSlots,
   navEntriesFor,
   previewContext,
   type CommunityState,
@@ -94,8 +96,14 @@ export function useNavContext() {
     isOnOrgPage.value ? navEntriesFor(layout.value, ctx.value, { managerHat: managerHat.value }) : []
   );
 
+  /** The five-app view of the same registry (calm shell): not rendered until P4b. */
+  const appPages = computed(() =>
+    isOnOrgPage.value ? appPagesFor(layout.value, ctx.value, { managerHat: managerHat.value }) : []
+  );
+  const phoneApps = computed(() => phoneAppSlots(layout.value, appPages.value.map((a) => a.app.id)));
+
   /** Load the server context (capabilities, the hat) for the selected org. */
   const ready = () => role.load();
 
-  return { isOnOrgPage, ctx, layout, state, entries, managerHat, anyArea, previewing, ready };
+  return { isOnOrgPage, ctx, layout, state, entries, appPages, phoneApps, managerHat, anyArea, previewing, ready };
 }

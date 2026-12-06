@@ -57,6 +57,12 @@ describe("Features page", () => {
     for (const k of ["ai", "ai_ask", "ai_draft", "ai_notices", "ai_director", "projects"]) expect(ALL_MODULE_KEYS).toContain(k);
   });
 
+  it("files Projects in its own Work group, not Community (spec §7 Q9)", () => {
+    const groupOf = (k: string) => MODULE_GROUPS.find((g) => g.modules.some((m) => m.key === k))?.label;
+    expect(groupOf("projects")).toBe("Work");
+    expect(groupOf("polls")).toBe("Community");
+  });
+
   it("has no Save button", async () => {
     const w = await mountForm();
     expect(w.text()).not.toMatch(/save/i);

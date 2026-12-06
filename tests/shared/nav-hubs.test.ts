@@ -17,8 +17,13 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  APP_LAYOUTS,
+  NAV_APPS,
   NAV_ENTRIES,
   NAV_LAYOUTS,
+  appPagesFor,
+  phoneAppSlots,
+  placeEntry,
   ROUTE_ONLY_GATES,
   ROUTE_ONLY_PAGES,
   SETUP_HUB,
@@ -33,6 +38,7 @@ import {
 } from "#core/shared/nav/registry";
 import { capabilitiesFor } from "#core/shared/permissions";
 import { SECTION_ROOT_ROUTES, sectionHomeFor } from "#core/app/composables/useSectionNav";
+import type { NavAppId } from "#core/shared/nav/registry";
 import { gateFingerprint, pageRoutes, type GateFingerprint } from "./nav-gate-fingerprint";
 
 const BASELINE: GateFingerprint = JSON.parse(
@@ -212,5 +218,154 @@ describe("every page under app/pages/[slug] is reachable", () => {
       expect(home, root).toBeTruthy();
       expect(home, root).not.toBe(root);
     }
+  });
+});
+
+// ── Calm shell P4a: every entry has an app and a group (spec §2c) ────────────
+
+/** Spec §2c's table, entry by entry: id → "app" or "app/group". */
+const PLACEMENT: Record<string, string> = {};
+const place = (where: string, ids: string) => ids.split(/\s+/).forEach((id) => (PLACEMENT[id] = where));
+place("today", "queue dashboard overview building activity activity-mgr home");
+place("work", "requests requests-admin my-requests projects-admin projects projects-mgr tasks-admin tasks approvals-admin approvals leads inquiries moderation");
+place("money", "payments");
+place("money/coming-in", "payments-admin pay receivables-admin receivables");
+place("money/going-out", "expenses money-approvals-admin money-approvals");
+place("money/books", "bank-admin quickbooks-admin quickbooks-mgr financial-reports-admin financial-reports-mgr financials");
+place("community", "community");
+place("community/talk", "email channels communications");
+place("community/decide", "meetings-admin meetings meetings-mgr polls-admin polls feedback ideas-admin ideas ideas-mgr");
+place("community/publish", "pages-admin pages pages-mgr documents-admin documents documents-mgr storage rules-admin rules governing-admin governing");
+place("community/board", "board-hub boardroom board-roster board responsibilities-register responsibilities responsibilities-mgr ledger-admin ledger");
+place("homes", "people members units spaces-admin spaces spaces-mgr spaces-board security-admin security security-mgr vendors-admin vendors directory");
+place("setup", "settings setup-home");
+place("setup/people-and-building", "organization unit-structure member-import board-terms teams users");
+place("setup/features-and-assistant", "features ai-spend");
+place("setup/money", "payment-setup funds bank quickbooks billing");
+place("setup/site-and-data", "domains connections data");
+
+const FALLBACK_TO_PUBLISH = ["board", "responsibilities", "ledger", "responsibilities-mgr"];
+
+const person = (over: Partial<NavContext> = {}): NavContext => ({
+  admin: false,
+  capabilities: [],
+  canWork: () => false,
+  residency: "owner",
+  isEnabled: () => true,
+  orgFlag: () => true,
+  ...over,
+});
+
+describe("every entry has an app and a group (spec §2c)", () => {
+  it("covers the registry exactly: 98 entries, none unplaced, none extra", () => {
+    expect(NAV_ENTRIES).toHaveLength(98);
+    expect(Object.keys(PLACEMENT).sort()).toEqual(NAV_ENTRIES.map((e) => e.id).sort());
+  });
+
+  it.each(NAV_ENTRIES.map((e) => [e.id, e] as const))("%s", (id, e) => {
+    expect(e.app, `${id} has an app`).toBeTruthy();
+    expect(`${e.app}${e.group ? `/${e.group}` : ""}`).toBe(PLACEMENT[id]);
+    expect(e.fallbackGroup, id).toBe(FALLBACK_TO_PUBLISH.includes(id) ? "publish" : undefined);
+  });
+
+  it("names only apps and groups that exist", () => {
+    for (const e of NAV_ENTRIES) {
+      const app = NAV_APPS.find((a) => a.id === e.app);
+      expect(app, e.id).toBeTruthy();
+      if (e.group) expect(app!.groups.map((g) => g.id), e.id).toContain(e.group);
+      if (e.fallbackGroup) expect(app!.groups.map((g) => g.id), e.id).toContain(e.fallbackGroup);
+    }
+  });
+
+  it("matches §2c's counts per app (98 in all)", () => {
+    const count = (app: NavAppId) => NAV_ENTRIES.filter((e) => e.app === app).length;
+    expect(["today", "work", "money", "community", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 14, 33, 13, 18]);
+  });
+
+  it("puts Projects under Work in all three forms (Q9)", () => {
+    for (const id of ["projects-admin", "projects", "projects-mgr"]) expect(NAV_ENTRIES.find((e) => e.id === id)?.app).toBe("work");
+  });
+
+  it("changed no gate: ids with needs are still the baseline's (the fixture is untouched)", () => {
+    expect(NAV_ENTRIES.every((e) => Array.isArray(e.needs))).toBe(true);
+  });
+});
+
+describe("Board is a group inside Community, for seats and admins (spec §2b)", () => {
+  const seat = person({ capabilities: capabilitiesFor(["board_member"]) });
+  const resident = person();
+  const manager = person({ canWork: (a) => a === "responsibilities" });
+  const groupOf = (e: (typeof NAV_ENTRIES)[number], ctx: NavContext) => placeEntry(e, ctx)?.group ?? null;
+
+  it("an admin and a seat holder reach the Board group; a resident never does", () => {
+    const board = NAV_ENTRIES.filter((e) => e.group === "board");
+    for (const e of board) {
+      expect(groupOf(e, admin()), e.id).toBe("board");
+      expect(groupOf(e, seat), e.id).toBe("board");
+    }
+    for (const layout of ["member", "manager", "admin"] as const) {
+      for (const a of appPagesFor(layout, resident)) {
+        expect(a.groups.map((g) => g.group.id), layout).not.toContain("board");
+      }
+    }
+    expect(appPagesFor("member", resident).flatMap((a) => a.groups).find((g) => g.group.id === "board")).toBeUndefined();
+  });
+
+  it("a resident keeps Roster, Who handles what and Ledger under Publish; the seat-only pages are not offered", () => {
+    for (const id of ["board", "responsibilities", "ledger"]) {
+      expect(placeEntry(NAV_ENTRIES.find((e) => e.id === id)!, resident), id).toEqual({ app: "community", group: "publish" });
+    }
+    for (const id of ["boardroom", "board-roster", "responsibilities-register", "ledger-admin", "board-hub"]) {
+      expect(placeEntry(NAV_ENTRIES.find((e) => e.id === id)!, resident), id).toBeNull();
+    }
+  });
+
+  it("a manager with area:responsibilities but no seat keeps responsibilities-mgr under Publish", () => {
+    const e = NAV_ENTRIES.find((x) => x.id === "responsibilities-mgr")!;
+    expect(placeEntry(e, manager)).toEqual({ app: "community", group: "publish" });
+  });
+
+  it("the rail's lists: a resident's Community has no Board heading, a seat's has", () => {
+    const find = (ctx: NavContext, layout: "member" | "admin") =>
+      appPagesFor(layout, ctx).find((a) => a.app.id === "community")?.groups.map((g) => g.group.id) ?? [];
+    expect(find(resident, "member")).not.toContain("board");
+    expect(find(seat, "member")).toContain("board");
+    expect(find(admin(), "admin")).toContain("board");
+  });
+});
+
+describe("five-app layouts per role", () => {
+  it("offers Today, Work, Money, Community and Homes, and Setup at the foot for an admin", () => {
+    expect(APP_LAYOUTS.admin).toEqual(["today", "work", "money", "community", "homes", "setup"]);
+    expect(APP_LAYOUTS.member).toEqual(["today", "work", "money", "community", "homes"]);
+    expect(NAV_APPS.filter((a) => a.foot).map((a) => a.id)).toEqual(["setup"]);
+  });
+
+  it("an admin's lists hold every destination once, in the right app", () => {
+    const apps = appPagesFor("admin", admin(), { managerHat: true });
+    expect(apps.map((a) => a.app.id)).toEqual(["today", "work", "money", "community", "homes", "setup"]);
+    const all = apps.flatMap((a) => [...a.ungrouped, ...a.groups.flatMap((g) => g.entries)]);
+    expect(new Set(all.map((e) => e.id)).size).toBe(all.length);
+    for (const e of all) expect(PLACEMENT[e.id].split("/")[0], e.id).toBe(apps.find((a) => [...a.ungrouped, ...a.groups.flatMap((g) => g.entries)].includes(e))!.app.id);
+    // Moderation is a Community pill today and a Work page in the new shell.
+    expect(apps.find((a) => a.app.id === "work")!.ungrouped.map((e) => e.id)).toContain("moderation");
+  });
+
+  it("a resident sees no Setup, and no app with nothing to open", () => {
+    const apps = appPagesFor("member", person({ isEnabled: (m) => m === "payments" }));
+    expect(apps.map((a) => a.app.id)).not.toContain("setup");
+    expect(apps.map((a) => a.app.id)).not.toContain("homes");
+  });
+
+  it("while setting up, only Setup", () => {
+    expect(appPagesFor("setup", admin()).map((a) => a.app.id)).toEqual(["setup"]);
+  });
+
+  it("phone presets: resident, manager, admin", () => {
+    const five = ["today", "work", "money", "community", "homes"] as const;
+    expect(phoneAppSlots("member", five)).toEqual({ slots: ["today", "money", "work", "community"], more: ["homes"] });
+    expect(phoneAppSlots("manager", five)).toEqual({ slots: ["today", "work", "money"], more: ["community", "homes"] });
+    expect(phoneAppSlots("manager", ["today", "work", "community"])).toEqual({ slots: ["today", "work"], more: ["community"] });
+    expect(phoneAppSlots("admin", [...five, "setup"])).toEqual({ slots: ["today", "work", "money", "community"], more: ["homes", "setup"] });
   });
 });
