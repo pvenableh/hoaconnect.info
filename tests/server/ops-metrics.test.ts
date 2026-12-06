@@ -190,7 +190,7 @@ describe("platform roles", () => {
   });
 
   it("gives Platform Support reading and support, never money", () => {
-    expect(OPS_PERMISSIONS.app_admin).toEqual(["billing.read", "billing.write", "support"]);
+    expect(OPS_PERMISSIONS.app_admin).toEqual(["billing.read", "billing.write", "support", "features.write"]);
     expect(opsCan("platform_support", "billing.read")).toBe(true);
     expect(opsCan("platform_support", "support")).toBe(true);
     expect(opsCan("platform_support", "billing.write")).toBe(false);

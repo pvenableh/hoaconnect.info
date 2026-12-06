@@ -9,10 +9,10 @@
 // (`useRoles().isPlatformSupport`) can't disagree about the matrix.
 
 export type PlatformRole = "app_admin" | "platform_support";
-export type OpsPermission = "billing.read" | "billing.write" | "support";
+export type OpsPermission = "billing.read" | "billing.write" | "support" | "features.write";
 
 export const OPS_PERMISSIONS: Readonly<Record<PlatformRole, readonly OpsPermission[]>> = {
-  app_admin: ["billing.read", "billing.write", "support"],
+  app_admin: ["billing.read", "billing.write", "support", "features.write"],
   platform_support: ["billing.read", "support"],
 };
 

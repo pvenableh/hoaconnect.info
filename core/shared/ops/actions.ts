@@ -19,7 +19,9 @@ export type OpsAction =
   | "resend_welcome"
   | "send_receipt"
   | "billing_contact"
-  | "view_as";
+  | "view_as"
+  | "feature_lock"
+  | "feature_unlock";
 
 export const OPS_ACTION_LABEL: Readonly<Record<OpsAction, string>> = {
   refund: "Refund",
@@ -37,6 +39,8 @@ export const OPS_ACTION_LABEL: Readonly<Record<OpsAction, string>> = {
   send_receipt: "Email a receipt",
   billing_contact: "Change billing contact",
   view_as: "View as a role",
+  feature_lock: "Lock a feature",
+  feature_unlock: "Unlock a feature",
 };
 
 export const REASON_MIN = 5;

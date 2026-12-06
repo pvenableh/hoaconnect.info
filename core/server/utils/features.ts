@@ -100,3 +100,25 @@ export async function requireFeature(event: H3Event, key: FeatureKey, orgId?: st
 }
 
 export { featureIsOn } from "#core/shared/features/feature-state";
+
+/**
+ * The org's name and parsed locks for the operator route. Unlike the read path,
+ * a missing `feature_locks` field is an error here: a lock that cannot be stored
+ * must not look like it worked.
+ */
+export async function loadFeatureLocks(
+  orgId: string,
+): Promise<{ name: string; locks: Record<string, { reason: string; locked_at: string; by?: string }> }> {
+  const row = (await getTypedDirectus()
+    .request(readItem("hoa_organizations", orgId, { fields: ["id", "name", "feature_locks"] } as any))
+    .catch((err: any) => {
+      const status = err?.response?.status ?? err?.statusCode;
+      if (status === 404) throw createError({ statusCode: 404, message: "Community not found" });
+      throw createError({
+        statusCode: 409,
+        message: "The feature_locks field has not been created yet. Run scripts/add-org-feature-locks-field.ts first.",
+      });
+    })) as any;
+  const raw = row?.feature_locks;
+  return { name: row?.name ?? orgId, locks: raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {} };
+}

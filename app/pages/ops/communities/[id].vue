@@ -8,6 +8,8 @@ import { TRIAL_MAX_DAYS } from "#core/shared/ops/actions";
 import { PREVIEW_ROLES } from "#core/shared/ops/view-as";
 import { BILLING_ROLE, BOARD_TITLE, money, relativeDays, shortDate } from "#core/shared/ops/format";
 import { MANAGER_GRANT_KEYS, grantLabel } from "#core/shared/transition/grants";
+import { MODULE_GROUPS } from "#core/app/composables/useModules";
+import { featureState } from "#core/shared/features/feature-state";
 
 definePageMeta({ middleware: ["auth"], layout: "auth" });
 
@@ -40,7 +42,7 @@ const canTrial = computed(
 /** Whose bill an action touches: the agency's, for an agency-billed community. */
 const whose = computed(() => (c.value?.billingAccount ? `${c.value.billingAccount.name}'s` : `${c.value?.name}'s`));
 
-type Action = "cancel" | "resume" | "trial" | "comp" | "portal" | "reband" | "contact" | "welcome" | "receipt" | "viewas";
+type Action = "feature" | "cancel" | "resume" | "trial" | "comp" | "portal" | "reband" | "contact" | "welcome" | "receipt" | "viewas";
 const action = ref<Action | null>(null);
 const actionOpen = computed({
   get: () => !!action.value,
@@ -52,6 +54,19 @@ const cancelWhen = ref<"period_end" | "now">("period_end");
 const bandSlug = ref("");
 // Billing contact, welcome email, receipt, and "view as" (plan §5).
 const canSupport = computed(() => canOps("support"));
+// Feature locks (calm shell P3b): a locked feature reads as off for the community.
+const canLock = computed(() => canOps("features.write"));
+const featureOrg = computed(() => ({ modules: data.value?.features?.modules, feature_locks: data.value?.features?.locks }));
+const featureRows = computed(() =>
+  MODULE_GROUPS.flatMap((g) =>
+    g.modules.map((m) => ({ ...m, group: g.label, state: featureState(featureOrg.value, m.key) }))
+  )
+);
+const featureTarget = ref<{ key: string; label: string; locked: boolean } | null>(null);
+function startFeature(row: { key: string; label: string }, lock: boolean) {
+  featureTarget.value = { key: row.key, label: row.label, locked: lock };
+  start("feature");
+}
 const contactEmail = ref("");
 const contactName = ref("");
 const welcomeTo = ref<any>(null);
@@ -103,6 +118,25 @@ function startRefund(ch: any) {
 const actionProps = computed(() => {
   const name = c.value?.name ?? "this community";
   switch (action.value) {
+    case "feature": {
+      const t = featureTarget.value;
+      if (!t) return null;
+      return {
+        title: t.locked ? `Lock ${t.label}` : `Unlock ${t.label}`,
+        description: t.locked
+          ? "The community loses this feature and its admins cannot switch it back on. The reason is shown to its admins."
+          : "The community's own switch decides again.",
+        endpoint: `/api/ops/communities/${id.value}/feature-lock`,
+        submitLabel: t.locked ? "Lock" : "Unlock",
+        destructive: t.locked,
+        body: () => ({ key: t.key, locked: t.locked }),
+        confirmation: () => ({
+          title: `${t.locked ? "Lock" : "Unlock"} ${t.label} for ${name}?`,
+          confirmLabel: t.locked ? "Lock" : "Unlock",
+        }),
+        doneMessage: () => (t.locked ? "Locked." : "Unlocked."),
+      };
+    }
     case "cancel":
       return {
         title: "Cancel the subscription",
@@ -511,6 +545,27 @@ async function onDone(res: any) {
             <dd class="t-text">{{ preview.preview.support.contactHoaConnect.length ? preview.preview.support.contactHoaConnect.join(", ") : "No" }}</dd>
           </dl>
         </div>
+      </section>
+
+      <!-- Features: every switch, its state, and the operator lock -->
+      <section class="ios-card mt-6 p-4" data-ops-features>
+        <h2 class="type-card t-text">Features</h2>
+        <ul class="mt-3 divide-y t-border">
+          <li v-for="row in featureRows" :key="row.key" class="flex items-center gap-3 py-2" :class="row.parent ? 'pl-6' : ''">
+            <span class="min-w-0 flex-1">
+              <span class="type-body t-text">{{ row.label }}</span>
+              <span class="type-meta t-text-muted"> · {{ row.group }}</span>
+              <span v-if="row.state.state === 'locked'" class="type-meta block text-warning">
+                Locked{{ row.state.via ? ` (through ${row.state.via})` : "" }}: {{ row.state.reason }}
+              </span>
+              <span v-else-if="row.state.state === 'off'" class="type-meta block t-text-muted">Off{{ row.state.via ? ` (through ${row.state.via})` : " (their choice)" }}</span>
+            </span>
+            <template v-if="canLock">
+              <AppButton v-if="data?.features?.locks?.[row.key]" variant="outline" size="sm" @click="startFeature(row, false)">Unlock</AppButton>
+              <AppButton v-else variant="outline" size="sm" @click="startFeature(row, true)">Lock</AppButton>
+            </template>
+          </li>
+        </ul>
       </section>
 
       <OpsActionDialog v-if="actionProps" v-model:open="actionOpen" v-bind="actionProps" @done="onDone">

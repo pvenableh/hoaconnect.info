@@ -7,6 +7,7 @@
 // no contact fields, because they act for the community), and the billing
 // account's members when agency-billed. Other residents appear only as counts.
 import { readItem, readItems } from "@directus/sdk";
+import { loadFeatureOrg } from "#core/server/utils/features";
 import { HELPER_AREA_KEYS, isHelperArea } from "#core/shared/roles/area-grants";
 import { requireOpsPermission } from "#core/server/utils/admin-auth";
 import {
@@ -313,6 +314,9 @@ export default defineEventHandler(async (event) => {
     .slice(0, 20);
   const adminSignIns = people.hoaAdmins.map((a) => a.lastSignInAt).filter((t): t is string => !!t).sort();
 
+  // Feature switches and operator locks (Q15). Tolerant of the column not existing yet.
+  const featureOrg = await loadFeatureOrg(id).catch(() => ({ modules: null, feature_locks: null }));
+
   return {
     community: {
       id: org.id,
@@ -326,6 +330,7 @@ export default defineEventHandler(async (event) => {
       signupAt: org.date_created ?? null,
       billingAccount: account ? { id: account.id, name: account.name, seatsPurchased: account.seats_purchased ?? null } : null,
     },
+    features: { modules: featureOrg.modules ?? null, locks: featureOrg.feature_locks ?? null },
     people,
     billing: {
       source: accountId ? "billing_account" : "organization",
