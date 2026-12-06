@@ -211,6 +211,7 @@ watch(
     <BoardroomLiveSessions :sessions="otherLive" :busy="room.busy.value" @join="joinLive" />
 
     <BoardroomAgenda
+      v-if="layer.enabled.value"
       v-model:subject="subject"
       v-model:topic="topic"
       :busy="drafting"
@@ -288,7 +289,7 @@ watch(
       </div>
     </template>
 
-    <div v-else class="ios-card p-8 text-center">
+    <div v-else-if="layer.enabled.value" class="ios-card p-8 text-center">
       <span
         class="mx-auto mb-3 w-12 h-12 rounded-2xl t-bg-subtle flex items-center justify-center"
         aria-hidden="true"

@@ -9,7 +9,7 @@ const props = defineProps<{
   prompts?: string[];
 }>();
 
-const { open, openWith } = useAiAssistant();
+const { open, openWith, askOn } = useAiAssistant();
 
 const DEFAULT_PROMPTS: Record<string, string[]> = {
   member: ["Summarize this member's account", "Any open requests for this member?"],
@@ -28,7 +28,7 @@ const pills = computed(() =>
 </script>
 
 <template>
-  <div class="ios-card rounded-2xl t-bg-subtle p-4 space-y-3">
+  <div v-if="askOn" class="ios-card rounded-2xl t-bg-subtle p-4 space-y-3">
     <div class="flex items-center gap-2.5">
       <span class="t-icon-chip"><Icon name="lucide:sparkles" class="w-4 h-4" /></span>
       <div class="min-w-0 flex-1">

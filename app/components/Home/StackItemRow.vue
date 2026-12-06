@@ -41,6 +41,9 @@ const emit = defineEmits<{
 }>();
 
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
+// "Off means off": no Propose button without the Notices feature.
+const { isEnabled: isFeatureEnabled } = useModules();
+const aiNoticesOn = computed(() => isFeatureEnabled("ai_notices"));
 
 const dotClass = computed(() =>
   props.item.domain ? DOMAIN_DOT[props.item.domain] : "bg-[var(--theme-text-muted)]"
@@ -102,7 +105,7 @@ function openRoute() {
       >
         <template v-if="item.kind === 'notice'">
           <AppButton
-            v-if="item.notice?.proposedAction"
+            v-if="aiNoticesOn && item.notice?.proposedAction"
             size="sm"
             class="rounded-md"
             :disabled="proposingId === item.notice.id"
