@@ -102,7 +102,7 @@ async function apply() {
       <p class="text-sm t-text">{{ pickedDef.blurb }}</p>
       <ul class="flex flex-wrap gap-1.5">
         <li v-for="f in pickedFeatures" :key="f">
-          <AppBadge variant="secondary">{{ FINANCE_FEATURE_LABELS[f] }}</AppBadge>
+          <span class="type-meta t-text-secondary">{{ FINANCE_FEATURE_LABELS[f] }}</span>
         </li>
       </ul>
       <p v-if="dirty && gained.length" class="text-sm t-text-muted">Adds {{ gained.map((f) => FINANCE_FEATURE_LABELS[f]).join(", ") }}.</p>
@@ -118,8 +118,8 @@ async function apply() {
     <p v-if="disabled && dirty" class="text-xs t-text-muted">Save the module changes below first.</p>
 
     <div v-if="dirty" class="flex justify-end gap-2">
-      <AppButton variant="outline" class="rounded-full" :disabled="saving" @click="picked = current">Cancel</AppButton>
-      <AppButton class="rounded-full" :disabled="saving || disabled" data-testid="finance-level-apply" @click="apply">
+      <AppButton variant="outline" class="rounded-md" :disabled="saving" @click="picked = current">Cancel</AppButton>
+      <AppButton class="rounded-md" :disabled="saving || disabled" data-testid="finance-level-apply" @click="apply">
         <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         Use {{ pickedDef.label }}
       </AppButton>

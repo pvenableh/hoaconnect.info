@@ -84,7 +84,7 @@ const diffText = (d: DepositRow) => {
         <div class="min-w-0 flex-1 space-y-0.5">
           <p class="flex flex-wrap items-center gap-2 text-sm font-medium t-text">
             <span>{{ d.reference ? `Slip ${d.reference}` : "Deposit" }}</span>
-            <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="STATUS[d.status]?.cls">{{ STATUS[d.status]?.label ?? d.status }}</span>
+            <span class="rounded-md px-2 py-0.5 text-xs font-medium" :class="STATUS[d.status]?.cls">{{ STATUS[d.status]?.label ?? d.status }}</span>
           </p>
           <p class="text-xs t-text-muted tabular-nums">
             {{ d.count }} {{ d.count === 1 ? "payment" : "payments" }}<template v-if="d.depositDate"> · deposited {{ fdate(d.depositDate) }}</template>

@@ -168,7 +168,7 @@ async function disconnect() {
       </div>
 
       <template v-else-if="qbo && selectedOrgId">
-        <AppSegmentedControl v-if="tabs.length > 1" v-model="tab" :items="tabs" label="QuickBooks sections" />
+        <AppTabLine v-if="tabs.length > 1" v-model="tab" :items="tabs" label="QuickBooks sections" />
 
         <template v-if="tab === 'status'">
           <!-- Not connected -->
@@ -202,7 +202,7 @@ async function disconnect() {
               <div class="min-w-0 flex-1 space-y-1">
                 <h2 id="qbo-company" class="type-card t-text flex flex-wrap items-center gap-2">
                   <span class="truncate">{{ link.companyName ?? "QuickBooks" }}</span>
-                  <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="LINK_STATUS[link.status]?.cls ?? 't-bg-subtle t-text-muted'">{{ LINK_STATUS[link.status]?.label ?? link.status }}</span>
+                  <span class="rounded-md px-2 py-0.5 text-xs font-medium" :class="LINK_STATUS[link.status]?.cls ?? 't-bg-subtle t-text-muted'">{{ LINK_STATUS[link.status]?.label ?? link.status }}</span>
                 </h2>
                 <p class="text-xs t-text-muted">
                   QuickBooks leads<template v-if="link.environment === 'demo'"> · Sample company</template><template v-else-if="link.environment === 'sandbox'"> · Test company</template>

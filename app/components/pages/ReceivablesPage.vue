@@ -52,15 +52,13 @@ const startClose = (d: DepositRow) => {
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Receivables" description="Record the cheques and transfers that arrive, group them into bank deposits, and see who owes what.">
-        <template v-if="canRecord && selectedOrgId" #actions>
-          <AppButton size="sm" class="rounded-full" data-testid="record-payment" @click="recordOpen = true">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Record Payment
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Receivables"
+        description="Record the cheques and transfers that arrive, group them into bank deposits, and see who owes what."
+        :primary="canRecord && selectedOrgId ? { label: 'Record payment', icon: 'lucide:plus', testid: 'record-payment', onSelect: () => (recordOpen = true) } : undefined"
+      />
 
-      <AppSegmentedControl v-model="tab" :items="TABS" label="Receivables views" />
+      <AppTabLine v-model="tab" :items="TABS" label="Receivables views" />
 
       <template v-if="selectedOrgId">
         <ReceivablesReceiveTab v-if="tab === 'receive'" :org-id="selectedOrgId" :can-record="canRecord" :version="version" @close="startClose" @changed="changed" />

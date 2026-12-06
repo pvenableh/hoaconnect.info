@@ -240,14 +240,14 @@ const AGING_COLS = [
 <template>
   <div class="space-y-6">
     <div class="flex justify-end">
-      <AppButton variant="outline" size="sm" class="rounded-full" :disabled="pdfBusy" data-testid="reports-export-pdf" @click="exportPdf">
+      <AppButton variant="outline" size="sm" class="rounded-md" :disabled="pdfBusy" data-testid="reports-export-pdf" @click="exportPdf">
         <Icon :name="pdfBusy ? 'lucide:loader-2' : 'lucide:file-down'" class="w-3.5 h-3.5 mr-1" :class="pdfBusy && 'animate-spin'" />
         PDF
       </AppButton>
     </div>
     <div v-if="showFunds" class="flex items-center gap-2 justify-end">
       <label for="reports-fund" class="text-xs uppercase tracking-wide t-text-muted">Fund</label>
-      <select id="reports-fund" v-model="fundFilter" class="rounded-full border border-black/10 dark:border-white/15 bg-transparent px-3 py-1 text-sm" data-testid="reports-fund-filter">
+      <select id="reports-fund" v-model="fundFilter" class="rounded-md border border-black/10 dark:border-white/15 bg-transparent px-3 py-1 text-sm" data-testid="reports-fund-filter">
         <option value="">All funds</option>
         <option v-for="f in funds" :key="f.id" :value="f.id">{{ f.name }}</option>
       </select>
@@ -332,7 +332,7 @@ const AGING_COLS = [
               :class="{ 'filter-pill--active': range === opt.key }"
             >{{ opt.label }}</button>
           </div>
-          <AppButton variant="outline" size="sm" class="rounded-full" :disabled="!series.length" @click="exportMonthly">
+          <AppButton variant="outline" size="sm" class="rounded-md" :disabled="!series.length" @click="exportMonthly">
             <Icon name="lucide:download" class="w-3.5 h-3.5 mr-1" /> CSV
           </AppButton>
         </div>
@@ -409,7 +409,7 @@ const AGING_COLS = [
           <h3 class="font-semibold t-text">Delinquency aging<template v-if="fundLabel"> — {{ fundLabel }}</template></h3>
           <p class="text-xs t-text-muted">Unpaid charges by days past due, as of {{ fdate(asOf) }}{{ showFunds ? ", across all funds" : "" }}.</p>
         </div>
-        <AppButton variant="outline" size="sm" class="rounded-full" :disabled="!aging.rows.length" @click="exportDelinquency">
+        <AppButton variant="outline" size="sm" class="rounded-md" :disabled="!aging.rows.length" @click="exportDelinquency">
           <Icon name="lucide:download" class="w-3.5 h-3.5 mr-1" /> CSV
         </AppButton>
       </div>

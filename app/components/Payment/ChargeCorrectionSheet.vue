@@ -208,8 +208,8 @@ const memberName = (m: HoaMember) => [m.first_name, m.last_name].filter(Boolean)
       </div>
 
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="outline" class="rounded-full" @click="emit('update:open', false)">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-full" :disabled="!canSend || busy">
+        <AppButton type="button" variant="outline" class="rounded-md" @click="emit('update:open', false)">Cancel</AppButton>
+        <AppButton type="submit" class="rounded-md" :disabled="!canSend || busy">
           <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           {{ mode === "edit" ? "Save" : mode === "waive" ? "Ask to Waive" : "Ask to Move" }}
         </AppButton>

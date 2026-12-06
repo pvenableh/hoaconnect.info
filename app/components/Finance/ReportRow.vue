@@ -41,8 +41,8 @@ const STATUS: Record<string, string> = { draft: "Draft", published: "Published",
         <p class="font-medium t-text flex flex-wrap items-center gap-2">
           <span class="truncate">{{ report.title }}</span>
           <template v-if="books">
-            <AppBadge :variant="report.status === 'published' ? 'default' : 'secondary'">{{ STATUS[report.status ?? ''] ?? report.status }}</AppBadge>
-            <AppBadge v-if="report.audience === 'board'" variant="outline">Board only</AppBadge>
+            <AppStatusDot :tone="report.status === 'published' ? 'good' : 'neutral'" :label="STATUS[report.status ?? ''] ?? report.status ?? ''" />
+            <span v-if="report.audience === 'board'" class="type-meta t-text-muted">Board only</span>
           </template>
         </p>
         <p class="text-sm t-text-muted">

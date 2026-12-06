@@ -223,7 +223,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
             <div class="min-w-0 flex-1 space-y-1">
               <h2 :id="`bank-${c.id}`" class="type-card t-text flex flex-wrap items-center gap-2">
                 <span class="truncate">{{ c.label ?? "Bank" }}</span>
-                <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="STATUS[c.status ?? 'active']?.cls ?? 't-bg-subtle t-text-muted'">
+                <span class="rounded-md px-2 py-0.5 text-xs font-medium" :class="STATUS[c.status ?? 'active']?.cls ?? 't-bg-subtle t-text-muted'">
                   {{ STATUS[c.status ?? "active"]?.label ?? c.status }}
                 </span>
               </h2>
@@ -256,8 +256,8 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
                 <div class="min-w-0 flex-1">
                   <p class="font-medium t-text flex flex-wrap items-center gap-2">
                     <span class="truncate">{{ accountLabel(a) }}</span>
-                    <span v-if="a.status === 'hidden'" class="rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Hidden</span>
-                    <span v-else-if="a.status === 'disconnected'" class="rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Disconnected</span>
+                    <span v-if="a.status === 'hidden'" class="rounded-md px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Hidden</span>
+                    <span v-else-if="a.status === 'disconnected'" class="rounded-md px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Disconnected</span>
                   </p>
                   <p v-if="a.subtype" class="text-xs t-text-muted capitalize">{{ a.subtype }}</p>
                 </div>

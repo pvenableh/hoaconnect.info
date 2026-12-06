@@ -16,8 +16,8 @@ const LOCK = { reason: "Not in your plan", locked_at: "2026-12-06T15:04:05Z", by
 const AI_CHILDREN = ["ai_ask", "ai_draft", "ai_notices", "ai_director"];
 
 // Finance keys are governed by the finance level (Setup, Funds) and have no row;
-// `projects` gets its Work row from P3c (spec Q9).
-const EXEMPT_NEEDS = new Set(["funds", "receivables", "bank_feed", "quickbooks", "projects"]);
+// `projects` has its row (spec Q9, P3c).
+const EXEMPT_NEEDS = new Set(["funds", "receivables", "bank_feed", "quickbooks"]);
 
 describe("featureState", () => {
   it("reads a missing key, a null org and a null column as on", () => {

@@ -185,7 +185,7 @@ async function voidTransfer(t: Transfer) {
               <template v-else>Proposed {{ fdate(t.date_created) }}</template>
             </p>
           </div>
-          <span class="rounded-full px-2 py-0.5 text-xs font-medium shrink-0" :class="STATUS[t.status]?.class" :data-status="t.status">
+          <span class="rounded-md px-2 py-0.5 text-xs font-medium shrink-0" :class="STATUS[t.status]?.class" :data-status="t.status">
             {{ STATUS[t.status]?.text ?? t.status }}
           </span>
         </div>
@@ -226,8 +226,8 @@ async function voidTransfer(t: Transfer) {
         <p v-if="draft.from && draft.from === draft.to" class="text-sm text-warning">Pick two different funds.</p>
         <p v-if="proposeError" role="alert" class="text-sm text-destructive">{{ proposeError }}</p>
         <div class="flex justify-end gap-2">
-          <AppButton type="button" variant="outline" class="rounded-full" @click="proposeOpen = false">Cancel</AppButton>
-          <AppButton type="submit" class="rounded-full" :disabled="!canPropose || proposing">Propose</AppButton>
+          <AppButton type="button" variant="outline" class="rounded-md" @click="proposeOpen = false">Cancel</AppButton>
+          <AppButton type="submit" class="rounded-md" :disabled="!canPropose || proposing">Propose</AppButton>
         </div>
       </form>
     </AppBottomSheet>
@@ -247,8 +247,8 @@ async function voidTransfer(t: Transfer) {
         </div>
         <p v-if="doneError" role="alert" class="text-sm text-destructive">{{ doneError }}</p>
         <div class="flex justify-end gap-2">
-          <AppButton type="button" variant="outline" class="rounded-full" @click="doneFor = null">Cancel</AppButton>
-          <AppButton type="submit" class="rounded-full" :disabled="doneBusy">Record</AppButton>
+          <AppButton type="button" variant="outline" class="rounded-md" @click="doneFor = null">Cancel</AppButton>
+          <AppButton type="submit" class="rounded-md" :disabled="doneBusy">Record</AppButton>
         </div>
       </form>
     </AppBottomSheet>

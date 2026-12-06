@@ -161,7 +161,7 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
         description="Money going out needs two of the President, Treasurer and Secretary, or a majority of the board, and never the person who asked for it."
       />
 
-      <AppSegmentedControl v-model="view" :items="views" label="Which approvals" />
+      <AppTabLine v-model="view" :items="views" label="Which approvals" />
 
       <div v-if="pending && !items.length" class="ios-card p-6 t-text-muted text-sm">Loading…</div>
 
@@ -186,8 +186,8 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
             </div>
             <div v-if="!(view === 'open' && a.state === 'pending') || paidEarly(a)" class="flex flex-col items-end gap-1">
               <!-- Under "Waiting" every card is waiting; the pill speaks only where states mix. -->
-              <span v-if="!(view === 'open' && a.state === 'pending')" class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="STATE_CLASS[a.state]">{{ stateLabel(a) }}</span>
-              <span v-if="paidEarly(a)" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-full px-2 py-0.5 text-xs font-medium">
+              <span v-if="!(view === 'open' && a.state === 'pending')" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="STATE_CLASS[a.state]">{{ stateLabel(a) }}</span>
+              <span v-if="paidEarly(a)" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-md px-2 py-0.5 text-xs font-medium">
                 <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
               </span>
             </div>
@@ -210,8 +210,8 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
           </ul>
 
           <div v-if="a.canDecide" class="flex justify-end gap-2 pt-1">
-            <AppButton variant="outline" class="rounded-full" :disabled="busy === a.id" @click="decide(a, 'reject')">Reject</AppButton>
-            <AppButton class="rounded-full" :disabled="busy === a.id" @click="decide(a, 'approve')">Approve</AppButton>
+            <AppButton variant="outline" class="rounded-md" :disabled="busy === a.id" @click="decide(a, 'reject')">Reject</AppButton>
+            <AppButton class="rounded-md" :disabled="busy === a.id" @click="decide(a, 'approve')">Approve</AppButton>
           </div>
         </article>
       </div>

@@ -165,13 +165,13 @@ const statusClass = (r: ChargeRow) =>
               </p>
             </div>
             <span
-              class="inline-flex shrink-0 px-2 py-0.5 rounded-full text-xs font-medium"
+              class="inline-flex shrink-0 px-2 py-0.5 rounded-md text-xs font-medium"
               :class="statusClass(charge)"
               data-testid="charge-status"
             >{{ statusLabel(charge) }}</span>
           </div>
           <div v-if="open && payable" class="mt-4">
-            <AppButton class="rounded-full w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
+            <AppButton class="rounded-md w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
               <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> {{ (detail?.credit ?? 0) > 0 ? "Pay" : `Pay ${currency(due)}` }}
             </AppButton>
           </div>
@@ -181,7 +181,7 @@ const statusClass = (r: ChargeRow) =>
         <section v-if="receipt" class="space-y-3" data-receipt data-testid="charge-receipt">
           <div class="flex items-center justify-between gap-3">
             <h2 class="type-section">Receipt</h2>
-            <AppButton variant="outline" size="sm" class="rounded-full print:hidden" data-testid="charge-print" @click="printReceipt">
+            <AppButton variant="outline" size="sm" class="rounded-md print:hidden" data-testid="charge-print" @click="printReceipt">
               <Icon name="lucide:printer" class="mr-1.5 h-4 w-4" /> Print receipt
             </AppButton>
           </div>
@@ -280,7 +280,7 @@ const statusClass = (r: ChargeRow) =>
             >
               <div class="min-w-0">
                 <p class="t-text text-sm font-medium truncate">{{ fee.title }}</p>
-                <span class="inline-flex mt-1 px-2 py-0.5 rounded-full text-xs font-medium" :class="statusClass(fee)">{{ statusLabel(fee) }}</span>
+                <span class="inline-flex mt-1 px-2 py-0.5 rounded-md text-xs font-medium" :class="statusClass(fee)">{{ statusLabel(fee) }}</span>
                 <p v-if="!isWaivedRow(fee) && note(fee)" class="text-xs t-text-muted mt-1">{{ note(fee) }}</p>
               </div>
               <span class="t-text text-sm tabular-nums shrink-0">{{ currency(fee.amount) }}</span>

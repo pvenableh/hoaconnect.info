@@ -102,7 +102,7 @@ async function save() {
           <li v-for="r in group.rows" :key="r.id" class="p-3 sm:p-4 space-y-2" :data-map="`${group.kind}-${r.qboId}`">
             <p class="font-medium t-text flex flex-wrap items-center gap-2">
               <span class="truncate">{{ r.name }}</span>
-              <span v-if="!r.mapped" class="rounded-full px-2 py-0.5 text-xs font-medium bg-warning/15 text-warning">Not mapped</span>
+              <span v-if="!r.mapped" class="rounded-md px-2 py-0.5 text-xs font-medium bg-warning/15 text-warning">Not mapped</span>
             </p>
             <div class="grid gap-3 sm:grid-cols-2">
               <div v-if="canEdit" class="space-y-1">

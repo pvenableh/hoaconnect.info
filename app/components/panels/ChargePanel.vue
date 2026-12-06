@@ -84,7 +84,7 @@ const timeline = computed(() => {
       <AppButton
         v-if="canWrite"
         size="sm"
-        class="rounded-full"
+        class="rounded-md"
         :disabled="markingId === charge.id"
         @click="recordOpen = true"
       >
@@ -136,7 +136,7 @@ const timeline = computed(() => {
       <div class="charge-panel__summary">
         <div class="flex flex-col items-start gap-1">
           <span
-            class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
+            class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
             :class="chargeStatusClass(charge)"
           >
             {{ chargeStatusLabel(charge) }}

@@ -108,7 +108,7 @@ async function save(publish: boolean) {
         <Label>PDF</Label>
         <input ref="picker" type="file" accept="application/pdf" class="hidden" data-testid="report-file" @change="onPicked" />
         <div class="flex items-center gap-3">
-          <AppButton type="button" variant="outline" class="rounded-full" @click="picker?.click()">
+          <AppButton type="button" variant="outline" class="rounded-md" @click="picker?.click()">
             <Icon name="lucide:paperclip" class="w-4 h-4 mr-1.5" />
             {{ file ? "Choose another" : "Choose PDF" }}
           </AppButton>
@@ -163,12 +163,12 @@ async function save(publish: boolean) {
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="report-upload-error">{{ error }}</p>
 
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="outline" class="rounded-full" :disabled="!!saving" @click="open = false">Cancel</AppButton>
-        <AppButton type="button" variant="outline" class="rounded-full" :disabled="!canSave" data-testid="report-save-draft" @click="save(false)">
+        <AppButton type="button" variant="outline" class="rounded-md" :disabled="!!saving" @click="open = false">Cancel</AppButton>
+        <AppButton type="button" variant="outline" class="rounded-md" :disabled="!canSave" data-testid="report-save-draft" @click="save(false)">
           <Icon v-if="saving === 'draft'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           Save Draft
         </AppButton>
-        <AppButton type="submit" class="rounded-full" :disabled="!canSave" data-testid="report-publish">
+        <AppButton type="submit" class="rounded-md" :disabled="!canSave" data-testid="report-publish">
           <Icon v-if="saving === 'publish'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           Publish
         </AppButton>

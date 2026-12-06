@@ -190,8 +190,8 @@ const memberName = (m: HoaMember) =>
     </div>
 
     <div class="flex justify-end gap-2">
-      <AppButton type="button" variant="outline" class="rounded-full" @click="cancel">Cancel</AppButton>
-      <AppButton type="submit" class="rounded-full" :disabled="!canSave || saving">
+      <AppButton type="button" variant="outline" class="rounded-md" @click="cancel">Cancel</AppButton>
+      <AppButton type="submit" class="rounded-md" :disabled="!canSave || saving">
         <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         {{ recurring ? "Create recurring charge" : "Create charge" }}
       </AppButton>

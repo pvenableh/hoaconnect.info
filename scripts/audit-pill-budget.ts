@@ -46,8 +46,9 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * 2026-12-06 (P2c) — 377: Homes pages on the calm primitives (Members: split primary, ⋯,
  * tab line, status dots; vendors/spaces/security tab lines; unit forms 8px).
  * 2026-12-06 (P2d) — 306: Work pages (requests, projects, teams, inquiries, leads, moderation).
+ * 2026-12-06 (P2e) — 235: Money pages (one primary, tab lines, 8px actions and chips; stat cards stay).
  */
-const BASELINE = 306;
+const BASELINE = 235;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");

@@ -275,14 +275,10 @@ const expenseStack = computed(() =>
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Expenses">
-        <template #actions>
-          <AppButton v-if="canEnter" class="rounded-full" @click="openCreate">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-            Add expense
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Expenses"
+        :primary="canEnter ? { label: 'Add expense', icon: 'lucide:plus', onSelect: openCreate } : undefined"
+      />
 
       <div class="ios-card p-5">
         <p class="text-xs uppercase tracking-wide t-text-muted">{{ categoryFilter === 'all' ? 'Total' : CAT_LABEL[categoryFilter] }}</p>
@@ -351,15 +347,15 @@ const expenseStack = computed(() =>
           </div>
         </div>
         <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="outline" class="rounded-full" @click="showForm = false">Cancel</AppButton>
+          <AppButton variant="outline" class="rounded-md" @click="showForm = false">Cancel</AppButton>
           <template v-if="isDraft">
-            <AppButton variant="outline" class="rounded-full" :disabled="!canSave || saving" @click="save(false)">Save Draft</AppButton>
-            <AppButton class="rounded-full" :disabled="!canSave || saving" @click="save(true)">
+            <AppButton variant="outline" class="rounded-md" :disabled="!canSave || saving" @click="save(false)">Save Draft</AppButton>
+            <AppButton class="rounded-md" :disabled="!canSave || saving" @click="save(true)">
               <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
               Submit for Approval
             </AppButton>
           </template>
-          <AppButton v-else class="rounded-full" :disabled="!canSave || saving" @click="save(false)">
+          <AppButton v-else class="rounded-md" :disabled="!canSave || saving" @click="save(false)">
             <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             Save Changes
           </AppButton>
@@ -369,7 +365,7 @@ const expenseStack = computed(() =>
       <!-- Category filter: a Select, as plan §2.3 asks of any filter but the one status filter -->
       <div>
         <Select v-model="categoryFilter">
-          <AppSelectTrigger class="w-44 rounded-full" aria-label="Category">
+          <AppSelectTrigger class="w-44 rounded-md" aria-label="Category">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -397,11 +393,11 @@ const expenseStack = computed(() =>
             <span v-if="row.vendor" class="t-text-muted text-xs ml-2">{{ row.vendor }}</span>
             <span
               v-if="projectName(idOf(row.project))"
-              class="inline-flex items-center gap-1 t-bg-subtle rounded-full px-1.5 py-0.5 type-micro t-text-accent ml-2 align-middle"
+              class="inline-flex items-center gap-1 t-bg-subtle rounded-md px-1.5 py-0.5 type-micro t-text-accent ml-2 align-middle"
             >
               <Icon name="lucide:rocket" class="w-2.5 h-2.5" />{{ projectName(idOf(row.project)) }}
             </span>
-            <span v-if="row.paid_without_approval" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-full px-2 py-0.5 text-xs font-medium ml-2 align-middle">
+            <span v-if="row.paid_without_approval" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-md px-2 py-0.5 text-xs font-medium ml-2 align-middle">
               <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
             </span>
           </template>
@@ -416,7 +412,7 @@ const expenseStack = computed(() =>
           </template>
           <template #cell-status="{ row }">
             <div class="flex flex-col items-start gap-0.5">
-              <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="STATUS_CLASS[row.status as string]">
+              <span class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="STATUS_CLASS[row.status as string]">
                 {{ STATUS_LABEL[row.status as string] ?? row.status }}
               </span>
               <span v-if="approvalLine(asRow(row))" class="text-xs t-text-muted">{{ approvalLine(asRow(row)) }}</span>

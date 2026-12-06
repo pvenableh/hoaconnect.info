@@ -217,7 +217,7 @@ const TYPE_LABEL: Record<string, string> = {
           </p>
         </template>
         <template v-if="isEnabled('receivables') && memberId" #actions>
-          <AppButton variant="outline" size="sm" class="rounded-full" :disabled="statementBusy" data-testid="payments-statement" @click="saveStatement">
+          <AppButton variant="outline" size="sm" class="rounded-md" :disabled="statementBusy" data-testid="payments-statement" @click="saveStatement">
             <Icon v-if="statementBusy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             <Icon v-else name="lucide:file-down" class="w-4 h-4 mr-1.5" />
             Download Statement
@@ -278,11 +278,11 @@ const TYPE_LABEL: Record<string, string> = {
                     >{{ request.title }}</NuxtLink>
                   </h3>
                   <span
-                    class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
+                    class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
                     :class="statusClass(request)"
                   >{{ statusLabel(request) }}</span>
-                  <span v-if="request.source === 'quickbooks'" class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
-                  <span v-else-if="request.counted === false" class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium t-bg-subtle t-text-muted" data-testid="before-quickbooks">Before QuickBooks, not counted</span>
+                  <span v-if="request.source === 'quickbooks'" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
+                  <span v-else-if="request.counted === false" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted" data-testid="before-quickbooks">Before QuickBooks, not counted</span>
                 </div>
                 <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
                 <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-sm t-text-muted mt-2">
@@ -319,7 +319,7 @@ const TYPE_LABEL: Record<string, string> = {
             </div>
 
             <div v-if="payable(request)" class="mt-4 relative z-10 w-fit">
-              <AppButton class="rounded-full" @click="payRequest(request)">
+              <AppButton class="rounded-md" @click="payRequest(request)">
                 <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay Now
               </AppButton>
             </div>

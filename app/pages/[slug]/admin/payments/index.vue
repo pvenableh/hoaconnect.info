@@ -265,19 +265,15 @@ const TYPE_FILTERS = [
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader :eyebrow="navEntry('payments')?.label" title="Payments">
+      <AppPageHeader
+        :eyebrow="navEntry('payments')?.label"
+        title="Payments"
+        :primary="canWrite ? { label: 'New charge', icon: 'lucide:plus', onSelect: openNew } : undefined"
+        :more="[{ label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') }]"
+      >
         <!-- For whoever charges: a board member reading the books takes no card payment here. -->
         <template v-if="canWrite" #meta>
           <PaymentStripeModeBadge />
-        </template>
-        <template #actions>
-          <AppHeaderMore
-            :items="[{ label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') }]"
-          />
-          <AppButton v-if="canWrite" class="rounded-full" @click="openNew">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-            New charge
-          </AppButton>
         </template>
       </AppPageHeader>
 
@@ -317,13 +313,7 @@ const TYPE_FILTERS = [
 
       <!-- Views -->
       <div class="flex flex-wrap items-center gap-2">
-        <AppSegmentedControl v-model="tab" :items="TABS" label="Finances views" />
-        <!-- A phone has Manage expenses under the header's More; this row stays for the tabs. -->
-        <NuxtLink :to="buildOrgPath('/admin/expenses')" class="ml-auto hidden sm:block">
-          <AppButton variant="outline" class="rounded-full">
-            <Icon name="lucide:receipt" class="w-4 h-4 mr-1.5" /> Manage expenses
-          </AppButton>
-        </NuxtLink>
+        <AppTabLine v-model="tab" :items="TABS" label="Finances views" />
       </div>
 
       <!-- Overview tab -->
@@ -435,13 +425,13 @@ const TYPE_FILTERS = [
               @select="(r: any) => (activeStatus === r.status ? clear() : setStatus(r.status))"
             />
           </div>
-          <AppButton v-if="isFiltered" variant="outline" size="sm" class="rounded-full" @click="clear()">
+          <AppButton v-if="isFiltered" variant="outline" size="sm" class="rounded-md" @click="clear()">
             Clear filter
           </AppButton>
         </template>
         <template #filters>
           <Select v-model="charges.filters.type">
-            <AppSelectTrigger class="w-40 rounded-full" aria-label="Charge type">
+            <AppSelectTrigger class="w-40 rounded-md" aria-label="Charge type">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -464,7 +454,7 @@ const TYPE_FILTERS = [
           <span class="font-medium t-text">{{ currency(value as number) }}</span>
         </template>
         <template #cell-status="{ row }">
-          <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="chargeStatusClass(row)">
+          <span class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="chargeStatusClass(row)">
             {{ chargeStatusLabel(row) }}
           </span>
         </template>

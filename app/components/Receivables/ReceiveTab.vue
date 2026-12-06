@@ -97,10 +97,10 @@ const running = computed(() => {
             <p v-else class="text-sm t-text-muted">Open one to group the cheques you take to the bank together.</p>
           </div>
           <div v-if="canRecord" class="flex gap-2">
-            <AppButton v-if="deposit" variant="outline" size="sm" class="rounded-full" :disabled="!deposit.count" data-testid="close-deposit" @click="emit('close', deposit)">
+            <AppButton v-if="deposit" variant="outline" size="sm" class="rounded-md" :disabled="!deposit.count" data-testid="close-deposit" @click="emit('close', deposit)">
               <Icon name="lucide:landmark" class="w-4 h-4 mr-1.5" /> Close Deposit
             </AppButton>
-            <AppButton v-else variant="outline" size="sm" class="rounded-full" :disabled="opening" data-testid="open-deposit-btn" @click="openDeposit">
+            <AppButton v-else variant="outline" size="sm" class="rounded-md" :disabled="opening" data-testid="open-deposit-btn" @click="openDeposit">
               <Icon v-if="opening" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
               <Icon v-else name="lucide:plus" class="w-4 h-4 mr-1.5" /> Open a Deposit
             </AppButton>

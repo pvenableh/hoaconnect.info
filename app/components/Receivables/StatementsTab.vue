@@ -60,7 +60,7 @@ async function save() {
       </div>
       <p v-if="badRange" class="text-sm text-destructive">The start is after the end.</p>
       <div class="flex justify-end">
-        <AppButton type="submit" class="rounded-full" :disabled="!subject || badRange || busy" data-testid="st-download">
+        <AppButton type="submit" class="rounded-md" :disabled="!subject || badRange || busy" data-testid="st-download">
           <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           <Icon v-else name="lucide:file-down" class="w-4 h-4 mr-1.5" />
           Download PDF

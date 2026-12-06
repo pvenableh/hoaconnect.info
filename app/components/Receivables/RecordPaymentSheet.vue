@@ -296,7 +296,7 @@ async function save() {
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium t-text">
                 {{ c.title || "Charge" }}
-                <span v-if="c.source === 'quickbooks'" class="ml-1 rounded-full px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
+                <span v-if="c.source === 'quickbooks'" class="ml-1 rounded-md px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
               </p>
               <p class="text-xs t-text-muted tabular-nums">
                 Due {{ fdate(c.dueDate) }} · owes {{ centsMoney(c.remainingCents) }}<template v-if="multipleFunds"> · {{ c.fundName }}</template>
@@ -353,8 +353,8 @@ async function save() {
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="rp-error">{{ error }}</p>
 
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="outline" class="rounded-full" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-full" :disabled="!canSave" data-testid="rp-save">
+        <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
+        <AppButton type="submit" class="rounded-md" :disabled="!canSave" data-testid="rp-save">
           <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           Record Payment
         </AppButton>

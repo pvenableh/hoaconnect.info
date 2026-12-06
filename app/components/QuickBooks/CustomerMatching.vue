@@ -101,7 +101,7 @@ const readyToConfirm = (c: QboCustomer) => !!choice.value[c.id]?.unitId && !!cho
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 id="qbo-open" class="type-card t-text flex items-center gap-2">
             Waiting on you
-            <span v-if="open.length" class="rounded-full px-2 py-0.5 text-xs font-medium bg-warning/15 text-warning" data-testid="qbo-open-count">{{ open.length }}</span>
+            <span v-if="open.length" class="rounded-md px-2 py-0.5 text-xs font-medium bg-warning/15 text-warning" data-testid="qbo-open-count">{{ open.length }}</span>
           </h3>
           <AppButton v-if="editable && strong.length > 1" size="sm" variant="outline" :disabled="!!busy" data-testid="qbo-confirm-strong" @click="confirmStrong">
             Confirm {{ strong.length }} strong matches

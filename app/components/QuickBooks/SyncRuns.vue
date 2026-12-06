@@ -39,7 +39,7 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
         <li v-for="r in data.runs" :key="r.id" class="p-3 sm:p-4 space-y-1" :data-run="r.id">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-medium t-text">{{ triggerLabel(r.trigger) }}</span>
-            <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="OUTCOME[r.outcome ?? '']?.cls ?? 't-bg-subtle t-text-muted'">{{ OUTCOME[r.outcome ?? ""]?.label ?? "Running" }}</span>
+            <span class="rounded-md px-2 py-0.5 text-xs font-medium" :class="OUTCOME[r.outcome ?? '']?.cls ?? 't-bg-subtle t-text-muted'">{{ OUTCOME[r.outcome ?? ""]?.label ?? "Running" }}</span>
             <span class="text-xs t-text-muted ml-auto">{{ ftime(r.startedAt) }}</span>
           </div>
           <p class="text-sm t-text-muted">{{ runSummary(r.counts) }}<template v-if="r.counts.unmapped"> · {{ r.counts.unmapped }} unmapped, in Operating</template> · {{ r.calls }} QuickBooks {{ r.calls === 1 ? "call" : "calls" }}</p>

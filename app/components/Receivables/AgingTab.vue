@@ -71,7 +71,7 @@ const BUCKETS = [
             <option value="">All funds</option>
             <option v-for="f in fundOptions" :key="f.value" :value="f.value">{{ f.label }}</option>
           </select>
-          <AppButton as="a" :href="csvHref" variant="outline" size="sm" class="rounded-full" data-testid="aging-csv">
+          <AppButton as="a" :href="csvHref" variant="outline" size="sm" class="rounded-md" data-testid="aging-csv">
             <Icon name="lucide:download" class="w-4 h-4 mr-1.5" /> CSV
           </AppButton>
         </div>
