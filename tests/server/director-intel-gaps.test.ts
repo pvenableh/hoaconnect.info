@@ -23,6 +23,11 @@ describe("director intel gaps", () => {
     expect(intel!.gaps.join(";")).not.toContain("Operating fund");
   });
 
+  it("still flags a missing Operating opening balance when the org has no funds at all", async () => {
+    const intel = await buildMoneyIntel(fake({ ...base, finance_funds: [] }), "o1", now);
+    expect(intel!.gaps).toContain("no opening balance is set on the Operating fund (Setup → Funds)");
+  });
+
   it("names the months with no published bank statement", async () => {
     const intel = await buildMoneyIntel(
       fake({ ...base, finance_funds: [op], hoa_financial_reports: [{ report_type: "bank_statement", status: "published", period_start: "2025-01-01", period_end: "2026-05-31" }] }),

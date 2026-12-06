@@ -188,6 +188,8 @@ export async function buildMoneyIntel(
     const gaps: string[] = [];
     if (!(expenses as any[]).length) gaps.push("no expenses have been recorded");
     if (summary.totalIncome <= 0) gaps.push("no payments have been collected yet");
+    // No Operating fund at all still means no opening balance (fundsMissingOpening only sees rows that exist).
+    if (!operatingFundOf(funds as any[])) gaps.push("no opening balance is set on the Operating fund (Setup → Funds)");
     for (const f of fundsMissingOpening(funds as any[])) {
       gaps.push(`no opening balance is set on the ${f.name || (f.kind === "operating" ? "Operating" : "unnamed")} fund (Setup → Funds)`);
     }
