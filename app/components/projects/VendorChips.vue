@@ -119,7 +119,7 @@ async function removeVendor(v: ProjectVendor) {
         <button
           v-if="canWrite"
           type="button"
-          class="p-0.5 rounded-full hover:t-bg-elevated"
+          class="p-0.5 rounded-md hover:t-bg-elevated"
           :disabled="saving"
           aria-label="Remove vendor"
           @click="removeVendor(v)"
@@ -136,8 +136,8 @@ async function removeVendor(v: ProjectVendor) {
         <option v-for="d in available" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
       <input v-model="pickRole" type="text" placeholder="Role (optional)" class="t-input rounded-lg px-2.5 py-1.5 text-sm" />
-      <AppButton size="sm" class="rounded-full" :disabled="!pickVendor || saving" @click="addVendor">Add</AppButton>
-      <AppButton size="sm" variant="ghost" class="rounded-full" @click="adding = false">Cancel</AppButton>
+      <AppButton size="sm" class="rounded-md" :disabled="!pickVendor || saving" @click="addVendor">Add</AppButton>
+      <AppButton size="sm" variant="ghost" class="rounded-md" @click="adding = false">Cancel</AppButton>
       <NuxtLink
         v-if="!available.length && directory.length === 0"
         :to="buildOrgPath('/vendors')"

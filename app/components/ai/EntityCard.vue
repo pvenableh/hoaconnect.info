@@ -51,7 +51,7 @@ const pills = computed(() =>
         v-for="p in pills"
         :key="p"
         type="button"
-        class="rounded-full border t-border px-3 py-1.5 text-xs t-text-secondary hover:t-bg transition-colors"
+        class="rounded-md border t-border px-3 py-1.5 text-xs t-text-secondary hover:t-bg transition-colors"
         @click="openWith(p)"
       >
         {{ p }}

@@ -167,7 +167,7 @@ const onDeleteTeam = async (t: Team) => {
             <option v-for="d in DOMAINS" :key="d" :value="d">{{ DOMAIN_LABELS[d] }}</option>
           </select>
         </div>
-        <AppButton class="rounded-full" :disabled="!newName.trim() || busy" @click="createTeam">
+        <AppButton class="rounded-md" :disabled="!newName.trim() || busy" @click="createTeam">
           <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Create
         </AppButton>
       </div>
@@ -206,7 +206,7 @@ const onDeleteTeam = async (t: Team) => {
               </select>
             </div>
             <p v-if="committeeAreas(t.id).length" class="mt-1.5" data-helper-chip>
-              <span class="rounded-full t-bg-subtle px-2 py-0.5 type-micro t-text-secondary">
+              <span class="type-meta t-text-secondary">
                 Helps · {{ committeeAreas(t.id).join(", ") }}
               </span>
             </p>
@@ -236,7 +236,7 @@ const onDeleteTeam = async (t: Team) => {
             <option value="">Add a member…</option>
             <option v-for="m in availableFor(t.id)" :key="m.id" :value="orgMemberUserId(m)">{{ personName(m) }}</option>
           </select>
-          <AppButton variant="outline" size="sm" class="rounded-full" :disabled="!pickUser[t.id] || busy" @click="onAddMember(t)">
+          <AppButton variant="outline" size="sm" class="rounded-md" :disabled="!pickUser[t.id] || busy" @click="onAddMember(t)">
             Add
           </AppButton>
         </div>

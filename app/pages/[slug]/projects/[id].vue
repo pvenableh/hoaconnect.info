@@ -90,11 +90,11 @@ const today = new Date().toISOString().slice(0, 10);
                 <span v-if="ev.is_milestone" class="text-[9px] uppercase font-semibold t-text-accent">Milestone</span>
                 <span
                   v-if="ev.approval === 'approved'"
-                  class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  class="text-[10px] px-1.5 py-0.5 rounded-md font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
                 >Approved</span>
                 <span
                   v-else-if="ev.approval === 'needs_approval'"
-                  class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold t-bg-accent/15 t-text-accent"
+                  class="text-[10px] px-1.5 py-0.5 rounded-md font-semibold t-bg-accent/15 t-text-accent"
                 >Pending approval</span>
               </div>
               <p v-if="fmt(ev.event_date)" class="text-xs t-text-muted">

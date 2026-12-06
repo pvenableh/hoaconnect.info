@@ -46,7 +46,7 @@ const onCreated = async (id: string) => {
     <PageContainer class="space-y-6">
       <AppPageHeader title="Requests" description="Questions for your community, maintenance, architectural review and complaints.">
         <template #actions>
-          <AppButton class="rounded-full" @click="showNew = !showNew">
+          <AppButton class="rounded-md" @click="showNew = !showNew">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             New request
           </AppButton>

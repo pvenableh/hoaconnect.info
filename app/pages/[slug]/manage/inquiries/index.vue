@@ -110,19 +110,16 @@ const createViolation = async () => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Inquiries">
-        <template v-if="canCreateViolation" #actions>
-          <AppButton class="rounded-full" @click="openNew">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />New violation
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Inquiries"
+        :primary="canCreateViolation ? { label: 'New violation', icon: 'lucide:plus', onSelect: openNew } : undefined"
+      />
 
       <!-- Filters: one segmented control for where it stands, a select for the type (plan §2.3). -->
       <div class="flex flex-wrap items-center gap-2">
-        <AppSegmentedControl v-model="statusFilter" :items="STATUS_FILTERS" size="sm" label="Which inquiries" />
+        <AppTabLine v-model="statusFilter" :items="STATUS_FILTERS" label="Which inquiries" />
         <Select v-model="typeFilter">
-          <AppSelectTrigger class="w-48 rounded-full" aria-label="Type">
+          <AppSelectTrigger class="w-48 rounded-md" aria-label="Type">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -140,7 +137,7 @@ const createViolation = async () => {
           :filtered="!!requests?.length"
         >
           <template v-if="canCreateViolation" #empty-actions>
-            <AppButton class="rounded-full" @click="openNew">New violation</AppButton>
+            <AppButton class="rounded-md" @click="openNew">New violation</AppButton>
           </template>
         </RequestsRequestList>
       </div>
@@ -179,8 +176,8 @@ const createViolation = async () => {
           </div>
         </form>
         <template #footer>
-          <AppButton type="button" variant="outline" class="rounded-full" @click="showNew = false">Cancel</AppButton>
-          <AppButton type="submit" form="new-violation-form" class="rounded-full" :disabled="creating">
+          <AppButton type="button" variant="outline" class="rounded-md" @click="showNew = false">Cancel</AppButton>
+          <AppButton type="submit" form="new-violation-form" class="rounded-md" :disabled="creating">
             {{ creating ? "Creating…" : "Create violation" }}
           </AppButton>
         </template>

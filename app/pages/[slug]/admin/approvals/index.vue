@@ -157,7 +157,7 @@ const reject = async (r: any) => {
             <div class="min-w-0">
               <div class="flex items-center gap-2 text-sm">
                 <span class="font-medium">{{ memberName(r) }}</span>
-                <span class="text-[11px] uppercase tracking-wide rounded-full px-2 py-0.5 t-bg-subtle t-text-muted">
+                <span class="text-[11px] uppercase tracking-wide rounded-md px-2 py-0.5 t-bg-subtle t-text-muted">
                   {{ badge(r) }}
                 </span>
               </div>

@@ -40,6 +40,9 @@ const accentClass: Record<string, string> = {
   sky: "bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200",
 };
 
+const accentTone = (accent: string | undefined) =>
+  accent === "red" ? "bad" : accent === "amber" || accent === "orange" ? "warn" : accent === "sky" || accent === "violet" ? "info" : "neutral";
+
 const stateLabel = (r: RequestRow) =>
   getStateMeta(r.type, (r.metadata?.workflow_state as string) || undefined).label;
 
@@ -122,12 +125,7 @@ const formatDate = (s: string | null | undefined) =>
           </div>
 
           <div class="flex flex-col items-end gap-1 flex-shrink-0">
-            <span
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium"
-              :class="accentClass[getWorkflow(r.type).accent] || 't-bg-subtle t-text-secondary'"
-            >
-              {{ stateLabel(r) }}
-            </span>
+            <AppStatusDot :tone="accentTone(getWorkflow(r.type).accent)" :label="stateLabel(r)" />
             <span class="text-xs t-text-muted">{{ formatDate(r.date_updated || r.date_created) }}</span>
           </div>
         </NuxtLink>

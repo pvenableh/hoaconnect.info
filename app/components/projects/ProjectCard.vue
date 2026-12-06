@@ -67,7 +67,7 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
       <h3 class="font-semibold t-text leading-snug line-clamp-2">{{ project.title }}</h3>
       <span
         v-if="!hideStatus"
-        class="shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+        class="shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
         :style="{
           backgroundColor: `color-mix(in srgb, var(--theme-accent-primary) 12%, transparent)`,
           color: 'var(--theme-accent-primary)',

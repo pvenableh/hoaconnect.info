@@ -80,33 +80,14 @@ watch(
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Requests">
-        <template #actions>
-          <!-- Secondary links: a phone puts both behind More and keeps the row for the one primary. -->
-          <AppHeaderMore
-            :items="[
-              { label: 'Website leads', icon: 'lucide:globe', to: buildOrgPath('/admin/leads') },
-              { label: 'Teams', icon: 'lucide:users', to: buildOrgPath('/admin/teams') },
-            ]"
-          />
-          <NuxtLink :to="buildOrgPath('/admin/leads')" class="hidden sm:block">
-            <AppButton variant="outline" class="rounded-full">
-              <Icon name="lucide:globe" class="w-4 h-4 mr-1.5" />
-              Website leads
-            </AppButton>
-          </NuxtLink>
-          <NuxtLink :to="buildOrgPath('/admin/teams')" class="hidden sm:block">
-            <AppButton variant="outline" class="rounded-full">
-              <Icon name="lucide:users" class="w-4 h-4 mr-1.5" />
-              Teams
-            </AppButton>
-          </NuxtLink>
-          <AppButton class="rounded-full" @click="showNew = !showNew">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-            New request
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Requests"
+        :primary="{ label: 'New request', icon: 'lucide:plus', onSelect: () => (showNew = !showNew) }"
+        :more="[
+          { label: 'Website leads', icon: 'lucide:globe', to: buildOrgPath('/admin/leads') },
+          { label: 'Teams', icon: 'lucide:users', to: buildOrgPath('/admin/teams') },
+        ]"
+      />
 
       <!--
         Requests is where the dock now lands. The list says what is in the
@@ -132,7 +113,7 @@ watch(
            the type select gives way (it truncates) so the view switch stays on the row. -->
       <div class="flex items-center gap-2">
         <Select v-model="statusFilter">
-          <AppSelectTrigger class="w-28 shrink-0 rounded-full" aria-label="Status">
+          <AppSelectTrigger class="w-28 shrink-0 rounded-md" aria-label="Status">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -142,7 +123,7 @@ watch(
           </AppSelectContent>
         </Select>
         <Select v-model="typeFilter">
-          <AppSelectTrigger class="min-w-0 flex-1 sm:w-48 sm:flex-none rounded-full" aria-label="Type">
+          <AppSelectTrigger class="min-w-0 flex-1 sm:w-48 sm:flex-none rounded-md" aria-label="Type">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -150,10 +131,9 @@ watch(
             <SelectItem v-for="t in requestTypeList" :key="t.type" :value="t.type">{{ t.label }}</SelectItem>
           </AppSelectContent>
         </Select>
-        <AppSegmentedControl
+        <AppTabLine
           v-model="view"
           class="ml-auto shrink-0"
-          size="sm"
           label="View"
           :items="[{ value: 'table', label: 'Table' }, { value: 'board', label: 'Board' }]"
         />
@@ -170,7 +150,7 @@ watch(
           panel-mode="board"
         >
           <template #empty-actions>
-            <AppButton class="rounded-full" @click="showNew = true">New Request</AppButton>
+            <AppButton class="rounded-md" @click="showNew = true">New Request</AppButton>
           </template>
         </RequestsRequestList>
       </div>

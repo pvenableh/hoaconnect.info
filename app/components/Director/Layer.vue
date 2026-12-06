@@ -213,7 +213,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
     >
       <!-- Heading pill: ambient, rounded-full, one outline button. With notices
            the line below carries the same invitation instead. -->
-      <div v-if="showHeading && !showNoticeBlock" class="ios-card rounded-full px-4 py-2 sm:px-5">
+      <div v-if="showHeading && !showNoticeBlock" class="ios-card rounded-2xl px-4 py-2 sm:px-5">
         <div class="flex items-center justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2 min-w-0">
             <Icon name="i-lucide-sparkles" class="w-4 h-4 t-text-secondary shrink-0" />
@@ -230,7 +230,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             <button
               v-if="showApprovals"
               type="button"
-              class="inline-flex items-center gap-1.5 rounded-full border t-border px-3 py-1.5 text-xs font-medium t-text-secondary hover:t-text transition-colors ios-press"
+              class="inline-flex items-center gap-1.5 rounded-md border t-border px-3 py-1.5 text-xs font-medium t-text-secondary hover:t-text transition-colors ios-press"
               :aria-expanded="approvalsExpanded"
               @click="toggleApprovals"
             >
@@ -247,7 +247,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             <AppButton
               variant="outline"
               size="sm"
-              class="rounded-full shrink-0"
+              class="rounded-md shrink-0"
               :disabled="planning"
               @click="planThis()"
             >
@@ -262,7 +262,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             <button
               v-if="!hasEntity"
               type="button"
-              class="p-1 rounded-full t-text-muted hover:t-text transition-colors shrink-0"
+              class="p-1 rounded-md t-text-muted hover:t-text transition-colors shrink-0"
               title="Dismiss"
               aria-label="Dismiss"
               @click="dismissBanner"
@@ -393,7 +393,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
         <button
           v-if="!showHeading && !showNoticeBlock"
           type="button"
-          class="ios-card rounded-full px-4 py-2 sm:px-5 w-full flex items-center gap-2 text-left ios-press"
+          class="ios-card rounded-2xl px-4 py-2 sm:px-5 w-full flex items-center gap-2 text-left ios-press"
           :aria-expanded="approvalsExpanded"
           @click="toggleApprovals"
         >
@@ -429,7 +429,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             >
               <button
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-full border t-border px-3 py-1.5 text-xs font-medium t-text-secondary hover:t-text transition-colors disabled:opacity-50 ios-press"
+                class="inline-flex items-center gap-1.5 rounded-md border t-border px-3 py-1.5 text-xs font-medium t-text-secondary hover:t-text transition-colors disabled:opacity-50 ios-press"
                 :disabled="bulkBusy"
                 @click="approveAll"
               >

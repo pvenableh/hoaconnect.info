@@ -176,7 +176,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             <div class="flex items-center gap-2 shrink-0">
               <select
                 :value="project.status"
-                class="t-input rounded-full px-3 py-1.5 text-sm font-medium"
+                class="t-input rounded-md px-3 py-1.5 text-sm font-medium"
                 @change="changeStatus(($event.target as HTMLSelectElement).value)"
               >
                 <option v-for="s in STATUS_OPTS" :key="s" :value="s" class="capitalize">
@@ -207,17 +207,12 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
         </div>
 
         <!-- Tabs -->
-        <div class="inline-flex rounded-full t-bg-alt p-0.5 overflow-x-auto">
-          <button
-            v-for="t in TABS"
-            :key="t.key"
-            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors whitespace-nowrap"
-            :class="tab === t.key ? 't-bg-elevated t-text shadow-sm' : 't-text-muted'"
-            @click="tab = t.key; tabPicked = true"
-          >
-            <Icon :name="t.icon" class="w-4 h-4" />{{ t.label }}
-          </button>
-        </div>
+        <AppTabLine
+          :model-value="tab"
+          :items="TABS.map((t) => ({ value: t.key, label: t.label }))"
+          label="Project sections"
+          @update:model-value="(v: string) => { tab = v as ProjectTab; tabPicked = true; }"
+        />
 
         <!-- Overview -->
         <div v-if="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-3 gap-4">

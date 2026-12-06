@@ -156,19 +156,12 @@ const leadCount = computed(() => members.value.filter((m) => m.role === "lead").
         </div>
 
         <!-- Tabs -->
-        <div class="inline-flex rounded-full t-bg-alt p-0.5">
-          <button
-            v-for="t in tabs"
-            :key="t.key"
-            type="button"
-            class="px-3.5 py-1.5 rounded-full text-sm font-medium transition flex items-center gap-1.5"
-            :class="tab === t.key ? 't-bg t-text shadow-sm' : 't-text-muted hover:t-text'"
-            @click="tab = t.key"
-          >
-            <Icon :name="t.icon" class="w-4 h-4" />
-            {{ t.label }}
-          </button>
-        </div>
+        <AppTabLine
+          :model-value="tab"
+          :items="tabs.map((t) => ({ value: t.key, label: t.label }))"
+          label="Team sections"
+          @update:model-value="(v: string) => (tab = v as typeof tab)"
+        />
 
         <!-- Roster -->
         <div v-show="tab === 'roster'" class="ios-card p-5">
@@ -186,14 +179,14 @@ const leadCount = computed(() => members.value.filter((m) => m.role === "lead").
                 {{ rowName(r) }}
                 <span
                   v-if="r.role === 'lead'"
-                  class="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
+                  class="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700"
                 >Lead</span>
               </span>
               <div class="flex items-center gap-2">
                 <AppButton
                   size="sm"
                   variant="outline"
-                  class="rounded-full text-xs"
+                  class="rounded-md text-xs"
                   :disabled="busy"
                   @click="onToggleLead(r)"
                 >

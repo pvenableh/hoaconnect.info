@@ -66,6 +66,9 @@ const workflow = computed(() => getWorkflow(local.value.type));
 const state = computed(() => currentState(local.value));
 const stateMeta = computed(() => getStateMeta(local.value.type, state.value));
 
+const accentTone = (accent: string | undefined) =>
+  accent === "red" ? "bad" : accent === "amber" || accent === "orange" ? "warn" : accent === "sky" || accent === "violet" ? "info" : "neutral";
+
 const accentClass: Record<string, string> = {
   amber: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/20 dark:text-amber-200",
   violet: "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/20 dark:text-violet-200",
@@ -293,16 +296,8 @@ const doPromote = async () => {
             <span class="text-xs font-medium t-text-muted uppercase tracking-wide">
               {{ workflow.label }}
             </span>
-            <span
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ring-1"
-              :class="accentClass[workflow.accent] || 't-bg-subtle t-text-secondary ring-[var(--theme-border-primary)]'"
-            >
-              {{ stateMeta.label }}
-            </span>
-            <span
-              v-if="local.priority === 'urgent'"
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-red-50 text-red-700 dark:bg-red-500/20 dark:text-red-200"
-            >Urgent</span>
+            <AppStatusDot :tone="accentTone(workflow.accent)" :label="stateMeta.label" />
+            <AppStatusDot v-if="local.priority === 'urgent'" tone="bad" label="Urgent" />
           </div>
           <h1 class="text-xl font-semibold t-text mt-1">{{ local.title }}</h1>
 
@@ -330,7 +325,7 @@ const doPromote = async () => {
           :key="t.to"
           size="sm"
           variant="outline"
-          class="rounded-full"
+          class="rounded-md"
           :disabled="transitioning"
           @click="doTransition(t.to, t.label)"
         >
@@ -348,7 +343,7 @@ const doPromote = async () => {
           <AppButton
             size="sm"
             variant="outline"
-            class="rounded-full"
+            class="rounded-md"
             data-testid="toggle-discussion"
             :aria-expanded="showDiscussion"
             @click="showDiscussion = !showDiscussion"
@@ -357,7 +352,7 @@ const doPromote = async () => {
             {{ showDiscussion ? "Hide discussion" : "Discussion" }}
           </AppButton>
           <NuxtLink :to="buildOrgPath(`/admin/channels/${linkedChannel.slug}`)">
-            <AppButton size="sm" variant="ghost" class="rounded-full t-text-muted" title="Open in Channels">
+            <AppButton size="sm" variant="ghost" class="rounded-md t-text-muted" title="Open in Channels">
               <Icon name="lucide:external-link" class="w-3.5 h-3.5" />
               <span class="sr-only">Open in Channels</span>
             </AppButton>
@@ -367,7 +362,7 @@ const doPromote = async () => {
           v-else
           size="sm"
           variant="outline"
-          class="rounded-full"
+          class="rounded-md"
           :disabled="spawningChannel"
           data-testid="start-channel"
           @click="showSpawnDialog = true"
@@ -379,7 +374,7 @@ const doPromote = async () => {
         <AppButton
           size="sm"
           variant="outline"
-          class="rounded-full"
+          class="rounded-md"
           :disabled="spawningTask"
           @click="spawnTask"
         >
@@ -414,7 +409,7 @@ const doPromote = async () => {
         class="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t t-border"
       >
         <NuxtLink v-if="linkedProject" :to="buildOrgPath(`/admin/projects/${linkedProject.id}`)">
-          <AppButton size="sm" variant="outline" class="rounded-full">
+          <AppButton size="sm" variant="outline" class="rounded-md">
             <Icon name="lucide:kanban-square" class="w-3.5 h-3.5 mr-1" />
             {{ linkedProject.title || "View project" }}
           </AppButton>
@@ -423,7 +418,7 @@ const doPromote = async () => {
           v-else
           size="sm"
           variant="outline"
-          class="rounded-full"
+          class="rounded-md"
           :disabled="promoting"
           @click="doPromote"
         >
@@ -501,7 +496,7 @@ const doPromote = async () => {
         </div>
       </div>
       <div v-if="isBoard" class="flex justify-end mt-3">
-        <AppButton size="sm" class="rounded-full" :disabled="savingMeta" @click="saveMetadata">
+        <AppButton size="sm" class="rounded-md" :disabled="savingMeta" @click="saveMetadata">
           <Icon v-if="savingMeta" name="lucide:loader-2" class="w-3.5 h-3.5 mr-1 animate-spin" />
           Save details
         </AppButton>

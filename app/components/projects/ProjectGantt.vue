@@ -466,6 +466,7 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
                     left: r.startX + (drag.id === r.e.id && drag.kind === 'move' ? drag.dx : 0) + 'px',
                   }"
                 >
+                  <!-- allow-pill: a gantt bar is the chart's data mark, not a control shape -->
                   <button
                     data-bar
                     type="button"
@@ -564,7 +565,7 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
               <h3 class="font-semibold t-text truncate">{{ selected.title }}</h3>
               <span
                 v-if="selected.approval && selected.approval !== 'none_needed'"
-                class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                class="text-[10px] px-1.5 py-0.5 rounded-md font-semibold"
                 :class="APPROVAL_META[selected.approval as string]?.cls"
               >{{ APPROVAL_META[selected.approval as string]?.label }}</span>
             </div>
@@ -597,7 +598,7 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
                   <input v-model="reForm.duration_days" type="number" min="1" class="t-input w-full rounded-lg px-2.5 py-1.5 text-sm mt-0.5" />
                 </label>
               </div>
-              <AppButton size="sm" variant="outline" class="rounded-full" @click="reviewReschedule(selected!)">
+              <AppButton size="sm" variant="outline" class="rounded-md" @click="reviewReschedule(selected!)">
                 Review changes
               </AppButton>
             </div>
@@ -607,24 +608,24 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
           <div class="flex flex-wrap items-center gap-2 pt-1">
             <AppButton
               v-if="selected.approval !== 'needs_approval'"
-              size="sm" variant="outline" class="rounded-full"
+              size="sm" variant="outline" class="rounded-md"
               @click="onRequestApproval(selected!)"
             >
               <Icon name="lucide:send" class="w-3.5 h-3.5 mr-1" />Request approval
             </AppButton>
             <template v-if="selected.approval === 'needs_approval'">
-              <AppButton size="sm" class="rounded-full" @click="onDecide(selected!, 'approved')">
+              <AppButton size="sm" class="rounded-md" @click="onDecide(selected!, 'approved')">
                 <Icon name="lucide:check" class="w-3.5 h-3.5 mr-1" />Approve
               </AppButton>
-              <AppButton size="sm" variant="outline" class="rounded-full" @click="onDecide(selected!, 'rejected')">Send back</AppButton>
+              <AppButton size="sm" variant="outline" class="rounded-md" @click="onDecide(selected!, 'rejected')">Send back</AppButton>
             </template>
-            <AppButton size="sm" variant="outline" class="rounded-full" @click="onSpawn(selected!)">
+            <AppButton size="sm" variant="outline" class="rounded-md" @click="onSpawn(selected!)">
               <Icon name="lucide:git-branch-plus" class="w-3.5 h-3.5 mr-1" />Spawn project
             </AppButton>
-            <AppButton size="sm" variant="ghost" class="rounded-full" @click="toggleDone(selected!)">
+            <AppButton size="sm" variant="ghost" class="rounded-md" @click="toggleDone(selected!)">
               {{ selected.status === "completed" ? "Reopen" : "Mark done" }}
             </AppButton>
-            <button type="button" class="ml-auto p-1.5 rounded-full hover:t-bg-subtle text-red-600" aria-label="Remove" @click="removeEvent(selected!)">
+            <button type="button" class="ml-auto p-1.5 rounded-md hover:t-bg-subtle text-red-600" aria-label="Remove" @click="removeEvent(selected!)">
               <Icon name="lucide:trash-2" class="w-4 h-4" />
             </button>
           </div>
@@ -633,7 +634,7 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
           <div v-if="approvalLink && selected.approval === 'needs_approval'" class="t-bg-subtle rounded-lg p-2.5 flex items-center gap-2">
             <Icon name="lucide:link" class="w-4 h-4 t-text-muted shrink-0" />
             <input :value="approvalLink" readonly class="bg-transparent text-xs t-text-secondary flex-1 min-w-0 outline-none" @focus="($event.target as HTMLInputElement).select()" />
-            <AppButton size="sm" variant="outline" class="rounded-full shrink-0" @click="copyLink">
+            <AppButton size="sm" variant="outline" class="rounded-md shrink-0" @click="copyLink">
               {{ linkCopied ? "Copied" : "Copy" }}
             </AppButton>
           </div>
@@ -669,8 +670,8 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
           </div>
           <p v-if="addEnd" class="text-xs t-text-muted">Ends {{ fmt(addEnd) }} (business days)</p>
           <div class="flex justify-end gap-2">
-            <AppButton type="button" variant="outline" size="sm" class="rounded-full" @click="showAdd = false">Cancel</AppButton>
-            <AppButton type="button" size="sm" class="rounded-full" :disabled="!addForm.title.trim()" @click="addEvent">Add</AppButton>
+            <AppButton type="button" variant="outline" size="sm" class="rounded-md" @click="showAdd = false">Cancel</AppButton>
+            <AppButton type="button" size="sm" class="rounded-md" :disabled="!addForm.title.trim()" @click="addEvent">Add</AppButton>
           </div>
         </div>
         <button
@@ -702,8 +703,8 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
             </li>
           </ul>
           <div class="flex justify-end gap-2 mt-4">
-            <AppButton variant="outline" size="sm" class="rounded-full" :disabled="rescheduling" @click="pendingShifts = null">Cancel</AppButton>
-            <AppButton size="sm" class="rounded-full" :disabled="rescheduling" @click="confirmReschedule">
+            <AppButton variant="outline" size="sm" class="rounded-md" :disabled="rescheduling" @click="pendingShifts = null">Cancel</AppButton>
+            <AppButton size="sm" class="rounded-md" :disabled="rescheduling" @click="confirmReschedule">
               {{ rescheduling ? "Applying…" : "Apply changes" }}
             </AppButton>
           </div>

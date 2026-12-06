@@ -75,7 +75,7 @@ const setStatus = async (id: string, status: string) => {
           </div>
           <span
             v-if="openCount"
-            class="text-[10px] uppercase font-semibold px-2.5 py-1 rounded-full bg-primary text-primary-foreground"
+            class="type-micro font-semibold text-primary"
           >
             {{ openCount }} new
           </span>
@@ -114,16 +114,11 @@ const setStatus = async (id: string, status: string) => {
         >
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 mb-1.5">
-              <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full t-bg-subtle t-text-secondary">
+              <span class="type-micro t-text-secondary">
                 {{ CATEGORY_LABEL[meta(lead).inquiry_category] || "General" }}
               </span>
               <span class="text-xs t-text-muted">{{ fmtDate(lead.date_created) }}</span>
-              <span
-                v-if="lead.status === 'resolved' || lead.status === 'closed'"
-                class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-green-100 text-green-700"
-              >
-                Handled
-              </span>
+              <AppStatusDot v-if="lead.status === 'resolved' || lead.status === 'closed'" tone="good" label="Handled" />
             </div>
             <p class="font-medium t-text">{{ meta(lead).visitor_name || "Website visitor" }}</p>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 mt-1 text-sm">
@@ -154,7 +149,7 @@ const setStatus = async (id: string, status: string) => {
               v-if="lead.status !== 'resolved' && lead.status !== 'closed'"
               size="sm"
               variant="outline"
-              class="rounded-full"
+              class="rounded-md"
               :disabled="busy === lead.id"
               @click="setStatus(lead.id, 'resolved')"
             >
@@ -165,7 +160,7 @@ const setStatus = async (id: string, status: string) => {
               v-else
               size="sm"
               variant="ghost"
-              class="rounded-full"
+              class="rounded-md"
               :disabled="busy === lead.id"
               @click="setStatus(lead.id, 'open')"
             >

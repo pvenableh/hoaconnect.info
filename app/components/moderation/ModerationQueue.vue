@@ -16,6 +16,7 @@ const REASON_LABELS: Record<string, string> = {
   other: "Other",
 };
 
+const STATUS_TONE: Record<string, "warn" | "info" | "neutral" | "good"> = { open: "warn", reviewed: "info", dismissed: "neutral", actioned: "good" };
 const STATUS_STYLE: Record<string, string> = {
   open: "bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200",
   reviewed: "bg-blue-50 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200",
@@ -113,13 +114,11 @@ const formatDate = (s?: string | null) =>
     <div v-else class="space-y-3">
       <div v-for="r in reports" :key="r.id" class="ios-card p-5">
         <div class="flex items-center gap-2 mb-2 flex-wrap">
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-500/20 dark:text-red-200">
+          <span class="inline-flex items-center gap-1 text-xs font-medium text-destructive">
             <Icon name="lucide:flag" class="w-3 h-3" />
             {{ REASON_LABELS[r.reason] || r.reason }}
           </span>
-          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium" :class="STATUS_STYLE[r.status]">
-            {{ r.status }}
-          </span>
+          <AppStatusDot :tone="STATUS_TONE[r.status] || 'neutral'" :label="r.status" class="capitalize" />
           <span v-if="isHidden(r)" class="inline-flex items-center gap-1 text-[11px] t-text-muted">
             <Icon name="lucide:eye-off" class="w-3 h-3" /> comment hidden
           </span>
@@ -141,21 +140,21 @@ const formatDate = (s?: string | null) =>
 
         <!-- Actions -->
         <div v-if="r.status === 'open'" class="flex justify-end gap-2 mt-3">
-          <AppButton variant="ghost" size="sm" class="rounded-full" :disabled="busyId === r.id" @click="onDismiss(r)">
+          <AppButton variant="ghost" size="sm" class="rounded-md" :disabled="busyId === r.id" @click="onDismiss(r)">
             Dismiss
           </AppButton>
           <AppButton
             v-if="!isHidden(r)"
             variant="destructive"
             size="sm"
-            class="rounded-full"
+            class="rounded-md"
             :disabled="busyId === r.id"
             @click="onHide(r)"
           >
             <Icon v-if="busyId === r.id" name="lucide:loader-2" class="w-3.5 h-3.5 mr-1 animate-spin" />
             Hide comment
           </AppButton>
-          <AppButton v-else variant="outline" size="sm" class="rounded-full" :disabled="busyId === r.id" @click="onDismiss(r)">
+          <AppButton v-else variant="outline" size="sm" class="rounded-md" :disabled="busyId === r.id" @click="onDismiss(r)">
             Mark handled
           </AppButton>
         </div>

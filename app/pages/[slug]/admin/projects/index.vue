@@ -79,14 +79,10 @@ useHead({ bodyAttrs: { class: "" } });
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Projects">
-        <template #actions>
-          <AppButton class="rounded-full" @click="showNew = !showNew">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-            New project
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Projects"
+        :primary="{ label: 'New project', icon: 'lucide:plus', onSelect: () => (showNew = !showNew) }"
+      />
 
 
       <!-- New project inline -->
@@ -97,16 +93,15 @@ useHead({ bodyAttrs: { class: "" } });
 
       <!-- View switch + filters -->
       <div class="flex items-center justify-between gap-2 flex-wrap">
-        <AppSegmentedControl
+        <AppTabLine
           :model-value="view"
           :items="VIEWS"
-          size="sm"
           label="Show projects as"
           @update:model-value="(v: string) => { view = v as 'board' | 'list' | 'timeline'; viewPicked = true; }"
         />
 
         <Select v-if="view !== 'timeline'" v-model="statusFilter">
-          <AppSelectTrigger class="w-36 rounded-full" aria-label="Which projects">
+          <AppSelectTrigger class="w-36 rounded-md" aria-label="Which projects">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
