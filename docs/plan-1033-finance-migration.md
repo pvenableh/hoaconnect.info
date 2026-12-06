@@ -1,6 +1,7 @@
 # Plan: 1033 Lenox finance history, as reports
 
-Status: **planned, nothing run** · written 2026-12-05 · depends on `claude/funds-ar-b51a1f` (under review)
+Status: **F1 uploaded as drafts (2026-12-06); F2 and F3 not started** · written 2026-12-05 · branch
+`claude/funds-ar-b51a1f` reviewed, fixed and merged (`acedd17a`)
 
 Companion to [plan-1033-legacy-migration.md](plan-1033-legacy-migration.md), which moved everything
 except money.
@@ -68,6 +69,22 @@ inside the reports, which is all a reporting system needs.
    type + period, so a re-run replaces nothing.
 5. Done when Peter has looked at the PDFs, publishes the ones he wants, and Ask the HOA answers
    "what did we spend on insurance in 2025?" with a citation.
+
+**Run 2026-12-06 (corrected figures):** 7 reports created as **draft** in Records › Financial
+reports (folder created by the script): income and expenses 2025 and 2026 (Jan–May) and the four
+operating budgets for owners, monthly balances 2025–2026 for the board. Checked in Directus.
+Corrections and footnotes:
+- 37 duplicated or misfiled 2026 savings rows left out: 31 Special Assessment rows also filed under
+  Reserve, and 6 Special rows imported twice.
+- Months that still don't reconcile, footnoted: Operating March 2025 (about $39k), Reserve January
+  2026, and Special Assessment January and February 2026.
+- Months with transactions but no statement: Reserve Feb–May 2026, Special Assessment Mar–May 2026.
+  Their balances are computed from the transactions.
+- 2025 has $177,450 of uncategorized spending, and the 2023 budget's categories are $350 short of
+  its stated total.
+
+Left for Peter: open the drafts, check the monthly balances against the bank statements, and
+publish. To fix a draft, delete it and rerun the script.
 
 ### F2. Funds and opening balances (Sonnet) — after F0, parallel with F1
 
