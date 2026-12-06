@@ -124,16 +124,6 @@ const getRoleDisplay = (roleId: string | null | undefined): string => {
   return role?.label || "Member";
 };
 
-// Get role badge color. CATEGORICAL — purple marks "this one is an admin"
-// against the neutral default; it is a kind, not a status, so it keeps its hue
-// (with a dark pair) rather than moving onto a status token.
-const getRoleBadgeClass = (roleId: string | null | undefined): string => {
-  if (roleId === config.public.directusRoleHoaAdmin) {
-    return "bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-200";
-  }
-  return "t-bg-subtle t-text-secondary";
-};
-
 const { data: allMembers, refresh: refreshMembers } = await useAsyncData(
   `hoa-members-list-${orgId.value}`,
   async () => {
@@ -431,8 +421,8 @@ const onboardingStateCounts = computed(() =>
 const memberOnboarding = (member: any): MemberOnboarding | null =>
   onboarding.value.get(String(member?.id)) ?? null;
 
-const onboardingBadgeVariant = (state: OnboardingState | undefined) =>
-  state === "account" ? "default" : state === "invited" ? "secondary" : "outline";
+const onboardingTone = (state: OnboardingState | undefined) =>
+  state === "account" ? "good" : state === "invited" ? "info" : "neutral";
 
 // The badge says the state; the tooltip says how it was reached. Worth having
 // for one case in particular: someone whose invitation was CANCELED reads as
@@ -541,8 +531,8 @@ const handleRestore = (member: any) => {
 // Name, email and role identify a member; everything else is context, so it
 // drops away on a phone rather than forcing the table sideways.
 
-const statusBadgeVariant = (status: string) =>
-  status === "active" ? "default" : status === "archived" ? "outline" : "secondary";
+const statusTone = (status: string) =>
+  status === "active" ? "good" : status === "archived" ? "neutral" : "warn";
 
 // Counts ride on the tabs so the page says how much is behind each one without
 // making anyone open it. A zero count renders as no badge rather than "(0)".
@@ -552,6 +542,32 @@ const tabItems = computed(() => [
   { value: "pending", label: "Pending", icon: "lucide:clock", count: invitations.value?.length ?? 0 },
   { value: "board", label: "Board", icon: "lucide:award", count: activeBoardTerms.value?.length ?? 0 },
 ]);
+
+// The header's one primary is a split: a record for residents who don't need
+// system access, or an email invitation for those who do (replaces the old
+// "Two ways to add members" card).
+const addItems = [
+  {
+    label: "Add member",
+    icon: "lucide:user-plus",
+    description: "A record for a resident who doesn't need to log in",
+    testid: "members-add",
+    onSelect: () => handleAddMember(),
+  },
+  {
+    label: "Invite by email",
+    icon: "lucide:mail",
+    description: "An invitation for a resident who needs system access",
+    testid: "members-invite",
+    onSelect: () => {
+      activeTab.value = "invite";
+    },
+  },
+];
+const headerMore = [
+  { label: "Import", icon: "lucide:file-up", testid: "members-import-more", onSelect: () => (showImport.value = true) },
+  { label: "Manage units", icon: "lucide:building", onSelect: () => navigateToOrg("/admin/units") },
+];
 
 // Add member modal (for non-account members)
 const showAddModal = ref(false);
@@ -972,32 +988,9 @@ useSeoMeta({
           :eyebrow="navEntry('people')?.label"
           title="Members"
           description="Invite new members and manage existing memberships."
+          :primary="organization?.id ? addItems : undefined"
+          :more="organization?.id ? headerMore : undefined"
         >
-          <template #actions>
-            <AppButton
-              v-if="organization?.id"
-              variant="outline"
-              class="max-sm:hidden"
-              data-testid="members-import"
-              @click="showImport = true"
-            >
-              <Icon name="lucide:file-up" />
-              Import
-            </AppButton>
-            <AppHeaderMore
-              v-if="organization?.id"
-              :items="[
-                { label: 'Import', icon: 'lucide:file-up', testid: 'members-import-more', onSelect: () => (showImport = true) },
-                { label: 'Manage Units', icon: 'lucide:building', onSelect: () => navigateToOrg('/admin/units') },
-                { label: 'Invite Member', icon: 'lucide:mail', onSelect: () => (activeTab = 'invite') },
-              ]"
-            />
-            <!-- A phone's one primary, on its own row; from sm the table's toolbar has it. -->
-            <AppButton v-if="organization?.id" class="sm:hidden" @click="handleAddMember">
-              <Icon name="lucide:user-plus" class="w-4 h-4 mr-2" />
-              Add Member
-            </AppButton>
-          </template>
         </AppPageHeader>
 
         <!-- Loading State -->
@@ -1019,7 +1012,7 @@ useSeoMeta({
 
         <!-- Main Content -->
         <div v-else class="space-y-6">
-        <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Members views" />
+        <AppTabLine v-model="activeTab" :items="tabItems" label="Members views" />
 
         <AppTabPanels :value="activeTab" :items="tabItems">
           <!-- Members Tab -->
@@ -1031,48 +1024,6 @@ useSeoMeta({
               component) before the list.
             -->
             <AdminPeopleGlance />
-
-            <!-- Info Box — theme-aware accent tint (adapts to light/dark + theme) -->
-            <AppCard class="t-bg-accent/10 t-border-accent max-sm:hidden">
-              <CardContent class="pt-6">
-                <p class="text-sm t-text">
-                  <strong>Two ways to add members:</strong>
-                </p>
-                <ul
-                  class="text-sm t-text-secondary mt-2 space-y-1 list-disc list-inside"
-                >
-                  <li>
-                    <strong class="t-text">Add Member:</strong> Create a record for residents who
-                    don't need system access
-                  </li>
-                  <li>
-                    <strong class="t-text">Invite Member:</strong> Send an email invitation for
-                    residents who need to log in
-                  </li>
-                </ul>
-              </CardContent>
-            </AppCard>
-
-            <!-- Action Buttons -->
-            <!-- A phone keeps this row's space for the list: Units is a pill, Invite a tab, Add Member the header's. -->
-            <div class="flex flex-wrap justify-between items-center gap-2 max-sm:hidden">
-              <div class="flex gap-2">
-                <AppButton @click="navigateToOrg('/admin/units')" variant="outline">
-                  <Icon name="lucide:building" class="w-4 h-4 mr-2" />
-                  Manage Units
-                </AppButton>
-              </div>
-              <div class="flex gap-2">
-                <AppButton @click="activeTab = 'invite'" variant="outline">
-                  <Icon name="lucide:mail" class="w-4 h-4 mr-2" />
-                  Invite Member
-                </AppButton>
-                <AppButton class="max-sm:hidden" @click="handleAddMember">
-                  <Icon name="lucide:user-plus" class="w-4 h-4 mr-2" />
-                  Add Member
-                </AppButton>
-              </div>
-            </div>
 
             <!-- Members: filters, then one grouped list -->
             <div class="space-y-4">
@@ -1253,43 +1204,28 @@ useSeoMeta({
                         <template v-else-if="formatUnits(row)"><template v-if="residencyFor(row)"> · </template>{{ formatUnits(row) }}</template>
                         <template v-if="row.email"><template v-if="residencyFor(row) || isUnlinked(row) || formatUnits(row)"> · </template>{{ row.email }}</template>
                       </p>
-                      <p class="mt-1 inline-flex flex-wrap items-center gap-1">
-                        <span
-                          class="text-xs px-2 py-0.5 rounded-full font-medium"
-                          :class="getRoleBadgeClass(row.role)"
-                        >
-                          {{ getRoleDisplay(row.role) }}
-                        </span>
+                      <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 type-meta">
+                        <span class="font-medium t-text-secondary">{{ getRoleDisplay(row.role) }}</span>
                         <span
                           v-if="helperAreasOf(row.id).length"
-                          class="rounded-full t-bg-subtle px-2 py-0.5 type-micro t-text-secondary"
+                          class="t-text-secondary"
                           :title="`Helps with ${helperAreasOf(row.id).join(', ')}`"
                           data-helper-chip
                         >
                           Helps · {{ helperAreasOf(row.id).join(", ") }}
                         </span>
-                        <span
-                          v-if="isPostingPaused(row.id)"
-                          class="rounded-full bg-warning/15 px-2 py-0.5 type-micro text-warning"
-                          data-posting-paused-chip
-                        >
-                          Posting paused
-                        </span>
-                        <AppBadge :variant="statusBadgeVariant(row.status)" class="capitalize">
-                          {{ row.status }}
-                        </AppBadge>
+                        <AppStatusDot v-if="isPostingPaused(row.id)" tone="warn" label="Posting paused" data-posting-paused-chip />
+                        <AppStatusDot :tone="statusTone(row.status)" :label="row.status" class="capitalize" />
                         <!--
                           Three states, never two: "has an account", "invited, not
                           accepted" and "not yet invited" are different situations
                           with different next actions.
                         -->
-                        <AppBadge
-                          :variant="onboardingBadgeVariant(memberOnboarding(row)?.state)"
+                        <AppStatusDot
+                          :tone="onboardingTone(memberOnboarding(row)?.state)"
+                          :label="(memberOnboarding(row)?.label || '—') + (memberOnboarding(row)?.expired ? ' · expired' : '')"
                           :title="onboardingHint(row)"
-                        >
-                          {{ memberOnboarding(row)?.label || "—" }}
-                          <span v-if="memberOnboarding(row)?.expired" class="ml-1 opacity-70">· expired</span>
-                        </AppBadge>
+                        />
                       </p>
                     </div>
                     <DropdownMenu>
@@ -1507,12 +1443,7 @@ useSeoMeta({
                       </div>
                       <div>
                         <p class="font-medium">{{ termPerson(term) }}</p>
-                        <span
-                          class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full"
-                          :class="getBoardTitleColor(term.title)"
-                        >
-                          {{ formatBoardTitle(term.title) }}
-                        </span>
+                        <span class="type-meta font-medium t-text-secondary">{{ formatBoardTitle(term.title) }}</span>
                         <p v-if="term.term_start || term.term_end" class="text-xs t-text-muted mt-1">
                           <span v-if="term.term_start">{{ formatDay(term.term_start) }}</span>
                           <span v-if="term.term_start && term.term_end"> - </span>

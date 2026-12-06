@@ -194,14 +194,14 @@ useHead({ title: "Spaces" });
         </template>
       </AppPageHeader>
 
-      <AppSegmentedControl v-model="view" :items="segments" label="Spaces views" />
+      <AppTabLine v-model="view" :items="segments" label="Spaces views" />
 
       <!-- Spaces -->
       <template v-if="view === 'spaces'">
         <div class="spaces-filters grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <AppInput v-model="search" type="search" placeholder="Search label or unit" aria-label="Search spaces" class="col-span-2 sm:w-56" data-testid="spaces-search" />
           <Select v-model="typeFilter">
-            <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Type"><SelectValue /></AppSelectTrigger>
+            <AppSelectTrigger class="w-full sm:w-44 rounded-md" aria-label="Type"><SelectValue /></AppSelectTrigger>
             <AppSelectContent>
               <SelectItem :value="ALL">All types</SelectItem>
               <SelectItem v-for="t in types" :key="t.id" :value="t.id">{{ t.label }}</SelectItem>
@@ -209,7 +209,7 @@ useHead({ title: "Spaces" });
             </AppSelectContent>
           </Select>
           <Select v-model="mapFilter">
-            <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Map"><SelectValue /></AppSelectTrigger>
+            <AppSelectTrigger class="w-full sm:w-44 rounded-md" aria-label="Map"><SelectValue /></AppSelectTrigger>
             <AppSelectContent>
               <SelectItem :value="ALL">All maps</SelectItem>
               <SelectItem v-for="m in maps" :key="m.id" :value="m.id">{{ m.title }}</SelectItem>
@@ -217,7 +217,7 @@ useHead({ title: "Spaces" });
             </AppSelectContent>
           </Select>
           <Select v-model="statusFilter">
-            <AppSelectTrigger class="col-span-2 w-full sm:w-44 rounded-full" aria-label="Status"><SelectValue /></AppSelectTrigger>
+            <AppSelectTrigger class="col-span-2 w-full sm:w-44 rounded-md" aria-label="Status"><SelectValue /></AppSelectTrigger>
             <AppSelectContent>
               <SelectItem :value="ALL">Any status</SelectItem>
               <SelectItem v-for="s in SPACE_STATUSES" :key="s" :value="s">{{ STATUS_TEXT[s] }}</SelectItem>

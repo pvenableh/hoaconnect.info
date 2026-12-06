@@ -38,7 +38,7 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
               {{ m.email || "—" }}<span v-if="m.phone"> · {{ m.phone }}</span>
             </div>
           </div>
-          <span v-if="m.member_type" class="text-xs px-2 py-0.5 rounded-full t-bg-subtle t-text-secondary shrink-0 capitalize">{{ m.member_type }}</span>
+          <span v-if="m.member_type" class="type-meta t-text-secondary shrink-0 capitalize">{{ m.member_type }}</span>
         </div>
       </div>
     </PageContainer>

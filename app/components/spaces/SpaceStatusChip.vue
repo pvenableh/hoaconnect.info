@@ -9,17 +9,9 @@ import type { SpaceStatus } from "#core/shared/spaces/records";
 const props = defineProps<{ status: SpaceStatus }>();
 
 const TEXT: Record<SpaceStatus, string> = { available: "Free", assigned: "Assigned", out_of_service: "Out of service" };
-const TONES: Record<SpaceStatus, string> = {
-  available: "bg-success/15 text-success",
-  assigned: "bg-info/15 text-info",
-  out_of_service: "bg-destructive/15 text-destructive",
-};
-const ICONS: Record<SpaceStatus, string> = { available: "lucide:circle", assigned: "lucide:house", out_of_service: "lucide:ban" };
+const TONES: Record<SpaceStatus, "good" | "neutral" | "bad"> = { available: "good", assigned: "neutral", out_of_service: "bad" };
 </script>
 
 <template>
-  <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="TONES[props.status]" :data-status="props.status">
-    <Icon :name="ICONS[props.status]" class="size-3" aria-hidden="true" />
-    {{ TEXT[props.status] }}
-  </span>
+  <AppStatusDot :tone="TONES[props.status]" :label="TEXT[props.status]" :data-status="props.status" />
 </template>

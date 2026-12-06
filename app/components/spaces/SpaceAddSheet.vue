@@ -152,7 +152,7 @@ async function save() {
       <div v-if="refusal" role="alert" class="grid gap-1 text-sm">
         <p class="text-destructive">{{ refusal.message }}</p>
         <ul v-if="refusal.labels.length" class="flex flex-wrap gap-1" aria-label="Labels at fault">
-          <li v-for="l in refusal.labels" :key="l" class="rounded-full px-2 py-0.5 text-xs bg-destructive/15 text-destructive">{{ l }}</li>
+          <li v-for="l in refusal.labels" :key="l" class="rounded-md px-2 py-0.5 text-xs bg-destructive/15 text-destructive">{{ l }}</li>
         </ul>
       </div>
     </form>

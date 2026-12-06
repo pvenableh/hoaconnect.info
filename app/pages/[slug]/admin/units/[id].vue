@@ -195,11 +195,11 @@ const sinceDate = (d: string | null) => fmtDate(d);
           <div>
             <div class="flex items-center gap-2">
               <h1 class="text-3xl font-bold t-text">Unit {{ records.unit.unit_number }}</h1>
-              <span class="text-xs px-2 py-0.5 rounded-full t-bg-subtle t-text-secondary capitalize">{{ records.unit.status }}</span>
+              <AppStatusDot :tone="records.unit.status === 'active' ? 'good' : 'neutral'" :label="records.unit.status" class="capitalize" />
             </div>
             <p class="text-sm t-text-muted mt-1">Resident records — current occupants and full history.</p>
           </div>
-          <span v-if="records.access !== 'admin'" class="text-xs px-2.5 py-1 rounded-full t-bg-subtle t-text-muted inline-flex items-center gap-1">
+          <span v-if="records.access !== 'admin'" class="type-meta t-text-muted inline-flex items-center gap-1">
             <Icon name="lucide:eye" class="w-3.5 h-3.5" /> View only
           </span>
         </header>
@@ -255,7 +255,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
               <h2 id="unit-spaces" class="type-card t-text">Spaces</h2>
               <span class="text-xs t-text-muted">{{ unitSpaces.length }} current</span>
             </div>
-            <AppButton size="sm" variant="outline" class="rounded-full" :disabled="records.unit.status !== 'active'" @click="assignSpaceOpen = true">
+            <AppButton size="sm" variant="outline" class="rounded-md" :disabled="records.unit.status !== 'active'" @click="assignSpaceOpen = true">
               <Icon name="lucide:plus" class="size-4" /> Assign
             </AppButton>
           </div>

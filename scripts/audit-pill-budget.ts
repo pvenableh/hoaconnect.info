@@ -43,8 +43,10 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * package's commit.
  *
  * 2026-12-06 (P2b) — measured 413 pill sites (own-pill files included).
+ * 2026-12-06 (P2c) — 377: Homes pages on the calm primitives (Members: split primary, ⋯,
+ * tab line, status dots; vendors/spaces/security tab lines; unit forms 8px).
  */
-const BASELINE = 413;
+const BASELINE = 377;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");

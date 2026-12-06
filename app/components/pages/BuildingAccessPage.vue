@@ -66,7 +66,7 @@ useHead({ title: "Building access" });
         </template>
       </AppPageHeader>
 
-      <AppSegmentedControl v-model="tab" :items="tabs" label="Building access views" />
+      <AppTabLine v-model="tab" :items="tabs" label="Building access views" />
 
       <KeepAlive>
         <ConnectionsAccessActivity v-if="tab === 'activity'" :admin="admin" @hidden="sendAway" />

@@ -257,6 +257,27 @@ const phaseClass = computed(() => `is-${phase.value}`);
   .page-title__actions :deep(button) {
     min-height: 44px;
   }
+  /* A split button keeps its chevron: the main part takes the row, the chevron its own width. */
+  .page-title__actions > :deep([data-split-button]) {
+    flex: 1 1 0;
+    min-width: 8rem;
+    display: flex;
+  }
+  .page-title__actions :deep([data-split-button] button) {
+    width: auto;
+  }
+  .page-title__actions :deep([data-split-button] .split-button__main) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .page-title__actions :deep([data-split-button] .split-button__chevron) {
+    flex: 0 0 auto;
+    min-width: 44px;
+  }
+  .page-title__actions :deep([data-header-more] button),
+  .page-title__actions :deep(button[data-header-more]) {
+    min-width: 44px;
+  }
 }
 
 /* The swap. Out is short, upward and accelerating (the exit curve); in is
