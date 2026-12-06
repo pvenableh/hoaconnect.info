@@ -1,11 +1,11 @@
 # Plan — Calm shell: fewer apps, fewer pills, features an admin can switch off
 
-> Drafted 2026-12-06 on `main` at `1e553797`. Status: **all §6 decisions made 2026-12-06, nothing built.**
+> Drafted 2026-12-06 on `main` at `1e553797`. Status: **§6 decided; P1 done 2026-12-06 (spec in [spec-calm-shell.md](spec-calm-shell.md)). Next: P2 and P3.**
 > Mock-ups: [calm-shell-mockups.html](calm-shell-mockups.html) (open in a browser; the Features switches change the other views).
 > Inspiration: Earnest's `docs/role-ux-plan.md` (apps and floors, role presets, one global +, the U2 phone toolbar).
 > Run by a **conductor session** that hands each package to a nested session. See §7 before starting.
 
-**Start with:** `You are the conductor for docs/plan-calm-shell.md. Read that file only, then run P1. §6 is decided.`
+**Start with:** `You are the conductor for docs/plan-calm-shell.md. Read that file and docs/spec-calm-shell.md §3 and §7, then run P2 and P3 side by side in the order spec §3 gives.`
 
 ---
 
@@ -134,4 +134,8 @@ Finish with a ten-line report and a local commit. Do not push.
 
 ## 8. Run log
 
-_Empty. The conductor appends each package's entry here._
+**P1a census (Haiku), 2026-12-06, `bfb55d7f`.** About 119k of the 80k budget. The registry has 98 entries, not 104 (six of the `{ id:` matches are dock groups). AI routes are in `core/server/api/ai` (34 files). 21 have an org role gate, none has a feature gate, and 13 have neither. The static pill count (2 to 9 per page) misses layout chrome, so P1b moved the real measure into the audit.
+
+**P1b spec (Sonnet), 2026-12-06, `7558f335`.** About 128k of the 120k budget. Rules and governing documents (4 entries) go to Community / Publish. Board shows to admins and `money:read`; residents keep Roster, Who handles what and Ledger through `fallbackGroup: publish`. It lists 9 P2/P3 file conflicts in spec §3. P3a's AI gates land after P2's page edits, and P2g runs after P3a and P3c. Five registry `needs` keys (`projects`, `funds`, `receivables`, `bank_feed`, `quickbooks`) have no `MODULE_GROUPS` row. There are 15 open questions in spec §7, each with a recommendation; the conductor takes the recommendations unless Peter overrides. Only `audit:all` ran (pre-commit hook, green); the spec is docs only.
+
+**Conductor review.** Read spec §7. The recommendations are consistent with §6. Q9 files `projects` under the Community group in the form although it is a Work page; P3c may move it when the Features page groups by app. P1 is closed.
