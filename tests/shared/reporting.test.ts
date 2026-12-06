@@ -10,7 +10,6 @@ import {
   delinquencyAging,
   agingByFund,
   entriesSinceOpening,
-  openingBalanceFromOrg,
   openingBalanceFromFunds,
   incomeEntriesFromAllocations,
   transferEntriesForFund,
@@ -112,26 +111,6 @@ describe("entriesSinceOpening", () => {
   it("leaves unparseable entry dates alone (the month bucketer drops them)", () => {
     const withBogus: LedgerEntry[] = [{ date: "bogus", direction: "in", amount: 1, category: "x" }];
     expect(entriesSinceOpening(withBogus, { openingBalanceAsOf: "2026-01-01" })).toHaveLength(1);
-  });
-});
-
-describe("openingBalanceFromOrg", () => {
-  it("reads the org's configured balance + date", () => {
-    expect(
-      openingBalanceFromOrg({ opening_balance: 12500.75, opening_balance_date: "2026-01-01" })
-    ).toEqual({ openingBalance: 12500.75, openingBalanceAsOf: "2026-01-01" });
-  });
-  it("defaults to a $0 start for an unconfigured org", () => {
-    expect(openingBalanceFromOrg(null)).toEqual({ openingBalance: 0, openingBalanceAsOf: null });
-    expect(openingBalanceFromOrg({})).toEqual({ openingBalance: 0, openingBalanceAsOf: null });
-  });
-  it("coerces Directus decimals, which arrive as strings", () => {
-    // hoa_organizations.opening_balance is a `decimal` — the API returns "0.00".
-    expect(openingBalanceFromOrg({ opening_balance: "12500.75" as any })).toEqual({
-      openingBalance: 12500.75,
-      openingBalanceAsOf: null,
-    });
-    expect(openingBalanceFromOrg({ opening_balance: "" as any }).openingBalance).toBe(0);
   });
 });
 

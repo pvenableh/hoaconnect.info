@@ -45,15 +45,9 @@ pnpm --filter ./apps/app generate:types
 
 Regenerates `core/types/directus.ts` from the live schema.
 
-While you're here, the Phase 1 opening-balance fields (so migrated communities'
-reports don't start at $0):
-
-```bash
-pnpm --filter ./apps/app add:opening-balance
-```
-
-Adds `opening_balance` + `opening_balance_date`; set them per org in
-**Settings → Payments → Opening Balance**. Re-run `generate:types` after.
+Opening balances live on each fund (`finance_funds.opening_balance` and its date,
+set under **Setup → Funds**); the organization-level fields were dropped on
+2026-12-06 (docs/spec-funds.md Q10).
 
 ---
 

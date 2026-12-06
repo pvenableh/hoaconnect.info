@@ -83,7 +83,7 @@ Unique key for replay safety: a `payment` row per (`transaction`, `payment_reque
 
 **`money_approvals`**: `kind` gains `transfer`; new field `transfer` (M2O `fund_transfers`, nullable).
 
-**`hoa_organizations`**: `allocation_order` (string, default `due_date_then_type`, Q2). `opening_balance(_date)` stay until Q10's drop.
+**`hoa_organizations`**: `allocation_order` (string, default `due_date_then_type`, Q2). `opening_balance(_date)` dropped 2026-12-06 on the operator's word (Q10); every reader uses the Operating fund.
 
 **Seeds.** The script creates Operating (`owner_visible` true) and Reserve for each org that lacks them and copies the org's `opening_balance(_date)` onto Operating. `ensureFunds(orgId)` in `core/server/utils/funds.ts` does the same lazily for orgs created later (one read, two creates at most). The demo seed (`core/shared/demo/seed.ts`) adds funds, fund-tagged charges, allocations and one transfer.
 

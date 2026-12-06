@@ -226,25 +226,6 @@ export function byCategory(
 // Kept structural (not tied to the full Directus interfaces) so they stay easy
 // to test and don't drag the type graph into a pure module.
 
-export interface OrgOpeningBalanceLike {
-  opening_balance?: Money;
-  opening_balance_date?: string | null;
-}
-
-/**
- * Read an org's configured opening balance (Settings → Payments) into the opts
- * every aggregator takes. A missing/blank balance is 0 — the pre-existing
- * behaviour, where every report starts at $0.
- */
-export function openingBalanceFromOrg(
-  org: OrgOpeningBalanceLike | null | undefined
-): Required<OpeningBalanceOpts> {
-  return {
-    openingBalance: toAmount(org?.opening_balance),
-    openingBalanceAsOf: org?.opening_balance_date || null,
-  };
-}
-
 export interface FundOpeningLike {
   id: string;
   kind?: string | null;
