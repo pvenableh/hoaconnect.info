@@ -1,11 +1,11 @@
 # Plan — Calm shell: fewer apps, fewer pills, features an admin can switch off
 
-> Drafted 2026-12-06 on `main` at `1e553797`. Status: **shell A chosen (§6.1), nothing built.**
+> Drafted 2026-12-06 on `main` at `1e553797`. Status: **all §6 decisions made 2026-12-06, nothing built.**
 > Mock-ups: [calm-shell-mockups.html](calm-shell-mockups.html) (open in a browser; the Features switches change the other views).
 > Inspiration: Earnest's `docs/role-ux-plan.md` (apps and floors, role presets, one global +, the U2 phone toolbar).
 > Run by a **conductor session** that hands each package to a nested session. See §7 before starting.
 
-**Start with:** `You are the conductor for docs/plan-calm-shell.md. Read that file only, settle §6 with Peter, then run P1.`
+**Start with:** `You are the conductor for docs/plan-calm-shell.md. Read that file only, then run P1. §6 is decided.`
 
 ---
 
@@ -81,7 +81,7 @@ Models: **Haiku** for read-only surveys and doc edits; **Sonnet** for every buil
 
 | ID | Package | Model | Budget | Done when |
 |---|---|---|---|---|
-| **P0** | Peter picks a concept and answers §6 | conductor | 30k | Answers recorded in §6 |
+| **P0** | Peter picks a concept and answers §6 | conductor | 30k | **Done 2026-12-06** (§6) |
 | **P1a** | Census: every registry entry mapped to app and group; pill count per page (script, not by eye); every AI surface and `/api/ai` route | Haiku | 80k | Three tables in `docs/spec-calm-shell.md` |
 | **P1b** | Spec: build order for P2 to P4, component API for the new primitives, schema for `feature_locks` | Sonnet | 120k | Spec committed; open questions listed |
 | **P2a** | Primitives in `app/components/App/`: tab line, status dot, facts line, split button, PageHeader with one primary and ⋯. Stock `ui/` untouched. `ui-kit.vue` shows them. | Sonnet | 150k | Kit page renders; lint clean |
@@ -103,9 +103,9 @@ Order: P1, then P2 and P3 side by side (different files), then P4. Stop after an
 ## 6. Decisions for Peter
 
 1. **Which shell?** **Decided 2026-12-06: A, rail and floors.**
-2. **Who is "admin" for switching features off?** Recommended: both layers. Org admins switch; you, as operator, can lock.
-3. **Board: a sixth app, or a group inside Community?** Recommended: a group, shown only to board seats and admins.
-4. **AI: one master switch, or master plus four children?** Recommended: master plus children, since "no drafting but keep search" is a likely ask.
+2. **Who is "admin" for switching features off?** **Decided 2026-12-06: both layers.** Org admins switch; the operator can lock.
+3. **Board: a sixth app, or a group inside Community?** **Decided 2026-12-06: a group inside Community,** shown only to board seats and admins.
+4. **AI: one master switch, or master plus four children?** **Decided 2026-12-06: master plus children** (`ai_ask`, `ai_draft`, `ai_notices`, `ai_director`).
 5. **May the floating dock leave the desktop?** **Decided with 1: yes.** A rail replaces it there; the phone keeps a floating bar.
 
 ## 7. How the conductor runs it
