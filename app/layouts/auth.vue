@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { floorGroups as groupsOfApp } from "#core/shared/nav/shell";
+
 const { user } = useDirectusAuth();
 
 // Always initialize useSelectedOrg - it handles the case when user is not logged in
@@ -43,9 +45,10 @@ const immersiveDockPad = computed(() => (immersive.value ? "app-main--dock-pad" 
 
 // ── The calm shell (P4b) ────────────────────────────────────────────────────
 // A person who turns on Sidebar navigation gets the rail and page list at
-// 1024px and up; the dock and the section strip stand down while they show.
+// 1024px and up, and a tab bar with the page list as a sheet below that; the
+// dock and the section strip stand down while either shows.
 const shell = reactive(useCalmShell());
-const { badges: shellBadges } = useShellBadges(toRef(shell, "active"));
+const { badges: shellBadges } = useShellBadges(toRef(shell, "enabled"));
 const railItems = computed(() => shell.railItemsFor(shellBadges.value));
 const floorGroups = computed(() => shell.floorGroupsFor(shellBadges.value));
 const showFloors = computed(() => shell.listOpen && !!shell.shownList);
@@ -53,6 +56,39 @@ const shellStyle = computed(() =>
   shell.active
     ? { "--app-shell-w": showFloors.value ? "17.5rem" : "4.5rem", "--app-dock-h": "0px" }
     : undefined
+);
+
+// Below 1024px: four apps and More, from the same lists.
+const tabItems = computed(() =>
+  shell.phoneApps.slots.flatMap((id) => railItems.value.filter((i) => i.id === id))
+);
+const moreIds = computed(() => shell.phoneApps.more);
+const moreBadge = computed(() =>
+  railItems.value.reduce((n, i) => n + (moreIds.value.includes(i.id) ? (i.badge ?? 0) : 0), 0)
+);
+const pageSheet = ref<"app" | "more" | null>(null);
+const sheetTitle = ref("");
+const sheetLists = computed(() => {
+  const lists =
+    pageSheet.value === "more"
+      ? shell.appPages.filter((a) => moreIds.value.includes(a.app.id))
+      : shell.shownList
+        ? [shell.shownList]
+        : [];
+  return lists.map((a) => ({
+    id: a.app.id,
+    title: a.app.label,
+    groups: groupsOfApp(a, shell.toHref, shellBadges.value),
+  }));
+});
+// The title is kept through the sheet's leave, when pageSheet is already null.
+const openPageSheet = (which: "app" | "more") => {
+  sheetTitle.value = which === "more" ? "More" : (shell.shownList?.app.label ?? "");
+  pageSheet.value = which;
+};
+watch(
+  () => [route.fullPath, shell.compact],
+  () => (pageSheet.value = null)
 );
 
 // ── Persistent "view as member" preview (admins) ────────────────────────────
@@ -156,7 +192,7 @@ onMounted(() => {
 
     <!-- Secondary sub-nav: the section's child pages as pills. -->
     <ClientOnly>
-      <AppSubNav v-if="!shell.active" class="app-inspector-pad" />
+      <AppSubNav v-if="!shell.active && !shell.compact" class="app-inspector-pad" />
     </ClientOnly>
 
     <!-- Persistent "previewing member view" banner (admins only) — rides every
@@ -199,7 +235,11 @@ onMounted(() => {
     <!-- The page's ONE title. Here — outside <slot />, so it survives every
          navigation and changes in place while the page slides — and pages
          register into it with <AppPageHeader> (composables/usePageTitle.ts). -->
-    <AppHeaderOutlet class="app-inspector-pad" />
+    <AppHeaderOutlet
+      class="app-inspector-pad"
+      :title-menu="shell.compact && !!shell.current"
+      @title-menu="openPageSheet('app')"
+    />
 
     <main
       class="app-main flex-1"
@@ -212,7 +252,25 @@ onMounted(() => {
 
     <!-- Floating app dock (macOS-style); additive alongside the top nav. -->
     <ClientOnly>
-      <AppDock v-if="!shell.active" />
+      <AppDock v-if="!shell.active && !shell.compact" />
+      <template v-if="shell.compact">
+        <AppTabBar
+          :items="tabItems"
+          :active-id="shell.activeApp"
+          :has-more="moreIds.length > 0"
+          :more-active="!!shell.activeApp && moreIds.includes(shell.activeApp)"
+          :more-badge="moreBadge"
+          @reselect="openPageSheet('app')"
+          @more="openPageSheet('more')"
+        />
+        <AppPageListSheet
+          :open="!!pageSheet"
+          :title="sheetTitle"
+          :lists="sheetLists"
+          :active-id="shell.current?.entry"
+          @update:open="pageSheet = null"
+        />
+      </template>
     </ClientOnly>
 
     <!-- Slide-over Channels panel (chat as an overlay, not a full page) -->

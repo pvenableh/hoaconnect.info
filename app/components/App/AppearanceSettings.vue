@@ -107,7 +107,7 @@ function onSwatchKey(e: KeyboardEvent, i: number) {
       <Icon name="lucide:panel-left" class="appearance__toggle-icon" />
       <span class="appearance__toggle-body">
         <span class="type-body t-text">Sidebar navigation</span>
-        <span class="type-meta t-text-muted">{{ shellRail ? "A rail and page list, on wide screens." : "The dock at the bottom." }}</span>
+        <span class="type-meta t-text-muted">{{ shellRail ? "A sidebar on wide screens, a tab bar on small ones." : "The dock at the bottom." }}</span>
       </span>
       <AppSwitch :model-value="shellRail" aria-label="Sidebar navigation" @update:model-value="(v: boolean) => setShell({ rail: v })" @click.stop />
     </div>

@@ -4,14 +4,18 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
-import { computed, defineComponent, h } from "vue";
-import { appPagesFor, type NavContext } from "../../core/shared/nav/registry";
+import { computed, defineComponent, h, ref } from "vue";
+import TabBar from "../../app/components/App/TabBar.vue";
+import PageListSheet from "../../app/components/App/PageListSheet.vue";
+import { appPagesFor, phoneAppSlots, type NavContext } from "../../core/shared/nav/registry";
 import { activePage, floorGroups, railItems } from "../../core/shared/nav/shell";
 import { mergeAppPrefs } from "../../core/shared/nav/app-prefs";
 import Rail from "../../app/components/App/Rail.vue";
 import FloorList from "../../app/components/App/FloorList.vue";
 
 vi.stubGlobal("computed", computed);
+vi.stubGlobal("ref", ref);
+vi.stubGlobal("useChromeHeight", () => {});
 
 const NuxtLink = defineComponent({
   props: { to: { type: String, required: true } },
@@ -76,6 +80,70 @@ describe("AppFloorList", () => {
     expect(focused()).toBe("/demo/polls");
     await wrapper.find("[data-floors-collapse]").trigger("click");
     expect(wrapper.emitted("collapse")).toHaveLength(1);
+  });
+});
+
+describe("AppTabBar", () => {
+  const apps = items.slice(0, 2);
+
+  it("marks the open app, and asks for its pages when it is tapped again", async () => {
+    wrapper = mount(TabBar, { props: { items: apps, activeId: "money", hasMore: true }, global });
+    expect(wrapper.find('[data-tab-app="money"]').attributes("aria-current")).toBe("true");
+    expect(wrapper.find('[data-tab-app="today"]').attributes("aria-current")).toBeUndefined();
+    await wrapper.find('[data-tab-app="today"]').trigger("click");
+    expect(wrapper.emitted("reselect")).toBeUndefined();
+    await wrapper.find('[data-tab-app="money"]').trigger("click");
+    expect(wrapper.emitted("reselect")).toEqual([["money"]]);
+    await wrapper.find("[data-tab-more]").trigger("click");
+    expect(wrapper.emitted("more")).toHaveLength(1);
+  });
+
+  it("moves with Left, Right, Home and End, More included", async () => {
+    wrapper = mount(TabBar, { props: { items: apps, hasMore: true }, global, attachTo: document.body });
+    (wrapper.find('[data-tab-app="today"]').element as HTMLElement).focus();
+    await key('[data-tab-app="today"]', "ArrowLeft");
+    expect(document.activeElement?.hasAttribute("data-tab-more")).toBe(true);
+    await key("[data-tab-more]", "Home");
+    expect(focused()).toBe("/demo");
+    await key('[data-tab-app="today"]', "ArrowRight");
+    expect(focused()).toBe("/demo/admin/payments");
+  });
+
+  it("drops More when every app fits, and marks it when the page sits behind it", async () => {
+    wrapper = mount(TabBar, { props: { items: apps }, global });
+    expect(wrapper.find("[data-tab-more]").exists()).toBe(false);
+    await wrapper.setProps({ hasMore: true, moreActive: true });
+    expect(wrapper.find("[data-tab-more]").attributes("aria-current")).toBe("true");
+  });
+
+  it("gives each role its apps, the rest behind More", () => {
+    const all = ["today", "work", "money", "community", "homes", "setup"] as const;
+    expect(phoneAppSlots("admin", all)).toEqual({
+      slots: ["today", "work", "money", "community"],
+      more: ["homes", "setup"],
+    });
+    expect(phoneAppSlots("member", all).slots).toEqual(["today", "money", "work", "community"]);
+  });
+});
+
+describe("AppPageListSheet", () => {
+  // The sheet itself (focus trap, Escape, focus return) is AppBottomSheet's and has its own tests.
+  const AppBottomSheet = defineComponent({
+    props: { open: Boolean, title: String, alwaysSheet: Boolean, confirmDiscard: Boolean },
+    emits: ["update:open"],
+    setup: (p, { slots }) => () => (p.open ? h("div", { role: "dialog", "aria-label": p.title }, slots.default?.()) : null),
+  });
+  const lists = [{ id: "homes", title: "Homes", groups: [{ id: "", label: null, items: [{ id: "members", label: "Members", to: "/demo/members" }] }] }];
+
+  it("lists the pages without a collapse button, marks the current one and closes on a choice", async () => {
+    wrapper = mount(PageListSheet, {
+      props: { open: true, title: "Homes", lists, activeId: "members" },
+      global: { stubs: global.stubs, components: { AppBottomSheet, AppFloorList: FloorList } },
+    });
+    expect(wrapper.find('[data-floor="members"]').attributes("aria-current")).toBe("page");
+    expect(wrapper.find("[data-floors-collapse]").exists()).toBe(false);
+    await wrapper.find('[data-floor="members"]').trigger("click");
+    expect(wrapper.emitted("update:open")).toEqual([[false]]);
   });
 });
 

@@ -28,6 +28,10 @@
  */
 import { DURATION, prefersReducedMotion } from "#core/shared/motion";
 
+/** The calm shell below 1024px: the title opens the app's page list (P4c). */
+defineProps<{ titleMenu?: boolean }>();
+const emit = defineEmits<{ titleMenu: [] }>();
+
 const { pageTitle, collapsed, hasOutlet, visible, watchForStaleTitle } = usePageTitle();
 const stopStaleWatch = watchForStaleTitle();
 
@@ -128,7 +132,19 @@ const phaseClass = computed(() => `is-${phase.value}`);
           {{ shownKicker }}
         </p>
         <h1 class="type-display" :class="phaseClass" data-page-title-heading>
-          {{ mounted ? shownTitle : "" }}
+          <!-- allow-raw-button: the page title itself, in the heading's own type -->
+          <button
+            v-if="mounted && titleMenu && shownTitle"
+            type="button"
+            class="page-title__menu"
+            aria-haspopup="dialog"
+            data-title-menu
+            @click="emit('titleMenu')"
+          >
+            {{ shownTitle }}
+            <Icon name="lucide:chevron-down" class="page-title__menu-icon" aria-hidden="true" />
+          </button>
+          <template v-else>{{ mounted ? shownTitle : "" }}</template>
         </h1>
         <p v-if="mounted && shownBlurb" class="type-body page-title__blurb" :class="phaseClass">
           {{ shownBlurb }}
@@ -197,6 +213,21 @@ const phaseClass = computed(() => `is-${phase.value}`);
 }
 .page-title__text {
   min-width: 0;
+}
+.page-title__menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.page-title__menu-icon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--theme-text-muted);
 }
 .page-title__kicker {
   margin-bottom: 0.25rem;
