@@ -158,7 +158,15 @@ async function runMocked(browser, mode) {
   });
 
   await page.goto(`${BASE}/${ORG}/admin/communications`, { waitUntil: "networkidle" });
-  const badgeBefore = Number((await commsBadge(page)).replace("+", "")) || 0;
+  // Notices arrive after the page does: read the badge once it stops moving.
+  let settled = await commsBadge(page);
+  for (let same = 0, i = 0; same < 4 && i < 30; i++) {
+    await page.waitForTimeout(1500);
+    const next = await commsBadge(page);
+    same = next === settled ? same + 1 : 0;
+    settled = next;
+  }
+  const badgeBefore = Number(settled.replace("+", "")) || 0;
   const sendLabel = await composeAndSend(page, "Phase 3b queue check");
   check(`[${mode}] the composer offers the send`, /^Send to \d+ member/.test(sendLabel), sendLabel);
   const dialog = page.locator('[data-testid="send-progress-dialog"]');

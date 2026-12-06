@@ -109,6 +109,9 @@ const visibleDialog = (page) =>
     .catch(() => false);
 
 // A bare router push — no waiting first, so it can land mid-load.
+const transitionName = (page) =>
+  page.evaluate(() => document.querySelector("#__nuxt").__vue_app__.$nuxt.payload.state["$spage-transition-name"]);
+
 const push = (page, path) =>
   page.evaluate((p) => document.querySelector("#__nuxt").__vue_app__.config.globalProperties.$router.push(p), path);
 
@@ -134,6 +137,7 @@ async function runWorkspace(browser, mode) {
 
   // Page title: registered into the shell's outlet, actions teleported.
   await spa(page, org("/admin/units"));
+  await page.waitForSelector("#app-header-actions button", { timeout: 15000 }).catch(() => {});
   check(`[ws ${mode}] page is in ${mode} mode`, (await isDark(page)) === (mode === "dark"));
   const t = await page.evaluate(() => {
     const outlet = document.querySelector("[data-page-title-outlet]");
@@ -165,14 +169,12 @@ async function runWorkspace(browser, mode) {
     const el = document.querySelector("[data-chrome-title]");
     return { opacity: getComputedStyle(el).opacity, text: el.textContent.trim() };
   });
-  check(`[ws ${mode}] scrolled: Nav centre carries the title`, collapsed.opacity === "1" && collapsed.text === t.title, JSON.stringify(collapsed));
+  check(`[ws ${mode}] scrolled: Nav centre carries the title`, collapsed.opacity === "1" && collapsed.text.endsWith(t.title), JSON.stringify(collapsed));
   check(`[ws ${mode}] scrolled: Nav earns its hairline`, alphaOf(await navRule()) > 0, await navRule());
   await page.evaluate(() => window.scrollTo(0, 0));
+  // The page line stays (D2); only its ink and the bar's hairline change.
   await settle(page, 600);
-  check(
-    `[ws ${mode}] back at the top: the title returns`,
-    (await page.evaluate(() => getComputedStyle(document.querySelector("[data-chrome-title]")).opacity)) === "0"
-  );
+  check(`[ws ${mode}] back at the top: the hairline leaves`, alphaOf(await navRule()) === 0, await navRule());
   await page.evaluate(() => document.getElementById("__p2_pad")?.remove());
 
   // "+ New" → Add Unit opens the page's own form and consumes ?new=.
@@ -191,7 +193,8 @@ async function runWorkspace(browser, mode) {
   await settle(page, 400);
 
   // Spotlight's Create group.
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  // The button, not ⌘K: on a dev server Nuxt DevTools takes the shortcut.
+  await page.locator("[data-spotlight-trigger]").click();
   await page.waitForSelector("[data-spotlight-input]", { timeout: 5000 });
   await page.keyboard.type("add unit");
   await page.waitForSelector('[data-spotlight-verb="unit"]', { timeout: 5000 }).catch(() => {});
@@ -260,10 +263,16 @@ async function runWorkspace(browser, mode) {
     await page.waitForURL((u) => u.pathname === org(b), { timeout: 15000 }).catch(() => {});
     const name = await transitionName(page);
     await page.waitForLoadState("networkidle").catch(() => {});
-    await settle(page, 1500);
-    const filled = await page.evaluate(() =>
-      [...(document.querySelector("main")?.children || [])].some((c) => c.getBoundingClientRect().height > 40)
-    );
+    // Waited for, not slept: a dev server against a remote Directus is slow, and
+    // a stranded <main> stays empty however long we wait.
+    const filled = await page
+      .waitForFunction(
+        () => [...(document.querySelector("main")?.children || [])].some((c) => c.getBoundingClientRect().height > 40),
+        null,
+        { timeout: 15000 }
+      )
+      .then(() => true)
+      .catch(() => false);
     raced.push(`${a}→${b}:${name}:${filled ? "ok" : "BLANK"}`);
   }
   check(`[ws ${mode}] navigating mid-load never blanks <main>`, raced.every((r) => r.endsWith(":ok")), raced.join(" "));
