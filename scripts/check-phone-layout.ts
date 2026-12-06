@@ -3,7 +3,7 @@
  *
  * The two phone gates of plan-operate-first-ux §3.4 at 375x812 with animations and
  * transitions off: no element's right edge passes the viewport (not counting elements
- * inside their own horizontal scroller, the toaster, the dock), and the first record
+ * inside their own horizontal scroller, the toaster, the tab bar), and the first record
  * row's top is above 700 px. The measuring is scripts/phone-gate-probe.js, the single
  * source; this file signs in, loads each route and prints one line per route.
  *
@@ -12,7 +12,7 @@
  *
  * Needs a running dev server (default http://localhost:3000, or --base / BASE_URL) and
  * Playwright's Chromium (`npx playwright install chromium`). Signs in with
- * POST /api/demo/login ({ role }, dev only). With no routes it runs DEFAULT_ROUTES for the admin, and for any other --role the routes of that role's own dock (slots and More). Exits 1 on any failure.
+ * POST /api/demo/login ({ role }, dev only). With no routes it runs DEFAULT_ROUTES for the admin, and for any other --role the routes of that role's own tab bar and More sheet. Exits 1 on any failure.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -35,24 +35,25 @@ if (!login.ok()) {
   process.exit(2);
 }
 
-// A role's dock routes: the slots and the More sheet of the dock it actually renders.
+// A role's routes: what its tab bar and More sheet actually list.
 let routes = given;
 if (discover) {
   const page = await ctx.newPage();
   await page.goto(`${base}/demo`, { waitUntil: "domcontentloaded", timeout: 120000 });
-  await page.waitForSelector("[data-dock-app]", { timeout: 30000 }).catch(() => {});
-  await page.locator("[data-dock-more-trigger]").click({ timeout: 5000 }).catch(() => {});
+  await page.waitForSelector("[data-app-tabbar]", { timeout: 30000 }).catch(() => {});
+  const tabs = await page.$$eval("[data-tab-app]", (els) => els.map((e) => e.getAttribute("href") ?? ""));
+  await page.locator("[data-tab-more]").click({ timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(800);
-  const keys = await page.$$eval("[data-dock-app],[data-dock-more-app]", (els) =>
-    els.map((e) => (e as HTMLElement).dataset.dockApp ?? (e as HTMLElement).dataset.dockMoreApp ?? ""),
+  const keys = await page.$$eval("[data-page-list-sheet] [data-floor]", (els) =>
+    els.map((e) => (e as HTMLElement).dataset.floor ?? ""),
   );
   await page.close();
-  routes = [...new Set(keys.flatMap((k) => (navEntry(k)?.path ? [demoPath(navEntry(k)!.path)] : [])))];
-  console.log(`${role}: dock = ${keys.join(", ")}`);
+  routes = [...new Set([...tabs.filter(Boolean), ...keys.flatMap((k) => (navEntry(k)?.path ? [demoPath(navEntry(k)!.path)] : []))])];
+  console.log(`${role}: tabs = ${tabs.join(", ")}; more = ${keys.join(", ")}`);
 }
 
 const results: ProbeResult[] = [];
-// The queue: the dock's routes first; --deep appends what each page leads to. `seen` dedupes.
+// The queue: the shell's routes first; --deep appends what each page leads to. `seen` dedupes.
 const queue: { path: string; kind: "base" | "pill" | "record" }[] = routes.map((path) => ({ path, kind: "base" as const }));
 const seen = new Set(routes.map((r) => normalizeRoute(r, base) ?? r));
 for (let qi = 0; qi < queue.length; qi++) {
