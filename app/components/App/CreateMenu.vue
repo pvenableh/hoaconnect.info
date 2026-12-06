@@ -26,7 +26,7 @@ const { verbs, run } = useCreateVerbs();
       data-create-menu
     >
       <Icon name="lucide:plus" class="size-4" />
-      <span>New</span>
+      <span class="hidden sm:inline">New</span>
     </DropdownMenuTrigger>
     <AppDropdownMenuContent align="end" class="w-56">
       <DropdownMenuLabel class="type-micro">Create</DropdownMenuLabel>
