@@ -232,8 +232,8 @@ export interface BankAccount {
 	organization: HoaOrganization | string;
 	/** @description Null after a disconnect; history stays. */
 	connection?: HoaConnection | string | null;
-	/** @description Plaid account_id (demo: demo-acct-1). Unique. */
-	external_id?: string;
+	/** @description Plaid account_id (demo: demo-acct-1). Unique. @required */
+	external_id: string;
 	name?: string | null;
 	/** @description Last four digits. */
 	mask?: string | null;
@@ -264,14 +264,14 @@ export interface BankTransaction {
 	organization: HoaOrganization | string;
 	/** @required */
 	account: BankAccount | string;
-	/** @description Plaid transaction_id: the replay key. Unique. */
-	external_id?: string;
+	/** @description Plaid transaction_id: the replay key. Unique. @required */
+	external_id: string;
 	/** @description The pending row a posted one replaces. */
 	pending_external_id?: string | null;
 	/** @required */
 	date: string;
-	/** @description Positive is money in. */
-	amount?: number;
+	/** @description Positive is money in. @required */
+	amount: number;
 	/** @description Plaid's name for it. */
 	name?: string | null;
 	merchant?: string | null;
@@ -3407,7 +3407,8 @@ export interface QuickbooksSyncRun {
 	link?: QuickbooksLink | string | null;
 	/** @required */
 	trigger: 'connect' | 'cron' | 'webhook' | 'manual' | 'transition';
-	started_at?: string;
+	/** @required */
+	started_at: string;
 	finished_at?: string | null;
 	outcome?: 'ok' | 'partial' | 'rate_limited' | 'failed' | null;
 	/** @description Intuit calls made. */
