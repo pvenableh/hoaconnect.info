@@ -2084,12 +2084,14 @@ export interface HoaOrganization {
 	responsibilities_show_unassigned?: boolean;
 	/** @description When an admin pressed Go live. Empty means the community is still setting up. Clear it here to put a community back into setup. */
 	launched_at?: string | null;
-	/** @description True while a QuickBooks link leads this community's money (mode quickbooks_leads, not frozen). Kept by the app; read by the payment_schedules update and delete permissions. */
-	quickbooks_leads?: boolean;
 	/** @description How a payment is applied across open charges. No settings UI in Phase 1 (Q2). */
 	allocation_order?: 'due_date_then_type' | null;
 	/** @description Month (1-12) the fiscal year starts in. 1 is a calendar year. */
 	fiscal_year_start_month?: number | null;
+	/** @description True while a QuickBooks link leads this community's money (mode quickbooks_leads, not frozen). Kept by the app; read by the payment_schedules update and delete permissions. */
+	quickbooks_leads?: boolean;
+	/** @description Operator-set locks: { key: { reason, locked_at, by } }. Written only by /api/ops/communities/:id/feature-lock. */
+	feature_locks?: Record<string, any> | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];

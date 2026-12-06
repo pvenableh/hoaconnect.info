@@ -48,6 +48,8 @@ export const PUBLIC_ORG_FIELDS = [
   "show_board",
   "maintenance_mode",
   "modules",
+  // Read so toPublicOrg can answer `locked_keys`; the reasons never leave the server.
+  "feature_locks",
   "external_url",
   "is_free_account",
   "subscription_status",
