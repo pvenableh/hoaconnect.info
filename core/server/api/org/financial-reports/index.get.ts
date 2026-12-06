@@ -59,6 +59,9 @@ export default defineEventHandler(async (event) => {
   let records: Record<string, any> | null = null;
   if (viewer.writes) {
     const gaps = missingStatementMonths(all, today);
+    // No published statement means no start date, so no gaps: say that, not "all covered".
+    const hasStatements = all.some((r) => r.report_type === "bank_statement" && r.status === "published");
+    const draftStatements = all.filter((r) => r.report_type === "bank_statement" && r.status === "draft").length;
     const fundRows = fundsOn
       ? (((await readItemsBatch({
           funds: {
@@ -71,7 +74,8 @@ export default defineEventHandler(async (event) => {
       : [];
     records = {
       gaps: gaps.map((g) => ({ ...g, ...statementGapPeriod(g), label: statementGapLabel(g) })),
-      draftsWaiting: draftStatementsForGaps(all, gaps),
+      hasStatements,
+      draftsWaiting: hasStatements ? draftStatementsForGaps(all, gaps) : draftStatements,
       fundsMissingOpening: fundsMissingOpening(fundRows).map((f) => ({ id: String(f.id), name: f.name || "Fund" })),
     };
   }

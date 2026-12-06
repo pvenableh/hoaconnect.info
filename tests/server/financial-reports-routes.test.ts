@@ -374,7 +374,15 @@ describe("GET: records on file (docs/plan-missing-statements.md)", () => {
     expect(r.records.gaps.length).toBe(1);
     expect(r.records.gaps[0].from).toBe("2020-04");
     expect(r.records.fundsMissingOpening).toEqual([{ id: "f1", name: "Reserve" }]);
+    expect(r.records.hasStatements).toBe(true);
     as("owner");
     expect((await list()).records).toBeUndefined();
+  });
+
+  it("drafts only: no statement is published, so it says so and counts the drafts", async () => {
+    state.db.hoa_financial_reports.find((x: any) => x.id === "pub-board").status = "withdrawn";
+    state.db.hoa_financial_reports.push(report("d1", { report_type: "bank_statement", status: "draft", period_start: "2020-01-01", period_end: "2020-03-31" }));
+    const r = await list();
+    expect(r.records).toMatchObject({ hasStatements: false, gaps: [], draftsWaiting: 1 });
   });
 });
