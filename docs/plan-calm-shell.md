@@ -166,6 +166,7 @@ What is left, for the conductor:
 
 **Conductor close, 2026-12-06.** P2 and P3 are done on local main, not pushed. The workers ran several packages per session because Peter started each next package from the session's own wrap-up; the plan's one-package-per-session rule was not kept, and only P2r ran on Opus. Open, for Peter or P4:
 - Directus field permissions: exclude `feature_locks` (and ideally `modules`) from the org-admin role's update. This is a permission change and needs Peter's approval.
+  - **Done 2026-12-06** (`pnpm restrict:feature-locks`): `feature_locks` removed from HOA Admin update (#98) and create (#148); both were `["*"]`, now an explicit 77-field list, so new `hoa_organizations` fields must be added to those rows. `modules` left in place.
 - P3c put the Projects row under Community because no Work group exists yet. Spec Q9 says Work; move it when P4a names the groups.
 - `AppButton` defaults to `rounded-full` (`button-variants.ts:47`). Members cannot reach 0 pills without changing that default, which touches every button in the app. Peter (2026-12-06): change it in P4, not before.
 - The 375-wide browser check was skipped in P2r.
