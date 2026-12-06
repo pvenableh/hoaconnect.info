@@ -1,5 +1,5 @@
 /**
- * Remove `feature_locks` from the `fields` of every non-admin permission row that can
+ * Remove `feature_locks` and `modules` from the `fields` of every non-admin permission row that can
  * create or update `hoa_organizations`. Only the app's server token (admin) and the
  * ops route may write that column. Only `fields` changes; other settings stay.
  *
@@ -17,7 +17,9 @@ if (!DIRECTUS_URL || !TOKEN) {
 }
 const DRY = process.argv.includes("--dry-run");
 const COLLECTION = "hoa_organizations";
-const LOCKED = "feature_locks";
+// Server-only fields: written by routes with the app token, never by a role. `modules` goes
+// through PATCH /api/hoa/modules/:key, which checks locks and keys.
+const LOCKED = ["feature_locks", "modules"];
 
 async function df(endpoint: string, init?: RequestInit): Promise<any> {
   const res = await fetch(`${DIRECTUS_URL}${endpoint}`, {
@@ -49,12 +51,12 @@ async function main() {
     }
     const current = row.fields ?? [];
     const wildcard = current.includes("*");
-    if (!wildcard && !current.includes(LOCKED)) {
-      console.log(`  ✓ ${label}: ${LOCKED} not writable`);
+    if (!wildcard && !LOCKED.some((f) => current.includes(f))) {
+      console.log(`  ✓ ${label}: ${LOCKED.join(", ")} not writable`);
       continue;
     }
-    const to = (wildcard ? allFields : current).filter((f) => f !== LOCKED);
-    console.log(`  → ${label}: ${wildcard ? `["*"] expanded to ${allFields.length} fields` : `${current.length} fields`}, removing ${LOCKED} → ${to.length} fields`);
+    const to = (wildcard ? allFields : current).filter((f) => !LOCKED.includes(f));
+    console.log(`  → ${label}: ${wildcard ? `["*"] expanded to ${allFields.length} fields` : `${current.length} fields`}, removing ${LOCKED.filter((f) => wildcard || current.includes(f)).join(", ")} → ${to.length} fields`);
     changes.push({ row, to });
   }
   if (!changes.length) return console.log("\n✅ Nothing to do.");
