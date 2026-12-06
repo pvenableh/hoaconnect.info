@@ -40,6 +40,7 @@ export default defineEventHandler(async (event) => {
   if (!brief) throw createError({ statusCode: 400, message: "brief is required" });
 
   await requireOrgComposeAccess(event, orgId);
+  await requireFeature(event, "ai_draft", orgId);
 
   const summary = await getWalletSummary(orgId);
   if (summary.balanceCredits <= 0) {

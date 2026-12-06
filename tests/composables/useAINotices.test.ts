@@ -36,6 +36,7 @@ beforeEach(() => {
   fetchError = null;
   payload = { notices: [], total: 0, generatedAt: "2026-08-24T12:00:00.000Z" };
   window.localStorage.clear();
+  vi.stubGlobal("useModules", () => ({ isEnabled: () => true }));
 
   vi.stubGlobal("$fetch", async (url: string, opts: any) => {
     fetches.push({ url, opts });
@@ -233,5 +234,15 @@ describe("an entity-scoped read is not evidence about anything else", () => {
 
     expect(scoped.notices.value.map((x) => x.id)).toEqual(["request-aged-r1"]);
     expect(shared.notices.value.map((x) => x.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("off means off", () => {
+  it("makes no request and holds nothing when ai_notices is off", async () => {
+    vi.stubGlobal("useModules", () => ({ isEnabled: (k: string) => k !== "ai_notices" }));
+    const { refresh, notices } = (await load())(ORG);
+    await refresh();
+    expect(fetches).toHaveLength(0);
+    expect(notices.value).toEqual([]);
   });
 });

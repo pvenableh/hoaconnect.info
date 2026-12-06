@@ -49,6 +49,9 @@ const suggest = async () => {
     suggesting.value = false;
   }
 };
+// "Off means off": the AI flag suggestions need the Draft feature.
+const { isEnabled: isFeatureEnabled } = useModules();
+const aiDraftOn = computed(() => isFeatureEnabled("ai_draft"));
 const unreviewed = computed(() => (data.value?.provisions ?? []).filter((p) => p.review_state === "ocr_draft").length);
 
 const doc = computed(() => data.value?.document ?? null);
@@ -170,7 +173,7 @@ onMounted(scrollToHash);
         </div>
 
         <div
-          v-if="data?.can_manage && !isPreviewingMember && doc.status === 'published' && provisions.length"
+          v-if="aiDraftOn && data?.can_manage && !isPreviewingMember && doc.status === 'published' && provisions.length"
           class="ios-card px-4 py-3 space-y-2"
           data-testid="governing-suggest-flags"
         >

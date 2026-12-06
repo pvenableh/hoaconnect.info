@@ -77,6 +77,9 @@ const expandedId = ref<string | null>(null);
 const showPalette = ref(false);
 const showSettings = ref(false);
 const showWizard = ref(false);
+// "Off means off": no AI button or wizard without the Draft feature.
+const { isEnabled: isFeatureEnabled } = useModules();
+const aiDraftOn = computed(() => isFeatureEnabled("ai_draft"));
 const previewTheme = ref<string>("classic");
 
 // The serializable draft handed to the preview iframe.
@@ -335,7 +338,7 @@ useSeoMeta({ title: "Design your site" });
           </p>
         </div>
         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <AppButton variant="outline" size="sm" @click="showWizard = true">
+          <AppButton v-if="aiDraftOn" variant="outline" size="sm" @click="showWizard = true">
             <Icon name="lucide:sparkles" class="w-4 h-4 mr-1.5" /> Generate with AI
           </AppButton>
           <AppButton variant="outline" size="sm" @click="showSettings = true">
@@ -419,6 +422,7 @@ useSeoMeta({ title: "Design your site" });
     <LandingBuilderPalette v-model:open="showPalette" @added="onAdded" />
     <LandingBuilderSiteSettingsPanel v-model:open="showSettings" />
     <LandingBuilderAiWizard
+      v-if="aiDraftOn"
       v-model:open="showWizard"
       :org-id="orgId"
       :has-content="!builder.isEmpty.value"

@@ -17,48 +17,22 @@ export interface FeatureOrg {
   feature_locks?: unknown;
 }
 
-// `feature_locks` is added by P3b's schema script. Until it exists a read that
-// names it fails; fall back to `modules` only and remember not to ask again.
-let locksFieldMissing = false;
-
+// The org's switches and the operator's locks, in one read. A failed read
+// rejects: with a lock in play, "could not read" must never mean "no locks".
 export async function loadFeatureOrg(orgId: string): Promise<FeatureOrg> {
-  const admin = getTypedDirectus();
-  if (!locksFieldMissing) {
-    try {
-      return ((await admin.request(readItem("hoa_organizations", orgId, { fields: ["modules", "feature_locks"] } as any))) ||
-        {}) as FeatureOrg;
-    } catch (err: any) {
-      const status = err?.response?.status ?? err?.statusCode;
-      if (status !== 400 && status !== 403) throw err;
-      locksFieldMissing = true;
-    }
-  }
-  return ((await admin.request(readItem("hoa_organizations", orgId, { fields: ["modules"] } as any))) || {}) as FeatureOrg;
+  return ((await getTypedDirectus().request(
+    readItem("hoa_organizations", orgId, { fields: ["modules", "feature_locks"] } as any),
+  )) || {}) as FeatureOrg;
 }
 
 /**
  * Org rows for a cron loop, with the feature fields in the SAME read (no second
- * read per org). Same fallback as loadFeatureOrg while `feature_locks` is absent.
+ * read per org).
  */
 export async function readOrgsWithFeatures(filter: Record<string, unknown>, fields: string[]): Promise<any[]> {
-  const admin = getTypedDirectus();
-  const run = (f: string[]) =>
-    admin.request(readItems("hoa_organizations", { filter, fields: f, limit: -1 } as any)) as Promise<any[]>;
-  if (!locksFieldMissing) {
-    try {
-      return (await run([...fields, "modules", "feature_locks"])) || [];
-    } catch (err: any) {
-      const status = err?.response?.status ?? err?.statusCode;
-      if (status !== 400 && status !== 403) throw err;
-      locksFieldMissing = true;
-    }
-  }
-  return (await run([...fields, "modules"])) || [];
-}
-
-/** Tests only: forget that the locks field was missing. */
-export function __resetFeatureLocksProbe() {
-  locksFieldMissing = false;
+  return ((await getTypedDirectus().request(
+    readItems("hoa_organizations", { filter, fields: [...fields, "modules", "feature_locks"], limit: -1 } as any),
+  )) || []) as any[];
 }
 
 type Cache = Map<string, Promise<FeatureOrg>>;
@@ -101,23 +75,15 @@ export async function requireFeature(event: H3Event, key: FeatureKey, orgId?: st
 
 export { featureIsOn } from "#core/shared/features/feature-state";
 
-/**
- * The org's name and parsed locks for the operator route. Unlike the read path,
- * a missing `feature_locks` field is an error here: a lock that cannot be stored
- * must not look like it worked.
- */
+/** The org's name and parsed locks for the operator route. */
 export async function loadFeatureLocks(
   orgId: string,
 ): Promise<{ name: string; locks: Record<string, { reason: string; locked_at: string; by?: string }> }> {
   const row = (await getTypedDirectus()
     .request(readItem("hoa_organizations", orgId, { fields: ["id", "name", "feature_locks"] } as any))
     .catch((err: any) => {
-      const status = err?.response?.status ?? err?.statusCode;
-      if (status === 404) throw createError({ statusCode: 404, message: "Community not found" });
-      throw createError({
-        statusCode: 409,
-        message: "The feature_locks field has not been created yet. Run scripts/add-org-feature-locks-field.ts first.",
-      });
+      if ((err?.response?.status ?? err?.statusCode) === 404) throw createError({ statusCode: 404, message: "Community not found" });
+      throw err;
     })) as any;
   const raw = row?.feature_locks;
   return { name: row?.name ?? orgId, locks: raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {} };

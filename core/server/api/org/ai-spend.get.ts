@@ -31,6 +31,7 @@ export default defineEventHandler(async (event) => {
   if (!admin.isAdmin) {
     throw createError({ statusCode: 403, message: "Not authorized to view AI spend" });
   }
+  await requireFeature(event, "ai", orgId);
 
   // The wallet summary. A wallet that is missing or due its allowance reset
   // goes through getWalletSummary, which creates or refreshes it on read.

@@ -11,6 +11,7 @@ import { requireOrgId } from "#core/server/utils/org-context";
 export default defineEventHandler(async (event) => {
   const orgId = await requireOrgId(event);
   await requireGoverningManage(event, orgId);
+  await requireFeature(event, "ai_draft", orgId);
 
   const body = await readBody(event).catch(() => null);
   return ocrSourcePage(event, orgId, String(getRouterParam(event, "id") ?? ""), { force: body?.force === true });

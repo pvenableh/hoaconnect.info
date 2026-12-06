@@ -26,6 +26,9 @@ watch(
 );
 
 const showWizard = ref(false);
+// "Off means off": no AI button or wizard without the Draft feature.
+const { isEnabled } = useModules();
+const aiDraftOn = computed(() => isEnabled("ai_draft"));
 function onAiApply(payload: { subject: string; previewText: string; sections: any[] }) {
   builder.populateFromAI(payload.sections);
   if (payload.subject) emit("update:subject", payload.subject);
@@ -52,7 +55,7 @@ function onAiApply(payload: { subject: string; previewText: string; sections: an
           <Icon name="lucide:eraser" class="w-3.5 h-3.5 mr-1" />
           Clear
         </AppButton>
-        <AppButton type="button" variant="outline" size="sm" @click="showWizard = true">
+        <AppButton v-if="aiDraftOn" type="button" variant="outline" size="sm" @click="showWizard = true">
           <Icon name="lucide:sparkles" class="w-3.5 h-3.5 mr-1.5" />
           Generate with AI
         </AppButton>
@@ -78,6 +81,6 @@ function onAiApply(payload: { subject: string; previewText: string; sections: an
       </div>
     </div>
 
-    <EmailBuilderAiWizard v-model:open="showWizard" :org-id="orgId" @apply="onAiApply" />
+    <EmailBuilderAiWizard v-if="aiDraftOn" v-model:open="showWizard" :org-id="orgId" @apply="onAiApply" />
   </div>
 </template>

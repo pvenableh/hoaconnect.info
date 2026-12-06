@@ -74,6 +74,8 @@ beforeEach(() => {
   reply = { text: JSON.stringify(goodDraft) };
 
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+
+  vi.stubGlobal("requireFeature", async () => {}); // feature on
   vi.stubGlobal("readBody", async (e: any) => e?.__body ?? {});
   vi.stubGlobal("setResponseStatus", (e: any, code: number) => {
     e.__status = code;

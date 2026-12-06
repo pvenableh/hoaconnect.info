@@ -51,6 +51,7 @@ vi.mock("#core/server/utils/llm/provider", () => ({
   }),
 }));
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
+vi.stubGlobal("requireFeature", async () => {}); // feature on
 vi.stubGlobal("createError", (e: any) => Object.assign(new Error(e.message ?? e.statusMessage), e));
 
 const adminAuth = await import("#core/server/utils/admin-auth");

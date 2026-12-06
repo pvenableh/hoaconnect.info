@@ -111,15 +111,15 @@ describe("POST /api/ops/communities/:id/feature-lock", () => {
     expect(writes()).toHaveLength(0);
   });
 
-  it("says so when the feature_locks field does not exist yet", async () => {
+  it("does not write when the org cannot be read", async () => {
     params = { id: "o1" };
     vi.stubGlobal("getTypedDirectus", () => ({
       request: async () => {
-        throw Object.assign(new Error("no field"), { response: { status: 403 } });
+        throw Object.assign(new Error("directus down"), { response: { status: 503 } });
       },
     }));
     bodyIn = { key: "ai", locked: true, reason: "Not in your plan" };
-    await expect(run()).rejects.toMatchObject({ statusCode: 409 });
+    await expect(run()).rejects.toThrow("directus down");
   });
 });
 

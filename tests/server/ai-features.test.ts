@@ -67,12 +67,10 @@ describe("routes under /api/ai", () => {
 
 let orgRow: Record<string, any> | null;
 let reads: any[];
-let locksFieldExists: boolean;
 
 beforeEach(async () => {
   vi.resetModules();
   reads = [];
-  locksFieldExists = true;
   orgRow = { modules: {}, feature_locks: null };
   vi.doMock("@directus/sdk", () => ({
     readItem: (collection: string, id: string, query: any) => ({ collection, id, query }),
@@ -84,9 +82,6 @@ beforeEach(async () => {
   vi.stubGlobal("getTypedDirectus", () => ({
     request: async (op: any) => {
       reads.push(op);
-      if (!locksFieldExists && op.query.fields.includes("feature_locks")) {
-        throw Object.assign(new Error("invalid field"), { response: { status: 403 } });
-      }
       return orgRow;
     },
   }));
@@ -131,12 +126,14 @@ describe("requireFeature", () => {
     });
   });
 
-  it("works before the feature_locks column exists (falls back to modules)", async () => {
-    locksFieldExists = false;
-    orgRow = { modules: { ai_ask: false } };
+  it("fails closed: a failed read rejects, it never reads as no locks", async () => {
+    vi.stubGlobal("getTypedDirectus", () => ({
+      request: async () => {
+        throw Object.assign(new Error("directus down"), { response: { status: 503 } });
+      },
+    }));
     const { requireFeature } = await import("#core/server/utils/features");
-    await expect(requireFeature(ev(), "ai_ask")).rejects.toMatchObject({ statusCode: 403 });
-    await expect(requireFeature(ev({ orgId: "o2" }), "ai_draft")).resolves.toBeUndefined();
+    await expect(requireFeature(ev(), "ai_ask")).rejects.toThrow("directus down");
   });
 
   it("400s without an org id", async () => {
@@ -172,4 +169,18 @@ describe("crons", () => {
     expect(reads).toHaveLength(1);
     expect(reads[0].query.fields).toEqual(["id", "modules", "feature_locks"]);
   });
+});
+
+describe("AI call sites outside /api/ai", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  const cases: Array<[string, string]> = [
+    ["core/server/api/email/ai-generate.post.ts", "ai_draft"],
+    ["core/server/api/landing/ai-generate.post.ts", "ai_draft"],
+    ["core/server/api/governing/documents/[id]/suggest-flags.post.ts", "ai_draft"],
+    ["core/server/api/governing/pages/[id]/ocr.post.ts", "ai_draft"],
+    ["core/server/api/org/ai-spend.get.ts", "ai"],
+  ];
+  for (const [file, key] of cases) {
+    it(`${file} requires ${key}`, () => expect(read(file)).toContain(`requireFeature(event, "${key}", orgId)`));
+  }
 });
