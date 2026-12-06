@@ -1,6 +1,6 @@
 # Plan — Calm shell: fewer apps, fewer pills, features an admin can switch off
 
-> Drafted 2026-12-06 on `main` at `1e553797`. Status: **§6 decided; P1 done 2026-12-06 (spec in [spec-calm-shell.md](spec-calm-shell.md)). Next: P2 and P3.**
+> Drafted 2026-12-06 on `main` at `1e553797`. Status: **§6 decided; P1 done 2026-12-06 (spec in [spec-calm-shell.md](spec-calm-shell.md)). P2 and P3 done 2026-12-06 (local main at `84b7c594`, not pushed). Next: P4.**
 > Mock-ups: [calm-shell-mockups.html](calm-shell-mockups.html) (open in a browser; the Features switches change the other views).
 > Inspiration: Earnest's `docs/role-ux-plan.md` (apps and floors, role presets, one global +, the U2 phone toolbar).
 > Run by a **conductor session** that hands each package to a nested session. See §7 before starting.
@@ -159,3 +159,14 @@ What is left, for the conductor:
 3. **Compose and polls** are editor forms, not list pages, so the 8-control rule does not apply; their pills are actions (`AppButton`, point 1) and two form choices (`AppSegmentedControl` for email class, decision kind and results visibility). No navigation or status pills remain on them.
 4. **The page report's `controls` column counts chrome (14) and the whole page**, so every page reads "over"; the browser numbers above are the real above-the-fold measure. Requests and payments meet 8; members (11) and users (10) do not, mainly the filter selects and row actions near the top.
 5. P2e and P2g commit bodies left page before/after numbers out ("see commit run", "?" above).
+
+**P3 feature control (Sonnet), 2026-12-06.** P3a `74439490`: `featureState` resolver, `requireFeature` on every `/api/ai/*` route and the crons, the `ai` master key plus four children. P3b `709d61f8`: operator lock route (`features.write`, App Admin only) and `PATCH /api/hoa/modules/:key`, which refuses a locked key with 403. P3b apply `70ab14be`: `hoa_organizations.feature_locks` created on the instance (Peter approved in the session: "Apply it") and types regenerated. P3c `fba81fa8`: Features page, one row per key (31), no Save button. Deferred gates `94d7da8b`: only 3 of the 10 C2/C3/C5 files needed a gate (Board Room plan drafting, `ai/EntityCard`, the home stack's Propose). The other seven were false matches ("director" as a board title) or already gated.
+
+**P3r review (Opus model in a Sonnet-started session), 2026-12-06, `0b5a77c3`.** Suite 8464 green, `audit:all` green, typecheck has only the 2 known `useModules.ts` errors. Three fixes: a lock read that failed open, five AI endpoints outside `/api/ai` (email and landing generate, governing suggest-flags, OCR, org ai-spend) now gated, and two composable tests. The permission matrix (admin, board seat, support, operator, signed out) against `feature-lock.post` and the modules PATCH passes with the real guards.
+
+**Conductor close, 2026-12-06.** P2 and P3 are done on local main, not pushed. The workers ran several packages per session because Peter started each next package from the session's own wrap-up; the plan's one-package-per-session rule was not kept, and only the two reviews ran on Opus. Open, for Peter or P4:
+- Directus field permissions: exclude `feature_locks` (and ideally `modules`) from the org-admin role's update. This is a permission change and needs Peter's approval.
+- P3c put the Projects row under Community because no Work group exists yet. Spec Q9 says Work; move it when P4a names the groups.
+- `AppButton` defaults to `rounded-full` (`button-variants.ts:47`). Members cannot reach 0 pills without changing that default, which touches every button in the app. Decide before or in P4.
+- The 375-wide browser check was skipped in P2r.
+- Two near-simultaneous switch toggles can still lose one save (the PATCH reads, then writes one JSON).
