@@ -42,6 +42,27 @@ const appearance = useWorkspaceAppearance();
 // writes the variables itself and hands the person's own tint back on leave.
 const KIT_COMMUNITY = "#B8956C";
 const kitTintOn = ref(true);
+const kitTab = ref("all");
+const kitTabs = [
+  { value: "all", label: "All", count: 13 },
+  { value: "owners", label: "Owners", count: 9 },
+  { value: "tenants", label: "Tenants", count: 4 },
+  { value: "archived", label: "Archived" },
+];
+const kitFacts = [
+  { value: 13, noun: "people" },
+  { value: 6, noun: "units", to: "/ui-kit" },
+  { value: 2, noun: "need follow-up", tone: "warn" as const },
+];
+const kitSplit = [
+  { label: "Add member", icon: "lucide:user-plus", description: "One person, by hand" },
+  { label: "Invite by email", icon: "lucide:mail" },
+  { label: "Import a list", icon: "lucide:upload" },
+];
+const kitMore = [
+  { label: "Export", icon: "lucide:download" },
+  { label: "Delete all", icon: "lucide:trash-2", danger: true },
+];
 const kitSwatch = ref<TintSwatchId>("community");
 const kitSwatches = computed(() =>
   TINT_SWATCHES.map((s) => {
@@ -461,6 +482,55 @@ const materials = [
             />
             <span class="type-meta">{{ kitSwatches.find((s) => s.id === kitSwatch)?.label }}</span>
           </template>
+        </div>
+      </section>
+
+      <!-- ── Calm shell primitives ───────────────────────────────────── -->
+      <section data-kit="calm-primitives">
+        <h2 class="type-section">Calm shell primitives</h2>
+        <p class="type-body">
+          One shape per job: tab line for views, status dot for status, facts
+          line for a page's numbers, split button for add/invite, and a header
+          with one primary action plus a ⋯ menu.
+        </p>
+        <div class="mt-3 space-y-5">
+          <div>
+            <p class="type-micro">AppTabLine</p>
+            <AppTabLine v-model="kitTab" :items="kitTabs" label="Members" />
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <p class="type-micro w-full">AppStatusDot</p>
+            <AppStatusDot tone="neutral" label="Draft" />
+            <AppStatusDot tone="good" label="Paid" />
+            <AppStatusDot tone="warn" label="Due soon" />
+            <AppStatusDot tone="bad" label="Overdue" />
+            <AppStatusDot tone="info" label="Scheduled" />
+            <AppStatusDot tone="good" label="Live now" pulse />
+          </div>
+          <div>
+            <p class="type-micro">AppFactsLine</p>
+            <AppFactsLine :facts="kitFacts" />
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <p class="type-micro w-full">AppSplitButton</p>
+            <AppSplitButton :items="kitSplit" />
+            <AppSplitButton :items="kitSplit" size="sm" />
+            <AppSplitButton :items="[kitSplit[0]]" />
+          </div>
+          <div class="rounded-lg border border-[var(--theme-border-subtle,transparent)] p-4">
+            <p class="type-micro">PageHeader: primary, more, facts, tabs</p>
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 class="type-section">Members</h3>
+                <AppFactsLine :facts="kitFacts" />
+              </div>
+              <div class="flex items-center gap-2">
+                <AppHeaderMore :items="kitMore" all-widths />
+                <AppSplitButton :items="kitSplit" />
+              </div>
+            </div>
+            <AppTabLine v-model="kitTab" class="mt-3" :items="kitTabs" label="Members views" />
+          </div>
         </div>
       </section>
 

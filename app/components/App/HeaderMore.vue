@@ -1,25 +1,22 @@
 <!--
-  AppHeaderMore — a phone's overflow menu for a page header's secondary actions
-  (plan §3.4: a header keeps one primary action; the rest go behind "More").
+  AppHeaderMore — the ⋯ menu for a page header's secondary actions (calm shell:
+  one filled primary action, everything else behind this menu).
 
-  Put it in a page's `#actions` slot just before the primary action, listing the
-  actions the page's desktop layout shows elsewhere or as secondary buttons. It
-  renders only below 640 px (CSS, so server and client agree); from 640 px up it
-  draws nothing and the page's own buttons are the ones seen. An item either
-  navigates (`to`) or runs `onSelect`.
+  `all-widths` is the calm-shell form: an icon-only ⋯ trigger at every width,
+  which AppPageHeader's `more` prop uses. Without it, the legacy form: a
+  labelled "More" button below 640 px only, for pages that still list the same
+  actions as desktop buttons; those pages move to PageHeader `more` in P2c–e and
+  the legacy form goes with them. Rows may be `danger`. An item either navigates
+  (`to`) or runs `onSelect`.
 -->
 <script setup lang="ts">
 import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-export interface HeaderMoreItem {
-  label: string;
-  icon?: string;
-  to?: string;
-  onSelect?: () => void;
-  testid?: string;
-}
+import type { HeaderMoreItem } from "./header-types";
 
-defineProps<{ items: HeaderMoreItem[] }>();
+export type { HeaderMoreItem };
+
+defineProps<{ items: HeaderMoreItem[]; allWidths?: boolean }>();
 
 const pick = (item: HeaderMoreItem) => {
   if (item.onSelect) item.onSelect();
@@ -30,9 +27,16 @@ const pick = (item: HeaderMoreItem) => {
 <template>
   <DropdownMenu v-if="items.length">
     <DropdownMenuTrigger as-child>
-      <AppButton variant="outline" class="header-more sm:hidden" data-header-more aria-label="More actions">
+      <AppButton
+        variant="outline"
+        :size="allWidths ? 'icon' : undefined"
+        class="header-more"
+        :class="allWidths ? '' : 'sm:hidden'"
+        data-header-more
+        aria-label="More actions"
+      >
         <Icon name="lucide:ellipsis" class="size-4" />
-        More
+        <template v-if="!allWidths">More</template>
       </AppButton>
     </DropdownMenuTrigger>
     <AppDropdownMenuContent align="end" class="min-w-56">
@@ -40,10 +44,11 @@ const pick = (item: HeaderMoreItem) => {
         v-for="item in items"
         :key="item.label"
         class="min-h-11 cursor-pointer gap-2"
+        :class="item.danger ? 'text-destructive focus:text-destructive' : ''"
         :data-testid="item.testid"
         @select="pick(item)"
       >
-        <Icon v-if="item.icon" :name="item.icon" class="size-4 text-muted-foreground" />
+        <Icon v-if="item.icon" :name="item.icon" class="size-4" :class="item.danger ? '' : 'text-muted-foreground'" />
         {{ item.label }}
       </DropdownMenuItem>
     </AppDropdownMenuContent>

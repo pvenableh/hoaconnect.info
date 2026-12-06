@@ -94,7 +94,7 @@ const literal = (value: string) => value.replace(/[\u00A0\u202F]/g, " ");
     :data-disabled="disabled ? '' : undefined"
     :class="
       cn(
-        'glass-field inline-flex h-10 w-full min-w-0 items-center gap-1 rounded-full pl-3.5 pr-1 text-base md:text-sm',
+        'glass-field inline-flex h-10 w-full min-w-0 items-center gap-1 rounded-md pl-3.5 pr-1 text-base md:text-sm',
         disabled && 'cursor-not-allowed opacity-50',
         props.class,
       )
@@ -131,7 +131,7 @@ const literal = (value: string) => value.replace(/[\u00A0\u202F]/g, " ");
         <!-- allow-raw-button: the field's own calendar glyph, inside the glass field -->
         <button
           type="button"
-          class="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none"
+          class="grid size-8 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none"
           :disabled="disabled"
           aria-label="Open calendar"
         >

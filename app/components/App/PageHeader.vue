@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { dockLabelForPath } from "#core/shared/nav/registry";
+import { createReusableTemplate } from "@vueuse/core";
+import type { Fact, HeaderMoreItem, SplitItem, TabLineItem } from "./header-types";
 /**
  * The top of a workspace page.
  *
@@ -20,6 +22,13 @@ import { dockLabelForPath } from "#core/shared/nav/registry";
  * outlet renders before the page in SSR and cannot know the title (see the
  * docblock in usePageTitle). At mount it hands off, in the same place.
  *
+ * Calm shell: one filled primary action (`primary`: one item = a button, several
+ * = a split button), everything else behind one ⋯ menu (`more`) at every width,
+ * a facts sentence (`facts`) and a tab line (`tabs`) under the title. `actions`
+ * stays for pages not yet moved and is counted by the pill-budget audit. In the
+ * outlet, `primary`/`more` teleport into the actions target and `facts`/`tabs`
+ * into the meta target (the registration record itself is unchanged).
+ *
  * Titles use `type-display`, which is capped at one per page.
  */
 const props = withDefaults(
@@ -38,9 +47,25 @@ const props = withDefaults(
     /** Renders a back affordance. Use for drill-down pages, not section roots. */
     backTo?: string;
     backLabel?: string;
+    primary?: SplitItem | SplitItem[];
+    more?: HeaderMoreItem[];
+    facts?: Fact[];
+    tabs?: { items: TabLineItem[]; modelValue: string };
   }>(),
   { backLabel: "Back" },
 );
+const emit = defineEmits<{ "update:tabs": [value: string] }>();
+
+const primaryItems = computed(() =>
+  props.primary ? (Array.isArray(props.primary) ? props.primary : [props.primary]) : [],
+);
+const slots = useSlots();
+const hasActions = computed(
+  () => !!(slots.actions || slots.primary || props.more?.length || primaryItems.value.length),
+);
+const hasMeta = computed(() => !!(slots.meta || props.facts?.length || props.tabs));
+const [DefineActions, ReuseActions] = createReusableTemplate();
+const [DefineMeta, ReuseMeta] = createReusableTemplate();
 
 const { setPageTitle, hasOutlet } = usePageTitle();
 
@@ -85,12 +110,31 @@ watchEffect(() => {
 </script>
 
 <template>
+  <DefineActions>
+    <slot name="actions" />
+    <AppHeaderMore v-if="more?.length" :items="more" all-widths />
+    <slot name="primary">
+      <AppSplitButton v-if="primaryItems.length" :items="primaryItems" />
+    </slot>
+  </DefineActions>
+  <DefineMeta>
+    <AppFactsLine v-if="facts?.length" :facts="facts" />
+    <slot name="meta" />
+    <AppTabLine
+      v-if="tabs"
+      class="mt-3"
+      :items="tabs.items"
+      :model-value="tabs.modelValue"
+      @update:model-value="emit('update:tabs', $event)"
+    />
+  </DefineMeta>
+
   <template v-if="inOutlet">
-    <Teleport v-if="mounted && $slots.actions" to="#app-header-actions">
-      <slot name="actions" />
+    <Teleport v-if="mounted && hasActions" to="#app-header-actions">
+      <ReuseActions />
     </Teleport>
-    <Teleport v-if="mounted && $slots.meta" to="#app-header-meta">
-      <slot name="meta" />
+    <Teleport v-if="mounted && hasMeta" to="#app-header-meta">
+      <ReuseMeta />
     </Teleport>
   </template>
 
@@ -107,11 +151,11 @@ watchEffect(() => {
         <p v-if="description" class="type-body page-header__description">
           {{ description }}
         </p>
-        <slot name="meta" />
+        <ReuseMeta />
       </div>
 
-      <div v-if="$slots.actions" class="page-header__actions">
-        <slot name="actions" />
+      <div v-if="hasActions" class="page-header__actions">
+        <ReuseActions />
       </div>
     </div>
   </header>
