@@ -3,9 +3,6 @@
 // registry's five-app view; only the page list's open state is the person's.
 import { activePage, floorGroups, railItems } from "#core/shared/nav/shell";
 
-/** Rail and list need this much width; below it the tab bar and sheet (P4c). */
-export const SHELL_MIN_WIDTH = 1024;
-
 export function useCalmShell() {
   const route = useRoute();
   const nav = useNavContext();
@@ -13,14 +10,9 @@ export function useCalmShell() {
   const { shellList, setShell } = useAppearance();
 
   // null until the window is read, so the server and first paint show neither.
-  const wide = ref<boolean | null>(null);
-  onMounted(() => {
-    const mq = window.matchMedia(`(min-width: ${SHELL_MIN_WIDTH}px)`);
-    const sync = () => (wide.value = mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    onUnmounted(() => mq.removeEventListener("change", sync));
-  });
+  // `wide` (1024px and up) gets the rail and list; below it, tab bar and sheet.
+  const { widthClass, measured } = useWidthClass();
+  const wide = computed(() => (measured.value ? widthClass.value === "wide" : null));
 
   const enabled = computed(() => wide.value !== null && nav.appPages.value.length > 0);
   /** Rail and page list (wide). */

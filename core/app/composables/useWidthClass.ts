@@ -30,6 +30,8 @@ import {
 } from "#core/shared/layout/width-class";
 
 const widthClass: Ref<WidthClass> = shallowRef("wide");
+// False until the window has been read (the server, and during hydration).
+const measured: Ref<boolean> = shallowRef(false);
 const pointer: Ref<PointerKind> = shallowRef("fine");
 // SSR says false: the stack is client-only, and a modal first frame that then
 // docks is safer than a docked one that pads a phone's page.
@@ -64,6 +66,7 @@ function attach() {
     syncPointer();
   };
   readNow();
+  measured.value = true;
 }
 
 /**
@@ -91,6 +94,7 @@ export function useWidthClass() {
   return {
     /** compact < 640 · regular 640–1023 · wide ≥ 1024. SSR says `wide`. */
     widthClass,
+    measured,
     /** Primary pointer: fine (mouse, trackpad) · coarse (touch) · none. SSR says `fine`. */
     pointer,
     isCompact: computed(() => widthClass.value === "compact"),

@@ -28,6 +28,8 @@ describe("pinnedPageEntries", () => {
       path: "/p/garage",
       needs: [{ module: "pages" }],
       description: "Works on P1",
+      app: "community",
+      group: "publish",
     });
     expect(pageEntryId("garage")).toBe(entry.id);
     expect(pagePath("garage")).toBe(entry.path);
