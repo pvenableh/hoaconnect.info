@@ -7,9 +7,9 @@
 
 ### 1a. Registry map
 
-Source: `core/shared/nav/registry.ts`, `NAV_ENTRIES`: 98 entries (the file has 104 `{ id:` matches; the other 6 are `DOCK_GROUPS` groups, not entries) (98 parsed with a `needs` list). Rows per proposed app: Today 7, Work 13, Money 14, Community 29, Homes 13, Setup 18, ? 4.
+Source: `core/shared/nav/registry.ts`, `NAV_ENTRIES`: 98 entries (the file has 104 `{ id:` matches; the other 6 are `DOCK_GROUPS` groups, not entries) (98 parsed with a `needs` list). Rows per proposed app: Today 7, Work 13, Money 14, Community 29 (33 once the four "?" rows below were placed in P1b), Homes 13, Setup 18, ? 4 (placed, see §2).
 
-Placement rule: the hub or section sets the app; Money, Community and Homes sub-groups come from plan §2 (Community's Board is a group, not a hub). Setup entries not listed in §2 go to Setup. The "?" rows fit no app in plan §2; the `rules` and `governing` pairs are the Records-era documents, so Community / Publish is the likely home, but they are left "?" for P1.
+Placement rule: the hub or section sets the app; Money, Community and Homes sub-groups come from plan §2 (Community's Board is a group, not a hub). Setup entries not listed in §2 go to Setup. The "?" rows fit no app in plan §2; P1b resolved them to Community / Publish (§2).
 
 | id | route | current hub / section | label | proposed app | proposed group | `needs` module | roles |
 |---|---|---|---|---|---|---|---|
@@ -51,8 +51,8 @@ Placement rule: the hub or section sets the app; Money, Community and Homes sub-
 | `boardroom` | `/admin/boardroom` | board-hub | Board Room | Community | Board | — | cap:money:read |
 | `board-roster` | `/board` | board-hub | Roster | Community | Board | board | admin |
 | `responsibilities-register` | `/admin/responsibilities` | board-hub | Responsibilities | Community | Board | responsibilities | cap:responsibilities:read |
-| `rules-admin` | `/rules` | board-hub | Rules | ? | ? | rules | admin |
-| `governing-admin` | `/governing` | board-hub | Governing Documents | ? | ? | governing | admin |
+| `rules-admin` | `/rules` | board-hub | Rules | Community | Publish | rules | admin |
+| `governing-admin` | `/governing` | board-hub | Governing Documents | Community | Publish | governing | admin |
 | `activity` | `/admin/activity` | board-hub | Activity | Today | — | — | admin |
 | `ledger-admin` | `/admin/ledger` | board-hub | Ledger | Community | Board | — | admin |
 | `settings` | `/admin/settings` | (top) settings | Setup | Setup | — | — | admin |
@@ -76,8 +76,8 @@ Placement rule: the hub or section sets the app; Money, Community and Homes sub-
 | `home` | `/` | (top) home | Home | Today | — | — | any signed-in |
 | `meetings` | `/meetings` | (top) meetings | Meetings | Community | Decide | meetings | any signed-in |
 | `documents` | `/documents` | (top) documents | Documents | Community | Publish | documents | any signed-in |
-| `rules` | `/rules` | (top) rules | Rules | ? | ? | rules | any signed-in |
-| `governing` | `/governing` | (top) governing | Governing Documents | ? | ? | governing | any signed-in |
+| `rules` | `/rules` | (top) rules | Rules | Community | Publish | rules | any signed-in |
+| `governing` | `/governing` | (top) governing | Governing Documents | Community | Publish | governing | any signed-in |
 | `board` | `/board` | (top) board | Board | Community | Board | board | orgFlag:show_board |
 | `responsibilities` | `/responsibilities` | (top) responsibilities | Who handles what | Community | Board | responsibilities | any signed-in |
 | `ledger` | `/ledger` | (top) ledger | Ledger | Community | Board | — | any signed-in |
@@ -112,7 +112,7 @@ Placement rule: the hub or section sets the app; Money, Community and Homes sub-
 | `activity-mgr` | `/admin/activity` | (top) activity-mgr | Activity | Today | — | — | area:activity |
 | `tasks` | `/tasks` | (top) tasks | Tasks | Work | — | — | area:any |
 
-"?" rows (4):
+"?" rows (4), resolved by P1b to Community / Publish:
 - `rules-admin` → `/rules` (Rules); needs admin
 - `governing-admin` → `/governing` (Governing Documents); needs admin
 - `rules` → `/rules` (Rules); needs any signed-in
@@ -302,3 +302,345 @@ There is no `ai` key and no AI child key. 25 keys in `MODULE_GROUPS` (`ALL_MODUL
 - Internal: `channels` (Channels)
 - Other: `board` (Board)
 - Other: `email` (Communications)
+
+---
+
+> Sections 2 to 7 written by P1b (spec only; no code, no schema). Sources: plan §6 decisions, §1 above, `core/shared/nav/registry.ts`, `core/app/composables/useModules.ts`, `app/components/App/`, `scripts/lib/audit-kit.ts`, `core/types/directus.ts`.
+
+## 2. Decisions folded in
+
+### 2a. The four unplaced entries
+
+`rules`, `rules-admin`, `governing`, `governing-admin` go to **Community / Publish**. Reasons: the registry's own text calls them "By-laws, CC&Rs" and "the recorded declaration ... word for word", which are published documents residents read; they already sit beside Documents in `DOCK_GROUPS.community`; their modules (`rules`, `governing`) are in the Records module group with `documents`. They are not Board: a resident reads them, and the Board group is hidden from residents (2b). The census total is now Community 33 (Talk 4, Decide 9, Publish 11, Board 9 including the `board-hub` root; see 2c), and no "?" rows remain.
+
+### 2b. Board group visibility
+
+Board is a group inside Community, not an app. Rule:
+
+- The group (heading and its list) renders only when `seat(ctx)` is true: `ctx.admin || holds({ capability: "money:read" }, ctx)`. The registry comment says every board seat holds `money:read`, and admin holds every capability, so one test covers both. No new capability is needed.
+- Registry change (P4a): `NavEntry` gains `app`, `group` and optional `fallbackGroup`. A group may carry `need: NavNeed` (Board: `{ capability: "money:read" }`). An entry whose group is hidden for the viewer moves to its `fallbackGroup` if it has one, else it is not offered.
+- Entries with `fallbackGroup: "publish"` (a resident or a helper still reaches them): `board` (published roster), `responsibilities` (Who handles what), `ledger`, `responsibilities-mgr`, `activity-mgr` stays in Today. Entries with no fallback (seat or admin only): `boardroom`, `board-roster`, `responsibilities-register`, `ledger-admin`, `board-hub` root.
+- `board` keeps its `orgFlag: show_board` need. The module toggle `board` (Board roster and terms) is unchanged.
+- The Director layer is not part of Board's visibility; it is `ai_director` (section 6).
+- Test (P4a): a resident context never gets a `group: "board"` entry; an admin and a seat holder do; a manager with `area:responsibilities` but no seat keeps `responsibilities-mgr` under Publish.
+
+### 2c. Final table: five apps plus Setup
+
+Counts are registry entries after P1a's 98, with hub roots (`queue`, `dashboard`, `requests`, `payments`, `community`, `people`, `board-hub`, `settings`, `setup-home`, the nine top-level hubs) becoming the apps themselves in P4a. "Entries" below lists the non-root pages of each group, by id. Where an id appears twice (admin and member forms of one page: `meetings`/`meetings-admin`) the later forms are the same destination for a different hat; the layout presets in P4a pick which one a role sees, as `SHADOWED_BY` does today.
+
+| App | Group | Entries (ids) | Count |
+|---|---|---|---|
+| **Today** | (none) | `overview`, `building` (feed), `activity`, `activity-mgr`, `home` (resident), `queue` (manager first) | 6 + root `dashboard` |
+| **Work** | (none) | `requests-admin`, `my-requests`, `projects-admin`, `projects`, `projects-mgr`, `tasks-admin`, `tasks`, `approvals-admin`, `approvals`, `leads`, `inquiries`, `moderation` | 12 + root `requests` |
+| **Money** | Coming in | `payments-admin`, `pay`, `receivables-admin`, `receivables` | 4 |
+| | Going out | `expenses`, `money-approvals-admin`, `money-approvals` | 3 |
+| | Books | `bank-admin`, `quickbooks-admin`, `quickbooks-mgr`, `financial-reports-admin`, `financial-reports-mgr`, `financials` | 6 |
+| | root | `payments` | 1 |
+| **Community** | Talk | `email`, `channels`, `communications` | 3 + root `community` |
+| | Decide | `meetings-admin`, `meetings`, `meetings-mgr`, `polls-admin`, `polls`, `feedback`, `ideas-admin`, `ideas`, `ideas-mgr` | 9 |
+| | Publish | `pages-admin`, `pages`, `pages-mgr`, `documents-admin`, `documents`, `documents-mgr`, `storage`, `rules-admin`, `rules`, `governing-admin`, `governing` | 11 |
+| | Board (seats and admins) | `boardroom`, `board-roster`, `board`, `responsibilities-register`, `responsibilities`, `responsibilities-mgr`, `ledger-admin`, `ledger` | 8 + root `board-hub` |
+| **Homes** | (none) | `members`, `units`, `spaces-admin`, `spaces`, `spaces-mgr`, `spaces-board`, `security-admin`, `security`, `security-mgr`, `vendors-admin`, `vendors`, `directory` | 12 + root `people` |
+| **Setup** (rail bottom, admin only) | People and building | `organization`, `unit-structure`, `member-import`, `board-terms`, `teams`, `users` | 6 |
+| | Features and assistant | `features`, `ai-spend` | 2 |
+| | Money | `payment-setup`, `funds`, `bank`, `quickbooks`, `billing` | 5 |
+| | Site and data | `domains`, `connections`, `data` | 3 |
+| | root | `settings`, `setup-home` (Checklist) | 2 |
+
+Reconciliation with the census: Today 7 = 6 + `dashboard`; Work 13 = 12 + `requests`; Money 14; Community 33 (Talk 3 + root, Decide 9, Publish 11, Board 8 + root = 33 with `community` and `board-hub`); Homes 13 = 12 + `people`; Setup 18. Total 7 + 13 + 14 + 33 + 13 + 18 = 98. The Setup groups are a proposal (plan §3 leaves Setup ungrouped; 16 pages on a flat list scroll sideways today). Moderation stays in Work (plan §2). Setup's `ai-spend` page becomes the Assistant section's destination (section 6).
+
+Phone: four apps plus More. Role presets (P4a, `PHONE_SLOTS` replaced): resident = Today, Money, Work, Community; board seat adds nothing (Board is inside Community); manager = Today (Queue), Work, Money (if `area:billing`), More; admin = Today, Work, Money, Community, with Homes and Setup under More.
+
+## 3. Build order P2 to P4
+
+Conventions for every package: Sonnet, commit to local `main` (or a worktree branch merged at phase end), never push, never edit `app/components/ui`, never raise a baseline. Checks are sized to the change: `pnpm lint` on touched files, `pnpm audit:pill-budget --check` and the route's own audits (`pnpm audit:raw-buttons --check`, `audit:filter-pills`, `audit:card-anatomy`, `audit:page-h1`, `audit:page-eyebrow`), and a route-specific vitest file. The full suite, typecheck and `pnpm audit:all` run once, in the phase review (P2r, P3r, P4r). Screenshots at 375 and 1440 for any page package.
+
+### P2: pages on the new primitives
+
+Order: P2a, then P2b, then P2c to P2g. P2a and P2b may share a day but P2b needs the primitives' class names, so P2a first.
+
+**P2a primitives.** Files: new `app/components/App/TabLine.vue`, `StatusDot.vue`, `FactsLine.vue`, `SplitButton.vue`; edit `app/components/App/PageHeader.vue`, `app/components/App/HeaderMore.vue` (made all-width, see section 4), `app/components/App/DateInput.vue` if the one `rounded-full` pill at the date input is fixed here (it is used by Money's expenses and Community's responsibilities, so one owner keeps P2e and P2f disjoint), `app/pages/ui-kit.vue` (a section for each), `docs/ux-standards.md` not yet (P2b). Done when: the kit page renders each in light and dark at 375 and 1440, keyboard behaviour listed in section 4 works, lint clean. Checks: lint on the files; `audit:raw-buttons`, `audit:materials`, `audit:easing`, `audit:type-scale`, `audit:color-literals`; a component test for TabLine arrow-key behaviour and SplitButton menu.
+
+**P2b `pill-budget` audit.** Files: new `scripts/audit-pill-budget.ts`, `scripts/lib/pill-budget.ts` (resolver), `scripts/audit-all.ts` (add `"pill-budget"` to AUDITS), `package.json` (`audit:pill-budget`), `docs/ux-standards.md` (the plan §3 rows). Done when `pnpm audit:pill-budget --check` passes at today's measured baseline and the calibration case (section 5) is within tolerance. Checks: the audit itself, `pnpm audit:all` (once, because audit-all.ts changes), the resolver's unit test.
+
+**P2c to P2g: one app each.** Common task: replace the page's section strips, view pills, loose action buttons, stat cards and badges with the section 4 primitives; lower the baseline in the same commit; list before and after in the commit body. Each package starts with `pnpm audit:pill-budget --list --top` filtered to its pages, and edits only the files that list names, plus the page files below. Pairs that may run side by side in separate worktrees: (P2c, P2d) and (P2e, P2f). P2g runs last, after P3c merges (conflict C4 below).
+
+| Package | Page files (under `app/pages/[slug]/` unless noted) | Shared components owned | Not owned (named so nothing overlaps) |
+|---|---|---|---|
+| **P2c Homes** | `admin/members/**`, `admin/units/**`, `admin/spaces/**`, `admin/vendors/**`, `security*`, `admin/security*`, `manage/directory*`, `manage/spaces*`, `manage/security*`, `spaces*`, `vendors*` | `app/components/pages/MembersPage.vue` and any `Members/`, `Units/`, `Spaces/` component dirs the page lists | Director code inside MembersPage (P3a edits its `ai_director` gate: conflict C2) |
+| **P2d Work** | `admin/requests/**`, `admin/projects/**`, `tasks*`, `admin/approvals/**`, `admin/leads*`, `admin/moderation/**`, `requests*`, `projects*`, `manage/inquiries*` | `Layer` (project and request detail, 4 pills each), `EntityCard`, `TaskRow`, `ProjectGantt` | `ai/EntityCard.vue` AI surface gate (P3a, conflict C3) |
+| **P2e Money** | `admin/payments/**`, `admin/receivables/**`, `admin/bank*`, `admin/quickbooks*`, `admin/expenses/**`, `approvals*`, `admin/financial-reports/**`, `payments*`, `financials*`, `manage/receivables*`, `manage/quickbooks*` | Money page components; stat cards stay (plan §3: Money's numbers are the job) | `DateInput` (P2a) |
+| **P2f Community** | `admin/communications/**`, `admin/email/**`, `admin/channels/**`, `polls*`, `ideas*`, `admin/meetings/**`, `meetings*`, `admin/pages/**`, `pages*`, `admin/documents/**`, `documents*`, `admin/files/**`, `rules*`, `governing*`, `board*`, `admin/boardroom/**`, `admin/responsibilities/**`, `responsibilities*`, `ledger*`, `admin/ledger*`, `manage/communications*`, `manage/meetings*`, `manage/pages*` | `MeetingsAdminPage`, `BoardroomPage`, `BoardroomMinutesPage`, `StorageManagerPage`, `BoardMembersSection`, Boardroom `Steps.vue` | Their Director and Draft-with-AI gates (P3a, conflict C2); `EmailComposePage` Draft gate (C3) |
+| **P2g Today and Setup** | `index.vue` (dashboard), `admin/index.vue`, `admin/activity.vue`, `manage/index*`, `admin/more/**`, `admin/settings/**` except organization (below), `admin/teams/**`, `admin/users*`, `admin/ai-spend.vue`, `admin/settings/{funds,bank,quickbooks,domains,connections,data}*` | `Home/Stacks.vue`, `Home/StackItemRow.vue` | `admin/settings/organization*` and `Settings/ModulesForm.vue` (P3c owns; C4). `AdminAiSpendPage.vue` gate (P3a; C5) |
+
+Done when for each: page counts from `pnpm audit:pill-budget --pages <app>` meet the page rule (0 pill-shaped controls in navigation and status, at most 8 controls of any shape above the fold for list pages; Members 26 to 0 pills), baseline lowered, screenshots at 375 and 1440 attached to the commit body. Checks: lint on touched files; the audits listed above; the page's own tests (`tests/components` or `tests/server` for the routes it touches).
+
+**P2r review (Opus).** Full suite, typecheck, `audit:all` once; before and after pill counts in the run log.
+
+### P3: feature control
+
+P3 runs side by side with P2, so its file set is chosen to avoid P2's. Order inside P3: P3a, then P3b and P3c in parallel (P3c needs the keys from P3a and the lock shape from P3b's spec only, not its applied schema).
+
+**P3a resolver, `ai` keys, route gates.** Files: new `core/shared/features/feature-state.ts`, new `core/server/utils/features.ts` (`requireFeature`), `core/app/composables/useModules.ts` (`ModuleKey` union, `MODULE_GROUPS`, `isEnabled` calls the resolver), `core/server/utils/public-org.ts` (expose locked keys, section 6), all 34 files under `core/server/api/ai/**` (one `requireFeature` line each, plus the 13 role gates in the section 6 security note), `core/server/api/ai/notices/check.ts`, `core/server/api/ai/actions/expire-stale.ts`, `core/server/utils/ai-notices.ts`, `core/server/utils/ai-actions.ts`, UI gates in `app/components/App/Nav.vue`, `Spotlight.vue`, `app/components/ai/*.vue`, `core/app/composables/useAiAssistant.ts`, `useDirectorLayer.ts`, `useAINotices.ts`, `core/shared/nav/registry.ts` (`ai-spend` needs `mod("ai")`), new `tests/shared/feature-state.test.ts` and `tests/server/ai-features.test.ts`. Done when: the "off means off" test is green and AI off in the demo shows no AI surface. Checks: the two new tests, `tests/shared/nav-hubs.test.ts` (the registry change moves the gate fingerprint, see C6), `audit:unresolved-components`, lint.
+
+**P3b operator lock.** Files: new `scripts/add-org-feature-locks-field.ts` (written, run with `--dry-run` only; **Peter approves the apply**), `core/types/directus.ts` (regenerate; do not hand-edit), new `core/server/api/ops/communities/[id]/feature-lock.post.ts`, `core/shared/ops/permissions` (the new `features.write` permission, location to confirm with an Explore search), `app/pages/ops/communities/[id].vue` (the lock control), the org-settings save route that writes `modules` (rejects `feature_locks` and any change to a locked key), new `tests/server/feature-lock.test.ts`. Done when a locked row cannot be flipped by an org admin, checked server-side (a test that sends the flip as an admin and expects 403). Checks: the new test, the schema script's dry-run output pasted into the report, `core/types/directus.ts` diff limited to one field.
+
+**P3c Features page.** Files: `app/components/Settings/ModulesForm.vue` (rebuilt), the organization settings page's Features tab (`app/pages/[slug]/admin/settings/organization*`), a server route that saves one switch (key-level merge, section 7 Q10), `tests/components/modules-form.test.ts`. Done when every key in `ALL_MODULE_KEYS` (including the five `ai` keys) has a row, locked rows show the reason and a disabled switch, children are indented under their parent, and there is no Save button. Checks: the component test, `audit:settings-boxes`, `audit:raw-switches`, screenshots at 375 and 1440.
+
+**P3r review (Opus).** Suite once; permission check of the lock route (an org admin, a board seat and the operator, each against `feature-lock.post.ts` and the settings save route).
+
+### P4: the shell
+
+Order: P4a, P4b, P4c (P4c may start once P4b's `AppRail.vue` API is committed), P4d.
+
+**P4a registry.** Files: `core/shared/nav/registry.ts` (`app`, `group`, `fallbackGroup`, group `need`; `NAV_APPS` list; five-app layouts per role replacing `NAV_LAYOUTS`/`DOCK_GROUPS` as the source; `PHONE_SLOTS` presets), `core/app/composables/useNavContext.ts`, `core/app/composables/useSectionNav.ts`, `tests/shared/nav-hubs.test.ts`, `tests/shared/fixtures/nav-gate-baseline.json` (regenerated only if `needs` changed; it must not change from P4a). Done when the `nav-hubs` test covers every route and the section 2 table is asserted entry by entry (every entry has an app, no "?"). No visual change. Checks: `nav-hubs`, the other `tests/shared/nav-*` files, typecheck once because types change.
+
+**P4b rail and floor list.** Files: new `app/components/App/Rail.vue`, `FloorList.vue`; the workspace layout files that mount `Dock.vue` (to locate with Explore: `app/layouts/*.vue`); `core/app/composables` for the per-person shell switch (preference, old dock default); `Nav.vue` only to position the header beside the rail. Done when both shells work from one registry (switch flips it live) and Board shows only to seats. Checks: `nav-hubs`, a Playwright or Browser walk at 1440 and 1024.
+
+**P4c phone and tablet.** Files: new `app/components/App/TabBar.vue`, `PageListSheet.vue`; `Dock.vue` untouched until P4d. Done when checked at 375, 768 and 1023: four apps and More, the page title opens the list as a sheet.
+
+**P4d default and retire.** Files: delete `Dock.vue`, the strip code in `SubNav.vue`, the dock-order preference and its settings UI, `HeaderMore.vue` if P2a replaced it; update `scripts/audit-raw-buttons.ts` PRIMITIVES (its existence check fails on a removed file) and `docs/`. Done when no dead imports (`audit:unresolved-components`), `pnpm audit:all` green, and the baselines for `raw-buttons` and `pill-budget` are lowered by what the deleted files held.
+
+**P4r review and walkthrough with Peter.**
+
+### Cross-phase conflicts (P2 and P3 run side by side)
+
+| # | Files | P2 package | P3 package | Resolution |
+|---|---|---|---|---|
+| C1 | `core/app/composables/useModules.ts`, `core/server/utils/public-org.ts` | none | P3a, P3b | No P2 conflict. P3a owns `useModules.ts`; P3b adds only to the public field list after P3a merges. |
+| C2 | Director gate in `MembersPage.vue`, `BoardroomPage.vue`, `MeetingsAdminPage.vue`, `BoardMembersSection.vue`, Boardroom `Steps.vue`, `Home/Stacks.vue`, `Home/StackItemRow.vue` | P2c, P2f, P2g | P3a (`ai_director` gate) | P3a edits these last, in one commit of one-line `v-if`s, after P2c, P2f and P2g land. If P3a is first, P2 packages rebase and do not touch the gate lines. |
+| C3 | `ai/EntityCard.vue`, `EmailComposePage.vue` (Draft with AI) | P2d (EntityCard pill), P2f (compose page) | P3a | Same rule as C2: P3a's one-line gates go last. |
+| C4 | `Settings/ModulesForm.vue`, `admin/settings/organization*` | P2g (Setup) | P3c | P3c owns them outright; P2g excludes them and runs after P3c merges. |
+| C5 | `admin/ai-spend.vue`, `AdminAiSpendPage.vue` | P2g | P3a | P3a adds the `ai` gate; P2g edits only layout. P2g runs after P3a. |
+| C6 | `core/shared/nav/registry.ts` and `tests/shared/fixtures/nav-gate-baseline.json` | none | P3a (`ai-spend` `needs`) | P3a's change moves the gate fingerprint; P3a updates the fixture in the same commit with the reason. P4a later edits the same file and must start from P3a's commit. |
+| C7 | `app/components/App/Nav.vue`, `Spotlight.vue` | P2a if PageHeader needs an outlet change | P3a ("Search or ask" gate) | P2a does not touch them; if it must, P3a rebases. P4b edits `Nav.vue` later, so P3a lands first. |
+| C8 | `app/pages/ui-kit.vue` | P2a | P3a (an "AI spend" mention in a regex hit only) | No edit by P3a; the census hit is a false match. |
+| C9 | `DateInput` | P2a owns | none | Listed so P2e and P2f do not each edit it. |
+
+## 4. Component API
+
+All in `app/components/App/`, auto-named `App<Name>`. Each wraps shadcn parts from `app/components/ui` (never edited), takes theme tokens from the existing `type-*` and `--theme-*` classes, and ships with `ui-kit.vue` examples. Signatures are TypeScript-ish.
+
+### AppTabLine (replaces `AppSegmentedControl` at page level and the `SubNav` pill strip)
+
+Built on `ui/tabs` (`Tabs`, `TabsList`, `TabsTrigger`) so keyboard and ARIA come from reka-ui; the wrapper adds the underline (a 2px sliding bar via the existing `useSlidingThumb`, one material), counts as plain muted numbers, and horizontal scroll with edge fade only below 640px.
+
+```ts
+export interface TabLineItem {
+  value: string;          // stable id; modelValue holds it
+  label: string;
+  count?: number;         // plain muted number, hidden at 0, never a badge
+  to?: string;            // when set the tab navigates (route tabs); otherwise it only emits
+  disabled?: boolean;
+}
+defineProps<{ items: TabLineItem[]; modelValue: string; label?: string /* tablist name, default "Views" */ }>();
+defineEmits<{ "update:modelValue": [value: string] }>();
+// slots: none. A tab is a view of one list, never an action (page rule).
+```
+
+Keeps `AppSegmentedControl` only for a two or three way mode switch inside a toolbar or card (`size="sm"`), where a pill is the right shape; its `md` page-level use migrates to `AppTabLine`. `SubNav.vue`'s strip becomes the floor list (P4); until then pages with a section strip keep it.
+
+### AppStatusDot (replaces `AppBadge` for status; `AppBadge` stays for counts that need action)
+
+No shadcn part (a span); the label is the visible word, the dot is `aria-hidden`.
+
+```ts
+defineProps<{
+  tone: "neutral" | "good" | "warn" | "bad" | "info";
+  label: string;          // always shown: "Paid", "Overdue", "Draft"
+  pulse?: boolean;        // only for "live now"; respects reduced motion
+}>();
+```
+
+### AppFactsLine (replaces `StatBand`, `StatCard` and `SummaryStrip` on non-Money pages)
+
+A sentence under the title, text only. Money keeps its stat cards.
+
+```ts
+export interface Fact { value: string | number; noun: string; to?: string; tone?: "warn" | "bad" }
+defineProps<{ facts: Fact[] }>();   // "13 people" "in 6 units" "2 need follow-up" joined by middots
+// slot `default` for a fully custom sentence; a fact with `to` is a text link, never a pill.
+```
+
+### AppSplitButton (replaces pairs of "Add" and "Invite" buttons)
+
+Built on `ui/button` (via `AppButton`, filled, 8px radius) and `ui/dropdown-menu` (`DropdownMenu`, `AppDropdownMenuContent`). The main part runs the first item; the chevron opens the others.
+
+```ts
+export interface SplitItem { label: string; icon?: string; to?: string; onSelect?: () => void; testid?: string; description?: string }
+defineProps<{ items: SplitItem[]; /* items[0] is the default action */ size?: "md" | "sm"; disabled?: boolean }>();
+defineEmits<{ select: [item: SplitItem] }>();
+// slot `trigger-label` overrides items[0].label (e.g. a count)
+```
+
+With a single item it renders a plain primary button, so a page can pass whatever it has.
+
+### PageHeader (existing `app/components/App/PageHeader.vue`, extended; replaces loose action rows and `AppHeaderMore`)
+
+One filled primary action top right, everything else behind one ⋯ menu at every width (today `AppHeaderMore` shows below 640px only).
+
+```ts
+defineProps<{
+  title: string;
+  description?: string;
+  eyebrow?: string;           // unchanged (audit:page-eyebrow)
+  backTo?: string; backLabel?: string;
+  primary?: SplitItem | SplitItem[];   // one item = AppButton; several = AppSplitButton
+  more?: HeaderMoreItem[];             // the ⋯ menu; rows may be `danger`
+  facts?: Fact[];                      // renders AppFactsLine under the title
+  tabs?: { items: TabLineItem[]; modelValue: string };  // renders AppTabLine under the facts
+}>();
+defineEmits<{ "update:tabs": [value: string] }>();
+// slots: `meta` (unchanged), `primary` (a custom primary, e.g. a Save with state), `actions` (DEPRECATED; counted by the pill-budget audit and removed in P4d)
+```
+
+`HeaderMoreItem` moves from `HeaderMore.vue` to a shared type; `HeaderMore.vue` is rewritten as the ⋯ trigger (icon button, `aria-label="More actions"`, all widths) and `usePageTitle` registration carries `primary`, `more`, `facts`, `tabs` to `AppHeaderOutlet` so the shell header and the inline fallback render the same thing.
+
+Replaces: `SegmentedControl` (page-level), `SubNav` strip (P4), `StatBand`/`StatCard`/`SummaryStrip` (non-Money), `Badge` (status use), `HeaderMore` phone-only variant, and hand-placed `#actions` button groups.
+
+## 5. The `pill-budget` audit
+
+Script: `scripts/audit-pill-budget.ts`, resolver in `scripts/lib/pill-budget.ts`. A ratchet through `finish()` and `runFileAudit`-style output, exactly like the other audits (`--check`, `--list`, `--top`, `--json`, plus `--pages [app]`).
+
+**Why P1a's count is wrong.** Its static count looks one hop from the page into components and ignores layouts, so Dock, SubNav, PageHeader, `AppButton` and `AppBadge` (pill-shaped by default, with `rounded-full` inside their own files) are invisible to a page's tags. It read 0 to 9 on a page where the browser read about 26 (/admin/members).
+
+**Heuristic in one line.** Resolve every component a page renders through its layout and the full component tree, classify each tag as a pill by its class, its variant, or its component's own root, and count unique source sites in the repo for the gate and weighted sites per page for the report.
+
+Rules:
+
+1. **Name map.** Build `ComponentName to file` from `app/components/**` and `core/app/components/**` using Nuxt's directory-prefix rule (`App/Foo.vue` is `AppFoo`), skipping `app/components/ui/` (vendored). Same source as `audit:unresolved-components`; use `.nuxt/components.d.ts` when present, else the rule.
+2. **Resolve recursively.** From a page file, collect template tags, map them, recurse with a memo and a cycle guard, depth cap 6. Do the same for the layout (`definePageMeta({ layout })`, default `default`) and for `app/app.vue`. Layout chrome (Dock, SubNav, PageHeader, header, account menu) is resolved once per layout and added to each page of that layout as a `chrome` bucket, reported separately, so a page's number is `own + children + chrome`.
+3. **What is pill-shaped.** A tag (HTML or component) in any of these: `rounded-full`, `rounded-[999px]`, `rounded-pill`, `variant="pill"`; a root element of a component whose own template root has such a class (`AppButton` outline, `AppBadge`, a `Dock` item, a `SubNav` item, a `SegmentedControl` item); `<TabsTrigger>`, `<ToggleGroupItem>`, `<Toggle>`, `<Badge>`. Avatars, icon-only round buttons with `aria-label` and the `Switch` thumb are exempt (shape is a circle, not a pill). A tag with `allow-pill: <why>` in a comment within two lines (the `hasMarker` convention) is counted as `allowed`, not a finding.
+4. **Repeats.** An element inside `v-for` counts `LOOP_WEIGHT` in the page report (default 4, calibrated below); for the gate it counts once, at its source line, so the gate is independent of data.
+5. **Gate findings.** One finding per unique `(file, line)` pill site in `app/**` and `core/app/**` (not per page), `key` = component name. Baseline is a single number, `const BASELINE = N;` with dated comments, lowered in each P2 package's commit, never raised (`finish()` prints the "lower BASELINE" hint).
+6. **Page report (`--pages`, never gates).** Lists each page route, `own / children / chrome` and the weighted total, plus the controls of any shape above the fold (`<button>`, `<a>`, `<AppButton>`, `<input>`, selects) against `PAGE_BUDGET = 8`. This is the number for the done-when of P2c to P2g.
+
+**Calibration (P2b done-when).** Measure five pages in the Browser pane (1440px, signed in as demo admin): `/admin/members` (26 known), `/admin/requests`, `/admin/payments`, `/admin/meetings`, `/`. Store the counts in `scripts/fixtures/pill-budget-browser.json`. P2b sets `LOOP_WEIGHT` so the resolver is within 25 percent of each measured page, and records the table in the audit script's header comment. The fixture is documentation, not a gate. If resolution cannot reach 25 percent on a page, the script prints a `known gap` note naming the dynamic source (a list built in a composable) instead of guessing.
+
+Baseline file format: no separate file; as in `audit-raw-buttons.ts`, a numeric `BASELINE` constant and a dated comment history ("2026-12-xx (P2b) measured N", then "(P2c) N: Homes pages on tab line") above it. The measured baseline is set by running the audit at P2b's start commit and writing that exact number.
+
+## 6. Feature control
+
+### 6a. Resolver
+
+Location: `core/shared/features/feature-state.ts`, pure like `core/shared/finance/levels.ts` (no Vue, no Directus, no clock), importable by `app/`, `core/app/` and `core/server/` through `#core/shared/...`.
+
+```ts
+export type FeatureKey = ModuleKey | "ai" | "ai_ask" | "ai_draft" | "ai_notices" | "ai_director";
+
+export interface FeatureLock { reason: string; locked_at: string /* ISO */; by?: string /* ops user id */ }
+export type FeatureLocks = Record<string, FeatureLock>;
+
+export type FeatureState =
+  | { state: "on" }
+  | { state: "off"; via?: FeatureKey }                          // the org admin's choice, or a parent off
+  | { state: "locked"; reason: string; lockedAt: string; by?: string; via?: FeatureKey };
+
+export function featureState(
+  org: { modules?: unknown; feature_locks?: unknown } | null | undefined,
+  key: FeatureKey | string,
+): FeatureState;
+
+export const featureIsOn = (org: Parameters<typeof featureState>[0], key: string): boolean =>
+  featureState(org, key).state === "on";
+
+export const FEATURE_PARENTS: Readonly<Record<string, FeatureKey>> = {
+  ai_ask: "ai", ai_draft: "ai", ai_notices: "ai", ai_director: "ai",
+};
+```
+
+Resolution order for `key`: (1) a lock on `key` returns `locked` (a lock beats the toggle); (2) a lock or off state on its parent returns the child `off` (or `locked` with `via` set to the parent, carrying the parent's reason, so Setup can say why a child is dimmed); (3) otherwise `featureOn(org.modules, key)` from `finance/levels.ts` (the finance level ceiling stays authoritative for its keys); missing keys are on. Core keys (`dashboard`, `home`, `settings`) are always on. A child is off if the parent is off or locked, and a parent switched back on restores each child to its own stored value, so the org's earlier child choices survive.
+
+`useModules().isEnabled(key)` becomes `featureIsOn(activeHoa.value, key)`; `anyEnabled` is unchanged. The registry's `needs: [mod(...)]` keep working because `holds` calls `isEnabled`.
+
+### 6b. Server: `requireFeature`
+
+Location: `core/server/utils/features.ts`.
+
+```ts
+export async function requireFeature(event: H3Event, key: FeatureKey, orgId?: string): Promise<void>;
+// Throws createError({ statusCode: 403, statusMessage: "Feature off",
+//   data: { feature: key, state: "off" | "locked", reason?: string } }) unless featureState(...).state === "on".
+```
+
+It takes `orgId` from the argument, else from the route's `orgId` or `hoa` parameter the way `requireOrgComposeAccess(event, orgId)` is called. It reads `modules` and `feature_locks` from `hoa_organizations` once per request and caches on `event.context.__features` (Directus reads serialize at about 40 ms each, so P3a must not add a read where the route already loaded the org; reuse it). Order inside a route: authenticate, role gate, then `requireFeature`, so a wrong-role caller gets 401 or 403 before the feature state is revealed.
+
+Mapping (from the census 1c): `ai_ask` for `ask`, `chat`, `conversations/**`, `messages`; `ai_draft` for `draft`; `ai_notices` for `notices/**`, `actions/**`, `suggestions`; `ai_director` for `director/**`; the master `ai` for `autonomy`, `credits`, `credits/checkout`. Every route also needs the master, which the child's resolver implies (child off if parent off).
+
+### 6c. Security note for P3a: 13 routes with no org role gate
+
+Census 1c: 13 of the 34 routes have no org-level role check. `requireFeature` does not fix them (it reads feature state, not who is asking). P3a adds an org membership or role gate in the same commit, and tests that a signed-in non-member gets 403:
+
+- Login only (`requireAuthenticatedUser`), 12 routes: `director/briefing.get`, `director/minutes/[id]/index.get`, `director/minutes/[id]/index.post`, `director/minutes/index.get`, `director/minutes/index.post`, `director/plan.post`, `director/sessions/[id]/index.get`, `director/sessions/[id]/index.post`, `director/sessions/index.get`, `director/sessions/index.post`, `notices/index.get`, `notices/propose.post`.
+- No gate at all, 1 route: `notices/check` (the cron entry; confirm in P3a that a cron secret or Vercel cron header guard exists in `core/server/middleware`, and add it if not; a board-less caller must never run the sweep for every org).
+
+Director routes should require the seat or admin (`money:read`, matching the Board visibility rule 2b) plus `ai_director`; `notices/index.get` and `propose.post` require the org compose or member role the sibling `actions` routes use.
+
+### 6d. Crons
+
+`ai-notices` (`core/server/api/ai/notices/check.ts`, `10 7 * * *`) and `ai-actions-expire` (`core/server/api/ai/actions/expire-stale.ts`, `40 7 * * 0`) filter their org loop with `featureIsOn(org, "ai_notices")`; a skipped org makes no AI call and no wallet spend. Helpers in `core/server/utils/ai-notices.ts` and `ai-actions.ts` take the already-resolved org and are not re-gated. The cron must load `feature_locks` with the org rows (add the field to the existing fetch, not a second read). `expire-stale` has an org compose check today that cannot apply to a cron; P3a keeps the route's behavior and only adds the filter. See Q8.
+
+### 6e. New module keys in `MODULE_GROUPS`
+
+Add one group and one optional field:
+
+```ts
+export interface ModuleDefinition { key: string; label: string; description: string; parent?: string }
+// new group, after "Other":
+{ label: "Assistant", description: "AI help for your board and staff. Off means no AI anywhere in this community.", modules: [
+  { key: "ai",          label: "Assistant",          description: "The master switch. Off hides every AI feature and stops AI spend." },
+  { key: "ai_ask",      parent: "ai", label: "Ask and search",  description: "Ask a question in Search and open the assistant panel." },
+  { key: "ai_draft",    parent: "ai", label: "Draft with AI",   description: "Draft messages, notices and minutes for you to edit." },
+  { key: "ai_notices",  parent: "ai", label: "Notices",         description: "Awareness chips and proposed actions, including the daily sweep." },
+  { key: "ai_director", parent: "ai", label: "Director",        description: "The Director layer in the Board Room and the home stacks." },
+]}
+```
+
+`ALL_MODULE_KEYS` then has 30 keys. `ModuleKey` gains the five. Gap found while reading: the registry's `needs` use `projects`, `receivables`, `bank_feed`, `quickbooks` and `funds`, none of which is in `MODULE_GROUPS`, so P3c's "every key in `ALL_MODULE_KEYS` has a row" test would miss them. The finance keys are governed by the finance level (Setup, Funds) and are exempt from rows; `projects` needs a row in Work (Q9). The "off means off" test in P3a iterates `ALL_MODULE_KEYS` plus every `needs` module name in `NAV_ENTRIES` and asserts each is either in `ALL_MODULE_KEYS` or in an explicit `FINANCE_FEATURE_KEYS` exemption.
+
+### 6f. `hoa_organizations.feature_locks`
+
+Shape of the stored JSON: `{ [key: string]: { reason: string; locked_at: string; by?: string } }`. Absent key = not locked; null column = no locks. Unlocking deletes the key. Example: `{ "ai": { "reason": "Not in your plan", "locked_at": "2026-12-06T15:04:05Z", "by": "<ops user id>" } }`.
+
+Directus field (the payload P3b's script posts to `/fields/hoa_organizations`):
+
+```json
+{ "field": "feature_locks", "type": "json",
+  "schema": { "is_nullable": true, "default_value": null },
+  "meta": { "interface": "input-code", "options": { "language": "json" }, "special": ["cast-json"],
+            "note": "Operator-set locks: { key: { reason, locked_at, by } }. Written only by /api/ops/communities/:id/feature-lock.",
+            "readonly": true, "hidden": false, "width": "full", "group": null } }
+```
+
+Who may write it: the platform operator only, from `/ops/communities`, through the new route `core/server/api/ops/communities/[id]/feature-lock.post.ts`, built on the existing `beginOpsAction` and `runOpsAction` (as `comp.post.ts` is) so it is permission-checked (a new ops permission `features.write`, held by App Admin), reasoned, confirmed and audited in the ops log. Body: `{ key, locked: boolean, reason: string, requestId, confirmed }`; `key` must be a `FeatureKey`; `reason` is required when locking. The route is the only writer. Server-side enforcement (P3b, required by the done-when): (a) the org-settings save route that writes `modules` strips any `feature_locks` in the body and rejects a `modules[key]` change for a key `featureState` says is `locked` (a locked parent also blocks its children); (b) the Directus permissions for the org-admin role must exclude `feature_locks` from update (field-level permission) and the app token is the only other writer; (c) `readonly: true` in field meta only affects the Directus UI and is not a control. Directus relation and FK pitfalls from past schema work do not apply (a plain JSON field), but P3b re-reads the field after creation and regenerates `core/types/directus.ts`, where `hoa_organizations` gains `feature_locks?: Record<string, any> | null`.
+
+What the client sees: `public-org.ts` currently returns `modules` to the browser. It returns `locked_keys: string[]` (keys only) for `featureState` on the client; the reason text reaches only org admins, through the settings endpoint the Features page reads (Q5).
+
+### 6g. The schema script P3b will write (not created now)
+
+`scripts/add-org-feature-locks-field.ts`, same style as `scripts/add-announcement-cta-fields.ts` and the other `add-*-field(s).ts` scripts, run with `dotenv --`:
+
+- `--dry-run`: connect read-only, check whether `hoa_organizations.feature_locks` exists, print the exact `POST /fields/hoa_organizations` body above and "would create" or "already exists, no change"; write nothing; exit 0.
+- Without the flag it creates the field, and is idempotent (an existing field with the same type is a no-op; a different type aborts with a message).
+- Never run by a package on its own: P3b ends with the dry-run output in its report and the apply waits for Peter's approval.
+- After the apply: re-read the field from `/fields/hoa_organizations/feature_locks`, regenerate `core/types/directus.ts`, then add the `package.json` script `add:org-feature-locks`.
+
+## 7. Open questions
+
+Each has a recommended answer; the conductor takes the recommendation unless Peter says otherwise.
+
+1. **Does a lock only force a feature off?** Recommend yes. A lock means "not available to this community" (plan tiers, paid add-ons), so `locked` always reads as off. Forcing on is not needed and would fight the admin's own toggle.
+2. **Where do residents reach Roster, Who handles what and Ledger once Board is seats-only?** Recommend Community / Publish via `fallbackGroup` (2b), shown as "Board roster", "Who handles what" and "Ledger".
+3. **Do rules and governing documents belong in Publish?** Recommend yes (2a). Confirm because the registry's `board-hub` historically held them for admins.
+4. **Do `ai` and its children default on?** Recommend on for existing and new communities (missing key is on; no data change), with the demo's `is_demo` guardrails unchanged. Operators lock `ai` for a plan that excludes it.
+5. **Is the lock reason public?** Recommend no. `/api/hoa/find` returns `locked_keys` only; the Features page reads reasons from an admin-only endpoint.
+6. **Should Setup be grouped (2c) or stay flat?** Recommend the four groups of 2c; 16 pages as one list is the sideways scroll the plan is removing.
+7. **Is Moderation Work or Community?** Recommend Work (plan §2): it is a queue someone acts on.
+8. **What should `ai-actions-expire` do for an org with AI off?** Recommend: skip the org (per the plan), and when an admin switches `ai_notices` off, expire that org's pending proposals once at that moment so none sit unseen. Otherwise a switch back on shows weeks-old proposals.
+9. **`projects` and `funds` have no `MODULE_GROUPS` row.** Recommend adding `projects` under Community (it is a Work page, group label stays Community in the form) and leaving `funds`, `receivables`, `bank_feed`, `quickbooks` to the finance level. P3c's row test then covers 26 plus 5 AI keys.
+10. **Saving one switch: read-modify-write race?** The form saves per switch into one `modules` JSON, so two quick toggles can overwrite each other. Recommend a server route that merges one key (`PATCH /api/hoa/modules/:key`) and returns the full map; the form applies the answer.
+11. **Gate unit for `pill-budget`: unique sites or per page?** Recommend unique source sites for the gate (stable, data-independent) and the weighted per-page report for the done-when (section 5).
+12. **Two "Approvals" entries (Work's resident-change approvals and Money's board approvals).** Recommend renaming Work's to "Change requests" in P2d, because the registry says every destination has one name.
+13. **Phone four tabs per role.** Recommend 2c's presets; revisit at P4c if a board seat finds Money buried (a seat's most-used page is Approvals).
+14. **Does `ai_director` hide the Board Room?** Recommend no: it hides only the Director layer (briefing, session capture, stacks). The Board Room stays for seats and admins.
+15. **Where is `feature_locks` shown in `/ops`?** Recommend a "Features" card on `/ops/communities/[id]` listing every key with its state and a lock button; no bulk lock until a plan-tier project needs it.
