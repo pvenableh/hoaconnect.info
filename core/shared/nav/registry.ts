@@ -229,7 +229,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "rules", app: "community", group: "publish", kind: "operate", label: "Rules", icon: "scale", path: "/rules", needs: [mod("rules")] },
   // The recorded declaration, by-laws and amendments — not house Rules.
   { id: "governing", app: "community", group: "publish", kind: "operate", label: "Governing Documents", icon: "scroll-text", path: "/governing", needs: [mod("governing")] },
-  { id: "board", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Board", icon: "award", path: "/board", needs: [mod("board"), { orgFlag: "show_board" }] },
+  { id: "board", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Board roster", icon: "award", path: "/board", needs: [mod("board"), { orgFlag: "show_board" }] },
   // The published register: who handles what, today. The board decides when it
   // is published (the page says so until then), so the entry needs only the module.
   { id: "responsibilities", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Who handles what", icon: "hand-helping", path: "/responsibilities", needs: [mod("responsibilities")] },
