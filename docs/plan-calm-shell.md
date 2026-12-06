@@ -151,7 +151,7 @@ Finish with a ten-line report and a local commit. Do not push.
 | Community: compose / polls/[id] | | | | | not done | | 44 / 7, 37 / 7 |
 | Setup: users | | | | | | ? | 5 / 7 |
 
-Browser, 1440, `main` only, above the fold (pills / controls): members 3 / 11 (Add, Invite, Import), requests 0 / 4, payments 0 / 4, compose 3 / 23 (email class segmented, Draft with AI, Add), users 1 / 10. No horizontal overflow. 375 not checked (budget).
+Browser, 1440, `main` only, above the fold (pills / controls): members 3 / 11 (Add, Invite, Import), requests 0 / 4, payments 0 / 4, compose 3 / 23 (email class segmented, Draft with AI, Add), users 1 / 10. No horizontal overflow. At 375 (checked after the commit): members 4 / 12 (adds the `PhoneFold` "Summary" toggle, an `AppButton`), requests 1 / 5 (Summary), payments 2 / 6 (Summary, "Income vs expenses"), compose 0 / 5, users 1 / 11 (Manage Members); no horizontal overflow on any. The phone sub-navigation strip above the title is a pill strip (chrome, P4). Every pill left at 375 is an `AppButton` on the default radius (point 1).
 
 What is left, for the conductor:
 1. **`AppButton` is a pill by default** (`app/components/App/button-variants.ts:47`, `rounded-full`). Every remaining page-owned pill on Members (12), compose and polls is an `AppButton` without a radius override; P2 packages added per-tag `rounded-md` instead. Plan §3 says actions are 8px, so the one-line fix is `rounded-full` → `rounded-md` there; it changes every button in the app, so it is a design call, not a review fix. Members cannot reach 0 without it. Peter's ruling (2026-12-06): leave it for P4.
