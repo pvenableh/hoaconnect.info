@@ -105,6 +105,10 @@ describe("AppTabBar", () => {
     expect(wrapper.emitted("open")).toEqual([["today"]]);
     await wrapper.find('[data-tab-app="today"]').trigger("click", { metaKey: true });
     expect(wrapper.emitted("open")).toHaveLength(1);
+    // Money is open but has one page: its tab is a plain link, no one-item sheet.
+    expect(wrapper.find('[data-tab-app="money"]').attributes("aria-haspopup")).toBeUndefined();
+    await wrapper.find('[data-tab-app="money"]').trigger("click");
+    expect(wrapper.emitted("open")).toHaveLength(1);
   });
 
   it("moves with Left, Right, Home and End, More included", async () => {

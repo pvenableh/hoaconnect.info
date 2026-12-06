@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The calm shell below 1024px: a floating bar of up to four apps and More
 // (calm shell P4c, plan §2 concept A). Presentational. Tapping an app with
-// several pages, or the one you are already in, asks for its page list instead
-// of navigating, so any page is two taps away (P4r). Left and Right move
+// several pages asks for its page list instead of navigating, so any page is
+// two taps away (P4r); a one-page app's tab is a plain link. Left and Right move
 // along the bar; Home and End jump.
 import type { RailItem } from "#core/shared/nav/shell";
 import type { NavAppId } from "#core/shared/nav/registry";
@@ -24,7 +24,9 @@ const emit = defineEmits<{ open: [id: NavAppId]; more: [] }>();
 const bar = ref<HTMLElement | null>(null);
 useChromeHeight(bar, "--app-dock-h");
 
-const opensList = (id: NavAppId) => id === props.activeId || !!props.listed?.includes(id);
+// Without `listed`, only the open app's tab asks for its list. With it, a
+// one-page app never does: its tab is just a link (no one-item sheet).
+const opensList = (id: NavAppId) => (props.listed ? props.listed.includes(id) : id === props.activeId);
 function onTab(event: MouseEvent, id: NavAppId) {
   if (!opensList(id) || event.metaKey || event.ctrlKey || event.shiftKey) return;
   event.preventDefault();
