@@ -225,7 +225,7 @@ const relationshipsOf = (r: GoverningSearchResult) => [...new Set(r.flags.map((f
                 <template v-if="r.excerpt.clippedEnd"> …</template>
               </p>
               <div v-if="r.flags.length" class="flex flex-wrap gap-1.5 pt-1">
-                <AppBadge v-for="rel in relationshipsOf(r)" :key="rel" variant="secondary">{{ RELATIONSHIP_LABELS[rel] }}</AppBadge>
+                <span v-for="rel in relationshipsOf(r)" :key="rel" class="type-meta t-text-secondary">{{ RELATIONSHIP_LABELS[rel] }}</span>
               </div>
             </NuxtLink>
           </li>

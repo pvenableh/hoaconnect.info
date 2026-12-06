@@ -645,7 +645,7 @@ async function loadFolderSize(id: string) {
 
           <!-- select checkbox -->
           <button
-            class="absolute left-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full border bg-background/90 transition"
+            class="absolute left-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-md border bg-background/90 transition"
             :class="selected.has(file.id) ? 'border-primary bg-primary text-primary-foreground opacity-100' : 'text-transparent opacity-0 group-hover:opacity-100'"
             @click.stop="toggleSelect(file.id)"
           >
@@ -773,7 +773,7 @@ async function loadFolderSize(id: string) {
     <Transition name="fade">
       <div
         v-if="selected.size"
-        class="glass-surface glass-surface--strong fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full px-4 py-2 shadow-lg"
+        class="glass-surface glass-surface--strong fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-lg"
       >
         <span class="text-sm font-medium">{{ selected.size }} selected</span>
         <AppButton v-if="canManage" variant="destructive" size="sm" class="h-8" @click="bulkDelete">

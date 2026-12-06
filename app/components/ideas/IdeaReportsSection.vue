@@ -118,7 +118,7 @@ async function onHide(r: IdeaReport) {
     <div class="space-y-2">
       <article v-for="r in reports" :key="r.id" class="ios-card p-3 sm:p-4 space-y-1.5" :data-idea-report="r.id">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium bg-destructive/15 text-destructive">
+          <span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-destructive/15 text-destructive">
             {{ r.reasonLabel }}
           </span>
           <NuxtLink v-if="r.idea" :to="buildOrgPath(`/ideas/${r.idea.id}`)" class="text-sm font-medium t-text hover:underline min-w-0 break-words">{{
@@ -141,7 +141,7 @@ async function onHide(r: IdeaReport) {
   <section v-else-if="!onBoard && allowed" class="space-y-4" aria-labelledby="moderation-ideas" data-testid="moderation-ideas">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 id="moderation-ideas" class="type-section t-text">Reported ideas</h2>
-      <AppSegmentedControl v-model="filter" :items="filterItems" size="sm" label="Which reports" />
+      <AppTabLine v-model="filter" :items="filterItems" label="Which reports" />
     </div>
 
     <div v-if="loading" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading reported ideas" /></div>
@@ -158,7 +158,7 @@ async function onHide(r: IdeaReport) {
     <div v-else class="space-y-3">
       <article v-for="r in reports" :key="r.id" class="ios-card p-4 sm:p-5 space-y-2" :data-idea-report="r.id">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium bg-destructive/15 text-destructive">
+          <span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-destructive/15 text-destructive">
             <Icon name="lucide:flag" class="size-3" aria-hidden="true" />{{ r.reasonLabel }}
           </span>
           <span class="text-xs t-text-muted">{{ STATUS_WORDS[r.status] ?? r.status }}</span>

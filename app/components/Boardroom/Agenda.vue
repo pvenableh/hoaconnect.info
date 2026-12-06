@@ -56,7 +56,7 @@ const topicModel = computed({
         type="button"
         role="radio"
         :aria-checked="subject === s.value"
-        class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ios-press transition-colors"
+        class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ios-press transition-colors"
         :class="
           subject === s.value
             ? 't-bg-accent text-primary-foreground'
@@ -74,7 +74,7 @@ const topicModel = computed({
         v-model="topicModel"
         type="text"
         placeholder="Anything specific? e.g. the pool resurfacing bids"
-        class="flex-1 rounded-full glass-field px-4 py-2 text-sm focus:outline-none t-focus-ring"
+        class="flex-1 rounded-md glass-field px-4 py-2 text-sm focus:outline-none t-focus-ring"
         @keydown.enter="!busy && emit('draft')"
       />
       <AppButton class="shrink-0" :disabled="busy" @click="emit('draft')">

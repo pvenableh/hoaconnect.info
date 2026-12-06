@@ -123,7 +123,7 @@ function getMemberInitials(member: BoardMemberTerm["hoa_member"]): string {
 
               <!-- Title Badge -->
               <span
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 text-sm font-medium rounded-full mt-2"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 text-sm font-medium rounded-md mt-2"
                 :class="getTitleColorClass(term.title)"
               >
                 <Icon :name="getTitleIcon(term.title)" class="w-4 h-4" />

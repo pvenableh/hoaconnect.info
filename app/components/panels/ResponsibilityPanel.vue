@@ -110,7 +110,7 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
     <template v-if="canAct" #actions>
       <DropdownMenu v-if="openHolders.length > 1">
         <DropdownMenuTrigger as-child>
-          <AppButton size="sm" class="rounded-full">
+          <AppButton size="sm" class="rounded-md">
             <Icon name="lucide:repeat" class="w-4 h-4 mr-1.5" />
             Hand Over
             <Icon name="lucide:chevron-down" class="w-3.5 h-3.5 ml-1" />
@@ -122,11 +122,11 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
           </DropdownMenuItem>
         </AppDropdownMenuContent>
       </DropdownMenu>
-      <AppButton v-else-if="openHolders.length === 1" size="sm" class="rounded-full" @click="startHandOver(openHolders[0]!)">
+      <AppButton v-else-if="openHolders.length === 1" size="sm" class="rounded-md" @click="startHandOver(openHolders[0]!)">
         <Icon name="lucide:repeat" class="w-4 h-4 mr-1.5" />
         Hand Over
       </AppButton>
-      <AppButton v-else size="sm" class="rounded-full" @click="startAssign">
+      <AppButton v-else size="sm" class="rounded-md" @click="startAssign">
         <Icon name="lucide:user-plus" class="w-4 h-4 mr-1.5" />
         Assign
       </AppButton>
@@ -157,7 +157,7 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
       </DropdownMenu>
     </template>
     <template v-else-if="viewer.canEdit && job && retired" #actions>
-      <AppButton size="sm" variant="outline" class="rounded-full" @click="editing = true">Edit Job</AppButton>
+      <AppButton size="sm" variant="outline" class="rounded-md" @click="editing = true">Edit Job</AppButton>
     </template>
 
     <div v-if="!job && resource.pending" class="py-16 flex justify-center">
@@ -177,7 +177,7 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
       <div class="responsibility-panel__summary">
         <div class="flex items-center justify-between gap-3">
           <span
-            class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium capitalize"
+            class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium capitalize"
             :class="RESPONSIBILITY_STATUS_CLASS[job.status as string]"
           >
             {{ job.status }}

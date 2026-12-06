@@ -192,7 +192,7 @@ watch(isOpen, (open) => {
           Channel members
           <span
             v-if="isPrivate"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium t-bg-subtle t-text-muted"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted"
           >
             <Icon name="lucide:lock" class="w-3 h-3" /> Private
           </span>
@@ -258,12 +258,12 @@ watch(isOpen, (open) => {
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <span
-              class="text-xs font-medium px-2 py-0.5 rounded-full t-bg-subtle t-text-muted capitalize"
+              class="text-xs font-medium px-2 py-0.5 rounded-md t-bg-subtle t-text-muted capitalize"
               >{{ m.role || "member" }}</span
             >
             <button
               v-if="canManage"
-              class="inline-flex items-center justify-center w-8 h-8 rounded-full t-bg-subtle hover:opacity-80 disabled:opacity-40"
+              class="inline-flex items-center justify-center w-8 h-8 rounded-md t-bg-subtle hover:opacity-80 disabled:opacity-40"
               :disabled="busyUser === (m.user?.id || m.id)"
               title="Remove from channel"
               @click="removeMember(m)"

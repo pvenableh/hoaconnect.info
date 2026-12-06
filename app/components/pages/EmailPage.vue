@@ -270,7 +270,7 @@ useSeoMeta({
             />
           </AppStatBand>
 
-          <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Email views" />
+          <AppTabLine v-model="activeTab" :items="tabItems" label="Email views" />
 
           <!-- Emails List: one grouped list, the row opens the email -->
           <div class="space-y-4">
@@ -289,7 +289,7 @@ useSeoMeta({
                       <span class="type-card block truncate">{{ row.subject }}</span>
                       <span class="type-meta block truncate">
                         <span
-                          class="mr-1 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                          class="mr-1 inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize"
                           :class="getEmailTypeBadgeClass(row.email_type || 'basic')"
                           >{{ row.email_type || "basic" }}</span
                         >
@@ -302,7 +302,7 @@ useSeoMeta({
                       </span>
                     </span>
                     <span
-                      class="inline-flex shrink-0 items-center px-2 py-1 text-xs font-medium rounded-full capitalize"
+                      class="inline-flex shrink-0 items-center px-2 py-1 text-xs font-medium rounded-md capitalize"
                       :class="getStatusBadgeClass(row.status || 'draft')"
                     >
                       {{ row.status || 'draft' }}

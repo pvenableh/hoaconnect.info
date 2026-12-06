@@ -615,13 +615,13 @@ onBeforeUnmount(() => {
             <h1 class="font-semibold text-lg truncate">{{ channelTitle }}</h1>
             <span
               v-if="currentChannel.is_private && !isDm"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium t-bg-subtle t-text-muted shrink-0"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted shrink-0"
             >
               <Icon name="lucide:lock" class="w-3 h-3" /> Private
             </span>
             <span
               v-if="isArchived"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 shrink-0"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-700 shrink-0"
             >
               <Icon name="lucide:archive" class="w-3 h-3" /> Archived
             </span>
@@ -642,7 +642,7 @@ onBeforeUnmount(() => {
         <NuxtLink
           v-if="linkedRequest"
           :to="buildOrgPath(`/admin/requests/${linkedRequest.id}`)"
-          class="inline-flex items-center gap-1.5 px-3 h-9 rounded-full t-bg-subtle hover:opacity-80 text-sm"
+          class="inline-flex items-center gap-1.5 px-3 h-9 rounded-md t-bg-subtle hover:opacity-80 text-sm"
           title="Source ticket"
         >
           <Icon name="lucide:clipboard-list" class="w-4 h-4" />
@@ -652,7 +652,7 @@ onBeforeUnmount(() => {
         <!-- In-channel search -->
         <div v-if="currentChannel" class="relative">
           <button
-            class="inline-flex items-center justify-center w-9 h-9 rounded-full t-bg-subtle hover:opacity-80"
+            class="inline-flex items-center justify-center w-9 h-9 rounded-md t-bg-subtle hover:opacity-80"
             title="Search this channel"
             @click="toggleSearch"
           >
@@ -701,7 +701,7 @@ onBeforeUnmount(() => {
 
         <button
           v-if="currentChannel"
-          class="inline-flex items-center justify-center w-9 h-9 rounded-full t-bg-subtle hover:opacity-80"
+          class="inline-flex items-center justify-center w-9 h-9 rounded-md t-bg-subtle hover:opacity-80"
           title="Channel members"
           @click="showMembers = true"
         >
@@ -734,10 +734,7 @@ onBeforeUnmount(() => {
           </AppDropdownMenuContent>
         </DropdownMenu>
 
-        <AppBadge :variant="isConnected ? 'default' : 'destructive'" class="text-xs hidden sm:inline-flex">
-          <Icon :name="isConnected ? 'lucide:wifi' : 'lucide:wifi-off'" class="w-3 h-3 mr-1" />
-          {{ isConnected ? "Connected" : "Disconnected" }}
-        </AppBadge>
+        <AppStatusDot :tone="isConnected ? 'good' : 'bad'" :label="isConnected ? 'Connected' : 'Disconnected'" class="hidden sm:inline-flex" />
       </div>
     </header>
 

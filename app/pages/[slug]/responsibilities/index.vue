@@ -149,7 +149,7 @@ const day = (d: string) => {
         icon="lucide:list-checks"
       />
 
-      <AppSegmentedControl v-if="published" v-model="view" :items="viewItems" label="Views" />
+      <AppTabLine v-if="published" v-model="view" :items="viewItems" label="Views" />
 
       <ResponsibilitiesFocusBar
         v-if="published && resource.total"
@@ -167,7 +167,7 @@ const day = (d: string) => {
         size="sm"
       >
         <template #actions>
-          <AppButton variant="outline" size="sm" class="rounded-full" @click="showAll">Show All</AppButton>
+          <AppButton variant="outline" size="sm" class="rounded-md" @click="showAll">Show All</AppButton>
         </template>
       </AppEmptyState>
 
@@ -197,7 +197,7 @@ const day = (d: string) => {
       >
         <template #filters>
           <Select v-model="resource.filters.holder">
-            <AppSelectTrigger class="w-48 rounded-full" aria-label="Who">
+            <AppSelectTrigger class="w-48 rounded-md" aria-label="Who">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>

@@ -176,7 +176,7 @@ const fmtDate = (v?: string | null) =>
     <PageContainer class="space-y-5">
       <AppPageHeader title="Rules" description="Search by-laws, CC&Rs, rules and policies.">
         <template v-if="canManage" #actions>
-          <AppButton class="rounded-full" @click="openCreate">
+          <AppButton class="rounded-md" @click="openCreate">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> New
           </AppButton>
         </template>
@@ -193,11 +193,11 @@ const fmtDate = (v?: string | null) =>
             type="search"
             placeholder="Search rules…"
             aria-label="Search rules"
-            class="glass-field w-full pl-9 pr-3 py-2.5 rounded-full text-sm"
+            class="glass-field w-full pl-9 pr-3 py-2.5 rounded-md text-sm"
           />
         </div>
         <Select v-model="categoryFilter">
-          <AppSelectTrigger class="w-40 rounded-full" aria-label="Category">
+          <AppSelectTrigger class="w-40 rounded-md" aria-label="Category">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -237,7 +237,7 @@ const fmtDate = (v?: string | null) =>
               <!-- Expanded detail -->
               <div v-if="expandedId === item.id" class="px-4 pb-4 border-t t-border">
                 <div class="flex flex-wrap items-center gap-3 py-2 text-xs t-text-muted">
-                  <span class="px-2 py-0.5 rounded-full t-bg-subtle">{{ categoryLabel(item.category) }}</span>
+                  <span class="px-2 py-0.5 rounded-md t-bg-subtle">{{ categoryLabel(item.category) }}</span>
                   <span v-if="item.effective_date">Effective {{ fmtDate(item.effective_date) }}</span>
                   <span v-for="tag in (detailCache[item.id]?.tags || item.tags || [])" :key="tag" class="t-accent-app">#{{ tag }}</span>
                   <span v-if="canManage" class="ml-auto flex items-center gap-2">
@@ -313,8 +313,8 @@ const fmtDate = (v?: string | null) =>
           </div>
         </form>
         <template #footer>
-          <AppButton type="button" variant="ghost" class="rounded-full" @click="showEditor = false">Cancel</AppButton>
-          <AppButton type="submit" form="rule-editor-form" class="rounded-full" :disabled="saving">
+          <AppButton type="button" variant="ghost" class="rounded-md" @click="showEditor = false">Cancel</AppButton>
+          <AppButton type="submit" form="rule-editor-form" class="rounded-md" :disabled="saving">
             <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             {{ form.id ? "Save" : "Publish" }}
           </AppButton>

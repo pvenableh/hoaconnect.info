@@ -452,12 +452,12 @@ const deliveryItems = computed(() => {
                   <div class="space-y-2">
                     <div class="flex items-center gap-2 flex-wrap">
                       <span
-                        class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full capitalize"
+                        class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-md capitalize"
                         :class="getStatusBadgeClass(email.status || 'draft')"
                       >
                         {{ email.status || 'draft' }}
                       </span>
-                      <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full t-bg-subtle t-text-secondary capitalize">
+                      <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-md t-bg-subtle t-text-secondary capitalize">
                         {{ email.email_type }}
                       </span>
                     </div>
@@ -515,7 +515,7 @@ const deliveryItems = computed(() => {
                     v-if="retryPlan.memberIds.length"
                     size="sm"
                     variant="outline"
-                    class="rounded-full"
+                    class="rounded-md"
                     :disabled="retrying"
                     data-testid="detail-retry-failed"
                     @click="handleRetryFailed"
@@ -623,7 +623,7 @@ const deliveryItems = computed(() => {
                   v-if="resendPlan.memberIds.length"
                   size="sm"
                   variant="outline"
-                  class="rounded-full"
+                  class="rounded-md"
                   :disabled="resending"
                   @click="handleResendUnknown"
                 >

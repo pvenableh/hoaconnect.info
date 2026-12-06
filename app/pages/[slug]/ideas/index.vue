@@ -162,7 +162,7 @@ useHead({ title: "Ideas" });
       <!-- Filters and sort: one Select each (plan §2.3) -->
       <div class="ideas-filters grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <Select v-model="category">
-          <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Category" data-testid="ideas-filter-category">
+          <AppSelectTrigger class="w-full sm:w-44 rounded-md" aria-label="Category" data-testid="ideas-filter-category">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -172,7 +172,7 @@ useHead({ title: "Ideas" });
           </AppSelectContent>
         </Select>
         <Select v-model="status">
-          <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Status" data-testid="ideas-filter-status">
+          <AppSelectTrigger class="w-full sm:w-44 rounded-md" aria-label="Status" data-testid="ideas-filter-status">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -181,7 +181,7 @@ useHead({ title: "Ideas" });
           </AppSelectContent>
         </Select>
         <Select v-model="sort">
-          <AppSelectTrigger class="col-span-2 w-full sm:w-44 rounded-full sm:ml-auto" aria-label="Sort" data-testid="ideas-sort">
+          <AppSelectTrigger class="col-span-2 w-full sm:w-44 rounded-md sm:ml-auto" aria-label="Sort" data-testid="ideas-sort">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>

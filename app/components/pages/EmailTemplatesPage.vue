@@ -79,7 +79,7 @@ useSeoMeta({ title: "Email Templates" });
         description="Reusable starting points for your emails. Save one from the composer with “Save as template”."
       >
         <template #actions>
-          <AppButton class="rounded-full" @click="navigateToOrg(comms.path('/compose'))">
+          <AppButton class="rounded-md" @click="navigateToOrg(comms.path('/compose'))">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             New email
           </AppButton>
@@ -96,7 +96,7 @@ useSeoMeta({ title: "Email Templates" });
           title="No templates yet"
           description="Templates are made in the composer, not here — write an email you expect to send again, then choose “Save as template”."
         >
-          <AppButton class="rounded-full" @click="navigateToOrg(comms.path('/compose'))">
+          <AppButton class="rounded-md" @click="navigateToOrg(comms.path('/compose'))">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             Compose an email
           </AppButton>
@@ -107,10 +107,10 @@ useSeoMeta({ title: "Email Templates" });
         <div v-for="tpl in templates" :key="tpl.id" class="ios-card p-4 flex flex-col">
           <div class="flex items-center gap-2 mb-1">
             <span class="font-semibold t-text truncate">{{ tpl.name }}</span>
-            <span class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-full" :class="typeBadge(tpl.email_type)">
+            <span class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-md" :class="typeBadge(tpl.email_type)">
               {{ tpl.email_type }}
             </span>
-            <span v-if="!isOwned(tpl)" class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200">
+            <span v-if="!isOwned(tpl)" class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200">
               Global
             </span>
           </div>
@@ -118,7 +118,7 @@ useSeoMeta({ title: "Email Templates" });
           <p v-if="tpl.subject" class="text-xs t-text-muted mt-1 truncate">Subject: {{ tpl.subject }}</p>
 
           <div class="flex gap-2 mt-auto pt-3">
-            <AppButton size="sm" variant="outline" class="rounded-full flex-1" @click="navigateToOrg(comms.path('/compose'))">
+            <AppButton size="sm" variant="outline" class="rounded-md flex-1" @click="navigateToOrg(comms.path('/compose'))">
               <Icon name="lucide:pencil" class="w-3.5 h-3.5 mr-1.5" />
               Use
             </AppButton>
@@ -126,7 +126,7 @@ useSeoMeta({ title: "Email Templates" });
               v-if="isOwned(tpl)"
               size="sm"
               variant="ghost"
-              class="rounded-full w-9 h-9 p-0"
+              class="rounded-md w-9 h-9 p-0"
               @click="confirmDelete(tpl)"
             >
               <Icon name="lucide:trash-2" class="w-4 h-4 text-destructive" />

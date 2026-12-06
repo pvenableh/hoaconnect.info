@@ -374,13 +374,7 @@ const selectChannel = (channel: HoaChannel) => {
                 {{ row.ch.name }}
               </span>
               <span v-if="unreadFor(row.ch)" class="channel-badge ml-auto">{{ unreadLabel(row.ch) }}</span>
-              <AppBadge
-                v-else-if="row.ch.is_default"
-                variant="secondary"
-                class="ml-auto text-xs py-0"
-              >
-                default
-              </AppBadge>
+              <span v-else-if="row.ch.is_default" class="ml-auto type-meta t-text-muted">default</span>
             </button>
             <button
               v-if="props.isAdmin"

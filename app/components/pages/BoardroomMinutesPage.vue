@@ -130,7 +130,7 @@ watch(orgId, () => void load(), { immediate: true });
           <button
             v-if="record.status !== 'shared'"
             type="button"
-            class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium glass-btn-soft ios-press disabled:opacity-50 shrink-0"
+            class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium glass-btn-soft ios-press disabled:opacity-50 shrink-0"
             :disabled="sharing"
             @click="share"
           >
@@ -143,7 +143,7 @@ watch(orgId, () => void load(), { immediate: true });
           </button>
           <span
             v-else
-            class="text-[10px] uppercase t-tracking-wider rounded-full px-2.5 py-1 font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0"
+            class="text-[10px] uppercase t-tracking-wider rounded-md px-2.5 py-1 font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0"
           >Shared</span>
         </div>
       </header>
@@ -186,7 +186,7 @@ watch(orgId, () => void load(), { immediate: true });
               </span>
             </span>
             <span
-              class="text-[10px] uppercase t-tracking-wider rounded-full px-2 py-0.5 font-medium shrink-0"
+              class="text-[10px] uppercase t-tracking-wider rounded-md px-2 py-0.5 font-medium shrink-0"
               :class="STATUS_STYLE[s.status] || 't-bg-subtle t-text-muted'"
             >{{ STATUS_LABEL[s.status] || s.status }}</span>
           </li>

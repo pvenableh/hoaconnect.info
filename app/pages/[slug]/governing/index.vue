@@ -113,7 +113,7 @@ const runSearch = async () => {
                     <span>{{ doc.provision_count }} {{ doc.provision_count === 1 ? "provision" : "provisions" }}</span>
                   </p>
                 </div>
-                <AppBadge v-if="doc.status !== 'published'" variant="secondary">{{ statusLabel(doc.status) }}</AppBadge>
+                <span v-if="doc.status !== 'published'" class="type-meta t-text-secondary">{{ statusLabel(doc.status) }}</span>
                 <Icon name="lucide:chevron-right" class="w-4 h-4 t-text-muted shrink-0 mt-1" />
               </div>
             </NuxtLink>

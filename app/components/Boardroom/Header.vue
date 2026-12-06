@@ -71,7 +71,7 @@ const activityLine = computed(() => {
           </h1>
           <span
             v-if="live"
-            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-red-500/15 text-red-600 dark:text-red-400"
+            class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-[11px] font-medium bg-red-500/15 text-red-600 dark:text-red-400"
           >
             <span class="relative flex w-1.5 h-1.5">
               <span

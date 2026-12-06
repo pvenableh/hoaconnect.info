@@ -28,7 +28,7 @@ const ICONS: Record<IdeaStatus, string> = {
 </script>
 
 <template>
-  <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="TONES[props.status]" :data-status="props.status">
+  <span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="TONES[props.status]" :data-status="props.status">
     <Icon :name="ICONS[props.status]" class="size-3" aria-hidden="true" />
     {{ IDEA_STATUS_TEXT[props.status] }}
   </span>

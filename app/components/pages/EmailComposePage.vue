@@ -1454,7 +1454,7 @@ useSeoMeta({
                         <span
                           v-if="residencyOf(member)"
                           :class="[
-                            'text-[10px] px-1.5 py-0.5 rounded-full uppercase font-semibold',
+                            'text-[10px] px-1.5 py-0.5 rounded-md uppercase font-semibold',
                             residencyOf(member) === 'owner'
                               ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200'
                               : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200',
@@ -1524,7 +1524,7 @@ useSeoMeta({
                       <span
                         v-for="entry in form[field]"
                         :key="entry"
-                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-primary/10 text-primary"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs bg-primary/10 text-primary"
                       >
                         {{ ccTokenLabel(entry) }}
                         <button type="button" @click="removeEntry(field, entry)" class="hover:opacity-70">
@@ -1761,12 +1761,12 @@ useSeoMeta({
                 >
                   <div class="flex items-center gap-2">
                     <span class="font-medium">{{ tpl.name }}</span>
-                    <span class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-full t-bg-subtle t-text-secondary">
+                    <span class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-md t-bg-subtle t-text-secondary">
                       {{ tpl.email_type }}
                     </span>
                     <span
                       v-if="!emailTemplates.isOwnedBy(tpl, orgId || '')"
-                      class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200"
+                      class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200"
                     >
                       Global
                     </span>

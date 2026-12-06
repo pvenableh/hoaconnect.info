@@ -325,13 +325,7 @@ const authorName = computed(() =>
           <span class="text-xs t-text-muted">
             {{ getRelativeTime(message.date_created) }}
           </span>
-          <AppBadge
-            v-if="message.is_edited"
-            variant="outline"
-            class="text-xs py-0"
-          >
-            edited
-          </AppBadge>
+          <span v-if="message.is_edited" class="type-meta t-text-muted">edited</span>
         </div>
 
         <!-- Message Content -->

@@ -415,7 +415,7 @@ async function removeDeck() {
                       <span class="text-xs">Image missing</span>
                     </div>
                     <div v-else class="flex w-full flex-col items-center gap-1 px-3 text-center" data-testid="live-slide-thumb">
-                      <span class="inline-flex items-center gap-1 rounded-full t-bg-accent/15 t-text-accent px-2 py-0.5 type-micro font-semibold uppercase tracking-wide">
+                      <span class="inline-flex items-center gap-1 rounded-md t-bg-accent/15 t-text-accent px-2 py-0.5 type-micro font-semibold uppercase tracking-wide">
                         <Icon name="lucide:radio" class="size-3" aria-hidden="true" />
                         Live · {{ kindLabel(element.kind) }}
                       </span>

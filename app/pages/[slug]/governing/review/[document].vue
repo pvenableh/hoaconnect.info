@@ -308,7 +308,7 @@ const blockerText = computed(() => {
 
         <div class="ios-card p-4 space-y-3" data-testid="governing-review-summary">
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <AppBadge variant="secondary">{{ statusLabel(doc.status) }}</AppBadge>
+            <span class="type-meta t-text-secondary">{{ statusLabel(doc.status) }}</span>
             <span class="type-meta t-text-secondary flex-1 min-w-0">
               {{ reviewedCount }} of {{ provisions.length }} {{ provisions.length === 1 ? "provision" : "provisions" }} reviewed
               <template v-if="isDraft && blockerText"> · {{ blockerText }}</template>

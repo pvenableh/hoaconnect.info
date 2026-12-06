@@ -80,7 +80,7 @@ const voteLabel = computed(() => {
           <p class="type-label t-text-muted">Option {{ index + 1 }}</p>
           <h3 class="type-card t-text">{{ option.label }}</h3>
         </div>
-        <span v-if="chosen" class="inline-flex items-center gap-1 rounded-full t-bg-accent/15 t-text-accent px-2 py-0.5 text-xs font-medium shrink-0">
+        <span v-if="chosen" class="inline-flex items-center gap-1 rounded-md t-bg-accent/15 t-text-accent px-2 py-0.5 text-xs font-medium shrink-0">
           <Icon name="lucide:check" class="size-3.5" aria-hidden="true" />
           {{ kind === "ballot" ? "Your unit's vote" : "Your choice" }}
         </span>
@@ -89,7 +89,7 @@ const voteLabel = computed(() => {
       <p v-if="option.summary" class="text-sm t-text-secondary whitespace-pre-line">{{ option.summary }}</p>
 
       <ul v-if="option.tags.length" class="flex flex-wrap gap-1.5" aria-label="Tags">
-        <li v-for="tag in option.tags" :key="tag" class="rounded-full t-bg-subtle px-2.5 py-0.5 text-xs t-text-secondary">{{ tag }}</li>
+        <li v-for="tag in option.tags" :key="tag" class="rounded-md t-bg-subtle px-2.5 py-0.5 text-xs t-text-secondary">{{ tag }}</li>
       </ul>
 
       <p v-if="cost" class="text-sm t-text">

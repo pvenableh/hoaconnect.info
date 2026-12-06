@@ -78,8 +78,8 @@ const copyCitation = async () => {
 
         <div class="ios-card p-5 space-y-3">
           <div v-if="provision.review_state === 'ocr_draft' || provision.uncertain" class="flex flex-wrap gap-2">
-            <AppBadge v-if="provision.review_state === 'ocr_draft'" variant="secondary">Not yet reviewed</AppBadge>
-            <AppBadge v-if="provision.uncertain" variant="secondary">Uncertain reading</AppBadge>
+            <span v-if="provision.review_state === 'ocr_draft'" class="type-meta t-text-secondary">Not yet reviewed</span>
+            <span v-if="provision.uncertain" class="type-meta t-text-secondary">Uncertain reading</span>
           </div>
           <p class="governing-text type-body t-text">{{ provision.text }}</p>
         </div>

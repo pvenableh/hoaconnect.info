@@ -499,26 +499,19 @@ const agendaList = computed<AgendaItem[]>({
         <AppPageHeader
           title="Meetings"
           description="Post notices, agendas, minutes & recordings for your community."
-        >
-          <template #actions>
-            <template v-if="activeTab === 'presentations'">
-              <AppButton variant="outline" data-testid="presentations-import-pdf" @click="presentationsList?.openImport()">
-                <Icon name="lucide:file-up" class="size-4 mr-1.5" />
-                Import PDF
-              </AppButton>
-              <AppButton @click="presentationsList?.openNew()">
-                <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
-                New presentation
-              </AppButton>
-            </template>
-            <AppButton v-else @click="handleAdd">
-              <Icon name="i-lucide-plus" class="size-4 mr-1.5" />
-              New meeting
-            </AppButton>
-          </template>
-        </AppPageHeader>
+          :primary="
+            activeTab === 'presentations'
+              ? { label: 'New presentation', icon: 'lucide:plus', onSelect: () => presentationsList?.openNew() }
+              : { label: 'New meeting', icon: 'lucide:plus', onSelect: handleAdd }
+          "
+          :more="
+            activeTab === 'presentations'
+              ? [{ label: 'Import PDF', icon: 'lucide:file-up', testid: 'presentations-import-pdf', onSelect: () => presentationsList?.openImport() }]
+              : undefined
+          "
+        />
 
-        <AppSegmentedControl v-model="activeTab" :items="TABS" label="Meetings views" />
+        <AppTabLine v-model="activeTab" :items="TABS" label="Meetings views" />
 
         <AppTabPanels :value="activeTab" :items="TABS">
         <PresentationsList v-if="activeTab === 'presentations'" ref="presentationsList" :org-id="orgId" />
@@ -551,7 +544,7 @@ const agendaList = computed<AgendaItem[]>({
                     <h3 class="font-semibold t-text truncate">{{ m.title }}</h3>
                     <span
                       v-if="!m.is_published"
-                      class="rounded-full px-2 py-0.5 text-[10px] font-medium t-bg-subtle t-text-muted uppercase tracking-wide"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-medium t-bg-subtle t-text-muted uppercase tracking-wide"
                     >Draft</span>
                   </div>
                   <p class="text-sm t-text-muted mt-1">
@@ -569,7 +562,7 @@ const agendaList = computed<AgendaItem[]>({
                     <li v-for="d in meetingDecksOf(m)" :key="d.id" class="min-w-0 max-w-full">
                       <NuxtLink
                         :to="buildOrgPath(presentationsBase.editor(d.id))"
-                        class="inline-flex max-w-full items-center gap-1 rounded-full border t-border px-2 py-0.5 text-xs t-text-secondary hover:t-text"
+                        class="inline-flex max-w-full items-center gap-1 rounded-md border t-border px-2 py-0.5 text-xs t-text-secondary hover:t-text"
                       >
                         <Icon name="lucide:presentation" class="size-3.5 shrink-0" aria-hidden="true" />
                         <span class="truncate">{{ d.title }}</span>
@@ -603,11 +596,11 @@ const agendaList = computed<AgendaItem[]>({
                     <h3 class="font-semibold t-text truncate">{{ m.title }}</h3>
                     <span
                       v-if="m.status === 'canceled'"
-                      class="rounded-full px-2 py-0.5 text-[10px] font-medium bg-destructive/15 text-destructive uppercase tracking-wide"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-medium bg-destructive/15 text-destructive uppercase tracking-wide"
                     >Canceled</span>
                     <span
                       v-if="!m.is_published"
-                      class="rounded-full px-2 py-0.5 text-[10px] font-medium t-bg-subtle t-text-muted uppercase tracking-wide"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-medium t-bg-subtle t-text-muted uppercase tracking-wide"
                     >Draft</span>
                   </div>
                   <p class="text-sm t-text-muted mt-1">
@@ -624,7 +617,7 @@ const agendaList = computed<AgendaItem[]>({
                     <li v-for="d in meetingDecksOf(m)" :key="d.id" class="min-w-0 max-w-full">
                       <NuxtLink
                         :to="buildOrgPath(presentationsBase.editor(d.id))"
-                        class="inline-flex max-w-full items-center gap-1 rounded-full border t-border px-2 py-0.5 text-xs t-text-secondary hover:t-text"
+                        class="inline-flex max-w-full items-center gap-1 rounded-md border t-border px-2 py-0.5 text-xs t-text-secondary hover:t-text"
                       >
                         <Icon name="lucide:presentation" class="size-3.5 shrink-0" aria-hidden="true" />
                         <span class="truncate">{{ d.title }}</span>
@@ -788,7 +781,7 @@ const agendaList = computed<AgendaItem[]>({
             <li v-for="(a, idx) in formAttendees" :key="a.hoa_member" class="flex items-center justify-between gap-2 text-sm">
               <span class="t-text">{{ memberName(a.hoa_member) }}</span>
               <span class="flex items-center gap-2">
-                <span v-if="a.is_board_member" class="rounded-full px-2 py-0.5 text-[10px] font-medium t-bg-accent/20 t-text-accent">
+                <span v-if="a.is_board_member" class="rounded-md px-2 py-0.5 text-[10px] font-medium t-bg-accent/20 t-text-accent">
                   {{ a.role_at_meeting || "Board" }}
                 </span>
                 <select v-model="a.attendance" class="rounded px-1.5 py-1 text-xs t-text">

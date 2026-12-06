@@ -90,7 +90,7 @@ const show = computed(() => !props.hideWhenEmpty || props.loading || props.minut
         </span>
         <span
           v-if="m.status === 'shared'"
-          class="text-[10px] uppercase t-tracking-wider rounded-full px-2 py-0.5 font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0"
+          class="text-[10px] uppercase t-tracking-wider rounded-md px-2 py-0.5 font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0"
         >Shared</span>
       </NuxtLink>
     </div>

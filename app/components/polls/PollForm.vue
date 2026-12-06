@@ -119,8 +119,8 @@ const submit = async () => {
     </div>
 
     <div class="flex justify-end gap-2 pt-1">
-      <AppButton variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton class="rounded-full" :disabled="!canSubmit || submitting" @click="submit">
+      <AppButton variant="ghost" class="rounded-md" @click="emit('cancel')">Cancel</AppButton>
+      <AppButton class="rounded-md" :disabled="!canSubmit || submitting" @click="submit">
         <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         Publish poll
       </AppButton>

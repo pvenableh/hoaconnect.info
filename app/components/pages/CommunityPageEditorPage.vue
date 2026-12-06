@@ -376,7 +376,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
           >
             <Icon name="lucide:send" class="w-4 h-4 mr-1.5" /> Publish
           </AppButton>
-          <AppButton size="sm" class="rounded-full" :disabled="saving || !dirty" data-testid="page-save" @click="save">
+          <AppButton size="sm" class="rounded-md" :disabled="saving || !dirty" data-testid="page-save" @click="save">
             <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             <Icon v-else name="lucide:check" class="w-4 h-4 mr-1.5" />
             Save

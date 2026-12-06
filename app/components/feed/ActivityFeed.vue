@@ -43,7 +43,7 @@ watch(
         v-for="tab in KIND_TABS"
         :key="tab.key"
         @click="activeKind = tab.key"
-        class="flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
+        class="flex-shrink-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
         :class="activeKind === tab.key ? 'text-white shadow-sm' : 't-bg-subtle t-text-secondary hover:t-bg'"
         :style="activeKind === tab.key ? { background: 'var(--theme-accent-primary)' } : undefined"
       >

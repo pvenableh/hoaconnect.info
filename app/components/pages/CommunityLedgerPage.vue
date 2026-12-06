@@ -175,7 +175,7 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
       <!-- Plan §2.3: a further filter is one Select, not a pill row. Shown only
            when the community has entries in more than one category. -->
       <Select v-if="availableCategories.length > 1" v-model="categoryFilter">
-        <AppSelectTrigger class="w-48 rounded-full" aria-label="Category">
+        <AppSelectTrigger class="w-48 rounded-md" aria-label="Category">
           <SelectValue />
         </AppSelectTrigger>
         <AppSelectContent>
@@ -224,12 +224,12 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
                   </p>
 
                   <div class="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span class="inline-flex items-center rounded-full t-bg-subtle t-text-secondary px-2 py-0.5 text-[11px] font-medium">
+                    <span class="inline-flex items-center rounded-md t-bg-subtle t-text-secondary px-2 py-0.5 text-[11px] font-medium">
                       {{ describe(entry).label }}
                     </span>
                     <span
                       v-if="isBoardOnly(entry)"
-                      class="inline-flex items-center gap-1 rounded-full t-bg-subtle t-text-muted px-2 py-0.5 text-[11px] font-medium"
+                      class="inline-flex items-center gap-1 rounded-md t-bg-subtle t-text-muted px-2 py-0.5 text-[11px] font-medium"
                       title="Only the board, the administrator and a property manager can see this entry."
                     >
                       <Icon name="i-lucide-eye-off" class="w-3 h-3" />

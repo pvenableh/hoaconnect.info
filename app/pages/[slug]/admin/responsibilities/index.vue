@@ -228,12 +228,12 @@ const emptyDescription = computed(() =>
           <span v-if="!asOfIsToday" class="type-meta text-warning">As of {{ registerDay(asOf) }}</span>
         </template>
         <template #actions>
-          <AppButton v-if="viewer.canEdit" variant="outline" class="rounded-full max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" @click="applyFlorida">
+          <AppButton v-if="viewer.canEdit" variant="outline" class="rounded-md max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" @click="applyFlorida">
             <Icon name="lucide:list-plus" class="w-4 h-4 mr-1.5" />
             <span class="max-sm:hidden">Start from the Florida condominium list</span>
             <span class="sm:hidden">Florida list</span>
           </AppButton>
-          <AppButton variant="outline" class="rounded-full" as-child>
+          <AppButton variant="outline" class="rounded-md" as-child>
             <a :href="pdfHref" target="_blank" rel="noopener">
               <Icon name="lucide:file-down" class="w-4 h-4 mr-1.5" />
               Export PDF
@@ -245,14 +245,14 @@ const emptyDescription = computed(() =>
             :rows="register.rows"
             :set-visibility="reg.setVisibility"
           />
-          <AppButton v-if="viewer.canEdit" class="rounded-full" @click="creating = true">
+          <AppButton v-if="viewer.canEdit" class="rounded-md" @click="creating = true">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             New job
           </AppButton>
         </template>
       </AppPageHeader>
 
-      <AppSegmentedControl v-model="view" :items="viewItems" label="Register views" />
+      <AppTabLine v-model="view" :items="viewItems" label="Register views" />
 
       <ResponsibilitiesFocusBar
         v-if="register.total"
@@ -264,7 +264,7 @@ const emptyDescription = computed(() =>
 
       <AppEmptyState v-if="view === 'grid' && emptyFocus" :title="emptyFocus.title" :description="emptyFocus.description" icon="lucide:filter-x" size="sm">
         <template #actions>
-          <AppButton variant="outline" size="sm" class="rounded-full" @click="showAll">Show All</AppButton>
+          <AppButton variant="outline" size="sm" class="rounded-md" @click="showAll">Show All</AppButton>
         </template>
       </AppEmptyState>
 
@@ -279,7 +279,7 @@ const emptyDescription = computed(() =>
           :key="o.value"
           variant="outline"
           size="sm"
-          class="rounded-full cursor-grab"
+          class="rounded-md cursor-grab"
           draggable="true"
           @dragstart="startHolderDrag($event, o)"
         >
@@ -325,14 +325,14 @@ const emptyDescription = computed(() =>
               <span class="text-xs t-text-muted">{{ s.label }}</span>
             </AppButton>
           </AppStatBand>
-          <AppButton v-if="isFiltered" variant="outline" size="sm" class="rounded-full" @click="clear()">
+          <AppButton v-if="isFiltered" variant="outline" size="sm" class="rounded-md" @click="clear()">
             Clear filter
           </AppButton>
         </template>
 
         <template #filters>
           <Select v-model="register.filters.category">
-            <AppSelectTrigger class="w-44 rounded-full" aria-label="Section">
+            <AppSelectTrigger class="w-44 rounded-md" aria-label="Section">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -341,7 +341,7 @@ const emptyDescription = computed(() =>
             </AppSelectContent>
           </Select>
           <Select v-model="register.filters.holder">
-            <AppSelectTrigger class="w-44 rounded-full" aria-label="Holder">
+            <AppSelectTrigger class="w-44 rounded-md" aria-label="Holder">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -350,7 +350,7 @@ const emptyDescription = computed(() =>
             </AppSelectContent>
           </Select>
           <Select v-model="register.filters.basis">
-            <AppSelectTrigger class="w-40 rounded-full" aria-label="Basis">
+            <AppSelectTrigger class="w-40 rounded-md" aria-label="Basis">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -359,7 +359,7 @@ const emptyDescription = computed(() =>
             </AppSelectContent>
           </Select>
           <Select v-model="register.filters.review">
-            <AppSelectTrigger class="w-40 rounded-full" aria-label="Review">
+            <AppSelectTrigger class="w-40 rounded-md" aria-label="Review">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -398,7 +398,7 @@ const emptyDescription = computed(() =>
         </template>
         <template #cell-status="{ row }">
           <span
-            class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium capitalize"
+            class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium capitalize"
             :class="RESPONSIBILITY_STATUS_CLASS[row.status as string]"
           >
             {{ row.status }}
@@ -416,7 +416,7 @@ const emptyDescription = computed(() =>
         <p v-else-if="register.pending && !register.total" class="type-meta t-text-muted">Loading…</p>
         <AppEmptyState v-else-if="!register.total" title="No jobs yet" :description="emptyDescription" icon="lucide:list-checks">
           <template v-if="viewer.canEdit" #actions>
-            <AppButton class="rounded-full" @click="creating = true">
+            <AppButton class="rounded-md" @click="creating = true">
               <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
               New job
             </AppButton>
@@ -424,7 +424,7 @@ const emptyDescription = computed(() =>
         </AppEmptyState>
         <AppEmptyState v-else-if="emptyFocus" :title="emptyFocus.title" :description="emptyFocus.description" icon="lucide:filter-x" size="sm">
           <template #actions>
-            <AppButton variant="outline" size="sm" class="rounded-full" @click="showAll">Show All</AppButton>
+            <AppButton variant="outline" size="sm" class="rounded-md" @click="showAll">Show All</AppButton>
           </template>
         </AppEmptyState>
         <ResponsibilitiesMap

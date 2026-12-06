@@ -58,7 +58,7 @@ async function toggle(which: "published" | "showUnassigned", on: boolean) {
 <template>
   <Popover>
     <PopoverTrigger as-child>
-      <AppButton variant="outline" class="rounded-full">
+      <AppButton variant="outline" class="rounded-md">
         <Icon name="lucide:eye" class="w-4 h-4 mr-1.5" />
         Visibility
         <span class="ml-1.5 type-meta" :class="visibility.published ? 'text-success' : 't-text-muted'">
