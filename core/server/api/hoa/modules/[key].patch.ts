@@ -12,7 +12,7 @@
 // proposals once, so none sit unseen and reappear weeks old on switch-back.
 import { updateItem, updateItems } from "@directus/sdk";
 import { z } from "zod";
-import { ALL_MODULE_KEYS } from "#core/app/composables/useModules";
+import { ALL_MODULE_KEYS } from "#core/shared/features/module-keys";
 import { AUTO_EXPIRED_PREFIX } from "#core/shared/ai/actions";
 import { featureState } from "#core/shared/features/feature-state";
 import { loadFeatureOrg } from "#core/server/utils/features";

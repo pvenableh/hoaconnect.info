@@ -10,7 +10,7 @@
 // through the resolver; no child entries are written.
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { ALL_MODULE_KEYS } from "#core/app/composables/useModules";
+import { ALL_MODULE_KEYS } from "#core/shared/features/module-keys";
 import { beginOpsAction, runOpsAction } from "#core/server/utils/ops-actions";
 import { loadFeatureLocks } from "#core/server/utils/features";
 
