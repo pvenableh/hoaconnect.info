@@ -1,32 +1,13 @@
-// useAppNav — the "Apps" model for the floating dock navigation.
-//
-// The dock's one setting is "Show app names" (Session 18, off by default),
-// which useAppearance owns with the tint: it sits at the bottom and wears the
-// person's tint, so there are no palettes, no position and no glass chrome
-// switch here. The one ramp left, LANDING_RAMP, colours the
+// useAppNav — the notification badges' app keys, and the colour ramp of the
 // PUBLIC landing's dock (Org/Landing/LandingDock.vue), which keeps its own
-// look: it is the "fresh" ramp that was every visitor's default.
+// look: it is the "fresh" ramp that was every visitor's default. The app's own
+// navigation reads the registry (core/shared/nav/registry.ts).
 
 export interface HSL {
   h: number;
   s: number;
   l: number;
 }
-
-export interface AppDef {
-  key: string;
-  /** The entry's one name, under the dock icon at every width. */
-  label: string;
-  icon: string; // lucide icon name (without the i-lucide- prefix)
-  /** Path relative to the org root, e.g. "/admin/meetings" or "/meetings" */
-  path: string;
-  /** Route fragments that mark this app active ("__root__" = exact "/") */
-  match: string[];
-  /** For a hub gated on a list of modules: those module keys. Informational. */
-  children?: string[];
-}
-
-import { NAV_LAYOUTS, isHub, navEntry, type NavEntry } from "#core/shared/nav/registry";
 
 // Aquamarine through bright sky blue (ported from Earnest's Sea Mist).
 export const LANDING_RAMP: readonly HSL[] = [
@@ -100,37 +81,7 @@ export function badgeCountsFor(
   return counts;
 }
 
-// The dock's apps come from the nav registry (core/shared/nav/registry.ts), the
-// only source of nav entries; see docs/spec-capability-nav.md. An AppDef is the
-// dock's view of one entry. These derived lists keep the shape the page
-// transitions read: the admin sections in dock order and the member apps.
-export function toAppDef(e: NavEntry): AppDef {
-  const modules = e.needs.flatMap((n) => ("module" in n && typeof n.module !== "string" ? [...n.module] : []));
-  return {
-    key: e.id,
-    label: e.label,
-    icon: e.icon,
-    path: e.path,
-    match: [...(e.match ?? (e.path === "/" ? ["__root__"] : [e.path.split("?")[0]]))],
-    ...(modules.length ? { children: modules } : {}),
-  };
-}
-
-const layoutApps = (ids: readonly string[]): AppDef[] =>
-  ids.flatMap((id) => {
-    const e = navEntry(id);
-    return e ? [toAppDef(e)] : [];
-  });
-
-/** The admin dock's sections, in dock order (the queue aside: it is the hat's). */
-export const ADMIN_APPS: readonly AppDef[] = layoutApps(NAV_LAYOUTS.admin.filter((id) => id !== "queue"));
-/** The member dock's apps (Money is a hub, so it lives with the admin sections). */
-export const MEMBER_APPS: readonly AppDef[] = layoutApps(NAV_LAYOUTS.member.filter((id) => !isHub(id)));
-
 export function useAppNav() {
-  const route = useRoute();
-  const { buildOrgPath, navigateToOrg } = useOrgNavigation();
-
   // Per-chip accents for the PUBLIC landing's dock: gappy picks across the
   // fixed ramp, so neighbours contrast.
   const accentsForApps = (apps: readonly unknown[]): HSL[] => {
@@ -138,30 +89,5 @@ export function useAppNav() {
     return apps.map((_, i) => LANDING_RAMP[idx[i]!]!);
   };
 
-  const activeKeyFor = (apps: AppDef[]): string | null => {
-    const slug = route.params.slug as string | undefined;
-    const rel = slug ? route.path.replace(new RegExp(`^/${slug}`), "") || "/" : route.path;
-    let best: { key: string; len: number } | null = null;
-    for (const app of apps) {
-      for (const m of app.match) {
-        const hit = m === "__root__" ? rel === "/" : rel.startsWith(m);
-        if (hit && (!best || m.length > best.len)) best = { key: app.key, len: m.length };
-      }
-    }
-    // The community's root is this person's home. Every layout but the
-    // manager's names an entry for it (Today, Home, Checklist); a manager's home
-    // is their queue, the dock's first hub, so the dock and the bar say so
-    // rather than showing no hub at all.
-    if (!best && rel === "/" && apps.length) return apps[0]!.key;
-    return best?.key ?? null;
-  };
-
-  const go = (app: AppDef) => navigateToOrg(app.path);
-
-  return {
-    accentsForApps,
-    activeKeyFor,
-    go,
-    buildOrgPath,
-  };
+  return { accentsForApps };
 }

@@ -1019,7 +1019,7 @@ export function findHoverReveals(body: string, startLine = 1, rawFile?: string[]
 /**
  * page-eyebrow — the line above a page's title names the hub the page sits in
  * (plan-operate-first-ux §3.3). `<AppPageHeader>` defaults it from the registry
- * (`hubLabelForPath`), so a static `eyebrow="…"` is a second, hand-kept copy
+ * (`appLabelForPath`), so a static `eyebrow="…"` is a second, hand-kept copy
  * that drifts ("Records", "Reporting", "Action queue" under hubs with other
  * names). A bound eyebrow (`:eyebrow="doc.kind"`) names something specific and
  * is not counted. Matched on `<AppPageHeader>` and `<AdminSectionHub>`.

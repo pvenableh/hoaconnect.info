@@ -1,30 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { dockLabelForPath, hubLabelForPath, navEntriesFor, type NavContext } from "../../core/shared/nav/registry";
+import { appLabelForPath, appPagesFor, type NavContext } from "../../core/shared/nav/registry";
 import { capabilitiesFor } from "../../core/shared/permissions";
 
-describe("hubLabelForPath", () => {
+describe("appLabelForPath with no viewer: the registry's own placing", () => {
   it.each([
     ["/admin/requests", "Work"],
     ["/admin/requests/123", "Work"],
     ["/admin/payments", "Money"],
     ["/payments", "Money"],
-    ["/ledger", "Money"],
+    ["/ledger", "Board"],
     ["/admin/ledger", "Board"],
     ["/admin/members", "Homes"],
     ["/admin/documents", "Community"],
     ["/documents", "Community"],
     ["/admin/files", "Community"],
     ["/meetings", "Community"],
-    ["/governing", "Board"],
-    ["/admin/activity", "Board"],
+    ["/governing", "Community"],
+    ["/admin/activity", "Today"],
     ["/admin/users", "Setup"],
     ["/admin/settings/data", "Setup"],
   ])("%s sits in %s", (path, label) => {
-    expect(hubLabelForPath(path)).toBe(label);
+    expect(appLabelForPath(path)).toBe(label);
   });
 
   it.each([["/"], [""], ["/account"], ["/nowhere-in-the-registry"]])("%s names no hub", (path) => {
-    expect(hubLabelForPath(path)).toBeNull();
+    expect(appLabelForPath(path)).toBeNull();
   });
 });
 
@@ -38,40 +38,40 @@ const person = (over: Partial<NavContext> = {}): NavContext => ({
   ...over,
 });
 
-describe("dockLabelForPath: the part of the viewer's own dock a page sits in", () => {
-  const resident = navEntriesFor("member", person());
+describe("appLabelForPath: where the viewer's own app lists file a page", () => {
+  const resident = appPagesFor("member", person());
   it.each([
     ["/rules", "Community"],
     ["/governing", "Community"],
-    ["/requests", "Community"],
-    ["/requests/abc", "Community"],
-    ["/projects", "Community"],
+    ["/requests", "Work"],
+    ["/requests/abc", "Work"],
+    ["/projects", "Work"],
     ["/meetings", "Community"],
     ["/payments", "Money"],
-    ["/ledger", "Money"],
-    ["/board", "Board"],
-    ["/responsibilities", "Board"],
+    ["/ledger", "Community"],
+    ["/board", "Community"],
+    ["/responsibilities", "Community"],
   ])("a resident's %s reads %s", (path, label) => {
-    expect(dockLabelForPath(path, "member", resident)).toBe(label);
+    expect(appLabelForPath(path, resident)).toBe(label);
   });
 
-  it("an admin's dock is hubs: the hub, as before", () => {
+  it("an admin sees the app, and Board for the Board group", () => {
     const admin = person({ admin: true, capabilities: capabilitiesFor(["admin"]), canWork: () => true });
-    const entries = navEntriesFor("admin", admin);
-    expect(dockLabelForPath("/rules", "admin", entries)).toBe("Board");
-    expect(dockLabelForPath("/admin/requests", "admin", entries)).toBe("Work");
-    expect(dockLabelForPath("/payments", "admin", entries)).toBe("Money");
+    const lists = appPagesFor("admin", admin);
+    expect(appLabelForPath("/rules", lists)).toBe("Community");
+    expect(appLabelForPath("/board", lists)).toBe("Board");
+    expect(appLabelForPath("/admin/requests", lists)).toBe("Work");
+    expect(appLabelForPath("/payments", lists)).toBe("Money");
   });
 
-  it("a manager's inquiries are Work; a page outside the dock falls back to the registry", () => {
-    const mgr = person({ residency: "none", canWork: (k) => k === "inquiries" });
-    const entries = navEntriesFor("manager", mgr);
-    expect(dockLabelForPath("/manage/inquiries", "manager", entries)).toBe("Work");
-    expect(dockLabelForPath("/meetings", "manager", entries)).toBe("Community");
+  it("a manager's inquiries are Work; a page outside their lists falls back to the registry", () => {
+    const lists = appPagesFor("manager", person({ residency: "none", canWork: (k) => k === "inquiries" }));
+    expect(appLabelForPath("/manage/inquiries", lists)).toBe("Work");
+    expect(appLabelForPath("/meetings", lists)).toBe("Community");
   });
 
   it("the home and an unknown page name nothing", () => {
-    expect(dockLabelForPath("/", "member", resident)).toBeNull();
-    expect(dockLabelForPath("/account", "member", resident)).toBeNull();
+    expect(appLabelForPath("/", resident)).toBeNull();
+    expect(appLabelForPath("/account", resident)).toBeNull();
   });
 });

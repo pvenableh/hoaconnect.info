@@ -7,11 +7,11 @@ import {
   shouldCutPageTransition,
   type NavOrder,
 } from "#core/shared/nav/page-transition";
-import { ADMIN_APPS, MEMBER_APPS } from "#core/app/composables/useAppNav";
-import { ADMIN_SECTION_LINKS } from "#core/app/composables/useSectionNav";
+import { transitionOrder } from "#core/shared/nav/registry";
 
-// The real registries, so a dock reorder that changes a direction shows up here.
-const ORDER: NavOrder = { adminApps: ADMIN_APPS, memberApps: MEMBER_APPS, sections: ADMIN_SECTION_LINKS };
+// The real registry, so a rail reorder that changes a direction shows up here.
+const ORDER: NavOrder = { admin: transitionOrder("admin"), member: transitionOrder("member") };
+const { apps: ADMIN_APPS, sections: ADMIN_SECTIONS } = ORDER.admin;
 const pick = (from: string, to: string, stack: "forward" | "back" = "forward") =>
   pickPageTransition(from, to, ORDER, stack);
 
@@ -20,8 +20,8 @@ describe("pickPageTransition", () => {
     expect(pick("/admin/members", "/admin/members")).toBe("page");
   });
 
-  it("slides across dock apps in DOCK order, whatever the history says", () => {
-    // Money (2) → Homes (4): later in the dock, in from the right.
+  it("slides across apps in RAIL order, whatever the history says", () => {
+    // Money (2) → Homes (4): later on the rail, in from the right.
     expect(pick("/admin/payments", "/admin/members", "back")).toBe("page-forward");
     // Homes → Money: earlier, in from the left — even as a history push.
     expect(pick("/admin/members", "/admin/payments", "forward")).toBe("page-back");
@@ -29,7 +29,7 @@ describe("pickPageTransition", () => {
     expect(pick("/admin/requests", "/")).toBe("page-back");
   });
 
-  it("plays the floor strip between a section's SubNav pills, in pill order", () => {
+  it("plays the floor strip between an app's pages, in list order", () => {
     expect(pick("/admin/members", "/admin/units")).toBe("floor-forward");
     expect(pick("/admin/units", "/admin/members")).toBe("floor-back");
     expect(pick("/admin/communications", "/polls")).toBe("floor-forward");
@@ -40,13 +40,15 @@ describe("pickPageTransition", () => {
     expect(pick("/admin/projects/42", "/admin/projects", "back")).toBe("page-back");
   });
 
-  it("uses the member dock off /admin", () => {
-    // Member dock: Home, Meetings, Documents … Meetings → Documents is forward.
-    expect(pick("/meetings", "/documents")).toBe("page-forward");
+  it("uses the member order off /admin", () => {
+    // Both are Community: Meetings (Decide) comes before Documents (Publish).
+    expect(pick("/meetings", "/documents")).toBe("floor-forward");
+    // Requests is Work, which comes before Money.
+    expect(pick("/payments", "/requests")).toBe("page-back");
     expect(pick("/documents", "/")).toBe("page-back");
   });
 
-  it("falls back to the stack for routes outside the dock", () => {
+  it("falls back to the stack for routes outside the apps", () => {
     expect(pick("/account-thing", "/elsewhere", "back")).toBe("page-back");
   });
 });
@@ -54,14 +56,14 @@ describe("pickPageTransition", () => {
 describe("appFor / floorFor", () => {
   it("longest prefix wins, root only exactly", () => {
     expect(appFor("/admin/channels/general", ADMIN_APPS)?.key).toBe("community");
-    expect(appFor("/", ADMIN_APPS)?.key).toBe("dashboard");
-    expect(appFor("/admin/leads", ADMIN_APPS)?.key).toBe("requests");
+    expect(appFor("/", ADMIN_APPS)?.key).toBe("today");
+    expect(appFor("/admin/leads", ADMIN_APPS)?.key).toBe("work");
   });
 
   it("finds the floor under a record and ignores a link's query", () => {
-    expect(floorFor("/admin/projects/42", ADMIN_SECTION_LINKS.requests!)).toBe(1);
-    expect(floorFor("/admin/settings/organization", ADMIN_SECTION_LINKS.settings!)).toBe(0);
-    expect(floorFor("/nowhere", ADMIN_SECTION_LINKS.people!)).toBe(-1);
+    expect(floorFor("/admin/projects/42", ADMIN_SECTIONS.work!)).toBe(1);
+    expect(floorFor("/admin/settings/organization", ADMIN_SECTIONS.setup!)).toBe(0);
+    expect(floorFor("/nowhere", ADMIN_SECTIONS.homes!)).toBe(-1);
   });
 });
 

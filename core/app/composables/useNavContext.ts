@@ -3,7 +3,7 @@
  * gets (docs/spec-capability-nav.md). Every nav surface and the nav-gate
  * middleware read the registry through this, so they all ask the same question.
  *
- * Synchronous: route middleware and the dock render before any fetch. Admin,
+ * Synchronous: route middleware and the shell render before any fetch. Admin,
  * areas and residency come from useCurrentDomainAccess (the resolver over the
  * cached membership, or the server context once loaded). Capabilities and the
  * manager hat need the server context; until it arrives for this org they are
@@ -15,11 +15,9 @@ import {
   appPagesFor,
   layoutFor,
   phoneAppSlots,
-  navEntriesFor,
   previewContext,
   type CommunityState,
   type NavContext,
-  type NavEntry,
   type NavLayoutId,
 } from "#core/shared/nav/registry";
 import { pinnedPageEntries } from "#core/shared/nav/page-entries";
@@ -91,12 +89,7 @@ export function useNavContext() {
     })
   );
 
-  /** The dock's entries: only on an org page. */
-  const entries = computed<NavEntry[]>(() =>
-    isOnOrgPage.value ? navEntriesFor(layout.value, ctx.value, { managerHat: managerHat.value }) : []
-  );
-
-  /** The five-app view of the same registry (calm shell): not rendered until P4b. */
+  /** The rail's apps and their pages: only on an org page. */
   const appPages = computed(() =>
     isOnOrgPage.value ? appPagesFor(layout.value, ctx.value, { managerHat: managerHat.value }) : []
   );
@@ -105,5 +98,5 @@ export function useNavContext() {
   /** Load the server context (capabilities, the hat) for the selected org. */
   const ready = () => role.load();
 
-  return { isOnOrgPage, ctx, layout, state, entries, appPages, phoneApps, managerHat, anyArea, previewing, ready };
+  return { isOnOrgPage, ctx, layout, state, appPages, phoneApps, managerHat, anyArea, previewing, ready };
 }

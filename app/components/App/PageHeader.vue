@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { dockLabelForPath } from "#core/shared/nav/registry";
+import { appLabelForPath } from "#core/shared/nav/registry";
 import { createReusableTemplate } from "@vueuse/core";
 import type { Fact, HeaderMoreItem, SplitItem, TabLineItem } from "./header-types";
 /**
@@ -35,11 +35,11 @@ const props = withDefaults(
   defineProps<{
     title: string;
     /**
-     * Small uppercase line above the title. Leave it out: it defaults to the part
-     * of the viewer's own dock the page sits in (registry `dockLabelForPath`,
-     * §3.3) — an admin's hub, a resident's group — so it cannot drift from the
-     * dock, and none when it would repeat the title. Pass one only where a page
-     * names something else (a document's kind), or `""` for none;
+     * Small uppercase line above the title. Leave it out: it defaults to the app
+     * the page sits in for this viewer, or Board (registry `appLabelForPath`,
+     * §3.3), so it cannot drift from the rail, and none when it would repeat the
+     * title. Pass one only where a page names something else (a document's
+     * kind), or `""` for none;
      * `audit:page-eyebrow` holds literals.
      */
     eyebrow?: string;
@@ -76,8 +76,8 @@ const shownEyebrow = computed(() => {
   const slug = route.params.slug as string | undefined;
   if (!slug) return null;
   const rel = route.path.replace(new RegExp(`^/${slug}`), "") || "/";
-  const label = dockLabelForPath(rel, nav.layout.value, nav.entries.value);
-  // "Board" over "Board" says nothing: a page that IS its dock group goes without.
+  const label = appLabelForPath(rel, nav.appPages.value);
+  // "Board" over "Board" says nothing: a page named for its app goes without.
   return label && label !== props.title ? label : null;
 });
 

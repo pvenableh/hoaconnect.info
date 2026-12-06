@@ -4,8 +4,8 @@
 // shared state (`page-transition-name`); this middleware swaps that name per
 // navigation so the CSS in main.css plays the right move. WHICH move is
 // decided by `pickPageTransition` (core/shared/nav/page-transition.ts):
-//   across dock apps     → `page-forward` / `page-back` in DOCK order
-//   across SubNav floors → `floor-forward` / `floor-back` in pill order
+//   across apps          → `page-forward` / `page-back` in rail order
+//   across an app's pages → `floor-forward` / `floor-back` in list order
 //   a drill-down         → `page-forward` / `page-back` from the history stack
 //   same path            → `page` (neutral quick fade — tab/query switches don't slide)
 //
@@ -32,13 +32,11 @@ import {
   shouldCutPageTransition,
   type NavOrder,
 } from "#core/shared/nav/page-transition";
-import { ADMIN_APPS, MEMBER_APPS } from "#core/app/composables/useAppNav";
-import { ADMIN_SECTION_LINKS } from "#core/app/composables/useSectionNav";
+import { transitionOrder } from "#core/shared/nav/registry";
 
 const NAV_ORDER: NavOrder = {
-  adminApps: ADMIN_APPS,
-  memberApps: MEMBER_APPS,
-  sections: ADMIN_SECTION_LINKS,
+  admin: transitionOrder("admin"),
+  member: transitionOrder("member"),
 };
 
 // The org-relative path: `/{slug}/admin/members` → `/admin/members`.

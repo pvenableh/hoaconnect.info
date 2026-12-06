@@ -65,7 +65,7 @@ describe("liquidSpan", () => {
 });
 
 describe("push/pop by route depth", () => {
-  const ORDER: NavOrder = { adminApps: [], memberApps: [], sections: {} };
+  const ORDER: NavOrder = { admin: { apps: [], sections: {} }, member: { apps: [], sections: {} } };
   it("a record under the page is a push, the way out a pop", () => {
     expect(pushOrPopByDepth("/admin/requests", "/admin/requests/42")).toBe("page-forward");
     expect(pushOrPopByDepth("/admin/requests/42", "/admin/requests")).toBe("page-back");

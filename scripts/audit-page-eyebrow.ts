@@ -2,7 +2,7 @@
 /**
  * Page-eyebrow audit — the small line above a page's title names the hub the
  * page sits in (plan-operate-first-ux §3.3). `<AppPageHeader>` fills it from
- * the nav registry (`hubLabelForPath`) when no eyebrow is passed, so a static
+ * the nav registry (`appLabelForPath`) when no eyebrow is passed, so a static
  * `eyebrow="…"` is a hand-kept copy that drifts. A GATE at zero: drop the
  * attribute, bind it to something specific, or tag the line
  * `allow-page-eyebrow: <why>` (within three lines above the tag).

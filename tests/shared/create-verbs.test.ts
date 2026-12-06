@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { CREATE_VERBS, createVerb, matchVerbs, visibleVerbs } from "#core/shared/create-verbs";
-import { ADMIN_SECTION_LINKS } from "#core/app/composables/useSectionNav";
+import { LAYOUT_PAGES, pillsOf } from "#core/shared/nav/registry";
 
 const allOn = () => true;
 const off = (...keys: string[]) => (m: string) => !keys.includes(m);
@@ -35,9 +35,8 @@ describe("registry shape", () => {
     }
   });
 
-  it("every runner lands on a page a section or the member dock already routes to", () => {
-    const known = Object.values(ADMIN_SECTION_LINKS)
-      .flat()
+  it("every runner lands on a page an admin hub already routes to", () => {
+    const known = LAYOUT_PAGES.admin.flatMap((hub) => pillsOf(hub))
       .map((l) => l.path.split("?")[0]);
     for (const v of CREATE_VERBS) {
       const path = v.to.split("?")[0];

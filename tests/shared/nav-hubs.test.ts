@@ -20,7 +20,7 @@ import {
   APP_LAYOUTS,
   NAV_APPS,
   NAV_ENTRIES,
-  NAV_LAYOUTS,
+  LAYOUT_PAGES,
   appPagesFor,
   phoneAppSlots,
   placeEntry,
@@ -28,7 +28,6 @@ import {
   ROUTE_ONLY_PAGES,
   SETUP_HUB,
   coveredPrefixes,
-  isHub,
   layoutFor,
   navEntriesFor,
   pillsOf,
@@ -115,7 +114,7 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
   });
 
   it("every hub is an operate entry except Setup, and every pill matches its hub's kind", () => {
-    for (const id of NAV_LAYOUTS.admin.filter((x) => isHub(x))) {
+    for (const id of LAYOUT_PAGES.admin) {
       const kind = id === SETUP_HUB ? "setup" : "operate";
       expect(NAV_ENTRIES.find((e) => e.id === id)?.kind, id).toBe(kind);
       for (const p of pillsOf(id)) expect(p.kind, `${id} › ${p.id}`).toBe(kind);
@@ -130,11 +129,11 @@ describe("while setting up: Setup's areas are the dock", () => {
   });
 
   it("is the Setup hub's pills, in order, so the workspace reads the same in both states", () => {
-    expect(NAV_LAYOUTS.setup.filter((id) => id !== "queue" && id !== "setup-home")).toEqual(ids(pillsOf(SETUP_HUB)));
+    expect(LAYOUT_PAGES.setup.filter((id) => id !== "setup-home")).toEqual(ids(pillsOf(SETUP_HUB)));
   });
 
   it("holds only setup entries, and no operate hub", () => {
-    for (const id of NAV_LAYOUTS.setup.filter((id) => id !== "queue")) {
+    for (const id of LAYOUT_PAGES.setup) {
       expect(NAV_ENTRIES.find((e) => e.id === id)?.kind, id).toBe("setup");
     }
   });

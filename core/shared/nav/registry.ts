@@ -376,8 +376,9 @@ export const APP_LAYOUTS = {
   setup: ["setup"],
   manager: ["today", "work", "money", "community", "homes"],
   member: ["today", "work", "money", "community", "homes"],
-  sheet: [],
-} as const satisfies Record<keyof typeof NAV_LAYOUTS, readonly NavAppId[]>;
+} as const satisfies Record<string, readonly NavAppId[]>;
+
+export type NavLayoutId = keyof typeof APP_LAYOUTS;
 
 /** Routes with a module gate and no nav entry. */
 export const ROUTE_ONLY_GATES: readonly { path: string; module: string }[] = [
@@ -402,31 +403,20 @@ export const ROUTE_ONLY_PAGES: readonly { path: string; why: string }[] = [
   { path: "/support", why: "redirects a support link to /support/:id" },
 ];
 
-/** The hat picks the layout; `needs` decide what of it shows. */
-export const NAV_LAYOUTS = {
-  /**
-   * A running community's admin: six hubs by job (§3.2), the queue first when
-   * the manager hat is on. Setup closes the list; once the community runs the
-   * dock hides it and the switcher and Search reach it (SETUP_HUB); its pills
-   * are every Setup page.
-   */
-  admin: ["queue", "dashboard", "requests", "payments", "community", "people", "board-hub", "settings"],
-  /**
-   * An admin while the community is setting up: the checklist, then Setup's
-   * areas as the dock (§3.1), in the order of the Setup hub's pills.
-   */
-  setup: ["queue", "setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data"],
+/**
+ * What each layout offers its apps; `needs` decide what of it shows. The admin
+ * layouts name hubs, whose pills are the pages. The manager list's order is
+ * also the landing priority of `/manage` for a non-manager with a grant.
+ */
+export const LAYOUT_PAGES = {
+  /** A running community's admin; the queue joins when the manager hat is on. */
+  admin: ["dashboard", "requests", "payments", "community", "people", "board-hub", "settings"],
+  /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
+  setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data"],
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
-  // Grouped by job when shown (DOCK_GROUPS); a board seat's register stands
-  // in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "spaces", "spaces-board", "vendors", "boardroom", "board", "rules", "governing", "responsibilities-register", "responsibilities"],
-  /** The retired dock's phone-only extras. Nothing reads it now: My home is
-   *  Today's Overview, Board and Documents sit under Community › Publish, and
-   *  Vendors is in the member layout (Homes). */
-  sheet: ["home", "board", "documents", "vendors"],
-} as const satisfies Record<string, readonly string[]>;
-
-export type NavLayoutId = keyof typeof NAV_LAYOUTS;
+  // A board seat's register stands in for the published page (SHADOWED_BY).
+  member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "rules", "governing", "spaces", "spaces-board", "vendors", "boardroom", "board", "responsibilities-register", "responsibilities"],
+} as const satisfies Record<NavLayoutId, readonly string[]>;
 
 /** The two layouts an admin gets, one per community state. */
 export const ADMIN_LAYOUTS: readonly NavLayoutId[] = ["admin", "setup"];
@@ -441,40 +431,11 @@ export type CommunityState = "setting_up" | "running";
 /**
  * What a helper or committee member adds to the member layout
  * (docs/spec-delegation.md): the manage entry for each helper area whose
- * page is not already in the member dock, and their Tasks. Documents and Polls are: those
+ * page is not already a resident's, and their Tasks. Documents and Polls are: those
  * pages show their manage controls from the server's `viewer`. Kept out of
- * NAV_LAYOUTS.member so page transitions and MEMBER_APPS are unchanged.
+ * LAYOUT_PAGES.member so residents' page order does not count them.
  */
 export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "security", "responsibilities-mgr", "tasks"] as const;
-
-/**
- * The hubs of §3.2 as groups for the member and manager docks, which offer
- * pages rather than hubs: one slot per destination, kept together by job
- * (Session 12 fix #3). The admin layouts are hubs already and are not grouped.
- * An entry in no group sorts last.
- */
-export const DOCK_GROUPS: readonly { id: string; label: string; ids: readonly string[] }[] = [
-  { id: "today", label: "Today", ids: ["queue", "home"] },
-  // Tasks last: behind a phone's More, never one of its four slots.
-  { id: "work", label: "Work", ids: ["inquiries", "approvals", "projects-mgr", "tasks"] },
-  { id: "money", label: "Money", ids: ["pay", "financials", "payments", "receivables", "quickbooks-mgr", "financial-reports-mgr", "money-approvals", "ledger"] },
-  // A resident's own pages sit with the community's: their Requests, the
-  // read-only Projects, the house Rules and Governing Documents. Work and Board
-  // are what staff and the board do (and the page eyebrow says so, §3.3).
-  { id: "community", label: "Community", ids: ["my-requests", "projects", "meetings", "meetings-mgr", "communications", "documents", "documents-mgr", "polls", "feedback", "ideas", "ideas-mgr", "pages", "pages-mgr", "rules", "governing"] },
-  { id: "homes", label: "Homes", ids: ["directory", "spaces", "spaces-mgr", "spaces-board", "security", "security-mgr", "vendors"] },
-  { id: "board", label: "Board", ids: ["boardroom", "board", "responsibilities-register", "responsibilities", "responsibilities-mgr", "activity-mgr"] },
-];
-
-/** The §3.2 group an entry sits in on a member or manager dock, or null. */
-export function dockGroupOf(id: string): string | null {
-  return DOCK_GROUPS.find((g) => g.ids.includes(id))?.id ?? null;
-}
-
-const groupIndex = (id: string): number => {
-  const i = DOCK_GROUPS.findIndex((g) => g.ids.includes(id));
-  return i < 0 ? DOCK_GROUPS.length : i;
-};
 
 /**
  * Entries that show a page another visible entry already offers, so the dock
@@ -625,8 +586,9 @@ export function layoutFor(input: LayoutInput): NavLayoutId {
  */
 export function navEntriesFor(layout: NavLayoutId, ctx: NavContext, opts: { managerHat?: boolean } = {}): NavEntry[] {
   const out: NavEntry[] = [];
-  for (const id of NAV_LAYOUTS[layout]) {
-    if (isAdminLayout(layout) && id === "queue" && !opts.managerHat) continue;
+  const ids: readonly string[] =
+    isAdminLayout(layout) && opts.managerHat ? ["queue", ...LAYOUT_PAGES[layout]] : LAYOUT_PAGES[layout];
+  for (const id of ids) {
     const entry = BY_ID.get(id);
     if (!entry || !meets(entry, ctx) || dockHides(id, ctx)) continue;
     out.push(isHub(id) ? { ...entry, path: hubHome(id, ctx) ?? entry.path } : entry);
@@ -642,22 +604,26 @@ export function navEntriesFor(layout: NavLayoutId, ctx: NavContext, opts: { mana
       else if (!out.some((e) => e.path === entry.path)) out.push(entry);
     }
     // Pinned pages (docs/spec-pages.md, Decided 5): after the registry's own
-    // entries, in no dock group, so they sort last.
+    // entries.
     for (const entry of ctx.pinnedPages ?? []) {
       if (meets(entry, ctx) && !out.some((e) => e.id === entry.id || e.path === entry.path)) out.push(entry);
     }
   }
   if (isAdminLayout(layout)) return out;
-  // Member and manager docks: one slot per destination, grouped by job (§3.2).
+  // Members and managers: one slot per destination (appPagesFor files them).
   const shown = new Set(out.map((e) => e.id));
   return out
-    .filter((e) => !(SHADOWED_BY[e.id] ?? []).some((id) => shown.has(id)))
-    .map((e, i) => ({ e, i }))
-    .sort((a, b) => groupIndex(a.e.id) - groupIndex(b.e.id) || a.i - b.i)
-    .map(({ e }) => e);
+    .filter((e) => !(SHADOWED_BY[e.id] ?? []).some((id) => shown.has(id)));
 }
 
-// ── Apps and groups (calm shell P4a; no surface reads these yet) ────────────
+/** Rail order: by app, then by the entry's declared group. A stable sort keeps list order inside one. */
+const appRank = (e: NavEntry): number => {
+  const at = NAV_APPS.findIndex((a) => a.id === e.app);
+  return at * 100 + NAV_APPS[at]!.groups.findIndex((g) => g.id === e.group);
+};
+const byAppOrder = (a: NavEntry, b: NavEntry): number => appRank(a) - appRank(b);
+
+// ── Apps and groups ─────────────────────────────────────────────────────────
 
 /** Is this group shown to this viewer? A group with no `need` always is. */
 export function groupShown(appId: NavAppId, groupId: string, ctx: NavContext): boolean {
@@ -679,11 +645,11 @@ export function placeEntry(entry: NavEntry, ctx: NavContext): { app: NavAppId; g
 /**
  * The pages a layout offers, before they are sorted into apps: an admin's are
  * every pill of the layout's hubs (the hubs themselves become the apps);
- * a member's and manager's are the dock's entries, one slot per destination.
+ * a member's and manager's are the layout's entries, one slot per destination.
  */
 function layoutPages(layout: NavLayoutId, ctx: NavContext, opts: { managerHat?: boolean }): NavEntry[] {
   if (!isAdminLayout(layout)) return navEntriesFor(layout, ctx, opts);
-  const hubs = layout === "setup" ? [SETUP_HUB] : NAV_LAYOUTS.admin.filter((id) => isHub(id));
+  const hubs = layout === "setup" ? [SETUP_HUB] : LAYOUT_PAGES.admin;
   const out: NavEntry[] = [];
   if (opts.managerHat) {
     const queue = BY_ID.get("queue");
@@ -833,51 +799,70 @@ export function routeAllowed(rel: string, ctx: NavContext): boolean {
   return entries.some((e) => meetsAccess(e, ctx));
 }
 
-/**
- * The hub a page sits in, by name, for the eyebrow above its title (§3.3: the
- * eyebrow names the hub, the title names the page). A pill answers with its
- * hub; a hub with itself; a member or manager entry with its dock group. Null
- * for a path no entry covers (account, ops), where the page names itself.
- * Today's own page is the exception (its eyebrow is the community's name), so
- * the root answers null too.
- */
-export function hubLabelForPath(rel: string): string | null {
-  if (rel === "/" || rel === "") return null;
-  const hits = entriesForPath(rel);
-  if (!hits.length) return null;
-  const pill = hits.find((e) => e.section);
-  if (pill) return navEntry(pill.section!)?.label ?? null;
-  const hub = hits.find((e) => isHub(e.id));
-  if (hub) return hub.label;
-  for (const e of hits) {
-    const group = DOCK_GROUPS.find((g) => g.ids.includes(e.id));
-    if (group) return group.label;
-  }
-  return null;
+// ── Names and order ─────────────────────────────────────────────────────────
+
+/** What a page is filed under: its app, or a group that is a place of its own (Board). */
+function headingOf(app: NavAppId, group: string | null | undefined): string {
+  const a = navApp(app);
+  return a.groups.find((g) => g.id === group && g.need)?.label ?? a.label;
 }
 
 /**
- * The eyebrow over a page for this viewer: the part of THEIR dock the page sits
- * in. An admin's dock is hubs, so it is the hub (hubLabelForPath); a member's
- * or manager's dock is grouped by job (DOCK_GROUPS), so it is the group of the
- * dock entry that covers the page — a resident's Rules read Community, where
- * their dock keeps them, not Board, where the admin's Rules pill sits. A page
- * outside the viewer's dock falls back to the registry's own answer.
+ * The eyebrow over a page for this viewer (§3.3): where THEIR app lists file
+ * the page, so a resident's Requests read Work and their roster Community, not
+ * Board. A page outside their lists answers with the registry's own placing (a
+ * pill first). Null for the root and for a path no entry covers (account, ops).
  */
-export function dockLabelForPath(rel: string, layout: NavLayoutId, entries: readonly NavEntry[]): string | null {
+export function appLabelForPath(rel: string, lists: readonly AppPageList[] = []): string | null {
   if (rel === "/" || rel === "") return null;
-  if (isAdminLayout(layout)) return hubLabelForPath(rel);
-  let best: NavEntry | undefined;
+  let label: string | null = null;
   let len = -1;
-  for (const e of entries) {
-    for (const p of coveredPrefixes(e)) {
-      if (covers(p, rel) && p.length > len) {
-        best = e;
-        len = p.length;
+  for (const list of lists) {
+    const filed = [
+      ...list.ungrouped.map((e) => ({ e, group: null as string | null })),
+      ...list.groups.flatMap((g) => g.entries.map((e) => ({ e, group: g.group.id }))),
+    ];
+    for (const { e, group } of filed) {
+      for (const p of coveredPrefixes(e)) {
+        if (covers(p, rel) && p.length > len) {
+          label = headingOf(list.app.id, group);
+          len = p.length;
+        }
       }
     }
   }
-  const pick = best ?? entriesForPath(rel).find((e) => dockGroupOf(e.id));
-  const group = pick ? DOCK_GROUPS.find((g) => g.ids.includes(pick.id)) : undefined;
-  return group?.label ?? hubLabelForPath(rel);
+  if (label) return label;
+  const hits = entriesForPath(rel);
+  const hit = hits.find((e) => e.section) ?? hits.find((e) => isHub(e.id)) ?? hits[0];
+  return hit ? headingOf(hit.app, hit.group) : null;
+}
+
+export interface TransitionOrder {
+  /** Apps in rail order, with the route prefixes each one holds. */
+  apps: { key: NavAppId; match: string[] }[];
+  /** App id → its pages, in list order. */
+  sections: Partial<Record<NavAppId, { path: string }[]>>;
+}
+
+/**
+ * The order page transitions slide in: every page a layout can offer, whoever is
+ * looking. `hubs` only lend their `match` prefixes to their app.
+ */
+export function transitionOrder(layout: "admin" | "member"): TransitionOrder {
+  const listed = LAYOUT_PAGES[layout].map((id) => BY_ID.get(id)!);
+  const hubs = layout === "admin" ? listed : [];
+  const pages = (layout === "admin" ? listed.flatMap((h) => pillsOf(h.id)) : listed).sort(byAppOrder);
+  const out: TransitionOrder = { apps: [], sections: {} };
+  for (const { id } of NAV_APPS) {
+    const own = pages.filter((e) => e.app === id);
+    if (!own.length) continue;
+    const match = [...own, ...hubs.filter((h) => h.app === id)].flatMap((e) => [
+      ...(e.path === "/" ? ["__root__"] : [stripQuery(e.path)]),
+      ...(e.routes ?? []),
+      ...(e.match ?? []),
+    ]);
+    out.apps.push({ key: id, match: [...new Set(match)] });
+    out.sections[id] = own.map((e) => ({ path: e.path }));
+  }
+  return out;
 }

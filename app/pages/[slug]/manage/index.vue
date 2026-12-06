@@ -19,7 +19,7 @@ definePageMeta({
   layout: "auth",
 });
 
-import { NAV_LAYOUTS, meets, navEntry } from "#core/shared/nav/registry";
+import { LAYOUT_PAGES, meets, navEntry } from "#core/shared/nav/registry";
 
 const { buildOrgPath } = useOrgNavigation();
 const { isPropertyManagerOfCurrentDomain } = useCurrentDomainAccess();
@@ -35,7 +35,7 @@ const isManagerHome = computed(() => !!roleContext.value?.hats.manager);
 // whatever else they were granted.
 const home = computed(
   () =>
-    NAV_LAYOUTS.manager
+    LAYOUT_PAGES.manager
       .filter((id) => id !== "queue")
       .map((id) => navEntry(id))
       .find((e) => !!e && meets(e, nav.ctx.value))?.path ?? null

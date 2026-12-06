@@ -5,12 +5,12 @@
  *
  * Three kinds of move, three motions (CSS in core/app/assets/css/main.css):
  *
- *   - ACROSS DOCK APPS (People → Money): a full lateral slide whose direction
- *     is the apps' order in the dock — later app in from the right
- *     (`page-forward`), earlier app in from the left (`page-back`). The page
- *     moves the way the dock reads, whatever the history says.
- *   - ACROSS FLOORS of one app (the SubNav pills: Members → Units): the
- *     floor-strip variant, a short slide in the pills' order (`floor-forward`
+ *   - ACROSS APPS (Homes → Money): a full lateral slide whose direction is the
+ *     apps' order on the rail — later app in from the right (`page-forward`),
+ *     earlier app in from the left (`page-back`). The page moves the way the
+ *     rail reads, whatever the history says.
+ *   - ACROSS FLOORS of one app (its page list: Members → Units): the
+ *     floor-strip variant, a short slide in the list's order (`floor-forward`
  *     / `floor-back`). Same app, so the page only shifts, it does not leave.
  *   - EVERYTHING ELSE (a drill-down into a record and back out of it): the
  *     iOS navigation-stack push or pop the caller worked out from history.
@@ -49,7 +49,7 @@ export const PAGE_CUT = "page-cut";
  * @param fromOptsOut / toOptsOut  the route declares
  *                        `definePageMeta({ pageTransition: false })`. Both ends
  *                        must opt out (channel → channel); arriving at or leaving
- *                        such a page from elsewhere still plays the dock slide.
+ *                        such a page from elsewhere still plays the app slide.
  *                        app.vue's explicit :transition would otherwise override
  *                        the meta, which NuxtPage merges away when false.
  */
@@ -67,18 +67,20 @@ export interface NavApp {
   match: readonly string[];
 }
 
-export interface NavOrder {
-  /** The admin dock, in dock order. */
-  adminApps: readonly NavApp[];
-  /** The member dock, in dock order. */
-  memberApps: readonly NavApp[];
-  /** Admin section key → its SubNav links, in pill order (org-relative paths). */
-  sections: Readonly<Record<string, readonly { path: string }[]>>;
+export interface AppOrder {
+  /** The rail's apps, in rail order. */
+  apps: readonly NavApp[];
+  /** App key → its pages, in list order (org-relative paths). */
+  sections: Readonly<Partial<Record<string, readonly { path: string }[]>>>;
 }
 
-/** The dock app a path belongs to (longest matching prefix wins), with its index. */
+export interface NavOrder {
+  admin: AppOrder;
+  member: AppOrder;
+}
+
+/** The app a path belongs to (longest matching prefix wins), with its index. */
 export function appFor(rel: string, apps: readonly NavApp[]): { key: string; index: number } | null {
-  // Same rule as useAppNav's activeKeyFor, so the slide agrees with the dot.
   let best: { key: string; index: number; len: number } | null = null;
   for (let index = 0; index < apps.length; index++) {
     for (const m of apps[index]!.match) {
@@ -90,7 +92,7 @@ export function appFor(rel: string, apps: readonly NavApp[]): { key: string; ind
   return best && { key: best.key, index: best.index };
 }
 
-/** The SubNav pill (floor) a path is on, by longest prefix; -1 for none. */
+/** The page (floor) of its app a path is on, by longest prefix; -1 for none. */
 export function floorFor(rel: string, links: readonly { path: string }[]): number {
   let best = -1;
   let bestLen = -1;
@@ -117,9 +119,9 @@ export function pickPageTransition(
 ): PageTransitionName {
   if (fromRel === toRel) return "page";
 
-  // Admin routes read the admin dock; everything else the member dock.
-  const apps =
-    fromRel.startsWith("/admin") || toRel.startsWith("/admin") ? order.adminApps : order.memberApps;
+  // Admin routes read the admin order; everything else the member order.
+  const { apps, sections } =
+    fromRel.startsWith("/admin") || toRel.startsWith("/admin") ? order.admin : order.member;
   const from = appFor(fromRel, apps);
   const to = appFor(toRel, apps);
 
@@ -128,7 +130,7 @@ export function pickPageTransition(
   }
 
   if (from && to && from.key === to.key) {
-    const links = order.sections[to.key] ?? [];
+    const links = sections[to.key] ?? [];
     const a = floorFor(fromRel, links);
     const b = floorFor(toRel, links);
     // Two different floors, and the destination IS the floor (not a record

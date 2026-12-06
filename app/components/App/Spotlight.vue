@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isHub, navEntry, visiblePills, type NavEntry } from "#core/shared/nav/registry";
 /**
  * Spotlight — ⌘K / Ctrl-K search across the workspace (the key is registered
  * in App/KeyboardShortcuts.vue, with ⌘N, which opens this on "new ").
@@ -64,7 +65,7 @@ const createVerbs = useCreateVerbs();
 const router = useRouter();
 const route = useRoute();
 const nav = useNavContext();
-const { sectionLinksFor, buildOrgPath } = useSectionNav();
+const { buildOrgPath } = useOrgNavigation();
 const { isEnabled } = useModules();
 const access = useCurrentDomainAccess();
 const { isPreviewingMember } = useViewAs();
@@ -103,24 +104,19 @@ const allDestinations = computed<Destination[]>(() => {
   if (props.destinations) return props.destinations;
   const out: Destination[] = [];
   const seen = new Set<string>();
-  for (const app of nav.entries.value) {
-    const links = sectionLinksFor(app.id);
-    if (!links.length && !seen.has(app.path)) {
-      seen.add(app.path);
-      out.push({ key: `app:${app.id}`, label: app.label, description: app.description ?? undefined, icon: `lucide:${app.icon}`, to: app.path, section: "Go to" });
-    }
-    for (const l of links) {
-      if (seen.has(l.path)) continue;
-      seen.add(l.path);
-      out.push({
-        key: `link:${l.path}`,
-        label: l.label,
-        hub: app.label,
-        description: l.description,
-        icon: `lucide:${l.icon}`,
-        to: l.path,
-        section: "Go to",
-      });
+  const add = (e: NavEntry, hub?: string) => {
+    if (seen.has(e.path)) return;
+    seen.add(e.path);
+    out.push({ key: `link:${e.path}`, label: e.label, hub, description: e.description, icon: `lucide:${e.icon}`, to: e.path, section: "Go to" });
+  };
+  // The rail leaves the setup checklist out (it is the root); Search keeps it.
+  const checklist = nav.layout.value === "setup" ? navEntry("setup-home") : undefined;
+  if (checklist && nav.appPages.value.length) add(checklist);
+  for (const list of nav.appPages.value) {
+    for (const e of [...list.ungrouped, ...list.groups.flatMap((g) => g.entries)]) {
+      // A board seat's Money is one page on the rail; Search offers each of its pills.
+      if (isHub(e.id)) for (const p of visiblePills(e.id, nav.ctx.value)) add(p, e.label);
+      else add(e, e.section ? navEntry(e.section)?.label : undefined);
     }
   }
   // Two destinations with one name read apart: a board seat has its own

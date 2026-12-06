@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { toAppDef } from "#core/app/composables/useAppNav";
+import { appLabelForPath } from "#core/shared/nav/registry";
+import { activePage } from "#core/shared/nav/shell";
 import { managerChip } from "#core/shared/roles/hat-badge";
 
 const { user, logout } = useDirectusAuth();
@@ -17,14 +18,20 @@ const canOpenOps = computed(() => isStaffAppAdmin.value || isPlatformSupport.val
 const navEl = ref<HTMLElement | null>(null);
 useChromeHeight(navEl, "--app-nav-h");
 
-// The open hub, for the page line's "hub › page" on desktop (D2). Before the
-// await below, with the other composables that read the route.
+// The open app and page, for the page line's "app › page" on desktop (D2). Before
+// the await below, with the other composables that read the route.
 const navContext = useNavContext();
-const { activeKeyFor } = useAppNav();
-const activeHub = computed(() => {
-  const apps = navContext.entries.value.map(toAppDef);
-  const key = activeKeyFor(apps);
-  return apps.find((a) => a.key === key) ?? null;
+const { buildOrgPath } = useOrgNavigation();
+const here = computed(() => {
+  const lists = navContext.appPages.value;
+  const slug = route.params.slug as string | undefined;
+  const rel = slug ? route.path.replace(new RegExp(`^/${slug}`), "") || "/" : route.path;
+  const at = activePage(lists, { path: route.path, query: route.query }, buildOrgPath);
+  const list = lists.find((a) => a.app.id === at?.app);
+  const page = list && [...list.ungrouped, ...list.groups.flatMap((g) => g.entries)].find((e) => e.id === at!.entry);
+  // The community's root has no eyebrow; the crumb still names its app.
+  const app = lists.length ? (appLabelForPath(rel, lists) ?? list?.app.label ?? null) : null;
+  return { app, page: page?.label ?? app };
 });
 
 // Check if we're on an organization page (slug route)
@@ -126,9 +133,9 @@ const spotlight = useSpotlight();
 // unscrolled page is chrome for its own sake. Outside the workspace (no
 // outlet) the bar keeps its permanent rule.
 const { pageTitle, collapsed: titleCollapsed, hasOutlet, visible: hasPageTitle } = usePageTitle();
-const pageLabel = computed(() => (hasPageTitle.value ? pageTitle.value.title : activeHub.value?.label) ?? null);
+const pageLabel = computed(() => (hasPageTitle.value ? pageTitle.value.title : here.value.page) ?? null);
 const hubCrumb = computed(() => {
-  const hub = activeHub.value?.label;
+  const hub = here.value.app;
   return hub && pageLabel.value && hub !== pageLabel.value ? hub : null;
 });
 const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value && !!pageLabel.value);
