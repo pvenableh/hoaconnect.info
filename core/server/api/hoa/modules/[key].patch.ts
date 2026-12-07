@@ -1,7 +1,9 @@
 // PATCH /api/hoa/modules/:key — { orgId, enabled }. An org admin switches ONE
 // feature on or off (docs/spec-calm-shell.md Q10): the server merges that single
 // key into `modules` and answers with the full map, so two quick toggles cannot
-// overwrite each other.
+// overwrite each other. Saves for one org run one at a time on this server
+// (`saveQueue`): the merge reads `modules` then writes it, so two requests in
+// flight together would otherwise each write a map missing the other's key.
 //
 // Refused: a key that is not a toggleable feature (the finance level has its own
 // route), and a key the operator has locked, or whose parent is locked (403,
@@ -24,6 +26,19 @@ const body = z
   })
   .strict();
 
+// One chain per org: each save waits for the one before it to finish.
+const saveQueue = new Map<string, Promise<unknown>>();
+function inOrgQueue<T>(orgId: string, run: () => Promise<T>): Promise<T> {
+  const prev = saveQueue.get(orgId) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(run);
+  const tail = next.catch(() => undefined);
+  saveQueue.set(orgId, tail);
+  tail.then(() => {
+    if (saveQueue.get(orgId) === tail) saveQueue.delete(orgId);
+  });
+  return next;
+}
+
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const parsed = body.safeParse(await readBody(event).catch(() => null));
@@ -34,33 +49,35 @@ export default defineEventHandler(async (event) => {
 
   await requireAdminAccess(event, orgId);
 
-  const org = await loadFeatureOrg(orgId);
-  const state = featureState(org, key);
-  if (state.state === "locked") {
-    throw createError({
-      statusCode: 403,
-      statusMessage: "Feature locked",
-      data: { feature: key, state: "locked", reason: state.reason, ...(state.via ? { via: state.via } : {}) },
-    });
-  }
-
-  const stored = org.modules && typeof org.modules === "object" ? (org.modules as Record<string, unknown>) : {};
-  const modules = { ...stored, [key]: enabled };
-  const changed = stored[key] !== enabled;
-  if (changed) {
-    const directus = getTypedDirectus();
-    await directus.request(updateItem("hoa_organizations", orgId, { modules } as any));
-    if (!enabled && (key === "ai" || key === "ai_notices")) {
-      await directus
-        .request(
-          updateItems(
-            "ai_actions",
-            { filter: { _and: [{ organization: { _eq: orgId } }, { status: { _eq: "pending" } }] } } as any,
-            { status: "rejected", error_message: `${AUTO_EXPIRED_PREFIX} (feature switched off)`, result: { expired: true } } as any
-          )
-        )
-        .catch((e: any) => console.error("[hoa/modules] expiring pending proposals failed:", e?.message));
+  return inOrgQueue(orgId, async () => {
+    const org = await loadFeatureOrg(orgId);
+    const state = featureState(org, key);
+    if (state.state === "locked") {
+      throw createError({
+        statusCode: 403,
+        statusMessage: "Feature locked",
+        data: { feature: key, state: "locked", reason: state.reason, ...(state.via ? { via: state.via } : {}) },
+      });
     }
-  }
-  return { modules, changed };
+
+    const stored = org.modules && typeof org.modules === "object" ? (org.modules as Record<string, unknown>) : {};
+    const modules = { ...stored, [key]: enabled };
+    const changed = stored[key] !== enabled;
+    if (changed) {
+      const directus = getTypedDirectus();
+      await directus.request(updateItem("hoa_organizations", orgId, { modules } as any));
+      if (!enabled && (key === "ai" || key === "ai_notices")) {
+        await directus
+          .request(
+            updateItems(
+              "ai_actions",
+              { filter: { _and: [{ organization: { _eq: orgId } }, { status: { _eq: "pending" } }] } } as any,
+              { status: "rejected", error_message: `${AUTO_EXPIRED_PREFIX} (feature switched off)`, result: { expired: true } } as any
+            )
+          )
+          .catch((e: any) => console.error("[hoa/modules] expiring pending proposals failed:", e?.message));
+      }
+    }
+    return { modules, changed };
+  });
 });

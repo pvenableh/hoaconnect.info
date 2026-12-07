@@ -75,7 +75,13 @@ async function toggle(key: string, enabled: boolean) {
       method: "PATCH",
       body: { orgId: props.organization.id, enabled },
     });
-    modules.value = { ...r.modules };
+    // Another switch still saving keeps the value it shows until its own reply.
+    const pending = Object.fromEntries(
+      Object.keys(busy.value)
+        .filter((k) => k !== key && busy.value[k])
+        .map((k) => [k, modules.value[k]])
+    );
+    modules.value = { ...r.modules, ...pending };
     emit("updated", { ...props.organization, modules: r.modules } as HoaOrganization);
   } catch (e: any) {
     modules.value = { ...modules.value, [key]: before };

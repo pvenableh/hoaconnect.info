@@ -134,6 +134,32 @@ describe("PATCH /api/hoa/modules/:key (an org admin's switch)", () => {
     expect(org.modules).toEqual({ feed: false, polls: false });
   });
 
+  it("two switches saved at the same moment both stick", async () => {
+    org.modules = {};
+    // Each request carries its own key and body; reads are slow copies, so
+    // without one-at-a-time saves both would merge into the same stale map.
+    vi.stubGlobal("readBody", async (e: any) => e.body);
+    vi.stubGlobal("getRouterParam", (e: any, k: string) => e.params[k]);
+    vi.stubGlobal("getTypedDirectus", () => ({
+      request: async (d: Op) => {
+        ops.push(d);
+        if (d.op === "readItem") {
+          const copy = structuredClone(org);
+          await new Promise((r) => setTimeout(r, 5));
+          return copy;
+        }
+        if (d.op === "updateItem") Object.assign(org, d.payload);
+        return org;
+      },
+    }));
+    const handler = (await import("#core/server/api/hoa/modules/[key].patch")).default as any;
+    await Promise.all([
+      handler({ context: {}, params: { key: "polls" }, body: { orgId: "o1", enabled: false } }),
+      handler({ context: {}, params: { key: "feed" }, body: { orgId: "o1", enabled: false } }),
+    ]);
+    expect(org.modules).toEqual({ polls: false, feed: false });
+  });
+
   it("the done-when: an admin flipping a LOCKED key gets 403 with the reason, nothing written", async () => {
     params = { key: "ai" };
     org.feature_locks = { ai: LOCK };
