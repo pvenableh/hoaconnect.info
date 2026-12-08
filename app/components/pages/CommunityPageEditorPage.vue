@@ -5,8 +5,8 @@
  *
  * The landing builder's three panes for one page:
  *   - the canvas (LandingBuilderCanvas, each block a PageBuilderBlockCard),
- *     with the palette offering written blocks (content, FAQ) and, on a page
- *     that isn't public, the live blocks with their record pickers;
+ *     with the palette offering written blocks (content, FAQ, banner, cards,
+ *     comparison) and, on a page that isn't public, the live blocks with their record pickers;
  *   - each block's editor, inline on its card;
  *   - a live preview (LandingBuilderPreview's frame around PageBuilderPreview)
  *     with "Preview as" members, owners, tenants or the board.
@@ -31,7 +31,8 @@ import {
 } from "#core/shared/pages/blocks";
 import { PAGE_PREVIEW_AUDIENCES, type PagePreviewAudience } from "#core/shared/pages/access";
 import { pageNavSlotOf, pageStatusOf, pageVisibilityOf } from "#core/shared/pages/records";
-import { LIVE_BLOCK_TEXT, PAGE_STATUS_TEXT, PAGE_VISIBILITY_TEXT } from "#core/shared/pages/labels";
+import { LIVE_BLOCK_TEXT, PAGE_STATUS_TEXT, PAGE_VISIBILITY_TEXT, WRITTEN_BLOCK_TEXT } from "#core/shared/pages/labels";
+import { makeWrittenBlock, pageSaveProblem, type NewWrittenBlockType } from "#core/shared/pages/editor";
 import type { PageHead, PageRead, PageSettingsDraft } from "#core/app/composables/usePages";
 import type { ContentLayout } from "#core/shared/utils/landing";
 
@@ -178,16 +179,18 @@ const adder: PaletteAdder = {
     blocks.value = [...blocks.value, block];
     return block.id;
   },
-  addBuiltinBlock() {
-    const block: PageBlock = { id: `b_${nanoid(8)}`, type: "faq", enabled: true, title: "", items: [{ question: "", answer: "" }] };
-    blocks.value = [...blocks.value, block];
+  addBuiltinBlock(type: string) {
+    const block = makeWrittenBlock(type as NewWrittenBlockType, `b_${nanoid(8)}`);
+    // The banner is the page's header, so it goes first.
+    blocks.value = type === "banner" ? [block, ...blocks.value] : [...blocks.value, block];
     return block.id;
   },
-  has: () => false,
+  has: (type) => type === "banner" && blocks.value.some((b) => b.type === "banner"),
 };
-const PAGE_BUILTINS: PaletteBuiltin[] = [
-  { type: "faq", label: "FAQ", icon: "lucide:circle-help", desc: "Questions and answers, as an accordion." },
-];
+const PAGE_BUILTINS: PaletteBuiltin[] = (Object.keys(WRITTEN_BLOCK_TEXT) as NewWrittenBlockType[]).map((type) => ({
+  type,
+  ...WRITTEN_BLOCK_TEXT[type],
+}));
 const LIVE_TYPES: LivePageBlockType[] = ["decision", "ideas", "documents", "space_map"];
 
 function addLive(type: LivePageBlockType): string {
@@ -248,6 +251,12 @@ watch(audience, () => void loadPreview());
 // ── Save ────────────────────────────────────────────────────────────────────
 async function save() {
   if (!saved.value || saving.value) return;
+  const problem = pageSaveProblem(blocks.value);
+  if (problem) {
+    expandedId.value = problem.id;
+    toast.error(problem.message);
+    return;
+  }
   saving.value = true;
   const slugBefore = saved.value.slug;
   try {

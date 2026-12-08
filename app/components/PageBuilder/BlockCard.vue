@@ -4,17 +4,17 @@
   edit, remove) with the page's own titles and editors:
 
     content    the landing's content editor, without its menu-link switch
-    faq        a heading and the questions, inline on the block
+    faq        the section head and the questions, inline on the block
+    banner, info_cards, option_cards, compare
+               one editor each (docs/spec-page-themes.md §4)
     live       the block's heading and the record it names (LiveBlockEditor)
-    others     (banner, cards, comparison) no editor yet: shown, movable, and
-               saved as they are
 
   `missing` flags a block whose record is gone ("This decision no longer
   exists"); the block stays and renders nothing to viewers.
 -->
 <script setup lang="ts">
 import { isLivePageBlock, type PageBlock } from "#core/shared/pages/blocks";
-import { LIVE_BLOCK_TEXT, UNEDITABLE_BLOCK_TEXT } from "#core/shared/pages/labels";
+import { LIVE_BLOCK_TEXT, WRITTEN_BLOCK_TEXT } from "#core/shared/pages/labels";
 import type { PageBlockSources } from "#core/app/composables/usePages";
 
 const props = defineProps<{
@@ -64,21 +64,25 @@ const label = computed(() => {
   const b = props.block;
   if (b.type === "content") return b.title || "Custom section";
   if (b.type === "faq") return b.title || "Questions and answers";
-  if (!isLivePageBlock(b)) return ("title" in b && b.title) || UNEDITABLE_BLOCK_TEXT[b.type].label;
+  if (!isLivePageBlock(b)) return ("title" in b && b.title) || WRITTEN_BLOCK_TEXT[b.type].label;
   return b.heading || recordName.value || LIVE_BLOCK_TEXT[b.type].label;
 });
 const icon = computed(() => {
   const b = props.block;
   if (b.type === "content") return "lucide:layout-template";
   if (b.type === "faq") return "lucide:circle-help";
-  if (!isLivePageBlock(b)) return UNEDITABLE_BLOCK_TEXT[b.type].icon;
+  if (!isLivePageBlock(b)) return WRITTEN_BLOCK_TEXT[b.type].icon;
   return LIVE_BLOCK_TEXT[b.type].icon;
 });
 const subtitle = computed(() => {
   const b = props.block;
   if (b.type === "content") return LAYOUT_LABELS[b.layout || "text-image"] ?? "Custom section";
   if (b.type === "faq") return `FAQ · ${b.items.length} ${b.items.length === 1 ? "question" : "questions"}`;
-  if (!isLivePageBlock(b)) return `${UNEDITABLE_BLOCK_TEXT[b.type].label} · edit not yet available`;
+  const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  if (b.type === "banner") return b.tagline || "The page's title over its cover";
+  if (b.type === "info_cards") return `${WRITTEN_BLOCK_TEXT[b.type].label} · ${count(b.items.length, "card")}`;
+  if (b.type === "option_cards") return `${WRITTEN_BLOCK_TEXT[b.type].label} · ${count(b.options.length, "option")}`;
+  if (b.type === "compare") return `${WRITTEN_BLOCK_TEXT[b.type].label} · ${count(b.rows.length, "row")}`;
   const kind = LIVE_BLOCK_TEXT[b.type].label;
   if (unpicked.value) return `${kind} · nothing picked yet`;
   return recordName.value && recordName.value !== label.value ? `${kind} · ${recordName.value}` : `Live · ${kind}`;
@@ -108,16 +112,14 @@ const warning = computed(() => {
     <template #editor>
       <LandingBuilderContentEditor v-if="block.type === 'content'" :block="block" :menu-link="false" />
       <div v-else-if="block.type === 'faq'" class="grid gap-3">
-        <div class="grid gap-1.5">
-          <Label :for="`faq-title-${block.id}`">Heading</Label>
-          <AppInput :id="`faq-title-${block.id}`" v-model="block.title" placeholder="Frequently asked" />
-        </div>
+        <PageBuilderSectionHeadFields :block="block" title-placeholder="Frequently asked" />
         <LandingBuilderFaqEditor :items="block.items" />
       </div>
+      <PageBuilderBannerEditor v-else-if="block.type === 'banner'" :block="block" />
+      <PageBuilderInfoCardsEditor v-else-if="block.type === 'info_cards'" :block="block" />
+      <PageBuilderOptionCardsEditor v-else-if="block.type === 'option_cards'" :block="block" />
+      <PageBuilderCompareEditor v-else-if="block.type === 'compare'" :block="block" />
       <PageBuilderLiveBlockEditor v-else-if="isLivePageBlock(block)" :block="block" :sources="sources" :loading="sourcesLoading" />
-      <p v-else class="text-sm text-muted-foreground">
-        Editing this block is not yet available. It stays on the page as it is when you save.
-      </p>
     </template>
   </LandingBuilderBlockCard>
 </template>

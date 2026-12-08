@@ -6,6 +6,7 @@
 import {
   CONTENT_LAYOUTS,
   FEATURE_STYLES,
+  MAX_CONTENT_LINKS,
   type LandingBlock,
   type FeatureStyle,
 } from "#core/shared/utils/landing";
@@ -119,6 +120,13 @@ function moveFeature(i: number, dir: -1 | 1) {
       <Label>Tagline</Label>
       <AppInput v-model="b.tagline" placeholder="Boutique scale. Big beach lifestyle." />
     </div>
+
+    <label class="flex items-center gap-2 text-sm t-text-secondary cursor-pointer">
+      <input v-model="b.continues" type="checkbox" />
+      Continue the section above (same background and number column)
+    </label>
+
+    <PageBuilderLinksField v-model="b.links" :max="MAX_CONTENT_LINKS" />
 
     <!-- Menu link -->
     <div v-if="menuLink" class="rounded-lg border t-border p-3 space-y-3">

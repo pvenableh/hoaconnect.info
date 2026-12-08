@@ -11,7 +11,7 @@
   page at all, the preview says that instead.
 -->
 <script setup lang="ts">
-import { isLivePageBlock, type PageBlock, type PageLiveBlock } from "#core/shared/pages/blocks";
+import { isLivePageBlock, normalizePageBlocks, type PageBlock, type PageLiveBlock } from "#core/shared/pages/blocks";
 import { LIVE_BLOCK_TEXT, PAGE_VISIBILITY_TEXT } from "#core/shared/pages/labels";
 import type { PagePreviewAudience } from "#core/shared/pages/access";
 import type { PageBlockSources, PageRead } from "#core/app/composables/usePages";
@@ -45,6 +45,21 @@ const shownIds = computed(() => new Set((props.preview?.blocks ?? []).map((b) =>
 const savedById = computed(() => new Map(props.savedBody.map((b) => [b.id, JSON.stringify(b)])));
 
 const visible = computed(() => props.blocks.filter((b) => b.enabled));
+
+// The new written sections draw as a save would store them (empty rows left out).
+const stored = (b: PageBlock) => normalizePageBlocks([b])[0] as any;
+const banner = computed(() => visible.value.find((b) => b.type === "banner") as { eyebrow: string; tagline: string } | undefined);
+// Backgrounds alternate per section; a continuing block stays in the band above (PageBlocksBody).
+const drawn = computed(() => {
+  let alt = true;
+  return visible.value
+    .filter((b) => b.type !== "banner")
+    .map((b, i) => {
+      const continues = i > 0 && "continues" in b && b.continues === true;
+      if (!continues) alt = !alt;
+      return { b, alt, continues };
+    });
+});
 
 type LiveState = "shown" | "hidden" | "unsaved" | "unpicked" | "loading";
 function liveState(b: PageLiveBlock): LiveState {
@@ -101,7 +116,9 @@ onUpdated(reveal);
     </div>
 
     <template v-else>
-      <header class="px-6 lg:px-16 pt-12 pb-8">
+      <PageBlocksBanner v-if="banner" :title="title || 'Untitled page'" :eyebrow="banner.eyebrow" :tagline="banner.tagline" :image="coverUrl" />
+      <p v-if="banner && intro" class="landing-lede px-6 lg:px-16 py-8 text-center whitespace-pre-line">{{ intro }}</p>
+      <header v-if="!banner" class="px-6 lg:px-16 pt-12 pb-8">
         <div
           v-if="coverUrl"
           class="mb-8 aspect-[21/9] rounded-xl bg-cover bg-center"
@@ -115,9 +132,19 @@ onUpdated(reveal);
 
       <p v-if="!visible.length" class="px-6 lg:px-16 pb-12 text-sm t-text-muted">Add a section to see it here.</p>
 
-      <template v-for="(b, i) in visible" :key="b.id">
-        <OrgLandingContentSection v-if="b.type === 'content'" :block="b" :alt="i % 2 === 1" :image-url="imageUrl" />
-        <OrgLandingFAQ v-else-if="b.type === 'faq'" :items="b.items" :block="b" />
+      <template v-for="{ b, alt, continues } in drawn" :key="b.id">
+        <OrgLandingContentSection v-if="b.type === 'content'" :block="b" :alt="alt" :continues="continues" :image-url="imageUrl" />
+        <PageBlocksSection
+          v-else-if="b.type === 'faq' || b.type === 'info_cards' || b.type === 'option_cards' || b.type === 'compare'"
+          :head="b.type === 'faq' ? { ...b, title: b.title || 'Frequently Asked' } : b"
+          :alt="alt"
+          :continues="continues"
+        >
+          <OrgLandingFAQ v-if="b.type === 'faq'" :items="b.items" bare />
+          <PageBlocksInfoCards v-else-if="b.type === 'info_cards'" :block="stored(b)" />
+          <PageBlocksOptionCards v-else-if="b.type === 'option_cards'" :block="stored(b)" :image-url="imageUrl" />
+          <PageBlocksCompare v-else :block="stored(b)" />
+        </PageBlocksSection>
         <section
           v-else-if="isLivePageBlock(b)"
           class="px-6 lg:px-16 py-6 border-t t-border"

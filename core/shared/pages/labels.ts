@@ -3,7 +3,7 @@
  * "Who sees a page", "Nav"). Pure; one place so the list and the editor agree.
  */
 import type { PageNavSlot, PageStatus, PageVisibility } from "./records";
-import type { LivePageBlockType, WrittenPageBlockType } from "./blocks";
+import type { CompareTone, LivePageBlockType, WrittenPageBlockType } from "./blocks";
 
 export const PAGE_STATUS_TEXT: Record<PageStatus | string, string> = {
   draft: "Draft",
@@ -41,13 +41,23 @@ export const PAGE_NAV_SLOT_HINT: Record<PageNavSlot, string> = {
   public_menu: "A link in the public site's menu. Public pages only.",
 };
 
-/** The written blocks the editor can show but not yet edit (docs/spec-page-themes.md §4). */
-export const UNEDITABLE_BLOCK_TEXT: Record<Exclude<WrittenPageBlockType, "content" | "faq">, { label: string; icon: string }> = {
-  banner: { label: "Banner", icon: "lucide:image" },
-  info_cards: { label: "Info cards", icon: "lucide:layout-grid" },
-  option_cards: { label: "Option cards", icon: "lucide:square-check" },
-  compare: { label: "Comparison", icon: "lucide:table" },
+/** The written sections beyond `content` (docs/spec-page-themes.md §2). */
+export const WRITTEN_BLOCK_TEXT: Record<Exclude<WrittenPageBlockType, "content">, { label: string; icon: string; desc: string }> = {
+  faq: { label: "FAQ", icon: "lucide:circle-help", desc: "Questions and answers, as an accordion." },
+  banner: { label: "Banner", icon: "lucide:image", desc: "The page's title over its cover photo, at the top. One per page." },
+  info_cards: { label: "Info cards", icon: "lucide:layout-grid", desc: "Short cards: rooms, access codes, how-tos, rules." },
+  option_cards: { label: "Option cards", icon: "lucide:square-check", desc: "Choices side by side with photos, and an optional email vote." },
+  compare: { label: "Comparison", icon: "lucide:table", desc: "A table comparing up to four things." },
 };
+
+export const COMPARE_TONE_TEXT: Record<CompareTone, string> = {
+  none: "No mark",
+  good: "Good",
+  warn: "Caution",
+  bad: "Bad",
+};
+
+export const VOTE_NOT_COUNTED_TEXT = "Votes arrive in this inbox and are not counted here. For a counted vote use a Decision.";
 
 export const LIVE_BLOCK_TEXT: Record<LivePageBlockType, { label: string; icon: string; desc: string; missing: string }> = {
   decision: {
