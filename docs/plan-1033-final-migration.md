@@ -1,6 +1,6 @@
 # Plan: the final 1033 Lenox migration and legacy shutdown
 
-> Drafted 2026-12-08 on `main` at `2c1d2cd8`. Status: **§6 decided 2026-12-08; M1a and M1b running.**
+> Drafted 2026-12-08 on `main` at `2c1d2cd8`. Status: **§6 decided 2026-12-08; M1 done; M2 and M3 running.**
 >
 > Run by a **conductor session on Opus** that hands each package to a nested session. See §7 before starting.
 
@@ -94,6 +94,7 @@ tells Peter.
 | **M2b** | Leftovers, as §6 decides: schema scripts for the new fields (**Peter approves each apply**), then the fill; meeting ↔ announcement links; photos | Sonnet | 120k | Second dry run reports zero creates and zero fills |
 | **M2c** | Finance close: board-only transaction listings if decided; opening balances once Peter has the statements (`finance2-funds.ts`); F3 verification | Sonnet | 120k | F3 results written under "Built" in the finance plan |
 | **M2d** | Target cleanup: list the test accounts, test sends and anything else not from legacy or real use (**Peter approves the delete**) | Sonnet | 60k | Org holds only legacy and real rows; counts in the run log |
+| **M2e** | UI for the new fields: vehicle `color` in the vehicle editor and lists, unit `mailbox` on the unit page and editor | Sonnet | 80k | Both show and save; tests on touched files |
 | **M2r** | Review | Opus | 80k | Full suite and typecheck once; spot check of 20 rows against the archive |
 | **M3a** | Landing parity: the org's public landing against the legacy home page; `features` and `renderings` images copied to the public folder | Sonnet | 120k | Side-by-side screenshots at 375 and 1440 |
 | **M3b, M3c** | The 12 written pages as **draft** `hoa_pages`, six per package, disjoint | Sonnet | 150k each | Each page renders for an admin; image count equals the census |
@@ -172,4 +173,14 @@ Finish with a ten-line report and a local commit. Do not push.
 
 ## 8. Run log
 
-Nothing yet.
+**M1a site census (Haiku), `993f6f9c`.** 162 rows (86 pages, 76 routes), every legacy file covered
+(conductor re-checked by path). The 12 written pages listed with sections and image ids.
+
+**M1b data census (Haiku), `4362c74c`.** Every collection has a verdict; every phase script dry-run.
+Creates found: PCCM56 would be recreated (deleted 2026-12-05) and phases 6 and 7 would both write the
+same new activity event. Its "403 on legacy users and files" was wrong (the token reads `/users` and
+`/files`); corrected in spec §3.
+
+**M1c spec (Sonnet), `38a621d5`.** Build order, file ownership, color map, page blocks, the redirect
+design (including `admin.1033lenox.com/assets/<id>` for images in sent emails), runbook outline.
+Conductor took all nine recommendations in spec §7; question 3 became M2e.

@@ -562,6 +562,9 @@ Write `docs/runbook-1033-cutover.md`: each step with who (**P** = Peter), how to
 
 ## 7. Open questions
 
+**Decided 2026-12-08 by the conductor:** every recommendation below is taken. Question 3 becomes
+package **M2e** (UI for `color` and `mailbox`), after M2b's applies.
+
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | §6 row 7 says "Doorbell cameras dropped"; row 6 says all 12 pages. Does the written vote page go too? | Build it as a draft: row 7 is about the camera streams. Peter simply does not publish it if not wanted |
