@@ -53,6 +53,9 @@
  *     (core/shared/meetings/files.ts). An unmarked meeting PDF still reaches
  *     the same rule below.
  *
+ *   - **An old email's attachment** that no record names is its community's by
+ *     its folder (email-attachment-files.ts): every member.
+ *
  *   - **A financial report's PDF** (`record-financial-report`) is decided by
  *     `mayOpenFinancialReportFile` (financial-reports.ts): a published
  *     `owners` report to every member of its community; a draft, a withdrawn
@@ -77,6 +80,7 @@ import { mayOpenIdeaFile } from "#core/server/utils/idea-files";
 import { mayOpenSpaceMapFile } from "#core/server/utils/space-files";
 import { mayOpenPageFile } from "#core/server/utils/page-files";
 import { mayOpenFinancialReportFile } from "#core/server/utils/financial-reports";
+import { emailAttachmentOrgId } from "#core/server/utils/email-attachment-files";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,10 +95,10 @@ export default defineEventHandler(async (event) => {
 
   const directus = getTypedDirectus();
 
-  let file: { id: string; type?: string | null; filename_download?: string | null; description?: string | null };
+  let file: { id: string; type?: string | null; filename_download?: string | null; description?: string | null; folder?: string | null };
   try {
     file = (await directus.request(
-      readFile(id, { fields: ["id", "type", "filename_download", "description"] })
+      readFile(id, { fields: ["id", "type", "filename_download", "description", "folder"] })
     )) as typeof file;
   } catch {
     throw createError({ statusCode: 404, statusMessage: "File not found" });
@@ -205,6 +209,11 @@ export default defineEventHandler(async (event) => {
     const receipt = await mayOpenExpenseReceipt(event, id);
     const meeting = await mayOpenMeetingFile(event, id);
     const owners = await fileOwnerOrgIds(id, { except: ["hoa_leases", "payment_expenses", "hoa_meetings", "hoa_meetings_files"] });
+    // An old email's attachment that no record names: its folder says whose.
+    if (owners.size === 0 && lease !== true && receipt !== true && meeting !== true && !isRecordFileMarker(file.description)) {
+      const filed = await emailAttachmentOrgId(file.folder);
+      if (filed) owners.add(filed);
+    }
     if (owners.size === 0 && lease !== true && receipt !== true && meeting !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }

@@ -4,7 +4,7 @@
  * Runs before app routes, so a mapped path wins over the app's page there.
  */
 import { isPlatformHost, normalizeHost } from "#core/shared/domains/host";
-import { assetRedirectPath, matchRedirect } from "#core/shared/domains/redirects";
+import { assetRedirectPath, documentRedirectPath, matchRedirect } from "#core/shared/domains/redirects";
 import { resolveHostRedirects } from "../utils/host-resolver";
 
 export default defineEventHandler(async (event) => {
@@ -24,6 +24,10 @@ export default defineEventHandler(async (event) => {
     const target = matchRedirect(url, found.redirects);
     return target ? sendRedirect(event, target, 302) : undefined;
   }
+
+  // A document needs a session, which lives on the community's own domain.
+  const document = documentRedirectPath(url, found.redirects);
+  if (document) return sendRedirect(event, `https://${found.domain}${document}`, 302);
 
   const asset = assetRedirectPath(url, found.redirects);
   const directusUrl = (config.public.directus as { url?: string } | undefined)?.url?.replace(/\/+$/, "");

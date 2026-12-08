@@ -1,7 +1,7 @@
 // Old links on a custom domain: matching, safety (never an open redirect),
 // the asset host's file list, and the 1033 map against the legacy page census.
 import { describe, it, expect } from "vitest";
-import { assetRedirectPath, isSafeTarget, matchRedirect, parseRedirects } from "#core/shared/domains/redirects";
+import { assetRedirectPath, documentRedirectPath, isFileOpenPath, isSafeTarget, matchRedirect, parseRedirects } from "#core/shared/domains/redirects";
 import { build1033Paths, WRITTEN_PAGES } from "../../scripts/migrate-1033/redirect-map";
 
 const ID = "0a1b2c3d-1111-2222-3333-444455556666";
@@ -58,6 +58,30 @@ describe("unsafe or malformed maps", () => {
     expect(parseRedirects("x")).toBeNull();
     expect(parseRedirects({ paths: ["/a"], asset_hosts: "x" })).toBeNull();
     expect(parseRedirects({ paths: { "no-slash": "/a" }, assets: [1, "nope"] })).toBeNull();
+  });
+});
+
+describe("documents", () => {
+  const OTHER = "ffffffff-1111-2222-3333-444455556666";
+  const redirects = parseRedirects({ asset_hosts: ["a.old.com"], assets: [ID], documents: [ID.toUpperCase(), OTHER] })!;
+
+  it("keeps only listed assets, and opens them in the app", () => {
+    expect(redirects.documents).toEqual([ID]);
+    expect(documentRedirectPath(`/assets/${ID}?key=small`, redirects)).toBe(`/files/${ID}`);
+    expect(documentRedirectPath(`/assets/${OTHER}`, redirects)).toBeNull();
+  });
+
+  it("is absent from an older map", () => {
+    const old = parseRedirects({ asset_hosts: ["a.old.com"], assets: [ID] })!;
+    expect(old).not.toHaveProperty("documents");
+    expect(documentRedirectPath(`/assets/${ID}`, old)).toBeNull();
+  });
+
+  it("only follows a file path after sign-in", () => {
+    expect(isFileOpenPath(`/files/${ID}`)).toBe(true);
+    for (const bad of ["//evil.test", "/files/x", `/files/${ID}/../x`, "https://evil.test", undefined]) {
+      expect(isFileOpenPath(bad)).toBe(false);
+    }
   });
 });
 

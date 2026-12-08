@@ -1,7 +1,9 @@
 /**
  * 1033 Lenox: write the old-link map to domain_config.redirects
  * (docs/spec-1033-final-migration.md §5 M3d). Copies any emailed image that is
- * missing on the target, then reports which ones can't be read anonymously.
+ * missing on the target, lists the ones that aren't public images as
+ * `documents` (they open after sign-in), and moves the unmarked documents out of
+ * Images into Email attachments.
  *
  * Run AFTER the domain is connected (connect writes domain_config), and again
  * after pages are published: a draft page's path goes to the community home.
@@ -10,6 +12,9 @@
  *           pnpm exec dotenv -- tsx scripts/migrate-1033/redirects.ts
  */
 import { parseRedirects } from "../../core/shared/domains/redirects";
+import { EMAIL_ATTACHMENTS_FOLDER } from "../../core/shared/files/email-attachments";
+import { isRecordFileMarker } from "../../core/shared/records/files";
+import { isPublicFile } from "../lib/public-files";
 import { build1033Paths, WRITTEN_PAGES } from "./redirect-map";
 import {
   DRY,
@@ -76,6 +81,8 @@ async function buildAssets(org: TargetOrg, bodies: any[]) {
   const assets: string[] = [];
   const toCopy: string[] = [];
   const refused: string[] = [];
+  const documents: string[] = [];
+  const toMove: string[] = [];
   const missing: string[] = [];
   for (const id of [...ids].sort()) {
     const here = await fileById(id);
@@ -90,6 +97,11 @@ async function buildAssets(org: TargetOrg, bodies: any[]) {
       toCopy.push(id);
       continue;
     }
+    const file = here[0] ?? (await fileById(id))[0];
+    if (!isPublicFile(file)) {
+      documents.push(id);
+      if (file.folder === folder && !isRecordFileMarker(file.description)) toMove.push(id);
+    }
     const res = await fetch(`${TARGET_URL}/assets/${id}`, { method: "HEAD" });
     if (!res.ok) refused.push(`${id} (${res.status})`);
   }
@@ -98,12 +110,22 @@ async function buildAssets(org: TargetOrg, bodies: any[]) {
   for (const [label, list] of [["to copy", toCopy], ["missing at legacy", missing], ["not public", refused]] as const) {
     for (const id of list) notes.push(`asset ${label}: ${id}`);
   }
-  return assets;
+  await moveAttachments(org, folder, toMove);
+  console.log(`   documents (open after sign-in) ${documents.length}`);
+  return { assets, documents };
+}
+
+async function moveAttachments(org: TargetOrg, from: string, ids: string[]) {
+  console.log(`   documents to move out of Images into ${EMAIL_ATTACHMENTS_FOLDER}: ${ids.length}`);
+  if (DRY || !ids.length) return;
+  const to = await orgFolder(org, EMAIL_ATTACHMENTS_FOLDER);
+  await tgt(`/files`, { method: "PATCH", body: JSON.stringify({ keys: ids, data: { folder: to } }) });
+  notes.push(`moved ${ids.length} documents to ${to}; old folder ${from}: ${ids.join(", ")}`);
 }
 
 /** The files endpoint: directus_files has no /items route. */
 async function fileById(id: string): Promise<any[]> {
-  return (await tgt(`/files?filter[id][_eq]=${id}&fields=id`))?.data ?? [];
+  return (await tgt(`/files?filter[id][_eq]=${id}&fields=id,type,description,folder`))?.data ?? [];
 }
 
 async function main() {
@@ -118,8 +140,8 @@ async function main() {
   const emails = await readTarget("hoa_emails", { organization: { _eq: org.id } }, "id,subject,sent_at,web_slug,content,greeting,salutation");
 
   const paths = await buildPaths(org, announcements, emails);
-  const assets = await buildAssets(org, [...emails, ...announcements]);
-  const redirects = { paths, asset_hosts: [ASSET_HOST], assets };
+  const { assets, documents } = await buildAssets(org, [...emails, ...announcements]);
+  const redirects = { paths, asset_hosts: [ASSET_HOST], assets, documents };
 
   const parsed = parseRedirects(redirects);
   if (Object.keys(parsed?.paths ?? {}).length !== Object.keys(paths).length) throw new Error("A path or target was rejected by the redirect rules.");
@@ -129,12 +151,15 @@ async function main() {
   console.log(`\n   asset hosts: ${redirects.asset_hosts.join(", ")}`);
   for (const note of notes) console.log(`   · ${note}`);
 
+  const stored = row?.domain_config?.redirects;
+  console.log(`   stored map ${JSON.stringify(parseRedirects(stored)) === JSON.stringify(parsed) ? "unchanged" : "differs"}`);
+
   if (!DRY) {
     await tgt(`/items/hoa_organizations/${org.id}`, {
       method: "PATCH",
       body: JSON.stringify({ domain_config: { ...(row.domain_config ?? {}), redirects } }),
     });
-    const log = appendLog("redirects", `## ${new Date().toISOString()}\n\n${Object.keys(paths).length} paths, ${assets.length} assets.\n\n${notes.map((n) => `- ${n}`).join("\n")}\n`);
+    const log = appendLog("redirects", `## ${new Date().toISOString()}\n\n${Object.keys(paths).length} paths, ${assets.length} assets, ${documents.length} documents.\n\n${notes.map((n) => `- ${n}`).join("\n")}\n`);
     console.log(`\n   written; log ${log}`);
   }
   printTallies();

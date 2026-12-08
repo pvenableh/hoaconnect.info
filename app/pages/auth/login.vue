@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { isFileOpenPath } from "#core/shared/domains/redirects";
 
 definePageMeta({ layout: "auth-blank" });
 
 const router = useRouter();
+const route = useRoute();
 const { login } = useDirectusAuth();
 // On a custom domain the bound tenant is dictated by the host (resolved into
 // activeHoa by domain-detector.global), NOT by the user's default org.
@@ -31,6 +33,13 @@ const handleSubmit = async (values: { email: string; password: string }) => {
     const response = await login(values.email, values.password);
     const loginUser = response?.user as LoginResponseUser | undefined;
     console.log('[login] Login successful for:', loginUser?.email);
+
+    // A file link brought them here (/files/:id): back to it. A full load, as
+    // it is a server route that ends in the file itself.
+    if (isFileOpenPath(route.query.redirect)) {
+      window.location.assign(route.query.redirect);
+      return;
+    }
 
     // Check subscription status from response
     const subscriptionInfo = response?.subscriptionInfo;

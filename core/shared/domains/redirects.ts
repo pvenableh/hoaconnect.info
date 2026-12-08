@@ -11,8 +11,14 @@ export interface DomainRedirects {
   paths: Record<string, string>;
   /** Hosts that used to serve files, e.g. the old CMS. */
   asset_hosts: string[];
-  /** File ids an asset host may send on to Directus. */
+  /** File ids an asset host may send on. */
   assets: string[];
+  /**
+   * The `assets` ids that aren't public images: Directus refuses them
+   * anonymously, so they open on the community's domain after sign-in.
+   * Absent in older maps.
+   */
+  documents?: string[];
 }
 
 /** Legacy image presets → widths. */
@@ -57,7 +63,8 @@ export function parseRedirects(raw: unknown): DomainRedirects | null {
   const asset_hosts = strings(r.asset_hosts).filter(Boolean);
   const assets = strings(r.assets).filter((id) => FILE_ID.test(id));
   if (!Object.keys(paths).length && !asset_hosts.length) return null;
-  return { paths, asset_hosts, assets };
+  const documents = strings(r.documents).filter((id) => assets.includes(id));
+  return { paths, asset_hosts, assets, ...(documents.length ? { documents } : {}) };
 }
 
 /** Re-attach the request's query string, ahead of any `#fragment`. */
@@ -88,6 +95,23 @@ export function matchRedirect(url: string, redirects: DomainRedirects | null): s
   // A target that is the requested path would loop.
   if (!isSafeTarget(target) || normalizeRedirectPath(target.split(/[?#]/)[0]!) === path) return null;
   return withQuery(target, q === -1 ? "" : url.slice(q));
+}
+
+/** App route that opens a file for a signed-in viewer. */
+export const FILE_OPEN_PATH = "/files";
+
+/** `/files/<id>` and nothing else: the one `?redirect=` sign-in follows. */
+export function isFileOpenPath(path: unknown): path is string {
+  return typeof path === "string" && path.startsWith(`${FILE_OPEN_PATH}/`) && FILE_ID.test(path.slice(FILE_OPEN_PATH.length + 1));
+}
+
+/**
+ * The path on the community's own domain for a document an asset host was asked
+ * for, or null when the request isn't a listed document.
+ */
+export function documentRedirectPath(url: string, redirects: DomainRedirects): string | null {
+  const id = assetRedirectPath(url, redirects)?.slice("/assets/".length).split("?")[0];
+  return id && redirects.documents?.includes(id) ? `${FILE_OPEN_PATH}/${id}` : null;
 }
 
 /**

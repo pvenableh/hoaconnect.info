@@ -3,12 +3,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const ID = "0a1b2c3d-1111-2222-3333-444455556666";
-const redirects = { paths: { "/corporation": "/c/governing" }, asset_hosts: ["admin.old.test", "cdn.other.test"], assets: [ID] };
+const DOC = "0a1b2c3d-9999-2222-3333-444455556666";
+const redirects = { paths: { "/corporation": "/c/governing" }, asset_hosts: ["admin.old.test", "cdn.other.test"], assets: [ID, DOC], documents: [DOC] };
 const org = { id: "org-1", slug: "c", name: "C", custom_domain: "old.test", domain_config: { redirects } };
 
 let verified: Array<typeof org>;
 let writes: any[];
 let body: Record<string, unknown>;
+let session: { user?: { id: string } };
 
 const request = vi.fn(async (cmd: any) => {
   const { path, params, method, body: sent } = cmd();
@@ -18,6 +20,8 @@ const request = vi.fn(async (cmd: any) => {
 });
 
 vi.stubGlobal("getTypedDirectus", () => ({ request }));
+vi.stubGlobal("getUserSession", async () => session);
+vi.stubGlobal("getRouterParam", (event: any) => event.id);
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
 vi.stubGlobal("useRuntimeConfig", () => ({ public: { mainDomain: "app.platform.com", directus: { url: "https://cms.platform.com/" } } }));
 vi.stubGlobal("getRequestHost", (event: any) => event.host);
@@ -28,13 +32,21 @@ vi.stubGlobal("sendRedirect", (event: any, location: string, status: number) => 
 });
 vi.stubGlobal("setResponseStatus", (event: any, status: number) => (event.status = status));
 vi.stubGlobal("setResponseHeader", () => {});
-vi.stubGlobal("createError", (e: { message: string }) => Object.assign(new Error(e.message), e));
+vi.stubGlobal("createError", (e: { message?: string; statusMessage?: string }) => Object.assign(new Error(e.message ?? e.statusMessage), e));
 vi.stubGlobal("readBody", async () => body);
 vi.stubGlobal("checkAdminAccess", async () => ({ isAdmin: true }));
 
 const middleware = (await import("#core/server/middleware/legacy-redirects")).default as unknown as (e: any) => Promise<unknown>;
 const connect = (await import("#core/server/api/domains/connect.post")).default as unknown as (e: any) => Promise<unknown>;
 const { invalidateHostCache, resolveOrgForHost } = await import("#core/server/utils/host-resolver");
+
+const fileRoute = (await import("#core/server/routes/files/[id].get")).default as unknown as (e: any) => Promise<unknown>;
+
+async function openFile(id: string) {
+  const event: any = { id };
+  await fileRoute(event);
+  return event;
+}
 
 async function hit(host: string, path: string, method = "GET") {
   const event: any = { host, path, method };
@@ -85,6 +97,22 @@ describe("an asset host", () => {
       status: 302,
       location: `https://cms.platform.com/assets/${ID}?width=400`,
     });
+  });
+
+  it("sends a document to the community's own domain, which asks for sign-in", async () => {
+    const event = await hit("admin.old.test", `/assets/${DOC}/minutes.pdf?download`);
+    expect(event).toMatchObject({ status: 302, location: `https://old.test/files/${DOC}` });
+
+    session = {};
+    expect(await openFile(DOC)).toMatchObject({ status: 302, location: `/auth/login?redirect=%2Ffiles%2F${DOC}` });
+    session = { user: { id: "u" } };
+    expect(await openFile(DOC)).toMatchObject({ status: 302, location: `/api/directus/assets/${DOC}` });
+    await expect(openFile("../items")).rejects.toThrow("File not found");
+  });
+
+  it("treats a map without documents as before", async () => {
+    verified = [{ ...org, domain_config: { redirects: { ...redirects, documents: undefined } as any } }];
+    expect((await hit("admin.old.test", `/assets/${DOC}`)).location).toBe(`https://cms.platform.com/assets/${DOC}`);
   });
 
   it.each(["/assets/ffffffff-1111-2222-3333-444455556666", "/", "/items/people", "/corporation"])("answers 410 for %s", async (path) => {
