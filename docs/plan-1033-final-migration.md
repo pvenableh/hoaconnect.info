@@ -282,3 +282,14 @@ New packages, before cutover continues:
 | **M3f** | Build: themed page rendering and the new blocks, with tests | Sonnet | 200k | Kit and tests green; one page renders themed at 375 and 1440 |
 | **M3g** | Rework the 10 pages onto the new blocks (update in place, drafts) | Sonnet | 120k | Side-by-side with legacy for every page |
 | **M3s** | Review and walkthrough with Peter | Opus | 80k | Peter accepts the pages |
+
+**M3e spec (Sonnet), `e5ae9886`, `cf2fc755`.** `docs/spec-page-themes.md`: themed rendering, blocks
+banner / info cards / option cards / compare with a shared section head, the 10-page mapping. Conductor
+took all six recommendations (members' pages lose the dock for a dashboard link; votes are closed;
+access-control PDFs in a members' document folder; landing blocks later; no counted votes; pages stay
+members only).
+
+**M3f build (Sonnet), `c4520f86`..`9b01cafd`.** Every page renders in its community's site theme; the
+four blocks with safe links, closed-vote rule, kit section and demo page. Full suite 8,728 and
+typecheck green. Step 4 (editor) not built: the editor keeps the new blocks and says they can't be
+edited yet. New package **M3h** (Sonnet, 150k) builds it, beside **M3g**.
