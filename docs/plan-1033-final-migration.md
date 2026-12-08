@@ -262,3 +262,8 @@ them private. Old emails' links to the minutes answer "sign in"; the 5 images in
 loading at M5a shutdown, while the pages themselves keep them for members.
 
 Status: M1, M2 and M3 done. Next is Peter: read the runbook, publish pages, then cutover (M4b).
+
+**Peter, 2026-12-08: old email images public.** The 5 vote-page images that old emails embed (elevator
+Option 3 A and B, Opt 1 A, Blink doorbell, storage locker rendering) lost their `record-page` mark and
+moved to `1033 Lenox › Images`; each now answers 200 anonymously, and pages still show them. Old values
+in `logs/1033-migration-public-images.md`. Not public now: 8 (the 2023 meeting agendas and minutes, PDFs).
