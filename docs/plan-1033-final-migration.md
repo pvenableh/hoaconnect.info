@@ -223,3 +223,7 @@ checks passed; second dry run skips all six. All 12 pages now exist as drafts.
 
 **M2d cleanup (Sonnet), `8477f626`, dry run only.** Would delete "[TEST 3]" `4991cc93…` and
 "[TEST 4]" `90e0e501…` with 10 recipient and 54 activity rows; nothing else. Waits on Peter.
+
+**M2d delete, by the conductor on Peter's approval (2026-12-08).** "[TEST 3]" and "[TEST 4]" deleted with
+10 recipient and 54 activity rows; deleted rows' JSON in `logs/1033-migration-cleanup.md`. The org now
+holds 108 emails, the legacy announcement count. Test accounts kept.
