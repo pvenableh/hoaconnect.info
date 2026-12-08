@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
-import { vehicleSpotLabel } from "#core/shared/spaces/vehicles";
+import { vehicleName, vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import type { RunnerSpace } from "#core/app/composables/useSpaces";
 
@@ -197,6 +197,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
               <h1 class="text-3xl font-bold t-text">Unit {{ records.unit.unit_number }}</h1>
               <AppStatusDot :tone="records.unit.status === 'active' ? 'good' : 'neutral'" :label="records.unit.status" class="capitalize" />
             </div>
+            <p v-if="records.unit.mailbox" class="text-sm t-text-secondary mt-1">Mailbox {{ records.unit.mailbox }}</p>
             <p class="text-sm t-text-muted mt-1">Resident records — current occupants and full history.</p>
           </div>
           <span v-if="records.access !== 'admin'" class="type-meta t-text-muted inline-flex items-center gap-1">
@@ -288,7 +289,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
                 <Icon v-else name="lucide:car" class="w-4 h-4 t-text-muted" />
               </div>
               <div class="min-w-0">
-                <p class="text-sm font-medium t-text truncate">{{ [item.year, item.make, item.model].filter(Boolean).join(" ") }}</p>
+                <p class="text-sm font-medium t-text truncate">{{ vehicleName(item) }}</p>
                 <p class="text-xs t-text-muted truncate">
                   <span v-if="item.license_plate">{{ item.license_plate }} · </span>
                   <span v-if="vehicleSpotLabel(item)">{{ vehicleSpotLabel(item) }} · </span>

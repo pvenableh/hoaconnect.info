@@ -55,7 +55,7 @@ export function householdSpecs(orgId: string, who: HouseholdMember) {
     hh_vehicles: {
       collection: "hoa_vehicles",
       filter: { member_id: member, status: { _neq: "archived" } },
-      fields: ["id", "make", "model", "year", "license_plate", "image", "unit_id", ...VEHICLE_SPACE_FIELDS],
+      fields: ["id", "make", "model", "color", "year", "license_plate", "image", "unit_id", ...VEHICLE_SPACE_FIELDS],
       sort: ["make"],
       limit: 100,
     },

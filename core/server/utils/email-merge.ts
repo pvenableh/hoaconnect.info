@@ -11,7 +11,7 @@
  */
 import type { HoaMember, HoaOrganization } from "#core/types/directus";
 import { residencyFor } from "#core/shared/members/residency";
-import { vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";
+import { vehicleName, vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";
 
 export interface MergeField {
   token: string;
@@ -87,7 +87,7 @@ export function resolveMergeFields(
 
   const vehicle = member?.vehicles?.[0];
   const vehicleLabel = vehicle
-    ? [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")
+    ? vehicleName(vehicle)
     : "";
 
   const pet = member?.pets?.[0];

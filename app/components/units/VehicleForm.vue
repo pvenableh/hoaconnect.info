@@ -15,6 +15,7 @@ const { upload, getUrl } = useDirectusFiles();
 const memberId = ref<string>(props.record?.member_id?.id || props.members[0]?.id || "");
 const make = ref(props.record?.make || "");
 const model = ref(props.record?.model || "");
+const color = ref(props.record?.color || "");
 const year = ref(props.record?.year || "");
 const licensePlate = ref(props.record?.license_plate || "");
 // The space replaces the free-text spot (docs/spec-spaces.md, "Vehicles move
@@ -68,6 +69,7 @@ const submit = () => {
     member_id: memberId.value,
     make: make.value.trim(),
     model: model.value || null,
+    color: color.value.trim() || null,
     year: year.value || null,
     license_plate: licensePlate.value || null,
     // Only a space someone chose: an unloaded list never clears one.
@@ -107,6 +109,10 @@ const submit = () => {
       <div>
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Model</label>
         <AppInput v-model="model" placeholder="e.g. Camry" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium t-text-secondary mb-1.5">Color</label>
+        <AppInput v-model="color" placeholder="e.g. Black" />
       </div>
       <div>
         <label class="block text-sm font-medium t-text-secondary mb-1.5">Year</label>

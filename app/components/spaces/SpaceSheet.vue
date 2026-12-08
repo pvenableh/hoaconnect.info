@@ -7,6 +7,7 @@
   the page's, so the table and the sheet share one flow.
 -->
 <script setup lang="ts">
+import { vehicleName } from "#core/shared/spaces/vehicles";
 import { toast } from "vue-sonner";
 import type { RunnerSpace, SpaceAssignment, SpaceMap, SpaceType, SpaceVehicle } from "#core/app/composables/useSpaces";
 import { MAX_SPACE_LABEL_LENGTH, MAX_SPACE_MEMBER_NOTE_LENGTH, MAX_SPACE_NOTES_LENGTH, spaceSheetActions } from "#core/shared/spaces/records";
@@ -147,7 +148,7 @@ async function remove() {
 const actions = computed(() => spaceSheetActions(space.value?.status, history.value.length));
 
 const fmt = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
-const carName = (v: SpaceVehicle) => [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle";
+const carName = (v: SpaceVehicle) => vehicleName(v) || "Vehicle";
 </script>
 
 <template>

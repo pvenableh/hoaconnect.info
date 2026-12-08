@@ -49,6 +49,7 @@ export interface VehicleRecord {
   id: string;
   make?: string | null;
   model?: string | null;
+  color?: string | null;
   year?: string | null;
   license_plate?: string | null;
   /** One of the unit's current spaces (the records route reads its label on the app token). */
@@ -78,7 +79,7 @@ export interface LeaseRecord {
 export interface UnitRecordsResponse {
   access: "admin" | "board" | "member";
   canManage: boolean;
-  unit: { id: string; unit_number?: string | null; status?: string | null };
+  unit: { id: string; unit_number?: string | null; status?: string | null; mailbox?: string | null };
   occupants: OccupantRecord[];
   pets: PetRecord[];
   vehicles: VehicleRecord[];

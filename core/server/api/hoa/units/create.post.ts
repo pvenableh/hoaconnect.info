@@ -1,4 +1,5 @@
 import { createItem } from "@directus/sdk";
+import { mailboxInput } from "#core/shared/units/mailbox";
 
 /**
  * Create a new unit - Admin only
@@ -32,6 +33,7 @@ export default defineEventHandler(async (event) => {
         organization: organizationId,
         unit_number,
         status,
+        mailbox: mailboxInput(body.mailbox),
         sort: 0,
       })
     );

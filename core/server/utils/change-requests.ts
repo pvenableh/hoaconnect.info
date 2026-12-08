@@ -38,7 +38,7 @@ export const KIND_TARGET = {
 } as const satisfies Record<ChangeKind, string>;
 
 // Whitelisted, resident-editable fields per kind.
-const VEHICLE_FIELDS = ["make", "model", "year", "license_plate", "space", "image"];
+const VEHICLE_FIELDS = ["make", "model", "color", "year", "license_plate", "space", "image"];
 const PET_FIELDS = ["name", "type", "breed", "weight", "image"];
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() || null : v == null ? null : String(v));

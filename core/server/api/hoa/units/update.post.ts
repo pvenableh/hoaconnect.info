@@ -1,6 +1,7 @@
 import { readItem, updateItem } from "@directus/sdk";
 import type { HoaOrganization } from "#core/types/directus";
 import { votingWeightInput } from "#core/shared/decisions/weighting";
+import { mailboxInput } from "#core/shared/units/mailbox";
 
 /**
  * Update a unit - Admin only
@@ -62,6 +63,7 @@ export default defineEventHandler(async (event) => {
     if (unit_number !== undefined) updateData.unit_number = unit_number;
     if (status !== undefined) updateData.status = status;
     if (weight && "value" in weight) updateData.voting_weight = weight.value;
+    if (body.mailbox !== undefined) updateData.mailbox = mailboxInput(body.mailbox);
 
     const updatedUnit = await directus.request(
       updateItem("hoa_units", unitId, updateData)

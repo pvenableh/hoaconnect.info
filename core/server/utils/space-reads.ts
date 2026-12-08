@@ -85,7 +85,7 @@ export function spaceHistorySpec(orgId: string, spaceId: string): ReadSpec {
 }
 
 /** A vehicle as the spaces routes read it: enough to place it and show it. */
-export const SPACE_VEHICLE_FIELDS = ["id", "space", "unit_id", "status", "make", "model", "year", "license_plate", "image"] as const;
+export const SPACE_VEHICLE_FIELDS = ["id", "space", "unit_id", "status", "make", "model", "color", "year", "license_plate", "image"] as const;
 
 /**
  * The community's vehicles that point at a space (`spaceId`: only that one).

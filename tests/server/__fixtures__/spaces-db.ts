@@ -140,7 +140,7 @@ export function spacesDb(): Record<string, any[]> {
       { id: "a-foreign", space: "s-foreign", organization: OTHER, unit: "uF1", unit_number: "F1", starts_on: "2026-01-01", ends_on: null, note: null },
     ],
     hoa_vehicles: [
-      { id: "v-o1", organization: ORG, unit_id: "u101", member_id: "mO", space: "s-p1", status: "published", make: "Honda", model: "Fit", year: "2019", license_plate: "OWN-101", image: null },
+      { id: "v-o1", organization: ORG, unit_id: "u101", member_id: "mO", space: "s-p1", status: "published", make: "Honda", model: "Fit", color: "Black", year: "2019", license_plate: "OWN-101", image: null },
       { id: "v-n1", organization: ORG, unit_id: "u102", member_id: "mN", space: "s-p2", status: "published", make: "Tesla", model: "Model 3", year: "2022", license_plate: "NBR-102", image: null },
       { id: "v-n2", organization: ORG, unit_id: "u102", member_id: "mN", space: "s-p1", status: "published", make: "Saab", model: "900", year: "1991", license_plate: "STALE-102", image: null },
       { id: "v-n3", organization: ORG, unit_id: "u102", member_id: "mT", space: "s-p3", status: "archived", make: "Volvo", model: "240", year: "1988", license_plate: "OLD-102", image: null },

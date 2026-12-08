@@ -70,7 +70,7 @@ export function audienceFields(withSuppression: boolean): unknown[] {
     // the rest feeds the unit merge fields.
     { units: ["id", "is_primary_unit", "member_type", "end_date", { unit_id: ["id", "unit_number"] }] },
     // The {{parking_spot}} token reads the space's label (email-merge.ts).
-    { vehicles: ["id", "make", "model", "year", "license_plate", "unit_id", { space: ["id", "label", "current_unit"] }] },
+    { vehicles: ["id", "make", "model", "color", "year", "license_plate", "unit_id", { space: ["id", "label", "current_unit"] }] },
     { pets: ["id", "name", "type", "breed"] },
   ];
 }

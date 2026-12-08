@@ -204,6 +204,16 @@ describe("POST /api/hoa/units/records", () => {
 });
 
 describe("PATCH /api/hoa/units/records", () => {
+  it("saves a vehicle's color on add and on change, and clears it", async () => {
+    await call("create", { body: { ...VEHICLE, record: { ...VEHICLE.record, color: " Black " } } });
+    expect(state.db.hoa_vehicles!.at(-1)).toMatchObject({ color: "Black" });
+    const patch = (color: string | null) => call("patch", { body: { orgId: ORG, id: U.vehicle, kind: "vehicle", patch: { color } } });
+    await patch("Red");
+    expect(state.db.hoa_vehicles!.find((v) => v.id === U.vehicle)).toMatchObject({ color: "Red" });
+    await patch(null);
+    expect(state.db.hoa_vehicles!.find((v) => v.id === U.vehicle)!.color).toBeNull();
+  });
+
   it("changes a pet or vehicle, and ends one on move-out", async () => {
     await call("patch", { body: PATCH });
     expect(state.db.hoa_pets!.find((p) => p.id === U.pet)).toMatchObject({ breed: "Labrador", member_id: ID.memberBob });

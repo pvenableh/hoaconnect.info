@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
   let unit: any;
   try {
     unit = await directus.request(
-      readItem("hoa_units", unitId, { fields: ["id", "unit_number", "status", "organization"] })
+      readItem("hoa_units", unitId, { fields: ["id", "unit_number", "status", "mailbox", "organization"] })
     );
   } catch {
     throw createError({ statusCode: 404, message: "Unit not found" });
@@ -146,7 +146,7 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_vehicles", {
         filter: { unit_id: { _eq: unitId }, organization: { _eq: orgId } },
-        fields: ["id", "make", "model", "year", "license_plate", "image", "status", "start_date", "end_date", "unit_id",
+        fields: ["id", "make", "model", "color", "year", "license_plate", "image", "status", "start_date", "end_date", "unit_id",
           // Dotted, as the other space reads name them; the SDK's field type has no dotted paths.
           ...(VEHICLE_SPACE_FIELDS as unknown as "space"[]),
           { member_id: ["id", "first_name", "last_name"] }],
@@ -175,7 +175,7 @@ export default defineEventHandler(async (event) => {
   return {
     access: canViewAll ? (admin.isAdmin ? "admin" : "board") : "member",
     canManage: admin.isAdmin, // only admins write; board + members are read-only
-    unit: { id: unit.id, unit_number: unit.unit_number, status: unit.status },
+    unit: { id: unit.id, unit_number: unit.unit_number, status: unit.status, mailbox: unit.mailbox ?? null },
     occupants: visible(occupants as any),
     pets: visible(pets as any),
     vehicles: visible(vehicles as any).map((v: any) => withVehicleSpace(v, occupiesNow ? [unitId] : [])),

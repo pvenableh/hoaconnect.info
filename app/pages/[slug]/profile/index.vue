@@ -3,7 +3,7 @@ import { toast } from "vue-sonner";
 import { Label } from "@/components/ui/label";
 import type { ChangeKind, ChangeAction, HouseholdLease } from "#core/app/composables/useChangeRequests";
 import { LEASE_DOCUMENT_MAX_BYTES, leaseDay, leaseRequestLine } from "#core/shared/units/lease-requests";
-import { vehicleSpotLabel, vehicleUnitId } from "#core/shared/spaces/vehicles";
+import { vehicleName, vehicleSpotLabel, vehicleUnitId } from "#core/shared/spaces/vehicles";
 
 const { confirm } = useConfirm();
 
@@ -131,7 +131,7 @@ const openAddVehicle = () => {
     kind: "vehicle",
     action: "create",
     title: "Add a vehicle",
-    fields: { make: "", model: "", year: "", license_plate: "", space: "", ...unitField() },
+    fields: { make: "", model: "", color: "", year: "", license_plate: "", space: "", ...unitField() },
   };
   note.value = "";
   void loadMySpaces();
@@ -145,7 +145,7 @@ const openEditVehicle = (v: any) => {
     targetId: v.id,
     title: "Edit vehicle",
     unitId: vehicleUnitId(v),
-    fields: { year: v.year ?? "", make: v.make ?? "", model: v.model ?? "", license_plate: v.license_plate ?? "", space: v.space?.id ?? "" },
+    fields: { year: v.year ?? "", make: v.make ?? "", model: v.model ?? "", color: v.color ?? "", license_plate: v.license_plate ?? "", space: v.space?.id ?? "" },
   };
   note.value = "";
   void loadMySpaces();
@@ -360,7 +360,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
           <ul v-if="data?.vehicles?.length" class="divide-y t-border">
             <li v-for="v in data.vehicles" :key="v.id" class="py-2.5 flex items-center justify-between gap-3">
               <div class="text-sm">
-                <span class="font-medium">{{ [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle" }}</span>
+                <span class="font-medium">{{ vehicleName(v) || "Vehicle" }}</span>
                 <span class="t-text-muted"
                   ><template v-if="v.license_plate"> · {{ v.license_plate }}</template
                   ><template v-if="vehicleSpotLabel(v)"> · {{ vehicleSpotLabel(v) }}</template></span
@@ -369,7 +369,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
               </div>
               <span class="flex shrink-0 gap-1">
                 <AppButton variant="ghost" size="sm" :disabled="pendingTargetIds.has(v.id)" @click="openEditVehicle(v)">Edit</AppButton>
-                <AppButton variant="ghost" size="sm" @click="requestRemoval('vehicle', v.id, [v.make, v.model].filter(Boolean).join(' ') || 'this vehicle')">Remove</AppButton>
+                <AppButton variant="ghost" size="sm" @click="requestRemoval('vehicle', v.id, vehicleName({ color: v.color, make: v.make, model: v.model }) || 'this vehicle')">Remove</AppButton>
               </span>
             </li>
           </ul>
@@ -498,6 +498,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
               <div class="space-y-1.5"><Label>Model</Label><AppInput v-model="editor.fields.model" /></div>
             </div>
             <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1.5"><Label>Color</Label><AppInput v-model="editor.fields.color" /></div>
               <div class="space-y-1.5"><Label>License plate</Label><AppInput v-model="editor.fields.license_plate" /></div>
               <div class="space-y-1.5">
                 <Label>Space</Label>

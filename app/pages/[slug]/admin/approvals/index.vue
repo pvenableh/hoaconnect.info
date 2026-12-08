@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vehicleName } from "#core/shared/spaces/vehicles";
 import { toast } from "vue-sonner";
 import { leaseRequestLine } from "#core/shared/units/lease-requests";
 
@@ -62,7 +63,7 @@ const summarize = (r: any): string => {
   }
   if (r.kind === "vehicle") {
     if (r.action === "delete") return "Remove this vehicle";
-    return `${[p.year, p.make, p.model].filter(Boolean).join(" ")}${p.license_plate ? " · " + p.license_plate : ""}${spotOf(p)}${p.unit_number ? " · Unit " + p.unit_number : ""}`;
+    return `${vehicleName(p)}${p.license_plate ? " · " + p.license_plate : ""}${spotOf(p)}${p.unit_number ? " · Unit " + p.unit_number : ""}`;
   }
   if (r.kind === "pet") {
     if (r.action === "delete") return "Remove this pet";

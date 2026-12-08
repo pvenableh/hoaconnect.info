@@ -13,6 +13,7 @@
 //
 // getTypedDirectus is auto-imported from server/utils/directus.ts.
 
+import { vehicleName } from "#core/shared/spaces/vehicles";
 import { readItems } from "@directus/sdk";
 import { withOpenBalances } from "./member-balance";
 import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
@@ -186,7 +187,7 @@ async function buildMemberContext(orgId: string, id: string): Promise<string | n
         getTypedDirectus().request(
           (readItems as any)("hoa_vehicles", {
             filter: { member_id: { _eq: id } },
-            fields: ["make", "model", "year", "license_plate"],
+            fields: ["make", "model", "color", "year", "license_plate"],
             limit: 6,
           })
         ) as Promise<any[]>,
@@ -224,7 +225,7 @@ async function buildMemberContext(orgId: string, id: string): Promise<string | n
   if (units.length) lines.push(`- Units on file: ${units.length}`);
   if (vehicles.length) {
     lines.push(
-      `- Vehicles: ${vehicles.map((v) => clip([v.year, v.make, v.model].filter(Boolean).join(" ") + (v.license_plate ? ` (${v.license_plate})` : ""), 40)).join("; ")}`
+      `- Vehicles: ${vehicles.map((v) => clip(vehicleName(v) + (v.license_plate ? ` (${v.license_plate})` : ""), 40)).join("; ")}`
     );
   }
   if (pets.length) {

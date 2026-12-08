@@ -55,6 +55,7 @@ const vehicleFields = {
   ...common,
   make: z.string().trim().min(1, "Give the vehicle a make.").max(200),
   model: text(200),
+  color: text(60),
   year: text(10),
   license_plate: text(40),
   /** The free-text spot is gone: a vehicle names one of its unit's spaces instead. */

@@ -21,6 +21,7 @@ export interface SpaceVehicleOut {
   readonly id: string;
   readonly make: string | null;
   readonly model: string | null;
+  readonly color: string | null;
   readonly year: string | null;
   readonly license_plate: string | null;
   /** The photo's file id, served by the asset proxy. */
@@ -73,11 +74,17 @@ export function vehicleSpotLabel(v: { space?: unknown } | null | undefined): str
   return v?.space && typeof v.space === "object" ? text((v.space as Record<string, unknown>).label) : null;
 }
 
+/** "2015 Black Volvo XC70": whatever of it is on file, else "". */
+export function vehicleName(v: { year?: unknown; color?: unknown; make?: unknown; model?: unknown } | null | undefined): string {
+  return [v?.year, v?.color, v?.make, v?.model].filter(Boolean).join(" ");
+}
+
 export function spaceVehicleOut(v: any): SpaceVehicleOut {
   return {
     id: String(v?.id ?? ""),
     make: text(v?.make),
     model: text(v?.model),
+    color: text(v?.color),
     year: text(v?.year),
     license_plate: text(v?.license_plate),
     image: refId(v?.image),

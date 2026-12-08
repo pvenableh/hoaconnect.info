@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vehicleName } from "#core/shared/spaces/vehicles";
 /**
  * My spaces (docs/spec-spaces.md, "Pages" › Member): the parking, storage and
  * other spaces assigned to the units the caller currently occupies, each as a
@@ -58,7 +59,7 @@ const imageOf = (m: SpaceMap) => (m.image ? spacesApi.mapImageUrl(m.image) : nul
 const { getUrl } = useDirectusFiles();
 const since = (d: string | null) =>
   d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null;
-const carName = (v: { year: string | null; make: string | null; model: string | null }) => [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle";
+const carName = (v: { year: string | null; color: string | null; make: string | null; model: string | null }) => vehicleName(v) || "Vehicle";
 
 useHead({ title: "Spaces" });
 </script>

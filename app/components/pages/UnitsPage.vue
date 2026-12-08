@@ -23,18 +23,19 @@ const hubLabel = navEntry(navEntry("units")?.section ?? "")?.label;
 const { list: listCharges } = useDirectusItems("payment_requests");
 
 // Secured API functions for write operations (admin-only)
-const createUnit = async (data: { unit_number: string; status: string; organization: string }) => {
+const createUnit = async (data: { unit_number: string; status: string; mailbox: string; organization: string }) => {
   return await $fetch("/api/hoa/units/create", {
     method: "POST",
     body: {
       organizationId: data.organization,
       unit_number: data.unit_number,
       status: data.status,
+      mailbox: data.mailbox,
     },
   });
 };
 
-const updateUnit = async (unitId: string, data: { unit_number?: string; status?: string; voting_weight?: string | number | null }) => {
+const updateUnit = async (unitId: string, data: { unit_number?: string; status?: string; voting_weight?: string | number | null; mailbox?: string }) => {
   return await $fetch("/api/hoa/units/update", {
     method: "POST",
     body: {
@@ -74,7 +75,7 @@ const {
 
     try {
       const query = {
-        fields: ["id", "unit_number", "status", "voting_weight"],
+        fields: ["id", "unit_number", "status", "voting_weight", "mailbox"],
         filter: {
           organization: { _eq: orgId.value },
           status: { _in: ["active", "inactive"] as ("active" | "inactive")[] },
@@ -131,12 +132,14 @@ const form = reactive({
   unit_number: "",
   status: "active",
   voting_weight: "",
+  mailbox: "",
 });
 
 const resetForm = () => {
   form.unit_number = "";
   form.status = "active";
   form.voting_weight = "";
+  form.mailbox = "";
   editingId.value = null;
 };
 
@@ -249,6 +252,7 @@ const handleEdit = (unit: any) => {
   form.unit_number = unit.unit_number;
   form.status = unit.status;
   form.voting_weight = weightText(unit.voting_weight);
+  form.mailbox = unit.mailbox ?? "";
   editingId.value = unit.id;
   showModal.value = true;
 };
@@ -276,12 +280,14 @@ const handleSubmit = async () => {
         unit_number: form.unit_number,
         status: form.status,
         voting_weight: weight && "value" in weight ? weight.value : null,
+        mailbox: form.mailbox,
       });
       toast.success("Unit updated");
     } else {
       await createUnit({
         unit_number: form.unit_number,
         status: form.status,
+        mailbox: form.mailbox,
         organization: orgId.value,
       });
       toast.success("Unit added");
@@ -500,6 +506,11 @@ const handleDelete = async (id: string) => {
               <div class="grid gap-2">
                 <Label for="unit-number">Unit Number *</Label>
                 <AppInput id="unit-number" v-model="form.unit_number" placeholder="101" />
+              </div>
+
+              <div class="grid gap-2">
+                <Label for="unit-mailbox">Mailbox</Label>
+                <AppInput id="unit-mailbox" v-model="form.mailbox" placeholder="e.g. 12" />
               </div>
 
               <div v-if="editingId" class="grid gap-2">

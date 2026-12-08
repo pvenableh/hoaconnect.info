@@ -220,14 +220,15 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
     },
   }),
   direct("hoa_units", "Units", BOTH, {
-    // `unit_number`, not `name` — hoa_units carries the number and the status
-    // and nothing else. The JSON beside it is the whole row either way; these
+    // `unit_number`, not `name` — hoa_units carries the number, the status
+    // and the mailbox. The JSON beside it is the whole row either way; these
     // columns only have to be the ones a person would open a spreadsheet for.
     csv: {
       file: "units.csv",
       columns: [
         { header: "Unit", path: "unit_number" },
         { header: "Status", path: "status" },
+        { header: "Mailbox", path: "mailbox" },
       ],
     },
   }),
