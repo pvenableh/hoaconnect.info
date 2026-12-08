@@ -1,0 +1,175 @@
+# Plan: the final 1033 Lenox migration and legacy shutdown
+
+> Drafted 2026-12-08 on `main` at `2c1d2cd8`. Status: **not started; §6 decisions open.**
+>
+> Run by a **conductor session on Opus** that hands each package to a nested session. See §7 before starting.
+
+**Start with:** `You are the conductor for docs/plan-1033-final-migration.md. Read that file, then run M1a and M1b side by side and M1c after them; stop for Peter only where §7 says.`
+
+Closes [plan-1033-legacy-migration.md](plan-1033-legacy-migration.md) (data, done 2026-12-05) and
+[plan-1033-finance-migration.md](plan-1033-finance-migration.md) (F2 balances and F3 still open).
+Those two moved the community's records. This plan moves what is left, replaces the legacy site,
+points the domain at HOA Connect, and turns the legacy system off.
+
+Source: legacy Nuxt site `~/Sites/1033/1033` (serving `www.1033lenox.com` from Vercel) and its
+Directus (`1033_DIRECTUS_URL`, 86 collections, 501 files, 786 MB).
+Target: HOA Connect, organization `1033-lenox` (`5f00fc6d-467d-4794-b1c0-b08b3088217c`).
+
+## 1. Done means
+
+1. Every legacy collection has a recorded verdict: moved, turned into a report, archived only, or empty.
+2. A complete, checksummed archive of the legacy Directus (schema, every row, every file) exists outside it.
+3. `1033lenox.com` serves the HOA Connect org; old links that were emailed to residents still land somewhere sensible.
+4. No email, webhook or login depends on the legacy system.
+5. The legacy Vercel project and Directus are off, and the `1033_DIRECTUS_*` keys are gone from `.env`.
+
+## 2. Where it stands (read live, 2026-12-08)
+
+**Data already in HOA Connect:** units 28, members 89 (62 active, 27 archived; 5 with logins), unit
+links, vehicles, pets, spaces, 17 meetings with attendees and files, 25 board terms, 2 presentations,
+1 lease, 110 emails with recipients and activity, 2 vendors, 1 project, 5 requests, 11 house rules,
+7 governing documents, 3 funds, 7 finance reports.
+
+**Drift since 2026-12-05:** almost none. No legacy collection changed except `email_activity`
+(10,345 rows, last write 2026-12-07). So SendGrid's event webhook still posts to the legacy site;
+it has to be re-pointed at cutover and the tail copied after.
+
+**Still open on the target:**
+
+| Item | State |
+|---|---|
+| Finance reports | 7, all still `draft` |
+| Fund opening balances | all three 0 with no date (waiting on November statements) |
+| Finance F3 verification | not run |
+| `hoa_pages` | 0 rows; the legacy site's content pages have no counterpart |
+| Custom domain | not connected; `1033lenox.com` still serves the legacy Vercel project |
+| Invitations | 0; 57 active members have no login |
+| Test data | 2 test accounts and 2 "[TEST]" sends sit in the org |
+
+**Legacy data never moved** (each needs a verdict in §6): vehicle `color` (35) and `state` (1), unit
+`mailbox` (3), people `url` (6) and `image` (1), 5 meeting ↔ announcement links, 2 channels with 19
+messages and 14 reactions, 2 tasks, 2 notices, 950 transactions, 44 monthly statements, 11 reserve
+snapshots, 9 violation reports, 16 payee vendors, `features` (31 images), `renderings` (9),
+`newsletters` (1), 11 legacy logins (3 active) with 9 user ↔ unit links.
+
+**Legacy site:** 85 page files, 86 server routes. Roughly:
+
+| Group | Pages | Likely home |
+|---|---|---|
+| Portal (dashboard, feed, meetings, announcements, requests, projects, tasks, units, documents, channels, account, admin/*) | about 45 | HOA Connect already has each; no port |
+| Finance engine (`financials/*`, `my-finances`, 18 admin finance routes) | about 20 | Dropped, by the finance plan's rule |
+| Written project pages (`access-control`, `security`, `door-numbers`, `doorbell-cameras`, `elevator-interiors`, `exterior-floor-colors`, `paint-railings`, `storage-lockers`, `volunteer`, `2024-budget-surplus`, `welcome`, `intro`) | 12, about 6,700 lines | `hoa_pages` |
+| Public site (`index`, `board-meetings`, `rules-regulations/*`, `corporation`, `parking-garage`) | 7 | Org landing, Meetings, Rules, Governing, Spaces |
+| Links residents were emailed (`announcements/email/[url]`, `presentations/[url]`) | 2 patterns | Redirects |
+| One-offs (camera streams, Swiftlane event viewer, GA analytics, public polls with 0 rows) | | Dropped unless §6 says otherwise |
+
+## 3. Rules for every package
+
+The eight rules of the legacy plan still hold: never clobber the target, dry run first, idempotent,
+no logins created, no email sent, scripts under `scripts/migrate-1033/` on `scripts/lib/migrate-1033.ts`,
+each real run appended to `logs/1033-migration-<name>.md`. Changed or added here:
+
+1. **Schema changes are allowed, one at a time.** A script with `--dry-run`; Peter approves each apply.
+2. **Legacy is read-only to us until M5.** Every package before that sends it only `GET`s.
+3. **Nothing outward without Peter:** DNS, Vercel domains, SendGrid settings, invitations, publishing a
+   report or page, deleting anything on either side.
+4. **Pages are written content, not ported Vue.** A legacy page becomes `hoa_pages` blocks and
+   copied images. Anything a page needs that blocks cannot do is listed, not built.
+5. **App code changes stay general.** If the cutover needs a feature (redirects on a custom domain),
+   it is built for every community, with tests.
+
+## 4. Phases and packages
+
+Models: **Haiku** for read-only censuses; **Sonnet** for every build package; **Opus** for the
+conductor and each review. **Never Fable**: if Opus fails a package twice, the conductor stops and
+tells Peter.
+
+| ID | Package | Model | Budget | Done when |
+|---|---|---|---|---|
+| **M0** | Peter answers §6 | conductor | 20k | §6 reads "Decided" on every row |
+| **M1a** | Site census: every legacy page and server route → HOA Connect route, `hoa_pages` page, redirect, or dropped. Lists each written page's sections and images. | Haiku | 100k | Table in `docs/spec-1033-final-migration.md` §1; every file has a row |
+| **M1b** | Data census: fresh counts for all 86 collections against the target; every existing phase script run with `--dry`. One verdict per collection. | Haiku | 80k | Spec §2; every dry run reports zero creates or the gap is listed |
+| **M1c** | Spec: build order for M2 to M4, block mapping for the 12 pages, how old links redirect on a custom domain (default: a map in `hoa_organizations.domain_config`, no new field), the cutover runbook outline | Sonnet | 120k | Spec committed; open questions each carry a recommendation |
+| **M2a** | Full archive: `final-archive.ts` writes the schema snapshot, every collection as JSON (users without passwords or tokens), all 501 files, and a manifest with counts and SHA-256 | Sonnet | 100k | Manifest counts equal live counts; a verify pass re-hashes every file |
+| **M2b** | Leftovers, as §6 decides: schema scripts for the new fields (**Peter approves each apply**), then the fill; meeting ↔ announcement links; photos | Sonnet | 120k | Second dry run reports zero creates and zero fills |
+| **M2c** | Finance close: board-only transaction listings if decided; opening balances once Peter has the statements (`finance2-funds.ts`); F3 verification | Sonnet | 120k | F3 results written under "Built" in the finance plan |
+| **M2d** | Target cleanup: list the test accounts, test sends and anything else not from legacy or real use (**Peter approves the delete**) | Sonnet | 60k | Org holds only legacy and real rows; counts in the run log |
+| **M2r** | Review | Opus | 80k | Full suite and typecheck once; spot check of 20 rows against the archive |
+| **M3a** | Landing parity: the org's public landing against the legacy home page; `features` and `renderings` images copied to the public folder | Sonnet | 120k | Side-by-side screenshots at 375 and 1440 |
+| **M3b, M3c** | The 12 written pages as **draft** `hoa_pages`, six per package, disjoint | Sonnet | 150k each | Each page renders for an admin; image count equals the census |
+| **M3d** | Old-link redirects on a custom domain, built per spec, with tests; the 1033 map loaded | Sonnet | 120k | Every legacy path in the census answers 200 or a redirect on a local host override |
+| **M3r** | Review and walkthrough | Opus | 80k | Screenshots, light and dark; Peter publishes the pages he wants |
+| **M4a** | Cutover runbook `docs/runbook-1033-cutover.md`: each step, who does it, how to check it, how to back out | Sonnet | 80k | Peter has read it; a rehearsal of the script steps ran with `--dry` |
+| **M4b** | Cutover, with Peter (§5) | conductor | 60k | `1033lenox.com` serves the org; a test send's events land in HOA Connect |
+| **M4c** | After-cutover check: counts, redirects from a list of real emailed links, sign-in, a member's view | Sonnet | 80k | Results under §8 |
+| **M5a** | Shutdown, after the soak: last `email_activity` tail, archive refreshed and re-verified, then Peter turns off the legacy Vercel project and Directus | Sonnet | 60k | Legacy URLs answer from HOA Connect or not at all |
+| **M5b** | Tidy: remove `1033_DIRECTUS_*` from `.env` and `.env.example`, make the migrate scripts refuse to run, update ROADMAP and the two older plans | Haiku | 40k | `grep 1033_DIRECTUS` finds only docs |
+| **M5r** | Final review | Opus | 60k | §1's five lines each checked and written into §8 |
+
+Order: M1, then M2 and M3 side by side (scripts against data; app code and pages), then M4, a soak,
+then M5. M2c's opening balances wait on Peter's statements and do not block anything else.
+About 2.0M tokens of worker budget in all.
+
+## 5. Cutover (M4b), in order
+
+Peter does every step marked **P**; the conductor checks each one before the next.
+
+1. **P** Legacy Directus roles set read-only (or the site put in maintenance), so nothing new lands there.
+2. Final delta: every phase script `--dry`, then real where it reports a create. Archive refreshed.
+3. **P** `1033lenox.com` and `www` added to the HOA Connect Vercel project; DNS changed; domain connected and verified in Settings → Custom domain.
+4. **P** SendGrid: event webhook pointed at HOA Connect; sender domain checked against the org's email settings.
+5. Redirect map live; the emailed-link list walked.
+6. **P** Invitations sent (the board first, by default).
+7. Back-out, until step 6: point DNS back. Nothing in the target is destroyed by any step.
+
+## 6. Decisions for Peter
+
+Each has a default the conductor takes if Peter says "take the defaults".
+
+| # | Question | Default |
+|---|---|---|
+| 1 | Vehicle `color` and `state`: add the two fields to `hoa_vehicles`? | **Yes.** Every community with parking wants them. Two schema applies. |
+| 2 | Unit `mailbox` (3 values), people `url` and `image` | Archive only |
+| 3 | Channels, messages, reactions, tasks, notices (test chatter between staff logins) | Archive only |
+| 4 | Transaction detail: two board-only PDF listings (2025, 2026), since the rows otherwise live only in the archive | **Yes**, board audience, draft |
+| 5 | 2023 reserve snapshots and the 9 violation reports | Archive only |
+| 6 | The 12 written pages: all of them, or only the ones still current? | All, as drafts; Peter publishes |
+| 7 | Camera streams, Swiftlane event viewer, GA analytics dashboard | Dropped |
+| 8 | Where the archive lives | `~/Sites/1033/archive-<date>/`, plus a copy wherever Peter keeps backups |
+| 9 | Who is invited at cutover | The five 2026 directors; everyone else when Peter says |
+| 10 | The two test accounts and two test sends in the org | Deleted in M2d |
+| 11 | Soak before shutdown | 30 days read-only, then M5 |
+| 12 | The legacy git repo | Kept, archived on GitHub; not deleted |
+
+Only Peter can supply: the November 2026 bank statements (three balances and a date), and the DNS,
+Vercel and SendGrid steps in §5.
+
+## 7. How the conductor runs it
+
+Same conventions as [plan-calm-shell.md](plan-calm-shell.md) §7 and [plan-funds-and-ar.md](plan-funds-and-ar.md) §8. In short:
+
+- The conductor runs on **Opus** and writes no code. It reads this file, the spec, run-log entries and `git diff --stat`, and opens a file only to settle a question.
+- One package, one fresh nested session on the model in §4, never a fork of the conductor. A worker sends searches to Explore subagents and reads only what its brief names.
+- A worker reports in ten lines: what changed, the check it ran and its result, what is left. At 80% of budget it commits and stops.
+- A report is a claim. For data packages the conductor re-reads the counts itself with one `GET` per collection.
+- Checks sized to the change: per package, lint and tests on touched files. The full suite and typecheck run once, in each review.
+- **Run to the end without asking between packages.** Stop only for: a schema or permission apply, a delete, a publish, a send, a step marked **P** in §5, an open row in §6, or Opus failing a package twice.
+- While stopped for Peter, keep running every package that does not depend on the answer.
+- Commit to local `main`. Never push. `logs/` is gitignored; the archive never enters the repo.
+- One writer per set of files. M2 packages each own one script file; M3b and M3c own disjoint pages; M3d is the only package that edits app code outside pages.
+
+**Brief template**
+
+```text
+You are running package <ID> of docs/plan-1033-final-migration.md in the HOA Connect repo. Model: <Haiku | Sonnet | Opus>.
+Budget: <N>k tokens. Read docs/spec-1033-final-migration.md section <S> and only the files it names.
+Do not survey the repo; send any search to an Explore subagent.
+Legacy site: ~/Sites/1033/1033 (read only). Legacy Directus: 1033_DIRECTUS_URL, GET only.
+Done means: <the package's done-when line>.
+Constraints: --dry first and read its output; never overwrite a target row; send no email; no schema apply, delete or publish without Peter; never edit app/components/ui.
+Finish with a ten-line report and a local commit. Do not push.
+```
+
+## 8. Run log
+
+Nothing yet.
