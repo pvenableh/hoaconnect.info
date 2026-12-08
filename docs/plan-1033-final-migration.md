@@ -135,7 +135,7 @@ Peter does every step marked **P**; the conductor checks each one before the nex
 | 4 | Transaction detail | **Yes**: two board-only PDF listings (2025, 2026 Jan–May) as draft financial reports |
 | 5 | 2023 reserve snapshots and the 9 violation reports | Archive only |
 | 6 | The 12 written pages | All 12, as drafts; Peter publishes |
-| 7 | Camera streams, Swiftlane viewer, GA dashboard | Doorbell cameras **dropped**. Swiftlane: **already built** in HOA Connect (Connections, `core/server/connections/swiftlane.ts`; 1033's connection active since 2026-12-05), so the legacy viewer maps to Security, no port. GA and a user activity report for org admins: **a future platform feature**, entered in ROADMAP, not built here. |
+| 7 | Camera streams, Swiftlane viewer, GA dashboard | The live camera streams (`server/api/camera/*`) **dropped**. The `doorbell-cameras` page is a vote, not a feature: it migrates like the other vote pages (Peter, 2026-12-08; M3c built it). Swiftlane: **already built** in HOA Connect (Connections, `core/server/connections/swiftlane.ts`; 1033's connection active since 2026-12-05), so the legacy viewer maps to Security, no port. GA and a user activity report for org admins: **a future platform feature**, entered in ROADMAP, not built here. |
 | 8 | Where the archive lives | `~/Sites/1033/archive-<date>/`, never in git; Peter copies it to his backups |
 | 9 | Who is invited at cutover | **No one.** Peter sends invitations himself from Members; §5 step 6 is dropped |
 | 10 | Test accounts and test sends | **Keep** the two test accounts (Oscar, Obie). Delete only the two "[TEST]" sends, on Peter's OK in M2d |
@@ -205,3 +205,21 @@ connect at cutover. Merges after M3r.
 
 **Peter, 2026-12-08:** approved both schema applies (`hoa_vehicles.color`, `hoa_units.mailbox`) and
 the real phase 7 run (one new activity event). Relayed to M2b.
+
+**M2b leftovers (Sonnet), `4592d33f`; applies by the conductor.** M2b's own permission mode refused
+the applies, so the conductor ran them in its session on Peter's approval: `hoa_vehicles.color` and
+`hoa_units.mailbox` created (no permission rows needed changing), types `70c6a6cf`. Phase 1 filled 3
+mailboxes and 34 colors (one 503 "Under pressure" mid-run; the re-run finished it). Phase 7 wrote the
+one new activity event. Phase 12: Peter's user already has an avatar, left as is. Second `--dry` of
+phases 1, 6, 7 and 12: zero creates, zero fills. PCCM56 stays deleted.
+
+**M3a landing (Sonnet), `2dc62dfc`.** 28 gallery images and 3 listing links filled where empty, nothing
+overwritten. 14 differences from the legacy home and screenshots in `logs/1033-landing/`. The gallery
+shows only once Peter adds a Gallery section in the landing builder.
+
+**M3c pages B (Sonnet), `423f5d79`.** paint-railings, door-numbers, doorbell-cameras,
+elevator-interiors, exterior-floor-colors, access-control as members-only drafts, 25 images; data
+checks passed; second dry run skips all six. All 12 pages now exist as drafts.
+
+**M2d cleanup (Sonnet), `8477f626`, dry run only.** Would delete "[TEST 3]" `4991cc93…` and
+"[TEST 4]" `90e0e501…` with 10 recipient and 54 activity rows; nothing else. Waits on Peter.
