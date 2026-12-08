@@ -206,6 +206,8 @@ editor must then show a new block as "edit not yet available" and keep it intact
 
 ## 5. Open questions
 
+**Decided 2026-12-08 by the conductor:** every recommendation below is taken.
+
 1. **Members' pages lose the app dock.** Recommend yes: header link back to the dashboard (§1). A dock on a
    themed page mixes two looks.
 2. **Are any 1033 votes still open?** Recommend treating all as closed.
