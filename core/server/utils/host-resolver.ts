@@ -15,6 +15,7 @@
 // invalidation to be immediate and global — it isn't.
 import { readItems } from "@directus/sdk";
 import { hostCandidates, normalizeHost, pickOrgForHost } from "#core/shared/domains/host";
+import { parseRedirects, type DomainRedirects } from "#core/shared/domains/redirects";
 
 export interface ResolvedHostOrg {
   id: string;
@@ -30,14 +31,23 @@ const NEGATIVE_TTL_MS = 15_000;
  *  otherwise let anyone grow the negative cache without limit. */
 const MAX_ENTRIES = 500;
 
+/** What a host resolves to. `redirects` stays out of `ResolvedHostOrg`, which
+ *  is handed to the public (by-domain). */
+interface HostEntry {
+  org: ResolvedHostOrg;
+  redirects: DomainRedirects | null;
+  /** The org's stored custom domain, bare. */
+  domain: string;
+}
+
 interface CacheEntry {
-  value: ResolvedHostOrg | null;
+  value: HostEntry | null;
   expires: number;
 }
 
 const cache = new Map<string, CacheEntry>();
 /** In-flight lookups, so a burst on a cold instance makes ONE Directus call. */
-const inflight = new Map<string, Promise<ResolvedHostOrg | null>>();
+const inflight = new Map<string, Promise<HostEntry | null>>();
 
 function readCache(key: string): CacheEntry | undefined {
   const hit = cache.get(key);
@@ -49,7 +59,7 @@ function readCache(key: string): CacheEntry | undefined {
   return hit;
 }
 
-function writeCache(key: string, value: ResolvedHostOrg | null): void {
+function writeCache(key: string, value: HostEntry | null): void {
   if (cache.size >= MAX_ENTRIES) {
     // Cheap eviction: drop the oldest insertion. Map preserves insertion order,
     // and every entry expires on its own anyway — this only caps memory.
@@ -59,29 +69,68 @@ function writeCache(key: string, value: ResolvedHostOrg | null): void {
   cache.set(key, { value, expires: Date.now() + (value ? TTL_MS : NEGATIVE_TTL_MS) });
 }
 
+type HostRow = {
+  id: string;
+  slug: string;
+  name: string | null;
+  custom_domain: string | null;
+  domain_config?: { redirects?: unknown } | null;
+};
+
+/** Verified, live orgs whose custom domain is one of `domains`. */
+async function readVerifiedOrgs(domains: string[]): Promise<HostRow[]> {
+  const directus = getTypedDirectus();
+  return (await directus.request(
+    readItems("hoa_organizations", {
+      filter: {
+        custom_domain: { _in: domains },
+        domain_verified: { _eq: true },
+        status: { _in: ["active", "inactive"] },
+      },
+      fields: ["id", "slug", "name", "custom_domain", "domain_config"],
+      limit: 5,
+    })
+  )) as unknown as HostRow[];
+}
+
+function toEntry(row: HostRow): HostEntry {
+  return {
+    org: { id: row.id, slug: row.slug, name: row.name ?? null },
+    redirects: parseRedirects(row.domain_config?.redirects),
+    domain: normalizeHost(row.custom_domain).replace(/^www\./, ""),
+  };
+}
+
 /**
  * The raw lookup. THROWS when Directus is unreachable, so callers can tell
  * "this host belongs to nobody" apart from "we couldn't find out" — the cache
  * depends on that distinction (a cached outage would keep custom domains dark
  * for a full negative TTL after Directus recovers).
  */
-async function lookupOrgByHost(host: string): Promise<ResolvedHostOrg | null> {
+async function lookupOrgByHost(host: string): Promise<HostEntry | null> {
   const candidates = hostCandidates(host);
   if (!candidates.length) return null;
-  const directus = getTypedDirectus();
-  const rows = (await directus.request(
-    readItems("hoa_organizations", {
-      filter: {
-        custom_domain: { _in: candidates },
-        domain_verified: { _eq: true },
-        status: { _in: ["active", "inactive"] },
-      },
-      fields: ["id", "slug", "name", "custom_domain"],
-      limit: 5,
-    })
-  )) as Array<{ id: string; slug: string; name: string | null; custom_domain: string | null }>;
-  const match = pickOrgForHost(host, rows);
-  return match ? { id: match.id, slug: match.slug, name: match.name ?? null } : null;
+  const match = pickOrgForHost(host, await readVerifiedOrgs(candidates));
+  return match ? toEntry(match) : null;
+}
+
+/**
+ * An asset host (`admin.example.com`) belongs to an org only when it sits under
+ * that org's verified domain AND the org lists it, so no community can claim
+ * another's subdomain.
+ */
+async function lookupOrgByAssetHost(host: string): Promise<HostEntry | null> {
+  const labels = host.split(".");
+  // Parent domains, nearest first, never a bare TLD. Capped: the Host is
+  // attacker-supplied.
+  const parents = labels.slice(1, -1).map((_, i) => labels.slice(i + 1).join(".")).slice(-3);
+  if (!parents.length) return null;
+  const rows = await readVerifiedOrgs([...new Set(parents.flatMap(hostCandidates))]);
+  const match = rows.find((r) => {
+    const domain = normalizeHost(r.custom_domain).replace(/^www\./, "");
+    return host.endsWith(`.${domain}`) && parseRedirects(r.domain_config?.redirects)?.asset_hosts.includes(host);
+  });
+  return match ? toEntry(match) : null;
 }
 
 /** Uncached lookup: verified custom domain → org. Kept for the rare caller that
@@ -91,27 +140,20 @@ export async function fetchOrgByHost(host?: string | null): Promise<ResolvedHost
   const key = normalizeHost(host);
   if (!key) return null;
   try {
-    return await lookupOrgByHost(key);
+    return (await lookupOrgByHost(key))?.org ?? null;
   } catch {
     return null;
   }
 }
 
-/**
- * Resolve the org that owns this request Host, or null. Cached; safe to call
- * many times per request.
- */
-export async function resolveOrgForHost(host?: string | null): Promise<ResolvedHostOrg | null> {
-  const key = normalizeHost(host);
-  if (!key) return null;
-
+function cached(key: string, lookup: () => Promise<HostEntry | null>): Promise<HostEntry | null> {
   const hit = readCache(key);
-  if (hit) return hit.value;
+  if (hit) return Promise.resolve(hit.value);
 
   const pending = inflight.get(key);
   if (pending) return pending;
 
-  const p = lookupOrgByHost(key)
+  const p = lookup()
     .then((value) => {
       writeCache(key, value);
       return value;
@@ -130,6 +172,33 @@ export async function resolveOrgForHost(host?: string | null): Promise<ResolvedH
 }
 
 /**
+ * Resolve the org that owns this request Host, or null. Cached; safe to call
+ * many times per request.
+ */
+export async function resolveOrgForHost(host?: string | null): Promise<ResolvedHostOrg | null> {
+  const key = normalizeHost(host);
+  if (!key) return null;
+  return (await cached(key, () => lookupOrgByHost(key)))?.org ?? null;
+}
+
+/**
+ * The redirect map that applies to this Host: either a community's own domain,
+ * or (`assetHost`) a listed file host under it. `domain` is the one to name to
+ * a visitor of an asset host. Same cache and TTL as `resolveOrgForHost`.
+ */
+export async function resolveHostRedirects(
+  host?: string | null
+): Promise<{ redirects: DomainRedirects; assetHost: boolean; domain: string } | null> {
+  const key = normalizeHost(host);
+  if (!key) return null;
+  const own = await cached(key, () => lookupOrgByHost(key));
+  if (own) return own.redirects ? { redirects: own.redirects, assetHost: false, domain: key } : null;
+  const parent = await cached(`asset:${key}`, () => lookupOrgByAssetHost(key));
+  if (!parent?.redirects) return null;
+  return { redirects: parent.redirects, assetHost: true, domain: parent.domain };
+}
+
+/**
  * Drop cached entries for a domain (and its www/bare twin) after a connect,
  * verify, or disconnect. Local to this instance — see the file header.
  * Called with no argument it clears everything (tests).
@@ -139,7 +208,12 @@ export function invalidateHostCache(host?: string | null): void {
     cache.clear();
     return;
   }
-  for (const key of hostCandidates(host)) cache.delete(key);
+  const candidates = hostCandidates(host);
+  for (const key of candidates) cache.delete(key);
+  // Asset hosts under this domain.
+  for (const key of cache.keys()) {
+    if (key.startsWith("asset:") && candidates.some((d) => key.endsWith(`.${d}`))) cache.delete(key);
+  }
 }
 
 /** Test seam: current cache size. */

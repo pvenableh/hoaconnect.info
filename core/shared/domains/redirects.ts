@@ -1,0 +1,113 @@
+/**
+ * Old links on a custom domain: pure rules for the redirect map a community
+ * keeps in `hoa_organizations.domain_config.redirects`. No Directus, no H3.
+ *
+ * Targets are always paths on the same site, so a bad map can't turn the domain
+ * into an open redirect. Anything malformed is ignored, not repaired.
+ */
+
+export interface DomainRedirects {
+  /** Legacy path (lowercase, no trailing slash, optionally `prefix/*`) → path. */
+  paths: Record<string, string>;
+  /** Hosts that used to serve files, e.g. the old CMS. */
+  asset_hosts: string[];
+  /** File ids an asset host may send on to Directus. */
+  assets: string[];
+}
+
+/** Legacy image presets → widths. */
+const ASSET_PRESETS: Record<string, number> = { small: 400, medium: 800, large: 1600 };
+const ASSET_PARAMS = ["width", "height", "fit", "quality"];
+const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Decoded, lowercase, no trailing slash. "" when it isn't an absolute path. */
+export function normalizeRedirectPath(path: string): string {
+  if (!path || path[0] !== "/") return "";
+  let decoded = path;
+  try {
+    decoded = decodeURI(path);
+  } catch {
+    // A stray `%`: match it as written.
+  }
+  return decoded.toLowerCase().replace(/\/+$/, "") || "/";
+}
+
+/**
+ * A single leading `/`: never `//`, a scheme, a backslash (browsers read `/\`
+ * as `//`) or a space or control character (stripped by URL parsers).
+ */
+export function isSafeTarget(target: unknown): target is string {
+  // eslint-disable-next-line no-control-regex
+  return typeof target === "string" && /^\/(?!\/)/.test(target) && !/[\\\u0000- \u007f]/.test(target);
+}
+
+/** Read whatever is stored into a usable map; null when there is nothing in it. */
+export function parseRedirects(raw: unknown): DomainRedirects | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const paths: Record<string, string> = {};
+  if (r.paths && typeof r.paths === "object" && !Array.isArray(r.paths)) {
+    for (const [from, to] of Object.entries(r.paths)) {
+      const key = normalizeRedirectPath(from);
+      if (key && isSafeTarget(to)) paths[key] = to;
+    }
+  }
+  const strings = (v: unknown) =>
+    Array.isArray(v) ? v.filter((s): s is string => typeof s === "string").map((s) => s.trim().toLowerCase()) : [];
+  const asset_hosts = strings(r.asset_hosts).filter(Boolean);
+  const assets = strings(r.assets).filter((id) => FILE_ID.test(id));
+  if (!Object.keys(paths).length && !asset_hosts.length) return null;
+  return { paths, asset_hosts, assets };
+}
+
+/** Re-attach the request's query string, ahead of any `#fragment`. */
+function withQuery(target: string, search: string): string {
+  const query = search.replace(/^\?/, "");
+  if (!query) return target;
+  const [base = "", hash] = target.split(/#(.*)/s);
+  return `${base}${base.includes("?") ? "&" : "?"}${query}${hash === undefined ? "" : `#${hash}`}`;
+}
+
+/**
+ * Where does this request URL (path plus query) go? Exact match first, then the
+ * longest `prefix/*`, which covers paths below the prefix, not the prefix itself.
+ * Null means leave the request alone.
+ */
+export function matchRedirect(url: string, redirects: DomainRedirects | null): string | null {
+  if (!redirects) return null;
+  const q = url.indexOf("?");
+  const path = normalizeRedirectPath(q === -1 ? url : url.slice(0, q));
+  if (!path) return null;
+  const { paths } = redirects;
+  let target = Object.hasOwn(paths, path) ? paths[path] : undefined;
+  for (let at = path.lastIndexOf("/"); target === undefined && at >= 0; at = path.lastIndexOf("/", at - 1)) {
+    const key = `${path.slice(0, at)}/*`;
+    if (Object.hasOwn(paths, key) && path.length > at + 1) target = paths[key];
+    if (at === 0) break;
+  }
+  // A target that is the requested path would loop.
+  if (!isSafeTarget(target) || normalizeRedirectPath(target.split(/[?#]/)[0]!) === path) return null;
+  return withQuery(target, q === -1 ? "" : url.slice(q));
+}
+
+/**
+ * The Directus path (`/assets/<id>?…`) for a request on an asset host, or null
+ * when the path isn't a listed file.
+ */
+export function assetRedirectPath(url: string, redirects: DomainRedirects): string | null {
+  const q = url.indexOf("?");
+  const path = q === -1 ? url : url.slice(0, q);
+  // Directus also serves /assets/<id>/<filename>.
+  const id = /^\/assets\/([0-9a-f-]{36})(?:\/[^/]*)?$/i.exec(path)?.[1]?.toLowerCase();
+  if (!id || !redirects.assets.includes(id)) return null;
+  const from = new URLSearchParams(q === -1 ? "" : url.slice(q));
+  const to = new URLSearchParams();
+  const preset = from.get("key") ?? "";
+  if (Object.hasOwn(ASSET_PRESETS, preset)) to.set("width", String(ASSET_PRESETS[preset]));
+  for (const name of ASSET_PARAMS) {
+    const value = from.get(name);
+    if (value) to.set(name, value);
+  }
+  const query = to.toString();
+  return `/assets/${id}${query ? `?${query}` : ""}`;
+}
