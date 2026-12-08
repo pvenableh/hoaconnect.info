@@ -261,6 +261,14 @@ HOA requests/tickets workflow on top.
 - Explicitly NOT: Tier 3 ticketing (SLAs, assignment queues, vendor portal,
       email-in, kanban automations) — the QuickBooks trap.
 
+## Future features
+
+- **Site analytics and member activity for org admins** (Peter, 2026-12-08). The legacy 1033 site
+  had a Google Analytics dashboard (`~/Sites/1033/1033/pages/admin/analytics.vue`,
+  `server/api/analytics/*`). For HOA Connect: a page where a community's admins see visits to
+  their public site and pages, plus a user activity report (who signed in, what they opened,
+  email engagement). Not specced; no package in any plan yet.
+
 ## Known tech debt / cleanup
 
 Re-checked 2026-11-26.

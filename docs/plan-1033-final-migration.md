@@ -1,6 +1,6 @@
 # Plan: the final 1033 Lenox migration and legacy shutdown
 
-> Drafted 2026-12-08 on `main` at `2c1d2cd8`. Status: **not started; §6 decisions open.**
+> Drafted 2026-12-08 on `main` at `2c1d2cd8`. Status: **§6 decided 2026-12-08; M1a and M1b running.**
 >
 > Run by a **conductor session on Opus** that hands each package to a nested session. See §7 before starting.
 
@@ -119,25 +119,25 @@ Peter does every step marked **P**; the conductor checks each one before the nex
 3. **P** `1033lenox.com` and `www` added to the HOA Connect Vercel project; DNS changed; domain connected and verified in Settings → Custom domain.
 4. **P** SendGrid: event webhook pointed at HOA Connect; sender domain checked against the org's email settings.
 5. Redirect map live; the emailed-link list walked.
-6. **P** Invitations sent (the board first, by default).
-7. Back-out, until step 6: point DNS back. Nothing in the target is destroyed by any step.
+6. ~~Invitations~~: none at cutover (§6 row 9); Peter sends them from Members when he chooses.
+7. Back-out: point DNS back and the webhook to legacy. Nothing in the target is destroyed by any step.
 
 ## 6. Decisions for Peter
 
-Each has a default the conductor takes if Peter says "take the defaults".
+**Decided 2026-12-08 by Peter**, row by row.
 
-| # | Question | Default |
+| # | Question | Decided |
 |---|---|---|
-| 1 | Vehicle `color` and `state`: add the two fields to `hoa_vehicles`? | **Yes.** Every community with parking wants them. Two schema applies. |
-| 2 | Unit `mailbox` (3 values), people `url` and `image` | Archive only |
-| 3 | Channels, messages, reactions, tasks, notices (test chatter between staff logins) | Archive only |
-| 4 | Transaction detail: two board-only PDF listings (2025, 2026), since the rows otherwise live only in the archive | **Yes**, board audience, draft |
+| 1 | Vehicle `color` and `state` | **Add `hoa_vehicles.color`** (free text, one schema apply) and fill the 35 legacy values **cleaned**: title case, obvious abbreviations expanded (BLK → Black, WHIT → White). `state` (one "FL" on a plate-less Volvo) archive only. |
+| 2 | Unit `mailbox`, people `url` and `image` | **Add `hoa_units.mailbox`** (schema apply) and fill 202 → 2, 304 → 2, 314 → 12. The one people image is Peter's own photo: set it as his `directus_users.avatar` only if that is empty. The 6 `url` slugs: archive only (nothing links to them). |
+| 3 | Channels, messages, reactions, tasks, notices | Archive only |
+| 4 | Transaction detail | **Yes**: two board-only PDF listings (2025, 2026 Jan–May) as draft financial reports |
 | 5 | 2023 reserve snapshots and the 9 violation reports | Archive only |
-| 6 | The 12 written pages: all of them, or only the ones still current? | All, as drafts; Peter publishes |
-| 7 | Camera streams, Swiftlane event viewer, GA analytics dashboard | Dropped |
-| 8 | Where the archive lives | `~/Sites/1033/archive-<date>/`, plus a copy wherever Peter keeps backups |
-| 9 | Who is invited at cutover | The five 2026 directors; everyone else when Peter says |
-| 10 | The two test accounts and two test sends in the org | Deleted in M2d |
+| 6 | The 12 written pages | All 12, as drafts; Peter publishes |
+| 7 | Camera streams, Swiftlane viewer, GA dashboard | Doorbell cameras **dropped**. Swiftlane: **already built** in HOA Connect (Connections, `core/server/connections/swiftlane.ts`; 1033's connection active since 2026-12-05), so the legacy viewer maps to Security, no port. GA and a user activity report for org admins: **a future platform feature**, entered in ROADMAP, not built here. |
+| 8 | Where the archive lives | `~/Sites/1033/archive-<date>/`, never in git; Peter copies it to his backups |
+| 9 | Who is invited at cutover | **No one.** Peter sends invitations himself from Members; §5 step 6 is dropped |
+| 10 | Test accounts and test sends | **Keep** the two test accounts (Oscar, Obie). Delete only the two "[TEST]" sends, on Peter's OK in M2d |
 | 11 | Soak before shutdown | 30 days read-only, then M5 |
 | 12 | The legacy git repo | Kept, archived on GitHub; not deleted |
 
