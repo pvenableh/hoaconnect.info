@@ -1,8 +1,8 @@
 /**
  * A meeting's files through the asset proxy (docs/spec-meeting-audience.md):
  * its notice, its recording and its attachments follow the meeting. Whoever
- * works meetings and a board seat open them, published or not; a member only
- * a published meeting that reaches them. Belonging to the community is no
+ * works meetings opens them, published or not; a board seat every published
+ * meeting's; a member only a published meeting that reaches them. Belonging to the community is no
  * longer enough, unless the same file is also filed where the community's
  * members may read it.
  */
@@ -130,11 +130,17 @@ describe("a meeting's file through the asset proxy", () => {
     }
   });
 
-  it("a board seat and whoever works meetings open every meeting's files, published or not", async () => {
-    for (const who of [WHO.board, WHO.admin, WHO.manager]) {
+  it("whoever works meetings opens every meeting's files, published or not", async () => {
+    for (const who of [WHO.admin, WHO.manager]) {
       state.who = who;
       for (const id of [F.notice, F.recording, F.attachment, F.draftNotice, F.allNotice]) await served(id, JSON.stringify(who));
     }
+  });
+
+  it("a board seat opens every published meeting's files, whatever the audience, and no draft's", async () => {
+    state.who = WHO.board;
+    for (const id of [F.notice, F.recording, F.attachment, F.allNotice]) await served(id);
+    await refused(F.draftNotice);
   });
 
   it("another community's meeting file is refused, even to an admin here; its own member opens it", async () => {

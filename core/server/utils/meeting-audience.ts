@@ -154,12 +154,13 @@ const FILE_MEETING_FIELDS = ["id", "organization", "is_published", "target_audie
 
 /**
  * May the viewer open a file of this meeting (its notice, its recording, an
- * attachment)? Whoever works meetings and a board seat open every meeting's
- * files, published or not, as they always could; anyone else only a published
- * meeting that reaches them, as they see the meeting itself.
+ * attachment)? Exactly when they may see the meeting itself: whoever works
+ * meetings opens every meeting's files, published or not; a board seat every
+ * published meeting's; anyone else only a published meeting that reaches
+ * them. A draft's files are the work rule's alone, as the draft is.
  */
 export function meetingFileOpenTo(meeting: { is_published?: boolean | null; target_audience?: string | null }, viewer: MeetingViewer): boolean {
-  return viewer.works || (viewer.active && viewer.board) || meetingVisibleTo(meeting, viewer);
+  return meetingVisibleTo(meeting, viewer);
 }
 
 /**

@@ -18,7 +18,7 @@
  * `&with=attachments` adds each meeting's files, `attachments: [{ id, type,
  * filename, filesize, isImage, url }]`, on the same meetings read. Every
  * meeting returned here is one whose files the asset proxy opens to the
- * caller (meetingFileOpenTo covers meetingVisibleTo), and `url` is that proxy,
+ * caller (meetingFileOpenTo is meetingVisibleTo), and `url` is that proxy,
  * never a bare Directus URL. `with` takes both, comma-separated.
  */
 import { requireOrgId } from "#core/server/utils/area-reads";
