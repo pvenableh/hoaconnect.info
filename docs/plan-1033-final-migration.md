@@ -1,6 +1,6 @@
 # Plan: the final 1033 Lenox migration and legacy shutdown
 
-> Drafted 2026-12-08 on `main` at `2c1d2cd8`. Status: **§6 decided 2026-12-08; M1 done; M2 and M3 running.**
+> Drafted 2026-12-08 on `main` at `2c1d2cd8`. Status: **M1–M3 done 2026-12-08 (local main, not pushed); cutover (M4b) waits on Peter.**
 >
 > Run by a **conductor session on Opus** that hands each package to a nested session. See §7 before starting.
 
@@ -246,3 +246,19 @@ match the archive field by field; PCCM56 absent; 108 emails, no "[TEST"; colors 
 correct with no permission widening; archive holds no user secrets. Fix `9c4898e4`: the archive also
 strips `users.external_identifier` (all 11 values were null). M2a's secret-stripping test was missing;
 sent back to M2a.
+
+**M3r review (Opus).** Pass. Signed in as Peter: 11 of 12 pages render at 375 and 1440 with every image;
+`intro` shows a grey cover only while it is a draft (its image is served once published). Unit 202 shows
+"Mailbox 2" and "Black Jeep Wrangler". Landing checked signed out: no broken image. Screenshots and
+`findings.md` in `logs/1033-m3r/`. Redirects branch: merge (no open redirect, no host spoofing).
+
+**Merge, on Peter's approval (2026-12-08).** `refs/heads/claude/1033-redirects-564f90` merged into local
+main at `947ee5b0`; its four test files pass (133 tests); typecheck exit 0 on merged main.
+
+**Not-public email images (runbook step 4 check).** The 13 ids are 8 meeting agendas and minutes from
+2023 (`record-meeting`) and 5 vote-page images copied by M3b/M3c (`record-page`: elevator options,
+Blink doorbell, storage locker rendering). Conductor's call, by the platform's record-file rule: leave
+them private. Old emails' links to the minutes answer "sign in"; the 5 images in old vote emails stop
+loading at M5a shutdown, while the pages themselves keep them for members.
+
+Status: M1, M2 and M3 done. Next is Peter: read the runbook, publish pages, then cutover (M4b).
