@@ -77,6 +77,7 @@ export function planDemoPages(input: { orgId: string; adminUserId: string; now: 
   };
 
   const about = [
+    { id: "demo_about_banner", type: "banner", enabled: true, eyebrow: "Harbour district", tagline: "Home on the water" },
     {
       id: "demo_about_story",
       type: "content",
@@ -101,6 +102,48 @@ export function planDemoPages(input: { orgId: string; adminUserId: string; now: 
       ],
     },
   ];
+
+  about.push(
+    {
+      id: "demo_about_rooms",
+      type: "info_cards",
+      enabled: true,
+      number_label: "02",
+      category: "Shared rooms",
+      title: "Downstairs",
+      columns: 2,
+      items: [
+        { label: "Ground floor", title: "Bike room", text: "Open day and night with your building key." },
+        { label: "Roof", title: "Garden", value: "8am–10pm", text: "Bookable for small gatherings." },
+      ],
+    } as any,
+    {
+      id: "demo_about_colours",
+      type: "option_cards",
+      enabled: true,
+      number_label: "03",
+      category: "Past votes",
+      title: "The front door colour",
+      options: [
+        { eyebrow: "Option 1", title: "Harbour blue", chips: ["Matches the shutters"], selected: true },
+        { eyebrow: "Option 2", title: "Oxblood", chips: ["Original 1928 colour"] },
+      ],
+      vote: { email: "board@example.com", subject: "Front door", closed: true },
+    } as any,
+    {
+      id: "demo_about_homes",
+      type: "compare",
+      enabled: true,
+      number_label: "04",
+      category: "The lofts",
+      title: "Two floor plans",
+      columns: ["Studio loft", "Corner loft"],
+      rows: [
+        { label: "Size", cells: [{ text: "640 sq ft" }, { text: "1,100 sq ft" }] },
+        { label: "Harbour view", cells: [{ text: "Some", tone: "warn" }, { text: "Yes", tone: "good" }] },
+      ],
+    } as any,
+  );
 
   const garage = [
     {

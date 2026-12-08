@@ -29,7 +29,7 @@ describe("planDemoPages", () => {
       const checked = checkPageBody(p.blocks, p.visibility);
       expect("blocks" in checked ? checked.blocks : checked).toEqual(p.blocks);
     }
-    expect(page("about-the-building").blocks.map((b: any) => b.type)).toEqual(["content", "faq"]);
+    expect(page("about-the-building").blocks.map((b: any) => b.type)).toEqual(["banner", "content", "faq", "info_cards", "option_cards", "compare"]);
   });
 
   it("the garage page names every live block's record", () => {

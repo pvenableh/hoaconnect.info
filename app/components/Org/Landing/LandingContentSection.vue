@@ -208,7 +208,6 @@
 <script setup>
 import { h } from "vue";
 import PageLinks from "~/components/PageBlocks/Links.vue";
-import PageLinks from "~/components/PageBlocks/Links.vue";
 
 const props = defineProps({
   block: { type: Object, required: true },

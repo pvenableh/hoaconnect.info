@@ -814,6 +814,12 @@ const materials = [
         </div>
       </section>
 
+      <section data-kit="page-blocks">
+        <h2 class="type-section">Page blocks</h2>
+        <p class="type-body">A community's pages in its site theme.</p>
+        <PageBlocksKit class="mt-3" />
+      </section>
+
       <!-- ── Motion kit A ─────────────────────────────────────────────── -->
       <section>
         <h2 class="type-section">Motion</h2>
