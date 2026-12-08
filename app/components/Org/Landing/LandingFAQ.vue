@@ -4,10 +4,15 @@
   free). Renders its own themed section; hides when empty.
 -->
 <template>
-  <section v-if="items.length" id="faq" class="landing-section py-24 sm:py-36 t-bg border-t t-border">
-    <div class="container mx-auto px-6">
-      <div class="max-w-3xl mx-auto">
-        <div class="reveal text-center mb-14">
+  <component
+    :is="bare ? 'div' : 'section'"
+    v-if="items.length"
+    :id="bare ? undefined : 'faq'"
+    :class="bare ? '' : 'landing-section py-24 sm:py-36 t-bg border-t t-border'"
+  >
+    <div :class="bare ? '' : 'container mx-auto px-6'">
+      <div :class="bare ? '' : 'max-w-3xl mx-auto'">
+        <div v-if="!bare" class="reveal text-center mb-14">
           <!-- On an editorial theme the FAQ can take its place in the numbered
                sequence ("09 / FAQ") like any content section, if the block names
                one. Without a label it keeps the plain "Questions" eyebrow, which
@@ -51,7 +56,7 @@
         </div>
       </div>
     </div>
-  </section>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -63,6 +68,8 @@ defineProps<{
   block?: Record<string, any>;
   /** Editorial themes (classic/luxury) show the numbered chrome; modern does not. */
   numbered?: boolean;
+  /** The questions only: a page draws its own section head around them. */
+  bare?: boolean;
 }>();
 </script>
 

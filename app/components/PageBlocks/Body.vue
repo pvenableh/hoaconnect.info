@@ -21,25 +21,40 @@ const props = defineProps<{
 }>();
 
 // Only what the route resolved: a live block arrives with its record's data.
-type Drawn =
-  | { kind: "content" | "faq"; block: any }
+// A banner is not part of the body: ThemedPage draws it as the page's header.
+type Drawn = { continues: boolean; alt: boolean } & (
+  | { kind: "content" | "faq" | "info_cards" | "option_cards" | "compare"; block: any }
   | { kind: "decision"; block: ResolvedDecisionBlock }
   | { kind: "ideas"; block: ResolvedIdeasBlock }
   | { kind: "documents"; block: ResolvedDocumentsBlock }
-  | { kind: "space_map"; block: ResolvedSpaceMapBlock };
-const drawn = computed<Drawn[]>(() =>
-  props.blocks.flatMap((b): Drawn[] => {
-    const x = b as any;
-    if (x.enabled === false || x.sample) return [];
-    if (x.type === "content") return [{ kind: "content", block: x }];
-    if (x.type === "faq") return Array.isArray(x.items) && x.items.length ? [{ kind: "faq", block: x }] : [];
-    if (x.type === "decision" && x.decision) return [{ kind: "decision", block: x }];
-    if (x.type === "ideas" && Array.isArray(x.ideas)) return [{ kind: "ideas", block: x }];
-    if (x.type === "documents" && Array.isArray(x.documents)) return [{ kind: "documents", block: x }];
-    if (x.type === "space_map" && x.map) return [{ kind: "space_map", block: x }];
-    return [];
-  })
+  | { kind: "space_map"; block: ResolvedSpaceMapBlock }
 );
+
+/** Does this block have anything to draw? A half-made one draws nothing. */
+function drawable(x: any): boolean {
+  if (x.enabled === false || x.sample) return false;
+  const head = !!(x.title || x.body);
+  if (x.type === "content") return true;
+  if (x.type === "faq") return !!x.items?.length;
+  if (x.type === "info_cards") return head || !!x.items?.length;
+  if (x.type === "option_cards") return head || !!x.options?.length;
+  if (x.type === "compare") return head || (x.columns?.length >= 2 && !!x.rows?.length);
+  if (x.type === "decision") return !!x.decision;
+  if (x.type === "ideas") return Array.isArray(x.ideas);
+  if (x.type === "documents") return Array.isArray(x.documents);
+  if (x.type === "space_map") return !!x.map;
+  return false;
+}
+
+// Backgrounds alternate per SECTION: a continuing block stays in the band above.
+const drawn = computed<Drawn[]>(() => {
+  let alt = true;
+  return (props.blocks as any[]).filter(drawable).map((block, i) => {
+    const continues = i > 0 && block.continues === true;
+    if (!continues) alt = !alt;
+    return { kind: block.type, block, continues, alt } as Drawn;
+  });
+});
 
 // The landing's sections fade in on scroll (`.reveal`), a script the landing
 // runs; a page shows them at once.
@@ -53,10 +68,21 @@ onUpdated(reveal);
 
 <template>
   <div ref="root" class="page-body" data-testid="page-body">
-    <template v-for="(d, i) in drawn" :key="d.block.id">
-      <OrgLandingContentSection v-if="d.kind === 'content'" :block="d.block" :alt="i % 2 === 1" :image-url="imageUrl" />
-      <OrgLandingFAQ v-else-if="d.kind === 'faq'" :items="d.block.items" :block="d.block" />
-      <div v-else class="page-body__live px-4 sm:px-6 lg:px-16 py-10 border-t t-border">
+    <template v-for="d in drawn" :key="d.block.id">
+      <OrgLandingContentSection v-if="d.kind === 'content'" :block="d.block" :alt="d.alt" :continues="d.continues" :image-url="imageUrl" />
+      <PageBlocksSection
+        v-else-if="d.kind === 'faq' || d.kind === 'info_cards' || d.kind === 'option_cards' || d.kind === 'compare'"
+        :id="d.block.id"
+        :head="d.kind === 'faq' ? { ...d.block, title: d.block.title || 'Frequently Asked' } : d.block"
+        :alt="d.alt"
+        :continues="d.continues"
+      >
+        <OrgLandingFAQ v-if="d.kind === 'faq'" :items="d.block.items" bare />
+        <PageBlocksInfoCards v-else-if="d.kind === 'info_cards'" :block="d.block" />
+        <PageBlocksOptionCards v-else-if="d.kind === 'option_cards'" :block="d.block" :image-url="imageUrl" />
+        <PageBlocksCompare v-else :block="d.block" />
+      </PageBlocksSection>
+      <div v-else class="page-body__live px-4 sm:px-6 lg:px-16 py-10 border-t t-border" :class="d.alt ? 't-bg-alt' : 't-bg'">
         <div class="max-w-6xl mx-auto">
           <PageBlocksDecision v-if="d.kind === 'decision'" :block="d.block" />
           <PageBlocksIdeas v-else-if="d.kind === 'ideas'" :block="d.block" />

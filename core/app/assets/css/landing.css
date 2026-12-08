@@ -609,3 +609,106 @@ html[class*="theme-modern-"],
 html[class*="theme-luxury-"] {
 	font-size: 16px;
 }
+
+/* ---- Community pages (docs/spec-page-themes.md §2) ---------------------------
+   Keyed on the nearest theme class rather than `html`, so a framed preview of a
+   theme draws as the theme does. Square by default (classic, luxury); modern
+   rounds, and hides the section number. */
+.page-card {
+	background: var(--theme-card-bg);
+	border: 1px solid var(--theme-border-light);
+	border-radius: 2px;
+	overflow: hidden;
+}
+.page-card--selected {
+	border-color: var(--theme-accent-primary);
+	box-shadow: 0 0 0 1px var(--theme-accent-primary);
+}
+.page-value {
+	border-left: 3px solid var(--theme-accent-primary);
+}
+.page-chip {
+	border: 1px solid var(--theme-border-light);
+	padding: 0.25rem 0.625rem;
+	font-size: 0.6875rem;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--theme-text-secondary);
+}
+.page-chip--tone {
+	display: inline-block;
+	border-radius: 2px;
+	padding: 0.125rem 0.5rem;
+	color: var(--theme-text-primary);
+}
+.page-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	min-height: 2.75rem;
+	padding: 0.75rem 1.25rem;
+	border: 1px solid var(--theme-text-primary);
+	color: var(--theme-text-primary);
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+}
+.page-btn:hover {
+	background: var(--theme-bg-tertiary);
+}
+.page-link {
+	color: var(--theme-text-primary);
+	text-decoration: underline;
+	text-underline-offset: 4px;
+	text-decoration-color: var(--theme-accent-primary);
+	overflow-wrap: anywhere;
+}
+.page-sticky {
+	position: sticky;
+	left: 0;
+	background: var(--theme-bg-primary);
+}
+.page-band-alt .page-sticky {
+	background: var(--theme-bg-secondary);
+}
+.page-banner {
+	min-height: min(60vh, 560px);
+}
+.page-banner__inner {
+	text-align: center;
+}
+.page-banner__title {
+	text-transform: uppercase;
+}
+.page-banner__rule {
+	margin-inline: auto;
+}
+:is(.theme-modern-light, .theme-modern-dark) :is(.page-card, .page-chip, .page-chip--tone) {
+	border-radius: var(--radius, 0.75rem);
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-card {
+	box-shadow: var(--theme-shadow-md);
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-card--selected {
+	box-shadow: 0 0 0 1px var(--theme-accent-primary), var(--theme-shadow-md);
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-btn {
+	border-radius: 9999px;
+	text-transform: none;
+	letter-spacing: 0.02em;
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-banner__inner {
+	text-align: left;
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-banner__title {
+	text-transform: none;
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-banner__rule {
+	display: none;
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-section__number,
+:is(.theme-modern-light, .theme-modern-dark) .page-body .landing-num-label > span.t-text-accent {
+	display: none;
+}

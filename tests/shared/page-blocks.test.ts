@@ -14,6 +14,8 @@ import {
   pageBlockFileIds,
   pageBlockRefs,
   pageBodyBytes,
+  voteHref,
+  voteState,
   writtenBlocksOnly,
   type PageBlock,
 } from "#core/shared/pages/blocks";
@@ -278,5 +280,19 @@ describe("the written blocks of themed pages", () => {
     const blocks = normalizePageBlocks(raw, { visibility: "public" });
     expect(writtenBlocksOnly(blocks).map((b) => b.type)).toEqual(raw.map((b) => b.type));
     expect(checkPageBody(raw, "public").ok).toBe(true);
+  });
+});
+
+describe("voteState and voteHref", () => {
+  const now = new Date("2026-09-01T12:00:00Z");
+  it("is open until switched off or past the deadline", () => {
+    const deadline = "2026-09-28T23:59:00-04:00";
+    expect(voteState({ closed: false, deadline: null }, now)).toEqual({ open: true, deadline: null });
+    expect(voteState({ closed: false, deadline }, now)).toEqual({ open: true, deadline: new Date(deadline) });
+    expect(voteState({ closed: false, deadline: "2026-08-01T00:00:00Z" }, now)).toEqual({ open: false, deadline: new Date("2026-08-01T00:00:00Z") });
+    expect(voteState({ closed: true, deadline }, now)).toEqual({ open: false, deadline: null });
+  });
+  it("encodes the subject", () => {
+    expect(voteHref({ email: "a@oak.org", subject: "Doors & halls" }, "Option A?")).toBe("mailto:a@oak.org?subject=Doors%20%26%20halls%3A%20Option%20A%3F");
   });
 });

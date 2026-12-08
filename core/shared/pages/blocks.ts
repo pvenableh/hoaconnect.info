@@ -439,6 +439,22 @@ export function normalizePageBlocks(raw: unknown, options: NormalizePageBlocksOp
   return normalizePageBlocksWithReport(raw, options).blocks;
 }
 
+// ── Email votes ─────────────────────────────────────────────────────────────
+
+/** Open until switched off or past its deadline. `deadline` is the date to show, when there is one. */
+export function voteState(vote: Pick<PageOptionVote, "closed" | "deadline">, now: Date): { open: boolean; deadline: Date | null } {
+  const deadline = vote.deadline ? new Date(vote.deadline) : null;
+  const passed = !!deadline && now.getTime() > deadline.getTime();
+  const open = !vote.closed && !passed;
+  // Closed by hand before its date: that date would not say when it closed.
+  return { open, deadline: open || passed ? deadline : null };
+}
+
+/** The mailto that casts a vote for `title`. The address passed the normalizer's rule. */
+export function voteHref(vote: Pick<PageOptionVote, "email" | "subject">, title: string): string {
+  return `mailto:${vote.email}?subject=${encodeURIComponent(vote.subject ? `${vote.subject}: ${title}` : title)}`;
+}
+
 // ── Write checks ────────────────────────────────────────────────────────────
 
 /**

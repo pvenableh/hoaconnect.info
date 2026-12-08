@@ -207,6 +207,8 @@
 
 <script setup>
 import { h } from "vue";
+import PageLinks from "~/components/PageBlocks/Links.vue";
+import PageLinks from "~/components/PageBlocks/Links.vue";
 
 const props = defineProps({
   block: { type: Object, required: true },
@@ -314,6 +316,7 @@ const Closer = () => {
             : null,
         ])
       : null,
+    props.block.links?.length ? h(PageLinks, { links: props.block.links, class: "my-8" }) : null,
     props.block.tagline
       ? h(
           "p",

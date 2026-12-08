@@ -39,6 +39,9 @@ const audienceMark = computed(() => {
   return v && v !== "public" ? PAGE_VISIBILITY_TEXT[v] ?? null : null;
 });
 
+// A banner draws the page's title over its cover, in place of the header below.
+const banner = computed(() => props.blocks.find((b: any) => b.type === "banner" && b.enabled !== false) as { eyebrow?: string; tagline?: string } | undefined);
+
 const imageOf = (id: string) => props.imageUrl(id);
 </script>
 
@@ -53,9 +56,16 @@ const imageOf = (id: string) => props.imageUrl(id);
       :has-faq="hasFaq"
     />
 
-    <header class="landing-section px-6 lg:px-16 pt-16 sm:pt-24 pb-10 sm:pb-14 t-bg">
+    <PageBlocksBanner
+      v-if="banner"
+      :title="page.title"
+      :eyebrow="banner.eyebrow"
+      :tagline="banner.tagline"
+      :image="page.cover ? imageUrl(page.cover.id, 1600) : null"
+    />
+    <header class="landing-section px-6 lg:px-16 t-bg" :class="banner ? 'py-10 sm:py-14 text-center' : 'pt-16 sm:pt-24 pb-10 sm:pb-14'">
       <div class="max-w-6xl mx-auto">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6 text-left">
           <NuxtLink :to="`/${slug}`" class="landing-eyebrow inline-flex items-center gap-2 hover:t-text-accent transition-colors">
             <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />
             {{ organization?.name }}
@@ -69,7 +79,7 @@ const imageOf = (id: string) => props.imageUrl(id);
           Draft: only editors see this
         </p>
         <p v-if="audienceMark" class="landing-eyebrow mb-4" data-testid="page-audience">{{ audienceMark }}</p>
-        <h1 class="landing-heading text-4xl sm:text-6xl t-text">{{ page.title }}</h1>
+        <h1 v-if="!banner" class="landing-heading text-4xl sm:text-6xl t-text">{{ page.title }}</h1>
         <NuxtLink
           v-if="member"
           to="/dashboard"
@@ -79,10 +89,10 @@ const imageOf = (id: string) => props.imageUrl(id);
           <Icon name="lucide:layout-dashboard" class="size-4" aria-hidden="true" />
           Back to dashboard
         </NuxtLink>
-        <div class="landing-rule mt-8" />
-        <p v-if="page.intro" class="landing-lede text-lg mt-8 max-w-2xl whitespace-pre-line">{{ page.intro }}</p>
+        <div v-if="!banner" class="landing-rule mt-8" />
+        <p v-if="page.intro" class="landing-lede text-lg mt-8 max-w-2xl whitespace-pre-line" :class="banner ? 'mx-auto' : ''">{{ page.intro }}</p>
         <img
-          v-if="page.cover"
+          v-if="page.cover && !banner"
           :src="imageUrl(page.cover.id, 1600)"
           :alt="''"
           class="mt-10 w-full aspect-[21/9] object-cover rounded-xl"
