@@ -3,7 +3,7 @@
   The theme switch is scoped to this frame: it never changes the app's own.
 -->
 <script setup lang="ts">
-import { normalizePageBlocks } from "#core/shared/pages/blocks";
+import { normalizePageBlocks, writtenBlocksOnly } from "#core/shared/pages/blocks";
 
 const theme = ref("classic");
 const mode = ref("light");
@@ -15,7 +15,7 @@ const options = [
   { eyebrow: "Option 1", title: "Top justified", text: "Numbers sit at the top of the frame.", chips: ["Brass", "No extra cost"], selected: true },
   { eyebrow: "Option 2", title: "Vertically stacked", text: "Numbers read downwards beside the door.", chips: ["Black"], links: [{ label: "See the hardware", url: "https://example.com" }] },
 ];
-const blocks = normalizePageBlocks([
+const blocks = writtenBlocksOnly(normalizePageBlocks([
   {
     id: "kit_info", type: "info_cards", number_label: "01", category: "Amenities", title: "Laundry room", columns: 2,
     items: [
@@ -33,7 +33,7 @@ const blocks = normalizePageBlocks([
     ],
     footnote: "Sample figures.",
   },
-]);
+]));
 const noImage = () => "";
 </script>
 
