@@ -45,6 +45,7 @@ import {
   type PageIdeasBlock,
   type PageSpaceMapBlock,
   type PageWrittenBlock,
+  isLivePageBlock,
 } from "#core/shared/pages/blocks";
 import { previewViewer, type PagePreviewAudience } from "#core/shared/pages/access";
 import { canSeeDecision, decisionViewerOf, type DecisionViewer } from "#core/shared/decisions/access";
@@ -329,11 +330,11 @@ export function resolvePageBlocks(blocks: readonly PageBlock[], rows: Record<str
   const out: ResolvedPageBlock[] = [];
   for (const b of blocks) {
     if (!b.enabled) continue;
+    if (!isLivePageBlock(b)) {
+      out.push(b);
+      continue;
+    }
     switch (b.type) {
-      case "content":
-      case "faq":
-        out.push(b);
-        break;
       case "decision": {
         const decision = resolveDecision(b, rows, caller);
         if (decision) out.push({ ...b, decision });
@@ -374,7 +375,7 @@ export function previewPageBlocks(blocks: readonly PageBlock[], rows: Record<str
   const out: ResolvedPageBlock[] = [];
   for (const b of blocks) {
     if (!b.enabled) continue;
-    if (b.type === "content" || b.type === "faq") {
+    if (!isLivePageBlock(b)) {
       out.push(b);
       continue;
     }

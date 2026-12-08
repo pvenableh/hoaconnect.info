@@ -55,6 +55,19 @@ describe("GET /api/public/pages/:orgSlug/:pageSlug", () => {
     expect(JSON.stringify(blocks)).not.toContain("dec-all");
   });
 
+  it("the new written blocks reach a public page, and its option image is served", async () => {
+    await expect(serve(FILE.loose)).rejects.toMatchObject({ statusCode: 404 });
+    row("p-about").blocks = [
+      { id: "n1", type: "banner", eyebrow: "Hi" },
+      { id: "n2", type: "info_cards", items: [{ title: "WiFi" }] },
+      { id: "n3", type: "option_cards", options: [{ title: "A", images: [{ file: FILE.loose }] }] },
+      { id: "n4", type: "compare", columns: ["A", "B"], rows: [{ label: "Cost", cells: [] }] },
+    ];
+    const { blocks } = await page("oak", "about");
+    expect(blocks.map((b: any) => b.type)).toEqual(["banner", "info_cards", "option_cards", "compare"]);
+    await expect(serve(FILE.loose)).resolves.toEqual({ streamed: FILE.loose });
+  });
+
   it("the allow list: no id, author, status, visibility, sort or organization", async () => {
     expect([...PUBLIC_PAGE_FIELDS].sort()).toEqual(
       ["blocks", "cover.height", "cover.id", "cover.width", "date_updated", "intro", "nav_icon", "nav_slot", "published_at", "slug", "title"].sort()

@@ -153,6 +153,17 @@ describe("POST /:id/files", () => {
     await served(file.id, "owner after the save");
   });
 
+  it("an option card's image: served only to who may open the page", async () => {
+    as("editor");
+    const { file } = await put("p-garage");
+    const blocks = [{ id: "o", type: "option_cards", options: [{ title: "A", images: [{ file: file.id }] }] }];
+    await patch(ev({ params: { id: "p-garage" }, body: { orgId: ORG, blocks } }));
+    as("owner");
+    await served(file.id, "owner");
+    as("outsider");
+    await refused(file.id, "outsider");
+  });
+
   it("a cover: set at once; the old cover deleted and its bytes given back", async () => {
     as("editor");
     const { file, page: out } = await put("p-about", "cover");

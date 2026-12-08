@@ -305,6 +305,37 @@ export interface LandingCallout {
   body?: string;
 }
 
+/** A labelled link under a section: the web, an email, a phone number or a page of this site. */
+export interface LandingLink {
+  label: string;
+  url: string;
+}
+export const MAX_LINK_LABEL_LENGTH = 60;
+export const MAX_LINK_URL_LENGTH = 500;
+export const MAX_CONTENT_LINKS = 6;
+
+/** Is this an address a section may link to? Anything else (`javascript:`, `data:`, `//host`) is refused. */
+export function isSafeLinkUrl(url: string): boolean {
+  if (!url || url.length > MAX_LINK_URL_LENGTH) return false;
+  // No whitespace, control characters or backslashes anywhere.
+  if (/[\s\u0000-\u001f\u007f-\u009f\\]/.test(url)) return false;
+  if (url.startsWith("/")) return !url.startsWith("//");
+  return /^(https?:\/\/[^/]|mailto:.|tel:.)/i.test(url);
+}
+
+/** At most `max` links, each with a label and a safe address; anything else is dropped. */
+export function normalizeLinks(raw: unknown, max: number): LandingLink[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LandingLink[] = [];
+  for (const l of raw) {
+    const label = typeof l?.label === "string" ? l.label.trim().slice(0, MAX_LINK_LABEL_LENGTH) : "";
+    const url = typeof l?.url === "string" ? l.url.trim() : "";
+    if (label && isSafeLinkUrl(url)) out.push({ label, url });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 export interface LandingBlock {
   id: string; // stable key for reorder
   type: LandingBlockType;
@@ -344,6 +375,8 @@ export interface LandingBlock {
   continues?: boolean;
   /** A tinted closing note, after the content and before the tagline. */
   callout?: LandingCallout | null;
+  /** Links under the content (at most MAX_CONTENT_LINKS); bodies are plain text. */
+  links?: LandingLink[];
   /** Surface this content section as a link in the public nav menu (default true). */
   show_in_menu?: boolean;
   /** Lucide icon for the menu link (e.g. "lucide:sparkles"). Empty = no icon. */
@@ -721,6 +754,7 @@ function normalizeBlock(b: any, index: number): LandingBlock {
     ? Number(b.feature_columns)
     : 2;
   block.full_width = b.full_width === true;
+  block.links = normalizeLinks(b.links, MAX_CONTENT_LINKS);
   return block;
 }
 

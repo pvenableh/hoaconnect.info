@@ -8,6 +8,8 @@
  *                       landing's own rule
  *            `faq`      questions and answers, inline on the block (the
  *                       landing keeps its FAQ on the config; a page's is here)
+ *            `banner`, `info_cards`, `option_cards`, `compare`
+ *                       (docs/spec-page-themes.md §2)
  *   live     `decision`   pollId
  *            `ideas`      categoryId?, limit 3–12, sort new · supported
  *            `documents`  categoryId or folderId, limit
@@ -24,10 +26,10 @@
  *
  * Pure: no Directus, no H3.
  */
-import { normalizeLandingBlock, type LandingBlock, type LandingFaqItem } from "../utils/landing";
+import { normalizeLandingBlock, normalizeLinks, type LandingBlock, type LandingFaqItem, type LandingLink } from "../utils/landing";
 import { MAX_PAGE_BLOCKS, MAX_PAGE_JSON_BYTES, pageVisibilityOf } from "./records";
 
-export const WRITTEN_PAGE_BLOCK_TYPES = ["content", "faq"] as const;
+export const WRITTEN_PAGE_BLOCK_TYPES = ["content", "faq", "banner", "info_cards", "option_cards", "compare"] as const;
 export const LIVE_PAGE_BLOCK_TYPES = ["decision", "ideas", "documents", "space_map"] as const;
 /** Reserved: block 4 (Connections) builds it. Dropped until then. */
 export const RESERVED_PAGE_BLOCK_TYPES = ["connection_feed"] as const;
@@ -53,7 +55,102 @@ export const MAX_BLOCK_HEADING_LENGTH = 120;
 /** The landing's content block, as is. */
 export type PageContentBlock = LandingBlock & { type: "content" };
 
-export interface PageFaqBlock {
+/** What every written block but `content` may carry above itself; all empty means no head. */
+export interface PageSectionHead {
+  number_label?: string;
+  category?: string;
+  title?: string;
+  /** Plain text; line breaks kept. */
+  body?: string;
+  /** Keep the band, number column and background of the section above. */
+  continues?: boolean;
+}
+
+export const MAX_NUMBER_LABEL_LENGTH = 8;
+export const MAX_CATEGORY_LENGTH = 40;
+export const MAX_SECTION_BODY_LENGTH = 2000;
+export const MAX_INFO_ITEMS = 16;
+export const MAX_OPTIONS = 9;
+export const MAX_COMPARE_ROWS = 20;
+export const MAX_COMPARE_COLUMNS = 4;
+export const MIN_COMPARE_COLUMNS = 2;
+export const COMPARE_TONES = ["none", "good", "warn", "bad"] as const;
+export type CompareTone = (typeof COMPARE_TONES)[number];
+
+export interface PageImage {
+  file: string;
+  alt: string;
+  fit: "cover" | "contain";
+}
+
+export interface PageBannerBlock {
+  id: string;
+  type: "banner";
+  enabled: boolean;
+  eyebrow: string;
+  tagline: string;
+}
+
+export interface PageInfoItem {
+  label?: string;
+  title?: string;
+  text?: string;
+  value?: string;
+  links: LandingLink[];
+}
+
+export interface PageInfoCardsBlock extends PageSectionHead {
+  id: string;
+  type: "info_cards";
+  enabled: boolean;
+  columns: number;
+  items: PageInfoItem[];
+}
+
+export interface PageOption {
+  eyebrow?: string;
+  title: string;
+  text?: string;
+  chips: string[];
+  images: PageImage[];
+  links: LandingLink[];
+  selected: boolean;
+}
+
+/** An email "vote": nothing is recorded or sent by the app. */
+export interface PageOptionVote {
+  email: string;
+  subject: string;
+  /** ISO datetime. */
+  deadline: string | null;
+  closed: boolean;
+  note: string;
+}
+
+export interface PageOptionCardsBlock extends PageSectionHead {
+  id: string;
+  type: "option_cards";
+  enabled: boolean;
+  columns: number;
+  options: PageOption[];
+  vote?: PageOptionVote;
+}
+
+export interface PageCompareCell {
+  text: string;
+  tone: CompareTone;
+}
+
+export interface PageCompareBlock extends PageSectionHead {
+  id: string;
+  type: "compare";
+  enabled: boolean;
+  columns: string[];
+  rows: { label: string; cells: PageCompareCell[] }[];
+  footnote: string;
+}
+
+export interface PageFaqBlock extends PageSectionHead {
   id: string;
   type: "faq";
   enabled: boolean;
@@ -94,7 +191,13 @@ export interface PageSpaceMapBlock extends LiveBlockBase {
 }
 
 export type PageLiveBlock = PageDecisionBlock | PageIdeasBlock | PageDocumentsBlock | PageSpaceMapBlock;
-export type PageWrittenBlock = PageContentBlock | PageFaqBlock;
+export type PageWrittenBlock =
+  | PageContentBlock
+  | PageFaqBlock
+  | PageBannerBlock
+  | PageInfoCardsBlock
+  | PageOptionCardsBlock
+  | PageCompareBlock;
 export type PageBlock = PageWrittenBlock | PageLiveBlock;
 
 const LIVE = new Set<string>(LIVE_PAGE_BLOCK_TYPES);
@@ -129,7 +232,119 @@ function normalizeFaq(b: Record<string, any>, id: string): PageFaqBlock {
         .filter((f: any) => f && typeof f === "object" && text(f.question) && text(f.answer))
         .map((f: any) => ({ question: text(f.question), answer: text(f.answer) }))
     : [];
-  return { id, type: "faq", enabled: b.enabled !== false, title: text(b.title), items };
+  // Head fields only when set, so an older body reads back as stored.
+  const head = Object.fromEntries(Object.entries(sectionHead(b)).filter(([k, v]) => k !== "title" && v));
+  return { id, type: "faq", enabled: b.enabled !== false, title: text(b.title, MAX_BLOCK_HEADING_LENGTH), items, ...head };
+}
+
+function sectionHead(b: Record<string, any>): Required<PageSectionHead> {
+  return {
+    number_label: text(b.number_label, MAX_NUMBER_LABEL_LENGTH),
+    category: text(b.category, MAX_CATEGORY_LENGTH),
+    title: text(b.title, MAX_BLOCK_HEADING_LENGTH),
+    body: text(b.body, MAX_SECTION_BODY_LENGTH),
+    continues: b.continues === true,
+  };
+}
+
+const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+
+/** The named strings that are set, each cut to its length. */
+function strings<K extends string>(src: any, limits: Record<K, number>): Partial<Record<K, string>> {
+  const out: Partial<Record<K, string>> = {};
+  for (const key of Object.keys(limits) as K[]) {
+    const v = text(src?.[key], limits[key]);
+    if (v) out[key] = v;
+  }
+  return out;
+}
+
+function normalizeImages(raw: unknown, max: number): PageImage[] {
+  return list(raw)
+    .filter((im) => refOf(im?.file))
+    .slice(0, max)
+    .map((im) => ({ file: refOf(im.file)!, alt: text(im.alt, 120), fit: im.fit === "contain" ? "contain" : "cover" }));
+}
+
+function normalizeInfoCards(b: Record<string, any>, id: string): PageInfoCardsBlock {
+  const items = list(b.items)
+    .map((it): PageInfoItem => ({ ...strings(it, { label: 40, title: 80, text: 1000, value: 24 }), links: normalizeLinks(it?.links, 4) }))
+    .filter((it) => it.title || it.text || it.value)
+    .slice(0, MAX_INFO_ITEMS);
+  return { id, type: "info_cards", enabled: b.enabled !== false, ...sectionHead(b), columns: clampInt(b.columns, 1, 3, 1), items };
+}
+
+/** One plain address: nothing that could add a header or a second recipient to the mailto. */
+const VOTE_EMAIL = /^[^\s,;:?&#%<>"'()\\@]+@[^\s,;:?&#%<>"'()\\@]+\.[^\s,;:?&#%<>"'()\\@.]+$/;
+
+function normalizeVote(raw: any): PageOptionVote | null {
+  const email = text(raw?.email);
+  if (!VOTE_EMAIL.test(email) || email.length > 254) return null;
+  const deadline = text(raw.deadline);
+  return {
+    email,
+    subject: text(raw.subject, 120),
+    deadline: /^\d{4}-\d{2}-\d{2}T/.test(deadline) && Number.isFinite(Date.parse(deadline)) ? deadline : null,
+    closed: raw.closed === true,
+    note: text(raw.note, 300),
+  };
+}
+
+function normalizeOptionCards(b: Record<string, any>, id: string): PageOptionCardsBlock {
+  const options = list(b.options)
+    .map((o): PageOption => ({
+      title: "",
+      ...strings(o, { eyebrow: 30, title: 80, text: 600 }),
+      chips: list(o?.chips).map((c) => text(c, 40)).filter(Boolean).slice(0, 8),
+      images: normalizeImages(o?.images, 2),
+      links: normalizeLinks(o?.links, 3),
+      selected: o?.selected === true,
+    }))
+    .filter((o) => o.title)
+    .slice(0, MAX_OPTIONS);
+  const vote = normalizeVote(b.vote);
+  return {
+    id,
+    type: "option_cards",
+    enabled: b.enabled !== false,
+    ...sectionHead(b),
+    columns: clampInt(b.columns, 1, 3, 2),
+    options,
+    ...(vote ? { vote } : {}),
+  };
+}
+
+function normalizeCompare(b: Record<string, any>, id: string): PageCompareBlock {
+  // Headings keep their place even when blank, so cells stay under their column.
+  const columns = list(b.columns).slice(0, MAX_COMPARE_COLUMNS).map((c) => text(c, 40));
+  const rows = list(b.rows)
+    .map((r) => ({
+      label: text(r?.label, 80),
+      cells: columns.map((_, i): PageCompareCell => {
+        const cell = list(r?.cells)[i];
+        return { text: text(cell?.text, 60), tone: (COMPARE_TONES as readonly string[]).includes(cell?.tone) ? cell.tone : "none" };
+      }),
+    }))
+    .filter((r) => r.label || r.cells.some((c) => c.text))
+    .slice(0, MAX_COMPARE_ROWS);
+  return { id, type: "compare", enabled: b.enabled !== false, ...sectionHead(b), columns, rows, footnote: text(b.footnote, 300) };
+}
+
+function normalizeWritten(b: Record<string, any>, id: string, index: number): PageWrittenBlock {
+  switch (b.type as WrittenPageBlockType) {
+    case "content":
+      return normalizeLandingBlock({ ...b, id }, index) as PageContentBlock;
+    case "faq":
+      return normalizeFaq(b, id);
+    case "banner":
+      return { id, type: "banner", enabled: b.enabled !== false, eyebrow: text(b.eyebrow, 60), tagline: text(b.tagline, 120) };
+    case "info_cards":
+      return normalizeInfoCards(b, id);
+    case "option_cards":
+      return normalizeOptionCards(b, id);
+    case "compare":
+      return normalizeCompare(b, id);
+  }
 }
 
 function normalizeLive(b: Record<string, any>, id: string, type: LivePageBlockType): PageLiveBlock {
@@ -176,6 +391,8 @@ export interface PageBlocksDropped {
   readonly liveOnPublic: number;
   /** Past MAX_PAGE_BLOCKS. */
   readonly overLimit: number;
+  /** A banner after the first one: a page has one. */
+  readonly extraBanner: number;
 }
 
 /**
@@ -190,7 +407,8 @@ export function normalizePageBlocksWithReport(
   raw: unknown,
   options: NormalizePageBlocksOptions = {}
 ): { blocks: PageBlock[]; dropped: PageBlocksDropped } {
-  const dropped = { unknown: 0, reserved: 0, liveOnPublic: 0, overLimit: 0 };
+  const dropped = { unknown: 0, reserved: 0, liveOnPublic: 0, overLimit: 0, extraBanner: 0 };
+  let hasBanner = false;
   const blocks: PageBlock[] = [];
   if (!Array.isArray(raw)) return { blocks, dropped };
   const isPublic = pageVisibilityOf(options.visibility) === "public";
@@ -202,21 +420,16 @@ export function normalizePageBlocksWithReport(
     if ((RESERVED_PAGE_BLOCK_TYPES as readonly string[]).includes(type)) return void dropped.reserved++;
     if (!KNOWN.has(type)) return void dropped.unknown++;
     if (isPublic && LIVE.has(type)) return void dropped.liveOnPublic++;
+    if (type === "banner" && hasBanner) return void dropped.extraBanner++;
     if (blocks.length >= MAX_PAGE_BLOCKS) return void dropped.overLimit++;
+    if (type === "banner") hasBanner = true;
 
     let id = typeof b.id === "string" && b.id.trim() ? b.id.trim() : `pb_${type}_${index}`;
     if (ids.has(id)) id = `pb_${type}_${index}`;
     while (ids.has(id)) id = `${id}_`;
     ids.add(id);
 
-    if (type === "content") {
-      const block = normalizeLandingBlock({ ...b, id }, index) as PageContentBlock;
-      blocks.push(block);
-    } else if (type === "faq") {
-      blocks.push(normalizeFaq(b, id));
-    } else {
-      blocks.push(normalizeLive(b, id, type as LivePageBlockType));
-    }
+    blocks.push(LIVE.has(type) ? normalizeLive(b, id, type as LivePageBlockType) : normalizeWritten(b, id, index));
   });
   return { blocks, dropped };
 }
@@ -307,15 +520,16 @@ export function writtenBlocksOnly(blocks: readonly PageBlock[]): PageWrittenBloc
 }
 
 /**
- * Every file the body names (content block images), for the files rule
- * (`mayOpenPageFile`: a file no page names is served to no one) and the
- * storage counter on delete. The cover is the page's own column.
+ * Every file the body names (content block and option card images), for the
+ * files rule (`mayOpenPageFile`: a file no page names is served to no one) and
+ * the storage counter on delete. The cover is the page's own column.
  */
 export function pageBlockFileIds(blocks: readonly PageBlock[]): string[] {
   const out: string[] = [];
   for (const b of blocks) {
-    if (b.type !== "content") continue;
-    for (const im of b.images ?? []) {
+    const images =
+      b.type === "content" ? (b.images ?? []) : b.type === "option_cards" ? b.options.flatMap((o) => o.images) : [];
+    for (const im of images) {
       if (im.file && !out.includes(im.file)) out.push(im.file);
     }
   }

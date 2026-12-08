@@ -18,7 +18,7 @@ import {
   type PageBlock,
 } from "#core/shared/pages/blocks";
 import { MAX_PAGE_BLOCKS, MAX_PAGE_JSON_BYTES } from "#core/shared/pages/records";
-import { normalizeLandingConfig } from "#core/shared/utils/landing";
+import { normalizeLandingConfig, normalizeLinks } from "#core/shared/utils/landing";
 
 const content = (over: Record<string, unknown> = {}) => ({ id: "c1", type: "content", enabled: true, title: "Welcome", body: "Hello", ...over });
 const LIVE = [
@@ -70,7 +70,7 @@ describe("normalizePageBlocks", () => {
       [content()],
     ]);
     expect(blocks.map((b) => b.id)).toEqual(["c1"]);
-    expect(dropped).toEqual({ unknown: 4, reserved: 1, liveOnPublic: 0, overLimit: 0 });
+    expect(dropped).toEqual({ unknown: 4, reserved: 1, liveOnPublic: 0, overLimit: 0, extraBanner: 0 });
   });
 
   it("drops live blocks from a public page, keeping written ones", () => {
@@ -190,5 +190,93 @@ describe("refs and files", () => {
 
   it("writtenBlocksOnly leaves no live block", () => {
     expect(writtenBlocksOnly(blocks).map((b) => b.type)).toEqual(["content"]);
+  });
+});
+
+describe("the written blocks of themed pages", () => {
+  const one = (b: Record<string, unknown>) => normalizePageBlocks([{ id: "x", ...b }])[0] as any;
+  const long = "x".repeat(3000);
+  const link = { label: "Site", url: "https://example.com" };
+
+  it("cuts the section head, and keeps an faq's only when set", () => {
+    const b = one({ type: "info_cards", number_label: long, category: long, title: long, body: long, continues: true });
+    expect([b.number_label.length, b.category.length, b.title.length, b.body.length, b.continues]).toEqual([8, 40, 120, 2000, true]);
+    expect(one({ type: "faq", number_label: "09", items: [] })).toMatchObject({ number_label: "09" });
+    expect(one({ type: "faq", items: [] })).not.toHaveProperty("number_label");
+  });
+
+  it("keeps safe links only", () => {
+    const urls = ["https://a.com", "http://a.com", "mailto:a@b.com", "tel:+13055550100", "/oak/requests"];
+    expect(normalizeLinks(urls.map((url) => ({ label: "L", url })), 6).map((l) => l.url)).toEqual(urls);
+    const bad = ["javascript:alert(1)", "data:text/html,hi", "//evil.com", "/\\evil.com", "/a b", "https://a.com/\u0001", "ftp://a.com", "evil.com", "", "/" + long];
+    expect(normalizeLinks(bad.map((url) => ({ label: "L", url })), 20)).toEqual([]);
+    expect(normalizeLinks([{ url: "https://a.com" }], 6)).toEqual([]);
+    expect(normalizeLinks([{ label: long, url: "/a" }], 6)[0]!.label).toHaveLength(60);
+    expect(one({ type: "content", links: Array(9).fill(link) }).links).toHaveLength(6);
+  });
+
+  it("keeps one banner", () => {
+    const { blocks, dropped } = normalizePageBlocksWithReport([
+      { id: "a", type: "banner", eyebrow: long, tagline: long },
+      { id: "b", type: "banner" },
+    ]);
+    expect(blocks.map((b) => b.id)).toEqual(["a"]);
+    expect([(blocks[0] as any).eyebrow.length, (blocks[0] as any).tagline.length, dropped.extraBanner]).toEqual([60, 120, 1]);
+  });
+
+  it("limits info cards", () => {
+    const item = { label: long, title: long, text: long, value: long, links: Array(9).fill(link) };
+    const b = one({ type: "info_cards", columns: 9, items: [{ label: "only a label" }, null, ...Array(20).fill(item)] });
+    expect([b.columns, b.items.length]).toEqual([3, 16]);
+    const it0 = b.items[0];
+    expect([it0.label.length, it0.title.length, it0.text.length, it0.value.length, it0.links.length]).toEqual([40, 80, 1000, 24, 4]);
+    expect(one({ type: "info_cards" })).toMatchObject({ columns: 1, items: [] });
+  });
+
+  it("limits option cards and names their image files", () => {
+    const option = {
+      eyebrow: long, title: long, text: long, chips: Array(12).fill(long),
+      images: [{ file: "f1", alt: long, fit: "odd" }, { file: "f2", fit: "contain" }, { file: "f3" }],
+      links: Array(5).fill(link), selected: true,
+    };
+    const blocks = normalizePageBlocks([{ id: "o", type: "option_cards", options: [{ text: "no title" }, ...Array(12).fill(option)] }]);
+    const b = blocks[0] as any;
+    expect([b.columns, b.options.length]).toEqual([2, 9]);
+    const o = b.options[0];
+    expect([o.eyebrow.length, o.title.length, o.text.length, o.chips.length, o.chips[0].length, o.links.length, o.selected]).toEqual([30, 80, 600, 8, 40, 3, true]);
+    expect(o.images).toEqual([{ file: "f1", alt: "x".repeat(120), fit: "cover" }, { file: "f2", alt: "", fit: "contain" }]);
+    expect(pageBlockFileIds(blocks)).toEqual(["f1", "f2"]);
+  });
+
+  it("keeps a vote only with one plain address", () => {
+    const vote = (email: string, over = {}) => one({ type: "option_cards", vote: { email, ...over } }).vote;
+    for (const bad of ["", "a", "a@b", "a@b.com,c@d.com", "a@b.com?cc=c@d.com", "a@b.com&bcc=x", "a b@c.com", "a@b.com%0A", "<a@b.com>"]) {
+      expect(vote(bad), bad).toBeUndefined();
+    }
+    expect(vote("board+vote@oak.org", { subject: long, note: long, deadline: "soon", closed: 1 })).toEqual({
+      email: "board+vote@oak.org", subject: "x".repeat(120), note: "x".repeat(300), deadline: null, closed: false,
+    });
+    expect(vote("a@b.com", { deadline: "2026-09-28T23:59:00-04:00" }).deadline).toBe("2026-09-28T23:59:00-04:00");
+  });
+
+  it("pads or cuts a compare row's cells to its columns", () => {
+    const b = one({
+      type: "compare",
+      columns: [long, "B", "C", "D", "E"],
+      rows: [{ label: long, cells: [{ text: long, tone: "good" }, { text: "y", tone: "odd" }] }, { label: "" }, ...Array(30).fill({ label: "r" })],
+      footnote: long,
+    });
+    expect([b.columns.length, b.columns[0].length, b.rows.length, b.footnote.length]).toEqual([4, 40, 20, 300]);
+    expect(b.rows[0].label).toHaveLength(80);
+    expect(b.rows[0].cells).toEqual([
+      { text: "x".repeat(60), tone: "good" }, { text: "y", tone: "none" }, { text: "", tone: "none" }, { text: "", tone: "none" },
+    ]);
+  });
+
+  it("keeps them on a public page and as written blocks", () => {
+    const raw = ["banner", "info_cards", "option_cards", "compare"].map((type) => ({ id: type, type }));
+    const blocks = normalizePageBlocks(raw, { visibility: "public" });
+    expect(writtenBlocksOnly(blocks).map((b) => b.type)).toEqual(raw.map((b) => b.type));
+    expect(checkPageBody(raw, "public").ok).toBe(true);
   });
 });
