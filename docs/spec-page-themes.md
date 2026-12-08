@@ -44,6 +44,10 @@ This replaces `spec-pages.md` "Pages › Viewer", where a members' page renders 
   line there.
 - **Members-only mark.** A non-public page shows an eyebrow "Members" (or Owners, Tenants, Board, from
   `PAGE_VISIBILITY_TEXT`) so nobody shares a link thinking it is public.
+- **Two theme caveats.** `forceThemeStyle` also toggles `.dark` and does not remove `html.theme-app`
+  (`useWorkspaceAppearance`, set by the `auth` layout), so test a client-side visit from the dashboard, not
+  only a fresh load. The live blocks' `ios-card` and related rules scoped to `.ui-kit` (`earnest-ui.css`)
+  apply only under the `auth` layout, and modern keeps the stock shadcn variables.
 - **Leaving the page.** Check in the browser that going from a themed page back to the dashboard restores
   the workspace's own appearance (`useAppearance`). If the forced theme sticks, release it on unmount.
 - **Live blocks** (members' pages) now sit on the theme. Check Decision, Ideas, Documents and SpaceMap in all
@@ -182,7 +186,8 @@ Run only the tests for what changed after each step; full suite and `pnpm typech
    images; new types survive a public page and `writtenBlocksOnly`. Extend `tests/server/page-files.test.ts`
    (an option image is served only to who may open the page) and `tests/server/public-pages.test.ts`.
 3. **Renderers.** `PageBlocks/{Section,Banner,InfoCards,OptionCards,Compare}.vue`, `PageBlocks/Body.vue`
-   (the new kinds, `continues`, section alternation), `Org/Landing/LandingContentSection.vue` (links) and
+   (the new kinds in its `Drawn` filter, `continues`, section alternation), a check that
+   `core/server/utils/page-blocks.ts` (`resolvePageBlocks`, `previewPageBlocks`) passes written blocks through, `Org/Landing/LandingContentSection.vue` (links) and
    `LandingFAQ.vue` (head). The landing must look unchanged. The closed-vote rule is a pure function
    (`voteState(vote, now)`) with its own test.
 4. **Editor.** `app/components/pages/CommunityPageEditorPage.vue` (palette and adder),
