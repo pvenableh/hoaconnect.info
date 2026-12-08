@@ -19,7 +19,7 @@ const VERIFY = process.argv.includes("--verify");
 const ROOT = join(homedir(), "Sites", "1033");
 const TOKEN = process.env["1033_DIRECTUS_SERVER_TOKEN"] || process.env.SOURCE_1033_TOKEN;
 const HISTORY_LIMIT = 200 * 1024 * 1024;
-const SECRET_KEYS = new Set(["password", "token", "tfa_secret", "auth_data"]);
+const SECRET_KEYS = new Set(["password", "token", "tfa_secret", "auth_data", "external_identifier"]);
 const SCHEMA_ENDPOINTS = ["collections", "fields", "relations", "roles", "policies", "permissions", "folders", "flows", "operations", "presets", "settings"];
 
 interface FileEntry {
