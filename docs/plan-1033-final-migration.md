@@ -324,3 +324,10 @@ second `--dry` copies nothing. The 10 draft pages' old paths go to `/1033-lenox`
 Found: 29 listed ids are not public: the 8 meeting files and 21 email attachments (19 PDF, 2 Word),
 which would answer a bare 403 after M5a. New package **M3i** (Sonnet): attachments open after sign-in;
 needed before M5a, not before the switch.
+
+**M3i attachments (Sonnet), `7b0586ee`.** On an asset host, a document id now goes to `/files/<id>` on
+the community's domain: signed in, the asset proxy decides; signed out, sign-in and back (the return
+accepts only `/files/<uuid>`). An unclaimed file directly in a community's "Email attachments" folder
+opens for that community's members. Map rewritten with `documents` (29); the 21 attachments moved out of
+Images; second `--dry` moves nothing; 125 redirect tests green. Conductor read the asset-proxy diff.
+Needs a deploy before M5a. A real signed-in download is not tried yet (M4c).
