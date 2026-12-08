@@ -227,3 +227,16 @@ checks passed; second dry run skips all six. All 12 pages now exist as drafts.
 **M2d delete, by the conductor on Peter's approval (2026-12-08).** "[TEST 3]" and "[TEST 4]" deleted with
 10 recipient and 54 activity rows; deleted rows' JSON in `logs/1033-migration-cleanup.md`. The org now
 holds 108 emails, the legacy announcement count. Test accounts kept.
+
+**M2e fields UI (Sonnet), `953cf1ed`.** Vehicle color in the admin form, the resident change request and
+vehicle labels ("2015 Black Volvo XC70"); unit mailbox on the unit page and editor; routes carry both,
+with tests. Touched tests and audits green; not seen in a browser (M3r walk).
+
+**M4a runbook (Sonnet), `51d9aea1`.** `docs/runbook-1033-cutover.md`. Findings: SendGrid already posts
+events to HOA Connect, which forwards to legacy; cutover turns that forward off and leaves SendGrid
+alone. Adding the domain in Vercel is itself the switch. Keep the SendGrid link-tracking CNAMEs, which
+old emails' links go through. Every script step rehearsed with `--dry` / `--verify`. Peter to read it.
+
+**Security note.** An early M2b probe printed the legacy 1033 server token into that session's
+transcript (local only). Rotate `1033_DIRECTUS_SERVER_TOKEN` on the legacy Directus, or rely on the
+shutdown in M5a; remove the key from `.env` in M5b either way.
