@@ -41,8 +41,6 @@ interface Manifest {
   files: FileEntry[];
 }
 
-process.umask(0o077);
-
 const today = () => new Date().toLocaleDateString("en-CA");
 
 function archiveDir(): string {
@@ -81,7 +79,7 @@ function writeJson(manifest: Manifest, rel: string, data: unknown): void {
   manifest.json[rel] = createHash("sha256").update(text).digest("hex");
 }
 
-function scrub(value: any): any {
+export function scrub(value: any): any {
   if (Array.isArray(value)) return value.map(scrub);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).filter(([k]) => !SECRET_KEYS.has(k)).map(([k, v]) => [k, scrub(v)]));
@@ -287,7 +285,11 @@ function report(problems: string[], what: string): void {
   if (problems.length) process.exitCode = 1;
 }
 
-(VERIFY ? verify() : archive()).catch((e) => {
-  console.error(e instanceof Error ? e.message.slice(0, 300) : e);
-  process.exit(1);
-});
+// Run only as a script, so the test can import `scrub` without touching legacy.
+if (process.argv[1]?.endsWith("final-archive.ts")) {
+  process.umask(0o077);
+  (VERIFY ? verify() : archive()).catch((e) => {
+    console.error(e instanceof Error ? e.message.slice(0, 300) : e);
+    process.exit(1);
+  });
+}
