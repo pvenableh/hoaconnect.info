@@ -1,7 +1,7 @@
 # Plan: 1033 Lenox finance history, as reports
 
 Status: **F1 uploaded as drafts (2026-12-06); F2 fund added, opening balances waiting on the
-November statements; F3 not started** · written 2026-12-05 · branch
+November statements; transaction listings uploaded and F3 run (2026-12-08), see "Built"** · written 2026-12-05 · branch
 `claude/funds-ar-b51a1f` reviewed, fixed and merged (`acedd17a`)
 
 Companion to [plan-1033-legacy-migration.md](plan-1033-legacy-migration.md), which moved everything
@@ -147,3 +147,25 @@ Whether the last two belong in the product is Peter's call.
 This session orchestrates; F1 to F3 run in nested Sonnet sessions (never Fable), F1 and F2 side by
 side, each with its own script and log, committing nothing. The orchestrator checks each result
 against the data and commits to local main.
+
+## Built
+
+### Transaction listings (2026-12-08)
+
+Decision 3 changed: Peter added board-only transaction listings, so the legacy rows stay readable
+after shutdown. `scripts/migrate-1033/finance3-listings.ts` created two **draft**, **board** reports
+(type `other`): "Transaction listing 2025" (669 entries) and "Transaction listing 2026 (January to
+May)" (244). That is 913 of the 950 rows; the 37 held twice are left out, as in the F1 reports, and
+the same caveats are footnoted. A second `--dry` creates nothing. The bank descriptions are printed
+whole (payer names, bank references, the loan number): read them before ever changing the audience.
+
+### F3 verification (2026-12-08, read-only)
+
+| Check | Result |
+|---|---|
+| Totals re-added from legacy rows, in the 9 PDFs as stored | 278 figures, 0 wrong. Income and expenses: headline and category-by-fund totals. Balances: every account month. Budgets: headline figures and line-item totals. Listings: headline totals, monthly in/out, entry counts. The monthly-by-fund tables in the income reports were not re-added. The 37 left-out rows were taken from F1's list, not derived again. |
+| Owners see only reports published to owners | All 9 are drafts, so owners see none. Checked in Directus data and in the app's rule (`mayReadReport`, `mayOpenFinancialReportFile` route); anonymous file and row reads answer 403. Not tried with an owner login. |
+| Fund balances match the chosen source; Reports tab opens on them | **Waiting** on Peter's November 2026 statements. All three funds are still 0.00 with no date. |
+
+Left for Peter: read the drafts and publish what he wants; supply the November statements, then run
+`finance2-funds.ts` with the balances and check the Reports tab.

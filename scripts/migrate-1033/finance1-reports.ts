@@ -58,20 +58,20 @@ const SIGN: Record<string, 1 | -1> = { deposit: 1, transfer_in: 1, withdrawal: -
 type Figures = "as-recorded" | "corrected";
 
 interface Account { id: number; name: string; last4: string }
-interface Tx { id: number; account: number; date: string; type: string; cents: number; category: string; description: string; batch: string }
+export interface Tx { id: number; account: number; date: string; type: string; cents: number; category: string; description: string; batch: string }
 interface Statement { account: number; ym: string; begin: number; end: number }
 
 const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100);
-const money = (c: number) =>
+export const money = (c: number) =>
   `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Month cells: no "$" (the table title says dollars), a dash for nothing. */
 const cell = (c: number) => (c === 0 ? "-" : money(c).replace("$", ""));
-const sum = <T>(rows: T[], pick: (r: T) => number) => rows.reduce((s, r) => s + pick(r), 0);
-const monthName = (ym: string) => `${LONG_MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+export const sum = <T>(rows: T[], pick: (r: T) => number) => rows.reduce((s, r) => s + pick(r), 0);
+export const monthName = (ym: string) => `${LONG_MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const signed = (t: Tx) => SIGN[t.type]! * t.cents;
 
 // ── Legacy data ─────────────────────────────────────────────────────────────
-async function loadLegacy() {
+export async function loadLegacy() {
   const accounts: Account[] = (await readSource("accounts", "id,account_name,account_number"))
     .map((a) => ({ id: a.id, name: a.account_name, last4: String(a.account_number).slice(-4) }))
     .sort((a, b) => a.id - b.id);
@@ -125,7 +125,7 @@ type Legacy = Awaited<ReturnType<typeof loadLegacy>>;
  *  2. Special rows imported twice: the same (date, type, amount) in a second
  *     import batch of that account. The first batch's rows are kept.
  */
-function findCopies(accounts: Account[], txs: Tx[]) {
+export function findCopies(accounts: Account[], txs: Tx[]) {
   const reserve = accounts.find((a) => a.name === "Reserve Account");
   const special = accounts.find((a) => a.name.startsWith("40-Year"));
   if (!reserve || !special) throw new Error("Reserve or Special Assessment account not found.");
@@ -186,7 +186,7 @@ interface MonthRow {
  * balances only. "corrected" carries the balance forward from the first
  * statement through the rows, so every month has a balance.
  */
-function checkMonths(accounts: Account[], txs: Tx[], statements: Statement[], figures: Figures): MonthRow[] {
+export function checkMonths(accounts: Account[], txs: Tx[], statements: Statement[], figures: Figures): MonthRow[] {
   const out: MonthRow[] = [];
   const lastYm = txs.map((t) => t.date.slice(0, 7)).sort().at(-1)!;
   for (const a of accounts) {
@@ -227,9 +227,11 @@ const mismatched = (m: MonthRow) => (m.diff !== null && m.diff !== 0) || (m.gap 
 
 // ── Documents ───────────────────────────────────────────────────────────────
 /** The app's report model plus notes and page orientation. */
-type Doc = ReportDoc & { notes: string[]; landscape?: boolean };
+type Doc = Omit<ReportDoc, "tables"> & { tables: PdfTable[]; notes: string[]; landscape?: boolean };
+/** `flow`: a long table starts where it is and runs on; `columnStyles` overrides the defaults. */
+type PdfTable = ReportTable & { flow?: boolean; columnStyles?: Record<number, any> };
 
-interface Plan {
+export interface Plan {
   doc: Doc;
   title: string;
   report_type: "income_statement" | "budget" | "bank_statement";
@@ -240,7 +242,7 @@ interface Plan {
   fundKind: "operating" | null;
 }
 
-function incomeDoc(orgName: string, year: number, lastMonth: number, legacy: Legacy, txs: Tx[], figures: Figures, copies: Tx[]): Plan {
+export function incomeDoc(orgName: string, year: number, lastMonth: number, legacy: Legacy, txs: Tx[], figures: Figures, copies: Tx[]): Plan {
   const rows = txs.filter((t) => t.date.startsWith(`${year}-`));
   const months = Array.from({ length: lastMonth }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
   const period = lastMonth === 12 ? `${year}` : `${year} (January to ${LONG_MONTHS[lastMonth - 1]})`;
@@ -523,7 +525,7 @@ function budgetDoc(orgName: string, legacy: Legacy, budget: any): { plan: Plan; 
  * The app's report look (core/app/composables/useReportPdf.ts), which draws
  * only in the browser, with the same library; plus landscape pages and notes.
  */
-function renderPdf(doc: Doc): Buffer {
+export function renderPdf(doc: Doc): Buffer {
   const INK: [number, number, number] = [17, 24, 39];
   const MUTED: [number, number, number] = [107, 114, 128];
   const RULE: [number, number, number] = [229, 231, 235];
@@ -554,7 +556,7 @@ function renderPdf(doc: Doc): Buffer {
 
   for (const t of doc.tables) {
     // A short table is kept whole with its title.
-    const height = 34 + t.body.length * (doc.landscape ? 17 : 19);
+    const height = t.flow ? 90 : 34 + t.body.length * (doc.landscape ? 17 : 19);
     if (y + Math.min(height, pageH - 140) > pageH - 48) {
       pdf.addPage();
       y = 48;
@@ -575,6 +577,7 @@ function renderPdf(doc: Doc): Buffer {
     for (const c of t.numeric) columnStyles[c] = { halign: "right" };
     if (wide) columnStyles[0] = { cellWidth: 102 };
     else if (t.head.length === 3) Object.assign(columnStyles, { 1: { halign: "right", cellWidth: 90 }, 2: { halign: "right", cellWidth: 90 } });
+    Object.assign(columnStyles, t.columnStyles);
     autoTable(pdf, {
       startY: y,
       margin: { left: margin, right: margin, bottom: 48 },
@@ -587,6 +590,7 @@ function renderPdf(doc: Doc): Buffer {
       footStyles: { fontStyle: "bold", lineWidth: { top: 0.5 }, lineColor: RULE },
       columnStyles,
       showFoot: "lastPage",
+      rowPageBreak: t.flow ? "avoid" : "auto",
       didParseCell: (data: any) => {
         // Heads and totals sit over their columns; subtotal rows read bold.
         if (data.section !== "body" && t.numeric.includes(data.column.index)) data.cell.styles.halign = "right";
@@ -634,7 +638,7 @@ function renderPdf(doc: Doc): Buffer {
  * `record-financial-report` mark, counted toward storage; then the row. A draft
  * writes no ledger entry and is not indexed; publishing in the app does both.
  */
-async function upload(orgId: string, folder: string, startMonth: number, fundId: string | null, plan: Plan, bytes: Buffer): Promise<string> {
+export async function upload(orgId: string, folder: string, startMonth: number, fundId: string | null, plan: Plan, bytes: Buffer): Promise<string> {
   const form = new FormData();
   form.append("title", plan.doc.filename.replace(/\.pdf$/, ""));
   form.append("description", RECORD_FILE_MARKS.financialReport);
@@ -704,7 +708,7 @@ function checkLines(legacy: Legacy, months: MonthRow[]): string[] {
 }
 
 /** Transfer legs with no opposite leg of the same date and amount on another account. */
-function unmatchedTransfers(legacy: Legacy, txs: Tx[]): string[] {
+export function unmatchedTransfers(legacy: Legacy, txs: Tx[]): string[] {
   const outs = txs.filter((t) => t.type === "transfer_out");
   const used = new Set<number>();
   const lone: Tx[] = [];
@@ -852,7 +856,9 @@ async function main() {
   console.log(`\n   log appended to ${file}\n✅ F1 written (drafts).`);
 }
 
-main().catch((e) => {
-  console.error("\n❌ Error:", e?.message ?? e);
-  process.exit(1);
-});
+// finance3-listings.ts imports from here; only a direct run builds the F1 reports.
+if (process.argv[1]?.endsWith("finance1-reports.ts"))
+  main().catch((e) => {
+    console.error("\n❌ Error:", e?.message ?? e);
+    process.exit(1);
+  });
