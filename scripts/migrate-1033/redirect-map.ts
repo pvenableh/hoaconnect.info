@@ -15,7 +15,6 @@ export const WRITTEN_PAGES: Record<string, string> = {
   "/storage-lockers": "storage-lockers",
   "/volunteer": "volunteer",
   "/welcome": "welcome",
-  "/intro": "intro",
   "/2024-budget-surplus": "budget-surplus-2024",
 };
 
@@ -56,6 +55,7 @@ export function build1033Paths({ slug, announcements, presentations, publishedPa
   to(`${org}/financials`, "/financials", "/financials/*", "/my-finances");
   to("/auth/login", "/auth/signin", "/auth/logout", "/auth/user-invite", "/pending");
   to("/auth/forgot-password", "/auth/password-reset");
-  to("/", "/feed", "/index-landing");
+  // The public landing covers the old intro (Peter, 2026-12-08: its page was deleted).
+  to("/", "/feed", "/index-landing", "/intro");
   return paths;
 }
