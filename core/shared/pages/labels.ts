@@ -3,7 +3,7 @@
  * "Who sees a page", "Nav"). Pure; one place so the list and the editor agree.
  */
 import type { PageNavSlot, PageStatus, PageVisibility } from "./records";
-import type { LivePageBlockType } from "./blocks";
+import type { LivePageBlockType, WrittenPageBlockType } from "./blocks";
 
 export const PAGE_STATUS_TEXT: Record<PageStatus | string, string> = {
   draft: "Draft",
@@ -39,6 +39,14 @@ export const PAGE_NAV_SLOT_HINT: Record<PageNavSlot, string> = {
   pages: "Listed on the community's Pages list.",
   pinned: "Its own entry in the member menu (up to 3 pages), and on the Pages list.",
   public_menu: "A link in the public site's menu. Public pages only.",
+};
+
+/** The written blocks the editor can show but not yet edit (docs/spec-page-themes.md §4). */
+export const UNEDITABLE_BLOCK_TEXT: Record<Exclude<WrittenPageBlockType, "content" | "faq">, { label: string; icon: string }> = {
+  banner: { label: "Banner", icon: "lucide:image" },
+  info_cards: { label: "Info cards", icon: "lucide:layout-grid" },
+  option_cards: { label: "Option cards", icon: "lucide:square-check" },
+  compare: { label: "Comparison", icon: "lucide:table" },
 };
 
 export const LIVE_BLOCK_TEXT: Record<LivePageBlockType, { label: string; icon: string; desc: string; missing: string }> = {
