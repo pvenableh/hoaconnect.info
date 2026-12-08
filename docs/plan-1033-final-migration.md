@@ -240,3 +240,9 @@ old emails' links go through. Every script step rehearsed with `--dry` / `--veri
 **Security note.** An early M2b probe printed the legacy 1033 server token into that session's
 transcript (local only). Rotate `1033_DIRECTUS_SERVER_TOKEN` on the legacy Directus, or rely on the
 shutdown in M5a; remove the key from `.env` in M5b either way.
+
+**M2r review (Opus).** Pass. Full suite 501 files / 8,594 tests and typecheck green; 20 target rows
+match the archive field by field; PCCM56 absent; 108 emails, no "[TEST"; colors follow the map; M2e
+correct with no permission widening; archive holds no user secrets. Fix `9c4898e4`: the archive also
+strips `users.external_identifier` (all 11 values were null). M2a's secret-stripping test was missing;
+sent back to M2a.
