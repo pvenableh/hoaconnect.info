@@ -146,7 +146,7 @@ const displayName = computed(() =>
 const avatarSrc = computed(() => {
   if (props.user?.avatar) {
     const id = typeof props.user.avatar === "object" ? props.user.avatar.id : props.user.avatar;
-    return `${config.public.directus.url}/assets/${id}?key=small`;
+    return `${config.public.directus.url}/assets/${id}?width=96&height=96&fit=cover`;
   }
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName.value)}&background=00BFFF&color=ffffff`;
 });

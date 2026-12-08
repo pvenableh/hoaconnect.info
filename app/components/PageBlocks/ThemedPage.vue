@@ -42,7 +42,9 @@ const audienceMark = computed(() => {
 // A banner draws the page's title over its cover, in place of the header below.
 const banner = computed(() => props.blocks.find((b: any) => b.type === "banner" && b.enabled !== false) as { eyebrow?: string; tagline?: string } | undefined);
 
-const imageOf = (id: string) => props.imageUrl(id);
+// Block images (content, option cards) at most 1600px wide: originals can be
+// 4000px phone photos, and the asset routes resize on request.
+const imageOf = (id: string) => props.imageUrl(id, 1600);
 </script>
 
 <template>
