@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import { ref, computed, watch, onBeforeUnmount, onMounted } from "vue";
 import { Editor, EditorContent, Extension } from "@tiptap/vue-3";
 import StarterKit from "@tiptap/starter-kit";
@@ -131,7 +132,7 @@ const mentionSuggestion = {
           label: `${m.user.first_name || ""} ${m.user.last_name || ""}`.trim(),
           email: m.user.email,
           avatar: m.user.avatar
-            ? `${config.public.directus.url}/assets/${m.user.avatar}?key=small`
+            ? assetImageUrl(config.public.directus.url, m.user.avatar, "avatar")
             : null,
         }))
         .filter((u) =>

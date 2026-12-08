@@ -485,6 +485,7 @@
 </template>
 
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import { toast } from "vue-sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
@@ -547,7 +548,7 @@ const successVariant = "success" as unknown as "default";
 const avatarUrl = computed(() => {
   const avatarId = currentAvatarId.value || user.value?.avatar;
   if (avatarId) {
-    return `${config.public.directus.url}/assets/${avatarId}?key=medium-contain`;
+    return assetImageUrl(config.public.directus.url, avatarId, "avatarLarge");
   }
   return null;
 });

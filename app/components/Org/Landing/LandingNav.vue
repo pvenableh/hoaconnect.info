@@ -105,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import OrgLandingAvatar from "./LandingAvatar.vue";
 import OrgLandingDrawer from "./LandingDrawer.vue";
 import OrgLandingDock from "./LandingDock.vue";
@@ -138,7 +139,7 @@ const isSvgLogo = computed(
   () => typeof logoFile.value === "object" && logoFile.value?.type === "image/svg+xml"
 );
 const logoUrl = computed(() =>
-  logoId.value ? `${config.public.directus.url}/assets/${logoId.value}?key=small-contain` : ""
+  logoId.value ? assetImageUrl(config.public.directus.url, logoId.value, "logo") : ""
 );
 
 // Inline the SVG markup (SSR-fetched so it's animatable from first paint, no

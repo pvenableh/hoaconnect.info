@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -57,7 +58,7 @@ const logoUrl = (org: any): string | null => {
   const logoId = org?.settings?.logo;
   const fileId = typeof logoId === "string" ? logoId : logoId?.id;
   if (!fileId) return null;
-  return `${config.public.directus.url}/assets/${fileId}?key=small-contain`;
+  return assetImageUrl(config.public.directus.url, fileId, "logo");
 };
 
 const initials = (name?: string | null) =>

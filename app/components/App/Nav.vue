@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import { toast } from "vue-sonner";
 import { appLabelForPath } from "#core/shared/nav/registry";
 import { activePage } from "#core/shared/nav/shell";
@@ -239,7 +240,7 @@ const orgLogoUrl = computed(() => {
     const fileId =
       typeof activeLogoId === "string" ? activeLogoId : activeLogoId?.id;
     if (fileId) {
-      return `${config.public.directus.url}/assets/${fileId}?key=medium-contain`;
+      return assetImageUrl(config.public.directus.url, fileId, "logoWide");
     }
   }
 
@@ -248,7 +249,7 @@ const orgLogoUrl = computed(() => {
   if (!logoId) return null;
   const fileId = typeof logoId === "string" ? logoId : logoId?.id;
   if (!fileId) return null;
-  return `${config.public.directus.url}/assets/${fileId}?medium-contain`;
+  return assetImageUrl(config.public.directus.url, fileId, "logoWide");
 });
 
 // Get organization name - prefer activeHoa for public pages
@@ -287,7 +288,7 @@ const marketingNavItems = [
 // User avatar URL - show Directus avatar if available
 const userAvatarUrl = computed(() => {
   if (user.value?.avatar) {
-    return `${config.public.directus.url}/assets/${user.value.avatar}?key=small-contain`;
+    return assetImageUrl(config.public.directus.url, user.value.avatar, "avatar");
   }
   return null;
 });

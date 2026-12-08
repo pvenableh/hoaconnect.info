@@ -14,6 +14,7 @@
 </template>
 
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 const props = defineProps<{ user: any }>();
 const config = useRuntimeConfig();
 
@@ -24,7 +25,7 @@ const displayName = computed(() =>
 const src = computed(() => {
   if (props.user?.avatar) {
     const id = typeof props.user.avatar === "object" ? props.user.avatar.id : props.user.avatar;
-    return `${config.public.directus.url}/assets/${id}?width=96&height=96&fit=cover`;
+    return assetImageUrl(config.public.directus.url, id, "avatar");
   }
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName.value)}&background=ffffff&color=222222`;
 });

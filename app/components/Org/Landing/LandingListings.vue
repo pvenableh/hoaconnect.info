@@ -75,13 +75,14 @@
 </template>
 
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import type { LandingListing } from "#core/shared/utils/landing";
 
 const props = defineProps<{ listings: LandingListing[] }>();
 const config = useRuntimeConfig();
 
 const listings = computed(() => props.listings || []);
-const imgUrl = (id: string) => `${config.public.directus.url}/assets/${id}?key=medium`;
+const imgUrl = (id: string) => assetImageUrl(config.public.directus.url, id, "card");
 
 // Sale/Rent filter — only offered when the org has both kinds.
 const filter = ref<"all" | "sale" | "rental">("all");

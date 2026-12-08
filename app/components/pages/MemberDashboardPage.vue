@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import { createReusableTemplate } from "@vueuse/core";
 // The announcements and documents cards: in the role home's What's new band, or below it when there is no role home.
 const [DefineNewsCards, NewsCards] = createReusableTemplate();
@@ -80,7 +81,7 @@ const orgLogoUrl = computed(() => {
   if (!logoId) return null;
   const fileId = typeof logoId === "string" ? logoId : logoId?.id;
   if (!fileId) return null;
-  return `${config.public.directus.url}/assets/${fileId}?key=medium-contain`;
+  return assetImageUrl(config.public.directus.url, fileId, "logoWide");
 });
 
 // ── Portal sections — the resident hub. One card per member-facing area, gated

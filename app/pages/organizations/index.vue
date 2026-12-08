@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 import { toast } from "vue-sonner";
 
 definePageMeta({
@@ -186,11 +187,13 @@ const handleManageSubscription = (orgId: string, slug: string) => {
               >
                 <img
                   v-if="membership.organization?.settings?.logo"
-                  :src="`${config.public.directus.url}/assets/${
+                  :src="assetImageUrl(
+                    config.public.directus.url,
                     typeof membership.organization.settings.logo === 'string'
                       ? membership.organization.settings.logo
-                      : membership.organization.settings.logo?.id
-                  }?key=small-contain`"
+                      : membership.organization.settings.logo?.id,
+                    'logo'
+                  )"
                   :alt="membership.organization?.name"
                   class="w-full h-full object-contain rounded-lg"
                 />

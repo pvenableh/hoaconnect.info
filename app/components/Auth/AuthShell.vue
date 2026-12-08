@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assetImageUrl } from "#core/shared/asset-url";
 // Shared chrome for the auth pages: ambient accent glows, the brand mark, the
 // centered slot for a glass form card, and a "back" link. On a tenant's custom
 // domain the mark becomes that org's logo/name (so a resident signing in at
@@ -33,7 +34,7 @@ const orgLogoUrl = computed(() => {
   const logo = org?.settings?.logo || org?.logo;
   if (!logo) return "";
   const id = typeof logo === "object" ? logo.id : logo;
-  return `${config.public.directus.url}/assets/${id}?key=small-contain`;
+  return assetImageUrl(config.public.directus.url, id, "logo");
 });
 </script>
 

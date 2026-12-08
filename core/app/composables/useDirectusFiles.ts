@@ -23,7 +23,6 @@ export const useDirectusFiles = () => {
     fit?: 'cover' | 'contain' | 'inside' | 'outside'
     quality?: number
     format?: 'jpg' | 'png' | 'webp' | 'tiff' | 'avif'
-    key?: string
   }) => {
     if (!fileId) return null
 
@@ -32,12 +31,6 @@ export const useDirectusFiles = () => {
     if (!options) return baseUrl
 
     const params = new URLSearchParams()
-
-    // If using a preset key, just use that
-    if (options.key) {
-      params.append('key', options.key)
-      return `${baseUrl}?${params.toString()}`
-    }
 
     if (options.width) params.append('width', options.width.toString())
     if (options.height) params.append('height', options.height.toString())

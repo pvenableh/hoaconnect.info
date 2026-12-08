@@ -59,11 +59,8 @@ const getFileId = (f: any) => (f ? (typeof f === "object" ? f.id : f) : null);
 function fileUrl(id: string | null | undefined, key?: string) {
   if (!id) return "";
   const base = `${config.public.directus.url}/assets/${id}`;
-  // "small" is a convenience for a builder thumbnail. This Directus has no named
-  // transform presets (?key=small → 400), but dynamic transforms are allowed, so
-  // map it to a width param that actually resolves.
-  if (key === "small") return `${base}?width=400&quality=75`;
-  return key ? `${base}?key=${key}` : base;
+  // "small" is the builder thumbnail; anything else gets the original.
+  return key === "small" ? `${base}?width=400&quality=75` : base;
 }
 async function uploadImage(file: File, title = "Landing image"): Promise<string | null> {
   const folderId = typeof org.value?.folder === "object" ? org.value?.folder?.id : org.value?.folder;
