@@ -302,3 +302,14 @@ block; second `--dry` changes nothing; old blocks logged. Access-control's four 
 documents in Documents › Access control (its list is empty until they are published). Side-by-side
 screenshots and per-page differences in `logs/1033-pages-rework/`. Seen on every themed page: an
 "Unauthorized" toast and a broken header image; sent to M3s (Opus) with the review.
+
+**M3s review (Opus), `08eeda96`.** Pass. The "Unauthorized" pill was Nuxt DevTools on the dev server,
+not the app. The broken header image was the signed-in viewer's avatar asking for `?key=small`, a
+preset this Directus doesn't have: now `?width=96&height=96&fit=cover` (fixes the landing too). Block
+images now load at 1600px, not full size. Members' gate unchanged and tested; links limited to site
+paths, http(s), mailto and tel; option-card images served only to who may open the page. All 10 pages
+walked signed in at 1440 and 375; differences match M3g's list. Full suite 505 files / 8,736 tests,
+typecheck and 29 audits green. Screenshots in `logs/1033-m3s/`. Left: comment and channel avatars use
+the same `?key=small`, and `LandingListings` `?key=medium`; feature cards ignore line breaks; the
+welcome page's Swiftlane guide link points at www.1033lenox.com (the redirect map covers it after the
+switch).
