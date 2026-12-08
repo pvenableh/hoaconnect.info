@@ -184,3 +184,24 @@ same new activity event. Its "403 on legacy users and files" was wrong (the toke
 **M1c spec (Sonnet), `38a621d5`.** Build order, file ownership, color map, page blocks, the redirect
 design (including `admin.1033lenox.com/assets/<id>` for images in sent emails), runbook outline.
 Conductor took all nine recommendations in spec §7; question 3 became M2e.
+
+**M2a archive (Sonnet), `5d050a00`.** `~/Sites/1033/archive-2026-12-08/`, 949 MB, outside git: 86
+collections, 501 files, schema, users without secrets. `--verify` passed on every collection and file
+(conductor re-read the manifest: 86 collections, 501 files). Peter still copies it to his backups.
+
+**M2c finance close (Sonnet), `8b06fe14`.** Transaction listings 2025 (669 entries) and 2026 Jan–May
+(244) uploaded as draft, board-only reports; second `--dry` creates nothing. F3: 278 figures across 9
+reports re-added from legacy rows, 0 wrong; results in the finance plan. Opening balances still wait on
+Peter's November statements. Conductor read the org's 9 reports live: all draft, audiences as decided.
+
+**M3b pages A (Sonnet), `25e4cc5f` helper, `0878bde9` pages.** intro (public), welcome, volunteer,
+budget-surplus-2024, storage-lockers, security (members), all draft; checked by data (no admin sign-in
+on the preview), images 1/3/0/0/8/0 present on target. Visual check moved to M3r.
+
+**M3d redirects (Sonnet), `f0f5a95b` on `claude/1033-redirects-564f90`, not merged.** 191 tests and
+lint green on touched files. Dry run: 146 legacy paths mapped; 78 asset ids in sent emails, 61 to copy,
+2 gone at legacy, 9 not public (record files; stay refused). Map not written: it waits on the domain
+connect at cutover. Merges after M3r.
+
+**Peter, 2026-12-08:** approved both schema applies (`hoa_vehicles.color`, `hoa_units.mailbox`) and
+the real phase 7 run (one new activity event). Relayed to M2b.
