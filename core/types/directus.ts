@@ -2849,6 +2849,8 @@ export interface HoaUnit {
 	occupancy?: 'owner' | 'tenant' | 'vacant' | null;
 	/** @description Percentage interest as the declaration states it, e.g. 3.5714. Empty: none defined. A ballot is weighted only when every active unit has one. */
 	voting_weight?: number | null;
+	/** @description Mailbox number for this unit. */
+	mailbox?: string | null;
 	members?: HoaMemberUnit[] | string[];
 	leases?: HoaLease[] | string[];
 }
@@ -2878,6 +2880,8 @@ export interface HoaVehicle {
 	end_date?: string | null;
 	/** @description One of its unit's current spaces, or empty. Checked by the vehicle routes; cleared when the space is released or reassigned. Replaces parking_spot. */
 	space?: HoaSpace | string | null;
+	/** @description Vehicle color, e.g. Black. */
+	color?: string | null;
 }
 
 export interface HoaVendor {
