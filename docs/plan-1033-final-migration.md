@@ -267,3 +267,18 @@ Status: M1, M2 and M3 done. Next is Peter: read the runbook, publish pages, then
 Option 3 A and B, Opt 1 A, Blink doorbell, storage locker rendering) lost their `record-page` mark and
 moved to `1033 Lenox › Images`; each now answers 200 anonymously, and pages still show them. Old values
 in `logs/1033-migration-public-images.md`. Not public now: 8 (the 2023 meeting agendas and minutes, PDFs).
+
+**Peter, 2026-12-08, after viewing the drafts.** The rebuilt pages carry the text and images but not the
+legacy design (serif editorial look, numbered sections, option cards with chips and photos). Decided:
+**pages render in the community's site theme, with new general blocks**, as a platform feature. Intro
+(covered by the public landing) and security (covered by the Swiftlane integration) drafts deleted with
+intro's cover image (`logs/1033-migration-page-deletes.md`); old `/intro` goes to `/`. 10 pages remain.
+
+New packages, before cutover continues:
+
+| ID | Package | Model | Budget | Done when |
+|---|---|---|---|---|
+| **M3e** | Spec `docs/spec-page-themes.md`: pages in the site theme, the new blocks, how the 10 pages map | Sonnet | 120k | Committed; open questions carry recommendations |
+| **M3f** | Build: themed page rendering and the new blocks, with tests | Sonnet | 200k | Kit and tests green; one page renders themed at 375 and 1440 |
+| **M3g** | Rework the 10 pages onto the new blocks (update in place, drafts) | Sonnet | 120k | Side-by-side with legacy for every page |
+| **M3s** | Review and walkthrough with Peter | Opus | 80k | Peter accepts the pages |
