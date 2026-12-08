@@ -43,6 +43,15 @@ How a community serves its public site at its own web address (e.g.
   Deep paths on a custom domain (e.g. `/auth/login`, `/{slug}/board`) already
   reach the app and render normally.
 
+## Old links after a move
+A verified domain can answer the previous site's paths and file URLs:
+`domain_config.redirects = { paths, asset_hosts, assets }` (rules in
+`core/shared/domains/redirects.ts`, applied by
+`core/server/middleware/legacy-redirects.ts`). Targets are same-site paths only.
+An asset host must be a subdomain of the verified domain; unlisted files there
+get a 410. Write the map **after** connecting the domain (reconnecting the same
+domain keeps it, disconnecting clears it). Changes are live within 60 s.
+
 ## Owner steps (per custom domain)
 A custom domain needs **two** things: it must be added to the **Vercel project**
 (so Vercel routes + certs it), and **verified in the app** (so the org resolves).

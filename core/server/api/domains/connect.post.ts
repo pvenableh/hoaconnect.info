@@ -36,10 +36,10 @@ export default defineEventHandler(async (event) => {
   const existing = (await directus.request(
     readItems("hoa_organizations", {
       filter: { custom_domain: { _eq: domain } },
-      fields: ["id"],
+      fields: ["id", "domain_config"],
       limit: 1,
     })
-  )) as Array<{ id: string }>;
+  )) as Array<{ id: string; domain_config?: { redirects?: unknown } | null }>;
   if (existing[0] && existing[0].id !== organizationId) {
     throw createError({ statusCode: 409, message: "That domain is already connected to another community" });
   }
@@ -54,6 +54,9 @@ export default defineEventHandler(async (event) => {
     record_value: `hoaconnect-verify=${token}`,
     connected_at: new Date().toISOString(),
     verified_at: null as string | null,
+    // Reconnecting the same domain keeps its old-link map. `existing` matched
+    // this domain, so it's only ever this org's own map for it.
+    ...(existing[0]?.domain_config?.redirects ? { redirects: existing[0].domain_config.redirects } : {}),
   };
 
   await directus.request(
