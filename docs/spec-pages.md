@@ -104,7 +104,7 @@ All under `/api/org/pages`, session required, `orgId` or `slug`, reads batched w
 
 No file under `app/components/ui` changes.
 
-- **Viewer** `/[slug]/p/[page]`: title, intro, cover, then the blocks. A members' page renders inside the member shell with the app's styles. A public page renders in the landing's shell (its theme, mode, palette, nav and footer, `Org/Landing/*`) and server-side, with `useSeoMeta` from the title and intro, so it is indexed like the landing. A signed-in member on a public page sees the landing shell too.
+- **Viewer** `/[slug]/p/[page]`: title, intro, cover, then the blocks. Every page, whatever its visibility, renders in the community's public site theme (mode, palette, the landing's nav and footer): see `docs/spec-page-themes.md` §1. A public page is server-rendered with `useSeoMeta` from the title and intro, so it is indexed like the landing; any other page is `noindex`.
 - **Pages list** `/[slug]/pages`: cards (icon, title, intro).
 - **Editor** `/[slug]/admin/pages` and `/[slug]/manage/pages`: the list (drag to reorder, status, visibility, nav slot, count against the limit, "New page"), and per page the landing builder's three panes: canvas (`LandingBuilder/Canvas.vue`, `BlockCard.vue`), the block's editor, and a live preview, with a "Preview as" audience switch. The palette offers written blocks and, on a non-public page, the live blocks with a record picker (decision, idea category, document category or folder, space map). Page settings in a sheet: title, slug, intro, cover, visibility, nav slot, icon. Save writes the whole page; unsaved work is guarded (`useUnsavedWork`). The builder components are made to take a block list and an image uploader as props where they now read the landing; the landing builder keeps working unchanged.
 - **Module toggle** `pages` in the Community group ("Pages: your own pages for members or the public, with live decisions, ideas, documents and maps").
@@ -143,7 +143,7 @@ None. Publishing a page is not an outcome the community decided; the records a p
 3. **Admin and whoever works the new `pages` area** create, edit and publish pages. A board seat alone does not.
 4. **12 pages per community, drafts included, on every plan.** One constant, so a later add-on can raise it; no add-on now.
 5. **Nav: one "Pages" list entry, plus up to 3 pinned pages** as their own member entries (dock, Apps card, Spotlight).
-6. **A public page uses the landing's look** (theme, palette, nav, footer), server-rendered with SEO, and may be linked from the landing menu.
+6. **Every page uses the community's site theme** (theme, palette, nav, footer; changed 2026-12-08, `docs/spec-page-themes.md`). A public page is server-rendered with SEO and may be linked from the landing menu.
 7. **URLs are `/[slug]/p/<page>`**; the list is `/[slug]/pages`.
 
 ## Built (step 5, 2026-12-04)

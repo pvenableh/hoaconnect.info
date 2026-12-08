@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
  * A community's page, /[slug]/p/<page> (docs/spec-pages.md, "Pages" › Viewer;
- * Decided 6, 7). One address, two shells:
+ * Decided 6, 7; docs/spec-page-themes.md §1). One address, one look: every page
+ * renders in the community's public site theme. Two reads:
  *
  *  - Signed out: GET /api/public/pages/:orgSlug/:pageSlug, rendered on the
- *    server in the landing's shell with SEO. Anything but a published public
+ *    server with SEO. Anything but a published public
  *    page is that route's 404.
  *  - Signed in: GET /api/org/pages/by-slug/:pageSlug, which answers every page
  *    the caller may open (a public one with its written blocks only, as the
- *    public read does). A public page still gets the landing's shell, a
- *    members' page the member shell. A session the read refuses (401) falls
+ *    public read does). A session the read refuses (401) falls
  *    back to the public read.
  *
  * Either way it is one read. A 404 shows the same "This page isn't
@@ -63,24 +63,20 @@ const { data: loaded } = await useAsyncData<Loaded>(
   { default: () => ({ kind: "missing" }) as Loaded }
 );
 
-// The community's public record: the landing's shell reads its theme, nav and
+// The community's public record: the page reads its theme, nav and
 // footer from it. The same read the landing makes.
 const { data: organization } = await useAsyncData(
   () => `page-view-org-${slug.value}`,
   () => requestFetch<any>("/api/hoa/find", { query: { slug: slug.value } }).catch(() => null)
 );
 
+// "Not available" wears the theme too, when the community was found.
+useCommunitySiteTheme(() => organization.value);
+
 const read = computed(() => (loaded.value?.kind === "missing" ? null : loaded.value?.read ?? null));
 const visibility = computed(() => (read.value?.page as { visibility?: string } | undefined)?.visibility ?? (loaded.value?.kind === "public" ? "public" : null));
 const isPublic = computed(() => visibility.value === "public");
 const isWorkspaceUser = computed(() => !!user.value && (isMemberOfCurrentDomain.value || isAdminOfCurrentDomain.value));
-
-/** landing: the public page's shell, and a visitor's 404. member: a members' page, and a member's 404. */
-const shell = computed<"landing" | "member">(() => {
-  if (read.value) return isPublic.value ? "landing" : "member";
-  return isWorkspaceUser.value ? "member" : "landing";
-});
-const layoutName = computed(() => (shell.value === "member" ? "auth" : "auth-blank"));
 
 const imageUrl = (id: string, width?: number) => pagesApi.imageUrl(id, visibility.value, width);
 const canEdit = computed(() => loaded.value?.kind === "member" && loaded.value.read.canEdit === true);
@@ -130,25 +126,20 @@ const homeLabel = computed(() => (organization.value?.name ? `Back to ${organiza
 
 <template>
   <div>
-    <NuxtLayout :name="layoutName">
-      <template v-if="shell === 'landing'">
-        <PageBlocksPublicPage
-          v-if="read && organization"
-          :organization="organization"
-          :slug="slug"
-          :page="read.page"
-          :blocks="read.blocks"
-          :image-url="imageUrl"
-          :edit-href="editHref"
-        />
-        <div v-else class="t-bg t-text min-h-screen">
-          <PageBlocksUnavailable :home-href="homeHref" :home-label="homeLabel" />
-        </div>
-      </template>
-      <template v-else>
-        <PagesCommunityPageViewPage v-if="loaded?.kind === 'member'" :read="loaded.read" :image-url="imageUrl" :edit-href="editHref" />
-        <PageBlocksUnavailable v-else :home-href="homeHref" :home-label="homeLabel" />
-      </template>
+    <NuxtLayout name="auth-blank">
+      <PageBlocksThemedPage
+        v-if="read && organization"
+        :organization="organization"
+        :slug="slug"
+        :page="read.page"
+        :blocks="read.blocks"
+        :image-url="imageUrl"
+        :edit-href="editHref"
+        :member="isWorkspaceUser"
+      />
+      <div v-else class="t-bg t-text min-h-screen">
+        <PageBlocksUnavailable :home-href="homeHref" :home-label="homeLabel" />
+      </div>
     </NuxtLayout>
   </div>
 </template>

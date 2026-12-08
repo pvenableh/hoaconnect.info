@@ -1,12 +1,13 @@
 <!--
-  A community's public page in the landing's shell (docs/spec-pages.md, "Pages"
-  › Viewer; Decided 6): the community's theme, mode and palette, the landing's
-  own nav (with the site menu) and footer around the page's title, intro,
-  cover and written blocks. Server-rendered; the route (app/pages/[slug]/p/[page].vue)
-  sets its SEO. A signed-in member on a public page sees this shell too.
+  A community's page in its public site theme (docs/spec-page-themes.md §1),
+  whatever its visibility: the community's theme, mode and palette, the
+  landing's own nav (with the site menu) and footer around the page's title,
+  intro, cover and blocks. The route (app/pages/[slug]/p/[page].vue) reads the
+  page, gates it and sets its SEO.
 -->
 <script setup lang="ts">
 import { normalizeLandingConfig } from "#core/shared/utils/landing";
+import { PAGE_VISIBILITY_TEXT } from "#core/shared/pages/labels";
 import type { ResolvedBlock } from "#core/app/composables/usePages";
 import OrgLandingNav from "~/components/Org/Landing/LandingNav.vue";
 import OrgLandingFooter from "~/components/Org/Landing/LandingFooter.vue";
@@ -14,11 +15,13 @@ import OrgLandingFooter from "~/components/Org/Landing/LandingFooter.vue";
 const props = defineProps<{
   organization: any;
   slug: string;
-  page: { title: string; intro: string | null; cover: { id: string } | null };
+  page: { title: string; intro: string | null; cover: { id: string } | null; visibility?: string; status?: string };
   blocks: readonly ResolvedBlock[];
   imageUrl: (id: string, width?: number) => string;
   /** The editor's address, when the caller edits pages. */
   editHref?: string | null;
+  /** A signed-in member of the community: gets a way back to their dashboard. */
+  member?: boolean;
 }>();
 
 const { user } = useDirectusAuth();
@@ -29,23 +32,18 @@ const hasListings = computed(() => cfg.value.listings.length > 0);
 const hasFaq = computed(() => cfg.value.faq.length > 0);
 const pm = computed(() => (cfg.value.feature_pm === true ? props.organization?.property_manager || null : null));
 
-// The community's landing style and mode, as /[slug] applies them: a property
-// of the community, never the visitor's preference. SSR-safe (useHead).
-const { forceThemeStyle } = useTheme();
-const VALID_LANDING_STYLES = ["classic", "modern", "luxury"];
-const mode = computed<"light" | "dark">(() => (props.organization?.settings?.landing?.mode === "dark" ? "dark" : "light"));
-const paletteClass = computed(() => (props.organization?.settings?.landing?.palette === "gold" ? "landing-palette-gold" : ""));
-useHead({ htmlAttrs: { class: paletteClass } });
-watchEffect(() => {
-  const style = props.organization?.settings?.theme;
-  if (style && VALID_LANDING_STYLES.includes(style)) forceThemeStyle(style, mode.value);
+useCommunitySiteTheme(() => props.organization);
+
+const audienceMark = computed(() => {
+  const v = props.page.visibility;
+  return v && v !== "public" ? PAGE_VISIBILITY_TEXT[v] ?? null : null;
 });
 
 const imageOf = (id: string) => props.imageUrl(id);
 </script>
 
 <template>
-  <div id="top" class="t-bg t-text min-h-screen" data-testid="public-page">
+  <div id="top" class="t-bg t-text min-h-screen" data-testid="themed-page">
     <OrgLandingNav
       :organization="organization"
       :slug="slug"
@@ -67,7 +65,20 @@ const imageOf = (id: string) => props.imageUrl(id);
             Edit page
           </NuxtLink>
         </div>
+        <p v-if="editHref && page.status === 'draft'" class="text-sm t-text-tertiary mb-4" data-testid="page-draft">
+          Draft: only editors see this
+        </p>
+        <p v-if="audienceMark" class="landing-eyebrow mb-4" data-testid="page-audience">{{ audienceMark }}</p>
         <h1 class="landing-heading text-4xl sm:text-6xl t-text">{{ page.title }}</h1>
+        <NuxtLink
+          v-if="member"
+          to="/dashboard"
+          class="mt-4 inline-flex items-center gap-2 text-sm t-text-secondary hover:t-text-accent transition-colors"
+          data-testid="page-dashboard-link"
+        >
+          <Icon name="lucide:layout-dashboard" class="size-4" aria-hidden="true" />
+          Back to dashboard
+        </NuxtLink>
         <div class="landing-rule mt-8" />
         <p v-if="page.intro" class="landing-lede text-lg mt-8 max-w-2xl whitespace-pre-line">{{ page.intro }}</p>
         <img
