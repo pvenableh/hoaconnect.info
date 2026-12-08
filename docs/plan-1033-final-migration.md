@@ -293,3 +293,12 @@ members only).
 four blocks with safe links, closed-vote rule, kit section and demo page. Full suite 8,728 and
 typecheck green. Step 4 (editor) not built: the editor keeps the new blocks and says they can't be
 edited yet. New package **M3h** (Sonnet, 150k) builds it, beside **M3g**.
+
+**M3h editor (Sonnet), `11c1e22a`.** Banner, info card, option card and compare blocks can be added,
+edited and saved; tests, lint, audits and typecheck green; walked on the demo page.
+
+**M3g pages rework (Sonnet), `10fd51a9`.** All 10 drafts on the new blocks; normalizer keeps every
+block; second `--dry` changes nothing; old blocks logged. Access-control's four PDFs are draft
+documents in Documents › Access control (its list is empty until they are published). Side-by-side
+screenshots and per-page differences in `logs/1033-pages-rework/`. Seen on every themed page: an
+"Unauthorized" toast and a broken header image; sent to M3s (Opus) with the review.
