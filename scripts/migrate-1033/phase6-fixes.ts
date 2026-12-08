@@ -5,8 +5,8 @@
  *   meeting times  the August import stored Miami wall time as UTC. Converted,
  *                  only while a row still holds exactly that value.
  *   announcements  those sent from the legacy site after the import: the email
- *                  (as `sent`, nothing is sent), its recipients, and every
- *                  activity event since the import.
+ *                  (as `sent`, nothing is sent) and its recipients. Their
+ *                  activity events come from phase 7, run after this one.
  *   Ohana          legacy Mickael Ohana and Sandra Hamou share an address and
  *                  were folded into one member. Mickael is created without the
  *                  address; Sandra loses Mickael's phone and member type.
@@ -161,38 +161,7 @@ async function importAnnouncements(org: TargetOrg) {
   }
   for (let i = 0; !DRY && i < recipients.length; i += 200) await post("hoa_email_recipients", recipients.slice(i, i + 200));
   tally("recipients", "created", recipients.length);
-
-  // Events since the import, matched as the August script keys them.
-  const events = await readSource("email_activity", "id,event,email,sg_message_id,clicked_url,announcement,date_created", {
-    date_created: { _gte: IMPORT_DAY },
-  });
-  const key = (e: any, ts: unknown) => `${e.sg_message_id?.trim()}|${e.event}|${e.email?.trim()}|${ts}`;
-  const seen = new Set(
-    (await readTarget("hoa_email_activity", { organization: { _eq: org.id } }, "sg_message_id,event,email,event_timestamp")).map((e) =>
-      key(e, Number(e.event_timestamp))
-    )
-  );
-  const activity: Record<string, unknown>[] = [];
-  for (const r of events) {
-    const ts = Math.floor(new Date(r.date_created).getTime() / 1000);
-    if (seen.has(key(r, ts))) {
-      tally("activity", "skipped");
-      continue;
-    }
-    seen.add(key(r, ts));
-    activity.push({
-      organization: org.id,
-      event: r.event,
-      email: clean(r.email),
-      sg_message_id: clean(r.sg_message_id),
-      clicked_url: clean(r.clicked_url),
-      event_timestamp: ts,
-      email_record: r.announcement ? (emailFor.get(r.announcement) ?? null) : null,
-      member: r.email ? (memberByEmail.get(String(r.email).toLowerCase()) ?? null) : null,
-    });
-  }
-  for (let i = 0; !DRY && i < activity.length; i += 50) await post("hoa_email_activity", activity.slice(i, i + 50));
-  tally("activity", "created", activity.length);
+  // Activity events are phase 7's: it compares all history. Run order: 6, 7, 11.
 }
 
 // ── Mickael Ohana / Sandra Hamou ────────────────────────────────────────────

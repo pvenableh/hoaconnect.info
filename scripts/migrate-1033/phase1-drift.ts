@@ -24,6 +24,10 @@
  *              SPOTS_FILE for `pnpm migrate:parking-spots`.
  *   pets       matched on unit + breed, else unit + name.
  *
+ * Vehicle `color` (cleaned by COLORS; an unknown value stops the run) and unit
+ * `mailbox` fill the same way. Until their fields exist (scripts/add-vehicle-color.ts,
+ * add-unit-mailbox.ts) a dry run counts them as empty and a real run stops.
+ *
  * Run with: pnpm migrate:1033:phase1 -- --dry   (reports, writes nothing)
  *           pnpm migrate:1033:phase1           (writes, appends logs/1033-migration-phase1.md)
  */
@@ -49,6 +53,7 @@ import {
   readTarget,
   tally,
   tallyLines,
+  tgt,
   type TargetOrg,
 } from "../lib/migrate-1033";
 
@@ -57,11 +62,52 @@ const SPOTS_FILE = "logs/1033-parking-spots-phase1.csv";
 const norm = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const plateKey = (v: unknown) => String(v ?? "").replace(/[\s-]+/g, "").toUpperCase();
 
+/** Vehicles never brought back. #15 is PCCM56, deleted by Peter on 2026-12-05. */
+const SKIP_VEHICLES = new Set([15]);
+
+/** Legacy colour, trimmed (non-breaking spaces too) → the stored one. */
+const COLORS = new Map<string, string>(
+  Object.entries({
+    Black: ["Black", "BLACK", "BLK"],
+    White: ["White", "WHITE", "white", "WHIT"],
+    Silver: ["Silver", "SILVER", "silver"],
+    Blue: ["Blue", "BLUE", "blue"],
+    Gray: ["Gray", "gray", "Grey"],
+    "Dark Gray": ["DARK GRAY"],
+    Beige: ["BEIGE"],
+    Red: ["Red"],
+    Dark: ["dark"],
+    "Red/Black": ["Red/Black"],
+    "Black/Red/White": ["Black/Red/White"],
+    "Yellow and Black": ["Yellow and Black"],
+  }).flatMap(([cleaned, raw]) => raw.map((r) => [r, cleaned] as [string, string]))
+);
+
+function cleanColor(raw: unknown): string | null {
+  const value = String(raw ?? "").trim();
+  if (!value) return null;
+  const cleaned = COLORS.get(value);
+  if (!cleaned) throw new Error(`Unknown vehicle colour ${JSON.stringify(raw)}; add it to COLORS.`);
+  return cleaned;
+}
+
+/** Colour and mailbox lines for the log: what was written and what was not. */
+const fills: string[] = [];
+
+/** readTarget plus one field that may not exist yet: a dry run then reads it as empty. */
+async function readWith(collection: string, org: TargetOrg, fields: string, extra: string): Promise<any[]> {
+  const known: { field: string }[] = (await tgt(`/fields/${collection}`))?.data ?? [];
+  const has = known.some((f) => f.field === extra);
+  if (!has && !DRY) throw new Error(`${collection}.${extra} does not exist; apply its add-*.ts script first.`);
+  const rows = await readTarget(collection, { organization: { _eq: org.id } }, has ? `${fields},${extra}` : fields);
+  return has ? rows : rows.map((r) => ({ ...r, [extra]: null }));
+}
+
 // ── Units ───────────────────────────────────────────────────────────────────
 /** legacy unit id → target unit id */
 async function migrateUnits(org: TargetOrg): Promise<Map<number, string>> {
-  const rows = await readSource("units", "id,number,occupant");
-  const existing = await readTarget("hoa_units", { organization: { _eq: org.id } }, "id,unit_number,status,occupancy,organization");
+  const rows = await readSource("units", "id,number,occupant,mailbox");
+  const existing = await readWith("hoa_units", org, "id,unit_number,status,occupancy,organization", "mailbox");
   const byNumber = new Map(existing.map((u) => [String(u.unit_number).trim(), u]));
   const map = new Map<number, string>();
   for (const u of rows) {
@@ -71,18 +117,25 @@ async function migrateUnits(org: TargetOrg): Promise<Map<number, string>> {
       continue;
     }
     const occ = (u.occupant || "").toLowerCase();
-    const { id } = await createOrFill(
+    const mailbox = clean(u.mailbox) === null ? null : String(clean(u.mailbox));
+    const res = await createOrFill(
       "hoa_units",
       {
         organization: org.id,
         unit_number: number,
         status: "active",
         occupancy: occ === "owner" ? "owner" : occ === "tenant" ? "tenant" : null,
+        mailbox,
       },
       "units",
       { existing: byNumber.get(number) ?? null }
     );
-    map.set(u.id, id);
+    map.set(u.id, res.id);
+    if (res.outcome === "filled") created.push(`unit filled: ${number} ← ${res.filledFields.join(", ")}`);
+    if (mailbox) {
+      const written = res.outcome === "created" || res.filledFields.includes("mailbox");
+      fills.push(`unit ${number}: mailbox "${mailbox}" ${written ? "written" : "not written (target has a value)"}`);
+    }
   }
   return map;
 }
@@ -170,12 +223,8 @@ async function reportUnitLinks(org: TargetOrg, unitMap: Map<number, string>, mem
 
 // ── Vehicles ────────────────────────────────────────────────────────────────
 async function migrateVehicles(org: TargetOrg, unitMap: Map<number, string>, imagesFolder: string) {
-  const rows = await readSource("vehicles", "id,make,model,year,license_plate,parking_spot,unit_id,status,image");
-  const existing = await readTarget(
-    "hoa_vehicles",
-    { organization: { _eq: org.id } },
-    "id,organization,make,model,year,license_plate,unit_id,status,image"
-  );
+  const rows = await readSource("vehicles", "id,make,model,year,color,license_plate,parking_spot,unit_id,status,image");
+  const existing = await readWith("hoa_vehicles", org, "id,organization,make,model,year,license_plate,unit_id,status,image", "color");
   // Each target row is claimed by one legacy row at most: legacy has two cars
   // under one plate (89AKBV, a Tesla and a Jeep in unit 205), and the second
   // must not fold into the first. Same plate and make wins over same plate.
@@ -183,11 +232,19 @@ async function migrateVehicles(org: TargetOrg, unitMap: Map<number, string>, ima
   const pick = (test: (e: any) => boolean) => existing.find((e) => !claimed.has(e.id) && test(e)) ?? null;
   const spots: [string, string][] = [];
   for (const v of [...rows].sort((a, b) => a.id - b.id)) {
+    const color = cleanColor(v.color);
+    const unfilled = (why: string) => color && fills.push(`vehicle legacy #${v.id}: color ${JSON.stringify(v.color)} → ${color} not written (${why})`);
+    if (SKIP_VEHICLES.has(v.id)) {
+      tally("vehicles", "skipped");
+      unfilled("on SKIP_VEHICLES");
+      continue;
+    }
     const plate = clean(v.license_plate);
     const unitId = v.unit_id ? (unitMap.get(v.unit_id) ?? null) : null;
     if (!plate && !unitId) {
       // Ten legacy drafts carry nothing at all: no plate, unit, make or model.
       tally("vehicles", "skipped");
+      unfilled("empty draft");
       continue;
     }
     const pk = plate ? plateKey(plate) : null;
@@ -206,6 +263,7 @@ async function migrateVehicles(org: TargetOrg, unitMap: Map<number, string>, ima
         make: clean(v.make),
         model: clean(v.model),
         year: clean(v.year),
+        color,
         license_plate: plate,
         unit_id: unitId,
         image,
@@ -218,6 +276,10 @@ async function migrateVehicles(org: TargetOrg, unitMap: Map<number, string>, ima
       created.push(`vehicle: ${clean(v.make) ?? ""} ${clean(v.model) ?? ""} ${plate ?? "(no plate)"} (legacy #${v.id}, ${v.status})`);
       const spot = clean(v.parking_spot);
       if (spot && v.status !== "archived") spots.push([res.id, spot]);
+    }
+    if (color) {
+      if (res.outcome === "created" || res.filledFields.includes("color")) fills.push(`vehicle legacy #${v.id}: color → ${color}`);
+      else unfilled("target has a value");
     }
     if (res.outcome === "filled") created.push(`vehicle filled: ${plate ?? v.id} ← ${res.filledFields.join(", ")}`);
   }
@@ -282,6 +344,9 @@ async function main() {
   const before = await memberStatusCounts(org.id);
   console.log(`   member status before: ${JSON.stringify(before)}\n`);
 
+  // Checked before any write: an unknown colour stops the run.
+  for (const v of await readSource("vehicles", "id,color")) cleanColor(v.color);
+
   const imagesFolder = await orgFolder(org, "Images");
   const unitMap = await migrateUnits(org);
   const memberMap = await migrateMembers(org);
@@ -299,6 +364,8 @@ async function main() {
     console.log("\n   rows created or filled");
     for (const c of created) console.log(`   - ${c}`);
   }
+  console.log("\n   color and mailbox");
+  for (const f of fills) console.log(`   - ${f}`);
   console.log(`\n   member status after: ${JSON.stringify(after)}`);
 
   if (!DRY) {
@@ -320,6 +387,9 @@ async function main() {
         "",
         "Rows created or filled:",
         ...(created.length ? created.map((c) => `- ${c}`) : ["- none"]),
+        "",
+        "Color and mailbox:",
+        ...fills.map((f) => `- ${f}`),
         "",
       ].join("\n")
     );
