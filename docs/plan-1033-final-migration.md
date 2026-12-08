@@ -313,3 +313,14 @@ typecheck and 29 audits green. Screenshots in `logs/1033-m3s/`. Left: comment an
 the same `?key=small`, and `LandingListings` `?key=medium`; feature cards ignore line breaks; the
 welcome page's Swiftlane guide link points at www.1033lenox.com (the redirect map covers it after the
 switch).
+
+**Peter, 2026-12-08:** the legacy designs and code are too custom to migrate exactly; the 10 pages stay
+as drafts in the themed form, and cutover goes on. Image-preset fix `f051fc28` (its own session): every
+image request now states its size; only `small` was missing on this Directus.
+
+**Runbook step 4, by the conductor.** `redirects.ts` run for real: 146 paths written to
+`domain_config.redirects`, asset host `admin.1033lenox.com`, 57 email images copied (2 gone at legacy);
+second `--dry` copies nothing. The 10 draft pages' old paths go to `/1033-lenox` until published.
+Found: 29 listed ids are not public: the 8 meeting files and 21 email attachments (19 PDF, 2 Word),
+which would answer a bare 403 after M5a. New package **M3i** (Sonnet): attachments open after sign-in;
+needed before M5a, not before the switch.
