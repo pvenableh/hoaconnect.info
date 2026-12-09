@@ -275,6 +275,21 @@
               </p>
             </div>
 
+            <!-- Email layout -->
+            <div class="space-y-2">
+              <Label>Email layout</Label>
+              <AppSegmentedControl
+                v-model="form.emailLayout"
+                :items="emailLayoutItems"
+                size="sm"
+                label="Email layout"
+              />
+              <p class="text-xs text-muted-foreground">
+                Themed: your brand colors in header and footer bands. Classic: a plain white page with
+                your logo centered, thin rules between sections, and a quiet footer, like a letter.
+              </p>
+            </div>
+
             <!-- Homepage URL -->
             <div class="space-y-2">
               <Label for="homepage_url">Footer homepage link</Label>
@@ -439,6 +454,11 @@
 import type { HoaOrganization, BlockSetting, DirectusFile } from "#core/types/directus";
 import { DEFAULT_CC_BCC_THRESHOLD } from "#core/shared/email/cc";
 import { FOOTER_TEXT_MAX } from "#core/shared/email/footer-text";
+
+const emailLayoutItems = [
+  { value: "themed", label: "Themed" },
+  { value: "classic", label: "Classic" },
+];
 import { NOTIFICATION_CATEGORIES } from "#core/shared/notifications/preferences";
 import { toast } from "vue-sonner";
 
@@ -522,6 +542,7 @@ const form = ref({
   headerText: props.settings?.header_text || "",
   homepageUrl: props.settings?.homepage_url || "",
   emailFooterText: props.settings?.email_footer_text || "",
+  emailLayout: props.settings?.email_layout === "classic" ? "classic" : "themed",
   ccBccThreshold: props.settings?.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
 });
 
@@ -616,6 +637,7 @@ watch(
         headerText: newSettings.header_text || "",
         homepageUrl: newSettings.homepage_url || "",
         emailFooterText: newSettings.email_footer_text || "",
+        emailLayout: newSettings.email_layout === "classic" ? "classic" : "themed",
         ccBccThreshold: newSettings.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
       };
       paletteDirty.value = false;
@@ -768,6 +790,7 @@ const saveChanges = async () => {
       header_text: form.value.headerText || null,
       homepage_url: form.value.homepageUrl || null,
       email_footer_text: form.value.emailFooterText.trim() || null,
+      email_layout: form.value.emailLayout === "classic" ? "classic" : null,
       footer_image: footerImageId,
       cc_bcc_threshold: Number(form.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD,
       status: "published",

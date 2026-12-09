@@ -1,0 +1,23 @@
+{{!--
+  The classic header: the org's logo centred at 175px, linked to the site (or
+  the org's name when it has no logo), and the custom header line in quiet
+  small capitals. No band, no plate, no type pill. Variables: classicHeaderVars()
+  in core/server/utils/email-templates-mjml.ts.
+--}}
+      <!-- Header -->
+      <mj-section padding="10px 0 0 0">
+        <mj-column>
+          {{#if logoUrl}}
+          {{#if logoHref}}
+          <mj-image src="{{logoUrl}}" alt="{{orgName}}" href="{{logoHref}}" width="{{logoWidth}}px" padding="10px" align="center" />
+          {{else}}
+          <mj-image src="{{logoUrl}}" alt="{{orgName}}" width="{{logoWidth}}px" padding="10px" align="center" />
+          {{/if}}
+          {{else}}
+          <mj-text align="center" padding="10px" font-size="20px" font-weight="500" font-family="{{headingFont}}">{{orgName}}</mj-text>
+          {{/if}}
+          {{#if headerText}}
+          <mj-text align="center" padding="0 10px" font-size="9px" line-height="12px" color="#555555" text-transform="uppercase" letter-spacing="0.05em">{{headerText}}</mj-text>
+          {{/if}}
+        </mj-column>
+      </mj-section>

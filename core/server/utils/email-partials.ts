@@ -18,10 +18,22 @@
 import layoutMjml from "../emails/_layout.mjml";
 import headerMjml from "../emails/_header.mjml";
 import footerMjml from "../emails/_footer.mjml";
+import classicLayoutMjml from "../emails/_layout-classic.mjml";
+import classicHeaderMjml from "../emails/_header-classic.mjml";
+import classicFooterMjml from "../emails/_footer-classic.mjml";
+import classicContentMjml from "../emails/org-email-classic.mjml";
 
 export type PartialVars = Record<string, string | number | boolean | null | undefined>;
 
 export const PARTIALS = { layout: layoutMjml, header: headerMjml, footer: footerMjml } as const;
+
+/** The "classic" layout (block_settings.email_layout = 'classic'): a white page after 1033's legacy template. */
+export const CLASSIC_PARTIALS = {
+  layout: classicLayoutMjml,
+  header: classicHeaderMjml,
+  footer: classicFooterMjml,
+  content: classicContentMjml,
+} as const;
 
 const COMMENT_RE = /^[ \t]*\{\{!--[\s\S]*?--\}\}[ \t]*\r?\n?/gm;
 // The innermost #if block: no nested `{{#if` inside it.

@@ -66,6 +66,7 @@
     "add:announcement-cta": "dotenv -- tsx scripts/add-announcement-cta-fields.ts",
     "add:email-branding": "dotenv -- tsx scripts/add-email-branding-fields.ts",
     "add:email-footer-text": "dotenv -- tsx scripts/add-email-footer-text-field.ts",
+    "add:email-layout": "dotenv -- tsx scripts/add-email-layout-field.ts",
     "add:email-activity-link": "dotenv -- tsx scripts/add-email-activity-link.ts",
     "create:scheduled-flow": "dotenv -- tsx scripts/create-scheduled-email-flow.ts",
     "restrict:feature-locks": "dotenv -- tsx scripts/restrict-feature-locks-writes.ts",

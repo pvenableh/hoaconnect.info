@@ -407,6 +407,8 @@ export interface BlockSetting {
 	app_name?: string | null;
 	/** @description Shown in every email's footer, above the unsubscribe line. Plain text, up to 500 characters: line breaks are kept and http(s)/mailto links are clickable. No HTML. */
 	email_footer_text?: string | null;
+	/** @description themed (default): the branded bands. classic: white page, centered logo, rules between sections, like a plain letter. */
+	email_layout?: 'themed' | 'classic' | null;
 }
 
 export interface Coupon {

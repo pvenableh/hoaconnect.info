@@ -74,7 +74,7 @@ export default defineEventHandler(async (event) => {
               "state",
               "zip",
               {
-                settings: ["id", "logo", "title", "description", "header_text", "homepage_url", "email_footer_text", "footer_image", "colors", "theme"],
+                settings: ["id", "logo", "title", "description", "header_text", "homepage_url", "email_footer_text", "email_layout", "footer_image", "colors", "theme"],
               },
             ],
           },

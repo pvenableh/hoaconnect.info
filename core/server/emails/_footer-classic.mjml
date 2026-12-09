@@ -1,0 +1,58 @@
+{{!--
+  The classic footer, after the legacy template: the sign-off, the board in two
+  columns (one on a phone), a 1px rule, the site link and phone side by side
+  (stacked on a phone), the © line, the building photo linked to the site, and
+  the compliance footer, quiet, last.
+
+  `complianceFooter` must reach the HTML untouched: the send queue renders with
+  a sentinel there and swaps in each recipient's footer after the claim
+  (email-send-render.ts; tests/server/email-sender-unification.test.ts).
+--}}
+      <!-- Footer -->
+      <mj-section padding="0">
+        <mj-column>
+          <mj-text padding="0 10px"><p style="margin: 13px 0; font-weight: 400;">{{salutation}}</p><p style="margin: 13px 0; font-weight: 500;">{{orgName}}</p></mj-text>
+        </mj-column>
+      </mj-section>
+
+      {{boardRows}}
+
+      <mj-section padding="0">
+        <mj-column>
+          <mj-divider border-width="1px" border-color="lightgrey" padding="10px 10px 0 10px" />
+        </mj-column>
+      </mj-section>
+
+      {{#if contactRow}}
+      <mj-section padding="40px 0 20px 0" text-align="center">{{contactRow}}
+      </mj-section>
+      {{/if}}
+
+      <mj-section padding="0">
+        <mj-column>
+          <mj-text align="center" padding="15px 25px 0 25px" font-size="8px" font-weight="700" line-height="1" letter-spacing="0.3em" text-transform="uppercase">© {{year}} {{legalSentence}}</mj-text>
+          {{#if footerTextHtml}}
+          <mj-text align="center" padding="20px 25px 0 25px" font-size="9px" line-height="1.5" color="#666666">{{footerTextHtml}}</mj-text>
+          {{/if}}
+        </mj-column>
+      </mj-section>
+
+      {{#if footerImageUrl}}
+      <mj-section padding="40px 0 0 0">
+        <mj-column>
+          {{#if homepageUrl}}
+          <mj-image src="{{footerImageUrl}}" alt="{{orgName}}" href="{{homepageUrl}}" width="250px" padding="10px 10px 0 10px" align="center" />
+          {{else}}
+          <mj-image src="{{footerImageUrl}}" alt="{{orgName}}" width="250px" padding="10px 10px 0 10px" align="center" />
+          {{/if}}
+        </mj-column>
+      </mj-section>
+      {{/if}}
+
+      {{#if complianceFooter}}
+      <mj-section padding="20px 0 20px 0">
+        <mj-column>
+          <mj-text align="center" padding="0 25px" font-size="9px" line-height="1.5" color="#666666">{{complianceFooter}}</mj-text>
+        </mj-column>
+      </mj-section>
+      {{/if}}

@@ -9,7 +9,7 @@ import { defaultSalutations, MERGE_FIELD_BY_KEY } from "#core/shared/email/merge
 import { formatBoardTitle, boardIconGlyph, boardRows } from "#core/shared/email/board";
 import { applyMergeFields } from "./email-merge";
 import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
-import { composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
+import { CLASSIC_PARTIALS, composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
 import orgEmailMjml from "../emails/org-email.mjml";
 
 export type EmailType =
@@ -530,6 +530,15 @@ function isHtmlContent(content: string): boolean {
 /** Link colour for an org with no brand palette (the platform's default accent). */
 const DEFAULT_LINK_COLOR = "#3b82f6";
 
+/**
+ * The org's email layout: `block_settings.email_layout`. 'classic' is a plain
+ * white page after 1033 Lenox's legacy template; anything else is 'themed',
+ * the branded bands.
+ */
+export function isClassicLayout(settings: BlockSetting | null | undefined): boolean {
+  return (settings as { email_layout?: string | null } | null | undefined)?.email_layout === "classic";
+}
+
 /** The body sits on white in the email and on the web page. */
 const BODY_BACKGROUND = "#ffffff";
 
@@ -571,7 +580,7 @@ export function attentionLineHtml(values: Record<string, string> | undefined): s
  * Process HTML content for email compatibility
  * Handles tables, blockquotes, links, and images for proper MJML rendering
  */
-export function processHtmlForEmail(content: string, headingFont?: string, linkColor: string = DEFAULT_LINK_COLOR): string {
+export function processHtmlForEmail(content: string, headingFont?: string, linkColor: string = DEFAULT_LINK_COLOR, classic = false): string {
   // Appended to every h1-h6 inline style. Empty when no font is passed, which
   // is what keeps an unthemed org's output byte-identical.
   const headingCss = headingFont ? ` font-family: ${headingFont};` : "";
@@ -627,6 +636,12 @@ export function processHtmlForEmail(content: string, headingFont?: string, linkC
   //   nested     4px above, 24px indent, items 4px apart
   //   a trailing <br> inside an <li> is dropped (it printed a blank line)
   processed = processed.replace(/(?:<br\s*\/?>\s*)+<\/li>/gi, "</li>");
+  // CLASSIC rhythm (1033's legacy template): paragraphs and lists keep the
+  // browser's 13px margins, lists indent 40px, items are flush.
+  const listStyle = (nested: boolean) =>
+    classic
+      ? nested ? "margin: 0; padding-left: 40px;" : "margin: 13px 0; padding-left: 40px;"
+      : nested ? "margin: 4px 0 0 0; padding-left: 24px;" : "margin: 0 0 12px 0; padding-left: 32px;";
   let listDepth = 0;
   processed = processed.replace(/<(\/?)(ul|ol)([^>]*)>/gi, (_m, close, tag, attrs) => {
     if (close) {
@@ -635,13 +650,21 @@ export function processHtmlForEmail(content: string, headingFont?: string, linkC
     }
     const nested = listDepth > 0;
     listDepth++;
-    const style = nested ? "margin: 4px 0 0 0; padding-left: 24px;" : "margin: 0 0 12px 0; padding-left: 32px;";
-    return `<${tag}${attrs} style="${style}">`;
+    return `<${tag}${attrs} style="${listStyle(nested)}">`;
   });
   processed = processed.replace(
     /<li([^>]*)>/gi,
-    '<li$1 style="margin: 0 0 4px 0;">'
+    classic ? '<li$1 style="margin: 0;">' : '<li$1 style="margin: 0 0 4px 0;">'
   );
+
+  if (classic) {
+    // Headings in the body: one quiet size, no extra padding.
+    processed = processed.replace(
+      /<h([1-6])([^>]*)>/gi,
+      `<h$1$2 style="margin: 13px 0; font-size: 15px; font-weight: 700; color: #333333; line-height: 1.4;${headingCss}">`
+    );
+    return processed.replace(/<p(\s[^>]*|)>/gi, '<p$1 style="margin: 13px 0;">');
+  }
 
   // Style headings for email - with bottom padding as requested
   processed = processed.replace(
@@ -682,7 +705,7 @@ export function processHtmlForEmail(content: string, headingFont?: string, linkC
  * Convert HTML content from Tiptap editor to MJML-safe content
  * This processes the content and wraps it properly for MJML
  */
-function processContentForMjml(content: string, headingFont?: string, linkColor?: string): string {
+function processContentForMjml(content: string, headingFont?: string, linkColor?: string, classic = false): string {
   console.log(`[MJML] processContentForMjml input (${content.length} chars): "${content.substring(0, 300)}..."`);
 
   if (!isHtmlContent(content)) {
@@ -700,7 +723,7 @@ function processContentForMjml(content: string, headingFont?: string, linkColor?
   console.log(`[MJML] Content IS HTML, applying email styles`);
 
   // First, apply email-safe styling to HTML elements
-  let processed = processHtmlForEmail(content, headingFont, linkColor);
+  let processed = processHtmlForEmail(content, headingFont, linkColor, classic);
   console.log(`[MJML] After processHtmlForEmail: "${processed.substring(0, 300)}..."`);
 
   // Convert <img> tags to MJML image markers
@@ -727,7 +750,7 @@ function processContentForMjml(content: string, headingFont?: string, linkColor?
  * Images are converted to mj-image tags for proper email rendering
  * All other HTML content is preserved within mj-text blocks
  */
-function contentToMjml(content: string, emailType: EmailType = "basic"): string {
+function contentToMjml(content: string, emailType: EmailType = "basic", classic = false): string {
   console.log(`[MJML] contentToMjml input (${content.length} chars), emailType: ${emailType}`);
 
   // Split content by image markers (using ||| as separator)
@@ -740,8 +763,10 @@ function contentToMjml(content: string, emailType: EmailType = "basic"): string 
   // For basic emails, use minimal styling
   const isBasic = emailType === "basic";
   const sectionPadding = isBasic ? "0" : "0";
-  const textPadding = isBasic ? "8px 16px" : "16px 32px";
-  const imagePadding = isBasic ? "8px 16px" : "0 32px";
+  const textPadding = classic ? "5px 10px 0 10px" : isBasic ? "8px 16px" : "16px 32px";
+  const imagePadding = classic ? "0 10px" : isBasic ? "8px 16px" : "0 32px";
+  // Classic: the type is the template's 13px, set by the layout's mj-attributes.
+  const textAttrs = classic ? "" : ' color="#374151" font-size="16px" line-height="1.6"';
 
   // Helper to flush text buffer as mj-text section
   const flushTextBuffer = () => {
@@ -750,7 +775,7 @@ function contentToMjml(content: string, emailType: EmailType = "basic"): string 
       mjmlContent += `
           <mj-section padding="${sectionPadding}">
             <mj-column>
-              <mj-text padding="${textPadding}" color="#374151" font-size="16px" line-height="1.6">
+              <mj-text padding="${textPadding}"${textAttrs}>
                 ${textBuffer.trim()}
               </mj-text>
             </mj-column>
@@ -774,7 +799,7 @@ function contentToMjml(content: string, emailType: EmailType = "basic"): string 
       const alt = parts[i + 1] || "";
       console.log(`[MJML] Adding image section: src="${src.substring(0, 50)}...", alt="${alt}"`);
       mjmlContent += `
-          <mj-section padding="16px 0">
+          <mj-section padding="${classic ? "10px 0" : "16px 0"}">
             <mj-column>
               <mj-image src="${src}" alt="${alt}" padding="${imagePadding}" fluid-on-mobile="true" align="center" />
             </mj-column>
@@ -852,6 +877,180 @@ type FooterOptions = Pick<
   | "complianceFooter"
 >;
 
+// ── The classic layout (block_settings.email_layout = 'classic') ───────────
+
+/** The legacy template's type: Avenir where it exists, a system sans elsewhere. No web font loads. */
+const CLASSIC_FONT_STACK = "Avenir, 'Avenir Next', 'Helvetica Neue', Helvetica, Arial, sans-serif";
+/** The classic logo's box: at most 175px wide and 80px tall (the legacy wordmark is 175x74). */
+const CLASSIC_LOGO_MAX = { width: 175, height: 80 };
+
+/** 10 digits as 786.395.3049, anything else as typed. */
+function formatPhone(phone: string): string {
+  const d = phone.replace(/\D/g, "");
+  return d.length === 10 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}` : phone.trim();
+}
+
+const CLASSIC_CONTACT_LINK = "text-decoration: none; color: #333333; letter-spacing: 0.5em; font-weight: 700;";
+
+/** The classic footer (_footer-classic partial): see the partial. */
+function buildClassicFooterMjml(
+  options: FooterOptions,
+  v: { orgName: string; legalName: string; closing: string; footerImageUrl: string }
+): string {
+  const { organization, boardMembers, homepageUrl, footerText, complianceFooter } = options;
+  const boardRowsMjml =
+    boardMembers && boardMembers.length > 0
+      ? boardRows(boardMembers, 2)
+          .map((row) => {
+            const cols = row
+              .map((member) => {
+                const glyph = boardIconGlyph(member.icon);
+                return `
+          <mj-column width="50%" padding="0">
+            <mj-text align="left" padding="0 10px" font-size="10px" line-height="1" color="#333333">${boardMemberInner(glyph, member.name, formatTitle(member.title))}</mj-text>
+          </mj-column>`;
+              })
+              .join("");
+            return `
+      <mj-section padding="0" text-align="left">${cols}
+      </mj-section>`;
+          })
+          .join("")
+      : "";
+
+  const links: string[] = [];
+  if (homepageUrl) {
+    const label = homepageUrl.replace(/^https?:\/\//, "").replace(/\/$/, "").toUpperCase();
+    links.push(`<a href="${escapeHtml(homepageUrl)}" style="${CLASSIC_CONTACT_LINK}">${escapeText(label)}</a>`);
+  }
+  const phone = (organization as { phone?: string | null }).phone?.trim();
+  if (phone) {
+    links.push(`<a href="tel:${escapeHtml(phone.replace(/[^\d+]/g, ""))}" style="${CLASSIC_CONTACT_LINK}">${escapeText(formatPhone(phone))}</a>`);
+  }
+  const colWidth = links.length > 1 ? "40%" : "100%";
+  const contactRow = links
+    .map(
+      (a) => `
+        <mj-column width="${colWidth}" padding="0">
+          <mj-text align="center" padding="10px 25px 10px 25px" font-size="10px" line-height="1">${a}</mj-text>
+        </mj-column>`
+    )
+    .join("");
+
+  return fillPartial(
+    CLASSIC_PARTIALS.footer,
+    {
+      orgName: v.orgName,
+      salutation: v.closing,
+      boardRows: boardRowsMjml,
+      contactRow,
+      year: new Date().getFullYear(),
+      legalSentence: legalNameSentence(v.legalName),
+      footerTextHtml: renderFooterTextHtml(footerText),
+      footerImageUrl: v.footerImageUrl,
+      homepageUrl: homepageUrl || "",
+      complianceFooter: complianceFooter?.html || "",
+    },
+    "_footer-classic"
+  );
+}
+
+/** The classic header's logo: 175px wide (never enlarged past its own width), fetched at 2x. */
+function classicHeaderMjml(
+  organization: EmailTemplateOptions["organization"],
+  directusUrl: string,
+  homepageUrl: string | null | undefined,
+  headingFont: string,
+  headerText: string
+): string {
+  const settings = organization.settings as BlockSetting | undefined;
+  const logoFile = settings?.logo;
+  const logoId = typeof logoFile === "string" ? logoFile : (logoFile as DirectusFile | undefined)?.id;
+  const w = Number((logoFile as { width?: unknown } | undefined)?.width);
+  const h = Number((logoFile as { height?: unknown } | undefined)?.height);
+  // Known size: fit the box without enlarging. A square app icon comes out 80px, a wordmark 175px.
+  const logoWidth =
+    w > 0 && h > 0
+      ? Math.max(1, Math.round(w * Math.min(1, CLASSIC_LOGO_MAX.width / w, CLASSIC_LOGO_MAX.height / h)))
+      : CLASSIC_LOGO_MAX.width;
+  return fillPartial(
+    CLASSIC_PARTIALS.header,
+    {
+      orgName: organization.name || "Organization",
+      logoUrl: logoId ? `${directusUrl}/assets/${logoId}?width=${logoWidth * 2}&format=png&fit=inside&quality=80` : "",
+      logoHref: homepageUrl || "",
+      logoWidth,
+      headingFont,
+      headerText,
+    },
+    "_header-classic"
+  );
+}
+
+/** The whole email in the classic layout (buildEmailMjml delegates here). */
+function buildClassicEmailMjml(options: EmailTemplateOptions): string {
+  const { organization, subject, content, emailType, greeting, directusUrl, emailId, appUrl, headerText, webViewUrl, contentPartial, homepageUrl } = options;
+  const orgName = organization.name || "Organization";
+  const settings = organization.settings ?? null;
+  // The classic type is the legacy template's: one stack, no web fonts.
+  const fonts = { body: CLASSIC_FONT_STACK, heading: CLASSIC_FONT_STACK, webFonts: [] as { name: string; href: string }[] };
+  const urgent = emailType === "alert";
+  const processedGreeting = processGreeting(greeting || getDefaultGreeting(orgName), greetingValues(options));
+  const processedContent = processContentForMjml(
+    content,
+    fonts.heading,
+    resolveLinkColor(emailType, settings),
+    true
+  );
+  // The greeting is the body's first paragraph: one 13px rhythm throughout.
+  const greetingP = processedGreeting ? `<p style="margin: 13px 0;">${processedGreeting}</p>` : "";
+  const contentMjml = contentToMjml(`${greetingP}${processedContent}`, emailType, true);
+
+  const title = escapeHtml(subject.replace(/^\[TEST\]\s*/, "").trim());
+  const slotVars = {
+    attention: attentionLineHtml(greetingValues(options)),
+    title: urgent && title ? `🚨 ${title}` : title,
+    subtitle: options.subtitle ? escapeHtml(options.subtitle.trim()) : "",
+    titleFont: fonts.body,
+    titleColor: urgent ? "red" : "#333333",
+  };
+  const brand = brandVars(organization, emailType, directusUrl);
+  const contentSlot = contentPartial
+    ? fillPartial(
+        contentPartial.source,
+        {
+          ...slotVars,
+          bodyPadding: "8px 0 0 0",
+          greeting: processedGreeting,
+          greetingPadding: "0 32px 16px 32px",
+          headingFont: fonts.heading,
+          accentColor: brand.accentColor,
+          buttonBg: brand.accentColor,
+          buttonColor: onColor(brand.accentColor),
+          ...contentPartial.vars,
+        },
+        contentPartial.name
+      )
+    : fillPartial(CLASSIC_PARTIALS.content, { ...slotVars, body: contentMjml }, "org-email-classic");
+
+  const bannerHref = webViewUrl || (emailId && appUrl ? `${appUrl}/api/email/view/${emailId}` : null);
+  return composeEmail(
+    {
+      subject,
+      preheader: content.replace(/<[^>]*>/g, "").substring(0, 100).trim(),
+      webFonts: fonts.webFonts.map((f) => `<mj-font name="${f.name}" href="${f.href}" />`).join("\n    "),
+      bodyFont: fonts.body,
+      webViewHref: bannerHref || "",
+    },
+    {
+      header: classicHeaderMjml(organization, directusUrl, homepageUrl, fonts.heading, processHeaderText(headerText, orgName, organization.legal_name)),
+      content: contentSlot,
+      footer: buildFooterMjml(options),
+    },
+    CLASSIC_PARTIALS.layout
+  );
+}
+
 /**
  * The branded footer as MJML sections (the _footer partial): sign-off and org
  * name, the optional board list, the address/email/homepage/© band, the class
@@ -868,6 +1067,10 @@ export function buildFooterMjml(options: FooterOptions): string {
   const finalSalutation = salutation || defaultSalutations[emailType];
   const sign = signatureLines(finalSalutation, orgName);
   const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=png&fit=cover");
+
+  if (isClassicLayout(organization.settings)) {
+    return buildClassicFooterMjml(options, { orgName, legalName, closing: sign.closing, footerImageUrl: footerImageUrl ?? "" });
+  }
 
   // Board members: rows of two columns (MJML stacks them to one on mobile).
   const boardRowsMjml =
@@ -944,6 +1147,8 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
     contentPartial,
     badgeLabel,
   } = options;
+
+  if (isClassicLayout(organization.settings)) return buildClassicEmailMjml(options);
 
   const orgName = organization.name || "Organization";
   const style = resolveEmailTypeStyle(emailType, organization.settings ?? null);
@@ -1227,6 +1432,27 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
     footerImage,
     homepageUrl,
   } = options;
+
+  // Classic layout: the page is the classic email itself, without the "open in a
+  // browser" bar or a recipient (no attention line, the greeting's fallback name).
+  if (isClassicLayout(organization.settings)) {
+    return buildEmailHtml({
+      organization,
+      subject,
+      subtitle,
+      content,
+      emailType: urgent ? "alert" : emailType,
+      greeting,
+      salutation,
+      boardMembers,
+      directusUrl,
+      headerText,
+      footerImage,
+      homepageUrl,
+      footerText: options.footerText,
+      complianceFooter: options.complianceFooter,
+    });
+  }
 
   const orgName = organization.name || "Organization";
   const logoUrl = getLogoUrl(organization, directusUrl);

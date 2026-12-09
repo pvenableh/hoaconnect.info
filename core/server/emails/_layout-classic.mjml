@@ -1,0 +1,41 @@
+{{!--
+  The "classic" frame (org setting block_settings.email_layout = 'classic'): a
+  plain white page with a 600px column, no card and no coloured bands, after
+  1033 Lenox's legacy SendGrid template. The same slots as _layout.mjml; the
+  classic header, content and footer partials fill them. Whitespace inside
+  mj-text is copied into the HTML, and tests pin it
+  (tests/server/email-classic.test.ts). These notes are stripped.
+--}}
+<mjml>
+  <mj-head>
+    <mj-title>{{subject}}</mj-title>
+    <mj-preview>{{preheader}}...</mj-preview>
+    {{webFonts}}
+    <mj-attributes>
+      <mj-all font-family="{{bodyFont}}" />
+      <mj-text font-size="13px" color="#333333" line-height="1.6em" padding="0" />
+    </mj-attributes>
+    <mj-style>
+      .outlook-group-fix { width:100% !important; }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#ffffff" width="600px">
+    {{#if webViewHref}}
+    <mj-section background-color="#414141" padding="0">
+      <mj-column>
+        <mj-text align="center" padding="10px 25px" font-size="6px" line-height="120%" color="#ffffff" text-transform="uppercase" letter-spacing="0.4em">
+          <a href="{{webViewHref}}" style="color: #ffffff; text-decoration: none;">
+            Open this email in a Web browser
+          </a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    {{/if}}
+
+    <!-- @HEADER -->
+
+    <!-- @CONTENT -->
+
+    <!-- @FOOTER -->
+  </mj-body>
+</mjml>
