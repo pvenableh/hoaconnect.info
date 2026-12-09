@@ -54,7 +54,7 @@ const dayOf = (d: string | Date): string => (d instanceof Date ? d.toISOString()
 
 /**
  * - terms covering `asOf` (a missing start/end is open); draft terms ignored;
- * - overlapping boards: the newest cohort (start year) wins;
+ * - overlapping boards: the newest cohort (the year its terms end) wins;
  * - one row per person, their newest term;
  * - officers first (president, VP, secretary, treasurer), then by `sort`;
  * - no term covers the date: the currently published board.
@@ -67,12 +67,15 @@ export function selectBoardAsOf(
   const usable = (terms || []).filter((t) => t.name && (t.status === "published" || t.status === "archived"));
   const inOffice = (t: BoardTerm) =>
     (!t.term_start || dayOf(t.term_start) <= asOf) && (!t.term_end || dayOf(t.term_end) >= asOf);
-  const cohort = (t: BoardTerm) => (t.term_start ? dayOf(t.term_start).slice(0, 4) : "");
+  // A board is the set of terms ending together. Start year can't tell boards apart:
+  // a board seated in December starts in the same year the outgoing one ends, and the
+  // outgoing terms often still run to Dec 31. Open-ended terms belong to every board.
+  const cohort = (t: BoardTerm) => (t.term_end ? dayOf(t.term_end).slice(0, 4) : "");
 
   let picked = usable.filter(inOffice);
   if (!picked.length) picked = usable.filter((t) => t.status === "published");
   const newest = picked.reduce((max, t) => (cohort(t) > max ? cohort(t) : max), "");
-  picked = picked.filter((t) => cohort(t) === newest);
+  if (newest) picked = picked.filter((t) => !t.term_end || cohort(t) === newest);
 
   // One row per person, newest term (latest start) kept.
   const byPerson = new Map<string, BoardTerm>();

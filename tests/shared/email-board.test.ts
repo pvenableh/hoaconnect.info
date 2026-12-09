@@ -25,6 +25,18 @@ describe("selectBoardAsOf", () => {
     expect(selectBoardAsOf(overlap, "2027-06-01").map((m) => m.name)).toEqual(["New Pres", "New Dir"]);
   });
 
+  it("a board seated in December replaces the outgoing one still running to Dec 31", () => {
+    const december = [
+      t({ name: "Outgoing Pres", title: "president", term_start: "2026-01-01", term_end: "2026-12-31" }),
+      t({ name: "Outgoing Dir", title: "director", term_start: "2026-01-01", term_end: "2026-12-31" }),
+      t({ name: "Seated Dir", title: "director", term_start: "2026-12-08", term_end: "2027-12-31", sort: 1 }),
+      t({ name: "Seated Dir 2", title: "director", term_start: "2026-12-08", term_end: "2027-12-31", sort: 2 }),
+      t({ name: "Open-ended", title: "director", term_start: "2024-01-01", sort: 3 }),
+    ];
+    expect(selectBoardAsOf(december, "2026-12-09").map((m) => m.name)).toEqual(["Seated Dir", "Seated Dir 2", "Open-ended"]);
+    expect(selectBoardAsOf(december, "2026-12-01").map((m) => m.name)).toEqual(["Outgoing Pres", "Outgoing Dir", "Open-ended"]);
+  });
+
   it("one row per person, newest term kept", () => {
     const dup = [
       t({ name: "Ann", personId: "p1", title: "director", term_start: "2027-01-01", sort: 3 }),
