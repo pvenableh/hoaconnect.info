@@ -81,6 +81,8 @@ line) are listed, not built, until Peter decides (D3).
 | D2 | May P6 change the 1033 org's branding settings? | **Approved by Peter 2026-12-09**: P6 runs once P3's gap table is in. |
 | D3 | Build a general "To the attention of {name} @ unit {unit}" line as an optional email block for all orgs? | Not built; listed as *structure*. |
 | D4 | Import this announcement as `sent` history, or as a draft to re-send from HOA Connect? | `sent` history, like the other 108; P7's test send uses a copy. |
+| D5 | Legacy 1033 emails always showed the board, but the importer set `include_board_footer: false` on all of them (§8 row 18). Turn it on for imported 1033 emails? It's an update to target rows, so **it stops for Peter.** | Not changed; P7's test copy turns it on. |
+| D6 | The © line uses `legal_name` "1033 Lenox Condominium Association, Inc."; legacy printed "Lenox Plaza Association Inc." Which is the legal name? **Stops for Peter.** | Not changed. |
 
 ## 6. How the conductor runs it
 
@@ -103,6 +105,16 @@ Legacy site: ~/Sites/1033/1033 (read only). Legacy Directus: 1033_DIRECTUS_URL, 
 Done means: <row's done-when>. Rules: §3 (no email except P7's; no passcodes in commits or reports; never edit app/components/ui).
 Commit to local main staging only your own files. Finish with a ten-line report. Do not push.
 ```
+
+## 6a. Conductor's assignment after P3 (2026-12-09)
+
+- **P4** takes the *body CSS* rows (11–15, 17, 31) plus these general bugs from the *structure* rows, which need no design call:
+  - Row 8, and the double period in row 23: don't add punctuation the stored text already ends with.
+  - Row 7: a greeting that already ends in punctuation (`,` `:` `!` `.`) is complete. Merge its tags but append no name. A bare greeting ("Hello") still gets `{{first_name}},`.
+  - Rows 9 and 29: the web view prints the same greeting and the same signature line as the email.
+- **P5** takes the *board* rows 19, 20 and 32. Row 18 waits on D5.
+- **P6** takes the *settings* rows 22 and 24. The legal name in row 23 waits on D6. It runs alongside P4.
+- **Rows 2, 5 and 6** (the view-in-browser link, the attention line, and title/subtitle in the email) stay with Peter under D3.
 
 ## 7. Run log
 
