@@ -1,0 +1,85 @@
+# Plan: email composer UX — merge tags, footer, test send
+
+> Drafted 2026-12-09 on `main` at `f31db480`. Status: **running.**
+>
+> Run by a **conductor session on Opus** that hands each package to a nested session. See §6.
+
+**Start with:** `You are the conductor for docs/plan-email-ux.md. Read it, run E0 and E1 side by side, then E2–E5 in order; stop for Peter only where §5 says.`
+
+## 1. Done means
+
+1. An admin can put a merge tag anywhere they type (body at the cursor, subject, greeting, block builder) by picking it from one list.
+2. Every preview shows sample values in place of tags, subject included, in every content mode.
+3. A tag renders the same way on every send path (queue, legacy job, test send, SendGrid template). The greeting goes through the same merge as the body.
+4. A known tag with no data uses its fallback (`{{first_name|neighbor}}`), never a dangling "Hi ,". An unknown tag is flagged before a test send or a real send, not delivered as braces.
+5. One tag registry, used by server and client. `{{org_name}}` works in the header line; `{name}` keeps working.
+6. The footer is the same in every content mode, or the composer says plainly what a mode leaves out.
+7. A test email sends from the composer and arrives with tags merged, the footer right, and the View in Browser link working.
+
+## 2. Where it stands (read 2026-12-09)
+
+| Problem | Where |
+|---|---|
+| Insert appends `{{tag}}` to the end of the whole document (after `</mjml>` in raw mode) | `app/components/pages/EmailComposePage.vue:355` |
+| No picker for builder, greeting or subject | `EmailComposePage.vue:1130`, `:1106` |
+| Visual-mode preview never merges tags; subject never merged in preview | `core/server/api/email/preview.post.ts:136-154` |
+| Greeting appends the name instead of merging: `Hello {{first_name}}, Jordan,` | `core/server/utils/email-send-render.ts:366` |
+| Greeting fallback differs by path (`Resident` vs `<org> resident`) | `email-send-render.ts:416`, `email-templates-mjml.ts:316` |
+| Unknown tags delivered raw; empty data renders `""` with no fallback | `core/server/utils/email-merge.ts:136-142` |
+| Client tag list drifted from server (missing `unit_number`, `org_legal_name`, `org_email`) | `core/app/composables/useEmailSystem.ts:258-300` vs `email-merge.ts:22-51` |
+| `defaultSalutations` defined twice | `useEmailSystem.ts:246`, `email-templates-mjml.ts:296` |
+| Header line uses `{name}`, not `{{org_name}}` | `core/server/utils/email-branding.ts:50-57` |
+| MJML/builder modes drop the branded footer, board list, © line; no warning | `email-templates-mjml.ts:954`, composer `:94-98` |
+| Compliance footer sent both in `content` and as `compliance_footer` on the SendGrid path | `email-send-render.ts:420,437,441,495` |
+| Test send reads `config.sendgridEmailTemplateId`; `SENDGRID_EMAIL_TEMPLATE_ID` is commented out in `.env` | `core/server/api/email/test.post.ts:307` |
+| No free-text footer copy or links per org | `_footer.mjml`, `BrandingSettingsForm.vue` |
+
+## 3. Rules for every package
+
+1. Never edit `app/components/ui` (wrap shadcn in a project component).
+2. **Sends only to the signed-in admin's own address** (the composer's default test recipient), only test sends, at most five per package. No real sends, no other recipients.
+3. Test credentials only from the project's seed/example files; never typed into anything but localhost.
+4. No schema apply, permission change, delete or publish without Peter.
+5. Checks sized to the change: lint and tests on touched files per package; full suite and typecheck once, in E5.
+6. Commit to local `main`, staging only the package's own files. Never push.
+
+## 4. Packages
+
+| ID | Model | Owns (only writer) | Done when | After |
+|---|---|---|---|---|
+| **E0** Test send works | Sonnet | `core/server/api/email/test.post.ts`, `core/server/utils/sendgrid.ts` | A test send from the composer on localhost (visual mode, and MJML mode) returns success and the provider accepts it; if it fails, the cause is fixed or written up here. Records which template/path the test send uses and whether the SendGrid path doubles the compliance footer. | — |
+| **E1** One tag registry | Sonnet | new `core/shared/email/merge-fields.ts`, `core/server/utils/email-merge.ts`, merge-field parts of `core/app/composables/useEmailSystem.ts` | One shared list (key, label, group, sample, default fallback) used by server and client. `applyMergeFields` supports `{{tag|fallback}}`, uses the tag's default fallback for empty values, and a `findUnknownTags(text)` helper exists. `defaultSalutations` defined once. Unit tests cover fallbacks, unknown tags, case and spaces. | — |
+| **E2** Same merge everywhere | Sonnet | `email-send-render.ts`, `sendEmailJob.ts`, `email-templates-mjml.ts` (`processGreeting`), `email-branding.ts`, `preview.post.ts`, merge lines of `test.post.ts` | Greeting merged with the body's values on every path (no appended name); one greeting fallback; preview merges sample values in every mode, subject too; header line accepts `{{org_name}}` and still `{name}`; SendGrid path sends the compliance footer once. Tests for each. | E0, E1 |
+| **E3** Composer tag UX | Sonnet | `EmailComposePage.vue` and new project components under `app/components/email/` | Insert at the cursor in the visual editor and MJML editor; one picker for body, subject, greeting and builder; unknown-tag warning before test send and send (blocks send until confirmed); help text matches what preview does; Header line moved out of the Footer card. Checked in the browser pane. | E1, E2 |
+| **E4** Footer | Sonnet | `_footer.mjml`, `email-partials.ts`, `appendComplianceFooterHtml`, `BrandingSettingsForm.vue`, footer card of the composer | MJML/builder modes get the branded footer, or the composer states what they leave out (see §5 D2). Custom footer text per org only if D1 is approved. | E3 |
+| **E5** Review | conductor (Opus) | — | Typecheck and full suite pass; one final test send in each mode with tags and footer checked; run log below. | E4 |
+
+## 5. Decisions for Peter
+
+| # | Question | Default if unanswered |
+|---|---|---|
+| D1 | Add a free-text footer field per org (needs a schema field on the org settings)? **Schema apply — stops for Peter.** | Not built; E4 does the rest. |
+| D2 | MJML/builder emails: append the full branded footer automatically, or warn only? | Append automatically (consistent emails), with a composer note. |
+| D3 | Fallback for an empty `first_name` | `neighbor` ("Hello neighbor,") |
+
+## 6. How the conductor runs it
+
+- Conductor on Opus writes no code; reads this file, reports and `git diff --stat`, opens a file only to settle a question.
+- One package, one fresh nested session (`use_worktree: false`, shared checkout), never a fork. Workers send searches to Explore subagents and read only the files their row names.
+- E0 and E1 own disjoint files and run side by side; everything else runs one at a time.
+- A worker reports in ten lines: what changed, checks run and results, what is left. At 80% of budget it commits and stops.
+- A report is a claim: the conductor checks the diff and, for E0/E5, the send result itself.
+- Run to the end; stop only for a §5 row marked as a stop, a schema/permission apply, or a package failing twice.
+
+**Brief template**
+
+```text
+You are running package <ID> of docs/plan-email-ux.md in the HOA Connect repo (~/Sites/hoaconnect/hoaconnect).
+Read that file's §2-§4 and only the files your row owns. Do not survey the repo; send any search to an Explore subagent.
+Done means: <row's done-when>. Rules: §3 of the plan (sends only to the signed-in admin's own address; no schema apply; never edit app/components/ui).
+Commit to local main staging only your own files. Finish with a ten-line report. Do not push.
+```
+
+## 7. Run log
+
+- 2026-12-09 — plan written; E0 and E1 started.
