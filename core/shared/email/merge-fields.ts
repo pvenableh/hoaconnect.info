@@ -77,3 +77,20 @@ export const defaultSalutations: Record<SalutationEmailType, string> = {
   reminder: "Thank you",
   notice: "Respectfully",
 };
+
+/** Matches `{{tag}}` and `{{tag|fallback}}` (case-insensitive, optional inner spaces). */
+export const MERGE_TAG_RE = /\{\{\s*([a-z0-9_]+)\s*(?:\|([^{}]*))?\}\}/gi;
+
+/**
+ * Tag names in `text` that are not in the registry (lower-cased, de-duplicated,
+ * in order of appearance). Pure, so the composer and the server share it.
+ */
+export function findUnknownTags(text: string): string[] {
+  if (!text) return [];
+  const found: string[] = [];
+  for (const m of text.matchAll(MERGE_TAG_RE)) {
+    const key = m[1]!.toLowerCase();
+    if (!MERGE_FIELD_BY_KEY.has(key) && !found.includes(key)) found.push(key);
+  }
+  return found;
+}

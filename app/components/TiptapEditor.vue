@@ -41,6 +41,9 @@ const config = useRuntimeConfig();
 const filesComposable = useDirectusFiles();
 const foldersComposable = useDirectusFolders();
 
+// True once the editor has held focus, i.e. once there is a cursor to honour.
+let hadFocus = false;
+
 const editor = useEditor({
   content: props.modelValue,
   editable: props.editable,
@@ -100,10 +103,25 @@ const editor = useEditor({
       return true;
     },
   },
+  onFocus: () => {
+    hadFocus = true;
+  },
   onUpdate: ({ editor }) => {
     emit("update:modelValue", editor.getHTML());
   },
 });
+
+/**
+ * Insert text at the cursor (replacing any selection). Before the editor has
+ * ever had focus there is no cursor, so it goes at the end of the last paragraph.
+ */
+const insertText = (text: string) => {
+  const ed = editor.value;
+  if (!ed) return;
+  const chain = ed.chain();
+  (hadFocus ? chain.focus() : chain.focus("end")).insertContent(text).run();
+};
+defineExpose({ insertText });
 
 // Watch for external changes to modelValue
 watch(

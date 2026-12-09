@@ -11,7 +11,7 @@
  * - SAMPLE_MERGE_VALUES(org): realistic sample values for preview.
  */
 import type { HoaMember, HoaOrganization } from "#core/types/directus";
-import { MERGE_FIELD_BY_KEY, MERGE_FIELD_REGISTRY, type MergeFieldGroup } from "#core/shared/email/merge-fields";
+import { MERGE_FIELD_BY_KEY, MERGE_FIELD_REGISTRY, MERGE_TAG_RE, findUnknownTags, type MergeFieldGroup } from "#core/shared/email/merge-fields";
 import { residencyFor } from "#core/shared/members/residency";
 import { vehicleName, vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";
 
@@ -107,7 +107,9 @@ export function resolveMergeFields(
   };
 }
 
-const TAG_RE = /\{\{\s*([a-z0-9_]+)\s*(?:\|([^{}]*))?\}\}/gi;
+const TAG_RE = MERGE_TAG_RE;
+
+export { findUnknownTags };
 
 /**
  * Replace every {{tag}} or {{tag|fallback}} (case-insensitive, optional inner
@@ -126,20 +128,6 @@ export function applyMergeFields(input: string, values: Resolved): string {
     if (inlineFallback) return inlineFallback;
     return MERGE_FIELD_BY_KEY.get(key)?.fallback ?? "";
   });
-}
-
-/**
- * Tag names in `text` that are not in the registry (lower-cased, de-duplicated,
- * in order of appearance). Use to warn before sending.
- */
-export function findUnknownTags(text: string): string[] {
-  if (!text) return [];
-  const found: string[] = [];
-  for (const m of text.matchAll(TAG_RE)) {
-    const key = m[1]!.toLowerCase();
-    if (!MERGE_FIELD_BY_KEY.has(key) && !found.includes(key)) found.push(key);
-  }
-  return found;
 }
 
 /**

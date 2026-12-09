@@ -17,6 +17,7 @@ import {
   isValidEmail,
 } from "#core/shared/email/cc";
 import { residencyFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import { findUnknownTags } from "#core/shared/email/merge-fields";
 import { recurrenceOptions, recurrenceSentence, type RecurrenceRule } from "#core/shared/email/recurrence";
 import {
   canBeEssential,
@@ -348,12 +349,74 @@ const saveAsTemplate = async () => {
   }
 };
 
-// ---- Merge fields (Phase 9 Stage B) ----
-const showMergeFields = ref(false);
+// ---- Merge fields ----
+const { confirm } = useConfirm();
+const tiptapRef = ref<{ insertText: (t: string) => void } | null>(null);
+const mjmlRef = ref<HTMLTextAreaElement | null>(null);
+const mjmlHasCursor = ref(false);
+let builderField: HTMLInputElement | HTMLTextAreaElement | null = null;
+
+type TextField = HTMLInputElement | HTMLTextAreaElement;
+
+/** Put `text` at a field's cursor (replacing the selection) and tell v-model. */
+const insertIntoField = (el: TextField, text: string) => {
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? start;
+  el.setRangeText(text, start, end, "end");
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.focus();
+};
+
+/** MJML with no cursor yet: end of the last column, else before </mj-body>, else the end. */
+const insertIntoMjmlWithoutCursor = (text: string) => {
+  const src = form.content || "";
+  const at = ["</mj-column>", "</mj-body>"]
+    .map((m) => src.lastIndexOf(m))
+    .find((n) => n >= 0);
+  form.content = at == null ? `${src}${text}` : `${src.slice(0, at)}${text}${src.slice(at)}`;
+};
+
+const onBuilderFocusin = (e: FocusEvent) => {
+  const t = e.target;
+  if (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && ["text", "url", ""].includes(t.type))) {
+    builderField = t;
+  }
+};
 
 const insertMergeField = (token: string) => {
-  form.content = `${form.content || ""} {{${token}}}`.trimStart();
-  toast.success(`Inserted {{${token}}}`);
+  const text = `{{${token}}}`;
+  if (form.contentMode === "visual") {
+    tiptapRef.value?.insertText(text);
+  } else if (form.contentMode === "mjml") {
+    const el = mjmlRef.value;
+    if (el && mjmlHasCursor.value) insertIntoField(el, text);
+    else insertIntoMjmlWithoutCursor(text);
+  } else if (builderField?.isConnected) {
+    insertIntoField(builderField, text);
+  } else {
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => toast.success(`Copied ${text} — paste it into a text block`))
+      .catch(() => toast.info(`Click a text field first, then pick ${text}`));
+    if (!navigator.clipboard) toast.info(`Click a text field first, then pick ${text}`);
+  }
+};
+
+const insertIntoNamedField = (id: "subject" | "greeting", token: string) => {
+  const el = document.getElementById(id);
+  if (el instanceof HTMLInputElement) insertIntoField(el, `{{${token}}}`);
+};
+
+/** True when the send/test may go ahead: no unknown tags, or the admin chose "Send anyway". */
+const confirmKnownTags = async (): Promise<boolean> => {
+  const unknown = findUnknownTags([form.subject, form.greeting, form.content].filter(Boolean).join("\n"));
+  if (unknown.length === 0) return true;
+  return confirm({
+    title: "Some merge tags aren't recognized",
+    body: `${unknown.map((t) => `{{${t}}}`).join(", ")} will go out as written, braces and all.`,
+    confirmLabel: "Send anyway",
+    cancelLabel: "Fix",
+  });
 };
 
 // Computed recipients based on selection mode
@@ -499,6 +562,7 @@ const handleSend = async () => {
     toast.error("Please fill in subject and content");
     return;
   }
+  if (!(await confirmKnownTags())) return;
 
   const recipientIds =
     selectionMode.value === "all"
@@ -868,6 +932,7 @@ const handleTestEmail = async () => {
     toast.error("Please add at least one test email address");
     return;
   }
+  if (!(await confirmKnownTags())) return;
 
   testEmailSending.value = true;
   testEmailResults.value = [];
@@ -1093,7 +1158,10 @@ useSeoMeta({
               </div>
               <CardContent class="space-y-4">
                 <div class="space-y-2">
-                  <Label for="subject">Subject *</Label>
+                  <div class="flex items-center justify-between gap-2">
+                    <Label for="subject">Subject *</Label>
+                    <EmailMergeFieldPicker @pick="(t: string) => insertIntoNamedField('subject', t)" />
+                  </div>
                   <AppInput
                     id="subject"
                     v-model="form.subject"
@@ -1103,58 +1171,61 @@ useSeoMeta({
                 </div>
 
                 <div class="space-y-2">
-                  <Label for="greeting">Greeting</Label>
+                  <Label for="header-line">Header line (under logo)</Label>
+                  <AppInput
+                    id="header-line"
+                    v-model="form.headerText"
+                    placeholder="Official Communication of {{org_name}}"
+                  />
+                  <p class="text-xs t-text-muted">
+                    Optional. Overrides your organization's default for this send.
+                    Use <code class="t-bg-subtle px-1 rounded">&#123;&#123;org_name&#125;&#125;</code> or <code class="t-bg-subtle px-1 rounded">&#123;&#123;org_legal_name&#125;&#125;</code> as placeholders (<code class="t-bg-subtle px-1 rounded">{name}</code> still works). Leave empty to use
+                    the org default.
+                  </p>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <Label for="greeting">Greeting</Label>
+                    <EmailMergeFieldPicker @pick="(t: string) => insertIntoNamedField('greeting', t)" />
+                  </div>
                   <AppInput
                     id="greeting"
                     v-model="form.greeting"
                     :placeholder="greetingPlaceholder"
                   />
                   <p class="text-xs t-text-muted">
-                    Use
-                    <code class="t-bg-subtle px-1 rounded"
-                      >&#123;&#123;first_name&#125;&#125;</code
-                    >
-                    for personalization. In the preview it shows the
-                    organization name, but each email will have the recipient's
-                    first name.
+                    Leave the greeting without a tag and each email adds the recipient's first name
+                    ("Hello Jordan,"). Or place it yourself with
+                    <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code>.
+                    When a member has no first name, "neighbor" is used. The preview shows sample values.
                   </p>
                 </div>
 
                 <div class="space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <Label for="content">Message *</Label>
-                    <!-- Surfaced at the point of writing rather than buried below.
-                         The builder edits copy inside each block, so the raw
-                         merge-field inserter doesn't apply there. -->
-                    <button
-                      v-if="form.contentMode !== 'builder'"
-                      type="button"
-                      class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[var(--theme-bg-tertiary)] hover:bg-primary/10 hover:text-primary transition-colors tappable"
-                      @click="showMergeFields = !showMergeFields"
-                    >
-                      <Icon name="lucide:braces" class="w-3.5 h-3.5" />
-                      Insert merge field
-                      <Icon
-                        :name="showMergeFields ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-                        class="w-3.5 h-3.5 opacity-60"
-                      />
-                    </button>
+                    <EmailMergeFieldPicker @pick="insertMergeField" />
                   </div>
                   <TiptapEditor
                     v-if="form.contentMode === 'visual'"
+                    ref="tiptapRef"
                     v-model="form.content"
                     placeholder="Write your email message here..."
                     :folder-id="orgFolderId"
                   />
-                  <EmailBuilderRoot
-                    v-else-if="form.contentMode === 'builder'"
-                    :org-id="orgId"
-                    v-model:mjml="form.content"
-                    @update:subject="(s: string) => { if (s) form.subject = s; }"
-                  />
+                  <div v-else-if="form.contentMode === 'builder'" @focusin="onBuilderFocusin">
+                    <EmailBuilderRoot
+                      :org-id="orgId"
+                      v-model:mjml="form.content"
+                      @update:subject="(s: string) => { if (s) form.subject = s; }"
+                    />
+                  </div>
                   <template v-else>
                     <textarea
+                      ref="mjmlRef"
                       v-model="form.content"
+                      @focus="mjmlHasCursor = true"
                       rows="18"
                       spellcheck="false"
                       placeholder="<mjml>&#10;  <mj-body>&#10;    <mj-section><mj-column>&#10;      <mj-text>Hello {{first_name}}</mj-text>&#10;    </mj-column></mj-section>&#10;  </mj-body>&#10;</mjml>"
@@ -1168,37 +1239,16 @@ useSeoMeta({
                     </template>
                     <template v-else-if="form.contentMode === 'builder'">
                       Add blocks, drag to reorder, and edit each block's content. Merge fields like
-                      <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code> work inside text blocks. Preview to see the assembled email.
+                      <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code> work inside text blocks: click a text field, then pick a field above (with no field selected it is copied to your clipboard).
                     </template>
                     <template v-else>
                       Write raw <strong>MJML</strong> (compiled on send) or plain HTML for full control.
                       Merge fields like <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code> work in both modes.
                     </template>
+                    Preview shows sample values (e.g. "Jordan") in every mode; each recipient gets their own.
+                    Add a fallback for empty values with
+                    <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name|friend&#125;&#125;</code>.
                   </p>
-
-                  <!-- Merge field panel — toggled from the Message label above. -->
-                  <div v-if="showMergeFields" class="rounded-lg border t-border px-3 py-3">
-                    <div class="space-y-2">
-                      <div v-for="grp in emailSystem.mergeFieldGroups" :key="grp.group">
-                        <p class="text-[10px] uppercase tracking-wide font-semibold t-text-muted mb-1">{{ grp.group }}</p>
-                        <div class="flex flex-wrap gap-1.5">
-                          <button
-                            v-for="f in grp.fields"
-                            :key="f.token"
-                            type="button"
-                            class="text-xs px-2 py-1 rounded-md bg-[var(--theme-bg-tertiary)] hover:bg-primary/10 hover:text-primary transition-colors"
-                            :title="`Insert {{${f.token}}}`"
-                            @click="insertMergeField(f.token)"
-                          >
-                            {{ f.label }}
-                          </button>
-                        </div>
-                      </div>
-                      <p class="text-[11px] t-text-muted pt-1">
-                        Each recipient sees their own values. Vehicle/pet/parking use the first matching record.
-                      </p>
-                    </div>
-                  </div>
                 </div>
               </CardContent>
             </AppCard>
@@ -1209,20 +1259,6 @@ useSeoMeta({
                 <CardTitle>Footer Options</CardTitle>
               </div>
               <CardContent class="space-y-4">
-                <div class="space-y-2">
-                  <Label for="header-line">Header line (under logo)</Label>
-                  <AppInput
-                    id="header-line"
-                    v-model="form.headerText"
-                    placeholder="Official Communication of {name}"
-                  />
-                  <p class="text-xs t-text-muted">
-                    Optional. Overrides your organization's default for this send.
-                    Use {name} or {legal_name} as placeholders. Leave empty to use
-                    the org default.
-                  </p>
-                </div>
-
                 <div class="space-y-2">
                   <Label for="salutation">Custom Salutation</Label>
                   <AppInput
