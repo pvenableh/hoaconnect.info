@@ -78,7 +78,7 @@ line) are listed, not built, until Peter decides (D3).
 | # | Question | Default if unanswered |
 |---|---|---|
 | D1 | What does "the same" mean? | Same content, block order, board and footer facts; the look follows 1033's org theme in HOA Connect; not pixel-identical. |
-| D2 | May P6 change the 1033 org's branding settings? **Stops for Peter.** | No change; the gaps are listed. |
+| D2 | May P6 change the 1033 org's branding settings? | **Approved by Peter 2026-12-09**: P6 runs once P3's gap table is in. |
 | D3 | Build a general "To the attention of {name} @ unit {unit}" line as an optional email block for all orgs? | Not built; listed as *structure*. |
 | D4 | Import this announcement as `sent` history, or as a draft to re-send from HOA Connect? | `sent` history, like the other 108; P7's test send uses a copy. |
 
