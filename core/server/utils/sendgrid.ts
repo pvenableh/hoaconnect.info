@@ -228,54 +228,6 @@ export interface EmailAttachment {
 }
 
 /**
- * Dynamic template data for SendGrid
- * Variable names match the Handlebars placeholders in the MJML template
- */
-export interface EmailTemplateData {
-  // Recipient info
-  first_name: string;
-  unit?: string; // Unit/suite number
-
-  // Email content
-  subject: string;
-  subtitle?: string;
-  content: string; // HTML content (use triple braces {{{content}}} in template)
-  salutation?: string; // Closing text (use triple braces {{{salutation}}} for HTML)
-  urgent?: boolean;
-  category?: string; // Email type for preview text (newsletter, announcement, etc.)
-
-  // Organization info
-  org_name: string;
-  org_legal_name?: string; // For copyright
-  org_type?: 'residential' | 'commercial'; // For "unit" vs "suite" label
-  org_logo_url?: string;
-  org_url?: string; // Organization website
-  org_address?: string;
-  org_email?: string;
-  org_phone_number?: string;
-  org_header_text?: string; // Custom line under the logo (e.g. "Official Communication of …")
-  org_homepage_url?: string; // Homepage link shown in footer
-  footer_text?: string; // Org's custom footer copy, escaped HTML; the template must render {{{footer_text}}}
-  footer_image_url?: string; // Full-width building photo in footer
-
-  // Board members (each with name, title, icon)
-  board_members?: Array<{ name: string; title: string; icon?: string }>;
-
-  // Links
-  Weblink?: string; // View in browser URL
-
-  // Compliance (Phase 3a). The footer is also appended to `content`, so a
-  // template that doesn't render these still carries it; a template that does
-  // can place the links itself.
-  unsubscribe_url?: string;
-  preferences_url?: string;
-  compliance_footer?: string;
-
-  // Meta
-  year?: string;
-}
-
-/**
  * Send a single organization email with HTML template
  * Returns the SendGrid message ID for tracking
  */
@@ -287,8 +239,6 @@ export const sendOrganizationEmail = async ({
   text,
   fromName,
   attachments,
-  templateId,
-  templateData,
   replyTo,
   customArgs,
   organizationId,
@@ -306,8 +256,6 @@ export const sendOrganizationEmail = async ({
   /** Per-org white-label from-address (only when the domain is verified). */
   fromAddress?: string;
   attachments?: EmailAttachment[];
-  templateId?: string;
-  templateData?: EmailTemplateData;
   replyTo?: { email: string; name?: string };
   customArgs?: Record<string, string>;
   organizationId?: string;
@@ -389,72 +337,6 @@ export const sendOrganizationEmail = async ({
   const bccList = sanitizeCopies(bcc);
   const extraHeaders = headers && Object.keys(headers).length ? headers : undefined;
 
-  // Use dynamic template if templateId is provided
-  if (templateId && templateData) {
-    const dynamicMsg: {
-      to: { email: string; name?: string };
-      from: { email: string; name?: string };
-      subject: string;
-      templateId: string;
-      dynamicTemplateData: EmailTemplateData;
-      categories: string[];
-      attachments?: EmailAttachment[];
-      replyTo?: { email: string; name?: string };
-      customArgs?: Record<string, string>;
-      cc?: Array<{ email: string; name?: string }>;
-      bcc?: Array<{ email: string; name?: string }>;
-      headers?: Record<string, string>;
-    } = {
-      to: { email: to, name: toName },
-      from: { email: fromEmail, name: fromName },
-      subject,
-      templateId,
-      dynamicTemplateData: templateData,
-      categories,
-    };
-
-    if (ccList) dynamicMsg.cc = ccList;
-    if (bccList) dynamicMsg.bcc = bccList;
-    if (extraHeaders) dynamicMsg.headers = extraHeaders;
-
-    if (attachments && attachments.length > 0) {
-      dynamicMsg.attachments = attachments;
-      console.log(`[SendGrid] Adding ${attachments.length} attachment(s) to dynamic template email:`, attachments.map(a => ({
-        filename: a.filename,
-        type: a.type,
-        disposition: a.disposition,
-        contentId: a.contentId,
-        contentLength: a.content?.length || 0
-      })));
-    }
-
-    if (replyTo) {
-      dynamicMsg.replyTo = replyTo;
-    }
-
-    if (hasCustomArgs) {
-      dynamicMsg.customArgs = mergedCustomArgs;
-    }
-
-    console.log(`[SendGrid] Sending with dynamic template: ${templateId}`);
-    console.log(`[SendGrid] Has attachments: ${attachments?.length || 0}`);
-    console.log(`[SendGrid] Template data:`, JSON.stringify(templateData, null, 2));
-
-    try {
-      const [response] = await sg.send(dynamicMsg);
-      const messageId = response.headers?.["x-message-id"] || null;
-      console.log(`✅ Organization email sent via template to ${to}: ${subject} (ID: ${messageId})${attachments?.length ? ` with ${attachments.length} attachment(s)` : ""}`);
-      return { success: true, messageId };
-    } catch (error: any) {
-      console.error("❌ SendGrid Template Error:", error);
-      if (error.response) {
-        console.error("[SendGrid] Response body:", JSON.stringify(error.response?.body, null, 2));
-      }
-      throw error;
-    }
-  }
-
-  // Fall back to raw HTML if no template
   const msg: {
     to: { email: string; name?: string };
     from: { email: string; name?: string };

@@ -86,7 +86,6 @@ describe("sendWelcomeEmail", () => {
     expect(sent).toHaveLength(1);
     const m = sent[0];
     expect(m).toMatchObject({ to: "dana@example.com", toName: "Dana Reyes", subject: "Welcome to Oak Court!", fromName: "Oak Court HOA", organizationId: ORG.id });
-    expect(m.templateId).toBeUndefined();
     expect(m.html).toContain("Official Communication of Oak Court");
     expect(m.html).toContain("Hello Dana,");
     expect(m.html).toContain("Welcome to Oak Court!");

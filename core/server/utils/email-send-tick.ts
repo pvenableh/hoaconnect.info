@@ -46,7 +46,6 @@ function renderConfig() {
     appUrl: config.public.appUrl as string,
     directusUrl: config.directus.url as string,
     staticToken: config.directus.staticToken as string,
-    templateId: (config.sendgridEmailTemplateId as string | undefined) || undefined,
   };
 }
 

@@ -1,7 +1,7 @@
 /**
  * The member invitation, as the app's own MJML email (2026-11-12, Peter: "our
  * own mjml generated email that I can edit in the repo"). It used to be a
- * SendGrid-hosted dynamic template (SENDGRID_INVITE_EMAIL_TEMPLATE_ID).
+ * SendGrid-hosted dynamic template (since removed).
  *
  * Edit the wording in core/server/emails/invitation.mjml; the plain-text part
  * and the subject are in `invitationEmailParts` below. Rendering and sending

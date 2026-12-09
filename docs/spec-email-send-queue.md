@@ -604,8 +604,8 @@ top of it, as today.
 
 `prepare(rows)` is `deliverTo`'s body lifted out of `send.post.ts` into
 `core/server/utils/email-send-render.ts` and shared with the scheduled path: raw MJML/HTML
-mode, the SendGrid dynamic template when `SENDGRID_EMAIL_TEMPLATE_ID` is set, and
-`buildEmailHtml`. Each returns `{ msg, to }` or `{ fail: reason }`; nothing in it writes.
+mode, and `buildEmailHtml` (the SendGrid dynamic-template mode was removed on 2026-12-09).
+Each returns `{ msg, to }` or `{ fail: reason }`; nothing in it writes.
 Per-recipient MJML compilation stays as it is today (Phase 4 owns compiling once and
 merging per recipient); at 100 rows per chunk it is inside the budget.
 

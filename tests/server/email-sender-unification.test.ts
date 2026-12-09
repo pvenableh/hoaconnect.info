@@ -123,7 +123,7 @@ describe("sender unification (H)", () => {
 });
 
 describe("the shared renderer: render before the claim, finalize after", () => {
-  const ctxFor = (over: Partial<Parameters<typeof buildRenderContext>[0]["email"]> = {}, templateId?: string) =>
+  const ctxFor = (over: Partial<Parameters<typeof buildRenderContext>[0]["email"]> = {}) =>
     buildRenderContext({
       emailId: "e1",
       org: ORG as any,
@@ -132,23 +132,22 @@ describe("the shared renderer: render before the claim, finalize after", () => {
       email: { subject: "Hi {{first_name}}", content: "<p>Unit {{unit}}</p>", email_type: "newsletter", web_slug: "hi", ...over },
       boardMembers: [],
       attachments: [],
-      config: { appUrl: "https://app.test", directusUrl: "https://d.test", templateId },
+      config: { appUrl: "https://app.test", directusUrl: "https://d.test" },
     });
   const target = { toEmail: "pat@example.com", toName: "Pat", fields: { first_name: "Pat", unit: "4B" } };
 
   it.each([
-    ["visual (buildEmailHtml)", {}, undefined],
-    ["raw MJML", { content_mode: "mjml", content: "<mjml><mj-body><mj-section><mj-column><mj-text>Unit {{unit}}</mj-text></mj-column></mj-section></mj-body></mjml>" }, undefined],
-    ["dynamic template", {}, "d-template"],
-  ] as const)("%s: the sentinel survives compilation and becomes the recipient's footer and headers", (_name, over, templateId) => {
-    const ctx = ctxFor(over as any, templateId);
+    ["visual (buildEmailHtml)", {}],
+    ["raw MJML", { content_mode: "mjml", content: "<mjml><mj-body><mj-section><mj-column><mj-text>Unit {{unit}}</mj-text></mj-column></mj-section></mj-body></mjml>" }],
+  ] as const)("%s: the sentinel survives compilation and becomes the recipient's footer and headers", (_name, over) => {
+    const ctx = ctxFor(over as any);
     const draft = renderDraft(ctx, target);
     expect(draft.msg.html).toContain(FOOTER_SENTINEL);
     expect(draft.msg.text).toContain(FOOTER_SENTINEL);
     expect(draft.msg.headers).toEqual({});
 
     const msg = finalizeDraft(ctx, draft, TOKEN);
-    for (const part of [msg.html, msg.text, JSON.stringify(msg.templateData ?? {})]) expect(part).not.toContain(FOOTER_SENTINEL);
+    for (const part of [msg.html, msg.text]) expect(part).not.toContain(FOOTER_SENTINEL);
     expect(msg.html).toContain(`https://app.test/unsubscribe?token=${TOKEN}`);
     expect(msg.html).toContain("1 Elm St, Austin, TX 78701");
     expect(msg.text).toContain(`Unsubscribe: https://app.test/unsubscribe?token=${TOKEN}`);
@@ -157,12 +156,7 @@ describe("the shared renderer: render before the claim, finalize after", () => {
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     });
     expect(msg.subject).toBe("Hi Pat");
-    if (templateId) {
-      expect(msg.templateData).toMatchObject({ unsubscribe_url: `https://app.test/unsubscribe?token=${TOKEN}&e=e1`, first_name: "Pat", unit: "" });
-      expect(msg.templateData!.content).toContain("Unit 4B");
-    } else {
-      expect(msg.html).toContain("Unit 4B");
-    }
+    expect(msg.html).toContain("Unit 4B");
   });
 
   // Phase 4: buildEmailHtml composes _layout + _header + org-email + _footer.

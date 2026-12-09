@@ -253,10 +253,6 @@ export default defineNuxtConfig({
     quickbooksWebhookVerifierToken: process.env.QUICKBOOKS_WEBHOOK_VERIFIER_TOKEN || "",
     // SendGrid configuration
     sendgridApiKey: process.env.SENDGRID_API_KEY,
-    // Universal invite email template (handles invitation, welcome, and accepted notification emails)
-    sendgridInviteEmailTemplateId: process.env.SENDGRID_INVITE_EMAIL_TEMPLATE_ID,
-    // HOA email template for organization emails (newsletters, announcements, etc.)
-    sendgridEmailTemplateId: process.env.SENDGRID_EMAIL_TEMPLATE_ID,
     // SendGrid Signed Event Webhook verification key (base64 DER public key from
     // Settings → Mail Settings → Signed Event Webhook). When set, /api/email/
     // activity rejects unsigned/forged posts; when unset, events are accepted

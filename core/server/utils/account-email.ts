@@ -3,7 +3,7 @@
  * (invitation-email.ts), the welcome to a new HOA Admin (welcome-email.ts) and
  * the note that tells an inviter their invitation was accepted
  * (invitation-accepted-email.ts). All three used to be one SendGrid-hosted
- * dynamic template (SENDGRID_INVITE_EMAIL_TEMPLATE_ID) that nobody could edit
+ * dynamic template that nobody could edit
  * from the repo and that carried none of the community's branding.
  *
  * Each is now a content partial in core/server/emails/, in the content slot of

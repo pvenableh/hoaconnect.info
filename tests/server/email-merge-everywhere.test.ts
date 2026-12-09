@@ -77,15 +77,6 @@ describe("renderMessage greeting", () => {
     expect(m.html).toContain("Hello neighbor,");
     expect(m.html).not.toMatch(/Resident|resident/);
   });
-  it("SendGrid template: merged greeting, footer only in compliance_footer", () => {
-    const ctx = { ...base, templateId: "d-123" } as RenderContext;
-    const m = renderMessage(ctx, target("Jordan") as any, "tok");
-    const td = m.templateData!;
-    expect(td.content).toContain("Hello Jordan,");
-    expect(td.first_name).toBe("Jordan");
-    expect(td.compliance_footer).toBeTruthy();
-    expect(td.content).not.toContain(td.compliance_footer as string);
-  });
 });
 
 describe("preview sample values", () => {

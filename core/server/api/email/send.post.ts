@@ -343,7 +343,6 @@ async function sendSynchronously(input: {
     config: {
       appUrl: config.public.appUrl as string,
       directusUrl,
-      templateId: (config.sendgridEmailTemplateId as string | undefined) || undefined,
     },
   });
 

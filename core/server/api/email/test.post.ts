@@ -1,5 +1,5 @@
 import { readItem, readItems, readFiles } from "@directus/sdk";
-import { resolveSender, sendOrganizationEmail, type EmailAttachment, type EmailTemplateData } from "../../utils/sendgrid";
+import { resolveSender, sendOrganizationEmail, type EmailAttachment } from "../../utils/sendgrid";
 import { buildEmailHtml, buildEmailText, buildRawEmailHtml, mergeGreeting, processHtmlForEmail, type EmailType } from "../../utils/email-templates-mjml";
 import { checkSendCompliance, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { resolveEmailBranding } from "../../utils/email-branding";
@@ -126,7 +126,7 @@ export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
   const body = await readBody<TestEmailBody>(event);
 
-  const { organizationId, emailId, testEmails, subject, subtitle, content, emailType, contentMode = "visual", greeting, salutation, includeBoardFooter = true, urgent, attachmentIds, emailClass: requestedClass } = body;
+  const { organizationId, emailId, testEmails, subject, content, emailType, contentMode = "visual", greeting, salutation, includeBoardFooter = true, attachmentIds, emailClass: requestedClass } = body;
 
   // Validation
   if (!organizationId || !emailId || !testEmails || !testEmails.length || !subject || !content || !emailType) {
@@ -303,30 +303,6 @@ export default defineEventHandler(async (event) => {
     const allAttachments = [...emailAttachments, ...inlineAttachments];
     console.log(`[test.post] Total attachments: ${allAttachments.length} (${emailAttachments.length} files + ${inlineAttachments.length} inline images)`);
 
-    // Check if we should use dynamic templates
-    const templateId = config.sendgridEmailTemplateId;
-    const useDynamicTemplate = !!templateId;
-    console.log(`[test.post] Using dynamic template: ${useDynamicTemplate} (templateId: ${templateId || 'none'})`);
-
-    // Build org logo URL if available
-    let orgLogoUrl: string | undefined;
-    if (organization.settings?.logo) {
-      orgLogoUrl = `${config.directus.url}/assets/${organization.settings.logo}`;
-    }
-
-    // Build org address string
-    const orgAddress = [
-      organization.street_address,
-      organization.city,
-      organization.state,
-      organization.zip,
-    ].filter(Boolean).join(', ');
-
-    // Build org website URL (slug-based)
-    const orgUrl = organization.slug
-      ? `${config.public.appUrl}/${organization.slug}`
-      : `${config.public.appUrl}`;
-
     // Apply merge fields with sample values so test emails show realistic data
     // (test recipients aren't members, so there's no real per-recipient data).
     const sampleValues = SAMPLE_MERGE_VALUES(organization);
@@ -394,60 +370,6 @@ export default defineEventHandler(async (event) => {
             text,
             ...sender,
             attachments: allAttachments.length > 0 ? allAttachments : undefined,
-            organizationId,
-          });
-        } else if (useDynamicTemplate) {
-          // Use SendGrid dynamic template
-          const templateData: EmailTemplateData = {
-            // Recipient info
-            first_name: sampleValues.first_name || '',
-            unit: sampleValues.unit || '',
-
-            // Email content
-            subject: `[TEST] ${mergedSubject}`,
-            subtitle: subtitle || '',
-            // The footer goes in `compliance_footer` only; the SendGrid template
-            // must render {{{compliance_footer}}}, or it would be sent twice.
-            content: personalizedContent,
-            salutation: salutation || undefined,
-            urgent: urgent || false,
-            category: emailType, // For preview text
-
-            // Organization info
-            org_name: organization.name || 'Your HOA',
-            org_legal_name: organization.legal_name || '',
-            org_type: organization.type || undefined,
-            org_logo_url: orgLogoUrl || '',
-            org_url: orgUrl,
-            org_address: orgAddress || undefined,
-            org_email: organization.email || undefined,
-            org_phone_number: organization.phone || '',
-
-            // Board members
-            board_members: includeBoardFooter && boardMembers.length > 0 ? boardMembers : [],
-
-            // Links - use the email ID for the "View in Browser" link
-            Weblink: `${config.public.appUrl}/api/email/view/${emailId}`,
-            unsubscribe_url: rc.unsubscribeUrl || undefined,
-            preferences_url: rc.preferencesUrl,
-            compliance_footer: rc.footer.html,
-
-            // Meta
-            year: new Date().getFullYear().toString(),
-          };
-
-          console.log(`[test.post] Using dynamic template with data:`, JSON.stringify(templateData, null, 2));
-
-          sendResult = await sendOrganizationEmail({
-            to: testEmail,
-            toName: "Test Recipient",
-            subject: `[TEST] ${mergedSubject}`,
-            html: `${personalizedContent}${rc.footer.html}`, // Fallback if template fails
-            text,
-            ...sender,
-            attachments: allAttachments.length > 0 ? allAttachments : undefined,
-            templateId,
-            templateData,
             organizationId,
           });
         } else {

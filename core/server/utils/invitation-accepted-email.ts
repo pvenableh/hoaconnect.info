@@ -2,7 +2,7 @@
  * "{member} has joined {community}": tells the person who sent an invitation
  * that it was accepted, as the app's own MJML email. It used to be the
  * "accepted" section of the SendGrid-hosted dynamic template
- * (SENDGRID_INVITE_EMAIL_TEMPLATE_ID), from the platform address and with none
+ * dynamic template, from the platform address and with none
  * of the community's branding.
  *
  * Edit the wording in core/server/emails/invitation-accepted.mjml; the

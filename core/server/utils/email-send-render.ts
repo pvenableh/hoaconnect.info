@@ -31,16 +31,13 @@ import {
   buildEmailHtml,
   buildEmailText,
   buildRawEmailHtml,
-  mergeGreeting,
-  processHtmlForEmail,
   type EmailType,
 } from "./email-templates-mjml";
 import { applyMergeFields } from "./email-merge";
-import { applyHeaderTextTokens, renderFooterTextHtml, resolveEmailBranding } from "./email-branding";
+import { resolveEmailBranding } from "./email-branding";
 import {
   resolveSender,
   type EmailAttachment,
-  type EmailTemplateData,
   type ResolvedSender,
   type sendOrganizationEmail,
 } from "./sendgrid";
@@ -89,7 +86,6 @@ export interface RenderContext {
   /** File attachments and inline CID images, loaded once. */
   attachments: EmailAttachment[];
   sender: ResolvedSender;
-  templateId?: string;
   appUrl: string;
   directusUrl: string;
 }
@@ -137,7 +133,7 @@ export function buildRenderContext(input: {
   boardMembers: RenderContext["boardMembers"];
   attachments: EmailAttachment[];
   brandingOverrides?: { headerText?: string | null; footerImage?: string | null };
-  config: { appUrl: string; directusUrl: string; templateId?: string };
+  config: { appUrl: string; directusUrl: string};
 }): RenderContext {
   const { org, email, config } = input;
   const branding = resolveEmailBranding(org, { header_text: email.header_text ?? null, footer_image: email.footer_image ?? null }, {
@@ -167,7 +163,6 @@ export function buildRenderContext(input: {
     webViewUrl,
     attachments: input.attachments,
     sender: resolveSender(org, "bulk"),
-    templateId: config.templateId || undefined,
     appUrl: config.appUrl,
     directusUrl: config.directusUrl,
   };
@@ -283,7 +278,7 @@ export async function extractImagesAsCid(
 export async function loadRenderContext(
   directus: DirectusLike,
   emailId: string,
-  config: { appUrl: string; directusUrl: string; staticToken: string; templateId?: string; fetchImpl?: typeof fetch }
+  config: { appUrl: string; directusUrl: string; staticToken: string; fetchImpl?: typeof fetch }
 ): Promise<RenderContext> {
   const email = (await directus.request(
     op("readItem")("hoa_emails", emailId, {
@@ -356,16 +351,8 @@ export async function loadRenderContext(
 export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
   const { org } = ctx;
   const firstName = target.fields.first_name || undefined;
-  const unitNumber = target.fields.unit_number || undefined;
   const recipientContent = applyMergeFields(ctx.content, target.fields);
   const recipientSubject = applyMergeFields(ctx.subject, target.fields) || ctx.subject;
-  const processedHtmlContent = processHtmlForEmail(recipientContent);
-
-  let personalized = processedHtmlContent;
-  if (ctx.greeting) {
-    personalized = `<p>${mergeGreeting(ctx.greeting, target.fields)}</p>${processedHtmlContent}`;
-  }
-  if (ctx.salutation) personalized = `${personalized}<p>${ctx.salutation}</p>`;
 
   const boardMembers = ctx.includeBoardFooter ? ctx.boardMembers : undefined;
   const text = buildEmailText({
@@ -419,43 +406,6 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
     }) } };
   }
 
-  if (ctx.templateId) {
-    const settings = org.settings;
-    const footerImageUrl = ctx.branding.footerImage ? `${ctx.directusUrl}/assets/${ctx.branding.footerImage}` : "";
-    const templateData: EmailTemplateData = {
-      first_name: applyMergeFields("{{first_name}}", target.fields),
-      unit: unitNumber || "",
-      subject: recipientSubject,
-      subtitle: ctx.subtitle || "",
-      // The footer goes in `compliance_footer` only. The SendGrid template must
-      // render {{{compliance_footer}}}; adding it to `content` too would send it twice.
-      content: personalized,
-      salutation: ctx.salutation || undefined,
-      urgent: ctx.urgent,
-      category: ctx.emailType,
-      org_name: org.name || "Your HOA",
-      org_legal_name: org.legal_name || "",
-      org_type: (org.type as EmailTemplateData["org_type"]) || undefined,
-      org_logo_url: settings?.logo ? `${ctx.directusUrl}/assets/${settings.logo}` : "",
-      org_url: org.slug ? `${ctx.appUrl}/${org.slug}` : ctx.appUrl,
-      org_address: [org.street_address, org.city, org.state, org.zip].filter(Boolean).join(", ") || undefined,
-      org_email: org.email || undefined,
-      org_phone_number: org.phone || "",
-      org_header_text: applyHeaderTextTokens(ctx.branding.headerText, org.name || "Your HOA", org.legal_name) || undefined,
-      org_homepage_url: ctx.branding.homepageUrl || undefined,
-      // The SendGrid template must render {{{footer_text}}} (HTML, already escaped).
-      footer_text: renderFooterTextHtml(ctx.branding.footerText) || undefined,
-      footer_image_url: footerImageUrl || undefined,
-      board_members: boardMembers && boardMembers.length > 0 ? boardMembers : [],
-      Weblink: ctx.webViewUrl,
-      compliance_footer: FOOTER_SENTINEL,
-      year: new Date().getFullYear().toString(),
-    };
-    return {
-      msg: { ...common, html: `${personalized}${FOOTER_SENTINEL}`, templateId: ctx.templateId, templateData },
-    };
-  }
-
   const html = buildEmailHtml({
     organization: org,
     subject: recipientSubject,
@@ -501,14 +451,6 @@ export function finalizeDraft(ctx: RenderContext, draft: Draft, token: string | 
     text: swap(msg.text, rc.footer.text) as string,
     headers: rc.headers,
   };
-  if (msg.templateData) {
-    out.templateData = {
-      ...msg.templateData,
-      unsubscribe_url: rc.unsubscribeUrl || undefined,
-      preferences_url: rc.preferencesUrl,
-      compliance_footer: rc.footer.html,
-    };
-  }
   return out;
 }
 

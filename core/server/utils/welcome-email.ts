@@ -2,7 +2,7 @@
  * The welcome to a new HOA Admin, as the app's own MJML email. It went out at
  * signup (setup-organization) and from the operator console's "Re-send
  * welcome", and used to be the "welcome" section of the SendGrid-hosted
- * dynamic template (SENDGRID_INVITE_EMAIL_TEMPLATE_ID), from the platform
+ * dynamic template, from the platform
  * address and with none of the community's branding.
  *
  * Edit the wording in core/server/emails/welcome.mjml; the plain-text part and
