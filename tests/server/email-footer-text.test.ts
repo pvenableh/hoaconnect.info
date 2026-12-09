@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { resolveEmailBranding, renderFooterTextHtml } from "#core/server/utils/email-branding";
-import { buildFooterMjml, buildEmailHtml, buildRawEmailHtml } from "#core/server/utils/email-templates-mjml";
+import { buildFooterMjml, buildEmailHtml, buildRawEmailHtml, buildWebViewHtml } from "#core/server/utils/email-templates-mjml";
 
 const org: any = { name: "Test HOA", legal_name: "Test HOA Inc", slug: "t", settings: {} };
 const footerOpts = (footerText?: string | null) =>
@@ -69,5 +69,21 @@ describe("footer text in the footer", () => {
     );
     expect(html.match(/Raw footer/g)).toHaveLength(1);
     expect(html).toContain('href="https://example.org/x"');
+  });
+});
+
+describe("web view (View in Browser) footer text", () => {
+  const view = (footerText?: string | null) =>
+    buildWebViewHtml({ organization: org, subject: "S", content: "<p>Hi</p>", emailType: "announcement", directusUrl: "https://d.test", footerText } as any);
+
+  it("shows the org's footer text once, escaped, with links", () => {
+    const html = view("Office hours <b>9-5</b> https://oak.test/hours");
+    expect(html.split("Office hours").length - 1).toBe(1);
+    expect(html).toContain("&lt;b&gt;9-5&lt;/b&gt;");
+    expect(html).toContain('href="https://oak.test/hours"');
+  });
+
+  it("renders nothing when empty", () => {
+    expect(view("   ")).not.toContain("Office hours");
   });
 });

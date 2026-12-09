@@ -1094,6 +1094,8 @@ interface WebViewTemplateOptions {
   footerImage?: DirectusFile | string | null;
   /** Homepage link shown in the footer. */
   homepageUrl?: string | null;
+  /** The org's own footer copy (`block_settings.email_footer_text`), shown above the compliance footer. */
+  footerText?: string | null;
   /** The class footer, as in the sent mail but without a personal unsubscribe link. */
   complianceFooter?: { html: string; text: string } | null;
 }
@@ -1467,6 +1469,7 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
                                 <div style="font-family:${bodyFamily};font-size:8px;font-weight:700;letter-spacing:0.3em;line-height:1;text-align:center;text-decoration:none;text-transform:uppercase;color:#666666;">
                                   © ${year} ${organization.legal_name || orgName}
                                 </div>
+                                ${options.footerText?.trim() ? `<div style="font-family:${bodyFamily};font-size:11px;line-height:1.5;text-align:center;color:#666666;padding-top:14px;">${renderFooterTextHtml(options.footerText)}</div>` : ""}
                                 ${options.complianceFooter ? `<div style="font-family:${bodyFamily};padding-top:14px;">${options.complianceFooter.html}</div>` : ""}
                               </td>
                             </tr>
