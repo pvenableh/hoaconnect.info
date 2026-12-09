@@ -19,7 +19,7 @@ export async function loadEmailBoard(
   asOf: string | Date = new Date()
 ): Promise<EmailBoardMember[]> {
   const rows = (await client.request(
-    sdk.readItems("hoa_board_members" as any, {
+    (sdk.readItems as any)("hoa_board_members", {
       filter: {
         hoa_member: { organization: { _eq: orgId } },
         status: { _in: ["published", "archived"] },

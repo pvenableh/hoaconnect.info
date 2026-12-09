@@ -345,7 +345,6 @@ export default defineEventHandler(async (event) => {
             to: testEmail,
             toName: "Test Recipient",
             subject: `[TEST] ${mergedSubject}`,
-            subtitle,
             html,
             text,
             ...sender,
@@ -363,6 +362,7 @@ export default defineEventHandler(async (event) => {
           const html = buildEmailHtml({
             organization,
             subject: `[TEST] ${mergedSubject}`,
+            subtitle,
             content: mergedContent,
             emailType,
             greeting,

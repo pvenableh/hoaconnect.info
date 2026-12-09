@@ -325,7 +325,7 @@ export async function loadRenderContext(
     mailingAddress: compliance.mailingAddress,
     email: { ...email, footer_image: footerImage },
     content: processedContent,
-    boardMembers: includeBoardFooter ? await readBoardMembers(directus, organizationId, emailBoardDate(email)) : [],
+    boardMembers: includeBoardFooter ? await readBoardMembers(directus, organizationId, emailBoardDate(email as { sent_at?: string | null; scheduled_at?: string | null })) : [],
     attachments: [...attachments, ...inline],
     config,
   });
