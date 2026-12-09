@@ -39,14 +39,14 @@
           {{#if homepageUrl}}
           <mj-text align="center" padding-top="6px" font-size="12px"><a href="{{homepageUrl}}" style="color: {{footerTextColor}}; text-decoration: underline;">{{homepageLabel}}</a></mj-text>
           {{/if}}
-          <mj-text align="center" color="#6b7280" font-size="11px" padding-top="8px">
+          <mj-text align="center" color="{{footerTextColor}}" font-size="11px" padding-top="8px">
             © {{year}} {{legalSentence}} All rights reserved.
           </mj-text>
           {{#if footerTextHtml}}
           <mj-text align="center" color="{{footerTextColor}}" font-size="12px" padding-top="12px">{{footerTextHtml}}</mj-text>
           {{/if}}
           {{#if complianceFooter}}
-          <mj-text align="center" color="#6b7280" font-size="11px" padding-top="8px">{{complianceFooter}}</mj-text>
+          <mj-text align="center" color="{{footerTextColor}}" font-size="11px" padding-top="8px">{{complianceFooter}}</mj-text>
           {{/if}}
         </mj-column>
       </mj-section>

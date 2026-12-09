@@ -4,7 +4,7 @@ import type {
   BlockSetting,
   DirectusFile,
 } from "#core/types/directus";
-import { onColor, pickLinkColor, prefersLightText } from "#core/shared/color-contrast";
+import { contrastRatio, MIN_LINK_CONTRAST, onColor, pickLinkColor, prefersLightText } from "#core/shared/color-contrast";
 import { defaultSalutations, MERGE_FIELD_BY_KEY } from "#core/shared/email/merge-fields";
 import { formatBoardTitle, boardIconGlyph, boardRows } from "#core/shared/email/board";
 import { applyMergeFields } from "./email-merge";
@@ -167,6 +167,21 @@ function isWhiteColor(hex: string): boolean {
  * and against the ink (core/shared/color-contrast.ts) — Phase 4 replaced the
  * YIQ guess, which put white on mid-tone yellows and oranges.
  */
+/** `preferred` when it reads on `bg` at 4.5:1, else white or ink, whichever reads better. */
+function readableOn(bg: string, preferred: string): string {
+  const ratio = contrastRatio(bg, preferred);
+  return ratio != null && ratio >= MIN_LINK_CONTRAST ? preferred : onColor(bg);
+}
+
+/**
+ * One board member the way 1033's SendGrid template drew it: the name in
+ * 10px bold capitals with wide tracking, the icon right after it, the title
+ * under it at 7px. Shared by the email and the web view.
+ */
+function boardMemberInner(glyph: string, name: string, title: string): string {
+  return `<p style="margin:0;letter-spacing:0.25em;font-weight:700;text-transform:uppercase;">${escapeText(name)}${glyph ? `<span style="padding-left:4px;font-size:13px;">${glyph}</span>` : ""}<span style="display:block;font-size:7px;line-height:12px;">${escapeText(title)}</span></p>`;
+}
+
 function isDarkColor(hex: string): boolean {
   return prefersLightText(hex);
 }
@@ -852,7 +867,7 @@ export function buildFooterMjml(options: FooterOptions): string {
   const isBasic = emailType === "basic";
   const finalSalutation = salutation || defaultSalutations[emailType];
   const sign = signatureLines(finalSalutation, orgName);
-  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=jpg&fit=cover&quality=80");
+  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=png&fit=cover");
 
   // Board members: rows of two columns (MJML stacks them to one on mobile).
   const boardRowsMjml =
@@ -864,7 +879,7 @@ export function buildFooterMjml(options: FooterOptions): string {
                 const glyph = boardIconGlyph(member.icon);
                 return `
           <mj-column width="50%" padding="0">
-            <mj-text align="center" padding="8px 8px 12px 8px" line-height="1.3">${glyph ? `<span style="font-size:20px;line-height:24px;display:block;">${glyph}</span>` : ""}<span style="font-weight:600;color:#1f2937;font-size:14px;display:block;">${escapeText(member.name)}</span><span style="color:#6b7280;font-size:12px;display:block;margin-top:2px;">${escapeText(formatTitle(member.title))}</span></mj-text>
+            <mj-text align="left" padding="0 10px" font-size="10px" line-height="1" color="#333333">${boardMemberInner(glyph, member.name, formatTitle(member.title))}</mj-text>
           </mj-column>`;
               })
               .join("");
@@ -875,6 +890,7 @@ export function buildFooterMjml(options: FooterOptions): string {
           .join("")
       : "";
 
+  const bottomBand = isBasic ? "#f9fafb" : style.headerBg;
   const addressLine = [organization.street_address, organization.city, organization.state, organization.zip]
     .filter(Boolean)
     .join(", ");
@@ -890,9 +906,11 @@ export function buildFooterMjml(options: FooterOptions): string {
       footerBorder: isBasic ? "" : ' border-top="1px solid #e5e7eb"',
       salutation: sign.closing,
       boardRows: boardRowsMjml,
-      bottomBg: isBasic ? "#f9fafb" : style.headerBg,
+      bottomBg: bottomBand,
       bottomPadding: isBasic ? "12px 16px" : "16px 32px",
-      footerTextColor: isBasic ? "#6b7280" : style.footerTextColor,
+      // Every line in the bottom band (address, ©, links, compliance) uses one
+      // colour that reads on the band at 4.5:1; the brand-tinted grey only if it does.
+      footerTextColor: readableOn(bottomBand, isBasic ? "#6b7280" : style.footerTextColor),
       addressLine,
       orgEmail: organization.email || "",
       homepageUrl: homepageUrl || "",
@@ -1216,7 +1234,7 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
   const sign = signatureLines(finalSalutation, orgName);
   const year = new Date().getFullYear();
   const processedHeaderText = processHeaderText(headerText, orgName, organization.legal_name);
-  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=jpg&fit=cover&quality=80");
+  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=png&fit=cover");
   const homepageLabel = homepageUrl ? homepageUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
 
   // --- Theme ---------------------------------------------------------------
@@ -1269,7 +1287,7 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
         const glyph = boardIconGlyph(member.icon);
         return `
         <div class="mj-column-per-50 board-member" style="font-size:0px;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:100%;">
-          <div style="font-family:${bodyFamily};padding:8px 10px;color:#666666;">${glyph ? `<span class="board-icon" style="display:block;font-size:20px;line-height:26px;">${glyph}</span>` : ""}<span class="board-name" style="display:block;font-size:14px;line-height:18px;font-weight:700;color:#1f2937;">${escapeText(member.name)}</span><span class="board-title" style="display:block;font-size:12px;line-height:16px;">${escapeText(formatTitle(member.title))}</span></div>
+          <div style="font-family:${bodyFamily};padding:0 10px;font-size:10px;line-height:1;text-align:left;color:#333333;">${boardMemberInner(glyph, member.name, formatTitle(member.title))}</div>
         </div>`;
       })
       .join("");

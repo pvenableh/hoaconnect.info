@@ -1891,14 +1891,14 @@ useSeoMeta({
                 This is how your email will appear to recipients
               </DialogDescription>
             </DialogHeader>
-            <div
-              class="overflow-auto max-h-[70vh] border rounded-lg t-bg-subtle p-4"
-            >
-              <div
-                class="bg-white rounded shadow-sm"
-                v-html="previewHtml"
-              ></div>
-            </div>
+            <!-- An iframe, not v-html: the email's <style> (the board's 2-up columns, mobile
+                 stacking) lives in its <head>, which v-html drops. No sandbox flags = no scripts. -->
+            <iframe
+              :srcdoc="previewHtml"
+              sandbox=""
+              title="Email preview"
+              class="w-full h-[70vh] border rounded-lg bg-white"
+            ></iframe>
             <!-- Attachments in preview -->
             <div v-if="previewAttachments.length > 0" class="mt-4">
               <div class="text-sm font-medium t-text mb-2 flex items-center gap-2">
