@@ -5,6 +5,7 @@ import type {
   DirectusFile,
 } from "#core/types/directus";
 import { onColor, prefersLightText } from "#core/shared/color-contrast";
+import { defaultSalutations } from "#core/shared/email/merge-fields";
 import { composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
 import orgEmailMjml from "../emails/org-email.mjml";
 
@@ -292,16 +293,6 @@ export function resolveEmailFonts(settings?: BlockSetting | null): ResolvedEmail
       return { heading: DEFAULT_FONT_STACK, body: DEFAULT_FONT_STACK, webFonts: [] };
   }
 }
-
-// Default salutations based on email type
-const defaultSalutations: Record<EmailType, string> = {
-  basic: "Best regards",
-  alert: "Sincerely",
-  newsletter: "Warm regards",
-  announcement: "Sincerely",
-  reminder: "Thank you",
-  notice: "Respectfully",
-};
 
 /**
  * Get the default greeting template for an organization

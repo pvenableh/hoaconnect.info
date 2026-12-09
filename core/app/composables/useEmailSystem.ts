@@ -16,6 +16,7 @@
  */
 
 import type { SendPhase, SendProgressView } from "#core/shared/email/send-progress";
+import { defaultSalutations, mergeFieldGroups as sharedMergeFieldGroups } from "#core/shared/email/merge-fields";
 import type { HoaEmail, HoaEmailRecipient, HoaMember } from "#core/types/directus";
 
 export type EmailType = "basic" | "alert" | "newsletter" | "announcement" | "reminder" | "notice";
@@ -242,62 +243,15 @@ export const emailTypeOptions: Array<{
   },
 ];
 
-// Default salutations for each email type
-export const defaultSalutations: Record<EmailType, string> = {
-  basic: "Best regards",
-  alert: "Sincerely",
-  newsletter: "Warm regards",
-  announcement: "Sincerely",
-  reminder: "Thank you",
-  notice: "Respectfully",
-};
+// Default salutations: defined once in shared (also used by the server templates).
+export { defaultSalutations };
 
 // Default greeting template - {{first_name}} will be replaced with recipient's name or org fallback
 export const defaultGreeting = "Hello {{first_name}},";
 
-// Merge field catalog for the composer's insert menu. Keep in sync with
-// server/utils/email-merge.ts (MERGE_FIELDS). Tokens resolve per recipient at
-// send time (vehicle/pet/parking use the recipient's first matching record).
-export const mergeFieldGroups: Array<{
-  group: string;
-  fields: Array<{ token: string; label: string }>;
-}> = [
-  {
-    group: "Resident",
-    fields: [
-      { token: "first_name", label: "First name" },
-      { token: "last_name", label: "Last name" },
-      { token: "full_name", label: "Full name" },
-      { token: "email", label: "Email" },
-      { token: "phone", label: "Phone" },
-      { token: "member_type", label: "Owner/Tenant" },
-      { token: "company", label: "Company" },
-      { token: "outstanding_balance", label: "Balance due" },
-      { token: "payment_status", label: "Payment status" },
-      { token: "last_payment_amount", label: "Last payment" },
-      { token: "last_payment_date", label: "Last payment date" },
-    ],
-  },
-  {
-    group: "Unit & Vehicle",
-    fields: [
-      { token: "unit", label: "Unit #" },
-      { token: "vehicle", label: "Vehicle" },
-      { token: "license_plate", label: "License plate" },
-      { token: "parking_spot", label: "Parking space" },
-    ],
-  },
-  {
-    group: "Pet & Org",
-    fields: [
-      { token: "pet", label: "Pet name" },
-      { token: "pet_type", label: "Pet type" },
-      { token: "org_name", label: "Org name" },
-      { token: "org_address", label: "Org address" },
-      { token: "org_phone", label: "Org phone" },
-    ],
-  },
-];
+// Merge field catalog for the composer's insert menu, derived from the shared
+// registry (core/shared/email/merge-fields.ts), the same list the server uses.
+export const mergeFieldGroups = sharedMergeFieldGroups();
 
 export const useEmailSystem = () => {
   const { loggedIn } = useUserSession();

@@ -6,49 +6,27 @@
  *
  * - MERGE_FIELDS: catalog used by the composer's "Insert field" menu.
  * - resolveMergeFields(member, org): per-recipient values map.
- * - applyMergeFields(html, values): substitute {{token}} (case-insensitive).
+ * - applyMergeFields(html, values): substitute {{token}} / {{token|fallback}}.
+ * - findUnknownTags(text): tags not in the shared registry.
  * - SAMPLE_MERGE_VALUES(org): realistic sample values for preview.
  */
 import type { HoaMember, HoaOrganization } from "#core/types/directus";
+import { MERGE_FIELD_BY_KEY, MERGE_FIELD_REGISTRY, type MergeFieldGroup } from "#core/shared/email/merge-fields";
 import { residencyFor } from "#core/shared/members/residency";
 import { vehicleName, vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";
 
 export interface MergeField {
   token: string;
   label: string;
-  group: "Resident" | "Unit" | "Vehicle" | "Pet" | "Organization";
+  group: MergeFieldGroup;
 }
 
-export const MERGE_FIELDS: MergeField[] = [
-  // Resident
-  { token: "first_name", label: "First name", group: "Resident" },
-  { token: "last_name", label: "Last name", group: "Resident" },
-  { token: "full_name", label: "Full name", group: "Resident" },
-  { token: "email", label: "Email", group: "Resident" },
-  { token: "phone", label: "Phone", group: "Resident" },
-  { token: "member_type", label: "Member type (owner/tenant)", group: "Resident" },
-  { token: "company", label: "Company", group: "Resident" },
-  { token: "outstanding_balance", label: "Outstanding balance", group: "Resident" },
-  { token: "payment_status", label: "Payment status", group: "Resident" },
-  { token: "last_payment_amount", label: "Last payment amount", group: "Resident" },
-  { token: "last_payment_date", label: "Last payment date", group: "Resident" },
-  // Unit
-  { token: "unit", label: "Unit number", group: "Unit" },
-  { token: "unit_number", label: "Unit number", group: "Unit" },
-  // Vehicle (first/primary)
-  { token: "vehicle", label: "Vehicle (year make model)", group: "Vehicle" },
-  { token: "license_plate", label: "License plate", group: "Vehicle" },
-  { token: "parking_spot", label: "Parking space", group: "Vehicle" },
-  // Pet (first)
-  { token: "pet", label: "Pet name", group: "Pet" },
-  { token: "pet_type", label: "Pet type", group: "Pet" },
-  // Organization
-  { token: "org_name", label: "Organization name", group: "Organization" },
-  { token: "org_legal_name", label: "Legal name", group: "Organization" },
-  { token: "org_address", label: "Address", group: "Organization" },
-  { token: "org_email", label: "Org email", group: "Organization" },
-  { token: "org_phone", label: "Org phone", group: "Organization" },
-];
+/** Catalog for the composer's "Insert field" menu, derived from the shared registry. */
+export const MERGE_FIELDS: MergeField[] = MERGE_FIELD_REGISTRY.map((f) => ({
+  token: f.key,
+  label: f.label,
+  group: f.group,
+}));
 
 type Resolved = Record<string, string>;
 
@@ -129,45 +107,52 @@ export function resolveMergeFields(
   };
 }
 
+const TAG_RE = /\{\{\s*([a-z0-9_]+)\s*(?:\|([^{}]*))?\}\}/gi;
+
 /**
- * Replace every {{token}} (case-insensitive, optional inner whitespace) with its
- * resolved value. Unknown tokens are left as-is so typos are visible.
+ * Replace every {{tag}} or {{tag|fallback}} (case-insensitive, optional inner
+ * whitespace). An empty or missing value uses the inline fallback, else the
+ * tag's registry fallback, else "". Unknown tags are left as written so typos
+ * stay visible (see findUnknownTags).
  */
 export function applyMergeFields(input: string, values: Resolved): string {
   if (!input) return input;
-  return input.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (match, token: string) => {
+  return input.replace(TAG_RE, (match, token: string, inline?: string) => {
     const key = token.toLowerCase();
-    return values[key] ?? match;
+    if (!MERGE_FIELD_BY_KEY.has(key) && !(key in values)) return match;
+    const value = values[key];
+    if (value != null && value !== "") return value;
+    const inlineFallback = inline?.trim();
+    if (inlineFallback) return inlineFallback;
+    return MERGE_FIELD_BY_KEY.get(key)?.fallback ?? "";
   });
 }
 
 /**
- * Sample values for the preview (no real recipient). Org fields are real.
+ * Tag names in `text` that are not in the registry (lower-cased, de-duplicated,
+ * in order of appearance). Use to warn before sending.
+ */
+export function findUnknownTags(text: string): string[] {
+  if (!text) return [];
+  const found: string[] = [];
+  for (const m of text.matchAll(TAG_RE)) {
+    const key = m[1]!.toLowerCase();
+    if (!MERGE_FIELD_BY_KEY.has(key) && !found.includes(key)) found.push(key);
+  }
+  return found;
+}
+
+/**
+ * Sample values for the preview (no real recipient). Registry samples, with
+ * org tags taken from the real organization.
  */
 export function SAMPLE_MERGE_VALUES(org: Partial<HoaOrganization>): Resolved {
-  return {
-    first_name: "Jordan",
-    last_name: "Rivera",
-    full_name: "Jordan Rivera",
-    email: "jordan.rivera@example.com",
-    phone: "(555) 123-4567",
-    member_type: "owner",
-    company: "",
-    outstanding_balance: money(125),
-    payment_status: "current",
-    last_payment_amount: money(350),
-    last_payment_date: dateStr(new Date().toISOString()),
-    unit: "12B",
-    unit_number: "12B",
-    vehicle: "2022 Toyota RAV4",
-    license_plate: "7ABC123",
-    parking_spot: "P-14",
-    pet: "Biscuit",
-    pet_type: "dog",
-    org_name: org?.name || "Your HOA",
-    org_legal_name: org?.legal_name || "",
-    org_address: orgAddress(org),
-    org_email: org?.email || "",
-    org_phone: org?.phone || "",
-  };
+  const out: Resolved = {};
+  for (const f of MERGE_FIELD_REGISTRY) out[f.key] = f.sample;
+  out.org_name = org?.name || out.org_name!;
+  out.org_legal_name = org?.legal_name || "";
+  out.org_address = orgAddress(org);
+  out.org_email = org?.email || "";
+  out.org_phone = org?.phone || "";
+  return out;
 }

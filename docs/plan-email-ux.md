@@ -83,3 +83,4 @@ Commit to local main staging only your own files. Finish with a ten-line report.
 ## 7. Run log
 
 - 2026-12-09 — plan written; E0 and E1 started.
+- 2026-12-09 — E1 done: shared tag registry `core/shared/email/merge-fields.ts`; `applyMergeFields` supports `{{tag|fallback}}` + registry defaults (first_name→neighbor); `findUnknownTags`; `defaultSalutations` defined once. Tests: `tests/server/email-merge.test.ts`.
