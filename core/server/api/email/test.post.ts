@@ -1,6 +1,6 @@
 import { readItem, readItems, readFiles } from "@directus/sdk";
 import { resolveSender, sendOrganizationEmail, type EmailAttachment, type EmailTemplateData } from "../../utils/sendgrid";
-import { appendComplianceFooterHtml, buildEmailHtml, buildEmailText, buildRawEmailHtml, processHtmlForEmail, type EmailType } from "../../utils/email-templates-mjml";
+import { appendComplianceFooterHtml, buildEmailHtml, buildEmailText, buildRawEmailHtml, mergeGreeting, processHtmlForEmail, type EmailType } from "../../utils/email-templates-mjml";
 import { checkSendCompliance, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { resolveEmailBranding } from "../../utils/email-branding";
 import { SAMPLE_MERGE_VALUES, applyMergeFields } from "../../utils/email-merge";
@@ -339,7 +339,7 @@ export default defineEventHandler(async (event) => {
     // Build personalized greeting for test
     let personalizedContent = processedHtmlContent;
     if (greeting) {
-      personalizedContent = `<p>${greeting} Test Recipient,</p>${processedHtmlContent}`;
+      personalizedContent = `<p>${mergeGreeting(greeting, sampleValues)}</p>${processedHtmlContent}`;
     }
     if (salutation) {
       personalizedContent = `${personalizedContent}<p>${salutation}</p>`;
@@ -356,7 +356,7 @@ export default defineEventHandler(async (event) => {
       greeting,
       salutation,
       boardMembers: includeBoardFooter ? boardMembers : undefined,
-      recipientFirstName: "Test Recipient",
+      mergeValues: sampleValues,
       directusUrl: config.directus.url,
       complianceFooter: rc.footer,
     });
@@ -390,13 +390,15 @@ export default defineEventHandler(async (event) => {
           // Use SendGrid dynamic template
           const templateData: EmailTemplateData = {
             // Recipient info
-            first_name: 'Test Recipient',
-            unit: '101', // Test unit number
+            first_name: sampleValues.first_name || '',
+            unit: sampleValues.unit || '',
 
             // Email content
             subject: `[TEST] ${mergedSubject}`,
             subtitle: subtitle || '',
-            content: `${personalizedContent}${rc.footer.html}`,
+            // The footer goes in `compliance_footer` only; the SendGrid template
+            // must render {{{compliance_footer}}}, or it would be sent twice.
+            content: personalizedContent,
             salutation: salutation || undefined,
             urgent: urgent || false,
             category: emailType, // For preview text
@@ -454,7 +456,7 @@ export default defineEventHandler(async (event) => {
             greeting,
             salutation,
             boardMembers: includeBoardFooter ? boardMembers : undefined,
-            recipientFirstName: "Test Recipient",
+            mergeValues: sampleValues,
             directusUrl: config.directus.url,
             appUrl: config.public.appUrl as string,
             headerText: branding.headerText,

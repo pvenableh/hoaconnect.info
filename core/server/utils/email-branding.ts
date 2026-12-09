@@ -46,14 +46,19 @@ export function resolveEmailBranding(
   return { headerText, footerImage, homepageUrl };
 }
 
-/** Substitute {name}/{legal_name} tokens in a header line template. */
+/** Substitute {{org_name}}/{{org_legal_name}} and the older {name}/{legal_name} tokens in a header line template. */
 export function applyHeaderTextTokens(
   template: string | null | undefined,
   orgName: string,
   legalName?: string | null
 ): string {
   if (!template) return "";
-  return template.replace(/\{name\}/gi, orgName).replace(/\{legal_name\}/gi, legalName || orgName);
+  const legal = legalName || orgName;
+  return template
+    .replace(/\{\{\s*org_name\s*\}\}/gi, () => orgName)
+    .replace(/\{\{\s*org_legal_name\s*\}\}/gi, () => legal)
+    .replace(/\{name\}/gi, () => orgName)
+    .replace(/\{legal_name\}/gi, () => legal);
 }
 
 /** Slugify an email subject into a URL-friendly base (no uniqueness applied). */

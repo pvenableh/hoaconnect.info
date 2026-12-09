@@ -6,6 +6,8 @@ import type {
 } from "#core/types/directus";
 import { onColor, prefersLightText } from "#core/shared/color-contrast";
 import { defaultSalutations } from "#core/shared/email/merge-fields";
+import { applyMergeFields } from "./email-merge";
+import { applyHeaderTextTokens } from "./email-branding";
 import { composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
 import orgEmailMjml from "../emails/org-email.mjml";
 
@@ -34,6 +36,8 @@ interface EmailTemplateOptions {
   boardMembers?: BoardMemberInfo[];
   recipientName?: string;
   recipientFirstName?: string;
+  /** Merge values for this recipient (or sample values); the greeting merges with the same ones as the body. */
+  mergeValues?: Record<string, string>;
   directusUrl: string;
   emailId?: string;
   appUrl?: string;
@@ -302,27 +306,24 @@ export function getDefaultGreeting(orgName: string): string {
 }
 
 /**
- * Process greeting template - replace variables with actual values
+ * Merge a greeting with the same values as the body. A greeting with no tag
+ * ("Hello") becomes "Hello {{first_name}}," first, so it still reads "Hello
+ * Jordan,"; a greeting with tags is merged as written. An empty first name
+ * uses the registry fallback ("neighbor").
  */
-function processGreeting(
-  greetingTemplate: string,
-  recipientFirstName?: string,
-  orgName?: string
-): string {
-  if (!greetingTemplate) return "";
+export function mergeGreeting(greeting: string, values: Record<string, string>): string {
+  if (!greeting) return "";
+  const template = /\{\{/.test(greeting) ? greeting : `${greeting.replace(/[,\s]+$/, "")} {{first_name}},`;
+  return applyMergeFields(template, values);
+}
 
-  let processed = greetingTemplate;
+function processGreeting(greetingTemplate: string, values: Record<string, string>): string {
+  return mergeGreeting(greetingTemplate, values);
+}
 
-  if (recipientFirstName) {
-    processed = processed.replace(/\{\{first_name\}\}/gi, recipientFirstName);
-  } else if (orgName) {
-    processed = processed.replace(
-      /\{\{first_name\}\}/gi,
-      `${orgName} resident`
-    );
-  }
-
-  return processed;
+/** The values a greeting merges with: the caller's merge values, else just the first name. */
+function greetingValues(options: Pick<EmailTemplateOptions, "mergeValues" | "recipientFirstName">): Record<string, string> {
+  return options.mergeValues ?? (options.recipientFirstName ? { first_name: options.recipientFirstName } : {});
 }
 
 /**
@@ -460,9 +461,7 @@ function processHeaderText(
   legalName?: string | null
 ): string {
   if (!template) return "";
-  return template
-    .replace(/\{name\}/gi, orgName)
-    .replace(/\{legal_name\}/gi, legalName || orgName);
+  return applyHeaderTextTokens(template, orgName, legalName);
 }
 
 /**
@@ -767,7 +766,6 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
     greeting,
     salutation,
     boardMembers,
-    recipientFirstName,
     directusUrl,
     emailId,
     appUrl,
@@ -790,11 +788,7 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
 
   // Process greeting
   const greetingTemplate = greeting || getDefaultGreeting(orgName);
-  const processedGreeting = processGreeting(
-    greetingTemplate,
-    recipientFirstName,
-    orgName
-  );
+  const processedGreeting = processGreeting(greetingTemplate, greetingValues(options));
 
   // Process content for MJML
   console.log(`[MJML] buildEmailHtml called with emailType: ${emailType}`);
@@ -993,7 +987,6 @@ export function buildEmailText(options: EmailTemplateOptions): string {
     greeting,
     salutation,
     boardMembers,
-    recipientFirstName,
   } = options;
   const orgName = organization.name || "Organization";
   const finalSalutation = salutation || defaultSalutations[options.emailType];
@@ -1002,11 +995,7 @@ export function buildEmailText(options: EmailTemplateOptions): string {
 
   // Greeting
   const greetingTemplate = greeting || getDefaultGreeting(orgName);
-  const processedGreeting = processGreeting(
-    greetingTemplate,
-    recipientFirstName,
-    orgName
-  );
+  const processedGreeting = processGreeting(greetingTemplate, greetingValues(options));
   if (processedGreeting) {
     text += `${processedGreeting}\n\n`;
   }

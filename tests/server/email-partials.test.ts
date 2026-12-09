@@ -33,7 +33,7 @@ const org = (settings: any = null, extra: any = {}) =>
 const full = {
   subject: "Pool opening & summer hours",
   content: "<h2>Summer hours</h2><p>The pool opens <strong>June 1</strong>.</p><ul><li>Mon–Fri 9–9</li><li>Weekends 8–10</li></ul>",
-  greeting: "Dear {first_name},",
+  greeting: "Dear {{first_name}},",
   salutation: "Warm regards",
   boardMembers: [
     { name: "Ada Lovelace", title: "president" },

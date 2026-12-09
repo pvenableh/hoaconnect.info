@@ -108,7 +108,7 @@ export default defineEventHandler(async (event) => {
         }));
     }
 
-    // Build preview HTML - no recipientFirstName means it will use org name fallback in greeting
+    // Build preview HTML; the greeting and body merge sample values
     // Use forPreview: true to get renderable HTML without full document wrapper
     console.log(`[preview.post] Building preview with content (${content.length} chars): "${content.substring(0, 200)}..."`);
     console.log(`[preview.post] Email type: ${emailType}`);
@@ -134,13 +134,19 @@ export default defineEventHandler(async (event) => {
       token: null,
     });
 
+    // Same values the test send uses, so the preview matches what arrives.
+    const sampleValues = SAMPLE_MERGE_VALUES(organization);
+    const mergedContent = applyMergeFields(content, sampleValues);
+    const mergedSubject = applyMergeFields(subject, sampleValues) || subject;
+
     const html =
       contentMode === "mjml"
-        ? appendComplianceFooterHtml(buildRawEmailHtml(applyMergeFields(content, SAMPLE_MERGE_VALUES(organization))), rc.footer)
+        ? appendComplianceFooterHtml(buildRawEmailHtml(mergedContent), rc.footer)
         : buildEmailHtml({
             organization,
-            subject,
-            content,
+            subject: mergedSubject,
+            content: mergedContent,
+            mergeValues: sampleValues,
             emailType,
             greeting,
             salutation,

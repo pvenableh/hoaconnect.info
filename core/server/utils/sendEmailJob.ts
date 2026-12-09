@@ -194,7 +194,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
     const text = buildEmailText({
       organization, subject: recipientSubject, content: recipientContent, emailType,
       greeting, salutation, boardMembers: includeBoardFooter ? boardMembers : undefined,
-      recipientFirstName, directusUrl: config.directus.url, complianceFooter: rc.footer,
+      recipientFirstName, mergeValues, directusUrl: config.directus.url, complianceFooter: rc.footer,
     });
 
     const html =
@@ -203,7 +203,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
         : buildEmailHtml({
             organization, subject: recipientSubject, content: recipientContent, emailType,
             greeting, salutation, boardMembers: includeBoardFooter ? boardMembers : undefined,
-            recipientFirstName, directusUrl: config.directus.url,
+            recipientFirstName, mergeValues, directusUrl: config.directus.url,
             emailId: email.id, appUrl: config.public.appUrl as string,
             headerText: branding.headerText, footerImage: branding.footerImage,
             homepageUrl: branding.homepageUrl, webViewUrl, complianceFooter: rc.footer,

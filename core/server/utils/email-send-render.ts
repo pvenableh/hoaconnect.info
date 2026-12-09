@@ -32,6 +32,7 @@ import {
   buildEmailHtml,
   buildEmailText,
   buildRawEmailHtml,
+  mergeGreeting,
   processHtmlForEmail,
   type EmailType,
 } from "./email-templates-mjml";
@@ -363,7 +364,7 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
 
   let personalized = processedHtmlContent;
   if (ctx.greeting) {
-    personalized = `<p>${firstName ? `${ctx.greeting} ${firstName},` : `${ctx.greeting},`}</p>${processedHtmlContent}`;
+    personalized = `<p>${mergeGreeting(ctx.greeting, target.fields)}</p>${processedHtmlContent}`;
   }
   if (ctx.salutation) personalized = `${personalized}<p>${ctx.salutation}</p>`;
 
@@ -377,6 +378,7 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
     salutation: ctx.salutation,
     boardMembers,
     recipientFirstName: firstName,
+    mergeValues: target.fields,
     directusUrl: ctx.directusUrl,
     complianceFooter: SENTINEL_FOOTER,
   });
@@ -413,11 +415,13 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
     const settings = org.settings;
     const footerImageUrl = ctx.branding.footerImage ? `${ctx.directusUrl}/assets/${ctx.branding.footerImage}` : "";
     const templateData: EmailTemplateData = {
-      first_name: firstName || "Resident",
+      first_name: applyMergeFields("{{first_name}}", target.fields),
       unit: unitNumber || "",
       subject: recipientSubject,
       subtitle: ctx.subtitle || "",
-      content: `${personalized}${FOOTER_SENTINEL}`,
+      // The footer goes in `compliance_footer` only. The SendGrid template must
+      // render {{{compliance_footer}}}; adding it to `content` too would send it twice.
+      content: personalized,
       salutation: ctx.salutation || undefined,
       urgent: ctx.urgent,
       category: ctx.emailType,
@@ -451,6 +455,7 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
     salutation: ctx.salutation,
     boardMembers,
     recipientFirstName: firstName,
+    mergeValues: target.fields,
     directusUrl: ctx.directusUrl,
     emailId: ctx.emailId,
     appUrl: ctx.appUrl,
@@ -489,7 +494,6 @@ export function finalizeDraft(ctx: RenderContext, draft: Draft, token: string | 
   if (msg.templateData) {
     out.templateData = {
       ...msg.templateData,
-      content: swap(msg.templateData.content, rc.footer.html) as string,
       unsubscribe_url: rc.unsubscribeUrl || undefined,
       preferences_url: rc.preferencesUrl,
       compliance_footer: rc.footer.html,
