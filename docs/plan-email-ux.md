@@ -1,6 +1,6 @@
 # Plan: email composer UX — merge tags, footer, test send
 
-> Drafted 2026-12-09 on `main` at `f31db480`. Status: **E0–E5 done 2026-12-09 (local main, not pushed). D1 (custom footer text) not built, awaiting Peter.**
+> Drafted 2026-12-09 on `main` at `f31db480`. Status: **E0–E5 done 2026-12-09 (local main, not pushed). E6 (custom footer text, D1 approved) running.**
 >
 > Run by a **conductor session on Opus** that hands each package to a nested session. See §6.
 
@@ -53,12 +53,13 @@
 | **E3** Composer tag UX | Sonnet | `EmailComposePage.vue` and new project components under `app/components/email/` | Insert at the cursor in the visual editor and MJML editor; one picker for body, subject, greeting and builder; unknown-tag warning before test send and send (blocks send until confirmed); help text matches what preview does; Header line moved out of the Footer card. Checked in the browser pane. | E1, E2 |
 | **E4** Footer | Sonnet | `_footer.mjml`, `email-partials.ts`, `appendComplianceFooterHtml`, `BrandingSettingsForm.vue`, footer card of the composer | MJML/builder modes get the branded footer, or the composer states what they leave out (see §5 D2). Custom footer text per org only if D1 is approved. | E3 |
 | **E5** Review | conductor (Opus) | — | Typecheck and full suite pass; one final test send in each mode with tags and footer checked; run log below. | E4 |
+| **E6** Custom footer text (D1) | Sonnet | new `scripts/add-email-footer-text-field.ts`, `_footer.mjml` text slot, `email-branding.ts` resolution, `BrandingSettingsForm.vue` field, regenerated types | One optional org field for short footer copy with links, edited in Branding settings, rendered in the footer of every mode (visual, MJML, builder, SendGrid `footer_text`) between the address band and the compliance block, sanitized; preview shows it. Schema applied after a dry run (Peter approved D1 on 2026-12-09). | E5 |
 
 ## 5. Decisions for Peter
 
 | # | Question | Default if unanswered |
 |---|---|---|
-| D1 | Add a free-text footer field per org (needs a schema field on the org settings)? **Schema apply — stops for Peter.** | Not built; E4 does the rest. |
+| D1 | Add a free-text footer field per org (needs a schema field on the org settings)? | **Approved by Peter 2026-12-09** → E6. |
 | D2 | MJML/builder emails: append the full branded footer automatically, or warn only? | Append automatically (consistent emails), with a composer note. |
 | D3 | Fallback for an empty `first_name` | `neighbor` ("Hello neighbor,") |
 
