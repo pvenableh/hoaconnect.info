@@ -53,3 +53,24 @@ export function onColor(bg: string, light = ON_DARK_TEXT, dark = ON_LIGHT_TEXT):
 export function prefersLightText(bg: string): boolean {
   return onColor(bg) === ON_DARK_TEXT;
 }
+
+/** WCAG AA for body-size text. */
+export const MIN_LINK_CONTRAST = 4.5;
+
+/**
+ * The colour for links in a message body: the org's accent if it reads on the
+ * background at 4.5:1, else its primary if that does, else `fallback` (the
+ * platform's default blue). Candidates that are missing or not hex are skipped.
+ */
+export function pickLinkColor(
+  candidates: { accent?: string | null; primary?: string | null },
+  background: string,
+  fallback: string
+): string {
+  for (const c of [candidates.accent, candidates.primary]) {
+    if (!c) continue;
+    const ratio = contrastRatio(c, background);
+    if (ratio != null && ratio >= MIN_LINK_CONTRAST) return c;
+  }
+  return fallback;
+}

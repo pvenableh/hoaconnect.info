@@ -127,7 +127,7 @@ export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
   const body = await readBody<TestEmailBody>(event);
 
-  const { organizationId, emailId, testEmails, subject, content, emailType, contentMode = "visual", greeting, salutation, includeBoardFooter = true, attachmentIds, emailClass: requestedClass } = body;
+  const { organizationId, emailId, testEmails, subject, subtitle, content, emailType, contentMode = "visual", greeting, salutation, includeBoardFooter = true, attachmentIds, emailClass: requestedClass } = body;
 
   // Validation
   if (!organizationId || !emailId || !testEmails || !testEmails.length || !subject || !content || !emailType) {
@@ -345,6 +345,7 @@ export default defineEventHandler(async (event) => {
             to: testEmail,
             toName: "Test Recipient",
             subject: `[TEST] ${mergedSubject}`,
+            subtitle,
             html,
             text,
             ...sender,

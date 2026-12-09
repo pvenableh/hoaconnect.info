@@ -4,8 +4,8 @@ import type {
   BlockSetting,
   DirectusFile,
 } from "#core/types/directus";
-import { onColor, prefersLightText } from "#core/shared/color-contrast";
-import { defaultSalutations } from "#core/shared/email/merge-fields";
+import { onColor, pickLinkColor, prefersLightText } from "#core/shared/color-contrast";
+import { defaultSalutations, MERGE_FIELD_BY_KEY } from "#core/shared/email/merge-fields";
 import { formatBoardTitle, boardIconGlyph, boardRows } from "#core/shared/email/board";
 import { applyMergeFields } from "./email-merge";
 import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
@@ -31,6 +31,8 @@ interface EmailTemplateOptions {
     settings?: BlockSetting | null;
   };
   subject: string;
+  /** The email's subtitle, shown under the title in the body. */
+  subtitle?: string | null;
   content: string;
   emailType: EmailType;
   greeting?: string;
@@ -513,6 +515,43 @@ function isHtmlContent(content: string): boolean {
 /** Link colour for an org with no brand palette (the platform's default accent). */
 const DEFAULT_LINK_COLOR = "#3b82f6";
 
+/** The body sits on white in the email and on the web page. */
+const BODY_BACKGROUND = "#ffffff";
+
+/**
+ * Link colour for a message body: the org accent if it has 4.5:1 contrast on
+ * the body background, else the org primary if that does, else the default
+ * blue (core/shared/color-contrast.ts `pickLinkColor`).
+ */
+export function resolveLinkColor(emailType: EmailType, settings?: BlockSetting | null): string {
+  const palette = Array.isArray(settings?.colors) ? settings?.colors[0] : null;
+  return pickLinkColor(
+    {
+      accent: resolveEmailTypeStyle(emailType, settings ?? null).accentColor,
+      primary: normalizeHexColor(palette?.primary),
+    },
+    BODY_BACKGROUND,
+    DEFAULT_LINK_COLOR
+  );
+}
+
+const escapeHtml = (v: string) =>
+  v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * "To the attention of {first_name} @ unit {unit}" for one recipient, or "" when
+ * there is no real first name (none, or only the registry fallback) — and for
+ * the shared web view, which passes no values. The unit part is left out
+ * when there is no unit.
+ */
+export function attentionLineHtml(values: Record<string, string> | undefined): string {
+  const first = (values?.first_name ?? "").trim();
+  const fallback = MERGE_FIELD_BY_KEY.get("first_name")?.fallback ?? "";
+  if (!first || first.toLowerCase() === fallback.toLowerCase()) return "";
+  const unit = (values?.unit || values?.unit_number || "").trim();
+  return `To the attention of <strong>${escapeHtml(first)}</strong>${unit ? ` @ unit <strong>${escapeHtml(unit)}</strong>` : ""}`;
+}
+
 /**
  * Process HTML content for email compatibility
  * Handles tables, blockquotes, links, and images for proper MJML rendering
@@ -901,7 +940,7 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
   console.log(`[MJML] buildEmailHtml called with emailType: ${emailType}`);
   console.log(`[MJML] Content input (${content.length} chars): "${content.substring(0, 200)}..."`);
 
-  const processedContent = processContentForMjml(content, fonts.heading, style.accentColor);
+  const processedContent = processContentForMjml(content, fonts.heading, resolveLinkColor(emailType, organization.settings ?? null));
   const contentMjml = contentToMjml(processedContent, emailType);
 
   console.log(`[MJML] Generated contentMjml (${contentMjml.length} chars)`);
@@ -941,6 +980,13 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
     bodyPadding: isBasic ? "8px 0 0 0" : "32px 0 0 0",
     greeting: processedGreeting,
     greetingPadding: isBasic ? "8px 16px" : "0 32px 16px 32px",
+    // Attention line, title and subtitle above the greeting (all orgs).
+    attention: attentionLineHtml(greetingValues(options)),
+    title: escapeHtml(subject.replace(/^\[TEST\]\s*/, "").trim()),
+    subtitle: options.subtitle ? escapeHtml(options.subtitle.trim()) : "",
+    titleFont: fonts.heading,
+    titleColor: isBasic ? "#1f2937" : brand.brandColor,
+    titleRule: isBasic ? "#e5e7eb" : `${brand.brandColor}33`,
   };
   const contentSlot = contentPartial
     ? fillPartial(
@@ -965,6 +1011,9 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
       bodyFont: fonts.body,
       bodyBg: isBasic ? "#ffffff" : "#f3f4f6",
       webViewHref: bannerHref || "",
+      // The bar wears the org's brand colour, with text that reads on it.
+      barBg: brand.brandColor,
+      barColor: onColor(brand.brandColor),
       wrapperPadding: isBasic ? "8px" : "24px 16px",
     },
     { header, content: contentSlot, footer }
@@ -1205,7 +1254,7 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
   const processedContent = processHtmlForEmail(
     content,
     headingFamily,
-    resolveEmailTypeStyle(emailType, settings ?? null).accentColor
+    resolveLinkColor(emailType, settings ?? null)
   );
   // The page is shared, so a personal tag in the greeting uses its fallback.
   const greetingHtml = escapeText(mergeGreeting(greeting || getDefaultGreeting(orgName), {}));

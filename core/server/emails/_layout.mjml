@@ -24,10 +24,10 @@
   </mj-head>
   <mj-body background-color="{{bodyBg}}">
     {{#if webViewHref}}
-    <mj-section background-color="#e5e7eb" padding="8px 16px">
+    <mj-section background-color="{{barBg}}" padding="8px 16px">
       <mj-column>
-        <mj-text align="center" font-size="8px" color="#6b7280" text-transform="uppercase" letter-spacing="0.5px">
-          <a href="{{webViewHref}}" style="color: #6b7280; text-decoration: none;">
+        <mj-text align="center" font-size="9px" color="{{barColor}}" text-transform="uppercase" letter-spacing="2px">
+          <a href="{{webViewHref}}" style="color: {{barColor}}; text-decoration: none;">
             OPEN THIS EMAIL IN A WEB BROWSER
           </a>
         </mj-text>

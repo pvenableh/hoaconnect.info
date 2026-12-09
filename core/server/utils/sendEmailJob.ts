@@ -188,7 +188,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
             homepageUrl: branding.homepageUrl, footerText: branding.footerText, complianceFooter: rc.footer,
           })
         : buildEmailHtml({
-            organization, subject: recipientSubject, content: recipientContent, emailType,
+            organization, subject: recipientSubject, subtitle: email.subtitle, content: recipientContent, emailType,
             greeting, salutation, boardMembers: includeBoardFooter ? boardMembers : undefined,
             recipientFirstName, mergeValues, directusUrl: config.directus.url,
             emailId: email.id, appUrl: config.public.appUrl as string,

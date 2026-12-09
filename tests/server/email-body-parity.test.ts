@@ -63,17 +63,18 @@ describe("links", () => {
   it("fall back to the default blue with no colour", () => {
     expect(processHtmlForEmail('<a href="https://x.test">x</a>')).toContain("color: #3b82f6");
   });
-  it("email: the org's accent colour; no palette keeps the blue", () => {
+  it("email: accent if it passes 4.5:1 on white, else the primary, else the blue (P8)", () => {
     const withLink = base({ content: '<p><a href="https://x.test">x</a></p>' });
-    expect(buildEmailHtml(withLink)).toMatch(/color:\s*#c9a96e;\s*text-decoration:\s*underline/i);
+    // 1033's #c9a96e accent fails on white, so the primary is used
+    expect(buildEmailHtml(withLink)).toMatch(/color:\s*#454545;\s*text-decoration:\s*underline/i);
     const unthemed = buildEmailHtml({ ...withLink, organization: org({ settings: null }) });
-    expect(unthemed).toMatch(/color:\s*#f97316;\s*text-decoration:\s*underline/i); // announcement default accent
+    expect(unthemed).toMatch(/color:\s*#3b82f6;\s*text-decoration:\s*underline/i); // the announcement orange fails too
     const basic = buildEmailHtml({ ...withLink, emailType: "basic", organization: org({ settings: null }) });
     expect(basic).toMatch(/color:\s*#3b82f6;\s*text-decoration:\s*underline/i);
   });
   it("web view: same colour as the email", () => {
     const html = buildWebViewHtml(base({ content: '<p><a href="https://x.test">x</a></p>' }));
-    expect(html).toMatch(/color:\s*#c9a96e;\s*text-decoration:\s*underline/i);
+    expect(html).toMatch(/color:\s*#454545;\s*text-decoration:\s*underline/i);
   });
 });
 

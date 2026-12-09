@@ -10,6 +10,7 @@ import { assertFilesInOrg } from "#core/server/utils/org-files";
 interface PreviewEmailBody {
   organizationId: string;
   subject: string;
+  subtitle?: string;
   content: string;
   emailType: EmailType;
   contentMode?: "visual" | "mjml";
@@ -35,6 +36,7 @@ export default defineEventHandler(async (event) => {
   const {
     organizationId,
     subject,
+    subtitle,
     content,
     emailType,
     contentMode = "visual",
@@ -134,6 +136,7 @@ export default defineEventHandler(async (event) => {
         : buildEmailHtml({
             organization,
             subject: mergedSubject,
+            subtitle,
             content: mergedContent,
             mergeValues: sampleValues,
             emailType,

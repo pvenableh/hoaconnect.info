@@ -344,6 +344,7 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
   const text = buildEmailText({
     organization: org,
     subject: recipientSubject,
+    subtitle: ctx.subtitle,
     content: recipientContent,
     emailType: ctx.emailType,
     greeting: ctx.greeting,
