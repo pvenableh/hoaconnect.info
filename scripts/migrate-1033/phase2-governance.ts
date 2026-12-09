@@ -20,6 +20,10 @@
  *   presentations matched on title; slides on presentation + file, in
  *                 Records › Presentations, marked `record-presentation-slide`.
  *
+ * `--board-only` runs just the board-term step, create-only (a matched term is
+ * left as it is) and only for legacy terms created after the 2026-12-05 import
+ * (the board seated 2026-12-08). Logs to logs/1033-migration-drift-board-<date>.md.
+ *
  * Run with: pnpm exec dotenv -- tsx scripts/migrate-1033/phase2-governance.ts --dry
  *           pnpm exec dotenv -- tsx scripts/migrate-1033/phase2-governance.ts
  */
@@ -49,6 +53,9 @@ import {
 } from "../lib/migrate-1033";
 
 const notes: string[] = [];
+const BOARD_ONLY = process.argv.includes("--board-only");
+/** Legacy terms created after this day were not in the 2026-12-05 import. */
+const IMPORTED_THROUGH = "2026-12-05";
 const day = (v: unknown): string | null => (v ? String(v).slice(0, 10) : null);
 const today = new Date().toISOString().slice(0, 10);
 
@@ -73,7 +80,7 @@ interface Term {
 
 /** Every term of the org after this step (on --dry, with stand-in ids for new ones). */
 async function migrateBoard(org: TargetOrg, memberMap: Map<number, string>): Promise<Term[]> {
-  const rows = await readSource("board_member", "id,person,title,start,finish,bio,experience,icon,status");
+  const rows = await readSource("board_member", "id,person,title,start,finish,bio,experience,icon,status,date_created");
   const existing = await readTarget(
     "hoa_board_members",
     { hoa_member: { organization: { _eq: org.id } } },
@@ -87,6 +94,7 @@ async function migrateBoard(org: TargetOrg, memberMap: Map<number, string>): Pro
   const all: Term[] = [...existing] as Term[];
   const claimed = new Set<string>();
   for (const r of rows.sort((a, b) => String(a.start).localeCompare(String(b.start)) || a.id - b.id)) {
+    if (BOARD_ONLY && !(day(r.date_created) && day(r.date_created)! > IMPORTED_THROUGH)) continue;
     const member = memberMap.get(r.person);
     const title = TITLES[String(r.title ?? "").trim().toLowerCase()];
     if (!member || !title) {
@@ -104,6 +112,10 @@ async function migrateBoard(org: TargetOrg, memberMap: Map<number, string>): Pro
     const match =
       existing.find((e) => !claimed.has(e.id) && e.hoa_member === member && e.title === title && day(e.term_start) === start) ?? null;
     if (match) claimed.add(match.id);
+    if (match && BOARD_ONLY) {
+      tally("board terms", "skipped");
+      continue;
+    }
     const data = {
       hoa_member: member,
       title,
@@ -406,6 +418,19 @@ async function main() {
 
   const memberMap = await loadMemberMap(org.id);
   const terms = await migrateBoard(org, memberMap);
+  if (BOARD_ONLY) {
+    printTallies();
+    for (const n of notes) console.log(`   - ${n}`);
+    if (!DRY) {
+      const file = appendLog(
+        `drift-board-${new Date().toISOString().slice(0, 10)}`,
+        [`\n## Board drift run, ${new Date().toISOString()}`, "", "```", ...tallyLines(), "```", "", ...notes.map((n) => `- ${n}`), ""].join("\n")
+      );
+      console.log(`\n   log appended to ${file}`);
+    }
+    console.log(DRY ? "\n🔍 Dry run — nothing was written." : "\n✅ Board terms written.");
+    return;
+  }
   const meetings = await loadMeetings(org);
   await migrateAttendees(org, meetings, memberMap, terms);
   await migrateMeetingFiles(org, meetings);
