@@ -1,9 +1,10 @@
-import { readItem, readItems, readFiles } from "@directus/sdk";
+import { readItem, readFiles } from "@directus/sdk";
 import { buildEmailHtml, buildRawEmailHtml, type EmailType } from "../../utils/email-templates-mjml";
 import { defaultEmailClass } from "#core/shared/email/email-class";
 import { checkSendCompliance, orgMailingAddress, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { SAMPLE_MERGE_VALUES, applyMergeFields } from "../../utils/email-merge";
-import type { HoaBoardMember, HoaMember, HoaOrganization, BlockSetting, DirectusFile } from "#core/types/directus";
+import type { HoaOrganization, BlockSetting, DirectusFile } from "#core/types/directus";
+import { loadEmailBoard } from "../../utils/email-board";
 import { assertFilesInOrg } from "#core/server/utils/org-files";
 
 interface PreviewEmailBody {
@@ -81,31 +82,10 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    // Get board members if needed
-    let boardMembers: Array<{ name: string; title: string }> = [];
+    // The board in office now (a preview is a draft): the shared loader
+    let boardMembers: Array<{ name: string; title: string; icon?: string }> = [];
     if (includeBoardFooter) {
-      const boardMemberRecords = await directus.request(
-        readItems("hoa_board_members", {
-          filter: {
-            hoa_member: {
-              organization: { _eq: organizationId },
-              status: { _eq: "active" },
-            },
-            status: { _eq: "published" },
-          },
-          fields: ["id", "title", {
-            hoa_member: ["id", "first_name", "last_name"],
-          }],
-          sort: ["sort"],
-        })
-      ) as Array<HoaBoardMember & { hoa_member: HoaMember }>;
-
-      boardMembers = boardMemberRecords
-        .filter((bm) => bm.hoa_member)
-        .map((bm) => ({
-          name: `${bm.hoa_member.first_name || ""} ${bm.hoa_member.last_name || ""}`.trim() || "Board Member",
-          title: bm.title || "Board Member",
-        }));
+      boardMembers = await loadEmailBoard(directus, organizationId, new Date());
     }
 
     // Build preview HTML; the greeting and body merge sample values

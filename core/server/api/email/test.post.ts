@@ -1,10 +1,11 @@
-import { readItem, readItems, readFiles } from "@directus/sdk";
+import { readItem, readFiles } from "@directus/sdk";
 import { resolveSender, sendOrganizationEmail, type EmailAttachment } from "../../utils/sendgrid";
 import { buildEmailHtml, buildEmailText, buildRawEmailHtml, mergeGreeting, processHtmlForEmail, type EmailType } from "../../utils/email-templates-mjml";
 import { checkSendCompliance, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { resolveEmailBranding } from "../../utils/email-branding";
 import { SAMPLE_MERGE_VALUES, applyMergeFields } from "../../utils/email-merge";
-import type { HoaBoardMember, HoaMember, HoaOrganization, BlockSetting, DirectusFile } from "#core/types/directus";
+import type { HoaOrganization, BlockSetting, DirectusFile } from "#core/types/directus";
+import { loadEmailBoard } from "../../utils/email-board";
 import { assertEmailFilesInOrg, assetIdFromSrc, imageTags } from "#core/server/utils/org-files";
 
 interface CidImage {
@@ -208,32 +209,10 @@ export default defineEventHandler(async (event) => {
       token: null,
     });
 
-    // Get board members if needed
+    // The board in office now (a test send is a draft): the shared loader
     let boardMembers: Array<{ name: string; title: string; icon?: string }> = [];
     if (includeBoardFooter) {
-      const boardMemberRecords = await directus.request(
-        readItems("hoa_board_members", {
-          filter: {
-            hoa_member: {
-              organization: { _eq: organizationId },
-              status: { _eq: "active" },
-            },
-            status: { _eq: "published" },
-          },
-          fields: ["id", "title", "icon", {
-            hoa_member: ["id", "first_name", "last_name"],
-          }],
-          sort: ["sort"],
-        })
-      ) as Array<HoaBoardMember & { hoa_member: HoaMember }>;
-
-      boardMembers = boardMemberRecords
-        .filter((bm) => bm.hoa_member)
-        .map((bm) => ({
-          name: `${bm.hoa_member.first_name || ""} ${bm.hoa_member.last_name || ""}`.trim() || "Board Member",
-          title: bm.title || "Board Member",
-          icon: bm.icon || '',
-        }));
+      boardMembers = await loadEmailBoard(directus, organizationId, new Date());
     }
 
     // Process content to extract images as CID attachments

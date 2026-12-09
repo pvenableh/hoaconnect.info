@@ -1,10 +1,11 @@
-import { readItem, readItems } from "@directus/sdk";
+import { readItem } from "@directus/sdk";
 import { publicErrorMessage } from "#core/server/utils/public-error-message";
 import { buildWebViewHtml, type EmailType } from "../../../utils/email-templates-mjml";
 import { resolveEmailClass, defaultEmailClass } from "#core/shared/email/email-class";
 import { orgMailingAddress, recipientCompliance } from "#core/shared/email/unsubscribe";
+import { loadEmailBoard, emailBoardDate } from "../../../utils/email-board";
 import { emailComplianceSchema } from "../../../utils/email-compliance";
-import type { HoaBoardMember, HoaMember, HoaOrganization, BlockSetting, HoaEmail } from "#core/types/directus";
+import type { HoaOrganization, BlockSetting, HoaEmail } from "#core/types/directus";
 
 /** No script, opaque origin; links may open a tab or navigate on a click. */
 const EMAIL_VIEW_CSP =
@@ -56,6 +57,7 @@ export default defineEventHandler(async (event) => {
           "urgent",
           "status",
           "sent_at",
+          "scheduled_at",
           "header_text",
           "footer_image",
           {
@@ -108,32 +110,11 @@ export default defineEventHandler(async (event) => {
       await requireAreaWork(event, draftOrgId, "communications");
     }
 
-    // Get board members if included in footer
-    let boardMembers: Array<{ name: string; title: string }> = [];
+    // The board in office on the email's sent date (one shared loader)
+    let boardMembers: Array<{ name: string; title: string; icon?: string }> = [];
     if (email.include_board_footer) {
       const orgId = typeof organization === "string" ? organization : organization.id;
-      const boardMemberRecords = await directus.request(
-        readItems("hoa_board_members", {
-          filter: {
-            hoa_member: {
-              organization: { _eq: orgId },
-              status: { _eq: "active" },
-            },
-            status: { _eq: "published" },
-          },
-          fields: ["id", "title", {
-            hoa_member: ["id", "first_name", "last_name"],
-          }],
-          sort: ["sort"],
-        })
-      ) as Array<HoaBoardMember & { hoa_member: HoaMember }>;
-
-      boardMembers = boardMemberRecords
-        .filter((bm) => bm.hoa_member)
-        .map((bm) => ({
-          name: `${bm.hoa_member.first_name || ""} ${bm.hoa_member.last_name || ""}`.trim() || "Board Member",
-          title: bm.title || "Board Member",
-        }));
+      boardMembers = await loadEmailBoard(directus, orgId, emailBoardDate(email));
     }
 
     // Resolve branding (custom header line, footer photo, homepage link),

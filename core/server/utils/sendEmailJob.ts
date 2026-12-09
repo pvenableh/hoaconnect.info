@@ -21,12 +21,11 @@ import { resolveMergeFields, applyMergeFields } from "./email-merge";
 import { partitionAudience } from "#core/shared/email/email-class";
 import { checkSendCompliance, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { emailComplianceSchema, ensureUnsubscribeTokens } from "./email-compliance";
+import { loadEmailBoard, emailBoardDate } from "./email-board";
 import { directusRecipientStore, emailQueueSchema } from "./email-send-queue";
 import { EmailComplianceRefusal, enqueueScheduled, resolveScheduledAudience } from "./email-send-enqueue";
 import type {
-  HoaBoardMember,
   HoaEmailRecipient,
-  HoaMember,
   HoaOrganization,
   BlockSetting,
 } from "#core/types/directus";
@@ -75,7 +74,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
         ...(schema.emailClass ? (["email_class"] as const) : []),
         "id", "organization", "subject", "subtitle", "content", "email_type",
         "content_mode", "greeting", "salutation", "include_board_footer", "urgent",
-        "recipient_filter", "recipient_ids", "web_slug", "header_text", "footer_image",
+        "recipient_filter", "recipient_ids", "web_slug", "header_text", "footer_image", "scheduled_at",
       ],
     })
   )) as any;
@@ -103,23 +102,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
   const includeBoardFooter = email.include_board_footer ?? true;
   let boardMembers: Array<{ name: string; title: string; icon?: string }> = [];
   if (includeBoardFooter) {
-    const records = (await directus.request(
-      readItems("hoa_board_members", {
-        filter: {
-          hoa_member: { organization: { _eq: organizationId }, status: { _eq: "active" } },
-          status: { _eq: "published" },
-        },
-        fields: ["id", "title", "icon", { hoa_member: ["id", "first_name", "last_name"] }],
-        sort: ["sort"],
-      })
-    )) as Array<HoaBoardMember & { hoa_member: HoaMember }>;
-    boardMembers = records
-      .filter((bm) => bm.hoa_member)
-      .map((bm) => ({
-        name: `${bm.hoa_member.first_name || ""} ${bm.hoa_member.last_name || ""}`.trim() || "Board Member",
-        title: bm.title || "Board Member",
-        icon: bm.icon || "",
-      }));
+    boardMembers = await loadEmailBoard(directus, organizationId, emailBoardDate(email as any));
   }
 
   const audience = (await resolveScheduledAudience(

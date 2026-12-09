@@ -6,6 +6,7 @@ import type {
 } from "#core/types/directus";
 import { onColor, prefersLightText } from "#core/shared/color-contrast";
 import { defaultSalutations } from "#core/shared/email/merge-fields";
+import { formatBoardTitle, boardIconGlyph, boardRows } from "#core/shared/email/board";
 import { applyMergeFields } from "./email-merge";
 import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
 import { composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
@@ -22,6 +23,7 @@ export type EmailType =
 interface BoardMemberInfo {
   name: string;
   title: string;
+  icon?: string;
 }
 
 interface EmailTemplateOptions {
@@ -494,16 +496,7 @@ function processHeaderText(
  * Format board member title for display
  */
 function formatTitle(title: string): string {
-  const titleMap: Record<string, string> = {
-    president: "President",
-    "vice president": "Vice President",
-    "Vice President": "Vice President",
-    secretary: "Secretary",
-    treasurer: "Treasurer",
-    "board member": "Board Member",
-    "borad member": "Board Member",
-  };
-  return titleMap[title] || title;
+  return formatBoardTitle(title);
 }
 
 /**
@@ -822,17 +815,24 @@ export function buildFooterMjml(options: FooterOptions): string {
   const sign = signatureLines(finalSalutation, orgName);
   const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=jpg&fit=cover&quality=80");
 
-  // Board members: one cell each, inside the footer's mj-table.
-  const boardCells =
+  // Board members: rows of two columns (MJML stacks them to one on mobile).
+  const boardRowsMjml =
     boardMembers && boardMembers.length > 0
-      ? boardMembers
-          .map(
-            (member) => `
-        <td style="padding: 8px 16px; text-align: center; vertical-align: top;">
-          <div style="font-weight: 600; color: #1f2937; font-size: 14px;">${member.name}</div>
-          <div style="color: #6b7280; font-size: 12px; margin-top: 2px;">${formatTitle(member.title)}</div>
-        </td>`
-          )
+      ? boardRows(boardMembers, 2)
+          .map((row) => {
+            const cols = row
+              .map((member) => {
+                const glyph = boardIconGlyph(member.icon);
+                return `
+          <mj-column width="50%" padding="0">
+            <mj-text align="center" padding="8px 8px 12px 8px" line-height="1.3">${glyph ? `<span style="font-size:20px;line-height:24px;display:block;">${glyph}</span>` : ""}<span style="font-weight:600;color:#1f2937;font-size:14px;display:block;">${escapeText(member.name)}</span><span style="color:#6b7280;font-size:12px;display:block;margin-top:2px;">${escapeText(formatTitle(member.title))}</span></mj-text>
+          </mj-column>`;
+              })
+              .join("");
+            return `
+      <mj-section padding="0 32px">${cols}
+      </mj-section>`;
+          })
           .join("")
       : "";
 
@@ -850,7 +850,7 @@ export function buildFooterMjml(options: FooterOptions): string {
       footerPadding: isBasic ? "16px" : "24px 32px",
       footerBorder: isBasic ? "" : ' border-top="1px solid #e5e7eb"',
       salutation: sign.closing,
-      boardCells,
+      boardRows: boardRowsMjml,
       bottomBg: isBasic ? "#f9fafb" : style.headerBg,
       bottomPadding: isBasic ? "12px 16px" : "16px 32px",
       footerTextColor: isBasic ? "#6b7280" : style.footerTextColor,
@@ -1213,27 +1213,23 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
   // Build board members HTML
   let boardMembersHtml = "";
   if (boardMembers && boardMembers.length > 0) {
-    boardMembersHtml = boardMembers
-      .map(
-        (member) => `
-        <div class="mj-column-per-50 mj-outlook-group-fix" style="font-size:0px;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:100%;">
-          <table border="0" cellpadding="0" cellspacing="0" role="presentation" style="vertical-align:top;" width="100%">
-            <tbody>
-              <tr>
-                <td align="left" class="avenir" style="font-size:0px;padding:0 10px;word-break:break-word;">
-                  <div style="font-family:${bodyFamily};font-size:10px;line-height:1;text-align:left;color:#666666;">
-                    <p style="letter-spacing: 0.25em; font-weight: 700; text-transform: uppercase; margin: 0; padding: 8px 0;">
-                      ${member.name}
-                      <span style="display:block;font-size: 7px; line-height: 12px;">${formatTitle(member.title)}</span>
-                    </p>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>`
-      )
+    // Same people and order as the email; 2 columns at desktop, 1 on mobile
+    // (.mj-column-per-50 is 50% from 480px up, 100% below).
+    const cells = boardMembers
+      .map((member) => {
+        const glyph = boardIconGlyph(member.icon);
+        return `
+        <div class="mj-column-per-50 board-member" style="font-size:0px;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:100%;">
+          <div style="font-family:${bodyFamily};padding:8px 10px;color:#666666;">${glyph ? `<span class="board-icon" style="display:block;font-size:20px;line-height:26px;">${glyph}</span>` : ""}<span class="board-name" style="display:block;font-size:14px;line-height:18px;font-weight:700;color:#1f2937;">${escapeText(member.name)}</span><span class="board-title" style="display:block;font-size:12px;line-height:16px;">${escapeText(formatTitle(member.title))}</span></div>
+        </div>`;
+      })
       .join("");
+    boardMembersHtml = `
+        <div class="mj-column-per-100 board-heading" style="font-size:0px;width:100%;display:block;">
+          <p style="font-family:${bodyFamily};font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#6b7280;margin:0;padding:8px 10px;">Board of Directors</p>
+        </div>
+        <div class="board-list" style="font-size:0px;">${cells}
+        </div>`;
   }
 
   // Build the HTML matching SendGrid template style

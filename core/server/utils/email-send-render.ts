@@ -24,6 +24,7 @@
  */
 
 import * as sdk from "@directus/sdk";
+import { loadEmailBoard, emailBoardDate } from "./email-board";
 import type { BlockSetting, HoaOrganization } from "#core/types/directus";
 import { checkSendCompliance, recipientCompliance } from "#core/shared/email/unsubscribe";
 import type { EmailClass } from "#core/shared/email/email-class";
@@ -170,25 +171,10 @@ export function buildRenderContext(input: {
 
 export async function readBoardMembers(
   directus: DirectusLike,
-  organizationId: string
+  organizationId: string,
+  asOf: string | Date = new Date()
 ): Promise<RenderContext["boardMembers"]> {
-  const rows = (await directus.request(
-    op("readItems")("hoa_board_members", {
-      filter: {
-        hoa_member: { organization: { _eq: organizationId }, status: { _eq: "active" } },
-        status: { _eq: "published" },
-      },
-      fields: ["id", "title", "icon", { hoa_member: ["id", "first_name", "last_name"] }],
-      sort: ["sort"],
-    })
-  )) as Array<{ title?: string | null; icon?: string | null; hoa_member?: { first_name?: string | null; last_name?: string | null } | null }>;
-  return (rows || [])
-    .filter((bm) => bm.hoa_member)
-    .map((bm) => ({
-      name: `${bm.hoa_member!.first_name || ""} ${bm.hoa_member!.last_name || ""}`.trim() || "Board Member",
-      title: bm.title || "Board Member",
-      icon: bm.icon || "",
-    }));
+  return loadEmailBoard(directus, organizationId, asOf);
 }
 
 /**
@@ -284,7 +270,7 @@ export async function loadRenderContext(
     op("readItem")("hoa_emails", emailId, {
       fields: [
         "id", "organization", "subject", "subtitle", "content", "email_type", "content_mode", "greeting",
-        "salutation", "include_board_footer", "urgent", "web_slug", "header_text", "footer_image", "email_class",
+        "salutation", "include_board_footer", "urgent", "web_slug", "header_text", "footer_image", "email_class", "scheduled_at", "sent_at",
         { attachments: [{ directus_files_id: ["id", "filename_download", "title", "type"] }] },
       ],
     })
@@ -339,7 +325,7 @@ export async function loadRenderContext(
     mailingAddress: compliance.mailingAddress,
     email: { ...email, footer_image: footerImage },
     content: processedContent,
-    boardMembers: includeBoardFooter ? await readBoardMembers(directus, organizationId) : [],
+    boardMembers: includeBoardFooter ? await readBoardMembers(directus, organizationId, emailBoardDate(email)) : [],
     attachments: [...attachments, ...inline],
     config,
   });
