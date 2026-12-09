@@ -11,7 +11,14 @@ import { renderMessage, type RenderContext } from "#core/server/utils/email-send
 describe("mergeGreeting", () => {
   it("turns a tagless greeting into '<greeting> {{first_name}},'", () => {
     expect(mergeGreeting("Hello", { first_name: "Jordan" })).toBe("Hello Jordan,");
-    expect(mergeGreeting("Hello,", { first_name: "Jordan" })).toBe("Hello Jordan,");
+  });
+  it("treats a greeting that already ends in , : ! or . as complete (P4)", () => {
+    expect(mergeGreeting("Hello,", { first_name: "Jordan" })).toBe("Hello,");
+    expect(mergeGreeting("Hello Lenox Residents,", { first_name: "Jordan" })).toBe("Hello Lenox Residents,");
+    expect(mergeGreeting("Dear neighbors:", { first_name: "Jordan" })).toBe("Dear neighbors:");
+    expect(mergeGreeting("Welcome!", { first_name: "Jordan" })).toBe("Welcome!");
+    expect(mergeGreeting("Good morning.", { first_name: "Jordan" })).toBe("Good morning.");
+    expect(mergeGreeting("Hi {{first_name}}!", { first_name: "Jordan" })).toBe("Hi Jordan!");
   });
   it("merges a greeting that has tags, with no name appended", () => {
     expect(mergeGreeting("Hi {{first_name}},", { first_name: "Jordan" })).toBe("Hi Jordan,");

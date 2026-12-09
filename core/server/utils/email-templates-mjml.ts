@@ -308,15 +308,39 @@ export function getDefaultGreeting(orgName: string): string {
 }
 
 /**
- * Merge a greeting with the same values as the body. A greeting with no tag
- * ("Hello") becomes "Hello {{first_name}}," first, so it still reads "Hello
- * Jordan,"; a greeting with tags is merged as written. An empty first name
- * uses the registry fallback ("neighbor").
+ * Merge a greeting with the same values as the body. A greeting that already
+ * ends in `,` `:` `!` or `.` is complete: its tags are merged and no name is
+ * appended ("Hello Lenox Residents," stays as written). A bare greeting
+ * ("Hello") becomes "Hello {{first_name}}," so it still reads "Hello Jordan,";
+ * one with tags and no closing punctuation is merged as written. An empty
+ * first name uses the registry fallback ("neighbor").
  */
 export function mergeGreeting(greeting: string, values: Record<string, string>): string {
-  if (!greeting) return "";
-  const template = /\{\{/.test(greeting) ? greeting : `${greeting.replace(/[,\s]+$/, "")} {{first_name}},`;
+  const text = (greeting ?? "").trim();
+  if (!text) return "";
+  const complete = /[,:!.]$/.test(text);
+  const template = complete || /\{\{/.test(text) ? text : `${text} {{first_name}},`;
   return applyMergeFields(template, values);
+}
+
+/**
+ * The sign-off block, one source for the email, its plain text and the web
+ * view: the closing ("Sincerely,") and the signature line (the org's name).
+ * A closing the author already punctuated gets no second comma.
+ */
+export function signatureLines(salutation: string, orgName: string): { closing: string; signature: string } {
+  const text = (salutation ?? "").trim();
+  return { closing: /[,:;!?.]$/.test(text) ? text : `${text},`, signature: orgName };
+}
+
+/** The © line's legal name, ended with exactly one period ("Inc." stays "Inc."). */
+function legalNameSentence(legalName: string): string {
+  const text = legalName.trim();
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+function escapeText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function processGreeting(greetingTemplate: string, values: Record<string, string>): string {
@@ -493,11 +517,14 @@ function isHtmlContent(content: string): boolean {
   return hasHtml;
 }
 
+/** Link colour for an org with no brand palette (the platform's default accent). */
+const DEFAULT_LINK_COLOR = "#3b82f6";
+
 /**
  * Process HTML content for email compatibility
  * Handles tables, blockquotes, links, and images for proper MJML rendering
  */
-export function processHtmlForEmail(content: string, headingFont?: string): string {
+export function processHtmlForEmail(content: string, headingFont?: string, linkColor: string = DEFAULT_LINK_COLOR): string {
   // Appended to every h1-h6 inline style. Empty when no font is passed, which
   // is what keeps an unthemed org's output byte-identical.
   const headingCss = headingFont ? ` font-family: ${headingFont};` : "";
@@ -512,7 +539,7 @@ export function processHtmlForEmail(content: string, headingFont?: string): stri
       if (/text-decoration/i.test(before + after)) return match;
       // Check if style already exists
       const hasStyle = /style=/i.test(before + after);
-      const linkStyle = 'color: #3b82f6; text-decoration: underline;';
+      const linkStyle = `color: ${linkColor}; text-decoration: underline; overflow-wrap: anywhere; word-break: break-word;`;
       if (hasStyle) {
         // Append to existing style
         return match.replace(/style=["']([^"']*)["']/i, `style="$1 ${linkStyle}"`);
@@ -545,18 +572,28 @@ export function processHtmlForEmail(content: string, headingFont?: string): stri
     '<tr$1 style="border-bottom: 1px solid #e5e7eb;">'
   );
 
-  // Style lists for email
-  processed = processed.replace(
-    /<ul([^>]*)>/gi,
-    '<ul$1 style="margin: 16px 0; padding-left: 24px;">'
-  );
-  processed = processed.replace(
-    /<ol([^>]*)>/gi,
-    '<ol$1 style="margin: 16px 0; padding-left: 24px;">'
-  );
+  // BODY RHYTHM (one for the email and the web view; both run this function):
+  //   paragraph  one 16px gap (padding-bottom only, margin 0: never both)
+  //   list       0 above (the paragraph above gives the gap), 12px below,
+  //              32px indent so markers sit inside the column
+  //   list item  4px apart (margin-bottom only)
+  //   nested     4px above, 24px indent, items 4px apart
+  //   a trailing <br> inside an <li> is dropped (it printed a blank line)
+  processed = processed.replace(/(?:<br\s*\/?>\s*)+<\/li>/gi, "</li>");
+  let listDepth = 0;
+  processed = processed.replace(/<(\/?)(ul|ol)([^>]*)>/gi, (_m, close, tag, attrs) => {
+    if (close) {
+      listDepth = Math.max(0, listDepth - 1);
+      return `</${tag}>`;
+    }
+    const nested = listDepth > 0;
+    listDepth++;
+    const style = nested ? "margin: 4px 0 0 0; padding-left: 24px;" : "margin: 0 0 12px 0; padding-left: 32px;";
+    return `<${tag}${attrs} style="${style}">`;
+  });
   processed = processed.replace(
     /<li([^>]*)>/gi,
-    '<li$1 style="margin: 8px 0;">'
+    '<li$1 style="margin: 0 0 4px 0;">'
   );
 
   // Style headings for email - with bottom padding as requested
@@ -598,7 +635,7 @@ export function processHtmlForEmail(content: string, headingFont?: string): stri
  * Convert HTML content from Tiptap editor to MJML-safe content
  * This processes the content and wraps it properly for MJML
  */
-function processContentForMjml(content: string, headingFont?: string): string {
+function processContentForMjml(content: string, headingFont?: string, linkColor?: string): string {
   console.log(`[MJML] processContentForMjml input (${content.length} chars): "${content.substring(0, 300)}..."`);
 
   if (!isHtmlContent(content)) {
@@ -616,7 +653,7 @@ function processContentForMjml(content: string, headingFont?: string): string {
   console.log(`[MJML] Content IS HTML, applying email styles`);
 
   // First, apply email-safe styling to HTML elements
-  let processed = processHtmlForEmail(content, headingFont);
+  let processed = processHtmlForEmail(content, headingFont, linkColor);
   console.log(`[MJML] After processHtmlForEmail: "${processed.substring(0, 300)}..."`);
 
   // Convert <img> tags to MJML image markers
@@ -782,6 +819,7 @@ export function buildFooterMjml(options: FooterOptions): string {
   const style = resolveEmailTypeStyle(emailType, organization.settings ?? null);
   const isBasic = emailType === "basic";
   const finalSalutation = salutation || defaultSalutations[emailType];
+  const sign = signatureLines(finalSalutation, orgName);
   const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=jpg&fit=cover&quality=80");
 
   // Board members: one cell each, inside the footer's mj-table.
@@ -807,10 +845,11 @@ export function buildFooterMjml(options: FooterOptions): string {
     {
       orgName,
       legalName,
+      legalSentence: legalNameSentence(legalName),
       footerBg: isBasic ? "#ffffff" : "#f9fafb",
       footerPadding: isBasic ? "16px" : "24px 32px",
       footerBorder: isBasic ? "" : ' border-top="1px solid #e5e7eb"',
-      salutation: finalSalutation,
+      salutation: sign.closing,
       boardCells,
       bottomBg: isBasic ? "#f9fafb" : style.headerBg,
       bottomPadding: isBasic ? "12px 16px" : "16px 32px",
@@ -862,7 +901,7 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
   console.log(`[MJML] buildEmailHtml called with emailType: ${emailType}`);
   console.log(`[MJML] Content input (${content.length} chars): "${content.substring(0, 200)}..."`);
 
-  const processedContent = processContentForMjml(content, fonts.heading);
+  const processedContent = processContentForMjml(content, fonts.heading, style.accentColor);
   const contentMjml = contentToMjml(processedContent, emailType);
 
   console.log(`[MJML] Generated contentMjml (${contentMjml.length} chars)`);
@@ -1040,7 +1079,8 @@ export function buildEmailText(options: EmailTemplateOptions): string {
   text += `${plainContent}\n\n`;
 
   // Salutation
-  text += `${finalSalutation},\n${orgName}\n\n`;
+  const sign = signatureLines(finalSalutation, orgName);
+  text += `${sign.closing}\n${sign.signature}\n\n`;
 
   // Board members
   if (boardMembers && boardMembers.length > 0) {
@@ -1124,6 +1164,7 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
   const orgName = organization.name || "Organization";
   const logoUrl = getLogoUrl(organization, directusUrl);
   const finalSalutation = salutation || defaultSalutations[emailType];
+  const sign = signatureLines(finalSalutation, orgName);
   const year = new Date().getFullYear();
   const processedHeaderText = processHeaderText(headerText, orgName, organization.legal_name);
   const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=jpg&fit=cover&quality=80");
@@ -1160,7 +1201,14 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
   const ruleColor = brand ? `${brand}33` : "lightgrey";
 
   // Process content with styling for headings and paragraphs
-  const processedContent = processHtmlForEmail(content, headingFamily);
+  // Same link colour as the email (the org's accent), same body rhythm.
+  const processedContent = processHtmlForEmail(
+    content,
+    headingFamily,
+    resolveEmailTypeStyle(emailType, settings ?? null).accentColor
+  );
+  // The page is shared, so a personal tag in the greeting uses its fallback.
+  const greetingHtml = escapeText(mergeGreeting(greeting || getDefaultGreeting(orgName), {}));
 
   // Build board members HTML
   let boardMembersHtml = "";
@@ -1335,7 +1383,8 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
                   <tbody>
                     <tr>
                       <td align="left" class="avenir" style="font-size:0px;padding:0 10px;word-break:break-word;">
-                        <div style="font-family:${bodyFamily};font-size:13px;line-height:1.6;text-align:left;color:#666666;">
+                        <div style="font-family:${bodyFamily};font-size:16px;line-height:1.6;text-align:left;color:#374151;">
+                          ${greetingHtml ? `<p style="margin: 0; padding: 0 0 16px 0; line-height: 1.6;">${greetingHtml}</p>` : ""}
                           ${processedContent}
                         </div>
                       </td>
@@ -1364,9 +1413,9 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
                           <tbody>
                             <tr>
                               <td align="left" class="avenir" style="font-size:0px;padding:0 10px;word-break:break-word;">
-                                <div style="font-family:${bodyFamily};font-size:13px;line-height:1;text-align:left;color:#666666;">
-                                  <p style="font-weight: 400; line-height: 1.6em; margin: 0; padding: 0 0 10px 0;" class="avenir">${finalSalutation},</p>
-                                  <p style="font-weight: 500; line-height: 1.6em; margin: 0; padding: 0;" class="avenir">${orgName} Team ☀️</p>
+                                <div style="font-family:${bodyFamily};font-size:16px;line-height:1.6;text-align:left;color:#374151;">
+                                  <p style="font-weight: 400; margin: 0; padding: 0 0 4px 0;" class="avenir">${sign.closing}</p>
+                                  <p style="font-weight: 600; color: #1f2937; margin: 0; padding: 0;" class="avenir">${sign.signature}</p>
                                 </div>
                               </td>
                             </tr>
