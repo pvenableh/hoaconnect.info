@@ -1,6 +1,6 @@
 import { readItem, readItems, readFiles } from "@directus/sdk";
 import { resolveSender, sendOrganizationEmail, type EmailAttachment, type EmailTemplateData } from "../../utils/sendgrid";
-import { appendComplianceFooterHtml, buildEmailHtml, buildEmailText, buildRawEmailHtml, mergeGreeting, processHtmlForEmail, type EmailType } from "../../utils/email-templates-mjml";
+import { buildEmailHtml, buildEmailText, buildRawEmailHtml, mergeGreeting, processHtmlForEmail, type EmailType } from "../../utils/email-templates-mjml";
 import { checkSendCompliance, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { resolveEmailBranding } from "../../utils/email-branding";
 import { SAMPLE_MERGE_VALUES, applyMergeFields } from "../../utils/email-merge";
@@ -375,7 +375,17 @@ export default defineEventHandler(async (event) => {
 
         if (contentMode === "mjml") {
           // Raw MJML/HTML mode: compile/pass-through the author's content.
-          const html = appendComplianceFooterHtml(buildRawEmailHtml(mergedContent), rc.footer);
+          const rawBranding = resolveEmailBranding(organization, null, { appUrl: config.public.appUrl as string });
+          const html = buildRawEmailHtml(mergedContent, {
+            organization,
+            emailType,
+            salutation,
+            boardMembers: includeBoardFooter ? boardMembers : undefined,
+            directusUrl: config.directus.url,
+            footerImage: rawBranding.footerImage,
+            homepageUrl: rawBranding.homepageUrl,
+            complianceFooter: rc.footer,
+          });
           sendResult = await sendOrganizationEmail({
             to: testEmail,
             toName: "Test Recipient",

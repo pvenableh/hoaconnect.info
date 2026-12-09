@@ -1,5 +1,5 @@
 import { readItem, readItems, readFiles } from "@directus/sdk";
-import { appendComplianceFooterHtml, buildEmailHtml, buildRawEmailHtml, type EmailType } from "../../utils/email-templates-mjml";
+import { buildEmailHtml, buildRawEmailHtml, type EmailType } from "../../utils/email-templates-mjml";
 import { defaultEmailClass } from "#core/shared/email/email-class";
 import { checkSendCompliance, orgMailingAddress, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { SAMPLE_MERGE_VALUES, applyMergeFields } from "../../utils/email-merge";
@@ -141,7 +141,16 @@ export default defineEventHandler(async (event) => {
 
     const html =
       contentMode === "mjml"
-        ? appendComplianceFooterHtml(buildRawEmailHtml(mergedContent), rc.footer)
+        ? buildRawEmailHtml(mergedContent, {
+            organization,
+            emailType,
+            salutation,
+            boardMembers: includeBoardFooter ? boardMembers : undefined,
+            directusUrl: config.directus.url,
+            footerImage: branding.footerImage,
+            homepageUrl: branding.homepageUrl,
+            complianceFooter: rc.footer,
+          })
         : buildEmailHtml({
             organization,
             subject: mergedSubject,

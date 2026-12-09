@@ -1257,6 +1257,12 @@ useSeoMeta({
             <AppCard>
               <div class="p-6 space-y-1.5">
                 <CardTitle>Footer Options</CardTitle>
+                <CardDescription>
+                  Applies to every email, visual, MJML or builder: salutation,
+                  board list, address, &copy; line and unsubscribe block. In
+                  MJML, put <code class="t-bg-subtle px-1 rounded">&lt;!-- @FOOTER --&gt;</code>
+                  where the footer should go; otherwise it comes last.
+                </CardDescription>
               </div>
               <CardContent class="space-y-4">
                 <div class="space-y-2">

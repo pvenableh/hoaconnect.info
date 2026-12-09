@@ -752,6 +752,78 @@ export function buildEmailHtml(
   return html;
 }
 
+/** What the branded footer needs; a subset of EmailTemplateOptions. */
+type FooterOptions = Pick<
+  EmailTemplateOptions,
+  | "organization"
+  | "emailType"
+  | "salutation"
+  | "boardMembers"
+  | "directusUrl"
+  | "footerImage"
+  | "homepageUrl"
+  | "complianceFooter"
+>;
+
+/**
+ * The branded footer as MJML sections (the _footer partial): sign-off and org
+ * name, the optional board list, the address/email/homepage/© band, the class
+ * footer, the optional building photo. The one place it is filled, so the
+ * org-email template and raw/builder emails (`buildRawEmailHtml`) match.
+ */
+export function buildFooterMjml(options: FooterOptions): string {
+  const { organization, emailType, salutation, boardMembers, directusUrl, footerImage, homepageUrl, complianceFooter } =
+    options;
+  const orgName = organization.name || "Organization";
+  const legalName = organization.legal_name || orgName;
+  const style = resolveEmailTypeStyle(emailType, organization.settings ?? null);
+  const isBasic = emailType === "basic";
+  const finalSalutation = salutation || defaultSalutations[emailType];
+  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=jpg&fit=cover&quality=80");
+
+  // Board members: one cell each, inside the footer's mj-table.
+  const boardCells =
+    boardMembers && boardMembers.length > 0
+      ? boardMembers
+          .map(
+            (member) => `
+        <td style="padding: 8px 16px; text-align: center; vertical-align: top;">
+          <div style="font-weight: 600; color: #1f2937; font-size: 14px;">${member.name}</div>
+          <div style="color: #6b7280; font-size: 12px; margin-top: 2px;">${formatTitle(member.title)}</div>
+        </td>`
+          )
+          .join("")
+      : "";
+
+  const addressLine = [organization.street_address, organization.city, organization.state, organization.zip]
+    .filter(Boolean)
+    .join(", ");
+
+  return fillPartial(
+    PARTIALS.footer,
+    {
+      orgName,
+      legalName,
+      footerBg: isBasic ? "#ffffff" : "#f9fafb",
+      footerPadding: isBasic ? "16px" : "24px 32px",
+      footerBorder: isBasic ? "" : ' border-top="1px solid #e5e7eb"',
+      salutation: finalSalutation,
+      boardCells,
+      bottomBg: isBasic ? "#f9fafb" : style.headerBg,
+      bottomPadding: isBasic ? "12px 16px" : "16px 32px",
+      footerTextColor: isBasic ? "#6b7280" : style.footerTextColor,
+      addressLine,
+      orgEmail: organization.email || "",
+      homepageUrl: homepageUrl || "",
+      homepageLabel: homepageUrl ? homepageUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : "",
+      year: new Date().getFullYear(),
+      complianceFooter: complianceFooter?.html || "",
+      footerImageUrl: footerImageUrl || "",
+    },
+    "_footer"
+  );
+}
+
 /**
  * The MJML source of an organization email: the partials in
  * core/server/emails/ composed with this email's brand, content and footer
@@ -764,27 +836,19 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
     content,
     emailType,
     greeting,
-    salutation,
-    boardMembers,
     directusUrl,
     emailId,
     appUrl,
     headerText,
-    footerImage,
-    homepageUrl,
     webViewUrl,
-    complianceFooter,
     contentPartial,
     badgeLabel,
   } = options;
 
   const orgName = organization.name || "Organization";
-  const legalName = organization.legal_name || orgName;
   const style = resolveEmailTypeStyle(emailType, organization.settings ?? null);
   const fonts = resolveEmailFonts(organization.settings ?? null);
-  const finalSalutation = salutation || defaultSalutations[emailType];
   const processedHeaderText = processHeaderText(headerText, orgName, organization.legal_name);
-  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=jpg&fit=cover&quality=80");
 
   // Process greeting
   const greetingTemplate = greeting || getDefaultGreeting(orgName);
@@ -801,29 +865,6 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
 
   // For basic emails, use minimal styling
   const isBasic = emailType === "basic";
-
-  // Board members: one cell each, inside the footer's mj-table.
-  const boardCells =
-    boardMembers && boardMembers.length > 0
-      ? boardMembers
-          .map(
-            (member) => `
-        <td style="padding: 8px 16px; text-align: center; vertical-align: top;">
-          <div style="font-weight: 600; color: #1f2937; font-size: 14px;">${member.name}</div>
-          <div style="color: #6b7280; font-size: 12px; margin-top: 2px;">${formatTitle(member.title)}</div>
-        </td>`
-          )
-          .join("")
-      : "";
-
-  // Build address
-  const addressParts = [
-    organization.street_address,
-    organization.city,
-    organization.state,
-    organization.zip,
-  ].filter(Boolean);
-  const addressLine = addressParts.join(", ");
 
   // The web view banner — prefer the friendly /{slug}/announcements/email/{web_slug}
   // URL, falling back to the /api/email/view/{id} endpoint.
@@ -872,29 +913,7 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
         contentPartial.name
       )
     : fillPartial(orgEmailMjml, { ...slotVars, body: contentMjml }, "org-email");
-  const footer = fillPartial(
-    PARTIALS.footer,
-    {
-      orgName,
-      legalName,
-      footerBg: isBasic ? "#ffffff" : "#f9fafb",
-      footerPadding: isBasic ? "16px" : "24px 32px",
-      footerBorder: isBasic ? "" : ' border-top="1px solid #e5e7eb"',
-      salutation: finalSalutation,
-      boardCells,
-      bottomBg: isBasic ? "#f9fafb" : style.headerBg,
-      bottomPadding: isBasic ? "12px 16px" : "16px 32px",
-      footerTextColor: isBasic ? "#6b7280" : style.footerTextColor,
-      addressLine,
-      orgEmail: organization.email || "",
-      homepageUrl: homepageUrl || "",
-      homepageLabel: homepageUrl ? homepageUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : "",
-      year: new Date().getFullYear(),
-      complianceFooter: complianceFooter?.html || "",
-      footerImageUrl: footerImageUrl || "",
-    },
-    "_footer"
-  );
+  const footer = buildFooterMjml(options);
   const mjmlTemplate = composeEmail(
     {
       subject,
@@ -911,15 +930,23 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
   return mjmlTemplate;
 }
 
+/** Where an author places the branded footer in raw MJML/HTML. Without it, the footer goes last. */
+export const RAW_FOOTER_MARKER = "<!-- @FOOTER -->";
+
 /**
- * Raw editor mode: the author supplies the full email body themselves.
- * If it looks like MJML, compile it to HTML; otherwise assume it's already a
- * complete/HTML document and pass it through untouched (board footer, greeting,
- * and the type chrome are intentionally NOT applied in raw mode).
+ * Raw/builder mode: the author supplies the body (MJML, or finished HTML); the
+ * branded footer (`buildFooterMjml`, the same as visual mode: sign-off, board
+ * list, address and © band, class footer, photo) is added after it.
+ *
+ * Placement rule: at an `<!-- @FOOTER -->` comment in the content if there is
+ * one (the author controls where, and it is never added twice), otherwise
+ * last: before `</mj-body>`, or before `</body>`/at the end of plain HTML.
+ * Without `footer` options the author's content is compiled as is.
  */
-export function buildRawEmailHtml(content: string): string {
-  if (/<mjml[\s>]/i.test(content)) {
-    const { html, errors } = mjml2html(content, {
+export function buildRawEmailHtml(content: string, footer?: FooterOptions): string {
+  const footerMjml = footer ? `<mj-wrapper padding="0 16px 24px 16px">${buildFooterMjml(footer)}</mj-wrapper>` : "";
+  const compile = (mjmlSource: string) => {
+    const { html, errors } = mjml2html(mjmlSource, {
       validationLevel: "soft",
       minify: false,
     }) as unknown as Awaited<ReturnType<typeof mjml2html>>;
@@ -927,23 +954,20 @@ export function buildRawEmailHtml(content: string): string {
       console.warn("[MJML raw] compile warnings:", JSON.stringify(errors));
     }
     return html;
+  };
+  if (/<mjml[\s>]/i.test(content)) {
+    if (!footerMjml) return compile(content);
+    if (content.includes(RAW_FOOTER_MARKER)) return compile(content.split(RAW_FOOTER_MARKER).join(footerMjml));
+    const close = content.search(/<\/mj-body>/i);
+    return compile(close >= 0 ? `${content.slice(0, close)}${footerMjml}${content.slice(close)}` : content);
   }
-  return content;
-}
-
-/**
- * Raw mode has no footer of ours, so the class footer is added to the author's
- * document: just before `</body>` when there is one, else at the end. The
- * author controls everything above it; they don't get to leave it off.
- */
-export function appendComplianceFooterHtml(
-  html: string,
-  footer: { html: string } | null | undefined
-): string {
-  if (!footer?.html) return html;
-  const block = `<div style="max-width:600px;margin:24px auto 0;padding:16px 24px;">${footer.html}</div>`;
-  const close = html.search(/<\/body>/i);
-  return close >= 0 ? `${html.slice(0, close)}${block}${html.slice(close)}` : `${html}${block}`;
+  if (!footerMjml) return content;
+  // Plain HTML: compile the footer on its own and place its markup.
+  const compiled = compile(`<mjml><mj-body>${footerMjml}</mj-body></mjml>`);
+  const block = /<body[^>]*>([\s\S]*)<\/body>/i.exec(compiled)?.[1] ?? "";
+  if (content.includes(RAW_FOOTER_MARKER)) return content.split(RAW_FOOTER_MARKER).join(block);
+  const close = content.search(/<\/body>/i);
+  return close >= 0 ? `${content.slice(0, close)}${block}${content.slice(close)}` : `${content}${block}`;
 }
 
 /**

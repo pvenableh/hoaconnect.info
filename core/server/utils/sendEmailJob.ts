@@ -12,7 +12,6 @@
 import { readItem, readItems, createItem, updateItem } from "@directus/sdk";
 import { sendOrganizationEmail, resolveSender } from "./sendgrid";
 import {
-  appendComplianceFooterHtml,
   buildEmailHtml,
   buildEmailText,
   buildRawEmailHtml,
@@ -199,7 +198,12 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
 
     const html =
       contentMode === "mjml"
-        ? appendComplianceFooterHtml(buildRawEmailHtml(recipientContent), rc.footer)
+        ? buildRawEmailHtml(recipientContent, {
+            organization, emailType, salutation,
+            boardMembers: includeBoardFooter ? boardMembers : undefined,
+            directusUrl: config.directus.url, footerImage: branding.footerImage,
+            homepageUrl: branding.homepageUrl, complianceFooter: rc.footer,
+          })
         : buildEmailHtml({
             organization, subject: recipientSubject, content: recipientContent, emailType,
             greeting, salutation, boardMembers: includeBoardFooter ? boardMembers : undefined,

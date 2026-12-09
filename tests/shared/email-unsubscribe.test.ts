@@ -204,15 +204,6 @@ describe("the footer in every body the builders produce", () => {
     expect(text.endsWith(footer.text)).toBe(true);
   });
 
-  it("raw mode: just before </body>, or appended", async () => {
-    const { appendComplianceFooterHtml } = await import("#core/server/utils/email-templates-mjml");
-    const doc = appendComplianceFooterHtml("<html><body><p>Mine</p></body></html>", footer);
-    expect(doc.indexOf("email-compliance-footer")).toBeGreaterThan(doc.indexOf("Mine"));
-    expect(doc.indexOf("email-compliance-footer")).toBeLessThan(doc.indexOf("</body>"));
-    expect(appendComplianceFooterHtml("<p>Mine</p>", footer)).toMatch(/^<p>Mine<\/p><div[^>]*>.*email-compliance-footer/);
-    expect(appendComplianceFooterHtml("<p>x</p>", null)).toBe("<p>x</p>");
-  });
-
   it("web view", async () => {
     const { buildWebViewHtml } = await import("#core/server/utils/email-templates-mjml");
     const html = buildWebViewHtml({ organization, subject: "S", content: "<p>Hi</p>", emailType: "basic", directusUrl: "https://d", complianceFooter: footer });

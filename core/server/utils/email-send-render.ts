@@ -28,7 +28,6 @@ import type { BlockSetting, HoaOrganization } from "#core/types/directus";
 import { checkSendCompliance, recipientCompliance } from "#core/shared/email/unsubscribe";
 import type { EmailClass } from "#core/shared/email/email-class";
 import {
-  appendComplianceFooterHtml,
   buildEmailHtml,
   buildEmailText,
   buildRawEmailHtml,
@@ -407,8 +406,17 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
   };
 
   if (ctx.contentMode === "mjml") {
-    // Raw MJML/HTML mode: the author controls the whole email.
-    return { msg: { ...common, html: appendComplianceFooterHtml(buildRawEmailHtml(recipientContent), SENTINEL_FOOTER) } };
+    // Raw MJML/HTML mode: the author writes the body; the branded footer follows it.
+    return { msg: { ...common, html: buildRawEmailHtml(recipientContent, {
+      organization: org,
+      emailType: ctx.emailType,
+      salutation: ctx.salutation,
+      boardMembers: ctx.includeBoardFooter ? ctx.boardMembers : undefined,
+      directusUrl: ctx.directusUrl,
+      footerImage: ctx.branding.footerImage as any,
+      homepageUrl: ctx.branding.homepageUrl,
+      complianceFooter: SENTINEL_FOOTER,
+    }) } };
   }
 
   if (ctx.templateId) {
