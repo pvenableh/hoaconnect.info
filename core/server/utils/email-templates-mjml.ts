@@ -7,7 +7,7 @@ import type {
 import { onColor, prefersLightText } from "#core/shared/color-contrast";
 import { defaultSalutations } from "#core/shared/email/merge-fields";
 import { applyMergeFields } from "./email-merge";
-import { applyHeaderTextTokens } from "./email-branding";
+import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
 import { composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
 import orgEmailMjml from "../emails/org-email.mjml";
 
@@ -47,6 +47,8 @@ interface EmailTemplateOptions {
   footerImage?: DirectusFile | string | null;
   /** Homepage link shown in the footer. */
   homepageUrl?: string | null;
+  /** The org's own footer copy (plain text; escaped and auto-linked when rendered). */
+  footerText?: string | null;
   /** Friendly public web-view URL for the "open in browser" banner (overrides the /api/email/view fallback). */
   webViewUrl?: string | null;
   /**
@@ -762,6 +764,7 @@ type FooterOptions = Pick<
   | "directusUrl"
   | "footerImage"
   | "homepageUrl"
+  | "footerText"
   | "complianceFooter"
 >;
 
@@ -772,7 +775,7 @@ type FooterOptions = Pick<
  * org-email template and raw/builder emails (`buildRawEmailHtml`) match.
  */
 export function buildFooterMjml(options: FooterOptions): string {
-  const { organization, emailType, salutation, boardMembers, directusUrl, footerImage, homepageUrl, complianceFooter } =
+  const { organization, emailType, salutation, boardMembers, directusUrl, footerImage, homepageUrl, footerText, complianceFooter } =
     options;
   const orgName = organization.name || "Organization";
   const legalName = organization.legal_name || orgName;
@@ -817,6 +820,7 @@ export function buildFooterMjml(options: FooterOptions): string {
       homepageUrl: homepageUrl || "",
       homepageLabel: homepageUrl ? homepageUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : "",
       year: new Date().getFullYear(),
+      footerTextHtml: renderFooterTextHtml(footerText),
       complianceFooter: complianceFooter?.html || "",
       footerImageUrl: footerImageUrl || "",
     },

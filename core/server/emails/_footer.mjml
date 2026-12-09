@@ -44,6 +44,9 @@
           <mj-text align="center" color="#6b7280" font-size="11px" padding-top="8px">
             © {{year}} {{legalName}}. All rights reserved.
           </mj-text>
+          {{#if footerTextHtml}}
+          <mj-text align="center" color="{{footerTextColor}}" font-size="12px" padding-top="12px">{{footerTextHtml}}</mj-text>
+          {{/if}}
           {{#if complianceFooter}}
           <mj-text align="center" color="#6b7280" font-size="11px" padding-top="8px">{{complianceFooter}}</mj-text>
           {{/if}}

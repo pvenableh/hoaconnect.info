@@ -176,7 +176,7 @@ export default defineEventHandler(async (event) => {
     const organization = await directus.request(
       readItem("hoa_organizations", organizationId, {
         fields: ["id", "name", "legal_name", "type", "email", "phone", "street_address", "city", "state", "zip", "slug", {
-          settings: ["id", "logo", "title", "description", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified"],
+          settings: ["id", "logo", "title", "description", "header_text", "homepage_url", "email_footer_text", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified"],
         }],
       })
     ) as HoaOrganization & { settings: BlockSetting | null };
@@ -383,7 +383,7 @@ export default defineEventHandler(async (event) => {
             boardMembers: includeBoardFooter ? boardMembers : undefined,
             directusUrl: config.directus.url,
             footerImage: rawBranding.footerImage,
-            homepageUrl: rawBranding.homepageUrl,
+            homepageUrl: rawBranding.homepageUrl, footerText: rawBranding.footerText,
             complianceFooter: rc.footer,
           });
           sendResult = await sendOrganizationEmail({
@@ -471,7 +471,7 @@ export default defineEventHandler(async (event) => {
             appUrl: config.public.appUrl as string,
             headerText: branding.headerText,
             footerImage: branding.footerImage,
-            homepageUrl: branding.homepageUrl,
+            homepageUrl: branding.homepageUrl, footerText: branding.footerText,
             complianceFooter: rc.footer,
           });
 

@@ -255,6 +255,7 @@ export interface EmailTemplateData {
   org_phone_number?: string;
   org_header_text?: string; // Custom line under the logo (e.g. "Official Communication of …")
   org_homepage_url?: string; // Homepage link shown in footer
+  footer_text?: string; // Org's custom footer copy, escaped HTML; the template must render {{{footer_text}}}
   footer_image_url?: string; // Full-width building photo in footer
 
   // Board members (each with name, title, icon)

@@ -1,9 +1,12 @@
 import type { HoaOrganization, BlockSetting, DirectusFile, HoaEmail } from "#core/types/directus";
+import { FOOTER_TEXT_MAX } from "#core/shared/email/footer-text";
 
 export interface ResolvedEmailBranding {
   headerText: string | null;
   footerImage: DirectusFile | string | null;
   homepageUrl: string | null;
+  /** The org's own footer copy (plain text), or null. Render with `renderFooterTextHtml`. */
+  footerText: string | null;
 }
 
 type OrgWithSettings = HoaOrganization & { settings?: BlockSetting | string | null };
@@ -43,7 +46,9 @@ export function resolveEmailBranding(
     organization.slug && options.appUrl ? `${options.appUrl}/${organization.slug}` : null;
   const homepageUrl = settings?.homepage_url || organization.external_url || portalUrl || null;
 
-  return { headerText, footerImage, homepageUrl };
+  const footerText = settings?.email_footer_text?.trim() || null;
+
+  return { headerText, footerImage, homepageUrl, footerText };
 }
 
 /** Substitute {{org_name}}/{{org_legal_name}} and the older {name}/{legal_name} tokens in a header line template. */
@@ -81,4 +86,35 @@ export function buildUniqueWebSlug(subject: string, taken: Set<string>): string 
   let n = 2;
   while (taken.has(`${base}-${n}`)) n++;
   return `${base}-${n}`;
+}
+
+export { FOOTER_TEXT_MAX };
+
+const escapeHtml = (t: string) =>
+  t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+/**
+ * The org's footer copy as email-safe HTML. Everything is escaped; the only
+ * markup produced is `<br />` for line breaks and `<a>` for http(s)/mailto URLs.
+ * Returns "" when empty, so callers can hide the block.
+ */
+export function renderFooterTextHtml(text: string | null | undefined): string {
+  const trimmed = (text ?? "").replace(/\r\n?/g, "\n").trim().slice(0, FOOTER_TEXT_MAX);
+  if (!trimmed) return "";
+  return trimmed
+    .split("\n")
+    .map((line) => {
+      let out = "";
+      let last = 0;
+      for (const m of line.matchAll(/(?:https?:\/\/|mailto:)[^\s<>"']+/gi)) {
+        const url = m[0].replace(/[.,;:!?)\]]+$/, "");
+        const start = m.index ?? 0;
+        out += escapeHtml(line.slice(last, start));
+        // The URL is escaped for the attribute and the label; its characters were already restricted above.
+        out += `<a href="${escapeHtml(url)}" style="color: inherit; text-decoration: underline;">${escapeHtml(url)}</a>`;
+        last = start + url.length;
+      }
+      return out + escapeHtml(line.slice(last));
+    })
+    .join("<br />");
 }

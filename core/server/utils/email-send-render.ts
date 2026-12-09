@@ -36,7 +36,7 @@ import {
   type EmailType,
 } from "./email-templates-mjml";
 import { applyMergeFields } from "./email-merge";
-import { applyHeaderTextTokens, resolveEmailBranding } from "./email-branding";
+import { applyHeaderTextTokens, renderFooterTextHtml, resolveEmailBranding } from "./email-branding";
 import {
   resolveSender,
   type EmailAttachment,
@@ -61,7 +61,7 @@ export const RENDER_ORG_FIELDS = [
   "id", "name", "legal_name", "type", "email", "phone", "street_address", "city", "state", "zip", "slug", "external_url",
   {
     settings: [
-      "id", { logo: ["id", "width", "height"] }, "title", "description", "header_text", "homepage_url", "footer_image", "colors", "theme",
+      "id", { logo: ["id", "width", "height"] }, "title", "description", "header_text", "homepage_url", "email_footer_text", "footer_image", "colors", "theme",
       "cc_bcc_threshold", "from_name", "from_email", "email_domain_verified",
     ],
   },
@@ -84,7 +84,7 @@ export interface RenderContext {
   urgent: boolean;
   includeBoardFooter: boolean;
   boardMembers: Array<{ name: string; title: string; icon?: string }>;
-  branding: { headerText: string | null; footerImage: unknown; homepageUrl: string | null };
+  branding: { headerText: string | null; footerImage: unknown; homepageUrl: string | null; footerText?: string | null };
   webViewUrl: string;
   /** File attachments and inline CID images, loaded once. */
   attachments: EmailAttachment[];
@@ -414,7 +414,7 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
       boardMembers: ctx.includeBoardFooter ? ctx.boardMembers : undefined,
       directusUrl: ctx.directusUrl,
       footerImage: ctx.branding.footerImage as any,
-      homepageUrl: ctx.branding.homepageUrl,
+      homepageUrl: ctx.branding.homepageUrl, footerText: ctx.branding.footerText,
       complianceFooter: SENTINEL_FOOTER,
     }) } };
   }
@@ -443,6 +443,8 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
       org_phone_number: org.phone || "",
       org_header_text: applyHeaderTextTokens(ctx.branding.headerText, org.name || "Your HOA", org.legal_name) || undefined,
       org_homepage_url: ctx.branding.homepageUrl || undefined,
+      // The SendGrid template must render {{{footer_text}}} (HTML, already escaped).
+      footer_text: renderFooterTextHtml(ctx.branding.footerText) || undefined,
       footer_image_url: footerImageUrl || undefined,
       board_members: boardMembers && boardMembers.length > 0 ? boardMembers : [],
       Weblink: ctx.webViewUrl,
@@ -469,7 +471,7 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
     appUrl: ctx.appUrl,
     headerText: ctx.branding.headerText,
     footerImage: ctx.branding.footerImage as any,
-    homepageUrl: ctx.branding.homepageUrl,
+    homepageUrl: ctx.branding.homepageUrl, footerText: ctx.branding.footerText,
     webViewUrl: ctx.webViewUrl,
     complianceFooter: SENTINEL_FOOTER,
   });

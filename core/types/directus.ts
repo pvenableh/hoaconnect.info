@@ -405,6 +405,8 @@ export interface BlockSetting {
 	reminders?: Record<string, any> | null;
 	/** @description Name under the Home Screen icon and in the installed app. Blank uses the organization name. */
 	app_name?: string | null;
+	/** @description Shown in every email's footer, above the unsubscribe line. Plain text, up to 500 characters: line breaks are kept and http(s)/mailto links are clickable. No HTML. */
+	email_footer_text?: string | null;
 }
 
 export interface Coupon {

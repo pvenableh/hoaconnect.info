@@ -289,6 +289,27 @@
               </p>
             </div>
 
+            <!-- Footer text -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <Label for="email_footer_text">Footer text</Label>
+                <span class="text-xs text-muted-foreground tabular-nums">
+                  {{ form.emailFooterText.length }}/{{ FOOTER_TEXT_MAX }}
+                </span>
+              </div>
+              <AppTextarea
+                id="email_footer_text"
+                v-model="form.emailFooterText"
+                rows="3"
+                :maxlength="FOOTER_TEXT_MAX"
+                placeholder="Questions? Reply to this email or visit https://yourbuilding.com/help"
+                :disabled="isSaving"
+              />
+              <p class="text-xs text-muted-foreground">
+                Shown in every email's footer, above the unsubscribe line. Links are clickable.
+              </p>
+            </div>
+
             <!-- Footer building photo -->
             <div class="space-y-2">
               <Label>Footer building photo</Label>
@@ -417,6 +438,7 @@
 <script setup lang="ts">
 import type { HoaOrganization, BlockSetting, DirectusFile } from "#core/types/directus";
 import { DEFAULT_CC_BCC_THRESHOLD } from "#core/shared/email/cc";
+import { FOOTER_TEXT_MAX } from "#core/shared/email/footer-text";
 import { NOTIFICATION_CATEGORIES } from "#core/shared/notifications/preferences";
 import { toast } from "vue-sonner";
 
@@ -499,6 +521,7 @@ const form = ref({
   description: props.settings?.description || "",
   headerText: props.settings?.header_text || "",
   homepageUrl: props.settings?.homepage_url || "",
+  emailFooterText: props.settings?.email_footer_text || "",
   ccBccThreshold: props.settings?.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
 });
 
@@ -592,6 +615,7 @@ watch(
         description: newSettings.description || "",
         headerText: newSettings.header_text || "",
         homepageUrl: newSettings.homepage_url || "",
+        emailFooterText: newSettings.email_footer_text || "",
         ccBccThreshold: newSettings.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
       };
       paletteDirty.value = false;
@@ -743,6 +767,7 @@ const saveChanges = async () => {
       icon: iconId,
       header_text: form.value.headerText || null,
       homepage_url: form.value.homepageUrl || null,
+      email_footer_text: form.value.emailFooterText.trim() || null,
       footer_image: footerImageId,
       cc_bcc_threshold: Number(form.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD,
       status: "published",

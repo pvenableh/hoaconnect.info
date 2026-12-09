@@ -109,7 +109,7 @@ export default defineEventHandler(async (event) => {
       filter: isUuid ? { id: { _eq: orgKey } } : { slug: { _eq: orgKey } },
       fields: [
         "id", "name", "legal_name", "email", "phone", "slug", "external_url", "street_address", "city", "state", "zip",
-        { settings: ["id", { logo: ["id", "width", "height"] }, "title", "description", "header_text", "homepage_url", "footer_image", "colors", "theme"] },
+        { settings: ["id", { logo: ["id", "width", "height"] }, "title", "description", "header_text", "homepage_url", "email_footer_text", "footer_image", "colors", "theme"] },
       ] as any,
       limit: 1,
     })
@@ -218,7 +218,7 @@ export default defineEventHandler(async (event) => {
     appUrl,
     headerText: branding.headerText,
     footerImage: branding.footerImage,
-    homepageUrl: branding.homepageUrl,
+    homepageUrl: branding.homepageUrl, footerText: branding.footerText,
     complianceFooter,
     contentPartial: account
       ? account.parts.contentPartial

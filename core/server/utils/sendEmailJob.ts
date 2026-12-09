@@ -88,7 +88,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
   const organization = (await directus.request(
     readItem("hoa_organizations", organizationId, {
       fields: ["id", "name", "legal_name", "type", "email", "phone", "street_address", "city", "state", "zip", "slug", "external_url",
-        { settings: ["id", { logo: ["id", "width", "height"] }, "title", "description", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified"] }],
+        { settings: ["id", { logo: ["id", "width", "height"] }, "title", "description", "header_text", "homepage_url", "email_footer_text", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified"] }],
     })
   )) as HoaOrganization & { settings: BlockSetting | null };
 
@@ -202,7 +202,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
             organization, emailType, salutation,
             boardMembers: includeBoardFooter ? boardMembers : undefined,
             directusUrl: config.directus.url, footerImage: branding.footerImage,
-            homepageUrl: branding.homepageUrl, complianceFooter: rc.footer,
+            homepageUrl: branding.homepageUrl, footerText: branding.footerText, complianceFooter: rc.footer,
           })
         : buildEmailHtml({
             organization, subject: recipientSubject, content: recipientContent, emailType,
@@ -210,7 +210,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
             recipientFirstName, mergeValues, directusUrl: config.directus.url,
             emailId: email.id, appUrl: config.public.appUrl as string,
             headerText: branding.headerText, footerImage: branding.footerImage,
-            homepageUrl: branding.homepageUrl, webViewUrl, complianceFooter: rc.footer,
+            homepageUrl: branding.homepageUrl, footerText: branding.footerText, webViewUrl, complianceFooter: rc.footer,
           });
 
     try {

@@ -72,7 +72,7 @@ export default defineEventHandler(async (event) => {
               "state",
               "zip",
               {
-                settings: ["id", "logo", "title", "description", "header_text", "homepage_url", "footer_image", "colors", "theme"],
+                settings: ["id", "logo", "title", "description", "header_text", "homepage_url", "email_footer_text", "footer_image", "colors", "theme"],
               },
             ],
           },
@@ -156,7 +156,7 @@ export default defineEventHandler(async (event) => {
       urgent: email.urgent || false,
       headerText: branding.headerText,
       footerImage: branding.footerImage,
-      homepageUrl: branding.homepageUrl,
+      homepageUrl: branding.homepageUrl, footerText: branding.footerText,
       // The class footer, as the mail carried it, minus the personal
       // unsubscribe link: a web view is shared by URL and has no member.
       complianceFooter: recipientCompliance({
