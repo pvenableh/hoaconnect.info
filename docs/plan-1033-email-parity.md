@@ -82,7 +82,7 @@ line) are listed, not built, until Peter decides (D3).
 | D3 | Build a general "To the attention of {name} @ unit {unit}" line as an optional email block for all orgs? | Not built; listed as *structure*. |
 | D4 | Import this announcement as `sent` history, or as a draft to re-send from HOA Connect? | `sent` history, like the other 108; P7's test send uses a copy. |
 | D5 | Legacy 1033 emails always showed the board, but the importer set `include_board_footer: false` on all of them (§8 row 18). Turn it on for imported 1033 emails? It's an update to target rows, so **it stops for Peter.** | Not changed; P7's test copy turns it on. |
-| D6 | The © line uses `legal_name` "1033 Lenox Condominium Association, Inc."; legacy printed "Lenox Plaza Association Inc." Which is the legal name? **Stops for Peter.** | Not changed. |
+| D6 | The © line uses `legal_name` "1033 Lenox Condominium Association, Inc."; legacy printed "Lenox Plaza Association Inc." Which is the legal name? | **Peter 2026-12-09: "Lenox Plaza Association Inc."**; set by the conductor. |
 
 ## 6. How the conductor runs it
 
@@ -123,6 +123,7 @@ Commit to local main staging only your own files. Finish with a ten-line report.
 - 2026-12-09: P2 done: "2026 Annual Meeting Update" (legacy #130, `date_sent` null so `sent_at` = legacy `date_updated`) imported as HOA Connect email `dae9569d-ea61-42a1-a462-f8cff7dc2c6f` with 2 recipients and 9 activity events (+1 older event); drift run via `phase6-fixes.ts` / `phase7-open-items.ts` `--emails-only`, log `logs/1033-migration-drift-2026-12-09.md`; re-run shows 0 to create.
 - 2026-12-09: P3 done: HOA Connect side rendered three ways (send HTML via `buildEmailHtml` as `test.post.ts` calls it, board off and on; View in Browser page; composer preview) with screenshots at 600/375 and `inventory.md` in `logs/1033-email-parity/p3/`; §8 filled (32 rows: 12 accepted, 7 structure, 6 body CSS, 4 board, 3 settings).
 - 2026-12-09: P6 done (rows 22, 24): 1033 `block_settings` `homepage_url` null→`https://1033lenox.com`, `email_footer_text` null→`786.395.3049`, `footer_image` null→legacy building photo `22f2b886-0804-4fa4-9661-27da9d2ce6a6` ("1033 2025", copied into the org's Branding folder, not in HOA Connect before); `legal_name` and `include_board_footer` untouched; re-runnable via `scripts/migrate-1033/email-branding.ts`; web view of the email shows link, phone and photo (photo spans the full width there, not 250×99), evidence in `logs/1033-email-parity/p6/`.
+- 2026-12-09: D6 answered. The conductor set `hoa_organizations.legal_name` for 1033 from "1033 Lenox Condominium Association, Inc." to "Lenox Plaza Association Inc." (one PATCH; before/after in `logs/1033-email-parity/p6/legal-name.md`). Row 23's name is fixed; its double period is P4's.
 
 ## 8. Gap table
 
