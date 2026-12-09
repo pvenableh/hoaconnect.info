@@ -189,6 +189,32 @@ export function sameLegacyTime(stored: unknown, wall: string | null | undefined)
   return normTs(stored) === normTs(wall) || normTs(stored) === normTs(legacyToUtc(wall));
 }
 
+/**
+ * When a legacy announcement was sent, as UTC. `date_sent` is a Miami wall time; a few rows
+ * (the 2026-12-09 "2026 Annual Meeting Update") are `sent` with it still null, and then the last
+ * update is the send (`date_updated` is already UTC). Null for a draft or an unsent row.
+ */
+export function legacySentAt(a: { date_sent?: string | null; status?: string | null; date_updated?: string | null }): string | null {
+  if (a.date_sent) return legacyToUtc(a.date_sent);
+  if (a.status === "sent" && a.date_updated) return new Date(a.date_updated).toISOString();
+  return null;
+}
+
+/** The day a legacy announcement went out (for "sent after the import"): `date_sent`, else its creation day. */
+export function legacySentDay(a: { date_sent?: string | null; date_created?: string | null }): string | null {
+  return a.date_sent ?? a.date_created ?? null;
+}
+
+/**
+ * Whether a target email is this legacy announcement: same subject and, when legacy has a send
+ * time, the same instant. A `sent` row with no `date_sent` matches on subject alone, since its
+ * fallback time would move with any later edit at source.
+ */
+export function sameLegacyEmail(email: { subject?: unknown; sent_at?: unknown }, a: { title?: string | null; date_sent?: string | null }): boolean {
+  if (email.subject !== clean(a.title)) return false;
+  return a.date_sent ? sameLegacyTime(email.sent_at, a.date_sent) : true;
+}
+
 /** A well-formed, stable stand-in uuid for dry runs. Never written anywhere. */
 export function dryUuid(collection: string, key: unknown): string {
   const seed = `${collection}:${JSON.stringify(key)}`;

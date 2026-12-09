@@ -17,6 +17,9 @@
  * Each step checks the current value first, so a second run changes nothing.
  * Old values are appended to logs/1033-migration-phase7.md.
  *
+ * `--emails-only` runs just the activity step (create-only) and logs to
+ * logs/1033-migration-drift-<date>.md; run it after phase 6's `--emails-only`.
+ *
  * Run with: pnpm exec dotenv -- tsx scripts/migrate-1033/phase7-open-items.ts --dry
  *           pnpm exec dotenv -- tsx scripts/migrate-1033/phase7-open-items.ts
  */
@@ -35,7 +38,7 @@ import {
   printTallies,
   readSource,
   readTarget,
-  sameLegacyTime,
+  sameLegacyEmail,
   src,
   tally,
   tallyLines,
@@ -44,6 +47,8 @@ import {
 } from "../lib/migrate-1033";
 
 const notes: string[] = [];
+/** `--emails-only`: just the create-only activity step (the email drift run before cutover). */
+const EMAILS_ONLY = process.argv.includes("--emails-only");
 
 /** Retries while Directus answers "under pressure" (503): it refused the request, so nothing was written. */
 async function write(method: "POST" | "PATCH", path: string, body: unknown): Promise<any> {
@@ -171,7 +176,7 @@ async function importActivity(org: TargetOrg) {
   const emails = await readTarget("hoa_emails", { organization: { _eq: org.id } }, "id,subject,sent_at");
   const emailFor = new Map<number, string>();
   for (const a of announcements) {
-    const match = emails.find((e) => e.subject === clean(a.title) && sameLegacyTime(e.sent_at, a.date_sent));
+    const match = emails.find((e) => sameLegacyEmail(e, a));
     if (match) emailFor.set(a.id, match.id);
   }
   const memberByEmail = new Map<string, string>();
@@ -229,11 +234,13 @@ async function main() {
   console.log(`\n🔧 1033 Lenox phase 7 (open items)${DRY ? "  (DRY RUN — no writes)" : ""}`);
   const org = await getOrg();
 
-  await fixEmailTimes(org);
-  await endFormerResidents(org);
-  await markFiles(org);
+  if (!EMAILS_ONLY) {
+    await fixEmailTimes(org);
+    await endFormerResidents(org);
+    await markFiles(org);
+  }
   await importActivity(org);
-  await fillVendorContacts(org);
+  if (!EMAILS_ONLY) await fillVendorContacts(org);
 
   printTallies();
   console.log("");
@@ -243,7 +250,7 @@ async function main() {
 
   if (!DRY) {
     const file = appendLog(
-      "phase7",
+      EMAILS_ONLY ? `drift-${new Date().toISOString().slice(0, 10)}` : "phase7",
       [`\n## Phase 7 run, ${new Date().toISOString()}`, "", "```", ...tallyLines(), "```", "", ...notes.map((n) => `- ${n}`), ""].join("\n")
     );
     console.log(`\n   log appended to ${file}`);

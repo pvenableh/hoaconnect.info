@@ -1,5 +1,5 @@
 import type { HoaOrganization, BlockSetting, DirectusFile, HoaEmail } from "#core/types/directus";
-import { FOOTER_TEXT_MAX } from "#core/shared/email/footer-text";
+import { FOOTER_TEXT_MAX } from "../../shared/email/footer-text";
 
 export interface ResolvedEmailBranding {
   headerText: string | null;

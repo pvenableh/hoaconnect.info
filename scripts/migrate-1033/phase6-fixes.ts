@@ -16,6 +16,9 @@
  * Each step checks the current value first, so a second run changes nothing.
  * Old values are appended to logs/1033-migration-phase6.md.
  *
+ * `--emails-only` runs just the announcement step (create-only: emails and recipients) and logs to
+ * logs/1033-migration-drift-<date>.md; use it for the drift run before cutover.
+ *
  * Run with: pnpm exec dotenv -- tsx scripts/migrate-1033/phase6-fixes.ts --dry
  *           pnpm exec dotenv -- tsx scripts/migrate-1033/phase6-fixes.ts
  */
@@ -27,6 +30,8 @@ import {
   clean,
   dryUuid,
   getOrg,
+  legacySentAt,
+  legacySentDay,
   legacyToUtc,
   loadUnitMap,
   memberStatusCounts,
@@ -35,6 +40,7 @@ import {
   printTallies,
   readSource,
   readTarget,
+  sameLegacyEmail,
   sameLegacyTime,
   tally,
   tallyLines,
@@ -45,6 +51,8 @@ import {
 const IMPORT_DAY = "2026-08-22";
 const INACTIVATED_DAY = "2026-11-12";
 const notes: string[] = [];
+/** `--emails-only`: just the create-only announcement step (the email drift run before cutover). */
+const EMAILS_ONLY = process.argv.includes("--emails-only");
 
 /** Retries while Directus answers "under pressure" (503): it refused the request, so nothing was written. */
 async function post(collection: string, body: unknown): Promise<any> {
@@ -80,7 +88,7 @@ async function fixMeetingTimes(org: TargetOrg) {
 
 // ── Announcements ───────────────────────────────────────────────────────────
 async function importAnnouncements(org: TargetOrg) {
-  const announcements = await readSource("announcements", "id,title,subtitle,content,greeting,closing,urgent,date_sent,private");
+  const announcements = await readSource("announcements", "id,title,subtitle,content,greeting,closing,urgent,date_sent,date_created,date_updated,status,private");
   const emails = await readTarget("hoa_emails", { organization: { _eq: org.id } }, "id,subject,sent_at,web_slug");
   const people = new Map((await readSource("people", "id,first_name,last_name,email")).map((p) => [p.id, p]));
   const members = await readTarget("hoa_members", { organization: { _eq: org.id } }, "id,email");
@@ -93,16 +101,17 @@ async function importAnnouncements(org: TargetOrg) {
   for (const a of announcements) {
     const subject = clean(a.title);
     if (!subject) continue;
-    const match = emails.find((e) => e.subject === subject && sameLegacyTime(e.sent_at, a.date_sent));
+    const match = emails.find((e) => sameLegacyEmail(e, a));
     if (match) emailFor.set(a.id, match.id);
-    else missing.push(a);
+    else if (a.date_sent || a.status === "sent") missing.push(a);
   }
   tally("emails", "skipped", emailFor.size);
 
   for (const a of missing) {
     // Only what was sent after the import: an older gap would be a deliberate one.
-    if (!a.date_sent || a.date_sent < IMPORT_DAY) {
-      notes.push(`announcement #${a.id} "${clean(a.title)}" (${a.date_sent}) is missing but predates the import; not written`);
+    const day = legacySentDay(a);
+    if (!day || day < IMPORT_DAY) {
+      notes.push(`announcement #${a.id} "${clean(a.title)}" (${day}) is missing but predates the import; not written`);
       continue;
     }
     const subject = clean(a.title) as string;
@@ -116,7 +125,7 @@ async function importAnnouncements(org: TargetOrg) {
       greeting: clean(a.greeting),
       salutation: clean(a.closing),
       urgent: a.urgent === true,
-      sent_at: legacyToUtc(a.date_sent),
+      sent_at: legacySentAt(a),
       status: "sent",
       email_type: "announcement",
       content_mode: "visual",
@@ -131,7 +140,7 @@ async function importAnnouncements(org: TargetOrg) {
 
   // Recipients of the newly imported announcements (and any an interrupted run left out).
   const added = missing.filter((a) => emailFor.has(a.id)).map((a) => a.id);
-  const recent = announcements.filter((a) => a.date_sent >= IMPORT_DAY && emailFor.has(a.id)).map((a) => a.id);
+  const recent = announcements.filter((a) => (legacySentDay(a) ?? "") >= IMPORT_DAY && emailFor.has(a.id)).map((a) => a.id);
   const wanted = [...new Set([...added, ...recent])];
   const links = wanted.length ? await readSource("announcements_people", "id,announcements_id,people_id", { announcements_id: { _in: wanted } }) : [];
   const have = new Set(
@@ -238,10 +247,12 @@ async function main() {
   const org = await getOrg();
   const before = await memberStatusCounts(org.id);
 
-  await fixMeetingTimes(org);
-  // Ohana before the statuses and the recipients: both read the member list.
-  await splitOhana(org);
-  await reactivate(org);
+  if (!EMAILS_ONLY) {
+    await fixMeetingTimes(org);
+    // Ohana before the statuses and the recipients: both read the member list.
+    await splitOhana(org);
+    await reactivate(org);
+  }
   await importAnnouncements(org);
 
   const after = await memberStatusCounts(org.id);
@@ -251,7 +262,7 @@ async function main() {
 
   if (!DRY) {
     const file = appendLog(
-      "phase6",
+      EMAILS_ONLY ? `drift-${new Date().toISOString().slice(0, 10)}` : "phase6",
       [
         `\n## Phase 6 run, ${new Date().toISOString()}`,
         "",

@@ -108,6 +108,7 @@ Commit to local main staging only your own files. Finish with a ten-line report.
 
 - 2026-12-09: plan written.
 - 2026-12-09: P1 done: baseline (generic template rendered with real data, board as of 2026-12-09 = 2027 cohort, web page) captured in `logs/1033-email-parity/p1/` (screenshots 600/375, `inventory.md`); the row's `sendgrid_template_id` is null (default generic template) and `date_sent` is null.
+- 2026-12-09: P2 done: "2026 Annual Meeting Update" (legacy #130, `date_sent` null so `sent_at` = legacy `date_updated`) imported as HOA Connect email `dae9569d-ea61-42a1-a462-f8cff7dc2c6f` with 2 recipients and 9 activity events (+1 older event); drift run via `phase6-fixes.ts` / `phase7-open-items.ts` `--emails-only`, log `logs/1033-migration-drift-2026-12-09.md`; re-run shows 0 to create.
 
 ## 8. Gap table
 
