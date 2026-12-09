@@ -68,7 +68,8 @@ downgrade. Every code change stays general (for all orgs); 1033's look comes fro
 | **P4** Body CSS | Sonnet | body/content styles in `email-templates-mjml.ts` and the web view's body styles | Every *body CSS* gap fixed for all orgs (list spacing and indent, nested lists, `<br>` inside `<li>`, `&nbsp;`, paragraph rhythm, link colour from the org theme), with snapshot/HTML tests; P3's inventory re-measured. | P3 |
 | **P5** Board rule | Sonnet | board-list loading for the email footer and web view | If P3 has *board* gaps: the footer shows the board in office on the send date, with the newest cohort winning on overlap, officers first, icons, and no duplicate people, as a general rule (a port of 1033's `boardAsOf`), with tests. | P4 (shared file) |
 | **P6** 1033 settings | Sonnet | 1033 org settings (data) | The *settings* gaps are set after Peter approves D2: logo, header line, footer photo, homepage, footer text (phone line), colours/fonts if the theme allows. A before/after record goes in `logs/`. | P3 + D2 |
-| **P7** Review | conductor | — | Typecheck and the full suite pass; P3's screenshots retaken, gap table final; one HOA Connect test send of the imported email to Peter's own address; Peter confirms in his mail client. | P4–P6 |
+| **P8** Legacy sections (D3) | Sonnet | email chrome in `email-templates-mjml.ts` / `org-email.mjml`, `buildWebViewHtml`, composer options if needed | For all orgs: a "View in browser" bar at the top of every email (links to the web view); a title + subtitle block in the email body (subject as title, the email's subtitle if it has one); an attention line "To the attention of {first_name} @ unit {unit}" shown only when those values exist. All on by default, with no schema change. Plus link colour that passes 4.5:1 contrast (accent → primary → default blue). Tests; screenshots. | P5 |
+| **P7** Review | conductor | — | After P8. Typecheck and the full suite pass; P3's screenshots retaken, gap table final; one HOA Connect test send of the imported email to Peter's own address; Peter confirms in his mail client. | P4–P6 |
 
 *Structure* gaps (a block HOA Connect has no place for, such as the "To the attention of … @ unit …"
 line) are listed, not built, until Peter decides (D3).
@@ -79,9 +80,9 @@ line) are listed, not built, until Peter decides (D3).
 |---|---|---|
 | D1 | What does "the same" mean? | Same content, block order, board and footer facts; the look follows 1033's org theme in HOA Connect; not pixel-identical. |
 | D2 | May P6 change the 1033 org's branding settings? | **Approved by Peter 2026-12-09**: P6 runs once P3's gap table is in. |
-| D3 | Build a general "To the attention of {name} @ unit {unit}" line as an optional email block for all orgs? | Not built; listed as *structure*. |
+| D3 | Build a general "To the attention of {name} @ unit {unit}" line as an optional email block for all orgs? | **Approved by Peter 2026-12-09**: build all three legacy sections (view-in-browser bar, attention line, title/subtitle block) for all orgs → P8. |
 | D4 | Import this announcement as `sent` history, or as a draft to re-send from HOA Connect? | `sent` history, like the other 108; P7's test send uses a copy. |
-| D5 | Legacy 1033 emails always showed the board, but the importer set `include_board_footer: false` on all of them (§8 row 18). Turn it on for imported 1033 emails? It's an update to target rows, so **it stops for Peter.** | Not changed; P7's test copy turns it on. |
+| D5 | Legacy 1033 emails always showed the board, but the importer set `include_board_footer: false` on all of them (§8 row 18). Turn it on for imported 1033 emails? | **Approved by Peter 2026-12-09**: set true on all 109 sent 1033 emails by the conductor (before state in `logs/1033-email-parity/d5-before.json`). |
 | D6 | The © line uses `legal_name` "1033 Lenox Condominium Association, Inc."; legacy printed "Lenox Plaza Association Inc." Which is the legal name? | **Peter 2026-12-09: "Lenox Plaza Association Inc."**; set by the conductor. |
 
 ## 6. How the conductor runs it
@@ -125,6 +126,7 @@ Commit to local main staging only your own files. Finish with a ten-line report.
 - 2026-12-09: P6 done (rows 22, 24): 1033 `block_settings` `homepage_url` null→`https://1033lenox.com`, `email_footer_text` null→`786.395.3049`, `footer_image` null→legacy building photo `22f2b886-0804-4fa4-9661-27da9d2ce6a6` ("1033 2025", copied into the org's Branding folder, not in HOA Connect before); `legal_name` and `include_board_footer` untouched; re-runnable via `scripts/migrate-1033/email-branding.ts`; web view of the email shows link, phone and photo (photo spans the full width there, not 250×99), evidence in `logs/1033-email-parity/p6/`.
 - 2026-12-09: D6 answered. The conductor set `hoa_organizations.legal_name` for 1033 from "1033 Lenox Condominium Association, Inc." to "Lenox Plaza Association Inc." (one PATCH; before/after in `logs/1033-email-parity/p6/legal-name.md`). Row 23's name is fixed; its double period is P4's.
 - 2026-12-09: P4 done: one body rhythm (p 16px, list indent 32/nested 24, li 4px, trailing `<br>` in li dropped), links from the org accent with overflow wrap, web view body 16px #374151, no doubled `,,` / `..`, complete greetings get no name, web view prints greeting and the email's signature (`signatureLines`); rows 7, 8, 9, 11–15, 17, 23 (double period), 29, 31 fixed.
+- 2026-12-09: D5 applied by the conductor: `include_board_footer` true on all 109 sent 1033 emails (all from the legacy import). D3 approved, so P8 is added. P4 reviewed: link colour #c9a96e fails contrast on white, so P8 adds a contrast rule.
 
 ## 8. Gap table
 
