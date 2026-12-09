@@ -107,6 +107,7 @@ Commit to local main staging only your own files. Finish with a ten-line report.
 ## 7. Run log
 
 - 2026-12-09: plan written.
+- 2026-12-09: P1 done: baseline (generic template rendered with real data, board as of 2026-12-09 = 2027 cohort, web page) captured in `logs/1033-email-parity/p1/` (screenshots 600/375, `inventory.md`); the row's `sendgrid_template_id` is null (default generic template) and `date_sent` is null.
 
 ## 8. Gap table
 
