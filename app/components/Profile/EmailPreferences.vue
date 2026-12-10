@@ -152,7 +152,7 @@ const org = computed(() => props.orgName || "your community");
         <div
           v-for="c in prefs.categories"
           :key="c.key"
-          class="grid grid-cols-[1fr_3.5rem_3.5rem] items-center gap-x-2 px-4 py-2"
+          class="grid grid-cols-[1fr_3.5rem_3.5rem] items-center gap-x-2 px-4 py-2 pointer-coarse:py-3"
           :data-category="c.key"
         >
           <span class="text-sm t-text">{{ c.label }}</span>

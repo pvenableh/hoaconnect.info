@@ -56,4 +56,10 @@ function swallowTickClick(e: MouseEvent) {
   flex-shrink: 0;
   border-radius: 999px;
 }
+/* The switch draws 34x19; under a finger its tap target is 44x44. */
+@media (pointer: coarse) {
+  .app-switch :deep(.haptic-tick) {
+    inset: -12.5px -5px;
+  }
+}
 </style>
