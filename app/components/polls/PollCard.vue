@@ -140,7 +140,7 @@ const notVotingNote = computed(() => {
       <button
         v-if="canManage && (!isClosed || !isBallot)"
         type="button"
-        class="text-xs t-text-muted hover:t-text flex-shrink-0 max-sm:-mt-3 max-sm:min-h-11"
+        class="text-xs t-text-muted hover:t-text flex-shrink-0 max-sm:-mt-3 max-sm:min-h-[44px]"
         @click="isClosed ? onReopen() : onClose()"
       >
         {{ isClosed ? "Reopen poll" : isBallot ? "Close ballot" : "Close poll" }}
