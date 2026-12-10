@@ -13,6 +13,7 @@ let directusError: any;
 let directusResult: any;
 let sent: any[];
 let body: any;
+let appUrl: string;
 
 vi.mock("@directus/sdk", () => ({
   rest: () => ({}),
@@ -34,12 +35,13 @@ const refused = (status: number, code: string) => ({ response: { status }, error
 beforeEach(() => {
   directusError = null;
   directusResult = null;
+  appUrl = "https://app.test/";
   sent = [];
   vi.resetModules();
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("getRequestHeader", () => undefined);
-  vi.stubGlobal("useRuntimeConfig", () => ({ directus: { url: "http://d" }, public: { appUrl: "https://app.test/" } }));
+  vi.stubGlobal("useRuntimeConfig", () => ({ directus: { url: "http://d" }, public: { appUrl } }));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -52,6 +54,13 @@ describe("password reset request", () => {
     body = { email: " a@b.co " };
     await expect((await requestRoute())(event)).resolves.toMatchObject({ success: true });
     expect(sent).toEqual([{ email: "a@b.co", url: "https://app.test/auth/reset-password" }]);
+  });
+
+  it("never mails an http link for a real domain", async () => {
+    appUrl = "http://www.app.test";
+    body = { email: "a@b.co" };
+    await (await requestRoute())(event);
+    expect(sent[0].url).toBe("https://www.app.test/auth/reset-password");
   });
 
   it("stays neutral when Directus refuses", async () => {

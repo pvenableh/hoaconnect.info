@@ -21,3 +21,6 @@ dist
 
 node-compile-cache/
 .mcp.json
+
+# Local test logins (never commit)
+.env.test-accounts

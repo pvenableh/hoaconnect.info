@@ -5,6 +5,7 @@
 
 import { passwordRequest, createDirectus, rest } from "@directus/sdk";
 import { assertDirectusOk } from "#core/server/utils/directus-ok";
+import { isLocalHost } from "#core/shared/domains/host";
 import { rateLimit, clientIp } from "#core/server/utils/rate-limit";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,7 +28,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const config = useRuntimeConfig();
-  const resetUrl = `${String(config.public.appUrl || "").replace(/\/$/, "")}/auth/reset-password`;
+  // The link carries a token, and Directus's allow-list holds https URLs: an
+  // APP_URL typed as http would be refused and no email sent.
+  const appUrl = new URL(String(config.public.appUrl));
+  if (!isLocalHost(appUrl.hostname)) appUrl.protocol = "https:";
+  const resetUrl = new URL("/auth/reset-password", appUrl).href;
 
   try {
     // Create a public client (no authentication needed)
