@@ -7,7 +7,7 @@
       description="Manage your account information and preferences"
     />
 
-    <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Account sections" />
+    <AppTabLine v-model="activeTab" :items="tabItems" label="Account sections" />
 
     <!-- ONE surface for the page (docs/ux-standards.md: a settings tab is one
          surface). Each group is a flat `.form-section` — a heading and a hairline
