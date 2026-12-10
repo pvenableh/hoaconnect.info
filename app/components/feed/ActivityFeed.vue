@@ -12,12 +12,12 @@ const props = withDefaults(
 const { items, isLoading, fetchFeed } = useActivityFeed();
 
 const KIND_TABS = [
-  { key: "all", label: "All" },
-  { key: "announcement", label: "Announcements" },
-  { key: "meeting", label: "Meetings" },
-  { key: "document", label: "Documents" },
-  { key: "poll", label: "Decisions" },
-  { key: "request", label: "My Requests" },
+  { value: "all", label: "All" },
+  { value: "announcement", label: "Announcements" },
+  { value: "meeting", label: "Meetings" },
+  { value: "document", label: "Documents" },
+  { value: "poll", label: "Decisions" },
+  { value: "request", label: "My Requests" },
 ];
 const activeKind = ref<string>("all");
 
@@ -37,19 +37,7 @@ watch(
 
 <template>
   <div class="space-y-4">
-    <!-- Filter chips -->
-    <div class="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
-      <button
-        v-for="tab in KIND_TABS"
-        :key="tab.key"
-        @click="activeKind = tab.key"
-        class="flex-shrink-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-        :class="activeKind === tab.key ? 'text-white shadow-sm' : 't-bg-subtle t-text-secondary hover:t-bg'"
-        :style="activeKind === tab.key ? { background: 'var(--theme-accent-primary)' } : undefined"
-      >
-        {{ tab.label }}
-      </button>
-    </div>
+    <AppTabLine v-model="activeKind" :items="KIND_TABS" label="Feed" />
 
     <div v-if="isLoading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
@@ -68,21 +56,11 @@ watch(
       </div>
     </div>
 
-    <div v-else class="py-20 text-center">
-      <div class="w-14 h-14 rounded-full t-bg-subtle flex items-center justify-center mx-auto mb-3">
-        <Icon name="lucide:newspaper" class="w-7 h-7 t-text-muted" />
-      </div>
-      <p class="t-text-muted">Nothing in the feed yet.</p>
-    </div>
+    <AppEmptyState
+      v-else
+      icon="lucide:newspaper"
+      title="Nothing in the feed yet"
+      description="Announcements, meetings, documents and decisions show up here."
+    />
   </div>
 </template>
-
-<style scoped>
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-</style>
