@@ -419,7 +419,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
                 :href="getAuthUrl(l.document) || ''"
                 target="_blank"
                 rel="noopener"
-                class="text-xs text-blue-600 hover:underline shrink-0 inline-flex items-center gap-1"
+                class="text-xs t-text-accent hover:underline shrink-0 inline-flex items-center gap-1"
               >
                 <Icon name="i-lucide-paperclip" class="size-3.5" /> Lease
               </a>
@@ -433,7 +433,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
                 :href="requestDocumentUrl(r.id)"
                 target="_blank"
                 rel="noopener"
-                class="text-xs text-blue-600 hover:underline shrink-0 inline-flex items-center gap-1"
+                class="text-xs t-text-accent hover:underline shrink-0 inline-flex items-center gap-1"
               >
                 <Icon name="i-lucide-paperclip" class="size-3.5" /> Lease
               </a>
