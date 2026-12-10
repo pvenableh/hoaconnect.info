@@ -300,7 +300,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
 
       <template v-else>
         <!-- Name on file -->
-        <section class="ios-card rounded-xl t-bg-elevated p-5" data-profile-name>
+        <section class="ios-card p-5" data-profile-name>
           <div class="flex items-start justify-between gap-4">
             <div>
               <h2 class="font-medium flex items-center gap-2">
@@ -318,7 +318,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
         </section>
 
         <!-- Contact -->
-        <section class="ios-card rounded-xl t-bg-elevated p-5">
+        <section class="ios-card p-5">
           <div class="flex items-start justify-between gap-4">
             <div>
               <h2 class="font-medium flex items-center gap-2">
@@ -334,7 +334,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
         </section>
 
         <!-- Mailing address -->
-        <section class="ios-card rounded-xl t-bg-elevated p-5">
+        <section class="ios-card p-5">
           <div class="flex items-start justify-between gap-4">
             <div>
               <h2 class="font-medium flex items-center gap-2">
@@ -350,7 +350,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
         </section>
 
         <!-- Vehicles -->
-        <section v-if="vehiclesEnabled" class="ios-card rounded-xl t-bg-elevated p-5">
+        <section v-if="vehiclesEnabled" class="ios-card p-5">
           <div class="flex items-center justify-between gap-4 mb-3">
             <h2 class="font-medium">Vehicles</h2>
             <AppButton variant="outline" size="sm" @click="openAddVehicle">
@@ -377,7 +377,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
         </section>
 
         <!-- Pets -->
-        <section v-if="petsEnabled" class="ios-card rounded-xl t-bg-elevated p-5">
+        <section v-if="petsEnabled" class="ios-card p-5">
           <div class="flex items-center justify-between gap-4 mb-3">
             <h2 class="font-medium">Pets</h2>
             <AppButton variant="outline" size="sm" @click="openAddPet">
@@ -401,7 +401,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
         </section>
 
         <!-- Leases -->
-        <section v-if="showLeases" class="ios-card rounded-xl t-bg-elevated p-5">
+        <section v-if="showLeases" class="ios-card p-5">
           <div class="flex items-center justify-between gap-4 mb-3">
             <h2 class="font-medium">Leases</h2>
             <AppButton v-if="ownedUnits.length" variant="outline" size="sm" @click="openLease">
