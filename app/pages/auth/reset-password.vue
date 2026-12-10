@@ -7,6 +7,7 @@ const router = useRouter();
 const route = useRoute();
 const { resetPassword } = useDirectusAuth();
 const isLoading = ref(false);
+const done = ref(false);
 
 // Get token from query params (e.g., /auth/reset-password?token=abc123)
 const token = computed(() => (route.query.token as string) || "");
@@ -22,10 +23,8 @@ const handleSubmit = async (values: { password: string; token: string }) => {
   isLoading.value = true;
   try {
     await resetPassword(values.token, values.password);
-    toast.success("Password updated!", {
-      description: "Your password has been successfully reset.",
-    });
-    router.push("/auth/login");
+    // The form's success state carries the "Continue to login" button.
+    done.value = true;
   } catch (error: any) {
     toast.error("Reset failed", {
       description:
@@ -45,6 +44,8 @@ const handleLogin = () => {
   <AuthShell back-to="/auth/login" back-label="Back to login">
     <AuthPasswordResetForm
       :token="token"
+      :done="done"
+      :is-loading="isLoading"
       @submit="handleSubmit"
       @login="handleLogin"
     />

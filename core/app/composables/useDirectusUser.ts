@@ -53,37 +53,33 @@ export const useDirectusUser = () => {
   
   /**
    * Request password reset
+   *
+   * `$fetch`, not `useFetch`: these run from click handlers, where useFetch
+   * can answer a repeat call from its cache without reaching the server.
    */
   const requestPasswordReset = async (email: string) => {
-    const { data, error } = await useFetch('/api/directus/users/password-reset-request', {
-      method: 'POST',
-      body: { email }
-    })
-    
-    if (error.value) {
-      throw new Error(error.value.message || 'Failed to request password reset')
+    try {
+      return await $fetch('/api/directus/users/password-reset-request', {
+        method: 'POST',
+        body: { email }
+      })
+    } catch (error: any) {
+      throw new Error(error?.data?.message || 'Failed to request password reset', { cause: error })
     }
-    
-    return data.value
   }
   
   /**
    * Reset password with token
    */
   const resetPassword = async (token: string, password: string) => {
-    const { data, error } = await useFetch('/api/directus/users/password-reset', {
-      method: 'POST',
-      body: {
-        token,
-        password
-      }
-    })
-    
-    if (error.value) {
-      throw new Error(error.value.message || 'Failed to reset password')
+    try {
+      return await $fetch('/api/directus/users/password-reset', {
+        method: 'POST',
+        body: { token, password }
+      })
+    } catch (error: any) {
+      throw new Error(error?.data?.message || 'Failed to reset password', { cause: error })
     }
-    
-    return data.value
   }
   
   /**

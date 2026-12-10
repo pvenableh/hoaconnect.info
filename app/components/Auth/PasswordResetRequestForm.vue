@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue";
-import { ref, onMounted } from "vue";
+import { ref, watch, nextTick } from "vue";
 import { useForm, Field as VeeField } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
 
 const { $gsap } = useNuxtApp();
 import { cn } from "@/lib/utils";
-import { toast } from "vue-sonner";
 import { Loader2, ArrowLeft, Mail } from "lucide-vue-next";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
+  /** Set by the page once the server has said yes; the form never assumes it. */
+  sent?: boolean;
+  isLoading?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -25,7 +27,7 @@ const formSchema = toTypedSchema(
   })
 );
 
-const { handleSubmit, isSubmitting } = useForm({
+const { handleSubmit } = useForm({
   validationSchema: formSchema,
   initialValues: {
     email: "",
@@ -37,38 +39,41 @@ const successRef = ref<HTMLElement | null>(null);
 const isSuccess = ref(false);
 const submittedEmail = ref("");
 
-const onSubmit = handleSubmit(async (values) => {
-  try {
-    submittedEmail.value = values.email!;
-    emit("submit", { email: values.email! });
+const onSubmit = handleSubmit((values) => {
+  if (props.isLoading) return;
+  submittedEmail.value = values.email!;
+  emit("submit", { email: values.email! });
+});
 
-    // Animate transition to success state
-    const cardEl = cardRef.value;
-    if (cardEl && $gsap) {
-      $gsap.to(cardEl.querySelector("form"), {
-        opacity: 0,
-        y: -10,
-        duration: 0.2,
-        onComplete: () => {
-          isSuccess.value = true;
-          nextTick(() => {
-            if (successRef.value && $gsap) {
-              $gsap.fromTo(
-                successRef.value,
-                { opacity: 0, y: 10 },
-                { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }
-              );
-            }
-          });
-        },
-      });
+// Fade the form out, then the success state in.
+watch(
+  () => props.sent,
+  (ok) => {
+    if (!ok) return;
+    const form = cardRef.value?.querySelector("form");
+    if (!form || !$gsap) {
+      isSuccess.value = true;
+      return;
     }
-  } catch (error) {
-    toast.error("Request failed", {
-      description: "Please try again later.",
+    $gsap.to(form, {
+      opacity: 0,
+      y: -10,
+      duration: 0.2,
+      onComplete: () => {
+        isSuccess.value = true;
+        nextTick(() => {
+          if (successRef.value) {
+            $gsap.fromTo(
+          successRef.value,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }
+        );
+          }
+        });
+      },
     });
   }
-});
+);
 
 </script>
 
@@ -100,9 +105,9 @@ const onSubmit = handleSubmit(async (values) => {
           </VeeField>
 
           <div class="flex flex-col gap-3 pt-3">
-            <AppButton type="submit" size="lg" class="w-full rounded-full" :disabled="isSubmitting">
-              <Loader2 v-if="isSubmitting" class="mr-2 h-4 w-4 animate-spin" />
-              {{ isSubmitting ? "Sending..." : "Send reset link" }}
+            <AppButton type="submit" size="lg" class="w-full rounded-full" :disabled="isLoading">
+              <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
+              {{ isLoading ? "Sending..." : "Send reset link" }}
             </AppButton>
 
             <button
@@ -123,7 +128,7 @@ const onSubmit = handleSubmit(async (values) => {
             <Mail class="h-6 w-6 t-text-accent" />
           </div>
           <div class="space-y-2">
-            <p class="type-meta">We've sent a password reset link to</p>
+            <p class="type-meta">If an account exists, we've sent a reset link to</p>
             <p class="font-medium t-text">{{ submittedEmail }}</p>
             <p class="type-meta">Please check your inbox and spam folder.</p>
           </div>

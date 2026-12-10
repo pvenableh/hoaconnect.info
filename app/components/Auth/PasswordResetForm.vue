@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue";
-import { ref, onMounted, watch } from "vue";
+import { ref, watch, nextTick } from "vue";
 import { useForm, Field as VeeField } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
@@ -8,11 +8,13 @@ import { refDebounced } from "@vueuse/core";
 
 const { $gsap } = useNuxtApp();
 import { cn } from "@/lib/utils";
-import { toast } from "vue-sonner";
 import { Loader2, Check, X, CheckCircle2 } from "lucide-vue-next";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
+  /** Set by the page once the server has said yes; the form never assumes it. */
+  done?: boolean;
+  isLoading?: boolean;
   token?: string;
 }>();
 
@@ -38,7 +40,7 @@ const formSchema = toTypedSchema(
     })
 );
 
-const { handleSubmit, isSubmitting } = useForm({
+const { handleSubmit } = useForm({
   validationSchema: formSchema,
   initialValues: {
     password: "",
@@ -67,43 +69,40 @@ watch(debouncedPassword, (newPassword) => {
   if (reqs[3]) reqs[3].met = /[0-9]/.test(newPassword);
 });
 
-const onSubmit = handleSubmit(async (values) => {
-  try {
-    emit("submit", { password: values.password, token: props.token || "" });
+const onSubmit = handleSubmit((values) => {
+  if (props.isLoading) return;
+  emit("submit", { password: values.password, token: props.token || "" });
+});
 
-    // Animate transition to success state
-    const cardEl = cardRef.value;
-    if (cardEl && $gsap) {
-      $gsap.to(cardEl.querySelector("form"), {
-        opacity: 0,
-        y: -10,
-        duration: 0.2,
-        onComplete: () => {
-          isSuccess.value = true;
-          nextTick(() => {
-            if (successRef.value && $gsap) {
-              $gsap.fromTo(
-                successRef.value,
-                { opacity: 0, y: 10, scale: 0.95 },
-                {
-                  opacity: 1,
-                  y: 0,
-                  scale: 1,
-                  duration: 0.3,
-                  ease: "power2.out",
-                }
-              );
-            }
-          });
-        },
-      });
+// Fade the form out, then the success state in.
+watch(
+  () => props.done,
+  (ok) => {
+    if (!ok) return;
+    const form = cardRef.value?.querySelector("form");
+    if (!form || !$gsap) {
+      isSuccess.value = true;
+      return;
     }
-  } catch (error) {
-    toast.error("Password reset failed", {
-      description: "Please try again or request a new reset link.",
+    $gsap.to(form, {
+      opacity: 0,
+      y: -10,
+      duration: 0.2,
+      onComplete: () => {
+        isSuccess.value = true;
+        nextTick(() => {
+          if (successRef.value) {
+            $gsap.fromTo(
+          successRef.value,
+          { opacity: 0, y: 10, scale: 0.95 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.3, ease: "power2.out" }
+        );
+          }
+        });
+      },
     });
   }
-});
+);
 
 </script>
 
@@ -113,17 +112,26 @@ const onSubmit = handleSubmit(async (values) => {
     <div ref="cardRef" class="glass-surface glass-surface--strong enter-rise p-8 sm:p-10">
       <div class="mb-7 space-y-1.5">
         <h1 class="type-section">
-          {{ isSuccess ? "Password reset" : "Set new password" }}
+          {{ isSuccess ? "Password reset" : token ? "Set new password" : "Link incomplete" }}
         </h1>
         <p class="type-meta">
           {{
             isSuccess
               ? "Your password has been updated successfully"
-              : "Enter your new password below"
+              : token
+                ? "Enter your new password below"
+                : "This page needs the full link from your reset email"
           }}
         </p>
       </div>
-        <form v-if="!isSuccess" @submit="onSubmit" class="space-y-2">
+        <div v-if="!token && !isSuccess" class="flex flex-col gap-3">
+          <!-- allow-pill: the same primary pill as every auth card -->
+          <AppButton size="lg" class="w-full rounded-full" as-child>
+            <NuxtLink to="/auth/forgot-password">Request a new link</NuxtLink>
+          </AppButton>
+        </div>
+
+        <form v-else-if="!isSuccess" @submit="onSubmit" class="space-y-2">
           <VeeField v-slot="{ field, errors }" name="password">
             <FormCustomInput
               id="password"
@@ -174,9 +182,9 @@ const onSubmit = handleSubmit(async (values) => {
           </VeeField>
 
           <div class="flex flex-col gap-3 pt-3">
-            <AppButton type="submit" size="lg" class="w-full rounded-full" :disabled="isSubmitting">
-              <Loader2 v-if="isSubmitting" class="mr-2 h-4 w-4 animate-spin" />
-              {{ isSubmitting ? "Resetting password..." : "Reset password" }}
+            <AppButton type="submit" size="lg" class="w-full rounded-full" :disabled="isLoading">
+              <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
+              {{ isLoading ? "Resetting password..." : "Reset password" }}
             </AppButton>
           </div>
         </form>
