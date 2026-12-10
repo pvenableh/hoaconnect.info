@@ -211,9 +211,13 @@ const fmtDate = (v?: string | null) =>
       <div v-if="loading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
       <!-- Empty -->
-      <div v-else-if="!results.length" class="ios-card p-10 text-center">
-        <Icon name="lucide:scale" class="w-8 h-8 mx-auto mb-3 t-text-muted" />
-        <p class="t-text-secondary">{{ debouncedQuery ? "No rules match your search." : "No rules published yet." }}</p>
+      <div v-else-if="!results.length" class="ios-card">
+        <AppEmptyState
+          icon="lucide:scale"
+          :variant="debouncedQuery ? 'search' : 'empty'"
+          :title="debouncedQuery ? 'No rules match your search' : 'No rules published yet'"
+          :description="debouncedQuery ? undefined : 'House rules appear here once your community publishes them.'"
+        />
       </div>
 
       <!-- Grouped results -->
