@@ -41,7 +41,7 @@ watch(
 
     <div v-if="isLoading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
-    <div v-else-if="filtered.length" class="space-y-4">
+    <div v-else-if="filtered.length" class="space-y-3 md:space-y-4">
       <div
         v-for="item in filtered"
         :key="item.id"
