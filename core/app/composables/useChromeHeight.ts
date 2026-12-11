@@ -2,14 +2,14 @@
 // <html>, so whatever sticks BELOW the chrome reads one number instead of
 // hardcoding it.
 //
-// Two writers: the top bar (`--app-nav-h`, Nav.vue) and the section capsule
-// (`--app-subnav-h`, SubNav.vue). theme-app.css adds them up as
+// Two writers: the top bar (`--app-nav-h`, Nav.vue) and the floor strip
+// (`--app-strip-h`, FloorStrip.vue). theme-app.css adds them up as
 // `--app-chrome-h`, which grouped table headers, the responsibilities map's
 // rail, the dashboard's chart rail and the long-document tables of contents
 // stick under. The bar's height is not a constant (an org's logo makes it
-// taller) and the capsule comes and goes with the section, so it is measured.
+// taller) and the strip comes and goes with the app, so it is measured.
 //
-// A missing element (the capsule on a page with no section pills) writes 0px,
+// A missing element writes 0px,
 // and the property is removed on unmount, so the CSS fallback takes over.
 //
 // Call it before any `await` in setup: it registers lifecycle hooks.

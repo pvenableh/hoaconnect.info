@@ -1,21 +1,20 @@
-// useCalmShell — what the shell shows (calm shell): the rail and page list on
+// useCalmShell — what the shell shows (calm shell): the rail and floor strip on
 // wide screens, a tab bar below. Everything listed comes from the nav
-// registry's five-app view; only the page list's open state is the person's.
+// registry's five-app view.
 import { activePage, floorGroups, railItems } from "#core/shared/nav/shell";
 
 export function useCalmShell() {
   const route = useRoute();
   const nav = useNavContext();
   const { buildOrgPath } = useOrgNavigation();
-  const { shellList, setShell } = useAppearance();
 
   // null until the window is read, so the server and first paint show neither.
-  // `wide` (1024px and up) gets the rail and list; below it, tab bar and sheet.
+  // `wide` (1024px and up) gets the rail and strip; below it, tab bar and sheet.
   const { widthClass, measured } = useWidthClass();
   const wide = computed(() => (measured.value ? widthClass.value === "wide" : null));
 
   const enabled = computed(() => wide.value !== null && nav.appPages.value.length > 0);
-  /** Rail and page list (wide). */
+  /** Rail and floor strip (wide). */
   const active = computed(() => enabled.value && wide.value === true);
   /** Tab bar and page-list sheet (below that). */
   const compact = computed(() => enabled.value && wide.value === false);
@@ -39,8 +38,6 @@ export function useCalmShell() {
     activeApp,
     shownList,
     appPages: nav.appPages,
-    listOpen: shellList,
-    setListOpen: (list: boolean) => setShell({ list }),
     toHref: buildOrgPath,
     railItemsFor: (badges: Record<string, number>) => railItems(nav.appPages.value, buildOrgPath, badges),
     floorGroupsFor: (badges: Record<string, number>) =>

@@ -38,33 +38,25 @@ const immersive = computed(() => !!route.meta.immersive);
 useTitleCollapse();
 
 // ── The shell ───────────────────────────────────────────────────────────────
-// The rail and page list at 1024px and up, a tab bar with the page list as a
-// sheet below that. The tab bar's height is measured into --app-dock-h.
+// The rail and the open app's page strip at 1024px and up, a tab bar with the
+// page list as a sheet below that. The tab bar's height is measured into --app-dock-h.
 const shell = reactive(useCalmShell());
 const { badges: shellBadges } = useShellBadges(toRef(shell, "enabled"));
 const railItems = computed(() => shell.railItemsFor(shellBadges.value));
 const floorGroups = computed(() => shell.floorGroupsFor(shellBadges.value));
-const showFloors = computed(() => shell.listOpen && !!shell.shownList);
+// The strip is for moving between an app's pages: none on a page no app lists,
+// or in an app of one page.
+const hasStrip = computed(() => !!shell.current && floorGroups.value.reduce((n, g) => n + g.items.length, 0) > 1);
 
-// The rail and list are client-only (the server has no width). Until the window
-// is read, a signed-in community page holds their column open at wide widths, so
-// the page does not jump sideways when they arrive.
+// The rail and strip are client-only (the server has no width). Until the window
+// is read, a signed-in community page holds their room at wide widths, so the
+// page does not jump when they arrive.
 const { measured } = useWidthClass();
 const shellPending = computed(() => !measured.value && !!user.value && !!route.params.slug);
 
-// Hiding the list removes its button, and showing it removes the rail's: focus
-// goes to the one that takes its place, not to <body>.
-const setList = async (open: boolean) => {
-  shell.setListOpen(open);
-  await nextTick();
-  document.querySelector<HTMLElement>(open ? "[data-floors-collapse]" : "[data-rail-expand]")?.focus();
-};
-
 const main = ref<HTMLElement | null>(null);
 const shellStyle = computed(() =>
-  shell.active
-    ? { "--app-shell-w": showFloors.value ? "17.5rem" : "4.5rem", "--app-dock-h": "0px" }
-    : undefined
+  shell.active ? { "--app-dock-h": "0px" } : undefined
 );
 
 // Below 1024px: four apps and More, from the same lists.
@@ -184,6 +176,7 @@ onMounted(() => {
       immersive ? 'h-dvh overflow-hidden' : 'min-h-screen',
       shell.active && 'app-shell--rail',
       shellPending && 'app-shell--pending',
+      shellPending && hasStrip && 'app-shell--pending-strip',
     ]"
     :style="shellStyle"
   >
@@ -191,21 +184,7 @@ onMounted(() => {
     <a href="#app-main" class="app-skip text-sm" @click.prevent="main?.focus()">Skip to content</a>
     <ClientOnly>
       <div v-if="shell.active" class="app-shell__side" data-app-shell>
-        <AppRail
-          :items="railItems"
-          :active-id="shell.activeApp"
-          :collapsed="!showFloors"
-          @select="shell.setListOpen(true)"
-          @expand="setList(true)"
-        />
-        <AppFloorList
-          v-if="showFloors"
-          :title="shell.shownList!.app.label"
-          :groups="floorGroups"
-          :active-id="shell.current?.entry"
-          collapsible
-          @collapse="setList(false)"
-        />
+        <AppRail :items="railItems" :active-id="shell.activeApp" />
       </div>
     </ClientOnly>
     <AppNav />
@@ -231,7 +210,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- Breadcrumbs removed: the rail and page list carry the "where am I"
+    <!-- Breadcrumbs removed: the rail and page strip carry the "where am I"
          context, so a separate crumb row is redundant clutter. Detail pages keep
          their own headers. -->
     <!-- Subscription warning banner -->
@@ -255,6 +234,17 @@ onMounted(() => {
       :title-menu="shell.compact && !!shell.current"
       @title-menu="openPageSheet(shell.shownList?.app.id)"
     />
+    <!-- The open app's pages, stuck under the top bar once the title has gone. -->
+    <ClientOnly>
+      <AppFloorStrip
+        v-if="shell.active && hasStrip"
+        :key="shell.activeApp!"
+        class="app-inspector-pad"
+        :title="shell.shownList!.app.label"
+        :groups="floorGroups"
+        :active-id="shell.current?.entry"
+      />
+    </ClientOnly>
 
     <main
       id="app-main"
@@ -347,14 +337,19 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* The rail and page list are fixed at the left; the whole column, header
-   included, starts beside them. */
+/* The rail is fixed at the left; the whole column, header included, starts
+   beside it. */
 .app-shell--rail {
+  --app-shell-w: 4.5rem;
   padding-left: var(--app-shell-w);
 }
 @media (min-width: 1024px) {
   .app-shell--pending {
-    padding-left: 17.5rem;
+    padding-left: 4.5rem;
+  }
+  /* The strip's box (App/FloorStrip.vue), under the header the page still draws itself. */
+  .app-shell--pending-strip :deep(.page-header) {
+    margin-bottom: calc(1.5rem + 4rem);
   }
 }
 .app-skip {

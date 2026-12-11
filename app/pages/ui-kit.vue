@@ -753,7 +753,7 @@ const materials = [
           <div>
             <p class="type-micro">The shell</p>
             <p class="helper-text mb-3">
-              From 1024px, a rail of apps and the open app's grouped page list.
+              From 1024px, a rail of apps and the open app's pages as a sticky strip.
               Below that, a tab bar with More, and the page list as a sheet.
               Resize this page to see both on a workspace page.
             </p>

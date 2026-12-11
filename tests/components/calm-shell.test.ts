@@ -1,21 +1,26 @@
 /**
- * The calm shell's rail and page list (P4b): what they mark as current, how
- * the keys move, and the data they are built from.
+ * The calm shell's rail, floor strip and page list: what they mark as current,
+ * how the keys move, what the strip puts behind More, and the data they are
+ * built from.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
-import { computed, defineComponent, h, ref } from "vue";
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, Teleport, watch } from "vue";
 import TabBar from "../../app/components/App/TabBar.vue";
 import PageListSheet from "../../app/components/App/PageListSheet.vue";
 import { appPagesFor, phoneAppSlots, type NavContext } from "../../core/shared/nav/registry";
-import { activePage, floorGroups, railItems } from "../../core/shared/nav/shell";
+import { activePage, floorGroups, railItems, stripFit } from "../../core/shared/nav/shell";
 import { mergeAppPrefs } from "../../core/shared/nav/app-prefs";
 import Rail from "../../app/components/App/Rail.vue";
 import FloorList from "../../app/components/App/FloorList.vue";
+import FloorStrip from "../../app/components/App/FloorStrip.vue";
+import { useSlidingThumb } from "../../core/app/composables/useSlidingThumb";
 
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("useChromeHeight", () => {});
+for (const [name, fn] of Object.entries({ nextTick, onBeforeUnmount, onMounted, onUnmounted, watch, useSlidingThumb })) vi.stubGlobal(name, fn);
+vi.stubGlobal("usePageWidth", () => ({ pageWide: ref(false) }));
 
 const NuxtLink = defineComponent({
   props: { to: { type: String, required: true } },
@@ -80,6 +85,93 @@ describe("AppFloorList", () => {
     expect(focused()).toBe("/demo/polls");
     await wrapper.find("[data-floors-collapse]").trigger("click");
     expect(wrapper.emitted("collapse")).toHaveLength(1);
+  });
+});
+
+describe("AppFloorStrip", () => {
+  const groups = [
+    { id: "", label: null, items: [{ id: "home", label: "Home", to: "/demo/home" }] },
+    { id: "talk", label: "Talk", items: [{ id: "email", label: "Email", to: "/demo/email", badge: 3 }] },
+    { id: "decide", label: "Decide", items: [{ id: "polls", label: "Polls", to: "/demo/polls", badge: 2 }, { id: "ideas", label: "Ideas", to: "/demo/ideas" }] },
+  ];
+  // The menu itself (focus, Escape, arrows) is reka-ui's; here its content is
+  // always drawn, outside the row as the real one's portal puts it.
+  const AppDropdownMenuContent = defineComponent({
+    setup: (_, { slots }) => () => h(Teleport, { to: "body" }, h("div", { "data-menu": "" }, slots.default?.())),
+  });
+  const plain = (tag: string) => defineComponent({ setup: (_, { slots }) => () => h(tag, slots.default?.()) });
+  const strip = (activeId: string) =>
+    mount(FloorStrip, {
+      props: { title: "Community", groups, activeId },
+      global: {
+        stubs: {
+          ...global.stubs,
+          AppDropdownMenuContent,
+          DropdownMenu: plain("div"),
+          DropdownMenuTrigger: defineComponent({ inheritAttrs: false, setup: (_, { slots }) => () => slots.default?.() }),
+          DropdownMenuItem: plain("div"),
+          DropdownMenuLabel: plain("h3"),
+        },
+      },
+      attachTo: document.body,
+    });
+  const tabs = () => wrapper!.findAll("[data-strip-tab]").map((n) => n.attributes("data-strip-tab"));
+  const behindMore = () => [...document.querySelectorAll("[data-strip-more-item]")].map((n) => n.getAttribute("data-strip-more-item"));
+  /** Every tab (and More) is 100px wide, in a row of this width. */
+  const layOut = (row: number) =>
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { width: this.classList.contains("app-strip__row") ? row : 100 } as DOMRect;
+    });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lists the pages flat in group order as links, the open one current, counts kept", () => {
+    wrapper = strip("polls");
+    expect(tabs()).toEqual(["home", "email", "polls", "ideas"]);
+    expect(wrapper.attributes("aria-label")).toBe("Community pages");
+    const open = wrapper.findAll("[aria-current]");
+    expect(open).toHaveLength(1);
+    expect(open[0]!.attributes()).toMatchObject({ "aria-current": "page", href: "/demo/polls" });
+    expect(wrapper.find('[data-strip-tab="email"]').text()).toContain("3 waiting");
+    expect(wrapper.find('[data-strip-tab="home"]').text()).toBe("Home");
+    expect(wrapper.find("[data-strip-more]").exists()).toBe(false);
+  });
+
+  it("moves with Left, Right, Home and End, More included", async () => {
+    layOut(330);
+    wrapper = strip("home");
+    await nextTick();
+    (wrapper.find('[data-strip-tab="home"]').element as HTMLElement).focus();
+    await key('[data-strip-tab="home"]', "ArrowRight");
+    expect(focused()).toBe("/demo/email");
+    await key('[data-strip-tab="email"]', "End");
+    expect(document.activeElement?.hasAttribute("data-strip-more")).toBe(true);
+    await key("[data-strip-more]", "ArrowRight");
+    expect(focused()).toBe("/demo/home");
+    await key('[data-strip-tab="home"]', "ArrowLeft");
+    expect(document.activeElement?.hasAttribute("data-strip-more")).toBe(true);
+    await key("[data-strip-more]", "Home");
+    expect(focused()).toBe("/demo/home");
+  });
+
+  it("puts what does not fit behind More, under its group, with its count", async () => {
+    layOut(330);
+    wrapper = strip("home");
+    await nextTick();
+    expect(tabs()).toEqual(["home", "email"]);
+    expect(behindMore()).toEqual(["polls", "ideas"]);
+    expect([...document.querySelectorAll("[data-menu] h3")].map((n) => n.textContent)).toEqual(["Decide"]);
+    expect(wrapper.find("[data-strip-more]").text()).toContain("2 waiting");
+    // The open page is always a tab.
+    await wrapper.setProps({ activeId: "ideas" });
+    expect(tabs()).toEqual(["home", "ideas"]);
+    expect(wrapper.find('[data-strip-tab="ideas"]').attributes("aria-current")).toBe("page");
+  });
+
+  it("fits whole rows without More, and the open tab first when there is no room", () => {
+    expect(stripFit([100, 100, 100], 300, 80, 0)).toEqual({ shown: [0, 1, 2], more: [] });
+    expect(stripFit([100, 100, 100], 299, 80, 0)).toEqual({ shown: [0, 1], more: [2] });
+    expect(stripFit([100, 100, 100], 120, 80, 2)).toEqual({ shown: [2], more: [0, 1] });
+    expect(stripFit([100, 100], 0, 80)).toEqual({ shown: [0, 1], more: [] });
   });
 });
 

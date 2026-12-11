@@ -104,3 +104,30 @@ export function floorGroups(
     ...list.groups.map((g) => ({ id: g.group.id, label: g.group.label, items: g.entries.map(item) })),
   ];
 }
+
+/**
+ * Which of a row's tabs fit (the floor strip): every one, or as many from the
+ * start as leave room for More. The open tab always shows, last if it would
+ * have been cut. Returns indexes in row order; widths are in px.
+ */
+export function stripFit(
+  widths: readonly number[],
+  available: number,
+  moreWidth: number,
+  activeIndex = -1,
+): { shown: number[]; more: number[] } {
+  const all = widths.map((_, i) => i);
+  const total = widths.reduce((n, w) => n + w, 0);
+  // Not laid out yet (no width to fit into): show them all.
+  if (available <= 0 || total <= available) return { shown: all, more: [] };
+  const keep = activeIndex >= 0 ? activeIndex : 0;
+  let room = available - moreWidth - (widths[keep] ?? 0);
+  const shown = new Set([keep]);
+  for (const i of all) {
+    if (i === keep) continue;
+    room -= widths[i]!;
+    if (room < 0) break;
+    shown.add(i);
+  }
+  return { shown: all.filter((i) => shown.has(i)), more: all.filter((i) => !shown.has(i)) };
+}

@@ -1,16 +1,21 @@
-/** Up, Down, Home and End move focus among a list's links (the rail and page list). */
-export function onListKeydown(event: KeyboardEvent) {
+function moveFocus(event: KeyboardEvent, selector: string, nextKey: string, prevKey: string) {
   const root = event.currentTarget as HTMLElement;
-  const links = Array.from(root.querySelectorAll<HTMLElement>("a"));
-  const at = links.indexOf(event.target as HTMLElement);
+  const items = Array.from(root.querySelectorAll<HTMLElement>(selector));
+  const at = items.indexOf(event.target as HTMLElement);
   if (at < 0) return;
   const next = {
-    ArrowDown: (at + 1) % links.length,
-    ArrowUp: (at - 1 + links.length) % links.length,
+    [nextKey]: (at + 1) % items.length,
+    [prevKey]: (at - 1 + items.length) % items.length,
     Home: 0,
-    End: links.length - 1,
+    End: items.length - 1,
   }[event.key];
   if (next === undefined) return;
   event.preventDefault();
-  links[next]?.focus();
+  items[next]?.focus();
 }
+
+/** Up, Down, Home and End move focus among a list's links (the rail and page list). */
+export const onListKeydown = (event: KeyboardEvent) => moveFocus(event, "a", "ArrowDown", "ArrowUp");
+
+/** Left, Right, Home and End move focus along a row of links and its More button (the floor strip). */
+export const onRowKeydown = (event: KeyboardEvent) => moveFocus(event, "a, button", "ArrowRight", "ArrowLeft");

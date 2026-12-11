@@ -23,7 +23,7 @@
           </template>
         </AppPageHeader>
 
-        <AppSegmentedControl
+        <AppTabLine
           v-model="activeTab"
           :items="tabItems"
           label="Settings sections"

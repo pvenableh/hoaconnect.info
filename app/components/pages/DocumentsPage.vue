@@ -545,7 +545,7 @@ const handleBatchUploadComplete = async () => {
       <!-- Category Manager (collapsible) -->
       <DocumentsCategoryManager v-if="showCategoryManager" />
 
-      <AppSegmentedControl v-model="activeTab" :items="tabItems" label="Document views" />
+      <AppTabLine v-model="activeTab" :items="tabItems" label="Document views" />
 
       <AppTabPanels :value="activeTab" :items="tabItems">
         <!-- Document Categories Tab -->

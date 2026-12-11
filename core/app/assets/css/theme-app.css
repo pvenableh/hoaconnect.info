@@ -128,12 +128,13 @@ html.theme-app {
 	--theme-transition-slow: 300ms ease;
 
 	/* --- Sticky chrome --------------------------------------------------------
-	   The top bar publishes its rendered height (useChromeHeight:
-	   `--app-nav-h` from Nav.vue, inline on <html>); what sticks under the chrome (grouped table
+	   The top bar and the floor strip under it publish their rendered heights
+	   (useChromeHeight: `--app-nav-h` from Nav.vue, `--app-strip-h` from
+	   FloorStrip.vue at 1024px and up, inline on <html>); what sticks under the chrome (grouped table
 	   headers, the map's rail, the dashboard's chart rail, a document's table of
 	   contents) reads it instead of hardcoding it. Declared here, on the
 	   same element the heights are written to, so it is never stale. */
-	--app-chrome-h: var(--app-nav-h, 4rem);
+	--app-chrome-h: calc(var(--app-nav-h, 4rem) + var(--app-strip-h, 0px));
 
 	/* --- Spacing -------------------------------------------------------------- */
 	--theme-space-xs: 0.5rem;

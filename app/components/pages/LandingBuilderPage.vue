@@ -387,7 +387,7 @@ useSeoMeta({ title: "Design your site" });
         </div>
 
         <!-- Preview -->
-        <div class="xl:sticky xl:top-4 space-y-2">
+        <div class="xl:sticky xl:top-[calc(var(--app-chrome-h,4rem)+1rem)] space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs t-text-muted">Preview as</span>
             <div class="inline-flex rounded-lg border t-border p-0.5">
@@ -409,7 +409,7 @@ useSeoMeta({ title: "Design your site" });
             :theme="previewTheme"
             :mode="landing.mode"
             :palette="landing.palette"
-            style="height: calc(100vh - 8rem)"
+            style="height: calc(100vh - var(--app-chrome-h, 4rem) - 4.5rem)"
           />
         </div>
       </div>

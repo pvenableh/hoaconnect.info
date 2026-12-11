@@ -1,0 +1,270 @@
+<script setup lang="ts">
+// The open app's pages as one sticky row of tabs ("floors"), at 1024px and up
+// (docs/plan-earnest-shell-parity.md, P1; ported from Earnest's AppFloorStrip).
+// Presentational: useCalmShell supplies the groups. Each tab is a link to its
+// page. Left and Right move along the row; Home and End jump. Tabs that do not
+// fit go behind More, under their group's heading.
+import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { stripFit, type FloorGroup } from "#core/shared/nav/shell";
+import { onRowKeydown } from "#core/app/utils/list-keys";
+
+const props = defineProps<{
+  /** The app's name, for the row's accessible name. */
+  title: string;
+  groups: FloorGroup[];
+  activeId?: string | null;
+}>();
+
+// What sticks under the chrome (table headers, side rails) clears the strip too.
+const strip = ref<HTMLElement | null>(null);
+useChromeHeight(strip, "--app-strip-h");
+
+// The page's own column, so the tabs line up with the title and the content.
+const { pageWide } = usePageWidth();
+
+const items = computed(() => props.groups.flatMap((g) => g.items));
+const totalBadge = computed(() => items.value.reduce((n, i) => n + (i.badge ?? 0), 0));
+
+// ── What fits ───────────────────────────────────────────────────────────────
+// A hidden copy of the whole row is measured, so a tab behind More still has a
+// width and the row can take it back when the window grows.
+const row = ref<HTMLElement | null>(null);
+const ghost = ref<HTMLElement | null>(null);
+const available = ref(0);
+const widths = ref<number[]>([]);
+const moreWidth = ref(0);
+/** The track's own padding and border, both sides, and the gap before More. */
+const TRACK_EDGE = 10;
+const MORE_GAP = 4;
+
+function measureRow() {
+  if (!row.value || !ghost.value) return;
+  const cells = Array.from(ghost.value.children, (el) => el.getBoundingClientRect().width);
+  moreWidth.value = (cells.pop() ?? 0) + MORE_GAP;
+  widths.value = cells;
+  available.value = row.value.getBoundingClientRect().width - TRACK_EDGE;
+}
+
+const fit = computed(() =>
+  // A stale measurement (the pages just changed) says nothing about these.
+  widths.value.length === items.value.length
+    ? stripFit(widths.value, available.value, moreWidth.value, items.value.findIndex((i) => i.id === props.activeId))
+    : { shown: items.value.map((_, i) => i), more: [] }
+);
+const shown = computed(() => fit.value.shown.map((i) => items.value[i]!));
+const hidden = computed(() => {
+  const ids = new Set(fit.value.more.map((i) => items.value[i]!.id));
+  return props.groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => ids.has(i.id)) }))
+    .filter((g) => g.items.length > 0);
+});
+const hiddenBadge = computed(() => hidden.value.flatMap((g) => g.items).reduce((n, i) => n + (i.badge ?? 0), 0));
+
+// ── The thumb ───────────────────────────────────────────────────────────────
+const activeIndex = computed(() => shown.value.findIndex((i) => i.id === props.activeId));
+const { trackEl, setItemRef, thumbStyle, measured } = useSlidingThumb(activeIndex, {
+  liquid: false,
+  watchSource: () => shown.value.map((i) => `${i.id}${i.label}${i.badge ?? ""}`).join("|"),
+});
+// The first placement is not a move: the thumb appears where it belongs.
+const settled = ref(false);
+watch(measured, (on) => on && requestAnimationFrame(() => (settled.value = true)), { flush: "post" });
+
+let ro: ResizeObserver | null = null;
+onMounted(() => {
+  measureRow();
+  if (typeof ResizeObserver === "undefined") return;
+  // The row for the window, the ghost for labels, counts and late fonts.
+  ro = new ResizeObserver(measureRow);
+  if (row.value) ro.observe(row.value);
+  if (ghost.value) ro.observe(ghost.value);
+});
+onBeforeUnmount(() => ro?.disconnect());
+watch(items, () => nextTick(measureRow));
+</script>
+
+<template>
+  <nav ref="strip" class="app-strip mat-blur-chrome" :aria-label="`${title} pages`" data-app-strip @keydown="onRowKeydown">
+    <div class="mx-auto w-full px-6" :class="pageWide ? 'max-w-7xl' : 'max-w-6xl'">
+      <div ref="row" class="app-strip__row">
+        <div ref="trackEl" class="app-strip__track">
+          <span
+            class="app-strip__thumb glass-active-thumb"
+            :class="{ 'app-strip__thumb--settled': settled }"
+            :style="thumbStyle"
+            aria-hidden="true"
+          />
+          <NuxtLink
+            v-for="(item, i) in shown"
+            :key="item.id"
+            :ref="setItemRef(i)"
+            :to="item.to"
+            class="app-strip__item"
+            :class="{ 'app-strip__item--on': item.id === activeId }"
+            :aria-current="item.id === activeId ? 'page' : undefined"
+            :data-strip-tab="item.id"
+          >
+            <span>{{ item.label }}</span>
+            <template v-if="item.badge">
+              <span class="app-strip__count" aria-hidden="true">{{ item.badge }}</span>
+              <span class="sr-only">, {{ item.badge }} waiting</span>
+            </template>
+          </NuxtLink>
+        </div>
+
+        <DropdownMenu v-if="hidden.length">
+          <DropdownMenuTrigger as-child>
+            <!-- allow-raw-button: the row's last tab, the same cell as its link siblings -->
+            <button type="button" class="app-strip__item app-strip__more" data-strip-more>
+              <span>More</span>
+              <template v-if="hiddenBadge">
+                <span class="app-strip__count" aria-hidden="true">{{ hiddenBadge }}</span>
+                <span class="sr-only">, {{ hiddenBadge }} waiting</span>
+              </template>
+              <Icon name="lucide:chevron-down" class="app-strip__chevron" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+          <AppDropdownMenuContent align="end" class="min-w-56">
+            <template v-for="group in hidden" :key="group.id">
+              <DropdownMenuLabel v-if="group.label" class="type-micro">{{ group.label }}</DropdownMenuLabel>
+              <DropdownMenuItem v-for="item in group.items" :key="item.id" as-child class="cursor-pointer">
+                <NuxtLink :to="item.to" :data-strip-more-item="item.id">
+                  {{ item.label }}
+                  <template v-if="item.badge">
+                    <span class="app-strip__count ml-auto" aria-hidden="true">{{ item.badge }}</span>
+                    <span class="sr-only">, {{ item.badge }} waiting</span>
+                  </template>
+                </NuxtLink>
+              </DropdownMenuItem>
+            </template>
+          </AppDropdownMenuContent>
+        </DropdownMenu>
+
+        <!-- Every tab and More, laid out but never seen: what the row is fitted from. -->
+        <div class="app-strip__ghost-clip" aria-hidden="true">
+          <div ref="ghost" class="app-strip__ghost">
+            <span v-for="item in items" :key="item.id" class="app-strip__item">
+              <span>{{ item.label }}</span>
+              <span v-if="item.badge" class="app-strip__count">{{ item.badge }}</span>
+            </span>
+            <span class="app-strip__item app-strip__more">
+              <span>More</span>
+              <span v-if="totalBadge" class="app-strip__count">{{ totalBadge }}</span>
+              <span class="app-strip__chevron" />
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+</template>
+
+<style scoped>
+/* Full-bleed, so rows scrolling under it are covered edge to edge; the tabs sit
+   on the page's column. Under the top bar (z 40), over the page. */
+.app-strip {
+  position: sticky;
+  top: var(--app-nav-h, 4rem);
+  z-index: 30;
+  flex: none;
+  margin-top: 0.75rem;
+  padding-block: 0.25rem;
+  background: linear-gradient(
+    to bottom,
+    var(--background) 50%,
+    color-mix(in srgb, var(--background) 80%, transparent)
+  );
+}
+.app-strip__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.app-strip__track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--theme-border-subtle);
+  border-radius: 999px;
+  background: var(--theme-bg-elevated);
+}
+.app-strip__item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 36px;
+  padding-inline: 0.875rem;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--theme-text-tertiary);
+  transition: color var(--motion-fast, 160ms) ease;
+}
+.app-strip__item:hover,
+.app-strip__item[data-state="open"],
+.app-strip__item--on {
+  color: var(--theme-text-primary);
+}
+.app-strip__count {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--theme-text-secondary);
+}
+.app-strip__more {
+  margin-left: 0.25rem;
+}
+.app-strip__chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* The person's accent, washed over the elevated ground. Tint off leaves the ground. */
+.app-strip__thumb {
+  --_accent: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l));
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--_accent) calc(10% * var(--glass-tint, 1)), var(--theme-bg-tertiary)),
+    color-mix(in srgb, var(--_accent) calc(28% * var(--glass-tint, 1)), var(--theme-bg-tertiary))
+  );
+  pointer-events: none;
+}
+.app-strip__thumb--settled {
+  transition:
+    transform 400ms var(--spring),
+    width 400ms var(--spring),
+    opacity 200ms ease;
+}
+.app-strip__ghost-clip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.app-strip__ghost {
+  display: flex;
+  width: max-content;
+}
+/* A finger needs 44px; a pointer keeps the compact row. */
+@media (pointer: coarse) {
+  .app-strip__item {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-strip__thumb--settled {
+    transition: opacity 120ms ease;
+  }
+}
+</style>

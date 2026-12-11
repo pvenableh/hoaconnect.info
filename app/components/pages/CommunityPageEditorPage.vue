@@ -442,8 +442,8 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
         </div>
 
         <!-- Preview -->
-        <div class="xl:sticky xl:top-4">
-          <LandingBuilderPreview :slug="orgSlug" style="height: calc(100vh - 8rem)" @reload="loadPreview">
+        <div class="xl:sticky xl:top-[calc(var(--app-chrome-h,4rem)+1rem)]">
+          <LandingBuilderPreview :slug="orgSlug" style="height: calc(100vh - var(--app-chrome-h, 4rem) - 2rem)" @reload="loadPreview">
             <template #toolbar>
               <label class="sr-only" for="page-preview-as">Preview as</label>
               <span class="text-xs t-text-muted hidden sm:inline">Preview as</span>
