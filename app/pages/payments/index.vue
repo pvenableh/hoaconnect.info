@@ -210,6 +210,13 @@ const router = useRouter();
 const { activeHoa, fetchActiveHoa } = useActiveHoa();
 const { user } = useDirectusAuth();
 
+// Inside a community, Payments is its own page, behind the finance setting
+// (module.global). This one stays for a visitor with no community. In setup,
+// not route middleware: the membership read needs the page's Nuxt context.
+const { currentOrg } = await useSelectedOrg();
+const communitySlug = (activeHoa.value as { slug?: string } | null)?.slug ?? currentOrg.value?.organization?.slug;
+if (communitySlug) await navigateTo({ path: `/${communitySlug}/payments`, query: useRoute().query }, { replace: true });
+
 // State
 const isLoading = ref(true);
 const paymentRequests = ref<any[]>([]);
@@ -322,17 +329,7 @@ const handlePaymentError = (error: Error) => {
 // Set page meta
 definePageMeta({
   layout: "auth",
-  middleware: [
-    "auth",
-    "subscription",
-    // Inside a community, Payments is its own page, behind the finance setting
-    // (module.global). This one stays for a visitor with no community.
-    async (to) => {
-      const { activeHoa } = useActiveHoa();
-      const slug = (activeHoa.value as { slug?: string } | null)?.slug ?? (await useSelectedOrg()).currentOrg.value?.organization?.slug;
-      if (slug) return navigateTo({ path: `/${slug}/payments`, query: to.query });
-    },
-  ],
+  middleware: ["auth", "subscription"],
 });
 
 useSeoMeta({
