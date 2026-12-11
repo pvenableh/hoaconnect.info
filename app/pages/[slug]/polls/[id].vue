@@ -14,7 +14,7 @@
 import { toast } from "vue-sonner";
 import type { Poll, PollViewer } from "#core/app/composables/usePolls";
 import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
-import { deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
+import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
 import { rulesSentence } from "#core/shared/decisions/opening";
 import { weightingSentence } from "#core/shared/decisions/weighting";
 
@@ -155,6 +155,31 @@ async function onVote(key: string) {
   }
 }
 
+// ---- Vote, from the header (docs/plan-ux-rollout.md W1.5) ----
+// A poll waiting on the caller's vote opens the home's vote sheet; a ballot
+// is binding, so its Vote brings the options (each asks first) into view.
+const voteSheetId = ref<string | null>(null);
+const headerVote = computed(() => {
+  const x = d.value;
+  if (!x || !awaitsYourVote(x)) return undefined;
+  return {
+    label: "Vote",
+    icon: "lucide:vote",
+    testid: "decision-header-vote",
+    onSelect: () => {
+      if (x.kind === "ballot") {
+        const el = document.getElementById("decision-options");
+        el?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        el?.focus({ preventScroll: true });
+      } else voteSheetId.value = x.id;
+    },
+  };
+});
+const voteSheetClosed = () => {
+  voteSheetId.value = null;
+  void load();
+};
+
 const resultOf = (key: string) => results.value?.options?.find((o) => o.key === key) ?? null;
 
 // ---- Running it ----
@@ -213,22 +238,26 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
         :description="d?.description || undefined"
         :back-to="buildOrgPath(base.list())"
         back-label="Decisions"
+        :primary="headerVote"
       >
-        <template v-if="d && canManage" #actions>
-          <AppButton v-if="!closed" as-child variant="outline">
-            <NuxtLink :to="buildOrgPath(base.editor(d.id))" data-testid="decision-edit">
-              <Icon name="lucide:pencil" class="size-4 mr-1.5" />
-              {{ draft ? "Edit draft" : "Edit" }}
-            </NuxtLink>
-          </AppButton>
-          <AppButton v-if="d.status === 'open'" variant="outline" :disabled="running" data-testid="decision-close" @click="onClose">
-            <Icon name="lucide:lock" class="size-4 mr-1.5" />
-            Close voting
-          </AppButton>
-          <AppButton v-if="closed && !isBallot" variant="outline" :disabled="running" @click="onReopen">
-            <Icon name="lucide:rotate-ccw" class="size-4 mr-1.5" />
-            Reopen poll
-          </AppButton>
+        <!-- Always given: AppPageHeader reads its slots once, before the decision loads. -->
+        <template #actions>
+          <template v-if="d && canManage">
+            <AppButton v-if="!closed" as-child variant="outline">
+              <NuxtLink :to="buildOrgPath(base.editor(d.id))" data-testid="decision-edit">
+                <Icon name="lucide:pencil" class="size-4 mr-1.5" />
+                {{ draft ? "Edit draft" : "Edit" }}
+              </NuxtLink>
+            </AppButton>
+            <AppButton v-if="d.status === 'open'" variant="outline" :disabled="running" data-testid="decision-close" @click="onClose">
+              <Icon name="lucide:lock" class="size-4 mr-1.5" />
+              Close voting
+            </AppButton>
+            <AppButton v-if="closed && !isBallot" variant="outline" :disabled="running" @click="onReopen">
+              <Icon name="lucide:rotate-ccw" class="size-4 mr-1.5" />
+              Reopen poll
+            </AppButton>
+          </template>
         </template>
       </AppPageHeader>
 
@@ -330,7 +359,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
 
         <!-- The options -->
         <section class="space-y-3" aria-labelledby="decision-options">
-          <h2 id="decision-options" class="type-section t-text">Options</h2>
+          <h2 id="decision-options" class="type-section t-text" tabindex="-1">Options</h2>
           <div class="grid gap-4 md:grid-cols-2">
             <DecisionsDecisionOption
               v-for="(opt, i) in d.options"
@@ -365,6 +394,8 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
           />
         </section>
       </template>
+
+      <HomeVoteSheet :poll-id="voteSheetId" @close="voteSheetClosed" />
     </PageContainer>
   </div>
 </template>
