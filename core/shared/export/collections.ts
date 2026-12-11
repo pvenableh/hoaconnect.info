@@ -400,6 +400,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // connection row, full only); the feed names no household.
   direct("bank_accounts", "Bank accounts", BOTH),
   direct("bank_transactions", "Bank transactions", BOTH),
+  // The names a unit or vendor goes by at the bank (§12 there): a successor
+  // manager needs them to place the next payment.
+  direct("payment_names", "Names on payments", BOTH),
   // QuickBooks (docs/spec-quickbooks.md): the link, the customer matching and
   // the fund mapping go with the shareable copy (a successor manager needs the
   // matching). No token lives here: it is sealed on the connection row, full

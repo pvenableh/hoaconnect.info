@@ -292,6 +292,14 @@ export interface BankTransaction {
 	note?: string | null;
 	date_created?: string | null;
 	date_updated?: string | null;
+	/** @description The unit this payment is with, confirmed by a person. Stays when a name on the list changes. */
+	unit?: HoaUnit | string | null;
+	/** @description The vendor this payment is with, confirmed by a person. */
+	vendor?: HoaVendor | string | null;
+	/** @description Who confirmed the unit or vendor. */
+	party_by?: DirectusUser | string | null;
+	/** @description When the unit or vendor was confirmed. */
+	party_at?: string | null;
 }
 
 export interface BillingAccountMember {
@@ -1976,7 +1984,7 @@ export interface HoaMemberUnit {
 	authorized_on?: string | null;
 	/** @description Owner's representative only: may see and pay this unit's owner's charges. Off until the board turns it on. */
 	can_manage_billing?: boolean | null;
-	/** @description Owner's representative only: what they are to the owner, for the label. */
+	/** @description Owner's representative only: what they are to the owner. A label; it grants nothing. */
 	acts_as?: 'property_manager' | 'family' | 'attorney' | null;
 }
 
@@ -3180,6 +3188,33 @@ export interface PaymentMethod {
 	user_updated?: DirectusUser | string | null;
 }
 
+export interface PaymentName {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The unit that goes by this name. A name has a unit or a vendor, not both. */
+	unit?: HoaUnit | string | null;
+	/** @description The vendor that goes by this name. */
+	vendor?: HoaVendor | string | null;
+	/** @description As it appears at the bank. @required */
+	name: string;
+	/** @description The comparable form the app matches on. Set by the app. @required */
+	key: string;
+	/** @description Units only: this name holds title to the unit. A record; it grants nothing. */
+	holds_title?: boolean;
+	/** @description First day in use. Blank: not known. */
+	start_date?: string | null;
+	/** @description Last day in use. Blank: still used. Names are ended, never deleted. */
+	end_date?: string | null;
+	added_by?: DirectusUser | string | null;
+	ended_by?: DirectusUser | string | null;
+	/** @description When it was marked ended. */
+	ended_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
 export interface PaymentRequest {
 	/** @primaryKey */
 	id: string;
@@ -4133,6 +4168,7 @@ export interface Schema {
 	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
 	payment_methods: PaymentMethod[];
+	payment_names: PaymentName[];
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
@@ -4303,6 +4339,7 @@ export enum CollectionNames {
 	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
 	payment_methods = 'payment_methods',
+	payment_names = 'payment_names',
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
