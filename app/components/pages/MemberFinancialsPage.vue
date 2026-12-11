@@ -51,11 +51,12 @@ const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message |
 
       <template v-else>
         <AppSegmentedControl v-if="yearItems.length > 2" v-model="year" :items="yearItems" label="Fiscal year" />
-        <section v-for="g in groups" :key="g.fiscalYear" class="ios-card p-4 sm:p-6 space-y-3" :aria-labelledby="`fy-${g.fiscalYear}`">
-          <h2 :id="`fy-${g.fiscalYear}`" class="type-card t-text">Fiscal year {{ g.fiscalYear }}</h2>
-          <ul class="divide-y rounded-xl border" :data-year="g.fiscalYear">
+        <!-- A grouped inset list per fiscal year (docs/plan-ux-rollout.md W3.3), not a card holding a boxed list. -->
+        <section v-for="g in groups" :key="g.fiscalYear" class="space-y-2" :aria-labelledby="`fy-${g.fiscalYear}`">
+          <h2 :id="`fy-${g.fiscalYear}`" class="type-meta px-4">Fiscal year {{ g.fiscalYear }}</h2>
+          <AppGroupedList as="ul" :data-year="g.fiscalYear">
             <ReportRow v-for="r in g.reports" :key="r.id" :report="r" />
-          </ul>
+          </AppGroupedList>
         </section>
       </template>
     </PageContainer>
