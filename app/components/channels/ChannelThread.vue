@@ -591,20 +591,27 @@ onBeforeUnmount(() => {
     <!-- Channel Header -->
     <!-- The page's own header on the Messages page (Earnest's in-page header):
          no shell title sits above it there. -->
+    <!-- On a phone (W2.2) a compact bar: back, the name on one line, and the
+         channel's buttons; the description, the Private pill and who is here
+         wait for the wider header. -->
     <header
-      class="flex items-center justify-between py-3 border-b t-border shrink-0"
-      :class="embedded ? 'px-4' : 'px-5 t-bg-elevated'"
+      class="flex items-center justify-between gap-2 border-b t-border shrink-0"
+      :class="embedded ? 'px-4 py-3' : 'pl-1 pr-3 py-1.5 md:px-5 md:py-3 t-bg-elevated'"
+      data-testid="channel-thread-bar"
     >
-      <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-1 md:gap-3 min-w-0 flex-1">
         <!-- Back button (always in the panel; mobile-only on the full page) -->
-        <button
+        <AppButton
+          variant="ghost"
+          size="icon"
           :class="embedded ? '' : 'md:hidden'"
-          class="t-text-muted hover:t-text shrink-0"
+          class="t-text-muted hover:t-text shrink-0 size-11"
+          aria-label="Back to channels"
           title="Back to channels"
           @click="emit('back')"
         >
           <Icon name="lucide:chevron-left" class="w-5 h-5" />
-        </button>
+        </AppButton>
 
         <div v-if="channelLoading" class="space-y-1">
           <div class="h-5 w-32 t-bg-subtle rounded animate-pulse" />
@@ -613,7 +620,7 @@ onBeforeUnmount(() => {
 
         <div v-else-if="currentChannel" class="min-w-0">
           <div class="flex items-center gap-2">
-            <Icon :name="isDm ? 'lucide:message-circle' : currentChannel.is_private ? 'lucide:lock' : 'lucide:hash'" class="w-5 h-5 t-text-muted shrink-0" />
+            <Icon :name="isDm ? 'lucide:message-circle' : currentChannel.is_private ? 'lucide:lock' : 'lucide:hash'" class="w-4 h-4 md:w-5 md:h-5 t-text-muted shrink-0" />
             <h1 class="font-semibold truncate" :class="embedded ? 'text-lg' : 'text-base'">{{ channelTitle }}</h1>
             <!-- The connection, as a dot beside the name (Earnest); the panel keeps its labelled dot. -->
             <span
@@ -627,7 +634,7 @@ onBeforeUnmount(() => {
             />
             <span
               v-if="currentChannel.is_private && !isDm"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted shrink-0"
+              class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted shrink-0"
             >
               <Icon name="lucide:lock" class="w-3 h-3" /> Private
             </span>
@@ -639,7 +646,7 @@ onBeforeUnmount(() => {
             </span>
             <Icon v-if="isPinned" name="lucide:pin" class="w-4 h-4 t-text-muted shrink-0" title="Pinned" />
           </div>
-          <p v-if="currentChannel.description" class="text-sm t-text-muted truncate max-w-md">
+          <p v-if="currentChannel.description" class="hidden md:block text-sm t-text-muted truncate max-w-md">
             {{ currentChannel.description }}
           </p>
         </div>
@@ -664,8 +671,9 @@ onBeforeUnmount(() => {
         <!-- In-channel search -->
         <div v-if="currentChannel" class="relative">
           <button
-            class="inline-flex items-center justify-center w-9 h-9 rounded-md t-bg-subtle hover:opacity-80"
+            class="inline-flex items-center justify-center size-11 md:size-9 rounded-md t-bg-subtle hover:opacity-80"
             title="Search this channel"
+            aria-label="Search this channel"
             @click="toggleSearch"
           >
             <Icon name="lucide:search" class="w-4 h-4" />
@@ -673,7 +681,7 @@ onBeforeUnmount(() => {
           <!-- allow-glass-chrome: a popover over the thread -->
           <div
             v-if="showSearch"
-            class="glass-surface glass-surface--strong absolute right-0 top-11 z-20 w-80 p-3"
+            class="glass-surface glass-surface--strong absolute right-0 top-11 z-20 w-80 max-w-[calc(100vw-1.5rem)] p-3"
           >
             <AppInput v-model="searchQuery" placeholder="Search messages…" autofocus />
             <div class="mt-2 max-h-72 overflow-y-auto">
@@ -700,7 +708,7 @@ onBeforeUnmount(() => {
         <!-- Who's here (heartbeat presence) -->
         <div
           v-if="here.length"
-          class="flex items-center -space-x-2"
+          class="hidden md:flex items-center -space-x-2"
           data-testid="channel-presence"
           :title="`Here now: ${here.map((p) => [p.first_name, p.last_name].filter(Boolean).join(' ')).join(', ')}`"
         >
@@ -713,8 +721,10 @@ onBeforeUnmount(() => {
 
         <button
           v-if="currentChannel"
-          class="inline-flex items-center justify-center w-9 h-9 rounded-md t-bg-subtle hover:opacity-80"
+          class="inline-flex items-center justify-center size-11 md:size-9 rounded-md t-bg-subtle hover:opacity-80"
           title="Channel members"
+          aria-label="Channel members"
+          data-testid="channel-members-open"
           @click="showMembers = true"
         >
           <Icon name="lucide:users" class="w-4 h-4" />
@@ -722,8 +732,9 @@ onBeforeUnmount(() => {
 
         <DropdownMenu v-if="currentChannel && canManageMembers">
           <DropdownMenuTrigger
-            class="inline-flex items-center justify-center w-9 h-9 rounded-full t-bg-subtle hover:opacity-80"
+            class="inline-flex items-center justify-center size-11 md:size-9 rounded-full t-bg-subtle hover:opacity-80"
             title="Channel options"
+            aria-label="Channel options"
           >
             <Icon name="lucide:ellipsis" class="w-4 h-4" />
           </DropdownMenuTrigger>
@@ -762,7 +773,7 @@ onBeforeUnmount(() => {
     </Alert>
 
     <!-- Messages Area -->
-    <div ref="messagesContainer" class="flex-1 overflow-y-auto py-4" :class="embedded ? 'px-4' : 'px-5'">
+    <div ref="messagesContainer" class="flex-1 overflow-y-auto py-4" :class="embedded ? 'px-4' : 'px-3 md:px-5'">
       <!-- One reading column, capped and centred like the composer below. -->
       <div class="max-w-3xl mx-auto space-y-4" :class="{ 'h-full': !visibleMessages.length }">
       <div v-if="messagesLoading && !messages?.length" class="space-y-4">
@@ -835,9 +846,14 @@ onBeforeUnmount(() => {
     <div v-if="currentChannel && postingPaused" :class="embedded ? 'p-3 sm:p-4' : 'px-5 pb-4 pt-2'" data-testid="channel-composer-paused">
       <p class="max-w-3xl mx-auto ios-card card-attention p-3 text-sm t-text-muted">{{ postingPausedLine }}</p>
     </div>
-    <!-- Message Input -->
-    <div v-else-if="currentChannel" class="shrink-0" :class="embedded ? 'p-3 sm:p-4' : 'px-5 pb-4 pt-2'">
-      <div class="max-w-3xl mx-auto ios-card p-3" data-testid="channel-composer">
+    <!-- Message Input: the thread's last row, so it stays pinned under the
+         messages; on a phone it clears the home indicator (W2.2). -->
+    <div
+      v-else-if="currentChannel"
+      class="shrink-0"
+      :class="embedded ? 'p-3 sm:p-4' : 'channel-composer-dock px-3 pt-2 md:px-5 md:pb-4'"
+    >
+      <div class="max-w-3xl mx-auto ios-card p-2 md:p-3" data-testid="channel-composer">
         <div class="flex gap-3">
           <div class="flex-1">
             <ChannelsChannelEditor
@@ -866,6 +882,7 @@ onBeforeUnmount(() => {
           </div>
           <AppButton
             class="shrink-0 self-end"
+            aria-label="Send"
             :disabled="(!newMessage?.replace(/<[^>]*>/g, '').trim() && !messageAttachments.length) || !currentChannel"
             @click="sendMessage"
           >
@@ -873,7 +890,7 @@ onBeforeUnmount(() => {
             <span class="sr-only">Send</span>
           </AppButton>
         </div>
-        <p class="text-xs t-text-muted mt-2">
+        <p class="hidden md:block text-xs t-text-muted mt-2">
           Press <kbd class="px-1 py-0.5 t-bg-subtle rounded text-xs">Enter</kbd> to send,
           <kbd class="px-1 py-0.5 t-bg-subtle rounded text-xs">Shift+Enter</kbd> for new line,
           <kbd class="px-1 py-0.5 t-bg-subtle rounded text-xs">@</kbd> to mention
@@ -901,6 +918,13 @@ onBeforeUnmount(() => {
    flips to natural; height is untouched so it cannot fight scrollToBottom or
    the "New" divider. Leave fades and collapses the grid row, so a moderated
    message closes deliberately instead of popping out from under the cursor. */
+/* Phones: the composer clears the home indicator; at the desk the classes above set it. */
+@media (max-width: 767px) {
+  .channel-composer-dock {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
 .msg-slot {
   display: grid;
   grid-template-rows: 1fr;
