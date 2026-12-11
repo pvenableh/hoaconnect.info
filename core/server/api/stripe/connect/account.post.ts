@@ -39,10 +39,9 @@ export default defineEventHandler(async (event) => {
     // Load the org and reuse an existing connected account if present
     const org = (await directus.request(
       readItem('hoa_organizations', organizationId, {
-        // payments_test_mode exists once add-payment-fee-fields is applied (PAYMENT_FEE_FIELDS=1).
         fields: [
           'id', 'name', 'stripe_connect_account_id', 'connect_onboarding_status',
-          ...(paymentModeFieldsOn() ? ['payments_test_mode'] : []),
+          'payments_test_mode',
         ] as any,
       })
     )) as unknown as {

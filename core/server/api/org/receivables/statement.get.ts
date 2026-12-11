@@ -22,8 +22,7 @@
  */
 import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
-import { feeFieldsOn } from "#core/server/utils/pay-quote";
-import { isStripeLiveMode, paymentModeFieldsOn } from "#core/server/utils/stripe";
+import { isStripeLiveMode } from "#core/server/utils/stripe";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 
 export default defineEventHandler(async (event) => {
@@ -69,8 +68,8 @@ export default defineEventHandler(async (event) => {
       fields: [
         "id", "kind", "payment_request", "fund", "member", "amount", "date", "transaction.id",
         ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference"] : []),
-        // The owner's processing fee, once the fee fields exist (PAYMENT_FEE_FIELDS=1).
-        ...(feeFieldsOn() ? ["transaction.convenience_fee"] : []),
+        // The owner's processing fee.
+        "transaction.convenience_fee",
       ],
       filter: { ...org, ...allocSubject },
       sort: ["date"],
@@ -78,9 +77,7 @@ export default defineEventHandler(async (event) => {
     },
     ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
     // A test community's statement says so (spec-payments-exact §7); in this same request.
-    ...(paymentModeFieldsOn()
-      ? { paymentsMode: { collection: "hoa_organizations", fields: ["payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 } }
-      : {}),
+    paymentsMode: { collection: "hoa_organizations", fields: ["payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
   });
   const { ownMemberId } = await receivablesViewer(event, orgId, read, { owner: true });
 

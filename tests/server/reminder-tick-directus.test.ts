@@ -99,6 +99,13 @@ describe("runReminderTick on directusReminderStore", () => {
     expect(db.one("payment_requests", "c5")!.reminder_sent).toBeUndefined();
   });
 
+  it("a charge with a bank payment on its way is not reminded (review 1.9)", async () => {
+    db.seed("payment_transactions", [{ id: "t1", organization: ORG, status: "pending", payment_request: null, metadata: { charge_ids: "c1" } }]);
+    await tick();
+    expect(new Set(db.all("hoa_reminder_log").map((l) => l.entity_id))).toEqual(new Set(["c2"]));
+    expect(db.one("payment_requests", "c1")!.reminder_sent).toBeUndefined();
+  });
+
   it("a re-run an hour later inserts nothing and sends nothing", async () => {
     await tick();
     const rows = db.all("hoa_reminder_log").length;

@@ -20,6 +20,7 @@ const event = {} as H3Event;
 
 let body: Record<string, any>;
 let lead: boolean;
+let pending: any[];
 let funding: string;
 let intent: Record<string, any>;
 let requireModule: ReturnType<typeof vi.fn>;
@@ -31,6 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetAccountingLeadCache();
   lead = false;
+  pending = [];
   funding = "credit";
   body = { organizationId: ORG, chargeIds: [DUES], method: "card" };
   intent = {
@@ -57,6 +59,7 @@ beforeEach(() => {
     ...(specs.__quickbooks_lead ? { __quickbooks_lead: lead ? [{ id: "l" }] : [] } : {}),
     charges: [{ id: DUES, title: "December dues", status: "active", source: "manual", amount: "250.00", amount_paid: "0", due_date: "2026-12-01", request_type: "dues", date_created: "2026-11-01", fund: "op" }],
     allocations: [],
+    pending,
     operating: [{ id: "op" }],
     org: [{ id: ORG, allocation_order: null, state: "OR", stripe_connect_account_id: "acct_org", connect_charges_enabled: true, payment_instructions: "  Cheque to the HOA, PO Box 1.  " }],
   }));
@@ -68,6 +71,11 @@ describe("POST /api/org/money/quote", () => {
     expect(res.quote).toMatchObject({ subtotalCents: 25000, feeCents: 750, totalCents: 25750, feeReason: "owner_pays" });
     expect(res.cardFunding).toBe("unknown");
     expect(pmRetrieve).not.toHaveBeenCalled();
+  });
+
+  it("refuses a charge with a bank payment on its way (409 on_its_way, review 1.9)", async () => {
+    pending = [{ status: "pending", payment_request: null, metadata: { charge_ids: DUES } }];
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "on_its_way", chargeId: DUES } });
   });
 
   it("carries the community's payment instructions: the no-fee way to pay", async () => {

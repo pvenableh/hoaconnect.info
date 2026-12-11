@@ -16,13 +16,10 @@
 //     changes the mode it runs in (the one account field stays single-mode, D-E).
 // The public demo stays out of test mode: it keeps refusing payments (plan §10
 // item 9).
-//
-// Until scripts/add-payment-fee-fields.ts is applied (PAYMENT_FEE_FIELDS=1) the
-// field does not exist and the route answers 409 without reading it.
 import { readItem, readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { beginOpsAction, runOpsAction } from "#core/server/utils/ops-actions";
-import { isStripeLiveMode, paymentModeFieldsOn } from "#core/server/utils/stripe";
+import { isStripeLiveMode } from "#core/server/utils/stripe";
 import { MODE_SWITCH_MESSAGE, modeOfOrg, modeSwitchRefusal } from "#core/shared/billing/stripe-mode";
 
 const schema = z.object({ testMode: z.boolean({ message: "Say whether payments should be in test mode." }) });
@@ -37,13 +34,6 @@ export default defineEventHandler(async (event) => {
     targetId: id,
     body,
     perform: async () => {
-      if (!paymentModeFieldsOn()) {
-        throw createError({
-          statusCode: 409,
-          message: "Test mode isn't available yet: the payment fields script hasn't been applied.",
-          data: { reason: "fields_not_applied" },
-        });
-      }
       const directus = getTypedDirectus();
       const org = (await directus
         .request(
@@ -77,10 +67,16 @@ export default defineEventHandler(async (event) => {
       const from = modeOfOrg(org, platformLive);
       const to = modeOfOrg({ payments_test_mode: body.testMode }, platformLive);
       // One read: a payment of the mode the switch must not carry over.
-      // To test, any live payment; to live, any test payment.
+      // To test, any live payment; to live, any test payment. A row with no
+      // `livemode` (a cheque, a mirror) is the community's own mode's money
+      // (modeOfRow): from live it is real, and a later reset would delete it.
+      const modeFilter =
+        to === "test" && from === "live"
+          ? { _or: [{ livemode: { _eq: true } }, { livemode: { _null: true } }] }
+          : { livemode: { _eq: to === "test" } };
       const blocking = (await directus.request(
         readItems("payment_transactions", {
-          filter: { organization: { _eq: org.id }, livemode: { _eq: to === "test" } },
+          filter: { organization: { _eq: org.id }, ...modeFilter },
           fields: ["id"],
           limit: 1,
         } as any)

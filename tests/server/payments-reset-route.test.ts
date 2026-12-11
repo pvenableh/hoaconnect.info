@@ -120,12 +120,9 @@ describe("Reset test data (route)", () => {
     expect(h.patches).toEqual([]);
   });
 
-  it("answers 404 for an unknown community and 409 before the payment fields are applied", async () => {
+  it("answers 404 for an unknown community", async () => {
     h.org = null;
     await expect(route(event)).rejects.toMatchObject({ statusCode: 404 });
-    h.org = { id: "org-1", slug: TEST_COMMUNITY.slug, payments_test_mode: true };
-    delete process.env.PAYMENT_FEE_FIELDS;
-    await expect(route(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "fields_not_applied" } });
   });
 });
 

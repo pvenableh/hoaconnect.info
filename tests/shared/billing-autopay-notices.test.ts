@@ -79,9 +79,20 @@ describe("autopayNotices", () => {
     expect(autopayNotices([method()], [charge()], done, "2026-05-05")).toEqual([]);
   });
 
-  it("a retry needs no new notice", () => {
+  it("a retry needs no new 10-day notice; the owner hears of the first failure once", () => {
     const failed = prior(30000, { date: "2026-05-01", status: "failed", charges: ["c1"] });
-    expect(autopayNotices([method()], [charge()], { attempts: [failed] }, "2026-05-04")).toEqual([]);
+    expect(autopayNotices([method()], [charge()], { attempts: [failed] }, "2026-05-01")).toEqual([
+      expect.objectContaining({ kind: "failed_retry", to: "owner", runOn: "2026-05-01", amountCents: 30000, charges: ["c1"] }),
+    ]);
+    const told = { attempts: [failed], notices: [rec({ kind: "failed_retry", runOn: "2026-05-01" })] };
+    expect(autopayNotices([method()], [charge()], told, "2026-05-04")).toEqual([]);
+    expect(planAutopay("2026-05-04", [method()], [charge()], told).runs).toEqual([expect.objectContaining({ retryOf: "2026-05-01" })]);
+  });
+
+  it("the charges a run takes today are held from today's late fees", () => {
+    const plan = planAutopay("2026-05-01", [method()], [charge()], { attempts: [prior(30000)] });
+    expect(plan.runs).toHaveLength(1);
+    expect(plan.held).toEqual(["c1"]);
   });
 });
 

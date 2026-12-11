@@ -236,7 +236,7 @@ export async function seedTestCommunity(ctx: SeedCtx, opts: SeedOptions): Promis
     },
     ...SEEDED_SETTINGS,
   };
-  let org = (await read("hoa_organizations", { filter: { slug: { _eq: TEST_COMMUNITY.slug } }, fields: "id,slug,is_demo,stripe_connect_account_id,payments_test_mode", limit: 1 }))[0];
+  let org = (await read("hoa_organizations", { filter: { slug: { _eq: TEST_COMMUNITY.slug } }, fields: "id,slug,is_demo,stripe_connect_account_id,connect_onboarding_status,payments_test_mode", limit: 1 }))[0];
   const created = !org;
   if (org?.is_demo) throw new Error("The test community's slug belongs to a demo community: refusing.");
   if (!org) {
@@ -261,10 +261,14 @@ export async function seedTestCommunity(ctx: SeedCtx, opts: SeedOptions): Promis
     ctx.log(org.stripe_connect_account_id ? `  connected account ${org.stripe_connect_account_id} kept` : "  (dry) create a test-mode connected account");
   } else {
     const acct = await opts.ensureConnect(org.stripe_connect_account_id ?? null);
-    if (acct.id !== org.stripe_connect_account_id || !acct.chargesEnabled) {
+    // The field's values are none | pending | restricted | active (as the
+    // account.updated webhook writes them); Setup › Payouts reads "active" as
+    // connected. 1.11 wrote "complete", which read as "Not connected" (review 1.9).
+    const onboarding = acct.chargesEnabled ? "active" : "pending";
+    if (acct.id !== org.stripe_connect_account_id || !acct.chargesEnabled || org.connect_onboarding_status !== onboarding) {
       await write(`connected account ${acct.id} (charges ${acct.chargesEnabled ? "on" : "not yet on"})`, "PATCH", `/items/hoa_organizations/${orgId}`, {
         stripe_connect_account_id: acct.id,
-        connect_onboarding_status: acct.chargesEnabled ? "complete" : "pending",
+        connect_onboarding_status: onboarding,
         connect_charges_enabled: acct.chargesEnabled,
         connect_payouts_enabled: acct.payoutsEnabled,
       });

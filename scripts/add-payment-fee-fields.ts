@@ -26,8 +26,8 @@
  * Run with: pnpm add:payment-fee-fields           (dry run: reports only)
  *           pnpm add:payment-fee-fields --apply   (writes the schema)
  * Requires: DIRECTUS_URL, DIRECTUS_STATIC_TOKEN (admin token). After --apply:
- * set PAYMENT_FEE_FIELDS=1 (the reads and writes that name these fields, the
- * test mode ones included, wait for it) and run `pnpm generate:types`. Idempotent: what exists is skipped.
+ * run `pnpm generate:types`. The app reads these fields unconditionally (applied
+ * on the live instance 2026-12-11). Idempotent: what exists is skipped.
  */
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -170,7 +170,7 @@ async function main(): Promise<void> {
   await transactions();
   await organizations();
   await methods();
-  console.log(`\n✅ Done.${APPLY ? " Next: set PAYMENT_FEE_FIELDS=1, then pnpm generate:types" : ""}`);
+  console.log(`\n✅ Done.${APPLY ? " Next: pnpm generate:types" : ""}`);
 }
 
 main().catch((e) => {

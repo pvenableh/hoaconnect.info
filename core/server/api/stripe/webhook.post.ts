@@ -5,11 +5,10 @@ import type { PaymentTransaction } from '#core/types/directus';
 import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shared/ledger/entries';
 import { planChargeRefund } from '#core/shared/billing/refund';
 import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-booking';
-import { feeFieldsOn } from '#core/server/utils/pay-quote';
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
 import { parseChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, reverseTransaction } from '#core/server/utils/allocations';
-import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from '#core/shared/funds/backfill';
+import { ALLOCATION_MARK, BACKFILL_TX_FIELDS, isAllocationBooking } from '#core/shared/funds/backfill';
 import { fundsDedupeKeysOn, isRecordNotUnique } from '#core/shared/funds/dedupe';
 import { operatingFundId } from '#core/server/utils/funds';
 import type { AllocLine } from '#core/shared/funds/allocate';
@@ -285,18 +284,27 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		// payment request's amount_paid.
 		// A bank payment wrote a `pending` row at `processing` (spec-payments-exact
 		// §3): that same row is flipped and booked below, so the guard looks for
-		// it too.
+		// it too. So is a `failed` row that never booked anything: a declined
+		// card, or a bank payment that failed while clearing, then paid again on
+		// the same intent (one intent per sheet, 1.3). Its UNIQUE intent id
+		// would refuse a new row and the payment would go unbooked (review 1.9).
 		const existing = (await directus.request(
 			readItems('payment_transactions', {
 				filter: {
 					stripe_payment_intent_id: { _eq: paymentIntent.id },
-					status: { _in: ['succeeded', 'pending'] },
+					status: { _in: ['succeeded', 'pending', 'failed'] },
 				},
 				fields: BACKFILL_TX_FIELDS as any,
 				limit: 1,
 			})
 		)) as any[];
-		const pendingRow = existing?.[0]?.status === 'pending' ? existing[0] : null;
+		const head = existing?.[0];
+		if (head?.status === 'failed' && isAllocationBooking(head.metadata)) {
+			// A payment booked, then returned by the bank: an old success redelivered.
+			console.log(`Payment intent ${paymentIntent.id} was returned — not booked again`);
+			return;
+		}
+		const pendingRow = head?.status === 'pending' || head?.status === 'failed' ? head : null;
 		if (existing?.length && !pendingRow) {
 			// A resend after a delivery that wrote the transaction and then failed
 			// to book its allocations (that delivery threw, so Stripe resent):
@@ -350,17 +358,12 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			stripe_payment_intent_id: paymentIntent.id,
 			stripe_customer_id: (paymentIntent.customer as string) || null,
 			receipt_email: paymentIntent.receipt_email,
-			// The fee fields exist once add-payment-fee-fields is applied (PAYMENT_FEE_FIELDS=1).
 			// The gross stays in `amount`; the fee is its own field. `processing_fee` is retired.
-			...(feeFieldsOn()
-				? {
-						convenience_fee: fee.convenienceFeeCents / 100,
-						absorbed_fee: fee.absorbedFeeCents / 100,
-						platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
-					}
-				: {}),
-			// Test rows stay out of platform revenue (spec §7); same gate, same script.
-			...(paymentModeFieldsOn() ? { livemode: paymentIntent.livemode === true } : {}),
+			convenience_fee: fee.convenienceFeeCents / 100,
+			absorbed_fee: fee.absorbedFeeCents / 100,
+			platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
+			// Test rows stay out of platform revenue (spec §7).
+			livemode: paymentIntent.livemode === true,
 			// Marked as booked through allocations: a resend after a failed
 			// allocation finishes the booking (completeBooking).
 			metadata: { ...(paymentIntent.metadata ?? {}), [ALLOCATION_MARK]: '1' } as unknown as PaymentTransaction['metadata'],
@@ -406,6 +409,9 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 					date: allocationDate(paymentIntent.created ? paymentIntent.created * 1000 : null),
 					amountCents: fee.allocCents,
 					chargeIds: chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : [],
+					// The pending row was flipped by an update, which a racing
+					// delivery passes too: the allocation rows are the guard.
+					...(pendingRow ? { concurrentBooking: true } : {}),
 				})
 			: null;
 
@@ -469,39 +475,44 @@ async function handlePaymentIntentProcessing(directus: ReturnType<typeof getType
 	const metadata = paymentIntent.metadata || {};
 	if (metadata.kind === 'ai_credits') return;
 
-	const prior = await transactionOfIntent(directus, paymentIntent.id, ['id', 'status']);
-	if (prior) {
+	const prior = await transactionOfIntent(directus, paymentIntent.id, ['id', 'status', 'pending_since', 'stripe_charge_id', 'metadata']);
+	// A new attempt on the same intent after a decline (the row never cleared)
+	// or after a bank failure on another charge goes back to pending; an old
+	// `processing` redelivered after its own outcome changes nothing.
+	const latestCharge = idOf(paymentIntent.latest_charge);
+	const retry =
+		prior?.status === 'failed' &&
+		!isAllocationBooking(prior.metadata) &&
+		(prior.pending_since == null || (latestCharge != null && latestCharge !== prior.stripe_charge_id));
+	if (prior && !retry) {
 		console.log(`Payment intent ${paymentIntent.id} already recorded (${prior.status}) — skipping`);
 		return;
 	}
 	const chargeIds = parseChargeIds(metadata.charge_ids);
 	const fee = splitIntentFee(paymentIntent.amount, metadata);
 	try {
-		await directus.request(
-			createItem('payment_transactions', {
-				status: 'pending' as const,
-				organization: metadata.organization_id || null,
-				member: metadata.member_id || null,
-				payment_request: metadata.payment_request_id || chargeIds[0] || null,
-				amount: paymentIntent.amount / 100,
-				currency: paymentIntent.currency,
-				description: paymentIntent.description || '',
-				stripe_payment_intent_id: paymentIntent.id,
-				stripe_customer_id: (paymentIntent.customer as string) || null,
-				receipt_email: paymentIntent.receipt_email,
-				...(feeFieldsOn()
-					? {
-							convenience_fee: fee.convenienceFeeCents / 100,
-							absorbed_fee: fee.absorbedFeeCents / 100,
-							platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
-							pending_since: new Date().toISOString(),
-						}
-					: {}),
-				...(paymentModeFieldsOn() ? { livemode: paymentIntent.livemode === true } : {}),
-				// No allocation mark: nothing is booked until it clears.
-				metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
-			})
-		);
+		const pendingData = {
+			status: 'pending' as const,
+			organization: metadata.organization_id || null,
+			member: metadata.member_id || null,
+			payment_request: metadata.payment_request_id || chargeIds[0] || null,
+			amount: paymentIntent.amount / 100,
+			currency: paymentIntent.currency,
+			description: paymentIntent.description || '',
+			stripe_payment_intent_id: paymentIntent.id,
+			stripe_customer_id: (paymentIntent.customer as string) || null,
+			receipt_email: paymentIntent.receipt_email,
+			convenience_fee: fee.convenienceFeeCents / 100,
+			absorbed_fee: fee.absorbedFeeCents / 100,
+			platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
+			pending_since: new Date().toISOString(),
+			livemode: paymentIntent.livemode === true,
+			// No allocation mark: nothing is booked until it clears.
+			metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
+			...(retry ? { stripe_charge_id: latestCharge } : {}),
+		};
+		if (retry) await directus.request(updateItem('payment_transactions', prior.id, pendingData));
+		else await directus.request(createItem('payment_transactions', pendingData));
 	} catch (err) {
 		if (isRecordNotUnique(err)) {
 			console.log(`Payment intent ${paymentIntent.id} recorded by a concurrent delivery — skipping duplicate`);
@@ -542,7 +553,7 @@ async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDir
 				amount: paymentIntent.amount / 100,
 				currency: paymentIntent.currency,
 				stripe_payment_intent_id: paymentIntent.id,
-				...(paymentModeFieldsOn() ? { livemode: paymentIntent.livemode === true } : {}),
+				livemode: paymentIntent.livemode === true,
 				metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
 			})
 		);
@@ -571,12 +582,25 @@ async function handleChargeFailed(directus: ReturnType<typeof getTypedDirectus>,
 	else console.log(`Charge ${charge.id}: transaction already ${prior.status} — nothing to do`);
 }
 
-/** What a returned payment or a dispute reads of its transaction; the fee fields once applied. */
+/** What a returned payment or a dispute reads of its transaction. */
 const returnTxFields = () => [
 	'id', 'status', 'organization', 'member', 'amount', 'net_amount', 'currency', 'description', 'metadata',
-	'stripe_payment_intent_id', 'stripe_charge_id', 'livemode',
-	...(feeFieldsOn() ? ['convenience_fee', 'disputed'] : []),
+	'stripe_payment_intent_id', 'stripe_charge_id', 'stripe_payment_method', 'livemode', 'convenience_fee', 'disputed',
 ];
+
+/**
+ * An ACH return after the payment succeeded reaches us as a dispute: "If this
+ * happens, Stripe creates a dispute with a reason of" one of these
+ * (https://docs.stripe.com/payments/ach-direct-debit, Transaction failures,
+ * read 2026-12-11). The money is already gone; it is booked as a returned
+ * payment, not an open dispute.
+ */
+const ACH_RETURN_DISPUTE_REASONS = new Set(['insufficient_funds', 'incorrect_account_details', 'bank_cannot_process']);
+export function isAchReturnDispute(dispute: Pick<Stripe.Dispute, 'reason'> & { payment_method_details?: { type?: string } | null }, tx: { stripe_payment_method?: string | null; metadata?: unknown } | null): boolean {
+	if (!ACH_RETURN_DISPUTE_REASONS.has(String(dispute.reason))) return false;
+	const type = dispute.payment_method_details?.type ?? tx?.stripe_payment_method ?? null;
+	return type === 'us_bank_account';
+}
 
 const idOf = (v: unknown): string | null =>
 	v == null ? null : typeof v === 'string' ? v : typeof v === 'object' && (v as { id?: unknown }).id != null ? String((v as { id: unknown }).id) : null;
@@ -651,7 +675,7 @@ async function takeBack(
 async function postReturnedPaymentFee(directus: ReturnType<typeof getTypedDirectus>, tx: any): Promise<number> {
 	const orgId = idOf(tx.organization);
 	const memberId = idOf(tx.member);
-	if (!orgId || !memberId || !feeFieldsOn()) return 0;
+	if (!orgId || !memberId) return 0;
 	const [org] = (await directus.request(
 		readItems('hoa_organizations', { filter: { id: { _eq: orgId } }, fields: ['returned_payment_fee'] as any, limit: 1 })
 	)) as Array<{ returned_payment_fee?: number | string | null }>;
@@ -757,10 +781,6 @@ async function returnPayment(
  */
 async function handleDispute(directus: ReturnType<typeof getTypedDirectus>, dispute: Stripe.Dispute, type: string) {
 	console.log('Dispute:', type, dispute.id, dispute.status);
-	if (!feeFieldsOn()) {
-		console.log(`Dispute ${dispute.id}: the disputed field is not applied yet — nothing recorded`);
-		return;
-	}
 	const tx = await transactionOfDispute(directus, dispute, returnTxFields());
 	if (!tx) {
 		console.log(`Dispute ${dispute.id}: no transaction for this payment — nothing to do`);
@@ -771,6 +791,20 @@ async function handleDispute(directus: ReturnType<typeof getTypedDirectus>, disp
 	const testMode = tx.livemode === false ? { testMode: true } : {};
 	const amount = (dispute.amount ?? 0) / 100;
 	const current = tx.disputed ?? 'none';
+
+	if (isAchReturnDispute(dispute as any, tx)) {
+		// Booked once, on whichever event comes first; `disputed = 'lost'` is
+		// the guard, written after the money (returnPayment's own guard is the
+		// status).
+		if (current === 'lost') {
+			console.log(`ACH return ${dispute.id} already booked — skipping`);
+			return;
+		}
+		if (tx.status === 'succeeded') await returnPayment(directus, tx, { afterSuccess: true });
+		else console.log(`ACH return ${dispute.id}: transaction already ${tx.status}`);
+		await directus.request(updateItem('payment_transactions', tx.id, { disputed: 'lost' } as any));
+		return;
+	}
 
 	if (type === 'charge.dispute.created') {
 		if (current !== 'none') {
@@ -874,7 +908,7 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 			// net the transaction still holds — never put the gross back over it,
 			// or a redelivered refund would reverse the money a second time.
 			const netAlreadySet = transaction.net_amount != null;
-			const stripeFee = feeFieldsOn() && stripe ? await stripeFeeOf(stripe, charge, account) : null;
+			const stripeFee = stripe ? await stripeFeeOf(stripe, charge, account) : null;
 			await directus.request(
 				updateItem('payment_transactions', transaction.id, {
 					stripe_charge_id: charge.id,
@@ -884,13 +918,9 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 						charge.payment_method_details?.card?.last4 ||
 						charge.payment_method_details?.us_bank_account?.last4 ||
 						null,
-					// `processing_fee` is retired; the fee fields (when applied) say what each part was.
-					...(feeFieldsOn()
-						? {
-								platform_fee: (charge.application_fee_amount ?? 0) / 100,
-								...(stripeFee != null ? { stripe_fee: stripeFee } : {}),
-							}
-						: {}),
+					// `processing_fee` is retired; the fee fields say what each part was.
+					platform_fee: (charge.application_fee_amount ?? 0) / 100,
+					...(stripeFee != null ? { stripe_fee: stripeFee } : {}),
 					...(netAlreadySet ? {} : { net_amount: charge.amount_captured / 100 }),
 				})
 			);
@@ -1560,7 +1590,7 @@ async function expectedModeOf(directus: ReturnType<typeof getTypedDirectus>, ev:
 		return md.organization_id ? stripeModeFor(md.organization_id) : platformStripeMode();
 	}
 	const account = ev.type === 'account.updated' ? object.id : ev.type.startsWith('payout.') ? ev.account : undefined;
-	if (account && paymentModeFieldsOn()) {
+	if (account) {
 		const [org] = (await directus.request(
 			readItems('hoa_organizations', {
 				filter: { stripe_connect_account_id: { _eq: account } },

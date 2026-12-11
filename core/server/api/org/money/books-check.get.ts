@@ -16,12 +16,12 @@ export default defineEventHandler(async (event) => {
   if (!orgId) await requireMoneyRead(event); // 401, then 400
   await requireUserSession(event);
 
-  const feeFields = paymentModeFieldsOn();
   const read = await readItemsBatch<string>({
     members: orgMembersSpec(orgId),
-    ...booksReadSpecs(orgId, { feeFields }),
+    ...booksReadSpecs(orgId),
   });
-  await requireMoneyReadFrom(event, read.members, seatsOfMembers(read.members, orgId));
+  const members = read.members ?? [];
+  await requireMoneyReadFrom(event, members, seatsOfMembers(members, orgId));
   await requireModule(event, orgId, "payments");
 
   const rows: BooksRows = {
@@ -34,6 +34,6 @@ export default defineEventHandler(async (event) => {
     members: read.people as any[],
   };
   const org = (read.org?.[0] ?? null) as { payments_test_mode?: boolean | null } | null;
-  const result = checkBooks(rows, { mode: modeOfOrg(feeFields ? org : null, isStripeLiveMode()) });
+  const result = checkBooks(rows, { mode: modeOfOrg(org, isStripeLiveMode()) });
   return { checkedAt: new Date().toISOString(), ...result };
 });

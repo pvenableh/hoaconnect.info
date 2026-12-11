@@ -16,6 +16,7 @@
  * "This month" is the community's month: `today` is its wall-clock day
  * (localIsoDate), and allocation and due dates are calendar days.
  */
+import { modeOfRow } from "#core/shared/billing/stripe-mode";
 import { calendarDayOf } from "../calendar-day";
 import { cents, fromCents } from "./charge-corrections";
 
@@ -107,8 +108,9 @@ export function summariseMoney(input: {
     if (a.kind === "credit_applied" && !a.payment_request) return false;
     const tx = a.transaction;
     if (tx?.status && !SETTLED.has(tx.status)) return false;
-    // `livemode` defaults to false (test): a row that never said is a test row.
-    if (mode && tx && (tx.livemode === true ? "live" : "test") !== mode) return false;
+    // A Stripe row of the other mode is not this community's money; a row that
+    // never said (a cheque, a mirror) follows the community.
+    if (mode && tx && modeOfRow(tx, mode) !== mode) return false;
     return true;
   });
 
@@ -189,7 +191,7 @@ export function activityOf(txs: readonly ActivityTransaction[], mode: "test" | "
   for (const t of txs) {
     const status = t.status === "refunded" ? "succeeded" : t.status;
     if (status !== "succeeded" && status !== "pending" && status !== "failed") continue;
-    if (mode && (t.livemode === true ? "live" : "test") !== mode) continue;
+    if (mode && modeOfRow(t, mode) !== mode) continue;
     const date = t.received_on || t.date_created;
     if (!date) continue;
     const m = t.member && typeof t.member === "object" ? t.member : null;

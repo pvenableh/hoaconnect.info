@@ -155,6 +155,12 @@ describe("checkBooks", () => {
     expect(ids(failureOf(rows, 7, "live"))).toEqual(["t1"]);
   });
 
+  it("rule 8: a bank payment over $375 keeps Stripe's cost (owner's fee + the absorbed gap) with no stripe_fee yet: clean", () => {
+    const rows = clean();
+    Object.assign(rows.transactions[1], { convenience_fee: "3.00", absorbed_fee: "2.00", platform_fee: "5.00", stripe_fee: null });
+    expect(failing(rows)).not.toContain(8);
+  });
+
   it("rule 8: dues money in the platform fee (the old 2%)", () => {
     const rows = clean();
     rows.transactions[1].platform_fee = "1.40"; // 2% of a $70 cheque-sized payment with no fee at all
@@ -169,9 +175,8 @@ describe("checkBooks", () => {
 });
 
 describe("booksReadSpecs", () => {
-  it("reads the fee fields only once they exist", () => {
-    expect(booksReadSpecs("o", { feeFields: false }).transactions.fields).not.toContain("convenience_fee");
-    expect(booksReadSpecs("o", { feeFields: true }).transactions.fields).toEqual(expect.arrayContaining(["convenience_fee", "platform_fee", "stripe_fee", "livemode"]));
-    expect(booksReadSpecs("o", { feeFields: true }).org.fields).toContain("payments_test_mode");
+  it("reads the fee and mode fields", () => {
+    expect(booksReadSpecs("o").transactions.fields).toEqual(expect.arrayContaining(["convenience_fee", "platform_fee", "stripe_fee", "livemode"]));
+    expect(booksReadSpecs("o").org.fields).toContain("payments_test_mode");
   });
 });

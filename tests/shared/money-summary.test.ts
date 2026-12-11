@@ -84,6 +84,14 @@ describe("summariseMoney", () => {
     expect(summariseMoney({ ...base, mode: null, charges, allocations: rows }).collected.amount).toBe(100);
   });
 
+  it("a row with no livemode (a cheque recorded by hand) counts in either mode", () => {
+    const rows = [alloc("payment", 40, "2026-12-04", "c1", { status: "succeeded", livemode: null })];
+    const charges = [charge("c1", "2026-12-01", 100)];
+    expect(summariseMoney({ ...base, mode: "live", charges, allocations: rows }).collected.amount).toBe(40);
+    expect(summariseMoney({ ...base, mode: "test", charges, allocations: rows }).collected.amount).toBe(40);
+    expect(activityOf([{ id: "t", status: "succeeded", amount: "40.00", date_created: "2026-12-04T10:00:00Z", livemode: null }] as any, "live")).toHaveLength(1);
+  });
+
   it("keeps month edges: the 1st and the last day are in, the days either side are out", () => {
     const r = summariseMoney({
       ...base,

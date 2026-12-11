@@ -185,17 +185,3 @@ describe("a card payment with the owner's fee (fields applied)", () => {
     expect(ledger("payment_refunded")[1]!.payload).toMatchObject({ amount: 7.5, processing_fee_refunded: 7.5 });
   });
 });
-
-describe("with PAYMENT_FEE_FIELDS off (the script is not applied)", () => {
-  it("writes none of the new fields, yet still allocates the dues only and keeps the fee on the receipt", async () => {
-    await deliver(intentEvent());
-    await deliver(chargeEvent("charge.succeeded"));
-
-    expect(allocs().filter((r) => r.kind === "credit")).toEqual([]);
-    expect(sum()).toBe(25000);
-    for (const f of ["convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "processing_fee"]) expect(txn()).not.toHaveProperty(f);
-    expect(txn()).toMatchObject({ amount: 257.5, stripe_payment_method: "card" });
-    expect(retrieve).not.toHaveBeenCalled();
-    expect(receipts[0]).toMatchObject({ feeCents: 750 });
-  });
-});

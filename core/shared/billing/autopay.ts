@@ -5,14 +5,18 @@
  * - A run happens on a charge's due date, never early, and takes the member's
  *   open charges in scope that are due on or before that day.
  * - Scope `dues` (default) is monthly dues and their late fees; `all` is every
- *   charge. A run over the ceiling charges nothing and tells the owner and the
- *   treasurer.
+ *   charge. The ceiling is a calendar-month total (plan §10 item 5): a run that
+ *   would take the month's autopay past it charges nothing and tells the owner
+ *   and the treasurer.
  * - A run whose amount differs from the previous run under the same
  *   authorization (or the first run) needs a written notice at least 10 days
  *   ahead. Sent late, the run moves to notice + 10 days, and the charges it
  *   holds are not late meanwhile (`held`). Every run gets a 3-day reminder.
- * - A failed run is retried once, 3 days later; a failed retry stops and tells
- *   the owner and the treasurer. A retry is not a changed amount.
+ * - A failed run is retried once, 3 days later, and the owner is told it
+ *   failed and when it will be tried again; a failed retry stops and tells the
+ *   owner and the treasurer. A retry is not a changed amount.
+ * - The charges a run takes today are not late today: the worker posts late
+ *   fees before it charges (`held`).
  *
  * Notices are decided from what was already sent (`history.notices`), so a
  * second pass the same day sends nothing.
@@ -20,7 +24,7 @@
 import type { ChargeLike, MethodLike } from "./engine";
 
 export type AutopayScope = "dues" | "all";
-export type AutopayNoticeKind = "ten_day" | "three_day" | "failed_stop" | "over_ceiling";
+export type AutopayNoticeKind = "ten_day" | "three_day" | "failed_retry" | "failed_stop" | "over_ceiling";
 
 /** One autopay attempt under an authorization, read from Stripe's PaymentIntents. */
 export interface AutopayAttempt {
@@ -38,7 +42,7 @@ export interface AutopayAttempt {
 export interface AutopayNoticeRecord {
   member: string;
   kind: AutopayNoticeKind;
-  /** The run the notice announced (ten_day, three_day) or the failed run's day (failed_stop). */
+  /** The run the notice announced (ten_day, three_day) or the failed run's day (failed_retry, failed_stop). */
   runOn: string;
   amountCents: number;
   charges: string[];
@@ -78,7 +82,7 @@ export interface AutopayNotice {
 export interface AutopayPlan {
   runs: AutopayRun[];
   notices: AutopayNotice[];
-  /** Charges waiting on an autopay notice: due, but not late. */
+  /** Charges waiting on an autopay notice, or charged today: due, but not late. */
   held: string[];
 }
 
@@ -104,6 +108,8 @@ function dayNumber(iso: string): number {
 function addDays(iso: string, n: number): string {
   return new Date((dayNumber(iso) + n) * 86_400_000).toISOString().slice(0, 10);
 }
+/** YYYY-MM of a day. */
+const monthOf = (iso: string): string => iso.slice(0, 7);
 const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
 
 /** In scope: `dues` is monthly dues and the late fees on them; `all` is everything. */
@@ -165,6 +171,10 @@ export function planAutopay(
       if (!remaining.length) continue;
       remaining.forEach((id) => blocked.add(id));
       const retry = attempts.find((a) => a.retryOf === f.date);
+      // The first failure: the owner hears it failed and when it is tried again.
+      if (!retry && !notices.some((n) => n.kind === "failed_retry" && n.runOn === f.date)) {
+        plan.notices.push({ kind: "failed_retry", member, method: m.id, runOn: f.date, amountCents: f.amountCents, charges: remaining, to: "owner" });
+      }
       if (retry) {
         if (retry.status === "failed" && !notices.some((n) => n.kind === "failed_stop" && n.runOn === f.date)) {
           plan.notices.push({ kind: "failed_stop", member, method: m.id, runOn: f.date, amountCents: f.amountCents, charges: remaining, to: "owner_and_treasurer" });
@@ -175,6 +185,7 @@ export function planAutopay(
         const list = remaining.map((id) => byId.get(id)!).sort(byDue);
         const totalCents = list.reduce((s, c) => s + cents(c.amount_remaining), 0);
         plan.runs.push({ member, method: m.id, charges: list.map((c) => c.id), total: totalCents / 100, totalCents, runOn: today, retryOf: f.date });
+        plan.held.push(...list.map((c) => c.id));
         attemptedToday.add(member);
       }
     }
@@ -193,9 +204,13 @@ export function planAutopay(
     const totalCents = group.reduce((s, c) => s + cents(c.amount_remaining), 0);
     if (totalCents <= 0) continue;
 
-    // Over the owner's ceiling: no charge; the owner and treasurer hear once.
+    // Over the owner's monthly ceiling: no charge; the owner and treasurer hear
+    // once. What autopay already took (or is clearing) in the run's month counts.
     const ceiling = m.autopay_ceiling;
-    if (ceiling != null && Number(ceiling) > 0 && totalCents > cents(ceiling)) {
+    const spentThisMonth = attempts
+      .filter((a) => a.status !== "failed" && monthOf(a.date) === monthOf(nominal))
+      .reduce((s, a) => s + a.amountCents, 0);
+    if (ceiling != null && Number(ceiling) > 0 && spentThisMonth + totalCents > cents(ceiling)) {
       if (nominal <= today && !notices.some((n) => n.kind === "over_ceiling" && n.amountCents === totalCents && sameSet(n.charges, ids))) {
         plan.notices.push({ kind: "over_ceiling", member, method: m.id, runOn: nominal, amountCents: totalCents, charges: ids, to: "owner_and_treasurer" });
       }
@@ -219,6 +234,7 @@ export function planAutopay(
 
     if (runOn <= today) {
       plan.runs.push({ member, method: m.id, charges: ids, total: totalCents / 100, totalCents, runOn: today, retryOf: null });
+      plan.held.push(...ids);
       continue;
     }
     // Waiting on a notice: what is already due is not late.

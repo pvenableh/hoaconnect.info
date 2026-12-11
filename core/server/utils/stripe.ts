@@ -41,16 +41,6 @@ export function platformStripeMode(): StripeMode {
   return isStripeLiveMode() ? "live" : "test";
 }
 
-/**
- * Whether `hoa_organizations.payments_test_mode` and
- * `payment_transactions.livemode` exist yet. They come with
- * scripts/add-payment-fee-fields.ts, so they share its gate
- * (PAYMENT_FEE_FIELDS=1); until then nothing reads or writes them and every
- * community runs in the platform's mode.
- */
-export const paymentModeFieldsOn = (env: Record<string, string | undefined> = process.env): boolean =>
-  env.PAYMENT_FEE_FIELDS === "1";
-
 export function getStripeSecretKeyForMode(mode: StripeMode): string {
   const config = useRuntimeConfig();
   const key = mode === "live" ? config.stripeSecretKeyLive : config.stripeSecretKeyTest;
@@ -88,7 +78,6 @@ export function getStripe(): Stripe {
  */
 export async function stripeModeFor(orgId: string): Promise<StripeMode> {
   const platformLive = isStripeLiveMode();
-  if (!paymentModeFieldsOn()) return modeOfOrg(null, platformLive);
   let org: OrgModeFields | null;
   try {
     org = (await getTypedDirectus().request(

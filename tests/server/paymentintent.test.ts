@@ -377,39 +377,17 @@ describe("whose charge this is", () => {
   });
 });
 
-describe("a payment that is not a community charge (unchanged)", () => {
+describe("a payment that names no community charge", () => {
   beforeEach(() => {
     body = { amount: 1234, email: "resident@example.com", organizationId: ORG };
   });
 
-  it("charges the body's amount on the platform, with no module check, no read and no key", async () => {
-    await handler(event);
-    expect(created().amount).toBe(1234);
-    expect(created().transfer_data).toBeUndefined();
-    expect(created().application_fee_amount).toBeUndefined();
-    expect(created().automatic_payment_methods).toEqual({ enabled: true });
-    expect(created().metadata).toMatchObject({ organization_id: ORG, member_id: MEMBER, payment_request_id: "" });
-    expect(opts()).toBeUndefined();
-    expect(requireModule).not.toHaveBeenCalled();
-    expect(readItemsBatch).not.toHaveBeenCalled();
-  });
-
-  it("card can be saved for later", async () => {
-    body.paymentType = "card";
-    body.saveCard = true;
-    await handler(event);
-    expect(created().payment_method_types).toEqual(["card"]);
-    expect(created().setup_future_usage).toBe("on_session");
-  });
-
-  it("refuses under 50¢, with no amount, or as another member", async () => {
-    body.amount = 10;
+  // It used to go to the platform's account with the community's ids, and the
+  // webhook booked it as the member's credit there (review 1.9).
+  it("is refused: nothing reaches Stripe", async () => {
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400, data: { reason: "no_charges" } });
+    body.routeDuesToConnect = true;
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
-    delete body.amount;
-    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
-    body.amount = 1234;
-    body.memberId = OWNER;
-    await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
     expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
@@ -477,17 +455,6 @@ describe("test mode per community", () => {
     }
   });
 
-  it("before the fields are applied the flag is not read: the platform's mode stands", async () => {
-    process.env.STRIPE_MODE = "live";
-    delete process.env.PAYMENT_FEE_FIELDS;
-    try {
-      await handler(event);
-      expect(directusRequest.mock.calls.some(([op]) => op?.collection === "hoa_organizations")).toBe(false);
-      expect(stripeKeys).toEqual(["sk_live_x"]);
-    } finally {
-      restore();
-    }
-  });
 });
 
 describe("one intent per sheet: the method changes, the intent is updated", () => {

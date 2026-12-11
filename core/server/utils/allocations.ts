@@ -144,10 +144,10 @@ export function allocationRows(lines: AllocLine[], ctx: AllocContext, dedupe: bo
  * "replayed" when a unique key refused them: another delivery of the same
  * work already booked these rows.
  */
-async function writeRows(directus: Client, lines: AllocLine[], ctx: AllocContext): Promise<"written" | "replayed" | "none"> {
+async function writeRows(directus: Client, lines: AllocLine[], ctx: AllocContext, dedupe: boolean = fundsDedupeKeysOn()): Promise<"written" | "replayed" | "none"> {
   if (!lines.length) return "none";
   try {
-    await directus.request(createItems("payment_allocations" as never, allocationRows(lines, ctx) as any));
+    await directus.request(createItems("payment_allocations" as never, allocationRows(lines, ctx, dedupe) as any));
     return "written";
   } catch (e) {
     if (!isRecordNotUnique(e)) throw e;
@@ -291,6 +291,16 @@ export async function allocateTransaction(
     order?: ApplyOrder;
     /** The split, when the caller already made it: written as given. */
     lines?: AllocLine[];
+    /**
+     * Two deliveries may book this same transaction at once (a pending bank
+     * payment flipped to succeeded: no unique insert stands in front of it).
+     * The rows always carry their keys, whatever FUNDS_DEDUPE_KEYS says (the
+     * field is live on every instance that has pending rows), and the
+     * transaction's own rows are looked for after the charges are read: a
+     * delivery that read charges another one already settled would split
+     * differently, so its keys would not collide (spec-payments-exact §3).
+     */
+    concurrentBooking?: boolean;
   },
 ): Promise<{ lines: AllocLine[]; creditCents: number; paidChargeIds: string[]; replayed: boolean }> {
   let charges: AllocChargeRow[];
@@ -322,19 +332,32 @@ export async function allocateTransaction(
       operatingFundId: fundId,
     }));
   }
-  if ((await writeRows(directus, lines, input)) === "replayed") {
-    // Another delivery booked this transaction and moves its charges: report
-    // what it booked, move nothing.
-    const stored = ((await directus.request(
+  const readBooked = async () =>
+    ((await directus.request(
       readItems("payment_allocations" as never, {
         filter: { transaction: { _eq: input.transactionId }, organization: { _eq: input.orgId }, kind: { _in: ["payment", "credit"] } },
         fields: ["kind", "amount", "payment_request", "fund"],
         limit: -1,
       } as any),
     )) ?? []) as StoredRow[];
+  const replayOf = (stored: StoredRow[]) => {
     const booked = stored.map(asLine);
     const credit = booked.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
     return { lines: booked, creditCents: credit, paidChargeIds: [], replayed: true };
+  };
+  if (input.concurrentBooking) {
+    // Rows are written before charges are settled, so a charge read as settled
+    // by this transaction means its rows are already there.
+    const already = await readBooked();
+    if (already.length) {
+      console.log(`[allocations] transaction ${input.transactionId}: already booked by another delivery`);
+      return replayOf(already);
+    }
+  }
+  if ((await writeRows(directus, lines, input, input.concurrentBooking ? true : fundsDedupeKeysOn())) === "replayed") {
+    // Another delivery booked this transaction and moves its charges: report
+    // what it booked, move nothing.
+    return replayOf(await readBooked());
   }
   const { paidChargeIds, excessLines } = await applyChargeUpdates(directus, input.orgId, lines, {
     trim: { ctx: input, operatingFundId: fundId },

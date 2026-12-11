@@ -8,7 +8,7 @@
  * Runs `checkBooks` (core/shared/money/books-check.ts) on each community's
  * rows and prints each rule green or the rows that break it. Exits 1 when any
  * rule fails, 2 when it cannot read. Needs DIRECTUS_URL and
- * DIRECTUS_STATIC_TOKEN; reads the fee and mode fields once PAYMENT_FEE_FIELDS=1.
+ * DIRECTUS_STATIC_TOKEN; reads the fee and mode fields.
  */
 import { createDirectus, readItems, rest, staticToken } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
@@ -27,7 +27,6 @@ const ONLY = (() => {
 })();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JSON_OUT = args.includes("--json");
-const FEE_FIELDS = process.env.PAYMENT_FEE_FIELDS === "1";
 // As core/server/utils/stripe.ts isStripeLiveMode.
 const PLATFORM_LIVE = (() => {
   const mode = (process.env.STRIPE_MODE || "").toLowerCase();
@@ -41,7 +40,7 @@ const read = async (spec: { collection: string; fields: string[]; filter: Record
   ((await directus.request(readItems(spec.collection as never, { fields: spec.fields, filter: spec.filter, limit: spec.limit } as never))) ?? []) as any[];
 
 async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }> {
-  const specs = booksReadSpecs(orgId, { feeFields: FEE_FIELDS });
+  const specs = booksReadSpecs(orgId);
   // One at a time: Directus reads queue anyway, and this is a script.
   const org = (await read(specs.org))[0];
   const rows: BooksRows = {
@@ -53,7 +52,7 @@ async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }
     transfers: await read(specs.transfers),
     members: await read(specs.people),
   };
-  return { org, result: checkBooks(rows, { mode: modeOfOrg(FEE_FIELDS ? org : null, PLATFORM_LIVE) }) };
+  return { org, result: checkBooks(rows, { mode: modeOfOrg(org, PLATFORM_LIVE) }) };
 }
 
 async function main() {

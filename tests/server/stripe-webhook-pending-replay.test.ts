@@ -145,6 +145,67 @@ describe("payment_intent.processing — replayed", () => {
   });
 });
 
+describe("payment_intent.succeeded after processing — racing, with FUNDS_DEDUPE_KEYS=0", () => {
+  // The flip is an update, which both deliveries pass: the allocation rows are
+  // the guard, keyed whatever the flag says (review 1.9).
+  it("two deliveries at the same instant book the payment once", async () => {
+    vi.stubEnv("FUNDS_DEDUPE_KEYS", "0");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver("payment_intent.processing.bank.json");
+    rawBody = fixture("payment_intent.succeeded.bank.json");
+    await Promise.all([handler({} as H3Event), handler({} as H3Event)]);
+    expect(txns()).toHaveLength(1);
+    expect(allocSum()).toBe(25000);
+    expect(allocs().filter((r) => r.kind === "credit")).toEqual([]);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+  });
+
+  it("a delivery that reads the charge already settled finds the rows and books nothing", async () => {
+    vi.stubEnv("FUNDS_DEDUPE_KEYS", "0");
+    await deliver("payment_intent.processing.bank.json");
+    await deliver("payment_intent.succeeded.bank.json");
+    // A second delivery that read the row while it was still pending.
+    tx().status = "pending";
+    await deliver("payment_intent.succeeded.bank.json");
+    expect(allocSum()).toBe(25000);
+    expect(allocs().filter((r) => r.kind === "credit")).toEqual([]);
+  });
+});
+
+describe("a new attempt on an intent that failed (review 1.9)", () => {
+  it("a declined attempt, then a success on the same intent: the failed row is booked", async () => {
+    // A decline at the sheet writes a failed row with nothing booked.
+    const declined = JSON.parse(fixture("payment_intent.payment_failed.bank.json"));
+    declined.data.object.latest_charge = "ch_declined";
+    rawBody = JSON.stringify(declined);
+    await handler({} as H3Event);
+    expect(tx()).toMatchObject({ status: "failed" });
+
+    await deliverTwice("payment_intent.processing.bank.json");
+    expect(txns()).toHaveLength(1);
+    expect(tx()).toMatchObject({ status: "pending", stripe_charge_id: "ch_3QfixtureBank" });
+
+    await deliverTwice("payment_intent.succeeded.bank.json");
+    expect(txns()).toHaveLength(1);
+    expect(tx()).toMatchObject({ status: "succeeded" });
+    expect(allocSum()).toBe(25000);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(receipts).toHaveLength(1);
+  });
+
+  it("an old success redelivered after the bank returned the payment books nothing", async () => {
+    await deliver("payment_intent.processing.bank.json");
+    await deliver("payment_intent.succeeded.bank.json");
+    await deliver("charge.failed.bank.json");
+    expect(tx()).toMatchObject({ status: "failed" });
+    const before = allocSum();
+    await deliver("payment_intent.succeeded.bank.json");
+    await deliver("payment_intent.processing.bank.json");
+    expect(tx()).toMatchObject({ status: "failed" });
+    expect(allocSum()).toBe(before);
+  });
+});
+
 describe("payment_intent.succeeded after processing — replayed", () => {
   it("flips the same row, books it once (fee apart), writes one ledger row and one receipt", async () => {
     await deliver("payment_intent.processing.bank.json");
@@ -299,6 +360,33 @@ describe("charge.dispute.* — replayed", () => {
     expect(disputes.map((d) => d.stage)).toEqual(["open", "lost"]);
     // A dispute is not a returned payment: no fee.
     expect(feeCharges()).toEqual([]);
+  });
+
+  // Stripe sends an ACH return after success as a dispute with a bank-failure
+  // reason (docs.stripe.com/payments/ach-direct-debit, Transaction failures).
+  it("an ACH return (dispute, insufficient_funds): booked as a returned payment once, fee posted, not an open dispute", async () => {
+    await deliverTwice("charge.dispute.created.ach-return.json", "charge.dispute.closed.ach-return.json");
+
+    expect(tx()).toMatchObject({ status: "failed", net_amount: 0, disputed: "lost" });
+    expect(allocs().filter((r) => r.kind === "refund")).toEqual([
+      expect.objectContaining({ payment_request: REQUEST, amount: -250, refund_ref: `fail:${PI}` }),
+    ]);
+    expect(allocSum()).toBe(0);
+    expect(request()).toMatchObject({ amount_paid: 0, amount_remaining: 250 });
+    expect(feeCharges()).toHaveLength(1);
+    expect(returned).toEqual([expect.objectContaining({ afterSuccess: true, feeAmount: 25 })]);
+    expect(disputes).toEqual([]);
+    expect(ledger("payment_refunded")).toHaveLength(1);
+  });
+
+  it("a card dispute with reason insufficient_funds stays a dispute", async () => {
+    tx().stripe_payment_method = "card";
+    const raw = JSON.parse(fixture("charge.dispute.created.ach-return.json"));
+    delete raw.data.object.payment_method_details;
+    rawBody = JSON.stringify(raw);
+    await handler({} as H3Event);
+    expect(tx()).toMatchObject({ disputed: "open", status: "succeeded" });
+    expect(returned).toEqual([]);
   });
 
   it("a dispute on a payment the app never booked is acknowledged and changes nothing", async () => {

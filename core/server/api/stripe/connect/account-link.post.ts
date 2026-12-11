@@ -38,8 +38,7 @@ export default defineEventHandler(async (event) => {
     const directus = getTypedDirectus();
     const org = (await directus.request(
       readItem('hoa_organizations', organizationId, {
-        // payments_test_mode exists once add-payment-fee-fields is applied (PAYMENT_FEE_FIELDS=1).
-        fields: ['id', 'stripe_connect_account_id', ...(paymentModeFieldsOn() ? ['payments_test_mode'] : [])] as any,
+        fields: ['id', 'stripe_connect_account_id', 'payments_test_mode'] as any,
       })
     )) as unknown as { id: string; stripe_connect_account_id?: string | null; payments_test_mode?: boolean | null };
 

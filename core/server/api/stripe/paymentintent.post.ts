@@ -98,11 +98,16 @@ export default defineEventHandler(async (event) => {
 		stripe = client;
 
 		const chargeIds = validatedData.chargeIds ?? (validatedData.paymentRequestId ? [validatedData.paymentRequestId] : []);
-		const isDues = chargeIds.length > 0 || !!validatedData.routeDuesToConnect;
+		// Every payment this route makes is a community charge, priced by the
+		// quote and routed to the community's account. The old amount-only path
+		// went to the platform's account yet carried the community's ids, so the
+		// webhook booked it as the member's credit there (review 1.9). AI credits
+		// have their own route (api/ai/credits/checkout).
+		if (!chargeIds.length) {
+			throw createError({ statusCode: 400, message: 'chargeIds is required', data: { reason: 'no_charges' } });
+		}
 
-		const { options: baseOptions, quote: quoted, idempotencyKey } = isDues
-			? await duesOptions(event, config, validatedData, organizationId, callerId, chargeIds)
-			: await platformOptions(validatedData, organizationId, callerId, config);
+		const { options: baseOptions, quote: quoted, idempotencyKey } = await duesOptions(event, config, validatedData, organizationId, callerId, chargeIds);
 
 		// Add description if provided
 		if (validatedData.description) {
@@ -111,7 +116,7 @@ export default defineEventHandler(async (event) => {
 
 		// Configure payment method types based on paymentType (a dues payment
 		// always names its method: the fee depends on it)
-		const paymentType = isDues ? (validatedData.method ?? validatedData.paymentType) : validatedData.paymentType;
+		const paymentType = validatedData.method ?? validatedData.paymentType;
 		if (paymentType === 'card') {
 			baseOptions.payment_method_types = ['card'];
 			if (validatedData.saveCard) {
@@ -139,7 +144,7 @@ export default defineEventHandler(async (event) => {
 
 		// Create the payment intent
 		const paymentIntent =
-			isDues && validatedData.paymentIntentId
+			validatedData.paymentIntentId
 				? await updateDuesIntent(stripe, validatedData.paymentIntentId, baseOptions, chargeIds)
 				: await stripe.paymentIntents.create(baseOptions, idempotencyKey ? { idempotencyKey } : undefined);
 
@@ -361,41 +366,14 @@ async function duesOptions(
 		}
 	}
 
-	const idempotencyKey = payIdempotencyKey({ orgId: organizationId, memberId, chargeIds, amountCents: q.totalCents, method });
+	const idempotencyKey = payIdempotencyKey({
+		orgId: organizationId,
+		memberId,
+		chargeIds,
+		amountCents: q.totalCents,
+		method,
+		extra: JSON.stringify([data.saveCard === true, data.email ?? '', data.description ?? '']),
+	});
 	return { options, quote: q, idempotencyKey };
 }
 
-/** A payment that is not a community charge: the amount is the body's, as before. */
-async function platformOptions(
-	data: PaymentIntentBody,
-	organizationId: string,
-	callerId: string | null | undefined,
-	config: ReturnType<typeof useRuntimeConfig>,
-): Promise<IntentPlan> {
-	if (!callerId || (data.memberId && data.memberId !== callerId)) {
-		throw createError({ statusCode: 403, message: 'You can only pay your own charges.' });
-	}
-	if (data.amount == null) {
-		throw createError({ statusCode: 400, message: 'amount is required' });
-	}
-	// Demo guardrail: never create a real charge for a public demo org.
-	if (await isDemoOrg(organizationId)) {
-		throw createError({ statusCode: 403, message: 'Payments are disabled in the demo.' });
-	}
-	return {
-		options: {
-			amount: data.amount,
-			currency: data.currency,
-			receipt_email: data.email,
-			statement_descriptor: statementDescriptor(config),
-			metadata: {
-				app: STRIPE_APP,
-				environment: process.env.NODE_ENV || 'development',
-				created_at: new Date().toISOString(),
-				organization_id: organizationId,
-				member_id: callerId,
-				payment_request_id: '',
-			},
-		},
-	};
-}

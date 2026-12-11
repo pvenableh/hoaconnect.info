@@ -4,9 +4,6 @@
  * Members and the community's admins. `testMode` is true when the community
  * runs Stripe in test mode, by its own flag or because the platform does; the
  * sheet loads Stripe.js with that mode's publishable key.
- *
- * Until scripts/add-payment-fee-fields.ts is applied (PAYMENT_FEE_FIELDS=1)
- * nothing is read: every community is in the platform's mode.
  */
 import { requireAdminAccess } from "#core/server/utils/admin-auth";
 

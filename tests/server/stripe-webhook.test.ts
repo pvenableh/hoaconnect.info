@@ -282,7 +282,7 @@ describe("payment_intent.succeeded", () => {
     );
     expect(lookup!.query.filter).toEqual({
       stripe_payment_intent_id: { _eq: "pi_1" },
-      status: { _in: ["succeeded", "pending"] },
+      status: { _in: ["succeeded", "pending", "failed"] },
     });
   });
 
@@ -546,7 +546,8 @@ describe("payout events", () => {
     );
 
     expect(res).toEqual({ received: true });
-    expect(directusRequest).not.toHaveBeenCalled();
+    // Only the community's mode is read (spec §7); nothing is written.
+    expect(directusRequest.mock.calls.every(([op]: any[]) => op?.cmd === "readItems" && op?.collection === "hoa_organizations")).toBe(true);
   });
 });
 

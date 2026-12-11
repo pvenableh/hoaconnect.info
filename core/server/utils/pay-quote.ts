@@ -16,17 +16,13 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { feeSettingsOf, type FeeSettings } from "#core/shared/billing/fee-settings";
 import { QUOTE_VERSION, QuoteError, quote, type PayMethod, type QuoteCharge, type QuoteInput, type Quote, type CardFunding } from "#core/shared/billing/quote";
 import type { ApplyOrder } from "#core/shared/funds/allocate";
+import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
-/**
- * Org fields the quote reads. The fee fields (`convenience_fee_*`) come with
- * package 1.2's schema script; until it is applied they are not read and the
- * platform defaults apply (fee-settings.ts).
- */
+/** Org fields the quote reads; a null fee field means the platform default (fee-settings.ts). */
 const ORG_FIELDS = ["id", "allocation_order", "state", "stripe_connect_account_id", "connect_charges_enabled", "payment_instructions"];
 export const FEE_FIELDS = ["convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps"];
-export const feeFieldsOn = (env: Record<string, string | undefined> = process.env): boolean => env.PAYMENT_FEE_FIELDS === "1";
 
 export interface PayContext {
   charges: QuoteCharge[];
@@ -39,6 +35,8 @@ export interface PayContext {
   connectChargesEnabled: boolean;
   /** The no-fee way to pay (a cheque), as the community wrote it. */
   paymentInstructions?: string | null;
+  /** Charges with a bank payment on its way: never paid a second time (spec §3). */
+  onTheirWay?: Set<string>;
 }
 
 const idOf = (v: unknown): string | null =>
@@ -61,6 +59,12 @@ export async function readPayContext(orgId: string, memberId: string): Promise<P
         fields: ["member", "payment_request", "amount"],
         limit: 2000,
       },
+      pending: {
+        collection: "payment_transactions",
+        filter: { organization: { _eq: orgId }, member: { _eq: memberId }, status: { _eq: "pending" } },
+        fields: [...PENDING_TX_FIELDS],
+        limit: 200,
+      },
       operating: {
         collection: "finance_funds",
         filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } },
@@ -70,7 +74,7 @@ export async function readPayContext(orgId: string, memberId: string): Promise<P
       org: {
         collection: "hoa_organizations",
         filter: { id: { _eq: orgId } },
-        fields: feeFieldsOn() ? [...ORG_FIELDS, ...FEE_FIELDS] : ORG_FIELDS,
+        fields: [...ORG_FIELDS, ...FEE_FIELDS],
         limit: 1,
       },
     },
@@ -99,6 +103,7 @@ export async function readPayContext(orgId: string, memberId: string): Promise<P
     connectAccountId: (org.stripe_connect_account_id as string | null | undefined) ?? null,
     connectChargesEnabled: org.connect_charges_enabled === true,
     paymentInstructions: typeof org.payment_instructions === "string" && org.payment_instructions.trim() ? org.payment_instructions.trim() : null,
+    onTheirWay: chargesOnTheirWay((read.pending ?? []) as any[]),
   };
 }
 
@@ -120,6 +125,11 @@ export async function payingMemberFor(orgId: string, callerId: string | null | u
 
 /** Price with the context; a QuoteError becomes the route's refusal (404 foreign, 409 QuickBooks, 400 otherwise). */
 export function priceOrRefuse(ctx: PayContext, req: { chargeIds: string[]; amountCents?: number | null; method: PayMethod; cardFunding?: CardFunding }): Quote {
+  const clearing = req.chargeIds.find((id) => ctx.onTheirWay?.has(id));
+  if (clearing) {
+    const message = "A payment for this charge is already on its way.";
+    throw createError({ statusCode: 409, statusMessage: message, message, data: { reason: "on_its_way", chargeId: clearing } });
+  }
   const input: QuoteInput = {
     charges: ctx.charges,
     chargeIds: req.chargeIds,
@@ -144,7 +154,9 @@ export function priceOrRefuse(ctx: PayContext, req: { chargeIds: string[]; amoun
 
 /**
  * Stripe idempotency key for one priced payment (§1.3): the same body inside
- * the same 10 minutes makes the same intent, not a second one.
+ * the same 10 minutes makes the same intent, not a second one. `extra` carries
+ * the other create parameters the body can change (save the card, receipt
+ * email, description): Stripe refuses a reused key with different parameters.
  */
 export function payIdempotencyKey(input: {
   orgId: string;
@@ -152,10 +164,11 @@ export function payIdempotencyKey(input: {
   chargeIds: string[];
   amountCents: number;
   method: PayMethod;
+  extra?: string;
   now?: number;
 }): string {
   const ids = [...new Set(input.chargeIds.map(String))].sort().join(",");
-  const hash = createHash("sha1").update(`${ids}|${input.amountCents}|${input.method}`).digest("hex");
+  const hash = createHash("sha1").update(`${ids}|${input.amountCents}|${input.method}${input.extra ? `|${input.extra}` : ""}`).digest("hex");
   const bucket = Math.floor((input.now ?? Date.now()) / 600_000);
   return `pay:${input.orgId}:${input.memberId}:${hash}:${bucket}`;
 }

@@ -60,6 +60,7 @@ import {
   type FormInput,
 } from "#core/shared/reminders/rules";
 import { formsGate } from "#core/shared/billing/forms-plan";
+import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { composeReminder, reminderPushActions, type ComposedReminder } from "#core/shared/reminders/messages";
 import { isNotUnique } from "./email-send-queue";
 
@@ -616,7 +617,12 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 throw e;
               }
             );
-            const [rows, quickbooksLeads] = await Promise.all([read<any>("payment_requests", {
+            // A charge with a bank payment on its way gets no reminder (spec-payments-exact §3).
+            const pending = read<any>("payment_transactions", {
+              filter: { organization: { _eq: org.id }, status: { _eq: "pending" } },
+              fields: [...PENDING_TX_FIELDS],
+            });
+            const [allRows, quickbooksLeads, pendingTxs] = await Promise.all([read<any>("payment_requests", {
               filter: {
                 organization: { _eq: org.id },
                 status: { _in: ["active", "partially_paid", "overdue"] },
@@ -627,8 +633,10 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 },
               },
               fields: ["id", "title", "request_type", "status", "amount_remaining", "due_date", "metadata", "unit", "member.id", "member.user"],
-            }), leads]);
+            }), leads, pending]);
             if (quickbooksLeads) return;
+            const onTheirWay = chargesOnTheirWay(pendingTxs);
+            const rows = allRows.filter((r) => !onTheirWay.has(String(r.id)));
             const units = [...new Set(rows.map((r) => idOf(r.unit)).filter(Boolean) as string[])];
             const residents = new Map<string, ChargeInput["residents"]>();
             // `unit|member` of each current owner, and who manages the unit's billing for them.

@@ -368,7 +368,10 @@ export function checkBooks(
     push(7, opts.mode === "live" ? rows.transactions.length : 0, failures);
   }
 
-  // 8. platform_fee ≤ max(convenience_fee, absorbed_fee, stripe_fee): no dues money in it.
+  // 8. No dues money in platform_fee. The quote makes it convenience_fee +
+  // absorbed_fee (the absorbed part is Stripe's cost over the owner's fee,
+  // spec §1.1 rule 7); a direct charge keeps less. stripe_fee can stand in when
+  // it is known. A pending row has no stripe_fee yet (review 1.9).
   {
     const failures: BooksFailure[] = [];
     let checked = 0;
@@ -376,7 +379,7 @@ export function checkBooks(
       if (t.platform_fee == null || t.platform_fee === "") continue;
       checked++;
       const platform = cents(t.platform_fee);
-      const cap = Math.max(cents(t.convenience_fee), cents(t.absorbed_fee), cents(t.stripe_fee));
+      const cap = Math.max(cents(t.convenience_fee) + cents(t.absorbed_fee), cents(t.stripe_fee));
       if (platform > cap) {
         failures.push({ message: `${txLabel(t)}: platform fee ${usd(platform)} is more than the fee ${usd(cap)}`, rows: [tx(t.id)] });
       }
@@ -398,12 +401,12 @@ export interface BooksReadSpec {
 
 /**
  * The reads `checkBooks` needs for one community, as REST/readItemsBatch
- * specs. `feeFields`: the fee and mode fields exist (PAYMENT_FEE_FIELDS=1).
+ * specs.
  */
-export function booksReadSpecs(orgId: string, opts: { feeFields: boolean }): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "people", BooksReadSpec> {
+export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "people", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
-    org: { collection: "hoa_organizations", fields: ["id", "name", "slug", ...(opts.feeFields ? ["payments_test_mode"] : [])], filter: { id: { _eq: orgId } }, limit: 1 },
+    org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
     charges: {
       collection: "payment_requests",
       fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at"],
@@ -414,7 +417,7 @@ export function booksReadSpecs(orgId: string, opts: { feeFields: boolean }): Rec
       collection: "payment_transactions",
       fields: [
         "id", "status", "member", "amount", "net_amount", "stripe_payment_intent_id",
-        ...(opts.feeFields ? ["convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode"] : []),
+        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode",
       ],
       filter: org,
       limit: -1,

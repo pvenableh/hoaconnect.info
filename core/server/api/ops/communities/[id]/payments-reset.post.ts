@@ -9,7 +9,6 @@
 // ever held a live payment is refused too, whatever its flag says.
 import { z } from "zod";
 import { beginOpsAction, runOpsAction } from "#core/server/utils/ops-actions";
-import { paymentModeFieldsOn } from "#core/server/utils/stripe";
 import { resetTestData } from "#core/shared/test-community/seed";
 
 export default defineEventHandler(async (event) => {
@@ -22,13 +21,6 @@ export default defineEventHandler(async (event) => {
     targetId: id,
     body,
     perform: async () => {
-      if (!paymentModeFieldsOn()) {
-        throw createError({
-          statusCode: 409,
-          message: "Test mode isn't available yet: the payment fields script hasn't been applied.",
-          data: { reason: "fields_not_applied" },
-        });
-      }
       const config = useRuntimeConfig();
       const baseUrl = String(config.directus.url || "");
       const token = String(config.directus.staticToken || "");

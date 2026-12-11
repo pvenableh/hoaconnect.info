@@ -25,7 +25,6 @@ export default defineEventHandler(async (event) => {
   if (!orgId) await requireMoneyRead(event); // 401, then 400
   await requireUserSession(event);
 
-  const modeFields = paymentModeFieldsOn();
   // A day either side of this month in any zone: the zone itself is read in this same batch.
   const nowUtc = new Date();
   const first = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), 1 - 2));
@@ -37,7 +36,7 @@ export default defineEventHandler(async (event) => {
     org: {
       collection: "hoa_organizations",
       filter: { id: { _eq: orgId } },
-      fields: ["id", "timezone", ...(modeFields ? ["payments_test_mode"] : [])],
+      fields: ["id", "timezone", "payments_test_mode"],
       limit: 1,
     },
     funds: { collection: "finance_funds", filter: { organization: { _eq: orgId } }, fields: ["id", "name", "kind"], limit: -1 },
@@ -48,14 +47,14 @@ export default defineEventHandler(async (event) => {
         kind: { _in: ["payment", "credit_applied", "refund"] },
         _or: [{ date: window }, { payment_request: { due_date: window } }],
       },
-      fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", ...(modeFields ? ["transaction.livemode"] : [])],
+      fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", "transaction.livemode"],
       limit: -1,
     },
     // The feed: payment transactions, not paid charges. Filtered by mode below, once the community's mode is known.
     transactions: {
       collection: "payment_transactions",
       filter: { organization: { _eq: orgId }, status: { _in: ["succeeded", "refunded", "pending", "failed"] } },
-      fields: ["id", "status", "amount", "date_created", "received_on", "member.first_name", "member.last_name", "payment_request.title", ...(modeFields ? ["livemode"] : [])],
+      fields: ["id", "status", "amount", "date_created", "received_on", "member.first_name", "member.last_name", "payment_request.title", "livemode"],
       sort: ["-date_created"],
       limit: 40,
     },
@@ -75,7 +74,7 @@ export default defineEventHandler(async (event) => {
   const org = (read.org?.[0] ?? null) as { timezone?: string | null; payments_test_mode?: boolean | null } | null;
   const today = localIsoDate(orgTimeZone(org), new Date());
   const allocations = numericMoney(read.allocations, ["amount"]).map((a: any) => ({ ...a, payment_request: idOf(a.payment_request) }));
-  const mode = modeFields ? modeOfOrg(org, isStripeLiveMode()) : null;
+  const mode = modeOfOrg(org, isStripeLiveMode());
   const charges = numericMoney(read.charges, ["amount", "amount_remaining"]).map((c: any) => ({ ...c, fund: idOf(c.fund) }));
   const summary = summariseMoney({
     today,

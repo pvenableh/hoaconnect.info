@@ -43,7 +43,6 @@
  * Env: DIRECTUS_URL, DIRECTUS_STATIC_TOKEN, STRIPE_SECRET_KEY_TEST and, for
  *      live communities, STRIPE_SECRET_KEY_LIVE with BILLING_STRIPE_MODE=live
  *      (the platform default; a test community stays on the test key),
- *      PAYMENT_FEE_FIELDS=1 once add-payment-fee-fields is applied,
  *      SENDGRID_API_KEY, FROM_EMAIL, FROM_NAME, APP_URL, BILLING_TZ (default
  *      America/New_York), NUXT_PUBLIC_VAPID_PUBLIC_KEY, NUXT_VAPID_PRIVATE_KEY,
  *      NUXT_VAPID_SUBJECT, DEMO_ALLOW_EMAIL.
@@ -67,11 +66,10 @@ import {
   type ChargeLike,
   type ChargeDraft,
   type LateFeeDraft,
-  type MethodLike,
 } from "../core/shared/billing/engine";
 import { feeSettingsOf } from "../core/shared/billing/fee-settings";
 import { LATE_FEE_DEFAULTS, lateFeePolicyOf } from "../core/shared/billing/late-fee-defaults";
-import { QUOTE_VERSION, QuoteError, directChargeApplicationFeeCents, quote, type CardFunding, type Quote } from "../core/shared/billing/quote";
+import { QuoteError, quote, type CardFunding, type Quote } from "../core/shared/billing/quote";
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
@@ -94,6 +92,7 @@ import { resolveSender } from "../core/server/utils/sendgrid";
 import { essentialEmailAllowed } from "../core/shared/email/email-class";
 import { resolveReminderSettings } from "../core/shared/reminders/settings";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
+import { methodLabel, noticeCopy, runAutopayPass, type AutopayMethod } from "./lib/autopay-pass";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -130,8 +129,6 @@ const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
 // The platform default; each community's own mode wins (spec-payments-exact §7).
 const STRIPE_LIVE = (process.env.BILLING_STRIPE_MODE || "").toLowerCase() === "live";
-// payments_test_mode exists once add-payment-fee-fields is applied.
-const MODE_FIELDS_ON = process.env.PAYMENT_FEE_FIELDS === "1";
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 const FROM_EMAIL = process.env.FROM_EMAIL || "noreply@hoaconnect.info";
 const FROM_NAME = process.env.FROM_NAME || "HOA Connect";
@@ -500,21 +497,13 @@ async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], co
 
 // ── 3. Autopay ──────────────────────────────────────────────────────────────
 
-interface AutopayMethodRow extends MethodLike {
-  stripe_customer_id?: string | null;
-  stripe_payment_method_id?: string | null;
-  last4?: string | null;
-  brand?: string | null;
-}
+type AutopayMethodRow = AutopayMethod;
 
 interface AutopayState {
   methods: AutopayMethodRow[];
   history: AutopayHistory;
 }
 
-/** One spelling of "who and what" for a notice: the saved method as the owner knows it. */
-const methodLabel = (m: AutopayMethodRow): string =>
-  `${m.type === "us_bank_account" ? `${m.brand || "bank account"} account` : m.brand || "card"} ending ${m.last4 ?? "????"}`;
 
 /** Every autopay PaymentIntent of the community, succeeded or not: the record of what ran. Stripe is the source; its idempotency keys cover the search lag. */
 async function autopayAttempts(org: OrgRow): Promise<AutopayAttempt[]> {
@@ -553,7 +542,7 @@ function sentNotices(charges: ChargeRow[]): AutopayNoticeRecord[] {
 async function loadAutopay(org: OrgRow, charges: ChargeRow[]): Promise<AutopayState | null> {
   const methods = ((await items("payment_methods", {
     filter: { organization: { _eq: org.id }, is_autopay: { _eq: true }, status: { _eq: "active" } },
-    fields: ["id", "member", "is_autopay", "autopay_day", "status", "type", "last4", "brand", "stripe_customer_id", "stripe_payment_method_id", ...(MODE_FIELDS_ON ? ["autopay_scope", "autopay_ceiling", "autopay_authorized_at"] : [])],
+    fields: ["id", "member", "is_autopay", "autopay_day", "status", "type", "last4", "brand", "stripe_customer_id", "stripe_payment_method_id", "autopay_scope", "autopay_ceiling", "autopay_authorized_at"],
   })) as AutopayMethodRow[]).map((m) => ({ ...m, member: id(m.member)!, autopay_ceiling: m.autopay_ceiling == null ? null : Number(m.autopay_ceiling) }));
   if (!methods.length) return null;
   let attempts: AutopayAttempt[];
@@ -632,35 +621,6 @@ async function treasurerUserIds(orgId: string): Promise<string[]> {
   }
 }
 
-const longDate = (d: string) => fmtDate(d);
-
-function noticeCopy(n: AutopayNotice, who: string, label: string, q: Quote | null, orgName: string): { subject: string; lead: string } {
-  const amount = q ? money(q.totalCents / 100) : money(n.amountCents / 100);
-  const fee = q && q.feeCents > 0 ? ` (${money(q.subtotalCents / 100)} plus a ${money(q.feeCents / 100)} payment fee)` : "";
-  switch (n.kind) {
-    case "ten_day":
-      return {
-        subject: `Autopay: ${amount} will be charged on ${longDate(n.runOn)}`,
-        lead: `On ${longDate(n.runOn)}, ${orgName} will charge ${amount}${fee} to your ${label} for autopay. This is a notice of the amount and date. You can turn autopay off before then from your Payments page.`,
-      };
-    case "three_day":
-      return {
-        subject: `Reminder: autopay charges ${amount} on ${longDate(n.runOn)}`,
-        lead: `A reminder: on ${longDate(n.runOn)}, ${orgName} will charge ${amount}${fee} to your ${label} for autopay.`,
-      };
-    case "over_ceiling":
-      return {
-        subject: `Autopay did not charge ${money(n.amountCents / 100)}: over your limit`,
-        lead: `${who} has ${money(n.amountCents / 100)} due, which is over the autopay limit. Nothing was charged. The charges stay open until they are paid.`,
-      };
-    case "failed_stop":
-      return {
-        subject: "Autopay stopped after a failed payment",
-        lead: `${who}'s autopay charge of ${money(n.amountCents / 100)} failed, and so did the retry. Autopay will not try these charges again; they stay open until they are paid.`,
-      };
-  }
-}
-
 /** Email one notice to the owner (and the treasurer for the staff kinds). True when the owner's copy went out. */
 async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRow | undefined, m: AutopayMethodRow, q: Quote | null): Promise<boolean> {
   const orgName = org.name || org.slug;
@@ -712,7 +672,7 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
         html: buildEmailHtml({ ...base, appUrl: APP_URL, headerText: branding.headerText, footerImage: branding.footerImage, homepageUrl: branding.homepageUrl }),
         text: buildEmailText(base),
         orgId: org.id,
-        sandbox: MODE_FIELDS_ON && org.payments_test_mode === true,
+        sandbox: org.payments_test_mode === true,
       });
       if (r.owner) ownerDelivered = true;
       console.log(`   emailed autopay ${n.kind} → ${r.email}`);
@@ -733,7 +693,7 @@ async function stampNotice(n: AutopayNotice): Promise<void> {
   }
 }
 
-/** Charges waiting on an autopay notice: due, but not late (core/shared/billing/autopay.ts). Computed before late fees. */
+/** Charges waiting on an autopay notice or charged today: due, but not late (core/shared/billing/autopay.ts). Computed before late fees. */
 function autopayHeld(state: AutopayState | null, charges: ChargeRow[], onTheirWay: Set<string>): Set<string> {
   if (!AUTOPAY || !state) return new Set();
   return new Set(planAutopay(AS_OF, state.methods, charges, state.history, { onTheirWay }).held);
@@ -749,116 +709,32 @@ async function runAutopay(
   operatingFundId: string | null,
 ): Promise<void> {
   if (!state) return;
-  const { methods, history } = state;
-  const plan = planAutopay(AS_OF, methods, charges, history, { onTheirWay });
-  const runs = plan.runs.filter((r) => !AUTOPAY_MEMBER || r.member === AUTOPAY_MEMBER);
-  const notices = plan.notices.filter((n) => !AUTOPAY_MEMBER || n.member === AUTOPAY_MEMBER);
-  const methodById = new Map(methods.map((m) => [m.id, m]));
   const funding = new Map<string, CardFunding>();
-
-  // Notices first: a changed amount moves its run, so what runs below is only what the plan allows today.
-  for (const n of notices) {
-    const m = methodById.get(n.method)!;
-    const q = n.kind === "ten_day" || n.kind === "three_day" ? await priceRun(org, m, charges, n, operatingFundId, funding) : null;
-    if (!AUTOPAY || DRY_RUN) {
-      console.log(`   autopay: would send ${n.kind} notice · member ${n.member} · ${money(n.amountCents / 100)} for ${n.runOn}${AUTOPAY ? "" : " (pass --autopay to run)"}`);
-      continue;
-    }
-    if (await sendAutopayNotice(org, n, members.get(n.member), m, q)) await stampNotice(n);
-  }
-  if (!runs.length) {
-    console.log(`   autopay: nothing to charge today (${methods.length} method(s), ${notices.length} notice(s))`);
-    return;
-  }
-
-  for (const run of runs) {
-    const m = methodById.get(run.method)!;
-    const who = members.get(run.member);
-    const label = who ? `${who.first_name ?? ""} ${who.last_name ?? ""}`.trim() || run.member : run.member;
-    const line = `${label} · ${run.charges.length} charge(s) · ${money(run.total)} via ${m.id}${run.retryOf ? ` (retry of ${run.retryOf})` : ""}`;
-
-    if (!AUTOPAY || DRY_RUN) {
-      console.log(`   autopay: would charge ${line}${AUTOPAY ? "" : " (pass --autopay to run)"}`);
-      continue;
-    }
-    if (org.is_demo) {
-      console.log(`   autopay: [demo] skipped ${line}`);
-      continue;
-    }
-    if (!org.stripe_connect_account_id || !org.connect_charges_enabled) {
-      console.warn(`   autopay: org has no active connected account; skipped ${line}`);
-      continue;
-    }
-    if (!m.stripe_customer_id || !m.stripe_payment_method_id) {
-      console.warn(`   autopay: method ${m.id} has no Stripe customer/payment method; skipped ${line}`);
-      continue;
-    }
-
-    const { stripe, mode } = stripeFor(org);
-    if (!stripe) {
-      console.warn(`   autopay: no ${mode}-mode Stripe key set; skipped ${line}`);
-      continue;
-    }
-    // Priced through the quote with the saved method's type (spec §1.1): the fee is the owner's, the total is what Stripe is asked for.
-    const q = await priceRun(org, m, charges, run, operatingFundId, funding);
-    if (!q) {
-      console.warn(`   autopay: could not price ${line}; skipped`);
-      continue;
-    }
-    counts.autopayAttempted++;
-    try {
-      // Direct charge on the connected account: the customer and the saved
-      // method live there (see payment_methods.stripe_customer_id). Stripe bills
-      // the connected account, so the platform keeps only what is left of the
-      // owner's fee after Stripe's cost (spec §1.4).
-      const pi = await stripe.paymentIntents.create(
-        {
-          amount: q.totalCents,
-          currency: "usd",
-          customer: m.stripe_customer_id,
-          payment_method: m.stripe_payment_method_id,
-          off_session: true,
-          confirm: true,
-          application_fee_amount: directChargeApplicationFeeCents(q) || undefined,
-          description: `Autopay ${run.runOn} — ${org.name ?? org.slug}`,
-          receipt_email: who?.email || undefined,
-          metadata: {
-            app: "hoaconnect", // Hue's shared Stripe account — see core/shared/billing/stripe-app.ts
-            organization_id: org.id,
-            member_id: run.member,
-            charge_ids: run.charges.join(","),
-            payment_method_row: m.id,
-            autopay: "true",
-            autopay_date: run.runOn,
-            ...(run.retryOf ? { autopay_retry_of: run.retryOf } : {}),
-            autopay_subtotal_cents: String(run.totalCents),
-            ...(m.autopay_authorized_at ? { autopay_authorized_at: String(m.autopay_authorized_at) } : {}),
-            connect_account_id: org.stripe_connect_account_id,
-            subtotal_cents: String(q.subtotalCents),
-            convenience_fee_cents: String(q.feeCents),
-            absorbed_fee_cents: String(q.absorbedFeeCents),
-            fee_payer: feeSettingsOf(org).payer,
-            fee_reason: q.feeReason,
-            quote_version: QUOTE_VERSION,
-          },
-        },
-        {
-          stripeAccount: org.stripe_connect_account_id,
-          idempotencyKey: run.retryOf ? `autopay:${org.id}:${run.member}:${run.retryOf}:retry` : `autopay:${org.id}:${run.member}:${run.runOn}`,
-        },
-      );
-      if (pi.status === "succeeded" || pi.status === "processing") {
-        counts.autopaySucceeded++;
-        counts.autopayAmount += run.total;
-        console.log(`   autopay: ${pi.status} ${pi.id} · ${line}`);
-      } else {
-        console.warn(`   autopay: ${pi.status} ${pi.id} · ${line}`);
-      }
-    } catch (e) {
-      const err = e as Stripe.errors.StripeError;
-      console.warn(`   autopay: FAILED ${line}: ${err.code ?? err.type ?? ""} ${err.message}`);
-    }
-  }
+  const { stripe, mode } = stripeFor(org);
+  await runAutopayPass(
+    {
+      asOf: AS_OF,
+      org,
+      methods: state.methods,
+      history: state.history,
+      charges,
+      members,
+      onTheirWay,
+      enabled: AUTOPAY,
+      dryRun: DRY_RUN,
+      onlyMember: AUTOPAY_MEMBER,
+      mode,
+    },
+    {
+      price: (m, run) => priceRun(org, m, charges, run, operatingFundId, funding),
+      send: (n, member, m, q) => sendAutopayNotice(org, n, member as MemberRow | undefined, m, q),
+      stamp: stampNotice,
+      stripe: () => (stripe ? { createIntent: (params, opts) => stripe.paymentIntents.create(params, opts) } : null),
+      log: (l) => console.log(l),
+      warn: (l) => console.warn(l),
+    },
+    counts,
+  );
 }
 
 // ── 4. Reminders ────────────────────────────────────────────────────────────
@@ -940,10 +816,12 @@ async function sendReminders(
   charges: ChargeRow[],
   members: Map<string, MemberRow>,
   counts: RunCounts,
-  opts: { withoutAccountOnly?: boolean } = {}
+  opts: { withoutAccountOnly?: boolean; onTheirWay?: Set<string> } = {}
 ): Promise<void> {
   const grace = Math.max(0, Math.floor(org.payment_grace_period_days ?? LATE_FEE_DEFAULTS.graceDays));
-  const isOpen = (c: ChargeRow) => ["active", "partially_paid", "overdue"].includes(c.status ?? "") && Number(c.amount_remaining ?? 0) > 0;
+  // A charge with a bank payment on its way is not reminded (spec-payments-exact §3).
+  const isOpen = (c: ChargeRow) =>
+    ["active", "partially_paid", "overdue"].includes(c.status ?? "") && Number(c.amount_remaining ?? 0) > 0 && !opts.onTheirWay?.has(c.id);
 
   // Latest applicable stage per charge, sent at most once. Earlier stages the
   // charge skipped (a charge generated already overdue) are marked with it, so
@@ -1039,7 +917,7 @@ async function sendReminders(
           html: buildEmailHtml({ ...base, appUrl: APP_URL, headerText: branding.headerText, footerImage: branding.footerImage, homepageUrl: branding.homepageUrl }),
           text: buildEmailText(base),
           orgId: org.id,
-          sandbox: MODE_FIELDS_ON && org.payments_test_mode === true,
+          sandbox: org.payments_test_mode === true,
         });
         delivered = true;
         console.log(`   emailed ${who} <${email}> · ${stage} · ${money(total)}`);
@@ -1176,7 +1054,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   // other sent. Members without an account stay here: the engine can't reach them.
   const engineOwnsDues = resolveReminderSettings(org.settings?.reminders).rules.dues.enabled;
   if (engineOwnsDues) console.log("   reminders: members with an account → the reminder engine; without → here");
-  await sendReminders(org, charges, members, counts, { withoutAccountOnly: engineOwnsDues });
+  await sendReminders(org, charges, members, counts, { withoutAccountOnly: engineOwnsDues, onTheirWay });
 
   const entry = buildBillingRunEntry({
     organizationId: org.id,
@@ -1211,7 +1089,7 @@ async function main() {
       "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days",
       "stripe_connect_account_id", "connect_charges_enabled", "allocation_order", "modules",
       "state",
-      ...(MODE_FIELDS_ON ? ["payments_test_mode", "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps"] : []),
+      "payments_test_mode", "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps",
     ],
   });
   if (!orgs.length) {

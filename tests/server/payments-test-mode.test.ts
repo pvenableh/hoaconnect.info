@@ -45,8 +45,10 @@ vi.stubGlobal("getTypedDirectus", () => ({
       return h.org;
     }
     if (op.cmd === "readItems" && op.collection === "payment_transactions") {
-      const want = op.query.filter.livemode._eq;
-      return h.txns.filter((t) => t.livemode === want).slice(0, op.query.limit);
+      const f = op.query.filter;
+      const match = (t: { livemode: boolean | null }, c: any): boolean =>
+        c._or ? c._or.some((x: any) => match(t, x)) : c.livemode._null ? t.livemode == null : t.livemode === c.livemode._eq;
+      return h.txns.filter((t) => match(t, f)).slice(0, op.query.limit);
     }
     if (op.cmd === "updateItem") {
       h.updates.push(op);
@@ -140,9 +142,17 @@ describe("POST /api/ops/communities/:id/payments-mode", () => {
     expect(h.updates).toEqual([]);
   });
 
-  it("rows written before the field (livemode null) don't block either way", async () => {
-    h.txns = [{ id: "old", livemode: null }];
-    await expect(route(event)).resolves.toMatchObject({ result: { testMode: true } });
+  it("a row with no livemode (a cheque, a mirror) in a live community is real money: it blocks test mode", async () => {
+    h.txns = [{ id: "cheque", livemode: null }];
+    await expect(route(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "has_live_payments" } });
+    expect(h.updates).toEqual([]);
+  });
+
+  it("a row with no livemode in a test community doesn't block taking it live", async () => {
+    h.org = { ...h.org!, payments_test_mode: true };
+    h.body = { testMode: false };
+    h.txns = [{ id: "cheque", livemode: null }];
+    await expect(route(event)).resolves.toMatchObject({ result: { testMode: false } });
   });
 
   it("keeps the public demo out of test mode", async () => {
@@ -154,12 +164,6 @@ describe("POST /api/ops/communities/:id/payments-mode", () => {
   it("answers unchanged when it is already so", async () => {
     h.org = { ...h.org!, payments_test_mode: true };
     await expect(route(event)).resolves.toMatchObject({ unchanged: true });
-    expect(h.updates).toEqual([]);
-  });
-
-  it("refuses before the fields exist, without reading them", async () => {
-    delete process.env.PAYMENT_FEE_FIELDS;
-    await expect(route(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "fields_not_applied" } });
     expect(h.updates).toEqual([]);
   });
 

@@ -14,6 +14,7 @@ import {
   type MethodLike,
   type AutopayAttempt,
 } from "#core/shared/billing/engine";
+import { autopayNotices } from "#core/shared/billing/autopay";
 
 const schedule = (over: Partial<ScheduleLike> = {}): ScheduleLike => ({
   id: "sch1",
@@ -406,6 +407,15 @@ describe("autopayRunsFor", () => {
     });
     it("at the ceiling it runs", () => {
       expect(autopayRunsFor("2026-04-01", [method({ autopay_ceiling: 300 })], rows, [], [], { attempts: [known(30000)] })).toHaveLength(1);
+    });
+    it("is a calendar-month total: what autopay already took this month counts", () => {
+      const assess = [charge({ id: "b", due_date: "2026-04-20", amount_remaining: 150, request_type: "assessment" })];
+      const m = method({ autopay_ceiling: 400, autopay_scope: "all" });
+      const april = { attempts: [known(30000), known(30000, { date: "2026-04-01", charges: ["a"] })] };
+      expect(autopayRunsFor("2026-04-20", [m], assess, [], [], april)).toEqual([]);
+      // A failed attempt took nothing, and last month's run doesn't count: it is not over the ceiling.
+      const failedApril = { attempts: [known(30000), known(30000, { date: "2026-04-01", status: "failed", charges: ["a"] })], notices: [] };
+      expect(autopayNotices([m], assess, failedApril, "2026-04-20").some((n) => n.kind === "over_ceiling")).toBe(false);
     });
   });
 
