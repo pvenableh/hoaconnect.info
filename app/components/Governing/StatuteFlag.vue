@@ -186,7 +186,7 @@ const saveEdit = async () => {
       <div v-if="flag.statute_citation || flag.references.length">
         <dt class="type-micro t-text-muted">Citation</dt>
         <dd v-if="flag.statute_citation" class="type-body t-text">{{ flag.statute_citation }}</dd>
-        <dd v-for="reference in flag.references" :key="reference.id" class="type-meta t-text-muted flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
+        <dd v-for="reference in flag.references" :key="reference.id" class="type-meta t-text-muted flex flex-wrap gap-x-3 gap-y-0.5 mt-1 pointer-coarse:mt-3.5">
           <a v-if="reference.url" :href="reference.url" target="_blank" rel="noopener noreferrer" class="app-hit t-text-accent underline">
             {{ reference.code }}<Icon name="lucide:external-link" class="w-3 h-3 ml-1 inline" />
           </a>
@@ -198,7 +198,7 @@ const saveEdit = async () => {
       </div>
       <div v-if="provisions?.length">
         <dt class="type-micro t-text-muted">Provisions</dt>
-        <dd class="type-body flex flex-wrap gap-x-3 gap-y-0.5">
+        <dd class="type-body flex flex-wrap gap-x-3 gap-y-0.5 pointer-coarse:gap-y-3">
           <NuxtLink
             v-for="p in provisions"
             :key="p.id"
