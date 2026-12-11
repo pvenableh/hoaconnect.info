@@ -16,7 +16,7 @@ const asId = (v: unknown): string | null =>
   typeof v === "string" ? v : ((v as { id?: unknown } | null)?.id as string | undefined) ?? null;
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
   const { orgId, ...term } = await readBodyWith(event, createTermBody);
   const access = await requireResponsibilitiesAdmin(event, orgId);
 
@@ -35,6 +35,14 @@ export default defineEventHandler(async (event) => {
   const person = [member.first_name, member.last_name].filter(Boolean).join(" ") || "A member";
   // Seats changed: money approvals waiting on the board are asked again (docs/spec-money-approvals.md).
   await settleAfterBoardChange(event, orgId);
+  // A seated board member belongs in the community's channels (channel-enrollment.ts):
+  // without this, channels made before the term never list them. A failure here
+  // must not undo the seat; the admin back-fill route repairs it.
+  if ((term.status ?? "published") === "published") {
+    await enrollOrgChannelMembers(directus, orgId, (session.user as { id?: string } | undefined)?.id ?? null).catch((error: unknown) =>
+      console.warn("[board-terms] channel enrollment failed", error)
+    );
+  }
   await logRegisterActivity(event, access, {
     type: "board_term",
     collection: "hoa_board_members",

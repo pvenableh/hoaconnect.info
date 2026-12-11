@@ -7,8 +7,9 @@
 // auto-created when a (non-private) channel is created and back-filled when a new
 // board member is seated. These helpers compute who should be enrolled.
 
-import { readItems, readItem } from "@directus/sdk";
+import { readItems, readItem, createItems } from "@directus/sdk";
 import { accessSnapshot, activeBoardMemberFrom } from "./access-snapshot";
+import { syncChannelPostScope } from "./admin-scope";
 
 export interface ChannelEnrollee {
   user: string;
@@ -72,6 +73,63 @@ export async function getOrgChannelEnrollees(
   }
 
   return Array.from(map.entries()).map(([user, hoa_member]) => ({ user, hoa_member }));
+}
+
+/**
+ * Enroll every current admin and seated board member into every published,
+ * non-private channel of the org they are missing from. Idempotent: existing
+ * memberships are skipped. Called when a board member is seated (POST
+ * board-terms), so a new board member sees the channels made before their
+ * term, and by the admin back-fill route. Four reads (channels, admins, board
+ * terms, existing memberships) and one batched create.
+ */
+export async function enrollOrgChannelMembers(
+  directus: ReturnType<typeof getTypedDirectus>,
+  orgId: string,
+  invitedBy: string | null
+): Promise<{ channels: number; created: number }> {
+  const [channels, enrollees] = await Promise.all([
+    directus.request(
+      readItems("hoa_channels", {
+        filter: {
+          organization: { _eq: orgId },
+          is_private: { _neq: true },
+          status: { _eq: "published" },
+        },
+        fields: ["id"],
+        limit: -1,
+      })
+    ),
+    getOrgChannelEnrollees(directus, orgId),
+  ]);
+
+  const channelIds = (channels as any[]).map((c) => c.id as string);
+  if (!channelIds.length || !enrollees.length) return { channels: channelIds.length, created: 0 };
+
+  // Existing memberships across these channels → dedup set of `${channel}:${user}`.
+  const existing = await directus.request(
+    readItems("hoa_channel_members", {
+      filter: { channel: { _in: channelIds } },
+      fields: ["channel", "user"],
+      limit: -1,
+    })
+  );
+  const seen = new Set((existing as any[]).map((m) => `${idOf(m.channel)}:${idOf(m.user)}`));
+
+  const payload: any[] = [];
+  for (const cid of channelIds) {
+    for (const e of enrollees) {
+      if (seen.has(`${cid}:${e.user}`)) continue;
+      payload.push({ channel: cid, user: e.user, hoa_member: e.hoa_member, role: "admin", invited_by: invitedBy });
+    }
+  }
+
+  if (payload.length) {
+    await directus.request(createItems("hoa_channel_members", payload));
+    // posts_to: whether each new member may post here (core/server/utils/admin-scope.ts).
+    await syncChannelPostScope(payload.map((r: any) => r.user));
+  }
+  return { channels: channelIds.length, created: payload.length };
 }
 
 /** Resolve a channel's organization id (null if the channel doesn't exist). */

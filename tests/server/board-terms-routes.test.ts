@@ -25,10 +25,13 @@ const call = (route: Route, o: { query?: any; body?: any; params?: any }) => han
 
 // Every board change resettles the community's open money approvals (docs/spec-money-approvals.md).
 const settled = vi.fn(async (_e: unknown, _orgId: string) => {});
+// Seating a board member enrolls them in the community's channels (channel-enrollment.ts).
+const enrolled = vi.fn(async (_d: unknown, _orgId: string, _by: string | null) => ({ channels: 0, created: 0 }));
 
 beforeAll(async () => {
   fake = stubGlobals(state);
   vi.stubGlobal("settleAfterBoardChange", settled);
+  vi.stubGlobal("enrollOrgChannelMembers", enrolled);
   for (const [k, path] of Object.entries(ROUTES)) handlers[k as Route] = (await import(/* @vite-ignore */ path)).default;
 });
 
@@ -38,6 +41,7 @@ beforeEach(() => {
   state.fail = undefined;
   fake.reset();
   settled.mockClear();
+  enrolled.mockClear();
 });
 
 const term = (id: string) => state.db.hoa_board_members!.find((t) => t.id === id)!;
@@ -172,6 +176,19 @@ describe("Add a term (POST board-terms)", () => {
     expect(term(draft.id).status).toBe("draft");
   });
 
+  it("enrolls a published seat in the community's channels, not a draft, and a failed enrollment keeps the seat", async () => {
+    await add(BODY);
+    expect(enrolled).toHaveBeenCalledTimes(1);
+    expect(enrolled).toHaveBeenCalledWith(expect.anything(), ORG, ID.userAdmin);
+    await add({ ...BODY, status: "draft" });
+    expect(enrolled).toHaveBeenCalledTimes(1);
+    enrolled.mockRejectedValueOnce(new Error("Directus down"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await add(BODY);
+    expect(term(res.id).status).toBe("published");
+    warn.mockRestore();
+  });
+
   it("401, then admin only: a board seat, the register grant and a resident are refused", async () => {
     as(PERSONAS.nobody);
     await expect(add(BODY)).rejects.toMatchObject({ statusCode: 401 });
@@ -195,5 +212,6 @@ describe("Add a term (POST board-terms)", () => {
       await expect(add(body)).rejects.toMatchObject({ statusCode: 400 });
     }
     expect(fake.calls.filter((c) => !c.op.startsWith("read"))).toHaveLength(0);
+    expect(enrolled).not.toHaveBeenCalled();
   });
 });
