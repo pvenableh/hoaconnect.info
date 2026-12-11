@@ -265,7 +265,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ☑ `cc567f7d`; applied 2026-12-11 |
 | 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☑ `26ef0944`; walked: card and bank test payments |
 | 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☑ `5446b0ea` |
-| 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☐ |
+| 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☑ `381d56c1`; worker dry run clean, live autopay path first exercised in 1.11 |
 | 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☐ |
 | 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☐ |
 | 9 | 1.11 | Sonnet | Test users and reset | ☐ |
@@ -281,6 +281,10 @@ Notes for 1.9 (conductor):
 - From 1.4: an ACH return arriving as `charge.refunded` is not handled (only `charge.failed` on a booked payment counts as a
   return); confirm in Stripe's docs which event an ACH return sends. Two racing `succeeded` deliveries on one pending row can
   both book unless `FUNDS_DEDUPE_KEYS=1` is on: decide whether that flag is on everywhere or the guard needs no flag.
+- From 1.5: the ceiling applies per run, but §10 item 5 says a **monthly** ceiling: make it a calendar-month total.
+  No email to the owner on the first autopay failure (only on the stop after the retry): §10 item 5 and 1.4 want one.
+  A notice counts as sent only when the email goes out, so autopay never runs without a SendGrid key: 1.11 needs a test
+  email path for its autopay walk. The worker's send/run path has no tests: 1.9 adds them.
 
 ### Phase 2 — The owner's money screen
 
