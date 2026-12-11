@@ -252,23 +252,25 @@ schema script per phase, so Peter is asked to apply once per phase at most.
 
 ### Phase 1 — Exact (fix the money path)
 
-Spec: `docs/spec-payments-exact.md` (Opus). No schema is expected except the
-fee fields in 1.2.
+Spec: [`docs/spec-payments-exact.md`](spec-payments-exact.md). Its §11 build
+order replaces this phase's table (rule 3, §7): files in scope, tests and
+done-when are there. Decisions D-A to D-G in its §10 are adopted on their
+recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 
-| Id | Model | Depends | Package | Done when | Status |
-|---|---|---|---|---|---|
-| 1.0 | Opus | S0, Q | Spec: server pricing, fee model, pending and failed states, autopay timing, the books check's invariants | Spec committed with a numbered build order | ☐ |
-| 1.1 | Opus | 1.0 | `core/shared/billing/quote.ts` (pure): from charge ids, held credit, method and the community's fee setting to lines, fee and total, in cents. `POST /api/org/money/quote`. `paymentintent.post.ts` takes charge ids, prices through the quote, writes `charge_ids` and the fee to metadata, uses an idempotency key, and refuses an amount it did not compute | D1 closed; tests for partial, several charges, credit, a foreign charge id, replay | ☐ |
-| 1.2 | Sonnet | 1.1 | Fee as its own thing: schema script (dry run) for `payment_transactions.convenience_fee` and the community's fee settings; the webhook allocates amount minus fee; the receipt and statement show the fee line; Setup › Payments gets "Who pays the fee" | D2 closed; a card payment leaves no credit; **stop for Peter to apply the script** | ☐ |
-| 1.3 | Sonnet | 1.1 | Pay sheet plumbing: one intent per sheet, updated when the method changes; success shown in the sheet; absolute slug-aware return URL; legacy `/payments` and `/payment/confirmation` redirect | D3, D4 closed; walked in the browser with a test card and a test bank | ☐ |
-| 1.4 | Opus | 1.1 | Webhook: `payment_intent.processing` books a pending transaction and the charge reads "On its way"; a later failure or ACH return reverses it, reopens the charge, notifies the owner and the treasurer, and posts the Q6 fee if on; `charge.dispute.created/closed` flags the payment and notifies the board | D5 closed; replay tests for each event | ☐ |
-| 1.5 | Sonnet | 1.0 | Autopay timing per Q5: runs on the due date, due charges only, one retry after three days, an email three days before and on failure | D6 closed; engine tests | ☐ |
-| 1.6 | Sonnet | 1.0 | Late-fee settings complete (kind, repeat, cap, grace) with one default in shared code and a plain-language preview ("A $25 fee is added 15 days after the due date, once"). Wire `payment_instructions` into the pay sheet's "Pay another way"; remove `default_monthly_dues`; fix the stale comments | D7, D10 closed | ☐ |
-| 1.7 | Sonnet | 1.0 | Money hub numbers from allocations: collected this month, billed this month, collection rate, outstanding by fund; the activity feed reads payments, not paid charges | D8 closed | ☐ |
-| 1.8 | Opus | 1.1–1.7 | **Books check.** `core/shared/money/books-check.ts` (pure) and `pnpm check:books`: for every transaction, allocations + fee = amount; for every charge, paid = sum of its allocations; statement total = aging total per household on the same day; fund balances sum to the all-funds balance; no credit line that equals a card fee. A board-only panel in Money › Reports shows it green or names the rows | Runs clean on both demo communities; a seeded bad row is caught by a test | ☐ |
-| 1.10 | Opus | 1.1 | **Test mode per community** (Decided 9, §10). A `payments_test_mode` flag on the community that only the platform operator can set (schema script, dry run; joins 1.2's apply). `getStripe`, the webhook secrets, the Connect account and the billing worker choose test or live **by community**, not by the global `STRIPE_MODE`; test communities get their own test connected account. A "Test mode" band on every money screen, receipt, statement, pay link and email. The pay sheet offers Stripe's published test card and test bank as one-tap fills. Transactions carry `livemode`; test rows are left out of platform revenue. Hard wall: a community with any live payment cannot be switched to test, and a live community never reads a test key | Route tests prove a test community never reaches a live key and a live one never a test key; the wall refuses the switch; **stop for Peter to apply (with 1.2)** | ☐ |
-| 1.11 | Sonnet | 1.10 | **Test users.** The seed makes a test owner (two units, one with a co-owner), a test treasurer seat and a test manager with the `billing` grant on the test community, with their sign-ins written to the project's example-config file, never to chat or a commit message. "Reset test data" (operator only) returns the test community to its seeded state: charges, payments, autopay, deposits. The public demo keeps refusing payments | The test owner signs in, pays a bill by test card and by test bank, turns on autopay and sees it run in a worker pass; the treasurer sees each payment arrive; reset puts it all back | ☐ |
-| 1.9 | Opus | all | Review of the phase's money paths; `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all` | Findings fixed or listed here | ☐ |
+| # | Id | Model | Package | Status |
+|---|---|---|---|---|
+| 0 | 1.0 | Opus | Spec | ☑ |
+| 1 | 1.1 | Opus | Quote and server pricing (D1) | ☐ |
+| 2 | 1.2 | Sonnet | Fee fields, webhook, receipt, "Who pays the fee" (D2); schema dry run | ☐ |
+| 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ☐ |
+| 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☐ |
+| 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☐ |
+| 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☐ |
+| 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☐ |
+| 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☐ |
+| 9 | 1.11 | Sonnet | Test users and reset | ☐ |
+| 10 | 1.8 | Opus | Books check | ☐ |
+| 11 | 1.9 | Opus | Phase review | ☐ |
 
 ### Phase 2 — The owner's money screen
 
