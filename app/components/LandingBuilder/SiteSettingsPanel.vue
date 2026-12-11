@@ -53,13 +53,15 @@ watch(
 
 <template>
   <!-- Edits bind live to the builder's draft (saved by the builder), so closing
-       throws nothing away: no "Discard changes?" and no Save of its own. -->
+       throws nothing away: no "Discard changes?" and no Save of its own.
+       Recede off: it opens over the live site canvas (plan-ux-rollout W0.5). -->
   <AppBottomSheet
     v-model:open="open"
     title="Site settings"
     description="Theme, hero widgets, inquiries, and the property-management callout."
     size="lg"
     :confirm-discard="false"
+    :recede="false"
   >
 
       <div class="space-y-6">
@@ -154,7 +156,7 @@ watch(
             <h3 class="font-semibold t-text">Hero widgets</h3>
             <p class="text-sm t-text-muted mt-0.5">Frosted info cards over the hero. Toggle and reorder; the row scrolls if it overflows.</p>
           </div>
-          <div v-for="(w, i) in landing.widgets" :key="w.key" class="flex items-center gap-3 rounded-xl border t-border p-2.5">
+          <div v-for="(w, i) in landing.widgets" :key="w.key" class="flex items-center gap-3 border-b t-border py-2.5 last:border-b-0">
             <div class="flex flex-col">
               <button class="t-text-muted hover:t-text disabled:opacity-30" :disabled="i === 0" @click="moveWidget(i, -1)">
                 <Icon name="lucide:chevron-up" class="w-4 h-4" />
@@ -269,9 +271,9 @@ watch(
             <h3 class="font-semibold t-text">Property management</h3>
             <p class="text-sm t-text-muted mt-0.5">Surface your management company on the landing (from the primary active Management vendor).</p>
           </div>
-          <div v-if="!site.hasManagementVendor" class="rounded-lg border border-warning/30 bg-warning/10 t-text text-sm px-3 py-2">
+          <p v-if="!site.hasManagementVendor" class="text-sm text-warning">
             No active management vendor found yet. Add one under Vendors to use these options.
-          </div>
+          </p>
           <div class="flex items-center justify-between">
             <div>
               <p class="font-medium t-text text-sm">Feature on landing</p>

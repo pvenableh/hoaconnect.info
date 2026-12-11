@@ -97,7 +97,8 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
 </script>
 
 <template>
-  <AppBottomSheet v-model:open="isOpen" title="Page settings" description="Saved with the page when you press Save." size="md">
+  <!-- recede off: it opens over the block editor canvas (plan-ux-rollout W0.5). -->
+  <AppBottomSheet v-model:open="isOpen" :recede="false" title="Page settings" description="Saved with the page when you press Save." size="md">
     <div class="grid gap-5 py-4" data-testid="page-settings">
       <div class="grid gap-1.5">
         <Label for="page-title">Title</Label>

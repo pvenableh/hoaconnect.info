@@ -389,7 +389,8 @@ useHead({ title: () => map.value?.title ?? "Map" });
       </template>
     </PageContainer>
 
-    <SpacesSpaceMapSettingsSheet v-model:open="settingsOpen" :map="map" @saved="onSettingsSaved" />
+    <!-- recede off over the drawing canvas (plan-ux-rollout W0.5); it falls through to the AppBottomSheet root. -->
+    <SpacesSpaceMapSettingsSheet v-model:open="settingsOpen" :recede="false" :map="map" @saved="onSettingsSaved" />
   </div>
 </template>
 
