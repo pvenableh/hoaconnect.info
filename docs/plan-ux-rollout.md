@@ -36,8 +36,12 @@ These win over any earlier text in this plan that disagrees.
 5. **D8, phone notices:** accepted. A separate plain `NoticeComposer` for phones; designed emails stay
    computer-only.
 
-Still open: D3 (swipe verbs), D5 (profile in the settings shape), D6 (`Add to home`). See "Where the
-owner decides" in section 4. Wave 0 was started on 2026-12-11.
+6. **D3, swipe verbs:** accepted as section 2.3 lists them, with its exclusions (never money, never
+   Members or Units, never on desktop, every swipe also in the row's ⋯ menu).
+7. **D5, profile and account:** yes, in the settings shape. W4.6 does not stop for the owner.
+8. **Run:** waves 0 to 10 run back to back, each after the previous wave's check passes.
+
+Still open: D6 (`Add to home`, W12.4), outside the approved run. Wave 0 was started on 2026-12-11.
 
 ---
 
