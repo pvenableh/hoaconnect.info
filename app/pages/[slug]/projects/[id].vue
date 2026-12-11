@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
+// A project, the residents' view (docs/plan-ux-rollout.md W4.2): the record
+// shape. The title in the header with the way back, the description, the
+// fields as grouped rows (status, target completion, the idea it came from),
+// then the timeline as one grouped list: three steps around where the project
+// stands, and "Show all" for the rest. Read-only: residents have no verb here.
+import { useProjects } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
+import { projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
 
 definePageMeta({ layout: "auth" });
 
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();
-const { selectedOrgId } = await useSelectedOrg();
+await useSelectedOrg();
 const { getOne } = useProjects();
 const { list: listEvents } = useProjectEvents();
 
@@ -34,75 +40,81 @@ const { data: events } = await useAsyncData(
 const fmt = (s: string | null | undefined) => (s ? formatCalendarDay(s) : null);
 // Overdue by the same rule as the team's Home row ("1 overdue project").
 const today = new Date().toISOString().slice(0, 10);
+
+const showAll = ref(false);
+const timeline = computed(() => timelineWindow(events.value ?? []));
+const shownEvents = computed(() => (showAll.value ? events.value ?? [] : timeline.value.shown));
+
+/** One meta line per step: "Phase · Mar 1 → Mar 14 · Milestone · Pending approval". */
+function eventMeta(ev: ProjectEventRow): string {
+  const parts: string[] = [EVENT_TYPE_META[(ev.type as string) || "phase"]?.label ?? "Phase"];
+  const start = fmt(ev.event_date);
+  if (start) parts.push(fmt(ev.end_date) && ev.end_date !== ev.event_date ? `${start} → ${fmt(ev.end_date)}` : start);
+  if (ev.is_milestone && ev.type !== "milestone") parts.push("Milestone");
+  if (ev.approval === "approved") parts.push("Approved");
+  else if (ev.approval === "needs_approval") parts.push("Pending approval");
+  return parts.join(" · ");
+}
 </script>
 
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <BackLink :to="buildOrgPath('/projects')" label="All projects" />
+      <AppPageHeader
+        :title="project?.title || 'Project'"
+        :back-to="buildOrgPath('/projects')"
+        back-label="All projects"
+      />
 
       <div v-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 
       <template v-else-if="project">
-        <div class="ios-card p-6">
-          <span class="text-[10px] uppercase font-semibold tracking-wide t-text-accent">
-            {{ PROJECT_STATUS_META[(project.status as string) || 'planning']?.label }}
-          </span>
-          <h1 class="text-2xl font-semibold tracking-tight t-text mt-1">{{ project.title }}</h1>
-          <p v-if="project.description" class="mt-2 t-text-secondary whitespace-pre-line">{{ project.description }}</p>
-          <p v-if="project.idea" class="text-sm t-text-secondary mt-3" data-testid="project-from-idea">
-            <Icon name="lucide:lightbulb" class="w-4 h-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
-            From an idea:
+        <p v-if="project.description" class="type-body whitespace-pre-line px-1" data-testid="project-description">{{ project.description }}</p>
+
+        <AppGroupedList as="dl" data-testid="project-fields">
+          <AppGroupedField label="Status">
+            <span class="inline-flex items-center gap-2">
+              <span class="status-dot" :class="`status-dot--${projectTone(project, today)}`" role="img" :aria-label="projectStatusLabel(project, today)" />
+              {{ projectStatusText(project) }}
+            </span>
+          </AppGroupedField>
+          <AppGroupedField v-if="fmt(project.due_date)" label="Target completion" data-testid="project-target">
+            {{ fmt(project.due_date) }}<span v-if="isProjectOverdue(project, today)" class="font-medium text-destructive"> · Overdue</span>
+          </AppGroupedField>
+          <AppGroupedField v-if="project.idea" label="From an idea" data-testid="project-from-idea">
             <NuxtLink :to="buildOrgPath(`/ideas/${project.idea.id}`)" class="t-accent-app underline">{{ project.idea.title }}</NuxtLink>
-          </p>
-          <p v-if="fmt(project.due_date)" class="text-sm t-text-muted mt-3 inline-flex items-center gap-1" data-testid="project-target">
-            <Icon name="lucide:calendar" class="w-4 h-4" />Target completion {{ fmt(project.due_date) }}
-            <span v-if="isProjectOverdue(project, today)" class="font-medium text-destructive">· Overdue</span>
-          </p>
-        </div>
+          </AppGroupedField>
+        </AppGroupedList>
 
         <!-- Milestone timeline (read-only) -->
-        <div v-if="events.length" class="ios-card p-6">
-          <h2 class="font-semibold t-text mb-4">Timeline</h2>
-          <ol class="relative space-y-1 pl-2">
+        <section v-if="events.length" class="space-y-2" aria-labelledby="project-timeline" data-testid="project-timeline">
+          <h2 id="project-timeline" class="type-meta px-4">Timeline</h2>
+          <AppGroupedList as="ol">
             <li
-              v-for="(ev, i) in events"
+              v-for="ev in shownEvents"
               :key="ev.id"
-              class="stagger-item relative pl-6 pb-3"
+              class="flex items-center gap-3 px-4 py-3"
+              data-record-row
+              data-testid="project-event"
             >
               <span
-                v-if="i < events.length - 1"
-                class="absolute left-[7px] top-5 bottom-0 w-px"
-                style="background: var(--theme-border-secondary)"
+                class="status-dot"
+                :class="ev.status === 'completed' ? 'status-dot--ok' : undefined"
+                role="img"
+                :aria-label="ev.status === 'completed' ? 'Done' : 'Not done yet'"
               />
-              <span
-                class="absolute left-0 top-1.5 w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center"
-                :style="{
-                  borderColor: 'var(--theme-accent-primary)',
-                  backgroundColor: ev.status === 'completed' ? 'var(--theme-accent-primary)' : 'var(--theme-bg-elevated)',
-                }"
-              >
-                <Icon v-if="ev.status === 'completed'" name="lucide:check" class="w-2 h-2 text-white" />
+              <span class="min-w-0 flex-1">
+                <span class="type-card block">{{ ev.title }}</span>
+                <span class="type-meta block">{{ eventMeta(ev) }}</span>
               </span>
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <Icon :name="EVENT_TYPE_META[(ev.type as string) || 'phase']?.icon" class="w-3.5 h-3.5 t-text-muted" />
-                <span class="text-sm font-medium t-text">{{ ev.title }}</span>
-                <span v-if="ev.is_milestone" class="text-[9px] uppercase font-semibold t-text-accent">Milestone</span>
-                <span
-                  v-if="ev.approval === 'approved'"
-                  class="text-[10px] px-1.5 py-0.5 rounded-md font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                >Approved</span>
-                <span
-                  v-else-if="ev.approval === 'needs_approval'"
-                  class="text-[10px] px-1.5 py-0.5 rounded-md font-semibold t-bg-accent/15 t-text-accent"
-                >Pending approval</span>
-              </div>
-              <p v-if="fmt(ev.event_date)" class="text-xs t-text-muted">
-                {{ fmt(ev.event_date) }}<template v-if="fmt(ev.end_date) && ev.end_date !== ev.event_date"> → {{ fmt(ev.end_date) }}</template>
-              </p>
             </li>
-          </ol>
-        </div>
+          </AppGroupedList>
+          <div v-if="timeline.hidden" class="px-1">
+            <AppButton variant="ghost" size="sm" data-testid="project-timeline-toggle" @click="showAll = !showAll">
+              {{ showAll ? "Show less" : `Show all ${events.length} steps` }}
+            </AppButton>
+          </div>
+        </section>
       </template>
 
       <p v-else class="t-text-muted py-16 text-center">Project not found.</p>

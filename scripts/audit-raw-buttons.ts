@@ -64,7 +64,7 @@ const PRIMITIVES = [
  *
  * 2026-12-11 (UX rollout W3.3) — **263**: the ledger's Details and Load older are `AppButton`s.
  */
-const BASELINE = 263;
+const BASELINE = 262;
 
 runFileAudit({
   name: "raw-buttons",
