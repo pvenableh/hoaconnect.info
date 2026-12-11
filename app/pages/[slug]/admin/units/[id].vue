@@ -230,7 +230,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
                   <span v-if="item.member_type === 'representative'">{{ representativeWords(item) }}</span>
                   <span v-else class="capitalize">{{ item.member_type || item.member_id?.member_type || "resident" }}</span>
                   <span v-if="item.ownership_percentage"> · pays {{ item.ownership_percentage }}% of this unit's charges</span>
-                  · {{ range(item.start_date, item.end_date) }}
+                  <template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
                 </p>
               </div>
             </div>
@@ -257,7 +257,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
                 <p class="text-xs t-text-muted truncate">
                   <span v-if="item.breed">{{ item.breed }} · </span>
                   <span v-if="item.weight">{{ item.weight }} · </span>
-                  {{ memberName(item.member_id) }} · {{ range(item.start_date, item.end_date) }}
+                  {{ memberName(item.member_id) }}<template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
                 </p>
               </div>
             </div>
@@ -282,7 +282,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium t-text truncate">{{ s.label }} <span class="t-text-muted font-normal">· {{ s.type.label }}</span></p>
                 <p class="text-xs t-text-muted truncate">
-                  <template v-if="s.starts_on">Since {{ sinceDate(s.starts_on) }}</template><template v-if="s.map"> · {{ s.map.title }}</template> ·
+                  <template v-if="s.starts_on">Since {{ sinceDate(s.starts_on) }} · </template><template v-if="s.map">{{ s.map.title }} · </template>
                   {{ s.vehicle_count ?? 0 }} {{ s.vehicle_count === 1 ? "vehicle" : "vehicles" }}
                 </p>
               </div>
@@ -309,7 +309,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
                 <p class="text-xs t-text-muted truncate">
                   <span v-if="item.license_plate">{{ item.license_plate }} · </span>
                   <span v-if="vehicleSpotLabel(item)">{{ vehicleSpotLabel(item) }} · </span>
-                  {{ memberName(item.member_id) }} · {{ range(item.start_date, item.end_date) }}
+                  {{ memberName(item.member_id) }}<template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
                 </p>
               </div>
             </div>
@@ -333,7 +333,7 @@ const sinceDate = (d: string | null) => fmtDate(d);
                   <span v-if="item.owner" class="t-text-muted font-normal">· owner {{ memberName(item.owner) }}</span>
                 </p>
                 <p class="text-xs t-text-muted truncate">
-                  <span class="capitalize">{{ item.status }}</span> · {{ range(item.start_date, item.end_date) }}
+                  <span class="capitalize">{{ item.status }}</span><template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
                   <span v-if="item.rent_amount"> · {{ money(item.rent_amount) }}/mo</span>
                 </p>
               </div>
