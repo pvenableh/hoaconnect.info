@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOA Connect home, option A: Focus</title>
+<!-- allow-css-color: a standalone mock-up, not app code (docs/plan-home-focus.md).
+     Colours, radii and type mirror core/app/assets/css/theme-app.css and earnest-ui.css. -->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f8fb, #0b1015);
+    --bg2: light-dark(#edf1f6, #121a21);
+    --card: light-dark(#ffffff, #151d25);
+    --ink: light-dark(#0f151d, #e9eff5);
+    --ink2: light-dark(#414b59, #a9b6c3);
+    --ink3: light-dark(#626c7d, #8190a0);
+    --line: light-dark(#e3e9f0, #232e38);
+    --accent: light-dark(#007aa3, #45cbf7);
+    --on-accent: light-dark(#ffffff, #061016);
+    --bad: light-dark(#b3261e, #ff8a80);
+    --warn: light-dark(#a15c07, #f0a55a);
+    --ok: light-dark(#1f7a4d, #5fcf97);
+    --card-r: 18px;
+    --r: 8px;
+    --shadow: 0 1px 0 light-dark(rgba(255,255,255,.95), rgba(255,255,255,.06)) inset,
+              0 0 0 .5px light-dark(rgba(66,74,88,.10), rgba(255,255,255,.07)),
+              0 8px 28px -6px light-dark(rgba(15,23,42,.07), rgba(0,0,0,.45));
+    --font: "Proxima Nova W01 Regular", "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg2); color: var(--ink); font: 14px/1.5 var(--font); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .wrap { max-width: 1420px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1.doc { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--ink2); margin: 0 0 18px; max-width: 80ch; }
+  .switch { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap; }
+  .switch button { background: none; border: 0; padding: 8px 0 10px; color: var(--ink3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .switch button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .controls { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; color: var(--ink2); font-size: 13px; }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .controls .reset { border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 4px 10px; }
+  .note { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 28px; margin: 0 0 18px; }
+  .note div { color: var(--ink2); font-size: 13px; }
+  .note b { display: block; color: var(--ink); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+  .stage { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .cap { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); margin: 0 0 6px; }
+
+  /* ---------- frames ---------- */
+  .desk { width: 960px; max-width: 100%; height: 720px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; background: var(--bg); position: relative; }
+  .phone { width: 375px; height: 760px; border: 1px solid var(--line); border-radius: 34px; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+
+  /* app chrome: desktop rail + glass header */
+  .rail { width: 72px; flex: none; border-right: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 2px; }
+  .rail .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; margin-bottom: 10px; }
+  .rail span { width: 60px; text-align: center; font-size: 10px; color: var(--ink3); padding: 7px 0 5px; border-radius: var(--r); }
+  .rail span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 4px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .rail span.on { color: var(--ink); font-weight: 600; background: var(--bg); }
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  .top { height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: blur(16px); }
+  .top .org { font-weight: 600; }
+  .top .grow { flex: 1; }
+  .search { border: 1px solid var(--line); border-radius: var(--r); padding: 5px 10px; color: var(--ink3); min-width: 220px; background: var(--bg); font-size: 13px; }
+  .av { width: 28px; height: 28px; border-radius: 50%; background: var(--ink2); color: var(--card); font-size: 11px; display: grid; place-items: center; }
+  .scroll { flex: 1; overflow: auto; position: relative; }
+  .desk .page { max-width: 640px; margin: 0 auto; padding: 28px 24px 48px; }
+  .phone .page { padding: 14px 16px 90px; }
+  .status { height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 12px; font-weight: 600; }
+  .ptop { display: flex; align-items: center; gap: 10px; padding: 4px 16px 8px; }
+  .ptop .org { font-weight: 600; flex: 1; font-size: 15px; }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--card) 84%, transparent); backdrop-filter: blur(16px); padding-bottom: 14px; }
+  .tabbar span { flex: 1; text-align: center; font-size: 10px; padding: 8px 0 2px; color: var(--ink3); }
+  .tabbar span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 3px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .tabbar span.on { color: var(--accent); font-weight: 600; }
+
+  /* ---------- the Focus home ---------- */
+  .head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
+  .head h2 { font-size: 1.8rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin: 0; flex: 1; }
+  .phone .head h2 { font-size: 1.45rem; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 7px 14px; font-weight: 600; white-space: nowrap; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .btn.sm { padding: 4px 10px; font-size: 13px; }
+  .split { display: inline-flex; }
+  .split .btn:first-child { border-radius: var(--r) 0 0 var(--r); }
+  .split .btn:last-child { border-radius: 0 var(--r) var(--r) 0; border-left: 0; padding: 7px 9px; }
+  .facts { color: var(--ink2); margin: 2px 0 0; font-size: 13.5px; }
+  .facts a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .facts .bad { color: var(--bad); }
+  .eyebrow { font-size: .675rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); }
+  .card { background: var(--card); border-radius: var(--card-r); box-shadow: var(--shadow); }
+  .hero { padding: 22px 22px 20px; margin: 22px 0 26px; position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+  .hero.t0::before { background: var(--bad); }
+  .hero .why { display: flex; gap: 8px; align-items: center; }
+  .hero .why .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .hero.t0 .why .dot { background: var(--bad); }
+  .hero.t0 .why .eyebrow { color: var(--bad); }
+  .hero h3 { font-size: 1.3rem; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: 8px 0 4px; }
+  .phone .hero h3 { font-size: 1.12rem; }
+  .hero .sub { color: var(--ink2); margin: 0 0 16px; }
+  .hero .acts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .hero .acts .btn.primary { padding: 9px 18px; }
+  .phone .hero .acts .btn.primary { flex: 1 1 100%; padding: 11px; }
+  .link { color: var(--ink2); background: none; border: 0; padding: 0; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .hat { display: inline-block; font-size: .675rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink3); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+  .hero.done { text-align: left; }
+  .hero.done::before { background: var(--ok); }
+  .check { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-weight: 700; font-size: 18px; margin-bottom: 6px; }
+  .suggest { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; color: var(--ink2); font-size: 13px; }
+  .suggest a { color: var(--ink); font-weight: 600; }
+  .sect { display: flex; align-items: baseline; justify-content: space-between; margin: 0 4px 8px; }
+  .list { overflow: hidden; margin-bottom: 26px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); min-height: 56px; }
+  .row:first-child { border-top: 0; }
+  .row .ico { width: 30px; height: 30px; border-radius: 9px; background: var(--bg); display: grid; place-items: center; color: var(--ink3); font-size: 13px; flex: none; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row .t { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s { display: block; color: var(--ink3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s.due { color: var(--warn); }
+  .row .chev { color: var(--ink3); }
+  .row .date { color: var(--ink3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .inprog { display: block; margin: -16px 4px 26px; color: var(--ink2); font-size: 13.5px; }
+  .foot { color: var(--ink3); font-size: 13px; margin: 6px 4px 0; }
+  .foot b { color: var(--ink2); font-weight: 600; }
+  .skel { background: linear-gradient(90deg, var(--bg) 0%, var(--line) 50%, var(--bg) 100%); background-size: 200% 100%; animation: sh 1.2s infinite linear; border-radius: 6px; }
+  @keyframes sh { to { background-position: -200% 0; } }
+
+  /* see-all sheet */
+  .scrim { position: absolute; inset: 0; background: rgba(8, 12, 18, .32); display: none; align-items: flex-end; justify-content: center; z-index: 5; }
+  .scrim.open { display: flex; }
+  .sheet { width: 100%; max-width: 560px; max-height: 82%; overflow: auto; background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(20px); border-radius: 18px 18px 0 0; padding: 10px 0 24px; box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
+  .sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 10px; }
+  .sheet header { display: flex; align-items: center; padding: 0 18px 8px; }
+  .sheet header h4 { flex: 1; margin: 0; font-size: 1rem; }
+  .sheet .grp { padding: 10px 18px 4px; }
+  .sheet .more { display: block; padding: 8px 16px 4px; color: var(--ink2); font-size: 13px; }
+  .toast { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 14px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; z-index: 6; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
+  .toast.show { opacity: 1; }
+  .desk .toast { bottom: 24px; }
+
+  .explain { max-width: 960px; margin-top: 26px; color: var(--ink2); font-size: 13px; }
+  .explain table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  .explain th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); font-weight: 600; padding: 6px 8px; }
+  .explain td { padding: 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  @media (max-width: 1400px) { .desk { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="doc">Option A, "Focus": the home answers "what do I need to do now?"</h1>
+  <p class="lede">One hero with the single most important next action, at most three more things under it, then What's new. Pick a role; press the hero's button to see the next item rise into its place; "See all" opens the full ranked list; the checkbox shows each role's caught-up state. Desktop and a 375&nbsp;px phone render the same view. Plan: <code>docs/plan-home-focus.md</code>.</p>
+  <div class="switch" role="tablist" id="switch"></div>
+  <div class="controls">
+    <label><input type="checkbox" id="caught"> Show the caught-up state</label>
+    <label><input type="checkbox" id="loading"> Show loading (settle, then pick)</label>
+    <button class="reset" id="reset" type="button">Reset this role</button>
+  </div>
+  <div class="note" id="note"></div>
+  <div class="stage">
+    <div>
+      <p class="cap">Desktop</p>
+      <div class="desk" id="desk"></div>
+    </div>
+    <div>
+      <p class="cap">Phone, 375 px</p>
+      <div class="phone" id="phone"></div>
+    </div>
+  </div>
+
+  <div class="explain">
+    <p class="eyebrow">How the hero is chosen (all roles)</p>
+    <table>
+      <tr><th>Tier</th><th>Meaning</th><th>Examples</th></tr>
+      <tr><td><b>0 Blocking</b></td><td>Broken, or money at risk</td><td>Payouts off · billing lapsed · your dues overdue · an approval waiting only on you for 7+ days</td></tr>
+      <tr><td><b>1 Due soon</b></td><td>Dated within 3 days or past it</td><td>Dues due Friday · notice to acknowledge by Tuesday · vote closing · task due tomorrow · request past its SLA</td></tr>
+      <tr><td><b>2 Waiting on you</b></td><td>Needs you, no date pressure</td><td>Approvals · AI proposals · queue rows · tasks · forms with no due date</td></tr>
+      <tr><td><b>3 Soft</b></td><td>Nice to do; never the hero for admin or manager</td><td>RSVP · unread conversations · drafts waiting in your area</td></tr>
+    </table>
+    <p>Within a tier: overdue, then soonest due, then oldest. Ties go to the wider hat (admin, manager, board, team, owner, tenant). The hero is picked once every source has answered and does not change while you look at it.</p>
+  </div>
+</div>
+
+<script>
+const ORG = "Harbor Point HOA";
+const MGMT = "Harbor Management · (555) 201-4400 · help@harbormgmt.com";
+
+/* Each item: tier, hat, why (eyebrow), title, sub, verb, alt (secondary), icon, done (toast) */
+const ROLES = {
+  admin: {
+    label: "Admin", who: "Dana Whitfield", initials: "DW", rail: "Today",
+    greet: "Good morning, Dana",
+    header: { split: "New", menu: "Announcement · Email · Document · Invite member" },
+    facts: `<a class="bad">$4,180 past due</a> · <a>12 open requests</a>, 2 over 30 days · <a>3 unread</a>`,
+    items: [
+      { tier: 0, hat: "Admin", why: "Blocking · card payments", title: "Card payments are off: payouts need a bank account", sub: "Owners can't pay online until Stripe has a payout account. Takes about 5 minutes.", verb: "Finish payouts", alt: "Why this matters", icon: "$", done: "Opens Settings › Payments › Payouts" },
+      { tier: 1, hat: "Admin", why: "Waiting on you · since Tuesday", title: "Approve the Bayside Roofing invoice, $12,400", sub: "Needs 2 of 3 · Sam Ortiz approved · waiting on you and Priya", verb: "Approve", alt: "Decline", icon: "✓", done: "Approved. Waiting on Priya." },
+      { tier: 1, hat: "Admin", why: "Overdue", title: "3 requests have waited over 30 days", sub: "Oldest: 'Garage gate sticks' · 41 days · unassigned", verb: "Open", icon: "!", done: "Opens Requests filtered to over 30 days" },
+      { tier: 1, hat: "Admin", why: "Due Friday", title: "Pool rules notice: 14 haven't acknowledged", sub: "Due Friday, Jan 15 · 86 of 100 done", verb: "See who", icon: "◎", done: "Opens the list of 14" },
+      { tier: 2, hat: "Admin", why: "Proposed", title: "Reminder to 6 owners with past-due balances", sub: "Drafted from the past-due notice · review before it sends", verb: "Review", icon: "✎", done: "Opens the drafted reminder" },
+      { tier: 2, hat: "Admin", why: "Missing", title: "December board minutes haven't been posted", sub: "Meeting held Dec 9 · no minutes document yet", verb: "Upload", icon: "▤", done: "Opens Documents › Upload" },
+      { tier: 3, hat: "Admin", why: "Unread", title: "3 unread in #board", sub: "Priya: 'Can we move the budget vote to…'", verb: "Open", icon: "#", done: "Opens Messages" },
+    ],
+    news: [
+      ["Water shut-off Tuesday, 9 am to 1 pm", "Announcement", "Jan 9"],
+      ["Collections are 8% behind last January", "Insight", "Jan 9"],
+      ["2027 Budget (approved).pdf", "Document", "Jan 7"],
+      ["Holiday lights come down Jan 15", "Announcement", "Jan 5"],
+    ],
+    caught: { title: "You're all caught up.", sub: "Nothing needs a decision. 12 requests are moving with your team.", suggest: `Collect signatures online with Forms to sign, on the Plus plan. <a>See plans</a>` },
+    note: [
+      ["Hero", "Tier 0 wins: a setup problem that stops owners paying. Press it and the roofing approval rises."],
+      ["Gone from here", "Key-figure cards → one facts line. Chart rail, 8 widgets, gallery, Customize, Background → Insights or deleted. Quick actions → New ▾."],
+      ["Revenue", "The forms upgrade line moves into the caught-up state (tick the checkbox)."],
+    ],
+  },
+  manager: {
+    label: "Manager", who: "Marcus Lee", initials: "ML", rail: "Today",
+    greet: "Good morning, Marcus",
+    facts: `<a>31 open</a> across 3 communities · median <a>14 h</a> to finish this month`,
+    items: [
+      { tier: 1, hat: "Manager", why: "Past 72 h · unassigned", title: "Leak under the sink in 4B", sub: "Maintenance · waiting 6 days · reported by Ana Ruiz", verb: "Reply", alt: "Assign", icon: "⌁", done: "Opens the request beside the home" },
+      { tier: 1, hat: "Manager", why: "Past 72 h", title: "Parking permit for a second car, 2C", sub: "Question · waiting 4 days · Jo Park", verb: "Reply", icon: "?", done: "Opens the request" },
+      { tier: 2, hat: "Manager", why: "Cure period ends Monday", title: "Trash bins left at the curb, 7A", sub: "Violation · second notice sent Jan 4", verb: "Open", icon: "!", done: "Opens the violation" },
+      { tier: 2, hat: "Manager", why: "New", title: "Fence stain colour (ARC request), 12", sub: "ARC · waiting 1 day · Dev Shah", verb: "Open", icon: "▦", done: "Opens the request" },
+      { tier: 2, hat: "Manager", why: "New", title: "Dog off leash near the playground", sub: "Complaint · waiting 1 day", verb: "Open", icon: "!", done: "Opens the request" },
+      { tier: 3, hat: "Manager", why: "Unread", title: "2 unread in #maintenance", sub: "Carlos: 'Plumber can come Thursday'", verb: "Open", icon: "#", done: "Opens Messages" },
+    ],
+    more: "All 31 open requests",
+    news: [
+      ["Water shut-off Tuesday, 9 am to 1 pm", "Announcement", "Jan 9"],
+      ["Vendor insurance: GreenScape renews Feb 1", "Document", "Jan 8"],
+      ["Holiday lights come down Jan 15", "Announcement", "Jan 5"],
+    ],
+    caught: { title: "Your queue is clear.", sub: "Nothing is waiting in your areas. Last one closed 2 hours ago." },
+    note: [
+      ["Hero", "The oldest request past its 72 h target. Reply opens the record beside the home, as today's row does."],
+      ["Gone from here", "Drag-to-person strip (stays in Inquiries) · load bars and response sparkline → Insights · the portal grid and My Household a manager without a home here got by mistake."],
+      ["Cap", "Three rows, then the sheet shows five and links to all 31 in Inquiries."],
+    ],
+  },
+  board: {
+    label: "Board", who: "Priya Raman", initials: "PR", rail: "Today",
+    greet: "Good evening, Priya",
+    items: [
+      { tier: 1, hat: "Board", why: "Waiting on you · 3 days", title: "Approve the 2027 landscaping contract, $38,600", sub: "GreenScape Services · needs 2 of 3 · Sam Ortiz approved", verb: "Approve", alt: "Decline", icon: "✓", done: "Approved. 2 of 3, it goes ahead." },
+      { tier: 1, hat: "Board", why: "Closes Thursday", title: "Vote: move the budget meeting to Jan 21", sub: "Board vote · 2 of 5 have voted", verb: "Vote", icon: "☐", done: "Opens the vote sheet" },
+      { tier: 2, hat: "Board", why: "Waiting on you", title: "Approve the Bayside Roofing invoice, $12,400", sub: "Needs 2 of 3 · Sam Ortiz approved", verb: "Approve", alt: "Decline", icon: "✓", done: "Approved." },
+      { tier: 2, hat: "Board", why: "Due Friday", title: "Pool rules notice: 14 haven't acknowledged", sub: "86 of 100 done", verb: "See who", icon: "◎", done: "Opens the list of 14" },
+    ],
+    news: [
+      ["Collections are 8% behind last January", "Insight", "Jan 9"],
+      ["Water shut-off Tuesday, 9 am to 1 pm", "Announcement", "Jan 9"],
+      ["2027 Budget (approved).pdf", "Document", "Jan 7"],
+    ],
+    caught: { title: "Nothing needs the board right now.", sub: "Arrears, collections and vendor dates are on Insights." },
+    note: [
+      ["Hero", "The approval waiting longest on this signer; the signature count is in words, not a ring."],
+      ["Gone from here", "Arrears meter, collections trend, vendor heatstrip, member stat cards → Insights. Board term card → Board page."],
+      ["A pure board seat", "This view is a board member with no home here; most have one (see Board + owner)."],
+    ],
+  },
+  team: {
+    label: "Team", who: "Tom Becker", initials: "TB", rail: "Today",
+    greet: "Good morning, Tom",
+    items: [
+      { tier: 1, hat: "Grounds", why: "Due tomorrow", title: "Book the gutter cleaning for buildings A–C", sub: "Grounds committee · from the Winter prep project", verb: "Mark done", alt: "Open", icon: "☐", done: "Done. 4 of 9 tasks this month." },
+      { tier: 1, hat: "Grounds", why: "Due Friday", title: "Get two quotes for the entry planters", sub: "Grounds committee", verb: "Mark done", icon: "☐", done: "Done." },
+      { tier: 2, hat: "Grounds", why: "No date", title: "Photograph the cracked walkway by the pool", sub: "Grounds committee", verb: "Mark done", icon: "☐", done: "Done." },
+      { tier: 3, hat: "Grounds", why: "In your area", title: "2 drafts waiting in Documents", sub: "Snow plan, Planting schedule", verb: "Open", icon: "▤", done: "Opens Documents › Drafts" },
+    ],
+    news: [
+      ["Water shut-off Tuesday, 9 am to 1 pm", "Announcement", "Jan 9"],
+      ["Holiday lights come down Jan 15", "Announcement", "Jan 5"],
+    ],
+    caught: { title: "No tasks are waiting on you.", sub: "The committee's progress and this week's schedule are on Tasks." },
+    note: [
+      ["Hero", "The soonest-due task; Mark done checks it off in place and the next rises."],
+      ["Gone from here", "Tasks-done ring and the week strip → the Tasks page header."],
+      ["Area queue", "Counts in your helper areas are tier 3: listed, never the hero."],
+    ],
+  },
+  owner: {
+    label: "Owner", who: "Jordan Miles", initials: "JM", rail: "Today",
+    greet: "Good morning, Jordan",
+    header: { btn: "New request" },
+    items: [
+      { tier: 1, hat: "Your home", why: "Due Friday, Jan 15", title: "$385.00 quarterly dues", sub: "Unit 14 · autopay is off · statement Jan 1", verb: "Pay $385.00", alt: "View statement", icon: "$", done: "Opens the Pay sheet" },
+      { tier: 1, hat: "Your home", why: "Closes Thursday", title: "Vote: 2027 reserve study vendor", sub: "Owner vote · 41% have voted", verb: "Vote", icon: "☐", done: "Opens the vote sheet" },
+      { tier: 2, hat: "Your home", why: "Due Jan 20", title: "Sign the pet registration form", sub: "Required once a year · takes a minute", verb: "Sign", icon: "✎", done: "Opens the sign sheet" },
+      { tier: 2, hat: "Your home", why: "New notice", title: "Acknowledge the updated pool rules", sub: "Posted Jan 8", verb: "Acknowledge", icon: "◎", done: "Acknowledged." },
+      { tier: 3, hat: "Your home", why: "Thu, Jan 14, 7 pm", title: "Annual meeting: will you come?", sub: "Clubhouse · 23 going", verb: "RSVP", icon: "◷", done: "Going. See you there." },
+    ],
+    inprog: "1 of your requests is in progress →",
+    news: [
+      ["Water shut-off Tuesday, 9 am to 1 pm", "Announcement", "Jan 9"],
+      ["2027 Budget (approved).pdf", "Document", "Jan 7"],
+      ["Holiday lights come down Jan 15", "Announcement", "Jan 5"],
+    ],
+    footer: true,
+    caught: { title: "You're all set.", sub: "Next dues: $385.00 on April 15." },
+    note: [
+      ["Hero", "Dues due within 3 days. One Pay button, where today there are three (pill, row, tile)."],
+      ["Gone from here", "Paid ring and balance sparkline → Payments. Portal grid (8 tiles) → the dock. My Household → Profile. Contact card → one footer line."],
+      ["Own requests", "Not a need: one 'in progress' line under the list."],
+    ],
+  },
+  tenant: {
+    label: "Tenant", who: "Ana Ruiz", initials: "AR", rail: "Today",
+    greet: "Hi, Ana",
+    header: { btn: "New request" },
+    items: [
+      { tier: 1, hat: "Your home", why: "Acknowledge by Monday", title: "Water shut-off Tuesday, 9 am to 1 pm", sub: "Building B · fill a pitcher the night before", verb: "Acknowledge", icon: "◎", done: "Acknowledged." },
+      { tier: 2, hat: "Your home", why: "New notice", title: "Acknowledge the updated pool rules", sub: "Posted Jan 8", verb: "Acknowledge", icon: "◎", done: "Acknowledged." },
+      { tier: 3, hat: "Your home", why: "Sat, Jan 23, 10 am", title: "Lobby coffee morning", sub: "Building B lobby", verb: "RSVP", icon: "◷", done: "Going." },
+    ],
+    inprog: "Your request 'Hallway light out' is in progress →",
+    news: [
+      ["Holiday lights come down Jan 15", "Announcement", "Jan 5"],
+      ["Building B move-in rules.pdf", "Document", "Dec 18"],
+    ],
+    footer: true,
+    caught: { title: "You're all set.", sub: "Nothing needs you. We'll let you know when something does." },
+    note: [
+      ["Hero", "A notice with a date. Acknowledge in place (swipe still works on a phone)."],
+      ["Gone from here", "The status-track card that drew each request a second time · portal grid · household · contact card (→ footer)."],
+      ["Smallest home", "Often just a hero and What's new."],
+    ],
+  },
+  multi: {
+    label: "Board + owner", who: "Sam Ortiz", initials: "SO", rail: "Today",
+    greet: "Good morning, Sam",
+    header: { btn: "New request" },
+    multi: true,
+    items: [
+      { tier: 0, hat: "Your home", why: "Overdue · 12 days", title: "$385.00 quarterly dues are overdue", sub: "Unit 3 · a $25 late fee applies after Jan 31", verb: "Pay $385.00", alt: "View statement", icon: "$", done: "Opens the Pay sheet" },
+      { tier: 1, hat: "Board", why: "Waiting on you · 3 days", title: "Approve the 2027 landscaping contract, $38,600", sub: "Needs 2 of 3 · Priya Raman approved", verb: "Approve", alt: "Decline", icon: "✓", done: "Approved. It goes ahead." },
+      { tier: 1, hat: "Board", why: "Closes Thursday", title: "Vote: move the budget meeting to Jan 21", sub: "Board vote · 2 of 5 have voted", verb: "Vote", icon: "☐", done: "Opens the vote sheet" },
+      { tier: 1, hat: "Your home", why: "Closes Thursday", title: "Vote: 2027 reserve study vendor", sub: "Owner vote · 41% have voted", verb: "Vote", icon: "☐", done: "Opens the vote sheet" },
+      { tier: 2, hat: "Board", why: "Due Friday", title: "Pool rules notice: 14 haven't acknowledged", sub: "86 of 100 done", verb: "See who", icon: "◎", done: "Opens the list" },
+      { tier: 2, hat: "Your home", why: "Due Jan 20", title: "Sign the pet registration form", sub: "Required once a year", verb: "Sign", icon: "✎", done: "Opens the sign sheet" },
+    ],
+    news: [
+      ["Collections are 8% behind last January", "Insight", "Jan 9"],
+      ["Water shut-off Tuesday, 9 am to 1 pm", "Announcement", "Jan 9"],
+      ["2027 Budget (approved).pdf", "Document", "Jan 7"],
+    ],
+    footer: true,
+    caught: { title: "You're all set, at home and on the board.", sub: "Next dues: $385.00 on April 15." },
+    note: [
+      ["Hero", "One ranked list across both hats. Overdue dues (tier 0) beat a 3-day-old approval (tier 1)."],
+      ["Hat words", "Shown only for people with two or more hats. See all groups by hat: Board, Your home."],
+      ["Today", "This person gets the board's stack then the owner's stack, and works out the order alone."],
+    ],
+  },
+};
+const ORDER = ["admin", "manager", "board", "team", "owner", "tenant", "multi"];
+const RAIL = ["Today", "Work", "Money", "Community", "Messages", "Homes"];
+const PTABS = ["Today", "Work", "Money", "Community", "Messages"];
+
+let role = "admin";
+const state = {}; // role -> { done: n }
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const CAP = 3;
+
+function ranked(r) {
+  // stable: tier, then given order (already by due/age within tier)
+  return r.items.map((x, i) => ({ ...x, i })).sort((a, b) => a.tier - b.tier || a.i - b.i);
+}
+function softHeroAllowed(key) { return key !== "admin" && key !== "manager"; }
+
+function view(key, phone) {
+  const r = ROLES[key];
+  const st = state[key] || (state[key] = { done: 0 });
+  const caught = document.getElementById("caught").checked;
+  const loading = document.getElementById("loading").checked;
+  const all = caught ? [] : ranked(r).slice(st.done);
+  let hero = all[0];
+  let rest = all.slice(1);
+  if (hero && hero.tier === 3 && !softHeroAllowed(key)) { rest = all; hero = null; }
+  const hat = (x) => (r.multi ? `<span class="hat">${esc(x.hat)}</span>` : "");
+
+  let h = `<div class="head"><h2>${esc(r.greet)}</h2>`;
+  if (r.header?.split) h += `<span class="split" title="${esc(r.header.menu)}"><button class="btn primary sm" type="button">${esc(r.header.split)}</button><button class="btn primary sm" type="button" aria-label="More">▾</button></span>`;
+  else if (r.header?.btn) h += `<button class="btn sm" type="button">${esc(r.header.btn)}</button>`;
+  h += `</div>`;
+  if (r.facts) h += `<p class="facts">${r.facts}</p>`;
+
+  if (loading) {
+    h += `<div class="card hero"><div class="skel" style="height:12px;width:120px"></div><div class="skel" style="height:22px;width:80%;margin:12px 0 8px"></div><div class="skel" style="height:14px;width:60%;margin-bottom:18px"></div><div class="skel" style="height:36px;width:140px;border-radius:8px"></div></div>`;
+    h += `<div class="sect"><span class="eyebrow">Also needs you</span></div><div class="card list">` +
+      [0, 1, 2].map(() => `<div class="row"><div class="ico"></div><div class="txt"><div class="skel" style="height:12px;width:70%"></div><div class="skel" style="height:10px;width:45%;margin-top:6px"></div></div></div>`).join("") + `</div>`;
+  } else if (hero) {
+    h += `<section class="card hero t${hero.tier}" aria-label="Next">
+      <div class="why"><span class="dot"></span><span class="eyebrow">${esc(hero.why)}</span>${hat(hero)}</div>
+      <h3>${esc(hero.title)}</h3><p class="sub">${esc(hero.sub)}</p>
+      <div class="acts"><button class="btn primary" type="button" data-act="hero">${esc(hero.verb)}</button>${hero.alt ? `<button class="link" type="button" data-toast="${esc(hero.alt)}">${esc(hero.alt)}</button>` : ""}</div>
+    </section>`;
+  } else {
+    h += `<section class="card hero done" aria-label="Caught up"><div class="check">✓</div><h3>${esc(r.caught.title)}</h3><p class="sub" style="margin:0">${esc(r.caught.sub)}</p>${r.caught.suggest ? `<div class="suggest">${r.caught.suggest}</div>` : ""}</section>`;
+  }
+
+  if (!loading && rest.length) {
+    const shown = rest.slice(0, CAP);
+    h += `<div class="sect"><span class="eyebrow">${hero ? "Also needs you" : "When you have a minute"}</span>${rest.length > CAP || r.more ? `<button class="link" type="button" data-act="all">See all ${all.length}</button>` : ""}</div>`;
+    h += `<div class="card list">` + shown.map((x) => `<div class="row"><div class="ico">${esc(x.icon)}</div><div class="txt"><span class="t">${esc(x.title)}${hat(x)}</span><span class="s${x.tier <= 1 ? " due" : ""}">${esc(x.why)} · ${esc(x.sub)}</span></div><button class="btn sm" type="button" data-toast="${esc(x.done)}">${esc(x.verb)}</button></div>`).join("") + `</div>`;
+  }
+  if (!loading && r.inprog) h += `<a class="inprog link" style="text-decoration:none">${esc(r.inprog)}</a>`;
+
+  h += `<div class="sect"><span class="eyebrow">What's new</span><button class="link" type="button" data-toast="Opens the Building feed (/feed)">See all</button></div>`;
+  h += `<div class="card list">` + r.news.slice(0, phone ? 3 : 4).map(([t, k, d]) => `<div class="row"><div class="ico">${k === "Document" ? "▤" : k === "Insight" ? "↗" : "✦"}</div><div class="txt"><span class="t">${esc(t)}</span><span class="s">${esc(k)}</span></div><span class="date">${esc(d)}</span></div>`).join("") + `</div>`;
+  if (r.footer) h += `<p class="foot">Questions? <b>${esc(MGMT)}</b></p>`;
+
+  // see-all sheet
+  let sheet = `<div class="scrim" data-scrim><div class="sheet" role="dialog" aria-label="Everything that needs you"><div class="grab"></div><header><h4>Needs you · ${all.length}</h4><button class="link" type="button" data-act="close">Done</button></header>`;
+  const groups = r.multi ? [...new Set(all.map((x) => x.hat))] : [null];
+  for (const g of groups) {
+    const xs = all.filter((x) => !g || x.hat === g);
+    if (g) sheet += `<div class="grp eyebrow">${esc(g)} · ${xs.length}</div>`;
+    sheet += xs.map((x) => `<div class="row"><div class="ico">${esc(x.icon)}</div><div class="txt"><span class="t">${esc(x.title)}</span><span class="s">${esc(x.why)}</span></div><button class="btn sm" type="button" data-toast="${esc(x.done)}">${esc(x.verb)}</button></div>`).join("");
+  }
+  if (r.more) sheet += `<a class="more link">${esc(r.more)} →</a>`;
+  sheet += `</div></div>`;
+
+  return { page: h, sheet };
+}
+
+function render() {
+  const r = ROLES[role];
+  document.getElementById("note").innerHTML = r.note.map(([b, t]) => `<div><b>${esc(b)}</b>${esc(t)}</div>`).join("");
+  for (const [id, phone] of [["desk", false], ["phone", true]]) {
+    const v = view(role, phone);
+    const el = document.getElementById(id);
+    if (!phone) {
+      el.innerHTML = `<nav class="rail" aria-label="Apps"><div class="logo">HP</div>${RAIL.map((x) => `<span class="${x === r.rail ? "on" : ""}">${x}</span>`).join("")}</nav>
+        <div class="col"><div class="top"><span class="org">${ORG}</span><span class="grow"></span><span class="search">Search or ask…</span><span class="av">${r.initials}</span></div>
+        <div class="scroll"><main class="page">${v.page}</main></div>${v.sheet}<div class="toast"></div></div>`;
+    } else {
+      el.innerHTML = `<div class="status"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="ptop"><span class="org">${ORG}</span><span class="av">${r.initials}</span></div>
+        <div class="scroll"><main class="page">${v.page}</main></div>${v.sheet}<div class="toast"></div>
+        <nav class="tabbar" aria-label="Apps">${PTABS.map((x) => `<span class="${x === r.rail ? "on" : ""}">${x}</span>`).join("")}</nav>`;
+    }
+  }
+  document.querySelectorAll("#switch button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.role === role)));
+}
+
+function toast(frame, text) {
+  const t = frame.querySelector(".toast");
+  if (!t) return;
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+document.getElementById("switch").innerHTML = ORDER.map((k) => `<button type="button" role="tab" data-role="${k}">${ROLES[k].label}</button>`).join("");
+document.getElementById("switch").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-role]");
+  if (b) { role = b.dataset.role; render(); }
+});
+document.getElementById("caught").addEventListener("change", render);
+document.getElementById("loading").addEventListener("change", render);
+document.getElementById("reset").addEventListener("click", () => { state[role] = { done: 0 }; render(); });
+
+for (const id of ["desk", "phone"]) {
+  document.getElementById(id).addEventListener("click", (e) => {
+    const frame = e.currentTarget;
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    const tt = e.target.closest("[data-toast]")?.dataset.toast;
+    if (act === "hero") {
+      const r = ROLES[role];
+      const all = ranked(r).slice(state[role].done);
+      const msg = all[0]?.done || "Done";
+      state[role].done += 1;
+      render();
+      toast(document.getElementById(id), msg);
+    } else if (act === "all") {
+      frame.querySelector("[data-scrim]").classList.add("open");
+    } else if (act === "close" || e.target.matches("[data-scrim]")) {
+      frame.querySelector("[data-scrim]").classList.remove("open");
+    } else if (tt) {
+      toast(frame, tt);
+    }
+  });
+}
+render();
+</script>
+</body>
+</html>

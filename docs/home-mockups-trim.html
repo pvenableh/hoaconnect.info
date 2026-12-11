@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOA Connect: home, option C "Trim" mock-ups</title>
+<!-- allow-css-color: a standalone mock-up, not app code (docs/plan-home-trim.md).
+     Colours are the app's theme tokens (core/app/assets/css/theme-app.css), copied as values. -->
+<style>
+  :root {
+    --bg: #f6f8fb; --bg2: #edf1f6; --panel: #ffffff; --ink: #0f151d; --ink2: #414b59; --ink3: #626c7d;
+    --line: #e2e8f0; --soft: #edf1f6; --accent: #007aa3; --bad: #c62828; --ok: #1f7a4d; --warn: #b4530a;
+    --chart: #007aa3; --chart-soft: rgba(0,122,163,.14);
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+    --card: 0 0 0 .5px rgba(15,21,29,.10), 0 1px 2px -1px rgba(15,21,29,.10), 0 14px 34px -22px rgba(15,21,29,.22);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0b1015; --bg2: #121a21; --panel: #151d25; --ink: #e9eff5; --ink2: #a9b6c3; --ink3: #8190a0;
+      --line: #26313c; --soft: #1b242d; --accent: #45cbf7; --bad: #ff8a80; --ok: #5fcf97; --warn: #f0a55a;
+      --chart: #45cbf7; --chart-soft: rgba(69,203,247,.16);
+      --card: inset 0 0 0 1px rgba(255,255,255,.07), 0 1px 2px -1px rgba(0,0,0,.4); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg2); color: var(--ink); font: 14px/1.45 -apple-system, "Inter", "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--ink2); margin: 0 0 18px; max-width: 80ch; }
+  .switch { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap; }
+  .switch button { background: none; border: 0; padding: 8px 0 10px; color: var(--ink3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .switch button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .note { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 28px; margin: 0 0 16px; }
+  .note div { color: var(--ink2); font-size: 13px; }
+  .note b { display: block; color: var(--ink); font-size: 11px; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 2px; }
+  .stage { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .label { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); margin: 0 0 6px; }
+
+  /* ---- frames ---- */
+  .desk { flex: 1 1 760px; min-width: 0; }
+  .dframe { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; height: 760px; display: flex; }
+  .mob { flex: 0 0 375px; }
+  .mframe { width: 375px; height: 760px; border: 1px solid var(--line); border-radius: 36px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+  /* the shell, kept to a sketch: a left rail and a top bar on desktop, a tab bar on a phone */
+  .rail { width: 68px; flex: none; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; }
+  .rail span { width: 54px; font-size: 10px; color: var(--ink3); text-align: center; padding: 7px 0 5px; border-radius: var(--r-sm); }
+  .rail span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 4px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .rail span.on { color: var(--ink); background: var(--soft); font-weight: 600; }
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .top { height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .top .org { font-weight: 600; } .grow { flex: 1; }
+  .search { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 5px 10px; color: var(--ink3); min-width: 220px; background: var(--soft); font-size: 13px; }
+  .av { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; display: grid; place-items: center; font-weight: 600; }
+  .scroll { flex: 1; overflow: auto; }
+  .page { max-width: 880px; margin: 0 auto; padding: 26px 28px 40px; }
+  .mframe .page { padding: 14px 16px 90px; }
+  .status { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 13px; font-weight: 600; }
+  .mtop { display: flex; align-items: center; gap: 10px; padding: 4px 16px 8px; }
+  .mtop .org { font-weight: 600; flex: 1; }
+  .tabbar { position: absolute; left: 12px; right: 12px; bottom: 14px; display: flex; justify-content: space-around; padding: 6px; border-radius: 22px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 8px 24px rgba(0,0,0,.14), 0 0 0 .5px var(--line); }
+  .tabbar span { font-size: 10px; color: var(--ink3); text-align: center; width: 60px; padding: 5px 0 2px; border-radius: 14px; }
+  .tabbar span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 3px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .tabbar span.on { color: var(--ink); background: var(--soft); font-weight: 600; }
+
+  /* ---- the home: four parts ---- */
+  .hdr { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 22px; }
+  .hdr h2 { font-size: 26px; font-weight: 600; letter-spacing: -0.015em; margin: 0; }
+  .mframe .hdr h2 { font-size: 22px; }
+  .facts { margin: 4px 0 0; color: var(--ink2); }
+  .facts a { color: var(--ink); text-decoration: none; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .facts a.bad { color: var(--bad); }
+  .facts .sep { color: var(--ink3); margin: 0 6px; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-sm); padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+  .btn.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); font-weight: 600; }
+  .btn.sm { padding: 4px 11px; font-size: 13px; }
+  .split { display: inline-flex; } .split .btn:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); } .split .btn:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; border-left: 1px solid color-mix(in srgb, var(--panel) 30%, transparent); padding: 6px 8px; }
+  .band { margin-bottom: 26px; }
+  .eyebrow { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); font-weight: 500; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .eyebrow a { letter-spacing: 0; text-transform: none; font-size: 13px; color: var(--ink2); text-decoration: none; font-weight: 500; }
+  .card { background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--card); }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .list li:first-child { border-top: 0; }
+  .ic { width: 16px; height: 16px; flex: none; color: var(--ink3); }
+  .ic.bad { color: var(--bad); }
+  .rt { flex: 1; min-width: 0; }
+  .rt b { display: block; font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rt small { display: block; color: var(--ink3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rt small.bad { color: var(--bad); }
+  .chev { color: var(--ink3); flex: none; }
+  .more { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 16px; color: var(--ink2); font-weight: 500; font-size: 13px; }
+  .empty { padding: 14px 16px; color: var(--ink3); }
+  .word { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: var(--accent); margin-left: 6px; }
+  .word.muted { color: var(--ink3); }
+  .date { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; flex: none; }
+  .check { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--ink3); flex: none; background: none; padding: 0; }
+  .glance { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .mframe .glance { grid-template-columns: 1fr; }
+  .mark { padding: 16px; }
+  .mark .mh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .mark .mh b { font-weight: 500; font-size: 14px; }
+  .mark .mh span { color: var(--ink2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .mark small { color: var(--ink3); font-size: 12px; }
+  .row { display: flex; align-items: center; gap: 16px; }
+  .bars div { margin-bottom: 8px; } .bars div:last-child { margin-bottom: 0; }
+  .bars .bl { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 3px; } .bars .bl span { color: var(--ink3); }
+  .bars .bt { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; } .bars .bt i { display: block; height: 100%; border-radius: 99px; background: var(--chart); }
+  .meter .bt { height: 10px; border-radius: 99px; background: var(--soft); overflow: hidden; margin: 6px 0 4px; } .meter .bt i { display: block; height: 100%; background: var(--bad); border-radius: 99px; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; gap: 4px; }
+  .week p { margin: 0; font-size: 12px; color: var(--ink3); } .week b { font-size: 14px; font-weight: 500; } .week b.z { color: var(--ink3); }
+  .track { display: flex; gap: 4px; margin: 4px 0 10px; } .track i { flex: 1; height: 6px; border-radius: 99px; background: var(--soft); } .track i.on { background: var(--chart); }
+  .tracklabels { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink3); margin-top: -6px; margin-bottom: 12px; }
+  .rsvp { display: flex; gap: 6px; margin-top: 10px; }
+  .foot { color: var(--ink3); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .foot a { color: var(--ink2); text-decoration: none; border-bottom: 1px solid var(--line); }
+  .count { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 18px; justify-content: start; margin: 8px 0 18px; font-size: 13px; color: var(--ink2); }
+  .count b { color: var(--ink); }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Home, option C: Trim</h1>
+  <p class="lede">Same three bands, same role config, less of everything: a header (one primary action; admin and manager get one facts sentence), <b>Needs you</b> as one ranked list of at most five, <b>At a glance</b> with at most two marks, <b>What's new</b> as one list. Every role uses the same row and the same card. Plan: <code>docs/plan-home-trim.md</code>.</p>
+
+  <div class="switch" role="tablist" id="roles"></div>
+  <div class="note" id="note"></div>
+  <div class="count" id="count"></div>
+
+  <div class="stage">
+    <div class="desk">
+      <p class="label">Desktop</p>
+      <div class="dframe">
+        <div class="rail"><span class="on">Home</span><span>Requests</span><span>Money</span><span>People</span><span>Docs</span><span>Messages</span></div>
+        <div class="col">
+          <div class="top"><span class="org">Harborview Lofts</span><span class="grow"></span><span class="search">Search</span><span class="av" id="avD">DK</span></div>
+          <div class="scroll"><div class="page" id="desk"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="mob">
+      <p class="label">Phone, 375 px</p>
+      <div class="mframe">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="mtop"><span class="org">Harborview Lofts</span><span class="av" id="avM">DK</span></div>
+        <div class="scroll"><div class="page" id="mob"></div></div>
+        <div class="tabbar"><span class="on">Home</span><span>Requests</span><span>Money</span><span>Docs</span><span>More</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- marks (inline SVG, no network) ----
+function spark(vals, h) {
+  h = h || 44; const w = 300, max = Math.max(...vals), min = Math.min(...vals), r = (max - min) || 1;
+  const pts = vals.map((v, i) => [i * (w / (vals.length - 1)), h - 3 - ((v - min) / r) * (h - 8)]);
+  const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" width="100%" height="${h}" aria-hidden="true">
+    <path d="${line} L${w} ${h} L0 ${h} Z" fill="var(--chart-soft)"/><path d="${line}" fill="none" stroke="var(--chart)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function ring(v, max, size) {
+  size = size || 76; const r = size / 2 - 6, c = 2 * Math.PI * r, f = Math.min(v / max, 1);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--soft)" stroke-width="7"/>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--chart)" stroke-width="7" stroke-linecap="round"
+      stroke-dasharray="${(c*f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size/2} ${size/2})"/>
+    <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="600" fill="var(--ink)">${Math.round(f*100)}%</text></svg>`;
+}
+const bars = (rows) => `<div class="bars">${rows.map(([n, v, max]) => `<div><div class="bl"><b style="font-weight:400">${n}</b><span>${v}</span></div><div class="bt"><i style="width:${Math.round(parseFloat(v)/max*100)}%"></i></div></div>`).join("")}</div>`;
+const IC = {
+  money: '<path d="M3 6h18v12H3z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16v.5"/>',
+  vote: '<path d="M4 20h16M6 16l3-9h6l3 9"/><path d="M9 11h6"/>',
+  pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 20h4"/>',
+  check: '<path d="M5 12l4 4 10-10"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3z M3 13h5l1 2h6l1-2h5"/>',
+  wrench: '<path d="M14 6a4 4 0 0 0 5 5l-8 8-3-3 8-8a4 4 0 0 0-2-2z"/>',
+  mega: '<path d="M3 10v4h4l7 5V5L7 10z M17 9a4 4 0 0 1 0 6"/>',
+  file: '<path d="M6 3h8l4 4v14H6z M14 3v4h4"/>',
+  mail: '<path d="M3 6h18v12H3z M3 7l9 6 9-6"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+  task: '<path d="M5 5h14v14H5z M8 12l3 3 5-6"/>',
+  pin: '<path d="M9 3h6l-1 6 4 4H6l4-4z M12 13v8"/>',
+  spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+};
+const icon = (k, cls) => `<svg class="ic ${cls || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
+const chev = '<svg class="ic chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>';
+
+// ---- one row style for every list ----
+function needRow(n) {
+  let end = chev;
+  if (n.verb === "check") end = `<button class="check" aria-label="Mark done"></button>`;
+  else if (n.verb) end = `<button class="btn sm ${n.primary ? "primary" : ""}">${n.verb}</button>`;
+  const lead = n.verb === "check" ? "" : icon(n.icon, n.tone);
+  return `<li>${n.verb === "check" ? end : lead}<span class="rt"><b>${n.title}</b><small class="${n.tone || ""}">${n.sub}</small></span>${n.verb === "check" ? "" : end}</li>`;
+}
+function newsRow(n) {
+  const w = n.word ? `<span class="word ${n.muted ? "muted" : ""}">${n.word}</span>` : "";
+  return `<li>${icon(n.icon)}<span class="rt"><b>${n.title}${w}</b></span><span class="date">${n.date}</span></li>`;
+}
+
+// ---- realistic content, shared across roles ----
+const NEWS = [
+  { icon: "pin", title: "Garage power-wash: move cars by 8 am Saturday", date: "Dec 9", word: "Pinned" },
+  { icon: "mega", title: "Holiday lobby party, Dec 20, 5 to 8 pm", date: "Dec 8" },
+  { icon: "file", title: "2027 operating budget (approved)", date: "Dec 5" },
+  { icon: "mail", title: "Your parking permit renewal", date: "Dec 4", word: "To you", muted: true },
+  { icon: "file", title: "November board meeting minutes", date: "Nov 28" },
+];
+const NEWS_STAFF = [
+  { icon: "spark", title: "Briefing: collections are 4% behind last December", date: "Dec 10", word: "Briefing" },
+  NEWS[0], NEWS[1], NEWS[2], NEWS[4],
+];
+
+const ROLES = {
+  admin: {
+    tab: "Admin", av: "DK", title: "Today",
+    facts: [["$4,820 past due", "bad"], ["12 open requests, 3 over 30 days", "bad"], ["7 unread", ""]],
+    primary: "split",
+    needs: [
+      { icon: "alert", tone: "bad", title: "Bank account not verified", sub: "Online payments are paused until it is", verb: "Fix" },
+      { icon: "money", tone: "bad", title: "Unit 3C: $1,240 past due, 64 days", sub: "Reminder sent twice · suggested: late-fee notice", verb: "Review" },
+      { icon: "bell", tone: "bad", title: "Pool rules notice: 14 haven't acknowledged", sub: "Due Dec 6 · 5 days overdue", verb: "Remind" },
+      { icon: "check", title: "Approve: GreenScape snow contract, $3,600", sub: "Waiting on you and Priya · 1 of 3 signed", verb: "Approve", primary: true },
+      { icon: "inbox", title: "Leak in 5A ceiling, from 6A bathroom", sub: "Maintenance · waiting 31 days · unassigned", verb: "Open" },
+    ], needsTotal: 11,
+    glance: [
+      { k: "spark", title: "Money in, 12 months", val: "$182k", data: [12,13,14,13,15,16,15,17,16,15,17,14] },
+      { k: "bars", title: "Open requests by age", val: "12 open", rows: [["Under a week", "5", 6], ["1 to 4 weeks", "4", 6], ["Over 30 days", "3", 6]] },
+    ],
+    news: NEWS_STAFF, contact: false,
+    note: [["Header", "Facts line replaces the 4-figure strip; one New ▾ replaces Quick Actions (5) and Shortcuts (9)."], ["Needs you", "Setup health, stacks Decide + Do, and only overdue tracking, ranked: overdue first."], ["At a glance", "Two marks from the old chart rail; the widget grid, Customize and the ambient background are gone."]],
+    before: [20, 16, 26], after: [4, 5, 7],
+  },
+  manager: {
+    tab: "Manager", av: "SR", title: "Good morning, Sam",
+    facts: [["23 open across 4 communities", ""], ["oldest 9 days", "bad"]],
+    primary: null,
+    needs: [
+      { icon: "inbox", tone: "bad", title: "Elevator out of service, Harborview Lofts", sub: "Maintenance · waiting 9 days · Unassigned", verb: "Reply" },
+      { icon: "wrench", title: "Fence repair estimate, Cedar Row", sub: "ARC · waiting 6 days · You", verb: "Reply" },
+      { icon: "inbox", title: "Noise complaint, 2B, Harborview Lofts", sub: "Complaint · waiting 4 days · You", verb: "Reply" },
+      { icon: "inbox", title: "Gate code not working, Bayside Commons", sub: "Question · waiting 2 days · Jo", verb: "Reply" },
+      { icon: "wrench", title: "Satellite dish request, Willow Park", sub: "ARC · waiting 1 day · You", verb: "Reply" },
+    ], needsTotal: 23,
+    glance: [
+      { k: "bars", title: "Open by community", val: "23", rows: [["Harborview Lofts", "9", 9], ["Cedar Row", "6", 9], ["Bayside Commons", "5", 9], ["Willow Park", "3", 9]] },
+      { k: "spark", title: "Hours to finish, last 8 weeks", val: "31 h avg", data: [44, 41, 46, 38, 35, 36, 32, 31] },
+    ],
+    news: NEWS_STAFF, contact: false,
+    note: [["Header", "One facts sentence across communities. No household or contact cards about themselves."], ["Needs you", "The delegated queue, oldest first. Reply opens the request panel, where reassign lives."], ["At a glance", "Unchanged: already two marks."]],
+    before: [10, 4, 18], after: [4, 4, 4],
+  },
+  board: {
+    tab: "Board", av: "PN", title: "Good morning, Priya",
+    facts: null, primary: null,
+    needs: [
+      { icon: "check", title: "Approve: GreenScape snow contract, $3,600", sub: "Waiting on you · 1 of 3 signed", verb: "Approve", primary: true },
+      { icon: "check", title: "Approve: lobby repaint, Coastline Painting, $8,900", sub: "Waiting on you and Mark · 0 of 3 signed", verb: "Approve" },
+      { icon: "vote", title: "Vote: adopt the 2027 reserve study", sub: "Closes Friday · 4 of 5 voted", verb: "Vote" },
+      { icon: "bell", tone: "bad", title: "Pool rules notice: 14 haven't acknowledged", sub: "Due Dec 6 · 5 days overdue", verb: "Remind" },
+    ], needsTotal: 4,
+    glance: [
+      { k: "meter", title: "Past due, of all owed", val: "$4,820 of $19,300", f: .25 },
+      { k: "spark", title: "Collected, last 12 months", val: "$182k", data: [12,13,14,13,15,16,15,17,16,15,17,14] },
+    ],
+    news: NEWS, contact: false,
+    note: [["Header", "No chips, no stats cards, no portal grid. Board terms move to the profile."], ["Needs you", "Approvals waiting on me (Approve inline, Decline in the record), votes, and overdue tracking only."], ["At a glance", "Arrears and collections. The vendor heatstrip moves to Vendors."]],
+    before: [17, 13, 22], after: [4, 2, 1],
+  },
+  team: {
+    tab: "Team", av: "LM", title: "Good morning, Luis",
+    facts: null, primary: null,
+    needs: [
+      { verb: "check", title: "Order replacement pool gate latch", sub: "Overdue · was due Dec 8", tone: "bad" },
+      { verb: "check", title: "Post holiday party flyer in both lobbies", sub: "Due Dec 12" },
+      { verb: "check", title: "Collect RSVPs for the lobby party", sub: "Due Dec 18" },
+      { icon: "inbox", title: "Social committee queue", sub: "3 ideas waiting · oldest 5 days" },
+    ], needsTotal: 4,
+    glance: [
+      { k: "ring", title: "Tasks done", val: "7 of 10", v: 7, max: 10 },
+      { k: "week", title: "This week", val: "2 due Thu", days: [["M", 0], ["T", 1], ["W", 0], ["T", 2], ["F", 1], ["S", 0], ["S", 0]] },
+    ],
+    news: NEWS, contact: true,
+    note: [["Header", "Greeting only. A resident on the team also gets New request."], ["Needs you", "Tasks check off in place; the area queue is a chevron row."], ["At a glance", "Unchanged: ring and week strip."]],
+    before: [13, 5, 20], after: [4, 2, 3],
+  },
+  owner: {
+    tab: "Owner", av: "DM", title: "Good morning, Dana",
+    facts: null, primary: "New request",
+    needs: [
+      { icon: "money", title: "January dues, $412", sub: "Due Jan 1 · Unit 4B", verb: "Pay", primary: true },
+      { icon: "vote", title: "Vote: allow EV chargers in the garage", sub: "Closes Dec 15", verb: "Vote" },
+      { icon: "pen", title: "Sign: 2027 pet registration", sub: "Due Dec 31", verb: "Sign" },
+      { icon: "bell", title: "Garage power-wash on Saturday", sub: "Please confirm you've read it", verb: "Acknowledge" },
+    ], needsTotal: 4,
+    glance: [
+      { k: "meeting", title: "Next meeting", val: "", t: "Annual meeting", s: "Thu Jan 8, 7 pm · Clubhouse and online" },
+      { k: "ring", title: "Paid this year", val: "$4,532 of $4,944", v: 4532, max: 4944 },
+    ],
+    news: NEWS, contact: true,
+    note: [["Header", "Greeting and one primary: New request. Pay is the first Needs row while something is owed."], ["Needs you", "Dues, votes, forms and notices in one list, one verb each."], ["At a glance", "Next meeting with RSVP and Paid this year. Portal tiles, household and the balance line leave."]],
+    before: [13, 5, 19], after: [4, 1, 6],
+  },
+  tenant: {
+    tab: "Tenant", av: "AR", title: "Good morning, Alex",
+    facts: null, primary: "New request",
+    needs: [
+      { icon: "bell", title: "Garage power-wash on Saturday", sub: "Please confirm you've read it", verb: "Acknowledge", primary: true },
+      { icon: "pen", title: "Sign: move-in rules acknowledgment", sub: "Due Dec 20", verb: "Sign" },
+    ], needsTotal: 2,
+    glance: [
+      { k: "tracks", title: "Your requests", val: "2 open", items: [["Dishwasher leaking under the sink", 2], ["Extra fob for a caregiver", 1]] },
+      { k: "meeting", title: "Next in your building", val: "", t: "Holiday lobby party", s: "Sat Dec 20, 5 to 8 pm · Lobby", norsvp: true },
+    ],
+    news: NEWS, contact: true,
+    note: [["Header", "Greeting and New request, the tenant's most frequent act."], ["Needs you", "Only what waits on the tenant: notices and forms."], ["At a glance", "Requests appear once, as a tracker (they wait on the community, so they are not a need)."]],
+    before: [12, 3, 16], after: [4, 1, 4],
+  },
+  multi: {
+    tab: "Board + owner", av: "PN", title: "Good morning, Priya",
+    facts: null, primary: "New request",
+    needs: [
+      { icon: "money", tone: "bad", title: "December dues, $412, past due", sub: "Was due Dec 1 · Unit 7A", verb: "Pay", primary: true },
+      { icon: "check", title: "Approve: GreenScape snow contract, $3,600", sub: "Waiting on you · 1 of 3 signed", verb: "Approve" },
+      { icon: "vote", title: "Vote: adopt the 2027 reserve study", sub: "Board vote · closes Friday", verb: "Vote" },
+      { icon: "vote", title: "Vote: allow EV chargers in the garage", sub: "Owner vote · closes Dec 15", verb: "Vote" },
+      { icon: "pen", title: "Sign: 2027 pet registration", sub: "Due Dec 31", verb: "Sign" },
+    ], needsTotal: 7,
+    glance: [
+      { k: "meter", title: "Past due, of all owed", val: "$4,820 of $19,300", f: .25 },
+      { k: "meeting", title: "Next meeting", val: "", t: "Annual meeting", s: "Thu Jan 8, 7 pm · Clubhouse and online" },
+    ],
+    news: NEWS, contact: true,
+    note: [["Ranking", "Union of both hats, ranked by urgency: her own overdue dues come first, above board approvals."], ["Glance cap", "Still two marks: the board's first (arrears) and the owner's first (next meeting)."], ["Before", "Board approvals, two tracking groups, Acknowledge, Sign, the member list, 3 board charts, 3 owner charts, stats, terms, portal, household, contact."]],
+    before: [21, 16, 26], after: [4, 2, 7],
+  },
+};
+
+function markHtml(g) {
+  let body = "";
+  if (g.k === "spark") body = spark(g.data);
+  if (g.k === "bars") body = bars(g.rows);
+  if (g.k === "meter") body = `<div class="meter"><div class="bt"><i style="width:${g.f * 100}%"></i></div><small>25% of what is owed is past due</small></div>`;
+  if (g.k === "ring") return `<div class="card mark"><div class="row">${ring(g.v, g.max)}<div><b style="font-weight:500">${g.title}</b><br><small>${g.val}</small></div></div></div>`;
+  if (g.k === "week") body = `<div class="week">${g.days.map(([d, n]) => `<div><p>${d}</p><b class="${n ? "" : "z"}">${n || "·"}</b></div>`).join("")}</div>`;
+  if (g.k === "tracks") body = g.items.map(([t, s]) => `<b style="font-weight:400;font-size:14px">${t}</b><div class="track">${[0,1,2,3].map(i => `<i class="${i <= s ? "on" : ""}"></i>`).join("")}</div><div class="tracklabels"><span>Sent</span><span>Seen</span><span>In progress</span><span>Done</span></div>`).join("");
+  if (g.k === "meeting") body = `<b style="font-weight:500;display:block">${g.t}</b><small>${g.s}</small>${g.norsvp ? "" : `<div class="rsvp"><button class="btn sm">Going</button><button class="btn sm">Can't make it</button></div>`}`;
+  const head = g.k === "meeting" ? `<p class="eyebrow" style="margin-bottom:6px">${g.title}</p>` : `<div class="mh"><b>${g.title}</b><span>${g.val}</span></div>`;
+  return `<div class="card mark">${head}${body}</div>`;
+}
+
+function render(id, key, phone) {
+  const r = ROLES[key];
+  const prim = r.primary === "split"
+    ? `<span class="split"><button class="btn primary">New</button><button class="btn primary" aria-label="More ways to create">▾</button></span>`
+    : r.primary ? `<button class="btn primary">${r.primary}</button>` : "";
+  const facts = r.facts ? `<p class="facts">${r.facts.map(([t, c]) => `<a href="#" class="${c}">${t}</a>`).join('<span class="sep">·</span>')}</p>` : "";
+  const shown = r.needs.slice(0, 5);
+  const more = r.needsTotal > 5 ? `<button class="more">Show all ${r.needsTotal}</button>` : "";
+  const needs = shown.length ? `<ul class="list">${shown.map(needRow).join("")}</ul>${more}` : `<p class="empty">Nothing needs you right now.</p>`;
+  const news = r.news.slice(0, phone ? 4 : 5);
+  document.getElementById(id).innerHTML = `
+    <div class="hdr"><div class="grow"><h2>${r.title}</h2>${facts}</div>${prim}</div>
+    <section class="band"><p class="eyebrow">Needs you</p><div class="card">${needs}</div></section>
+    <section class="band"><p class="eyebrow">At a glance</p><div class="glance">${r.glance.slice(0, 2).map(markHtml).join("")}</div></section>
+    <section class="band"><p class="eyebrow">What's new <a href="#">See all</a></p><div class="card"><ul class="list">${news.map(newsRow).join("")}</ul></div></section>
+    ${r.contact ? `<p class="foot">Harborview management · <a href="#">(415) 555-0142</a> · <a href="#">office@harborviewlofts.org</a></p>` : ""}`;
+}
+
+function show(key) {
+  const r = ROLES[key];
+  document.querySelectorAll("#roles button").forEach(b => b.setAttribute("aria-selected", b.dataset.k === key));
+  document.getElementById("note").innerHTML = r.note.map(([b, t]) => `<div><b>${b}</b>${t}</div>`).join("");
+  document.getElementById("count").innerHTML =
+    `<span>Blocks <b>${r.before[0]} → ${r.after[0]}</b></span><span>Figures & marks <b>${r.before[1]} → ${r.after[1]}</b></span><span>Standing controls <b>${r.before[2]} → ${r.after[2]}</b></span>`;
+  document.getElementById("avD").textContent = document.getElementById("avM").textContent = r.av;
+  render("desk", key, false);
+  render("mob", key, true);
+  history.replaceState(null, "", "#" + key);
+}
+
+const tabs = document.getElementById("roles");
+Object.entries(ROLES).forEach(([k, r]) => {
+  const b = document.createElement("button");
+  b.role = "tab"; b.dataset.k = k; b.textContent = r.tab;
+  b.addEventListener("click", () => show(k));
+  tabs.appendChild(b);
+});
+show(ROLES[location.hash.slice(1)] ? location.hash.slice(1) : "admin");
+</script>
+</body>
+</html>

@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOA Connect: home option B, Brief (mock-ups)</title>
+<!-- allow-css-color: a standalone mock-up, not app code (docs/plan-home-brief.md).
+     Colours are the workspace tokens from core/app/assets/css/theme-app.css, copied. -->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f8fb, #0b1015);
+    --bg2: light-dark(#edf1f6, #121a21);
+    --card: light-dark(#ffffff, #151d25);
+    --ink: light-dark(#0f151d, #e9eff5);
+    --ink2: light-dark(#414b59, #a9b6c3);
+    --ink3: light-dark(#626c7d, #8190a0);
+    --line: light-dark(#e3e9f0, #232e38);
+    --line2: light-dark(#d2dbe5, #2f3c48);
+    --accent: light-dark(#007aa3, #45cbf7);
+    --bad: light-dark(#c62828, #f87171);
+    --ok: light-dark(#0e8248, #34d399);
+    --warn: light-dark(#a16207, #fbbf24);
+    --attention: light-dark(#fef6e0, #313025);
+    --card-shadow: 0 0 0 0.5px light-dark(rgba(60,70,90,.07), rgba(255,255,255,.06)), 0 1px 2px -1px rgba(20,30,50,.08), 0 14px 34px -22px light-dark(rgba(20,30,50,.25), rgba(0,0,0,.7));
+    --font: "Proxima Nova W01 Regular", "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif;
+    --r-card: 18px;
+    --r: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg2); color: var(--ink); font: 14px/1.45 var(--font); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .wrap { max-width: 1480px; margin: 0 auto; padding: 26px 20px 60px; }
+  h1.doc { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--ink2); margin: 0 0 18px; max-width: 86ch; }
+  .lede code, .note code { font-size: 12px; }
+
+  /* mock-up chrome: a text tab line, as AppTabLine */
+  .switch { display: flex; gap: 22px; border-bottom: 1px solid var(--line2); flex-wrap: wrap; }
+  .switch button { background: none; border: 0; padding: 8px 0 10px; color: var(--ink3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .switch button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .controls { display: flex; gap: 26px; align-items: center; flex-wrap: wrap; margin: 12px 0 14px; }
+  .controls .switch { border-bottom: 0; gap: 16px; }
+  .controls .switch button { padding: 4px 0 6px; font-size: 13px; }
+  .controls label { color: var(--ink2); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .ctl-label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
+  .note { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 28px; margin: 0 0 16px; }
+  .note div { color: var(--ink2); font-size: 13px; }
+  .note b { display: block; color: var(--ink); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+
+  .stage { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+  .stage > figure { margin: 0; }
+  figcaption { font-size: 12px; color: var(--ink3); margin: 0 0 6px; }
+
+  /* ---------- desktop frame ---------- */
+  .desk { width: 1000px; max-width: 100%; height: 760px; background: var(--bg); border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; display: flex; position: relative; }
+  .rail { width: 72px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 0; background: var(--card); }
+  .rail .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; margin-bottom: 10px; }
+  .rail span { width: 60px; text-align: center; font-size: 10px; color: var(--ink3); padding: 7px 0 5px; border-radius: 10px; }
+  .rail span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 4px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .rail span.on { color: var(--ink); background: var(--bg2); font-weight: 600; }
+  .dcol { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .dtop { height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .dtop .org { font-weight: 600; }
+  .dtop .grow { flex: 1; }
+  .dtop .search { border: 1px solid var(--line); border-radius: var(--r); padding: 5px 10px; color: var(--ink3); min-width: 220px; background: var(--bg); font-size: 13px; }
+  .av { width: 28px; height: 28px; border-radius: 50%; background: var(--ink2); color: var(--card); font-size: 11px; display: grid; place-items: center; font-weight: 600; }
+  .dpage { flex: 1; overflow: auto; padding: 34px 40px 40px; }
+  .dpage .home { max-width: 660px; }
+
+  /* ---------- phone frame ---------- */
+  .phone { width: 375px; height: 760px; background: var(--bg); border: 1px solid var(--line2); border-radius: 38px; overflow: hidden; display: flex; flex-direction: column; position: relative; flex: none; }
+  .pstatus { height: 40px; flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 26px 4px; font-size: 12px; font-weight: 600; }
+  .ptop { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; }
+  .ptop .org { font-weight: 600; font-size: 15px; }
+  .ppage { flex: 1; overflow: auto; padding: 8px 18px 24px; }
+  .ptabs { flex: none; display: flex; justify-content: space-around; border-top: 1px solid var(--line); background: var(--card); padding: 6px 4px 18px; }
+  .ptabs span { font-size: 10px; color: var(--ink3); text-align: center; width: 64px; }
+  .ptabs span::before { content: ""; display: block; width: 20px; height: 20px; margin: 0 auto 3px; border-radius: 6px; border: 1.5px solid currentColor; }
+  .ptabs span.on { color: var(--accent); font-weight: 600; }
+
+  /* ---------- the home ---------- */
+  .date { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); font-weight: 500; margin: 0 0 10px; }
+  .greet { font-size: 32px; font-weight: 500; letter-spacing: -0.02em; margin: 0; line-height: 1.15; }
+  .phone .greet { font-size: 26px; }
+  .hats { color: var(--ink3); margin: 6px 0 0; font-size: 14px; }
+  .brief { margin: 22px 0 0; }
+  .para + .para { margin-top: 18px; }
+  .plabel { font-size: 10.8px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); margin: 0 0 6px; }
+  .s { font-size: 19px; line-height: 1.5; color: var(--ink2); margin: 0 0 8px; }
+  .phone .s { font-size: 17px; }
+  .s b { color: var(--ink); font-weight: 600; }
+  .s .late { color: var(--bad); font-weight: 600; }
+  .s.urgent::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin: 0 8px 2px 0; vertical-align: middle; }
+  .act { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .act:hover { text-decoration-color: var(--accent); }
+  .act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  .s.also { font-size: 15px; color: var(--ink3); }
+  .phone .s.also { font-size: 14px; }
+  .src { display: none; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink3); margin: -4px 0 10px; padding-left: 10px; border-left: 2px solid var(--line2); }
+  .show-src .src { display: block; }
+
+  .tiles { margin: 26px 0 0; background: var(--card); border-radius: var(--r-card); box-shadow: var(--card-shadow); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .tile { padding: 14px 16px; min-width: 0; }
+  .tile + .tile { border-left: 1px solid var(--line); }
+  .tile .k { font-size: 10.8px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .v { font-size: 24px; font-weight: 500; letter-spacing: -0.01em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .v.bad { color: var(--bad); }
+  .tile .h { font-size: 12px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phone .tile { padding: 12px 10px; }
+  .phone .tile .v { font-size: 19px; }
+  .phone .tile .h { font-size: 11px; }
+
+  .news-h { display: flex; justify-content: space-between; align-items: baseline; margin: 34px 0 10px; }
+  .eyebrow { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); font-weight: 500; margin: 0; }
+  .seeall { background: none; border: 0; padding: 0; color: var(--ink2); font-size: 13px; }
+  .news { background: var(--card); border-radius: var(--r-card); box-shadow: var(--card-shadow); overflow: hidden; }
+  .row { display: flex; gap: 12px; align-items: center; padding: 11px 16px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .chip { width: 32px; height: 32px; border-radius: 9px; background: var(--bg2); display: grid; place-items: center; color: var(--ink3); font-size: 13px; flex: none; }
+  .row .t { flex: 1; min-width: 0; }
+  .row .t div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .row .t small { color: var(--ink3); font-size: 12px; }
+  .tag { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); font-weight: 600; margin-left: 6px; }
+  .skeleton { height: 16px; border-radius: 6px; background: var(--line); margin: 12px 0; }
+
+  /* ---------- sheet (in-frame) ---------- */
+  .scrim { position: absolute; inset: 0; background: rgba(10,15,25,.28); display: none; z-index: 5; }
+  .sheet { position: absolute; z-index: 6; background: var(--card); box-shadow: 0 20px 56px -16px rgba(0,0,0,.35); display: none; padding: 20px 22px; }
+  .desk .sheet { top: 12px; right: 12px; bottom: 12px; width: 380px; border-radius: 16px; }
+  .phone .sheet { left: 0; right: 0; bottom: 0; border-radius: 22px 22px 0 0; padding-bottom: 30px; }
+  .open .scrim, .open .sheet { display: block; }
+  .sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line2); margin: -8px auto 12px; }
+  .desk .sheet .grab { display: none; }
+  .sheet h3 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  .sheet p { color: var(--ink2); margin: 0 0 10px; }
+  .sheet .line { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .sheet .line span:last-child { color: var(--ink2); }
+  .sheet .btns { display: flex; gap: 8px; margin-top: 16px; }
+  .btn { border: 1px solid var(--line2); background: var(--card); border-radius: var(--r); padding: 8px 14px; font-weight: 600; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .sheet .exists { margin-top: 14px; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink3); }
+
+  .counts { margin-top: 18px; font-size: 13px; color: var(--ink2); max-width: 1000px; }
+  .counts b { color: var(--ink); }
+  @media (max-width: 1440px) { .desk { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="doc">Option B, “Brief”: the home as a short briefing</h1>
+  <p class="lede">A greeting, two to four plain sentences built from the data the home already loads (no AI call), at most three quiet figures, then What's new. The underlined phrases are the actions: each opens the sheet that exists today, over the home. Pick a role; switch the state to see what each says when there is nothing to report; tick <i>Show sources</i> to see which pure function each sentence comes from. Plan: <code>docs/plan-home-brief.md</code>.</p>
+
+  <div class="switch" role="tablist" aria-label="Role" id="roles"></div>
+  <div class="controls">
+    <span class="ctl-label">State</span>
+    <div class="switch" role="tablist" aria-label="State" id="states"></div>
+    <label><input type="checkbox" id="src"> Show sources</label>
+  </div>
+  <div class="note" id="note"></div>
+
+  <div class="stage" id="stage">
+    <figure>
+      <figcaption>Desktop, 1000 px</figcaption>
+      <div class="desk" id="desk">
+        <nav class="rail" aria-label="Apps"><div class="logo">H</div><span class="on">Home</span><span>Messages</span><span>Money</span><span>Requests</span><span>Meetings</span><span>Docs</span><span>More</span></nav>
+        <div class="dcol">
+          <div class="dtop"><span class="org">Harborview Lofts</span><span class="grow"></span><span class="search">Search Harborview</span><span class="av" data-initials></span></div>
+          <div class="dpage"><div class="home" data-home></div></div>
+        </div>
+        <div class="scrim" data-scrim></div>
+        <div class="sheet" role="dialog" aria-modal="true" data-sheetbox></div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Phone, 375 px</figcaption>
+      <div class="phone" id="phone">
+        <div class="pstatus"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="ptop"><span class="org">Harborview Lofts</span><span class="av" data-initials></span></div>
+        <div class="ppage"><div class="home" data-home></div></div>
+        <nav class="ptabs" aria-label="Apps"><span class="on">Home</span><span>Messages</span><span>Money</span><span>Requests</span><span>More</span></nav>
+        <div class="scrim" data-scrim></div>
+        <div class="sheet" role="dialog" aria-modal="true" data-sheetbox></div>
+      </div>
+    </figure>
+  </div>
+  <p class="counts" id="counts"></p>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Content. A sentence is { t: [parts], src, urgent }. A part is a string or
+// { a: "phrase", sheet: "key" }. Strings may hold <b> and <span class=late>.
+// ---------------------------------------------------------------------------
+const A = (a, sheet) => ({ a, sheet });
+
+const NEWS_RESIDENT = [
+  { i: "📣", t: "Garage repainting starts Monday, December 14", d: "Announcement · Dec 9" },
+  { i: "✉", t: "Your December statement", d: "Email · Dec 1", tag: "To you" },
+  { i: "📄", t: "2027 operating budget (draft for vote)", d: "Document · Dec 8" },
+  { i: "📣", t: "Holiday lobby party, Saturday the 19th", d: "Announcement · Dec 5" },
+  { i: "📄", t: "Minutes: November board meeting", d: "Document · Nov 20" },
+];
+const NEWS_COMMUNITY = [
+  { i: "📣", t: "Garage repainting starts Monday, December 14", d: "Announcement · Dec 9" },
+  { i: "📄", t: "2027 operating budget (draft for vote)", d: "Document · Dec 8" },
+  { i: "📣", t: "Holiday lobby party, Saturday the 19th", d: "Announcement · Dec 5" },
+  { i: "📄", t: "Minutes: November board meeting", d: "Document · Nov 20" },
+  { i: "📄", t: "Pool access waiver, 2027 season", d: "Document · Nov 18" },
+];
+const NEWS_MANAGER = [
+  { i: "📣", t: "Harborview Lofts · Garage repainting starts Dec 14", d: "Announcement · Dec 9" },
+  { i: "📣", t: "Seacliff Commons · Water shut-off Thursday 9–11 am", d: "Announcement · Dec 8" },
+  { i: "📄", t: "Bayview Terrace · 2027 insurance renewal", d: "Document · Dec 4" },
+  { i: "📄", t: "Harborview Lofts · Minutes, November board meeting", d: "Document · Nov 20" },
+];
+
+const ROLES = {
+  owner: {
+    tab: "Owner", who: "Daniel Ortiz", initials: "DO", hats: "Owner, unit 308",
+    today: "11 sections · about 35 targets · 4 marks", news: NEWS_RESIDENT,
+    states: {
+      typical: {
+        paras: [{ s: [
+          { urgent: true, t: ["Your <b>Q4 dues of $350</b> were due December 1; they're <span class=late>10 days late</span>. ", A("Pay it now", "pay"), "."], src: "buildUpNext → dues row (overdue) · formatMoney, formatDay" },
+          { t: ["One form is waiting for your signature, due December 20. ", A("Sign the pool access waiver", "sign"), "."], src: "GET /api/org/forms/mine · isFormOverdue" },
+          { t: ["Voting on the <b>2027 budget</b> closes Wednesday at 5 pm. ", A("Vote now", "vote"), "."], src: "buildUpNext → poll row (voted: false) · formatWhen" },
+          { t: ["The <b>annual meeting</b> is Thursday at 7 pm in the Clubhouse. ", A("RSVP", "rsvp"), "."], src: "buildUpNext → meeting row · HomeRsvp state" },
+        ] }],
+        also: ["Also: ", A("1 notice to acknowledge", "ack"), "."],
+        tiles: [{ k: "Due now", v: "$350", h: "10 days late", bad: true }, { k: "Paid this year", v: "$1,050", h: "of $1,400" }, { k: "Next meeting", v: "Dec 17", h: "Annual meeting" }],
+      },
+      empty: {
+        paras: [{ s: [
+          { t: ["Nothing needs you today. You're paid up; the next <b>$350</b> is due January 1."], src: "empty: dueSplit.dueNow = 0 · earliest isUpcoming charge" },
+        ] }],
+        tiles: [{ k: "Due now", v: "$0", h: "paid up" }, { k: "Paid this year", v: "$1,400", h: "of $1,400" }, { k: "Next meeting", v: "Jan 21", h: "Board meeting" }],
+      },
+    },
+  },
+  tenant: {
+    tab: "Tenant", who: "Priya Shah", initials: "PS", hats: "Tenant, unit 112",
+    today: "9 sections · about 28 targets · requests listed twice", news: NEWS_RESIDENT,
+    states: {
+      typical: {
+        paras: [{ s: [
+          { t: ["Please ", A("acknowledge the garage repainting notice", "ack"), " by Tuesday, December 15."], src: "GET /api/org/acknowledgments/mine · outstandingFor" },
+          { t: ["Your request <b>“Bathroom fan is noisy”</b> is now scheduled; it was updated yesterday at 3:10 pm. ", A("See the update", "request"), "."], src: "buildUpNext → request row (changed ≤ 7 days) · requestStateLabel" },
+          { t: ["Next in your building: the <b>holiday lobby party</b>, Saturday at 6 pm."], src: "buildUpNext → meeting row (next-event)" },
+        ] }],
+        tiles: [{ k: "Open requests", v: "1", h: "scheduled" }, { k: "Next event", v: "Dec 19", h: "Lobby party" }],
+      },
+      empty: {
+        paras: [{ s: [
+          { t: ["Nothing needs you right now. If something in your home needs fixing, ", A("report it", "newrequest"), "."], src: "empty: no acks, no request changes · new-request sheet" },
+        ] }],
+        tiles: [{ k: "Open requests", v: "0", h: "none open" }, { k: "Next event", v: "Jan 9", h: "Recycling day" }],
+      },
+    },
+  },
+  board: {
+    tab: "Board", who: "Robert Kim", initials: "RK", hats: "Board president",
+    today: "17 sections · about 50 targets · 9 marks", news: NEWS_COMMUNITY,
+    states: {
+      typical: {
+        paras: [{ s: [
+          { t: ["Two payments wait for your approval: <b>$4,800</b> to Bayside Roofing and <b>$650</b> to ClearWater Pools; each has 1 of 2 signatures. ", A("Review them", "approve"), "."], src: "GET /api/org/money/approvals?view=open · canDecide, approvals/needed" },
+          { t: ["<b>41 of 126</b> households haven't signed the pool access waiver, due December 20. ", A("See who", "whosigned"), "."], src: "GET /api/org/forms/pending (worst form)" },
+          { t: ["Owners owe <b>$6,240</b> past due across 14 charges; $1,900 of it is over 90 days. ", A("Open Money", "money"), "."], src: "useMoneyGlance → pastDue, ageingBuckets" },
+          { t: ["Bayside Landscaping's contract ends January 31. ", A("Open the contract", "vendor"), "."], src: "vendors read → vendorEndsOn (soonest ≤ 60 days)" },
+        ] }],
+        also: ["Also: ", A("23 households haven't acknowledged the garage notice", "whoack"), "."],
+        tiles: [{ k: "Past due", v: "$6,240", h: "14 charges", bad: true }, { k: "Collected in Dec", v: "$18.4k", h: "so far" }, { k: "Contracts ending", v: "2", h: "next 90 days" }],
+      },
+      empty: {
+        paras: [{ s: [
+          { t: ["No approvals are waiting. Every account is current."], src: "empty: approvals = [] · pastDue.total = 0" },
+        ] }],
+        tiles: [{ k: "Past due", v: "$0", h: "all current" }, { k: "Collected in Dec", v: "$41.2k", h: "so far" }, { k: "Contracts ending", v: "0", h: "next 90 days" }],
+      },
+    },
+  },
+  team: {
+    tab: "Team", who: "Grace Lee", initials: "GL", hats: "Grounds committee",
+    today: "13 sections · about 45 targets · tasks shown 3 ways", news: NEWS_COMMUNITY,
+    states: {
+      typical: {
+        paras: [{ s: [
+          { urgent: true, t: ["<b>“Order spring bulbs”</b> was due December 8, <span class=late>3 days late</span>. ", A("Mark it done", "taskdone"), "."], src: "myTaskGroups → overdue[0] · taskDueLabel" },
+          { t: ["You have 4 other open tasks; 2 are due this week. ", A("Go through them", "tasks"), "."], src: "myTaskGroups.open · weekStrip" },
+          { t: ["One overdue project waits in Projects. ", A("Open Projects", "projects"), "."], src: "teamQueueRows (projects, count > 0)" },
+        ] }],
+        tiles: [{ k: "Open tasks", v: "5", h: "1 overdue", bad: true }, { k: "Due this week", v: "2", h: "Mon, Thu" }, { k: "Done this month", v: "6", h: "of 11" }],
+      },
+      empty: {
+        paras: [{ s: [
+          { t: ["Your tasks are done. Nothing is waiting in Projects."], src: "empty: myOpenTasks = [] · teamQueueRows all 0" },
+        ] }],
+        tiles: [{ k: "Open tasks", v: "0", h: "all done" }, { k: "Due this week", v: "0", h: "clear week" }, { k: "Done this month", v: "11", h: "of 11" }],
+      },
+    },
+  },
+  manager: {
+    tab: "Manager", who: "Alex Rivera", initials: "AR", hats: "Property manager, Coastline PM · 3 communities",
+    today: "8 sections · about 40 targets · Household card with no household", news: NEWS_MANAGER, busy: true,
+    states: {
+      typical: {
+        paras: [{ s: [
+          { t: ["<b>18 requests</b> are open across your 3 communities; the oldest, “Garage gate sensor” at Harborview Lofts, has waited 23 days. ", A("Work the queue", "queue"), "."], src: "delegatedQueue · loadByCommunity · requestAgeDays(oldest)" },
+          { t: ["5 have no one assigned. ", A("Assign them", "queue"), "."], src: "queue rows with empty assigned_to" },
+          { t: ["You closed requests in <b>14 hours</b> on average last week, down from 20."], src: "responseHoursSeries (last two weeks)" },
+        ] }],
+        tiles: [{ k: "Open", v: "18", h: "3 communities" }, { k: "Over 7 days", v: "7", h: "oldest 23 days" }, { k: "Avg response", v: "14 h", h: "last week" }],
+      },
+      busy: {
+        paras: [{ s: [
+          { urgent: true, t: ["<b>41 requests</b> are open across your 3 communities; the oldest, “Roof leak, unit 5C” at Seacliff Commons, has waited <span class=late>46 days</span>. ", A("Work the queue", "queue"), "."], src: "delegatedQueue (41 rows) · oldest by date_created" },
+          { t: ["12 have no one assigned. ", A("Assign them", "queue"), "."], src: "queue rows with empty assigned_to" },
+          { t: ["Harborview Lofts is busiest, with 22 open. ", A("See them", "queue"), "."], src: "loadByCommunity[0] (clear leader)" },
+          { t: ["You closed requests in <b>31 hours</b> on average last week, up from 18."], src: "responseHoursSeries (last two weeks)" },
+        ] }],
+        tiles: [{ k: "Open", v: "41", h: "3 communities", bad: true }, { k: "Over 7 days", v: "26", h: "oldest 46 days", bad: true }, { k: "Avg response", v: "31 h", h: "last week" }],
+      },
+      empty: {
+        paras: [{ s: [
+          { t: ["Your queue is clear across 3 communities."], src: "empty: delegatedQueue = []" },
+        ] }],
+        tiles: [{ k: "Open", v: "0", h: "3 communities" }, { k: "Over 7 days", v: "0", h: "none waiting" }, { k: "Avg response", v: "12 h", h: "last week" }],
+      },
+    },
+  },
+  admin: {
+    tab: "Admin", who: "Jordan Park", initials: "JP", hats: "Administrator",
+    today: "18 sections · about 70 targets · 16 figures and marks", news: NEWS_COMMUNITY,
+    states: {
+      typical: {
+        paras: [{ s: [
+          { urgent: true, t: ["Stripe still needs details, so owners <span class=late>can't pay dues online</span> yet. ", A("Finish payouts", "fix"), "."], src: "setupIssues → payouts (pending)" },
+          { t: ["Owners owe <b>$6,240</b> past due, and 3 requests have waited over 30 days. ", A("See requests", "requests"), "."], src: "pastDue · staleRequests (useMoneyGlance, useRequestsGlance)" },
+          { t: ["<b>41 of 126</b> households haven't signed the pool access waiver, due December 20. ", A("See who", "whosigned"), "."], src: "GET /api/org/forms/pending (worst form)" },
+          { t: ["The Director has 2 drafts for you to approve. ", A("Review them", "director"), "."], src: "useStackItems → decide pile, kind proposal (a read; never POST …/plan)" },
+        ] }],
+        also: ["Also: ", A("23 haven't acknowledged the garage notice", "whoack"), "."],
+        tiles: [{ k: "Past due", v: "$6,240", h: "14 charges", bad: true }, { k: "Open requests", v: "18", h: "3 over 30 days", bad: true }, { k: "Collected in Dec", v: "$18.4k", h: "so far" }],
+      },
+      empty: {
+        paras: [{ s: [
+          { t: ["Everything is running: no setup issues, nothing past due, and no request has waited a week."], src: "empty: setupIssues = [] · pastDue 0 · requests < 7 days" },
+          { t: ["Forms to sign aren't on your plan. ", A("See plans", "plans"), "."], src: "GET /api/org/forms/access (allowed: false) · shown only when ≤ 2 other sentences" },
+        ] }],
+        tiles: [{ k: "Past due", v: "$0", h: "all current" }, { k: "Open requests", v: "4", h: "none over 7 days" }, { k: "Collected in Dec", v: "$41.2k", h: "so far" }],
+      },
+    },
+  },
+  multi: {
+    tab: "Board + owner", who: "Maya Chen", initials: "MC", hats: "Owner, unit 214 · Board treasurer",
+    today: "about 20 sections · about 55 targets (owner and board sets stacked)", news: NEWS_RESIDENT,
+    states: {
+      typical: {
+        paras: [
+          { label: "For the community", s: [
+            { t: ["Two payments wait for your approval: <b>$4,800</b> to Bayside Roofing and <b>$650</b> to ClearWater Pools. ", A("Review them", "approve"), "."], src: "board · GET /api/org/money/approvals?view=open" },
+            { t: ["Owners owe <b>$6,240</b> past due across 14 charges. ", A("Open Money", "money"), "."], src: "board · pastDue (useMoneyGlance)" },
+          ] },
+          { label: "At home", s: [
+            { t: ["You're paid up. The next <b>$350</b> is due January 1."], src: "owner · dueSplit + earliest isUpcoming charge" },
+            { t: ["The pool access waiver is waiting for your signature: ", A("sign it", "sign"), "; 40 other households haven't signed yet."], src: "owner forms/mine + board forms/pending, merged (personal wins)" },
+          ] },
+        ],
+        also: ["Also: ", A("vote on the 2027 budget", "vote"), " · ", A("RSVP to the annual meeting", "rsvp"), "."],
+        tiles: [{ k: "Past due", v: "$6,240", h: "14 charges", bad: true }, { k: "Collected in Dec", v: "$18.4k", h: "so far" }, { k: "Your balance", v: "$0", h: "paid up" }],
+      },
+      empty: {
+        paras: [
+          { label: "For the community", s: [{ t: ["No approvals are waiting. Every account is current."], src: "board empty" }] },
+          { label: "At home", s: [{ t: ["Nothing needs you; the next <b>$350</b> is due January 1."], src: "owner empty" }] },
+        ],
+        tiles: [{ k: "Past due", v: "$0", h: "all current" }, { k: "Collected in Dec", v: "$41.2k", h: "so far" }, { k: "Your balance", v: "$0", h: "paid up" }],
+      },
+    },
+  },
+};
+
+// The sheets that already exist (or are lifted out of today's rows), by phrase.
+const SHEETS = {
+  pay: { h: "Pay Q4 dues", p: "Unit 308 · Harborview Lofts", lines: [["Q4 dues", "$350.00"], ["Was due", "Dec 1"], ["Pay with", "Saved bank account"]], ok: "Pay $350", exists: "HomePaySheet (exists)" },
+  sign: { h: "Pool access waiver, 2027", p: "Read the waiver, type your name, sign.", lines: [["Due", "Dec 20"], ["Document", "4 pages"], ["Your name", "____________"]], ok: "Sign", exists: "HomeSignSheet (lifted from HomeSignForms)" },
+  ack: { h: "Garage repainting notice", p: "Cars must be off levels P1 and P2 from 7 am, December 14 to 16.", lines: [["Acknowledge by", "Dec 15"]], ok: "I've read this", exists: "HomeAckSheet (lifted from HomeAcknowledge)" },
+  vote: { h: "2027 operating budget", p: "Adopt the 2027 budget as presented ($412,000; dues up 3%).", lines: [["Closes", "Wed, Dec 16, 5 pm"], ["Your unit", "1 vote"]], ok: "Vote yes", alt: "Vote no", exists: "HomeVoteSheet (exists)" },
+  rsvp: { h: "Annual meeting", p: "Thursday, December 17, 7 pm · Clubhouse", lines: [["Agenda", "Budget, board election"]], ok: "I'll be there", alt: "Can't make it", exists: "HomeRsvp in a sheet" },
+  approve: { h: "Approve 1 of 2", p: "Bayside Roofing · invoice 2291 · roof patch, building B", lines: [["Amount", "$4,800.00"], ["Signed", "Jordan Park (1 of 2)"], ["From", "Operating"]], ok: "Approve", alt: "Decline", exists: "approval panel, stepped (useAppSlideOver('approval'))" },
+  whosigned: { h: "Pool access waiver", p: "41 of 126 households haven't signed.", lines: [["Unit 104", "R. Alvarez"], ["Unit 118", "T. Nguyen"], ["Unit 203", "S. Patel"], ["…", "38 more"]], ok: "Send a reminder", exists: "HomeFormTracking's sheet (exists)" },
+  whoack: { h: "Garage repainting notice", p: "23 households haven't acknowledged.", lines: [["Unit 109", "L. Brooks"], ["Unit 220", "M. Okafor"], ["…", "21 more"]], ok: "Send a reminder", exists: "HomeAckPending's sheet (exists)" },
+  queue: { h: "Your queue", p: "Oldest first, across Harborview Lofts, Seacliff Commons, Bayview Terrace.", lines: [["Garage gate sensor", "23 d · unassigned"], ["Lobby door closer", "19 d · Sam T."], ["Pool heater fault", "12 d · unassigned"], ["…", "15 more"]], ok: "Assign to…", exists: "HomeQueueSheet (wraps HomeManagerQueue: drag or Move to…)" },
+  taskdone: { h: "Order spring bulbs", p: "Grounds committee · was due Dec 8", lines: [["Assigned by", "Robert Kim"]], ok: "Mark done", exists: "check-off in place (HomeTeamNeeds)" },
+  tasks: { h: "Your tasks, one at a time", p: "1 of 4 · Prune entrance hedges · due Mon", lines: [["Then", "Quote for mulch · due Thu"]], ok: "Done, next", alt: "Skip", exists: "HomeTaskWalk (StackClearWizard pattern)" },
+  director: { h: "Decide, one at a time", p: "Draft 1 of 2 · Reminder email to 14 owners with past-due balances.", lines: [["Drafted by", "Director (saved queue)"]], ok: "Approve and send", alt: "Dismiss", exists: "StackClearWizard (exists)" },
+  newrequest: { h: "New request", p: "What needs attention?", lines: [["Type", "Maintenance"], ["Where", "Unit 112"]], ok: "Send", exists: "RequestsRequestForm in AppBottomSheet (exists)" },
+  request: { h: "Bathroom fan is noisy", p: "Scheduled: Sam from Coastline PM, Tuesday 10 am–noon.", lines: [["Received", "Dec 3"], ["Now", "Scheduled"]], ok: "Close", exists: "opens the request (record panel)" },
+  fix: { nav: "Settings › Organization › Payments" }, requests: { nav: "Requests" }, money: { nav: "Money" },
+  vendor: { nav: "Vendors › Bayside Landscaping" }, projects: { nav: "Projects" }, plans: { nav: "Settings › Subscription" },
+};
+
+// ---------------------------------------------------------------------------
+let role = "owner", state = "typical";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => s; // content is authored above; markup in strings is intended
+
+function sentenceHTML(s) {
+  const body = s.t.map((p) => typeof p === "string" ? esc(p)
+    : `<button class="act" data-sheet="${p.sheet}">${p.a}</button>`).join("");
+  return `<p class="s${s.urgent ? " urgent" : ""}">${body}</p>` + (s.src ? `<p class="src">${s.src}</p>` : "");
+}
+
+function homeHTML() {
+  const r = ROLES[role];
+  const st = r.states[state] || r.states.typical;
+  const first = r.who.split(" ")[0];
+  let h = `<p class="date">Friday, December 11</p><h1 class="greet">Good morning, ${first}.</h1><p class="hats">${r.hats}</p>`;
+  h += `<section class="brief" aria-label="Your brief">`;
+  for (const para of st.paras) {
+    h += `<div class="para">${para.label && st.paras.length > 1 ? `<p class="plabel">${para.label}</p>` : ""}${para.s.map(sentenceHTML).join("")}</div>`;
+  }
+  if (st.also) h += `<p class="s also">${st.also.map((p) => typeof p === "string" ? p : `<button class="act" data-sheet="${p.sheet}">${p.a}</button>`).join("")}</p>`;
+  h += `</section>`;
+  h += `<div class="tiles" aria-label="Figures">${st.tiles.map((t) => `<div class="tile"><div class="k">${t.k}</div><div class="v${t.bad ? " bad" : ""}">${t.v}</div><div class="h">${t.h}</div></div>`).join("")}</div>`;
+  h += `<div class="news-h"><p class="eyebrow">What's new</p><button class="seeall">See all</button></div>`;
+  h += `<div class="news">${r.news.map((n) => `<div class="row"><span class="chip">${n.i}</span><div class="t"><div>${n.t}${n.tag ? `<span class="tag">${n.tag}</span>` : ""}</div><small>${n.d}</small></div></div>`).join("")}</div>`;
+  return h;
+}
+
+function countTargets() {
+  const r = ROLES[role];
+  const st = r.states[state] || r.states.typical;
+  const actions = st.paras.flatMap((p) => p.s).flatMap((s) => s.t).filter((p) => typeof p !== "string").length
+    + (st.also ? st.also.filter((p) => typeof p !== "string").length : 0);
+  const sentences = st.paras.reduce((n, p) => n + p.s.length, 0);
+  return { actions, sentences, targets: actions + st.tiles.length + r.news.length + 1, tiles: st.tiles.length };
+}
+
+function render() {
+  const r = ROLES[role];
+  document.querySelectorAll("[data-home]").forEach((el) => (el.innerHTML = homeHTML()));
+  document.querySelectorAll("[data-initials]").forEach((el) => (el.textContent = r.initials));
+  // roles tab line
+  $("#roles").innerHTML = Object.entries(ROLES).map(([k, v]) => `<button role="tab" aria-selected="${k === role}" data-role="${k}">${v.tab}</button>`).join("");
+  const states = [["typical", "Typical day"], ...(r.busy ? [["busy", "Heavy load (41 items)"]] : []), ["empty", "Nothing to report"]];
+  if (!r.states[state]) state = "typical";
+  $("#states").innerHTML = states.map(([k, l]) => `<button role="tab" aria-selected="${k === state}" data-state="${k}">${l}</button>`).join("");
+  const c = countTargets();
+  $("#note").innerHTML = `<div><b>Who</b>${r.who} · ${r.hats}</div><div><b>Today's home</b>${r.today}</div><div><b>This brief</b>${c.sentences} sentence${c.sentences === 1 ? "" : "s"} · ${c.actions} action${c.actions === 1 ? "" : "s"} · ${c.tiles} figures · 3 sections</div><div><b>Every action</b>opens a sheet that exists today, over the home; nothing navigates away except links to a page that owns the fix.</div>`;
+  $("#counts").innerHTML = `<b>${c.targets} targets</b> on this home (actions, tiles, What's new rows and See all), against today's ${r.today.split("·")[1] ? r.today.split("·")[1].trim() : r.today}.`;
+  closeSheets();
+}
+
+function openSheet(frame, key) {
+  const d = SHEETS[key];
+  if (!d) return;
+  const sheet = $("[data-sheetbox]", frame);
+  if (d.nav) {
+    sheet.innerHTML = `<div class="grab"></div><h3>Opens ${d.nav}</h3><p>This phrase links to the page that owns the fix; there is no sheet for it.</p><div class="btns"><button class="btn primary" data-close>OK</button></div>`;
+  } else {
+    sheet.innerHTML = `<div class="grab"></div><h3>${d.h}</h3><p>${d.p}</p>${d.lines.map(([a, b]) => `<div class="line"><span>${a}</span><span>${b}</span></div>`).join("")}<div class="btns"><button class="btn primary" data-close>${d.ok}</button>${d.alt ? `<button class="btn" data-close>${d.alt}</button>` : ""}<button class="btn" data-close>Cancel</button></div><div class="exists">${d.exists}</div>`;
+  }
+  frame.classList.add("open");
+  $("[data-close]", sheet).focus();
+}
+function closeSheets() { document.querySelectorAll(".desk,.phone").forEach((f) => f.classList.remove("open")); }
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button,[data-scrim]");
+  if (!t) return;
+  if (t.dataset.role) { role = t.dataset.role; state = "typical"; render(); }
+  else if (t.dataset.state) { state = t.dataset.state; render(); }
+  else if (t.dataset.sheet) openSheet(t.closest(".desk,.phone"), t.dataset.sheet);
+  else if (t.hasAttribute("data-close") || t.hasAttribute("data-scrim")) closeSheets();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheets(); });
+$("#src").addEventListener("change", (e) => $("#stage").classList.toggle("show-src", e.target.checked));
+render();
+</script>
+</body>
+</html>

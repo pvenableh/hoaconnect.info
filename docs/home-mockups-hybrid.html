@@ -1,0 +1,1217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOA Connect home, option D: Hybrid</title>
+<!-- allow-css-color: a standalone mock-up, not app code (docs/plan-home-hybrid.md).
+     Colours, radii and type mirror core/app/assets/css/theme-app.css and earnest-ui.css,
+     as the A/B/C mock-ups do. No network requests: gestures are pointer events, motion is
+     the Web Animations API (the app would use GSAP core + Flip for the same moves). -->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f8fb, #0b1015);
+    --bg2: light-dark(#edf1f6, #121a21);
+    --card: light-dark(#ffffff, #151d25);
+    --ink: light-dark(#0f151d, #e9eff5);
+    --ink2: light-dark(#414b59, #a9b6c3);
+    --ink3: light-dark(#626c7d, #8190a0);
+    --line: light-dark(#e3e9f0, #232e38);
+    --accent: light-dark(#007aa3, #45cbf7);
+    --on-accent: light-dark(#ffffff, #061016);
+    --bad: light-dark(#b3261e, #ff8a80);
+    --warn: light-dark(#a15c07, #f0a55a);
+    --ok: light-dark(#1f7a4d, #5fcf97);
+    --card-r: 18px;
+    --r: 8px;
+    --shadow: 0 1px 0 light-dark(rgba(255,255,255,.95), rgba(255,255,255,.06)) inset,
+              0 0 0 .5px light-dark(rgba(66,74,88,.10), rgba(255,255,255,.07)),
+              0 8px 28px -6px light-dark(rgba(15,23,42,.07), rgba(0,0,0,.45));
+    --spring-out: cubic-bezier(.2,.8,.2,1);
+    --font: "Proxima Nova W01 Regular", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Roboto, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg2); color: var(--ink); font: 14px/1.5 var(--font); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, [tabindex]:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1420px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1.doc { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--ink2); margin: 0 0 18px; max-width: 90ch; }
+  .switch { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap; }
+  .switch button { background: none; border: 0; padding: 8px 0 10px; color: var(--ink3); border-bottom: 2px solid transparent; margin-bottom: -1px; min-height: 44px; }
+  .switch button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .controls { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; color: var(--ink2); font-size: 13px; }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; min-height: 44px; }
+  .controls .reset { border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 4px 10px; min-height: 36px; }
+  .note { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px 28px; margin: 0 0 18px; }
+  .note div { color: var(--ink2); font-size: 13px; }
+  .note b { display: block; color: var(--ink); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+  .note kbd { font: 11px/1 ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; background: var(--card); }
+  .stage { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .cap { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); margin: 0 0 6px; }
+
+  /* ---------- frames ---------- */
+  .desk { width: 960px; max-width: 100%; height: 740px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; background: var(--bg); position: relative; }
+  .phone { width: 375px; height: 780px; border: 1px solid var(--line); border-radius: 34px; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+  .rail { width: 72px; flex: none; border-right: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 2px; }
+  .rail .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; margin-bottom: 10px; }
+  .rail span { width: 60px; text-align: center; font-size: 10px; color: var(--ink3); padding: 7px 0 5px; border-radius: var(--r); }
+  .rail span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 4px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .rail span.on { color: var(--ink); font-weight: 600; background: var(--bg); }
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  .top { height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--card) 72%, transparent); }
+  .top .org { font-weight: 600; }
+  .top .grow { flex: 1; }
+  .search { border: 1px solid var(--line); border-radius: var(--r); padding: 5px 10px; color: var(--ink3); min-width: 220px; background: var(--bg); font-size: 13px; }
+  .av { width: 28px; height: 28px; border-radius: 50%; background: var(--ink2); color: var(--card); font-size: 11px; display: grid; place-items: center; }
+  .scroll { flex: 1; overflow: auto; position: relative; overscroll-behavior: contain; }
+  .desk .page { max-width: 660px; margin: 0 auto; padding: 26px 24px 48px; }
+  .phone .page { padding: 10px 16px 100px; }
+  .status { height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 12px; font-weight: 600; }
+  .ptop { display: flex; align-items: center; gap: 10px; padding: 4px 16px 8px; }
+  .ptop .org { font-weight: 600; flex: 1; font-size: 15px; }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--card) 88%, transparent); padding-bottom: 14px; z-index: 5; }
+  .tabbar span { flex: 1; text-align: center; font-size: 10px; padding: 8px 0 2px; color: var(--ink3); }
+  .tabbar span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 3px; border-radius: 5px; border: 1.5px solid currentColor; }
+  .tabbar span.on { color: var(--accent); font-weight: 600; }
+
+  /* ---------- shared bits ---------- */
+  .eyebrow { font-size: .675rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); }
+  .card { background: var(--card); border-radius: var(--card-r); box-shadow: var(--shadow); }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 9px 16px; font-weight: 600; white-space: nowrap; min-height: 44px; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .btn.sm { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .linkbtn { background: none; border: 0; color: var(--ink2); padding: 0 6px; min-height: 44px; min-width: 44px; font-size: 13px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .sect { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 4px; min-height: 44px; }
+  .head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+  .head .ht { flex: 1; min-width: 0; }
+  .head h2 { font-size: 1.8rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+  .phone .head h2 { font-size: 1.4rem; }
+  .hats { color: var(--ink2); margin: 3px 0 0; font-size: 13px; }
+  .hat { display: inline-block; font-size: .625rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink3); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin-left: auto; }
+
+  /* ---------- the stack (CardStack) ---------- */
+  .stack { position: relative; margin: 0 0 30px; }
+  .pile { position: relative; }
+  .pile.n2 { padding-bottom: 14px; } .pile.n3 { padding-bottom: 26px; }
+  /* Peek cards: the next two items as REAL cards, scaled and offset beneath (Wallet / notification
+     depth), replacing Stack.vue's pseudo-element ghosts so the next card can rise into place. */
+  .peek { position: absolute; left: 0; right: 0; top: 0; border-radius: var(--card-r); background: var(--card); box-shadow: var(--shadow);
+    transform-origin: 50% 100%; padding: 18px 20px; overflow: hidden; pointer-events: none; }
+  .peek[data-peek="1"] { z-index: 2; } .peek[data-peek="2"] { z-index: 1; }
+  .peek { box-shadow: 0 0 0 .5px light-dark(rgba(15,21,29,.12), rgba(233,239,245,.14)), 0 8px 18px -8px light-dark(rgba(15,23,42,.22), rgba(0,0,0,.6)); }
+  .peek h3 { font-size: 1.1rem; margin: 8px 0 0; font-weight: 600; }
+  .pk-in { opacity: .45; }
+  .ncard { position: relative; z-index: 3; background: var(--card); border-radius: var(--card-r); box-shadow: var(--shadow); padding: 18px 20px 14px;
+    touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; will-change: transform; }
+  .ncard.dragging { cursor: grabbing; }
+  .ncard::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+  .ncard.t0::before { background: var(--bad); }
+  .ncard.t3::before { background: var(--line); }
+  .why { display: flex; gap: 8px; align-items: center; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .t0 .dot { background: var(--bad); } .t0 .why .eyebrow { color: var(--bad); }
+  .t1 .why .eyebrow { color: var(--warn); } .t1 .dot { background: var(--warn); }
+  .t3 .dot { background: var(--ink3); }
+  .ncard h3 { font-size: 1.25rem; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: 8px 0 4px; }
+  .phone .ncard h3 { font-size: 1.1rem; }
+  .ncard .sub { color: var(--ink2); margin: 0 0 14px; }
+  .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .phone .acts .btn.primary { flex: 1 1 auto; }
+  .later { background: none; border: 0; color: var(--ink2); min-height: 44px; min-width: 64px; padding: 0 12px; font-weight: 600; border-radius: var(--r); }
+  .later:hover { background: var(--bg); }
+  .pin { font-size: 12px; color: var(--ink3); margin: 8px 0 0; }
+  .stamp { position: absolute; top: 14px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; opacity: 0; pointer-events: none; }
+  .stamp.do { left: 16px; color: var(--ok); border: 1.5px solid var(--ok); }
+  .stamp.lt { right: 16px; color: var(--ink2); border: 1.5px solid var(--ink3); }
+  .hintline { font-size: 12.5px; color: var(--ink3); margin: 2px 4px 0; }
+  .caught { padding: 20px 20px 18px; }
+  .caught::before { background: var(--ok); }
+  .check { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-weight: 700; font-size: 18px; margin-bottom: 6px; }
+  .caught h3 { margin: 0 0 2px; font-size: 1.15rem; }
+  .caught p { margin: 0; color: var(--ink2); }
+  .suggest { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 8px; color: var(--ink2); font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  /* fanned list */
+  .fan { overflow: hidden; }
+  .grp { padding: 10px 16px 0; }
+  .nrow { display: flex; gap: 12px; align-items: center; padding: 10px 12px 10px 16px; border-top: 1px solid var(--line); position: relative; }
+  .fan > .nrow:first-child, .grp + .nrow { border-top: 0; }
+  .nrow .txt { flex: 1; min-width: 0; }
+  .nrow .t { display: block; font-weight: 600; }
+  .nrow .s { display: block; color: var(--ink3); font-size: 12.5px; }
+  .nrow .why { gap: 6px; }
+  .nrow .ra { display: flex; gap: 2px; align-items: center; flex: none; }
+  .phone .nrow { flex-wrap: wrap; }
+  .phone .nrow .ra { width: 100%; justify-content: flex-end; }
+
+  /* ---------- tiles (TileRow) ---------- */
+  .tiles { margin: 0 0 30px; position: relative; }
+  .tiles.row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 8px; margin-left: -2px; margin-right: -16px; padding-right: 16px; scrollbar-width: none; }
+  .tiles.row::-webkit-scrollbar { display: none; }
+  .tiles.row > * { flex: 0 0 42%; scroll-snap-align: start; }
+  .tiles.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .phone .tiles.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tile { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 12px 14px; min-height: 108px; position: relative; display: flex; flex-direction: column; gap: 1px;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; text-align: left; }
+  .tile .val { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; margin-top: 2px; }
+  .tile .val.bad { color: var(--bad); } .tile .val.warn { color: var(--warn); }
+  .tile .tsub { font-size: 12px; color: var(--ink3); line-height: 1.35; }
+  .tile svg { margin-top: auto; padding-top: 6px; display: block; }
+  .tile.pressing { transform: scale(.97); transition: transform .3s ease; }
+  .edit .tile { cursor: grab; touch-action: none; min-height: 150px; padding-bottom: 50px; outline: 1.5px dashed var(--line); outline-offset: 2px; }
+  /* Lift: the deep shadow lives on a pseudo-element whose opacity animates; box-shadow itself never animates. */
+  .tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 22px 44px -12px rgba(0,0,0,.38); opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+  .tile.lifted { z-index: 5; cursor: grabbing; transition: none; outline-color: transparent; }
+  .tile.lifted::after { opacity: 1; }
+  .tile .rm { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px; border: 0; background: none; padding: 0; display: grid; place-items: center; z-index: 2; }
+  .tile .rm i { width: 24px; height: 24px; border-radius: 50%; background: var(--ink2); color: var(--card); display: grid; place-items: center; font-style: normal; font-weight: 700; line-height: 1; }
+  .tile .mv { position: absolute; left: 6px; right: 6px; bottom: 4px; display: flex; justify-content: space-between; }
+  .tile .mv button { width: 44px; height: 44px; border: 0; background: none; border-radius: var(--r); color: var(--ink2); font-size: 18px; }
+  .tile .mv button:hover { background: var(--bg); }
+  .tile .mv button:disabled { opacity: .3; cursor: default; }
+  .addtile { border: 1.5px dashed var(--line); border-radius: 14px; background: none; min-height: 108px; color: var(--ink2); font-weight: 600; display: grid; place-items: center; }
+  .edit .addtile { min-height: 150px; }
+  .tilehint { font-size: 12.5px; color: var(--ink3); margin: -20px 2px 24px; }
+
+  /* ---------- What's new ---------- */
+  .list { overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); min-height: 56px; width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; text-align: left; }
+  .row:first-child { border-top: 0; }
+  .row .ico { width: 30px; height: 30px; border-radius: 9px; background: var(--bg); display: grid; place-items: center; color: var(--ink3); font-size: 12px; flex: none; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row .t { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s { display: block; color: var(--ink3); font-size: 12.5px; }
+
+  /* ---------- sheets (AppBottomSheet stand-in) ---------- */
+  .layer { position: absolute; inset: 0; z-index: 40; display: none; }
+  .layer.on { display: block; }
+  .scrim { position: absolute; inset: 0; background: rgba(5,10,15,.38); }
+  .sheet { position: absolute; background: var(--card); box-shadow: 0 -10px 40px -10px rgba(0,0,0,.35); display: flex; flex-direction: column; max-height: 86%; }
+  .phone .sheet { left: 0; right: 0; bottom: 0; border-radius: 18px 18px 0 0; max-height: none; padding-bottom: 18px; will-change: transform; }
+  .phone .sh-body { flex: 1; min-height: 0; }
+  .phone .scrim { opacity: 0; }
+  .desk .layer.on { display: grid; place-items: center; }
+  .desk .sheet { position: relative; width: 460px; max-width: calc(100% - 40px); border-radius: 14px; max-height: 84%; }
+  .sh-head { padding: 8px 18px 10px; touch-action: none; cursor: grab; flex: none; border-bottom: 1px solid var(--line); }
+  .desk .sh-head { cursor: default; padding-top: 14px; }
+  .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 8px; }
+  .desk .grab { display: none; }
+  .sh-title { display: flex; align-items: center; gap: 8px; }
+  .sh-title h4 { margin: 0; font-size: 1.05rem; flex: 1; }
+  .xbtn { width: 44px; height: 44px; border: 0; background: none; border-radius: var(--r); font-size: 18px; color: var(--ink2); }
+  .phone .xbtn { display: none; }
+  .sh-body { padding: 14px 18px 20px; overflow: auto; }
+  .sh-body p { margin: 0 0 8px; color: var(--ink2); }
+  .sh-body .big { font-size: 1.6rem; font-weight: 700; color: var(--ink); margin: 0 0 4px; }
+  .sh-body .muted { font-size: 12.5px; color: var(--ink3); }
+  .sh-acts { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .sh-acts .btn.primary { flex: 1 1 auto; }
+  .choice { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+  .choice:first-of-type { border-top: 0; }
+  .choice input { width: 18px; height: 18px; }
+  textarea { width: 100%; min-height: 90px; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; font: inherit; background: var(--bg); color: var(--ink); }
+  .cat { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); min-height: 56px; }
+  .cat:first-child { border-top: 0; }
+  .cat .txt { flex: 1; min-width: 0; }
+  .cat .t { display: block; font-weight: 600; }
+  .cat .s { display: block; font-size: 12.5px; color: var(--ink3); }
+  .cat .pv { width: 64px; flex: none; font-weight: 700; font-size: 13px; color: var(--ink2); text-align: right; }
+  .cat.locked .t, .cat.locked .pv { color: var(--ink3); }
+  .lock { font-size: 11px; font-weight: 600; color: var(--warn); }
+  .added { color: var(--ok); font-weight: 600; font-size: 13px; min-width: 64px; text-align: center; }
+
+  /* ---------- toast + live ---------- */
+  .toast { position: absolute; left: 12px; right: 12px; bottom: 16px; z-index: 30; display: none; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; border-radius: 12px;
+    background: light-dark(#0f151d, #e9eff5); color: light-dark(#f6f8fb, #0b1015); box-shadow: 0 10px 30px -10px rgba(0,0,0,.4); font-size: 13px; min-height: 48px; }
+  .desk .toast { left: auto; right: 20px; width: 380px; }
+  .phone .toast { bottom: 76px; }
+  .toast.on { display: flex; }
+  .toast span { flex: 1; }
+  .toast button { background: none; border: 0; color: inherit; font-weight: 700; min-height: 44px; min-width: 56px; text-decoration: underline; text-underline-offset: 3px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- iOS-native layer ---------- */
+  .phone { background: #000; }
+  .phone .app { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); transform-origin: 50% 0; }
+  .phone .app.receding { will-change: transform; }
+  .pbar { position: absolute; top: 0; left: 0; right: 0; z-index: 6; background: color-mix(in srgb, var(--bg) 70%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); border-bottom: .5px solid transparent; transition: border-color .2s; }
+  .pbar.scrolled { border-bottom-color: var(--line); }
+  .pbar .status { position: relative; }
+  .island { position: absolute; left: 50%; top: 9px; width: 100px; height: 27px; margin-left: -50px; border-radius: 14px; background: #000; }
+  .ptop { position: relative; }
+  .ctitle { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 600; font-size: 15px; opacity: 0; pointer-events: none; }
+  .phone .scroll { padding-top: 84px; }
+  .phone .tabbar { background: color-mix(in srgb, var(--card) 70%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); border-top-width: .5px; padding-bottom: 22px; }
+  .homeind { position: absolute; bottom: 7px; left: 50%; width: 128px; height: 5px; margin-left: -64px; border-radius: 3px; background: var(--ink); opacity: .85; z-index: 7; pointer-events: none; }
+  .row { border-top-width: .5px; }
+  .row + .row { box-shadow: none; }
+  .btn, .later, .row, .addtile { transition: transform .12s ease, background-color .12s ease; }
+  .btn:active, .later:active, .row:active, .addtile:active { transform: scale(.97); }
+  @supports (corner-shape: superellipse(1.5)) { .card, .ncard, .peek, .tile, .sheet, .addtile { corner-shape: superellipse(1.5); } }
+  body.lite .pbar, body.lite .phone .tabbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .pbar, .phone .tabbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
+  }
+  body.phoneonly .deskwrap { display: none; }
+  body.phoneonly .stage { justify-content: center; }
+  body.phoneonly .phone { border: 11px solid #111; border-radius: 54px; width: 397px; height: 822px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.4); }
+  .seg { display: inline-flex; gap: 0; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: var(--r) 0 0 var(--r); }
+  .seg button:last-child { border-radius: 0 var(--r) var(--r) 0; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+
+  body.rm *, body.rm *::before, body.rm *::after { transition: none !important; animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+  /* Narrow screens: the phone frame IS the screen. */
+  @media (max-width: 720px) {
+    .wrap { padding: 16px 0 0; }
+    .wrap > h1, .wrap > .lede, .wrap > .switch, .wrap > .controls, .wrap > .note { margin-left: 14px; margin-right: 14px; }
+    .switch { gap: 14px; overflow-x: auto; flex-wrap: nowrap; }
+    .deskwrap { display: none; }
+    .phonewrap { width: 100%; }
+    .phonewrap .cap { margin-left: 14px; }
+    .phone, body.phoneonly .phone { width: 100%; border-radius: 0; border: 0; height: 760px; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="doc">Home, option D: Hybrid — the stack, your tiles, What's new</h1>
+  <p class="lede">Every role gets the same three parts. <b>The stack</b>: what needs you, ranked; the top card is the next thing to do.
+    <b>Your tiles</b>: two to six numbers you choose and arrange (saved to your account — here the two frames share one layout, as two devices would).
+    <b>What's new</b>. Plan: <code>docs/plan-home-hybrid.md</code>.</p>
+
+  <div class="switch" role="tablist" aria-label="Role" id="roles"></div>
+  <div class="controls">
+    <span class="seg" role="group" aria-label="View"><button class="reset" type="button" id="vboth" aria-pressed="true">Desktop + phone</button><button class="reset" type="button" id="vphone" aria-pressed="false">Phone frame only</button></span>
+    <label><input type="checkbox" id="rm"> Reduced motion (simulate)</label>
+    <label><input type="checkbox" id="lite"> Low-end fallback (no blur, no page recede)</label>
+    <button class="reset" id="reset" type="button">Reset this role</button>
+    <span id="sysrm"></span>
+  </div>
+  <div class="note">
+    <div><b>Stack</b>Swipe right or the filled button = do it (money opens a sheet, never pays on a swipe). Swipe left or <i>Later</i> = to the bottom. Tap the card or <i>See all</i> to fan it open. Undo in the toast.</div>
+    <div><b>Keyboard</b>Focus the top card: <kbd>Enter</kbd>/<kbd>→</kbd> do · <kbd>←</kbd>/<kbd>L</kbd> later · <kbd>Esc</kbd> fold · <kbd>⌘Z</kbd>/<kbd>Ctrl Z</kbd> undo. Tiles in edit mode: <kbd>Alt ←/→</kbd> move · <kbd>Delete</kbd> remove.</div>
+    <div><b>Tiles</b>Press and hold a tile (or <i>Edit tiles</i>) for edit mode; drag, ‹ ›, or − to remove; + opens the catalog. Phone rests as a snap row, edit mode is a grid.</div>
+    <div><b>Sheets</b>On the phone, drag a sheet's header down to dismiss (100 px or a flick). On desktop it is a centred dialog with ✕ and <kbd>Esc</kbd>.</div>
+    <div><b>iOS feel</b>Springs carry your release speed; grab a card or sheet mid-motion and it follows. The admin and board <i>Add tile</i> sheets have medium and large detents and the page recedes behind them. Long-press lifts a tile. Haptics: Android vibrates; iPhone Safari cannot (see the plan).</div>
+  </div>
+
+  <div class="stage">
+    <div class="deskwrap">
+      <p class="cap">Desktop · 960 px</p>
+      <div class="desk" id="desk">
+        <nav class="rail" aria-hidden="true"><div class="logo">H</div><span class="on">Home</span><span>Money</span><span>Requests</span><span>People</span><span>Messages</span><span>More</span></nav>
+        <div class="col">
+          <div class="top" aria-hidden="true"><span class="org">Harbor Pointe</span><span class="grow"></span><span class="search">Search…</span><span class="av">DK</span></div>
+          <div class="scroll"><main class="page"></main></div>
+        </div>
+        <div class="toast" role="status"><span></span><button type="button">Undo</button></div>
+        <div class="layer"></div>
+        <div class="sr live" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="phonewrap">
+      <p class="cap">Phone · 375 px</p>
+      <div class="phone" id="phone">
+        <div class="app">
+          <div class="pbar" aria-hidden="true">
+            <div class="status"><span>9:41</span><span class="island"></span><span>●●● 100%</span></div>
+            <div class="ptop"><span class="org">Harbor Pointe</span><span class="ctitle">Home</span><span class="av">DK</span></div>
+          </div>
+          <div class="scroll"><main class="page"></main></div>
+          <nav class="tabbar" aria-hidden="true"><span class="on">Home</span><span>Money</span><span>Requests</span><span>Messages</span><span>More</span></nav>
+          <div class="homeind" aria-hidden="true"></div>
+        </div>
+        <div class="toast" role="status"><span></span><button type="button">Undo</button></div>
+        <div class="layer"></div>
+        <div class="sr live" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ======================================================================
+   Data: tiles, roles, needs. All fictional test data.
+   ====================================================================== */
+const TILES = {
+  pastdue:   { label: "Past due", value: "$4,180", sub: "6 owners · 2 over 90 days", tone: "bad", mark: "meter", pct: .18, to: "Payments" },
+  collected: { label: "Collected, 12 mo", value: "$61,240", sub: "December $5,880", mark: "spark", data: [4, 5, 4.6, 5.2, 5, 5.6, 5.1, 5.4, 5.9, 5.3, 5.7, 5.9], to: "Payments" },
+  requests:  { label: "Open requests", value: "12", sub: "3 over 30 days", mark: "bars", data: [5, 4, 0, 3], to: "Requests" },
+  members:   { label: "Members", value: "148", sub: "+3 this month", to: "Members" },
+  owners:    { label: "Owners vs tenants", value: "71%", sub: "owner-occupied", mark: "ring", pct: .71, to: "Members" },
+  occupancy: { label: "Occupancy", value: "96%", sub: "4 vacant homes", mark: "meter", pct: .96, to: "Directory" },
+  email:     { label: "Email opens", value: "58%", sub: "last 30 days", mark: "spark", data: [50, 54, 49, 57, 60, 55, 58], to: "Communications" },
+  acks:      { label: "Acknowledgments", value: "14", sub: "outstanding · Pool rules", to: "Notices" },
+  forms:     { label: "Forms to sign", value: "—", sub: "Collect signatures online", locked: "On Plus · See plans" },
+  ai:        { label: "AI briefing", value: "—", sub: "A weekly summary, written for you", locked: "On Pro · See plans" },
+  payments:  { label: "Online payments", value: "—", sub: "Collect dues by card and bank", locked: "Turn on payments" },
+  unread:    { label: "Unread messages", value: "3", sub: "Board channel", to: "Messages" },
+  openall:   { label: "Open, all communities", value: "31", sub: "Harbor 14 · Seaview 9 · Elm 8", mark: "bars", data: [14, 9, 8], to: "Inquiries" },
+  hours:     { label: "Hours to finish", value: "14 h", sub: "median, last 8 weeks", mark: "spark", data: [22, 19, 20, 17, 16, 15, 14, 14], to: "Inquiries" },
+  oldest:    { label: "Oldest open", value: "9 days", sub: "Gate motor, Seaview", tone: "warn", to: "Inquiries" },
+  bycomm:    { label: "Unassigned", value: "5", sub: "across 3 communities", to: "Inquiries" },
+  b_pastdue: { label: "Past due, of all owed", value: "$4,180", sub: "7% of $59,700", tone: "bad", mark: "meter", pct: .07, to: "Money" },
+  contracts: { label: "Contracts ending", value: "2", sub: "in the next 90 days", to: "Vendors" },
+  sigs:      { label: "Signatures", value: "134 of 148", sub: "Pool rules acknowledged", mark: "ring", pct: .9, to: "Notices" },
+  meeting:   { label: "Next meeting", value: "Jan 14", sub: "Annual meeting · 7 pm", to: "Meetings" },
+  budget:    { label: "Budget used", value: "82%", sub: "of $412k this year", mark: "meter", pct: .82, to: "Funds" },
+  tasksdone: { label: "Tasks done", value: "9 of 12", sub: "this month", mark: "ring", pct: .75, to: "Tasks" },
+  week:      { label: "Due this week", value: "3", sub: "Tue · Thu · Fri", mark: "week", data: [0, 1, 0, 1, 1, 0, 0], to: "Tasks" },
+  areaq:     { label: "Grounds queue", value: "2", sub: "drafts in Documents", to: "Documents" },
+  balance:   { label: "Balance", value: "$385", sub: "due Friday, Jan 15", tone: "warn", to: "Payments" },
+  myreq:     { label: "My requests", value: "1 open", sub: "Hallway light · in progress", to: "Requests" },
+  paidyear:  { label: "Paid this year", value: "$1,155", sub: "of $1,540", mark: "ring", pct: .75, to: "Payments" },
+  contact:   { label: "Management", value: "Harbor Mgmt", sub: "(555) 201-4400", to: "Contact" },
+  event:     { label: "Next in your building", value: "Dec 18", sub: "Holiday party · lobby", to: "Events" },
+  docs:      { label: "Recent documents", value: "2 new", sub: "Pool rules 2027", to: "Documents" },
+};
+
+const HAT = { admin: "Admin", manager: "Manager", board: "Board", team: "Team", owner: "Your home", tenant: "Your home" };
+
+const S = {
+  pay: (amt, what) => ({ type: "pay", title: `Pay ${amt}`, big: amt, lines: [what, "Bank account ending 0921 · no fee"], confirm: `Pay ${amt}`, money: true, done: `Payment of ${amt} sent. Receipt in Payments.`, undo: false }),
+  approve: (amt, who, sigs) => ({ type: "approve", title: "Review and approve", big: amt, lines: [who, sigs], confirm: `Approve ${amt}`, secondary: "Decline", money: true, done: "Approved. The next signer has been told.", undo: true }),
+  vote: (q, opts) => ({ type: "vote", title: "Cast your vote", lines: [q], choices: opts, confirm: "Cast vote", done: "Vote recorded. Results when voting closes.", undo: false }),
+  sign: (what) => ({ type: "sign", title: "Sign", lines: [what], check: "I have read it and agree", confirm: "Sign", done: "Signed. A copy is in your Documents.", undo: false }),
+  rsvp: (what) => ({ type: "rsvp", title: "Will you come?", lines: [what], rsvp: ["Yes", "Maybe", "No"], done: "Thanks — your answer is saved.", undo: true }),
+  reply: (what) => ({ type: "reply", title: "Reply", lines: [what], text: true, confirm: "Send reply", done: "Reply sent. The resident was notified.", undo: false }),
+  send: (what, n) => ({ type: "send", title: "Send a reminder", lines: [what, `Goes to ${n} households by email and push.`], confirm: `Send to ${n}`, done: `Reminder sent to ${n} households.`, undo: false }),
+  card: () => ({ type: "card", title: "Update the card on file", big: "$149 / month", lines: ["Plus plan · card ending 4412 was declined on Dec 9.", "We retry as soon as you save a working card."], confirm: "Save card and retry", money: true, done: "Card saved. We are retrying the $149 charge now.", undo: false }),
+  draft: () => ({ type: "reply", title: "Review the draft", lines: ["Your assistant drafted this for 6 owners with balances over 60 days."], text: "Hello — our records show a balance on your account. You can pay online from the Home page, or call Harbor Management at (555) 201-4400 to set up a plan.", confirm: "Save to Communications", done: "Draft saved to Communications.", undo: false }),
+};
+const sheetV = (label, extra = {}) => Object.assign({ label, kind: "sheet" }, extra);
+const instV = (label, done) => ({ label, kind: "instant", done });
+const linkV = (label, to) => ({ label, kind: "link", to });
+
+const ROLES = {
+  admin: { tab: "Admin", name: "Dana", action: "New ▾",
+    catalog: ["pastdue", "collected", "requests", "members", "owners", "occupancy", "email", "acks", "unread", "forms", "ai", "payments"],
+    defaults: ["pastdue", "requests", "members"],
+    caught: ["You're all caught up.", "12 requests are moving with your team.", "Collect signatures online with Forms to sign — on Plus."],
+    items: () => [
+      { key: "a1", tier: 0, hat: "admin", eyebrow: "Billing · a payment failed", title: "Update the card on file", detail: "Plus plan, $149 a month. We retried on Dec 9; the next try is Dec 16.", verb: sheetV("Update card", { money: true }), snooze: false, sheet: S.card() },
+      { key: "a2", tier: 1, hat: "admin", eyebrow: "Due Friday", title: "Approve the Bayside Roofing invoice", detail: "$12,400 · waiting on you and Sam since Tuesday", verb: sheetV("Review & approve", { money: true }), sheet: S.approve("$12,400", "Bayside Roofing · invoice 2291 · roof repair, building B", "Needs 2 of 3 · nobody has signed yet") },
+      { key: "a3", tier: 1, hat: "admin", eyebrow: "Due Friday", title: "Pool rules: 14 households haven't acknowledged", detail: "Sent Dec 2 to 148 households", verb: sheetV("Send reminder"), sheet: S.send("Pool rules 2027", 14) },
+      { key: "a4", tier: 2, hat: "admin", eyebrow: "Proposed by your assistant", title: "Reminder drafted for 6 past-due owners", detail: "Review the wording before anything goes out", verb: sheetV("Review draft"), sheet: S.draft() },
+      { key: "a5", tier: 2, hat: "admin", eyebrow: "Coverage lapsed", title: "Bayside Roofing's insurance certificate expired", detail: "Mark it once you've asked them for a new one", verb: instV("Mark as asked", "Marked as asked") },
+      { key: "a6", tier: 2, hat: "admin", eyebrow: "Waiting 30+ days", title: "3 requests have waited over 30 days", detail: "Oldest: gate motor, Seaview", verb: linkV("Open requests", "Requests") },
+    ] },
+  manager: { tab: "Manager", name: "Sam",
+    catalog: ["openall", "hours", "oldest", "bycomm", "unread"], defaults: ["openall", "hours"],
+    caught: ["Your queue is clear.", "Median 14 h to finish this month."],
+    items: () => [
+      { key: "m1", tier: 1, hat: "manager", eyebrow: "Past SLA · 6 days", title: "Leak under unit 4B's sink", detail: "Harbor Pointe · unassigned", verb: sheetV("Reply"), sheet: S.reply("Leak under unit 4B's sink — from Maya K., 6 days ago") },
+      { key: "m2", tier: 1, hat: "manager", eyebrow: "Past SLA · 4 days", title: "Gate code not working", detail: "Seaview Commons · assigned to you", verb: sheetV("Reply"), sheet: S.reply("Gate code not working — from Ron P.") },
+      { key: "m3", tier: 2, hat: "manager", eyebrow: "Waiting 2 days", title: "Noise complaint, unit 12C", detail: "Elm Court", verb: sheetV("Reply"), sheet: S.reply("Noise complaint, unit 12C") },
+      { key: "m4", tier: 2, hat: "manager", eyebrow: "Waiting 1 day", title: "Parking sticker request", detail: "Harbor Pointe", verb: sheetV("Reply"), sheet: S.reply("Parking sticker request") },
+    ] },
+  board: { tab: "Board", name: "Priya",
+    catalog: ["b_pastdue", "collected", "contracts", "sigs", "members", "meeting", "budget"], defaults: ["b_pastdue", "collected", "contracts"],
+    caught: ["Nothing needs the board right now.", "Owners owe $4,180 past due."],
+    items: () => [
+      { key: "b1", tier: 1, hat: "board", eyebrow: "Closes Thursday", title: "Approve the 2027 landscaping contract", detail: "Greenway Grounds · $38,500 · needs 2 of 3 · Lee signed", verb: sheetV("Review & approve", { money: true }), sheet: S.approve("$38,500", "Greenway Grounds · 12-month contract", "Needs 2 of 3 · Lee signed Tuesday") },
+      { key: "b2", tier: 1, hat: "board", eyebrow: "Closes Thursday", title: "Vote: reserve study vendor", detail: "Two bids · $6,200 and $7,450", verb: sheetV("Vote"), sheet: S.vote("Which firm should do the 2027 reserve study?", ["Coastal Reserve Partners · $6,200", "Meridian Engineering · $7,450", "Abstain"]) },
+      { key: "b3", tier: 1, hat: "board", eyebrow: "Due Friday", title: "Pool rules: 14 households haven't acknowledged", detail: "134 of 148 have", verb: sheetV("Send reminder"), sheet: S.send("Pool rules 2027", 14) },
+      { key: "b4", tier: 2, hat: "board", eyebrow: "Waiting on you", title: "Approve the December management fee", detail: "$3,150 · Harbor Management · Lee signed", verb: sheetV("Review & approve", { money: true }), sheet: S.approve("$3,150", "Harbor Management · December fee", "Needs 2 of 3 · Lee signed") },
+    ] },
+  team: { tab: "Team", name: "Luis",
+    catalog: ["tasksdone", "week", "areaq", "meeting"], defaults: ["tasksdone", "week"],
+    caught: ["No tasks are waiting on you.", "3 are due next week."],
+    items: () => [
+      { key: "t1", tier: 1, hat: "team", eyebrow: "Due tomorrow", title: "Book the gutter cleaning", detail: "Grounds committee", verb: instV("Mark done", "Done: gutter cleaning booked") },
+      { key: "t2", tier: 1, hat: "team", eyebrow: "Due Friday", title: "Order replacement pool chairs", detail: "Pool committee · budget $1,200", verb: instV("Mark done", "Done: pool chairs ordered") },
+      { key: "t3", tier: 2, hat: "team", eyebrow: "No date", title: "Draft the January newsletter", detail: "Communications committee", verb: instV("Mark done", "Done: newsletter drafted") },
+      { key: "t4", tier: 3, hat: "team", eyebrow: "In your area", title: "2 drafts waiting in Documents", detail: "Grounds", verb: linkV("Open", "Documents") },
+    ] },
+  owner: { tab: "Owner", name: "Maya", action: "New request",
+    catalog: ["balance", "myreq", "paidyear", "meeting", "contact"], defaults: ["balance", "myreq"],
+    caught: ["You're all set.", "Next dues: $385 on April 15."],
+    items: () => [
+      { key: "o1", tier: 1, hat: "owner", eyebrow: "Due Friday, Jan 15", title: "$385.00 quarterly dues", detail: "Q1 2027 · Harbor Pointe, unit 214", verb: sheetV("Pay $385", { money: true }), sheet: S.pay("$385.00", "Q1 2027 quarterly dues") },
+      { key: "o2", tier: 1, hat: "owner", eyebrow: "Tuesday, 9 am – 1 pm", title: "Acknowledge: water shut-off", detail: "Building B · plumbing repair", verb: instV("Acknowledge", "Acknowledged: water shut-off") },
+      { key: "o3", tier: 1, hat: "owner", eyebrow: "Closes Thursday", title: "Vote on the 2027 budget", detail: "$412,000 · dues up 3%", verb: sheetV("Vote"), sheet: S.vote("Approve the 2027 budget of $412,000?", ["Yes", "No", "Abstain"]) },
+      { key: "o4", tier: 2, hat: "owner", eyebrow: "Due Jan 20", title: "Sign the pet registration form", detail: "1 dog on file", verb: sheetV("Sign"), sheet: S.sign("Pet registration 2027 · 1 dog (Juniper)") },
+      { key: "o5", tier: 3, hat: "owner", eyebrow: "Jan 14 · 7 pm", title: "Annual meeting — will you come?", detail: "Clubhouse", verb: sheetV("RSVP"), sheet: S.rsvp("Annual meeting · Jan 14, 7 pm · Clubhouse") },
+    ] },
+  tenant: { tab: "Tenant", name: "Alex", action: "New request",
+    catalog: ["myreq", "event", "contact", "docs"], defaults: ["myreq", "event"],
+    caught: ["You're all set.", "If something in your home needs fixing, report it."],
+    items: () => [
+      { key: "n1", tier: 1, hat: "tenant", eyebrow: "Tuesday, 9 am – 1 pm", title: "Acknowledge: water shut-off", detail: "Building B · plumbing repair", verb: instV("Acknowledge", "Acknowledged: water shut-off") },
+      { key: "n2", tier: 2, hat: "tenant", eyebrow: "Due Dec 31", title: "Sign the move-in checklist", detail: "Unit 3C", verb: sheetV("Sign"), sheet: S.sign("Move-in checklist · unit 3C") },
+      { key: "n3", tier: 3, hat: "tenant", eyebrow: "Dec 18 · 6 pm", title: "Holiday party in the lobby — coming?", detail: "Hosted by the social committee", verb: sheetV("RSVP"), sheet: S.rsvp("Holiday party · Dec 18, 6 pm · lobby") },
+    ] },
+  multi: { tab: "Board + owner", name: "Priya", action: "New request", hats: "Board treasurer · Owner, unit 214", multi: true,
+    catalog: ["b_pastdue", "balance", "collected", "myreq", "contracts", "sigs", "members", "meeting", "budget", "paidyear", "contact"],
+    defaults: ["b_pastdue", "balance", "collected", "myreq"],
+    caught: ["You're all set.", "Nothing needs the board, and you're paid up."],
+    items: () => [
+      { key: "x1", tier: 0, hat: "owner", eyebrow: "Overdue 12 days", title: "$385.00 quarterly dues", detail: "A $25 late fee is added on Dec 20", verb: sheetV("Pay $385", { money: true }), snooze: false, sheet: S.pay("$385.00", "Q4 2026 quarterly dues · overdue") },
+      { key: "x2", tier: 1, hat: "board", eyebrow: "Closes Thursday", title: "Approve the 2027 landscaping contract", detail: "$38,500 · needs 2 of 3 · Lee signed", verb: sheetV("Review & approve", { money: true }), sheet: S.approve("$38,500", "Greenway Grounds · 12-month contract", "Needs 2 of 3 · Lee signed Tuesday") },
+      { key: "x3", tier: 1, hat: "owner", eyebrow: "Closes Thursday", title: "Vote on the 2027 budget", detail: "$412,000 · dues up 3%", verb: sheetV("Vote"), sheet: S.vote("Approve the 2027 budget of $412,000?", ["Yes", "No", "Abstain"]) },
+      { key: "x4", tier: 2, hat: "board", eyebrow: "Waiting on you", title: "Approve the December management fee", detail: "$3,150 · Lee signed", verb: sheetV("Review & approve", { money: true }), sheet: S.approve("$3,150", "Harbor Management · December fee", "Needs 2 of 3 · Lee signed") },
+      { key: "x5", tier: 3, hat: "owner", eyebrow: "Jan 14 · 7 pm", title: "Annual meeting — will you come?", detail: "Clubhouse", verb: sheetV("RSVP"), sheet: S.rsvp("Annual meeting · Jan 14, 7 pm · Clubhouse") },
+    ] },
+};
+const NEWS = [
+  ["A", "Pool reopens Saturday", "Announcement · 2 h ago"],
+  ["D", "Pool rules 2027 (PDF)", "Document · yesterday"],
+  ["A", "Holiday trash schedule", "Announcement · Monday"],
+];
+const NEWS_INSIGHT = ["i", "Collections are 4% ahead of last December", "Insight · today"];
+
+/* ======================================================================
+   Store: shared across the two frames (one account, two devices).
+   ====================================================================== */
+const CAP = 6;
+const store = { role: "owner", items: {}, tiles: {}, reducedSim: false, hinted: false };
+function resetRole(k) { store.items[k] = ROLES[k].items(); store.tiles[k] = [...ROLES[k].defaults]; }
+Object.keys(ROLES).forEach(resetRole);
+const reduced = () => store.reducedSim || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const R = () => ROLES[store.role];
+const items = () => store.items[store.role];
+const tiles = () => store.tiles[store.role];
+
+/* An animation's end, or its duration plus slack, whichever comes first: a hidden tab can
+   stall animations, and the state must still arrive (the app's settleTransition does the same). */
+const settled = (anim, ms) => Promise.race([anim.finished.catch(() => {}), new Promise((r) => setTimeout(r, ms + 120))]);
+
+/* ---------- Springs (the plan's core/shared/motion/spring.ts) ----------
+   One damped-spring solver, SwiftUI-style response + damping fraction. It gives a progress function
+   (GSAP takes that as an ease in the app) and a sampled CSS linear() easing for WAAPI here. Velocity is
+   in distances-per-second toward the target, so a throw keeps its speed. */
+const SPRING = { snappy: { response: .35, damping: .86 }, smooth: { response: .5, damping: 1 }, lift: { response: .3, damping: .7 }, throw: { response: .32, damping: 1 } };
+function springCurve({ response, damping, velocity = 0 }) {
+  const w0 = 2 * Math.PI / response, z = Math.min(damping, 1);
+  const x = z < 1
+    ? (t) => { const wd = w0 * Math.sqrt(1 - z * z); return Math.exp(-z * w0 * t) * (Math.cos(wd * t) + ((z * w0 - velocity) / wd) * Math.sin(wd * t)); }
+    : (t) => Math.exp(-w0 * t) * (1 + (w0 - velocity) * t);
+  let T = 2;
+  for (let t = 1 / 120; t < 2; t += 1 / 120) { if (Math.abs(x(t)) < 0.001 && Math.abs(x(t) - x(t - 1 / 120)) * 120 < 0.01) { T = t; break; } }
+  return { T, p: (u) => 1 - x(u * T) };
+}
+const LINEAR_OK = typeof CSS !== "undefined" && CSS.supports("transition-timing-function", "linear(0, 1)");
+function springTiming(opts) {
+  const { T, p } = springCurve(opts);
+  const n = Math.max(16, Math.min(90, Math.round(T * 60)));
+  const pts = []; for (let i = 0; i <= n; i++) pts.push(+p(i / n).toFixed(4)); pts[n] = 1;
+  return { duration: Math.round(T * 1000), easing: LINEAR_OK ? `linear(${pts.join(", ")})` : "cubic-bezier(.32,.72,0,1)" };
+}
+/* Spring an element from WHERE IT IS NOW to `target` (CSS props). The end state is written inline, so a
+   new gesture can grab it mid-flight: cancel the animation and read the computed matrix. */
+function springTo(el, target, opts) {
+  if (!el) return Promise.resolve();
+  const cs = getComputedStyle(el), from = {};
+  for (const k in target) from[k] = cs[k];
+  el._anim?.cancel();
+  Object.assign(el.style, target);
+  if (reduced()) { el._anim = null; return Promise.resolve(); }
+  const t = springTiming(opts);
+  const a = el.animate([from, target], { duration: t.duration, easing: t.easing });
+  el._anim = a;
+  return settled(a, t.duration).then(() => { if (el._anim === a) el._anim = null; });
+}
+/* iOS's rubber band: resistance grows with distance, never passing `d`. */
+const rubber = (x, d, c = .55) => Math.sign(x) * (1 - 1 / (Math.abs(x) * c / d + 1)) * d;
+const liveT = (el) => new DOMMatrix(getComputedStyle(el).transform);
+const peekPose = (lvl) => `translate3d(0, ${(12 * lvl).toFixed(2)}px, 0) scale(${(1 - .05 * lvl).toFixed(4)})`;
+/* Android vibrates; iPhone Safari has no Vibration API, so this is silent there (plan: Haptics). */
+const haptic = (ms) => { if (reduced() || !navigator.userActivation?.hasBeenActive) return; try { navigator.vibrate?.(ms); } catch (_) {} }; // Chrome refuses vibrate before the first tap
+
+/* Thresholds — the plan's kit-b constants. */
+const LOCK_PX = 8, COMMIT_FRAC = .35, COMMIT_MAX = 120, COMMIT_VEL = .5, COMMIT_MIN = 32, EDGE = 28, LONG_PRESS = 400;
+const SHEET_DIST = 100, SHEET_VEL = .5;
+
+/* ======================================================================
+   Views
+   ====================================================================== */
+const views = [];
+function makeView(frame, kind) {
+  const v = { frame, kind, fanned: false, editing: false, undoFn: null, toastT: 0, busy: false,
+    page: frame.querySelector(".page"), scroller: frame.querySelector(".scroll"),
+    toastEl: frame.querySelector(".toast"), live: frame.querySelector(".live"), layer: frame.querySelector(".layer"), app: frame.querySelector(".app") };
+  if (kind === "phone") v.scroller.addEventListener("scroll", () => collapseTitle(v), { passive: true });
+  v.toastEl.querySelector("button").addEventListener("click", () => runUndo(v));
+  frame.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && v.undoFn) { e.preventDefault(); runUndo(v); }
+  });
+  views.push(v);
+  return v;
+}
+function renderAll() { views.forEach(render); }
+
+function render(v) {
+  const r = R();
+  const st = v.scroller.scrollTop;
+  const tl = v.page.querySelector(".tiles")?.scrollLeft || 0;
+  v.page.innerHTML = headHTML(r) + stackHTML(v, r) + tilesHTML(v) + newsHTML(r);
+  v.scroller.scrollTop = st;
+  const tr = v.page.querySelector(".tiles"); if (tr) tr.scrollLeft = tl;
+  bind(v);
+  collapseTitle(v);
+}
+
+/* The large title collapses into the bar as the page scrolls (AppLargeTitle in the app). */
+function collapseTitle(v) {
+  if (v.kind !== "phone") return;
+  const y = v.scroller.scrollTop;
+  let p = Math.max(0, Math.min(1, y / 56));
+  if (reduced()) p = y > 28 ? 1 : 0;
+  const h = v.page.querySelector(".head h2");
+  if (h) { h.style.opacity = String(1 - p); h.style.transform = `translate3d(0, ${(-p * 6).toFixed(1)}px, 0)`; }
+  v.frame.querySelector(".ctitle").style.opacity = String(p);
+  v.frame.querySelector(".pbar").classList.toggle("scrolled", y > 2);
+}
+
+function headHTML(r) {
+  const h = new Date().getHours();
+  const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  return `<div class="head"><div class="ht"><h2>${greet}, ${esc(r.name)}</h2>${r.hats ? `<p class="hats">${esc(r.hats)}</p>` : ""}</div>
+    ${r.action ? `<button class="btn sm" type="button" data-open="${esc(r.action === "New ▾" ? "the New menu" : "the new-request sheet")}">${esc(r.action)}</button>` : ""}</div>`;
+}
+
+function hatTag(r, it) { return r.multi ? `<span class="hat">${esc(HAT[it.hat])}</span>` : ""; }
+
+function stackHTML(v, r) {
+  const list = items(), n = list.length;
+  let head = `<div class="sect"><span class="eyebrow">Needs you${n ? (v.fanned ? ` · ${n}` : ` · 1 of ${n}`) : ""}</span>`;
+  if (n > 1) head += `<button class="linkbtn" type="button" data-act="fan" aria-expanded="${v.fanned}">${v.fanned ? "Fold" : `See all ${n}`}</button>`;
+  head += `</div>`;
+  if (!n) {
+    const [line, sub, sug] = r.caught;
+    return head + `<div class="stack"><div class="ncard caught" tabindex="-1" style="cursor:default">
+      <div class="check" aria-hidden="true">✓</div><h3>${esc(line)}</h3><p>${esc(sub)}</p>
+      ${sug ? `<div class="suggest">${esc(sug)} <button class="linkbtn" type="button" data-open="Plans">See plans</button></div>` : ""}</div></div>`;
+  }
+  if (v.fanned) {
+    let rows = "", lastHat = null;
+    const ordered = r.multi ? [...list].sort((a, b) => (a.hat === "board" ? 0 : 1) - (b.hat === "board" ? 0 : 1)) : list;
+    ordered.forEach((it) => {
+      if (r.multi && it.hat !== lastHat) { rows += `<div class="grp eyebrow">${esc(HAT[it.hat])} (${list.filter((x) => x.hat === it.hat).length})</div>`; lastHat = it.hat; }
+      rows += `<div class="nrow t${it.tier}" role="listitem" data-key="${it.key}">
+        <div class="txt"><div class="why"><span class="dot"></span><span class="eyebrow">${esc(it.eyebrow)}</span></div>
+        <span class="t">${esc(it.title)}</span><span class="s">${esc(it.detail || "")}</span></div>
+        <div class="ra"><button class="later" type="button" data-act="later" data-k="${it.key}">Later</button>
+        <button class="btn sm primary" type="button" data-act="do" data-k="${it.key}">${esc(it.verb.label)}</button></div></div>`;
+    });
+    return head + `<div class="stack"><div class="card fan" role="list" aria-label="Needs you, ${n} items">${rows}</div></div>`;
+  }
+  const it = list[0];
+  const hint = v.kind === "phone" && !store.hinted ? `<p class="hintline">Swipe right to do it, left for later — or use the buttons.</p>` : "";
+  return head + `<div class="stack" role="region" aria-label="Needs you, ${n} ${n === 1 ? "item" : "items"}">
+    <div class="pile n${Math.min(n, 3)}">
+      ${[list[1], list[2]].map((p, i) => p ? `<div class="peek t${p.tier}" data-peek="${i + 1}" aria-hidden="true" inert style="transform:${peekPose(i + 1)}"><div class="pk-in"><div class="why"><span class="dot"></span><span class="eyebrow">${esc(p.eyebrow)}</span></div><h3>${esc(p.title)}</h3></div></div>` : "").join("")}
+      <article class="ncard t${it.tier}" tabindex="0" data-key="${it.key}" aria-label="1 of ${n}: ${esc(it.title)}. Enter to ${esc(it.verb.label)}, left arrow for later.">
+        <span class="stamp do" aria-hidden="true">${esc(it.verb.kind === "instant" ? it.verb.label : "Open")}</span><span class="stamp lt" aria-hidden="true">Later</span>
+        <div class="why"><span class="dot"></span><span class="eyebrow">${esc(it.eyebrow)}</span>${hatTag(r, it)}</div>
+        <h3>${esc(it.title)}</h3><p class="sub">${esc(it.detail || "")}</p>
+        <div class="acts"><button class="btn primary" type="button" data-act="do" data-k="${it.key}">${esc(it.verb.label)}</button>
+          <button class="later" type="button" data-act="later" data-k="${it.key}">Later</button></div>
+        ${it.snooze === false ? `<p class="pin">Blocking: Later moves it down for now; it is back on top next visit.</p>` : ""}
+      </article></div>${hint}</div>`;
+}
+
+function markSVG(t) {
+  const W = 120, H = 26;
+  if (t.mark === "spark") {
+    const d = t.data, mn = Math.min(...d), mx = Math.max(...d);
+    const pts = d.map((y, i) => `${(i / (d.length - 1)) * W},${H - 3 - ((y - mn) / (mx - mn || 1)) * (H - 6)}`).join(" ");
+    return `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  if (t.mark === "meter") return `<svg width="100%" height="14" viewBox="0 0 ${W} 14" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="4" width="${W}" height="6" rx="3" fill="var(--line)"/><rect x="0" y="4" width="${W * t.pct}" height="6" rx="3" fill="${t.tone === "bad" ? "var(--bad)" : "var(--accent)"}"/></svg>`;
+  if (t.mark === "ring") { const c = 2 * Math.PI * 10; return `<svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10" fill="none" stroke="var(--line)" stroke-width="3"/><circle cx="13" cy="13" r="10" fill="none" stroke="var(--accent)" stroke-width="3" stroke-dasharray="${c * t.pct} ${c}" transform="rotate(-90 13 13)" stroke-linecap="round"/></svg>`; }
+  if (t.mark === "bars") { const mx = Math.max(...t.data); const bw = W / t.data.length; return `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${t.data.map((d, i) => `<rect x="${i * bw + 3}" y="${H - (d / mx) * H}" width="${bw - 6}" height="${(d / mx) * H}" rx="2" fill="var(--accent)" opacity="${.45 + .55 * (d / mx)}"/>`).join("")}</svg>`; }
+  if (t.mark === "week") { const bw = W / 7; return `<svg width="100%" height="14" viewBox="0 0 ${W} 14" preserveAspectRatio="none" aria-hidden="true">${t.data.map((d, i) => `<rect x="${i * bw + 2}" y="2" width="${bw - 4}" height="10" rx="2" fill="${d ? "var(--accent)" : "var(--line)"}"/>`).join("")}</svg>`; }
+  return "";
+}
+
+function tilesHTML(v) {
+  const keys = tiles(), cls = v.editing ? "grid edit" : (v.kind === "phone" ? "row" : "grid");
+  const cells = keys.map((k, i) => {
+    const t = TILES[k];
+    const ed = v.editing ? `<button class="rm" type="button" data-rm="${k}" aria-label="Remove ${esc(t.label)}"><i aria-hidden="true">−</i></button>
+      <div class="mv"><button type="button" data-mv="-1" data-k="${k}" aria-label="Move ${esc(t.label)} earlier" ${i === 0 ? "disabled" : ""}>‹</button>
+      <button type="button" data-mv="1" data-k="${k}" aria-label="Move ${esc(t.label)} later" ${i === keys.length - 1 ? "disabled" : ""}>›</button></div>` : "";
+    return `<div class="tile" data-tile="${k}" tabindex="0" role="${v.editing ? "group" : "link"}" aria-label="${esc(t.label)}: ${esc(t.value)}, ${esc(t.sub)}${v.editing ? `. Position ${i + 1} of ${keys.length}. Alt and arrow keys to move, Delete to remove.` : ""}">
+      <span class="eyebrow">${esc(t.label)}</span><b class="val ${t.tone || ""}">${esc(t.value)}</b><span class="tsub">${esc(t.sub)}</span>${markSVG(t)}${ed}</div>`;
+  }).join("");
+  const add = keys.length < CAP ? `<button class="addtile" type="button" data-act="add" aria-label="Add a tile">+ Add tile</button>` : "";
+  return `<div class="sect"><span class="eyebrow">Your tiles</span><button class="linkbtn" type="button" data-act="edit">${v.editing ? "Done" : "Edit tiles"}</button></div>
+    <div class="tiles ${cls}" data-tiles>${cells}${add}</div>
+    ${v.editing ? `<p class="tilehint">Drag to reorder · ‹ › to move · − to remove · ${keys.length} of ${CAP}. Saved to your account.</p>` : ""}`;
+}
+
+function newsHTML(r) {
+  const rows = [...(R() === ROLES.admin || R() === ROLES.board || r.multi ? [NEWS_INSIGHT] : []), ...NEWS];
+  return `<div class="sect"><span class="eyebrow">What's new</span><button class="linkbtn" type="button" data-open="the Building feed">See all</button></div>
+    <div class="card list">${rows.map(([i, t, s]) => `<button class="row" type="button" data-open="${esc(t)}" aria-label="${esc(t)}, ${esc(s)}"><span class="ico" aria-hidden="true">${i}</span><span class="txt"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span aria-hidden="true" style="color:var(--ink3)">›</span></button>`).join("")}</div>`;
+}
+
+/* ======================================================================
+   Binding
+   ====================================================================== */
+function bind(v) {
+  v.page.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => toast(v, `Opens ${b.dataset.open} (not part of this mock-up).`)));
+  v.page.querySelector('[data-act="fan"]')?.addEventListener("click", () => toggleFan(v));
+  v.page.querySelectorAll('[data-act="do"]').forEach((b) => b.addEventListener("click", () => act(v, b.dataset.k, "do", { opener: b })));
+  v.page.querySelectorAll('[data-act="later"]').forEach((b) => b.addEventListener("click", () => act(v, b.dataset.k, "later")));
+  const card = v.page.querySelector(".ncard[data-key]");
+  if (card) {
+    v.page.querySelectorAll(".peek").forEach((p) => (p.style.height = card.offsetHeight + "px"));
+    bindCardSwipe(v, card); bindCardKeys(v, card); maybeNudge(v, card);
+  }
+  const fan = v.page.querySelector(".fan");
+  if (fan) fan.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleFan(v); } });
+  v.page.querySelector('[data-act="edit"]')?.addEventListener("click", () => setEditing(v, !v.editing));
+  v.page.querySelector('[data-act="add"]')?.addEventListener("click", (e) => openCatalog(v, e.currentTarget));
+  v.page.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => removeTile(v, b.dataset.rm)));
+  v.page.querySelectorAll("[data-mv]").forEach((b) => b.addEventListener("click", () => moveTile(v, b.dataset.k, +b.dataset.mv, `[data-mv="${b.dataset.mv}"][data-k="${b.dataset.k}"]`)));
+  v.page.querySelectorAll(".tile").forEach((el) => bindTile(v, el));
+}
+
+/* ---------- the stack: swipe ---------- */
+function bindCardSwipe(v, card) {
+  let st = null;
+  const stampDo = card.querySelector(".stamp.do"), stampLt = card.querySelector(".stamp.lt");
+  const peeks = () => [...v.page.querySelectorAll(".peek")];
+  const thr = () => Math.min(COMMIT_MAX, card.offsetWidth * COMMIT_FRAC);
+  card.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || v.busy) return;
+    if (e.target.closest("button, a, input, textarea")) return;
+    const fr = v.frame.getBoundingClientRect();
+    if (e.clientX - fr.left < EDGE || fr.right - e.clientX < EDGE) return; // back-swipe zones belong to the system
+    // Interruptible: catch a card that is still springing back, from exactly where it is.
+    let base = 0, intent = "undecided";
+    if (card._anim) {
+      base = liveT(card).m41; card._anim.cancel(); card._anim = null;
+      card.style.transform = `translate3d(${base}px,0,0) rotate(${reduced() ? 0 : Math.max(-8, Math.min(8, base / 22))}deg)`;
+      peeks().forEach((p) => { if (p._anim) { const m = getComputedStyle(p).transform; p._anim.cancel(); p._anim = null; p.style.transform = m; } });
+      if (Math.abs(base) > 2) { intent = "swipe"; card.classList.add("dragging"); }
+    }
+    st = { id: e.pointerId, x: e.clientX - base, y: e.clientY, dx: base, intent, lx: e.clientX, lt: e.timeStamp, px: e.clientX, pt: e.timeStamp };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  });
+  const onMove = (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    let dx = e.clientX - st.x; const dy = e.clientY - st.y;
+    if (st.intent === "undecided") {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < LOCK_PX) return;
+      st.intent = Math.abs(dx) > Math.abs(dy) ? "swipe" : "scroll";
+      if (st.intent === "scroll") { end({ pointerId: st.id, type: "pointercancel" }); return; } // the page scrolls; the card lets go
+      card.classList.add("dragging");
+    }
+    st.px = st.lx; st.pt = st.lt; st.lx = e.clientX; st.lt = e.timeStamp;
+    if (items().length === 1 && dx < 0) dx = rubber(dx, card.offsetWidth); // nothing beneath: Later has no meaning, so it resists
+    st.dx = dx;
+    const rot = reduced() ? 0 : Math.max(-8, Math.min(8, dx / 22));
+    card.style.transform = `translate3d(${dx}px,0,0) rotate(${rot}deg)`;
+    const q = Math.min(1, Math.abs(dx) / thr());
+    stampDo.style.opacity = dx > 0 ? q : 0;
+    stampLt.style.opacity = dx < 0 ? q : 0;
+    // The next card gets ready while you drag: it grows and rises in step with the gesture.
+    peeks().forEach((p, i) => { p.style.transform = peekPose(i + 1 - q); p.firstElementChild.style.opacity = String(i === 0 ? .45 + .55 * q : .45); });
+  };
+  const end = (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const s = st; st = null;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    if (s.intent === "undecided") { if (e.type === "pointerup") toggleFan(v); return; } // a tap fans it open
+    card.classList.remove("dragging");
+    // A finger that rested before lifting has no velocity left (iOS measures the last ~80 ms).
+    const vel = (e.timeStamp || performance.now()) - s.lt > 80 ? 0 : (s.lx - s.px) / Math.max(1, s.lt - s.pt);
+    const single = items().length === 1 && s.dx < 0;
+    const commit = !single && e.type === "pointerup" && (Math.abs(s.dx) >= thr() || (Math.abs(vel) >= COMMIT_VEL && Math.abs(s.dx) >= COMMIT_MIN && Math.sign(vel) === Math.sign(s.dx)));
+    if (commit) act(v, card.dataset.key, s.dx > 0 ? "do" : "later", { fromSwipe: true, vel });
+    else springBack(v, card, vel || 0);
+  };
+}
+
+function springBack(v, card, vel = 0) {
+  const x0 = liveT(card).m41;
+  const v0 = x0 ? Math.max(-30, Math.min(30, (-vel * Math.sign(x0) * 1000) / Math.abs(x0))) : 0;
+  springTo(card, { transform: "translate3d(0px,0,0) rotate(0deg)" }, { ...SPRING.snappy, velocity: v0 });
+  v.page.querySelectorAll(".peek").forEach((p, i) => { springTo(p, { transform: peekPose(i + 1) }, SPRING.snappy); springTo(p.firstElementChild, { opacity: ".45" }, SPRING.snappy); });
+  card.querySelectorAll(".stamp").forEach((s) => (s.style.opacity = 0));
+}
+
+function bindCardKeys(v, card) {
+  card.addEventListener("keydown", (e) => {
+    if (e.target !== card) return;
+    if (e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); act(v, card.dataset.key, "do", { opener: card }); }
+    else if (e.key === "ArrowLeft" || e.key.toLowerCase() === "l") { e.preventDefault(); act(v, card.dataset.key, "later"); }
+  });
+}
+function maybeNudge(v, card) {
+  if (v.kind !== "phone" || store.hinted || reduced() || v.nudged) return;
+  v.nudged = true;
+  setTimeout(() => card.isConnected && card.animate([{ transform: "none" }, { transform: "translateX(-24px) rotate(-1.5deg)" }, { transform: "none" }], { duration: 700, easing: "ease-in-out" }), 600);
+}
+
+/* ---------- the stack: acting ---------- */
+async function act(v, key, dir, opts = {}) {
+  const list = items(), it = list.find((x) => x.key === key);
+  if (!it || v.busy) return;
+  store.hinted = true;
+  const card = v.page.querySelector(`.ncard[data-key="${key}"]`);
+  if (dir === "do") {
+    if (it.verb.kind === "sheet") { if (card) springBack(v, card, opts.vel || 0); openItemSheet(v, it, opts.opener || card); return; }
+    if (it.verb.kind === "link") { if (card) springBack(v, card, opts.vel || 0); toast(v, `Opens ${it.verb.to} — a page, not a sheet.`); return; }
+    v.busy = true;
+    await leave(v, key, "right", opts.vel);
+    v.busy = false;
+    complete(v, it, it.verb.done, true, "Held 6 s so Undo costs no server call.");
+    return;
+  }
+  // Later
+  v.busy = true;
+  await leave(v, key, "left", opts.vel);
+  v.busy = false;
+  const from = list.indexOf(it);
+  list.splice(from, 1); list.push(it);
+  renderAll(); rise(v);
+  const msg = it.snooze === false ? `Moved down for now — back on top next visit.` : `Later: "${it.title}" is at the bottom.`;
+  setUndo(v, () => { const i = list.indexOf(it); if (i < 0) return; list.splice(i, 1); list.splice(from, 0, it); renderAll(); returnIn(v, "left"); }, msg);
+  announce(v, `${msg} Next: ${list[0].title}.`);
+}
+function complete(v, it, msg, undoable, extra) {
+  const list = items(), idx = list.indexOf(it), role = store.role;
+  if (idx < 0) return;
+  list.splice(idx, 1);
+  renderAll(); rise(v);
+  if (undoable) setUndo(v, () => { if (store.role !== role) return; store.items[role].splice(idx, 0, it); renderAll(); returnIn(v, "right"); }, msg);
+  else { v.undoFn = null; toast(v, msg); }
+  announce(v, `${msg}. ${list[0] ? "Next: " + list[0].title + "." : "All caught up."}${undoable ? " Undo available." : ""}`);
+  if (!list.length) v.fanned = false;
+}
+function leave(v, key, dir, vel = 0) {
+  const el = v.page.querySelector(`[data-key="${key}"]`);
+  if (!el) return Promise.resolve();
+  haptic(10);
+  if (reduced()) return Promise.resolve();
+  const sign = dir === "right" ? 1 : -1;
+  el.style.pointerEvents = "none";
+  if (el.classList.contains("ncard")) {
+    // Thrown on a spring seeded with the release speed; the peek beneath settles into the top slot at
+    // the same time, so the rise is one continuous motion of the same element.
+    const W = el.offsetWidth, x0 = liveT(el).m41, target = sign * W * 1.35;
+    const v0 = Math.max(0, Math.min(40, (vel || 0) * sign * 1000 / Math.max(1, Math.abs(target - x0))));
+    v.page.querySelectorAll(".peek").forEach((p, i) => { springTo(p, { transform: peekPose(i) }, SPRING.snappy); springTo(p.firstElementChild, { opacity: i === 0 ? "1" : ".45" }, SPRING.snappy); });
+    v.skipRise = true;
+    return springTo(el, { transform: `translate3d(${target}px,0,0) rotate(${sign * 16}deg)`, opacity: "0" }, { ...SPRING.throw, velocity: v0 });
+  }
+  return settled(el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${sign * 40}px)` }], { duration: 200, easing: "ease-in", fill: "forwards" }), 200);
+}
+
+function rise(v) {
+  const skip = v.skipRise; v.skipRise = false;
+  if (v.fanned) return;
+  const c = v.page.querySelector(".ncard[data-key]");
+  if (!c) return;
+  c.focus({ preventScroll: true });
+  if (reduced()) return;
+  if (skip) { // the peek already rose into place: only its controls fade in
+    c.querySelectorAll(".sub, .acts, .pin, .hat").forEach((x) => x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }));
+    return;
+  }
+  c.style.transform = peekPose(1); c.style.opacity = ".6";
+  springTo(c, { transform: peekPose(0), opacity: "1" }, SPRING.snappy);
+}
+
+function returnIn(v, from) {
+  const c = v.page.querySelector(".ncard[data-key]");
+  if (!c) return;
+  c.focus({ preventScroll: true });
+  if (reduced()) return;
+  const sign = from === "right" ? 1 : -1;
+  c.style.transform = `translate3d(${sign * c.offsetWidth}px,0,0) rotate(${sign * 10}deg)`; c.style.opacity = "0";
+  springTo(c, { transform: "translate3d(0px,0,0) rotate(0deg)", opacity: "1" }, SPRING.snappy);
+}
+
+/* ---------- fan / fold (Flip in the app) ---------- */
+async function toggleFan(v) {
+  if (v.busy) return;
+  const n = items().length;
+  if (!v.fanned) {
+    if (n < 2) return;
+    // Flip, continuous: each of the first three rows starts exactly where its card was (top card, peek 1,
+    // peek 2), the list's own card unclips downward, and everything settles on one spring.
+    const srcs = [v.page.querySelector(".ncard[data-key]"), ...v.page.querySelectorAll(".peek")].filter(Boolean).map((el) => el.getBoundingClientRect());
+    v.fanned = true; render(v);
+    if (!reduced() && srcs.length) {
+      const fan = v.page.querySelector(".fan"), fr = fan.getBoundingClientRect();
+      fan.style.clipPath = `inset(0 0 ${Math.max(0, fr.height - (srcs[srcs.length - 1].bottom - fr.top))}px 0 round 18px)`;
+      springTo(fan, { clipPath: "inset(0 0 0px 0 round 18px)" }, SPRING.smooth).then(() => (fan.style.clipPath = ""));
+      v.page.querySelectorAll(".nrow").forEach((row, i) => {
+        const src = srcs[Math.min(i, srcs.length - 1)], rr = row.getBoundingClientRect();
+        row.style.transformOrigin = "50% 0";
+        row.style.transform = `translate3d(0, ${(src.top - rr.top).toFixed(1)}px, 0) scale(${(src.width / rr.width).toFixed(4)})`;
+        row.style.opacity = i < srcs.length ? "1" : "0";
+        setTimeout(() => springTo(row, { transform: "translate3d(0, 0px, 0) scale(1)", opacity: "1" }, SPRING.smooth), i * 28);
+      });
+    }
+    v.page.querySelector('[data-act="fan"]')?.focus({ preventScroll: true });
+    announce(v, `Showing all ${n}.`);
+  } else {
+    const rows = [...v.page.querySelectorAll(".nrow")];
+    if (!reduced() && rows.length) {
+      v.busy = true;
+      const top = rows[0].getBoundingClientRect().top;
+      await Promise.all(rows.map((row, i) => {
+        const lvl = Math.min(i, 2), rr = row.getBoundingClientRect();
+        row.style.transformOrigin = "50% 0";
+        return springTo(row, { transform: `translate3d(0, ${(top - rr.top + 12 * lvl).toFixed(1)}px, 0) scale(${1 - .05 * lvl})`, opacity: i < 3 ? "1" : "0" }, SPRING.snappy);
+      }));
+      v.busy = false;
+    }
+    v.fanned = false; render(v);
+    v.page.querySelector(".ncard[data-key]")?.focus({ preventScroll: true });
+  }
+}
+
+/* ---------- undo + toast + live ---------- */
+function setUndo(v, fn, msg) { v.undoFn = fn; toast(v, msg, true); }
+function runUndo(v) { const fn = v.undoFn; if (!fn) return; v.undoFn = null; hideToast(v); fn(); announce(v, "Undone."); }
+function toast(v, msg, undo = false) {
+  v.toastEl.querySelector("span").textContent = msg;
+  v.toastEl.querySelector("button").style.display = undo ? "" : "none";
+  v.toastEl.classList.add("on");
+  clearTimeout(v.toastT);
+  v.toastT = setTimeout(() => { hideToast(v); if (undo) v.undoFn = null; }, 6000);
+}
+function hideToast(v) { v.toastEl.classList.remove("on"); }
+function announce(v, msg) { v.live.textContent = ""; setTimeout(() => (v.live.textContent = msg), 30); }
+
+/* ======================================================================
+   Sheets (AppBottomSheet stand-in: drag the header down on the phone)
+   ====================================================================== */
+const openSheets = [];
+function showSheet(v, { title, body, onBind, opener }) {
+  if (v.layer.classList.contains("on")) closeSheet(v, true);
+  v.layer.innerHTML = `<div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sh-head"><div class="grab" aria-hidden="true"></div><div class="sh-title"><h4>${esc(title)}</h4><button class="xbtn" type="button" aria-label="Close">✕</button></div></div>
+    <div class="sh-body"></div></div>`;
+  v.layer.classList.add("on");
+  const sheet = v.layer.querySelector(".sheet"), bodyEl = v.layer.querySelector(".sh-body");
+  v.sheet = { el: sheet, opener, refresh: () => { bodyEl.innerHTML = body(); onBind?.(bodyEl); } };
+  v.sheet.refresh();
+  openSheets.push(v);
+  v.layer.querySelector(".scrim").addEventListener("click", () => closeSheet(v));
+  v.layer.querySelector(".xbtn").addEventListener("click", () => closeSheet(v));
+  if (v.kind === "phone") {
+    // Detents: large fits the content (≤ 90 % of the screen); medium at 50 % when the content is taller.
+    const H = v.frame.clientHeight; sheet.style.height = "auto";
+    const natural = sheet.scrollHeight, large = Math.min(natural, Math.round(H * .9)), medium = Math.round(H * .5);
+    sheet.style.height = large + "px";
+    v.sheet.g = { H, large, canMedium: large > medium + 40, mid: large - medium };
+    v.sheet.detentY = 0;
+    v.app?.classList.add("receding");
+    sheet.style.transform = `translate3d(0, ${large}px, 0)`;
+    sheet.getBoundingClientRect();
+    springTo(sheet, { transform: "translate3d(0, 0px, 0)" }, SPRING.smooth);
+    recede(v, 1, true, SPRING.smooth);
+    bindSheetDrag(v, sheet);
+  } else if (!reduced()) {
+    sheet.animate([{ transform: "scale(.96)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "ease-out" });
+    v.layer.querySelector(".scrim").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+  }
+  (sheet.querySelector(".sh-body button:not(:disabled), .sh-body input, .sh-body textarea") || sheet).focus({ preventScroll: true });
+  sheet.addEventListener("keydown", (e) => { // trap focus
+    if (e.key !== "Tab") return;
+    const f = [...sheet.querySelectorAll("button:not(:disabled), input, textarea")].filter((x) => x.offsetParent);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  });
+}
+function closeSheet(v, instant = false, vel = 0) {
+  if (!v.sheet) return Promise.resolve();
+  const { el, opener, g } = v.sheet; v.sheet = null;
+  const i = openSheets.indexOf(v); if (i >= 0) openSheets.splice(i, 1);
+  const done = () => {
+    v.layer.classList.remove("on"); v.layer.innerHTML = "";
+    if (v.app) { v.app.classList.remove("receding"); v.app._anim?.cancel(); v.app.style.transform = ""; v.app.style.borderRadius = ""; }
+    if (opener?.isConnected) opener.focus({ preventScroll: true }); else v.page.querySelector(".ncard")?.focus({ preventScroll: true });
+  };
+  if (instant || reduced()) { done(); return Promise.resolve(); }
+  if (v.kind === "phone" && g) {
+    const y0 = liveT(el).m42, dist = Math.max(1, g.large - y0);
+    recede(v, 0, true, SPRING.smooth);
+    return springTo(el, { transform: `translate3d(0, ${g.large + 24}px, 0)` }, { ...SPRING.smooth, velocity: Math.max(0, Math.min(30, vel * 1000 / dist)) }).then(done);
+  }
+  v.layer.querySelector(".scrim").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
+  return settled(el.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(.97)" }], { duration: 220, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }), 220).then(done);
+}
+/* The page behind a phone sheet recedes (scaled back, rounded, dimmed), tracking the sheet. Lite mode and
+   reduced motion keep only the dim. The scrim is a dim, never a blur. */
+function recede(v, r, animate, opts) {
+  if (!v.app) return;
+  const flat = document.body.classList.contains("lite") || reduced();
+  const appT = flat ? { transform: "none", borderRadius: "0px" } : { transform: `translate3d(0, ${(r * 10).toFixed(1)}px, 0) scale(${(1 - .06 * r).toFixed(4)})`, borderRadius: `${(r * 16).toFixed(1)}px` };
+  const scrim = v.layer.querySelector(".scrim"), sc = { opacity: String(Math.max(0, Math.min(1, r))) };
+  if (animate) { springTo(v.app, appT, opts); if (scrim) springTo(scrim, sc, opts); }
+  else { v.app._anim?.cancel(); Object.assign(v.app.style, appT); if (scrim) { scrim._anim?.cancel(); Object.assign(scrim.style, sc); } }
+}
+
+function bindSheetDrag(v, sheet) {
+  const head = sheet.querySelector(".sh-head");
+  let st = null;
+  head.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || !v.sheet?.g) return;
+    // Interruptible: grab the sheet wherever its spring has it.
+    const base = liveT(sheet).m42; sheet._anim?.cancel(); sheet._anim = null; sheet.style.transform = `translate3d(0, ${base}px, 0)`;
+    st = { id: e.pointerId, y: e.clientY - base, start: base, pos: base, ly: e.clientY, lt: e.timeStamp, py: e.clientY, pt: e.timeStamp };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  });
+  const onMove = (e) => {
+    if (!st || e.pointerId !== st.id || !v.sheet) return;
+    const g = v.sheet.g;
+    st.py = st.ly; st.pt = st.lt; st.ly = e.clientY; st.lt = e.timeStamp;
+    const raw = e.clientY - st.y;
+    st.pos = raw < 0 ? rubber(raw, g.H) : raw; // above the large detent it resists
+    sheet.style.transform = `translate3d(0, ${st.pos.toFixed(1)}px, 0)`;
+    recede(v, Math.max(0, Math.min(1, 1 - st.pos / g.large)), false);
+  };
+  const end = (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const s = st; st = null;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    if (!v.sheet) return;
+    const g = v.sheet.g, vel = (e.timeStamp || performance.now()) - s.lt > 80 ? 0 : (s.ly - s.py) / Math.max(1, s.lt - s.pt);
+    const stops = [0, ...(g.canMedium ? [g.mid] : []), g.large];
+    const projected = s.pos + vel * 180; // where the release velocity would carry it
+    let target = stops.reduce((a, b) => (Math.abs(b - projected) < Math.abs(a - projected) ? b : a));
+    if (!g.canMedium && (s.pos > SHEET_DIST || (vel > SHEET_VEL && s.pos > 20))) target = g.large;
+    if (e.type !== "pointerup") target = v.sheet.detentY;
+    if (target === g.large) { closeSheet(v, false, vel); announce(v, "Sheet closed."); return; }
+    const dist = Math.max(1, Math.abs(target - s.pos));
+    springTo(sheet, { transform: `translate3d(0, ${target}px, 0)` }, { ...SPRING.snappy, velocity: Math.max(-30, Math.min(30, vel * Math.sign(target - s.pos || 1) * 1000 / dist)) });
+    recede(v, 1 - target / g.large, true, SPRING.snappy);
+    if (target !== v.sheet.detentY) { haptic(6); announce(v, target === 0 ? "Sheet expanded." : "Sheet at half height."); }
+    v.sheet.detentY = target;
+  };
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const v = openSheets[openSheets.length - 1];
+  if (v) { e.preventDefault(); closeSheet(v); return; }
+  const inView = views.find((x) => x.frame.contains(document.activeElement));
+  if (inView?.fanned) toggleFan(inView);
+  else if (inView?.editing) setEditing(inView, false);
+});
+
+function openItemSheet(v, it, opener) {
+  const s = it.sheet;
+  let picked = null, checked = false;
+  const body = () => {
+    let h = s.big ? `<p class="big">${esc(s.big)}</p>` : "";
+    h += s.lines.map((l) => `<p>${esc(l)}</p>`).join("");
+    if (s.choices) h += `<div role="radiogroup" aria-label="Choices">${s.choices.map((c, i) => `<label class="choice"><input type="radio" name="ch" value="${i}" ${picked === i ? "checked" : ""}> ${esc(c)}</label>`).join("")}</div>`;
+    if (s.check) h += `<label class="choice"><input type="checkbox" id="agree" ${checked ? "checked" : ""}> ${esc(s.check)}</label>`;
+    if (s.text) h += `<textarea aria-label="Message">${typeof s.text === "string" ? esc(s.text) : ""}</textarea>`;
+    h += `<div class="sh-acts">`;
+    if (s.rsvp) h += s.rsvp.map((r) => `<button class="btn ${r === "Yes" ? "primary" : ""}" type="button" data-rsvp="${r}">${r}</button>`).join("");
+    else h += `${s.secondary ? `<button class="btn" type="button" data-sec>${esc(s.secondary)}</button>` : ""}<button class="btn primary" type="button" data-ok ${(s.choices && picked === null) || (s.check && !checked) ? "disabled" : ""}>${esc(s.confirm)}</button>`;
+    h += `</div>`;
+    if (s.money) h += `<p class="muted" style="margin-top:10px">Money only moves from this button — never from a swipe.</p>`;
+    return h;
+  };
+  const finish = async (msg, undo) => {
+    await closeSheet(v);
+    const inStack = !v.fanned && v.page.querySelector(`.ncard[data-key="${it.key}"]`);
+    const inRow = v.fanned && v.page.querySelector(`.nrow[data-key="${it.key}"]`);
+    if (inStack || inRow) { v.busy = true; await leave(v, it.key, "right"); v.busy = false; }
+    complete(v, it, msg, undo);
+  };
+  showSheet(v, { title: s.title, opener, body, onBind: (b) => {
+    b.querySelectorAll('input[name="ch"]').forEach((r) => r.addEventListener("change", () => { picked = +r.value; b.querySelector("[data-ok]").disabled = false; }));
+    b.querySelector("#agree")?.addEventListener("change", (e) => { checked = e.target.checked; b.querySelector("[data-ok]").disabled = !checked; });
+    b.querySelector("[data-ok]")?.addEventListener("click", () => finish(s.done, s.undo));
+    b.querySelector("[data-sec]")?.addEventListener("click", () => finish("Declined. The treasurer has been told.", true));
+    b.querySelectorAll("[data-rsvp]").forEach((x) => x.addEventListener("click", () => finish(`RSVP: ${x.dataset.rsvp}. ${s.done}`, s.undo)));
+  } });
+}
+
+/* ======================================================================
+   Tiles: edit mode, long-press, drag, move, remove, catalog
+   ====================================================================== */
+function setEditing(v, on) {
+  v.editing = on; render(v);
+  const target = v.page.querySelector('[data-act="edit"]');
+  target?.focus({ preventScroll: true });
+  announce(v, on ? "Editing tiles. Drag, or use the move and remove buttons." : "Tiles saved.");
+}
+function moveTile(v, key, d, refocus) {
+  const t = tiles(), i = t.indexOf(key), j = Math.max(0, Math.min(t.length - 1, i + d));
+  if (i < 0 || i === j) return;
+  const prev = [...t];
+  t.splice(i, 1); t.splice(j, 0, key);
+  renderAll();
+  const el = refocus ? (v.page.querySelector(refocus + ":not(:disabled)") || v.page.querySelector(`[data-tile="${key}"]`)) : v.page.querySelector(`[data-tile="${key}"]`);
+  el?.focus({ preventScroll: true });
+  setUndo(v, () => { store.tiles[store.role] = prev; renderAll(); }, `Moved ${TILES[key].label} to position ${j + 1}. Saved.`);
+  announce(v, `Moved ${TILES[key].label} to position ${j + 1} of ${t.length}.`);
+}
+function removeTile(v, key) {
+  const t = tiles(), i = t.indexOf(key), prev = [...t];
+  if (i < 0) return;
+  const el = v.page.querySelector(`[data-tile="${key}"]`);
+  const go = () => {
+    t.splice(i, 1); renderAll();
+    const next = v.page.querySelectorAll(".tile")[Math.min(i, t.length - 1)] || v.page.querySelector('[data-act="add"]');
+    next?.focus({ preventScroll: true });
+    setUndo(v, () => { store.tiles[store.role] = prev; renderAll(); }, `Removed ${TILES[key].label}.`);
+  };
+  if (el && !reduced()) settled(el.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.85)", opacity: 0 }], { duration: 160, fill: "forwards" }), 160).then(go);
+  else go();
+}
+function bindTile(v, el) {
+  const key = el.dataset.tile;
+  el.addEventListener("keydown", (e) => {
+    if (e.target !== el) return;
+    if (!v.editing) { if (e.key === "Enter") toast(v, `Opens ${TILES[key].to || "its page"}.`); return; }
+    if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowUp")) { e.preventDefault(); moveTile(v, key, -1); }
+    else if (e.altKey && (e.key === "ArrowRight" || e.key === "ArrowDown")) { e.preventDefault(); moveTile(v, key, 1); }
+    else if (e.key === "Home" && e.altKey) { e.preventDefault(); moveTile(v, key, -99); }
+    else if (e.key === "End" && e.altKey) { e.preventDefault(); moveTile(v, key, 99); }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeTile(v, key); }
+  });
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || e.target.closest("button")) return;
+    if (v.editing) { e.preventDefault(); startDrag(v, el, e); return; }
+    // Resting: press-and-hold enters edit mode; movement first means scroll; a quick release is a tap.
+    const x0 = e.clientX, y0 = e.clientY; let fired = false, moved = false;
+    el.classList.add("pressing");
+    const timer = setTimeout(() => {
+      fired = true; cleanup();
+      haptic(25);
+      v.editing = true; render(v);
+      announce(v, "Editing tiles. Drag, or use the move and remove buttons.");
+      const nel = v.page.querySelector(`[data-tile="${key}"]`);
+      if (nel) startDrag(v, nel, { clientX: x0, clientY: y0, pointerId: e.pointerId }); // keep holding to drag
+    }, LONG_PRESS);
+    const onMove = (m) => { if (Math.hypot(m.clientX - x0, m.clientY - y0) > LOCK_PX) { moved = true; clearTimeout(timer); cleanup(); } };
+    const onUp = (u) => { clearTimeout(timer); cleanup(); if (!fired && !moved && u.type === "pointerup") toast(v, `Opens ${TILES[key].to || "its page"}.`); };
+    const cleanup = () => { el.classList.remove("pressing"); window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); };
+    window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onUp);
+  });
+}
+function startDrag(v, el, e) {
+  const box = el.parentElement, key = el.dataset.tile, prev = [...tiles()];
+  const c0 = box.getBoundingClientRect();
+  const gx = e.clientX - (c0.left + el.offsetLeft), gy = e.clientY - (c0.top + el.offsetTop);
+  try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  // Lift, like the Home Screen: scale up on a lively spring, a deeper shadow fades in. No jiggle.
+  el.classList.add("lifted");
+  el.style.transform = "translate(0px, 0px) scale(1)";
+  springTo(el, { transform: "translate(0px, 0px) scale(1.06)" }, SPRING.lift);
+  let started = false;
+  const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    const c = box.getBoundingClientRect(), px = ev.clientX - c.left, py = ev.clientY - c.top;
+    if (!started && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 3) return;
+    started = true;
+    el._anim?.cancel(); el._anim = null;
+    const sibs = [...box.querySelectorAll(".tile")].filter((t) => t !== el);
+    const over = sibs.find((t) => px >= t.offsetLeft && px <= t.offsetLeft + t.offsetWidth && py >= t.offsetTop && py <= t.offsetTop + t.offsetHeight);
+    if (over) {
+      const all = [...box.querySelectorAll(".tile")], from = all.indexOf(el), to = all.indexOf(over);
+      const first = new Map(sibs.map((t) => [t, t.getBoundingClientRect()])); // where they LOOK, mid-spring included
+      if (from < to) over.after(el); else over.before(el);
+      sibs.forEach((t) => {
+        t._anim?.cancel(); t._anim = null; t.style.transform = "";
+        const f = first.get(t), r = t.getBoundingClientRect(), dx = f.left - r.left, dy = f.top - r.top;
+        if (!dx && !dy) return;
+        t.style.transform = `translate(${dx}px, ${dy}px)`;
+        springTo(t, { transform: "translate(0px, 0px)" }, SPRING.lift); // the others move out of the way
+      });
+    }
+    el.style.transform = `translate(${px - gx - el.offsetLeft}px, ${py - gy - el.offsetTop}px) scale(1.06)`;
+  };
+  const up = async (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+    await springTo(el, { transform: "translate(0px, 0px) scale(1)" }, SPRING.smooth); // settle into the slot
+    el.classList.remove("lifted"); el.style.transform = "";
+    const order = [...box.querySelectorAll(".tile")].map((t) => t.dataset.tile);
+    if (order.join() !== prev.join()) {
+      store.tiles[store.role] = order; renderAll();
+      v.page.querySelector(`[data-tile="${key}"]`)?.focus({ preventScroll: true });
+      setUndo(v, () => { store.tiles[store.role] = prev; renderAll(); }, `Moved ${TILES[key].label} to position ${order.indexOf(key) + 1}. Saved.`);
+      announce(v, `Moved ${TILES[key].label} to position ${order.indexOf(key) + 1} of ${order.length}.`);
+    }
+  };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+}
+
+function openCatalog(v, opener) {
+  const r = R();
+  const body = () => {
+    const t = tiles(), full = t.length >= CAP;
+    const rows = r.catalog.map((k) => {
+      const d = TILES[k], on = t.includes(k);
+      if (d.locked) return `<div class="cat locked"><span class="txt"><span class="t">${esc(d.label)}</span><span class="s">${esc(d.sub)}</span></span><button class="btn sm" type="button" data-plan="${k}"><span class="lock">${esc(d.locked)}</span></button></div>`;
+      return `<div class="cat"><span class="txt"><span class="t">${esc(d.label)}</span><span class="s">${esc(d.sub)}</span></span><span class="pv">${esc(d.value)}</span>
+        ${on ? `<span class="added">Added ✓</span>` : `<button class="btn sm" type="button" data-addk="${k}" ${full ? "disabled" : ""}>Add</button>`}</div>`;
+    }).join("");
+    return `<p class="muted">${t.length} of ${CAP} tiles${full ? " — remove one to add another" : ""}. Changes are saved to your account and show on your other devices.</p>${rows}`;
+  };
+  showSheet(v, { title: "Add a tile", opener, body, onBind: (b) => {
+    b.querySelectorAll("[data-addk]").forEach((x) => x.addEventListener("click", () => {
+      const k = x.dataset.addk, t = tiles(); if (t.length >= CAP || t.includes(k)) return;
+      t.push(k); renderAll(); v.sheet?.refresh();
+      announce(v, `Added ${TILES[k].label}.`);
+      (b.querySelector("[data-addk]:not(:disabled)") || b.closest(".sheet").querySelector(".xbtn"))?.focus();
+    }));
+    b.querySelectorAll("[data-plan]").forEach((x) => x.addEventListener("click", () => toast(v, `Opens the plan sheet for ${TILES[x.dataset.plan].label}.`)));
+  } });
+}
+
+/* ======================================================================
+   Boot
+   ====================================================================== */
+const deskV = makeView(document.getElementById("desk"), "desk");
+const phoneV = makeView(document.getElementById("phone"), "phone");
+const tabs = document.getElementById("roles");
+function drawTabs() {
+  tabs.innerHTML = Object.entries(ROLES).map(([k, r]) => `<button role="tab" type="button" data-role="${k}" aria-selected="${k === store.role}">${esc(r.tab)}</button>`).join("");
+  tabs.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    store.role = b.dataset.role;
+    views.forEach((v) => { v.fanned = false; v.editing = false; v.undoFn = null; hideToast(v); closeSheet(v, true); });
+    drawTabs(); renderAll();
+  }));
+}
+document.getElementById("rm").addEventListener("change", (e) => { store.reducedSim = e.target.checked; document.body.classList.toggle("rm", e.target.checked); });
+document.getElementById("lite").addEventListener("change", (e) => document.body.classList.toggle("lite", e.target.checked));
+const setView = (phoneOnly) => {
+  document.body.classList.toggle("phoneonly", phoneOnly);
+  document.getElementById("vboth").setAttribute("aria-pressed", String(!phoneOnly));
+  document.getElementById("vphone").setAttribute("aria-pressed", String(phoneOnly));
+};
+document.getElementById("vboth").addEventListener("click", () => setView(false));
+document.getElementById("vphone").addEventListener("click", () => setView(true));
+document.getElementById("reset").addEventListener("click", () => { resetRole(store.role); views.forEach((v) => { v.fanned = false; v.editing = false; v.undoFn = null; hideToast(v); closeSheet(v, true); }); renderAll(); });
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.getElementById("sysrm").textContent = "Your system asks for reduced motion: motion is off.";
+drawTabs();
+renderAll();
+</script>
+</body>
+</html>
