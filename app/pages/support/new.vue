@@ -69,10 +69,7 @@ async function send() {
 
 <template>
   <PageContainer class="max-w-2xl space-y-5">
-    <div>
-      <NuxtLink to="/support" class="type-meta t-text-muted hover:underline">← Help &amp; support</NuxtLink>
-      <h1 class="mt-1 text-2xl font-semibold t-text">Contact HOA Connect</h1>
-    </div>
+    <AppPageHeader title="Contact HOA Connect" back-to="/support" back-label="Help & support" />
 
     <AppEmptyState
       v-if="ctx && !options.length"
