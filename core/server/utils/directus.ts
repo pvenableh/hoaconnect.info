@@ -69,6 +69,7 @@ import {
 import type { Query, DirectusUser as SdkDirectusUser } from "@directus/sdk";
 import type { H3Event } from "h3";
 import type { Schema } from "#core/types/directus";
+import { directusFetch } from "#core/server/utils/directus-fetch";
 
 // Re-export SDK functions for use in API routes
 export {
@@ -87,6 +88,9 @@ export {
   inviteUser, acceptUserInvite,
 };
 
+/** Client options: a request Directus was too busy to take is repeated (directus-fetch.ts). */
+const REPEATS_WHEN_BUSY = { globals: { fetch: (url: string, init?: RequestInit) => directusFetch(url, init) } };
+
 /**
  * Get a typed Directus client with admin access
  * Uses static token for server-side operations
@@ -94,7 +98,7 @@ export {
 export function getTypedDirectus() {
   const config = useRuntimeConfig();
 
-  return createDirectus<Schema>(config.directus.url)
+  return createDirectus<Schema>(config.directus.url, REPEATS_WHEN_BUSY)
     .with(staticToken(config.directus.staticToken))
     .with(rest());
 }
@@ -221,7 +225,7 @@ export async function getUserDirectus(
     }
   }
 
-  return createDirectus<Schema>(config.directus.url)
+  return createDirectus<Schema>(config.directus.url, REPEATS_WHEN_BUSY)
     .with(staticToken(accessToken))
     .with(rest());
 }

@@ -21,6 +21,7 @@
  * than the reads it replaces. Related primary keys are assumed to be `id`.
  */
 import { aggregate, readItems } from "@directus/sdk";
+import { directusFetch } from "#core/server/utils/directus-fetch";
 
 export interface ReadSpec {
   collection: string;
@@ -310,11 +311,15 @@ export async function readItemsBatch<K extends string>(specs: Record<K, BatchSpe
     return readItemsBatchRest(specs);
   }
   const config = useRuntimeConfig();
-  const res = await fetch(`${config.directus.url}/graphql`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${config.directus.staticToken}`, "content-type": "application/json" },
-    body: JSON.stringify({ query }),
-  });
+  const res = await directusFetch(
+    `${config.directus.url}/graphql`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${config.directus.staticToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ query }),
+    },
+    { readOnly: true }
+  );
   const body = (await res.json().catch(() => null)) as { data?: Record<string, any[]>; errors?: any[] } | null;
   if (!res.ok || !body?.data || body.errors?.length) {
     // A query GraphQL refuses (a field type it reads differently, a schema
