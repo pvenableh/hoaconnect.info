@@ -748,3 +748,74 @@ passes it).
 - Board members seated with a future start or as a draft are not enrolled until the back-fill runs;
   a daily job, or enrolling when a term starts, would close that.
 - Nothing blocks wave 4.
+
+### Wave 4 (2026-12-11)
+
+**Landed** (local `main`, no push): W4.6 `b91b4304` `/profile` (My household) and `/account` in the
+settings shape (D5): grouped inset rows each opening its sheet; household On file / Vehicles / Pets /
+Leases / Email (the email preferences are a sheet, opened by `#email` too); account's three tabs gone
+(identity row → Profile sheet, Sign-in and security, Notifications, Push, Email digest, Appearance,
+Language and time zone, About); `AppGroupedRow` gains `button`, `icon`, `accent` and `#trailing`;
+W4.2 `37ef14d1` `/projects` grouped by status with a dot and "Target … · Overdue", the record's fields
+as grouped rows and its timeline collapsed to three; W4.3 `1774cffb` `/vendors` grouped by category with
+Call · Text · Email · Website, Building access (`/security`, `/manage/security`) Connections in ⋯ and
+status dots; W4.1 `7d2aeda9` `/ideas` grouped rows with a trailing support heart, one Filter sheet with
+chips, `/ideas/[id]` Support the primary and the board's verbs in ⋯, fields grouped, history three with
+Show all, pinned reply, `AppPhotoSheet`; W4.5 `afad1c24` `/spaces` map full-bleed down to the tab bar,
+"Your spaces · N" opens a medium sheet (`SpacesMySpacesList`), tap a space to open its row, Show to
+switch maps; W4.4 `5add15d8` rules and the governing reading pages on the calm header, grouped lists
+and fields, a document's contents as a sheet below `lg`, a rule in a sheet, Filter sheet + chips on
+rules and search; W4.7 this entry. W4.1 to W4.5 were built by parallel subagents on disjoint files;
+the lead reviewed, measured baselines against `HEAD` in a scratch worktree, walked and committed each.
+
+**Checks.** Per step: the step's tests (`settings-shape`, `resident-projects`, `resident-directory`,
+`ideas-phone` plus the idea suites, `my-spaces-list`, `governing-reading`), `audit:all` (29 green at
+each commit) and `check:phone` on its pages. Wave check: full suite 566 files / 9,322 tests pass,
+`nuxt typecheck` clean. `check:phone` (375, reduced motion) as owner, tenant and board on `/ideas`,
+`/projects`, `/vendors`, `/responsibilities`, `/rules`, `/governing`, `/governing/overview`,
+`/governing/search?q=vote`, `/spaces`, `/profile`, `/account`: 33/33 pass; as admin `/security`,
+`/manage/security`; `--deep` as owner an idea and a project record: all pass. Browser at 375 as owner:
+`/profile` rows and the Email sheet from `#email`, `/account` rows and the Notifications sheet, `/projects`,
+`/ideas` (Your ideas, the board, support hearts, Filter), `/spaces` (full-bleed map, the sheet);
+as tenant: `/profile` (no Leases, as before), `/spaces` (3 spaces). At 1440 by keyboard as owner on
+`/account`: Enter on Email digest opens the centred sheet with focus inside it, Escape closes it and
+returns focus to the row; `/spaces` (list beside the sticky map) and `/ideas` (cards and selects kept).
+
+**Not checked.** A governing document, a provision or a rule with data (the demo org has none; those
+pages were reached only empty or as "not found"; unit tests cover the new pieces); submitting any
+household change, removal, avatar upload or preference save (left the demo data as it was: nothing was
+written this wave); a real finger on the spaces map; reduced motion beyond `check:phone`'s reduce
+context; the 4× CPU-throttled walk; `/ideas/[id]` and `/projects/[id]` by keyboard at the desk.
+
+**Baselines.** `type-scale` 249 → 236, `color-literals` 507 → 495, `page-h1` 24 → 22, `raw-buttons`
+263 → 259, `empty-states` 46 → 43, `pill-budget` 111 → 109, `heading-labels` 2 → 0, `css-colors`
+164 → 163.
+
+**Deviations.**
+- W4.5: the brief said "keep booking working"; `/spaces` has no booking (none anywhere in spaces), so
+  none was added. The desk shows one map at a time with a switcher instead of every map stacked.
+  `AppBottomSheet` has no peek detent, so a floating button opens the list.
+- W4.6: on `/account` the Language and time zone sheet's Save still saves only the notification
+  preferences: locale and timezone were never persisted (pre-existing). A pet row opens its fields and
+  Request removal (pets had no edit before); a vehicle with a change waiting opens what is on file and
+  removal (Edit was disabled before). `ProfileEmailPreferences` is now a sheet body with no card.
+- W4.4: a rule's text opens in a sheet instead of expanding in place. Search's hydration mismatch
+  (server spinner vs client "No provisions match") and a bare prompt that failed `check:phone` are fixed.
+- W4.3: `/responsibilities` unchanged: `AppResourceIndex` already folds filters on phones and its rows
+  carry no contact details. No `AppContactActions` exists; vendors use plain `AppButton` links.
+- W4.2: "latest three" on a project's timeline is the last completed step and the two after it (the
+  timeline is a planned sequence). List rows drop the description excerpt.
+- W4.1: disabled status moves are left out of the idea's ⋯ (a menu item cannot be disabled); the
+  board panel's hint says when they open. `IdeaCard` (page builder) and `IdeaReportsSection` untouched.
+
+**For wave 5 and later.**
+- New shared pieces: `AppGroupedRow` `button` / `icon` / `accent` / `#trailing` (a settings row that
+  opens a sheet, an "Add …" row) — W12's settings hub can use it directly; `GoverningContentsSheet`,
+  `GoverningFilterChips`, `IdeasIdeaFilters` (a Filter sheet + chips pattern W5's queue filters can
+  follow), `SpacesMySpacesList`, `core/shared/projects/resident-view.ts`, `IDEA_STATUS_TONE`.
+- A contact-verbs component (`AppContactActions`, named in 2.9 Records) still does not exist; vendors
+  built the verbs inline. W8 (look up a member) should make it and fold vendors in.
+- `AppBottomSheet`'s first focus lands on the dialog itself in a sheet whose first control is an
+  `AppSwitch` (Email digest): Escape works, but the switch is not focused. Worth a look with the W2.5 fix.
+- The account page's locale and timezone have no store; persisting them is a small follow-up.
+- Nothing blocks wave 5.
