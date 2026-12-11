@@ -50,6 +50,12 @@ describe("fromUpNext", () => {
     expect(n!.verb).toEqual({ label: "Pay $385", kind: "sheet", money: true });
   });
 
+  it("a dues title keeps the month's capital and an acronym's", () => {
+    const row = (title: string): UpNextItem => ({ ...dues("2026-12-24"), title });
+    expect(fromUpNext([row("$250.00 · Monthly dues — November 2026")], "owner", NOW)[0]!.title).toBe("$250.00 monthly dues — November 2026");
+    expect(fromUpNext([row("$90.00 · HOA dues")], "owner", NOW)[0]!.title).toBe("$90.00 HOA dues");
+  });
+
   it("dues within three days are tier 1, later tier 2", () => {
     expect(fromUpNext([dues("2026-12-14")], "owner", NOW)[0]!.tier).toBe(1);
     expect(fromUpNext([dues("2026-12-24")], "owner", NOW)[0]!.tier).toBe(2);

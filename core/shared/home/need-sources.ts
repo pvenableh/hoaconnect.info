@@ -65,6 +65,14 @@ const dueTier = (due: string | null | undefined, now: Date): NeedTier => {
   return d != null && d <= DUE_SOON_DAYS ? 1 : 2;
 };
 
+/**
+ * A stored name read mid-sentence: only its first letter drops, and not when the
+ * first word is an acronym ("HOA dues"). Months, places and people keep their
+ * capitals ("monthly dues — November 2026").
+ */
+export const midSentence = (name: string) =>
+  /^[A-Z][a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
+
 const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /* ---- Owner / tenant: dues, votes, meetings (the Up next rows) ----------- */
@@ -84,7 +92,7 @@ export function fromUpNext(rows: readonly UpNextItem[], hat: HomeRole, now: Date
         tier,
         due,
         eyebrow: d < 0 ? `Overdue ${plural(-d, "day")}` : dueEyebrow(due, now),
-        title: r.title.includes(" · ") ? `${amount} ${r.title.slice(amount.length + 3).toLowerCase()}` : r.title,
+        title: r.title.includes(" · ") ? `${amount} ${midSentence(r.title.slice(amount.length + 3))}` : r.title,
         detail: r.sub,
         verb: r.payable === false ? { label: "How to pay", kind: "link" } : { label: `Pay ${amount.replace(/\.00$/, "")}`, kind: "sheet", money: true },
         snoozable: tier !== 0,
