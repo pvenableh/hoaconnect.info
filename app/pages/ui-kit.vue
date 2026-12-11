@@ -1066,6 +1066,27 @@ const materials = [
         </div>
       </section>
 
+      <!-- ── Record on a phone (W5.4) ─────────────────────────────────── -->
+      <section data-kit="record-phone">
+        <h2 class="type-section">Record on a phone</h2>
+        <p class="type-body">
+          A record's one verb (`verb` on `AppSlideOverShell`) leads its header at
+          the desk and pins above the tab bar on a phone as `AppRecordVerbBar`,
+          with its ⋯. People get `AppContactActions`: Call, Text and Email, each
+          named for the person, and only the ones there is something to reach.
+        </p>
+        <div class="mt-3 ios-card p-4 space-y-3">
+          <p class="type-card">Dana Whitfield · 4B</p>
+          <AppContactActions name="Dana Whitfield" phone="(305) 555-0100" email="dana@example.test" />
+          <AppContactActions name="Marcus Lee" email="marcus@example.test" />
+          <p class="type-meta md:block hidden">The pinned bar shows below 768 px.</p>
+          <AppRecordVerbBar
+            :verb="{ label: 'Record Payment', icon: 'lucide:check', onSelect: () => toast.success('Would open Record a payment') }"
+            :more="[{ label: 'Edit Charge', icon: 'lucide:pencil', onSelect: () => toast('Would open Edit') }]"
+          />
+        </div>
+      </section>
+
       <!-- ── Grouped index ────────────────────────────────────────────── -->
       <section data-kit="grouped-index">
         <h2 class="type-section">Grouped index</h2>

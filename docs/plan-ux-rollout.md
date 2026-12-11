@@ -819,3 +819,107 @@ context; the 4× CPU-throttled walk; `/ideas/[id]` and `/projects/[id]` by keybo
   `AppSwitch` (Email digest): Escape works, but the switch is not focused. Worth a look with the W2.5 fix.
 - The account page's locale and timezone have no store; persisting them is a small follow-up.
 - Nothing blocks wave 5.
+
+### Wave 5 (2026-12-11)
+
+**Landed** (local `main`, no push): W5.1 `534ee7c1` phone selection (`AppSelectionBar`,
+`SelectionAction`, `useLongPress`, `AppResourceIndex` `bulkActions`); W5.2 `225c401b` `AppFilterSheet`
+(filters, sort and chips on phones; `AppDataTable` `v-model:sort`; `useResource` `resetFilter`);
+W5.3 `07996d4c` the `AppDataTable` `phone` contract and "Show more"; W5.4 `abc575e3` records on phones
+(phone routing and verb sheets in `AppSlideOverStack`, `phoneDestination`, the shell's `verb` / `more`,
+`AppRecordVerbBar`, `AppContactActions`; vendors folded in); W5.5 `b8cbbd25` desk list keys
+(`LIST_KEYS`, `stepRow`, `claim` on shortcut rows); W5.6 this entry, with the fixes below.
+
+**Checks.** Per step: the step's tests (`app-selection-bar`, `app-filter-sheet`, `data-table-stack`,
+`app-record-page`, `slide-over-phone-route`, `resident-directory`, `shortcuts`) and `audit:all` (29
+green at each commit). Wave check: full suite 570 files / 9,377 tests pass and `nuxt typecheck` clean;
+after the W5.6 fixes, the component and shortcut suites (41 files / 282 tests) and typecheck again,
+clean. `check:phone` (375, reduced motion) as admin on `/admin/payments`, a charge record,
+`/admin/responsibilities`, `/vendors`: all pass (`/ui-kit` has no record rows, so the probe's
+first-row check does not apply). Browser, `/ui-kit` at 375: Select then rows toggle (`aria-pressed`,
+a check), the bar announces "2 members selected", Message confirms "Message: 3 members?" (at the desk;
+Cancel, nothing sent), the Filter sheet (status, balance, sort; Owners as a chip, the chip removes it,
+Member descending reorders), the phone row (name and balance over unit and type) with "Show 1 more",
+Call · Text · Email, the pinned verb bar; at 1440 the checkbox column and inline bulk bar, the inline
+segmented control and select, every column, the bar and phone cell hidden. Keyboard only at 375:
+Select by Enter lands on the first row, Space toggles, Escape leaves (focus stays on the row), Done by
+Enter returns focus to Select; Filter by Enter opens the sheet with focus inside, Escape returns focus
+to Filter. Admin `/admin/payments` (Charges) at 375: the Filter sheet, a row opens
+`/admin/payments/charges/:id` (no slide-over drawn) with Mark Paid pinned, Back returns to the list; at
+1440 by keyboard: j j j k lands on row two, Enter opens the docked inspector with Mark Paid in its
+header, j re-points it to the next charge, Escape closes it, `/` focuses the search and j / k type into
+it, ⌘/ lists Search the List, Next Row, Previous Row, Open Row, Close Record. `/admin/responsibilities`
+at 1440: j moves. As team at 375: a task opens as a bottom sheet (rounded, from the bottom), Escape
+closes it (nothing written).
+
+**Not checked.** A real finger long press (`useLongPress` is unit-tested; the browser walk entered
+selection by Select); an approval panel as a sheet (no route in the demo opens `?slide=approval:`; it
+shares the task's code path and test); reduced motion beyond `check:phone`'s reduce context (the pane
+cannot emulate it; the new motion is the sheet's rise, which falls back to the stack's opacity-only
+path); the keys on `/ui-kit` (the kit has `layout: false`, so the app's shortcut listener is not
+installed there; checked on two real pages instead); the 4× CPU-throttled walk; Mark Paid itself
+(nothing recorded; the demo data is unchanged this wave).
+
+**Baselines.** `pill-budget` 109 → 108. No other moved.
+
+**Deviations.**
+- No admin list page uses `AppResourceIndex` with selection yet (its users are admin payments, both
+  responsibilities pages and the kit); members and requests are bespoke pages, so the wave check's
+  "real page" was admin payments and responsibilities. Waves 6 to 12 adopt the primitives page by page.
+- W5.1: verbs are data (`bulkActions`), drawn on both the phone bar and the desk bar; `#bulk` stays as
+  desk-only markup. Selection made on a phone carries over if the window widens (one selection).
+- W5.2: Clear Filters leaves the search alone. The chip for a filter reads `filterLabels[name](value)`,
+  else "name: value". Sort choices come from the sortable columns ("Due, ascending").
+- W5.3: the plan named `tests/shared/data-table-stack.test.ts`; the resolver's tests already lived in
+  `tests/components/data-table-stack.test.ts`, so the phone cases joined them. `AppResourceIndex`'s width
+  flag is `compact` now (a local `phone` shadowed the new prop).
+- W5.4: the verb bar is drawn by `AppSlideOverShell` (the verbs belong to the panel), not by
+  `AppResourceRecordPage`. The shell's page mode now always gives `AppPageHeader` its `#actions` (the
+  read-once bug hid a record page's data-driven actions). Request panels stay panels on phones: their
+  route depends on the viewer (`/requests/:id` or `/admin/requests/:id`); W7 should add `page` for them.
+- W5.5: a shortcut row may carry `claim(e)` (in `useShortcuts`), so Enter, x and Escape stay listed in
+  ⌘/ but leave a press they have no use for to the browser. With two lists on a page the one holding
+  focus owns the keys.
+- W5.6 fixes: focus follows selection by keyboard (Select → first row; Done → Select); the focus owner
+  rule above; a "Record on a phone" section in the kit.
+
+**The APIs, for waves 6 to 12.**
+- `AppResourceIndex` new props: `bulkActions?: SelectionAction[]` (turns on selection: desk checkbox
+  column and bulk bar; phone Select in the header ⋯, or a toolbar button without `title`, long press,
+  `AppSelectionBar`); `filterLabels?: Record<filter, (value) => string | undefined>` (chip words);
+  `phone?: DataTablePhone`, `phonePageSize?: number` (passed to the table). Desk keys come free.
+- `SelectionAction` (`App/selection.ts`): `{ label, icon?, run(), danger?, outward?, confirm?(count) =>
+  ConfirmOptions, testid? }`. `outward: true` for anything that sends or touches money: always confirmed,
+  default title "Label: 3 households?". Helpers `selectionConfirm`, `splitSelectionActions`, `countLabel`.
+- `AppSelectionBar`: props `count`, `noun {one, other}`, `actions` (≤ 3 shown, rest in ⋯), `more?:
+  HeaderMoreItem[]`; emits `done` (also Escape) and `action(label)`. For a bespoke list (requests, members)
+  use it directly with the page's own selection and `useLongPress`.
+- `useLongPress(onPress(el), { match(target) => el | null, enabled?(), ms? = 500, slop? = 10 })` returns
+  `onPointerdown/-move/-up/-cancel`, `onClickCapture`, `onContextmenu`; touch and pen only.
+- `AppFilterSheet`: props `chips: { key, label }[]`, `title?`, `sortItems?: { value, label }[]` (first is
+  the default); `v-model:open`, `v-model:sort`; emits `remove(key)`, `clear`; default slot = the fields.
+  Medium sheet; chips render after the button (allow-pill). A bespoke page's Filter + chips should use it
+  (Ideas' `IdeasIdeaFilters` and `GoverningFilterChips` predate it and could fold in).
+- `AppDataTable` new: `phone?: { primary, trailing?, status?, meta?: [≤ 2] }` (below 640 px the row is
+  primary + trailing, then status · two facts, through the same `#cell-<key>` slots; every other column
+  belongs in the record); `phonePageSize?` ("Show N more" on phones); `v-model:sort` (`DataTableSort
+  { key, dir }`); `rowSelected?(row)` (phone selection state). `stack` and `hideOnMobile` are still read
+  this wave only: wave 6 onward gives `phone` instead, and the last of them goes in W12.
+- `AppSlideOverShell` new: `verb?: RecordVerb` (`{ label, icon?, onSelect, disabled?, busy?, testid? }`)
+  and `more?: HeaderMoreItem[]`. Slide-over: first in the header's actions. Page: in the header at the
+  desk, pinned above the tab bar below 768 px (`AppRecordVerbBar`, usable on its own).
+- Panel registry: `sheet: true` for a verb panel with no route (a bottom sheet below 768 px); a panel with
+  `page` navigates there below 768 px (`phoneDestination(type, id, depth)`); depth 2 stays a panel.
+- `AppContactActions`: props `name?`, `phone?`, `email?`; `#after` slot for a further verb (Website).
+  Pure `contactLinks`, `dialable` in `App/contact-actions.ts`. W8 uses it on member and unit records.
+- Keys: `LIST_KEYS` and `stepRow` in `core/shared/shortcuts.ts`; a `Shortcut` may have `claim(e)`. W7.5's
+  `r` reply and `a` assign register the same way with `useShortcuts` (bare keys, `inFields` false).
+
+**For wave 6 and later.**
+- Requests (W7) and members (W8) are bespoke lists: they get `AppSelectionBar`, `AppFilterSheet` and
+  `useLongPress` directly, or move onto `AppResourceIndex` if their views fit it.
+- Give the request panel a `page` once W7 settles the staff route, so a phone opens it as a page.
+- Entering selection from a header ⋯ menu item: the menu returns focus to its trigger after the item
+  runs, so the first-row focus may be undone there; the toolbar Select is fine. Worth a check when the
+  first titled index adopts selection.
+- Nothing blocks wave 6.

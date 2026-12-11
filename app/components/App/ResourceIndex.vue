@@ -248,27 +248,40 @@ const tableColumns = computed<DataTableColumn<Row>[]>(() =>
 
 // Phone selection mode.
 const selecting = ref(false);
-function enterSelection(row?: Row) {
+// Focus follows for a keyboard: Select goes away as selection starts, so focus
+// lands on the first row; leaving from the bar (Done) returns it to Select.
+async function enterSelection(row?: Row) {
   selecting.value = true;
   if (row && !props.resource.isSelected(row)) props.resource.toggle(row);
+  else if (!row) {
+    await nextTick();
+    rootEl.value?.querySelector<HTMLElement>(".data-table__row")?.focus();
+  }
 }
-function leaveSelection() {
+async function leaveSelection() {
+  const fromBar = !!document.activeElement?.closest?.("[data-testid=selection-bar]");
   selecting.value = false;
   props.resource.clear();
+  if (!fromBar) return;
+  await nextTick();
+  const back =
+    rootEl.value?.querySelector<HTMLElement>("[data-testid=resource-select]") ??
+    rootEl.value?.querySelector<HTMLElement>(".data-table__row");
+  back?.focus();
 }
 watch(compact, (isPhone) => {
   if (!isPhone && selecting.value) selecting.value = false;
 });
 const headerMore = computed<HeaderMoreItem[] | undefined>(() =>
   compact.value && selectable.value && !selecting.value && props.resource.total
-    ? [{ label: "Select", icon: "lucide:circle-check", testid: "resource-select", onSelect: () => enterSelection() }]
+    ? [{ label: "Select", icon: "lucide:circle-check", testid: "resource-select", onSelect: () => void enterSelection() }]
     : undefined,
 );
 const rowByKey = (key: string | null | undefined) => (key ? props.resource.find(key) : null);
 const press = useLongPress(
   (el) => {
     const row = rowByKey(el.getAttribute("data-flip-id"));
-    if (row) enterSelection(row);
+    if (row) void enterSelection(row);
   },
   {
     match: (t) => t.closest(".data-table__row[data-flip-id]"),
@@ -324,7 +337,10 @@ const modalOpen = () => !!document.querySelector('[aria-modal="true"], [role="al
 function listLive() {
   if (!import.meta.client || compact.value) return false;
   const el = rootEl.value;
-  return !!el?.isConnected && el.offsetParent !== null && !modalOpen();
+  if (!el?.isConnected || el.offsetParent === null || modalOpen()) return false;
+  // Two lists on a page: the one holding focus owns the keys.
+  const owner = document.activeElement?.closest?.(".resource-index");
+  return !owner || owner === el;
 }
 function currentRow(rows = listRows()): HTMLElement | null {
   const active = document.activeElement;
@@ -467,7 +483,7 @@ function rowClasses(row: Row) {
         variant="outline"
         class="resource-index__filters-toggle"
         data-testid="resource-select"
-        @click="enterSelection()"
+        @click="void enterSelection()"
       >
         Select
       </AppButton>
