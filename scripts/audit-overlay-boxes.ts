@@ -28,8 +28,9 @@ import { findBoxes, overlayRegion } from "./lib/audit-matchers";
  *
  * 2026-11-05 (Phase 8) — measured **27**. 27 boxes inside overlays (StorageManagerPage, UsersPage … the biggest).
  * 2026-11-28 (Apple platform session 6) — measured **21**.
+ * 2026-12-11 (plan-ux-rollout W0.5) — **18**: SiteSettingsPanel's widget rows and vendor warning stop boxing inside the sheet.
  */
-const BASELINE = 20;
+const BASELINE = 18;
 
 const OVERLAY_NAME = /(Modal|Sheet|SlideOver|Dialog|Drawer|Panel)\.vue$/;
 

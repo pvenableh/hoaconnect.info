@@ -1,10 +1,20 @@
 <script setup lang="ts">
 // A support message's attachments. Every link goes through
 // /api/support/attachments/:messageId/:fileId, which checks the viewer may see
-// the message; raster images show as thumbnails, everything else downloads.
+// the message; raster images show as thumbnails that open large in a sheet
+// (AppPhotoSheet, W2.4), everything else downloads.
 import { INLINE_ATTACHMENT_TYPES, formatBytes } from "#core/shared/support/attachments";
 
-defineProps<{ attachments?: Array<{ id: string; name: string; type: string; size: number; url: string }> }>();
+const props = defineProps<{ attachments?: Array<{ id: string; name: string; type: string; size: number; url: string }> }>();
+
+const images = computed(() => (props.attachments ?? []).filter((a) => INLINE_ATTACHMENT_TYPES.has(a.type)));
+const photos = computed(() => images.value.map((a) => ({ src: a.url, alt: a.name })));
+const viewing = ref(false);
+const viewIndex = ref(0);
+const view = (id: string) => {
+  viewIndex.value = Math.max(0, images.value.findIndex((a) => a.id === id));
+  viewing.value = true;
+};
 </script>
 
 <template>
@@ -13,10 +23,11 @@ defineProps<{ attachments?: Array<{ id: string; name: string; type: string; size
       <a
         v-if="INLINE_ATTACHMENT_TYPES.has(a.type)"
         :href="a.url"
-        target="_blank"
-        rel="noopener"
-        class="block overflow-hidden rounded-lg border border-[var(--theme-border-primary)]"
+        class="ios-press block overflow-hidden rounded-lg border border-[var(--theme-border-primary)]"
         :title="`${a.name} · ${formatBytes(a.size)}`"
+        :aria-label="`View ${a.name}`"
+        data-testid="support-attachment-image"
+        @click.prevent="view(a.id)"
       >
         <img :src="a.url" :alt="a.name" loading="lazy" class="h-24 w-32 object-cover" />
       </a>
@@ -32,4 +43,5 @@ defineProps<{ attachments?: Array<{ id: string; name: string; type: string; size
       </a>
     </li>
   </ul>
+  <AppPhotoSheet v-if="images.length" v-model:open="viewing" v-model:index="viewIndex" :photos="photos" title="Attachments" />
 </template>

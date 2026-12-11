@@ -65,6 +65,14 @@ const dueTier = (due: string | null | undefined, now: Date): NeedTier => {
   return d != null && d <= DUE_SOON_DAYS ? 1 : 2;
 };
 
+/**
+ * A stored name read mid-sentence: only its first letter drops, and not when the
+ * first word is an acronym ("HOA dues"). Months, places and people keep their
+ * capitals ("monthly dues — November 2026").
+ */
+export const midSentence = (name: string) =>
+  /^[A-Z][a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
+
 const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /* ---- Owner / tenant: dues, votes, meetings (the Up next rows) ----------- */
@@ -84,7 +92,7 @@ export function fromUpNext(rows: readonly UpNextItem[], hat: HomeRole, now: Date
         tier,
         due,
         eyebrow: d < 0 ? `Overdue ${plural(-d, "day")}` : dueEyebrow(due, now),
-        title: r.title.includes(" · ") ? `${amount} ${r.title.slice(amount.length + 3).toLowerCase()}` : r.title,
+        title: r.title.includes(" · ") ? `${amount} ${midSentence(r.title.slice(amount.length + 3))}` : r.title,
         detail: r.sub,
         verb: r.payable === false ? { label: "How to pay", kind: "link" } : { label: `Pay ${amount.replace(/\.00$/, "")}`, kind: "sheet", money: true },
         snoozable: tier !== 0,
@@ -318,13 +326,17 @@ export function fromSetupIssues(issues: readonly SetupIssue[], opts: { trialDays
   const out: NeedItem[] = issues.map((i) => {
     const blocking = i.key === "plan" || i.key === "payouts";
     const failed = i.key === "plan" && /payment failed/i.test(i.detail);
+    // The eyebrow is the kind and how pressing it is; the sentence is said once,
+    // as the title (payouts, domain) or as the detail under a plan action.
+    const planTitle = failed ? "Update the card on file" : /trial/i.test(i.detail) ? "Choose a plan" : "Set up billing";
     return {
       key: `setup:${i.key}`,
       source: "setup",
       hat: "admin" as const,
       tier: blocking ? 0 : 2,
-      eyebrow: `${i.label} · ${i.detail.charAt(0).toLowerCase()}${i.detail.slice(1)}`,
-      title: failed ? "Update the card on file" : i.key === "plan" ? (/trial/i.test(i.detail) ? "Choose a plan" : "Set up billing") : i.detail,
+      eyebrow: `${i.label} · ${i.tone === "bad" ? "Action needed" : blocking ? "Needs setup" : "When you can"}`,
+      title: i.key === "plan" ? planTitle : i.detail,
+      detail: i.key === "plan" ? i.detail : undefined,
       verb: { label: failed ? "Update card" : i.key === "plan" && /trial/i.test(i.detail) ? "Choose a plan" : ISSUE_VERB[i.key], kind: "link" as const },
       snoozable: !blocking,
       route: i.path,
@@ -359,7 +371,7 @@ export interface StackItemLike {
   route?: string;
   routeLabel?: string;
   action?: { date_created?: string | null } | null;
-  notice?: { priority?: string | null } | null;
+  notice?: { id?: string | null; entityId?: string | null; priority?: string | null } | null;
   channel?: { count: number } | null;
 }
 
@@ -419,6 +431,63 @@ export function fromStackItems(items: readonly StackItemLike[], hat: HomeRole, n
       snoozable: true,
       route: s.route ?? null,
       ref: s,
+    });
+  }
+  return rollUpNoticeFamilies(out);
+}
+
+/**
+ * A notice about one record, as its kind: "invoice-overdue-<id>" is of kind
+ * "invoice-overdue". Null for a notice that is not about a single record.
+ */
+export function noticeFamily(n: { id?: string | null; entityId?: string | null } | null | undefined): string | null {
+  const id = n?.id ?? "";
+  const entity = n?.entityId ?? "";
+  if (!id || !entity || !id.endsWith(`-${entity}`)) return null;
+  return id.slice(0, -(entity.length + 1)) || null;
+}
+
+/**
+ * How a roll-up of a known kind reads. No count: the Do pile is capped
+ * (useStackItems, 12) before it gets here, so the number would be wrong; the
+ * Past due tile carries the real one.
+ */
+const FAMILY_TITLE: Record<string, string> = {
+  "invoice-overdue": "Overdue charges to follow up",
+};
+
+/**
+ * Two or more Do notices of the same kind (one per overdue charge, say) are one
+ * job: one card, not one each, so "1 of N" counts things to do rather than
+ * rows. It keeps the most pressing one's place, tier and route; the rest go
+ * with it (Later and Done act on the card).
+ */
+export function rollUpNoticeFamilies(items: readonly NeedItem[]): NeedItem[] {
+  const families = new Map<string, NeedItem[]>();
+  for (const it of items) {
+    if (it.source !== "notice") continue;
+    const fam = noticeFamily((it.ref as StackItemLike | undefined)?.notice);
+    if (fam) families.set(fam, [...(families.get(fam) ?? []), it]);
+  }
+  const out: NeedItem[] = [];
+  const done = new Set<string>();
+  for (const it of items) {
+    const fam = it.source === "notice" ? noticeFamily((it.ref as StackItemLike | undefined)?.notice) : null;
+    const group = fam ? families.get(fam)! : null;
+    if (!fam || !group || group.length < 2) {
+      out.push(it);
+      continue;
+    }
+    if (done.has(fam)) continue;
+    done.add(fam);
+    const lead = group.find((g) => g.tier === Math.min(...group.map((x) => x.tier))) ?? group[0]!;
+    const title = FAMILY_TITLE[fam];
+    out.push({
+      ...lead,
+      key: `notices:${fam}`,
+      title: title ?? lead.title,
+      detail: title ? `Starting with ${lead.title}` : "And others like it",
+      ref: { ...(lead.ref as object), group },
     });
   }
   return out;

@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T extends { key: string }">
 /**
- * HomeCardStack — a ranked pile of cards, one on top, swipe or tap to clear it
+ * AppCardStack — a ranked pile of cards, one on top, swipe or tap to clear it
  * (docs/plan-home-hybrid.md (b) "The stack", (c)). Generic: it knows nothing
  * about HOAs, needs or roles; the caller renders each card through slots and
  * decides what a verb means. Generalised from the stacks home's Stack.vue and
@@ -421,13 +421,22 @@ async function toggleFan() {
 
 /* ---- the one-time hint ---------------------------------------------------------------- */
 
+// Once per mount: the hint's line may stay up for the visit, the nudge does not repeat.
+let nudged = false;
 onMounted(() => {
   watch(
     () => [props.hint, top.value?.key] as const,
     ([hint, key]) => {
-      if (!hint || !key || reduced()) return;
+      if (!hint || !key || nudged) return;
+      // Reduced motion: no nudge; the line alone is the hint, and it counts as shown.
+      if (reduced()) {
+        nudged = true;
+        emit("hinted");
+        return;
+      }
       const el = els.get(key);
       if (!el || typeof el.animate !== "function") return;
+      nudged = true;
       setTimeout(() => {
         if (!el.isConnected || drag) return;
         el.animate(

@@ -142,7 +142,7 @@ export function largeTitleProgress(scrollY: number, range: number, reduced: bool
   return reduced ? (p >= 0.5 ? 1 : 0) : p;
 }
 
-/* ---- Card stack (Home/CardStack) ---------------------------------------- */
+/* ---- Card stack (App/CardStack) ---------------------------------------- */
 
 /** Commit distance: this fraction of the card width, capped at the px value. */
 export const CARD_COMMIT_FRACTION = 0.35;

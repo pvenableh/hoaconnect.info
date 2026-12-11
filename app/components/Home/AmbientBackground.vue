@@ -33,9 +33,16 @@
 <script setup lang="ts">
 import { WAVE_BANDS, ORB_DRIFT, wavePath, VB_W, VB_H } from "#core/shared/home/waves";
 
-const props = withDefaults(defineProps<{ variant?: "waves" | "orbs" }>(), {
-  variant: "waves",
-});
+const props = withDefaults(
+  defineProps<{
+    variant?: "waves" | "orbs";
+    /** Multiplies every band's and orb's alpha (1 = as tuned). The hybrid home runs it at 0.5. */
+    intensity?: number;
+    /** Multiplies every duration (1 = as tuned; 1.5 is half again as slow). */
+    pace?: number;
+  }>(),
+  { variant: "waves", intensity: 1, pace: 1 },
+);
 
 const root = ref<HTMLElement | null>(null);
 
@@ -45,8 +52,8 @@ const prefersReduced = () =>
 /** A theme-aware translucent version of a band or orb colour. */
 const tint = (color: string, alphaLight: number, alphaDark: number) =>
   `light-dark(` +
-  `color-mix(in srgb, ${color} ${(alphaLight * 100).toFixed(1)}%, transparent), ` +
-  `color-mix(in srgb, ${color} ${(alphaDark * 100).toFixed(1)}%, transparent))`;
+  `color-mix(in srgb, ${color} ${(alphaLight * props.intensity * 100).toFixed(1)}%, transparent), ` +
+  `color-mix(in srgb, ${color} ${(alphaDark * props.intensity * 100).toFixed(1)}%, transparent))`;
 
 const bands = computed(() =>
   WAVE_BANDS.map((w) => ({
@@ -128,7 +135,7 @@ function startWaves(gsap: Gsap) {
       gsap.fromTo(
         band,
         { x: 0 },
-        { x: spec.dir * spec.period, duration: spec.dur, ease: "none", repeat: -1 },
+        { x: spec.dir * spec.period, duration: spec.dur * props.pace, ease: "none", repeat: -1 },
       ),
     );
 
@@ -136,7 +143,7 @@ function startWaves(gsap: Gsap) {
     tweens.push(
       gsap.to(band, {
         y: spec.bob,
-        duration: spec.dur * 0.7,
+        duration: spec.dur * 0.7 * props.pace,
         ease: "sine.inOut",
         repeat: -1,
         yoyo: true,
@@ -156,14 +163,14 @@ function startOrbs(gsap: Gsap) {
         xPercent: d.x,
         yPercent: d.y,
         scale: d.scale,
-        duration: d.dur,
+        duration: d.dur * props.pace,
         ease: "sine.inOut",
         repeat: -1,
         yoyo: true,
       }),
       gsap.to(orb, {
         rotation: d.rotation,
-        duration: d.dur * 1.5,
+        duration: d.dur * 1.5 * props.pace,
         ease: "sine.inOut",
         repeat: -1,
         yoyo: true,

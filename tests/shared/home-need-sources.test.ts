@@ -50,6 +50,12 @@ describe("fromUpNext", () => {
     expect(n!.verb).toEqual({ label: "Pay $385", kind: "sheet", money: true });
   });
 
+  it("a dues title keeps the month's capital and an acronym's", () => {
+    const row = (title: string): UpNextItem => ({ ...dues("2026-12-24"), title });
+    expect(fromUpNext([row("$250.00 · Monthly dues — November 2026")], "owner", NOW)[0]!.title).toBe("$250.00 monthly dues — November 2026");
+    expect(fromUpNext([row("$90.00 · HOA dues")], "owner", NOW)[0]!.title).toBe("$90.00 HOA dues");
+  });
+
   it("dues within three days are tier 1, later tier 2", () => {
     expect(fromUpNext([dues("2026-12-14")], "owner", NOW)[0]!.tier).toBe(1);
     expect(fromUpNext([dues("2026-12-24")], "owner", NOW)[0]!.tier).toBe(2);
@@ -188,7 +194,8 @@ describe("fromSetupIssues", () => {
   it("a failed payment is tier 0, unsnoozable, Update card", () => {
     const [n] = fromSetupIssues([{ key: "plan", label: "Billing", detail: "A payment failed", tone: "bad", path: "/p" }]);
     expect(n).toMatchObject({ tier: 0, snoozable: false, title: "Update the card on file", verb: { label: "Update card" } });
-    expect(n!.eyebrow).toBe("Billing · a payment failed");
+    expect(n!.eyebrow).toBe("Billing · Action needed");
+    expect(n!.detail).toBe("A payment failed");
   });
 
   it("a trial ending within a week is tier 0; 8 to 14 days is tier 2", () => {
@@ -204,6 +211,16 @@ describe("fromSetupIssues", () => {
       { key: "site", label: "Custom domain", detail: "x.org is not verified yet", tone: "warn", path: "/d" },
     ]);
     expect(out.map((n) => n.tier)).toEqual([0, 2]);
+  });
+
+  it("the eyebrow is the kind and urgency; the sentence is said once, as the title", () => {
+    const [payouts, site] = fromSetupIssues([
+      { key: "payouts", label: "Payouts", detail: "Not connected, so no online dues yet", tone: "warn", path: "/p" },
+      { key: "site", label: "Custom domain", detail: "x.org is not verified yet", tone: "warn", path: "/d" },
+    ]);
+    expect(payouts).toMatchObject({ eyebrow: "Payouts · Needs setup", title: "Not connected, so no online dues yet" });
+    expect(site).toMatchObject({ eyebrow: "Custom domain · When you can", title: "x.org is not verified yet" });
+    for (const n of [payouts!, site!]) expect(n.eyebrow.toLowerCase()).not.toContain(n.title.toLowerCase());
   });
 });
 
@@ -226,6 +243,34 @@ describe("fromStackItems and fromUnread", () => {
     ]);
     // An admin's unread is list-only: it never becomes a card.
     expect(splitNeeds(rankNeeds(out, NOW)).listOnly.map((n) => n.key)).toEqual(["chan:1"]);
+  });
+
+  it("Do notices about one record each, of one kind, are one card", () => {
+    const charge = (id: string, priority = "high") => ({
+      key: `nt:invoice-overdue-${id}`,
+      factKey: `notice:invoice-overdue-${id}`,
+      pile: "do" as const,
+      kind: "notice" as const,
+      title: `$250.00 unpaid, 40 days late: Dues ${id}`,
+      sub: "",
+      route: "/admin/payments",
+      routeLabel: "View payments",
+      notice: { id: `invoice-overdue-${id}`, entityId: id, priority },
+    });
+    const out = fromStackItems(
+      [
+        charge("pr-1"),
+        charge("pr-2"),
+        charge("pr-3", "medium"),
+        { key: "nt:x", factKey: "notice:x", pile: "do", kind: "notice", title: "3 requests over 30 days", sub: "", route: "/requests", notice: { id: "requests-aged", priority: "high" } },
+      ],
+      "admin",
+      NOW,
+    );
+    expect(out.map((n) => n.key)).toEqual(["notices:invoice-overdue", "notice:x"]);
+    expect(out[0]).toMatchObject({ title: "Overdue charges to follow up", detail: "Starting with $250.00 unpaid, 40 days late: Dues pr-1", tier: 1, route: "/admin/payments" });
+    // A lone one stays as it is.
+    expect(fromStackItems([charge("pr-9")], "admin", NOW)[0]!.key).toBe("notice:invoice-overdue-pr-9");
   });
 
   it("unread conversations skip empty channels", () => {

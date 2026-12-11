@@ -49,8 +49,9 @@ const PUBLIC_SURFACE =
  * stop being `bg-white` in the dark.
  * 2026-12-01 (Apple platform session 25) — **528**: the signed-in footer's
  * headings and link hovers stop being `text-white` on the light page.
+ * 2026-12-11 (UX rollout W1.3) — **507**: the requests list's urgent tag is `text-destructive`.
  */
-const BASELINE = 508;
+const BASELINE = 507;
 
 runFileAudit({
   name: "color-literals",

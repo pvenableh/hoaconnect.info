@@ -3,7 +3,7 @@
  *
  * Merge a change into the signed-in user's workspace preferences
  * (`directus_users.app_prefs`). Body: `{ tint?: { on?, swatch? }, dock?: { names? }, attention?: { home?, hubs? }, shell?: { rail?, list? },
- * home?: { hinted?: true, orgId?, tiles? } }`.
+ * home?: { hinted?: true, ambient?: "waves" | "orbs" | "off", orgId?, tiles? } }`.
  *
  * ⚠️ Writes the SESSION's user and nothing else. The body is reduced to the
  * known keys (sanitizeAppPrefs) before it goes anywhere near the row, so
@@ -19,7 +19,7 @@
  */
 
 import { readUser, updateUser } from "@directus/sdk";
-import { mergeAppPrefs, sanitizeAppPrefs, type AppPrefs } from "#core/shared/nav/app-prefs";
+import { isHomeAmbient, mergeAppPrefs, sanitizeAppPrefs, type AppPrefs } from "#core/shared/nav/app-prefs";
 import { homeRoles } from "#core/shared/home/roles";
 import { cleanTiles, tilesFor } from "#core/shared/home/tiles";
 
@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
   const rawHome = isRecord(body) && isRecord(body.home) ? body.home : null;
   const home: NonNullable<AppPrefs["home"]> = {};
   if (rawHome?.hinted === true) home.hinted = true;
+  if (isHomeAmbient(rawHome?.ambient)) home.ambient = rawHome.ambient;
 
   if (rawHome && typeof rawHome.orgId === "string" && Array.isArray(rawHome.tiles)) {
     const orgId = rawHome.orgId;

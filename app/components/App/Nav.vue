@@ -344,6 +344,7 @@ const userAvatarUrl = computed(() => {
           v-if="showOrgBranding && pageLabel"
           type="button"
           class="app-nav__page text-xs"
+          :class="{ 'app-nav__page--waiting': hasOutlet && !titleCollapsed }"
           :tabindex="showChromeTitle ? undefined : -1"
           :aria-label="showChromeTitle ? `${pageLabel}, back to top` : undefined"
           data-chrome-title
@@ -598,7 +599,10 @@ const userAvatarUrl = computed(() => {
   padding: 0 0.25rem;
   border-radius: 0.375rem;
   cursor: default;
-  transition: color var(--motion-base, 240ms) ease;
+  transition:
+    color var(--motion-base, 240ms) ease,
+    opacity var(--motion-base, 240ms) ease,
+    visibility var(--motion-base, 240ms);
 }
 .app-nav__crumb {
   color: var(--theme-text-tertiary);
@@ -607,6 +611,16 @@ const userAvatarUrl = computed(() => {
 .app-nav__centre--title .app-nav__page {
   color: var(--theme-text-primary);
   cursor: pointer;
+}
+/* On a phone the bar shows no crumb, so before the large title has scrolled
+   under it the label would only repeat that title, a few points above it. It
+   fades in as the title collapses, as an iOS large title hands over. Desktop
+   keeps it: there it carries the hub crumb ("Today › …") for wayfinding. */
+@media (max-width: 639.98px) {
+  .app-nav__page--waiting {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 .app-nav__page:focus-visible {
   outline: 2px solid var(--theme-accent-primary);

@@ -59,7 +59,10 @@ const { data: channels, isLoading, error, refresh } = useRealtimeSubscription<Ho
 const unread = useChannelUnread();
 unread.watchLive();
 onMounted(() => unread.refresh());
-const unreadFor = (c: HoaChannel) => unread.countFor(c.id);
+// Phones: Mark read and Mute on a swipe or the row's ⋯, each with Undo (W2.1).
+// A read held for its Undo window already shows as read, at every width.
+const quick = useChannelQuickActions();
+const unreadFor = (c: HoaChannel) => quick.countFor(c.id);
 const unreadLabel = (c: HoaChannel) => {
   const n = unreadFor(c);
   return n > 99 ? "99+" : String(n);
@@ -278,6 +281,64 @@ watch(showArchived, (open) => {
 const selectChannel = (channel: HoaChannel) => {
   emit("select", channel);
 };
+
+// ── Phones (W2.1) ───────────────────────────────────────────────────────────
+// Below 768 px the roster is the whole page: grouped inset lists, one per
+// section and folder, each row a link that pushes into its thread. The
+// two-pane roster above that keeps its compact rows.
+const { isCompact } = useWidthClass();
+const { buildOrgPath } = useOrgNavigation();
+const hrefOf = (c: HoaChannel) => buildOrgPath(`/admin/channels/${c.slug}`);
+const quickOf = (c: HoaChannel) => ({ id: c.id, name: isDm(c) ? dmTitle(c) : `#${c.name}` });
+
+interface PhoneGroup {
+  folder: string | null;
+  channels: HoaChannel[];
+}
+interface PhoneSection {
+  key: string;
+  title: string;
+  icon: (c: HoaChannel) => string;
+  groups: PhoneGroup[];
+  movable: boolean;
+}
+
+/** Folder rows back into groups: the ungrouped channels, then one group per folder. */
+const groupsOf = (rows: FolderRow[]): PhoneGroup[] => {
+  const groups: PhoneGroup[] = [];
+  for (const row of rows) {
+    if (row.type === "subheader") groups.push({ folder: row.name ?? "", channels: [] });
+    else if (row.ch) {
+      if (!groups.length) groups.push({ folder: null, channels: [] });
+      groups[groups.length - 1]!.channels.push(row.ch);
+    }
+  }
+  return groups.filter((g) => g.channels.length);
+};
+
+const phoneSections = computed<PhoneSection[]>(() =>
+  [
+    {
+      key: "pinned",
+      title: "Pinned",
+      icon: (c: HoaChannel) => (c.is_private ? "lucide:lock" : "lucide:hash"),
+      groups: [{ folder: null, channels: pinnedChannels.value }],
+      movable: false,
+    },
+    { key: "public", title: "Channels", icon: () => "lucide:hash", groups: groupsOf(publicRows.value), movable: true },
+    { key: "private", title: "Private", icon: () => "lucide:lock", groups: groupsOf(privateRows.value), movable: true },
+    {
+      key: "direct",
+      title: "Direct messages",
+      icon: () => "lucide:at-sign",
+      groups: [{ folder: null, channels: directChannels.value }],
+      movable: false,
+    },
+  ].filter((sec) => sec.groups.some((g) => g.channels.length))
+);
+
+const phoneTitle = (c: HoaChannel) => (isDm(c) ? dmTitle(c) : c.name);
+const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channel" : undefined);
 </script>
 
 <template>
@@ -318,89 +379,81 @@ const selectChannel = (channel: HoaChannel) => {
     </div>
 
     <!-- Channels List -->
-    <div v-else class="space-y-4">
-      <!-- Pinned Channels -->
-      <div v-if="pinnedChannels.length">
-        <div class="flex items-center gap-2 px-3 py-1 text-xs font-medium t-text-muted uppercase">
-          <Icon name="lucide:pin" class="w-3 h-3" />
-          Pinned
-        </div>
-        <div class="space-y-0.5">
-          <div
-            v-for="channel in pinnedChannels"
-            :key="channel.id"
-            class="channel-row group"
-          >
-            <button
-              class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
-              :class="[
-                selectedChannelSlug === channel.slug
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 't-text-secondary hover:t-bg-subtle',
-              ]"
-              @click="selectChannel(channel)"
-            >
-              <Icon
-                :name="channel.is_private ? 'lucide:lock' : 'lucide:hash'"
-                class="w-4 h-4 shrink-0 opacity-50"
+    <div v-else :class="isCompact ? 'space-y-5' : 'space-y-4'">
+      <!-- Phones: grouped lists with swipe rows (W2.1) -->
+      <template v-if="isCompact">
+        <section
+          v-for="sec in phoneSections"
+          :key="sec.key"
+          class="space-y-2"
+          :data-testid="`channels-phone-${sec.key}`"
+        >
+          <h3 class="type-meta px-4">{{ sec.title }}</h3>
+          <template v-for="(g, gi) in sec.groups" :key="g.folder ?? `top-${gi}`">
+            <p v-if="g.folder" class="type-meta flex items-center gap-1.5 px-4 pt-1">
+              <Icon name="lucide:folder" class="size-3 shrink-0" />
+              <span class="truncate">{{ g.folder }}</span>
+            </p>
+            <AppSwipeList class="ios-card overflow-hidden divide-y">
+              <ChannelsChannelPhoneRow
+                v-for="ch in g.channels"
+                :key="ch.id"
+                :title="phoneTitle(ch)"
+                :icon="sec.icon(ch)"
+                :meta="phoneMeta(ch)"
+                :to="hrefOf(ch)"
+                :unread="unreadFor(ch)"
+                :muted="quick.isMuted(ch.id)"
+                :selected="selectedChannelSlug === ch.slug"
+                :can-move="sec.movable && !!props.isAdmin"
+                @read="quick.markRead(quickOf(ch))"
+                @mute="quick.toggleMute(quickOf(ch))"
+                @move="openMove(ch)"
               />
-              <span class="truncate text-sm" :class="unreadFor(channel) ? 'font-semibold t-text' : ''">
-                {{ channel.name }}
-              </span>
-              <span v-if="unreadFor(channel)" class="channel-badge ml-auto">{{ unreadLabel(channel) }}</span>
-              <Icon v-else name="lucide:pin" class="w-3 h-3 ml-auto shrink-0 opacity-40" />
-            </button>
+            </AppSwipeList>
+          </template>
+        </section>
+      </template>
+
+      <template v-else>
+        <!-- Pinned Channels -->
+        <div v-if="pinnedChannels.length">
+          <div class="flex items-center gap-2 px-3 py-1 text-xs font-medium t-text-muted uppercase">
+            <Icon name="lucide:pin" class="w-3 h-3" />
+            Pinned
+          </div>
+          <div class="space-y-0.5">
+            <div
+              v-for="channel in pinnedChannels"
+              :key="channel.id"
+              class="channel-row group"
+            >
+              <button
+                class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
+                :class="[
+                  selectedChannelSlug === channel.slug
+                    ? 'bg-primary/10 text-primary font-medium'
+                    : 't-text-secondary hover:t-bg-subtle',
+                ]"
+                @click="selectChannel(channel)"
+              >
+                <Icon
+                  :name="channel.is_private ? 'lucide:lock' : 'lucide:hash'"
+                  class="w-4 h-4 shrink-0 opacity-50"
+                />
+                <span class="truncate text-sm" :class="unreadFor(channel) ? 'font-semibold t-text' : ''">
+                  {{ channel.name }}
+                </span>
+                <span v-if="unreadFor(channel)" class="channel-badge ml-auto">{{ unreadLabel(channel) }}</span>
+                <Icon v-else name="lucide:pin" class="w-3 h-3 ml-auto shrink-0 opacity-40" />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Public Channels (ungrouped first, then folders) -->
-      <div v-if="publicRows.length" class="space-y-0.5">
-        <template v-for="(row, i) in publicRows" :key="row.ch?.id || `h-${i}`">
-          <div
-            v-if="row.type === 'subheader'"
-            class="flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-medium t-text-muted"
-          >
-            <Icon name="lucide:folder" class="w-3 h-3 shrink-0" />
-            <span class="truncate">{{ row.name }}</span>
-          </div>
-          <div v-else-if="row.ch" class="channel-row group">
-            <button
-              class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
-              :class="[
-                selectedChannelSlug === row.ch.slug
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 't-text-secondary hover:t-bg-subtle',
-              ]"
-              @click="selectChannel(row.ch)"
-            >
-              <Icon name="lucide:hash" class="w-4 h-4 shrink-0 opacity-50" />
-              <span class="truncate text-sm" :class="unreadFor(row.ch) ? 'font-semibold t-text' : ''">
-                {{ row.ch.name }}
-              </span>
-              <span v-if="unreadFor(row.ch)" class="channel-badge ml-auto">{{ unreadLabel(row.ch) }}</span>
-              <span v-else-if="row.ch.is_default" class="ml-auto type-meta t-text-muted">default</span>
-            </button>
-            <button
-              v-if="props.isAdmin"
-              class="channel-row__action"
-              title="Move to folder"
-              @click.stop="openMove(row.ch)"
-            >
-              <Icon name="lucide:folder-input" class="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </template>
-      </div>
-
-      <!-- Private Channels -->
-      <div v-if="privateRows.length">
-        <div class="flex items-center gap-2 px-3 py-1 text-xs font-medium t-text-muted uppercase">
-          <Icon name="lucide:lock" class="w-3 h-3" />
-          Private
-        </div>
-        <div class="space-y-0.5">
-          <template v-for="(row, i) in privateRows" :key="row.ch?.id || `ph-${i}`">
+        <!-- Public Channels (ungrouped first, then folders) -->
+        <div v-if="publicRows.length" class="space-y-0.5">
+          <template v-for="(row, i) in publicRows" :key="row.ch?.id || `h-${i}`">
             <div
               v-if="row.type === 'subheader'"
               class="flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-medium t-text-muted"
@@ -418,11 +471,12 @@ const selectChannel = (channel: HoaChannel) => {
                 ]"
                 @click="selectChannel(row.ch)"
               >
-                <Icon name="lucide:lock" class="w-4 h-4 shrink-0 opacity-50" />
+                <Icon name="lucide:hash" class="w-4 h-4 shrink-0 opacity-50" />
                 <span class="truncate text-sm" :class="unreadFor(row.ch) ? 'font-semibold t-text' : ''">
                   {{ row.ch.name }}
                 </span>
                 <span v-if="unreadFor(row.ch)" class="channel-badge ml-auto">{{ unreadLabel(row.ch) }}</span>
+                <span v-else-if="row.ch.is_default" class="ml-auto type-meta t-text-muted">default</span>
               </button>
               <button
                 v-if="props.isAdmin"
@@ -435,34 +489,79 @@ const selectChannel = (channel: HoaChannel) => {
             </div>
           </template>
         </div>
-      </div>
 
-      <!-- Direct messages -->
-      <div v-if="directChannels.length" data-testid="channels-direct">
-        <div class="flex items-center gap-2 px-3 py-1 text-xs font-medium t-text-muted uppercase">
-          <Icon name="lucide:message-circle" class="w-3 h-3" />
-          Direct
-        </div>
-        <div class="space-y-0.5">
-          <div v-for="channel in directChannels" :key="channel.id" class="channel-row group">
-            <button
-              class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
-              :class="[
-                selectedChannelSlug === channel.slug
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 't-text-secondary hover:t-bg-subtle',
-              ]"
-              @click="selectChannel(channel)"
-            >
-              <Icon name="lucide:at-sign" class="w-4 h-4 shrink-0 opacity-50" />
-              <span class="truncate text-sm" :class="unreadFor(channel) ? 'font-semibold t-text' : ''">
-                {{ dmTitle(channel) }}
-              </span>
-              <span v-if="unreadFor(channel)" class="channel-badge ml-auto">{{ unreadLabel(channel) }}</span>
-            </button>
+        <!-- Private Channels -->
+        <div v-if="privateRows.length">
+          <div class="flex items-center gap-2 px-3 py-1 text-xs font-medium t-text-muted uppercase">
+            <Icon name="lucide:lock" class="w-3 h-3" />
+            Private
+          </div>
+          <div class="space-y-0.5">
+            <template v-for="(row, i) in privateRows" :key="row.ch?.id || `ph-${i}`">
+              <div
+                v-if="row.type === 'subheader'"
+                class="flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-medium t-text-muted"
+              >
+                <Icon name="lucide:folder" class="w-3 h-3 shrink-0" />
+                <span class="truncate">{{ row.name }}</span>
+              </div>
+              <div v-else-if="row.ch" class="channel-row group">
+                <button
+                  class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
+                  :class="[
+                    selectedChannelSlug === row.ch.slug
+                      ? 'bg-primary/10 text-primary font-medium'
+                      : 't-text-secondary hover:t-bg-subtle',
+                  ]"
+                  @click="selectChannel(row.ch)"
+                >
+                  <Icon name="lucide:lock" class="w-4 h-4 shrink-0 opacity-50" />
+                  <span class="truncate text-sm" :class="unreadFor(row.ch) ? 'font-semibold t-text' : ''">
+                    {{ row.ch.name }}
+                  </span>
+                  <span v-if="unreadFor(row.ch)" class="channel-badge ml-auto">{{ unreadLabel(row.ch) }}</span>
+                </button>
+                <button
+                  v-if="props.isAdmin"
+                  class="channel-row__action"
+                  title="Move to folder"
+                  @click.stop="openMove(row.ch)"
+                >
+                  <Icon name="lucide:folder-input" class="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </template>
           </div>
         </div>
-      </div>
+
+        <!-- Direct messages -->
+        <div v-if="directChannels.length" data-testid="channels-direct">
+          <div class="flex items-center gap-2 px-3 py-1 text-xs font-medium t-text-muted uppercase">
+            <Icon name="lucide:message-circle" class="w-3 h-3" />
+            Direct
+          </div>
+          <div class="space-y-0.5">
+            <div v-for="channel in directChannels" :key="channel.id" class="channel-row group">
+              <button
+                class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
+                :class="[
+                  selectedChannelSlug === channel.slug
+                    ? 'bg-primary/10 text-primary font-medium'
+                    : 't-text-secondary hover:t-bg-subtle',
+                ]"
+                @click="selectChannel(channel)"
+              >
+                <Icon name="lucide:at-sign" class="w-4 h-4 shrink-0 opacity-50" />
+                <span class="truncate text-sm" :class="unreadFor(channel) ? 'font-semibold t-text' : ''">
+                  {{ dmTitle(channel) }}
+                </span>
+                <span v-if="unreadFor(channel)" class="channel-badge ml-auto">{{ unreadLabel(channel) }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </template>
 
       <!-- Empty State -->
       <div v-if="!hasAnyChannel && bare">

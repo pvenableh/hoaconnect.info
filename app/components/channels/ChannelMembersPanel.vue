@@ -35,6 +35,7 @@ const busyUser = ref<string | null>(null);
  */
 const muted = ref(false);
 const muteBusy = ref(false);
+const unread = useChannelUnread();
 
 const loadMembers = async () => {
   loading.value = true;
@@ -149,6 +150,8 @@ const toggleMute = async (next: boolean) => {
       body: { muted: next },
     });
     toast.success(next ? "Notifications muted" : "Notifications on");
+    // The roster's Mute / Unmute reads the shared unread state (W2.1).
+    unread.setMuted(props.channelId, next);
     await loadMembers();
   } catch (e: any) {
     muted.value = previous;
@@ -184,27 +187,19 @@ watch(isOpen, (open) => {
 </script>
 
 <template>
-  <!-- allow-form-dialog: a member picker: adds and removes people as you go, no record to save -->
-  <Dialog v-model:open="isOpen">
-    <AppDialogContent class="sm:max-w-md">
-      <DialogHeader>
-        <DialogTitle class="flex items-center gap-2">
-          Channel members
-          <span
-            v-if="isPrivate"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted"
-          >
-            <Icon name="lucide:lock" class="w-3 h-3" /> Private
-          </span>
-        </DialogTitle>
-        <DialogDescription>
-          {{
-            canManage
-              ? "Add or remove people who can see this channel."
-              : "People who can see this channel."
-          }}
-        </DialogDescription>
-      </DialogHeader>
+  <!-- A sheet (W2.2): the large detent on a phone, a centred dialog at the desk. -->
+  <AppBottomSheet
+    v-model:open="isOpen"
+    title="Channel members"
+    :description="
+      canManage ? 'Add or remove people who can see this channel.' : 'People who can see this channel.'
+    "
+    size="md"
+  >
+    <div class="space-y-4" data-testid="channel-members-sheet">
+      <p v-if="isPrivate" class="type-meta inline-flex items-center gap-1">
+        <Icon name="lucide:lock" class="size-3" /> Private channel
+      </p>
 
       <!-- Your own notification setting for this channel. Above the roster on
            purpose: this row is about you, everything below it is about other
@@ -236,7 +231,7 @@ watch(isOpen, (open) => {
       </div>
 
       <!-- Current members -->
-      <div class="space-y-1 max-h-60 overflow-y-auto">
+      <div class="space-y-1 md:max-h-60 md:overflow-y-auto">
         <div v-if="loading" class="py-6 flex justify-center">
           <div class="spinner-ios" />
         </div>
@@ -263,9 +258,10 @@ watch(isOpen, (open) => {
             >
             <button
               v-if="canManage"
-              class="inline-flex items-center justify-center w-8 h-8 rounded-md t-bg-subtle hover:opacity-80 disabled:opacity-40"
+              class="inline-flex items-center justify-center size-11 md:size-8 rounded-md t-bg-subtle hover:opacity-80 disabled:opacity-40"
               :disabled="busyUser === (m.user?.id || m.id)"
               title="Remove from channel"
+              :aria-label="`Remove ${displayName(m.user)} from channel`"
               @click="removeMember(m)"
             >
               <Icon name="lucide:x" class="w-4 h-4" />
@@ -280,11 +276,11 @@ watch(isOpen, (open) => {
       <!-- Invite picker -->
       <div v-if="canManage" class="border-t t-border pt-3 space-y-2">
         <AppInput v-model="query" placeholder="Search members to add…" />
-        <div class="space-y-1 max-h-48 overflow-y-auto">
+        <div class="space-y-1 md:max-h-48 md:overflow-y-auto">
           <button
             v-for="om in invitable"
             :key="om.id"
-            class="w-full flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg hover:t-bg-subtle text-left disabled:opacity-40"
+            class="w-full flex items-center justify-between gap-2 min-h-11 py-1.5 px-2 rounded-lg hover:t-bg-subtle text-left disabled:opacity-40"
             :disabled="busyUser === om.user?.id"
             @click="invite(om)"
           >
@@ -309,6 +305,6 @@ watch(isOpen, (open) => {
           </p>
         </div>
       </div>
-    </AppDialogContent>
-  </Dialog>
+    </div>
+  </AppBottomSheet>
 </template>

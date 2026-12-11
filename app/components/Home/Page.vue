@@ -5,7 +5,7 @@
  * every hat; what fills it comes from the hats (ROLE_HOMES, tiles.ts).
  *
  *  - The stack: useHomeNeeds (the role's sources) → useNeeds (rank, Later,
- *    Undo, deferred instant writes) → HomeCardStack. A card's verb opens its
+ *    Undo, deferred instant writes) → AppCardStack. A card's verb opens its
  *    sheet (pay, vote, RSVP, sign, approve, see who, review), follows a link, or
  *    is an instant write with a 6 s Undo. Money never moves on a swipe: a right
  *    swipe on a sheet verb opens the sheet and the card springs back.
@@ -85,6 +85,8 @@ const requestPanel = useAppSlideOver("request");
 const { proposeFromNotice, proposingId } = useDirectorLayer();
 const stackApi = homeNeeds.stackApi;
 
+/** A sentence for the live region: no full stop after a title's own "?" or "!". */
+const said = (t: string) => (/[.?!]$/.test(t) ? t : `${t}.`);
 const idOf = (key: string) => key.slice(key.indexOf(":") + 1);
 const itemOf = (key: string) => needs.all.value.find((i) => i.key === key) ?? needs.listOnly.value.find((i) => i.key === key) ?? null;
 
@@ -126,6 +128,15 @@ function openSheet(item: NeedItem) {
   }
 }
 
+/** RSVP can be changed while the sheet is open; the card leaves once it closes with an answer. */
+const rsvpAnswered = ref(false);
+function onRsvpClosed() {
+  rsvpId.value = null;
+  if (rsvpAnswered.value) sheetDone();
+  else sheetClosed();
+  rsvpAnswered.value = false;
+}
+
 /** A sheet wrote its change: the card leaves (nothing to undo here; the write is done). */
 function sheetDone() {
   const key = sheetFor.value;
@@ -133,7 +144,7 @@ function sheetDone() {
   if (key) {
     const item = itemOf(key);
     needs.complete(key, { committed: true });
-    live.value = item ? `Done: ${item.title}.` : "Done.";
+    live.value = item ? said(`Done: ${item.title}`) : "Done.";
   }
 }
 function sheetClosed() {
@@ -154,8 +165,8 @@ function onDo(key: string) {
   }
   if (item.verb.kind === "sheet") return openSheet(item);
   needs.complete(key);
-  live.value = `Done: ${item.title}. Undo is available.`;
-  toast(`${item.verb.label}: ${item.title}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
+  live.value = `${said(`Done: ${item.title}`)} Undo is available.`;
+  toast(item.title.startsWith(item.verb.label) ? item.title : `${item.verb.label}: ${item.title}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
 }
 
 function onLater(key: string) {
@@ -164,12 +175,12 @@ function onLater(key: string) {
   const last = needs.lastAction.value;
   const snoozed = last?.kind === "later" && last.snoozed;
   live.value = item ? `${item.title}: ${snoozed ? "hidden until tomorrow" : "moved to the bottom"}.` : "";
-  if (snoozed) toast(`Hidden until tomorrow: ${item?.title ?? "card"}`, { action: { label: "Undo", onClick: () => onUndo() } });
+  if (snoozed) toast(`Hidden until tomorrow: ${item?.title ?? "card"}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
 }
 
 function onUndo() {
   const back = needs.undo();
-  live.value = back ? `Back: ${back.item.title}.` : "Nothing to undo.";
+  live.value = back ? said(`Back: ${back.item.title}`) : "Nothing to undo.";
 }
 
 /* Proposal review: the admin assistant's row, in a sheet. */
@@ -195,7 +206,7 @@ async function onPropose(noticeId: string) {
 }
 
 /* ---- Caught up --------------------------------------------------------- */
-const tiles = useHomeTiles(orgId, roles, () => props.tileContext);
+const tiles = useHomeTiles(orgId, roles, () => props.tileContext, () => props.userId);
 const tileValues = useHomeTileValues(
   () => tiles.tiles.value,
   () => ({ orgId: orgId.value, userId: props.userId, memberId: props.memberId, roleContext: props.roleContext }),
@@ -220,13 +231,22 @@ const suggestion = computed(() =>
 );
 
 /* ---- The one-time swipe hint (owner decision iv) ------------------------ */
+// Decided once per visit: the nudge runs once and is recorded on the account,
+// but the line stays for the rest of this visit so it can be read.
 const account = useAccountAppPrefs();
-const hinted = ref(false);
-const showHint = computed(
-  () => account.settled.value && !hinted.value && !account.prefs.value?.home?.hinted && needs.settled.value && stackItems.value.length > 0,
+const hintThisVisit = ref<boolean | null>(null);
+watch(
+  () => account.settled.value && needs.settled.value && stackItems.value.length > 0,
+  (ready) => {
+    if (ready && hintThisVisit.value === null) hintThisVisit.value = !account.prefs.value?.home?.hinted;
+  },
+  { immediate: true },
 );
+const showHint = computed(() => hintThisVisit.value === true && stackItems.value.length > 0);
+let hintRecorded = false;
 function onHinted() {
-  hinted.value = true;
+  if (hintRecorded) return;
+  hintRecorded = true;
   if (account.prefs.value) account.prefs.value = { ...account.prefs.value, home: { ...account.prefs.value.home, hinted: true } };
   $fetch("/api/user/app-prefs", { method: "PATCH", body: { home: { hinted: true } } }).catch(() => {});
 }
@@ -245,6 +265,21 @@ function onAddTile(key: TileKey) {
 }
 const barMax = (values: { value: number }[]) => Math.max(1, ...values.map((v) => v.value));
 
+/* ---- The ambient backdrop (owner decision ii, revised) ------------------ */
+// Behind the home for every role; the person turns it off (or picks the other
+// look) in tile edit mode, the home's one place for personal settings. Off on
+// low-end devices (html.lite); under reduced motion it holds still.
+const ambient = useHomeAmbient();
+const lite = ref(false);
+onMounted(() => (lite.value = document.documentElement.classList.contains("lite")));
+const showAmbient = computed(() => ambient.on.value && !lite.value);
+const ambientVariant = computed<"waves" | "orbs">(() => (ambient.style.value === "orbs" ? "orbs" : "waves"));
+const ambientItems = [
+  { value: "waves", label: "Waves" },
+  { value: "orbs", label: "Orbs" },
+  { value: "off", label: "Off" },
+];
+
 /* ---- What's new: the admin's Know rows ---------------------------------- */
 const know = computed(() =>
   roles.value.includes("admin") ? (stackApi.stacks.value.know ?? []).map((k) => ({ key: k.key, title: k.title, sub: k.sub ?? null, route: k.route ?? null })) : [],
@@ -254,7 +289,19 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 </script>
 
 <template>
-  <div class="home-page space-y-6" data-home-page :data-home-roles="roles.join(' ')">
+  <!-- `relative isolate`: the backdrop's negative z-index paints above this
+       element's ground and under every child, and never escapes to the shell. -->
+  <div
+    class="home-page relative isolate space-y-6"
+    :class="{ 'home-page--ambient': showAmbient }"
+    data-home-page
+    :data-home-roles="roles.join(' ')"
+  >
+    <!-- Calmed for the home: half the tuned alpha and half again as slow, so it
+         stays behind the springing cards rather than competing with them. -->
+    <ClientOnly>
+      <HomeAmbientBackground v-if="showAmbient" :variant="ambientVariant" :intensity="0.5" :pace="1.5" />
+    </ClientOnly>
     <!-- allow-page-eyebrow: none; the community's name is the nav's first line. -->
     <AppPageHeader eyebrow="" :title="title" :description="headerLine">
       <template #actions><slot name="actions" /></template>
@@ -263,7 +310,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <slot name="before" />
 
     <ClientOnly>
-      <HomeCardStack
+      <AppCardStack
         :items="stackItems"
         label="Needs you"
         :loading="!needs.settled.value"
@@ -289,11 +336,18 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
         </template>
         <template #empty>
           <HomeCaughtUp :line="caught" :suggestion="suggestion" />
+          <!-- The last card's Undo stays reachable once the stack is empty. -->
+          <div v-if="needs.canUndo.value" class="mt-2 flex justify-end">
+            <AppButton variant="ghost" size="sm" class="min-h-11" data-testid="home-stack-undo" @click="onUndo">
+              <Icon name="lucide:undo-2" class="size-4" />
+              Undo
+            </AppButton>
+          </div>
         </template>
         <template #hint>
           <p class="mt-2 px-1 text-xs t-text-muted" data-testid="home-swipe-hint">Swipe right to do it, left for later. The buttons do the same.</p>
         </template>
-      </HomeCardStack>
+      </AppCardStack>
       <template #fallback>
         <div class="space-y-2" aria-hidden="true">
           <div class="h-11" />
@@ -339,6 +393,16 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
             </template>
           </template>
         </HomeTileRow>
+        <div v-if="tiles.editing.value" class="mt-4 flex flex-wrap items-center justify-between gap-3" data-testid="home-ambient-control">
+          <span class="text-sm t-text-secondary">Background</span>
+          <AppSegmentedControl
+            :model-value="ambient.style.value"
+            :items="ambientItems"
+            size="sm"
+            label="Home background"
+            @update:model-value="(v: string) => ambient.set(v as 'waves' | 'orbs' | 'off')"
+          />
+        </div>
         <HomeTileCatalogSheet v-model:open="catalogOpen" :catalog="tiles.offer.value.catalog" :tiles="tiles.tiles.value" :at-cap="tiles.atCap.value" @add="onAddTile" />
       </section>
     </ClientOnly>
@@ -354,8 +418,8 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <!-- The sheets the cards open. -->
     <HomePaySheet :charge-id="payId" @paid="sheetDone" @close="(payId = null), sheetClosed()" />
     <HomeVoteSheet :poll-id="voteId" @voted="sheetDone" @close="(voteId = null), sheetClosed()" />
-    <AppBottomSheet :open="!!rsvpId" title="Are you coming?" @update:open="(v: boolean) => !v && ((rsvpId = null), sheetClosed())">
-      <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" />
+    <AppBottomSheet :open="!!rsvpId" title="Are you coming?" @update:open="(v: boolean) => !v && onRsvpClosed()">
+      <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" @answered="rsvpAnswered = true" />
     </AppBottomSheet>
     <HomeSignSheet
       :open="!!signForm"
@@ -399,6 +463,21 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 </template>
 
 <style scoped>
+/*
+ * Text that sits on the page ground rather than on a card. The accent and muted
+ * colours clear AA on the plain ground with little to spare (4.58:1 and 4.98:1
+ * in light), so any tint under them fails; with the backdrop on, they take the
+ * secondary text colour (4.73:1 with every band stacked at full alpha, 6.1:1 at
+ * the home's half alpha) and the two text links the primary one. Inside a card
+ * nothing changes: cards are opaque.
+ */
+.home-page--ambient :deep(:is(.t-eyebrow, .type-micro, .t-text-muted, .page-header__description):not(.ios-card *, [role="dialog"] *)) {
+  color: var(--theme-text-secondary);
+}
+.home-page--ambient :deep(:is([data-testid="card-stack-fan"], .tile-row__edit)) {
+  color: var(--theme-text-primary);
+}
+
 .home-page__bars {
   display: inline-flex;
   align-items: flex-end;

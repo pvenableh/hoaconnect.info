@@ -5,7 +5,9 @@ import {
   getWorkflow,
   getStateMeta,
   availableTransitions,
+  requestStateTone,
 } from "#core/app/config/requestWorkflows";
+import { photosInHtml } from "#core/shared/html-photos";
 
 const props = withDefaults(
   defineProps<{
@@ -66,8 +68,24 @@ const workflow = computed(() => getWorkflow(local.value.type));
 const state = computed(() => currentState(local.value));
 const stateMeta = computed(() => getStateMeta(local.value.type, state.value));
 
-const accentTone = (accent: string | undefined) =>
-  accent === "red" ? "bad" : accent === "amber" || accent === "orange" ? "warn" : accent === "sky" || accent === "violet" ? "info" : "neutral";
+// The dot follows the state (as the list's does), not the type's colour.
+const stateTone = computed(() => requestStateTone(local.value.type, state.value));
+
+// The description's photos open one at a time in a sheet (docs/plan-ux-rollout.md
+// W1.4); each <img> becomes a button that names the photo it opens.
+const description = computed(() => photosInHtml(local.value.description));
+const photoOpen = ref(false);
+const photoIndex = ref(0);
+const openPhotoFrom = (e: Event) => {
+  const el = (e.target as HTMLElement | null)?.closest?.("[data-photo-index]") as HTMLElement | null;
+  if (!el) return;
+  if (e instanceof KeyboardEvent) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+  }
+  photoIndex.value = Number(el.dataset.photoIndex) || 0;
+  photoOpen.value = true;
+};
 
 const accentClass: Record<string, string> = {
   amber: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/20 dark:text-amber-200",
@@ -296,26 +314,23 @@ const doPromote = async () => {
             <span class="text-xs font-medium t-text-muted uppercase tracking-wide">
               {{ workflow.label }}
             </span>
-            <AppStatusDot :tone="accentTone(workflow.accent)" :label="stateMeta.label" />
+            <AppStatusDot :tone="stateTone" :label="stateMeta.label" data-testid="request-state" />
             <AppStatusDot v-if="local.priority === 'urgent'" tone="bad" label="Urgent" />
           </div>
           <h1 class="text-xl font-semibold t-text mt-1">{{ local.title }}</h1>
 
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm t-text-muted">
-            <span v-if="personName(local.submitted_by)">
-              By {{ personName(local.submitted_by) }}
-            </span>
-            <span>{{ personName(local.assigned_to) ? `Assigned to ${personName(local.assigned_to)}` : "Not assigned yet" }}</span>
-            <span v-if="local.due_date">Due {{ formatDate(local.due_date) }}</span>
-          </div>
         </div>
       </div>
 
       <!-- Description -->
+      <!-- Clicks and Enter on a photo open it in the sheet (the photos are buttons). -->
       <div
         v-if="local.description"
-        class="prose prose-sm prose-stone dark:prose-invert max-w-none mt-4 pt-4 border-t t-border"
-        v-html="local.description"
+        class="request-description prose prose-sm prose-stone dark:prose-invert max-w-none mt-4 pt-4 border-t t-border"
+        data-testid="request-description"
+        @click="openPhotoFrom"
+        @keydown="openPhotoFrom"
+        v-html="description.html"
       />
 
       <!-- Transitions -->
@@ -464,38 +479,53 @@ const doPromote = async () => {
       </template>
     </AppBottomSheet>
 
+    <!-- Details: who, when, and what the request carries, as grouped rows.
+         Staff edit the request's own fields in the card under it. -->
+    <section class="space-y-2" data-testid="request-details">
+      <h2 class="type-section">Details</h2>
+      <AppGroupedList as="dl">
+        <AppGroupedField v-if="personName(local.submitted_by)" label="From" :value="personName(local.submitted_by)" />
+        <AppGroupedField label="Assigned to" :value="personName(local.assigned_to) ?? 'Not assigned yet'" />
+        <AppGroupedField v-if="local.due_date" label="Due" :value="formatDate(local.due_date)" />
+        <AppGroupedField label="Sent" :value="formatDate(local.date_created)" />
+        <template v-if="!isBoard">
+          <AppGroupedField
+            v-for="field in metaFields"
+            :key="field.key"
+            :label="field.label"
+            :value="field.type === 'date' ? formatDate(request.metadata?.[field.key]) : request.metadata?.[field.key]"
+          />
+        </template>
+      </AppGroupedList>
+    </section>
+
     <!-- Metadata -->
-    <div v-if="metaFields.length" class="ios-card p-6">
-      <h3 class="font-semibold t-text mb-3">Details</h3>
+    <div v-if="isBoard && metaFields.length" class="ios-card p-6">
+      <h3 class="font-semibold t-text mb-3">Edit details</h3>
       <div class="grid grid-cols-2 gap-4">
         <div v-for="field in metaFields" :key="field.key">
           <label class="block text-xs font-medium t-text-muted mb-1">
             {{ field.label }}
             <span v-if="field.internal" class="text-amber-600">· internal</span>
           </label>
-          <template v-if="isBoard">
-            <textarea
-              v-if="field.type === 'textarea'"
-              v-model="metaEdit[field.key]"
-              rows="2"
-              class="w-full px-2.5 py-1.5 border rounded-md bg-background text-sm resize-none"
-            />
-            <DateInput
-              v-else-if="field.type === 'date'"
-              v-model="metaEdit[field.key]"
-            />
-            <AppInput
-              v-else
-              v-model="metaEdit[field.key]"
-              :type="field.type === 'number' || field.type === 'currency' ? 'number' : 'text'"
-            />
-          </template>
-          <p v-else class="text-sm t-text-secondary">
-            {{ field.type === "date" ? formatDate(request.metadata?.[field.key]) : request.metadata?.[field.key] }}
-          </p>
+          <textarea
+            v-if="field.type === 'textarea'"
+            v-model="metaEdit[field.key]"
+            rows="2"
+            class="w-full px-2.5 py-1.5 border rounded-md bg-background text-sm resize-none"
+          />
+          <DateInput
+            v-else-if="field.type === 'date'"
+            v-model="metaEdit[field.key]"
+          />
+          <AppInput
+            v-else
+            v-model="metaEdit[field.key]"
+            :type="field.type === 'number' || field.type === 'currency' ? 'number' : 'text'"
+          />
         </div>
       </div>
-      <div v-if="isBoard" class="flex justify-end mt-3">
+      <div class="flex justify-end mt-3">
         <AppButton size="sm" class="rounded-md" :disabled="savingMeta" @click="saveMetadata">
           <Icon v-if="savingMeta" name="lucide:loader-2" class="w-3.5 h-3.5 mr-1 animate-spin" />
           Save details
@@ -514,7 +544,21 @@ const doPromote = async () => {
         :is-participant="isSubmitter || isAssignee || isBoard"
         :internal-notes-url="internalNotesUrl"
         title="Activity"
+        pin-composer
       />
     </div>
+
+    <AppPhotoSheet v-model:open="photoOpen" v-model:index="photoIndex" :photos="description.photos" :title="local.title" />
   </div>
 </template>
+
+<style scoped>
+.request-description :deep(img[data-photo-index]) {
+  cursor: zoom-in;
+  border-radius: 0.75rem;
+}
+.request-description :deep(img[data-photo-index]:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+</style>

@@ -138,6 +138,45 @@ describe("AppBottomSheet — page recede", () => {
     expect(root.getAttribute("style") ?? "").toBe("");
   });
 
+  // docs/plan-ux-rollout.md W0.5: a slide-over and a dialog are teleported
+  // beside the root; receding the root behind them would shrink a page no one
+  // can see while the panel in front stays put.
+  it.each([
+    ["a slide-over", { role: "dialog", "aria-modal": "true" }],
+    ["a dialog", { role: "alertdialog" }],
+  ])("a sheet opened over %s leaves the page alone", async (_name, attrs) => {
+    const panel = document.createElement("div");
+    for (const [k, v] of Object.entries(attrs)) panel.setAttribute(k, v);
+    document.body.appendChild(panel);
+    try {
+      await sheet(true);
+      expect(root.getAttribute("style") ?? "").toBe("");
+    } finally {
+      panel.remove();
+    }
+  });
+
+  it("a modal inside the page itself does not stop the recede", async () => {
+    const inPage = document.createElement("div");
+    inPage.setAttribute("role", "dialog");
+    page.appendChild(inPage);
+    await sheet(true);
+    expect(receded()).toBe(true);
+  });
+
+  it("a nested sheet over a slide-over stays off as well", async () => {
+    const panel = document.createElement("div");
+    panel.setAttribute("role", "dialog");
+    document.body.appendChild(panel);
+    try {
+      await sheet(true);
+      await sheet(true);
+      expect(root.getAttribute("style") ?? "").toBe("");
+    } finally {
+      panel.remove();
+    }
+  });
+
   it("recede=false opts out", async () => {
     await sheet(true, { recede: false });
     expect(root.getAttribute("style") ?? "").toBe("");

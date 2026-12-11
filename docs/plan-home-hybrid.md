@@ -629,9 +629,15 @@ plan that disagrees.
 - **Step 5, layout storage:** `directus_users.app_prefs`, as (d) proposes. The build verifies the field
   is on the instance; if it is missing, it stops (the owner applies schema changes).
 - **(i) Later:** the second Later snoozes the card until tomorrow. Tier 0 cards still cannot be snoozed.
-- **(ii) Ambient background:** undecided. The build unmounts it from the home (the plan's default) but
-  keeps `AmbientBackground.vue`, `useHomeAmbient` and `core/shared/home/waves` in the repo until the
-  owner decides.
+- **(ii) Ambient background (revised 2026-12-11):** kept behind the new home for every role, and the
+  person can turn it off. The choice (Waves · Orbs · Off) sits in tile edit mode, the home's one place
+  for personal settings, and is stored in `app_prefs.home.ambient` so it follows the account; the
+  device keeps a copy as the instant first read, and a stored account value wins. Off under `html.lite`;
+  under reduced motion it holds still (no GSAP). On the home it runs calmer than as tuned: half the
+  alpha and half again as slow (`intensity` 0.5, `pace` 1.5), so it stays behind the springing cards.
+  Text on the page ground (band headings, muted and accent text links) takes the secondary or primary
+  text colour while it is on: measured worst case with every band stacked is 6.1:1 in light and 4.8:1
+  in dark.
 - **(iii) Admin default tiles:** Past due · Open requests · Members, as in (a), unless the owner changes
   them.
 - **(iv) One-time swipe hint:** yes.

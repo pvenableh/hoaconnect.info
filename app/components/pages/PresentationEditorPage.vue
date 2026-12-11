@@ -466,7 +466,8 @@ async function removeDeck() {
       </template>
     </PageContainer>
 
-    <AppBottomSheet v-model:open="showLive" title="Add a live slide" description="It shows a poll as it stands while you present. Results stay hidden in the room until you reveal them." size="md">
+    <!-- Both sheets here open over the slide canvas: recede off (plan-ux-rollout W0.5). -->
+    <AppBottomSheet v-model:open="showLive" :recede="false" title="Add a live slide" description="It shows a poll as it stands while you present. Results stay hidden in the room until you reveal them." size="md">
       <div class="py-2" data-testid="live-poll-picker">
         <div v-if="pollsLoading && !polls" class="flex justify-center py-8">
           <span class="spinner-ios" role="status" aria-label="Loading polls" />
@@ -502,7 +503,7 @@ async function removeDeck() {
       </template>
     </AppBottomSheet>
 
-    <AppBottomSheet v-model:open="showAlt" :title="`Alt text for ${slideName(altIndex)}`" description="Say what the slide shows, for people who cannot see it." size="md">
+    <AppBottomSheet v-model:open="showAlt" :recede="false" :title="`Alt text for ${slideName(altIndex)}`" description="Say what the slide shows, for people who cannot see it." size="md">
       <form id="slide-alt-form" class="space-y-3 py-2" @submit.prevent="saveAlt">
         <div v-if="altSlide?.file" class="slide-thumb t-bg-subtle rounded-lg overflow-hidden">
           <img :src="slideImageUrl(altSlide.file, 960)" alt="" class="size-full object-contain" />

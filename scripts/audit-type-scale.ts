@@ -29,8 +29,12 @@ import { findRawTypeSizes } from "./lib/audit-matchers";
  *
  * 2026-11-19 (shadcn census cleanup) — **277**: the header breadcrumb and
  * BackLink wear `type-micro` instead of `text-[11px]` tracked caps.
+ *
+ * 2026-12-11 (UX rollout W1.3) — **253**: the requests list's urgent tag drops `text-[10px]`.
+ * 2026-12-11 (UX rollout W1.6) — **252**: a meeting's board attendee is `type-micro`, not `text-[10px]`.
+ * 2026-12-11 (UX rollout W3.3) — **249**: the ledger's rows read `type-card` / `type-meta`, no `text-[11px]` tags.
  */
-const BASELINE = 254;
+const BASELINE = 249;
 
 runFileAudit({
   name: "type-scale",

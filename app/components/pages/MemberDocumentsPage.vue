@@ -1,11 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import type { HoaDocument, HoaDocumentCategory } from "#core/types/directus";
 import { documentStatusesFor } from "#core/shared/documents/visibility";
 
@@ -229,12 +223,6 @@ const downloadDocument = async (doc: HoaDocument) => {
   }
 };
 
-// Every category opens by default: a resident arriving here should see the
-// documents themselves, not a list of folders to go fishing in.
-const defaultOpenCategories = computed(() => {
-  return Array.from(documentsByCategory.value.keys());
-});
-
 // This page fetches with `server: false`, so the request never STARTS during
 // SSR and `pending` is false on the server. The template read that as "done,
 // and there is nothing" — the server rendered "No documents available" before
@@ -263,97 +251,61 @@ const documentsLoading = computed(
         description="Access important community documents and resources."
       />
 
+      <!-- Forms to sign and notices to acknowledge, each with its verb. -->
+      <DocumentsWaitingOnYou :organization-id="orgId" />
+
       <!-- Loading — content-shaped skeleton (client-only fetch) -->
       <div v-if="documentsLoading" class="ios-card p-2">
         <WidgetRowSkeleton :rows="6" avatar-shape="square" />
       </div>
 
-      <!-- py-0 and pb-1: the card's own padding, the accordion content's pb-4 and this
-           list's pb-4 stacked into a blank band under every one-file folder on a phone. -->
-      <AppCard v-else-if="documentsByCategory.size > 0" class="overflow-hidden py-0">
-        <CardContent class="p-0">
-          <Accordion type="multiple" :default-value="defaultOpenCategories" class="w-full">
-            <AccordionItem
-              v-for="[categoryId, group] in documentsByCategory"
-              :key="categoryId"
-              :value="categoryId"
-              class="border-b t-border last:border-b-0"
-            >
-              <AccordionTrigger class="px-6 py-4 hover:t-bg-subtle">
-                <div class="flex items-center gap-3">
-                  <div class="icon-tile shrink-0 rounded-lg t-bg-accent/10 flex items-center justify-center">
-                    <Icon
-                      :name="group.category?.icon || getIconForCategory(group.category)"
-                      class="t-text-accent"
-                    />
-                  </div>
-                  <div class="text-left">
-                    <span class="type-card t-text">
-                      {{ group.category?.name || 'Documents' }}
-                    </span>
-                    <span class="ml-2 type-meta t-text-muted">
-                      ({{ group.documents.length }})
-                    </span>
-                  </div>
-                </div>
-              </AccordionTrigger>
-              <AccordionContent>
-                <div class="px-6 pb-1">
-                  <!-- Category description if available -->
-                  <p
-                    v-if="group.category?.description"
-                    class="type-meta t-text-muted mb-4 pl-13"
-                  >
-                    {{ group.category.description }}
-                  </p>
-
-                  <!-- Document list -->
-                  <div class="space-y-2">
-                    <button
-                      v-for="doc in group.documents"
-                      :key="doc.id"
-                      @click="downloadDocument(doc)"
-                      class="w-full flex items-center gap-4 p-3 rounded-lg hover:t-bg-subtle transition-colors text-left group"
-                    >
-                      <!-- File icon -->
-                      <div class="icon-tile rounded-lg t-bg-subtle flex items-center justify-center shrink-0 group-hover:t-bg-alt">
-                        <Icon
-                          :name="getFileIcon(typeof doc.file === 'object' ? doc.file?.type : undefined)"
-                          class="t-text-secondary"
-                        />
-                      </div>
-
-                      <!-- Document info -->
-                      <div class="flex-1 min-w-0">
-                        <h3 class="type-card t-text truncate">
-                          {{ doc.title }}
-                        </h3>
-                        <!-- A draft has no publish date: say it is a draft, not when it was made. -->
-                        <p v-if="isDraft(doc)" class="type-meta t-text-muted" data-testid="document-draft">
-                          <span class="font-medium text-warning">Draft</span> · not published to residents
-                        </p>
-                        <p v-else-if="doc.date_published || doc.date_created" class="type-meta t-text-muted">
-                          {{ formatDate(doc.date_published || doc.date_created) }}
-                        </p>
-                      </div>
-
-                      <!-- Download affordance. This was hover-only, which means
-                           it did not exist on a touch device — the row read as
-                           inert. Always visible, muted until hover. -->
-                      <div class="icon-glyph shrink-0">
-                        <Icon
-                          name="heroicons:arrow-down-tray"
-                          class="t-text-muted group-hover:t-text-accent transition-colors"
-                        />
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        </CardContent>
-      </AppCard>
+      <!-- One grouped inset list per category (docs/plan-ux-rollout.md W1.7): the
+           documents themselves at once, no folders to open. A row downloads. -->
+      <div v-else-if="documentsByCategory.size > 0" class="space-y-6">
+        <section
+          v-for="[categoryId, group] in documentsByCategory"
+          :key="categoryId"
+          class="space-y-2"
+          :data-category="categoryId"
+        >
+          <div>
+            <h2 class="type-section">
+              {{ group.category?.name || "Documents" }}
+              <span class="type-meta t-text-muted font-normal tabular-nums">{{ group.documents.length }}</span>
+            </h2>
+            <p v-if="group.category?.description" class="type-meta t-text-muted mt-0.5">{{ group.category.description }}</p>
+          </div>
+          <AppGroupedList as="ul">
+            <li v-for="doc in group.documents" :key="doc.id">
+              <button
+                type="button"
+                class="doc-row ios-press"
+                data-record-row
+                :aria-label="`Download ${doc.title}`"
+                @click="downloadDocument(doc)"
+              >
+                <span class="icon-tile shrink-0 rounded-lg t-bg-subtle flex items-center justify-center" aria-hidden="true">
+                  <Icon :name="getFileIcon(typeof doc.file === 'object' ? doc.file?.type : undefined)" class="t-text-secondary" />
+                </span>
+                <span class="flex-1 min-w-0">
+                  <span class="type-card t-text block truncate">{{ doc.title }}</span>
+                  <!-- A draft has no publish date: say it is a draft, not when it was made. -->
+                  <span v-if="isDraft(doc)" class="type-meta t-text-muted block" data-testid="document-draft">
+                    <span class="font-medium text-warning">Draft</span> · not published to residents
+                  </span>
+                  <span v-else-if="doc.date_published || doc.date_created" class="type-meta t-text-muted block">
+                    {{ formatDate(doc.date_published || doc.date_created) }}
+                  </span>
+                </span>
+                <!-- Always visible: a touch device has no hover to find it. -->
+                <span class="icon-glyph shrink-0" aria-hidden="true">
+                  <Icon name="heroicons:arrow-down-tray" class="t-text-muted" />
+                </span>
+              </button>
+            </li>
+          </AppGroupedList>
+        </section>
+      </div>
 
       <!-- Empty state -->
       <AppCard v-else>
@@ -380,6 +332,21 @@ const documentsLoading = computed(
   width: 2.5rem;
   height: 2.5rem;
   font-size: 1.25rem;
+}
+
+.doc-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem calc(var(--card-inset) + 0.375rem);
+  text-align: left;
+  color: inherit;
+}
+@media (hover: hover) {
+  .doc-row:hover {
+    background: var(--theme-bg-secondary);
+  }
 }
 
 .icon-glyph {

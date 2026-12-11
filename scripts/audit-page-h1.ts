@@ -22,8 +22,10 @@ import { findPageH1s } from "./lib/audit-matchers";
  *
  * 2026-11-16 — **41**: the count had already dropped by one.
  * 2026-11-28 (Apple platform session 6) — measured **40**.
+ * 2026-12-11 (UX rollout W1.7) — **27**: a document's page is on `AppPageHeader`.
+ * 2026-12-11 (UX rollout W2.4) — **24**: the three support pages are on `AppPageHeader`.
  */
-const BASELINE = 28;
+const BASELINE = 24;
 
 runFileAudit({
   name: "page-h1",

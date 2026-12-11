@@ -4,7 +4,7 @@
  * the last; six is the cap; remove hands back an undo.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { effectScope, nextTick } from "vue";
+import { effectScope, nextTick, ref } from "vue";
 import { flushPromises } from "@vue/test-utils";
 import { HOME_TILES_SAVE_DELAY, homeTilesCacheKey, useHomeTiles } from "#core/app/composables/useHomeTiles";
 import type { HomeRole } from "#core/shared/home/roles";
@@ -37,11 +37,42 @@ const gets = () => calls.filter((c) => !c.opts?.method);
 
 function mount(roles: HomeRole[] = admin) {
   const scope = effectScope();
-  const api = scope.run(() => useHomeTiles(ORG, roles, {}))!;
+  const api = scope.run(() => useHomeTiles(ORG, roles, {}, ME))!;
   return { ...api, stop: () => scope.stop() };
 }
 
+const ME = "user-me";
+
 describe("where the layout comes from", () => {
+  it("signing in as someone else without a reload never applies the last person's layout", async () => {
+    const who = ref<string | null>("user-admin");
+    accountPrefs = { home: { orgs: { [ORG]: { tiles: ["members", "collected"], roles: admin, at: "2026-12-01T00:00:00Z" } } } };
+    const scope = effectScope();
+    const t = scope.run(() => useHomeTiles(ORG, admin, {}, who))!;
+    releaseGet!();
+    await flushPromises();
+    expect(t.tiles.value).toEqual(["members", "collected"]);
+
+    accountPrefs = null;
+    const before = gets().length;
+    who.value = "user-owner";
+    await nextTick();
+    expect(t.tiles.value).toEqual(["past-due", "open-requests", "members"]);
+    expect(localStorage.getItem(homeTilesCacheKey(ORG, "user-owner"))).toBeNull();
+    expect(gets().length).toBe(before + 1);
+    releaseGet!();
+    await flushPromises();
+    expect(localStorage.getItem(homeTilesCacheKey(ORG, "user-owner"))).toBeNull();
+    scope.stop();
+  });
+
+  it("another person's cache on this device is never painted", () => {
+    localStorage.setItem(homeTilesCacheKey(ORG, "user-admin"), JSON.stringify({ tiles: ["members", "my-requests"], roles: admin }));
+    const t = mount();
+    expect(t.tiles.value).toEqual(["past-due", "open-requests", "members"]);
+    t.stop();
+  });
+
   it("no cache and no account entry: the hats' defaults", () => {
     const t = mount();
     expect(t.tiles.value).toEqual(["past-due", "open-requests", "members"]);
@@ -49,7 +80,7 @@ describe("where the layout comes from", () => {
   });
 
   it("paints from the device cache first, then the account wins", async () => {
-    localStorage.setItem(homeTilesCacheKey(ORG), JSON.stringify({ tiles: ["members", "collected"], roles: admin }));
+    localStorage.setItem(homeTilesCacheKey(ORG, ME), JSON.stringify({ tiles: ["members", "collected"], roles: admin }));
     accountPrefs = { home: { orgs: { [ORG]: { tiles: ["unread", "past-due"], roles: admin, at: "2026-12-01T00:00:00Z" } } } };
     const t = mount();
     expect(t.tiles.value).toEqual(["members", "collected"]);
@@ -60,7 +91,7 @@ describe("where the layout comes from", () => {
     expect(t.tiles.value).toEqual(["unread", "past-due"]);
     expect(t.ready.value).toBe(true);
     // The account's copy is now this device's cache for the next first paint.
-    expect(JSON.parse(localStorage.getItem(homeTilesCacheKey(ORG))!).tiles).toEqual(["unread", "past-due"]);
+    expect(JSON.parse(localStorage.getItem(homeTilesCacheKey(ORG, ME))!).tiles).toEqual(["unread", "past-due"]);
     t.stop();
   });
 
@@ -91,7 +122,7 @@ describe("saving", () => {
     t.move(3, 0);
     t.remove("members");
     // The cache is written at once.
-    expect(JSON.parse(localStorage.getItem(homeTilesCacheKey(ORG))!).tiles).toEqual(["collected", "past-due", "open-requests"]);
+    expect(JSON.parse(localStorage.getItem(homeTilesCacheKey(ORG, ME))!).tiles).toEqual(["collected", "past-due", "open-requests"]);
     vi.advanceTimersByTime(HOME_TILES_SAVE_DELAY - 1);
     expect(patches()).toHaveLength(0);
     vi.advanceTimersByTime(1);

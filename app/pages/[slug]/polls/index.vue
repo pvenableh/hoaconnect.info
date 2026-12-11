@@ -18,7 +18,7 @@ const base = useDecisionsBase();
 
 // The route decides who may run these — including a property manager on this
 // community's `feedback` grant, which no role check on this page could see.
-const { data, status } = await useAsyncData("org-polls", () => fetchOrgPolls(["open", "closed", "draft"]), {
+const { data, status, refresh } = await useAsyncData("org-polls", () => fetchOrgPolls(["open", "closed", "draft"]), {
   server: false,
   default: () => ({
     polls: [] as Poll[],
@@ -43,6 +43,15 @@ const closedPolls = computed(() =>
 const hrefOf = (p: Poll) => buildOrgPath(p.status === "draft" && canManage.value ? base.editor(p.id) : base.page(p.id));
 const startNew = () => navigateToOrg(base.editor("new"));
 
+// A poll's Vote opens the home's vote sheet; the list reads again once it closes.
+const voteId = ref<string | null>(null);
+const voted = ref(false);
+const sheetClosed = () => {
+  voteId.value = null;
+  if (voted.value) void refresh();
+  voted.value = false;
+};
+
 // "+ New → New Poll" and Spotlight land here with ?new=poll: the editor is
 // where a decision starts (its route guard turns away anyone who cannot run one).
 useCreateIntent("poll", () => void startNew());
@@ -51,17 +60,16 @@ useCreateIntent("poll", () => void startNew());
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Decisions" description="What the community is asked: polls for a view, ballots that decide.">
-        <template v-if="viaGrant" #meta>
-          <p class="text-sm t-text-muted mt-1">
+      <AppPageHeader
+        title="Decisions"
+        description="What the community is asked: polls for a view, ballots that decide."
+        :primary="canManage ? { label: 'New decision', icon: 'lucide:plus', testid: 'decision-new', onSelect: startNew } : undefined"
+      >
+        <!-- Always given: AppPageHeader reads its slots once, before viaGrant loads. -->
+        <template #meta>
+          <p v-if="viaGrant" class="text-sm t-text-muted mt-1">
             You can see these because this community granted your management company access to its feedback.
           </p>
-        </template>
-        <template v-if="canManage" #actions>
-          <AppButton data-testid="decision-new" @click="startNew">
-            <Icon name="lucide:plus" class="size-4 mr-1.5" />
-            New decision
-          </AppButton>
         </template>
       </AppPageHeader>
 
@@ -70,7 +78,7 @@ useCreateIntent("poll", () => void startNew());
       <template v-else-if="polls.length">
         <section v-if="openPolls.length" class="space-y-3" aria-labelledby="decisions-open">
           <h2 id="decisions-open" class="type-section t-text">Open</h2>
-          <DecisionsDecisionCard v-for="p in openPolls" :key="p.id" :decision="p" :to="hrefOf(p)" />
+          <DecisionsDecisionCard v-for="p in openPolls" :key="p.id" :decision="p" :to="hrefOf(p)" @vote="(id) => (voteId = id)" />
         </section>
 
         <section v-if="drafts.length" class="space-y-3" aria-labelledby="decisions-drafts">
@@ -104,6 +112,8 @@ useCreateIntent("poll", () => void startNew());
           </template>
         </AppEmptyState>
       </div>
+
+      <HomeVoteSheet :poll-id="voteId" @voted="voted = true" @close="sheetClosed" />
     </PageContainer>
   </div>
 </template>

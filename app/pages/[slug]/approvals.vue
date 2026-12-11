@@ -9,8 +9,13 @@
  * (core/shared/money/approval-rule.ts) waits on two of the operating
  * committee, or a board majority, never on whoever asked or reshaped it, and
  * never on an admin as an admin.
+ *
+ * Phone-first (docs/plan-ux-rollout.md W3.1): the list is the default; a card's
+ * Decide opens the decide sheet (HomeApproveSheet, the home's), where Approve
+ * and Decline both live, with a note. `Review one by one` in the header opens
+ * the stack over the approvals waiting on you (FinanceApprovalsReview). Money is
+ * never on a swipe: a swipe there only opens the same sheet.
  */
-import { toast } from "vue-sonner";
 import { approvalHeadline, closedOnCharge } from "#core/shared/money/approval-headline";
 import { andList, waitingOnWords } from "#core/shared/money/waiting-on";
 
@@ -59,7 +64,6 @@ interface ApprovalItem {
 }
 
 const { selectedOrgId } = await useSelectedOrg();
-const { prompt } = useConfirm();
 const { user } = useDirectusAuth();
 
 const view = ref<string>("open");
@@ -125,32 +129,29 @@ const stillNeeds = (a: ApprovalItem) => {
   return a.waiting_on.length > a.remaining ? `${a.remaining} more from ${who}.` : `Waiting on ${who}.`;
 };
 
-const busy = ref<string | null>(null);
-const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
-  const note = await prompt({
-    title: decision === "approve" ? "Approve this?" : "Reject this?",
-    body: headline(a),
-    label: "Note (optional)",
-    multiline: true,
-    maxLength: 1000,
-    confirmLabel: decision === "approve" ? "Approve" : "Reject",
-    destructive: decision === "reject",
-  });
-  if (note === null) return;
-  busy.value = a.id;
-  try {
-    const res = await $fetch<{ state: string }>(`/api/org/money/approvals/${a.id}/decide`, {
-      method: "POST",
-      body: { orgId: selectedOrgId.value, decision, note: note || null },
-    });
-    toast.success(res.state === "approved" ? "Approved" : res.state === "rejected" ? "Rejected" : "Your decision is recorded");
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't work");
-  } finally {
-    busy.value = null;
-    await refresh();
-  }
+/** The approval the decide sheet is open for (from a card's Decide or the review stack). */
+const deciding = ref<ApprovalItem | null>(null);
+const reviewing = ref(false);
+const review = ref<{ decided: (id: string, decision: "approve" | "reject") => void } | null>(null);
+/** Decided here: out of the stack and the Decide buttons at once, before the refresh lands. */
+const decidedIds = ref(new Set<string>());
+const shown = computed(() => items.value.map((a) => (decidedIds.value.has(a.id) ? { ...a, canDecide: false } : a)));
+
+/** The sheet closes before it says `decided`, so the id is kept apart from `deciding`. */
+let decidingId: string | null = null;
+const openDecide = (a: ApprovalItem) => {
+  decidingId = a.id;
+  deciding.value = a;
 };
+async function onDecided(decision: "approve" | "reject") {
+  const id = decidingId;
+  decidingId = null;
+  if (!id) return;
+  decidedIds.value = new Set(decidedIds.value).add(id);
+  review.value?.decided(id, decision);
+  await refresh();
+}
+watch(data, () => (decidedIds.value = new Set()));
 </script>
 
 <template>
@@ -159,7 +160,14 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
       <AppPageHeader
         title="Approvals"
         description="Money going out needs two of the President, Treasurer and Secretary, or a majority of the board, and never the person who asked for it."
-      />
+      >
+        <!-- Always given (AppPageHeader reads its slots once); the button shows itself from two approvals. -->
+        <template #actions>
+          <ClientOnly>
+            <FinanceApprovalsReview ref="review" v-model:open="reviewing" :approvals="shown" :viewer-id="user?.id" @decide="(a) => openDecide(a as ApprovalItem)" />
+          </ClientOnly>
+        </template>
+      </AppPageHeader>
 
       <AppTabLine v-model="view" :items="views" label="Which approvals" />
 
@@ -173,7 +181,7 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
       />
 
       <div v-else class="space-y-4">
-        <article v-for="a in items" :key="a.id" class="ios-card p-5 space-y-3">
+        <article v-for="a in shown" :key="a.id" class="ios-card p-5 space-y-3">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 space-y-1">
               <p class="text-xs uppercase tracking-wide t-text-muted">
@@ -209,12 +217,22 @@ const decide = async (a: ApprovalItem, decision: "approve" | "reject") => {
             </li>
           </ul>
 
-          <div v-if="a.canDecide" class="flex justify-end gap-2 pt-1">
-            <AppButton variant="outline" class="rounded-md" :disabled="busy === a.id" @click="decide(a, 'reject')">Reject</AppButton>
-            <AppButton class="rounded-md" :disabled="busy === a.id" @click="decide(a, 'approve')">Approve</AppButton>
+          <!-- One verb: Approve and Decline are both in the sheet, with a note. -->
+          <div v-if="a.canDecide && a.state === 'pending'" class="flex justify-end pt-1">
+            <AppButton class="min-h-11 w-full sm:w-auto" data-testid="approval-decide" @click="openDecide(a)">Decide</AppButton>
           </div>
         </article>
       </div>
     </PageContainer>
+
+    <HomeApproveSheet
+      :open="!!deciding"
+      :approval="deciding"
+      :organization-id="selectedOrgId"
+      :viewer-id="user?.id"
+      :record-link="false"
+      @update:open="(v: boolean) => !v && (deciding = null)"
+      @decided="onDecided"
+    />
   </div>
 </template>

@@ -6,6 +6,9 @@ import {
   EASING_VARS,
   DURATION,
   DURATION_VARS,
+  EASING_SPRINGS,
+  SPRING_VARS,
+  springTokenCss,
   transition,
   afterFirstFrame,
   longestTransitionMs,
@@ -39,6 +42,34 @@ describe("motion tokens — TS module and CSS twin agree", () => {
       if (k === "fade") expect(block).not.toContain(v);
       else expect(block).toMatch(new RegExp(`${v}:\\s*1ms`));
     }
+  });
+});
+
+describe("spring tokens — spring.ts and the CSS twin agree (W0.2)", () => {
+  const supports = css.slice(
+    css.indexOf("@supports (transition-timing-function: linear(0, 1))"),
+    css.indexOf("@media (prefers-reduced-motion: reduce)"),
+  );
+  const decl = (block: string, name: string) => block.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
+
+  it("sits before the reduced-motion block, so reduced motion still wins", () => {
+    expect(supports.length).toBeGreaterThan(0);
+  });
+
+  it.each(Object.entries(SPRING_VARS))("%s is spring.ts sampled", (name, vars) => {
+    const want = springTokenCss(name as keyof typeof SPRING_VARS);
+    expect(decl(supports, vars.easing)).toBe(want.easing);
+    expect(decl(supports, vars.duration)).toBe(want.duration);
+  });
+
+  it.each(Object.entries(EASING_SPRINGS))("%s reads the %s spring under @supports", (key, name) => {
+    const cssVar = EASING_VARS[key as keyof typeof EASING_VARS];
+    expect(decl(supports, cssVar)).toBe(`var(${SPRING_VARS[name!].easing})`);
+  });
+
+  it("reduced motion flattens the spring tokens too", () => {
+    const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    for (const v of Object.values(SPRING_VARS)) expect(block).toMatch(new RegExp(`${v.easing}:\\s*linear`));
   });
 });
 

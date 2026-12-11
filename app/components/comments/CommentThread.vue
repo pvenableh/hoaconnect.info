@@ -35,6 +35,12 @@ const props = withDefaults(
      * stays with isBoard.
      */
     internalNotesUrl?: string | null;
+    /**
+     * Put the composer under the thread and, on a phone, pin it above the tab
+     * bar and the home indicator while the thread scrolls (docs/plan-ux-rollout.md
+     * W1.4, a request's reply). At the desk it sits under the thread.
+     */
+    pinComposer?: boolean;
   }>(),
   {
     isBoard: false,
@@ -134,17 +140,19 @@ const visibleThread = computed(() => {
       <span v-if="commentCount" class="text-sm t-text-muted">{{ commentCount }}</span>
     </div>
 
-    <!-- Composer -->
-    <CommentsCommentComposer
-      v-if="canComment"
-      :target-collection="targetCollection"
-      :target-id="targetId"
-      :organization-id="organizationId"
-      :can-post-internal="canPostInternal"
-    />
-    <p v-else class="text-sm t-text-muted italic">
-      Comments are read-only for your role on this item.
-    </p>
+    <!-- Composer: above the thread, or pinned under it (pinComposer) -->
+    <template v-if="!pinComposer">
+      <CommentsCommentComposer
+        v-if="canComment"
+        :target-collection="targetCollection"
+        :target-id="targetId"
+        :organization-id="organizationId"
+        :can-post-internal="canPostInternal"
+      />
+      <p v-else class="text-sm t-text-muted italic">
+        Comments are read-only for your role on this item.
+      </p>
+    </template>
 
     <!-- Loading -->
     <div v-if="isLoading" class="py-6 flex justify-center">
@@ -170,5 +178,36 @@ const visibleThread = computed(() => {
     <p v-else class="text-sm t-text-muted py-4 text-center">
       No comments yet. Start the conversation.
     </p>
+
+    <div v-if="pinComposer" class="comment-thread__pinned" data-testid="comment-composer-pinned">
+      <CommentsCommentComposer
+        v-if="canComment"
+        :target-collection="targetCollection"
+        :target-id="targetId"
+        :organization-id="organizationId"
+        :can-post-internal="canPostInternal"
+      />
+      <p v-else class="text-sm t-text-muted italic">
+        Comments are read-only for your role on this item.
+      </p>
+    </div>
   </section>
 </template>
+
+<style scoped>
+/* Phones: the reply stays in reach while the thread scrolls, clear of the tab
+   bar (its measured height, --app-dock-h, and its 1rem offset) and the home
+   indicator. Chrome, so a solid surface, not glass over content. */
+@media (max-width: 767px) {
+  .comment-thread__pinned {
+    position: sticky;
+    z-index: 5;
+    bottom: calc(var(--app-dock-h, 4.5rem) + 1.5rem + var(--safe-bottom));
+    margin-inline: -0.75rem;
+    padding: 0.75rem;
+    border-radius: 1rem;
+    background: var(--theme-bg-elevated);
+    box-shadow: var(--card-shadow);
+  }
+}
+</style>

@@ -9,7 +9,7 @@
  * shut on the laptop keeps it shut on the phone.
  *
  * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs }, shell: { rail, list },
- *   home: { hinted, orgs: { [orgId]: { tiles, roles, at } } } }`. Every key optional, and
+ *   home: { hinted, ambient, orgs: { [orgId]: { tiles, roles, at } } } }`. Every key optional, and
  * a default is never stored: Tint on, the community's swatch and names on are
  * what an absent key means, so a person who never changed them stores nothing
  * (`dock.names: false` is the only dock value ever written), and the
@@ -84,9 +84,16 @@ export interface HomeLayoutPrefs {
   at: string;
 }
 
-/** The home: the one-time swipe hint, and each community's tiles. */
+/** The home's ambient backdrop: which look, or none. "waves" is the default. */
+export type HomeAmbientPref = "waves" | "orbs" | "off";
+export const DEFAULT_HOME_AMBIENT: HomeAmbientPref = "waves";
+export const isHomeAmbient = (v: unknown): v is HomeAmbientPref => v === "waves" || v === "orbs" || v === "off";
+
+/** The home: the one-time swipe hint, the backdrop, and each community's tiles. */
 export interface HomePrefs {
   hinted?: boolean;
+  /** Follows the account; the device keeps a copy for the first paint (useHomeAmbient). */
+  ambient?: HomeAmbientPref;
   orgs?: Record<string, HomeLayoutPrefs>;
 }
 
@@ -120,6 +127,7 @@ function compact(prefs: AppPrefs): AppPrefs {
   if (prefs.home) {
     const home: HomePrefs = {};
     if (prefs.home.hinted === true) home.hinted = true;
+    if (prefs.home.ambient) home.ambient = prefs.home.ambient;
     if (prefs.home.orgs && Object.keys(prefs.home.orgs).length) home.orgs = prefs.home.orgs;
     if (Object.keys(home).length) out.home = home;
   }
@@ -142,6 +150,7 @@ function sanitizeHome(input: unknown): HomePrefs {
   if (!isRecord(input)) return {};
   const out: HomePrefs = {};
   if (input.hinted === true) out.hinted = true;
+  if (isHomeAmbient(input.ambient)) out.ambient = input.ambient;
   if (isRecord(input.orgs)) {
     const orgs: Record<string, HomeLayoutPrefs> = {};
     for (const [id, v] of Object.entries(input.orgs)) {
@@ -203,6 +212,8 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   const shell: ShellPrefs = { ...prefs.shell };
   if (shell.rail === DEFAULT_SHELL.rail) delete shell.rail;
   if (shell.list === DEFAULT_SHELL.list) delete shell.list;
+  // `home.ambient` is kept even at the default: a stored value is a choice made on
+  // some device and wins everywhere; no value means none was made (useHomeAmbient).
   return compact({ tint, dock, attention, shell, home: prefs.home });
 }
 
@@ -221,6 +232,7 @@ export function mergeAppPrefs(base: unknown, patch: unknown): AppPrefs {
     // Per community: a patch's entry replaces only that community's.
     home: {
       hinted: a.home?.hinted || b.home?.hinted,
+      ambient: b.home?.ambient ?? a.home?.ambient,
       orgs: pruneHomeOrgs({ ...a.home?.orgs, ...b.home?.orgs }),
     },
   });

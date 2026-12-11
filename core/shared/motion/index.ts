@@ -26,6 +26,8 @@
 export * from "./kit";
 export * from "./kit-b";
 
+import { SPRING, springLinear, type SpringName } from "./spring";
+
 export const EASING = {
   spring: "cubic-bezier(0.36, 0.66, 0.04, 1)",
   springOut: "cubic-bezier(0.32, 0.72, 0, 1)",
@@ -63,6 +65,33 @@ export const DURATION_VARS: Record<DurationName, string> = {
   panel: "--motion-panel",
   fade: "--motion-fade",
 };
+
+/**
+ * The spring tokens (docs/plan-ux-rollout.md W0.2): each SPRING preset is
+ * published in variables.css as a `linear()` curve and its settle duration,
+ * inside `@supports (transition-timing-function: linear(0, 1))`, and there
+ * `--spring` / `--spring-out` read them. The cubic-béziers in EASING stay the
+ * fallback. `springTokenCss` is the generator; the twin test compares.
+ */
+export const SPRING_TOKEN_SAMPLES = 40;
+
+export const SPRING_VARS: Record<SpringName, { easing: string; duration: string }> = {
+  smooth: { easing: "--spring-smooth", duration: "--spring-smooth-ms" },
+  snappy: { easing: "--spring-snappy", duration: "--spring-snappy-ms" },
+  lift: { easing: "--spring-lift", duration: "--spring-lift-ms" },
+};
+
+/** Which spring each curve token points at where `linear()` is supported. */
+export const EASING_SPRINGS: Partial<Record<EasingName, SpringName>> = {
+  spring: "smooth",
+  springOut: "snappy",
+};
+
+/** The CSS values a spring token is published with. */
+export function springTokenCss(name: SpringName): { easing: string; duration: string } {
+  const { easing, duration } = springLinear(SPRING[name], SPRING_TOKEN_SAMPLES);
+  return { easing, duration: `${duration}ms` };
+}
 
 /** True when the user asked the OS for less motion. SSR-safe (false). */
 export function prefersReducedMotion(): boolean {

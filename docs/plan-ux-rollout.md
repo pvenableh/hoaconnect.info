@@ -1,0 +1,750 @@
+# Plan: bring the new home's UX to the rest of the app
+
+_Drafted 2026-12-11 on local `main` at `aa891b35`, revised the same day at `6a052aba` after the owner's
+decisions (below). Plan only; nothing here is built. The follow-on that `docs/plan-home-hybrid.md`
+("Owner decisions (2026-12-11)", last bullet) asks for. Read with `docs/ux-standards.md` (the rules and
+audits) and `docs/plan-calm-shell.md` (the shell, closed)._
+
+**The idea in one line.** Every page is designed for the phone first and scales up: the home's look
+and motion (springs, receding sheets, large titles, grouped inset lists, pressed states) go
+everywhere; its gestures go only where the job is clearing small decisions; admins and managers get
+phone versions of the things they do away from a desk (approve, reply, look up, send a notice, check
+who paid), while the desk keeps everything it has; a short, explicit list of editors is "view and
+approve on the phone, edit on a computer".
+
+**Start with:** `Run wave 0 of docs/plan-ux-rollout.md. Read that file's "Owner decisions", sections 0, 2 and 4, and only the files wave 0 names; commit each step to local main, no push.`
+
+---
+
+## Owner decisions (2026-12-11)
+
+These win over any earlier text in this plan that disagrees.
+
+1. **Card stack beyond the home:** an opt-in `Review one by one` mode on **board approvals and tasks
+   only**. Never on Requests or Members, and not on any admin or manager queue. (Settles the former
+   D1 and removes its owner stop, formerly W3.2.)
+2. **Records on a phone:** **full pages** with the push transition, as today's URLs. Desktop keeps the
+   slide-over from a list. (Settles the former D2.)
+3. **Admin and manager pages:** **phone-first redesigns**, not motion and headers only. Every admin and
+   manager page is designed for 375 px first and keeps its desktop strengths (multi-column, slide-over
+   records, tables, keyboard). Pages where a phone editor is not worth building are listed as explicit
+   exceptions (section 2.8) for the owner to confirm. (Reverses the former D4 default; waves 5 to 12
+   are new.)
+
+4. **D7, the exception list:** accepted as section 2.8 lists it. Those pages are "view and approve on
+   the phone, edit on a computer".
+5. **D8, phone notices:** accepted. A separate plain `NoticeComposer` for phones; designed emails stay
+   computer-only.
+
+6. **D3, swipe verbs:** accepted as section 2.3 lists them, with its exclusions (never money, never
+   Members or Units, never on desktop, every swipe also in the row's ⋯ menu).
+7. **D5, profile and account:** yes, in the settings shape. W4.6 does not stop for the owner.
+8. **Run:** waves 0 to 12 run back to back, each after the previous wave's check passes.
+9. **D6, `Add to home` from hub charts:** skipped. W12.4 is not built; tiles are added only from the
+   home's catalog.
+
+No owner decisions remain open. Wave 0 landed on 2026-12-11 (run log, section 7).
+
+---
+
+## 0. What exists on `main` today
+
+The home build (`docs/plan-home-hybrid.md` (f)) has landed through **step 17** (deletions,
+`dcb09cf6`) plus the ambient background, back and switchable per account (`85b25cf5`), and fixes
+after it (`28ab46a6` … `6a052aba`). A few fix commits may still land, and `useHomeTiles.ts` and its test
+have uncommitted edits from that session; this plan touches neither.
+
+| Primitive | Where | State | Reuse here |
+|---|---|---|---|
+| Spring solver, presets, `springEase`, `springLinear` | `core/shared/motion/spring.ts` | committed | W0.2 turns it into CSS tokens |
+| Card swipe decisions, `rubberBand`, `peekPose`, edge dead zone | `core/shared/motion/kit-b.ts` | committed | review mode, swipe rows |
+| Row swipe (`swipeIntent`, `swipeSettle`, `SWIPE_*`) + `useSwipeRow` | `kit-b.ts`, `core/app/composables/useSwipeRow.ts` | exists; **no user left** (`AcknowledgeRow` went in step 17; only `ui-kit.vue` shows it) | W0.3 gives it a component |
+| `HomeCardStack` (generic, HOA-agnostic: `items`, `label`, `groupOf`, `leaves`; emits `do`/`later`/`undo`/`fan`) | `app/components/Home/CardStack.vue`, used by `Home/Page.vue` | committed | W0.1 moves it to `App/` |
+| `NeedCard`, `CaughtUp`, `useNeeds`, `Page`, `NewMenu`, `WhatsNew`, ambient | `app/components/Home/`, composables | committed | home only |
+| Verb sheets: `PaySheet`, `VoteSheet`, `SignSheet`, `ApproveSheet`, `WhoSheet` (who has not acknowledged or signed), `Rsvp`; verbs `useAcknowledge`, `useApprovalDecide` | `app/components/Home/`, composables | committed | waves 1, 3, 6 open them from list pages |
+| `Home/TaskRow.vue` | still used by `/tasks` | kept by step 17 | W3.3 replaces it |
+| Tiles: `Tile`, `TileRow`, `TileCatalogSheet`, `useHomeTiles` | `Home/`, composables | committed (`35fb0408`), edits in flight | home only; optional link W12.4 |
+| `AppBottomSheet` with detents and **page recede on by default** (`recede: true`); off under reduced motion, the desktop dialog and `html.lite` | `app/components/App/BottomSheet.vue` | committed | already app-wide: 68 files use the sheet |
+| `html.lite` low-end fallback | `core/shared/motion/lite.ts`, `core/app/plugins/lite.client.ts` | committed | every wave respects it |
+| Tile lift and jiggle CSS | `core/app/assets/css/earnest-ui.css` | committed | home only |
+| Large collapsing title (`6a052aba`: the bar's label now waits for the collapse) | `AppPageHeader` → `AppHeaderOutlet` | exists | every page on `AppPageHeader` already has it |
+| Grouped inset lists | `AppGroupedList` / `AppGroupedRow` | exists, 14 files | the default phone list |
+| Resource scaffold: search, one status filter, **phone filters body inline**, **`#bulk` slot with a checkbox column and a selected-count bar**, row opens the panel | `app/components/App/ResourceIndex.vue` (4 users), `AppResourceRecordPage` (2) | exists | wave 5 makes selection, filters and records phone-first |
+| Tables with phone stacking (`stack`, `hideOnMobile` per column) | `AppDataTable` + `data-table-stack.ts`, 14 files | exists | W5.3 turns it into one phone-columns contract |
+| Slide-over records | `AppSlideOverStack` + `panels/` (request, approval, task, charge, responsibility) | exists | desktop only for records (decision 2) |
+| App-wide keys and the ⌘/ list | `AppKeyboardShortcuts`, `core/shared/shortcuts` | exists | W5.5 adds list keys |
+
+---
+
+## 1. Inventory of page types
+
+172 route files under `app/pages/`: **128 inside a community** (`[slug]/`: 43 shared and resident, 67
+admin, 18 manager) and **44 outside** (auth, `/ops` and billing, public and legal pages, org pickers,
+account, legacy redirects, `ui-kit`). Of the 67 admin routes, **9 are redirects** (`admin/index`,
+`announcements`, the four `admin/email/*`, `people`, `reporting`, `more`), so admins have 58 real
+pages; all 18 manager routes are real, and 10 of them render the same page component as an admin route
+(communications, meetings, pages, polls, presentations, receivables, spaces, QuickBooks). The 44
+outside are out of scope except `account.vue` and `support/*`. Counts are by my reading of each
+route's job (±2 per row).
+
+| Type | Resident & shared | Admin | Manager | Total | Examples |
+|---|---|---|---|---|---|
+| **Home / hub / redirect** | 3 | 2 (+7 more redirects counted in their types) | 1 | **6** | `index`, `feed`, `manage/index` |
+| **Lists** | 15 | 18 | 5 | **38** | `documents`, `polls`, `vendors`; `admin/members`, `units`, `users`, `teams`, `files`; `manage/directory` |
+| **Records** | 12 | 5 | 1 | **18** | `requests/[id]`, `polls/[id]`; `admin/units/[id]`, `admin/requests/[id]`; `manage/inquiries/[id]` |
+| **Queues** | 4 | 4 | 1 | **9** | `approvals`, `tasks`; `admin/approvals`, `admin/requests`, `admin/moderation`, `admin/leads`; `manage/inquiries` |
+| **Forms and editors** | 4 | 8 | 5 | **17** | `request-join`; `communications/compose`, `pages/[page]`, `presentations/[id]`, `spaces/maps/[id]`, `meetings/minutes/[id]`, `polls/[id]` |
+| **Settings** | 1 | 11 | 0 | **12** | `profile`; `admin/settings/*` (10), `site-preview` |
+| **Money** | 4 | 10 | 2 | **16** | `payments`, `ledger`; `admin/payments`, `charges/[id]`, `expenses`, `receivables`, `bank`, `quickbooks` |
+| **Messages** | 0 | 9 | 3 | **12** | `admin/channels`, `communications/*` (the Messages rail app) |
+
+The biggest admin page components, which drive the cost: `EmailComposePage` 2,104 lines,
+`MembersPage` 1,919, `StorageManagerPage` 1,093, `EmailDetailPage` 941, `MeetingsAdminPage` 939,
+`UsersPage` 897, `DocumentsPage` 884, `SettingsPropertyManagementPage` 797, `admin/payments/index`
+598, `UnitsPage` 553.
+
+### Which home pattern applies, by type
+
+| Type | Stack | Swipe rows | Sheets | Large title | Grouped inset list | Springs / recede | Tiles |
+|---|---|---|---|---|---|---|---|
+| Lists | **No** (scan, search, compare) | Only a reversible verb (messages read/mute). Never members, documents, vendors | Filter, sort, create, quick edit | Yes | **Yes** on phones | Yes | No |
+| Records | No | No | The record's verbs | Yes | Fields as grouped rows on phones | Yes; push | No |
+| Queues | **Board approvals and tasks only**, opt-in (decision 1) | Yes for instant reversible verbs and verbs that open a sheet | The decision | Yes | Yes | Yes | No |
+| Forms and editors | No | No | Short forms yes; editors are pages, or exceptions (2.8) | Forms yes, editors no | Form sections on phones | Springs | No |
+| Settings | No | No | Edit one field group | Yes | **Yes** | Springs | No |
+| Money | No (board money approvals is a queue) | **Never** | Pay, record a payment, remind, approve | Yes | Yes on phones; tables at desk | Springs | No (Money keeps its stat cards at desk) |
+| Messages | No | Channels: read, mute | Info, members, new channel | List yes, thread no | Channel list | Springs, push | No |
+
+**Where a pattern would hurt** (so nobody "finishes the job" later):
+- **A stack on Requests, Inquiries, Members or any admin queue** (decision 1). A request needs a
+  written reply; a member is looked up, not cleared.
+- **Swipe rows on any money row or on desktop.** Desktop rows show their ⋯ at rest (`hover-reveal`).
+- **Tiles anywhere but the home.** One place for numbers you chose.
+- **Collapsing titles in editors and threads.** They need the bar.
+- **A phone editor for a designed artefact** (an email layout, a landing page, a space map, a slide
+  deck): the exception list, 2.8.
+
+---
+
+## 2. The rules
+
+These go into `docs/ux-standards.md` as a "Phone-first, gestures and motion" block in W0.6.
+
+### 2.1 The stack
+Opt-in `Review one by one` on board money approvals (`/approvals`) and my tasks (`/tasks`) only
+(decision 1). The page's default is the list; leaving the mode returns to the same scroll. Every rule
+in the home plan (b) holds: a button for every gesture, money and destructive verbs open a sheet,
+instant verbs commit late with a 6 s Undo, 28 px edge dead zones, reduced motion swaps instantly.
+
+### 2.2 Sheet versus page
+- **Sheet** (`AppBottomSheet`; a centred dialog on desktop): a task under a minute that returns you
+  where you were. Pay, vote, sign, RSVP, approve or decline, new request, assign, remind, record a
+  payment, filter and sort, edit one group of fields, pick a person, audience or file. Medium detent
+  for a choice or confirm, large for a form.
+- **Page**: anything with a URL worth sharing or returning to, anything longer than a screen, every
+  editor, every settings section. **On phones a record is always a page** (decision 2): a row that opens
+  a slide-over at the desk navigates to the record's route below 768 px. Panels with no route of their
+  own (approval, task) open as a sheet, since they are a verb, not a record.
+- A sheet never opens a page beneath itself and may open one nested sheet (only the first recedes the
+  page).
+
+### 2.3 Swipe actions on rows
+- Phone lists only, at most two actions per row, each **reversible and instant with Undo, or opening a
+  sheet**: channel read/mute, task done, feed read; admin: profile-change **Approve** (instant, late
+  commit, Undo) and **Decline** (sheet with reason), request **Assign** (sheet) and **Close** (instant,
+  Undo; reopen exists), moderation **Hide** (instant, Undo), email draft **Delete** (Undo), scheduled email
+  **Unschedule** (back to drafts).
+- **Never** money (no Remind or Record on a swipe; they are sheets from the row's ⋯ or the record),
+  never Members or Units, never on desktop. Every swipe action is also in the row's ⋯ menu.
+- One component, `AppSwipeRow` (W0.3).
+
+### 2.4 Tiles
+Home only. Optional `Add to home` from a hub chart's ⋯ (W12.4, D6).
+
+### 2.5 Large collapsing titles
+Every page on `AppPageHeader` (the `page-h1` ratchet, 28 today, is the work list), except editors and
+threads.
+
+### 2.6 Springs
+Motion reads tokens (`easing` ratchet 16). W0.2 adds `linear()` spring tokens from `spring.ts` and
+points `--spring` / `--spring-out` at them under `@supports`. Transform and opacity only. Reduced
+motion: instant. `html.lite`: springs stay, recede and jiggle go, bars solid.
+
+### 2.7 Phone-first, desk-complete
+A page is laid out for 375 px first, then gains columns. What the phone leads with is the page's most
+likely phone job (per type, section 2.9). The desk **keeps**: tables with every column and sort,
+two-pane list and slide-over, board (Kanban) views, drag and drop, checkbox bulk select, keyboard
+shortcuts, charts. Nothing an admin does at a desk today goes away or moves behind a tap.
+
+### 2.8 The exception list: view and approve on the phone, edit on a computer (D7)
+
+Below 768 px these pages show a read-only view, the verbs that make sense away from a desk, and one
+line "Edit this on a computer" with `Copy link`. No phone editor is built.
+
+| Page (route) | On the phone | Why not a phone editor |
+|---|---|---|
+| Designed email (`EmailBuilderRoot` in `communications/compose`, admin and manager) | Preview, recipients, Send, Schedule, Unschedule. **Plain notices are phone-native** (W9.1, D8) | Block layout editing at 375 px is a desktop tool squeezed |
+| Community page editor (`admin/pages/[page]`, `manage/pages/[page]`) | Preview, Publish / Unpublish | Block editor |
+| Site and landing builder (`admin/settings/site`) | Preview, Publish | Block editor with a live canvas |
+| Presentation editor (`admin/presentations/[id]`, `manage/presentations/[id]`) | Present, view | Slide canvas |
+| Space map editor (`admin/spaces/maps/[id]`, `manage/spaces/maps/[id]`) | View the map | Drawing canvas; bookings themselves are phone-first (W11.5) |
+| Decision and poll editor (`admin/polls/[id]`, `manage/polls/[id]`) | Results, Publish a prepared draft, Close, Extend | Ballot design, eligibility and rules are a long form |
+| Minutes editor (`admin/meetings/minutes/[id]`) | Read, Approve minutes | Long rich-text document |
+| Governing review, upload, audit (`governing/review/[document]`, `governing/upload`, `governing/audit`) | Read the flags and the summary | Side-by-side document review |
+| Bank feed matching and bank settings (`admin/bank`, `admin/settings/bank`) | Balance, unmatched count | Two-sided matching table |
+| QuickBooks (`admin/quickbooks`, `admin/settings/quickbooks`, `manage/quickbooks`) | Connection status, last sync, errors | Customer and account mapping tables |
+| Funds settings and financial report builder (`admin/settings/funds`, `admin/financial-reports`) | Read the reports | Fund allocation and report setup |
+| Member import (CSV) and bulk unit add (`Members/ImportSheet`, `units/BulkAddSheet`) | "Import from a computer" in ⋯ | Pasting a spreadsheet |
+| Domains, data export and import, connections (`admin/settings/domains`, `data`, `connections`) | Status | DNS records and file handling |
+| Responsibilities map (drag to assign, `Responsibilities/Map.vue`) | The list view assigns through a sheet | Drag canvas |
+| Email templates and audience segments (edit) | Pick a template, use a segment | Template design, segment rules |
+| Storage organisation (bulk move, categories manager) | Browse, upload one file, share | Tree editing |
+
+### 2.9 Phone-first design, by admin and manager page type
+
+| Type (pages) | The phone leads with | Wide table → phone list | Sheets and swipes | Bulk and filters on a phone | The desk keeps |
+|---|---|---|---|---|---|
+| **Queues** (`admin/requests`, `manage/inquiries`, `admin/approvals`, `admin/moderation`, `admin/leads`, `/approvals`) | What waits longest on **me**: a tab line of three (`Open · Mine · Waiting`, counts as plain numbers), sorted oldest past SLA first | Row = title, unit or person, age ("3 d"), status dot, assignee initials. Category, created date, channel, priority move into the record | Request: Assign (sheet), Close (Undo). Profile change: Approve (Undo), Decline (sheet). Moderation: Hide (Undo), Keep. Leads: none (call and email buttons in the record) | `Select` (header ⋯, or long press) enters selection; a bar above the tab bar carries ≤ 3 verbs (Assign, Close, Approve) and ⋯; `Done` leaves. One `Filter` button opens a medium sheet with filters **and sort**; applied filters show as removable chips under the search | List + slide-over side by side, the Requests board view and the drag-to-person strip, checkbox column, `j`/`k`/`Enter`/`x`/`/` keys (W5.5), `r` reply and `a` assign in a request (W7.5) |
+| **Tables** (charges, schedules, activity, expenses, receivables tabs, email activity, AI spend, storage) | The filter the job needs (this period, unpaid, submitted) already applied | **Survive**: the identity (member, title), the amount right-aligned in tabular numerals, the status dot, and one meta line of at most two facts (due date, unit). **Move into the record**: category, method, fund, frequency, memo, created by, reference numbers, every Actions column | The row opens the record; actions live in the record and the row's ⋯ | Selection as queues; sort in the Filter sheet; pagination becomes "Show more" | Every column, sortable headers, column actions, checkbox bulk |
+| **Records** (`units/[id]`, `requests/[id]`, `inquiries/[id]`, `teams/[id]`, `projects/[id]`, `responsibilities/[id]`, `charges/[id]`, a member) | Title, status word and **the one verb** pinned in a bar above the tab bar (Reply, Record payment, Mark done); people get Call · Text · Email buttons (`AppContactActions`) | Fields as grouped rows; long histories collapse to the latest three with "Show all" | Every edit is a sheet for its group; secondary verbs in ⋯ | — | Two columns (the record and a side column of facts), opened as a slide-over from the list |
+| **Editors** | The exception list (2.8): view, preview, approve, publish | — | Publish, Close, Approve as sheets with a confirm | — | The full editor |
+| **Money** (`admin/payments`, `receivables`, `expenses`, `ledger`, `financial-reports`, `ai-spend`) | **Who has paid this period**: one facts sentence ("31 of 40 households paid · $3,465 outstanding"), then the unpaid households first | As tables: household, amount, days late; method and charge breakdown move into the charge record | Remind (sheet: preview, recipient count, Send), Record a payment (`RecordPaymentSheet`), New expense with a receipt photo (sheet, camera input). **No money on a swipe** | Select unpaid households → `Remind selected` (sheet with the count and a confirm). Filters: period, status | `AppStatBand` stat cards, the income-vs-expenses chart (already in `AppPhoneFold` on phones), tables, ledgers, reports |
+| **Settings** (`admin/settings/*`) | The settings hub as a grouped inset list (iOS Settings); a section page is grouped rows | — | A field group edits in a sheet; switches stay inline (`AppSwitch`, ticks on iPhone) | — | The same pages, wider; no second layout |
+| **Member management** (`members`, `units`, `users`, `teams`, `manage/directory`, vendors) | **Look someone up**: a sticky search, then an A–Z grouped list (name, unit, residency word, status dot) | Members' five views become a tab line of two (`Members · Pending`) plus the Filter sheet (status, onboarding state, unlinked, sort); balance and board office move into the record | Add member / Invite (the split button, each a sheet), Resend an invitation (⋯), board terms (`BoardTermSheets`). No swipe | Selection for Invite selected and Resend selected. Import is an exception | The roster table, every view as today, checkbox bulk, Import |
+| **Email composing** (`communications/*`, `manage/communications/*`) | **Send a notice**: `New notice` opens the phone composer (To, Subject, Body, attachment, Send now / Schedule / Save draft). The list leads with `Sent · Scheduled · Drafts` | Sent rows: subject, when, open rate as meta; recipients and bounces move into the email's page | Audience picker, schedule, preview and the send confirm (with the recipient count) are sheets; swipe Delete on drafts, Unschedule on scheduled | Filter by audience and date in the sheet | The designed-email builder, templates, audience segments, the activity table |
+
+---
+
+## 3. Per-role impact
+
+| Role | Device | What changes for them | Waves |
+|---|---|---|---|
+| **Owner, tenant** | Mostly phone | Pay, request, vote, RSVP and acknowledge open the home's sheets from every page; grouped lists; messages with swipe; profile in the settings shape (D5) | 0 to 4 |
+| **Board member** | Phone and laptop | Money approvals with `Review one by one`; ledger and financials readable on a phone; who-has-paid and member lookup when they also hold admin-like grants | 3, 6, 10 |
+| **Team / committee** | Phone | Tasks: swipe to done and review mode; their delegated area pages follow the admin waves | 3, 11 |
+| **Manager** | Desk, and the phone between buildings | Inquiries as a phone queue (reply, assign, close), the cross-community directory for lookups, notices from the phone, receivables (record a check). The desk keeps the list and slide-over, the board view, the keys | 5 to 10 |
+| **Admin** (often a volunteer board officer, at work or at home) | Desk for setup; **phone for the day-to-day** | Approve, reply, look up, send a notice, check who paid, all from a phone; editors stay at the desk (2.8). The desk loses nothing (2.7) | 5 to 12 |
+| **Operator (`/ops`)** | Desk | Out of scope | — |
+
+---
+
+## 4. The rollout
+
+Each code step is **one commit** on local `main` (a wave check commits only the fixes it makes), no
+push, tests green, never touching `app/components/ui`, never raising an audit baseline (lower it in the
+same commit). Per the perf note: route-specific tests and `pnpm audit:all` per commit; full suite and
+typecheck once per wave, in its check. Every page step walks its page at 375 and 1440 and runs
+`pnpm check:phone` on it. "‖" = can run in a parallel session (disjoint files); no mark = after the step
+above it.
+
+**Order.** Waves 0 to 4 are residents (highest traffic). Waves 5 to 12 are admins and managers, ordered
+by what they most plausibly do from a phone: approve (6), reply to a request (7), look up a member or
+unit (8), send a notice (9), check who has paid (10), run the community (11), then settings and the
+exceptions (12). After wave 0, the admin lane (5 onward) can run beside the resident lane; the file
+overlaps are named on the steps that have them.
+
+### Wave 0: shared foundations
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W0.1 | Move the generic stack to `App/` as `AppCardStack`; the home imports it; no behaviour change | `Home/CardStack.vue` → `App/CardStack.vue`, `Home/Page.vue`, `tests/components/home-card-stack.test.ts` → `app-card-stack.test.ts` | the moved test; `unresolved-components` | — |
+| W0.2 | Spring tokens from `spring.ts` in `variables.css`; `--spring` / `--spring-out` point at them under `@supports`; a twin test | `core/app/assets/css/variables.css`, `core/shared/motion/index.ts` | `tests/shared/motion-tokens.test.ts`, `audit:easing` | ‖ |
+| W0.3 | `AppSwipeRow`: leading or trailing actions (`{ label, icon, tone, run, undo?, opensSheet? }`, at most two, no `money` by type), the ⋯ twin, keyboard, edge dead zone, one delegated pointer listener per list | `app/components/App/SwipeRow.vue`, `useSwipeRow.ts`, `ui-kit.vue` | `tests/components/app-swipe-row.test.ts` | ‖ |
+| W0.4 | `AppReviewMode`: the `Review one by one` button and the full-screen stack around `AppCardStack` | `app/components/App/ReviewMode.vue` | `tests/components/app-review-mode.test.ts` | after W0.1 |
+| W0.5 | Recede sweep: the 68 `AppBottomSheet` users at 375; `:recede="false"` where a sheet opens from a slide-over, a dialog, a canvas or another sheet; fix cards inside sheets (`overlay-boxes`) | the offending users (expect ≤ 10) | `tests/components/BottomSheet-recede.test.ts` (nested case) | ‖ |
+| W0.6 | Rules into `docs/ux-standards.md` (section 2, condensed, with the exception list) | docs | — | ‖ |
+| W0.7 | Wave check | — | full suite, typecheck | last |
+
+### Wave 1: resident money and requests
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W1.1 | `/payments`: balance in the header meta, `Pay` opens `HomePaySheet`; history grouped by month on phones | `app/pages/[slug]/payments/index.vue` | `tests/components/resident-payments.test.ts` | ‖ |
+| W1.2 | `/payments/[id]`: receipt as grouped rows | `payments/[id].vue` | route test | after W1.1 |
+| W1.3 | `/requests`: grouped rows with `AppStatusDot`; `New request` stays the large sheet | `requests/index.vue`, `app/components/requests/RequestList.vue` | `tests/components/request-list.test.ts` | ‖ |
+| W1.4 | `/requests/[id]`: grouped fields, reply composer pinned with safe area, photos viewer sheet | `app/components/requests/RequestDetail.vue`, `requests/[id].vue` | `request-detail` test | after W1.3 |
+| W1.5 | `/polls`, `/polls/[id]`: `Vote` opens `HomeVoteSheet` | `polls/index.vue`, `polls/[id].vue`, `app/components/decisions/DecisionCard.vue` | `polls` test | ‖ |
+| W1.6 | `/meetings`: `RSVP` opens `HomeRsvp`; grouped by month | `app/components/pages/MeetingsPage.vue` | `meetings-page` test | ‖ |
+| W1.7 | `/documents`: grouped list; pending acknowledgment or signature shows its verb | `MemberDocumentsPage.vue`, `documents/[id].vue` | `member-documents` test | ‖ |
+| W1.8 | Wave check: owner and tenant walk at 375, reduced motion, keyboard at 1440 | — | full suite once | last |
+
+### Wave 2: messages and the building feed (every role)
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W2.1 | Channel list on phones: grouped rows, `AppSwipeRow` (read, mute), push into the thread; desktop two-pane unchanged | `app/components/channels/ChannelsList.vue`, `ChannelsWorkspace.vue` | `channels-list` test | — |
+| W2.2 | Thread: compact bar title, composer pinned, attachments and members as sheets (`ChannelMembersPanel` dialog → `AppBottomSheet`) | `ChannelThread.vue`, `ChannelEditor.vue`, `ChannelMembersPanel.vue` | `form-dialogs` stays 0 | after W2.1 |
+| W2.3 | `/feed` (its own page since `ddb403f6`) and `announcements/email/[id]` | `app/components/feed/ActivityFeed.vue`, `FeedItem.vue`, `announcements/email/[id].vue` | `feed` test | ‖ |
+| W2.4 | `support/*`: the thread rules | `app/components/Support/*`, `app/pages/support/*`, `[slug]/support/[id].vue` | route test | ‖ |
+| W2.5 | Wave check | — | full suite once | last |
+
+### Wave 3: board and team queues
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W3.1 | `/approvals` (board money approvals): list default; `Review one by one` with `useApprovalDecide` and `HomeApproveSheet`; Decline only inside the sheet | `app/pages/[slug]/approvals.vue` | `approvals-review` test (money never on a swipe) | ‖ |
+| W3.2 | `/tasks`: `AppSwipeRow` (done, late commit, Undo) replaces `HomeTaskRow`; `Review one by one`; delete `Home/TaskRow.vue` | `tasks/index.vue`, `Home/TaskRow.vue` | `tasks` test (Undo makes no write) | ‖ |
+| W3.3 | `/board`, `/ledger`, `/financials`: grouped roster, ledger and statements as phone lists (W5.3's contract if landed, else `stack`) | `board.vue`, `BoardMembersSection.vue`, `CommunityLedgerPage.vue`, `MemberFinancialsPage.vue` | `check:phone` | ‖ |
+| W3.4 | Wave check, board and team personas at 375 | — | full suite once | last |
+
+### Wave 4: the resident remainder (all ‖)
+
+| Step | Pages |
+|---|---|
+| W4.1 | `ideas/index`, `ideas/[id]` |
+| W4.2 | `projects/index`, `projects/[id]` |
+| W4.3 | `vendors/index`, `responsibilities/index`, `security/index` |
+| W4.4 | `rules/index`, `governing/index`, `governing/[document]`, `governing/overview`, `provisions/[id]`, `governing/search` |
+| W4.5 | `spaces/index` (map full-bleed, list as a medium sheet) |
+| W4.6 | **⏸ Owner, D5**, then `profile/index.vue` (583 lines) and `account.vue` in the settings shape |
+| W4.7 | Wave check |
+
+### Wave 5: admin phone foundations
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W5.1 | Phone selection: `Select` in the header ⋯ and long press enter it; `AppSelectionBar` above the tab bar (≤ 3 verbs + ⋯, count, `Done`); the desk's checkbox column unchanged | `app/components/App/ResourceIndex.vue`, new `App/SelectionBar.vue` | `tests/components/app-selection-bar.test.ts` (enter, act, Done, Esc, live region) | — |
+| W5.2 | `AppFilterSheet`: ResourceIndex's inline phone filters move into a medium sheet with sort; applied filters as removable chips (`allow-pill: selected-filter chip`); the desk keeps its Filters control | `ResourceIndex.vue`, new `App/FilterSheet.vue` | `app-filter-sheet` test; `pill-budget`, `filter-pills` not up | after W5.1 |
+| W5.3 | Phone columns contract: `AppDataTable` takes `phone: { primary, trailing, status, meta: [≤ 2] }`, replacing per-page `stack` and `hideOnMobile` (both still read for one wave); "Show more" for pagination on phones | `App/DataTable.vue`, `App/data-table-stack.ts` | `tests/shared/data-table-stack.test.ts` (table-tested resolution) | ‖ |
+| W5.4 | Records on phones: `AppResourceRecordPage` gains the pinned verb bar and ⋯; `AppContactActions` (Call, Text, Email via `tel:`, `sms:`, `mailto:`); a panel row navigates to its record route below 768 px (approval and task panels open as sheets) | `App/ResourceRecordPage.vue`, new `App/ContactActions.vue`, `App/SlideOverStack.vue`, `app/components/panels/registry.ts` | `app-record-page` test; `slide-over-phone-route` test | ‖ |
+| W5.5 | Desk list keys: `j`/`k` move, `Enter` open, `x` select, `/` search, `Esc` close, listed in the ⌘/ sheet | `ResourceIndex.vue`, `core/shared/shortcuts` | `tests/shared/shortcuts.test.ts` additions | after W5.2 |
+| W5.6 | Wave check: the four primitives in `ui-kit.vue` at 375 and 1440, keyboard only, reduced motion | — | full suite once | last |
+
+### Wave 6: approve
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W6.1 | `/approvals` for admins and managers with `money:read`: the desk becomes two-pane (list, detail with who signed); phone as W3.1 without the review mode for non-board roles | `approvals.vue` | `approvals` test (rule waits on me first) | after W3.1 |
+| W6.2 | `admin/approvals` (profile changes): rows show who and what changed ("Mailing address → 12 Elm St"); swipe Approve (late commit, Undo), Decline (sheet, reason); `Approve selected`; the desk: table + diff panel | `app/pages/[slug]/admin/approvals/index.vue` | `profile-approvals` test (Undo inside the window writes nothing; bulk approve) | ‖ |
+| W6.3 | `admin/moderation`: reported item preview in a sheet; swipe Hide (Undo), Keep | `app/components/moderation/ModerationQueue.vue`, `ideas/IdeaReportsSection.vue`, `admin/moderation/index.vue` | `moderation-queue` test | ‖ |
+| W6.4 | Wave check: admin and board-seat personas, approve a payment and a profile change on a 375 phone | — | full suite once | last |
+
+### Wave 7: reply to a request
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W7.1 | `admin/requests`: `Open · Mine · Waiting` tab line, oldest past SLA first; rows per 2.9; swipe Assign (person sheet, the existing Move-to picker) and Close (Undo); selection for Assign and Close; the board view and drag-to-person strip render at 1024 px and up only | `admin/requests/index.vue`, `RequestList.vue`, `RequestBoard.vue` | `admin-requests` test (board hidden < 1024, swipe twins) | after W1.3 |
+| W7.2 | Staff side of `RequestDetail`: pinned Reply with an internal-note switch, status and assignee as sheets, photos | `RequestDetail.vue`, `admin/requests/[id].vue` | `request-detail-staff` test | after W1.4, W7.1 |
+| W7.3 | `manage/inquiries`: the same list across communities (community as the meta line), violation create stays the sheet | `manage/inquiries/index.vue` | `manager-inquiries` test | after W7.1 |
+| W7.4 | `manage/inquiries/[id]` on the staff `RequestDetail` | `manage/inquiries/[id].vue` | route test | after W7.2 |
+| W7.5 | Desk keys in a request: `r` reply, `a` assign, `c` close; the slide-over's `RequestPanel` | `app/components/panels/RequestPanel.vue`, `core/shared/shortcuts` | shortcuts test | ‖ after W5.5 |
+| W7.6 | Wave check: admin and manager at 375 and 1440 | — | full suite once | last |
+
+### Wave 8: look up a member or unit
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W8.1 | Split `MembersPage.vue` (1,919 lines) into `Members/Roster.vue`, `Members/PendingInvites.vue`, `Members/RosterFilters.ts` (pure); **no visual change** | `app/components/pages/MembersPage.vue`, new `app/components/Members/*` | existing members tests; new `tests/shared/roster-filters.test.ts` | — |
+| W8.2 | Members phone-first: sticky search, A–Z grouped list, `Members · Pending` + Filter sheet, Add / Invite sheets, selection for Invite / Resend selected, Import as an exception line; the desk keeps the table | `MembersPage.vue`, `Members/*` | `members-phone` test | after W8.1 |
+| W8.3 | The member record on phones: `AppContactActions`, units, balance (`money:read`), open requests, board terms (`BoardTermSheets`), each group edited in a sheet | `Members/*`, the member panel | `member-record` test | after W8.2 |
+| W8.4 | Units: `UnitsPage` A–Z list; `units/[id]` leads with residents and their contact buttons, balance, requests, vehicles and pets; `BulkAddSheet` an exception | `UnitsPage.vue`, `admin/units/[id].vue`, `app/components/units/*` | `units-phone` test | ‖ with W8.1 to W8.3 |
+| W8.5 | `UsersPage` (accounts and join requests): join requests as a queue with Approve in a sheet (it grants access), link-account sheet | `UsersPage.vue` | `users-page` test | ‖ |
+| W8.6 | `manage/directory`: cross-community lookup on the same list | `manage/directory/index.vue` | route test | ‖ |
+| W8.7 | Wave check: look up a resident and call them from 375 | — | full suite once | last |
+
+### Wave 9: send a notice
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W9.1 | `Communications/NoticeComposer.vue` (D8): To (audience sheet with the Audience presets), Subject, Body (`TiptapEditor`, plain marks), attachment, Send now / Schedule (sheet with `DateTimeInput`) / Save draft; the send confirm names the recipient count. Uses today's send and schedule routes. Desk: `New ▾ › Quick notice` | new `app/components/Communications/NoticeComposer.vue` | `notice-composer` test (confirm shows the count; schedule in the past refused) | — |
+| W9.2 | `EmailComposePage` below 768 px: a designed (block) email shows preview, recipients, Send / Schedule and the exception line; a plain draft opens `NoticeComposer` | `EmailComposePage.vue` (a branch at the top, not a rewrite), `admin/communications/compose.vue`, `manage/communications/compose.vue` | `email-compose-phone` test | after W9.1 |
+| W9.3 | `EmailPage`: `Sent · Scheduled · Drafts` as grouped rows with open rate; swipe Delete (drafts, Undo) and Unschedule | `EmailPage.vue` | `email-page` test | ‖ |
+| W9.4 | `EmailDetailPage`, `EmailActivityPage`: a facts sentence (sent, opened, bounced), recipients grouped, "Resend to unopened" as a sheet with a confirm; the activity table on the W5.3 contract | `EmailDetailPage.vue`, `EmailActivityPage.vue` | `email-detail` test | ‖ |
+| W9.5 | Templates and audience on phones: pick and use; editing is an exception | `EmailTemplatesPage.vue`, `admin/communications/audience/index.vue` | route test | ‖ |
+| W9.6 | Wave check: send a test notice to a demo audience from 375 (demo data only) | — | full suite once | last |
+
+### Wave 10: check who has paid
+
+| Step | What | Files | Tests | Lane |
+|---|---|---|---|---|
+| W10.1 | `admin/payments` phone lead: the facts sentence for this period, unpaid households first; Remind (sheet) and `Remind selected`; Record a payment (`RecordPaymentSheet`); stat band and chart stay at the desk (chart already in `AppPhoneFold`); tables on the W5.3 contract | `app/pages/[slug]/admin/payments/index.vue` | `admin-payments-phone` test (no money verb on a swipe; Remind confirm shows the count) | — |
+| W10.2 | `charges/[id]`: who paid, who has not, `ChargeCorrectionSheet` | `admin/payments/charges/[id].vue`, `Payment/ChargeCorrectionSheet.vue` | route test | after W10.1 |
+| W10.3 | Receivables: the Receive tab phone-first (record a check, close a deposit); Payments, Deposits, Aging as phone lists; Statements read-only | `ReceivablesPage.vue`, `app/components/Receivables/*` | `receivables-phone` test | ‖ |
+| W10.4 | Expenses: phone rows; `New expense` sheet with a receipt photo (`accept="image/*" capture`); row actions from the server's `row.actions` in the record and ⋯ | `admin/expenses/index.vue` | `expenses-phone` test | ‖ |
+| W10.5 | Admin ledger, financial reports, AI spend: read on phones (builder an exception) | `CommunityLedgerPage.vue` (after W3.3), `FinancialReportsPage.vue`, `AdminAiSpendPage.vue` | `check:phone` | after W3.3 |
+| W10.6 | Wave check: a board-treasurer persona checks who paid and records a check at 375 | — | full suite once | last |
+
+### Wave 11: run the community
+
+| Step | What | Files | Lane |
+|---|---|---|---|
+| W11.1 | `MeetingsAdminPage` (939): next meeting first (agenda, RSVP count, Send reminder sheet), New meeting sheet; minutes an exception | `MeetingsAdminPage.vue`, `admin/meetings/index.vue`, `manage/meetings/index.vue` | ‖ |
+| W11.2 | Projects, `projects/[id]`, teams, `teams/[id]` (`TeamManager`): grouped lists, task swipe done (`AppSwipeRow`), board view at the desk | `admin/projects/*`, `admin/teams/*`, `app/components/teams/TeamManager.vue`, `app/components/projects/*` | ‖ after W4.2 |
+| W11.3 | Responsibilities (list assigns through a sheet; map an exception), Boardroom, Activity | `admin/responsibilities/*`, `BoardroomPage.vue`, `AdminActivityPage.vue` | ‖ |
+| W11.4 | Documents admin and files: browse, upload one file from the phone, share link; categories and bulk move exceptions | `DocumentsPage.vue`, `DocumentsUploadPage.vue`, `StorageManagerPage.vue` | ‖ |
+| W11.5 | Spaces run (bookings), building access, vendors (`SettingsPropertyManagementPage`, 797), leads | `SpacesRunPage.vue`, `BuildingAccessPage.vue`, `SettingsPropertyManagementPage.vue`, `admin/leads.vue` | ‖ |
+| W11.6 | Wave check | — | last |
+
+### Wave 12: settings, the exceptions, and the close
+
+| Step | What | Files | Lane |
+|---|---|---|---|
+| W12.1 | Settings hub and organization settings as grouped rows, field groups in sheets (`settings-boxes` 12 → lower) | `SettingsHubPage.vue`, `SettingsOrganizationPage.vue`, `admin/settings/index.vue` | ‖ |
+| W12.2 | `AppDeskOnly`: the read-only phone shell with the page's away-from-desk verbs and "Edit this on a computer · Copy link"; applied to every page in 2.8 (about ten lines each) | new `App/DeskOnly.vue`, the 2.8 pages | ‖ |
+| W12.3 | `page-h1` sweep of what is left, one commit per app | the remaining pages | ‖ per app |
+| W12.4 | Optional (D6): `Add to home` in the hub glances' ⋯ | `Admin/MoneyGlance`, `RequestsGlance`, `PeopleGlance` | ‖ |
+| W12.5 | Final check: full suite, typecheck, `audit:all`, `check:phone --role` for admin, manager, owner, tenant, board, team at 375/768/1024/1440, light and dark, reduced motion, `html.lite` forced; screenshots in the scratchpad; run log appended here | — | last |
+
+### Parallel lanes, at a glance
+
+- Wave 0: W0.2, W0.3, W0.5, W0.6 at once; W0.1 → W0.4.
+- After wave 0, **two lanes**: residents (waves 1 to 4) and admin (wave 5, then 6 to 12). Cross-lane
+  waits: W6.1 after W3.1 (`approvals.vue`), W7.1 after W1.3 and W7.2 after W1.4 (`RequestList`,
+  `RequestDetail`), W10.5 after W3.3 (`CommunityLedgerPage`), W11.2 after W4.2 (projects).
+- Inside waves: wave 1 runs five sessions; waves 4, 11 and 12 nearly all at once; waves 8 to 10 run as
+  three side-by-side lanes once wave 5 lands (members, notices, money touch disjoint files).
+- Two sessions never write the same file; `docs/ux-standards.md` belongs to W0.6; each step lowers only
+  its own baselines, and a later commit rebases a number another lowered rather than raising it.
+
+### Where the owner decides
+
+| # | Decision | Default in this plan | When |
+|---|---|---|---|
+| ~~D1~~ | Stack beyond the home | **Decided:** board approvals and tasks only | — |
+| ~~D2~~ | Phone records | **Decided:** pages | — |
+| D3 | Swipe verbs (2.3: channels, tasks, feed; admin approve, decline, assign, close, hide, delete draft, unschedule) and no desktop swipe | As listed | Before wave 2 |
+| ~~D4~~ | Admin and manager | **Decided:** phone-first redesigns | — |
+| D5 | Profile and account in the settings shape | Yes | W4.6 |
+| D6 | `Add to home` from hub charts | Skip unless asked | W12.4 |
+| **D7** | **The exception list (2.8)**: which pages stay "view and approve on the phone, edit on a computer" | The sixteen rows of 2.8 | Before wave 5 (it shapes waves 9 to 12) |
+| **D8** | **Phone notices**: a separate plain `NoticeComposer` (sends a plain, branded email; designed emails stay desk-only) | Yes | Before wave 9 |
+
+---
+
+## 5. Costs and risks
+
+### The audit ratchets (`scripts/audit-all.ts`, 29 gates)
+
+| Audit | Baseline | What this plan does to it |
+|---|---|---|
+| `pill-budget` | 112 | Status is `AppStatusDot`; applied-filter chips carry `allow-pill: selected-filter chip`; tab lines replace view pills. Should **fall**, mostly in waves 7 to 9 (Members, Requests, Communications were the heaviest pages in the calm-shell counts). |
+| `filter-pills` | 4 | Filters move into `AppFilterSheet` (W5.2). Falls. |
+| `raw-buttons` | 283 | Swipe actions, the selection bar and contact buttons are `AppButton`/`ActionButton`; one `allow-raw-button` reason decided in W0.3. Falls. |
+| `overlay-boxes` | 20 | Content in the reused sheets is never `ios-card`; W0.5 checks. Falls. |
+| `settings-boxes` | 12 | W4.6, W12.1. Falls. |
+| `form-dialogs` | 0 (gate) | Every new form (notice, expense, record a payment, member edits) is in `AppBottomSheet`. Must stay 0; `EmailComposePage` has 4 `AppDialogContent` uses to watch in W9.2. |
+| `glass-content` | 0 (gate) | The selection bar is chrome (`allow-glass-chrome` with its reason); rows and cards are content. |
+| `card-anatomy` | 0 | Records use `AppGroupedRow`, not `CardHeader`/`CardFooter`. |
+| `easing` | 16 | `linear()` tokens are not counted; no per-use `cubic-bezier` fallbacks. |
+| `hover-reveal` | 0 (gate) | Desk row actions visible at rest. |
+| `native-dialogs` | 0 (gate) | Every confirm (send, remind, approve all) is `useConfirm()` or a sheet. |
+| `page-h1` | 28 | Falls each wave; W12.3 closes it. |
+| `empty-states`, `type-scale`, `heading-labels` | 49, 271, 2 | Fall where pages are rewritten. |
+| `unresolved-components` | 0 (gate) | W0.1's rename and W8.1's split update every tag in the same commit. |
+| `color-literals`, `css-colors`, `contrast-pairs`, `raw-switches`, `materials` | 524, 172, 0, 0, 0 | New tones are theme tokens; switches stay `AppSwitch`. |
+
+### Performance on low-end phones
+- **Springs are free at run time** once they are CSS tokens; no `requestAnimationFrame` loops anywhere
+  in this plan. Recede is already off under `html.lite`.
+- **Long admin lists on phones** (a 400-household roster, a year of charges): grouped rows are plain
+  DOM; swipe rows use one delegated listener; lists over ~150 rows render "Show more" in pages of 50
+  rather than all at once (W5.3), since `AppDataTable` paginates at the desk but phone stacks today
+  render every row given. No virtual scrolling library is added.
+- **No new reads.** Phone layouts reuse each page's data; record pages on phones read what the
+  slide-over reads. Directus reads serialise (~40 ms each); a step that adds a read says why. The
+  facts sentence on Payments comes from the rows the page already loads.
+- **Review mode** loads GSAP dynamically, as the home does. The standing cost is still
+  `core/app/plugins/gsap.client.js` registering six plugins at boot on every page; lazy registration
+  is a separate follow-up that would help every page here.
+- **Camera input** (W10.4, W11.4) is a native file input; images are resized before upload only if
+  the existing upload path already does (check in W10.4; do not add a client resizer in this plan).
+- Measure: `pnpm check:phone` per page step; a 4× CPU-throttled walk of `/payments`, `/requests`,
+  `admin/members` and `admin/payments` in their wave checks, comparing interaction latency before and after.
+
+### Other risks
+- **Size.** The admin half is larger than the resident half, and two pages (`MembersPage`,
+  `EmailComposePage`) are each about 2,000 lines. W8.1 splits Members before redesigning it; W9.2
+  branches Compose rather than rewriting it.
+- **Two layouts per page drift apart.** Phone-first means one component that gains columns, not a
+  phone page and a desk page. Where a page truly needs two layouts (Requests board), the desk-only part
+  is a child component rendered at a width, never a copy of the list.
+- **Desk regressions.** Each admin step's test covers the desk path (columns present, slide-over opens,
+  keys work) as well as the phone; the wave check walks 1440 as well as 375.
+- **Outward-facing sends from a phone** (notices, reminders, resend to unopened): every one ends in a
+  confirm sheet that names the recipient count; no send is on a swipe; tests assert the confirm.
+- **Inconsistency mid-rollout.** For a few weeks some pages will feel like the home and some will not;
+  the order puts each role's most frequent phone jobs first.
+- **Accessibility drift.** Every new primitive ships with keyboard and screen-reader tests; a page step
+  that adds a gesture without its twin fails review.
+
+---
+
+## 6. Size
+
+| Wave | Steps | New / changed code | Tests | Effort (agent sessions) |
+|---|---|---|---|---|
+| 0 Foundations | 7 | ≈ 550 new | ≈ 350 | medium, ~1 day |
+| 1 Resident money & requests | 8 | ≈ 900 changed | ≈ 300 | medium, ~1 day |
+| 2 Messages & feed | 5 | ≈ 500 changed | ≈ 150 | small-medium, ~½ day |
+| 3 Board & team queues | 4 | ≈ 400 changed, ≈ 150 deleted | ≈ 200 | small-medium, ~½ day |
+| 4 Resident remainder | 7 (1 owner stop) | ≈ 1,100 changed | ≈ 200 | medium, ~1 day |
+| 5 Admin phone foundations | 6 | ≈ 650 new (selection bar, filter sheet, phone columns, record page, contact actions, keys) | ≈ 400 | medium, ~1 day |
+| 6 Approve | 4 | ≈ 450 changed | ≈ 200 | small-medium, ~½ day |
+| 7 Reply to a request | 6 | ≈ 700 changed | ≈ 250 | medium, ~1 day |
+| 8 Look up a member or unit | 7 | ≈ 1,400 changed (Members split ≈ 600 of it) | ≈ 300 | medium-large, ~1½ days |
+| 9 Send a notice | 6 | ≈ 450 new (composer) + ≈ 700 changed | ≈ 250 | medium, ~1 day |
+| 10 Who has paid | 6 | ≈ 1,000 changed | ≈ 300 | medium, ~1 day |
+| 11 Run the community | 6 | ≈ 1,500 changed | ≈ 250 | medium-large, ~1½ days |
+| 12 Settings, exceptions, close | 5 | ≈ 150 new (`AppDeskOnly`) + ≈ 800 changed | ≈ 150 | medium, ~1 day |
+| **Total** | **77 steps**: 64 code commits and 13 wave checks; W4.6 waits on D5 | ≈ 1,800 new + ≈ 9,000 changed, ≈ 150 deleted | ≈ 3,300 | **large, ~13 agent-days**; about 6 to 7 wall-clock days with the two lanes and the in-wave parallel sessions |
+
+The risky parts are the primitives (waves 0 and 5) and the two 2,000-line pages (W8.2, W9.2).
+Everything else is assembly. The plan can stop after any wave and leave the app better than before;
+if it must be cut, stop after wave 10 (every frequent phone job for every role done) and leave waves 11
+and 12 for later.
+
+---
+
+## 7. Run log
+
+_Each wave appends: steps and commits, checks run and results, baselines moved, what is left._
+
+### Wave 0 (2026-12-11)
+
+**Landed** (local `main`, no push): W0.1 `f1b606e9` card stack → `App/CardStack.vue` (`AppCardStack`);
+W0.2 `6cae6c4c` spring tokens (`--spring-smooth/-snappy/-lift` + `-ms`, `linear()` under `@supports`;
+`--spring` → smooth, `--spring-out` → snappy); W0.6 `7a0b845c` rules in `docs/ux-standards.md`;
+W0.4 `7f320831` `AppReviewMode`; W0.3 `c86c8fdd` `AppSwipeRow` + `AppSwipeList`; W0.5 `d955dbe9`
+recede sweep; W0.7 this entry.
+
+**Checks.** Per step: the step's tests and `audit:all` (all 29 green). Wave check: full suite 546 files /
+9,234 tests pass, `nuxt typecheck` clean. Browser: the home after W0.1 as owner at 375 (stack, See all /
+Fold, Pay sheet recedes) and admin at 1440 (stack, Later by key); W0.5 at 375 as listed below; the
+`AppSwipeRow` ⋯ menu in `/ui-kit` at 375. Not walked: `AppReviewMode` in a page (no user until waves 3
+and 6), swipe gestures by touch in a browser (unit tests only).
+
+**Baselines.** `overlay-boxes` 20 → 18. No other moved (`raw-buttons` 267, `easing` 16 unchanged).
+
+**Deviations.**
+- W0.5: no per-sheet `:recede="false"` for slide-overs and dialogs. The same sheets (Record a payment, the
+  responsibility forms, the request sheets, Create channel) open from a page and from a slide-over or the
+  Channels layer, so `AppBottomSheet` now skips the recede when a visible `role=dialog`/`alertdialog`/
+  `aria-modal` element sits outside `#__nuxt` (other bottom sheets excepted; the nested rule covers them).
+  `:recede="false"` is set only over canvases: `PageBuilder/SettingsSheet`, `LandingBuilder/SiteSettingsPanel`,
+  the map settings in `SpaceMapEditorPage`, and both sheets in `PresentationEditorPage`. Opened at 375:
+  Record a payment over the charge slide-over and Create channel over Channels (no recede, focus held in
+  the sheet while typing); New request on `/requests` (focused field), the home's Pay and Add a tile, the
+  long Account sheet (body scrolls, window does not), all receding. Judged from code and unit tests only:
+  nested sheets and a sheet over a reka dialog (no reachable flow opens either), and the canvas opt-outs.
+- W0.3: the "≤ 2 actions" cap is enforced at run time (extras cut, dev warning); the type blocks only
+  `money`. No `allow-raw-button` reason was needed, so section 5's line about one is moot.
+- W0.4: the button shows from two items; an emptied stack stays open (shows `empty` or "All done") so the
+  last Undo is in reach; z-index 65 (above slide-overs at 60, below sheets at 70 and toasts).
+
+**For wave 1 and later.**
+- `AppSwipeRow` API: `leading`/`trailing: SwipeAction[]` (`{ label, icon?, tone?: neutral|accent|danger,
+  run, undo?, opensSheet? }`), `label`, `as`, `disabled`; emits `action(label, via)`; a `menu` slot for
+  menu-only items (the money sheets). Wrap rows in `AppSwipeList`. The Undo toast is the caller's.
+- `AppReviewMode`: `items`, `label`, `v-model:open`, the stack's props; slots `card`/`peek`/`row`/`empty({ close })`;
+  re-emits `do`/`later`/`undo`. Its header repeats the stack's eyebrow label; a prop on `AppCardStack` to
+  hide its own header would remove the repeat (not done, as nothing uses it yet).
+- `--spring` now starts from zero velocity (a real spring), so every token surface eases in slightly
+  softer than the old push curve; watch page pushes and panels in the wave walks.
+- No owner decisions remain open (D3, D5, D6 settled as decisions 6, 7, 9 while wave 0 ran); waves run back to back (decision 8). Nothing blocks wave 1.
+
+
+### Wave 1 (2026-12-11)
+
+**Landed** (local `main`, no push): W1.1 `e390cc9d` `/payments` header Pay (opens `HomePaySheet` on the
+charge due first), balance as the header's facts, statement behind ⋯, history by month on phones
+(`PaymentHistoryMonths`, `groupByMonth` in `core/shared/month-groups.ts`); W1.2 `5e0dd690` a charge's
+receipt, details, late fees and payments as grouped rows (new `AppGroupedField`, `AppGroupedList as`,
+`chargeStatusTone`); W1.3 `b2773283` `RequestList` as one grouped list with a state dot
+(`requestStateTone`), `New request` the header primary; W1.4 `6d871b1e` `RequestDetail` grouped details,
+`CommentThread pinComposer`, description photos in `AppPhotoSheet`; W1.5 `a00f29ff` `Vote` on decision
+cards and the decision header (`awaitsYourVote`); W1.6 `97ef39f2` meetings by month, RSVP opens the
+home's "Are you coming?" sheet, the meeting itself a sheet; W1.7 `5700b56f` documents as grouped lists,
+"Waiting on you" (`DocumentsWaitingOnYou`: Sign → `HomeSignSheet`, Acknowledge with 6 s Undo),
+`documents/[id]` on `AppPageHeader`; W1.8 this entry.
+
+**Checks.** Per step: the step's tests, `audit:all` (29 green) and `check:phone` on its pages. Wave check:
+full suite 553 files / 9,257 tests pass, `nuxt typecheck` clean. `check:phone` (375, reduced motion) as
+owner and as tenant on `/payments`, `/requests`, `/polls`, `/meetings`, `/documents`, a document: 12/12
+pass; also a charge, a request and a decision as owner, `manage/inquiries` as manager and `admin/requests`
+as admin after W1.3 (all pass). Browser at 375 as owner: every wave 1 page and its sheet (Pay, New
+request, Vote, RSVP, the meeting, Sign, Acknowledge then Undo: no POST sent), the reply composer pinned
+8 px above the tab bar over a long thread; as tenant: payments (no charges: funds lead), requests,
+decisions, documents. At 1440 by keyboard as owner: Pay, Vote, RSVP and Sign open from Enter with focus
+inside, Escape returns focus to Pay; the payments table shows and the month list hides; the composer is
+static; as admin the decision's Edit / Close voting reach the header and `admin/requests` rows open the
+slide-over by Enter.
+
+**Not checked.** A real photo in a request description (the demo has none; unit tests cover the markup
+and the sheet); a ballot's Vote (the demo's open decisions are polls); casting a vote, an RSVP, a
+signature or a committed acknowledgment (left the demo data as it was); reduced motion beyond
+`check:phone`'s reduce context (the pane cannot emulate it; wave 1 adds no motion but a guarded
+`scrollIntoView`); the 4× CPU-throttled walk of `/payments` and `/requests` (section 5) was not run.
+
+**Baselines.** `color-literals` 508 → 507, `type-scale` 254 → 252, `page-h1` 28 → 27. No other moved.
+
+**Deviations.**
+- W1.1: the balance moved from the `#meta` slot to the `facts` prop. `AppPageHeader` reads its slots
+  once (`useSlots` in a computed), so a slot behind a `v-if` that turns true after data loads never
+  reached the header in the workspace: the due-now line had not been showing. The same fix (slot always
+  given, `v-if` inside) went into `/polls` (grant note) and `/polls/[id]` (manager actions).
+- W1.2: `AppGroupedRow`, `AppFactsLine` and `AppSummaryStrip` passed the string `'NuxtLink'` to
+  `<component :is>`, which renders an inert `<nuxtlink>` element; every grouped row or fact with `to` in
+  the app was not a link. They `resolveComponent("NuxtLink")` now. The phone probe counts `.grouped-field`
+  as a record row.
+- W1.3: the dot follows the request's state, not its type colour. The two staff pages that share
+  `RequestList` (`admin/requests`, `manage/inquiries`) lost only their `ios-card p-2` wrapper.
+- W1.4: the work is in `RequestDetail` and `CommentThread`; `requests/[id].vue` is unchanged. Request
+  photos are images inside the description (the editor inserts them inline), not `attachments`.
+- W1.5: a ballot's `Vote` opens its page (cards) or brings the options into view (page header): the
+  vote sheet is `PollsPollCard`, which votes polls in one tap and sends ballots to their page.
+- W1.7: `hoa_documents` carries no acknowledgment or signature; those live on `hoa_forms` and
+  announcements. The verbs sit in a "Waiting on you" group on Documents, which adds two GETs
+  (`forms/mine`, `acknowledgments/mine`, one batched Directus request each, as the home makes).
+  Document rows still download on tap.
+
+**For wave 2 and later.**
+- New shared pieces: `AppGroupedField` (label/value in `AppGroupedList as="dl"`), `AppPhotoSheet`
+  (`photos: {src, alt}[]`, `v-model:open`, `v-model:index`), `groupByMonth`, `photosInHtml`,
+  `CommentThread`'s `pinComposer` (sticky above the tab bar below 768 px), `chargeStatusTone`,
+  `requestStateTone`, `awaitsYourVote`.
+- Any page that gives `AppPageHeader` a slot behind a data-driven `v-if` has the read-once bug: give the
+  slot always and put the `v-if` inside it, or use `primary` / `more` / `facts`.
+- `RequestList` brings its own card: W7.1 should not wrap it again. `RequestDetail`'s staff field editor
+  is an "Edit details" card under the grouped details; W7.2 owns its redesign.
+- `decisions/ImageLightbox.vue` duplicates `AppPhotoSheet`; folding it in is a small cleanup for later.
+- Nothing blocks wave 2.
+
+### Wave 2 (2026-12-11)
+
+**Landed** (local `main`, no push): W2.1 `37b80404` the Messages roster below 768 px as grouped inset
+lists (Pinned, Channels and their folders, Private, Direct messages), each row a link into its thread
+(`ChannelsChannelPhoneRow` on `AppSwipeRow`/`AppSwipeList`): swipe right Mark read (only while unread),
+swipe left Mute / Unmute, both in the row's ⋯ with Move to folder for admins (menu only), both instant
+with a 6 s Undo on the deferred queue (`useChannelQuickActions`); the two-pane roster keeps its compact
+rows; W2.2 `49b0713e` the thread as a compact bar on phones (back, name, search, members, options at
+44 px; description, Private pill and presence from 768 px), composer as the last row clear of the home
+indicator with a 16 px field, members as an `AppBottomSheet`, image attachments in `AppPhotoSheet`;
+W2.3 `909968b5` `/feed` comments in a large sheet on phones (inline at the desk), email cards link to
+their web view, `announcements/email/[id]` gains a bar with the subject and Back; W2.4 `51e47530`
+`/support`, `/support/new`, `/support/:id` on `AppPageHeader`, the reply pinned on phones, image
+attachments in `AppPhotoSheet`; W2.5 this entry and the `AppBottomSheet` first-focus fix below.
+
+**Checks.** Per step: the step's tests, `audit:all` (29 green) and `check:phone` on its pages. Wave
+check: full suite 557 files / 9,279 tests pass, `nuxt typecheck` clean. `check:phone` (375, reduced
+motion) as admin on `admin/channels`, a thread, `admin/communications/channels`, `/feed`, `/support`,
+`/support/new`; as owner on `/feed`, `/support`, `/support/new`; as tenant on `/feed`: 10/10 pass.
+Browser at 375 as admin: the roster's rows; a swipe on Board Room by synthetic touch pointer events
+(open at −80 px showing Mute), Mute from the revealed button then Undo from the toast (no POST: the
+write waits out the window); the ⋯ menu (Mute, Move to folder); a row pushes into its thread; the
+thread's bar fits 375 (it ran off the right edge before); the members sheet recedes the page. As owner
+at 375: `/feed` and a post's comments sheet; `/support` and `/support/new`. At 1440 by keyboard as
+admin: Enter on a roster row opens the thread, the two-pane layout and compact rows unchanged, no back
+button; members opens as a centred dialog with focus in its search field, Escape closes it and returns
+focus to the trigger (after the fix below); a post's Comment opens the thread inline by Enter.
+
+**Not checked.** Swipe by mouse drag: `AppSwipeRow` takes touch and pen only (W0.3), so the swipe was
+driven by synthetic touch pointer events, not a real finger. Mark read in a browser (no channel in the
+demo had unread messages; unit tests cover it, Undo included). A support thread (none in the demo, and
+opening one messages HOA Connect; unit tests cover the header, the pinned reply and the photo sheet).
+The email web view with a real email (the demo's only email is scheduled, and `/api/email/resolve`
+answers 404 for unsent mail; unit tests cover the bar). The channels roster as a resident: owner and
+tenant have no channel membership in the demo, so `channel-access` sends them home; as board, the
+roster is empty with an "Unauthorized" toast from the realtime channel list (`useRealtimeSubscription`,
+unchanged this wave). Reduced motion beyond `check:phone`'s reduce context. The 4× CPU-throttled walk.
+
+**Baselines.** `raw-buttons` 267 → 265, `page-h1` 27 → 24. No other moved.
+
+**Deviations.**
+- W2.1: the mute flag rides the unread call the roster already makes (`muted: true` on a channel's
+  entry; the server's cursor rows carried it), so no new reads. `useChannelUnread.markRead` no longer
+  takes a muted channel's count off the total (it was never in it). Mark read waits out the Undo window
+  because the read cursor only moves forward.
+- W2.2: "attachments as sheets" is in `ChannelAttachments` (not in the plan's file list). The library
+  picker (`StorageFilePickerDialog`, five users) stays a reka dialog.
+- W2.3: section 2.3 allows a "feed read" swipe, but feed items have no per-reader read state; adding one
+  is a schema change and W2.3's row does not ask for it, so the feed has no swipe.
+- W2.4: the support thread keeps `AppPageHeader`'s collapsing title (section 2.5 excludes threads):
+  `AppPageHeader` has no fixed compact mode, and a raw title would add to `page-h1`. `[slug]/support/[id]`
+  is a redirect and is unchanged.
+- W2.5 fix: `AppBottomSheet` focused the first matching field on open, and a switch's hidden native
+  checkbox (tabindex −1) matched first, so focus stayed on the trigger and Escape (which answers only
+  inside the sheet) did nothing: channel members at the desk. It now takes the first field a person can
+  tab to, and falls back to the sheet itself. Any sheet with a switch before its first field had this.
+
+**For wave 3 and later.**
+- New shared pieces: `ChannelsChannelPhoneRow`, `useChannelQuickActions` (a template for any list's
+  instant swipe verbs: overlay state held for the window, `createDeferredQueue`, flush on page hide),
+  `useChannelUnread.setMuted` / `mutedFor`.
+- `AppSwipeRow` rows that are links work: the swipe's click is swallowed, a tap navigates.
+- W3.2 (`/tasks` done with Undo) can copy `useChannelQuickActions`' shape directly.
+- The board persona's empty roster ("Unauthorized" from the realtime channel list) is worth a look
+  before wave 3's board walk; it is not from wave 2.
+- Nothing blocks wave 3.
+
+### Wave 3 (2026-12-11)
+
+**Before W3.1: the board's empty Messages list.** Not a permission bug and not the persona switch:
+channels are membership-scoped (`scripts/restrict-channel-access.ts`) and board access is real
+`hoa_channel_members` rows, made when a channel is created. A board member seated after the channels
+existed was never enrolled; the back-fill route that does it (`/api/hoa/channels/backfill-board`) had no
+caller. Fixed in `bd17c109`: `POST /api/org/board-terms` enrolls a published seat
+(`enrollOrgChannelMembers`, shared with the back-fill route; four reads and one batched create on a
+rare admin action; a failure keeps the seat). The demo was repaired by running the back-fill once (one
+row: the board persona in Board Room). The "Unauthorized" wave 2 saw is the **Nuxt DevTools dock's own
+badge** (`devframes-dock-embedded`, bottom left), dev-only chrome on every persona, not the app: every
+app request on a fresh board page answers 200. No Directus change was needed.
+
+**Landed** (local `main`, no push): `bd17c109` the board channel fix above; W3.1 `b4cf675d` `/approvals`:
+the list stays the default, each approval waiting on you has one verb, Decide, opening the home's
+`HomeApproveSheet` (Approve or Decline with a note; new `recordLink` prop hides its "full record" line
+here); `Review one by one` (`FinanceApprovalsReview`) stacks those approvals with the home's cards
+(`fromApprovals`, `HomeNeedCard`); a swipe, Enter or the card's verb only opens the sheet, the card
+leaves once the sheet decides, Later moves it down with Undo; W3.2 `c52d5e42` `/tasks`: sections as
+grouped swipe rows (`TasksTaskRow` on `AppSwipeRow`; `Home/TaskRow.vue` deleted): swipe right, the
+check or ⋯ marks done (Not done on a done task), instant with a 6 s Undo, written late
+(`useTaskQuickDone`); `Review one by one` over the open tasks (Mark done flies out, Later, ⌘Z);
+W3.3 `b2671ece` `/board` roster as a grouped list below 768 px (Officers, Directors; the card grid from
+768 px), `/ledger` (and `admin/ledger`) one grouped list per month with kind and "Board only" on the
+meta line, `/financials` one grouped list per fiscal year; W3.4 this entry.
+
+**Checks.** Per step: the step's tests (`channel-enrollment`, `board-terms-routes`, `approvals-review`,
+`tasks`), `audit:all` (29 green) and `check:phone` on its pages. Wave check: full suite 560 files /
+9,294 tests pass, `nuxt typecheck` clean. `check:phone` (375, reduced motion): `/approvals`, `/tasks`,
+`/board`, `/ledger`, `/financials` as board; `/tasks`, `/board` as team; `/ledger`, `/financials` as
+owner: all pass. Browser at 375 as board: Messages lists Board Room after the fix; `/approvals` review
+mode open, the card's verb opens the decide sheet over the stack (no POST), Cancel, Later then Undo
+from the toast; `/board`, `/ledger` (Details opens the fields), `/financials`. As team at 375: `/tasks`
+swipe a task done by synthetic touch pointer events, Undo from the toast (no task write after 7 s);
+review mode Mark done then ⌘Z (the card comes back, the toast is dismissed). At 1440 by keyboard as
+board: Enter opens review with focus on the top card, Enter opens the sheet with focus in the note,
+Escape closes the sheet back to the card, Escape closes the stack back to the button; the list's
+Decide opens the sheet (as a centred dialog) and Escape returns focus to it. As team: a row's ⋯ by
+Enter, Done, then Undo (no write).
+
+**Not checked.** Approving or declining for real (left the demo's money approvals waiting; the sheet's
+POST is the home's, unchanged); a task written after the window in the browser (unit tests cover it;
+Undo kept the demo unchanged); a real finger swipe (synthetic touch events, as wave 2); reduced motion
+beyond `check:phone`'s reduce context; the 4× CPU-throttled walk; `/board` with `showEmail` (no route
+passes it).
+
+**Baselines.** `raw-buttons` 265 → 263, `type-scale` 252 → 249. No other moved.
+
+**Deviations.**
+- Board channels: fixed in code with a test (`bd17c109`) before W3.1, as the brief asked.
+- W3.1: the review stack is its own component (`Finance/ApprovalsReview.vue`), not only `approvals.vue`,
+  so it can be tested without mounting the page. The page's prompt-based Approve / Reject per card is
+  gone; Decline lives only in the sheet. Approvals' Later shows a toast with Undo (the home's plain
+  Later does not).
+- W3.2: the round check is the same late-commit verb as the swipe (not an immediate write), so every
+  way of marking done has the one Undo. Flipping a task back inside the window cancels the write.
+- W3.3: none of the three pages uses `AppDataTable`, so neither W5.3's contract nor `stack` applies;
+  they are grouped lists. `board.vue` is unchanged (the roster is `BoardMembersSection`).
+
+**For wave 4 and later.**
+- New shared pieces: `useTaskQuickDone` (instant done with Undo, `undoLast` for a stack's ⌘Z, toast
+  dismissed on undo), `FinanceApprovalsReview`, `TasksTaskRow`, `HomeApproveSheet`'s `recordLink`,
+  `enrollOrgChannelMembers`.
+- A `data-testid` passed to `AppReviewMode` is dropped: its button keeps `review-mode-open`.
+- W6.1 builds on W3.1: the decide sheet and `FinanceApprovalsReview` are in place; for admins and
+  managers without a board seat the review mode should not show (decision 1).
+- After an instant verb moves a row to another section (task done), keyboard focus is not put back on
+  a neighbour; the review stack's top card also loses focus after ⌘Z. Worth a shared fix in
+  `AppSwipeRow` / `AppCardStack` later.
+- Board members seated with a future start or as a draft are not enrolled until the back-fill runs;
+  a daily job, or enrolling when a term starts, would close that.
+- Nothing blocks wave 4.

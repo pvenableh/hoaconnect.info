@@ -5,6 +5,9 @@
   With no items it says so in one quiet line.
 -->
 <script setup lang="ts">
+// A string `:is` does not find NuxtLink (it is imported per use, not registered
+// globally), so the row rendered an inert <nuxtlink> element.
+const NuxtLink = resolveComponent("NuxtLink");
 defineProps<{
   /** `to` makes the figure a link (it taps through to the page that owns it). */
   items: { label: string; value: string | number; tone?: "default" | "bad"; to?: string; hint?: string }[];
@@ -19,7 +22,7 @@ defineProps<{
     </p>
     <template v-else>
       <component
-        :is="item.to ? 'NuxtLink' : 'div'"
+        :is="item.to ? NuxtLink : 'div'"
         v-for="item in items"
         :key="item.label"
         :to="item.to"

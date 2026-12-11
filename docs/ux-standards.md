@@ -25,6 +25,46 @@ long-form source; this is what you need while writing a component._
 | **Scoped CSS** | `:global(.dark .child)` — the WHOLE selector inside. | `:global(.dark) .child` in `<style scoped>` — the compiler drops everything after `)`. | `vue-global` |
 | **Server work** | `await` it. | `void notify(…)`, a floating `.catch()`, a bare `waitUntil(` — Vercel freezes the function when the response is sent. | `detached-promises` |
 
+## Phone-first, gestures and motion
+
+_From `docs/plan-ux-rollout.md` section 2 (owner decisions of 2026-12-11). The plan is the long form;
+this is what you need while building a page._
+
+| Concern | Do | Don't |
+|---|---|---|
+| **Layout** | Lay a page out for 375 px first, leading with its most likely phone job, then add columns. The desk **keeps** every table column and sort, list + slide-over, board views, drag and drop, checkbox bulk select, keyboard shortcuts and charts. | A phone page and a desk page that drift apart. Where a desk-only part is truly needed (the Requests board), it is a child rendered at a width, never a copy of the list. |
+| **Sheet or page** | `AppBottomSheet` (a centred dialog on desktop) for a task under a minute that returns you where you were: pay, vote, sign, RSVP, approve or decline, new request, assign, remind, record a payment, filter and sort, edit one group of fields, pick a person, audience or file. Medium detent for a choice or confirm, large for a form. A **page** for anything with a URL worth sharing, longer than a screen, every editor and every settings section. **On phones a record is a page** (below 768 px a row navigates to the record's route; the desk keeps the slide-over). Approval and task panels, which have no route, open as a sheet. | A sheet that opens a page beneath itself; more than one nested sheet. |
+| **Recede** | The page recedes behind a bottom sheet by default. Only the first sheet recedes; a nested one leaves it. `:recede="false"` where the sheet opens over something that does not recede with the page: a slide-over, a dialog, a full-screen canvas or layer. Off by itself under reduced motion, the desktop dialog and `html.lite`. | Recede behind a slide-over or dialog (the page shrinks while the panel in front of it does not). |
+| **Swipe rows** | `AppSwipeRow`, phone lists only, at most two actions, each **reversible and instant with Undo, or opening a sheet**: channel read/mute, task done, feed read; admin: profile-change Approve (Undo) / Decline (sheet), request Assign (sheet) / Close (Undo), moderation Hide (Undo), email draft Delete (Undo), scheduled email Unschedule. Every swipe action is also in the row's ⋯. | Money on a swipe (Remind and Record are sheets from ⋯ or the record), a swipe on Members or Units, a swipe on desktop, a swipe-only action. |
+| **The stack** | `AppCardStack` on the home; elsewhere only as `AppReviewMode` (`Review one by one`, opt-in) on board approvals (`/approvals`) and my tasks (`/tasks`). The list stays the default and leaving the mode returns to the same scroll. A button for every gesture; money and destructive verbs open a sheet; instant verbs commit late with a 6 s Undo; 28 px edge dead zones. | A stack on Requests, Members or any admin or manager queue. |
+| **Titles and lists** | Every page on `AppPageHeader` gets the large collapsing title (not editors and threads). `AppGroupedList` / `AppGroupedRow` is the default phone list; a record's fields are grouped rows. | A card per row on a phone list. |
+| **Motion** | Read the tokens: `var(--spring)` / `var(--spring-out)` (springs from `core/shared/motion/spring.ts` as `linear()` where supported, W0.2), `--spring-smooth` / `-snappy` / `-lift` with their `-ms` durations, `transition()` and `springLinear()` from script. Transform and opacity only. Reduced motion: instant. `html.lite`: springs stay, recede and jiggle go, bars go solid. | A per-use `cubic-bezier()`, a `requestAnimationFrame` loop, animating layout properties. |
+| **Admin and manager on a phone** | Per page type (plan 2.9): queues lead with what waits longest on me (`Open · Mine · Waiting`); tables keep identity, amount, status dot and one meta line; records pin their one verb above the tab bar; settings are grouped inset lists; selection via `Select`, with a bar of at most three verbs; one `Filter` button opening a sheet with filters and sort, applied filters as chips. | Losing anything the desk does today, or moving it behind a tap. |
+
+### View and approve on the phone, edit on a computer
+
+Below 768 px these show a read-only view, the verbs that make sense away from a desk, and one line
+"Edit this on a computer" with `Copy link`. No phone editor is built (plan 2.8, decision D7).
+
+| Page | On the phone |
+|---|---|
+| Designed email (`EmailBuilderRoot`) | Preview, recipients, Send, Schedule, Unschedule. Plain notices are phone-native (`NoticeComposer`, D8) |
+| Community page editor (`admin/pages/[page]`, `manage/pages/[page]`) | Preview, Publish / Unpublish |
+| Site and landing builder (`admin/settings/site`) | Preview, Publish |
+| Presentation editor (`admin/presentations/[id]`, `manage/…`) | Present, view |
+| Space map editor (`admin/spaces/maps/[id]`, `manage/…`) | View the map (bookings are phone-first) |
+| Decision and poll editor (`admin/polls/[id]`, `manage/…`) | Results, Publish a prepared draft, Close, Extend |
+| Minutes editor (`admin/meetings/minutes/[id]`) | Read, Approve minutes |
+| Governing review, upload, audit | Read the flags and the summary |
+| Bank feed matching and bank settings | Balance, unmatched count |
+| QuickBooks | Connection status, last sync, errors |
+| Funds settings and financial report builder | Read the reports |
+| Member import (CSV), bulk unit add | "Import from a computer" in ⋯ |
+| Domains, data export and import, connections | Status |
+| Responsibilities map (drag to assign) | The list view assigns through a sheet |
+| Email templates and audience segments (edit) | Pick a template, use a segment |
+| Storage organisation (bulk move, categories) | Browse, upload one file, share |
+
 ## Running them
 
 ```bash

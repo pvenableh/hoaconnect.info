@@ -17,6 +17,9 @@ const { buildOrgPath } = useOrgNavigation();
 // The comment thread (and its realtime subscription) mounts lazily on expand,
 // so a long feed doesn't open a subscription per card up front.
 const showComments = ref(false);
+// Phones (W2.3): the thread opens in a sheet over the feed, so reading and
+// replying returns you to the same scroll; at the desk it opens inline.
+const { isCompact } = useWidthClass();
 
 const accentBg: Record<string, string> = {
   red: "bg-red-50 text-red-600",
@@ -46,6 +49,8 @@ const link = computed<string | null>(() => {
     hoa_meetings: "/meetings",
     hoa_documents: `/documents/${props.item.sourceId}`,
     hoa_requests: `/requests/${props.item.sourceId}`,
+    // A sent email opens as itself, the web view (W2.3).
+    hoa_emails: `/announcements/email/${props.item.sourceId}`,
   };
   const target = routes[props.item.sourceCollection];
   return target ? buildOrgPath(target) : null;
@@ -75,7 +80,7 @@ const formatDate = (s: string | null | undefined) => {
     :can-manage="isBoard"
   />
 
-  <article v-else class="ios-card p-5">
+  <article v-else class="ios-card p-4 md:p-5" data-testid="feed-item">
     <!-- Header -->
     <div class="flex items-start gap-3">
       <div
@@ -120,14 +125,17 @@ const formatDate = (s: string | null | undefined) => {
         :target-id="item.sourceId"
         :can-react="canReact"
       />
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 text-sm t-text-muted hover:t-text transition-colors"
+      <AppButton
+        variant="ghost"
+        size="sm"
+        class="min-h-11 md:min-h-0 gap-1.5 t-text-muted hover:t-text"
+        :aria-expanded="showComments"
+        data-testid="feed-comment"
         @click="showComments = !showComments"
       >
         <Icon name="lucide:message-circle" class="w-4 h-4" />
-        <span>{{ showComments ? "Hide comments" : "Comment" }}</span>
-      </button>
+        <span>{{ showComments && !isCompact ? "Hide comments" : "Comment" }}</span>
+      </AppButton>
     </div>
 
     <!-- Request cards link to their detail/timeline -->
@@ -141,8 +149,24 @@ const formatDate = (s: string | null | undefined) => {
       </NuxtLink>
     </div>
 
-    <!-- Inline comment thread -->
-    <div v-if="showComments && !isRequest" class="mt-4 pt-4 border-t t-border-divider">
+    <!-- The comment thread: a sheet on a phone, inline at the desk -->
+    <AppBottomSheet
+      v-if="isCompact && !isRequest"
+      v-model:open="showComments"
+      :title="item.title"
+      size="lg"
+    >
+      <CommentsCommentThread
+        v-if="showComments"
+        :target-collection="item.sourceCollection"
+        :target-id="item.sourceId"
+        :organization-id="organizationId"
+        :is-board="isBoard"
+        :is-member="isMember"
+        title="Comments"
+      />
+    </AppBottomSheet>
+    <div v-else-if="showComments && !isRequest" class="mt-4 pt-4 border-t t-border-divider">
       <CommentsCommentThread
         :target-collection="item.sourceCollection"
         :target-id="item.sourceId"

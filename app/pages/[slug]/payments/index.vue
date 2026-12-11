@@ -6,6 +6,7 @@ import { dueSplit, num, owed } from "#core/shared/home/glances";
 import { chargeIdsOf, type StoredPayment } from "#core/shared/billing/charge-detail";
 import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
 import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
+import type { Fact, HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -170,6 +171,29 @@ const payingId = ref<string | null>(null);
 const payRequest = (request: PaymentRequest) => {
   payingId.value = String(request.id);
 };
+// The balance as the header's facts sentence: "$250.00 due now · $250.00
+// upcoming · $40.00 credit". A prop, so it updates when the charges arrive.
+const balanceFacts = computed<Fact[]>(() => {
+  const facts: Fact[] = [];
+  if (balance.value.dueNow > 0) facts.push({ value: currency(balance.value.dueNow), noun: "due now", tone: outstanding.value.some((r) => r.status === "overdue") ? "bad" : undefined });
+  if (balance.value.upcoming > 0) facts.push({ value: currency(balance.value.upcoming), noun: "upcoming" });
+  if (credit.value > 0) facts.push({ value: currency(credit.value), noun: "credit on your account" });
+  return facts;
+});
+// The header's one filled action pays what is due first (the list is oldest
+// due first), so the page's main job is a tap from the top on a phone.
+const firstPayable = computed(() => outstanding.value.find(payable) ?? null);
+const headerPay = computed<SplitItem | undefined>(() =>
+  firstPayable.value
+    ? { label: "Pay", icon: "heroicons:credit-card", testid: "payments-header-pay", onSelect: () => payRequest(firstPayable.value!) }
+    : undefined
+);
+// The statement moved behind the header's ⋯ (calm shell: one filled action).
+const headerMore = computed<HeaderMoreItem[]>(() =>
+  isEnabled("receivables") && memberId.value
+    ? [{ label: statementBusy.value ? "Making statement…" : "Download statement", icon: "lucide:file-down", testid: "payments-statement", onSelect: () => { if (!statementBusy.value) void saveStatement(); } }]
+    : []
+);
 // Stripe confirms async via webhook; refresh shortly after to pick up status.
 const handlePaymentSuccess = () => setTimeout(() => refresh(), 1500);
 
@@ -214,29 +238,19 @@ const TYPE_LABEL: Record<string, string> = {
 <template>
   <div class="ui-kit min-h-screen t-bg">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Payments" description="View and pay your HOA dues, assessments, and other charges.">
-        <template v-if="balance.dueNow > 0 || balance.upcoming > 0 || credit > 0 || quickbooksLeads" #meta>
+      <AppPageHeader
+        title="Payments"
+        description="View and pay your HOA dues, assessments, and other charges."
+        :primary="headerPay"
+        :more="headerMore"
+        :facts="balanceFacts"
+      >
+        <!-- The slot is always given: AppPageHeader reads its slots once, so a
+             slot that appears only after the charges load never reached the header. -->
+        <template #meta>
           <p v-if="quickbooksLeads" class="mt-3 text-sm t-text-muted" data-testid="payments-quickbooks-leads">
             Your community invoices through QuickBooks. Pay as your QuickBooks invoice says; this page shows what QuickBooks has.
           </p>
-          <p v-if="credit > 0" class="mt-3 text-sm t-text-muted tabular-nums" data-testid="payments-credit">
-            Credit {{ currency(credit) }} <span class="t-text-muted">on your account</span>
-          </p>
-          <p v-if="balance.dueNow > 0 || balance.upcoming > 0" class="mt-3 text-lg font-semibold t-text tabular-nums" data-testid="payments-due-now">
-            <template v-if="balance.dueNow > 0">
-              {{ currency(balance.dueNow) }} <span class="t-text-muted font-normal">due now</span>
-            </template>
-            <span v-if="balance.upcoming > 0" class="t-text-muted font-normal">
-              <template v-if="balance.dueNow > 0"> · </template>{{ currency(balance.upcoming) }} upcoming
-            </span>
-          </p>
-        </template>
-        <template v-if="isEnabled('receivables') && memberId" #actions>
-          <AppButton variant="outline" size="sm" class="rounded-md" :disabled="statementBusy" data-testid="payments-statement" @click="saveStatement">
-            <Icon v-if="statementBusy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-            <Icon v-else name="lucide:file-down" class="w-4 h-4 mr-1.5" />
-            Download Statement
-          </AppButton>
         </template>
       </AppPageHeader>
 
@@ -354,7 +368,15 @@ const TYPE_LABEL: Record<string, string> = {
         <section v-if="history.length" class="space-y-3">
           <h2 class="type-section">Payment History</h2>
 
-          <div class="ios-card overflow-hidden px-2 pb-2">
+          <!-- Phones: one grouped list per month. The desk keeps the sortable table. -->
+          <PaymentHistoryMonths
+            class="md:hidden"
+            :rows="history"
+            :charge-path="chargePath"
+            :format-date="formatDate"
+            :currency="currency"
+          />
+          <div class="hidden md:block ios-card overflow-hidden px-2 pb-2">
             <AppDataTable
               :columns="historyColumns"
               :rows="history"

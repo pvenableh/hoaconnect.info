@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// A string `:is` does not find NuxtLink (it is imported per use, not registered
+// globally), so the row rendered an inert <nuxtlink> element.
+const NuxtLink = resolveComponent("NuxtLink");
 /**
  * AppFactsLine — a sentence under the title: "13 people · in 6 units · 2 need
  * follow-up". Text only. A fact with `to` is a text link, never a pill. The
@@ -14,7 +17,7 @@ defineProps<{ facts?: Fact[] }>();
       <template v-for="(fact, i) in facts" :key="`${fact.noun}-${i}`">
         <span v-if="i > 0" class="facts-line__sep" aria-hidden="true">·</span>
         <component
-          :is="fact.to ? 'NuxtLink' : 'span'"
+          :is="fact.to ? NuxtLink : 'span'"
           :to="fact.to"
           class="facts-line__fact"
           :class="{ 'facts-line__fact--link': fact.to }"

@@ -70,6 +70,17 @@ export function callerStateSentence(d: DecisionItem, when: DateWords): string | 
   return d.closes_at ? `Vote by ${when(d.closes_at)}` : "Open for your vote";
 }
 
+/**
+ * Whether the decision is waiting on the caller's vote: open, theirs to vote on,
+ * and not yet voted (a ballot: some unit of theirs has not). Lists and the
+ * decision's page show a `Vote` button then (docs/plan-ux-rollout.md W1.5).
+ */
+export function awaitsYourVote(d: Pick<DecisionItem, "status" | "kind" | "you">): boolean {
+  if (d.status !== "open" || !d.you.canVote) return false;
+  if (d.kind === "ballot") return d.you.units.some((u) => !u.vote && u.canVote);
+  return !d.you.mine?.optionIds.length;
+}
+
 /** "Closes Thu, Aug 7", "Closed Thu, Aug 7", "No deadline". */
 export function deadlineWords(d: Pick<DecisionItem, "status" | "closes_at" | "closed_at">, when: DateWords): string {
   if (d.status === "closed") {

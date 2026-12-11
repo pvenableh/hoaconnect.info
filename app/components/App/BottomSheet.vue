@@ -100,8 +100,10 @@ const props = withDefaults(
     /**
      * Recede the page behind the bottom sheet (scale 0.94, rounded top), as
      * iOS does; it follows the sheet back as it is dragged down. On by default
-     * app-wide; `false` opts out (a sheet that must leave the page as it is).
-     * Never in the dialog presentation, under reduced motion or `html.lite`.
+     * app-wide; `false` opts out (a sheet over a canvas or editor that must
+     * leave the page as it is). Never in the dialog presentation, under
+     * reduced motion or `html.lite`, and never over a slide-over or dialog
+     * (detected when it opens).
      */
     recede?: boolean;
   }>(),
@@ -243,10 +245,26 @@ function onKeydown(e: KeyboardEvent) {
 const FIELD =
   'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable="true"]';
 
+/**
+ * The first field a person could tab to. A switch or checkbox renders a hidden
+ * native input (tabindex -1) for forms; taking that one moved focus nowhere, so
+ * focus stayed on the button that opened the sheet and Escape, which answers
+ * only inside the sheet, did nothing (channel members, W2.5).
+ */
+function firstField(root: HTMLElement | null | undefined): HTMLElement | null {
+  if (!root) return null;
+  for (const el of root.querySelectorAll<HTMLElement>(FIELD)) {
+    if (el.tabIndex >= 0 && el.getAttribute("aria-hidden") !== "true") return el;
+  }
+  return null;
+}
+
 function onMountAutoFocus(e: Event) {
   e.preventDefault();
-  const field = pointer.value === "fine" ? bodyEl.value?.querySelector<HTMLElement>(FIELD) : null;
-  (field ?? sheetEl.value)?.focus({ preventScroll: true });
+  const field = pointer.value === "fine" ? firstField(bodyEl.value) : null;
+  field?.focus({ preventScroll: true });
+  // Whatever the field did, focus ends inside the sheet.
+  if (!sheetEl.value?.contains(document.activeElement)) sheetEl.value?.focus({ preventScroll: true });
 }
 
 // ── Leaving ────────────────────────────────────────────────────────────────
@@ -533,7 +551,27 @@ function recedeRoot(): HTMLElement | null {
 function recedeAllowed() {
   if (!props.recede || asDialog.value || !isCompact.value) return false;
   if (prefersReducedMotion()) return false;
-  return !document.documentElement.classList.contains("lite");
+  if (document.documentElement.classList.contains("lite")) return false;
+  return !overlayOverPage();
+}
+
+// A sheet opened from a slide-over, a dialog or another full-screen layer
+// (docs/plan-ux-rollout.md W0.5) leaves the page alone: those are teleported
+// beside the root, so receding the root would shrink a page nobody can see
+// while the surface the person is looking at stays put. Decided at open time
+// from the DOM rather than per call site, because the same sheet (Record a
+// payment, the responsibility forms, a request's sheets) opens from a page in
+// one place and from a slide-over in another. Other bottom sheets do not
+// count here: the nested rule (one owner) already covers them.
+function overlayOverPage(): boolean {
+  const root = recedeRoot();
+  const modals = document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [aria-modal="true"]');
+  for (const el of modals) {
+    if (root?.contains(el) || el.classList.contains("sheet__panel")) continue;
+    if (typeof el.checkVisibility === "function" && !el.checkVisibility()) continue;
+    return true;
+  }
+  return false;
 }
 
 /** progress 0 = fully receded, 1 = back at rest. */

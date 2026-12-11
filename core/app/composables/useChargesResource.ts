@@ -88,6 +88,15 @@ export function chargeStatusClass(r: Pick<ChargeRow, "status" | "withdrawn_at" |
   return CHARGE_STATUS_CLASS[key] ?? "";
 }
 
+/** The status dot's tone (AppStatusDot), which follows its label as the pill's colour does. */
+export function chargeStatusTone(r: Pick<ChargeRow, "status" | "withdrawn_at" | "due_date">, now = Date.now()): "neutral" | "good" | "warn" | "bad" {
+  const label = chargeStatusLabel(r, now);
+  if (label === CHARGE_STATUS_LABEL.overdue) return "bad";
+  if (label === CHARGE_STATUS_LABEL.paid) return "good";
+  if (label === CHARGE_STATUS_LABEL.active || label === CHARGE_STATUS_LABEL.partially_paid) return "warn";
+  return "neutral";
+}
+
 /** The type tag, or null when the title already names it ("Monthly dues — January 2027"). */
 export function chargeTypeTag(r: Pick<ChargeRow, "request_type" | "title">): string | null {
   const label = CHARGE_TYPE_LABEL[r.request_type as string];

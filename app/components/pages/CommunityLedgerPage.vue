@@ -199,54 +199,55 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
 
       <div v-else class="space-y-8">
         <section v-for="month in months" :key="month.key" class="space-y-2">
-          <h2 class="type-micro t-text-muted sticky top-[var(--app-chrome-h,0px)] t-bg py-2 z-10">
+          <h2 class="type-meta sticky top-[var(--app-chrome-h,0px)] t-bg px-4 py-2 z-10">
             {{ month.label }}
           </h2>
 
-          <ul class="space-y-2">
+          <!-- One grouped inset list per month (docs/plan-ux-rollout.md W3.3): a row per
+               entry, its kind and "Board only" on the meta line, details opening under it. -->
+          <AppGroupedList as="ul">
             <li
               v-for="entry in month.entries"
               :key="entry.id"
               :id="`entry-${entry.id}`"
-              class="rounded-xl border t-border overflow-hidden scroll-mt-16"
+              class="scroll-mt-16"
+              data-record-row
             >
-              <div class="flex items-start gap-3 p-4">
+              <div class="flex items-start gap-3 px-4 py-3">
                 <!-- Accent TINT under accent text; see the warning in theme.css. -->
-                <span class="mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-full t-bg-accent/15 t-text-accent">
-                  <Icon :name="`i-lucide-${describe(entry).icon}`" class="w-4 h-4" />
+                <span class="mt-0.5 shrink-0 inline-flex items-center justify-center size-8 rounded-full t-bg-accent/15 t-text-accent" aria-hidden="true">
+                  <Icon :name="`i-lucide-${describe(entry).icon}`" class="size-4" />
                 </span>
 
                 <div class="min-w-0 flex-1">
-                  <p class="t-text font-medium">{{ entry.summary }}</p>
-                  <p class="text-xs t-text-muted mt-1">
-                    {{ when(entry) }}
-                    <template v-if="entry.actor_name"> · {{ entry.actor_name }}</template>
+                  <p class="type-card t-text">{{ entry.summary }}</p>
+                  <p class="type-meta mt-0.5">
+                    {{ when(entry) }}<template v-if="entry.actor_name"> · {{ entry.actor_name }}</template> · {{ describe(entry).label }}
                   </p>
-
-                  <div class="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span class="inline-flex items-center rounded-md t-bg-subtle t-text-secondary px-2 py-0.5 text-[11px] font-medium">
-                      {{ describe(entry).label }}
-                    </span>
-                    <span
-                      v-if="isBoardOnly(entry)"
-                      class="inline-flex items-center gap-1 rounded-md t-bg-subtle t-text-muted px-2 py-0.5 text-[11px] font-medium"
-                      title="Only the board, the administrator and a property manager can see this entry."
-                    >
-                      <Icon name="i-lucide-eye-off" class="w-3 h-3" />
-                      Board only
-                    </span>
-                    <button
-                      v-if="details(entry).length"
-                      class="text-[11px] underline t-text-secondary ml-1"
-                      @click="toggle(entry.id)"
-                    >
-                      {{ expanded[entry.id] ? "Hide details" : "Details" }}
-                    </button>
-                  </div>
+                  <p
+                    v-if="isBoardOnly(entry)"
+                    class="type-meta mt-0.5 inline-flex items-center gap-1"
+                    title="Only the board, the administrator and a property manager can see this entry."
+                  >
+                    <Icon name="i-lucide-eye-off" class="size-3" aria-hidden="true" />
+                    Board only
+                  </p>
                 </div>
+
+                <AppButton
+                  v-if="details(entry).length"
+                  variant="ghost"
+                  size="sm"
+                  class="-mr-2 min-h-11 shrink-0"
+                  :aria-expanded="!!expanded[entry.id]"
+                  :aria-label="`${expanded[entry.id] ? 'Hide details' : 'Details'}: ${entry.summary}`"
+                  @click="toggle(entry.id)"
+                >
+                  {{ expanded[entry.id] ? "Hide" : "Details" }}
+                </AppButton>
               </div>
 
-              <dl v-if="expanded[entry.id]" class="border-t t-border-divider t-bg-subtle px-4 py-3 space-y-1">
+              <dl v-if="expanded[entry.id]" class="t-bg-subtle px-4 py-3 space-y-1">
                 <div
                   v-for="(row, i) in details(entry)"
                   :key="`${entry.id}-${i}`"
@@ -258,17 +259,13 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
                 </div>
               </dl>
             </li>
-          </ul>
+          </AppGroupedList>
         </section>
 
         <div v-if="hasMore" class="text-center">
-          <button
-            class="px-4 py-2 text-sm rounded-lg border t-border t-text-secondary hover:t-text disabled:opacity-60"
-            :disabled="loadingMore"
-            @click="load(true)"
-          >
+          <AppButton variant="outline" class="min-h-11" :disabled="loadingMore" @click="load(true)">
             {{ loadingMore ? "Loading…" : `Load older entries (${total - entries.length} more)` }}
-          </button>
+          </AppButton>
         </div>
       </div>
 

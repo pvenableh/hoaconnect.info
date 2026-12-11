@@ -221,6 +221,19 @@ export function getWorkflow(type: string | null | undefined): RequestWorkflow {
   return requestWorkflows[(type as RequestType) || "task"] || requestWorkflows.task;
 }
 
+/**
+ * The status dot's tone for a request's state, from its lifecycle status: open
+ * work is information, waiting on someone is a warning, resolved is good and
+ * closed is quiet (docs/plan-ux-rollout.md W1.3).
+ */
+export function requestStateTone(type: string | null | undefined, stateValue: string | null | undefined): "neutral" | "good" | "warn" | "info" {
+  const status = getStateMeta(type, stateValue)?.status;
+  if (status === "waiting") return "warn";
+  if (status === "resolved") return "good";
+  if (status === "closed") return "neutral";
+  return "info";
+}
+
 export function getStateMeta(type: string | null | undefined, stateValue: string | null | undefined) {
   const wf = getWorkflow(type);
   return wf.states.find((s) => s.value === stateValue) || wf.states[0];

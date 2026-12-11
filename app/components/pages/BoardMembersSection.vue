@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * The board roster (`/board`). Phone-first (docs/plan-ux-rollout.md W3.3):
+ * below 768 px a grouped inset list, officers first, then directors, each row
+ * the person, their office and term, and their note; from 768 px the card grid.
+ */
 interface BoardMemberTerm {
   id: string;
   title: string | null;
@@ -87,6 +92,23 @@ function getMemberName(member: BoardMemberTerm["hoa_member"]): string {
   return parts.length > 0 ? parts.join(" ") : "Board Member";
 }
 
+const OFFICERS = new Set(["president", "vice_president", "secretary", "treasurer"]);
+/** Officers, then directors: the phone list's two groups (an empty group is left out). */
+const rosterGroups = computed(() =>
+  [
+    { key: "officers", title: "Officers", terms: props.boardMembers.filter((t) => OFFICERS.has(t.title ?? "")) },
+    { key: "directors", title: "Directors", terms: props.boardMembers.filter((t) => !OFFICERS.has(t.title ?? "")) },
+  ].filter((g) => g.terms.length),
+);
+
+/** "President · Jan 2025 – Present" */
+function termLine(term: BoardMemberTerm): string {
+  const start = formatTermDate(term.term_start);
+  const end = formatTermDate(term.term_end);
+  const span = start && end ? `${start} – ${end}` : start ? `${start} – Present` : end ? `Until ${end}` : "";
+  return [formatTitle(term.title), span].filter(Boolean).join(" · ");
+}
+
 // Get member initials for avatar
 function getMemberInitials(member: BoardMemberTerm["hoa_member"]): string {
   if (!member) return "BM";
@@ -98,7 +120,37 @@ function getMemberInitials(member: BoardMemberTerm["hoa_member"]): string {
 
 <template>
   <div v-if="boardMembers.length > 0" class="space-y-6">
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <!-- Phones: a grouped roster. -->
+    <div class="space-y-5 md:hidden" data-testid="board-roster-phone">
+      <section v-for="g in rosterGroups" :key="g.key" class="space-y-2" :aria-labelledby="`board-${g.key}`">
+        <h2 :id="`board-${g.key}`" class="type-meta px-4">{{ g.title }}</h2>
+        <AppGroupedList as="ul">
+          <li v-for="term in g.terms" :key="term.id" class="flex items-start gap-3 px-4 py-3" data-record-row>
+            <span
+              class="flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+              :class="getTitleColorClass(term.title)"
+              aria-hidden="true"
+            >
+              {{ getMemberInitials(term.hoa_member) }}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="type-card block truncate t-text">{{ getMemberName(term.hoa_member) }}</span>
+              <span class="type-meta block">{{ termLine(term) }}</span>
+              <span v-if="term.message" class="type-meta mt-1 block t-text-secondary">{{ term.message }}</span>
+              <a
+                v-if="showEmail && term.hoa_member?.email"
+                :href="`mailto:${term.hoa_member.email}`"
+                class="type-meta t-text-accent mt-1 block truncate"
+              >
+                {{ term.hoa_member.email }}
+              </a>
+            </span>
+          </li>
+        </AppGroupedList>
+      </section>
+    </div>
+
+    <div class="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-6">
       <div
         v-for="term in boardMembers"
         :key="term.id"

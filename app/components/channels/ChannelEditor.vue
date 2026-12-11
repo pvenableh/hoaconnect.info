@@ -626,7 +626,7 @@ defineExpose({
           type="button"
           variant="ghost"
           size="sm"
-          class="h-7 w-7 p-0 opacity-50 hover:opacity-100"
+          class="size-9 md:h-7 md:w-7 p-0 opacity-50 hover:opacity-100"
           :disabled="isUploading"
           :aria-label="isUploading ? 'Uploading…' : 'Attach files'"
           :title="isUploading ? 'Uploading…' : 'Attach files'"
@@ -673,6 +673,14 @@ defineExpose({
 
 .channel-editor-content .tiptap {
   @apply p-3 min-h-[60px] max-h-[200px] overflow-y-auto focus:outline-none text-sm;
+}
+
+/* Phones (W2.2): 16 px text so iOS does not zoom the page on focus, and room
+   on the right for the attach buttons that sit over the field. */
+@media (max-width: 767px) {
+  .channel-editor-content .tiptap {
+    @apply text-base pr-20;
+  }
 }
 
 .channel-editor-content .tiptap p {

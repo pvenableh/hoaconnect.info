@@ -88,6 +88,18 @@ function formatDate(dateString: string | null | undefined): string {
   });
 }
 
+// "Bylaws · March 3, 2026 · 240 KB", as the header's facts sentence.
+const docFacts = computed(() => {
+  const d = doc.value;
+  if (!d) return [];
+  const out: { value: string; noun: string }[] = [];
+  if (categoryName.value) out.push({ value: categoryName.value, noun: "" });
+  const when = formatDate(d.date_published || d.date_created);
+  if (when) out.push({ value: when, noun: "" });
+  if (fileMeta.value?.filesize) out.push({ value: formatSize(fileMeta.value.filesize), noun: "" });
+  return out;
+});
+
 function formatSize(bytes: number | null | undefined): string {
   if (!bytes) return "";
   const units = ["B", "KB", "MB", "GB"];
@@ -98,17 +110,6 @@ function formatSize(bytes: number | null | undefined): string {
     i++;
   }
   return `${size.toFixed(size >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-function getFileIcon(mimeType: string | undefined): string {
-  if (!mimeType) return "heroicons:document";
-  if (mimeType.includes("pdf")) return "heroicons:document-text";
-  if (mimeType.includes("word") || mimeType.includes("document"))
-    return "heroicons:document";
-  if (mimeType.includes("sheet") || mimeType.includes("excel"))
-    return "heroicons:table-cells";
-  if (mimeType.includes("image")) return "heroicons:photo";
-  return "heroicons:document";
 }
 
 const { trackDownload } = useActivityTracker();
@@ -152,8 +153,15 @@ const downloadDocument = async () => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-        <!-- Back link -->
-        <BackLink :to="buildOrgPath('/documents')" label="All documents" />
+        <!-- The page's title, its file facts and Download, in the shared header
+             (docs/plan-ux-rollout.md W1.7): the large title collapses into the bar. -->
+        <AppPageHeader
+          :title="doc?.title || 'Document'"
+          :back-to="buildOrgPath('/documents')"
+          back-label="All documents"
+          :facts="docFacts"
+          :primary="doc ? { label: 'Download', icon: 'heroicons:arrow-down-tray', testid: 'document-download', onSelect: downloadDocument } : undefined"
+        />
 
         <!-- Loading -->
         <div v-if="pending" class="py-24 flex justify-center">
@@ -179,42 +187,6 @@ const downloadDocument = async () => {
 
         <!-- Document detail -->
         <template v-else>
-          <div class="ios-card p-6">
-            <div class="flex items-start gap-4">
-              <div
-                class="w-12 h-12 rounded-xl t-bg-subtle flex items-center justify-center flex-shrink-0"
-              >
-                <Icon
-                  :name="getFileIcon(fileMeta?.type)"
-                  class="h-6 w-6 t-text-accent"
-                />
-              </div>
-              <div class="flex-1 min-w-0">
-                <h1 class="text-xl font-semibold t-text t-heading">
-                  {{ doc.title }}
-                </h1>
-                <div
-                  class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm t-text-muted"
-                >
-                  <span v-if="categoryName">{{ categoryName }}</span>
-                  <span v-if="doc.date_published || doc.date_created">
-                    {{ formatDate(doc.date_published || doc.date_created) }}
-                  </span>
-                  <span v-if="fileMeta?.filesize">
-                    {{ formatSize(fileMeta.filesize) }}
-                  </span>
-                </div>
-              </div>
-              <AppButton
-                @click="downloadDocument"
-                class="rounded-md flex-shrink-0"
-              >
-                <Icon name="heroicons:arrow-down-tray" class="h-4 w-4 mr-1.5" />
-                Download
-              </AppButton>
-            </div>
-          </div>
-
           <!-- Inline preview -->
           <div v-if="previewUrl && isImage" class="ios-card p-2 overflow-hidden">
             <img

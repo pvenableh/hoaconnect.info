@@ -140,20 +140,19 @@ watch(
       </div>
 
       <RequestsRequestBoard v-if="view === 'board' && filtered.length" :requests="filtered" :base-path="basePath" @moved="refresh" />
-      <div v-else class="ios-card p-2">
-        <RequestsRequestList
-          :requests="filtered"
-          :base-path="basePath"
-          :loading="pending"
-          :filtered="!!requests?.length"
-          panel
-          panel-mode="board"
-        >
-          <template #empty-actions>
-            <AppButton class="rounded-md" @click="showNew = true">New Request</AppButton>
-          </template>
-        </RequestsRequestList>
-      </div>
+      <RequestsRequestList
+        v-else
+        :requests="filtered"
+        :base-path="basePath"
+        :loading="pending"
+        :filtered="!!requests?.length"
+        panel
+        panel-mode="board"
+      >
+        <template #empty-actions>
+          <AppButton class="rounded-md" @click="showNew = true">New Request</AppButton>
+        </template>
+      </RequestsRequestList>
     </PageContainer>
   </div>
 </template>

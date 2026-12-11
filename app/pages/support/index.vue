@@ -35,10 +35,10 @@ const STATUS_TONE: Record<string, string> = {
 
 <template>
   <PageContainer class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold t-text">Help &amp; support</h1>
-      <p class="mt-0.5 text-sm t-text-muted">Questions about your community go to your community. Problems with the app go to HOA Connect.</p>
-    </div>
+    <AppPageHeader
+      title="Help & support"
+      description="Questions about your community go to your community. Problems with the app go to HOA Connect."
+    />
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <section class="ios-card p-4">
@@ -68,7 +68,7 @@ const STATUS_TONE: Record<string, string> = {
       <AppSegmentedControl v-if="tabs.length > 1" v-model="view" :items="tabs" size="sm" label="Which requests" />
       <ul v-if="list?.requests?.length" class="mt-3 divide-y divide-[var(--theme-border-light)] ios-card">
         <li v-for="r in list.requests" :key="r.id">
-          <NuxtLink :to="`/support/${r.id}`" class="flex items-center justify-between gap-3 px-4 py-3 hover:t-bg-subtle">
+          <NuxtLink :to="`/support/${r.id}`" class="ios-press flex min-h-14 items-center justify-between gap-3 px-4 py-3 hover:t-bg-subtle" data-testid="support-row">
             <span class="min-w-0">
               <span class="block truncate type-body t-text">{{ r.subject }}</span>
               <span class="block type-micro t-text-muted">

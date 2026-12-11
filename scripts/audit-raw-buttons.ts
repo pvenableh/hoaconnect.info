@@ -61,8 +61,10 @@ const PRIMITIVES = [
  *
  * 2026-11-18 (Phase 4, Session 17) — **293**: the Board Room's hand-made
  * `t-btn` buttons are the kit's pill `<Button>`.
+ *
+ * 2026-12-11 (UX rollout W3.3) — **263**: the ledger's Details and Load older are `AppButton`s.
  */
-const BASELINE = 267;
+const BASELINE = 263;
 
 runFileAudit({
   name: "raw-buttons",

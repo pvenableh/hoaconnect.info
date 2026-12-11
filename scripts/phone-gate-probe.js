@@ -55,6 +55,8 @@
     "main [data-slot=record-tile]",
     "main .record-tile",
     "main .grouped-row",
+    // A record's fields as grouped rows (AppGroupedField, plan-ux-rollout 2.9).
+    "main .grouped-field",
     "main [role=row]:not([role=columnheader])",
     "main ul > li",
     "main a[href*='slide=']",
