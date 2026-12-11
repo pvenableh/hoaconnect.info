@@ -739,6 +739,16 @@ export const PHONE_APP_SLOTS: Partial<Record<NavLayoutId, readonly NavAppId[]>> 
  */
 const PHONE_OFF: readonly NavAppId[] = ["messages"];
 
+/**
+ * The tab a phone lights for the open app. Messages has no tab, so its pages
+ * light Community, where channels lived before Messages joined the rail.
+ */
+const PHONE_STAND_IN: Partial<Record<NavAppId, NavAppId>> = { messages: "community" };
+
+export function phoneTabFor(app: NavAppId | null | undefined): NavAppId | null {
+  return app ? (PHONE_STAND_IN[app] ?? app) : null;
+}
+
 export function phoneAppSlots(
   layout: NavLayoutId,
   offered: readonly NavAppId[],

@@ -1,6 +1,7 @@
 # Plan — Calm shell: fewer apps, fewer pills, features an admin can switch off
 
 > Drafted 2026-12-06 on `main` at `1e553797`. Status: **§6 decided; P1 to P4 done 2026-12-06 (spec in [spec-calm-shell.md](spec-calm-shell.md)); P4r reviewed it; P4e made the app registry the only nav source. Plan closed 2026-12-06 at `2fb9f77e` (local main, not pushed). Nothing open; see §8 conductor final.**
+> Superseded on desktop (2026-12-11): the left labelled rail and the 13rem page list this plan describes for 1024px and up were replaced by Earnest's bottom rail pill and sticky floor strip under [plan-earnest-shell-parity.md](plan-earnest-shell-parity.md). Below 1024px the tab bar and page-list sheet are as this plan left them.
 > Mock-ups: [calm-shell-mockups.html](calm-shell-mockups.html) (open in a browser; the Features switches change the other views).
 > Inspiration: Earnest's `docs/role-ux-plan.md` (apps and floors, role presets, one global +, the U2 phone toolbar).
 > Run by a **conductor session** that hands each package to a nested session. See §7 before starting.

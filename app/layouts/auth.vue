@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { floorGroups as groupsOfApp } from "#core/shared/nav/shell";
-import type { NavAppId } from "#core/shared/nav/registry";
+import { phoneTabFor, type NavAppId } from "#core/shared/nav/registry";
 
 const { user } = useDirectusAuth();
 
@@ -72,6 +72,8 @@ const tabItems = computed(() =>
   shell.phoneApps.slots.flatMap((id) => railItems.value.filter((i) => i.id === id))
 );
 const moreIds = computed(() => shell.phoneApps.more);
+// The tab lit for the open app: Messages has none, so it lights Community.
+const phoneTab = computed(() => phoneTabFor(shell.activeApp));
 const moreBadge = computed(() =>
   railItems.value.reduce((n, i) => n + (moreIds.value.includes(i.id) ? (i.badge ?? 0) : 0), 0)
 );
@@ -272,9 +274,9 @@ onMounted(() => {
       <template v-if="shell.compact">
         <AppTabBar
           :items="tabItems"
-          :active-id="shell.activeApp"
+          :active-id="phoneTab"
           :has-more="moreIds.length > 0"
-          :more-active="!!shell.activeApp && moreIds.includes(shell.activeApp)"
+          :more-active="!!phoneTab && moreIds.includes(phoneTab)"
           :more-badge="moreBadge"
           :listed="listedApps"
           @open="openPageSheet"

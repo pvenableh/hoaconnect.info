@@ -302,6 +302,14 @@ describe("shell data", () => {
     expect(at("/demo/nowhere")).toBeNull();
   });
 
+  it("marks Setup on its hub page, which is no page in the strip", () => {
+    const lists = appPagesFor("admin", ctx({ admin: true }));
+    const at = (path: string) => activePage(lists, { path, query: {} }, to);
+    expect(at("/demo/admin/settings")).toEqual({ app: "setup", entry: "settings" });
+    // A Setup page still wins on its own path.
+    expect(at("/demo/admin/settings/funds")).toEqual({ app: "setup", entry: "funds" });
+  });
+
   it("badges an app from the dock's keys without counting a notice twice", () => {
     const lists = appPagesFor("admin", ctx({ admin: true }));
     const byId = Object.fromEntries(railItems(lists, to, { payments: 2, people: 1, community: 3, meetings: 2 }).map((i) => [i.id, i.badge]));

@@ -23,6 +23,7 @@ import {
   LAYOUT_PAGES,
   appPagesFor,
   phoneAppSlots,
+  phoneTabFor,
   placeEntry,
   ROUTE_ONLY_GATES,
   ROUTE_ONLY_PAGES,
@@ -382,5 +383,14 @@ describe("five-app layouts per role", () => {
       more: ["homes", "setup"],
     });
     expect(phoneAppSlots("member", ["today", "messages"])).toEqual({ slots: ["today"], more: [] });
+  });
+
+  it("a phone lights Community on the Messages pages, as it did when channels lived there", () => {
+    expect(phoneTabFor("messages")).toBe("community");
+    expect(phoneTabFor("money")).toBe("money");
+    expect(phoneTabFor(null)).toBeNull();
+    // An admin's Community is a tab, so the channels pages light it.
+    const { slots } = phoneAppSlots("admin", ["today", "work", "money", "community", "messages", "homes", "setup"]);
+    expect(slots).toContain(phoneTabFor("messages"));
   });
 });

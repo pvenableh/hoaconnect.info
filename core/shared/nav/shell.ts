@@ -4,7 +4,7 @@
  */
 
 import { linkMatchScore, type Here } from "./link-match";
-import type { AppPageList, NavAppId, NavEntry } from "./registry";
+import { navEntry, type AppPageList, type NavAppId, type NavEntry } from "./registry";
 
 /** One app on the rail. */
 export interface RailItem {
@@ -37,7 +37,10 @@ const entriesOf = (list: AppPageList): NavEntry[] => [...list.ungrouped, ...list
 
 /**
  * The page the route is on, across every app: a query it names wins, then the
- * longest matching prefix ("__root__" is the org root alone).
+ * longest matching prefix ("__root__" is the org root alone). A hub that keeps
+ * a landing page of its own (Setup's /admin/settings) is no page in the list,
+ * so when no page matches, the hub of a listed page marks that page's app, with
+ * the hub as the entry (no strip tab is on).
  */
 export function activePage(
   lists: readonly AppPageList[],
@@ -58,6 +61,20 @@ export function activePage(
           bestScore = score;
           best = { app: list.app.id, entry: e.id };
         }
+      }
+    }
+  }
+  if (best) return best;
+  for (const list of lists) {
+    for (const hubId of new Set(entriesOf(list).flatMap((e) => (e.section ? [e.section] : [])))) {
+      const hub = navEntry(hubId);
+      if (!hub) continue;
+      const hit = linkMatchScore(toHref(hub.path), here, root);
+      if (!hit) continue;
+      const score = hit * 10_000 + toHref(hub.path).length;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { app: list.app.id, entry: hub.id };
       }
     }
   }

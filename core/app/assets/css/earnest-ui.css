@@ -1487,7 +1487,7 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 .dark .material-rail {
 	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) 90%, transparent);
 }
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	.material-rail,
 	.dark .material-rail {
 		-webkit-backdrop-filter: none;

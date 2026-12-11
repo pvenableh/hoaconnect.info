@@ -56,11 +56,15 @@ export interface AttentionPrefs {
   hubs?: boolean;
 }
 
-/** The desktop shell (calm shell P4b). The floating dock is the default. */
+/**
+ * The retired desktop shell choices (calm shell P4b). Nothing reads or writes
+ * them since the Earnest shell parity plan; they are still parsed so a stored
+ * value stays valid and round-trips untouched.
+ */
 export interface ShellPrefs {
-  /** The rail and page list instead of the dock, at 1024px and up. Off (absent) by default. */
+  /** Was: the rail and page list instead of the dock. */
   rail?: boolean;
-  /** The page list beside the rail is open. Open (absent) by default. */
+  /** Was: the page list beside the rail is open. */
   list?: boolean;
 }
 

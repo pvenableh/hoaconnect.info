@@ -26,7 +26,8 @@ describe("sectionHomeFor", () => {
     expect(sectionHomeFor("people", off("directory"))).toBe("/admin/spaces");
     expect(sectionHomeFor("people", off("directory", "spaces"))).toBe("/security");
     expect(sectionHomeFor("people", off("directory", "spaces", "security"))).toBe("/admin/vendors");
-    expect(sectionHomeFor("community", off("email"))).toBe("/admin/channels");
+    // Channels left Community for the Messages app, so Polls is next.
+    expect(sectionHomeFor("community", off("email"))).toBe("/polls");
     expect(sectionHomeFor("requests", off("requests"))).toBe("/admin/projects");
   });
 

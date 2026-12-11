@@ -26,9 +26,9 @@
 // person's app prefs (`/api/user/app-prefs`), so it follows them to another
 // device; localStorage caches it for the first frame.
 //
-// Whether the page list beside the rail is open lives beside the tint, owned the
-// same way (`{ shell: { list } }`), and so does whether the attention line is open (What needs you on the dashboard,
-// Worth a look on the hubs; Session 18): `attentionOpen(surface)`.
+// Whether the attention line is open (What needs you on the dashboard, Worth a
+// look on the hubs; Session 18) lives beside the tint, owned the same way:
+// `attentionOpen(surface)`.
 
 import {
   accentCssVars,
@@ -38,11 +38,8 @@ import {
 } from "#core/shared/branding/accent";
 import {
   DEFAULT_ATTENTION_OPEN,
-  DEFAULT_SHELL,
-  type ShellPrefs,
   type AttentionPrefs,
   type TintPrefs,
-  sanitizeAppPrefs,
 } from "#core/shared/nav/app-prefs";
 
 export type AppearanceMode = "light" | "dark" | "system";
@@ -58,10 +55,12 @@ const LEGACY_STORAGE_KEY = "design-theme";
 const TINT_STORAGE_KEY = "app-tint";
 /** This device's cache of where the attention line is open ({ home?, hubs? }). */
 const ATTENTION_STORAGE_KEY = "app-attention";
-/** This device's cache of the person's shell choice ({ list? }). */
-const SHELL_STORAGE_KEY = "app-shell";
-/** The six dock knobs' old cache keys: removed on first load (Phase 4). */
-const RETIRED_KEYS = ["app-nav-palette", "app-nav-position", "app-nav-labels", "app-nav-glass"];
+/**
+ * Retired cache keys, removed on first load: the six dock knobs (Phase 4) and
+ * the page list's open state (`app-shell`, retired with the list in the Earnest
+ * shell parity plan).
+ */
+const RETIRED_KEYS = ["app-nav-palette", "app-nav-position", "app-nav-labels", "app-nav-glass", "app-shell"];
 
 function isMode(v: unknown): v is AppearanceMode {
   return v === "light" || v === "dark" || v === "system";
@@ -101,7 +100,6 @@ const state = reactive({
   hydrated: false,
   tint: {} as TintPrefs,
   attention: {} as AttentionPrefs,
-  shell: {} as ShellPrefs,
 });
 
 function readStoredTint(): TintPrefs {
@@ -147,25 +145,7 @@ function cacheTint() {
   }
 }
 
-function readStoredShell(): ShellPrefs {
-  if (!import.meta.client) return {};
-  try {
-    return sanitizeAppPrefs({ shell: JSON.parse(localStorage.getItem(SHELL_STORAGE_KEY) || "null") }).shell ?? {};
-  } catch {
-    return {};
-  }
-}
-
-function cacheShell() {
-  if (!import.meta.client) return;
-  try {
-    localStorage.setItem(SHELL_STORAGE_KEY, JSON.stringify(state.shell));
-  } catch {
-    // Storage full or blocked: the account copy still holds it.
-  }
-}
-
-// ── The account copy of the tint and the shell ────────────────────────────
+// ── The account copy of the tint and the attention line ────────────────────────────
 // Pulled once per signed-in user per page load; a stored key overrides the
 // cache. Pushed on every change, debounced. Both best-effort: an unprovisioned
 // field answers `available: false` / 503 and the cache stands.
@@ -179,16 +159,14 @@ async function pullTint(userId: string, onArrive: () => void) {
   pulledFor = userId;
   const editsBefore = localEdits;
   try {
-    const res = await $fetch<{ available: boolean; prefs: { tint?: TintPrefs; attention?: AttentionPrefs; shell?: ShellPrefs } }>(
+    const res = await $fetch<{ available: boolean; prefs: { tint?: TintPrefs; attention?: AttentionPrefs } }>(
       "/api/user/app-prefs",
     );
     if (!res?.available || localEdits !== editsBefore) return;
     state.tint = { ...(res.prefs?.tint ?? {}) };
     state.attention = { ...(res.prefs?.attention ?? {}) };
     cacheTint();
-    state.shell = { ...(res.prefs?.shell ?? {}) };
     cacheAttention();
-    cacheShell();
     onArrive();
   } catch {
     // Signed out, offline, or the route is unavailable: the cache stands.
@@ -219,20 +197,6 @@ function pushAttention() {
     // Both surfaces, defaults included: the route drops what is a default.
     const attention = { ...DEFAULT_ATTENTION_OPEN, ...state.attention };
     $fetch("/api/user/app-prefs", { method: "PATCH", body: { attention } }).catch(() => {});
-  }, 400);
-}
-
-let shellTimer: ReturnType<typeof setTimeout> | null = null;
-function pushShell() {
-  localEdits++;
-  cacheShell();
-  if (!import.meta.client || !pulledFor) return;
-  if (shellTimer) clearTimeout(shellTimer);
-  shellTimer = setTimeout(() => {
-    shellTimer = null;
-    // Both keys, defaults included: the route drops what is a default.
-    const shell = { ...DEFAULT_SHELL, ...state.shell };
-    $fetch("/api/user/app-prefs", { method: "PATCH", body: { shell } }).catch(() => {});
   }, 400);
 }
 
@@ -303,7 +267,6 @@ export function useAppearance() {
     if (!state.hydrated) {
       state.tint = readStoredTint();
       state.attention = readStoredAttention();
-      state.shell = readStoredShell();
     }
     state.hydrated = true;
     apply();
@@ -316,14 +279,6 @@ export function useAppearance() {
     state.tint = { ...state.tint, on };
     apply();
     pushTint();
-  }
-
-  /** Whether the rail's page list is open. */
-  const shellList = computed(() => state.shell.list ?? DEFAULT_SHELL.list);
-
-  function setShell(patch: ShellPrefs) {
-    state.shell = { ...state.shell, ...patch };
-    pushShell();
   }
 
   function setAttentionOpen(surface: keyof AttentionPrefs, open: boolean) {
@@ -383,8 +338,6 @@ export function useAppearance() {
     setTintSwatch,
     attentionOpen,
     setAttentionOpen,
-    shellList,
-    setShell,
     setMode,
     toggle,
     hydrate,

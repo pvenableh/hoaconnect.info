@@ -55,7 +55,7 @@ describe("pickPageTransition", () => {
 
 describe("appFor / floorFor", () => {
   it("longest prefix wins, root only exactly", () => {
-    expect(appFor("/admin/channels/general", ADMIN_APPS)?.key).toBe("community");
+    expect(appFor("/admin/channels/general", ADMIN_APPS)?.key).toBe("messages");
     expect(appFor("/", ADMIN_APPS)?.key).toBe("today");
     expect(appFor("/admin/leads", ADMIN_APPS)?.key).toBe("work");
   });

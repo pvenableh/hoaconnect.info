@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { CREATE_VERBS, createVerb, matchVerbs, visibleVerbs } from "#core/shared/create-verbs";
-import { LAYOUT_PAGES, pillsOf } from "#core/shared/nav/registry";
+import { LAYOUT_PAGES, isHub, navEntry, pillsOf } from "#core/shared/nav/registry";
 
 const allOn = () => true;
 const off = (...keys: string[]) => (m: string) => !keys.includes(m);
@@ -36,7 +36,8 @@ describe("registry shape", () => {
   });
 
   it("every runner lands on a page an admin hub already routes to", () => {
-    const known = LAYOUT_PAGES.admin.flatMap((hub) => pillsOf(hub))
+    // A hub routes to its pills; a page listed as itself (Messages) to itself.
+    const known = LAYOUT_PAGES.admin.flatMap((id) => (isHub(id) ? pillsOf(id) : [navEntry(id)!]))
       .map((l) => l.path.split("?")[0]);
     for (const v of CREATE_VERBS) {
       const path = v.to.split("?")[0];

@@ -395,6 +395,14 @@ const goToAgency = async (accountId: string) => {
 </template>
 
 <style scoped>
+/* Below 1024px the switcher takes the header pills' focus ring (theme.css
+   .header-pill:focus-visible): a gap in the bar's ground, then the accent. */
+.org-switch:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--theme-bg-elevated),
+    0 0 0 3px var(--theme-accent-primary);
+}
+
 /* From 1024px, Earnest's chrome geometry (App/Nav.vue): the switcher's face is
    --chrome-face inside a --chrome-btn tall pill, level with "+", search and
    the avatar. */
