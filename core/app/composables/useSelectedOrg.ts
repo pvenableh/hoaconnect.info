@@ -153,6 +153,7 @@ export const useSelectedOrg = async () => {
             "organization.custom_domain",
             "organization.domain_verified",
             "organization.settings.logo",
+            "organization.settings.icon",
             // The org's forced workspace theme (classic | modern | luxury) — drives
             // the in-app nav surface + palette (see auth.vue / App/Sidebar.vue).
             "organization.settings.theme",

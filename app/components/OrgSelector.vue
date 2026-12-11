@@ -54,9 +54,10 @@ const otherOrgs = computed(() =>
 );
 
 // ── Display helpers ───────────────────────────────────────────────────────
+// The badge is round, so a wide logo is cropped in it: the community's square icon first.
 const logoUrl = (org: any): string | null => {
-  const logoId = org?.settings?.logo;
-  const fileId = typeof logoId === "string" ? logoId : logoId?.id;
+  const file = org?.settings?.icon || org?.settings?.logo;
+  const fileId = typeof file === "string" ? file : file?.id;
   if (!fileId) return null;
   return assetImageUrl(config.public.directus.url, fileId, "logo");
 };
