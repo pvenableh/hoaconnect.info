@@ -44,7 +44,7 @@ const variantClasses: Record<Variant, string> = {
 };
 
 export function appButtonClasses(opts: { variant?: ButtonVariants["variant"] } = {}) {
-  return cn("rounded-md", variantClasses[opts.variant ?? "default"]);
+  return cn("rounded-md app-hit", variantClasses[opts.variant ?? "default"]);
 }
 
 export function appButtonVariants(opts: { variant?: ButtonVariants["variant"]; size?: ButtonVariants["size"] } = {}) {

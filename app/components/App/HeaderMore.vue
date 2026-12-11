@@ -43,7 +43,7 @@ const pick = (item: HeaderMoreItem) => {
       <DropdownMenuItem
         v-for="item in items"
         :key="item.label"
-        class="min-h-11 cursor-pointer gap-2"
+        class="min-h-[44px] cursor-pointer gap-2"
         :class="item.danger ? 'text-destructive focus:text-destructive' : ''"
         :data-testid="item.testid"
         @select="pick(item)"

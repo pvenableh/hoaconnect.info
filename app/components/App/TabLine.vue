@@ -106,6 +106,12 @@ function onChange(value: string | number) {
   color: var(--theme-text-primary);
   font-weight: 600;
 }
+/* A short label ("All") still gets a finger-wide target. */
+@media (pointer: coarse) {
+  .tab-line :deep(.tab-line__tab) {
+    min-width: 44px;
+  }
+}
 .tab-line__count {
   font-variant-numeric: tabular-nums;
   font-weight: 400;

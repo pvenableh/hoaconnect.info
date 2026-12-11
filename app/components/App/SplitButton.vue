@@ -50,7 +50,7 @@ const btnSize = computed(() => (props.size === "sm" ? "sm" : "default"));
         <DropdownMenuItem
           v-for="item in rest"
           :key="item.label"
-          class="min-h-11 cursor-pointer gap-2"
+          class="min-h-[44px] cursor-pointer gap-2"
           :data-testid="item.testid"
           @select="run(item)"
         >
