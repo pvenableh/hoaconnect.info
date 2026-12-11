@@ -365,6 +365,11 @@ export default defineNuxtConfig({
       // Surfaced so the UI can show an unmistakable "Stripe test mode" badge when
       // the instance is transacting against test Stripe (esp. on the prod URL).
       stripeTestMode: !stripeLiveMode,
+      // Both publishable keys (public by design): a community in test mode
+      // (hoa_organizations.payments_test_mode, spec-payments-exact §7) loads
+      // Stripe.js with the test key even when the platform is live.
+      stripePublicKeyTest: process.env.STRIPE_PUBLIC_KEY_TEST,
+      stripePublicKeyLive: process.env.STRIPE_PUBLIC_KEY_LIVE,
       // Agency billing: flat per-seat Price IDs for the agency plan (one Product,
       // monthly + yearly recurring Prices). See docs/stripe-setup.md.
       agencyPriceIdMonthly: process.env.STRIPE_AGENCY_PRICE_ID_MONTHLY || "",

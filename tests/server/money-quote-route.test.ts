@@ -49,10 +49,10 @@ beforeEach(() => {
   vi.stubGlobal("requireMembership", async () => ({ isMember: true, memberId: MEMBER }));
   vi.stubGlobal("requireModule", requireModule);
   vi.stubGlobal("isDemoOrg", async () => false);
-  vi.stubGlobal("getStripe", () => ({
+  vi.stubGlobal("getStripeFor", async () => ({ mode: "test", stripe: {
     paymentMethods: { retrieve: pmRetrieve },
     paymentIntents: { retrieve: piRetrieve, update: piUpdate },
-  }));
+  } }));
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => ({
     ...(specs.__quickbooks_lead ? { __quickbooks_lead: lead ? [{ id: "l" }] : [] } : {}),
     charges: [{ id: DUES, title: "December dues", status: "active", source: "manual", amount: "250.00", amount_paid: "0", due_date: "2026-12-01", request_type: "dues", date_created: "2026-11-01", fund: "op" }],

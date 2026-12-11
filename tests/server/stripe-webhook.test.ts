@@ -9,17 +9,20 @@
 // Same harness as connect-endpoints.test.ts: Nitro auto-imports stubbed as
 // globals, Stripe mocked. @directus/sdk commands are mocked into tagged objects
 // so the stubbed request() can both dispatch and be asserted on.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
+import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 
-const { constructEvent } = vi.hoisted(() => ({ constructEvent: vi.fn() }));
+const { constructEvent, stripeKeys } = vi.hoisted(() => ({ constructEvent: vi.fn(), stripeKeys: [] as string[] }));
 
 vi.mock("stripe", () => {
   class StripeError extends Error {}
-  function MockStripe(this: any) {
+  function MockStripe(this: any, key: string) {
+    stripeKeys.push(key);
     this.webhooks = { constructEvent };
   }
   (MockStripe as any).errors = { StripeError };
+  (MockStripe as any).webhooks = { constructEvent };
   return { default: MockStripe };
 });
 
@@ -120,7 +123,8 @@ beforeEach(() => {
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("getHeader", () => "t=1,v1=sig");
   vi.stubGlobal("readRawBody", async () => "{}");
-  vi.stubGlobal("getStripeWebhookSecrets", () => ["whsec_x"]);
+  vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_x"));
+  stubStripeModeGlobals();
   vi.stubGlobal("getTypedDirectus", () => ({ request: directusRequest }));
   vi.stubGlobal("creditWallet", creditWallet);
   vi.stubGlobal("notifyPaymentReceived", notifyPaymentReceived);
@@ -146,7 +150,7 @@ describe("signature verification", () => {
   });
 
   it("accepts an event signed by the Connect endpoint's secret", async () => {
-    vi.stubGlobal("getStripeWebhookSecrets", () => ["whsec_account", "whsec_connect"]);
+    vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_account", "whsec_connect"));
     constructEvent.mockImplementation((_body: string, _sig: string, secret: string) => {
       if (secret !== "whsec_connect") throw new Error("No signatures found matching the expected signature");
       return { id: "evt_c", type: "payout.paid", data: { object: { id: "po_1", amount: 100 } }, account: "acct_hoa" };
@@ -156,14 +160,14 @@ describe("signature verification", () => {
   });
 
   it("stops at the first secret that verifies", async () => {
-    vi.stubGlobal("getStripeWebhookSecrets", () => ["whsec_account", "whsec_connect"]);
+    vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_account", "whsec_connect"));
     constructEvent.mockReturnValue({ id: "evt_a", type: "payout.paid", data: { object: { id: "po_1", amount: 100 } } });
     await handler(event);
     expect(constructEvent).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an event that neither secret verifies, before any write", async () => {
-    vi.stubGlobal("getStripeWebhookSecrets", () => ["whsec_account", "whsec_connect"]);
+    vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_account", "whsec_connect"));
     constructEvent.mockImplementation(() => {
       throw new Error("No signatures found matching the expected signature");
     });
@@ -173,7 +177,7 @@ describe("signature verification", () => {
   });
 
   it("answers 500 when no secret is configured", async () => {
-    vi.stubGlobal("getStripeWebhookSecrets", () => []);
+    vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets());
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 500 });
     expect(constructEvent).not.toHaveBeenCalled();
   });
@@ -715,5 +719,90 @@ describe("automatic support entries", () => {
     });
     await expect(handler(event)).rejects.toBeTruthy();
     expect(openAutoSupportRequest).not.toHaveBeenCalled();
+  });
+});
+
+// Test mode per community (docs/spec-payments-exact.md §7, package 1.10): the
+// key follows event.livemode, and an event whose mode disagrees with its
+// community's is refused, never booked.
+describe("test mode per community", () => {
+  const saved = { mode: process.env.STRIPE_MODE, fields: process.env.PAYMENT_FEE_FIELDS };
+  beforeEach(() => {
+    stripeKeys.length = 0;
+    process.env.STRIPE_MODE = "live";
+    process.env.PAYMENT_FEE_FIELDS = "1";
+    vi.stubGlobal("isStripeLiveMode", () => true);
+    vi.stubGlobal("useRuntimeConfig", () => ({ stripeSecretKeyTest: "sk_test_x", stripeSecretKeyLive: "sk_live_x", public: {} }));
+    vi.stubGlobal("getStripeWebhookSecrets", () => [
+      { secret: "whsec_live", mode: "live" },
+      { secret: "whsec_test", mode: "test" },
+    ]);
+  });
+  afterEach(() => {
+    for (const [k, v] of [["STRIPE_MODE", saved.mode], ["PAYMENT_FEE_FIELDS", saved.fields]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  /** Deliver an event signed by the endpoint of `signedBy` mode. */
+  const deliver = (type: string, object: unknown, livemode: boolean, signedBy: "live" | "test" = livemode ? "live" : "test") => {
+    constructEvent.mockImplementation((_b: string, _s: string, secret: string) => {
+      if (secret !== `whsec_${signedBy}`) throw new Error("No signatures found matching the expected signature");
+      return { id: "evt_m", type, livemode, data: { object } };
+    });
+    return handler(event);
+  };
+  const orgIn = (testMode: boolean) => {
+    reads.hoa_organizations = [{ id: ORG, payments_test_mode: testMode }];
+  };
+
+  it("a test community's test payment books, with the test key and livemode false", async () => {
+    orgIn(true);
+    await expect(deliver("payment_intent.succeeded", { ...paymentIntent(), livemode: false }, false)).resolves.toEqual({ received: true });
+    expect(stripeKeys).not.toContain("sk_live_x");
+    expect(stripeKeys).toContain("sk_test_x");
+    const [row] = writes("createItem", "payment_transactions");
+    expect(row!.data).toMatchObject({ organization: ORG, livemode: false });
+    expect(notifyPaymentReceived.mock.calls[0]![1]).toMatchObject({ testMode: true });
+  });
+
+  it("a live event for a test community is refused, never booked", async () => {
+    orgIn(true);
+    await expect(deliver("payment_intent.succeeded", { ...paymentIntent(), livemode: true }, true)).resolves.toEqual({
+      received: true,
+      refused: "mode_mismatch",
+    });
+    expect(writes("createItem", "payment_transactions")).toHaveLength(0);
+  });
+
+  it("a test event for a live community is refused, never booked", async () => {
+    orgIn(false);
+    await expect(deliver("payment_intent.succeeded", { ...paymentIntent(), livemode: false }, false)).resolves.toEqual({
+      received: true,
+      refused: "mode_mismatch",
+    });
+    expect(writes("createItem", "payment_transactions")).toHaveLength(0);
+  });
+
+  it("a live community's live payment books with the live key and livemode true", async () => {
+    orgIn(false);
+    await deliver("payment_intent.succeeded", { ...paymentIntent(), livemode: true }, true);
+    expect(stripeKeys.at(-1)).toBe("sk_live_x");
+    expect(writes("createItem", "payment_transactions")[0]!.data).toMatchObject({ livemode: true });
+  });
+
+  it("a live event signed by a test endpoint is refused before any read or write", async () => {
+    orgIn(false);
+    await expect(deliver("payment_intent.succeeded", { ...paymentIntent(), livemode: true }, true, "test")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    expect(directusRequest).not.toHaveBeenCalled();
+  });
+
+  it("a Connect account event follows the community found by its account", async () => {
+    reads.hoa_organizations = [{ id: ORG, payments_test_mode: true }];
+    const res = await deliver("account.updated", { id: "acct_org", charges_enabled: true, payouts_enabled: true }, true);
+    expect(res).toEqual({ received: true, refused: "mode_mismatch" });
+    expect(writes("updateItem", "hoa_organizations")).toHaveLength(0);
   });
 });

@@ -5,6 +5,7 @@
 // Phase 1 ("connect/account.post.ts trusts a client-supplied organizationId").
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
+import { stubStripeModeGlobals } from "./support/stripe-mode-globals";
 
 const { accountsCreate, accountLinksCreate } = vi.hoisted(() => ({
   accountsCreate: vi.fn(),
@@ -55,6 +56,7 @@ beforeEach(() => {
     public: { appUrl: "https://app.example.com" },
   }));
   vi.stubGlobal("isStripeLiveMode", () => false);
+  stubStripeModeGlobals();
   vi.stubGlobal("STRIPE_API_VERSION", "2024-06-20");
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("requireAdminAccess", requireAdmin);

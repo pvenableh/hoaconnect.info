@@ -1,7 +1,9 @@
 /**
  * Standalone billing WORKER — runs on the scheduled GitHub Actions workflow
  * (.github/workflows/billing-worker.yml), NOT in the Vercel app. Talks directly
- * to Directus (admin token), Stripe (test key unless BILLING_STRIPE_MODE=live)
+ * to Directus (admin token), Stripe (each community's own mode: test when its
+ * payments_test_mode is on, else the platform default, test unless
+ * BILLING_STRIPE_MODE=live)
  * and SendGrid (REST), and reuses the pure billing engine + the branded email
  * render, so a dues reminder looks like every other HOA Connect email.
  *
@@ -36,8 +38,10 @@
  * Autopay moves money and is OFF unless --autopay is passed. --autopay-member
  * narrows it to one member; use it the first time against a test card.
  *
- * Env: DIRECTUS_URL, DIRECTUS_STATIC_TOKEN, STRIPE_SECRET_KEY_TEST (or _LIVE
- *      with BILLING_STRIPE_MODE=live), STRIPE_CONNECT_FEE_PERCENT (default 2),
+ * Env: DIRECTUS_URL, DIRECTUS_STATIC_TOKEN, STRIPE_SECRET_KEY_TEST and, for
+ *      live communities, STRIPE_SECRET_KEY_LIVE with BILLING_STRIPE_MODE=live
+ *      (the platform default; a test community stays on the test key),
+ *      PAYMENT_FEE_FIELDS=1 once add-payment-fee-fields is applied, STRIPE_CONNECT_FEE_PERCENT (default 2),
  *      SENDGRID_API_KEY, FROM_EMAIL, FROM_NAME, APP_URL, BILLING_TZ (default
  *      America/New_York), NUXT_PUBLIC_VAPID_PUBLIC_KEY, NUXT_VAPID_PRIVATE_KEY,
  *      NUXT_VAPID_SUBJECT, DEMO_ALLOW_EMAIL.
@@ -60,6 +64,7 @@ import {
   type MethodLike,
 } from "../core/shared/billing/engine";
 import { orgsToBill } from "../core/shared/finance/levels";
+import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
 import {
   DEFAULT_APPLY_ORDER,
@@ -113,8 +118,10 @@ const AS_OF = opt("--as-of") || localDate(TZ, new Date());
 
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
+// The platform default; each community's own mode wins (spec-payments-exact §7).
 const STRIPE_LIVE = (process.env.BILLING_STRIPE_MODE || "").toLowerCase() === "live";
-const STRIPE_SECRET_KEY = STRIPE_LIVE ? process.env.STRIPE_SECRET_KEY_LIVE : process.env.STRIPE_SECRET_KEY_TEST;
+// payments_test_mode exists once add-payment-fee-fields is applied.
+const MODE_FIELDS_ON = process.env.PAYMENT_FEE_FIELDS === "1";
 const FEE_PERCENT = parseFloat(process.env.STRIPE_CONNECT_FEE_PERCENT || "2") || 0;
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 const FROM_EMAIL = process.env.FROM_EMAIL || "noreply@hoaconnect.info";
@@ -133,7 +140,7 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(AS_OF)) {
   console.error(`❌ --as-of must be YYYY-MM-DD, got ${AS_OF}`);
   process.exit(1);
 }
-if (AUTOPAY && !DRY_RUN && !STRIPE_SECRET_KEY) {
+if (AUTOPAY && !DRY_RUN && !process.env[secretKeyEnvFor(STRIPE_LIVE ? "live" : "test")]) {
   console.error("❌ --autopay needs STRIPE_SECRET_KEY_TEST (or _LIVE with BILLING_STRIPE_MODE=live)");
   process.exit(1);
 }
@@ -142,9 +149,23 @@ if (!DRY_RUN && !SENDGRID_API_KEY) {
 }
 
 const directus = createDirectus(DIRECTUS_URL).with(staticToken(DIRECTUS_STATIC_TOKEN)).with(rest());
-const stripe = STRIPE_SECRET_KEY
-  ? new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2024-11-20.acacia" as unknown as Stripe.LatestApiVersion, typescript: true })
-  : null;
+const stripeClients = new Map<StripeMode, Stripe | null>();
+/**
+ * The community's Stripe client, in its own mode: a test community never
+ * reaches the live key, a live one never the test key. Null when that mode's
+ * key is not set (its autopay is skipped).
+ */
+function stripeFor(org: OrgRow): { stripe: Stripe | null; mode: StripeMode } {
+  const mode = modeOfOrg(org, STRIPE_LIVE);
+  if (!stripeClients.has(mode)) {
+    const key = process.env[secretKeyEnvFor(mode)];
+    stripeClients.set(
+      mode,
+      key ? new Stripe(key, { apiVersion: "2024-11-20.acacia" as unknown as Stripe.LatestApiVersion, typescript: true }) : null,
+    );
+  }
+  return { stripe: stripeClients.get(mode)!, mode };
+}
 const PUSH_ENABLED = !!(VAPID_PUBLIC && VAPID_PRIVATE);
 if (PUSH_ENABLED) webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
 
@@ -204,6 +225,7 @@ interface OrgRow {
   stripe_connect_account_id?: string | null;
   connect_charges_enabled?: boolean | null;
   allocation_order?: string | null;
+  payments_test_mode?: boolean | null;
 }
 
 interface ChargeRow extends ChargeLike {
@@ -483,6 +505,7 @@ async function membersAttemptedToday(org: OrgRow): Promise<Set<string>> {
     if (md.autopay === "true" && md.autopay_date === AS_OF && id(r.member)) out.add(id(r.member)!);
   }
   // The webhook can lag a run by minutes; Stripe's own record is the tiebreak.
+  const { stripe } = stripeFor(org);
   if (stripe && org.stripe_connect_account_id) {
     try {
       const found = await stripe.paymentIntents.search(
@@ -537,6 +560,11 @@ async function runAutopay(org: OrgRow, charges: ChargeRow[], members: Map<string
       continue;
     }
 
+    const { stripe, mode } = stripeFor(org);
+    if (!stripe) {
+      console.warn(`   autopay: no ${mode}-mode Stripe key set; skipped ${line}`);
+      continue;
+    }
     const amount = Math.round(run.total * 100);
     counts.autopayAttempted++;
     try {
@@ -544,7 +572,7 @@ async function runAutopay(org: OrgRow, charges: ChargeRow[], members: Map<string
       // method live there (see payment_methods.stripe_customer_id). The
       // platform fee comes off as application_fee_amount, the same percentage
       // paymentintent.post.ts applies to on-session dues.
-      const pi = await stripe!.paymentIntents.create(
+      const pi = await stripe.paymentIntents.create(
         {
           amount,
           currency: "usd",
@@ -908,7 +936,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
 }
 
 async function main() {
-  console.log(`💵 Billing worker — ${DRY_RUN ? "DRY RUN" : "live"} · as of ${AS_OF} (${TZ}) · stripe ${STRIPE_LIVE ? "LIVE" : "test"} · autopay ${AUTOPAY && !DRY_RUN ? (AUTOPAY_MEMBER ? `member ${AUTOPAY_MEMBER}` : "ON") : "off"}`);
+  console.log(`💵 Billing worker — ${DRY_RUN ? "DRY RUN" : "live"} · as of ${AS_OF} (${TZ}) · stripe ${STRIPE_LIVE ? "LIVE" : "test"} by default (a test community stays test) · autopay ${AUTOPAY && !DRY_RUN ? (AUTOPAY_MEMBER ? `member ${AUTOPAY_MEMBER}` : "ON") : "off"}`);
 
   const filter: Record<string, any> = ONLY_ORG
     ? /^[0-9a-f-]{36}$/i.test(ONLY_ORG)
@@ -921,6 +949,7 @@ async function main() {
       "id", "name", "slug", "is_demo", { settings: ["*"] },
       "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days",
       "stripe_connect_account_id", "connect_charges_enabled", "allocation_order", "modules",
+      ...(MODE_FIELDS_ON ? ["payments_test_mode"] : []),
     ],
   });
   if (!orgs.length) {

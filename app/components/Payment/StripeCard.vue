@@ -51,6 +51,8 @@
 
     <!-- Stripe Payment Element -->
     <div v-show="!isElementLoading">
+      <!-- A community in Stripe test mode: the test card and bank, one tap each (spec-payments-exact §7). -->
+      <PaymentTestFills v-if="testMode && !props.clientSecret" :method="props.paymentType" class="mb-4" />
       <div id="payment-element" class="mb-6" />
 
       <div class="mt-6 space-y-4">
@@ -137,6 +139,8 @@ const isElementLoading = ref(true);
 const isElementReady = ref(false);
 const isSubmitting = ref(false);
 const error = ref<{ title: string; message: string; refused?: boolean } | null>(null);
+// The community's Stripe mode, from the intent the server made (spec-payments-exact §7).
+const testMode = ref(false);
 
 let stripe: Stripe | null = null;
 let elements: StripeElements | null = null;
@@ -148,7 +152,10 @@ const submitButtonText = computed(() => {
 });
 
 const defaultReturnUrl = computed(() => {
-  return props.returnUrl || `${window.location.origin}/payment/confirmation`;
+  const url = props.returnUrl || `${window.location.origin}/payment/confirmation`;
+  // The confirmation page reads the intent back with the same mode's key.
+  if (!testMode.value || config.public.stripeTestMode === true) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}stripe_mode=test`;
 });
 
 // Methods
@@ -336,8 +343,19 @@ const handleSubmit = async () => {
 // Initialize
 onMounted(async () => {
   try {
-    // Initialize Stripe
-    const publicKey = config.public.stripePublicKey;
+    // Use a caller-provided client secret (subscription checkout: the
+    // platform's own mode) or create a dues PaymentIntent on the fly, whose
+    // mode is the community's: Stripe.js loads with that mode's key.
+    let clientSecret: string = props.clientSecret;
+    let publicKey = config.public.stripePublicKey as string | undefined;
+    if (!clientSecret) {
+      const intent = (await createPaymentIntent()) as { clientSecret: string; livemode?: boolean };
+      clientSecret = intent.clientSecret;
+      if (typeof intent.livemode === "boolean") {
+        testMode.value = !intent.livemode;
+        publicKey = stripePublicKeyFor(testMode.value);
+      }
+    }
     if (!publicKey) {
       throw new Error("Stripe public key not configured");
     }
@@ -347,11 +365,6 @@ onMounted(async () => {
     if (!stripe) {
       throw new Error("Failed to load Stripe");
     }
-
-    // Use a caller-provided client secret (subscription checkout) or create a
-    // dues PaymentIntent on the fly (the original dues flow).
-    const clientSecret =
-      props.clientSecret || (await createPaymentIntent()).clientSecret;
 
     // Setup Stripe Elements with client secret
     await setupStripeElement(clientSecret);

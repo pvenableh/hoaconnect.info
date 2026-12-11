@@ -14,6 +14,7 @@
  */
 import { readItems } from "@directus/sdk";
 import { notifyUsers } from "./notify";
+import { TEST_MODE_NOTICE } from "#core/shared/billing/stripe-mode";
 
 const usd = (amount: number, currency: string | null | undefined) => {
   try {
@@ -51,6 +52,8 @@ export async function notifyPaymentReceived(
     label?: string | null;
     /** The owner's processing fee inside `amount`, in cents. */
     feeCents?: number;
+    /** A Stripe test-mode payment (spec-payments-exact §7): the receipt says no real money moved. */
+    testMode?: boolean;
   }
 ): Promise<boolean> {
   if (!input.organizationId || !input.memberId || !(input.amount > 0)) return false;
@@ -66,7 +69,7 @@ export async function notifyPaymentReceived(
     const userOf = (m?: MemberRow) => (typeof m?.user === "string" ? m.user : m?.user?.id ? String(m.user.id) : null);
     const payer = input.paidByMemberId ? rows?.find((r) => r.id === input.paidByMemberId) : rows?.[0];
     const owner = input.paidByMemberId ? rows?.find((r) => r.id === input.memberId) : undefined;
-    const received = paymentReceivedMessage(input.amount, input.currency, input.label, input.feeCents);
+    const received = `${input.testMode ? `${TEST_MODE_NOTICE} ` : ""}${paymentReceivedMessage(input.amount, input.currency, input.label, input.feeCents)}`;
     const name = [payer?.first_name, payer?.last_name].filter(Boolean).join(" ").trim() || "Your representative";
     const told = [
       { user: userOf(payer), message: received },
@@ -77,7 +80,7 @@ export async function notifyPaymentReceived(
         organizationId: input.organizationId,
         recipientUserIds: [user],
         category: "payment",
-        subject: "Payment received",
+        subject: input.testMode ? "Payment received (test mode)" : "Payment received",
         message,
         path: "/payments",
         origin: (useRuntimeConfig().public.appUrl as string) || null,

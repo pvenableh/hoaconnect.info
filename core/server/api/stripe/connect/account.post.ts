@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { z } from 'zod';
+import { modeOfOrg } from '#core/shared/billing/stripe-mode';
 // getTypedDirectus, readItem, updateItem are auto-imported from server/utils/directus.ts
 
 /**
@@ -25,19 +26,6 @@ const schema = z.object({
 
 export default defineEventHandler(async (event) => {
   try {
-    const config = useRuntimeConfig();
-    const stripeSecretKey =
-      isStripeLiveMode() ? config.stripeSecretKeyLive : config.stripeSecretKeyTest;
-
-    if (!stripeSecretKey) {
-      throw createError({ statusCode: 500, message: 'Stripe configuration error: Secret key not found' });
-    }
-
-    const stripe = new Stripe(stripeSecretKey, {
-      apiVersion: STRIPE_API_VERSION,
-      typescript: true,
-    });
-
     const body = await readBody(event);
     const { organizationId, email } = schema.parse(body);
 
@@ -51,12 +39,17 @@ export default defineEventHandler(async (event) => {
     // Load the org and reuse an existing connected account if present
     const org = (await directus.request(
       readItem('hoa_organizations', organizationId, {
-        fields: ['id', 'name', 'stripe_connect_account_id', 'connect_onboarding_status'],
+        // payments_test_mode exists once add-payment-fee-fields is applied (PAYMENT_FEE_FIELDS=1).
+        fields: [
+          'id', 'name', 'stripe_connect_account_id', 'connect_onboarding_status',
+          ...(paymentModeFieldsOn() ? ['payments_test_mode'] : []),
+        ] as any,
       })
-    )) as {
+    )) as unknown as {
       id: string;
       name?: string | null;
       stripe_connect_account_id?: string | null;
+      payments_test_mode?: boolean | null;
     };
 
     if (!org) {
@@ -69,6 +62,12 @@ export default defineEventHandler(async (event) => {
         created: false,
       };
     }
+
+    // The account is made in the community's own Stripe mode (spec-payments-exact
+    // §7): a test community gets a test-mode Express account. The one
+    // stripe_connect_account_id field holds it (D-E); the ops mode switch refuses
+    // a change of mode while it is set.
+    const stripe = getStripeForMode(modeOfOrg(org, isStripeLiveMode()));
 
     // Create an Express account. Capabilities requested so the org can accept
     // card + ACH dues and receive payouts.

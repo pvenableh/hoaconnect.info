@@ -57,22 +57,6 @@ export default defineEventHandler(async (event) => {
 		// Get runtime config
 		const config = useRuntimeConfig();
 
-		// Initialize Stripe with the appropriate key
-		const stripeSecretKey =
-			isStripeLiveMode() ? config.stripeSecretKeyLive : config.stripeSecretKeyTest;
-
-		if (!stripeSecretKey) {
-			throw createError({
-				statusCode: 500,
-				message: 'Stripe configuration error: Secret key not found',
-			});
-		}
-
-		stripe = new Stripe(stripeSecretKey, {
-			apiVersion: STRIPE_API_VERSION,
-			typescript: true,
-		});
-
 		// A resident paying their own community's charge, and nobody else.
 		// Until 2026-11-12 this route had no session check at all and took the
 		// organization, member, charge, customer and webhook metadata from the
@@ -102,6 +86,11 @@ export default defineEventHandler(async (event) => {
 		}
 		const membership = await requireMembership(event, organizationId);
 		const callerId = membership.memberId;
+
+		// The community's own Stripe mode (spec-payments-exact §7): a test
+		// community never reaches a live key, a live one never a test key.
+		const { stripe: client, mode } = await getStripeFor(organizationId);
+		stripe = client;
 
 		const chargeIds = validatedData.chargeIds ?? (validatedData.paymentRequestId ? [validatedData.paymentRequestId] : []);
 		const isDues = chargeIds.length > 0 || !!validatedData.routeDuesToConnect;
@@ -162,6 +151,8 @@ export default defineEventHandler(async (event) => {
 			id: paymentIntent.id,
 			amount: paymentIntent.amount,
 			currency: paymentIntent.currency,
+			// The sheet loads Stripe.js with the publishable key of this mode.
+			livemode: mode === 'live',
 			...(quoted ? { quote: quoted } : {}),
 		};
 	} catch (error: any) {

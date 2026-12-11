@@ -1,6 +1,8 @@
 <template>
 	<div class="ui-kit min-h-screen flex items-center justify-center t-bg py-12 px-4 sm:px-6 lg:px-8">
 		<div class="max-w-md w-full space-y-8">
+			<!-- The receipt of a test-mode payment says so (spec-payments-exact §7). -->
+			<PaymentTestModeBand v-if="paymentIntent" :test-mode="paymentIntent.livemode === false" />
 			<!-- Loading State -->
 			<div v-if="isLoading" class="text-center">
 				<span class="spinner-ios spinner-ios--xl mx-auto mb-4 block" />
@@ -161,7 +163,9 @@ onMounted(async () => {
 
 	try {
 		// Initialize Stripe
-		const publicKey = config.public.stripePublicKey;
+		// A community in Stripe test mode on a live platform comes back with
+		// stripe_mode=test: read its intent with the test key (spec-payments-exact §7).
+		const publicKey = route.query.stripe_mode === 'test' ? stripePublicKeyFor(true) : config.public.stripePublicKey;
 		if (!publicKey) {
 			throw new Error('Stripe not configured');
 		}

@@ -23,6 +23,8 @@
 import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { feeFieldsOn } from "#core/server/utils/pay-quote";
+import { isStripeLiveMode, paymentModeFieldsOn } from "#core/server/utils/stripe";
+import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 
 export default defineEventHandler(async (event) => {
   const { orgId, userId } = await receivablesOrgId(event);
@@ -75,6 +77,10 @@ export default defineEventHandler(async (event) => {
       limit: -1,
     },
     ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
+    // A test community's statement says so (spec-payments-exact §7); in this same request.
+    ...(paymentModeFieldsOn()
+      ? { paymentsMode: { collection: "hoa_organizations", fields: ["payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 } }
+      : {}),
   });
   const { ownMemberId } = await receivablesViewer(event, orgId, read, { owner: true });
 
@@ -146,5 +152,7 @@ export default defineEventHandler(async (event) => {
     operatingFundId: funds.operatingId,
     fundNames: Object.fromEntries(funds.names),
     statement,
+    // Stripe test mode: no real money moved through this community's payments.
+    testMode: modeOfOrg(((read as any).paymentsMode ?? [])[0], isStripeLiveMode()) === "test",
   };
 });

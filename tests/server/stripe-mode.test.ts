@@ -46,6 +46,9 @@ describe("isStripeLiveMode", () => {
 
 // The webhook route accepts the account endpoint's secret and the Connect
 // endpoint's secret: Stripe keeps those event scopes on separate endpoints.
+// Both modes' endpoints are accepted (a test community's events are test-mode
+// events on a live platform), each secret tagged with its mode, the platform's
+// mode first (spec-payments-exact §7).
 describe("getStripeWebhookSecrets", () => {
   const ALL = {
     stripeWebhookSecret: "whsec_base",
@@ -56,28 +59,33 @@ describe("getStripeWebhookSecrets", () => {
   };
   const withConfig = (config: Record<string, string | undefined>) => vi.stubGlobal("useRuntimeConfig", () => config);
 
-  it("live mode: the live account secret, then the live Connect secret", () => {
+  it("live platform: the live pair first, then the test pair, each with its mode", () => {
     process.env.STRIPE_MODE = "live";
     withConfig(ALL);
-    expect(getStripeWebhookSecrets()).toEqual(["whsec_live", "whsec_connect_live"]);
+    expect(getStripeWebhookSecrets()).toEqual([
+      { secret: "whsec_live", mode: "live" },
+      { secret: "whsec_connect_live", mode: "live" },
+      { secret: "whsec_test", mode: "test" },
+      { secret: "whsec_connect_test", mode: "test" },
+    ]);
   });
 
-  it("test mode: the test pair, never a live secret", () => {
+  it("test platform: the test pair first", () => {
     process.env.STRIPE_MODE = "test";
     withConfig(ALL);
-    expect(getStripeWebhookSecrets()).toEqual(["whsec_test", "whsec_connect_test"]);
+    expect(getStripeWebhookSecrets().map((s) => s.secret)).toEqual(["whsec_test", "whsec_connect_test", "whsec_live", "whsec_connect_live"]);
   });
 
-  it("without a Connect secret, only the account secret (falling back to the base one)", () => {
+  it("the base secret stands in for the platform mode's account secret only", () => {
     process.env.STRIPE_MODE = "live";
     withConfig({ stripeWebhookSecret: "whsec_base", stripeWebhookSecretConnectLive: "" });
-    expect(getStripeWebhookSecrets()).toEqual(["whsec_base"]);
+    expect(getStripeWebhookSecrets()).toEqual([{ secret: "whsec_base", mode: "live" }]);
   });
 
   it("lists a secret once when both are the same", () => {
     process.env.STRIPE_MODE = "live";
     withConfig({ stripeWebhookSecretLive: "whsec_same", stripeWebhookSecretConnectLive: "whsec_same" });
-    expect(getStripeWebhookSecrets()).toEqual(["whsec_same"]);
+    expect(getStripeWebhookSecrets()).toEqual([{ secret: "whsec_same", mode: "live" }]);
   });
 
   it("is empty when nothing is configured", () => {

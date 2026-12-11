@@ -18,8 +18,9 @@ if (!DIRECTUS_URL || !TOKEN) {
 const DRY = process.argv.includes("--dry-run");
 const COLLECTION = "hoa_organizations";
 // Server-only fields: written by routes with the app token, never by a role. `modules` goes
-// through PATCH /api/hoa/modules/:key, which checks locks and keys.
-const LOCKED = ["feature_locks", "modules"];
+// through PATCH /api/hoa/modules/:key, which checks locks and keys. `payments_test_mode`
+// goes through the ops route /api/ops/communities/:id/payments-mode (spec-payments-exact §7).
+const LOCKED = ["feature_locks", "modules", "payments_test_mode"];
 
 async function df(endpoint: string, init?: RequestInit): Promise<any> {
   const res = await fetch(`${DIRECTUS_URL}${endpoint}`, {

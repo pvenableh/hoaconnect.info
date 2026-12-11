@@ -45,7 +45,9 @@ export default defineEventHandler(async (event) => {
   if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payments are disabled in the demo." });
 
   let cardFunding: CardFunding = "unknown";
-  const stripe = body.method === "card" && body.paymentMethodId ? getStripe() : null;
+  // The community's own Stripe mode (spec-payments-exact §7): the method and
+  // the intent were made with that mode's publishable key.
+  const stripe = body.method === "card" && body.paymentMethodId ? (await getStripeFor(orgId)).stripe : null;
   if (stripe && body.paymentMethodId) {
     const pm = await stripe.paymentMethods.retrieve(body.paymentMethodId);
     const f = pm.card?.funding as CardFunding | undefined;

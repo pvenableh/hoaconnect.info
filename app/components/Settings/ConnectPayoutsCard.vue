@@ -4,7 +4,7 @@
       <h2 class="type-section flex items-center gap-2">
         <Icon name="lucide:banknote" class="h-5 w-5" />
         Payouts (Stripe Connect)
-        <PaymentStripeModeBadge class="ml-auto" />
+        <PaymentStripeModeBadge class="ml-auto" :test-mode="paymentsTestMode" />
       </h2>
       <p class="type-meta">
         Connect a Stripe account so resident dues are deposited directly into
@@ -91,6 +91,8 @@ const isWorking = ref(false);
 // Connect fields are added by scripts/add-connect-fields.ts; until
 // `pnpm generate:types` is run they aren't on the HoaOrganization type, so we
 // read them through a loose accessor.
+// The community's own Stripe mode (spec-payments-exact §7): a test community onboards a test account.
+const { testMode: paymentsTestMode } = usePaymentsMode(() => (props.organization as { id?: string } | null)?.id ?? null);
 const org = computed(() => props.organization as HoaOrganization & {
   stripe_connect_account_id?: string | null;
   connect_onboarding_status?: "none" | "pending" | "restricted" | "active" | null;

@@ -271,11 +271,10 @@ const TYPE_FILTERS = [
         :primary="canWrite ? { label: 'New charge', icon: 'lucide:plus', onSelect: openNew } : undefined"
         :more="[{ label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') }]"
       >
-        <!-- For whoever charges: a board member reading the books takes no card payment here. -->
-        <template v-if="canWrite" #meta>
-          <PaymentStripeModeBadge />
-        </template>
       </AppPageHeader>
+
+      <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->
+      <PaymentTestModeBand :org-id="selectedOrgId" />
 
       <!-- Stats -->
       <AppStatBand class="grid grid-cols-2 gap-4">

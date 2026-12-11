@@ -1,8 +1,11 @@
 <script setup lang="ts">
-// An amber "Stripe test mode" pill, shown only when the instance transacts against
-// TEST Stripe (STRIPE_MODE=test / non-prod). Renders nothing in live mode. Exists to
-// make test dry-runs unmistakable — especially when running test mode on the prod URL.
-const testMode = computed(() => useRuntimeConfig().public.stripeTestMode === true);
+// An amber "Stripe test mode" pill. Without `testMode` it follows the instance
+// (STRIPE_MODE=test / non-prod); with it, a community's own mode
+// (hoa_organizations.payments_test_mode, spec-payments-exact §7). Renders
+// nothing in live mode. Exists to make test dry-runs unmistakable — especially
+// when running test mode on the prod URL.
+const props = defineProps<{ testMode?: boolean }>();
+const testMode = computed(() => props.testMode ?? useRuntimeConfig().public.stripeTestMode === true);
 </script>
 
 <template>

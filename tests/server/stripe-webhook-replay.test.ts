@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
+import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
 
 const { constructEvent } = vi.hoisted(() => ({ constructEvent: vi.fn() }));
@@ -27,6 +28,7 @@ vi.mock("stripe", () => {
     this.webhooks = { constructEvent };
   }
   (MockStripe as any).errors = { StripeError };
+  (MockStripe as any).webhooks = { constructEvent };
   return { default: MockStripe };
 });
 vi.mock("@directus/sdk", async () => (await import("./support/email-queue-memory")).sdkDescriptors);
@@ -91,7 +93,8 @@ beforeEach(() => {
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("getHeader", () => "t=1,v1=sig");
   vi.stubGlobal("readRawBody", async () => rawBody);
-  vi.stubGlobal("getStripeWebhookSecrets", () => ["whsec_x"]);
+  vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_x"));
+  stubStripeModeGlobals();
   vi.stubGlobal("getTypedDirectus", () => db);
   vi.stubGlobal("creditWallet", vi.fn());
   vi.stubGlobal("notifySubscriptionActivated", vi.fn(async () => true));

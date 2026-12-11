@@ -58,6 +58,7 @@ const onPaid = () => {
     @update:open="(v: boolean) => !v && emit('close')"
   >
     <div data-testid="home-pay-sheet">
+      <PaymentTestModeBand :org-id="orgId" class="mb-3" />
       <p v-if="failed" class="text-sm t-text-muted">That charge could not be loaded. Try the Payments page.</p>
       <div v-else-if="!charge" class="flex justify-center py-8"><div class="spinner-ios" /></div>
       <!-- QuickBooks leads, or the charge is a QuickBooks copy: nothing is paid online (spec-quickbooks.md Decided 3, 12). -->

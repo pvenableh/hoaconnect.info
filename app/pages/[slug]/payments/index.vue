@@ -226,6 +226,9 @@ const TYPE_LABEL: Record<string, string> = {
         </template>
       </AppPageHeader>
 
+      <!-- The community's own Stripe mode (spec-payments-exact §7). -->
+      <PaymentTestModeBand :org-id="selectedOrgId" />
+
       <!-- Loading — content-shaped skeleton matching the cards below -->
       <div v-if="pending" class="space-y-3">
         <div v-for="i in 3" :key="i" class="ios-card p-5">

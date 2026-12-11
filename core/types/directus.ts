@@ -2125,6 +2125,8 @@ export interface HoaOrganization {
 	convenience_fee_card_bps?: number | null;
 	/** @description Charged when a payment is returned. Null: off. */
 	returned_payment_fee?: number | null;
+	/** @description Stripe runs in test mode for this community, whatever the platform's mode. Written only by /api/ops/communities/:id/payments-mode. Exists after add-payment-fee-fields; read behind PAYMENT_FEE_FIELDS=1. */
+	payments_test_mode?: boolean | null;
 }
 
 export interface HoaPage {
@@ -3359,6 +3361,8 @@ export interface PaymentTransaction {
 	pending_since?: string | null;
 	/** @description Dispute state (1.4). Null reads none. */
 	disputed?: 'none' | 'open' | 'won' | 'lost' | null;
+	/** @description Stripe's livemode for this payment. False: a test payment (never platform revenue). Null: written before the field existed. */
+	livemode?: boolean | null;
 	net_amount?: number | null;
 	notes?: string | null;
 	metadata?: 'json' | null;

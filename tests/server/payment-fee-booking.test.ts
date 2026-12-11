@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
+import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
 
 const { constructEvent, retrieve } = vi.hoisted(() => ({ constructEvent: vi.fn(), retrieve: vi.fn() }));
@@ -18,6 +19,7 @@ vi.mock("stripe", () => {
     this.charges = { retrieve };
   }
   (MockStripe as any).errors = { StripeError };
+  (MockStripe as any).webhooks = { constructEvent };
   return { default: MockStripe };
 });
 vi.mock("@directus/sdk", async () => (await import("./support/email-queue-memory")).sdkDescriptors);
@@ -113,7 +115,8 @@ beforeEach(() => {
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("getHeader", () => "t=1,v1=sig");
   vi.stubGlobal("readRawBody", async () => rawBody);
-  vi.stubGlobal("getStripeWebhookSecrets", () => ["whsec_x"]);
+  vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_x"));
+  stubStripeModeGlobals();
   vi.stubGlobal("getTypedDirectus", () => db);
   vi.stubGlobal("closeWaiversOfPaidCharge", vi.fn(async () => 0));
   vi.stubGlobal("notifyPaymentReceived", async (_d: unknown, r: any) => {

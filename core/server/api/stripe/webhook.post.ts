@@ -6,6 +6,7 @@ import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shar
 import { planChargeRefund } from '#core/shared/billing/refund';
 import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-booking';
 import { feeFieldsOn } from '#core/server/utils/pay-quote';
+import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
 import { parseChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, reverseTransaction } from '#core/server/utils/allocations';
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from '#core/shared/funds/backfill';
@@ -19,28 +20,11 @@ import { pauseConnectionsForAddonChange } from '#core/server/connections/pause';
 // Note: getTypedDirectus is auto-imported from server/utils/directus.ts in Nuxt 4
 
 export default defineEventHandler(async (event) => {
-	const config = useRuntimeConfig();
 	let stripe: Stripe;
 	// The verified event, for the support entry if handling it throws (Phase 3).
 	let verified: { id: string; type: string } | null = null;
 
 	try {
-		// Initialize Stripe
-		const stripeSecretKey =
-			isStripeLiveMode() ? config.stripeSecretKeyLive : config.stripeSecretKeyTest;
-
-		if (!stripeSecretKey) {
-			throw createError({
-				statusCode: 500,
-				message: 'Stripe secret key not configured',
-			});
-		}
-
-		stripe = new Stripe(stripeSecretKey, {
-			apiVersion: STRIPE_API_VERSION,
-			typescript: true,
-		});
-
 		// Get the webhook signature from headers
 		const sig = getHeader(event, 'stripe-signature');
 		if (!sig) {
@@ -61,7 +45,9 @@ export default defineEventHandler(async (event) => {
 
 		// Verify webhook signature. Stripe makes events on Hue's own account and
 		// events on connected accounts (Connect) separate endpoints, each with its
-		// own signing secret, both pointed at this route. Accept either.
+		// own signing secret, both pointed at this route. Both modes' endpoints
+		// come here: a test community's events are test-mode events even when the
+		// platform is live (spec-payments-exact §7). Accept any of them.
 		const webhookSecrets = getStripeWebhookSecrets();
 		if (webhookSecrets.length === 0) {
 			throw createError({
@@ -71,10 +57,14 @@ export default defineEventHandler(async (event) => {
 		}
 
 		let stripeEvent: Stripe.Event | null = null;
+		let signedIn: StripeMode | null = null;
 		let verifyError = '';
-		for (const secret of webhookSecrets) {
+		for (const { secret, mode } of webhookSecrets) {
 			try {
-				stripeEvent = stripe.webhooks.constructEvent(body, sig, secret);
+				// Stripe's static verifier: no key is touched until the event's own
+				// mode is known (below).
+				stripeEvent = Stripe.webhooks.constructEvent(body, sig, secret);
+				signedIn = mode;
 				verified = { id: stripeEvent.id, type: stripeEvent.type };
 				break;
 			} catch (err: any) {
@@ -89,6 +79,15 @@ export default defineEventHandler(async (event) => {
 			});
 		}
 
+		// The key follows the event's own mode, and only an endpoint of that mode
+		// may sign it: a test secret never vouches for a live event.
+		const eventMode = modeOfLivemode(stripeEvent.livemode);
+		if (signedIn !== eventMode) {
+			console.error(`Webhook ${stripeEvent.id}: a ${eventMode}-mode event signed by a ${signedIn}-mode endpoint`);
+			throw createError({ statusCode: 400, message: 'Webhook signed by an endpoint of the other mode' });
+		}
+		stripe = getStripeForMode(eventMode);
+
 		console.log('Stripe Webhook Event:', {
 			type: stripeEvent.type,
 			id: stripeEvent.id,
@@ -97,6 +96,17 @@ export default defineEventHandler(async (event) => {
 
 		// Initialize Directus client with admin access (webhooks have no user session)
 		const directus = getTypedDirectus();
+
+		// Test mode per community (spec-payments-exact §7): an event whose mode
+		// disagrees with its community's is refused, never booked. A test
+		// payment never lands in a live community, nor a live one in a test
+		// community. Acknowledged (200) so Stripe stops resending it.
+		const expected = await expectedModeOf(directus, stripeEvent);
+		const refusal = eventModeRefusal(stripeEvent.livemode, expected);
+		if (refusal) {
+			console.warn(`Refused ${stripeEvent.type} ${stripeEvent.id}: ${refusal}`);
+			return { received: true, refused: 'mode_mismatch' };
+		}
 
 		// The Stripe account is Hue's and shared with Hue's other products
 		// (core/shared/billing/stripe-app.ts). A PaymentIntent that isn't HOA
@@ -300,6 +310,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 				currency: paymentIntent.currency,
 				label: paymentIntent.description || null,
 				...(fee.convenienceFeeCents > 0 ? { feeCents: fee.convenienceFeeCents } : {}),
+				...(paymentIntent.livemode === false ? { testMode: true } : {}),
 			});
 			return;
 		}
@@ -324,6 +335,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 						platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
 					}
 				: {}),
+			// Test rows stay out of platform revenue (spec §7); same gate, same script.
+			...(paymentModeFieldsOn() ? { livemode: paymentIntent.livemode === true } : {}),
 			// Marked as booked through allocations: a resend after a failed
 			// allocation finishes the booking (completeBooking).
 			metadata: { ...(paymentIntent.metadata ?? {}), [ALLOCATION_MARK]: '1' } as unknown as PaymentTransaction['metadata'],
@@ -390,6 +403,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			currency: paymentIntent.currency,
 			label: paymentIntent.description || null,
 			...(fee.convenienceFeeCents > 0 ? { feeCents: fee.convenienceFeeCents } : {}),
+			...(paymentIntent.livemode === false ? { testMode: true } : {}),
 		});
 	} catch (err) {
 		console.error('Error creating payment transaction:', err);
@@ -418,6 +432,7 @@ async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDir
 				amount: paymentIntent.amount / 100,
 				currency: paymentIntent.currency,
 				stripe_payment_intent_id: paymentIntent.id,
+				...(paymentModeFieldsOn() ? { livemode: paymentIntent.livemode === true } : {}),
 				metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
 			})
 		);
@@ -1135,4 +1150,32 @@ async function recordRefundInLedger(
 	} catch (err) {
 		console.error('[stripe/webhook] ledger write failed for refund', input.reference, err);
 	}
+}
+
+/**
+ * The mode a verified event must be in (spec-payments-exact §7): its
+ * community's, when the event names one; the platform's otherwise
+ * (subscriptions, invoices, AI credits, anything not a community's).
+ * A dues payment names its community in metadata (the charge carries the
+ * intent's); a Connect account event and a payout are found by the account.
+ */
+async function expectedModeOf(directus: ReturnType<typeof getTypedDirectus>, ev: Stripe.Event): Promise<StripeMode> {
+	const object = ev.data.object as { id?: string; object?: string; metadata?: Record<string, string> | null };
+	if (ev.type.startsWith('payment_intent.') || ev.type.startsWith('charge.')) {
+		const md = object.metadata ?? {};
+		if (md.kind === 'ai_credits') return platformStripeMode();
+		return md.organization_id ? stripeModeFor(md.organization_id) : platformStripeMode();
+	}
+	const account = ev.type === 'account.updated' ? object.id : ev.type.startsWith('payout.') ? ev.account : undefined;
+	if (account && paymentModeFieldsOn()) {
+		const [org] = (await directus.request(
+			readItems('hoa_organizations', {
+				filter: { stripe_connect_account_id: { _eq: account } },
+				fields: ['id', 'payments_test_mode'] as any,
+				limit: 1,
+			}),
+		)) as unknown as Array<{ id: string; payments_test_mode?: boolean | null }>;
+		if (org) return modeOfOrg(org, isStripeLiveMode());
+	}
+	return platformStripeMode();
 }

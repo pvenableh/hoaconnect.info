@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { STRIPE_APP } from "#core/shared/billing/stripe-app";
 import { z } from 'zod';
 import { readItems, createItem, updateItem } from '@directus/sdk';
+import { modeOfOrg } from '#core/shared/billing/stripe-mode';
 // getTypedDirectus, requireMembership, isDemoOrg are auto-imported from server/utils
 
 /**
@@ -38,13 +39,6 @@ const schema = z.object({
 
 export default defineEventHandler(async (event) => {
   try {
-    const config = useRuntimeConfig();
-    const stripeSecretKey = isStripeLiveMode() ? config.stripeSecretKeyLive : config.stripeSecretKeyTest;
-    if (!stripeSecretKey) {
-      throw createError({ statusCode: 500, message: 'Stripe configuration error: Secret key not found' });
-    }
-    const stripe = new Stripe(stripeSecretKey, { apiVersion: STRIPE_API_VERSION, typescript: true });
-
     const { organizationId, setupIntentId, autopayDay } = schema.parse(await readBody(event));
 
     const { memberId } = await requireMembership(event, organizationId);
@@ -59,11 +53,19 @@ export default defineEventHandler(async (event) => {
     const [org] = (await directus.request(
       readItems('hoa_organizations', {
         filter: { id: { _eq: organizationId } },
-        fields: ['id', 'name', 'stripe_connect_account_id', 'connect_charges_enabled'],
+        // payments_test_mode exists once add-payment-fee-fields is applied (PAYMENT_FEE_FIELDS=1).
+        fields: [
+          'id', 'name', 'stripe_connect_account_id', 'connect_charges_enabled',
+          ...(paymentModeFieldsOn() ? ['payments_test_mode'] : []),
+        ] as any,
         limit: 1,
       })
-    )) as Array<{ id: string; name?: string | null; stripe_connect_account_id?: string | null; connect_charges_enabled?: boolean | null }>;
+    )) as unknown as Array<{ id: string; name?: string | null; stripe_connect_account_id?: string | null; connect_charges_enabled?: boolean | null; payments_test_mode?: boolean | null }>;
     if (!org) throw createError({ statusCode: 404, message: 'Organization not found' });
+    // The community's own Stripe mode (spec-payments-exact §7), from the row
+    // just read: a test community never reaches a live key.
+    const mode = modeOfOrg(org, isStripeLiveMode());
+    const stripe = getStripeForMode(mode);
     if (!org.stripe_connect_account_id || !org.connect_charges_enabled) {
       throw createError({ statusCode: 409, message: 'This association is not set up to collect payments online yet.' });
     }
@@ -120,6 +122,8 @@ export default defineEventHandler(async (event) => {
         customerId,
         setupIntentId: setupIntent.id,
         connectAccountId: org.stripe_connect_account_id,
+        // Stripe.js confirms it with the publishable key of this mode.
+        livemode: mode === 'live',
       };
     }
 

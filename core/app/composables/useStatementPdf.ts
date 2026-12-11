@@ -14,6 +14,7 @@ interface StatementResponse {
   to: string;
   fundNames: Record<string, string>;
   statement: Statement;
+  testMode?: boolean;
 }
 
 export interface StatementQuery {
@@ -47,6 +48,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
         periodLabel: `${fdate(res.from)} – ${fdate(res.to)}`,
         to: res.to,
         generatedAt: new Date().toISOString(),
+        testMode: res.testMode === true,
       });
       await downloadReportPdf(doc);
     } finally {

@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { z } from 'zod';
+import { modeOfOrg } from '#core/shared/billing/stripe-mode';
 // getTypedDirectus, readItem are auto-imported from server/utils/directus.ts
 
 /**
@@ -28,18 +29,6 @@ const schema = z.object({
 export default defineEventHandler(async (event) => {
   try {
     const config = useRuntimeConfig();
-    const stripeSecretKey =
-      isStripeLiveMode() ? config.stripeSecretKeyLive : config.stripeSecretKeyTest;
-
-    if (!stripeSecretKey) {
-      throw createError({ statusCode: 500, message: 'Stripe configuration error: Secret key not found' });
-    }
-
-    const stripe = new Stripe(stripeSecretKey, {
-      apiVersion: STRIPE_API_VERSION,
-      typescript: true,
-    });
-
     const body = await readBody(event);
     const { organizationId, returnPath, refreshPath } = schema.parse(body);
 
@@ -49,9 +38,10 @@ export default defineEventHandler(async (event) => {
     const directus = getTypedDirectus();
     const org = (await directus.request(
       readItem('hoa_organizations', organizationId, {
-        fields: ['id', 'stripe_connect_account_id'],
+        // payments_test_mode exists once add-payment-fee-fields is applied (PAYMENT_FEE_FIELDS=1).
+        fields: ['id', 'stripe_connect_account_id', ...(paymentModeFieldsOn() ? ['payments_test_mode'] : [])] as any,
       })
-    )) as { id: string; stripe_connect_account_id?: string | null };
+    )) as unknown as { id: string; stripe_connect_account_id?: string | null; payments_test_mode?: boolean | null };
 
     if (!org?.stripe_connect_account_id) {
       throw createError({
@@ -64,6 +54,9 @@ export default defineEventHandler(async (event) => {
     const returnUrl = `${appUrl}${returnPath || '/admin/settings?connect=return'}`;
     const refreshUrl = `${appUrl}${refreshPath || '/admin/settings?connect=refresh'}`;
 
+    // The community's own Stripe mode (spec-payments-exact §7): the account was
+    // made in it.
+    const stripe = getStripeForMode(modeOfOrg(org, isStripeLiveMode()));
     const accountLink = await stripe.accountLinks.create({
       account: org.stripe_connect_account_id,
       return_url: returnUrl,

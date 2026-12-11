@@ -10,13 +10,15 @@
 // the handler runs as a plain function with no Nuxt/Stripe/Directus runtime.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
+import { stubStripeModeGlobals } from "./support/stripe-mode-globals";
 import { resetAccountingLeadCache } from "#core/server/utils/quickbooks";
 
-const { paymentIntentsCreate } = vi.hoisted(() => ({ paymentIntentsCreate: vi.fn() }));
+const { paymentIntentsCreate, stripeKeys } = vi.hoisted(() => ({ paymentIntentsCreate: vi.fn(), stripeKeys: [] as string[] }));
 
 vi.mock("stripe", () => {
   class StripeError extends Error {}
-  function MockStripe(this: any) {
+  function MockStripe(this: any, key: string) {
+    stripeKeys.push(key);
     this.paymentIntents = { create: paymentIntentsCreate };
   }
   (MockStripe as any).errors = { StripeError };
@@ -63,6 +65,7 @@ const eqIn = (filter: any, field: string): string | undefined =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  stripeKeys.length = 0;
   resetAccountingLeadCache();
   lead = false;
   billing = true;
@@ -104,11 +107,12 @@ beforeEach(() => {
 
   vi.stubGlobal("useRuntimeConfig", () => ({
     stripeSecretKeyTest: "sk_test_x",
-    stripeSecretKeyLive: "",
+    stripeSecretKeyLive: "sk_live_x",
     stripeConnectFeePercent: "50",
     public: { companyName: "HOA Connect" },
   }));
   vi.stubGlobal("isStripeLiveMode", () => false);
+  stubStripeModeGlobals();
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("isDemoOrg", async () => false);
@@ -407,5 +411,76 @@ describe("a payment that is not a community charge (unchanged)", () => {
   it("refuses with no organizationId", async () => {
     delete body.organizationId;
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+// Test mode per community (docs/spec-payments-exact.md §7, package 1.10): the
+// key the route reaches is the community's mode, not the platform's.
+describe("test mode per community", () => {
+  const saved = { mode: process.env.STRIPE_MODE, fields: process.env.PAYMENT_FEE_FIELDS };
+  const restore = () => {
+    for (const [k, v] of [["STRIPE_MODE", saved.mode], ["PAYMENT_FEE_FIELDS", saved.fields]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  /** The org row stripeModeFor reads. */
+  const withFlag = (flag: boolean | null) => {
+    process.env.PAYMENT_FEE_FIELDS = "1";
+    directusRequest.mockImplementation(async (op: any) =>
+      op?.collection === "hoa_organizations" ? { payments_test_mode: flag } : op?.collection === "hoa_members" ? { first_name: "Sandra", last_name: "Reyes" } : null,
+    );
+  };
+
+  it("a test community on a live platform never reaches the live key", async () => {
+    process.env.STRIPE_MODE = "live";
+    withFlag(true);
+    try {
+      const res = await handler(event);
+      expect(stripeKeys).toEqual(["sk_test_x"]);
+      expect(res.livemode).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  it("a live community never reaches the test key", async () => {
+    process.env.STRIPE_MODE = "live";
+    withFlag(false);
+    try {
+      const res = await handler(event);
+      expect(stripeKeys).toEqual(["sk_live_x"]);
+      expect(res.livemode).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it("an unreadable flag charges nothing (fails closed, 503)", async () => {
+    process.env.STRIPE_MODE = "live";
+    process.env.PAYMENT_FEE_FIELDS = "1";
+    directusRequest.mockImplementation(async (op: any) => {
+      if (op?.collection === "hoa_organizations") throw new Error("Directus down");
+      return null;
+    });
+    try {
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 503 });
+      expect(stripeKeys).toEqual([]);
+      expect(paymentIntentsCreate).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
+  });
+
+  it("before the fields are applied the flag is not read: the platform's mode stands", async () => {
+    process.env.STRIPE_MODE = "live";
+    delete process.env.PAYMENT_FEE_FIELDS;
+    try {
+      await handler(event);
+      expect(directusRequest.mock.calls.some(([op]) => op?.collection === "hoa_organizations")).toBe(false);
+      expect(stripeKeys).toEqual(["sk_live_x"]);
+    } finally {
+      restore();
+    }
   });
 });

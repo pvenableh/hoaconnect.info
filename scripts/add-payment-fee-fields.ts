@@ -1,7 +1,6 @@
 /**
- * The payment fee fields (docs/spec-payments-exact.md §2, package 1.2), in one
- * pass. Package 1.10 adds `payments_test_mode` and `livemode` to this same
- * script before it is applied.
+ * The payment fee fields (docs/spec-payments-exact.md §2, package 1.2) and the
+ * per-community test mode fields (§7, package 1.10), in one pass.
  *
  *   payment_transactions  convenience_fee   fee the owner paid on top of dues (never allocated)
  *                         absorbed_fee      fee the community bore
@@ -9,10 +8,12 @@
  *                         stripe_fee        Stripe's cost, from the balance transaction
  *                         pending_since     set when a payment goes `processing` (1.4)
  *                         disputed          none | open | won | lost (1.4)
+ *                         livemode          Stripe's livemode for the payment (1.10)
  *   hoa_organizations     convenience_fee_payer       owner | community (default owner)
  *                         convenience_fee_bank_cents  null = platform default (300)
  *                         convenience_fee_card_bps    null = platform default (300)
  *                         returned_payment_fee        null = off
+ *                         payments_test_mode          Stripe test mode for this community (1.10)
  *   payment_methods       autopay_scope               dues | all (default dues)
  *                         autopay_ceiling             null = none
  *                         autopay_authorized_at       set at sign-up (Reg E 1005.10(b))
@@ -25,8 +26,8 @@
  * Run with: pnpm add:payment-fee-fields           (dry run: reports only)
  *           pnpm add:payment-fee-fields --apply   (writes the schema)
  * Requires: DIRECTUS_URL, DIRECTUS_STATIC_TOKEN (admin token). After --apply:
- * set PAYMENT_FEE_FIELDS=1 (the reads and writes that name these fields wait
- * for it) and run `pnpm generate:types`. Idempotent: what exists is skipped.
+ * set PAYMENT_FEE_FIELDS=1 (the reads and writes that name these fields, the
+ * test mode ones included, wait for it) and run `pnpm generate:types`. Idempotent: what exists is skipped.
  */
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -105,6 +106,16 @@ async function transactions(): Promise<void> {
     "disputed",
     select([["none", "None"], ["open", "Open"], ["won", "Won"], ["lost", "Lost"]], "none", "Dispute state, from the dispute webhooks.", true),
   );
+  await ensureField("payment_transactions", "livemode", {
+    type: "boolean",
+    schema: { is_nullable: true },
+    meta: {
+      interface: "boolean",
+      width: "half",
+      readonly: true,
+      note: "Stripe's livemode for this payment. False: a test payment, never platform revenue. Empty: written before this field.",
+    },
+  });
 }
 
 async function organizations(): Promise<void> {
@@ -120,6 +131,16 @@ async function organizations(): Promise<void> {
     type: "decimal",
     schema: { is_nullable: true, numeric_precision: 10, numeric_scale: 2 },
     meta: { interface: "input", width: "half", note: "Charged when a payment is returned. Empty: off." },
+  });
+  await ensureField("hoa_organizations", "payments_test_mode", {
+    type: "boolean",
+    schema: { is_nullable: false, default_value: false },
+    meta: {
+      interface: "boolean",
+      width: "half",
+      readonly: true,
+      note: "Stripe runs in test mode for this community. Platform operator only, through the ops console.",
+    },
   });
 }
 
