@@ -31,6 +31,12 @@
  * or touches money) is confirmed with the count first. The `#bulk` slot is
  * desk-only markup.
  *
+ * Desk keys (W5.5, `LIST_KEYS` in core/shared/shortcuts.ts): j / k move
+ * between rows (and re-point an open record), Enter opens the current row,
+ * x selects it, / goes to the search, Escape closes the open record. Never
+ * while typing in a field, never on a phone, never under a modal; listed in
+ * the ⌘/ sheet while the index is on screen.
+ *
  * `canCreate: false` hides every create control: a role never sees a control
  * it cannot use. Cell slots (`#cell-<key>`) pass straight to `AppDataTable`;
  * a control inside a cell must stop its click, or it also opens the row.
@@ -46,6 +52,8 @@ import { flipPayloadFrom } from "#core/app/composables/useFlipFromRow";
 import { useSharedElement } from "#core/app/composables/useSharedElement";
 import { useLongPress } from "#core/app/composables/useLongPress";
 import { useConfirm } from "#core/app/composables/useConfirm";
+import { useShortcuts } from "#core/app/composables/useShortcuts";
+import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
 
 const props = withDefaults(
   defineProps<{
@@ -114,11 +122,15 @@ const rootEl = ref<HTMLElement | null>(null);
 const shared = useSharedElement();
 const slide = props.resource.panel ? useAppSlideOver(props.resource.panel) : null;
 let lastRowEl: HTMLElement | null = null;
+/** The desk keys' current row, by key (W5.5). */
+let currentKey: string | null = null;
 let openedFrom: { key: string; el: HTMLElement } | null = null;
 
 function noteRow(ev: Event) {
   const el = (ev.target as Element | null)?.closest?.(".data-table__row");
   lastRowEl = (el as HTMLElement) ?? null;
+  // The row a click or key landed on is the keys' current row (W5.5).
+  if (lastRowEl?.dataset.flipId) currentKey = lastRowEl.dataset.flipId;
 }
 
 watch(
@@ -304,6 +316,70 @@ function onRowClick(row: Row) {
 // AppDataTable looks for to make its rows buttons.
 const rowListeners = computed(() => (clickable.value ? { rowClick: onRowClick } : {}));
 
+// ── Desk keys (W5.5) ─────────────────────────────────────────────────────────
+const searchEl = ref<HTMLElement | null>(null);
+const listRows = () => [...(rootEl.value?.querySelectorAll<HTMLElement>(".data-table__row[data-flip-id]") ?? [])];
+const modalOpen = () => !!document.querySelector('[aria-modal="true"], [role="alertdialog"]');
+// On screen at the desk with nothing modal over it.
+function listLive() {
+  if (!import.meta.client || compact.value) return false;
+  const el = rootEl.value;
+  return !!el?.isConnected && el.offsetParent !== null && !modalOpen();
+}
+function currentRow(rows = listRows()): HTMLElement | null {
+  const active = document.activeElement;
+  const focused = rows.find((r) => r === active);
+  if (focused) return focused;
+  return currentKey ? (rows.find((r) => r.dataset.flipId === currentKey) ?? null) : null;
+}
+function moveRow(dir: 1 | -1) {
+  const rows = listRows();
+  const at = currentRow(rows);
+  const el = rows[stepRow(at ? rows.indexOf(at) : -1, rows.length, dir)];
+  if (!el) return;
+  currentKey = el.dataset.flipId ?? null;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "nearest" });
+  // A record open beside the list follows the row, as in Mail.
+  if (props.resource.openId && clickable.value) el.click();
+}
+const rowFor = (el: HTMLElement | null) => (el ? props.resource.find(el.dataset.flipId) : null);
+useShortcuts([
+  { ...LIST_KEYS.next, when: listLive, run: () => moveRow(1) },
+  { ...LIST_KEYS.prev, when: listLive, run: () => moveRow(-1) },
+  {
+    ...LIST_KEYS.open,
+    when: () => listLive() && clickable.value,
+    // A focused row opens itself on Enter; this is for the current row after
+    // focus left it (nothing focused). Enter on any other control is its own.
+    claim: () => {
+      const active = document.activeElement;
+      return (!active || active === document.body) && !!currentRow();
+    },
+    run: () => currentRow()?.click(),
+  },
+  {
+    ...LIST_KEYS.select,
+    when: () => listLive() && selectable.value,
+    claim: () => !!currentRow(),
+    run: () => {
+      const row = rowFor(currentRow());
+      if (row) props.resource.toggle(row);
+    },
+  },
+  {
+    ...LIST_KEYS.search,
+    when: listLive,
+    run: () => searchEl.value?.querySelector<HTMLInputElement>("input")?.focus(),
+  },
+  {
+    ...LIST_KEYS.close,
+    when: () => listLive() && !!props.resource.panel,
+    claim: () => !!props.resource.openId,
+    run: () => void props.resource.close(),
+  },
+]);
+
 function rowClasses(row: Row) {
   const open = !!props.resource.openId && props.resource.keyOf(row) === props.resource.openId;
   return [props.rowClass?.(row), open ? "resource-index__row--open" : ""].filter(Boolean).join(" ") || undefined;
@@ -364,7 +440,7 @@ function rowClasses(row: Row) {
 
     <div class="resource-index__toolbar">
       <span v-if="!title" class="type-meta t-text-muted tabular-nums" aria-live="polite">{{ countLabel }}</span>
-      <div class="resource-index__search">
+      <div ref="searchEl" class="resource-index__search">
         <Icon name="lucide:search" class="resource-index__search-icon" aria-hidden="true" />
         <AppInput
           :model-value="view.query"
