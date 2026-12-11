@@ -543,6 +543,15 @@ const chargesLoading = computed(() => homeChargesStatus.value === "idle" || home
 const paidYear = computed(() => paidThisYear(homeCharges.value || [], nowYear));
 const balancePoints = computed(() => balanceSeries(homeCharges.value || [], new Date()));
 const nextMeeting = computed(() => nextByKind("meeting")[0] || null);
+// The band's heading needs a card under it: with payments off, no meeting ahead and
+// no request open, there is none.
+const memberGlanceShown = computed(
+  () =>
+    memberGlance.value &&
+    ((isEnabled("payments") && (has.glance("paid-ring") || has.glance("balance-sparkline"))) ||
+      (!!nextMeeting.value && (has.glance("next-meeting") || has.glance("next-event"))) ||
+      (has.glance("request-status-track") && homeRequests.value.length > 0)),
+);
 const fmtMoney = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -830,6 +839,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
           v-if="homeBands.roles.length"
           :role-context="roleContext"
           :organization-id="selectedOrgId"
+          :hide-glance="!memberGlanceShown && !otherGlance"
           data-testid="member-home"
         >
           <template #needs>
@@ -925,7 +935,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             <HomeManagerGlance v-if="has.glance('community-load')" :role-context="roleContext" />
             <HomeBoardGlance v-if="has.glance('arrears-meter')" />
             <HomeTeamGlance v-if="has.glance('team-ring')" :tasks="myTasks" :loading="myTasksLoading" />
-            <div v-if="memberGlance" class="space-y-3">
+            <div v-if="memberGlanceShown" class="space-y-3">
               <h2 v-if="!otherGlance" class="t-eyebrow">At a glance</h2>
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <AppCard v-if="has.glance('paid-ring') && isEnabled('payments')" class="flex-row items-center gap-4 p-4" data-testid="home-paid-ring">

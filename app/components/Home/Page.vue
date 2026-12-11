@@ -16,6 +16,9 @@ const props = defineProps<{
   /** The person's resolved context for this community. */
   roleContext: RoleContext | null | undefined;
   organizationId?: string | null;
+  /** The page has nothing for At a glance today: no band, and not the rail,
+   *  whose community counts are an admin's (a resident reads only their own unit). */
+  hideGlance?: boolean;
 }>();
 
 const bands = computed<HomeBands>(() => homeFor(props.roleContext));
@@ -37,7 +40,7 @@ const bands = computed<HomeBands>(() => homeFor(props.roleContext));
          is the widget grid below the home, so DashboardPage fills it. -->
     <!-- Two roles' glances (a team member who owns: the team's ring and week, then
          the owner's) are two grids; the grids' own gap-4 between them too. -->
-    <section v-if="bands.glance.length" aria-label="At a glance" data-home-band="glance" class="space-y-4">
+    <section v-if="bands.glance.length && !hideGlance" aria-label="At a glance" data-home-band="glance" class="space-y-4">
       <slot name="glance" :keys="bands.glance">
         <HomeGlanceRail />
       </slot>
