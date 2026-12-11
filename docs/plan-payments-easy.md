@@ -269,7 +269,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☑ `e304a933`; walked, save not exercised |
 | 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☑ `d4b66a03`; walked on demo |
 | 9 | 1.11 | Sonnet | Test users and reset | ☑ `2b20c94a`; walked card, bank, pending, autopay run; late-fee save 403 (below) |
-| 10 | 1.8 | Opus | Books check | ☐ |
+| 10 | 1.8 | Opus | Books check | ☑ `7c8ba1b7`; green on demo, demo-classic, payments-test |
 | 11 | 1.9 | Opus | Phase review | ☐ |
 
 Notes for 1.9 (conductor):
@@ -297,6 +297,9 @@ Notes for 1.9 (conductor):
   connected" for the seeded test account; the Reset route ran only in unit tests (no operator sign-in), the seed's
   `--apply` reset path was used instead. Test sign-ins are in the gitignored `.env.test-users` of 1.11's worktree;
   re-running the seed makes new ones.
+- From 1.8: the Books check panel was not seen on screen (no board sign-in in the browser). `transition-test` fails rules
+  1–2 on one pre-allocation `manual_…` payment ($450.25): old data, `pnpm backfill:allocations --org <id>` fixes it.
+  payments-test was empty when checked: re-run `check:books` after 1.9's walk with payments in it.
 
 ### Phase 2 — The owner's money screen
 
