@@ -371,7 +371,7 @@ export interface StackItemLike {
   route?: string;
   routeLabel?: string;
   action?: { date_created?: string | null } | null;
-  notice?: { priority?: string | null } | null;
+  notice?: { id?: string | null; entityId?: string | null; priority?: string | null } | null;
   channel?: { count: number } | null;
 }
 
@@ -431,6 +431,63 @@ export function fromStackItems(items: readonly StackItemLike[], hat: HomeRole, n
       snoozable: true,
       route: s.route ?? null,
       ref: s,
+    });
+  }
+  return rollUpNoticeFamilies(out);
+}
+
+/**
+ * A notice about one record, as its kind: "invoice-overdue-<id>" is of kind
+ * "invoice-overdue". Null for a notice that is not about a single record.
+ */
+export function noticeFamily(n: { id?: string | null; entityId?: string | null } | null | undefined): string | null {
+  const id = n?.id ?? "";
+  const entity = n?.entityId ?? "";
+  if (!id || !entity || !id.endsWith(`-${entity}`)) return null;
+  return id.slice(0, -(entity.length + 1)) || null;
+}
+
+/**
+ * How a roll-up of a known kind reads. No count: the Do pile is capped
+ * (useStackItems, 12) before it gets here, so the number would be wrong; the
+ * Past due tile carries the real one.
+ */
+const FAMILY_TITLE: Record<string, string> = {
+  "invoice-overdue": "Overdue charges to follow up",
+};
+
+/**
+ * Two or more Do notices of the same kind (one per overdue charge, say) are one
+ * job: one card, not one each, so "1 of N" counts things to do rather than
+ * rows. It keeps the most pressing one's place, tier and route; the rest go
+ * with it (Later and Done act on the card).
+ */
+export function rollUpNoticeFamilies(items: readonly NeedItem[]): NeedItem[] {
+  const families = new Map<string, NeedItem[]>();
+  for (const it of items) {
+    if (it.source !== "notice") continue;
+    const fam = noticeFamily((it.ref as StackItemLike | undefined)?.notice);
+    if (fam) families.set(fam, [...(families.get(fam) ?? []), it]);
+  }
+  const out: NeedItem[] = [];
+  const done = new Set<string>();
+  for (const it of items) {
+    const fam = it.source === "notice" ? noticeFamily((it.ref as StackItemLike | undefined)?.notice) : null;
+    const group = fam ? families.get(fam)! : null;
+    if (!fam || !group || group.length < 2) {
+      out.push(it);
+      continue;
+    }
+    if (done.has(fam)) continue;
+    done.add(fam);
+    const lead = group.find((g) => g.tier === Math.min(...group.map((x) => x.tier))) ?? group[0]!;
+    const title = FAMILY_TITLE[fam];
+    out.push({
+      ...lead,
+      key: `notices:${fam}`,
+      title: title ?? lead.title,
+      detail: title ? `Starting with ${lead.title}` : "And others like it",
+      ref: { ...(lead.ref as object), group },
     });
   }
   return out;

@@ -245,6 +245,34 @@ describe("fromStackItems and fromUnread", () => {
     expect(splitNeeds(rankNeeds(out, NOW)).listOnly.map((n) => n.key)).toEqual(["chan:1"]);
   });
 
+  it("Do notices about one record each, of one kind, are one card", () => {
+    const charge = (id: string, priority = "high") => ({
+      key: `nt:invoice-overdue-${id}`,
+      factKey: `notice:invoice-overdue-${id}`,
+      pile: "do" as const,
+      kind: "notice" as const,
+      title: `$250.00 unpaid, 40 days late: Dues ${id}`,
+      sub: "",
+      route: "/admin/payments",
+      routeLabel: "View payments",
+      notice: { id: `invoice-overdue-${id}`, entityId: id, priority },
+    });
+    const out = fromStackItems(
+      [
+        charge("pr-1"),
+        charge("pr-2"),
+        charge("pr-3", "medium"),
+        { key: "nt:x", factKey: "notice:x", pile: "do", kind: "notice", title: "3 requests over 30 days", sub: "", route: "/requests", notice: { id: "requests-aged", priority: "high" } },
+      ],
+      "admin",
+      NOW,
+    );
+    expect(out.map((n) => n.key)).toEqual(["notices:invoice-overdue", "notice:x"]);
+    expect(out[0]).toMatchObject({ title: "Overdue charges to follow up", detail: "Starting with $250.00 unpaid, 40 days late: Dues pr-1", tier: 1, route: "/admin/payments" });
+    // A lone one stays as it is.
+    expect(fromStackItems([charge("pr-9")], "admin", NOW)[0]!.key).toBe("notice:invoice-overdue-pr-9");
+  });
+
   it("unread conversations skip empty channels", () => {
     expect(fromUnread([{ id: "1", name: "A", count: 0, route: "/c" }, { id: "2", name: "B", count: 3, route: "/c" }], "manager")).toHaveLength(1);
   });
