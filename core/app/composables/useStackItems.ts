@@ -373,6 +373,10 @@ export function useStackItems(
   const orgId = computed(() => toValue(organizationId) || "");
   const orgIdRef = computed(() => orgId.value || null);
 
+  // Off means off: a community without these features is not asked for them
+  // (each route would refuse with a 403). `useAINotices` checks for itself.
+  const { isEnabled } = useModules();
+
   const actionsApi = useAiActions(orgIdRef);
   const noticesApi = useAINotices(orgId, { stateKey: "stacks-home" });
   const unread = useChannelUnread();
@@ -428,6 +432,11 @@ export function useStackItems(
    */
   async function loadHeadlines(): Promise<void> {
     if (!orgId.value) return;
+    if (!isEnabled("ai_director")) {
+      headlines.value = [];
+      briefingSavedAt.value = null;
+      return;
+    }
     try {
       const res = await $fetch<{
         briefing: { points?: string[]; savedAt?: string | null } | null;
@@ -439,6 +448,14 @@ export function useStackItems(
       headlines.value = [];
       briefingSavedAt.value = null;
     }
+  }
+
+  async function loadActions(): Promise<void> {
+    if (!isEnabled("ai_notices")) {
+      actionsApi.actions.value = [];
+      return;
+    }
+    await actionsApi.fetchActions({ status: "pending" });
   }
 
   async function load(force = false): Promise<void> {
@@ -453,7 +470,7 @@ export function useStackItems(
       handled.value = [];
       noticesApi.hydrateDismissed();
       await Promise.all([
-        actionsApi.fetchActions({ status: "pending" }),
+        loadActions(),
         noticesApi.refresh(),
         unread.refresh(),
         loadHeadlines(),
@@ -485,6 +502,6 @@ export function useStackItems(
     edit: actionsApi.edit,
     undo: actionsApi.undo,
     busyId: actionsApi.busyId,
-    refreshActions: () => actionsApi.fetchActions({ status: "pending" }),
+    refreshActions: loadActions,
   };
 }

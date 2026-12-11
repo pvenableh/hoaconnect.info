@@ -13,7 +13,8 @@
  * identity `/api/ai/notices/propose` dedupes pending proposals on.
  */
 
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { computed, ref, toValue } from "vue";
 import {
   buildStacks,
   proposalToStackItem,
@@ -23,6 +24,7 @@ import {
   actionFactKey,
   actionTypeLabel,
   normalizeTitle,
+  useStackItems,
 } from "#core/app/composables/useStackItems";
 
 const proposal = (over: Record<string, any> = {}): any => ({
@@ -235,5 +237,44 @@ describe("buildStacks — a fact appears exactly once", () => {
   it("normalizes titles for comparison without mangling the displayed text", () => {
     expect(normalizeTitle("Request open for 45 days!")).toBe("request open for 45 days");
     expect(normalizeTitle("  Two   invoices — past due ")).toBe("two invoices past due");
+  });
+});
+
+describe("a community without the assistant", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const setup = (on: string[]) => {
+    const fetchActions = vi.fn(async () => {});
+    const actions = ref([proposal()]);
+    const $fetch = vi.fn(async () => ({ briefing: { points: ["Dues are due"], savedAt: null } }));
+    vi.stubGlobal("computed", computed);
+    vi.stubGlobal("toValue", toValue);
+    vi.stubGlobal("useState", (_key: string, init: () => unknown) => ref(init()));
+    vi.stubGlobal("useModules", () => ({ isEnabled: (key: string) => on.includes(key) }));
+    vi.stubGlobal("useAiActions", () => ({
+      actions,
+      pending: computed(() => actions.value),
+      fetchActions,
+    }));
+    vi.stubGlobal("useAINotices", () => ({ notices: ref([]), refresh: vi.fn(), hydrateDismissed: vi.fn() }));
+    vi.stubGlobal("useChannelUnread", () => ({ state: ref({ channels: {} }), refresh: vi.fn() }));
+    vi.stubGlobal("$fetch", $fetch);
+    return { api: useStackItems("org1"), fetchActions, $fetch };
+  };
+
+  it("asks for neither the queue nor the briefing, and shows no leftovers", async () => {
+    const { api, fetchActions, $fetch } = setup([]);
+    await api.load();
+    await api.refreshActions();
+    expect(fetchActions).not.toHaveBeenCalled();
+    expect($fetch).not.toHaveBeenCalled();
+    expect(api.total.value).toBe(0);
+  });
+
+  it("asks for each one whose feature is on", async () => {
+    const { api, fetchActions, $fetch } = setup(["ai_notices", "ai_director"]);
+    await api.load();
+    expect(fetchActions).toHaveBeenCalledWith({ status: "pending" });
+    expect($fetch).toHaveBeenCalledWith("/api/ai/director/briefing", { query: { orgId: "org1" } });
   });
 });
