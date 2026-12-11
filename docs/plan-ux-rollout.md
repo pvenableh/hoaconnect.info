@@ -542,3 +542,69 @@ and 6), swipe gestures by touch in a browser (unit tests only).
   softer than the old push curve; watch page pushes and panels in the wave walks.
 - No owner decisions remain open (D3, D5, D6 settled as decisions 6, 7, 9 while wave 0 ran); waves run back to back (decision 8). Nothing blocks wave 1.
 
+
+### Wave 1 (2026-12-11)
+
+**Landed** (local `main`, no push): W1.1 `e390cc9d` `/payments` header Pay (opens `HomePaySheet` on the
+charge due first), balance as the header's facts, statement behind ⋯, history by month on phones
+(`PaymentHistoryMonths`, `groupByMonth` in `core/shared/month-groups.ts`); W1.2 `5e0dd690` a charge's
+receipt, details, late fees and payments as grouped rows (new `AppGroupedField`, `AppGroupedList as`,
+`chargeStatusTone`); W1.3 `b2773283` `RequestList` as one grouped list with a state dot
+(`requestStateTone`), `New request` the header primary; W1.4 `6d871b1e` `RequestDetail` grouped details,
+`CommentThread pinComposer`, description photos in `AppPhotoSheet`; W1.5 `a00f29ff` `Vote` on decision
+cards and the decision header (`awaitsYourVote`); W1.6 `97ef39f2` meetings by month, RSVP opens the
+home's "Are you coming?" sheet, the meeting itself a sheet; W1.7 `5700b56f` documents as grouped lists,
+"Waiting on you" (`DocumentsWaitingOnYou`: Sign → `HomeSignSheet`, Acknowledge with 6 s Undo),
+`documents/[id]` on `AppPageHeader`; W1.8 this entry.
+
+**Checks.** Per step: the step's tests, `audit:all` (29 green) and `check:phone` on its pages. Wave check:
+full suite 553 files / 9,257 tests pass, `nuxt typecheck` clean. `check:phone` (375, reduced motion) as
+owner and as tenant on `/payments`, `/requests`, `/polls`, `/meetings`, `/documents`, a document: 12/12
+pass; also a charge, a request and a decision as owner, `manage/inquiries` as manager and `admin/requests`
+as admin after W1.3 (all pass). Browser at 375 as owner: every wave 1 page and its sheet (Pay, New
+request, Vote, RSVP, the meeting, Sign, Acknowledge then Undo: no POST sent), the reply composer pinned
+8 px above the tab bar over a long thread; as tenant: payments (no charges: funds lead), requests,
+decisions, documents. At 1440 by keyboard as owner: Pay, Vote, RSVP and Sign open from Enter with focus
+inside, Escape returns focus to Pay; the payments table shows and the month list hides; the composer is
+static; as admin the decision's Edit / Close voting reach the header and `admin/requests` rows open the
+slide-over by Enter.
+
+**Not checked.** A real photo in a request description (the demo has none; unit tests cover the markup
+and the sheet); a ballot's Vote (the demo's open decisions are polls); casting a vote, an RSVP, a
+signature or a committed acknowledgment (left the demo data as it was); reduced motion beyond
+`check:phone`'s reduce context (the pane cannot emulate it; wave 1 adds no motion but a guarded
+`scrollIntoView`); the 4× CPU-throttled walk of `/payments` and `/requests` (section 5) was not run.
+
+**Baselines.** `color-literals` 508 → 507, `type-scale` 254 → 252, `page-h1` 28 → 27. No other moved.
+
+**Deviations.**
+- W1.1: the balance moved from the `#meta` slot to the `facts` prop. `AppPageHeader` reads its slots
+  once (`useSlots` in a computed), so a slot behind a `v-if` that turns true after data loads never
+  reached the header in the workspace: the due-now line had not been showing. The same fix (slot always
+  given, `v-if` inside) went into `/polls` (grant note) and `/polls/[id]` (manager actions).
+- W1.2: `AppGroupedRow`, `AppFactsLine` and `AppSummaryStrip` passed the string `'NuxtLink'` to
+  `<component :is>`, which renders an inert `<nuxtlink>` element; every grouped row or fact with `to` in
+  the app was not a link. They `resolveComponent("NuxtLink")` now. The phone probe counts `.grouped-field`
+  as a record row.
+- W1.3: the dot follows the request's state, not its type colour. The two staff pages that share
+  `RequestList` (`admin/requests`, `manage/inquiries`) lost only their `ios-card p-2` wrapper.
+- W1.4: the work is in `RequestDetail` and `CommentThread`; `requests/[id].vue` is unchanged. Request
+  photos are images inside the description (the editor inserts them inline), not `attachments`.
+- W1.5: a ballot's `Vote` opens its page (cards) or brings the options into view (page header): the
+  vote sheet is `PollsPollCard`, which votes polls in one tap and sends ballots to their page.
+- W1.7: `hoa_documents` carries no acknowledgment or signature; those live on `hoa_forms` and
+  announcements. The verbs sit in a "Waiting on you" group on Documents, which adds two GETs
+  (`forms/mine`, `acknowledgments/mine`, one batched Directus request each, as the home makes).
+  Document rows still download on tap.
+
+**For wave 2 and later.**
+- New shared pieces: `AppGroupedField` (label/value in `AppGroupedList as="dl"`), `AppPhotoSheet`
+  (`photos: {src, alt}[]`, `v-model:open`, `v-model:index`), `groupByMonth`, `photosInHtml`,
+  `CommentThread`'s `pinComposer` (sticky above the tab bar below 768 px), `chargeStatusTone`,
+  `requestStateTone`, `awaitsYourVote`.
+- Any page that gives `AppPageHeader` a slot behind a data-driven `v-if` has the read-once bug: give the
+  slot always and put the `v-if` inside it, or use `primary` / `more` / `facts`.
+- `RequestList` brings its own card: W7.1 should not wrap it again. `RequestDetail`'s staff field editor
+  is an "Edit details" card under the grouped details; W7.2 owns its redesign.
+- `decisions/ImageLightbox.vue` duplicates `AppPhotoSheet`; folding it in is a small cleanup for later.
+- Nothing blocks wave 2.
