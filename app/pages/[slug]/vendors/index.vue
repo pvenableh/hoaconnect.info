@@ -12,6 +12,7 @@
  */
 import type { HoaVendor } from "#core/types/directus";
 import type { Fact } from "~/components/App/header-types";
+import { dialable } from "~/components/App/contact-actions";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -66,8 +67,6 @@ const grouped = computed(() => {
   return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
 });
 
-/** Digits and a leading +, for tel: and sms: links. */
-const dialable = (p?: string | null) => (p ? p.replace(/[^0-9+]/g, "") : "");
 /** The contact person's name, when the row's title is the company. */
 const contactName = (v: HoaVendor) => (v.company && v.name ? v.name : null);
 const hasVerbs = (v: HoaVendor) => Boolean(dialable(v.phone) || v.email || v.website);
@@ -116,20 +115,19 @@ const facts = computed<Fact[]>(() => {
                 </span>
                 <span v-if="v.address" class="type-meta block">{{ v.address }}</span>
               </div>
-              <div v-if="hasVerbs(v)" class="flex flex-wrap gap-2" data-testid="vendor-verbs">
-                <AppButton v-if="dialable(v.phone)" variant="outline" size="sm" as="a" :href="`tel:${dialable(v.phone)}`" :aria-label="`Call ${vendorTitle(v)}`">
-                  <Icon name="lucide:phone" class="size-4 mr-1.5" aria-hidden="true" />Call
-                </AppButton>
-                <AppButton v-if="dialable(v.phone)" variant="outline" size="sm" as="a" :href="`sms:${dialable(v.phone)}`" :aria-label="`Text ${vendorTitle(v)}`">
-                  <Icon name="lucide:message-square" class="size-4 mr-1.5" aria-hidden="true" />Text
-                </AppButton>
-                <AppButton v-if="v.email" variant="outline" size="sm" as="a" :href="`mailto:${v.email}`" :aria-label="`Email ${vendorTitle(v)}`">
-                  <Icon name="lucide:mail" class="size-4 mr-1.5" aria-hidden="true" />Email
-                </AppButton>
-                <AppButton v-if="v.website" variant="outline" size="sm" as="a" :href="v.website" target="_blank" rel="noopener" :aria-label="`${vendorTitle(v)} website`">
-                  <Icon name="lucide:globe" class="size-4 mr-1.5" aria-hidden="true" />Website
-                </AppButton>
-              </div>
+              <AppContactActions
+                v-if="hasVerbs(v)"
+                :name="vendorTitle(v)"
+                :phone="v.phone"
+                :email="v.email"
+                data-testid="vendor-verbs"
+              >
+                <template v-if="v.website" #after>
+                  <AppButton variant="outline" size="sm" as="a" :href="v.website" target="_blank" rel="noopener" :aria-label="`${vendorTitle(v)} website`">
+                    <Icon name="lucide:globe" class="size-4 mr-1.5" aria-hidden="true" />Website
+                  </AppButton>
+                </template>
+              </AppContactActions>
             </li>
           </AppGroupedList>
         </section>

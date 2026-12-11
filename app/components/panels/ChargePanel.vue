@@ -17,6 +17,7 @@
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import type { RecordVerb } from "~/components/App/header-types";
 
 const props = defineProps<{
   id: string;
@@ -37,6 +38,18 @@ const recordOpen = ref(false);
 
 const charge = computed(() => resource.find(props.id));
 const open = computed(() => !!charge.value && isOpenCharge(charge.value));
+// The record's one verb (W5.4): pinned above the tab bar on a phone record page.
+const verb = computed<RecordVerb | null>(() =>
+  charge.value && open.value && canWrite.value
+    ? {
+        label: "Mark Paid",
+        icon: "lucide:check",
+        busy: markingId.value === charge.value.id,
+        testid: "charge-mark-paid",
+        onSelect: () => (recordOpen.value = true),
+      }
+    : null,
+);
 const recordPrefill = computed(() => {
   const m = charge.value?.member as { id?: string } | string | null | undefined;
   return { memberId: typeof m === "string" ? m : (m?.id ?? null), chargeId: props.id };
@@ -78,20 +91,10 @@ const timeline = computed(() => {
     :title="charge?.title || 'Charge'"
     :subtitle="charge ? chargeMemberName(charge.member) : null"
     :page="page"
+    :verb="verb"
     @close="$emit('close')"
   >
-    <template v-if="charge && open && (canWrite || hasChargeMenu(charge, canEnter, canCorrect))" #actions>
-      <AppButton
-        v-if="canWrite"
-        size="sm"
-        class="rounded-md"
-        :disabled="markingId === charge.id"
-        @click="recordOpen = true"
-      >
-        <Icon v-if="markingId === charge.id" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-        <Icon v-else name="lucide:check" class="w-4 h-4 mr-1.5" />
-        Mark Paid
-      </AppButton>
+    <template v-if="charge && open && hasChargeMenu(charge, canEnter, canCorrect)" #actions>
       <DropdownMenu v-if="hasChargeMenu(charge, canEnter, canCorrect)">
         <DropdownMenuTrigger as-child>
           <AppButton variant="ghost" size="icon-sm" aria-label="More actions">

@@ -36,3 +36,18 @@ export interface TabLineItem {
   to?: string;
   disabled?: boolean;
 }
+
+/**
+ * A record's one verb (docs/plan-ux-rollout.md W5.4, 2.9 "Records"): Reply,
+ * Record payment, Mark done. In a slide-over it leads the header's actions; on
+ * a phone record page it is pinned above the tab bar with the record's ⋯.
+ */
+export interface RecordVerb {
+  label: string;
+  icon?: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  /** Working: a spinner, and the verb cannot be pressed again. */
+  busy?: boolean;
+  testid?: string;
+}

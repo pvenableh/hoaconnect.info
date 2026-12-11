@@ -26,6 +26,8 @@ vi.stubGlobal("useRoleContext", () => ({ load: async () => {}, context: ref({ ha
 
 const { default: VendorsPage } = await import("../../app/pages/[slug]/vendors/index.vue");
 const { default: BuildingAccessPage } = await import("../../app/components/pages/BuildingAccessPage.vue");
+// The real contact verbs (W5.4): vendors draw Call · Text · Email through them.
+const { default: AppContactActions } = await import("../../app/components/App/ContactActions.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppPageHeader = defineComponent({
@@ -44,7 +46,7 @@ async function mountPage(Page: any) {
     global: {
       components: {
         PageContainer: pass(), AppPageHeader, AppGroupedList, AppButton, AppEmptyState: pass(), Icon: pass("i"),
-        AppTabLine: pass(), ConnectionsAccessActivity: pass(), NuxtLink: pass("a"),
+        AppTabLine: pass(), ConnectionsAccessActivity: pass(), NuxtLink: pass("a"), AppContactActions,
       },
       stubs: { KeepAlive: false },
     },
