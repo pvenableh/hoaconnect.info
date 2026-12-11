@@ -59,9 +59,12 @@ export const SHEET_LARGE_VH = 0.88;
 /** Medium is offered only when the content is taller than it by this much. */
 export const SHEET_MEDIUM_SLACK = 48;
 
-/** Downward tracks the finger 1:1; upward rubber-bands. */
-export function sheetDragOffset(delta: number): number {
-  return delta >= 0 ? delta : delta * SHEET_RUBBER_BAND;
+/**
+ * Downward tracks the finger 1:1; upward rubber-bands on iOS's curve against
+ * `dimension` (roughly the viewport height).
+ */
+export function sheetDragOffset(delta: number, dimension = 800): number {
+  return delta >= 0 ? delta : rubberBand(delta, dimension);
 }
 
 export type SheetDetent = "medium" | "large";
@@ -137,4 +140,96 @@ export function largeTitleProgress(scrollY: number, range: number, reduced: bool
   if (!(range > 0)) return scrollY > 0 ? 1 : 0;
   const p = Math.min(1, Math.max(0, scrollY / range));
   return reduced ? (p >= 0.5 ? 1 : 0) : p;
+}
+
+/* ---- Card stack (Home/CardStack) ---------------------------------------- */
+
+/** Commit distance: this fraction of the card width, capped at the px value. */
+export const CARD_COMMIT_FRACTION = 0.35;
+export const CARD_COMMIT_MAX_PX = 120;
+/** A flick at this speed (px per ms) commits, given at least the min travel. */
+export const CARD_COMMIT_VELOCITY = 0.5;
+export const CARD_COMMIT_MIN_TRAVEL = 32;
+/** A pointerdown this close to either viewport edge belongs to the system / edge-swipe-back. */
+export const CARD_EDGE_DEADZONE = 28;
+/** Tilt: dx / divisor degrees, clamped to ± max. */
+export const CARD_TILT_DIVISOR = 22;
+export const CARD_TILT_MAX = 8;
+/** Each slot down the stack is this much smaller, this much lower and this much fainter. */
+export const CARD_PEEK_SCALE_STEP = 0.05;
+export const CARD_PEEK_OFFSET_PX = 12;
+export const CARD_PEEK_OPACITY_STEP = 0.4;
+
+export type CardSwipeOutcome = "do" | "later" | "return";
+
+export function cardCommitDistance(width: number): number {
+  return Math.min(Math.max(0, width) * CARD_COMMIT_FRACTION, CARD_COMMIT_MAX_PX);
+}
+
+/**
+ * Where a released card goes. `dx` is px moved (right positive = do, left =
+ * later), `velocity` signed px/ms. Commits past the distance, or on a flick in
+ * the same direction with enough travel. A direction flagged false (nothing
+ * to do, a stack of one) always springs back.
+ */
+export function cardSwipeRelease(opts: {
+  dx: number;
+  velocity: number;
+  width: number;
+  canCommitRight?: boolean;
+  canCommitLeft?: boolean;
+}): CardSwipeOutcome {
+  const { dx, velocity: v, width, canCommitRight = true, canCommitLeft = true } = opts;
+  const dist = cardCommitDistance(width);
+  const commits = (d: number, speed: number) =>
+    d >= dist || (speed >= CARD_COMMIT_VELOCITY && d >= CARD_COMMIT_MIN_TRAVEL);
+  if (dx > 0 && canCommitRight && commits(dx, v)) return "do";
+  if (dx < 0 && canCommitLeft && commits(-dx, -v)) return "later";
+  return "return";
+}
+
+/** True when a pointerdown at `clientX` is inside either edge's dead zone. */
+export function cardInEdgeZone(clientX: number, viewportWidth: number): boolean {
+  return clientX < CARD_EDGE_DEADZONE || clientX > viewportWidth - CARD_EDGE_DEADZONE;
+}
+
+/** Degrees of tilt for a drag; none under reduced motion. */
+export function cardTilt(dx: number, reduced: boolean): number {
+  if (reduced || dx === 0) return 0;
+  return Math.max(-CARD_TILT_MAX, Math.min(CARD_TILT_MAX, dx / CARD_TILT_DIVISOR));
+}
+
+export interface PeekPose {
+  scale: number;
+  /** px, downward. */
+  y: number;
+  opacity: number;
+}
+
+/**
+ * Pose of the card `depth` slots under the top (1 or 2). At rest: depth 1 is
+ * scale 0.95, y 12, opacity 1; depth 2 is scale 0.90, y 24, opacity 0.6.
+ * `progress` (|dx| / commit distance, clamped 0..1) moves each card one slot
+ * up, so at 1 depth 1 wears the top pose (1, 0, 1) and depth 2 wears depth 1's.
+ * Opacity is 1 at slots 0..1 and fades 0.4 per slot beyond. Reduced motion
+ * ignores progress: the peeks hold still.
+ */
+export function peekPose(depth: number, progress: number, reduced: boolean): PeekPose {
+  const p = reduced ? 0 : Math.min(1, Math.max(0, progress || 0));
+  const slot = Math.max(0, depth - p);
+  return {
+    scale: 1 - CARD_PEEK_SCALE_STEP * slot,
+    y: CARD_PEEK_OFFSET_PX * slot,
+    opacity: Math.max(0, Math.min(1, 1 - CARD_PEEK_OPACITY_STEP * (slot - 1))),
+  };
+}
+
+/**
+ * iOS's rubber band: past a limit, travel shrinks the further you pull and
+ * never reaches `dimension`. About `offset * constant` for small pulls; odd.
+ */
+export function rubberBand(offset: number, dimension: number, constant = 0.55): number {
+  if (!(dimension > 0) || offset === 0) return 0;
+  const a = Math.abs(offset);
+  return Math.sign(offset) * (1 - 1 / ((a * constant) / dimension + 1)) * dimension;
 }

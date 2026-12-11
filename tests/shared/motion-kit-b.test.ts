@@ -7,6 +7,12 @@ import {
   swipeOffset,
   swipeSettle,
   largeTitleProgress,
+  cardCommitDistance,
+  cardSwipeRelease,
+  cardInEdgeZone,
+  cardTilt,
+  peekPose,
+  rubberBand,
 } from "#core/shared/motion";
 
 const a = { x: 10, y: 20, width: 100, height: 40 };
@@ -30,7 +36,9 @@ describe("sharedElementPlan", () => {
 describe("sheet drag", () => {
   it("tracks down 1:1 and rubber-bands up", () => {
     expect(sheetDragOffset(80)).toBe(80);
-    expect(sheetDragOffset(-100)).toBeCloseTo(-30);
+    // iOS rubber band against an 800 px dimension: 800 * (1 - 1 / (100 * 0.55 / 800 + 1)).
+    expect(sheetDragOffset(-100)).toBeCloseTo(-51.46, 1);
+    expect(sheetDragOffset(-100, 400)).toBeCloseTo(rubberBand(-100, 400));
   });
   it("settles large at medium on a short pull, when medium differs", () => {
     expect(sheetDetentRelease({ from: "large", offset: 140, velocity: 0, canMedium: true })).toBe("medium");
@@ -81,5 +89,80 @@ describe("largeTitleProgress", () => {
   it("snaps instead of scrubbing under reduced motion", () => {
     expect(largeTitleProgress(20, 56, true)).toBe(0);
     expect(largeTitleProgress(30, 56, true)).toBe(1);
+  });
+});
+
+describe("card stack", () => {
+  const w = 375; // commit distance min(131.25, 120) = 120
+
+  it("caps the commit distance", () => {
+    expect(cardCommitDistance(200)).toBeCloseTo(70);
+    expect(cardCommitDistance(w)).toBe(120);
+  });
+  it("commits past the distance: right is do, left is later", () => {
+    expect(cardSwipeRelease({ dx: 125, velocity: 0, width: w })).toBe("do");
+    expect(cardSwipeRelease({ dx: -125, velocity: 0, width: w })).toBe("later");
+  });
+  it("commits on a flick with enough travel in the same direction", () => {
+    expect(cardSwipeRelease({ dx: 40, velocity: 0.6, width: w })).toBe("do");
+    expect(cardSwipeRelease({ dx: -40, velocity: -0.6, width: w })).toBe("later");
+    expect(cardSwipeRelease({ dx: 20, velocity: 1.2, width: w })).toBe("return");
+    expect(cardSwipeRelease({ dx: 40, velocity: -0.8, width: w })).toBe("return");
+  });
+  it("returns below both thresholds", () => {
+    expect(cardSwipeRelease({ dx: 80, velocity: 0.2, width: w })).toBe("return");
+    expect(cardSwipeRelease({ dx: -80, velocity: -0.2, width: w })).toBe("return");
+    expect(cardSwipeRelease({ dx: 0, velocity: 0, width: w })).toBe("return");
+  });
+  it("never commits a direction flagged off", () => {
+    expect(cardSwipeRelease({ dx: 200, velocity: 2, width: w, canCommitRight: false })).toBe("return");
+    expect(cardSwipeRelease({ dx: -200, velocity: -2, width: w, canCommitLeft: false })).toBe("return");
+    expect(cardSwipeRelease({ dx: 200, velocity: 2, width: w, canCommitLeft: false })).toBe("do");
+  });
+  it("ignores pointerdowns in either edge's dead zone", () => {
+    expect(cardInEdgeZone(10, w)).toBe(true);
+    expect(cardInEdgeZone(w - 10, w)).toBe(true);
+    expect(cardInEdgeZone(40, w)).toBe(false);
+    expect(cardInEdgeZone(w - 40, w)).toBe(false);
+  });
+  it("tilts dx / 22, clamped to 8 degrees, none under reduced motion", () => {
+    expect(cardTilt(44, false)).toBeCloseTo(2);
+    expect(cardTilt(1000, false)).toBe(8);
+    expect(cardTilt(-1000, false)).toBe(-8);
+    expect(cardTilt(100, true)).toBe(0);
+  });
+  it("rests the peeks one and two slots down", () => {
+    const one = peekPose(1, 0, false);
+    const two = peekPose(2, 0, false);
+    expect(one.scale).toBeCloseTo(0.95);
+    expect(one.y).toBeCloseTo(12);
+    expect(one.opacity).toBeCloseTo(1);
+    expect(two.scale).toBeCloseTo(0.9);
+    expect(two.y).toBeCloseTo(24);
+    expect(two.opacity).toBeCloseTo(0.6);
+  });
+  it("moves each peek one slot up at full progress, and not at all under reduced motion", () => {
+    const one = peekPose(1, 1, false);
+    const two = peekPose(2, 1, false);
+    expect(one.scale).toBeCloseTo(1);
+    expect(one.y).toBeCloseTo(0);
+    expect(two.scale).toBeCloseTo(0.95);
+    expect(two.y).toBeCloseTo(12);
+    expect(two.opacity).toBeCloseTo(1);
+    expect(peekPose(1, 3, false).scale).toBeCloseTo(1);
+    expect(peekPose(1, 1, true)).toEqual(peekPose(1, 0, false));
+  });
+  it("rubber-bands monotonically, below the dimension, ~ c * offset when small, and odd", () => {
+    let prev = 0;
+    for (let o = 10; o <= 5000; o += 10) {
+      const r = rubberBand(o, 400);
+      expect(r).toBeGreaterThan(prev);
+      expect(r).toBeLessThan(400);
+      prev = r;
+    }
+    expect(rubberBand(1, 800)).toBeCloseTo(0.55, 2);
+    expect(rubberBand(4, 800, 0.3)).toBeCloseTo(1.2, 1);
+    expect(rubberBand(-150, 600)).toBeCloseTo(-rubberBand(150, 600));
+    expect(rubberBand(0, 600)).toBe(0);
   });
 });
