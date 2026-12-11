@@ -39,9 +39,11 @@ These win over any earlier text in this plan that disagrees.
 6. **D3, swipe verbs:** accepted as section 2.3 lists them, with its exclusions (never money, never
    Members or Units, never on desktop, every swipe also in the row's ⋯ menu).
 7. **D5, profile and account:** yes, in the settings shape. W4.6 does not stop for the owner.
-8. **Run:** waves 0 to 10 run back to back, each after the previous wave's check passes.
+8. **Run:** waves 0 to 12 run back to back, each after the previous wave's check passes.
+9. **D6, `Add to home` from hub charts:** skipped. W12.4 is not built; tiles are added only from the
+   home's catalog.
 
-Still open: D6 (`Add to home`, W12.4), outside the approved run. Wave 0 was started on 2026-12-11.
+No owner decisions remain open. Wave 0 was started on 2026-12-11.
 
 ---
 
