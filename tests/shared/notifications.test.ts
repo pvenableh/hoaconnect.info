@@ -141,7 +141,7 @@ describe("notificationTargetPath", () => {
     expect(
       notificationTargetPath(n({ type: "comment", metadata: { commentTargetCollection: "hoa_announcements" } }))
     ).toBe(BUILDING_FEED_PATH);
-    expect(BUILDING_FEED_PATH).toBe("/?tab=building");
+    expect(BUILDING_FEED_PATH).toBe("/feed");
   });
 
   it("sends an email to its own web view, and nowhere at all without an id", () => {

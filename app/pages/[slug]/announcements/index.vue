@@ -18,11 +18,7 @@ definePageMeta({
 const { buildOrgPath } = useOrgNavigation();
 const { isEnabled } = useModules();
 
-const base = buildOrgPath("/");
-await navigateTo(
-  isEnabled("feed") ? { path: base, query: { tab: "building" } } : { path: base },
-  { replace: true }
-);
+await navigateTo(buildOrgPath(isEnabled("feed") ? "/feed" : "/"), { replace: true });
 </script>
 
 <template>

@@ -650,3 +650,11 @@ describe("the community's pages in the member nav (docs/spec-pages.md, \"Nav\"; 
     expect(entriesForPath("/projects").map((e) => e.id)).not.toContain("pages");
   });
 });
+
+describe("the building feed is its own page", () => {
+  it("the Building pill points at /feed, gated by the feed module", () => {
+    const e = NAV_ENTRIES.find((x) => x.id === "building")!;
+    expect(e.path).toBe("/feed");
+    expect(e.needs.some((n) => "module" in n && n.module === "feed")).toBe(true);
+  });
+});

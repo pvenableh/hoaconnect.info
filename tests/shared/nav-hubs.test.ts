@@ -177,6 +177,10 @@ describe("the regroup moved no gate", () => {
   // header's Messages button and the channel-access middleware already took.
   // Its route gate is that middleware's, not nav-gate's, so no route moved.
   const RETIRED = { comms: "community", records: "board-hub" } as const;
+  // The Building pill became the /feed page (docs/plan-home-hybrid.md step 16).
+  // /feed was open to everyone the feed module admits, so the entry that now
+  // covers it drops the admin need: the route admits exactly what it did.
+  const MOVED: Record<string, unknown> = { building: [{ module: "feed" }] };
 
   it("keeps every entry's needs as they were", () => {
     const now = Object.fromEntries(NAV_ENTRIES.map((e) => [e.id, JSON.parse(JSON.stringify(e.needs))]));
@@ -185,7 +189,7 @@ describe("the regroup moved no gate", () => {
         expect(now[id], `${id} is retired`).toBeUndefined();
         continue;
       }
-      expect(now[id], id).toEqual(needs);
+      expect(now[id], id).toEqual(id in MOVED ? MOVED[id] : needs);
     }
   });
 

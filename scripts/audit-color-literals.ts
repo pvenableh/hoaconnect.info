@@ -50,7 +50,7 @@ const PUBLIC_SURFACE =
  * 2026-12-01 (Apple platform session 25) — **528**: the signed-in footer's
  * headings and link hovers stop being `text-white` on the light page.
  */
-const BASELINE = 524;
+const BASELINE = 508;
 
 runFileAudit({
   name: "color-literals",

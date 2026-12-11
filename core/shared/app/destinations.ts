@@ -10,8 +10,8 @@
  *  - PUBLISHED ANNOUNCEMENTS are the first source `useActivityFeed` reads, so
  *    they render as Building-feed cards with the full reaction + comment rail.
  *    Anything that means "show me community news" belongs there. The Building
- *    tab lives at the org root behind `?tab=building` on BOTH dashboards
- *    (admin and member), so this one path is role-neutral.
+ *    feed is its own page, `/feed`, for every role (docs/plan-home-hybrid.md
+ *    step 16), so this one path is role-neutral.
  *
  *  - SENT EMAILS are NOT in that feed — `useActivityFeed` never reads
  *    `hoa_emails`. Sending an email notification to the feed would land the
@@ -23,13 +23,8 @@
  * Both are ORG-RELATIVE — wrap them in `buildOrgPath()` before navigating.
  */
 
-/**
- * The Building feed: the live home of published announcements.
- *
- * Note the leading `/` — this is the org ROOT with a tab query, and
- * `buildOrgPath` collapses `/?…` onto the slug rather than emitting `/slug/?…`.
- */
-export const BUILDING_FEED_PATH = "/?tab=building";
+/** The Building feed: the live home of published announcements. */
+export const BUILDING_FEED_PATH = "/feed";
 
 /**
  * The standalone web view for one sent email, or null when we have no id to

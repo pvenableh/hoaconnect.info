@@ -127,6 +127,13 @@ const isWorkspaceUser = computed(
     (isMemberOfCurrentDomain.value || isAdminOfCurrentDomain.value)
 );
 
+// The Building feed left the home for its own page (docs/plan-home-hybrid.md
+// step 16): an old `?tab=building` link goes there, replacing this entry.
+if (isWorkspaceUser.value && route.query.tab === "building") {
+  const { buildOrgPath } = useOrgNavigation();
+  await navigateTo(buildOrgPath("/feed"), { replace: true });
+}
+
 // Workspace users get the full app shell (nav + dock + breadcrumbs + banner) via
 // the `auth` layout. Visitors and the public-site preview get the self-contained,
 // chromeless landing (its own nav drawer + CTAs). Driven reactively through
