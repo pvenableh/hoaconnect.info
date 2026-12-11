@@ -3,6 +3,8 @@
 // community already has; the one stored fact is `launched_at`, stamped by Go live.
 // `setupIssues` (setup-health.ts) stays the running admin's Setup health item.
 
+import { featureOn } from "../finance/levels";
+
 export type SetupStepKey = "units" | "members" | "board" | "features" | "payouts" | "dues" | "site";
 
 export interface SetupStep {
@@ -69,10 +71,11 @@ export const REQUIRED: Readonly<Record<SetupStepKey, boolean>> = {
   site: false,
 };
 
-/** As useModules().isEnabled: missing or null is on, only `false` is off. */
+/** As useModules().isEnabled: missing or null is on, only `false` is off, and a
+ *  finance feature also needs the community's finance level (a Records community
+ *  has no payments to set up, whatever the stored toggle says). */
 export function moduleOn(modules: Record<string, unknown> | null | undefined, key: string): boolean {
-  const v = modules?.[key];
-  return v === undefined || v === null ? true : v !== false;
+  return featureOn(modules, key);
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -29,7 +29,7 @@ Pure code: `core/shared/home/setup-progress.ts`, `setupProgress(org, counts)`. I
 | `site` | Public site and branding | no | a logo is set and the site has a hero or a description | `/admin/settings/organization?tab=branding` |
 
 "Payments is on" reads `modules.payments` the way `useModules().isEnabled` does: missing or null
-means on, only `false` is off. With payments off, `payouts` and `dues` are left out of the list,
+means on, only `false` is off. With payments off (its toggle, or a finance level that leaves it out), `payouts` and `dues` are left out of the list,
 not shown as optional.
 
 **Why these are required.** The required steps are what residents meet on day one: their home,

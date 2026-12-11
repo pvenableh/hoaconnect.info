@@ -128,6 +128,13 @@ describe("setupProgress — one step at a time", () => {
     expect(p.canGoLive).toBe(true);
   });
 
+  it("finance level Records: no payouts or dues step, though the stored payments toggle is on", () => {
+    const p = setupProgress({ declared_units: 2, modules: { payments: true, finance_level: "records" } }, { ...none, units: 2, members: 2 });
+    expect(p.steps.map((s) => s.key)).not.toContain("payouts");
+    expect(p.steps.map((s) => s.key)).not.toContain("dues");
+    expect(p.canGoLive).toBe(true);
+  });
+
   it("payouts: only an active Connect account counts", () => {
     const d = (status: string | null) => byKey(setupProgress({ connect_onboarding_status: status }, none)).payouts;
     expect(d("active").done).toBe(true);
