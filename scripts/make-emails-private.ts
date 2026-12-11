@@ -8,6 +8,8 @@
  *       the dry run, and the default: counts by kind of subject, writes nothing
  *   … --org 1033-lenox --apply --backup <new file.json>
  *       saves each email's current visibility to the file, then writes
+ *   … --only money
+ *       only the emails about money owed, dues and payments; lists each one
  *   … --restore <file.json> --apply
  *       puts back what the file holds
  *
@@ -26,6 +28,7 @@ const APPLY = process.argv.includes("--apply");
 const ORG = arg("--org");
 const BACKUP = arg("--backup");
 const RESTORE = arg("--restore");
+const ONLY = arg("--only");
 
 const stop = (why: string): never => {
   console.error(`❌ ${why}`);
@@ -33,6 +36,7 @@ const stop = (why: string): never => {
 };
 if (!DIRECTUS_URL || !TOKEN) stop("Missing DIRECTUS_URL / DIRECTUS_STATIC_TOKEN");
 if (!ORG && !RESTORE) stop("Say which community: --org <slug>");
+if (process.argv.includes("--only") && ONLY !== "money") stop("--only takes: money");
 if (APPLY && !RESTORE && !BACKUP) stop("--apply needs --backup <new file.json>");
 
 async function call(path: string, init: RequestInit = {}): Promise<any> {
@@ -73,11 +77,13 @@ async function main() {
   const orgs = await get("hoa_organizations", { slug: { _eq: ORG } }, "id,name");
   if (orgs.length !== 1) stop(`${orgs.length} communities have the slug ${ORG}`);
   const emails = await get("hoa_emails", { organization: { _eq: orgs[0].id } }, "id,subject,status,visibility,recipient_count");
-  const change = emails.filter((e) => e.visibility !== "private");
+  const open = emails.filter((e) => e.visibility !== "private");
+  const change = ONLY ? open.filter((e) => kindOf(String(e.subject ?? "")) === KINDS[0]![0]) : open;
   const delivered = await get("hoa_email_recipients", { email: { organization: { _eq: orgs[0].id } }, member: { _nnull: true } }, "email");
   const withRecord = new Set(delivered.map((r) => (typeof r.email === "object" ? r.email?.id : r.email)));
 
-  console.log(`${orgs[0].name}: ${emails.length} emails, ${emails.length - change.length} already private, ${change.length} to make private`);
+  console.log(`${orgs[0].name}: ${emails.length} emails, ${emails.length - open.length} already private, ${change.length} to make private, ${open.length - change.length} left as they are`);
+  if (ONLY) for (const e of change) console.log(`  ${e.status}, to ${e.recipient_count ?? "?"}: ${e.subject}`);
   const table = [...KINDS.map(([k]) => k), "Community updates and other"].map((kind) => {
     const of = change.filter((e) => kindOf(String(e.subject ?? "")) === kind);
     return { kind, sent: of.filter((e) => e.status === "sent").length, "not sent": of.filter((e) => e.status !== "sent").length, "sent to 1-5 people": of.filter((e) => e.status === "sent" && e.recipient_count > 0 && e.recipient_count <= 5).length };

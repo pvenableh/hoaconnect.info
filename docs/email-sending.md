@@ -272,4 +272,4 @@ Transactional notifications and billing reminders also skip bounced members.
 - A send stores its audience (`recipient_filter`, and `recipient_ids` for chosen people). Before December 2026 a send to one person was stored as `all`.
 - **The community feed and the public site's news** list only emails that are `public` and went to everyone; the feed adds the ones sent to the reader.
 - **An attachment opens for whoever may open the email** (`email-file-access.ts`, through `/api/directus/assets/:id`). Images are the exception: the asset route serves any ordinary image to anyone signed in. An old attachment with no record is found by the link in the email's text.
-- `pnpm tsx scripts/make-emails-private.ts --org <slug>` lists a community's emails that are still public. It writes only with `--apply --backup <file>`, and `--restore <file> --apply` undoes it.
+- `pnpm tsx scripts/make-emails-private.ts --org <slug>` lists a community's emails that are still public; `--only money` narrows it to those about money owed, dues and payments. It writes only with `--apply --backup <file>`, and `--restore <file> --apply` undoes it.
