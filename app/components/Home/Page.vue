@@ -236,8 +236,8 @@ onMounted(() => account.load());
 const catalogOpen = ref(false);
 const marks = computed(() => Object.fromEntries(tileValues.tiles.value.map((t) => [t.key, t.mark ?? null])));
 function onRemoveTile(key: string) {
-  const undo = tiles.remove(key as TileKey);
   const label = tileValues.tiles.value.find((t) => t.key === key)?.label ?? "Tile";
+  const undo = tiles.remove(key as TileKey);
   toast(`${label} removed`, { action: { label: "Undo", onClick: () => undo?.() } });
 }
 function onAddTile(key: TileKey) {

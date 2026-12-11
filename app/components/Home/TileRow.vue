@@ -299,8 +299,10 @@ onBeforeUnmount(() => {
   padding-inline: 0.25rem;
 }
 
-/* AppSortable hands its attrs to vuedraggable's element: this is the list. */
-.tile-row__list--rest {
+/* AppSortable hands its attrs to vuedraggable's element: this is the list. It
+   is inside AppSortable, not this component's root, so the rules reach it with
+   :deep(). */
+.tile-row :deep(.tile-row__list--rest) {
   display: flex;
   gap: 10px;
   overflow-x: auto;
@@ -310,16 +312,16 @@ onBeforeUnmount(() => {
   padding: 2px 2px 8px;
   margin: 0 -2px;
 }
-.tile-row__list--rest::-webkit-scrollbar {
+.tile-row :deep(.tile-row__list--rest::-webkit-scrollbar) {
   display: none;
 }
-.tile-row__list--rest > :deep(.tile-row__cell) {
+.tile-row :deep(.tile-row__list--rest > .tile-row__cell) {
   flex: 0 0 42%;
   min-width: 0;
   scroll-snap-align: start;
 }
 @media (min-width: 768px) {
-  .tile-row__list--rest {
+  .tile-row :deep(.tile-row__list--rest) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
@@ -329,7 +331,7 @@ onBeforeUnmount(() => {
   }
 }
 
-.tile-row__list--grid {
+.tile-row :deep(.tile-row__list--grid) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px 10px;
@@ -337,7 +339,7 @@ onBeforeUnmount(() => {
   padding: 10px 10px 0 0;
 }
 @media (min-width: 768px) {
-  .tile-row__list--grid {
+  .tile-row :deep(.tile-row__list--grid) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px 12px;
   }
