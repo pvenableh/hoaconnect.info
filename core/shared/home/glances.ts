@@ -1,11 +1,8 @@
-// The arithmetic behind the home's glance rail and chart rail.
+// The arithmetic behind the home's tiles (useHomeTileValues) and the hubs'
+// glances.
 //
-// Pure on purpose. Phase 7's rails are the SECOND surface to ask these
-// questions — the dashboard's Collections / Requests-health / Occupancy widgets
-// asked them first, each inside its own component — and the plan's rule for the
-// rails is explicit: extract, never write a second set of queries against the
-// same collections. So the fetch moved up into `useHomeGlances` and the
-// arithmetic moved here, where a widget, a rail tile and a test can all call it
+// Pure on purpose: one read per collection is made by the caller, and the
+// arithmetic lives here, where a tile, a hub chart and a test can all call it
 // without a Directus round trip between them.
 //
 // MONEY IS A STRING HERE. Directus returns decimals as strings ("600.75"), so
