@@ -114,7 +114,7 @@ const org = computed(() => props.orgName || "your community");
 
     <div
       v-if="sub?.bounced"
-      class="rounded-xl bg-destructive/10 text-destructive px-4 py-3 text-sm flex gap-2"
+      class="rounded-[var(--card-radius-inner)] bg-destructive/10 text-destructive px-4 py-3 text-sm flex gap-2"
       role="status"
       data-pref="bounced"
     >
@@ -126,7 +126,7 @@ const org = computed(() => props.orgName || "your community");
       </span>
     </div>
 
-    <div class="rounded-xl t-bg-subtle px-4 py-3" data-pref="essential">
+    <div class="rounded-[var(--card-radius-inner)] t-bg-subtle px-4 py-3" data-pref="essential">
       <p class="text-xs font-medium uppercase tracking-wide t-text-muted">Always sent</p>
       <p class="mt-1 text-sm t-text-secondary">
         {{ ESSENTIAL_MAIL_EXAMPLES.join(" · ") }} — part of membership, so they can't be turned off.
@@ -143,7 +143,7 @@ const org = computed(() => props.orgName || "your community");
         <AppSwitch :model-value="prefs.emailMaster.value" aria-label="Notification emails" @update:model-value="setMaster" />
       </div>
 
-      <div class="rounded-xl overflow-hidden t-bg-subtle">
+      <div class="rounded-[var(--card-radius-inner)] overflow-hidden t-bg-subtle">
         <div class="grid grid-cols-[1fr_3.5rem_3.5rem] items-center gap-x-2 px-4 py-2 text-[11px] font-medium uppercase tracking-wide t-text-muted">
           <span>Category</span>
           <span class="text-center">In-app</span>

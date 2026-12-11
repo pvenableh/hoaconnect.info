@@ -210,7 +210,7 @@ watch(isOpen, (open) => {
            purpose: this row is about you, everything below it is about other
            people, and a personal setting filed under a list of names is one
            nobody finds. -->
-      <div class="ios-card flex items-center justify-between gap-3 rounded-xl px-3 py-2.5">
+      <div class="ios-card flex items-center justify-between gap-3 px-3 py-2.5">
         <div class="flex items-center gap-2.5 min-w-0">
           <Icon
             :name="muted ? 'lucide:bell-off' : 'lucide:bell'"

@@ -213,7 +213,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
     >
       <!-- Heading pill: ambient, rounded-full, one outline button. With notices
            the line below carries the same invitation instead. -->
-      <div v-if="showHeading && !showNoticeBlock" class="ios-card rounded-2xl px-4 py-2 sm:px-5">
+      <div v-if="showHeading && !showNoticeBlock" class="ios-card px-4 py-2 sm:px-5">
         <div class="flex items-center justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2 min-w-0">
             <Icon name="i-lucide-sparkles" class="w-4 h-4 t-text-secondary shrink-0" />
@@ -393,7 +393,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
         <button
           v-if="!showHeading && !showNoticeBlock"
           type="button"
-          class="ios-card rounded-2xl px-4 py-2 sm:px-5 w-full flex items-center gap-2 text-left ios-press"
+          class="ios-card px-4 py-2 sm:px-5 w-full flex items-center gap-2 text-left ios-press"
           :aria-expanded="approvalsExpanded"
           @click="toggleApprovals"
         >

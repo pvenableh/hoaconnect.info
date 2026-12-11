@@ -204,7 +204,7 @@ const onDateChange = () => {
         <!-- Multiple documents indicator -->
         <div
           v-else
-          class="ios-card p-3 t-bg-subtle rounded-lg text-sm t-text-secondary"
+          class="ios-card p-3 t-bg-subtle text-sm t-text-secondary"
         >
           <div class="flex items-center gap-2">
             <Icon name="heroicons:document-duplicate" class="h-5 w-5" />

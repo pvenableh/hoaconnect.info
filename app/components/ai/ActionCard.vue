@@ -83,7 +83,7 @@ const showBody = ref(false);
 </script>
 
 <template>
-  <div class="ios-card rounded-xl t-bg overflow-hidden">
+  <div class="ios-card t-bg overflow-hidden">
     <div class="flex items-start gap-2.5 p-3">
       <span class="t-icon-chip shrink-0 mt-0.5"><Icon :name="icon" class="w-4 h-4" /></span>
       <div class="min-w-0 flex-1">
