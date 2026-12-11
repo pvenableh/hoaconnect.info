@@ -1,17 +1,18 @@
 // Money-path tests for POST /api/stripe/paymentintent — the endpoint that
-// creates every resident charge. Covers the Stripe Connect dues routing
-// (destination charge + application fee math), its deliberate silent fallback
-// to a platform charge, and the card / ACH payment-method params.
+// creates every resident charge. The dues path is priced by the server through
+// the quote (docs/spec-payments-exact.md §1.3): charge ids and a method in, the
+// quote's total charged, its metadata written, an idempotency key, the
+// application fee per §1.1 rule 7 (the 2% is gone), and a total the sheet
+// showed that differs refused with 409 quote_changed. The non-dues path keeps
+// taking the body's amount.
 //
-// Same harness as connect-endpoints.test.ts: Nitro auto-imports are stubbed as
-// globals and the Stripe SDK is mocked, so the handler runs as a plain
-// function with no Nuxt/Stripe/Directus runtime.
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+// Nitro auto-imports are stubbed as globals and the Stripe SDK is mocked, so
+// the handler runs as a plain function with no Nuxt/Stripe/Directus runtime.
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
+import { resetAccountingLeadCache } from "#core/server/utils/quickbooks";
 
-const { paymentIntentsCreate } = vi.hoisted(() => ({
-  paymentIntentsCreate: vi.fn(),
-}));
+const { paymentIntentsCreate } = vi.hoisted(() => ({ paymentIntentsCreate: vi.fn() }));
 
 vi.mock("stripe", () => {
   class StripeError extends Error {}
@@ -22,266 +23,305 @@ vi.mock("stripe", () => {
   return { default: MockStripe };
 });
 
-// The handler imports readItem from the real SDK; return a tagged object so the
-// stubbed directus.request() can be asserted on without a Directus runtime.
 vi.mock("@directus/sdk", () => ({
-  readItem: (collection: string, id: string, query?: unknown) => ({
-    cmd: "readItem",
-    collection,
-    id,
-    query,
-  }),
+  readItem: (collection: string, id: string, query?: unknown) => ({ cmd: "readItem", collection, id, query }),
   readItems: (collection: string, query?: any) => ({ cmd: "readItems", collection, query }),
+  updateItem: () => ({ cmd: "updateItem" }),
 }));
 
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
 
-const handler = (await import("#core/server/api/stripe/paymentintent.post"))
-  .default as (event: H3Event) => Promise<any>;
+const handler = (await import("#core/server/api/stripe/paymentintent.post")).default as (event: H3Event) => Promise<any>;
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OTHER_ORG = "44444444-4444-4444-8444-444444444444";
 const MEMBER = "22222222-2222-4222-8222-222222222222";
-const CHARGE = "33333333-3333-4333-8333-333333333333";
+const OWNER = "55555555-5555-4555-8555-555555555555";
+const DUES = "33333333-3333-4333-8333-333333333333";
+const ROOF = "34343434-3434-4343-8343-343434343434";
 const MIRRORED = "77777777-7777-4777-8777-777777777777";
-/** The caller's charges, by (org, member). Anything else misses the filter. */
-const CHARGES = [{ id: CHARGE, organization: ORG, member: MEMBER }];
+const THEIRS = "66666666-6666-4666-8666-666666666666";
 const event = {} as H3Event;
 
-let body: Record<string, unknown>;
-let org: Record<string, unknown> | null;
+type Row = Record<string, any>;
+let rows: Row[];
+let allocations: Row[];
+let org: Row;
+let lead: boolean;
+let billing: boolean;
+let body: Record<string, any>;
 let directusRequest: ReturnType<typeof vi.fn>;
-let feePercent: string;
+let readItemsBatch: ReturnType<typeof vi.fn>;
+let requireModule: ReturnType<typeof vi.fn>;
 
-/** The params the handler passed to stripe.paymentIntents.create. */
-const created = () => paymentIntentsCreate.mock.calls[0]![0] as Record<string, any>;
+const created = (i = 0) => paymentIntentsCreate.mock.calls[i]![0] as Record<string, any>;
+const opts = (i = 0) => paymentIntentsCreate.mock.calls[i]![1] as { idempotencyKey?: string } | undefined;
+
+/** The `_eq` a filter's `_and` puts on one field. */
+const eqIn = (filter: any, field: string): string | undefined =>
+  (filter?._and ?? [filter]).map((f: any) => f?.[field]?._eq).find((v: unknown) => v != null);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  feePercent = "2";
+  resetAccountingLeadCache();
+  lead = false;
+  billing = true;
+  rows = [
+    { id: DUES, member: MEMBER, title: "December dues", status: "active", source: "manual", amount: "250.00", amount_paid: "0", due_date: "2026-12-01", request_type: "dues", date_created: "2026-11-01", fund: "op" },
+    { id: ROOF, member: MEMBER, title: "Roof assessment", status: "overdue", source: "manual", amount: "400.00", amount_paid: "100.00", due_date: "2026-11-15", request_type: "special_assessment", date_created: "2026-10-01", fund: { id: "reserve" } },
+    { id: MIRRORED, member: MEMBER, title: "QBO invoice", status: "active", source: "quickbooks", amount: "50.00", amount_paid: "0", due_date: "2026-12-20", request_type: "dues", date_created: "2026-11-02", fund: null },
+    { id: THEIRS, member: OWNER, unit: "u-201", title: "Owner dues", status: "active", source: "manual", amount: "200.00", amount_paid: "0", due_date: "2026-12-01", request_type: "dues", date_created: "2026-11-01", fund: "op" },
+  ];
+  allocations = [];
+  org = { id: ORG, allocation_order: null, state: "OR", stripe_connect_account_id: "acct_org", connect_charges_enabled: true };
   body = {
-    amount: 25000, // $250.00
     email: "resident@example.com",
     organizationId: ORG,
+    chargeIds: [DUES],
+    method: "us_bank_account",
     routeDuesToConnect: true,
   };
-  org = {
-    id: ORG,
-    stripe_connect_account_id: "acct_org",
-    connect_charges_enabled: true,
-  };
-  directusRequest = vi.fn(async (op: any) => {
-    if (op?.cmd === "readItems" && op.collection === "payment_requests") {
-      const f = op.query.filter;
-      return CHARGES.filter(
-        (c) => c.id === f.id._eq && c.organization === f.organization._eq && c.member === f.member._eq
-      ).map((c) => ({ id: c.id, source: (c as { source?: string }).source ?? "manual" }));
+
+  readItemsBatch = vi.fn(async (specs: Record<string, any>) => {
+    const out: Record<string, any[]> = {};
+    if (specs.__quickbooks_lead) out.__quickbooks_lead = lead ? [{ id: "link-1" }] : [];
+    if (specs.charges) {
+      const f = specs.charges.filter;
+      const member = eqIn(f, "member");
+      const id = eqIn(f, "id");
+      out.charges = rows.filter((r) => (!member || r.member === member) && (!id || r.id === id));
     }
-    return org;
+    if (specs.allocations) out.allocations = allocations.filter((a) => a.member === eqIn(specs.allocations.filter, "member"));
+    if (specs.operating) out.operating = [{ id: "op" }];
+    if (specs.org) out.org = [org];
+    if (specs.links) out.links = [{ unit_id: "u-201", member_type: "representative", end_date: null, can_manage_billing: billing }];
+    if (specs.household) out.household = [{ unit_id: { id: "u-201", unit_number: "201" }, member_type: "owner", is_primary_unit: true, member_id: { id: OWNER } }];
+    return out;
   });
-  paymentIntentsCreate.mockResolvedValue({
-    id: "pi_1",
-    client_secret: "pi_1_secret",
-    amount: 25000,
-    currency: "usd",
-  });
+  directusRequest = vi.fn(async (op: any) => (op?.collection === "hoa_members" ? { first_name: "Sandra", last_name: "Reyes" } : null));
+  requireModule = vi.fn(async () => undefined);
+  paymentIntentsCreate.mockImplementation(async (p: any) => ({ id: "pi_1", client_secret: "pi_1_secret", amount: p.amount, currency: "usd" }));
 
   vi.stubGlobal("useRuntimeConfig", () => ({
     stripeSecretKeyTest: "sk_test_x",
     stripeSecretKeyLive: "",
-    stripeConnectFeePercent: feePercent,
+    stripeConnectFeePercent: "50",
     public: { companyName: "HOA Connect" },
   }));
   vi.stubGlobal("isStripeLiveMode", () => false);
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("isDemoOrg", async () => false);
-  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireModule", requireModule);
+  vi.stubGlobal("readItemsBatch", readItemsBatch);
   vi.stubGlobal("getTypedDirectus", () => ({ request: directusRequest }));
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "u-dana" } }));
-  // Dana is an active member of ORG and nothing else.
   vi.stubGlobal("requireMembership", async (_e: unknown, orgId: string) => {
     if (orgId !== ORG) throw Object.assign(new Error("not a member"), { statusCode: 403 });
     return { isMember: true, memberId: MEMBER };
   });
 });
 
-describe("dues routed to the connected account", () => {
-  it("adds transfer_data.destination and the platform application fee", async () => {
+describe("the server prices dues", () => {
+  it("charges the quote's total, not the browser's amount, and returns the quote", async () => {
+    body.amount = 25755; // the legacy sheet's own total: ignored for dues
     const res = await handler(event);
+    expect(created().amount).toBe(25300); // $250 + $3.00 bank fee
+    expect(res.amount).toBe(25300);
+    expect(res.quote).toMatchObject({ subtotalCents: 25000, feeCents: 300, totalCents: 25300 });
+  });
 
-    expect(res).toMatchObject({ id: "pi_1", clientSecret: "pi_1_secret" });
-    expect(created().transfer_data).toEqual({ destination: "acct_org" });
-    // 2% of $250.00 = $5.00 → 500 cents
-    expect(created().application_fee_amount).toBe(500);
+  it("writes the quote's metadata for the webhook", async () => {
+    await handler(event);
     expect(created().metadata).toMatchObject({
       organization_id: ORG,
-      connect_account_id: "acct_org",
-      platform_fee_percent: "2",
+      member_id: MEMBER,
+      payment_request_id: DUES,
+      charge_ids: DUES,
+      subtotal_cents: "25000",
+      convenience_fee_cents: "300",
+      absorbed_fee_cents: "0",
+      fee_payer: "owner",
+      quote_version: "1",
     });
   });
 
-  it("reads the destination from the org server-side, never from the client", async () => {
-    body.destination = "acct_attacker";
-    body.transfer_data = { destination: "acct_attacker" };
-
-    await handler(event);
-
-    expect(directusRequest).toHaveBeenCalledWith(
-      expect.objectContaining({ cmd: "readItem", collection: "hoa_organizations", id: ORG })
-    );
-    expect(created().transfer_data).toEqual({ destination: "acct_org" });
+  it("several charges across funds: one intent for all, charge_ids listed", async () => {
+    body.chargeIds = [DUES, ROOF];
+    const res = await handler(event);
+    expect(created().amount).toBe(25000 + 30000 + 300);
+    expect(created().metadata.charge_ids).toBe(`${DUES},${ROOF}`);
+    expect(created().metadata.payment_request_id).toBe("");
+    expect(res.quote.lines.map((l: any) => [l.chargeId, l.fundId, l.cents])).toEqual([
+      [ROOF, "reserve", 30000],
+      [DUES, "op", 25000],
+    ]);
   });
 
-  it("rounds the fee to whole cents", async () => {
-    feePercent = "2.9";
-    body.amount = 1234; // 2.9% of 1234 = 35.786 → 36
+  it("a partial amount", async () => {
+    body.chargeIds = [DUES, ROOF];
+    body.amountCents = 40000;
     await handler(event);
-    expect(created().application_fee_amount).toBe(36);
+    expect(created().amount).toBe(40300);
+    expect(created().metadata.subtotal_cents).toBe("40000");
   });
 
-  it("omits application_fee_amount when the configured fee rounds to zero", async () => {
-    feePercent = "0";
+  it("held credit covering part lowers the amount; covering all is nothing to pay", async () => {
+    body.chargeIds = [DUES];
+    rows = rows.filter((r) => r.id === DUES);
+    allocations = [{ member: MEMBER, payment_request: null, amount: "50.00" }];
     await handler(event);
-    expect(created().transfer_data).toEqual({ destination: "acct_org" });
-    expect(created().application_fee_amount).toBeUndefined();
+    expect(created().amount).toBe(20300);
+
+    allocations = [{ member: MEMBER, payment_request: null, amount: "250.00" }];
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400, data: { reason: "nothing_due" } });
+    expect(paymentIntentsCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("defaults the fee to 2% when STRIPE_CONNECT_FEE_PERCENT is unset", async () => {
-    feePercent = "";
+  it("card vs bank fee", async () => {
+    body.method = "card";
     await handler(event);
-    expect(created().application_fee_amount).toBe(500);
-    expect(created().metadata.platform_fee_percent).toBe("2");
+    expect(created().amount).toBe(25750); // 3%
+    expect(created().payment_method_types).toEqual(["card"]);
+    body.method = "us_bank_account";
+    await handler(event);
+    expect(created(1).amount).toBe(25300);
+    expect(created(1).payment_method_types).toEqual(["us_bank_account"]);
+  });
+
+  it("the legacy body (paymentRequestId + paymentType) still pays", async () => {
+    body = { email: "resident@example.com", organizationId: ORG, paymentRequestId: DUES, paymentType: "card", amount: 25755, routeDuesToConnect: true };
+    await handler(event);
+    expect(created().amount).toBe(25750);
+    expect(created().metadata).toMatchObject({ payment_request_id: DUES, charge_ids: DUES });
+  });
+
+  it("community in a banned state (CT, bank too): no fee", async () => {
+    org.state = "CT";
+    await handler(event);
+    expect(created().amount).toBe(25000);
+    expect(created().metadata).toMatchObject({ convenience_fee_cents: "0", absorbed_fee_cents: "200" });
   });
 });
 
-describe("silent fallback to a platform charge", () => {
-  const expectPlatformCharge = () => {
+describe("the platform's share (rule 7)", () => {
+  it("bank under $375: application fee is the owner's $3.00; STRIPE_CONNECT_FEE_PERCENT is not read", async () => {
+    await handler(event);
+    expect(created().transfer_data).toEqual({ destination: "acct_org" });
+    expect(created().application_fee_amount).toBe(300);
+    expect(created().metadata.platform_fee_percent).toBeUndefined();
+  });
+
+  it("card: the application fee covers Stripe's cost", async () => {
+    body.method = "card";
+    await handler(event);
+    expect(created().application_fee_amount).toBe(777); // 2.9% of 25750 + 30
+  });
+
+  it("community absorbs: the application fee is Stripe's cost, taken from the association's transfer", async () => {
+    vi.stubEnv("PAYMENT_FEE_FIELDS", "1");
+    try {
+      org.convenience_fee_payer = "community";
+      await handler(event);
+      expect(created().amount).toBe(25000);
+      expect(created().application_fee_amount).toBe(200);
+      expect(created().metadata).toMatchObject({ fee_payer: "community", absorbed_fee_cents: "200" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("falls back to a platform charge when the org has no active connected account", async () => {
+    org.connect_charges_enabled = false;
+    await handler(event);
     expect(created().transfer_data).toBeUndefined();
     expect(created().application_fee_amount).toBeUndefined();
-    expect(created().metadata.connect_account_id).toBeUndefined();
-  };
-
-  it("falls back when the org has no connected account", async () => {
-    org = { id: ORG, stripe_connect_account_id: null, connect_charges_enabled: false };
-    const res = await handler(event);
-    expect(res.id).toBe("pi_1");
-    expectPlatformCharge();
+    expect(created().amount).toBe(25300);
   });
+});
 
-  it("falls back when the account exists but charges are not enabled yet", async () => {
-    org = { id: ORG, stripe_connect_account_id: "acct_org", connect_charges_enabled: false };
+describe("one intent per payment", () => {
+  it("replaying the same body uses the same idempotency key", async () => {
     await handler(event);
-    expectPlatformCharge();
-  });
-
-  it("falls back — and still creates the charge — when the org lookup throws", async () => {
-    // Only the org lookup fails: the QuickBooks lead check before it is a read
-    // like any other, and a failure there refuses the payment (fails closed).
-    const plain = directusRequest.getMockImplementation()!;
-    directusRequest.mockImplementation(async (op: any) => {
-      if (op?.cmd === "readItem" && op.collection === "hoa_organizations") throw new Error("directus down");
-      return plain(op);
-    });
-    const res = await handler(event);
-    expect(res.id).toBe("pi_1");
-    expectPlatformCharge();
-  });
-
-  it("never routes (or even looks up an org) without routeDuesToConnect", async () => {
-    body.routeDuesToConnect = false;
     await handler(event);
-    expect(directusRequest).not.toHaveBeenCalled();
-    expectPlatformCharge();
+    const key = opts(0)?.idempotencyKey;
+    expect(key).toMatch(new RegExp(`^pay:${ORG}:${MEMBER}:[0-9a-f]{40}:\\d+$`));
+    expect(opts(1)?.idempotencyKey).toBe(key);
+    expect(created(0)).toEqual(created(1));
   });
 
-  it("refuses a charge with no organizationId", async () => {
-    delete body.organizationId;
-    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
-    expect(directusRequest).not.toHaveBeenCalled();
+  it("a different charge set, amount or method is a different key", async () => {
+    await handler(event);
+    body.method = "card";
+    await handler(event);
+    body.chargeIds = [DUES, ROOF];
+    await handler(event);
+    const keys = new Set([0, 1, 2].map((i) => opts(i)?.idempotencyKey));
+    expect(keys.size).toBe(3);
+  });
+});
+
+describe("refusals", () => {
+  it("a tampered total is 409 quote_changed with the server's quote, and no intent", async () => {
+    body.quoteTotalCents = 100;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quote_changed", quote: { totalCents: 25300 } } });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+    body.quoteTotalCents = 25300;
+    await handler(event);
+    expect(created().amount).toBe(25300);
+  });
+
+  it("a charge id that is not the caller's open charge is 404", async () => {
+    body.chargeIds = [DUES, THEIRS];
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404, data: { reason: "foreign_charge" } });
     expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
-});
 
-describe("payment method params", () => {
-  it("card: restricts to card and can save it for later", async () => {
-    body.paymentType = "card";
-    body.saveCard = true;
-    await handler(event);
-    expect(created().payment_method_types).toEqual(["card"]);
-    expect(created().setup_future_usage).toBe("on_session");
-    expect(created().automatic_payment_methods).toBeUndefined();
+  it("a charge mirrored from QuickBooks is 409 quickbooks_mirrored", async () => {
+    body.chargeIds = [MIRRORED];
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_mirrored" } });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
-  it("card without saveCard does not set setup_future_usage", async () => {
-    body.paymentType = "card";
-    await handler(event);
-    expect(created().setup_future_usage).toBeUndefined();
+  it("every community charge while QuickBooks leads, inside the one batched read", async () => {
+    lead = true;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_leads" } });
+    expect(readItemsBatch).toHaveBeenCalledTimes(1);
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
-  it("ACH: us_bank_account with financial-connections payment_method permission", async () => {
-    body.paymentType = "us_bank_account";
-    await handler(event);
-    expect(created().payment_method_types).toEqual(["us_bank_account"]);
-    expect(created().payment_method_options).toEqual({
-      us_bank_account: { financial_connections: { permissions: ["payment_method"] } },
-    });
+  it("module off before any read", async () => {
+    requireModule.mockRejectedValueOnce(Object.assign(new Error("module_off"), { statusCode: 404 }));
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 });
+    expect(readItemsBatch).not.toHaveBeenCalled();
   });
 
-  it("no paymentType: lets Stripe decide via automatic_payment_methods", async () => {
-    await handler(event);
-    expect(created().automatic_payment_methods).toEqual({ enabled: true });
-    expect(created().payment_method_types).toBeUndefined();
+  it("dues with no charge ids, or no method, are 400", async () => {
+    delete body.chargeIds;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+    body.chargeIds = [DUES];
+    delete body.method;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
-  it("routing and ACH compose — a dues ACH payment is still a destination charge", async () => {
-    body.paymentType = "us_bank_account";
-    await handler(event);
-    expect(created().payment_method_types).toEqual(["us_bank_account"]);
-    expect(created().transfer_data).toEqual({ destination: "acct_org" });
-    expect(created().application_fee_amount).toBe(500);
-  });
-});
-
-describe("guardrails", () => {
-  it("rejects a demo org before creating any charge", async () => {
+  it("a demo org", async () => {
     vi.stubGlobal("isDemoOrg", async () => true);
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
     expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
-  it("rejects an amount below the 50-cent minimum with a 400", async () => {
-    body.amount = 10;
-    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
-    expect(paymentIntentsCreate).not.toHaveBeenCalled();
-  });
-
-  it("rejects an invalid email with a 400", async () => {
+  it("an invalid email", async () => {
     body.email = "not-an-email";
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
-    expect(paymentIntentsCreate).not.toHaveBeenCalled();
-  });
-
-  it("carries member + payment_request ids into metadata for the webhook", async () => {
-    body.memberId = MEMBER;
-    body.paymentRequestId = CHARGE;
-    await handler(event);
-    expect(created().metadata).toMatchObject({
-      organization_id: ORG,
-      member_id: body.memberId,
-      payment_request_id: body.paymentRequestId,
-    });
   });
 });
 
-// Until 2026-11-12 this route had no session check and took every id — and the
-// webhook's metadata — from the body. A caller pays their own charge in a
-// community they belong to, and the ids the webhook books from are the server's.
 describe("whose charge this is", () => {
-  it("refuses an anonymous caller before creating anything", async () => {
+  it("refuses an anonymous caller", async () => {
     vi.stubGlobal("requireUserSession", async () => {
       throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
     });
@@ -289,98 +329,83 @@ describe("whose charge this is", () => {
     expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
-  it("refuses another community's charge before reading or creating anything", async () => {
+  it("refuses another community before reading anything", async () => {
     body.organizationId = OTHER_ORG;
-    body.paymentRequestId = CHARGE;
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
-    expect(directusRequest).not.toHaveBeenCalled();
-    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+    expect(readItemsBatch).not.toHaveBeenCalled();
   });
 
   it("refuses paying as another member", async () => {
-    body.memberId = "55555555-5555-4555-8555-555555555555";
+    body.memberId = "88888888-8888-4888-8888-888888888888";
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
     expect(paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
-  it("refuses a charge that is not the caller's", async () => {
-    body.paymentRequestId = "66666666-6666-4666-8666-666666666666";
-    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 });
-    expect(paymentIntentsCreate).not.toHaveBeenCalled();
-  });
-
-  it("refuses a charge mirrored from QuickBooks: it is paid there (Q3), and no intent is made", async () => {
-    CHARGES.push({ id: MIRRORED, organization: ORG, member: MEMBER, source: "quickbooks" } as (typeof CHARGES)[number]);
-    try {
-      body.paymentRequestId = MIRRORED;
-      await expect(handler(event)).rejects.toMatchObject({ statusCode: 409 });
-      expect(paymentIntentsCreate).not.toHaveBeenCalled();
-    } finally {
-      CHARGES.pop();
-    }
-  });
-
-  it("refuses every community charge while QuickBooks leads, an app-made one too (Decided 12), and makes no intent", async () => {
-    const plain = directusRequest.getMockImplementation()!;
-    directusRequest.mockImplementation(async (op: any) =>
-      op?.cmd === "readItems" && op.collection === "quickbooks_links" ? [{ id: "link-1" }] : plain(op)
-    );
-    body.paymentRequestId = CHARGE;
-    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_leads" } });
-    delete body.paymentRequestId;
-    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_leads" } });
-    expect(paymentIntentsCreate).not.toHaveBeenCalled();
-  });
-
-  describe("paying for a unit's owner", () => {
-    const OWNER = "55555555-5555-4555-8555-555555555555";
-    const THEIRS = "66666666-6666-4666-8666-666666666666";
-    let billing: boolean;
-    beforeEach(() => {
-      billing = true;
-      CHARGES.push({ id: THEIRS, organization: ORG, member: OWNER });
-      body.paymentRequestId = THEIRS;
-      body.memberId = OWNER;
-      org = { ...org, first_name: "Sandra", last_name: "Reyes" };
-      vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => ({
-        links: [{ unit_id: "u-201", member_type: "representative", end_date: null, can_manage_billing: billing }],
-        charges: specs.charges ? [{ id: THEIRS, member: OWNER, unit: "u-201" }] : [],
-        household: [{ unit_id: { id: "u-201", unit_number: "201" }, member_type: "owner", is_primary_unit: true, member_id: { id: OWNER } }],
-      }));
-    });
-    afterEach(() => void CHARGES.pop());
-
-    it("books to the owner and says who paid", async () => {
-      await handler(event);
-      expect(created().metadata).toMatchObject({ member_id: OWNER, payment_request_id: THEIRS, paid_by_member_id: MEMBER, paid_by_name: "Sandra Reyes" });
-    });
-
-    it("is refused with billing off, without naming the charge, or for another member than the one billed", async () => {
-      billing = false;
-      await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
-      billing = true;
-      body.memberId = "88888888-8888-4888-8888-888888888888";
-      await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
-      body.memberId = OWNER;
-      delete body.paymentRequestId;
-      await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
-      expect(paymentIntentsCreate).not.toHaveBeenCalled();
-    });
-  });
-
-  it("books the caller's own member id even when the body names none", async () => {
+  it("a representative pays the owner's charge: books to the owner and says who paid", async () => {
+    body.chargeIds = [THEIRS];
+    body.memberId = OWNER;
     await handler(event);
-    expect(created().metadata.member_id).toBe(MEMBER);
+    expect(created().amount).toBe(20300);
+    expect(created().metadata).toMatchObject({ member_id: OWNER, charge_ids: THEIRS, paid_by_member_id: MEMBER, paid_by_name: "Sandra Reyes" });
   });
 
-  it("ignores client metadata and customer — the webhook's keys are the server's", async () => {
+  it("a representative with billing off is refused", async () => {
+    billing = false;
+    body.chargeIds = [THEIRS];
+    body.memberId = OWNER;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
+  it("ignores client metadata and customer: the webhook's keys are the server's", async () => {
     body.metadata = { kind: "ai_credits", org_id: OTHER_ORG, credits: "10000000", organization_id: OTHER_ORG };
     body.customer = "cus_someone_else";
     await handler(event);
     expect(created().metadata.kind).toBeUndefined();
     expect(created().metadata.credits).toBeUndefined();
-    expect(created().metadata.org_id).toBeUndefined();
     expect(created().metadata.organization_id).toBe(ORG);
     expect(created().customer).toBeUndefined();
+  });
+});
+
+describe("a payment that is not a community charge (unchanged)", () => {
+  beforeEach(() => {
+    body = { amount: 1234, email: "resident@example.com", organizationId: ORG };
+  });
+
+  it("charges the body's amount on the platform, with no module check, no read and no key", async () => {
+    await handler(event);
+    expect(created().amount).toBe(1234);
+    expect(created().transfer_data).toBeUndefined();
+    expect(created().application_fee_amount).toBeUndefined();
+    expect(created().automatic_payment_methods).toEqual({ enabled: true });
+    expect(created().metadata).toMatchObject({ organization_id: ORG, member_id: MEMBER, payment_request_id: "" });
+    expect(opts()).toBeUndefined();
+    expect(requireModule).not.toHaveBeenCalled();
+    expect(readItemsBatch).not.toHaveBeenCalled();
+  });
+
+  it("card can be saved for later", async () => {
+    body.paymentType = "card";
+    body.saveCard = true;
+    await handler(event);
+    expect(created().payment_method_types).toEqual(["card"]);
+    expect(created().setup_future_usage).toBe("on_session");
+  });
+
+  it("refuses under 50¢, with no amount, or as another member", async () => {
+    body.amount = 10;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+    delete body.amount;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+    body.amount = 1234;
+    body.memberId = OWNER;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses with no organizationId", async () => {
+    delete body.organizationId;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
   });
 });

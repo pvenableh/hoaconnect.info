@@ -1,0 +1,82 @@
+/**
+ * POST /api/org/money/quote — what an online payment costs, before the owner
+ * pays (docs/spec-payments-exact.md §1.2; plan §3 rule 1). The browser sends
+ * charge ids and a method; the server answers the lines, the fee and the total
+ * in cents (core/shared/billing/quote.ts).
+ *
+ * Body `{ organizationId, chargeIds, method, amountCents?, memberId?,
+ * paymentMethodId?, paymentIntentId? }`. Same guards, in the same order, as
+ * `stripe/paymentintent.post.ts`: membership (an owner's representative pays
+ * for the owner through `memberId`), `requireModule('payments')`, not
+ * QuickBooks-led (inside the one batched read), not the demo.
+ *
+ * Card funding (D-A): with `paymentMethodId` the card's funding is read from
+ * Stripe and the quote prices it (debit and prepaid carry no fee). With
+ * `paymentIntentId` too, the intent this member made for these charges is
+ * re-priced to match before the sheet confirms it.
+ */
+import { z } from "zod";
+import { readPayContext, payingMemberFor, priceOrRefuse, quoteMetadata } from "#core/server/utils/pay-quote";
+import type { CardFunding } from "#core/shared/billing/quote";
+
+const bodySchema = z.object({
+  organizationId: z.string().uuid(),
+  chargeIds: z.array(z.string().uuid()).min(1).max(100),
+  method: z.enum(["us_bank_account", "card"]),
+  amountCents: z.number().int().positive().nullish(),
+  memberId: z.string().uuid().optional(),
+  paymentMethodId: z.string().regex(/^pm_[A-Za-z0-9_]+$/).optional(),
+  paymentIntentId: z.string().regex(/^pi_[A-Za-z0-9_]+$/).optional(),
+});
+
+const FUNDINGS: readonly CardFunding[] = ["credit", "debit", "prepaid"];
+const REPRICEABLE = new Set(["requires_payment_method", "requires_confirmation"]);
+
+export default defineEventHandler(async (event) => {
+  const parsed = bodySchema.safeParse(await readBody(event));
+  if (!parsed.success) throw createError({ statusCode: 400, message: "Validation failed", data: parsed.error.errors });
+  const body = parsed.data;
+  const orgId = body.organizationId;
+
+  const membership = (await requireMembership(event, orgId)) as { memberId?: string | null };
+  const memberId = await payingMemberFor(orgId, membership.memberId, body.memberId, body.chargeIds);
+  await requireModule(event, orgId, "payments");
+  const ctx = await readPayContext(orgId, memberId);
+  if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payments are disabled in the demo." });
+
+  let cardFunding: CardFunding = "unknown";
+  const stripe = body.method === "card" && body.paymentMethodId ? getStripe() : null;
+  if (stripe && body.paymentMethodId) {
+    const pm = await stripe.paymentMethods.retrieve(body.paymentMethodId);
+    const f = pm.card?.funding as CardFunding | undefined;
+    cardFunding = f && FUNDINGS.includes(f) ? f : "unknown";
+  }
+
+  const q = priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method: body.method, cardFunding });
+
+  // Re-price the sheet's intent to the card it is about to confirm with.
+  let intentAmountCents: number | null = null;
+  if (stripe && body.paymentIntentId) {
+    const pi = await stripe.paymentIntents.retrieve(body.paymentIntentId);
+    const md = (pi.metadata ?? {}) as Record<string, string>;
+    const same = new Set(String(md.charge_ids ?? "").split(",").filter(Boolean));
+    const mine =
+      md.organization_id === orgId &&
+      md.member_id === memberId &&
+      same.size === new Set(body.chargeIds).size &&
+      body.chargeIds.every((id) => same.has(id));
+    if (!mine) throw createError({ statusCode: 404, message: "No such payment of yours." });
+    if (pi.amount !== q.totalCents && REPRICEABLE.has(pi.status)) {
+      const updated = await stripe.paymentIntents.update(pi.id, {
+        amount: q.totalCents,
+        ...(pi.transfer_data?.destination ? { application_fee_amount: q.applicationFeeCents } : {}),
+        metadata: { ...quoteMetadata(q, ctx.fee, body.chargeIds), card_funding: cardFunding },
+      });
+      intentAmountCents = updated.amount;
+    } else {
+      intentAmountCents = pi.amount;
+    }
+  }
+
+  return { quote: q, cardFunding, ...(intentAmountCents != null ? { intentAmountCents } : {}) };
+});

@@ -1,9 +1,10 @@
 import Stripe from 'stripe';
 import { STRIPE_APP } from '#core/shared/billing/stripe-app';
 import { z } from 'zod';
-import { readItem, readItems } from '@directus/sdk';
-import { ownerOfManagedCharge } from '#core/server/utils/managed-billing';
-import { QUICKBOOKS_LEADS_TEXT, accountingLead } from '#core/server/utils/quickbooks';
+import type { H3Event } from 'h3';
+import { readItem } from '@directus/sdk';
+import { payIdempotencyKey, payingMemberFor, priceOrRefuse, quoteMetadata, readPayContext } from '#core/server/utils/pay-quote';
+import type { Quote } from '#core/shared/billing/quote';
 // getTypedDirectus is auto-imported from server/utils/directus.ts
 
 const SUPPORTED_PAYMENT_TYPES = ['card', 'us_bank_account'] as const;
@@ -13,11 +14,15 @@ const MAX_AMOUNT = 999999999; // $9,999,999.99 maximum
 
 // Validation schema
 const paymentIntentSchema = z.object({
+	// The amount is the browser's only on a non-dues payment. A dues payment is
+	// priced by the server (docs/spec-payments-exact.md §1.3): a dues `amount`
+	// is ignored.
 	amount: z
 		.number()
 		.int()
 		.min(MIN_AMOUNT, `Amount must be at least $${MIN_AMOUNT / 100}`)
-		.max(MAX_AMOUNT, `Amount cannot exceed $${MAX_AMOUNT / 100}`),
+		.max(MAX_AMOUNT, `Amount cannot exceed $${MAX_AMOUNT / 100}`)
+		.optional(),
 	email: z.string().email('Invalid email address'),
 	paymentType: z.enum(SUPPORTED_PAYMENT_TYPES).optional(),
 	currency: z.enum(SUPPORTED_CURRENCIES).default('usd'),
@@ -25,15 +30,25 @@ const paymentIntentSchema = z.object({
 	customer: z.string().optional(),
 	organizationId: z.string().uuid().optional(),
 	memberId: z.string().uuid().optional(),
+	// Dues: the charges ticked. `paymentRequestId` is the legacy one-charge
+	// form (today's pay sheet, until package 1.3).
+	chargeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
 	paymentRequestId: z.string().uuid().optional(),
+	method: z.enum(SUPPORTED_PAYMENT_TYPES).optional(),
+	// "Pay a different amount" (Phase 2); absent = everything the charges owe.
+	amountCents: z.number().int().positive().nullish(),
+	// The total the sheet showed; a different server total is 409 quote_changed.
+	quoteTotalCents: z.number().int().nonnegative().optional(),
 	description: z.string().optional(),
 	metadata: z.record(z.any()).optional(),
 	// Stripe Connect: when true (and the org has an active connected account),
 	// route this dues payment to the association's connected account as a
-	// destination charge and take the platform application fee. Set ONLY by the
-	// resident dues flow — SaaS subscription billing must never set this.
+	// destination charge. Set ONLY by the resident dues flow — SaaS
+	// subscription billing must never set this.
 	routeDuesToConnect: z.boolean().optional(),
 });
+
+type PaymentIntentBody = z.infer<typeof paymentIntentSchema>;
 
 export default defineEventHandler(async (event) => {
 	let stripe: Stripe;
@@ -78,7 +93,7 @@ export default defineEventHandler(async (event) => {
 
 		// The community is required and the caller must be an active member of
 		// it (the same check as connect/setup-intent). The member id is the
-		// caller's own, never the body's, unless the named charge is one they
+		// caller's own, never the body's, unless the named charges are ones they
 		// manage for a unit's owner (core/shared/billing/managed.ts): that
 		// payment books to the owner, and says who paid.
 		const organizationId = validatedData.organizationId;
@@ -87,152 +102,28 @@ export default defineEventHandler(async (event) => {
 		}
 		const membership = await requireMembership(event, organizationId);
 		const callerId = membership.memberId;
-		let memberId = callerId;
-		if (callerId && validatedData.memberId && validatedData.memberId !== callerId && validatedData.paymentRequestId) {
-			const owner = await ownerOfManagedCharge(organizationId, callerId, validatedData.paymentRequestId);
-			if (owner?.memberId === validatedData.memberId) memberId = owner.memberId;
-		}
-		if (!callerId || !memberId || (validatedData.memberId && validatedData.memberId !== memberId)) {
-			throw createError({ statusCode: 403, message: 'You can only pay your own charges.' });
-		}
 
-		// A community charge (never an AI-credit purchase) is paid only where the
-		// community collects online: not at the Records level (404 module_off).
-		if (validatedData.paymentRequestId || validatedData.routeDuesToConnect) {
-			await requireModule(event, organizationId, 'payments');
-			// While QuickBooks leads (spec-quickbooks.md Decided 6 and 12) no community
-			// charge is paid online, a mirrored one or one the app made before
-			// connecting: QuickBooks invoices and takes the money. In-flight intents
-			// still book: the webhook is not touched.
-			if (await accountingLead(organizationId)) {
-				throw createError({
-					statusCode: 409,
-					statusMessage: QUICKBOOKS_LEADS_TEXT,
-					message: 'Your community takes payments through QuickBooks now. Pay as your QuickBooks invoice says.',
-					data: { reason: 'quickbooks_leads' },
-				});
-			}
-		}
+		const chargeIds = validatedData.chargeIds ?? (validatedData.paymentRequestId ? [validatedData.paymentRequestId] : []);
+		const isDues = chargeIds.length > 0 || !!validatedData.routeDuesToConnect;
 
-		// A named charge must be this member's, in this community.
-		if (validatedData.paymentRequestId) {
-			const charges = (await getTypedDirectus().request(
-				readItems('payment_requests', {
-					filter: {
-						id: { _eq: validatedData.paymentRequestId },
-						organization: { _eq: organizationId },
-						member: { _eq: memberId },
-					},
-					fields: ['id', 'source'],
-					limit: 1,
-				} as any)
-			)) as Array<{ source?: string | null }>;
-			if (!charges?.length) {
-				throw createError({ statusCode: 404, message: 'No such charge for you in this community.' });
-			}
-			// A charge mirrored from QuickBooks is paid there (spec-quickbooks.md Q3).
-			// Intents already in flight still book: the webhook is not touched.
-			if (charges[0]?.source === 'quickbooks') {
-				throw createError({
-					statusCode: 409,
-					statusMessage: 'This charge is paid through QuickBooks, not online.',
-					message: 'This charge is paid through QuickBooks, not online.',
-					data: { reason: 'quickbooks_mirrored' },
-				});
-			}
-		}
-
-		// Demo guardrail: never create a real charge for a public demo org.
-		if (await isDemoOrg(validatedData.organizationId)) {
-			throw createError({ statusCode: 403, message: 'Payments are disabled in the demo.' });
-		}
-
-		// Who is paying for the owner, for the receipt and the ledger.
-		let paidBy: Record<string, string> = {};
-		if (memberId !== callerId) {
-			const payer = (await getTypedDirectus().request(
-				readItem('hoa_members', callerId, { fields: ['first_name', 'last_name'] })
-			)) as { first_name?: string | null; last_name?: string | null } | null;
-			paidBy = {
-				paid_by_member_id: callerId,
-				paid_by_name: [payer?.first_name, payer?.last_name].filter(Boolean).join(' ').trim().slice(0, 200) || "The owner's representative",
-			};
-		}
-
-		// Construct payment intent options
-		const baseOptions: Stripe.PaymentIntentCreateParams = {
-			amount: validatedData.amount,
-			currency: validatedData.currency,
-			receipt_email: validatedData.email,
-			statement_descriptor: config.public.companyName?.substring(0, 22) || 'HOA Connect',
-			metadata: {
-				app: STRIPE_APP, // the Stripe account is Hue's, shared — the webhook books only tagged/org intents
-				environment: process.env.NODE_ENV || 'development',
-				created_at: new Date().toISOString(),
-				organization_id: organizationId,
-				member_id: memberId,
-				payment_request_id: validatedData.paymentRequestId || '',
-				...paidBy,
-				// Client metadata is NOT spread here: the webhook books from these
-				// keys (kind, org_id, credits, charge_ids…), so they are the server's.
-			},
-		};
+		const { options: baseOptions, quote: quoted, idempotencyKey } = isDues
+			? await duesOptions(event, config, validatedData, organizationId, callerId, chargeIds)
+			: await platformOptions(validatedData, organizationId, callerId, config);
 
 		// Add description if provided
 		if (validatedData.description) {
 			baseOptions.description = validatedData.description;
 		}
 
-		// Stripe Connect: route dues to the association's connected account as a
-		// destination charge, taking the platform application fee. Looked up
-		// server-side from the org (never trust a destination account from the
-		// client). Silently falls back to a normal platform charge if the org
-		// has no active connected account yet.
-		if (validatedData.routeDuesToConnect) {
-			try {
-				const directus = getTypedDirectus();
-				const org = (await directus.request(
-					readItem('hoa_organizations', organizationId, {
-						fields: ['id', 'stripe_connect_account_id', 'connect_charges_enabled'],
-					})
-				)) as { stripe_connect_account_id?: string | null; connect_charges_enabled?: boolean | null };
-
-				if (org?.stripe_connect_account_id && org.connect_charges_enabled) {
-					const feePercent = parseFloat(config.stripeConnectFeePercent || '2') || 0;
-					const applicationFeeAmount = Math.round((validatedData.amount * feePercent) / 100);
-
-					baseOptions.transfer_data = { destination: org.stripe_connect_account_id };
-					if (applicationFeeAmount > 0) {
-						baseOptions.application_fee_amount = applicationFeeAmount;
-					}
-					baseOptions.metadata = {
-						...baseOptions.metadata,
-						connect_account_id: org.stripe_connect_account_id,
-						platform_fee_percent: String(feePercent),
-					};
-
-					console.log('Routing dues to connected account:', {
-						destination: org.stripe_connect_account_id,
-						applicationFeeAmount,
-						feePercent,
-					});
-				} else {
-					console.warn(
-						`routeDuesToConnect set but org ${organizationId} has no active connected account; using platform charge`
-					);
-				}
-			} catch (connectErr: any) {
-				console.error('Connect routing lookup failed; using platform charge:', connectErr.message);
-			}
-		}
-
-		// Configure payment method types based on paymentType
-		if (validatedData.paymentType === 'card') {
+		// Configure payment method types based on paymentType (a dues payment
+		// always names its method: the fee depends on it)
+		const paymentType = isDues ? (validatedData.method ?? validatedData.paymentType) : validatedData.paymentType;
+		if (paymentType === 'card') {
 			baseOptions.payment_method_types = ['card'];
 			if (validatedData.saveCard) {
 				baseOptions.setup_future_usage = 'on_session';
 			}
-		} else if (validatedData.paymentType === 'us_bank_account') {
+		} else if (paymentType === 'us_bank_account') {
 			baseOptions.payment_method_types = ['us_bank_account'];
 			baseOptions.payment_method_options = {
 				us_bank_account: {
@@ -253,7 +144,7 @@ export default defineEventHandler(async (event) => {
 		// customer's saved payment methods.
 
 		// Create the payment intent
-		const paymentIntent = await stripe.paymentIntents.create(baseOptions);
+		const paymentIntent = await stripe.paymentIntents.create(baseOptions, idempotencyKey ? { idempotencyKey } : undefined);
 
 		// Log successful creation
 		console.log('Payment Intent Created:', {
@@ -261,7 +152,7 @@ export default defineEventHandler(async (event) => {
 			amount: paymentIntent.amount,
 			currency: paymentIntent.currency,
 			email: validatedData.email,
-			payment_type: validatedData.paymentType || 'automatic',
+			payment_type: paymentType || 'automatic',
 			timestamp: new Date().toISOString(),
 		});
 
@@ -271,6 +162,7 @@ export default defineEventHandler(async (event) => {
 			id: paymentIntent.id,
 			amount: paymentIntent.amount,
 			currency: paymentIntent.currency,
+			...(quoted ? { quote: quoted } : {}),
 		};
 	} catch (error: any) {
 		// Log the error
@@ -326,3 +218,149 @@ export default defineEventHandler(async (event) => {
 		});
 	}
 });
+
+interface IntentPlan {
+	options: Stripe.PaymentIntentCreateParams;
+	quote?: Quote;
+	idempotencyKey?: string;
+}
+
+const statementDescriptor = (config: ReturnType<typeof useRuntimeConfig>) =>
+	config.public.companyName?.substring(0, 22) || 'HOA Connect';
+
+/** Who is paying for the owner, for the receipt and the ledger. */
+async function paidByKeys(memberId: string, callerId: string): Promise<Record<string, string>> {
+	if (memberId === callerId) return {};
+	const payer = (await getTypedDirectus().request(
+		readItem('hoa_members', callerId, { fields: ['first_name', 'last_name'] })
+	)) as { first_name?: string | null; last_name?: string | null } | null;
+	return {
+		paid_by_member_id: callerId,
+		paid_by_name: [payer?.first_name, payer?.last_name].filter(Boolean).join(' ').trim().slice(0, 200) || "The owner's representative",
+	};
+}
+
+/**
+ * A community charge (docs/spec-payments-exact.md §1.3). Membership, then
+ * `requireModule('payments')`, then the QuickBooks lead lock (inside the one
+ * batched read), then the demo guard. The server prices it through the quote
+ * and charges exactly the quote's total; a total the sheet showed that differs
+ * is 409 `quote_changed`. The 2% platform fee is gone: on a destination charge
+ * `application_fee_amount` is the quote's (rule 7).
+ */
+async function duesOptions(
+	event: H3Event,
+	config: ReturnType<typeof useRuntimeConfig>,
+	data: PaymentIntentBody,
+	organizationId: string,
+	callerId: string | null | undefined,
+	chargeIds: string[],
+): Promise<IntentPlan> {
+	const memberId = await payingMemberFor(organizationId, callerId, data.memberId, chargeIds);
+	// A community charge is paid only where the community collects online: not
+	// at the Records level (404 module_off).
+	await requireModule(event, organizationId, 'payments');
+	if (!chargeIds.length) {
+		throw createError({ statusCode: 400, message: 'chargeIds is required' });
+	}
+	const method = data.method ?? data.paymentType;
+	if (!method) {
+		throw createError({ statusCode: 400, message: 'method is required' });
+	}
+	// While QuickBooks leads (spec-quickbooks.md Decided 6 and 12) no community
+	// charge is paid online; the read refuses with 409 quickbooks_leads. A
+	// charge mirrored from QuickBooks is refused by the quote (409
+	// quickbooks_mirrored). Intents already in flight still book: the webhook
+	// is not touched.
+	const ctx = await readPayContext(organizationId, memberId);
+
+	// Demo guardrail: never create a real charge for a public demo org.
+	if (await isDemoOrg(organizationId)) {
+		throw createError({ statusCode: 403, message: 'Payments are disabled in the demo.' });
+	}
+
+	const q = priceOrRefuse(ctx, { chargeIds, amountCents: data.amountCents, method });
+	if (data.quoteTotalCents != null && data.quoteTotalCents !== q.totalCents) {
+		throw createError({
+			statusCode: 409,
+			statusMessage: 'The amount changed. Check it and pay again.',
+			message: 'The amount changed. Check it and pay again.',
+			data: { reason: 'quote_changed', quote: q },
+		});
+	}
+	if (data.amount != null && data.amount !== q.totalCents) {
+		// The legacy sheet still sends its own total; the server's stands.
+		console.warn('paymentintent: dues amount from the browser ignored', { sent: data.amount, priced: q.totalCents });
+	}
+
+	const options: Stripe.PaymentIntentCreateParams = {
+		amount: q.totalCents,
+		currency: data.currency,
+		receipt_email: data.email,
+		statement_descriptor: statementDescriptor(config),
+		metadata: {
+			app: STRIPE_APP, // the Stripe account is Hue's, shared — the webhook books only tagged/org intents
+			environment: process.env.NODE_ENV || 'development',
+			organization_id: organizationId,
+			member_id: memberId,
+			// The webhook books one named charge from this key until package 1.2
+			// reads charge_ids.
+			payment_request_id: chargeIds.length === 1 ? chargeIds[0]! : '',
+			...quoteMetadata(q, ctx.fee, chargeIds),
+			...(await paidByKeys(memberId, callerId!)),
+			// Client metadata is NOT spread here: the webhook books from these
+			// keys (kind, org_id, credits, charge_ids…), so they are the server's.
+		},
+	};
+
+	// Stripe Connect: a destination charge to the association's connected
+	// account, read server-side from the org (never from the client). Falls
+	// back to a platform charge if the org has no active connected account yet.
+	if (data.routeDuesToConnect) {
+		if (ctx.connectAccountId && ctx.connectChargesEnabled) {
+			options.transfer_data = { destination: ctx.connectAccountId };
+			if (q.applicationFeeCents > 0) options.application_fee_amount = q.applicationFeeCents;
+			options.metadata = { ...options.metadata, connect_account_id: ctx.connectAccountId };
+		} else {
+			console.warn(`routeDuesToConnect set but org ${organizationId} has no active connected account; using platform charge`);
+		}
+	}
+
+	const idempotencyKey = payIdempotencyKey({ orgId: organizationId, memberId, chargeIds, amountCents: q.totalCents, method });
+	return { options, quote: q, idempotencyKey };
+}
+
+/** A payment that is not a community charge: the amount is the body's, as before. */
+async function platformOptions(
+	data: PaymentIntentBody,
+	organizationId: string,
+	callerId: string | null | undefined,
+	config: ReturnType<typeof useRuntimeConfig>,
+): Promise<IntentPlan> {
+	if (!callerId || (data.memberId && data.memberId !== callerId)) {
+		throw createError({ statusCode: 403, message: 'You can only pay your own charges.' });
+	}
+	if (data.amount == null) {
+		throw createError({ statusCode: 400, message: 'amount is required' });
+	}
+	// Demo guardrail: never create a real charge for a public demo org.
+	if (await isDemoOrg(organizationId)) {
+		throw createError({ statusCode: 403, message: 'Payments are disabled in the demo.' });
+	}
+	return {
+		options: {
+			amount: data.amount,
+			currency: data.currency,
+			receipt_email: data.email,
+			statement_descriptor: statementDescriptor(config),
+			metadata: {
+				app: STRIPE_APP,
+				environment: process.env.NODE_ENV || 'development',
+				created_at: new Date().toISOString(),
+				organization_id: organizationId,
+				member_id: callerId,
+				payment_request_id: '',
+			},
+		},
+	};
+}
