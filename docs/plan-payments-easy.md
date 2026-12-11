@@ -100,6 +100,96 @@ matched, a bank row that becomes a payment, payment plans.
 Routing: one Express account, one payout destination. `bank_accounts.fund` and
 "Operating owes Reserve" exist; the money itself is not routed.
 
+### Checked 2026-12-11 (S0)
+
+Checked on `main` at cf45e94d (read-only; the plan's line numbers were hints and are corrected below). "Still true" means the claim holds as written; "partly" means the mechanism is real but the wording overstates or points at the wrong place.
+
+**Defects**
+
+| # | Verdict | Current evidence (file:line) |
+|---|---|---|
+| D1 | Still true | The amount is taken from the body: `paymentintent.post.ts:16` (schema) and `:164` (`amount: validatedData.amount`). The only charge check (`:117-131`) confirms that the named `payment_requests` row exists for this member and org; it never compares the amount to what is still owed. With no `paymentRequestId` there is no check at all. |
+| D2 | Still true | Fee is added in the browser: `app/components/Payment/Methods.vue:127-131` (`stripeFee` = 2.9% + $0.30, hard-coded), total at `:133-144`, and `:transaction :amount="total"` goes to `StripeCard` (`Methods.vue:57-66`). Webhook books the whole intent: `core/server/api/stripe/webhook.post.ts:338` (`amountCents: paymentIntent.amount`). Excess becomes a credit: `core/shared/funds/allocate.ts:123-132` (`allocatePayment`, credit line at `:130`). |
+| D3 | Partly true | Stale legacy path: `app/components/Home/PaySheet.vue:82` (`return-url="/payments?payment_success=true"`) is still there. The throw is narrower than stated: `app/components/Payment/StripeCard.vue:319` (`new URL(defaultReturnUrl.value)`) runs only in the no-redirect branch (succeeded/processing without a redirect, `:316-324`). `defaultReturnUrl` is `:150-151`. |
+| D4 | Still true | `StripeCard.vue:183-202` (`createPaymentIntent`, no idempotency key; grep for `idempotenc` finds none in the payment path). It runs on every mount, `StripeCard.vue:354`. `Methods.vue:53-78` uses `v-if` / `v-else-if` with keyed `PaymentStripeCard`, so each tab switch remounts and creates a new intent. |
+| D5 | Still true | Webhook switch (`webhook.post.ts:115-175`) handles `payment_intent.succeeded`, `payment_failed`, `canceled` only: no `payment_intent.processing`, no `charge.dispute.*` (grep). `handlePaymentIntentFailed` (`:385-409`) writes one `payment_transactions` row with status failed and nothing else. `core/server/utils/payment-notify.ts` notifies on received payments only (`:33`, `notifyPaymentReceived`), and its only caller is `webhook.post.ts:367`. |
+| D6 | Still true (line corrected) | `core/shared/billing/engine.ts:509-523` (`autopayRunsFor`): a method runs only when `day === today.d` (`:519`, clamped to month end), so a failed attempt is not retried until next autopay day. Open charges are all included regardless of due date (`:503-505` doc comment, "a generated charge is a bill, regardless of its due date"). |
+| D7 | Still true (lines corrected) | Form default grace 15: `app/components/Settings/PaymentSettingsForm.vue:133` (placeholder) and `:211`, `:230`, `:247`. Worker default 0: `scripts/billing-worker.ts:425` (`org.payment_grace_period_days ?? 0`), `:460`. No late-fee kind, repeat or cap field in the form (grep for `cap`/`repeat`/`kind` in the form finds nothing). The plan's `PaymentSettingsForm.vue:92` is the Late Fee card heading, not the default. |
+| D8 | Partly true (line corrected) | "Collected" is `app/pages/[slug]/admin/payments/index.vue:115-117` (`totalCollected`, all-time `sum(amount_paid)`), shown at `:295` and `:339`. The activity feed (`:141`) includes only requests with `paid_at`, so partial payments and credit are not in it. |
+| D9 | Still true (lines corrected) | Dues split: `core/shared/billing/engine.ts:357` (`splitCents`, ownership_pct weights) used at `:415-416`. Assessments: `core/server/utils/fund-assessments.ts:90-118`. There, `ownership_pct` weighs units by `voting_weight` (`:118`, `percentageInterest`), not by ownership %, and `rate: null` at `:117`. Per-unit rate hard-coded: `scripts/billing-worker.ts:859` (`unit_rate: 1`) and `engine.ts:425` (`Number(l.unit_rate ?? 1)`). |
+| D10 | Partly true | The two stored-but-unread fields are still true: `default_monthly_dues` and `payment_instructions` are written in `app/components/Settings/PaymentSettingsForm.vue:207-262`, typed in `core/types/directus.ts:2046,2050`, and read nowhere else in app, core or scripts (tests only, `tests/server/public-org-fields.test.ts:73,78`). The pointer `webhook.post.ts:238` is no longer wrong: the comment describes `metadata.charge_ids`, which `scripts/billing-worker.ts:562` does send and `webhook.post.ts` does read. It overstates for the owner's "Pay" button: no file under `app/` sends `charge_ids`. `core/shared/finance/levels.ts:75` says "autopay": the worker exists, but no owner-facing autopay sign-up screen (see Missing). |
+
+**Summary:** 7 still true (D1, D2, D4, D5, D6, D7, D9), 3 partly (D3, D8, D10), 0 no longer true.
+
+**"Missing" (§2)**
+
+Owner
+
+| Item | Verdict | Proof |
+|---|---|---|
+| Autopay sign-up | Partly present | Server route `core/server/api/stripe/connect/setup-intent.post.ts`; worker `scripts/billing-worker.ts`. No caller of `setup-intent` under `app/`. No screen: `app/pages/[slug]/payments/[id].vue` only displays an autopay payment (`:10`, `:311`). |
+| Pay several charges at once | Partly present (server only) | `webhook.post.ts` parses `charge_ids`; `allocate.ts` splits. The app's pay sheet sends one `paymentRequestId` (`PaySheet.vue`, `paymentintent.post.ts:117`). |
+| Saved methods | Partly present | `paymentintent.post.ts` accepts `customer`/`saveCard`; `setup-intent.post.ts` exists; no UI caller under `app/`. |
+| Chosen amount | Absent | `PaySheet.vue` takes the charge's amount; no custom-amount input found. |
+| Wallets | Absent | No wallet code for owners found. |
+| Running ledger on screen | Partly present, not fully inspected | `core/shared/ledger/entries.ts` and `core/shared/ledger/events.ts` exist. I did not confirm an owner-facing running ledger screen. |
+| Receipt PDF | Partly present | `app/pages/payment/confirmation.vue:42-46` links to a receipt (Stripe's "View Receipt"). No PDF generation found. |
+| Notice when a charge is posted | Absent for charges; received-payment notice present | `core/server/utils/payment-notify.ts:33` (received only). |
+| Pay without signing in | Absent | `paymentintent.post.ts:61-96` requires the caller and binds the charge to the caller's member id. |
+
+Manager
+
+| Item | Verdict | Proof |
+|---|---|---|
+| Community-wide dues schedule | Partly present (one member only) | `app/components/Payment/ChargeForm.vue:57,79` requires `memberId` for a `payment_schedules` row. |
+| Dues split across funds | Absent | No match for a fund-split feature. |
+| Bulk charges | Absent | No bulk-charge code. (`BulkAddSheet` is units, `ImportSheet` is members.) |
+| Fines as charges | Not found | No fine-charge kind found by search. Not exhaustively checked in `app/components/Receivables/`. |
+| Manual credit | Absent | No manual-credit creation found. Automatic member credit exists (`allocate.ts:130`). |
+| In-app refund | Partly present | Ops only: `app/components/Ops/RefundDialog.vue`, `core/server/api/ops/charges/[id]/refund.post.ts`. Community admins can reverse a payment (`app/components/Receivables/ReversePaymentSheet.vue`), which is not a Stripe refund. |
+| Bulk statements | Partly present | `app/components/Receivables/StatementsTab.vue` (header): one statement per unit or household per period, not bulk. |
+| "Collected this month" and collection rate | Absent | `payments/index.vue:115-117` is all-time; no rate. |
+| Send a reminder now | Not found | `app/components/Settings/RemindersSettingsForm.vue` covers automatic reminders. No "send now" action found. |
+| Per-unit opening balances | Partly present (not per unit) | "opening balance" appears in `Settings/PaymentSettingsForm.vue`, `Funds/FundSheet.vue`, `Finance/MissingRecords.vue`, `Payment/FinancialsReport.vue`. Not inspected in detail. |
+| Stripe payouts stored or matched | Absent (stored); bank matching exists | `webhook.post.ts` payout handler (~`:760-772`) only `console.log`s. Bank deposit matching: `core/server/api/org/bank/matches/deposit.post.ts`. |
+| Bank row becomes a payment | Partly present | `deposit.post.ts` matches a bank row to a closed deposit; it does not create a payment. |
+| Payment plans | Absent | No payment-plan code found. |
+
+Routing
+
+- `bank_accounts.fund`: present. `core/types/directus.ts`, `core/server/bank/sync.ts:249` (new account reads as Operating), `core/server/utils/bank.ts:200,235`.
+- "Operating owes Reserve": present. `app/components/pages/SettingsFundsPage.vue:87,122`, `core/server/api/org/funds/index.get.ts:6,15` (`dueToFunds`).
+- Money is not routed: one destination per org, `paymentintent.post.ts:196-206` (`stripe_connect_account_id`, one connected account). Partly true as stated.
+
+**Import and onboarding code (units, residents, PAY HOA)**
+
+No spreadsheet parser (`xlsx`, `papaparse`, `exceljs`) is in `package.json`. No PAY HOA template reader exists. The matches for "payhoa" are docs and comments only (e.g. `scripts/create-billing-engine.ts:2`).
+
+- `app/components/Members/ImportSheet.vue` (`:123` accepts `.csv,.tsv,.txt`): bulk invite from pasted rows or a CSV (name, email, unit, owner/tenant), with preview, then one request. Closest existing "residents file" import.
+- `core/shared/members/bulk-members.ts`: parses pasted rows or CSV (tab or comma, quoted cells, header row) and validates them; shared by the sheet and the server.
+- `core/server/api/hoa/invite-members.post.ts`: issues invitations for those rows (`issueInvitations`). It does not write `hoa_members` rows directly.
+- `app/components/units/BulkAddSheet.vue` + `core/shared/units/bulk-units.ts` + `core/server/api/hoa/units/bulk-create.post.ts`: units from a floors/numbering pattern or pasted rows. Paste only, no file upload.
+- `core/server/api/hoa/units/create.post.ts`: single unit.
+- `core/shared/members/onboarding.ts`: portal onboarding state (has account / invited / not invited). Reads only; no import.
+- `scripts/migrate-parking-spots.ts`: reads a CSV or JSON file of `vehicle, spot` (`readFileSync`), for parking spaces, not units or residents. Its header says `pnpm migrate:1033` writes `logs/1033-parking-spots.csv`.
+- `scripts/migrate-1033.ts` and `scripts/migrate-1033/*.ts`: one-off 1033 Lenox migration; grep for `readFile`/`readFileSync` found no residents or units file read in them. Not read in full.
+- `core/shared/transition/*`: grep for file reads found none.
+- CSV output only (not import): `core/shared/export/csv.ts`, `app/pages/your-data.vue`, `core/server/api/org/receivables/aging.get.ts`.
+
+**Corrections (for the plan)**
+
+1. D1: add that the server checks the charge's existence only (`paymentintent.post.ts:117-131`), not its amount.
+2. D3: the throw happens only in the no-redirect branch (`StripeCard.vue:316-324`), not on every card payment.
+3. D4: the cause is `Methods.vue:53-78` remounting `StripeCard` on tab switch.
+4. D6: `engine.ts:509-523`, not `503-523`.
+5. D7: default 15 is `PaymentSettingsForm.vue:211`; worker default `billing-worker.ts:425`. Not line 92.
+6. D8: `index.vue:115-117`, not `110-117`.
+7. D9: assessments weigh `ownership_pct` by `voting_weight` (`fund-assessments.ts:118`). Add `engine.ts:415-416` and `:425` for dues.
+8. D10: `webhook.post.ts:238` now describes real behaviour (`charge_ids`, sent by the worker at `billing-worker.ts:562`); the wrong part is the owner "Pay" button, which sends no `charge_ids`. `levels.ts:75` mentions autopay, which has no owner screen.
+9. Missing "Pay several charges" and "Saved methods": server routes exist, no UI. Mark as partly present, not absent.
+10. Missing "Bulk statements": `StatementsTab.vue` exists (one statement at a time). Mark partly present.
+11. Missing "Stripe payouts stored": the payout webhook only logs. Mark absent.
+
 ---
 
 ## 3. Product rules (every package follows these)
@@ -155,9 +245,9 @@ schema script per phase, so Peter is asked to apply once per phase at most.
 
 | Id | Model | Package | Done when | Status |
 |---|---|---|---|---|
-| S0 | Haiku | Re-check §2 against the code; list any import or onboarding code that already reads a units file | A dated "Checked" note under §2; changed lines corrected | ☐ |
-| R1 | Haiku | Card surcharge and convenience-fee rules (Visa, Mastercard, US states), NACHA notice rules for recurring debits of changing amounts. Official sources only | Findings in §12 with links; "unconfirmed" where not stated officially | ☐ |
-| R2 | Sonnet | Stripe, test mode only: manual payouts with `destination` on an Express account with two external accounts; whether direct and destination charges can both feed it; balance-by-source reporting; Financial Connections balance check for ACH; wallet domain registration on Connect | A yes/no per item in §12 with the calls used. No live-mode call | ☐ |
+| S0 | Haiku | Re-check §2 against the code; list any import or onboarding code that already reads a units file | A dated "Checked" note under §2; changed lines corrected || ☑ |
+| R1 | Haiku | Card surcharge and convenience-fee rules (Visa, Mastercard, US states), NACHA notice rules for recurring debits of changing amounts. Official sources only | Findings in §12 with links; "unconfirmed" where not stated officially || ☑ |
+| R2 | Sonnet | Stripe, test mode only: manual payouts with `destination` on an Express account with two external accounts; whether direct and destination charges can both feed it; balance-by-source reporting; Financial Connections balance check for ACH; wallet domain registration on Connect | A yes/no per item in §12 with the calls used. No live-mode call || ☑ |
 | Q | Conductor | Put §4 to Peter in one message | Answers recorded in §10 | ☐ |
 
 ### Phase 1 — Exact (fix the money path)
@@ -438,4 +528,145 @@ Resume docs/plan-payments-easy.md as conductor from Phase 2. The site update is 
 
 ## 12. Research findings
 
-(R1 and R2 write here.)
+### R1 — Fee and notice rules (2026-12-11)
+
+Scope: HOA Connect fee design from `docs/plan-payments-easy.md`. Card fee = processing fee passed to the owner (default) or absorbed by the community. ACH = flat fee. Cheque = always free. Research only; no repo files touched.
+
+Legend: **[confirmed]** = read in an official text I fetched. **[snippet]** = official page seen only as a search snippet (page blocked to my fetcher). **[secondary]** = vendor, law-firm or news source. **UNCONFIRMED** = not stated in any official source I could read.
+
+---
+
+## 1. Card surcharge vs convenience fee
+
+**Visa (credit only, cap, notice, disclosure)**
+- Visa permits surcharges on **credit cards only**. Debit and prepaid are excluded. [confirmed, Visa Canada FAQ] https://www.visa.ca/content/dam/VCOM/regional/na/canada/Support/Documents/surcharging-faq-businesses-en.pdf
+- US cap is **3%** (lowered from 4% effective 2023-04-15), and a surcharge may not exceed the merchant's discount rate. [secondary, law firm alert] https://www.afslaw.com/perspectives/alerts/visa-reduces-its-merchant-surcharge-cap-3-effective-april-15-2023-merchants . Stripe's official docs also state 3% for US credit cards. [confirmed, Stripe] https://docs.stripe.com/payments/cards/surcharge
+- Notice: merchant must give advance notice (30 days cited) to its acquirer, and possibly to Visa. The Visa form is at https://usa.review.visa.com/Forms2-0/merchant-surcharge-notification-form.html . Whether Visa itself still needs notice is **UNCONFIRMED**; sources disagree.
+- Disclosure: the surcharge amount must be shown at point of entry and at point of transaction, and on the receipt. [confirmed, Visa Canada FAQ; US Table 5-5 is UNCONFIRMED, I could not extract the US rules PDF]
+- Refunds: the surcharge must be refunded in full on a full refund and pro-rated on a partial refund. [confirmed, Visa Canada FAQ and Stripe docs]
+- Visa's Canadian FAQ says a merchant that surcharges Visa credit cannot also apply a service fee to Visa credit transactions. [confirmed, Visa Canada FAQ] US equivalent **UNCONFIRMED**.
+
+**Mastercard**
+- Mastercard permits surcharging of **credit cards only**; debit and prepaid are prohibited. [snippet, Mastercard US page] https://www.mastercard.com/us/en/business/support/merchant-surcharge-rules.html . The Canadian FAQ says the same. [confirmed, Visa Canada FAQ does not cover this; Mastercard CA PDF blocked]
+- Cap: **4%** US ceiling, and never above the merchant's acceptance cost. [snippet] Same URL. Advance notice of at least 30 days to Mastercard and the acquirer. [snippet]
+- Mastercard surcharge FAQ: a surcharge on Mastercard credit may be required to match other brands. **UNCONFIRMED** (FAQ PDF blocked).
+
+**Surcharge vs convenience fee (the key distinction)**
+- A **surcharge** is tied to the payment method (credit card), can be percentage-based, and is capped. [confirmed, Stripe convenience-fee page] https://stripe.com/resources/more/convenience-fees
+- A **convenience fee** is tied to a bona fide *alternative payment channel* (e.g., online when the standard channel is in person or by mail), must be a **flat amount, not a percentage**, must appear as a separate line, and the customer must be able to cancel and use the standard channel. [confirmed, Stripe] Same URL.
+- Stripe: no genuine standard channel means no convenience fee. [confirmed, Stripe] Same URL.
+- Canada: Visa says convenience fees are **not permitted** in Canada. [confirmed, Visa Canada FAQ]. US convenience-fee rules in Visa and Mastercard rulebooks: **UNCONFIRMED**. I could not read them.
+- **Applies to HOA dues?** Not determinable from sources. The "bona fide alternative channel" test depends on the community offering a cheque at no fee, which the decision already provides. So a flat fee on online ACH is the most defensible form. A percentage card fee is a surcharge and must follow surcharge rules. An interpretation that a flat card fee counts as a convenience fee is **UNCONFIRMED** and should not be relied on.
+
+## 2. US states that ban or limit credit card surcharges
+
+Source for the list: NCSL compilation, which cites statutes. https://www.ncsl.org/financial-services/credit-or-debit-card-surcharges-statutes [confirmed as to what NCSL says; the statutes themselves were checked only where noted]. The NCSL page is undated; its state count is not reconciled with vendor lists.
+
+| State | Cite (per NCSL) | What it does | Debit? |
+|---|---|---|---|
+| California | Cal. Civ. Code §1748.1 | Bans credit card surcharge; treble damages for willful violation. Federal court declared unconstitutional in *Italian Colors* (2015), appeal pending per NCSL | Credit only (per NCSL text) |
+| Colorado | Colo. Rev. Stat. §5-2-212 | Bans surcharge on credit or charge card | Credit/charge only |
+| Connecticut | Conn. Gen. Stat. §42-133ff | Bans surcharge on **any method of payment**, including "electronic means" | **Yes, and ACH-type payments too** (per NCSL text) |
+| Florida | Fla. Stat. §501.0117 | Bans surcharge; exempts a tuition/student convenience fee | Credit only |
+| Kansas | Kan. Stat. Ann. §16a-2-403 | Bans surcharge on credit or debit card | **Yes** |
+| Maine | 9-A M.R.S. §8-509 [confirmed, fetched] https://legislature.maine.gov/statutes/9-A/title9-Asec8-509.html | Bans surcharge on credit or debit card; governmental entities exempt if cost-based | **Yes** |
+| Massachusetts | Mass. Gen. Laws ch. 140D §28A | Bans surcharge | Credit only (per NCSL) |
+| Minnesota | Minn. Stat. §325G.051 [confirmed, fetched] https://www.revisor.mn.gov/statutes/cite/325G.051 | **Limit, not ban**: surcharge allowed up to **5%** of price, with oral and posted notice; $500 civil penalty and refund | Credit or charge card (per statute text) |
+| New York | N.Y. Gen. Bus. Law §518 | Bans surcharge on credit or debit card; challenged (see *Expressions Hair Design v. Schneiderman*, US S. Ct. 2016 argument) | **Yes** (per NCSL) |
+| Oklahoma | Okla. Stat. tit. 14A §2-211 | Bans surcharge on credit or debit card (money-transmitter exception in some subsections) | **Yes** |
+| Texas | Tex. Bus. & Com. Code §604A.001 et seq. | Bans surcharge on **debit or stored-value card** (government entities exempt) | **Yes, debit/stored value only** |
+| Puerto Rico | P.R. Laws Ann. tit. 10 §11 | Bans surcharge | Per NCSL |
+
+- **Limits / disputed:** Florida and Texas statutes are reported unenforceable in some courts. [secondary]. New York's statute has been litigated. Status of each challenge is **UNCONFIRMED**.
+- **Georgia** (Ga. Code §13-1-15): allows a nonrefundable convenience fee on "electronic means" payments, including electronic checks, at actual cost or average cost, but only with a free check/cash option and only for listed loan and contract types. HOA dues are **not** in the listed scope. [confirmed in NCSL excerpt; scope section (e) read]
+- **Not checked:** the other ~35 states. Per NCSL, they have no statute. **UNCONFIRMED** until checked against each state's current code.
+- **Whether HOA dues count as a "sale" or "sales transaction"** under these statutes is **UNCONFIRMED**. Several (CT, ME, KS, OK, NY) say "seller in a sales transaction".
+- Vendor counts (3 bans, 11 states, 22 states) disagree. Use the table, not a vendor count. [secondary]
+
+## 3. Fee on ACH / bank payment: network or state limit
+
+- **Network (Nacha):** no cap on fees charged to the owner for an ACH payment found in any source I could read. Nacha's rule text is behind a paywall. The Nacha page I could reach does not contain the rule text. [confirmed as to absence in the pages I read: https://www.nacha.org/rules ] Nacha fee rules: **UNCONFIRMED**.
+- **Card network:** Visa and Mastercard surcharge rules apply to card transactions only, so a flat ACH fee is outside them. [derived from section 1]
+- **Reg E:** no fee cap. Reg E governs disclosure and authorization, not fee amount. [confirmed: https://www.consumerfinance.gov/eregulations/1005-10/2013-06861 ]
+- **State:** CT's ban covers electronic means (see table). Georgia's convenience-fee statute allows it but is out of scope for HOA dues (see section 2). Other states: **UNCONFIRMED**.
+- Net: a flat ACH fee has **no identified network cap**, but is blocked in CT, and state-by-state checking is still needed.
+
+## 4. NACHA and Reg E notice for varying-amount autopay
+
+**Reg E (consumer accounts, ACH debits) — confirmed**
+- 12 CFR 1005.10(b): preauthorized EFTs from a consumer account must be authorized by a writing signed or similarly authenticated by the consumer, and the person obtaining it must give the consumer a copy. [confirmed: https://www.consumerfinance.gov/eregulations/1005-10/2013-06861 ]
+- 12 CFR 1005.10(d)(1): when a preauthorized EFT **varies in amount** from the previous transfer under the same authorization, or from the preauthorized amount, the payee or institution must send written notice of the amount and date **at least 10 days before** the scheduled transfer. [confirmed, same URL]
+- 12 CFR 1005.10(d)(2): the consumer may be offered the option of notice only when a transfer falls outside a specified range or differs by more than an agreed amount. The consumer must be told of the right to notice of all varying transfers. The range must be one the consumer could reasonably anticipate and must be disclosed at authorization. [confirmed, same URL and Interp. 10(d)(2)]
+- Interpretation 10(d)(1): a preexisting authorization does not violate the regulation if the payee failed to give varying-amount notice. [confirmed: https://www.consumerfinance.gov/rules-policy/regulations/1005/Interp-10 ]
+
+**Nacha — UNCONFIRMED**
+- Secondary sources (First Horizon guide, SHAZAM newsletter) say the originator must send notice of a changed amount **10 calendar days** before the debit when the amount changes or falls outside the agreed range, and **7 calendar days** for a schedule-date change. [secondary] https://www.firsthorizon.com/-/media/Files/UnderstandingACH.pdf
+- Nacha's rule text was not readable. Treat 10 days as the working figure (it matches Reg E), but confirm the Nacha OR section and any 7-day schedule rule before implementation.
+
+**Card autopay**
+- Reg E does not govern credit card autopay. Notice rules for varying card recurring charges under Visa/Mastercard rules: **UNCONFIRMED**.
+
+## 5. What this means for 1.2 and 1.5
+
+**For 1.2 (card fee / pay sheet)**
+1. **Do not surcharge debit, prepaid, or stored-value cards.** Surcharge only credit cards (Visa and Mastercard credit; per official rules, Visa Canada FAQ and Mastercard snippet).
+2. **Credit-card % fee is a surcharge, not a convenience fee.** It must not exceed 3% (Visa) or 4% (Mastercard) US caps and never the merchant's acceptance cost. Stripe's `surcharge` feature is limited to credit cards in the US with a 3% max. [confirmed, Stripe]
+3. **Before the fee can be charged:** notify the acquirer (and Visa, if still required; UNCONFIRMED) at least 30 days ahead. Store the notice date. Block the fee for the community until it is sent.
+4. **Pay sheet must show, before payment:** the exact surcharge dollar amount and total, that the surcharge is charged by the community, and that it applies to credit cards only. Show a cancel or choose-another-method option. [confirmed, Stripe docs and Visa Canada FAQ]
+5. **Receipt:** show the surcharge as a separate line. [confirmed]
+6. **Refunds and disputes:** refund the surcharge in full on a full refund and pro-rata on a partial refund. [confirmed]
+7. **State block list:** do not surcharge at all in CT, ME, MA, FL (except tuition), KS, OK, NY, TX (debit only), CA, CO, PR. Confirm each state's current code and whether HOA dues count as a "sale". Minnesota allows up to 5% with posted and oral notice. Treat all of this as UNCONFIRMED until checked.
+8. **Flat ACH fee:** not covered by card network rules. Design it as a flat convenience fee on an alternative channel with a free cheque option. Check CT and any other states before launch.
+
+**For 1.5 (autopay notice)**
+1. For ACH autopay with a **varying amount**, send written notice of the amount and date **at least 10 days before** each debit. [confirmed, 12 CFR 1005.10(d)(1)] Nacha's 10-day figure matches but is UNCONFIRMED.
+2. **Authorization text** must be a writing signed or similarly authenticated by the owner, and the owner must receive a copy. [confirmed, 12 CFR 1005.10(b)]
+3. If the owner opts for "notice only outside a range", the authorization must state the range, and it must be one the owner could reasonably anticipate. [confirmed, 1005.10(d)(2) and Interp.]
+4. Any fee that varies with the amount (e.g., percent card fee) on autopay: treat as a surcharge with the same 30-day notice, and the notice must go out before the first charge. UNCONFIRMED for card autopay.
+5. Reg E does not reach card autopay. Card autopay notice rules are UNCONFIRMED and need separate research.
+
+---
+
+## Gaps and next steps
+- Visa US Core/Product rules text (Table 5-5, 30-day notice, US convenience-fee rules) not extracted; the PDF uses glyph-ID encoding. Fetch via a PDF tool or get the Visa rules from the acquirer.
+- Mastercard US surcharge rules and FAQ: blocked (403). Fetch from a browser or get from the acquirer.
+- State statutes: only CT (secondary), CA, FL, KS, MA, OK, NY, TX, PR cited via NCSL. Check each state's official code before launch.
+- Nacha rule text (variable amount, schedule change): paywalled; not read.
+- Reg E 10-day rule is confirmed. The Nacha equivalent is unconfirmed.
+
+### R2 — Stripe routing proofs (2026-12-11, test mode)
+
+Key used: `STRIPE_SECRET_KEY_TEST` (checked `sk_test_` before every run; `/balance` returned `livemode:false`). No live call made. Test objects: one Express account (`acct_1Ulb15…`) and one Custom account (`acct_1Ulb1b…`), both **deleted** afterwards; the platform payment-method-domain `example.com` could not be deleted and was set `enabled:false`.
+
+**Caveat on method.** An Express account cannot be finished by API: `tos_acceptance` is refused ("cannot accept the ToS on behalf of accounts where requirement_collection=stripe, which includes Standard and Express"), so it stays `charges_enabled:false` without the hosted onboarding. Money-movement proofs below therefore ran on a **Custom** account with the same payout settings; the Express account was used for the external-account calls only. Charge and payout behaviour belongs to the account's balance, not to its dashboard type, but a real Express test account should be onboarded once in the browser before Phase 6 builds on it.
+
+**1. Payout to a chosen external account — YES (mechanics); second account via API — YES; via Express dashboard — UNCONFIRMED**
+- `POST /v1/accounts` (`settings[payouts][schedule][interval]=manual`) → schedule `manual`.
+- `POST /v1/accounts/{id}/external_accounts` ×3 more, all USD → accepted; list shows 4 USD bank accounts, one `default_for_currency:true`. Same on the Express account (3 USD accounts, API accepted).
+- `POST /v1/payouts` with `Stripe-Account`, `destination=ba_…`, `amount=3000` → `paid`, `destination` = the chosen account (not the default). A second payout to a second account (`000123456789`) → `pending`. Stripe's test account `000111111116` deliberately fails the payout (`failed`, `payout_failure` balance txn) — useful for the failed-payout path in 6.0.
+- On the Express account, `POST /payouts` with `destination` of a non-default account got past validation and failed only for "insufficient funds" (no balance).
+- Who adds: platform API works for Express (above); docs: ["Manage payout accounts for connected accounts"](https://docs.stripe.com/connect/payouts-bank-accounts) say to use the create-bank-account endpoint to add rather than replace, and the new one is default only if `default_for_currency=true`. Whether the Express dashboard lets the owner add a second **same-currency** account: docs found only cover non-primary currencies, so **unconfirmed**. Plan on the platform adding accounts by API (bank details via Stripe.js bank-account token), not on the owner doing it in the dashboard.
+- Gotcha: `GET /balance_transactions?payout=po_…` is **refused for manual payouts** ("can only be filtered on automatic transfers"). So "what is inside a payout" must come from our own ledger and the metadata we set (`metadata[fund]` on the payout), not from Stripe's payout reconciliation.
+
+**2. Direct and destination charges both feed the balance and pay out — YES**
+- Direct: `POST /payment_intents` with `Stripe-Account`, `application_fee_amount` → succeeded; balance txn `charge`, fee 275 (processing) + app fee.
+- Destination + `on_behalf_of`: `transfer_data[destination]`, `on_behalf_of` → succeeded; connected balance gets a `payment` txn (`py_…`).
+- Destination, no `on_behalf_of`: succeeded, same balance txn type.
+- All three were paid out from the same balance with `destination=` (3000 and 2000 payouts above).
+- App today: **destination charge without `on_behalf_of`**, plus `application_fee_amount` (default 2%) — `core/server/api/stripe/paymentintent.post.ts:204-206` (falls back to a platform charge if the org has no active connected account). `on_behalf_of` is not used. `core/server/api/stripe/connect/setup-intent.post.ts:70` uses `stripeAccount` (direct, for saving methods).
+
+**3. Per-charge availability — YES, with one extra hop for destination charges**
+- Direct charge: balance txn on the connected account has `source=ch_…`; `GET /charges/{id}?expand[]=balance_transaction` gives `status` (`pending`/`available`) and `available_on` (a card `pm_card_visa` charge: `pending`, `available_on` 2026-12-15 for a 2026-12-11 charge; `pm_card_bypassPending` is `available` at once).
+- Destination charge: the connected balance txn source is `py_…`. Chain: `py_` → `source_transfer` (`tr_…`) → `tr.source_transaction` = platform `ch_…` → `payment_intent`. `tr.transfer_group` = `group_<pi_id>`; `ch.metadata` carries our `fund`. The `py_` and the platform charge are different balance transactions; `available_on` for the money the owner association can pay out is the `py_` one on the connected account.
+- So "collected and now available per fund" = sum `net` of connected-account balance txns with `status=available`, grouped by the fund we stored in metadata/allocations, minus refunds, fees and earlier payouts. Pending/available is queryable per txn, so a holdback window is simple. Also: put `metadata[fund]` on the PaymentIntent *and* on `transfer_data`-side charges; our own allocations remain the source of truth.
+
+**4. Financial Connections balance check before ACH — PARTLY (API available; price not confirmed from an official page)**
+- Test-mode calls that succeeded on a connected account (`Stripe-Account`): `POST /setup_intents` with `payment_method_options[us_bank_account][financial_connections][permissions][]=payment_method&…=balances` → accepted; `POST /financial_connections/sessions` with `account_holder[type]=customer` and `permissions=[balances,payment_method]` → created.
+- Real flow: collect via Stripe.js Financial Connections / Payment Element with the `balances` permission, then `POST /v1/financial_connections/accounts/{id}/refresh` with `features[]=balance`, read `balance` (async; `next_refresh_available_at`), compare with the amount before confirming the PaymentIntent. Docs: [Access balances](https://docs.stripe.com/financial-connections/balances), [Refresh](https://docs.stripe.com/api/financial_connections/accounts/refresh).
+- Cost: Stripe's [Connect cost passthrough page](https://docs.stripe.com/connect/cost-passthrough) lists a "Connections balance refresh" fee but I could not get a US dollar figure from an official page (one Swiss page shows CHF 0.10 per successful balance call; the US verification fee shown is $1.50 per instant verification). **Treat the per-refresh price as unconfirmed; read it from stripe.com/pricing before Phase 6/2.x decides.** Not run end to end: it needs the hosted bank-login UI.
+
+**5. Apple Pay / Google Pay domain registration — YES**
+- `POST /v1/payment_method_domains` with `domain_name=…` and `Stripe-Account: acct_…` → created; `apple_pay.status=active`, `google_pay.status=active` (test mode does not need the verification file). Same call without the header registers on the platform.
+- Docs ([Register domains](https://docs.stripe.com/payments/payment-methods/pmd-registration), [Account capabilities](https://docs.stripe.com/connect/account-capabilities)): **direct charges** → register on each connected account (API with `Stripe-Account`, not the Dashboard); **destination charges / separate charges and transfers** → register on the platform account; the domain must be registered for whichever account runs the charge. Works for both. Direct and `on_behalf_of` charges also need the wallet capability on the connected account. Our app (destination charges, no `on_behalf_of`) needs only the **platform** registration of each domain it serves wallets on (the main domain and each community subdomain/custom domain, each separately).
+
+**Verdict on Option A: YES, feasible in test mode** — manual payouts with `destination` to a chosen bank account worked on an account with four USD external accounts, fed by direct and destination charges. Build it with the platform adding accounts by API and our own ledger deciding the per-account amounts (Stripe cannot itemise a manual payout); confirm the Express-dashboard path for adding a second account and onboard one real Express test account before 6.2.
