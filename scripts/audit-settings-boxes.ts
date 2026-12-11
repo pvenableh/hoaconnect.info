@@ -31,7 +31,7 @@ import { findBoxes } from "./lib/audit-matchers";
  *
  * 2026-11-16 — **22**: the SEO form's search preview sits flat, set off by a rule (−1).
  */
-const BASELINE = 22;
+const BASELINE = 12;
 
 const SCOPE = [
   /^app\/components\/Settings\//,

@@ -17,7 +17,7 @@ import { findHeadingLabels } from "./lib/audit-matchers";
  *
  * 2026-11-05 (Phase 8) — measured **3**. 3: Footer.vue (h4), rules/index.vue, vendors/index.vue. Fix = `<p class="type-label">`.
  */
-const BASELINE = 3;
+const BASELINE = 2;
 
 runFileAudit({
   name: "heading-labels",
