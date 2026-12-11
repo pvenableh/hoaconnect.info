@@ -1,10 +1,16 @@
 <script setup lang="ts">
 /**
- * One idea (docs/spec-ideas.md, "Pages" › Idea page): its photos (a lightbox),
+ * One idea (docs/spec-ideas.md, "Pages" › Idea page): its photos (a photo sheet),
  * the idea in the author's words, who shared it, support, its status with the
  * board's note, the history, the decision it was put to (with the outcome once
  * closed) and the project it started, report, and the discussion. Whoever runs
  * ideas also gets the Board panel.
+ *
+ * Record shape (docs/plan-ux-rollout.md W4.1): the idea's fields as grouped
+ * rows, Support the header's one primary, the rest (edit, report, the board's
+ * status moves, put to a vote, start a project, hide, delete) behind ⋯. The
+ * discussion's reply is pinned above the tab bar on phones; photos open in
+ * AppPhotoSheet; the history shows its latest three with "Show all".
  *
  * Everything shown is what `GET /api/org/ideas/:id` built for this caller,
  * including what they may do (`can`), so the page decides nothing itself. An
@@ -14,8 +20,9 @@ import { toast } from "vue-sonner";
 import type { IdeaDetail, IdeaEvent } from "#core/app/composables/useIdeas";
 import { useIdeas } from "#core/app/composables/useIdeas";
 import { PROJECT_STATUS_META } from "#core/app/composables/useProjects";
-import { IDEA_STATUS_TEXT } from "#core/shared/ideas/status";
+import { IDEA_STATUS_TEXT, IDEA_STATUS_TONE } from "#core/shared/ideas/status";
 import { HIDDEN_NOTE_PREFIX } from "#core/shared/ideas/moderation";
+import type { HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -57,23 +64,12 @@ watch(ideaId, load);
 const idea = computed(() => detail.value?.idea ?? null);
 const can = computed(() => detail.value?.can ?? null);
 const images = computed(() => detail.value?.images ?? []);
-const lightboxImages = computed(() =>
-  images.value.map((img, i) => ({
-    id: img.id,
-    type: img.type,
-    title: null,
-    filename: null,
-    width: img.width,
-    height: img.height,
-    sort: i,
-    url: ideasApi.imageUrl(img.id),
-  }))
-);
-const lightboxOpen = ref(false);
-const lightboxIndex = ref(0);
+const photos = computed(() => images.value.map((img, i) => ({ src: ideasApi.imageUrl(img.id), alt: `Photo ${i + 1} of ${images.value.length}` })));
+const photoOpen = ref(false);
+const photoIndex = ref(0);
 function openPhoto(i: number) {
-  lightboxIndex.value = i;
-  lightboxOpen.value = true;
+  photoIndex.value = i;
+  photoOpen.value = true;
 }
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
@@ -91,11 +87,30 @@ function historyWords(e: IdeaEvent): { icon: string; text: string; note: string 
   return { icon: "lucide:arrow-right", text: IDEA_STATUS_TEXT[e.to], note: e.note };
 }
 const history = computed(() => (detail.value?.history ?? []).map((e) => ({ ...e, words: historyWords(e) })));
+/** The history is oldest first: folded, it shows the latest three (plan 2.9, Records). */
+const HISTORY_FOLD = 3;
+const historyAll = ref(false);
+const shownHistory = computed(() => (historyAll.value ? history.value : history.value.slice(-HISTORY_FOLD)));
 
 // ---- Support ----
 function onSupport(state: { supported: boolean; supportCount: number }) {
   if (!detail.value) return;
   detail.value = { ...detail.value, idea: { ...detail.value.idea, ...state }, can: { ...detail.value.can, canSupport: !state.supported, canWithdraw: state.supported } };
+}
+
+/** The header's Support: gives support (taking it back is the Supported control in the fields). */
+const supporting = ref(false);
+async function supportNow() {
+  const i = idea.value;
+  if (!i || supporting.value) return;
+  supporting.value = true;
+  try {
+    onSupport(await ideasApi.support(i.id));
+  } catch (e: any) {
+    toast.error(e?.data?.statusMessage || "Your support could not be saved. Try again.");
+  } finally {
+    supporting.value = false;
+  }
 }
 
 // ---- Author: edit and delete ----
@@ -134,6 +149,25 @@ const decisionHref = computed(() => {
 });
 const decisionStatusWords = (s: string | null) => (s === "open" ? "Voting is open" : s === "closed" ? "Voting has closed" : s === "draft" ? "A draft, not open yet" : "");
 
+// ---- The header: Support the one primary, everything else in ⋯ ----
+// Props, not the #actions slot: AppPageHeader reads its slots once, before the idea loads.
+const boardPanel = ref<{ verbs: HeaderMoreItem[] } | null>(null);
+const headerPrimary = computed<SplitItem | undefined>(() =>
+  idea.value && can.value?.canSupport && !idea.value.supported
+    ? { label: "Support", icon: "lucide:heart", testid: "idea-support-primary", onSelect: () => void supportNow() }
+    : undefined
+);
+const headerMore = computed<HeaderMoreItem[]>(() => {
+  const c = can.value;
+  if (!idea.value || !c) return [];
+  const out: HeaderMoreItem[] = [];
+  if (c.canEdit || c.canEditImages) out.push({ label: "Edit", icon: "lucide:pencil", testid: "idea-edit", onSelect: () => (editing.value = true) });
+  if (c.canReport && !c.reported) out.push({ label: "Report", icon: "lucide:flag", testid: "idea-report", onSelect: () => (reporting.value = true) });
+  if (c.canRun) out.push(...(boardPanel.value?.verbs ?? []));
+  if (c.canDelete) out.push({ label: "Delete", icon: "lucide:trash-2", testid: "idea-delete", danger: true, onSelect: () => void onDelete() });
+  return out;
+});
+
 async function onBoardChanged() {
   await Promise.all([load(), refreshCategories()]);
 }
@@ -145,18 +179,7 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
       <!-- allow-page-title: an idea's page is titled with the idea, under the Ideas entry -->
-      <AppPageHeader :title="idea?.title || 'Idea'" :back-to="buildOrgPath('/ideas')" back-label="Ideas">
-        <template v-if="idea && can && (can.canEdit || can.canEditImages || can.canDelete)" #actions>
-          <AppButton v-if="can.canEdit || can.canEditImages" variant="outline" data-testid="idea-edit" @click="editing = true">
-            <Icon name="lucide:pencil" class="size-4 mr-1.5" />
-            Edit
-          </AppButton>
-          <AppButton v-if="can.canDelete" variant="outline" data-testid="idea-delete" @click="onDelete">
-            <Icon name="lucide:trash-2" class="size-4 mr-1.5" />
-            Delete
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader :title="idea?.title || 'Idea'" :back-to="buildOrgPath('/ideas')" back-label="Ideas" :primary="headerPrimary" :more="headerMore" />
 
       <div v-if="!loaded" class="flex justify-center py-16">
         <span class="spinner-ios" role="status" aria-label="Loading idea" />
@@ -181,7 +204,7 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
             </p>
           </div>
 
-          <!-- Photos -->
+          <!-- Photos: tap one to see them large, one at a time -->
           <div v-if="images.length" class="idea-photos grid gap-2" :class="images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
             <AppButton
               v-for="(img, i) in images"
@@ -197,57 +220,65 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
             </AppButton>
           </div>
 
-          <!-- The idea -->
-          <section class="ios-card p-4 sm:p-5 space-y-4" aria-label="The idea">
-            <div class="flex flex-wrap items-center gap-2">
-              <IdeasIdeaStatusChip :status="idea.status" />
-              <span class="type-label t-text-muted">{{ idea.categoryLabel }}</span>
+          <!-- The idea: the author's words, then its fields as grouped rows -->
+          <section class="space-y-3" aria-label="The idea">
+            <div class="ios-card p-4 sm:p-5">
+              <p class="t-text whitespace-pre-line" data-testid="idea-body">{{ idea.body }}</p>
             </div>
-            <p class="t-text whitespace-pre-line" data-testid="idea-body">{{ idea.body }}</p>
-            <p class="text-sm t-text-muted">
-              Shared by <span class="t-text-secondary font-medium">{{ idea.mine ? "you" : idea.authorLabel }}</span>
-              <template v-if="idea.mine && idea.isAnonymous"> (neighbours see "A neighbour")</template>
-              <template v-else-if="can.canRun && idea.isAnonymous"> (shown to neighbours as "A neighbour")</template>
-              <template v-if="idea.dateCreated"> on {{ day(idea.dateCreated) }}</template>
-            </p>
-            <div class="flex flex-wrap items-end justify-between gap-3 border-t t-border pt-4">
-              <IdeasIdeaSupportButton :idea="idea" :can-support="can.canSupport" :can-withdraw="can.canWithdraw" size="md" hint @changed="onSupport" />
-              <template v-if="can.canReport || can.reported">
-                <p v-if="can.reported" class="text-sm t-text-muted inline-flex items-center gap-1" data-testid="idea-reported">
-                  <Icon name="lucide:flag" class="size-4" aria-hidden="true" />Reported
-                </p>
-                <AppButton v-else variant="ghost" size="sm" data-testid="idea-report" @click="reporting = true">
-                  <Icon name="lucide:flag" class="size-4 mr-1.5" />
-                  Report
-                </AppButton>
-              </template>
-            </div>
+            <AppGroupedList as="dl" data-testid="idea-fields">
+              <AppGroupedField label="Status">
+                <AppStatusDot :tone="IDEA_STATUS_TONE[idea.status]" :label="IDEA_STATUS_TEXT[idea.status]" />
+              </AppGroupedField>
+              <AppGroupedField v-if="idea.categoryLabel" label="Category" :value="idea.categoryLabel" />
+              <AppGroupedField label="Shared by">
+                {{ idea.mine ? "You" : idea.authorLabel }}
+                <span v-if="idea.mine && idea.isAnonymous" class="type-meta block">Neighbours see "A neighbour"</span>
+                <span v-else-if="can.canRun && idea.isAnonymous" class="type-meta block">Shown to neighbours as "A neighbour"</span>
+              </AppGroupedField>
+              <AppGroupedField v-if="idea.dateCreated" label="Shared on" :value="day(idea.dateCreated)" />
+              <AppGroupedField label="Support">
+                <IdeasIdeaSupportButton :idea="idea" :can-support="can.canSupport" :can-withdraw="can.canWithdraw" @changed="onSupport" />
+              </AppGroupedField>
+              <AppGroupedField v-if="can.reported" label="Your report" data-testid="idea-reported">
+                <span class="inline-flex items-center gap-1"><Icon name="lucide:flag" class="size-4" aria-hidden="true" />Sent to the board</span>
+              </AppGroupedField>
+            </AppGroupedList>
+            <p v-if="can.canSupport || can.canWithdraw" class="type-meta px-4">The board can see who supports an idea.</p>
           </section>
 
           <!-- Where it stands -->
           <section v-if="idea.statusNote" class="ios-card p-4 sm:p-5" aria-labelledby="idea-status-note">
             <h2 id="idea-status-note" class="type-card t-text">{{ idea.statusText }}</h2>
             <p class="mt-1 text-sm t-text-secondary whitespace-pre-line">{{ idea.statusNote }}</p>
-            <p v-if="idea.statusChangedAt" class="mt-2 text-xs t-text-muted">The board, {{ day(idea.statusChangedAt) }}</p>
+            <p v-if="idea.statusChangedAt" class="type-meta mt-2">The board, {{ day(idea.statusChangedAt) }}</p>
           </section>
 
-          <section v-if="idea.decision" class="ios-card p-4 sm:p-5 space-y-1" aria-labelledby="idea-decision" data-testid="idea-decision">
-            <p class="type-label t-text-muted">{{ idea.decision.kind === "ballot" ? "Ballot" : "Poll" }} · {{ decisionStatusWords(idea.decision.status) }}</p>
-            <h2 id="idea-decision" class="type-card t-text">
-              <NuxtLink :to="decisionHref!" class="hover:underline">{{ idea.decision.title }}</NuxtLink>
-            </h2>
-            <p v-if="idea.decision.outcome" class="text-sm t-text">{{ idea.decision.outcome }}</p>
-            <p v-else-if="idea.decision.status === 'open'" class="text-sm t-text-secondary">The board put this idea to the community. Have your say there.</p>
+          <!-- The decision it was put to, and the project it started -->
+          <section v-if="idea.decision || idea.project" class="space-y-2" aria-labelledby="idea-outcomes">
+            <h2 id="idea-outcomes" class="type-meta px-4">Where it went</h2>
+            <AppGroupedList as="ul">
+              <li v-if="idea.decision" data-testid="idea-decision">
+                <AppGroupedRow
+                  :title="idea.decision.title"
+                  :meta="`${idea.decision.kind === 'ballot' ? 'Ballot' : 'Poll'} · ${decisionStatusWords(idea.decision.status)}`"
+                  :to="decisionHref!"
+                  icon="lucide:vote"
+                />
+                <p v-if="idea.decision.outcome" class="idea-outcome text-sm t-text">{{ idea.decision.outcome }}</p>
+                <p v-else-if="idea.decision.status === 'open'" class="idea-outcome text-sm t-text-secondary">The board put this idea to the community. Have your say there.</p>
+              </li>
+              <li v-if="idea.project" data-testid="idea-project">
+                <AppGroupedRow
+                  :title="idea.project.title"
+                  :meta="`Project · ${PROJECT_STATUS_META[idea.project.status || 'planning']?.label ?? idea.project.status}`"
+                  :to="buildOrgPath(`/projects/${idea.project.id}`)"
+                  icon="lucide:kanban-square"
+                />
+              </li>
+            </AppGroupedList>
           </section>
 
-          <section v-if="idea.project" class="ios-card p-4 sm:p-5 space-y-1" aria-labelledby="idea-project" data-testid="idea-project">
-            <p class="type-label t-text-muted">Project · {{ PROJECT_STATUS_META[idea.project.status || "planning"]?.label ?? idea.project.status }}</p>
-            <h2 id="idea-project" class="type-card t-text">
-              <NuxtLink :to="buildOrgPath(`/projects/${idea.project.id}`)" class="hover:underline">{{ idea.project.title }}</NuxtLink>
-            </h2>
-          </section>
-
-          <!-- Discussion -->
+          <!-- Discussion: the reply pinned above the tab bar on phones -->
           <section v-if="!idea.isHidden || can.canRun" class="ios-card p-4 sm:p-5">
             <CommentsCommentThread
               target-collection="hoa_ideas"
@@ -256,35 +287,46 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
               :is-board="can.canRun"
               :is-member="can.canComment"
               title="Discussion"
+              pin-composer
             />
           </section>
         </div>
 
         <aside class="space-y-6 min-w-0">
-          <IdeasIdeaBoard v-if="can.canRun" :detail="detail!" @changed="onBoardChanged" />
+          <IdeasIdeaBoard v-if="can.canRun" ref="boardPanel" :detail="detail!" @changed="onBoardChanged" />
 
-          <section v-if="history.length" class="ios-card p-4 sm:p-5" aria-labelledby="idea-history" data-testid="idea-history">
-            <h2 id="idea-history" class="type-card t-text">History</h2>
-            <ol class="mt-3 space-y-3">
-              <li v-for="e in history" :key="e.id" class="flex gap-3">
+          <section v-if="history.length" class="space-y-2" aria-labelledby="idea-history" data-testid="idea-history">
+            <h2 id="idea-history" class="type-meta px-4">History</h2>
+            <AppGroupedList as="ol">
+              <li v-for="e in shownHistory" :key="e.id" class="idea-history__row flex gap-3">
                 <span class="idea-history__dot t-bg-subtle rounded-full flex items-center justify-center shrink-0">
                   <Icon :name="e.words.icon" class="size-3.5 t-text-secondary" aria-hidden="true" />
                 </span>
                 <div class="min-w-0">
                   <p class="text-sm t-text">{{ e.words.text }}</p>
                   <p v-if="e.words.note" class="text-sm t-text-secondary whitespace-pre-line">{{ e.words.note }}</p>
-                  <p class="text-xs t-text-muted">
+                  <p class="type-meta">
                     {{ day(e.at) }}<template v-if="e.actor"> · {{ e.actor.name }}</template>
                   </p>
                 </div>
               </li>
-            </ol>
+            </AppGroupedList>
+            <AppButton
+              v-if="history.length > HISTORY_FOLD"
+              variant="ghost"
+              size="sm"
+              :aria-expanded="historyAll"
+              data-testid="idea-history-toggle"
+              @click="historyAll = !historyAll"
+            >
+              {{ historyAll ? "Show fewer" : `Show all ${history.length}` }}
+            </AppButton>
           </section>
         </aside>
       </div>
     </PageContainer>
 
-    <DecisionsImageLightbox v-if="images.length" v-model:open="lightboxOpen" v-model:index="lightboxIndex" :images="lightboxImages" :title="idea?.title || 'Photos'" />
+    <AppPhotoSheet v-if="images.length" v-model:open="photoOpen" v-model:index="photoIndex" :photos="photos" :title="idea?.title || 'Photos'" />
     <IdeasIdeaForm
       v-if="idea && can && (can.canEdit || can.canEditImages)"
       v-model:open="editing"
@@ -304,8 +346,14 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
 .idea-photos__item {
   aspect-ratio: 16 / 9;
 }
+.idea-history__row {
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+}
 .idea-history__dot {
   width: 1.75rem;
   height: 1.75rem;
+}
+.idea-outcome {
+  padding: 0 calc(var(--card-inset) + 0.375rem) 0.75rem;
 }
 </style>

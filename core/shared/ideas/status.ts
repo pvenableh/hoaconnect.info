@@ -46,6 +46,20 @@ export const IDEA_STATUS_TEXT: Readonly<Record<IdeaStatus, string>> = {
   done: "Done",
 };
 
+/**
+ * An idea's status as an `AppStatusDot` tone (docs/plan-ux-rollout.md W4.1),
+ * the same reading as `IdeasIdeaStatusChip`: new is quiet, review waits, a
+ * vote is information, approved and done are good news, declined is a no.
+ */
+export const IDEA_STATUS_TONE: Readonly<Record<IdeaStatus, "neutral" | "warn" | "info" | "good" | "bad">> = {
+  submitted: "neutral",
+  under_review: "warn",
+  voting: "info",
+  approved: "good",
+  declined: "bad",
+  done: "good",
+};
+
 /** Statuses an idea can be supported in (and a support withdrawn in). */
 export const SUPPORTABLE_STATUSES: readonly IdeaStatus[] = ["submitted", "under_review", "voting"];
 
