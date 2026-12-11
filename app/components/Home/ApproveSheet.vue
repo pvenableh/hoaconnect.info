@@ -10,12 +10,14 @@ import { approvalHeadline } from "#core/shared/money/approval-headline";
 import { waitingOnWords } from "#core/shared/money/waiting-on";
 import type { ApprovalRowLike } from "#core/shared/home/need-sources";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   open: boolean;
   approval: ApprovalRowLike | null;
   organizationId: string | null | undefined;
   viewerId?: string | null;
-}>();
+  /** The "full record is on the Approvals page" line; off on that page itself. */
+  recordLink?: boolean;
+}>(), { viewerId: null, recordLink: true });
 const emit = defineEmits<{ "update:open": [open: boolean]; decided: [decision: "approve" | "reject"] }>();
 
 const { decide, busy } = useApprovalDecide(() => props.organizationId);
@@ -63,7 +65,7 @@ async function choose(decision: "approve" | "reject") {
         <AppButton type="button" variant="outline" :disabled="working" data-testid="home-approve-decline" @click="choose('reject')">Decline</AppButton>
         <AppButton type="submit" :disabled="working" data-testid="home-approve-submit">{{ working ? "Saving…" : "Approve" }}</AppButton>
       </div>
-      <p class="text-xs t-text-muted">
+      <p v-if="recordLink" class="text-xs t-text-muted">
         The full record is on the
         <NuxtLink :to="useOrgNavigation().buildOrgPath('/approvals')" class="underline underline-offset-4">Approvals page</NuxtLink>.
       </p>
