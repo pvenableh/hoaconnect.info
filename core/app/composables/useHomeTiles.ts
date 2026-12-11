@@ -68,19 +68,40 @@ export function useAccountAppPrefs() {
   const prefs = useState<AppPrefs | null>("app-prefs:account", () => null);
   const pulled = useState<boolean>("app-prefs:pulled", () => false);
   const settled = useState<boolean>("app-prefs:settled", () => false);
+  /** Whose prefs these are, when a caller said. */
+  const owner = useState<string | null>("app-prefs:owner", () => null);
 
-  function load() {
-    if (!onClient() || pulled.value) return;
+  /**
+   * Read once per person. A caller that knows who is signed in passes them: a
+   * different person (signed out and in again without a reload) drops the held
+   * prefs and reads theirs, and a reply that lands after the switch is
+   * discarded, so one account's layout is never applied to the next.
+   */
+  function load(forUser?: string | null) {
+    if (!onClient()) return;
+    if (forUser && forUser !== owner.value) {
+      // A first read made before anyone said whose it is was this session's
+      // person's: adopt it rather than read twice.
+      if (owner.value !== null) {
+        prefs.value = null;
+        settled.value = false;
+        pulled.value = false;
+      }
+      owner.value = forUser;
+    }
+    if (pulled.value) return;
     pulled.value = true;
+    const asked = owner.value;
     $fetch<{ available?: boolean; prefs?: AppPrefs }>("/api/user/app-prefs")
       .then((res) => {
+        if (owner.value !== asked) return;
         if (res?.available) prefs.value = res.prefs ?? {};
       })
       .catch(() => {
         // Signed out, offline, or the route is unavailable: the caches stand.
       })
       .finally(() => {
-        settled.value = true;
+        if (owner.value === asked) settled.value = true;
       });
   }
 
@@ -199,6 +220,8 @@ export function useHomeTiles(
       if (prev?.[0] && prev[0] !== id) flush();
       edited = false;
       fromAccount.value = false;
+      // A different person drops the held prefs before anything is applied.
+      account.load(toValue(userId));
       saved.value = id ? readCache(id, toValue(userId)) : null;
       if (id) applyAccount(id);
     },
@@ -208,7 +231,6 @@ export function useHomeTiles(
     const id = toValue(orgId);
     if (id) applyAccount(id);
   });
-  account.load();
 
   // ── Flushing on the way out ─────────────────────────────────────────────
   if (onClient()) {

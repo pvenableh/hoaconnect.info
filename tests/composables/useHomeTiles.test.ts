@@ -4,7 +4,7 @@
  * the last; six is the cap; remove hands back an undo.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { effectScope, nextTick } from "vue";
+import { effectScope, nextTick, ref } from "vue";
 import { flushPromises } from "@vue/test-utils";
 import { HOME_TILES_SAVE_DELAY, homeTilesCacheKey, useHomeTiles } from "#core/app/composables/useHomeTiles";
 import type { HomeRole } from "#core/shared/home/roles";
@@ -44,6 +44,28 @@ function mount(roles: HomeRole[] = admin) {
 const ME = "user-me";
 
 describe("where the layout comes from", () => {
+  it("signing in as someone else without a reload never applies the last person's layout", async () => {
+    const who = ref<string | null>("user-admin");
+    accountPrefs = { home: { orgs: { [ORG]: { tiles: ["members", "collected"], roles: admin, at: "2026-12-01T00:00:00Z" } } } };
+    const scope = effectScope();
+    const t = scope.run(() => useHomeTiles(ORG, admin, {}, who))!;
+    releaseGet!();
+    await flushPromises();
+    expect(t.tiles.value).toEqual(["members", "collected"]);
+
+    accountPrefs = null;
+    const before = gets().length;
+    who.value = "user-owner";
+    await nextTick();
+    expect(t.tiles.value).toEqual(["past-due", "open-requests", "members"]);
+    expect(localStorage.getItem(homeTilesCacheKey(ORG, "user-owner"))).toBeNull();
+    expect(gets().length).toBe(before + 1);
+    releaseGet!();
+    await flushPromises();
+    expect(localStorage.getItem(homeTilesCacheKey(ORG, "user-owner"))).toBeNull();
+    scope.stop();
+  });
+
   it("another person's cache on this device is never painted", () => {
     localStorage.setItem(homeTilesCacheKey(ORG, "user-admin"), JSON.stringify({ tiles: ["members", "my-requests"], roles: admin }));
     const t = mount();
