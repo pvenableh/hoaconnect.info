@@ -10,6 +10,7 @@ export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") || "");
   const orgId = String(getQuery(event).orgId || "");
   const viewer = await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "expenses");
   const row = await loadExpense(orgId, id);
   await requireExpenseAction(orgId, row, viewer, "delete");
   await getTypedDirectus().request(deleteItem("payment_expenses", id));

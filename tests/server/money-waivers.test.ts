@@ -106,6 +106,7 @@ const decide = (approvalId: string, decision: "approve" | "reject", extra: Recor
 beforeAll(async () => {
   fake = stubGlobals(state);
   cap = await stubMoney(state);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("notifyPaymentReceived", async () => true);
   // The level gate is its own test's (addons-check, funds-routes); here every community is at Track.
   vi.stubGlobal("requireModule", async () => undefined);

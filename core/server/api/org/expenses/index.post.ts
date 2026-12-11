@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, expense, submit } = parsed.data;
 
   const { userId } = await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "expenses");
 
   await assertProjectInOrg(orgId, expense.project);
   await assertReceiptInOrg(orgId, expense.receipt, userId);

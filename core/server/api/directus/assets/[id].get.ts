@@ -70,6 +70,7 @@
 import { readFile } from "@directus/sdk";
 import { isSupportFileMarker } from "#core/shared/support/attachments";
 import { RECORD_FILE_MARKS, isRecordFileMarker } from "#core/shared/records/files";
+import { isOnlyOnUnpublishedDocuments, mayOpenDraftDocument } from "#core/server/utils/draft-documents";
 import { mayOpenGoverningSourceFile } from "#core/server/utils/governing-sources";
 import { mayOpenLeaseDocument } from "#core/server/utils/lease-documents";
 import { mayOpenExpenseReceipt } from "#core/server/utils/expense-receipts";
@@ -224,7 +225,13 @@ export default defineEventHandler(async (event) => {
         checkMembership(event, orgId),
         checkAdminAccess(event, orgId),
       ]);
-      if (member.isMember || admin.isAdmin) {
+      if (admin.isAdmin) {
+        allowed = true;
+        break;
+      }
+      if (member.isMember) {
+        // A draft in the library is not yet the community's to read.
+        if ((await isOnlyOnUnpublishedDocuments(id)) && !(await mayOpenDraftDocument(event, orgId))) continue;
         allowed = true;
         break;
       }

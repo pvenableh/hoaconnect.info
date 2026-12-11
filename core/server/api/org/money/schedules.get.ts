@@ -41,6 +41,7 @@ export default defineEventHandler(async (event) => {
     orgId
   );
   await requireMoneyReadFrom(event, read.members, seatsOfMembers(read.members, orgId));
+  await requireModule(event, orgId, "payments");
   // `next_due` from the engine: the worker records progress in
   // last_generated_period and never moves next_payment_date off the start date.
   const schedules = numericMoney(read.schedules, ["amount"]).map((s: any) => ({ ...s, next_due: nextDueDate(s) }));

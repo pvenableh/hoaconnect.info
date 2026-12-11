@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   ctx: null as any,
   receipt: null as boolean | null,
   member: false,
+  draft: false,
 }));
 
 // The library: root › Documents, root › Records › Expense receipts.
@@ -58,6 +59,10 @@ vi.mock("#core/server/utils/org-storage", () => {
 });
 vi.mock("#core/server/utils/storage-enforcement", () => ({ addOrgStorageUsage: async () => {} }));
 vi.mock("#core/server/utils/governing-sources", () => ({ mayOpenGoverningSourceFile: async () => null }));
+vi.mock("#core/server/utils/draft-documents", () => ({
+  isOnlyOnUnpublishedDocuments: async () => h.draft,
+  mayOpenDraftDocument: async () => false,
+}));
 vi.mock("#core/server/utils/lease-documents", () => ({ mayOpenLeaseDocument: async () => null }));
 vi.mock("#core/server/utils/expense-receipts", () => ({ mayOpenExpenseReceipt: async () => h.receipt }));
 vi.mock("#core/server/utils/asset-stream", () => ({ streamDirectusFile: async (_e: unknown, file: { id: string }) => `streamed ${file.id}` }));
@@ -156,6 +161,15 @@ describe("a record's photo through the asset proxy", () => {
     await expect(call(routes.asset, {}, { id: ID.receipt }).catch((e) => e)).resolves.toMatchObject({ statusCode: 403 });
     h.receipt = true;
     await expect(call(routes.asset, {}, { id: ID.receipt })).resolves.toBe(`streamed ${ID.receipt}`);
+  });
+
+  it("a member can't open a file that is only on draft documents; an admin can", async () => {
+    h.draft = true;
+    h.ctx = ctx({ userId: "u-owner", isAdmin: false });
+    await expect(call(routes.asset, {}, { id: ID.bylaws })).rejects.toMatchObject({ statusCode: 403 });
+    h.ctx = ctx({ userId: "u-owner", isAdmin: true });
+    await expect(call(routes.asset, {}, { id: ID.bylaws })).resolves.toBe(`streamed ${ID.bylaws}`);
+    h.draft = false;
   });
 
   it("an ordinary image still needs only a session; a library PDF needs the community", async () => {

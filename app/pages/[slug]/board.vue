@@ -2,7 +2,8 @@
 // Board of Directors — a WORKSPACE page (like /rules): renders inside the auth
 // layout chrome (sidebar/dock) so members and admins reach it from the People
 // section without being dumped onto a chromeless public page. Logged-in only.
-definePageMeta({ middleware: ["auth", "subscription"], layout: "auth" });
+// nav-gate: refuses the page when the community hides its board (show_board).
+definePageMeta({ middleware: ["auth", "subscription", "nav-gate"], layout: "auth" });
 
 const route = useRoute();
 const slug = computed(() => route.params.slug as string);

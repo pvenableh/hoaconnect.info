@@ -109,6 +109,11 @@ function toggleOn(modules: unknown, key: string): boolean {
   return v === undefined || v === null ? true : v !== false;
 }
 
+/** Is any money surface on? False once the level and toggles switch all of finance off. */
+export function anyFinanceOn(modules: unknown): boolean {
+  return FINANCE_FEATURES.some((f) => featureOn(modules, f));
+}
+
 /**
  * Whether a module key is on. A finance feature needs the level and its own
  * toggle; any other key follows the plain toggle rule.

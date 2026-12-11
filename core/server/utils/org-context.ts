@@ -3,10 +3,11 @@
  * Server-side organization context utilities
  *
  * Extracts organization context from requests via:
- * 1. Session (selectedOrgId)
- * 2. Query parameter (?orgId=...)
+ * 1. Query parameter (?orgId=..., then ?slug=...)
+ * 2. Session (selectedOrgId)
  */
 
+import { readItems } from '@directus/sdk'
 import type { H3Event } from 'h3'
 
 interface OrgContext {
@@ -16,38 +17,36 @@ interface OrgContext {
 }
 
 /**
- * Get organization context from request
+ * Get organization context from request. An `orgId` or `slug` the request
+ * names wins: the session's selection can lag behind the community on screen.
+ * This only picks the community — every caller still checks the seat in it.
  */
 export async function getOrgContext(event: H3Event): Promise<OrgContext> {
-  // 1. Try session first
+  const query = getQuery(event)
+
+  if (query.orgId) {
+    return { orgId: String(query.orgId), orgSlug: null, source: 'query' }
+  }
+
+  if (query.slug) {
+    const slug = String(query.slug)
+    const [org] = (await getTypedDirectus().request(
+      readItems('hoa_organizations', { filter: { slug: { _eq: slug } }, fields: ['id'], limit: 1 })
+    )) as Array<{ id: string }>
+    // A named community that isn't there is not the session's community.
+    return { orgId: org?.id ?? null, orgSlug: slug, source: org ? 'query' : 'none' }
+  }
+
   try {
     const session = await getUserSession(event)
     if (session?.selectedOrgId) {
-      return {
-        orgId: session.selectedOrgId,
-        orgSlug: null,
-        source: 'session'
-      }
+      return { orgId: session.selectedOrgId, orgSlug: null, source: 'session' }
     }
   } catch {
-    // Session not available, continue
+    // Session not available
   }
 
-  // 2. Try query parameter
-  const query = getQuery(event)
-  if (query.orgId) {
-    return {
-      orgId: String(query.orgId),
-      orgSlug: null,
-      source: 'query'
-    }
-  }
-
-  return {
-    orgId: null,
-    orgSlug: null,
-    source: 'none'
-  }
+  return { orgId: null, orgSlug: null, source: 'none' }
 }
 
 /**

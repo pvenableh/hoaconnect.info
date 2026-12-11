@@ -113,6 +113,8 @@ beforeEach(() => {
     ],
   };
 
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
   vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
   vi.stubGlobal("getRouterParam", (e: any, k: string) => e?.__params?.[k]);

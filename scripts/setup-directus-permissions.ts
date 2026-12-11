@@ -26,6 +26,7 @@ import { baseOf, planSharedValidations, type LiveRule, type PolicyKind } from ".
 import { MANAGER_SCOPE_FIELDS, MEMBER_SCOPE_FIELDS, adminScopeChanges, channelScopeChanges, postingOrgsByUser, scopeChanges, type ScopedChannelRow, type ScopedMembership, type ScopedMembershipWithGrants } from "../core/shared/roles/admin-scope";
 import { readRestrictedNow } from "./lib/restricted-members";
 import { MEMBER_MEETING_COLLECTIONS, narrowCommentRule, narrowMemberCommentRule } from "./lib/meeting-audience-perms";
+import { DIRECTORY_FIELDS, MEMBER_REMOVED_SYSTEM_READS, MY_HOUSEHOLD_ROWS, OWN_MEMBER_ROWS, OWN_RECORD_POLICY, PUBLISHED_DOCUMENTS } from "./lib/member-privacy-perms";
 import { ADMIN_FILE_FIELDS, PLACEMENT_FIELDS, adminWritableFields, fieldsWithout } from "../core/shared/roles/admin-file-fields";
 
 // ============================================================================
@@ -1230,6 +1231,10 @@ const OPEN_CHANNEL_IN_MY_ORGS = {
 const MY_OWN = { user_created: { _eq: "$CURRENT_USER" } };
 
 const SCOPES: Record<string, Partial<Record<string, Partial<Record<Permission["action"], object>>>>> = {
+  // Other people's records (scripts/lib/member-privacy-perms.ts).
+  hoa_documents: { "HOA Member": { read: PUBLISHED_DOCUMENTS } },
+  hoa_vehicles: { "HOA Member": { read: MY_HOUSEHOLD_ROWS } },
+  hoa_pets: { "HOA Member": { read: MY_HOUSEHOLD_ROWS } },
   hoa_channels: {
     "HOA Member": { read: { id: MY_CHANNELS } },
   },
@@ -1627,7 +1632,11 @@ async function setupCollectionPermissions(
     .filter((p) => !(roleName === "Property Manager" && isRemovedManagerRule(config.collection, p.action)))
     .map((p) =>
       p.action === "read" && READ_FIELDS[config.collection]
-        ? { ...p, fields: READ_FIELDS[config.collection]! }
+        ? {
+            ...p,
+            // A co-member's contact details and balances are not directory fields.
+            fields: roleName === "HOA Member" && config.collection === "hoa_members" ? DIRECTORY_FIELDS : READ_FIELDS[config.collection]!,
+          }
         : p
     )
     .map((p) => {
@@ -1667,6 +1676,47 @@ async function setupCollectionPermissions(
   }
 
   return stats;
+}
+
+/**
+ * The second HOA Member policy: a person's own member rows with every field
+ * (scripts/lib/member-privacy-perms.ts). Made and attached BEFORE the directory
+ * rule narrows, so nobody is ever without their own record. Throws on failure.
+ */
+async function ownRecordPolicy(auditMode: boolean): Promise<{ created: number; updated: number }> {
+  console.log(`\n🔑 ${OWN_RECORD_POLICY.name} (a person's own hoa_members rows)`);
+  let created = 0;
+  let updated = 0;
+  const found = await directusApi<{ id: string }[]>(`/policies?filter[id][_eq]=${OWN_RECORD_POLICY.id}&fields=id`);
+  if (!found?.length) {
+    created++;
+    if (auditMode) console.log("   📋 Would create the policy");
+    else {
+      await directusApi("/policies", { method: "POST", body: JSON.stringify({ ...OWN_RECORD_POLICY, admin_access: false, app_access: false }) });
+      console.log("   ✅ Created the policy");
+    }
+  }
+  // The read rule first, so the policy grants as soon as it is attached.
+  if (found?.length || !auditMode) {
+    const result = await createOrUpdatePermission(
+      { policy: OWN_RECORD_POLICY.id, collection: "hoa_members", action: "read", permissions: OWN_MEMBER_ROWS, validation: {}, fields: READ_FIELDS.hoa_members! },
+      await getExistingPermissions(OWN_RECORD_POLICY.id, "hoa_members"),
+      auditMode
+    );
+    if (result.created) created++;
+    if (result.updated) updated++;
+    if (!auditMode && result.skipped && !(await getExistingPermissions(OWN_RECORD_POLICY.id, "hoa_members")).length) {
+      throw new Error("The own-record rule was not written: leaving hoa_members as it is");
+    }
+  } else {
+    console.log("   📋 Would create read permission");
+    created++;
+  }
+  for (const [name, roleId] of [["HOA Member", ROLES.HOA_MEMBER], ["HOA Admin", ROLES.HOA_ADMIN], ["Property Manager", ROLES.PROPERTY_MANAGER]] as const) {
+    if (auditMode && !found?.length) console.log(`   📋 Would attach it to the ${name} role`);
+    else created += await ensureRolePolicy(roleId, OWN_RECORD_POLICY.id, `${OWN_RECORD_POLICY.name} policy on the ${name} role`, auditMode);
+  }
+  return { created, updated };
 }
 
 // ============================================================================
@@ -2281,6 +2331,23 @@ async function main() {
     }
     if (rolesToProcess.some((r) => r.name === "Property Manager") && MANAGER_SCOPE === "scoped") {
       totalStats.created += await ensureRolePolicy(ROLES.PROPERTY_MANAGER, POLICIES.HOA_MEMBER, "HOA Member policy on the Property Manager role", auditMode);
+    }
+
+    const doesMembers = rolesToProcess.some((r) => r.name === "HOA Member");
+    if (doesMembers && (!collectionsArg.length || collectionsArg.includes("hoa_members"))) {
+      // Not caught: without it the narrowed directory rule must not be written.
+      const own = await ownRecordPolicy(auditMode);
+      totalStats.created += own.created;
+      totalStats.updated += own.updated;
+    }
+    if (doesMembers) {
+      const unfiltered = MEMBER_REMOVED_SYSTEM_READS.filter((c) => !collectionsArg.length || collectionsArg.includes(c));
+      for (const collection of unfiltered) {
+        const reads = (await getExistingPermissions(POLICIES.HOA_MEMBER, collection)).filter((p) => p.action === "read");
+        if (!reads.length) continue;
+        console.log(`\n📦 ${collection} (system collection, read with no filter)`);
+        totalStats.removed += await removePermissions(reads, auditMode);
+      }
     }
 
     for (const role of rolesToProcess) {

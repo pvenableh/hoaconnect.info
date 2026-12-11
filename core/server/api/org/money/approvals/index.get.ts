@@ -21,6 +21,7 @@ export default defineEventHandler(async (event) => {
   const userId = session?.user?.id ? String(session.user.id) : null;
   const list = await readApprovalList(queryOrg, view === "all" ? {} : { state: { _in: [...OPEN_STATES] } });
   await requireMoneyReadFrom(event, list.members, list.seats);
+  await requireAnyModule(event, queryOrg, ["payments", "expenses"]);
 
   const items = await describeApprovals(queryOrg, list.rows.slice(0, moneyLimit(event, 200)), userId, list.seats, list);
   const open = items.filter((i) => i.state === "pending" || i.state === "cannot_approve");

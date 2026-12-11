@@ -100,7 +100,12 @@ export async function requireAddon(event: H3Event, orgId: string, key: AddonKey)
 
 /** 404 `module_off` when the community turned the module off. */
 export async function requireModule(event: H3Event, orgId: string, key: string): Promise<void> {
+  await requireAnyModule(event, orgId, [key]);
+}
+
+/** 404 `module_off` when the community has every one of `keys` off. */
+export async function requireAnyModule(event: H3Event, orgId: string, keys: readonly string[]): Promise<void> {
   const org = await orgGateOf(event, orgId);
-  if (org && moduleOn(org.modules, key)) return;
-  throw createError({ statusCode: 404, statusMessage: "Not found", data: { reason: "module_off", module: key } });
+  if (org && keys.some((k) => moduleOn(org.modules, k))) return;
+  throw createError({ statusCode: 404, statusMessage: "Not found", data: { reason: "module_off", module: keys[0] } });
 }

@@ -14,6 +14,7 @@
  */
 import type { Capability } from "../permissions";
 import { AREA_KEYS, type AreaKey } from "../transition/grants";
+import { FINANCE_FEATURES } from "../finance/levels";
 
 export type NavNeed =
   | { admin: true }
@@ -25,7 +26,12 @@ export type NavNeed =
   /** The community's module toggle. A list means any one of them is on. */
   | { module: string | readonly string[] }
   /** A boolean on the organization; unset counts as true. */
-  | { orgFlag: "show_board" };
+  | { orgFlag: "show_board" }
+  /**
+   * Any one of them holds. Unlike a bare `module` need, a module named in here
+   * is also checked by nav-gate (meetsAccess), so it closes the page too.
+   */
+  | { any: readonly NavNeed[] };
 
 /**
  * What an entry is for (docs/plan-operate-first-ux.md §3.1): building the
@@ -234,12 +240,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // is published (the page says so until then), so the entry needs only the module.
   { id: "responsibilities", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Who handles what", icon: "hand-helping", path: "/responsibilities", needs: [mod("responsibilities")] },
   // Ungated (Pillar B): an owner sees what their board decided without asking.
-  { id: "ledger", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [] },
+  { id: "ledger", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [{ any: [mod(FINANCE_FEATURES), cap("money:read")] }] },
   { id: "pay", app: "money", group: "coming-in", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
   // What the board posted for owners, by fiscal year (docs/spec-finance-levels.md §6).
   { id: "financials", app: "money", group: "books", kind: "operate", label: "Financials", icon: "file-chart-column", path: "/financials", needs: [mod("financial_reports")], description: "Budgets, statements and audits your board has posted." },
   // What the board is waiting on (docs/spec-money-approvals.md). Every board seat.
-  { id: "money-approvals", app: "money", group: "going-out", kind: "operate", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), mod(["payments", "expenses"])] },
+  { id: "money-approvals", app: "money", group: "going-out", kind: "operate", label: "Approvals", icon: "stamp", path: "/approvals", needs: [cap("money:read"), { any: [mod(["payments", "expenses"])] }] },
   { id: "my-requests", app: "work", kind: "operate", label: "Requests", icon: "clipboard-list", path: "/requests", needs: [mod("requests")] },
   { id: "projects", app: "work", kind: "operate", label: "Projects", icon: "kanban-square", path: "/projects", needs: [mod("projects")] },
   { id: "polls", app: "community", group: "decide", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [mod("polls")] },
@@ -522,6 +528,7 @@ export function holds(need: NavNeed, ctx: NavContext): boolean {
     const keys = typeof need.module === "string" ? [need.module] : need.module;
     return keys.some((k) => ctx.isEnabled(k));
   }
+  if ("any" in need) return need.any.some((n) => holds(n, ctx));
   return ctx.orgFlag(need.orgFlag);
 }
 

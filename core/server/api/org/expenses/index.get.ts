@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
   });
   const seats = seatsOfMembers(read.members, orgId);
   const { userId, isAdmin, canEnter } = await requireMoneyReadFrom(event, read.members, seats);
+  await requireModule(event, orgId, "expenses");
 
   const rows = read.expenses;
   // A draft is someone's work in progress: only people who can enter expenses see them.

@@ -22,6 +22,7 @@ const {
   orgGateSpecs,
   rememberOrgGate,
   requireAddon,
+  requireAnyModule,
   requireModule,
 } = await import("#core/server/utils/addons");
 
@@ -101,6 +102,26 @@ describe("requireAddon", () => {
     orgRow = { id: "org-2", active_addons: {} };
     await expect(requireAddon(e, "org-2", "connection_access")).rejects.toMatchObject({ statusCode: 402 });
     expect(reads).toHaveLength(1);
+  });
+});
+
+describe("requireAnyModule", () => {
+  const keys = ["payments", "expenses", "funds"];
+  const gated = (modules: unknown) => {
+    const e = ev();
+    rememberOrgGate(e, "org-1", { [ORG_GATE_KEY]: [{ id: "org-1", modules }] });
+    return e;
+  };
+
+  it("passes while one of the keys is on", async () => {
+    await expect(requireAnyModule(gated({ finance_level: "collect" }), "org-1", keys)).resolves.toBeUndefined();
+  });
+
+  it("404 module_off when every key is off, as at the Records level", async () => {
+    await expect(requireAnyModule(gated({ finance_level: "records" }), "org-1", keys)).rejects.toMatchObject({
+      statusCode: 404,
+      data: { reason: "module_off" },
+    });
   });
 });
 

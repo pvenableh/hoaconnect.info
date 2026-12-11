@@ -47,6 +47,8 @@ const isAdmin = () => !!state.who.admin;
 
 beforeAll(async () => {
   fake = stubGlobals(state);
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("readMultipartFormData", async (e: any) => e.__multipart);
   vi.stubGlobal("requireAuthenticatedUser", async () => ({ userId: state.who.userId }));
   // money:enter (docs/spec-money-approvals.md): admins, every board seat, a manager with projects.

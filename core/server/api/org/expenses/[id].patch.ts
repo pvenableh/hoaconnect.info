@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, patch } = parsed.data;
 
   const viewer = await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "expenses");
   const row = await loadExpense(orgId, id);
 
   await requireExpenseAction(orgId, row, viewer, "edit");

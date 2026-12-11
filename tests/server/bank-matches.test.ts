@@ -132,6 +132,7 @@ beforeAll(async () => {
   for (const [k, v] of Object.entries(funds)) vi.stubGlobal(k, v);
   vi.stubGlobal("createAs", (await import("#core/server/utils/create-as")).createAs);
   vi.stubGlobal("requireModule", (await import("#core/server/utils/addons")).requireModule);
+  vi.stubGlobal("requireAnyModule", (await import("#core/server/utils/addons")).requireAnyModule);
   vi.stubGlobal("fundsOnFor", async () => true);
   for (const [k, path] of Object.entries(ROUTES)) h[k] = (await import(/* @vite-ignore */ path)).default;
 });

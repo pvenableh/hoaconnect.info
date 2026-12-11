@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
   const note = parsed.data.note?.trim() || null;
 
   await requireMoneyRead(event, orgId);
+  await requireAnyModule(event, orgId, ["payments", "expenses"]);
   const userId = String(session.user?.id ?? "");
   const approval = await loadApproval(orgId, String(getRouterParam(event, "id") || ""));
   if (!isOpen(approval.state)) throw createError({ statusCode: 409, message: "This approval is already settled." });

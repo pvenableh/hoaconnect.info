@@ -347,7 +347,7 @@
     "module": "responsibilities"
    }
   ],
-  "ledger": [],
+  "ledger": [{"any": [{"module": ["financial_reports", "payments", "expenses", "receivables", "funds", "bank_feed", "quickbooks"]}, {"capability": "money:read"}]}],
   "pay": [
    {
     "module": "payments"
@@ -358,17 +358,7 @@
     "module": "financial_reports"
    }
   ],
-  "money-approvals": [
-   {
-    "capability": "money:read"
-   },
-   {
-    "module": [
-     "payments",
-     "expenses"
-    ]
-   }
-  ],
+  "money-approvals": [{"capability": "money:read"}, {"any": [{"module": ["payments", "expenses"]}]}],
   "my-requests": [
    {
     "module": "requests"

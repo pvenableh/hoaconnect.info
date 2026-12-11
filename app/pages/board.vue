@@ -2,7 +2,17 @@
 // Custom-domain Board of Directors — a WORKSPACE page (auth chrome), matching
 // the slug route [slug]/board.vue. Renders inside the sidebar/dock so it's not a
 // chromeless public dump when reached from the People section.
-definePageMeta({ middleware: ["auth", "subscription"], layout: "auth" });
+definePageMeta({
+  middleware: [
+    "auth",
+    "subscription",
+    // The community may hide its board (nav registry, orgFlag show_board).
+    () => {
+      if ((useActiveHoa().activeHoa.value as Record<string, unknown> | null)?.show_board === false) return navigateTo("/");
+    },
+  ],
+  layout: "auth",
+});
 
 const { activeHoa } = useActiveHoa();
 

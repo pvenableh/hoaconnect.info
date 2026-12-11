@@ -48,6 +48,7 @@ export default defineEventHandler(async (event) => {
     const { organizationId, setupIntentId, autopayDay } = schema.parse(await readBody(event));
 
     const { memberId } = await requireMembership(event, organizationId);
+    await requireModule(event, organizationId, "payments");
     if (!memberId) throw createError({ statusCode: 403, message: 'No member record for this organization' });
 
     if (await isDemoOrg(organizationId)) {

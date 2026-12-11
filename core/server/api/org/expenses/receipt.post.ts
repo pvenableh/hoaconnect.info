@@ -18,5 +18,6 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
 
   await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "expenses");
   return storeExpenseReceipt(orgId, userId, parts.find((p) => p.name === "file" && p.filename));
 });

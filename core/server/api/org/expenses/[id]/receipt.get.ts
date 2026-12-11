@@ -12,6 +12,7 @@ import { readFile } from "@directus/sdk";
 
 export default defineEventHandler(async (event) => {
   const orgId = await requireMoneyRead(event);
+  await requireModule(event, orgId, "expenses");
   const row = await loadExpense(orgId, String(getRouterParam(event, "id") || ""));
   if (row.status === "draft" && !(await canEnterMoney(event, orgId))) {
     throw createError({ statusCode: 404, message: "No such expense in this community." });

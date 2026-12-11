@@ -103,6 +103,9 @@ const currentApproval = (id = X.draft) => expense(id)!.approval as string;
 beforeAll(async () => {
   fake = stubGlobals(state);
   cap = await stubMoney(state);
+  // The finance-level gate is tests/server/addons-check.test.ts's.
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   for (const [k, path] of Object.entries(ROUTES)) h[k] = (await import(/* @vite-ignore */ path)).default;
 });
 

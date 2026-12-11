@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, reason } = parsed.data;
 
   const viewer = await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "expenses");
   const row = await loadExpense(orgId, id);
   const spendId = row.approval ? String(row.approval?.id ?? row.approval) : null;
   const spend = spendId ? (await loadApprovals(orgId, { id: { _eq: spendId } }))[0] ?? null : null;

@@ -27,6 +27,7 @@ const entry = (id: string, event_type: string, visibility: string, day: number, 
 
 /** Lenox: three owner-visible entries and two board-only; one owners entry elsewhere. */
 function seedLedger() {
+  orgModules = null;
   ledger = [
     entry("e1", "billing_run", "board", 1),
     entry("e2", "charge_corrected", "board", 2),
@@ -36,6 +37,8 @@ function seedLedger() {
     entry("x1", "document_published", "owners", 6, OTHER),
   ];
 }
+
+let orgModules: Record<string, unknown> | null = null;
 
 const membership = (over: Record<string, unknown>) => ({
   id: "m-me",
@@ -63,7 +66,10 @@ function matches(row: any, f: any): boolean {
 
 function runSpec(spec: any): any[] {
   if (spec.collection === "hoa_members") return members.filter((m) => matches(m, spec.filter));
-  if (spec.collection === "hoa_organizations") return SLUGS[spec.filter.slug._eq] ? [{ id: SLUGS[spec.filter.slug._eq] }] : [];
+  if (spec.collection === "hoa_organizations") {
+    const id = spec.filter.id?._eq ?? SLUGS[spec.filter.slug._eq];
+    return id ? [{ id, modules: orgModules }] : [];
+  }
   const rows = ledger.filter((r) => matches(r, spec.filter));
   if ("count" in spec) {
     const groups = new Map<string, any>();
@@ -132,6 +138,20 @@ describe("who reads which tiers", () => {
     }
   });
 
+  it("404s a resident once every money surface is off; the board and admins keep the record", async () => {
+    orgModules = { finance_level: "records", financial_reports: false };
+    members = [membership({})];
+    await expect(read({ orgId: ORG })).rejects.toMatchObject({ statusCode: 404 });
+    members = [membership({ role: "role-admin" })];
+    expect((await read({ orgId: ORG })).total).toBe(5);
+  });
+
+  it("still serves a resident while any money surface is on", async () => {
+    orgModules = { finance_level: "records" }; // financial reports stay on
+    members = [membership({})];
+    expect((await read({ orgId: ORG })).total).toBe(3);
+  });
+
   it("closes the door on a non-member, a pending member and another community's member: 403, no entries", async () => {
     for (const m of [[], [membership({ status: "pending" })], [membership({ organization: OTHER })]]) {
       members = m;
@@ -195,6 +215,6 @@ describe("filters", () => {
   it("reads one community only", async () => {
     const res = await read({ orgId: ORG });
     expect(res.entries.every((e: Entry) => e.organization === ORG)).toBe(true);
-    for (const spec of Object.values(batches[0]!)) expect(spec.filter.organization).toEqual({ _eq: ORG });
+    for (const spec of Object.values(batches[0]!).filter((s: any) => s.collection !== "hoa_organizations")) expect(spec.filter.organization).toEqual({ _eq: ORG });
   });
 });

@@ -73,6 +73,8 @@ const attach = (id: string, orgId = ORG) =>
 beforeAll(async () => {
   fake = stubGlobals(state);
   await stubMoney(state);
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("readMultipartFormData", async (e: any) => e.__multipart);
   vi.stubGlobal("enforceStorageLimit", async () => undefined);
   vi.stubGlobal("streamDirectusFile", async (_e: unknown, file: { id: string }, opts: { transforms?: boolean }) => {

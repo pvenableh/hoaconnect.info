@@ -42,6 +42,7 @@ const reads = (collection: string) => fake.calls.filter((c) => String(c.op).star
 function schemaMissing() {
   const inner = fake;
   const base = baseDirectus;
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("getTypedDirectus", () => ({
     request: async (op: any) => {
       if (op.collection === "quickbooks_links") {

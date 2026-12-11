@@ -83,6 +83,7 @@ export default defineEventHandler(async (event) => {
         },
       });
   const access = await requireMoneyReadFrom(event, read.members, seatsOfMembers(read.members, orgId));
+  await requireModule(event, orgId, "payments");
 
   const rows = numericMoney(read.charges, ["amount", "amount_paid", "amount_remaining"]) as Array<Record<string, any>>;
   if (glance) return { charges: rows, viewer: { canEnter: false, canCorrect: false } };

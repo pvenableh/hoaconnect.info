@@ -6,6 +6,7 @@
  */
 export default defineEventHandler(async (event) => {
   const orgId = await requireMoneyRead(event, String(getQuery(event).orgId ?? ""));
+  await requireAnyModule(event, orgId, ["payments", "expenses", "funds"]);
   const org = { organization: { _eq: orgId } };
   const read = (await readItemsBatch({
     transfers: {

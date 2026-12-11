@@ -4,6 +4,7 @@ import { buildWebViewHtml, type EmailType } from "../../../utils/email-templates
 import { resolveEmailClass, defaultEmailClass } from "#core/shared/email/email-class";
 import { orgMailingAddress, recipientCompliance } from "#core/shared/email/unsubscribe";
 import { loadEmailBoard, emailBoardDate } from "../../../utils/email-board";
+import { WEB_AUDIENCE_FIELDS, isRestrictedEmail, mayViewSentEmail } from "../../../utils/email-web-access";
 import { emailComplianceSchema } from "../../../utils/email-compliance";
 import type { HoaOrganization, BlockSetting, HoaEmail } from "#core/types/directus";
 
@@ -15,7 +16,9 @@ const EMAIL_VIEW_CSP =
  * Public endpoint to view an email in a web browser
  * Returns the email HTML with generic (non-personalized) content
  *
- * A SENT email can be viewed publicly via its ID. A draft (the "View in
+ * A SENT email that went to everyone and is public can be viewed by anyone via
+ * its ID; a private one, or one sent to part of the community, takes a signed-in
+ * member of that audience (utils/email-web-access.ts). A draft (the "View in
  * Browser" link in a test send) takes the people who can send in the
  * community's name: an admin, or a manager with the communications grant.
  *
@@ -56,6 +59,7 @@ export default defineEventHandler(async (event) => {
           "include_board_footer",
           "urgent",
           "status",
+          ...WEB_AUDIENCE_FIELDS,
           "sent_at",
           "scheduled_at",
           "header_text",
@@ -89,7 +93,7 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    // Sent emails are public; drafts (test email "View in Browser" links) are not.
+    // Sent emails have an audience; drafts (test email "View in Browser" links) are not.
     if (email.status !== "sent" && email.status !== "draft") {
       throw createError({
         statusCode: 403,
@@ -108,6 +112,8 @@ export default defineEventHandler(async (event) => {
     if (email.status === "draft") {
       const draftOrgId = typeof organization === "string" ? organization : organization.id;
       await requireAreaWork(event, draftOrgId, "communications");
+    } else if (!(await mayViewSentEmail(event, email as any, typeof organization === "string" ? organization : organization.id))) {
+      throw createError({ statusCode: 403, message: "Sign in as one of the people this email was sent to" });
     }
 
     // The board in office on the email's sent date (one shared loader)
@@ -155,7 +161,7 @@ export default defineEventHandler(async (event) => {
     // Return the full HTML page, sandboxed (see the header comment).
     setHeader(event, "Content-Type", "text/html; charset=utf-8");
     setHeader(event, "Content-Security-Policy", EMAIL_VIEW_CSP);
-    if (email.status === "draft") setHeader(event, "Cache-Control", "private, no-store");
+    if (email.status === "draft" || isRestrictedEmail(email as any)) setHeader(event, "Cache-Control", "private, no-store");
     return html;
   } catch (error: any) {
     console.error("Email view error:", error);

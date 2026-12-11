@@ -64,6 +64,7 @@ export default defineEventHandler(async (event) => {
   if (!id) throw createError({ statusCode: 400, message: "A charge id is required" });
 
   await requireMembership(event, orgId);
+  await requireModule(event, orgId, "payments");
 
   const { charges } = await readItemsBatch({
     charges: {

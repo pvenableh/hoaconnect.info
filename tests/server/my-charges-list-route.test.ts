@@ -49,6 +49,8 @@ beforeEach(() => {
       { organization: LENOX, member: "m-sofia", payment_request: null, kind: "credit", amount: "900.00" },
     ],
   };
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
   vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message), o));
@@ -121,6 +123,14 @@ describe("a resident's own charges", () => {
     const after = await call();
     expect(after).toMatchObject({ credit: 85, quickbooks_leads: false });
     expect(after.charges.find((c: any) => c.id === "c-dues")).toMatchObject({ payable: true, counted: true });
+  });
+
+  it("is gone when the community has payments off", async () => {
+    vi.stubGlobal("requireModule", async (_e: unknown, _o: string, key: string) => {
+      expect(key).toBe("payments");
+      throw Object.assign(new Error("Not found"), { statusCode: 404 });
+    });
+    await expect(call()).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it("is 403 for a non-member and 400 without a community", async () => {

@@ -5,7 +5,8 @@
 // what their board decided and what their manager did WITHOUT asking
 // permission, which only means anything if owners have their own door to it.
 definePageMeta({
-  middleware: ["auth", "subscription"],
+  // nav-gate: closed to residents once the community's finance is off.
+  middleware: ["auth", "subscription", "nav-gate"],
   layout: "auth",
 });
 </script>

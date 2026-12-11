@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
     },
   });
   const viewer = await fundsViewerFrom(event, read.members!, orgId);
+  await requireAnyModule(event, orgId, ["payments", "expenses", "funds"]);
   if (viewer.view !== "books") throw createError({ statusCode: 403, message: "The books are for admins and board seats." });
   const funds = await ensureFunds(orgId, read.funds);
   return {

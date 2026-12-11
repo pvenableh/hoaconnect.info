@@ -33,6 +33,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, member, reason } = parsed.data;
 
   const viewer = await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "payments");
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);
   refuseMirroredCharge(charge); // a frozen QuickBooks copy stays read-only (Decided 10)

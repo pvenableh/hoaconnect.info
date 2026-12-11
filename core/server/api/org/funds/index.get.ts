@@ -103,6 +103,7 @@ export default defineEventHandler(async (event) => {
   const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId) } });
   const gate = rememberOrgGate(event, orgId, read);
   const viewer = await fundsViewerFrom(event, read.members!, orgId);
+  await requireAnyModule(event, orgId, ["payments", "expenses", "funds"]);
   const all = await ensureFunds(orgId, read.funds);
   // Below Track the list is Operating alone; the rows and balances stay on record (spec-finance-levels Q6).
   const operatingId = operatingFundOf(all as FundRow[]);

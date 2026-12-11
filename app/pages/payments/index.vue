@@ -322,7 +322,17 @@ const handlePaymentError = (error: Error) => {
 // Set page meta
 definePageMeta({
   layout: "auth",
-  middleware: ["auth", "subscription"],
+  middleware: [
+    "auth",
+    "subscription",
+    // Inside a community, Payments is its own page, behind the finance setting
+    // (module.global). This one stays for a visitor with no community.
+    async (to) => {
+      const { activeHoa } = useActiveHoa();
+      const slug = (activeHoa.value as { slug?: string } | null)?.slug ?? (await useSelectedOrg()).currentOrg.value?.organization?.slug;
+      if (slug) return navigateTo({ path: `/${slug}/payments`, query: to.query });
+    },
+  ],
 });
 
 useSeoMeta({

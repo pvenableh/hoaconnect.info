@@ -15,14 +15,21 @@ export default defineNuxtPlugin(async () => {
   const route = useRoute();
   const { memberships, selectedOrgId, setOrganization } = await useSelectedOrg();
 
-  watch(
-    () => route.params.slug,
-    (slug) => {
-      if (!slug) return;
-      const list = (memberships.value as any[]) || [];
-      const match = list.find((m: any) => m?.organization?.slug === slug);
-      const id = match?.organization?.id;
-      if (id && selectedOrgId.value !== id) setOrganization(id);
-    }
-  );
+  // After hydration, so a correction never changes what the server rendered.
+  // `immediate`: a first load whose stored selection is another community's (or
+  // one this account has left) is corrected too, not only later navigation.
+  onNuxtReady(() => {
+    watch(
+      [() => route.params.slug, memberships],
+      ([slug]) => {
+        const list = (memberships.value as any[]) || [];
+        if (!list.length) return;
+        const match = slug ? list.find((m: any) => m?.organization?.slug === slug) : null;
+        const stale = !list.some((m: any) => m?.organization?.id === selectedOrgId.value);
+        const id = match?.organization?.id ?? (stale ? list[0]?.organization?.id : null);
+        if (id && selectedOrgId.value !== id) setOrganization(id);
+      },
+      { immediate: true }
+    );
+  });
 });

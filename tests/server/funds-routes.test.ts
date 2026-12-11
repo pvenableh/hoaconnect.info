@@ -101,6 +101,8 @@ function request(op: any): any {
 }
 
 beforeAll(async () => {
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message), o));
   vi.stubGlobal("getQuery", (e: any) => e.__query);

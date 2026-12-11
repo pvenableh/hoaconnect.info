@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
 
   const admin = await checkAdminAccess(event, orgId);
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can withdraw a charge." });
+  await requireModule(event, orgId, "payments");
 
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);

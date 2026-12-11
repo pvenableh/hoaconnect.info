@@ -18,6 +18,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
 
   const viewer = await requireMoneyEnter(event, orgId);
+  await requireModule(event, orgId, "expenses");
   const row = await loadExpense(orgId, String(getRouterParam(event, "id") || ""));
   await requireExpenseAction(orgId, row, viewer, "edit");
 

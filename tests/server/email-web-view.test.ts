@@ -1,5 +1,5 @@
 /**
- * The public email web view: sent emails for anyone, drafts for senders only,
+ * The public email web view: sent emails for their audience, drafts for senders only,
  * and never script on the app's origin.
  *
  *  - GET /api/email/view/:id — a draft takes requireAreaWork
@@ -38,10 +38,15 @@ const resolve = (await import("#core/server/api/email/resolve.get")).default as 
 const ORG = { id: "org-lenox", name: "1033 Lenox", slug: "lenox", settings: null };
 const EMAILS: Record<string, any> = {
   "email-sent": { id: "email-sent", status: "sent", subject: "Dues", content: "<p>Hi</p>", email_type: "general", organization: ORG },
+  "email-owners": { id: "email-owners", status: "sent", subject: "Owners", content: "<p>O</p>", email_type: "general", recipient_filter: "owners", organization: ORG },
+  "email-private": { id: "email-private", status: "sent", subject: "Private", content: "<p>P</p>", email_type: "general", visibility: "private", recipient_filter: "all", organization: ORG },
+  "email-custom": { id: "email-custom", status: "sent", subject: "Custom", content: "<p>C</p>", email_type: "general", recipient_filter: "custom", recipient_ids: ["m-1"], organization: ORG },
   "email-draft": { id: "email-draft", status: "draft", subject: "Assessment", content: "<p>Draft</p>", email_type: "general", organization: ORG },
 };
 
 let canSend: boolean;
+let session: any;
+let members: any[];
 
 beforeEach(() => {
   h.id = "email-sent";
@@ -49,6 +54,9 @@ beforeEach(() => {
   h.headers = {};
   h.rendered = 0;
   canSend = false;
+  session = {};
+  members = [];
+  vi.stubGlobal("getUserSession", async () => session);
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("getRouterParam", () => h.id);
   vi.stubGlobal("getQuery", () => h.query);
@@ -70,6 +78,7 @@ beforeEach(() => {
         const e = Object.values(EMAILS).find((x) => x.id === ref || x.web_slug === ref || `${x.id}-slug` === ref);
         return e ? [{ ...e, organization: e.organization.id }] : [];
       }
+      if (op.collection === "hoa_members") return members;
       return [];
     },
   }));
@@ -98,6 +107,46 @@ describe("GET /api/email/view/:id", () => {
     expect(h.rendered).toBe(1);
     expect(h.headers["Content-Security-Policy"]).toMatch(/^sandbox\b/);
     expect(h.headers["Cache-Control"]).toBe("private, no-store");
+  });
+});
+
+describe("a sent email with a narrower audience", () => {
+  const signedIn = (over: Record<string, unknown> = {}) => {
+    session = { user: { id: "u-1" } };
+    members = [{ id: "m-1", member_type: "owner", ...over }];
+  };
+
+  it.each(["email-owners", "email-private", "email-custom"])("%s: refused to an anonymous link, in the view and by its slug", async (id) => {
+    h.id = id;
+    await expect(view({} as H3Event)).rejects.toMatchObject({ statusCode: 403 });
+    h.query = { org: "lenox", ref: `${id}-slug` };
+    await expect(resolve({} as H3Event)).rejects.toMatchObject({ statusCode: 404 });
+    expect(h.rendered).toBe(0);
+  });
+
+  it.each(["email-owners", "email-private", "email-custom"])("%s: shown to a member it was sent to, uncached", async (id) => {
+    signedIn();
+    h.id = id;
+    await view({} as H3Event);
+    expect(h.rendered).toBe(1);
+    expect(h.headers["Cache-Control"]).toBe("private, no-store");
+  });
+
+  it("refuses a tenant an owners email and an unlisted member a custom one", async () => {
+    signedIn({ member_type: "tenant" });
+    h.id = "email-owners";
+    await expect(view({} as H3Event)).rejects.toMatchObject({ statusCode: 403 });
+    signedIn({ id: "m-2" });
+    h.id = "email-custom";
+    await expect(view({} as H3Event)).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("lets a sender open it", async () => {
+    session = { user: { id: "u-1" } };
+    canSend = true;
+    h.id = "email-owners";
+    await view({} as H3Event);
+    expect(h.rendered).toBe(1);
   });
 });
 
