@@ -153,6 +153,31 @@ export function showsHatWord(roles: readonly HomeRole[]): boolean {
   return new Set(roles.map((r) => HAT_LABEL[r])).size > 1;
 }
 
+const HAT_NOUN: Record<HomeRole, string> = {
+  admin: "Admin",
+  manager: "Manager",
+  board: "Board member",
+  team: "Team",
+  owner: "Owner",
+  tenant: "Tenant",
+};
+
+/**
+ * The line under the greeting, only with two or more hats: "Owner, unit 214 ·
+ * Board member". `unit` names the residency's home; `managerTitle` replaces
+ * "Manager" when the hat carries one.
+ */
+export function hatsLine(roles: readonly HomeRole[], o: { unit?: string | null; managerTitle?: string | null } = {}): string | null {
+  if (roles.length < 2) return null;
+  return roles
+    .map((r) => {
+      if ((r === "owner" || r === "tenant") && o.unit) return `${HAT_NOUN[r]}, unit ${o.unit}`;
+      if (r === "manager" && o.managerTitle) return o.managerTitle;
+      return HAT_NOUN[r];
+    })
+    .join(" · ");
+}
+
 /* ---- Caught up ---------------------------------------------------------- */
 
 export interface CaughtUpFacts {

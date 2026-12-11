@@ -1,52 +1,414 @@
 <script setup lang="ts">
 /**
- * HomePage — the three bands every role's home is made of
- * (docs/plan-unified-experience.md §5): Needs you, At a glance, What's new.
+ * HomePage — every role's home (docs/plan-home-hybrid.md, option D): a stack of
+ * the things that need this person, their tiles, and What's new. One shape for
+ * every hat; what fills it comes from the hats (ROLE_HOMES, tiles.ts).
  *
- * Which content each band holds comes from `homeFor(roleContext)`; this shell
- * only places it. Each band is a slot that receives its content keys, so a role
- * page (Sessions 8 and 9) maps keys to components without touching the layout.
- * Until a page fills a band, Needs you falls back to the stacks and At a glance
- * to the rail, which is today's admin home.
+ *  - The stack: useHomeNeeds (the role's sources) → useNeeds (rank, Later,
+ *    Undo, deferred instant writes) → HomeCardStack. A card's verb opens its
+ *    sheet (pay, vote, RSVP, sign, approve, see who, review), follows a link, or
+ *    is an instant write with a 6 s Undo. Money never moves on a swipe: a right
+ *    swipe on a sheet verb opens the sheet and the card springs back.
+ *  - The tiles: useHomeTiles (the person's layout, per community, on app_prefs)
+ *    → useHomeTileValues (only the tiles shown, shared reads) → HomeTileRow.
+ *  - What's new: announcements and documents, plus the admin's Know rows.
+ *
+ * Every gesture has a button twin: Later and the verb on the card, See all, Edit
+ * tiles and Done, Undo in the toast.
  */
-import { homeFor, type HomeBands } from "#core/shared/home/roles";
+import { toast } from "vue-sonner";
+import { caughtUpLine, HAT_LABEL, hatsLine, planSuggestion, showsHatWord, type CaughtUpLine, type NeedItem } from "#core/shared/home/needs";
+import type { ApprovalRowLike } from "#core/shared/home/need-sources";
+import type { OwedForm } from "#core/shared/home/forms";
+import type { StackItem } from "#core/app/composables/useStackItems";
 import type { RoleContext } from "#core/shared/roles/role-context";
+import type { TileContext, TileKey } from "#core/shared/home/tiles";
+import type { WhoRow } from "./WhoSheet.vue";
 
-const props = defineProps<{
-  /** The person's resolved context for this community. */
-  roleContext: RoleContext | null | undefined;
-  organizationId?: string | null;
-  /** The page has nothing for At a glance today: no band, and not the rail,
-   *  whose community counts are an admin's (a resident reads only their own unit). */
-  hideGlance?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** The person's resolved context for this community. */
+    roleContext: RoleContext | null | undefined;
+    organizationId: string | null | undefined;
+    userId?: string | null;
+    /** hoa_members id here. */
+    memberId?: string | null;
+    capabilities?: readonly string[];
+    billed?: boolean | null;
+    /** "Good morning, Dana". */
+    title: string;
+    /** Shown under the title when the person has one hat. */
+    description?: string;
+    /** The residency's unit, for the hats line ("Owner, unit 214"). */
+    unit?: string | null;
+    /** Modules and plan features, for the tile catalog. */
+    tileContext?: TileContext;
+  }>(),
+  { userId: null, memberId: null, capabilities: () => [], billed: null, description: undefined, unit: null, tileContext: () => ({}) },
+);
 
-const bands = computed<HomeBands>(() => homeFor(props.roleContext));
+const { buildOrgPath } = useOrgNavigation();
+const orgId = computed(() => props.organizationId ?? null);
+
+/* ---- The stack ---------------------------------------------------------- */
+const homeNeeds = useHomeNeeds(() => ({
+  orgId: orgId.value,
+  roleContext: props.roleContext,
+  userId: props.userId,
+  memberId: props.memberId,
+  capabilities: props.capabilities,
+  billed: props.billed,
+}));
+const roles = homeNeeds.roles;
+const needs = useNeeds(homeNeeds.sources, { scope: () => (orgId.value && props.userId ? `${orgId.value}:${props.userId}` : null) });
+
+const showHat = computed(() => showsHatWord(roles.value));
+const groupOf = computed(() => (showHat.value ? (i: NeedItem) => (i.source === "failed" ? "" : HAT_LABEL[i.hat]) : null));
+const stackItems = computed(() => needs.cards.value);
+const leaves = (i: NeedItem) => i.verb.kind === "instant" && i.source !== "failed";
+const live = ref("");
+const fanned = ref(false);
+
+const headerLine = computed(() => hatsLine(roles.value, { unit: props.unit, managerTitle: props.roleContext?.managerTitle }) ?? props.description);
+
+/* ---- Sheets the cards open ---------------------------------------------- */
+const payId = ref<string | null>(null);
+const voteId = ref<string | null>(null);
+const rsvpId = ref<string | null>(null);
+const signForm = ref<OwedForm | null>(null);
+const approval = ref<ApprovalRowLike | null>(null);
+const who = ref<{ title: string; people: WhoRow[]; route: string | null } | null>(null);
+const proposal = ref<StackItem | null>(null);
+/** The card a sheet is open for: it leaves the stack when the sheet commits. */
+const sheetFor = ref<string | null>(null);
+const requestPanel = useAppSlideOver("request");
+const { proposeFromNotice, proposingId } = useDirectorLayer();
+const stackApi = homeNeeds.stackApi;
+
+const idOf = (key: string) => key.slice(key.indexOf(":") + 1);
+const itemOf = (key: string) => needs.all.value.find((i) => i.key === key) ?? needs.listOnly.value.find((i) => i.key === key) ?? null;
+
+function openSheet(item: NeedItem) {
+  sheetFor.value = item.key;
+  switch (item.source) {
+    case "dues":
+      payId.value = idOf(item.key);
+      return;
+    case "poll":
+      voteId.value = idOf(item.key);
+      return;
+    case "meeting":
+      rsvpId.value = idOf(item.key);
+      return;
+    case "sign":
+      signForm.value = item.ref as OwedForm;
+      return;
+    case "approval":
+      approval.value = item.ref as ApprovalRowLike;
+      return;
+    case "ack-tracking":
+    case "form-tracking": {
+      const row = homeNeeds.rows.value[item.key] as { pending?: WhoRow[] } | undefined;
+      who.value = { title: item.title, people: row?.pending ?? [], route: item.route ?? null };
+      return;
+    }
+    case "manager-request":
+      requestPanel.open(idOf(item.key));
+      sheetFor.value = null;
+      return;
+    case "proposal":
+    case "notice-proposal":
+      proposal.value = item.ref as StackItem;
+      return;
+    default:
+      if (item.route) void navigateTo(buildOrgPath(item.route));
+      sheetFor.value = null;
+  }
+}
+
+/** A sheet wrote its change: the card leaves (nothing to undo here; the write is done). */
+function sheetDone() {
+  const key = sheetFor.value;
+  sheetFor.value = null;
+  if (key) {
+    const item = itemOf(key);
+    needs.complete(key, { committed: true });
+    live.value = item ? `Done: ${item.title}.` : "Done.";
+  }
+}
+function sheetClosed() {
+  sheetFor.value = null;
+}
+
+function onDo(key: string) {
+  const item = itemOf(key);
+  if (!item) return;
+  if (item.source === "failed") {
+    needs.retry(String(item.ref));
+    live.value = "Trying again.";
+    return;
+  }
+  if (item.verb.kind === "link") {
+    if (item.route) void navigateTo(buildOrgPath(item.route));
+    return;
+  }
+  if (item.verb.kind === "sheet") return openSheet(item);
+  needs.complete(key);
+  live.value = `Done: ${item.title}. Undo is available.`;
+  toast(`${item.verb.label}: ${item.title}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
+}
+
+function onLater(key: string) {
+  const item = itemOf(key);
+  needs.later(key);
+  const last = needs.lastAction.value;
+  const snoozed = last?.kind === "later" && last.snoozed;
+  live.value = item ? `${item.title}: ${snoozed ? "hidden until tomorrow" : "moved to the bottom"}.` : "";
+  if (snoozed) toast(`Hidden until tomorrow: ${item?.title ?? "card"}`, { action: { label: "Undo", onClick: () => onUndo() } });
+}
+
+function onUndo() {
+  const back = needs.undo();
+  live.value = back ? `Back: ${back.item.title}.` : "Nothing to undo.";
+}
+
+/* Proposal review: the admin assistant's row, in a sheet. */
+async function onProposal(kind: "approve" | "reject" | "undo", id: string) {
+  if (kind === "approve") await stackApi.approve(id);
+  else if (kind === "reject") await stackApi.reject(id);
+  else await stackApi.undo(id);
+  if (kind !== "undo") {
+    proposal.value = null;
+    sheetDone();
+  }
+}
+async function onDismissNotice(id: string) {
+  await stackApi.dismissNotice(id);
+  proposal.value = null;
+  sheetDone();
+}
+async function onPropose(noticeId: string) {
+  if (await proposeFromNotice(noticeId)) {
+    proposal.value = null;
+    sheetDone();
+  }
+}
+
+/* ---- Caught up --------------------------------------------------------- */
+const tiles = useHomeTiles(orgId, roles, () => props.tileContext);
+const tileValues = useHomeTileValues(
+  () => tiles.tiles.value,
+  () => ({ orgId: orgId.value, userId: props.userId, memberId: props.memberId, roleContext: props.roleContext }),
+);
+const caught = ref<CaughtUpLine>(caughtUpLine([]));
+watch(
+  () => [needs.caughtUp.value, roles.value.join("|")] as const,
+  async ([isCaught]) => {
+    caught.value = caughtUpLine(roles.value);
+    if (!isCaught) return;
+    const facts = await tileValues.caughtUpFacts(roles.value);
+    caught.value = caughtUpLine(roles.value, facts);
+  },
+  { immediate: true },
+);
+const suggestion = computed(() =>
+  planSuggestion(roles.value, {
+    forms: props.tileContext.features?.forms,
+    ai: props.tileContext.features?.ai,
+    payments: props.tileContext.modules?.payments,
+  }),
+);
+
+/* ---- The one-time swipe hint (owner decision iv) ------------------------ */
+const account = useAccountAppPrefs();
+const hinted = ref(false);
+const showHint = computed(
+  () => account.settled.value && !hinted.value && !account.prefs.value?.home?.hinted && needs.settled.value && stackItems.value.length > 0,
+);
+function onHinted() {
+  hinted.value = true;
+  if (account.prefs.value) account.prefs.value = { ...account.prefs.value, home: { ...account.prefs.value.home, hinted: true } };
+  $fetch("/api/user/app-prefs", { method: "PATCH", body: { home: { hinted: true } } }).catch(() => {});
+}
+onMounted(() => account.load());
+
+/* ---- Tiles ------------------------------------------------------------- */
+const catalogOpen = ref(false);
+const marks = computed(() => Object.fromEntries(tileValues.tiles.value.map((t) => [t.key, t.mark ?? null])));
+function onRemoveTile(key: string) {
+  const undo = tiles.remove(key as TileKey);
+  const label = tileValues.tiles.value.find((t) => t.key === key)?.label ?? "Tile";
+  toast(`${label} removed`, { action: { label: "Undo", onClick: () => undo?.() } });
+}
+function onAddTile(key: TileKey) {
+  tiles.add(key);
+}
+const barMax = (values: { value: number }[]) => Math.max(1, ...values.map((v) => v.value));
+
+/* ---- What's new: the admin's Know rows ---------------------------------- */
+const know = computed(() =>
+  roles.value.includes("admin") ? (stackApi.stacks.value.know ?? []).map((k) => ({ key: k.key, title: k.title, sub: k.sub ?? null, route: k.route ?? null })) : [],
+);
+
+onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 </script>
 
 <template>
-  <div class="home-page space-y-6" data-home-page :data-home-roles="bands.roles.join(' ')">
-    <section v-if="bands.lead.length" aria-label="Key figures" data-home-band="lead">
-      <slot name="lead" :keys="bands.lead" />
+  <div class="home-page space-y-6" data-home-page :data-home-roles="roles.join(' ')">
+    <!-- allow-page-eyebrow: none; the community's name is the nav's first line. -->
+    <AppPageHeader eyebrow="" :title="title" :description="headerLine">
+      <template #actions><slot name="actions" /></template>
+    </AppPageHeader>
+
+    <slot name="before" />
+
+    <ClientOnly>
+      <HomeCardStack
+        :items="stackItems"
+        label="Needs you"
+        :loading="!needs.settled.value"
+        :leaves="leaves"
+        :group-of="groupOf"
+        :live="live"
+        :hint="showHint"
+        data-home-band="needs"
+        @do="onDo"
+        @later="onLater"
+        @undo="onUndo"
+        @fan="(open: boolean) => (fanned = open)"
+        @hinted="onHinted"
+      >
+        <template #card="{ item, doIt, later }">
+          <HomeNeedCard :item="item" :show-hat="showHat" @do="doIt" @later="later" />
+        </template>
+        <template #peek="{ item }">
+          <HomeNeedCard :item="item" :show-hat="showHat" aria-hidden="true" />
+        </template>
+        <template #row="{ item, doIt, later }">
+          <HomeNeedCard :item="item" :show-hat="false" row @do="doIt" @later="later" />
+        </template>
+        <template #empty>
+          <HomeCaughtUp :line="caught" :suggestion="suggestion" />
+        </template>
+        <template #hint>
+          <p class="mt-2 px-1 text-xs t-text-muted" data-testid="home-swipe-hint">Swipe right to do it, left for later. The buttons do the same.</p>
+        </template>
+      </HomeCardStack>
+      <template #fallback>
+        <div class="space-y-2" aria-hidden="true">
+          <div class="h-11" />
+          <div class="ios-card h-44 animate-pulse" />
+        </div>
+      </template>
+    </ClientOnly>
+
+    <!-- Tier-3 rows an admin or manager sees only in the open list. -->
+    <section v-if="fanned && needs.listOnly.value.length" aria-label="Also open" class="space-y-2" data-testid="home-list-only">
+      <h2 class="t-eyebrow px-1">Also open</h2>
+      <div class="ios-card overflow-hidden" role="list">
+        <div v-for="item in needs.listOnly.value" :key="item.key" role="listitem">
+          <HomeNeedCard :item="item" row @do="onDo(item.key)" @later="onLater(item.key)" />
+        </div>
+      </div>
     </section>
-    <!-- A role's needs are several groups, each its own eyebrow and list
-         (approvals, acknowledgments, forms, the person's own): one even gap. -->
-    <section v-if="bands.needs.length" aria-label="Needs you" data-home-band="needs" class="space-y-6">
-      <slot name="needs" :keys="bands.needs" :acts="bands.acts">
-        <HomeStacks :organization-id="organizationId" />
-      </slot>
-    </section>
-    <!-- A role whose glance slot is empty gets the rail; the admin's glance band
-         is the widget grid below the home, so DashboardPage fills it. -->
-    <!-- Two roles' glances (a team member who owns: the team's ring and week, then
-         the owner's) are two grids; the grids' own gap-4 between them too. -->
-    <section v-if="bands.glance.length && !hideGlance" aria-label="At a glance" data-home-band="glance" class="space-y-4">
-      <slot name="glance" :keys="bands.glance">
-        <HomeGlanceRail />
-      </slot>
-    </section>
+
+    <ClientOnly>
+      <section aria-label="Your tiles" data-home-band="tiles">
+        <HomeTileRow
+          v-model:editing="tiles.editing.value"
+          :tiles="tileValues.tiles.value"
+          :at-cap="tiles.atCap.value"
+          @update:order="(keys: string[]) => tiles.setOrder(keys as TileKey[])"
+          @remove="onRemoveTile"
+          @add="catalogOpen = true"
+          @retry="(k: string) => tileValues.retry(k as TileKey)"
+        >
+          <template #mark="{ tile }">
+            <template v-if="marks[tile.key]">
+              <AppChartSparkline v-if="marks[tile.key]!.kind === 'sparkline'" :values="(marks[tile.key] as any).values" :width="72" :height="24" :label="tile.label" />
+              <AppChartRing v-else-if="marks[tile.key]!.kind === 'ring'" :value="(marks[tile.key] as any).value" :max="(marks[tile.key] as any).max" :size="28" :label="tile.label" />
+              <AppChartMeter v-else-if="marks[tile.key]!.kind === 'meter'" :value="(marks[tile.key] as any).value" :limit="(marks[tile.key] as any).limit" :label="tile.label" />
+              <span v-else class="home-page__bars" aria-hidden="true">
+                <span
+                  v-for="b in (marks[tile.key] as any).values"
+                  :key="b.label"
+                  class="home-page__bar"
+                  :style="{ height: `${Math.max(8, (b.value / barMax((marks[tile.key] as any).values)) * 100)}%` }"
+                />
+              </span>
+            </template>
+          </template>
+        </HomeTileRow>
+        <HomeTileCatalogSheet v-model:open="catalogOpen" :catalog="tiles.offer.value.catalog" :tiles="tiles.tiles.value" :at-cap="tiles.atCap.value" @add="onAddTile" />
+      </section>
+    </ClientOnly>
+
     <section aria-label="What's new" data-home-band="feed">
-      <slot name="feed" :feed="bands.feed" />
+      <slot name="feed">
+        <HomeWhatsNew :organization-id="organizationId" :know="know" />
+      </slot>
     </section>
+
+    <slot name="after" />
+
+    <!-- The sheets the cards open. -->
+    <HomePaySheet :charge-id="payId" @paid="sheetDone" @close="(payId = null), sheetClosed()" />
+    <HomeVoteSheet :poll-id="voteId" @voted="sheetDone" @close="(voteId = null), sheetClosed()" />
+    <AppBottomSheet :open="!!rsvpId" title="Are you coming?" @update:open="(v: boolean) => !v && ((rsvpId = null), sheetClosed())">
+      <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" />
+    </AppBottomSheet>
+    <HomeSignSheet
+      :open="!!signForm"
+      :form="signForm"
+      :organization-id="organizationId"
+      @update:open="(v: boolean) => !v && ((signForm = null), sheetClosed())"
+      @signed="sheetDone"
+    />
+    <HomeApproveSheet
+      :open="!!approval"
+      :approval="approval"
+      :organization-id="organizationId"
+      :viewer-id="userId"
+      @update:open="(v: boolean) => !v && ((approval = null), sheetClosed())"
+      @decided="sheetDone"
+    />
+    <HomeWhoSheet
+      :open="!!who"
+      :title="who?.title ?? ''"
+      :people="who?.people ?? []"
+      :route="who?.route"
+      @update:open="(v: boolean) => !v && ((who = null), sheetClosed())"
+    />
+    <AppBottomSheet :open="!!proposal" title="Review" @update:open="(v: boolean) => !v && ((proposal = null), sheetClosed())">
+      <HomeStackItemRow
+        v-if="proposal"
+        :item="proposal"
+        big
+        :busy-id="stackApi.busyId.value"
+        :proposing-id="proposingId"
+        @approve="(id: string) => onProposal('approve', id)"
+        @reject="(id: string) => onProposal('reject', id)"
+        @undo="(id: string) => onProposal('undo', id)"
+        @edit="(id: string, payload: Record<string, any>) => stackApi.edit(id, payload)"
+        @dismiss="(id: string) => onDismissNotice(id)"
+        @propose="onPropose"
+        @handled="() => ((proposal = null), sheetDone())"
+      />
+    </AppBottomSheet>
   </div>
 </template>
+
+<style scoped>
+.home-page__bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+}
+.home-page__bar {
+  width: 6px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.55;
+}
+</style>

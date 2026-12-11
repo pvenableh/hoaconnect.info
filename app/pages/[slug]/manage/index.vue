@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Property manager portal root. A manager sees the role home here (delegated
- * queue, load bars, response sparkline); anyone else is sent straight into the
- * first area their admin granted them.
+ * Property manager portal root. A manager sees the role home here (the shell:
+ * their queue as a stack, their tiles, What's new; docs/plan-home-hybrid.md);
+ * anyone else is sent straight into the first area their admin granted them.
  *
  * It used to be a grid of cards, one per granted capability. For the common
  * case that is a click to choose from a list of one: most managers hold a
@@ -29,6 +29,7 @@ await loadRoleContext();
 // A manager gets the home (docs/plan-unified-experience.md §5); anyone else who
 // reaches this root with a grant is still sent to their first area.
 const isManagerHome = computed(() => !!roleContext.value?.hats.manager);
+const { shell } = useHomeShell();
 
 // The manager layout's order is the landing priority (nav registry): inquiries
 // is the manager's actual inbox, so a manager who holds it lands there
@@ -48,11 +49,7 @@ if (home.value && !isManagerHome.value) await navigateTo(buildOrgPath(home.value
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer v-if="isManagerHome">
-      <HomePage :role-context="roleContext" data-testid="manager-home">
-        <template #needs><HomeManagerQueue :role-context="roleContext" /></template>
-        <template #glance><HomeManagerGlance :role-context="roleContext" /></template>
-        <template #feed><HomeWhatsNew /></template>
-      </HomePage>
+      <HomePage v-bind="shell" data-testid="manager-home" />
     </PageContainer>
     <PageContainer v-else>
       <div class="ios-card p-10 text-center t-text-muted">

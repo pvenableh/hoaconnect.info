@@ -150,3 +150,15 @@ describe("planSuggestion", () => {
     expect(planSuggestion(["admin"], { forms: true, ai: true, payments: true })).toBeNull();
   });
 });
+
+describe("hatsLine", () => {
+  it("is null with one hat", async () => {
+    const { hatsLine } = await import("#core/shared/home/needs");
+    expect(hatsLine(["owner"])).toBeNull();
+  });
+  it("names each hat, the unit on the residency", async () => {
+    const { hatsLine } = await import("#core/shared/home/needs");
+    expect(hatsLine(["board", "owner"], { unit: "214" })).toBe("Board member · Owner, unit 214");
+    expect(hatsLine(["manager", "tenant"], { managerTitle: "Community manager" })).toBe("Community manager · Tenant");
+  });
+});

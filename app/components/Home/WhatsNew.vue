@@ -2,13 +2,16 @@
 /**
  * HomeWhatsNew — band 3 for the admin and manager homes
  * (docs/plan-unified-experience.md §5): the newest published announcements and
- * documents of the community, newest first. Member homes put their own
- * announcements and documents cards in this band instead.
+ * documents of the community, newest first. The admin's Know rows (what the
+ * assistant noticed: worth knowing, nothing to do) come first
+ * (docs/plan-home-hybrid.md (c): Know goes to What's new, not the stack).
  */
-const props = defineProps<{ organizationId?: string | null }>();
+export interface KnowRow { key: string; title: string; sub?: string | null; route?: string | null }
+const props = withDefaults(defineProps<{ organizationId?: string | null; know?: readonly KnowRow[] }>(), { organizationId: null, know: () => [] });
 const fallbackOrg = useState<string | null>("selectedOrgId", () => null);
 const orgId = computed(() => props.organizationId || fallbackOrg.value);
 const { buildOrgPath } = useOrgNavigation();
+const NuxtLink = resolveComponent("NuxtLink");
 
 const annApi = useDirectusItems("hoa_announcements");
 const docApi = useDirectusItems("hoa_documents");
@@ -42,6 +45,20 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(unde
     <h2 class="t-eyebrow">What's new</h2>
     <AppCard class="overflow-hidden py-0">
       <ul class="divide-y">
+        <li v-for="k in know" :key="k.key" data-testid="home-whats-new-know">
+          <component
+            :is="k.route ? NuxtLink : 'div'"
+            :to="k.route ? buildOrgPath(k.route) : undefined"
+            class="flex w-full items-center gap-3 px-4 py-3"
+            :class="k.route ? 'hover:bg-muted/50' : ''"
+          >
+            <Icon name="i-lucide-lightbulb" class="h-4 w-4 shrink-0 t-text-muted" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-medium t-text">{{ k.title }}</span>
+              <span v-if="k.sub" class="block truncate text-xs t-text-muted">{{ k.sub }}</span>
+            </span>
+          </component>
+        </li>
         <li v-for="i in data" :key="i.key">
           <NuxtLink :to="buildOrgPath(i.path)" class="flex w-full items-center gap-3 px-4 py-3 hover:bg-muted/50">
             <Icon :name="i.icon" class="h-4 w-4 shrink-0 t-text-muted" />
@@ -49,7 +66,7 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(unde
             <span class="shrink-0 text-xs t-text-muted tabular-nums">{{ day(i.date) }}</span>
           </NuxtLink>
         </li>
-        <li v-if="!data?.length" class="px-4 py-3 text-sm t-text-muted">
+        <li v-if="!data?.length && !know.length" class="px-4 py-3 text-sm t-text-muted">
           {{ pending ? "Loading…" : "Nothing has been published recently." }}
         </li>
       </ul>
