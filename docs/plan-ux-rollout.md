@@ -43,7 +43,7 @@ These win over any earlier text in this plan that disagrees.
 9. **D6, `Add to home` from hub charts:** skipped. W12.4 is not built; tiles are added only from the
    home's catalog.
 
-No owner decisions remain open. Wave 0 was started on 2026-12-11.
+No owner decisions remain open. Wave 0 landed on 2026-12-11 (run log, section 7).
 
 ---
 
@@ -497,4 +497,48 @@ and 12 for later.
 
 ## 7. Run log
 
-_Empty. Each wave appends: steps and commits, checks run and results, baselines moved, what is left._
+_Each wave appends: steps and commits, checks run and results, baselines moved, what is left._
+
+### Wave 0 (2026-12-11)
+
+**Landed** (local `main`, no push): W0.1 `514095b6` card stack → `App/CardStack.vue` (`AppCardStack`);
+W0.2 `6cae6c4c` spring tokens (`--spring-smooth/-snappy/-lift` + `-ms`, `linear()` under `@supports`;
+`--spring` → smooth, `--spring-out` → snappy); W0.6 `7a0b845c` rules in `docs/ux-standards.md`;
+W0.4 `7f320831` `AppReviewMode`; W0.3 `c86c8fdd` `AppSwipeRow` + `AppSwipeList`; W0.5 `d955dbe9`
+recede sweep; W0.7 this entry.
+
+**Checks.** Per step: the step's tests and `audit:all` (all 29 green). Wave check: full suite 546 files /
+9,234 tests pass, `nuxt typecheck` clean. Browser: the home after W0.1 as owner at 375 (stack, See all /
+Fold, Pay sheet recedes) and admin at 1440 (stack, Later by key); W0.5 at 375 as listed below; the
+`AppSwipeRow` ⋯ menu in `/ui-kit` at 375. Not walked: `AppReviewMode` in a page (no user until waves 3
+and 6), swipe gestures by touch in a browser (unit tests only).
+
+**Baselines.** `overlay-boxes` 20 → 18. No other moved (`raw-buttons` 267, `easing` 16 unchanged).
+
+**Deviations.**
+- W0.5: no per-sheet `:recede="false"` for slide-overs and dialogs. The same sheets (Record a payment, the
+  responsibility forms, the request sheets, Create channel) open from a page and from a slide-over or the
+  Channels layer, so `AppBottomSheet` now skips the recede when a visible `role=dialog`/`alertdialog`/
+  `aria-modal` element sits outside `#__nuxt` (other bottom sheets excepted; the nested rule covers them).
+  `:recede="false"` is set only over canvases: `PageBuilder/SettingsSheet`, `LandingBuilder/SiteSettingsPanel`,
+  the map settings in `SpaceMapEditorPage`, and both sheets in `PresentationEditorPage`. Opened at 375:
+  Record a payment over the charge slide-over and Create channel over Channels (no recede, focus held in
+  the sheet while typing); New request on `/requests` (focused field), the home's Pay and Add a tile, the
+  long Account sheet (body scrolls, window does not), all receding. Judged from code and unit tests only:
+  nested sheets and a sheet over a reka dialog (no reachable flow opens either), and the canvas opt-outs.
+- W0.3: the "≤ 2 actions" cap is enforced at run time (extras cut, dev warning); the type blocks only
+  `money`. No `allow-raw-button` reason was needed, so section 5's line about one is moot.
+- W0.4: the button shows from two items; an emptied stack stays open (shows `empty` or "All done") so the
+  last Undo is in reach; z-index 65 (above slide-overs at 60, below sheets at 70 and toasts).
+
+**For wave 1 and later.**
+- `AppSwipeRow` API: `leading`/`trailing: SwipeAction[]` (`{ label, icon?, tone?: neutral|accent|danger,
+  run, undo?, opensSheet? }`), `label`, `as`, `disabled`; emits `action(label, via)`; a `menu` slot for
+  menu-only items (the money sheets). Wrap rows in `AppSwipeList`. The Undo toast is the caller's.
+- `AppReviewMode`: `items`, `label`, `v-model:open`, the stack's props; slots `card`/`peek`/`row`/`empty({ close })`;
+  re-emits `do`/`later`/`undo`. Its header repeats the stack's eyebrow label; a prop on `AppCardStack` to
+  hide its own header would remove the repeat (not done, as nothing uses it yet).
+- `--spring` now starts from zero velocity (a real spring), so every token surface eases in slightly
+  softer than the old push curve; watch page pushes and panels in the wave walks.
+- No owner decisions remain open (D3, D5, D6 settled as decisions 6, 7, 9 while wave 0 ran); waves run back to back (decision 8). Nothing blocks wave 1.
+
