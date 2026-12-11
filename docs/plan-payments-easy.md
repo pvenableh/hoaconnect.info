@@ -248,7 +248,7 @@ schema script per phase, so Peter is asked to apply once per phase at most.
 | S0 | Haiku | Re-check §2 against the code; list any import or onboarding code that already reads a units file | A dated "Checked" note under §2; changed lines corrected || ☑ |
 | R1 | Haiku | Card surcharge and convenience-fee rules (Visa, Mastercard, US states), NACHA notice rules for recurring debits of changing amounts. Official sources only | Findings in §12 with links; "unconfirmed" where not stated officially || ☑ |
 | R2 | Sonnet | Stripe, test mode only: manual payouts with `destination` on an Express account with two external accounts; whether direct and destination charges can both feed it; balance-by-source reporting; Financial Connections balance check for ACH; wallet domain registration on Connect | A yes/no per item in §12 with the calls used. No live-mode call || ☑ |
-| Q | Conductor | Put §4 to Peter in one message | Answers recorded in §10 | ☐ |
+| Q | Conductor | Put §4 to Peter in one message | Answers recorded in §10 | ☑ |
 
 ### Phase 1 — Exact (fix the money path)
 
@@ -500,6 +500,42 @@ tap count in the Shipped section. Targets:
    amounts and the platform's share, with the bank share flat or capped.
    Package R1 checks card-network and state surcharge rules before 1.2 builds
    it; where a card type may not be surcharged, the community absorbs that fee.
+
+2. **Fees and the platform's share** (Peter, 2026-12-11). Bank (ACH): the owner
+   pays **$3.00 flat**. Credit card: the owner pays **3%** where card rules and
+   the community's state allow it. Debit and prepaid cards, and states that ban
+   surcharges (R1, §12), carry no owner fee; the association covers Stripe's
+   cost. The platform keeps what is left of the owner's fee after Stripe's cost
+   and never less than zero; when Stripe's cost is more than the fee (a bank
+   payment over $375, at most $2), the association covers the gap. **Today's 2%
+   application fee is removed.** Every number (bank fee, card percent, the
+   banned-state list) is a setting, changeable without code. Per-payment fees
+   will not fund the platform; platform revenue (for example a per-home
+   subscription) is a separate decision outside this plan.
+
+3. **Fund routing: Option A** (Peter, 2026-12-11), per R2: manual payouts with
+   `destination`, the platform adds the accounts by API, our own ledger decides
+   each amount. Fallback where an account is not added: "Operating owes Reserve
+   $X", "I moved it", bank feed confirms. One real Express test account is
+   onboarded in the browser before 6.2.
+
+4. **Pay without signing in: yes** (Peter, 2026-12-11). Shows unit, amount due
+   and lines only; expires after 60 days; can be turned off per community.
+
+5. **Autopay scope** (Peter, 2026-12-11): "dues only" (default) or
+   "everything, including assessments", optional monthly ceiling; runs on the
+   due date, never early; one retry three days after a failure. **Notice per
+   Reg E 1005.10(d) (R1): written notice at least 10 days before a run whose
+   amount differs from the last one**, plus a reminder three days before every
+   run. Sign-up is a written authorization the owner keeps a copy of.
+
+6. **Returned-payment fee** (Peter, 2026-12-11): off by default; a flat amount
+   per community, posted to Operating, waivable like any charge.
+
+7. **Payment plans** (Peter, 2026-12-11): Phase 7, last, as §4 Q7 describes.
+
+8. **In-app refunds: yes** (Peter, 2026-12-11): admin only, through money
+   approvals, full or by line.
 
 9. **Test mode per community, with test users who can pay** (Peter,
    2026-12-11). The test organization runs Stripe in test mode whatever the
