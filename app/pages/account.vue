@@ -1,5 +1,5 @@
 <template>
-  <PageContainer class="space-y-6 [&>*]:max-w-4xl">
+  <PageContainer class="space-y-6 [&>*]:max-w-2xl">
     <!-- allow-page-eyebrow: the account page sits outside any community -->
     <AppPageHeader
       eyebrow="Your account"
@@ -7,490 +7,354 @@
       description="Manage your account information and preferences"
     />
 
-    <AppTabLine v-model="activeTab" :items="tabItems" label="Account sections" />
+    <!-- The settings shape (plan-ux-rollout D5): grouped inset rows, as iOS
+         Settings, each opening the sheet that changes it. The same page at the
+         desk, wider; the sheets are centred dialogs there. -->
 
-    <!-- ONE surface for the page (docs/ux-standards.md: a settings tab is one
-         surface). Each group is a flat `.form-section` — a heading and a hairline
-         from the group above — never a card of its own. -->
-    <AppCard>
-      <CardContent>
-        <AppTabPanels :value="activeTab" :items="tabItems">
-          <!-- Profile Tab -->
-          <div v-if="activeTab === 'profile'">
-            <section class="form-section">
-              <h3 class="form-section__title type-card">Profile Picture</h3>
-              <p class="form-section__hint">Upload a profile picture to personalize your account</p>
-              <div class="flex items-center gap-6">
-                <!-- Avatar Preview -->
-                <div class="relative">
-                  <Avatar class="h-24 w-24">
-                    <AvatarImage
-                      v-if="avatarUrl"
-                      :src="avatarUrl"
-                      :alt="user?.firstName + ' ' + user?.lastName"
-                    />
-                    <AvatarFallback class="text-2xl">
-                      {{ user?.firstName?.[0] }}{{ user?.lastName?.[0] }}
-                    </AvatarFallback>
-                  </Avatar>
-                  <AppButton
-                    v-if="avatarUrl && !isUploadingAvatar"
-                    variant="destructive"
-                    size="icon"
-                    class="absolute -top-1 -right-1 size-6"
-                    title="Remove avatar"
-                    aria-label="Remove avatar"
-                    @click="removeAvatar"
-                  >
-                    <Icon name="lucide:x" class="h-3 w-3" />
-                  </AppButton>
-                </div>
+    <!-- You: photo, name, email -->
+    <AppGroupedList as="ul" aria-label="You">
+      <li>
+        <!-- allow-raw-button: the identity row is the control, styled as a grouped row -->
+        <button type="button" class="account-row account-row--button ios-press" data-testid="account-profile-open" @click="openProfile">
+          <Avatar class="size-14 shrink-0">
+            <AvatarImage v-if="avatarUrl" :src="avatarUrl" :alt="fullName" />
+            <AvatarFallback class="type-card">{{ user?.firstName?.[0] }}{{ user?.lastName?.[0] }}</AvatarFallback>
+          </Avatar>
+          <span class="min-w-0 flex-1">
+            <span class="type-card block truncate">{{ fullName || "Your name" }}</span>
+            <span class="type-meta block truncate">{{ user?.email }}</span>
+          </span>
+          <Icon name="lucide:chevron-right" class="size-4 shrink-0 t-text-muted" />
+        </button>
+      </li>
+    </AppGroupedList>
 
-                <!-- Upload Controls -->
-                <div class="flex-1">
-                  <input
-                    ref="avatarInput"
-                    type="file"
-                    accept="image/*"
-                    class="hidden"
-                    @change="handleAvatarUpload"
-                  />
-                  <AppButton
-                    @click="avatarInput?.click()"
-                    :disabled="isUploadingAvatar"
-                    variant="outline"
-                  >
-                    <Icon
-                      v-if="isUploadingAvatar"
-                      name="lucide:loader-2"
-                      class="mr-2 h-4 w-4 animate-spin"
-                    />
-                    <Icon v-else name="lucide:upload" class="mr-2 h-4 w-4" />
-                    {{ isUploadingAvatar ? "Uploading..." : "Upload Photo" }}
-                  </AppButton>
-                  <p class="text-xs text-muted-foreground mt-2">
-                    JPG, PNG or GIF. Max 5MB.
-                  </p>
-                </div>
-              </div>
-            </section>
+    <section class="space-y-2" aria-labelledby="account-security">
+      <h2 id="account-security" class="type-meta px-4">Sign-in and security</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:key-round" title="Password" meta="Send a reset link to your email" @click="openSheet('password')" /></li>
+        <li><AppGroupedRow button icon="lucide:link" title="Connected accounts" meta="GitHub, Google" @click="openSheet('connections')" /></li>
+      </AppGroupedList>
+    </section>
 
-            <section class="form-section">
-              <h3 class="form-section__title type-card">Personal Information</h3>
-              <p class="form-section__hint">Update your personal details and contact information</p>
-              <form @submit.prevent="updateProfile" class="space-y-4">
-                <div class="grid grid-cols-2 gap-4">
-                  <!-- First Name -->
-                  <div class="space-y-2">
-                    <Label for="firstName">First Name</Label>
-                    <AppInput
-                      id="firstName"
-                      v-model="profileForm.first_name"
-                      :disabled="isUpdating"
-                    />
-                  </div>
+    <section class="space-y-2" aria-labelledby="account-notifications">
+      <h2 id="account-notifications" class="type-meta px-4">Notifications</h2>
+      <AppGroupedList as="ul">
+        <li>
+          <AppGroupedRow button icon="lucide:bell" title="Notifications" :meta="emailMaster ? 'Email and in-app, by category' : 'Notification email off'" @click="openSheet('notifications')" />
+        </li>
+        <li v-if="push.serverEnabled.value || push.unsupportedReason.value === 'ios-install'">
+          <AppGroupedRow button icon="lucide:smartphone" title="Push notifications" :meta="push.subscribed.value ? 'On for this device' : 'Off for this device'" @click="openSheet('push')" />
+        </li>
+        <li>
+          <AppGroupedRow button icon="lucide:newspaper" title="Email digest" :meta="digestSummary" @click="openSheet('digest')" />
+        </li>
+      </AppGroupedList>
+    </section>
 
-                  <!-- Last Name -->
-                  <div class="space-y-2">
-                    <Label for="lastName">Last Name</Label>
-                    <AppInput
-                      id="lastName"
-                      v-model="profileForm.last_name"
-                      :disabled="isUpdating"
-                    />
-                  </div>
-                </div>
+    <section class="space-y-2" aria-labelledby="account-appearance">
+      <h2 id="account-appearance" class="type-meta px-4">Appearance</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:sun-moon" title="Appearance" meta="Light, dark or auto, and your tint" @click="openSheet('appearance')" /></li>
+        <li><AppGroupedRow button icon="lucide:globe" title="Language and time zone" :meta="localeSummary" @click="openSheet('locale')" /></li>
+      </AppGroupedList>
+    </section>
 
-                <!-- Email (Read-only) -->
-                <div class="space-y-2">
-                  <Label for="email">Email</Label>
-                  <AppInput
-                    id="email"
-                    :modelValue="user?.email"
-                    type="email"
-                    disabled
-                    class="bg-muted"
-                  />
-                  <p class="text-xs text-muted-foreground">
-                    Primary email cannot be changed
-                  </p>
-                </div>
+    <!-- About: which build you are running is not a preference, and iOS puts
+         About at the bottom of Settings for the same reason. -->
+    <section class="space-y-2" aria-labelledby="account-about">
+      <h2 id="account-about" class="type-meta px-4">About</h2>
+      <AppGroupedList as="dl">
+        <!-- Tabular figures so the number doesn't jitter between builds. -->
+        <AppGroupedField label="Version" :value="appVersion" mono />
+      </AppGroupedList>
+      <p class="type-meta px-4">The third number counts commits, so it moves with every deploy.</p>
+      <AppGroupedList v-if="releaseNote" as="ul">
+        <li><AppGroupedRow button icon="lucide:sparkles" title="What's new" :meta="releaseNote.title" @click="openWhatsNew()" /></li>
+      </AppGroupedList>
+    </section>
 
-                <!-- Success/Error Messages -->
-                <Alert v-if="updateSuccess" :variant="successVariant">
-                  <Icon name="lucide:check-circle" class="h-4 w-4" />
-                  <div class="ml-2">Profile updated successfully!</div>
-                </Alert>
-
-                <Alert v-if="updateError" variant="destructive">
-                  <Icon name="lucide:alert-circle" class="h-4 w-4" />
-                  <div class="ml-2">{{ updateError }}</div>
-                </Alert>
-
-                <!-- Submit Button -->
-                <div class="flex justify-end">
-                  <AppButton type="submit" :disabled="isUpdating">
-                    <Icon
-                      v-if="isUpdating"
-                      name="lucide:loader-2"
-                      class="mr-2 h-4 w-4 animate-spin"
-                    />
-                    {{ isUpdating ? "Saving..." : "Save Changes" }}
-                  </AppButton>
-                </div>
-              </form>
-            </section>
+    <!-- Profile: photo and name -->
+    <AppBottomSheet :open="sheet === 'profile'" title="Profile" description="Your photo and name on HOA Connect." size="sm" @update:open="closeSheet">
+      <form id="account-profile-form" class="space-y-5" @submit.prevent="updateProfile">
+        <div class="flex items-center gap-4" data-sheet-no-dirty>
+          <div class="relative">
+            <Avatar class="size-20">
+              <AvatarImage v-if="avatarUrl" :src="avatarUrl" :alt="fullName" />
+              <AvatarFallback class="type-section">{{ user?.firstName?.[0] }}{{ user?.lastName?.[0] }}</AvatarFallback>
+            </Avatar>
           </div>
-
-          <!-- Security Tab -->
-          <div v-else-if="activeTab === 'security'">
-            <!-- Password Reset Request -->
-            <section class="form-section">
-              <h3 class="form-section__title type-card">Reset Password</h3>
-              <p class="form-section__hint">Request a password reset link to be sent to your email</p>
-              <p class="text-sm text-muted-foreground">
-                Click the button below to receive a password reset link at
-                <strong>{{ user?.email }}</strong>
-              </p>
-
-              <Alert v-if="resetRequestSuccess" :variant="successVariant">
-                <Icon name="lucide:check-circle" class="h-4 w-4" />
-                <div class="ml-2">
-                  Password reset link sent! Check your email.
-                </div>
-              </Alert>
-
-              <Alert v-if="resetRequestError" variant="destructive">
-                <Icon name="lucide:alert-circle" class="h-4 w-4" />
-                <div class="ml-2">{{ resetRequestError }}</div>
-              </Alert>
-
-              <AppButton
-                @click="requestPasswordReset"
-                :disabled="isRequestingReset"
-                variant="outline"
-              >
-                <Icon
-                  v-if="isRequestingReset"
-                  name="lucide:loader-2"
-                  class="mr-2 h-4 w-4 animate-spin"
-                />
-                <Icon v-else name="lucide:mail" class="mr-2 h-4 w-4" />
-                {{ isRequestingReset ? "Sending..." : "Send Reset Link" }}
+          <div class="min-w-0 flex-1 space-y-2">
+            <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="handleAvatarUpload" />
+            <div class="flex flex-wrap gap-2">
+              <AppButton type="button" variant="outline" size="sm" :disabled="isUploadingAvatar" @click="avatarInput?.click()">
+                <Icon :name="isUploadingAvatar ? 'lucide:loader-2' : 'lucide:upload'" class="size-4" :class="{ 'animate-spin': isUploadingAvatar }" />
+                {{ isUploadingAvatar ? "Uploading..." : "Upload Photo" }}
               </AppButton>
-            </section>
-
-            <!-- Connected Accounts — rows divided by hairlines, not a box each. -->
-            <section class="form-section">
-              <h3 class="form-section__title type-card">Connected Accounts</h3>
-              <p class="form-section__hint">Manage your OAuth connections</p>
-              <ul class="divide-y divide-[var(--theme-border-light)]">
-                <li class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div class="flex items-center gap-3">
-                    <Icon name="lucide:github" class="h-5 w-5" />
-                    <div>
-                      <p class="font-medium">GitHub</p>
-                      <p class="text-sm text-muted-foreground">Not connected</p>
-                    </div>
-                  </div>
-                  <AppButton
-                    variant="outline"
-                    size="sm"
-                    @click="connectOAuth('github')"
-                  >
-                    Connect
-                  </AppButton>
-                </li>
-
-                <li class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div class="flex items-center gap-3">
-                    <Icon name="lucide:mail" class="h-5 w-5" />
-                    <div>
-                      <p class="font-medium">Google</p>
-                      <p class="text-sm text-muted-foreground">Not connected</p>
-                    </div>
-                  </div>
-                  <AppButton
-                    variant="outline"
-                    size="sm"
-                    @click="connectOAuth('google')"
-                  >
-                    Connect
-                  </AppButton>
-                </li>
-              </ul>
-            </section>
+              <AppButton v-if="avatarUrl && !isUploadingAvatar" type="button" variant="ghost" size="sm" class="text-destructive" @click="removeAvatar">
+                Remove
+              </AppButton>
+            </div>
+            <p class="type-meta">JPG, PNG or GIF. Max 5MB.</p>
           </div>
-
-          <!-- Preferences Tab -->
-          <div v-else>
-            <section class="form-section">
-              <h3 class="form-section__title type-card">Notifications</h3>
-              <p class="form-section__hint">Manage how you receive notifications</p>
-              <!-- Master email switch -->
-              <div class="flex items-center justify-between gap-3">
-                <div>
-                  <p class="font-medium">Email notifications</p>
-                  <p class="text-sm text-muted-foreground">
-                    Master switch — turn off to stop all notification emails.
-                  </p>
-                </div>
-                <AppSwitch v-model="emailMaster" aria-label="Email notifications" />
-              </div>
-
-              <!-- Per-category matrix -->
-              <div class="overflow-hidden rounded-lg border">
-                <div class="grid grid-cols-[1fr_4rem_4rem] items-center gap-x-2 border-b bg-muted/40 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <span>Category</span>
-                  <span class="text-center">In-app</span>
-                  <span class="text-center">Email</span>
-                </div>
-                <div
-                  v-for="cat in notifCategories"
-                  :key="cat.key"
-                  class="grid grid-cols-[1fr_4rem_4rem] items-center gap-x-2 border-b px-4 py-2.5 last:border-b-0 pointer-coarse:py-3"
-                >
-                  <span class="text-sm">{{ cat.label }}</span>
-                  <span class="flex justify-center">
-                    <AppSwitch
-                      :model-value="catBell(cat.key)"
-                      :aria-label="`${cat.label} in-app`"
-                      @update:model-value="(v: boolean) => setCatBell(cat.key, v)"
-                    />
-                  </span>
-                  <span class="flex justify-center">
-                    <AppSwitch
-                      :model-value="catEmail(cat.key)"
-                      :disabled="!emailMaster"
-                      :aria-label="`${cat.label} email`"
-                      @update:model-value="(v: boolean) => setCatEmail(cat.key, v)"
-                    />
-                  </span>
-                </div>
-              </div>
-
-              <p class="text-xs text-muted-foreground">
-                "In-app" covers the notification bell and, if you turn them on below, push
-                notifications on your devices.
-              </p>
-
-              <div class="flex justify-end">
-                <AppButton :disabled="isUpdating" @click="updatePreferences">Save preferences</AppButton>
-              </div>
-            </section>
-
-            <!-- Push notifications -->
-            <section
-              v-if="push.serverEnabled.value || push.unsupportedReason.value === 'ios-install'"
-              class="form-section"
-            >
-              <h3 class="form-section__title type-card">Push notifications</h3>
-              <p class="form-section__hint">Get notified on this device even when HOA Connect isn't open.</p>
-              <!-- Ready to turn on / already on -->
-              <template v-if="push.supported.value">
-                <label class="flex items-center justify-between gap-3">
-                  <div>
-                    <p class="font-medium">Notifications on this device</p>
-                    <p class="text-sm text-muted-foreground">
-                      {{
-                        push.subscribed.value
-                          ? "This device will receive push notifications."
-                          : "Turn on to receive notifications on this device."
-                      }}
-                    </p>
-                  </div>
-                  <AppButton
-                    size="sm"
-                    :variant="push.subscribed.value ? 'outline' : 'default'"
-                    :disabled="push.busy.value"
-                    @click="togglePush"
-                  >
-                    {{ push.subscribed.value ? "Turn off" : "Turn on" }}
-                  </AppButton>
-                </label>
-
-                <!-- A flat warning line (tinted glyph, quiet text), not a box. -->
-                <p
-                  v-if="push.permission.value === 'denied'"
-                  class="flex items-start gap-2 text-sm t-text-secondary"
-                >
-                  <Icon name="lucide:alert-triangle" class="h-4 w-4 shrink-0 mt-0.5 text-warning" />
-                  <span>
-                    Your browser is blocking notifications for this site. Allow them in your
-                    browser's site settings, then try again.
-                  </span>
-                </p>
-
-                <div v-if="push.subscribed.value" class="flex items-center gap-3">
-                  <AppButton size="sm" variant="outline" :disabled="push.busy.value" @click="testPush">
-                    Send a test notification
-                  </AppButton>
-                  <span v-if="pushTestMessage" class="text-sm text-muted-foreground">
-                    {{ pushTestMessage }}
-                  </span>
-                </div>
-              </template>
-
-              <!-- iOS: supported, but only once the app is on the Home Screen -->
-              <div
-                v-else-if="push.unsupportedReason.value === 'ios-install'"
-                class="space-y-2 text-sm text-muted-foreground"
-              >
-                <p class="font-medium text-foreground">Add HOA Connect to your Home Screen first</p>
-                <p>
-                  On iPhone and iPad, notifications work once the app is installed. In Safari, tap
-                  the Share button, choose <strong>Add to Home Screen</strong>, then open HOA
-                  Connect from your Home Screen and come back here.
-                </p>
-              </div>
-
-              <p v-else-if="push.unsupportedReason.value === 'ios-old'" class="text-sm text-muted-foreground">
-                Notifications need iOS 16.4 or later. Update your device to turn them on.
-              </p>
-
-              <p v-else class="text-sm text-muted-foreground">
-                This browser doesn't support push notifications. You'll still get everything in
-                your notification bell and by email.
-              </p>
-            </section>
-
-            <!-- Email digest -->
-            <section class="form-section">
-              <h3 class="form-section__title type-card">Email digest</h3>
-              <p class="form-section__hint">A periodic summary of what's new in your community.</p>
-              <div class="flex items-center justify-between gap-3">
-                <div>
-                  <p class="font-medium">Send me a digest</p>
-                  <p class="text-sm text-muted-foreground">A daily or weekly roundup email.</p>
-                </div>
-                <AppSwitch v-model="digestEnabled" aria-label="Send me a digest" />
-              </div>
-
-              <div v-if="digestEnabled" class="space-y-4">
-                <div class="grid gap-4 sm:grid-cols-2">
-                  <div class="space-y-2">
-                    <Label>Frequency</Label>
-                    <select v-model="digestCadence" class="w-full rounded-md border bg-background px-3 py-2">
-                      <option value="daily">Every day</option>
-                      <option value="weekdays">Weekdays only</option>
-                      <option value="weekly">Weekly (Mondays)</option>
-                      <option value="off">Off</option>
-                    </select>
-                  </div>
-                  <div class="space-y-2">
-                    <Label>Time</Label>
-                    <select v-model.number="digestHour" class="w-full rounded-md border bg-background px-3 py-2">
-                      <option v-for="h in 24" :key="h - 1" :value="h - 1">{{ formatHour(h - 1) }}</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="space-y-2">
-                  <Label>Include</Label>
-                  <div class="grid gap-2 sm:grid-cols-2">
-                    <label v-for="s in digestSectionDefs" :key="s.key" class="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        class="h-4 w-4 rounded t-border"
-                        :checked="hasSection(s.key)"
-                        @change="toggleSection(s.key, ($event.target as HTMLInputElement).checked)"
-                      />
-                      {{ s.label }}
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex justify-end">
-                <AppButton :disabled="isUpdating" @click="updatePreferences">Save preferences</AppButton>
-              </div>
-            </section>
-
-            <section class="form-section">
-              <h3 class="form-section__title type-card">Appearance</h3>
-              <p class="form-section__hint">Light, dark or auto, your tint, language and time zone</p>
-              <!-- The public style (Classic / Modern / Luxury) is the community's
-                   choice, made in the landing builder. -->
-              <AppAppearanceSettings />
-
-              <Separator />
-
-              <div class="space-y-2">
-                <Label>Language</Label>
-                <select
-                  v-model="preferencesForm.locale"
-                  class="w-full px-3 py-2 border rounded-md bg-background"
-                >
-                  <option value="en">English</option>
-                  <option value="es">Spanish</option>
-                  <option value="fr">French</option>
-                  <option value="de">German</option>
-                </select>
-              </div>
-
-              <div class="space-y-2">
-                <Label>Timezone</Label>
-                <select
-                  v-model="preferencesForm.timezone"
-                  class="w-full px-3 py-2 border rounded-md bg-background"
-                >
-                  <option value="America/New_York">Eastern Time</option>
-                  <option value="America/Chicago">Central Time</option>
-                  <option value="America/Denver">Mountain Time</option>
-                  <option value="America/Los_Angeles">Pacific Time</option>
-                  <option value="Europe/London">London</option>
-                  <option value="Europe/Paris">Paris</option>
-                  <option value="Asia/Tokyo">Tokyo</option>
-                </select>
-              </div>
-
-              <div class="flex justify-end">
-                <AppButton @click="updatePreferences" :disabled="isUpdating">
-                  Save Preferences
-                </AppButton>
-              </div>
-            </section>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <Label for="firstName">First Name</Label>
+            <AppInput id="firstName" v-model="profileForm.first_name" autocomplete="given-name" :disabled="isUpdating" />
           </div>
-        </AppTabPanels>
+          <div class="space-y-1.5">
+            <Label for="lastName">Last Name</Label>
+            <AppInput id="lastName" v-model="profileForm.last_name" autocomplete="family-name" :disabled="isUpdating" />
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <Label for="email">Email</Label>
+          <AppInput id="email" :model-value="user?.email" type="email" disabled />
+          <p class="type-meta">Primary email cannot be changed</p>
+        </div>
+        <Alert v-if="updateError" variant="destructive">
+          <Icon name="lucide:alert-circle" class="h-4 w-4" />
+          <div class="ml-2">{{ updateError }}</div>
+        </Alert>
+      </form>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
+        <AppButton type="submit" form="account-profile-form" :disabled="isUpdating">{{ isUpdating ? "Saving..." : "Save Changes" }}</AppButton>
+      </template>
+    </AppBottomSheet>
 
-        <!-- About — outside the tabs on purpose. Which build you are running is not
-             a preference, and iOS puts About at the bottom of Settings for the same
-             reason: it is the answer to "what am I looking at", not a setting. It
-             is the last group of the same surface, under every tab. -->
-        <section class="form-section mt-6 border-t border-[var(--theme-border-light)] pt-5">
-          <h3 class="form-section__title type-card">About</h3>
-          <p class="form-section__hint">Which build of HOA Connect you're running.</p>
+    <!-- Password -->
+    <AppBottomSheet :open="sheet === 'password'" title="Reset Password" size="sm" :confirm-discard="false" close-button @update:open="closeSheet">
+      <div class="space-y-3">
+        <p class="text-sm t-text-secondary">
+          We'll send a password reset link to <strong>{{ user?.email }}</strong>.
+        </p>
+        <p v-if="resetRequestSuccess" class="flex items-center gap-2 text-sm t-text" role="status">
+          <Icon name="lucide:check-circle" class="size-4 text-success" /> Password reset link sent! Check your email.
+        </p>
+        <Alert v-if="resetRequestError" variant="destructive">
+          <Icon name="lucide:alert-circle" class="h-4 w-4" />
+          <div class="ml-2">{{ resetRequestError }}</div>
+        </Alert>
+      </div>
+      <template #footer>
+        <AppButton type="button" :disabled="isRequestingReset" @click="requestPasswordReset">
+          <Icon :name="isRequestingReset ? 'lucide:loader-2' : 'lucide:mail'" class="size-4" :class="{ 'animate-spin': isRequestingReset }" />
+          {{ isRequestingReset ? "Sending..." : "Send Reset Link" }}
+        </AppButton>
+      </template>
+    </AppBottomSheet>
+
+    <!-- Connected accounts -->
+    <AppBottomSheet :open="sheet === 'connections'" title="Connected Accounts" description="Manage your OAuth connections" size="sm" :confirm-discard="false" close-button @update:open="closeSheet">
+      <AppGroupedList as="ul">
+        <li v-for="p in oauthProviders" :key="p.id" class="account-row">
+          <Icon :name="p.icon" class="size-5 shrink-0" />
+          <span class="min-w-0 flex-1">
+            <span class="type-card block">{{ p.label }}</span>
+            <span class="type-meta block">Not connected</span>
+          </span>
+          <AppButton variant="outline" size="sm" @click="connectOAuth(p.id)">Connect</AppButton>
+        </li>
+      </AppGroupedList>
+    </AppBottomSheet>
+
+    <!-- Notifications: master switch and the per-category matrix -->
+    <AppBottomSheet :open="sheet === 'notifications'" title="Notifications" description="Manage how you receive notifications" size="md" @update:open="closeSheet">
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="font-medium">Email notifications</p>
+            <p class="type-meta">Master switch — turn off to stop all notification emails.</p>
+          </div>
+          <AppSwitch v-model="emailMaster" aria-label="Email notifications" />
+        </div>
+        <AppGroupedList as="div" role="table" aria-label="Notification categories">
+          <div role="row" class="account-matrix account-matrix__head type-micro t-text-muted">
+            <span role="columnheader">Category</span>
+            <span role="columnheader" class="text-center">In-app</span>
+            <span role="columnheader" class="text-center">Email</span>
+          </div>
+          <div v-for="cat in notifCategories" :key="cat.key" role="row" class="account-matrix">
+            <span role="cell" class="text-sm">{{ cat.label }}</span>
+            <span role="cell" class="flex justify-center">
+              <AppSwitch :model-value="catBell(cat.key)" :aria-label="`${cat.label} in-app`" @update:model-value="(v: boolean) => setCatBell(cat.key, v)" />
+            </span>
+            <span role="cell" class="flex justify-center">
+              <AppSwitch :model-value="catEmail(cat.key)" :disabled="!emailMaster" :aria-label="`${cat.label} email`" @update:model-value="(v: boolean) => setCatEmail(cat.key, v)" />
+            </span>
+          </div>
+        </AppGroupedList>
+        <p class="type-meta">
+          "In-app" covers the notification bell and, if you turn them on, push notifications on your devices.
+        </p>
+      </div>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
+        <AppButton type="button" :disabled="isUpdating" @click="savePreferences">Save preferences</AppButton>
+      </template>
+    </AppBottomSheet>
+
+    <!-- Push notifications on this device -->
+    <AppBottomSheet :open="sheet === 'push'" title="Push notifications" description="Get notified on this device even when HOA Connect isn't open." size="sm" :confirm-discard="false" close-button @update:open="closeSheet">
+      <div class="space-y-4">
+        <template v-if="push.supported.value">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <p class="font-medium">Version</p>
-              <p class="text-sm text-muted-foreground">
-                The third number counts commits, so it moves with every deploy.
+              <p class="font-medium">Notifications on this device</p>
+              <p class="type-meta">
+                {{ push.subscribed.value ? "This device will receive push notifications." : "Turn on to receive notifications on this device." }}
               </p>
             </div>
-            <!-- Tabular figures so the number doesn't jitter between builds. -->
-            <span class="font-mono text-sm tabular-nums text-muted-foreground">{{ appVersion }}</span>
+            <AppButton size="sm" :variant="push.subscribed.value ? 'outline' : 'default'" :disabled="push.busy.value" @click="togglePush">
+              {{ push.subscribed.value ? "Turn off" : "Turn on" }}
+            </AppButton>
           </div>
+          <!-- A flat warning line (tinted glyph, quiet text), not a box. -->
+          <p v-if="push.permission.value === 'denied'" class="flex items-start gap-2 text-sm t-text-secondary">
+            <Icon name="lucide:alert-triangle" class="h-4 w-4 shrink-0 mt-0.5 text-warning" />
+            <span>Your browser is blocking notifications for this site. Allow them in your browser's site settings, then try again.</span>
+          </p>
+          <div v-if="push.subscribed.value" class="flex flex-wrap items-center gap-3">
+            <AppButton size="sm" variant="outline" :disabled="push.busy.value" @click="testPush">Send a test notification</AppButton>
+            <span v-if="pushTestMessage" class="type-meta">{{ pushTestMessage }}</span>
+          </div>
+        </template>
+        <div v-else-if="push.unsupportedReason.value === 'ios-install'" class="space-y-2 text-sm t-text-secondary">
+          <p class="font-medium t-text">Add HOA Connect to your Home Screen first</p>
+          <p>
+            On iPhone and iPad, notifications work once the app is installed. In Safari, tap the Share button, choose
+            <strong>Add to Home Screen</strong>, then open HOA Connect from your Home Screen and come back here.
+          </p>
+        </div>
+        <p v-else-if="push.unsupportedReason.value === 'ios-old'" class="text-sm t-text-secondary">
+          Notifications need iOS 16.4 or later. Update your device to turn them on.
+        </p>
+        <p v-else class="text-sm t-text-secondary">
+          This browser doesn't support push notifications. You'll still get everything in your notification bell and by email.
+        </p>
+      </div>
+    </AppBottomSheet>
 
-          <template v-if="releaseNote">
-            <Separator />
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="font-medium">What's new</p>
-                <p class="text-sm text-muted-foreground">{{ releaseNote.title }}</p>
-              </div>
-              <AppButton size="sm" variant="outline" @click="openWhatsNew()">View</AppButton>
+    <!-- Email digest -->
+    <AppBottomSheet :open="sheet === 'digest'" title="Email digest" description="A periodic summary of what's new in your community." size="sm" @update:open="closeSheet">
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="font-medium">Send me a digest</p>
+            <p class="type-meta">A daily or weekly roundup email.</p>
+          </div>
+          <AppSwitch v-model="digestEnabled" aria-label="Send me a digest" />
+        </div>
+        <template v-if="digestEnabled">
+          <div class="grid gap-3 grid-cols-2">
+            <div class="space-y-1.5">
+              <Label for="digest-cadence">Frequency</Label>
+              <select id="digest-cadence" v-model="digestCadence" class="w-full rounded-md border bg-background px-3 py-2">
+                <option value="daily">Every day</option>
+                <option value="weekdays">Weekdays only</option>
+                <option value="weekly">Weekly (Mondays)</option>
+                <option value="off">Off</option>
+              </select>
             </div>
-          </template>
-        </section>
-      </CardContent>
-    </AppCard>
+            <div class="space-y-1.5">
+              <Label for="digest-hour">Time</Label>
+              <select id="digest-hour" v-model.number="digestHour" class="w-full rounded-md border bg-background px-3 py-2">
+                <option v-for="h in 24" :key="h - 1" :value="h - 1">{{ formatHour(h - 1) }}</option>
+              </select>
+            </div>
+          </div>
+          <fieldset class="space-y-2">
+            <legend class="text-sm font-medium mb-2">Include</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label v-for="s in digestSectionDefs" :key="s.key" class="flex items-center gap-2 text-sm pointer-coarse:py-1">
+                <input
+                  type="checkbox"
+                  class="h-4 w-4 rounded t-border"
+                  :checked="hasSection(s.key)"
+                  @change="toggleSection(s.key, ($event.target as HTMLInputElement).checked)"
+                />
+                {{ s.label }}
+              </label>
+            </div>
+          </fieldset>
+        </template>
+      </div>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
+        <AppButton type="button" :disabled="isUpdating" @click="savePreferences">Save preferences</AppButton>
+      </template>
+    </AppBottomSheet>
+
+    <!-- Appearance: applies as you choose; the public style is the community's -->
+    <AppBottomSheet :open="sheet === 'appearance'" title="Appearance" description="Light, dark or auto, and your tint." size="sm" :confirm-discard="false" close-button @update:open="closeSheet">
+      <AppAppearanceSettings />
+    </AppBottomSheet>
+
+    <!-- Language and time zone -->
+    <AppBottomSheet :open="sheet === 'locale'" title="Language and time zone" size="sm" @update:open="closeSheet">
+      <div class="space-y-4">
+        <div class="space-y-1.5">
+          <Label for="account-locale">Language</Label>
+          <select id="account-locale" v-model="preferencesForm.locale" class="w-full px-3 py-2 border rounded-md bg-background">
+            <option v-for="l in LOCALES" :key="l.value" :value="l.value">{{ l.label }}</option>
+          </select>
+        </div>
+        <div class="space-y-1.5">
+          <Label for="account-timezone">Timezone</Label>
+          <select id="account-timezone" v-model="preferencesForm.timezone" class="w-full px-3 py-2 border rounded-md bg-background">
+            <option v-for="t in TIMEZONES" :key="t.value" :value="t.value">{{ t.label }}</option>
+          </select>
+        </div>
+      </div>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
+        <AppButton type="button" :disabled="isUpdating" @click="savePreferences">Save Preferences</AppButton>
+      </template>
+    </AppBottomSheet>
   </PageContainer>
 </template>
+
+<style scoped>
+/* AppGroupedRow's geometry, for the two rows it cannot draw (an avatar, a button at the end). */
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+  color: inherit;
+  text-align: left;
+}
+.account-row--button {
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.account-row--button:focus-visible {
+  outline: 2px solid var(--theme-accent-primary);
+  outline-offset: -2px;
+}
+.account-matrix {
+  display: grid;
+  grid-template-columns: 1fr 4rem 4rem;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.625rem calc(var(--card-inset) + 0.375rem);
+}
+.account-matrix__head {
+  padding-block: 0.5rem;
+}
+</style>
 
 <script setup lang="ts">
 import { assetImageUrl } from "#core/shared/asset-url";
 import { toast } from "vue-sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
+import { Alert } from "@/components/ui/alert";
 
 // A logged-in user's personal settings page is a WORKSPACE surface, so it wears
 // `theme-app` like every other settings screen. It used to fall through to the
@@ -521,13 +385,43 @@ const { updateProfile: updateUserProfile, requestPasswordReset: requestReset } =
   useDirectusUser();
 const config = useRuntimeConfig();
 
-// Tab management — the shared segmented control and its sliding panels.
-const tabItems = [
-  { value: "profile", label: "Profile" },
-  { value: "security", label: "Security" },
-  { value: "preferences", label: "Preferences" },
+// The settings shape: one sheet open at a time, named by its row.
+type SheetName = "profile" | "password" | "connections" | "notifications" | "push" | "digest" | "appearance" | "locale";
+const sheet = ref<SheetName | null>(null);
+const openSheet = (name: SheetName) => {
+  resetRequestSuccess.value = false;
+  resetRequestError.value = null;
+  updateError.value = null;
+  sheet.value = name;
+};
+const closeSheet = (open: boolean) => {
+  if (!open) sheet.value = null;
+};
+const fullName = computed(() => [user.value?.firstName, user.value?.lastName].filter(Boolean).join(" "));
+// The sheet starts from what is on file each time it opens.
+const openProfile = () => {
+  profileForm.value = { first_name: user.value?.firstName || "", last_name: user.value?.lastName || "" };
+  openSheet("profile");
+};
+const oauthProviders = [
+  { id: "github", label: "GitHub", icon: "lucide:github" },
+  { id: "google", label: "Google", icon: "lucide:mail" },
 ];
-const activeTab = ref("profile");
+const LOCALES = [
+  { value: "en", label: "English" },
+  { value: "es", label: "Spanish" },
+  { value: "fr", label: "French" },
+  { value: "de", label: "German" },
+];
+const TIMEZONES = [
+  { value: "America/New_York", label: "Eastern Time" },
+  { value: "America/Chicago", label: "Central Time" },
+  { value: "America/Denver", label: "Mountain Time" },
+  { value: "America/Los_Angeles", label: "Pacific Time" },
+  { value: "Europe/London", label: "London" },
+  { value: "Europe/Paris", label: "Paris" },
+  { value: "Asia/Tokyo", label: "Tokyo" },
+];
 
 // Loading states
 const isUpdating = ref(false);
@@ -538,13 +432,15 @@ const updateError = ref<string | null>(null);
 const resetRequestSuccess = ref(false);
 const resetRequestError = ref<string | null>(null);
 
+const localeSummary = computed(() =>
+  [LOCALES.find((l) => l.value === preferencesForm.value.locale)?.label, TIMEZONES.find((t) => t.value === preferencesForm.value.timezone)?.label]
+    .filter(Boolean)
+    .join(" · "),
+);
+
 // Avatar state
 const currentAvatarId = ref<string | null>(null);
 const avatarInput = ref<HTMLInputElement | null>(null);
-
-// Alert's cva typing only knows "default" | "destructive"; keep the existing
-// runtime value ("success") while satisfying the prop type.
-const successVariant = "success" as unknown as "default";
 
 // Avatar URL computed
 const avatarUrl = computed(() => {
@@ -649,6 +545,12 @@ const toggleSection = (key: DigestSection, on: boolean) => {
   const next = on ? [...new Set([...cur, key])] : cur.filter((k) => k !== key);
   notifPrefs.value = { ...notifPrefs.value, digest_sections: next };
 };
+
+const digestSummary = computed(() => {
+  if (!digestEnabled.value || digestCadence.value === "off") return "Off";
+  const when = { daily: "Every day", weekdays: "Weekdays", weekly: "Mondays" }[digestCadence.value] ?? "";
+  return `${when} at ${formatHour(digestHour.value)}`;
+});
 
 const formatHour = (h: number) => {
   const period = h < 12 ? "AM" : "PM";
@@ -767,6 +669,7 @@ const updateProfile = async () => {
     await refreshUser();
     updateSuccess.value = true;
     toast.success("Profile updated successfully!");
+    sheet.value = null;
   } catch (error: any) {
     updateError.value = error?.message || "Failed to update profile";
     toast.error(updateError.value || "Failed to update profile");
@@ -808,11 +711,18 @@ const updatePreferences = async () => {
       },
     });
     toast.success("Notification preferences saved");
+    return true;
   } catch (error) {
     toast.error("Failed to update preferences");
+    return false;
   } finally {
     isUpdating.value = false;
   }
+};
+
+// The sheets' Save: the same write, then the sheet closes on success.
+const savePreferences = async () => {
+  if (await updatePreferences()) sheet.value = null;
 };
 
 // OAuth connections

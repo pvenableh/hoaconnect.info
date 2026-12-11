@@ -13,6 +13,7 @@ definePageMeta({
 });
 
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
+const route = useRoute();
 const { fetchHousehold, submitChange, uploadLeaseDocument, requestDocumentUrl } = useChangeRequests();
 const { getAuthUrl } = useDirectusFiles();
 
@@ -265,190 +266,250 @@ const save = async () => {
   }
 };
 
+// ── The settings shape's helpers ──────────────────────────────────────────
+const nameOnFile = computed(() => [data.value?.member?.first_name, data.value?.member?.last_name].filter(Boolean).join(" ") || "No name on file");
+const pendingFacts = computed(() => {
+  const n = data.value?.pendingRequests?.length || 0;
+  return n ? [{ value: n, noun: n === 1 ? "change awaiting review" : "changes awaiting review", tone: "warn" as const }] : [];
+});
+
+// The Email sheet; the footer's "Preferences" link (and the unsubscribe page)
+// land on #email, which opens it.
+const emailOpen = ref(false);
+if (import.meta.client) {
+  onMounted(() => {
+    if (route.hash === "#email") emailOpen.value = true;
+  });
+  watch(() => route.hash, (h) => { if (h === "#email") emailOpen.value = true; });
+}
+
+interface Viewing {
+  kind: ChangeKind;
+  id: string;
+  title: string;
+  label: string;
+  pending: boolean;
+  fields: { label: string; value: string }[];
+}
+const viewing = ref<Viewing | null>(null);
+const openPetView = (p: any) => {
+  viewing.value = {
+    kind: "pet",
+    id: p.id,
+    title: p.name || "Pet",
+    label: p.name || "this pet",
+    pending: pendingTargetIds.value.has(p.id),
+    fields: [
+      { label: "Type", value: p.type ? p.type[0].toUpperCase() + p.type.slice(1) : "—" },
+      { label: "Breed", value: p.breed || "—" },
+      { label: "Weight", value: p.weight || "—" },
+    ],
+  };
+};
+// A vehicle with a change already waiting cannot be edited again (as before):
+// its row shows what is on file and keeps removal.
+const openVehicleView = (v: any) => {
+  viewing.value = {
+    kind: "vehicle",
+    id: v.id,
+    title: vehicleName(v) || "Vehicle",
+    label: vehicleName({ color: v.color, make: v.make, model: v.model }) || "this vehicle",
+    pending: true,
+    fields: [
+      { label: "License plate", value: v.license_plate || "—" },
+      { label: "Space", value: vehicleSpotLabel(v) || "None" },
+    ],
+  };
+};
+const removeViewing = async () => {
+  const v = viewing.value;
+  if (!v) return;
+  if (await requestRemoval(v.kind, v.id, v.label)) viewing.value = null;
+};
+const removeEditing = async () => {
+  const e = editor.value;
+  if (!e?.targetId) return;
+  const label = vehicleName({ color: e.fields.color, make: e.fields.make, model: e.fields.model }) || "this vehicle";
+  if (await requestRemoval(e.kind, e.targetId, label)) editor.value = null;
+};
+
 const requestRemoval = async (kind: ChangeKind, targetId: string, label: string) => {
-  if (!(await confirm({ title: `Request removal of ${label}?`, body: "An admin will review it.", confirmLabel: "Request Removal", destructive: true }))) return;
+  if (!(await confirm({ title: `Request removal of ${label}?`, body: "An admin will review it.", confirmLabel: "Request Removal", destructive: true }))) return false;
   try {
     await submitChange({ kind, action: "delete", targetId });
     toast.success("Removal submitted for review");
     await refresh();
+    return true;
   } catch (e: any) {
     toast.error(e?.data?.message || "Couldn't submit removal");
+    return false;
   }
 };
 </script>
 
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
+    <!-- The settings shape (plan-ux-rollout D5): grouped inset rows, each opening
+         the sheet that changes it. Every change is still a request the board reviews. -->
     <PageContainer class="space-y-6">
-      <header class="space-y-1">
-        <h1 class="text-2xl font-semibold t-text">My household</h1>
-        <p class="t-text-muted text-sm">
-          Keep your {{ householdBlurb }} up to date.
-          Changes are sent to your community manager for review.
-        </p>
-      </header>
+      <AppPageHeader
+        title="My household"
+        :description="`Keep your ${householdBlurb} up to date. Changes are sent to your community manager for review.`"
+        :facts="pendingFacts"
+        :more="[{ label: 'Account settings', icon: 'lucide:user-cog', to: '/account' }]"
+      />
 
-      <div
-        v-if="data?.pendingRequests?.length"
-        class="rounded-xl border border-warning/30 bg-warning/10 t-text px-4 py-3 text-sm flex items-center gap-2"
-      >
-        <Icon name="i-lucide-clock" class="size-4 text-warning shrink-0" />
-        You have {{ data.pendingRequests.length }} change{{ data.pendingRequests.length > 1 ? "s" : "" }} awaiting review.
-      </div>
-
-      <div v-if="pending" class="t-text-muted text-sm">Loading…</div>
+      <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading your household" /></div>
 
       <template v-else>
-        <!-- Name on file -->
-        <section class="ios-card p-5" data-profile-name>
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <h2 class="font-medium flex items-center gap-2">
-                Name
-                <span v-if="pendingKinds.has('name')" class="type-micro text-warning">· pending review</span>
-              </h2>
-              <!-- allow-bare-empty: a field value on the profile, not an empty collection -->
-              <p class="t-text-muted text-sm mt-1">
-                {{ [data?.member?.first_name, data?.member?.last_name].filter(Boolean).join(" ") || "No name on file." }}
-              </p>
-              <p class="t-text-muted text-xs mt-1">The name your neighbors see in this community.</p>
-            </div>
-            <AppButton variant="outline" size="sm" @click="openName">Edit</AppButton>
-          </div>
-        </section>
-
-        <!-- Contact -->
-        <section class="ios-card p-5">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <h2 class="font-medium flex items-center gap-2">
-                Contact
-                <span v-if="pendingKinds.has('contact')" class="text-[11px] uppercase tracking-wide text-amber-600">· pending review</span>
-              </h2>
-              <p class="t-text-muted text-sm mt-1">
-                {{ data?.member?.email }}<span v-if="data?.member?.phone"> · {{ data.member.phone }}</span>
-              </p>
-            </div>
-            <AppButton variant="outline" size="sm" @click="openContact">Edit</AppButton>
-          </div>
-        </section>
-
-        <!-- Mailing address -->
-        <section class="ios-card p-5">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <h2 class="font-medium flex items-center gap-2">
-                Mailing address
-                <span v-if="pendingKinds.has('mailing_address')" class="text-[11px] uppercase tracking-wide text-amber-600">· pending review</span>
-              </h2>
-              <p class="t-text-muted text-sm mt-1">
-                {{ fmtAddress(data?.member?.mailing_address) || "No separate mailing address on file." }}
-              </p>
-            </div>
-            <AppButton variant="outline" size="sm" @click="openMailing">Edit</AppButton>
-          </div>
+        <!-- On file: name, contact, mailing address -->
+        <section class="space-y-2" aria-labelledby="profile-on-file">
+          <h2 id="profile-on-file" class="type-meta px-4">On file</h2>
+          <AppGroupedList as="ul">
+            <li data-profile-name>
+              <AppGroupedRow
+                button
+                title="Name"
+                :meta="pendingKinds.has('name') ? `${nameOnFile} · Pending review` : `${nameOnFile} · What your neighbors see`"
+                @click="openName"
+              />
+            </li>
+            <li>
+              <AppGroupedRow
+                button
+                title="Contact"
+                :meta="[data?.member?.email, data?.member?.phone, pendingKinds.has('contact') ? 'Pending review' : null].filter(Boolean).join(' · ')"
+                @click="openContact"
+              />
+            </li>
+            <li>
+              <AppGroupedRow
+                button
+                title="Mailing address"
+                :meta="[fmtAddress(data?.member?.mailing_address) || 'No separate mailing address', pendingKinds.has('mailing_address') ? 'Pending review' : null].filter(Boolean).join(' · ')"
+                @click="openMailing"
+              />
+            </li>
+          </AppGroupedList>
         </section>
 
         <!-- Vehicles -->
-        <section v-if="vehiclesEnabled" class="ios-card p-5">
-          <div class="flex items-center justify-between gap-4 mb-3">
-            <h2 class="font-medium">Vehicles</h2>
-            <AppButton variant="outline" size="sm" @click="openAddVehicle">
-              <Icon name="i-lucide-plus" class="size-4" /> Add vehicle
-            </AppButton>
-          </div>
-          <ul v-if="data?.vehicles?.length" class="divide-y t-border">
-            <li v-for="v in data.vehicles" :key="v.id" class="py-2.5 flex items-center justify-between gap-3">
-              <div class="text-sm">
-                <span class="font-medium">{{ vehicleName(v) || "Vehicle" }}</span>
-                <span class="t-text-muted"
-                  ><template v-if="v.license_plate"> · {{ v.license_plate }}</template
-                  ><template v-if="vehicleSpotLabel(v)"> · {{ vehicleSpotLabel(v) }}</template></span
-                >
-                <span v-if="pendingTargetIds.has(v.id)" class="text-[11px] uppercase tracking-wide text-amber-600"> · pending</span>
-              </div>
-              <span class="flex shrink-0 gap-1">
-                <AppButton variant="ghost" size="sm" :disabled="pendingTargetIds.has(v.id)" @click="openEditVehicle(v)">Edit</AppButton>
-                <AppButton variant="ghost" size="sm" @click="requestRemoval('vehicle', v.id, vehicleName({ color: v.color, make: v.make, model: v.model }) || 'this vehicle')">Remove</AppButton>
-              </span>
+        <section v-if="vehiclesEnabled" class="space-y-2" aria-labelledby="profile-vehicles">
+          <h2 id="profile-vehicles" class="type-meta px-4">Vehicles</h2>
+          <AppGroupedList as="ul">
+            <li v-for="v in data?.vehicles || []" :key="v.id" :data-vehicle="v.id">
+              <AppGroupedRow
+                button
+                :title="vehicleName(v) || 'Vehicle'"
+                :meta="[v.license_plate, vehicleSpotLabel(v), pendingTargetIds.has(v.id) ? 'Pending review' : null].filter(Boolean).join(' · ') || undefined"
+                @click="pendingTargetIds.has(v.id) ? openVehicleView(v) : openEditVehicle(v)"
+              />
             </li>
-          </ul>
-          <p v-else class="t-text-muted text-sm">No vehicles on file.</p>
+            <li>
+              <AppGroupedRow button accent icon="lucide:plus" title="Add a vehicle" @click="openAddVehicle" />
+            </li>
+          </AppGroupedList>
         </section>
 
         <!-- Pets -->
-        <section v-if="petsEnabled" class="ios-card p-5">
-          <div class="flex items-center justify-between gap-4 mb-3">
-            <h2 class="font-medium">Pets</h2>
-            <AppButton variant="outline" size="sm" @click="openAddPet">
-              <Icon name="i-lucide-plus" class="size-4" /> Add pet
-            </AppButton>
-          </div>
-          <ul v-if="data?.pets?.length" class="divide-y t-border">
-            <li v-for="p in data.pets" :key="p.id" class="py-2.5 flex items-center justify-between gap-3">
-              <div class="text-sm">
-                <span class="font-medium">{{ p.name || "Pet" }}</span>
-                <span class="t-text-muted"
-                  ><template v-if="p.type"> · {{ p.type }}</template
-                  ><template v-if="p.breed"> · {{ p.breed }}</template></span
-                >
-                <span v-if="pendingTargetIds.has(p.id)" class="text-[11px] uppercase tracking-wide text-amber-600"> · pending</span>
-              </div>
-              <AppButton variant="ghost" size="sm" @click="requestRemoval('pet', p.id, p.name || 'this pet')">Remove</AppButton>
+        <section v-if="petsEnabled" class="space-y-2" aria-labelledby="profile-pets">
+          <h2 id="profile-pets" class="type-meta px-4">Pets</h2>
+          <AppGroupedList as="ul">
+            <li v-for="p in data?.pets || []" :key="p.id" :data-pet="p.id">
+              <AppGroupedRow
+                button
+                :title="p.name || 'Pet'"
+                :meta="[p.type, p.breed, pendingTargetIds.has(p.id) ? 'Pending review' : null].filter(Boolean).join(' · ') || undefined"
+                @click="openPetView(p)"
+              />
             </li>
-          </ul>
-          <p v-else class="t-text-muted text-sm">No pets on file.</p>
+            <li>
+              <AppGroupedRow button accent icon="lucide:plus" title="Add a pet" @click="openAddPet" />
+            </li>
+          </AppGroupedList>
         </section>
 
-        <!-- Leases -->
-        <section v-if="showLeases" class="ios-card p-5">
-          <div class="flex items-center justify-between gap-4 mb-3">
-            <h2 class="font-medium">Leases</h2>
-            <AppButton v-if="ownedUnits.length" variant="outline" size="sm" @click="openLease">
-              <Icon name="i-lucide-plus" class="size-4" /> Report a lease
-            </AppButton>
-          </div>
-          <ul v-if="leases.length || pendingLeases.length" class="divide-y t-border">
-            <li v-for="l in leases" :key="l.id" class="py-2.5 flex items-center justify-between gap-3">
-              <div class="text-sm min-w-0">
-                <span class="font-medium">Unit {{ l.unit?.unit_number || "—" }}</span>
-                <span class="t-text-muted"> · {{ leaseTenant(l) }} · {{ leaseDay(l.start_date) }}<template v-if="l.end_date"> – {{ leaseDay(l.end_date) }}</template></span>
-              </div>
-              <a
-                v-if="l.document"
-                :href="getAuthUrl(l.document) || ''"
-                target="_blank"
-                rel="noopener"
-                class="text-xs t-text-accent hover:underline shrink-0 inline-flex items-center gap-1"
+        <!-- Leases: an owner reports that a unit is rented -->
+        <section v-if="showLeases" class="space-y-2" aria-labelledby="profile-leases">
+          <h2 id="profile-leases" class="type-meta px-4">Leases</h2>
+          <AppGroupedList as="ul">
+            <li v-for="l in leases" :key="l.id">
+              <AppGroupedRow
+                :title="`Unit ${l.unit?.unit_number || '—'}`"
+                :meta="`${leaseTenant(l)} · ${leaseDay(l.start_date)}${l.end_date ? ` – ${leaseDay(l.end_date)}` : ''}`"
               >
-                <Icon name="i-lucide-paperclip" class="size-3.5" /> Lease
-              </a>
+                <template v-if="l.document" #trailing>
+                  <a :href="getAuthUrl(l.document) || ''" target="_blank" rel="noopener" class="profile-lease-link type-meta t-text-accent">
+                    <Icon name="i-lucide-paperclip" class="size-3.5" /> Lease
+                  </a>
+                </template>
+              </AppGroupedRow>
             </li>
-            <li v-for="r in pendingLeases" :key="r.id" class="py-2.5 flex items-center justify-between gap-3">
-              <div class="text-sm min-w-0">
-                <span class="font-medium">{{ leaseRequestLine(r.payload) }}</span>
-                <span class="type-micro text-amber-600"> · pending review</span>
-              </div>
-              <a
-                :href="requestDocumentUrl(r.id)"
-                target="_blank"
-                rel="noopener"
-                class="text-xs t-text-accent hover:underline shrink-0 inline-flex items-center gap-1"
-              >
-                <Icon name="i-lucide-paperclip" class="size-3.5" /> Lease
-              </a>
+            <li v-for="r in pendingLeases" :key="r.id">
+              <AppGroupedRow :title="leaseRequestLine(r.payload)" meta="Pending review">
+                <template #trailing>
+                  <a :href="requestDocumentUrl(r.id)" target="_blank" rel="noopener" class="profile-lease-link type-meta t-text-accent">
+                    <Icon name="i-lucide-paperclip" class="size-3.5" /> Lease
+                  </a>
+                </template>
+              </AppGroupedRow>
             </li>
-          </ul>
-          <p v-else class="t-text-muted text-sm">
+            <li v-if="ownedUnits.length">
+              <AppGroupedRow button accent icon="lucide:plus" title="Report a lease" @click="openLease" />
+            </li>
+          </AppGroupedList>
+          <p v-if="ownedUnits.length && !leases.length && !pendingLeases.length" class="type-meta px-4">
             Renting out your unit? Report the lease here. Once it's approved, it's on your unit and your tenant is invited to join.
           </p>
         </section>
       </template>
 
       <!-- Email: community mail, bounces, what's always sent, notifications.
-           The footer's "Preferences" link lands here (#email). -->
-      <ProfileEmailPreferences :org-id="selectedOrgId" :org-name="currentOrg?.organization?.name" />
+           The footer's "Preferences" link lands here (#email) and opens the sheet. -->
+      <section class="space-y-2" aria-labelledby="profile-email">
+        <h2 id="profile-email" class="type-meta px-4">Email</h2>
+        <AppGroupedList as="ul">
+          <li>
+            <AppGroupedRow
+              button
+              title="Email and notifications"
+              meta="Community email, what's always sent, notifications"
+              data-testid="profile-email-open"
+              @click="emailOpen = true"
+            />
+          </li>
+        </AppGroupedList>
+      </section>
     </PageContainer>
+
+    <AppBottomSheet
+      v-model:open="emailOpen"
+      title="Email"
+      :description="`What ${currentOrg?.organization?.name || 'your community'} sends you, and what you're notified about.`"
+      size="md"
+      :confirm-discard="false"
+      close-button
+    >
+      <ProfileEmailPreferences :org-id="selectedOrgId" :org-name="currentOrg?.organization?.name" />
+    </AppBottomSheet>
+
+    <!-- A pet, or a vehicle with a change waiting: what is on file, and removal -->
+    <AppBottomSheet
+      :open="!!viewing"
+      :title="viewing?.title"
+      size="sm"
+      :confirm-discard="false"
+      @update:open="(v) => { if (!v) viewing = null; }"
+    >
+      <AppGroupedList v-if="viewing" as="dl">
+        <AppGroupedField v-for="f in viewing.fields" :key="f.label" :label="f.label" :value="f.value" />
+      </AppGroupedList>
+      <p v-if="viewing?.pending" class="type-meta mt-3">A change to this is waiting for review.</p>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="viewing = null">Close</AppButton>
+        <AppButton v-if="viewing" type="button" variant="destructive" @click="removeViewing">Request removal</AppButton>
+      </template>
+    </AppBottomSheet>
 
     <!-- Edit / add dialog -->
     <AppBottomSheet
@@ -575,9 +636,27 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
         </form>
 
         <template #footer>
+          <AppButton
+            v-if="editor?.kind === 'vehicle' && editor.action === 'update' && editor.targetId"
+            type="button"
+            variant="ghost"
+            class="text-destructive mr-auto"
+            @click="removeEditing"
+          >
+            Request removal
+          </AppButton>
           <AppButton type="button" variant="ghost" @click="editor = null">Cancel</AppButton>
           <AppButton type="submit" form="profile-section-form" :disabled="!canSave">{{ saving ? "Submitting…" : "Submit for review" }}</AppButton>
         </template>
     </AppBottomSheet>
   </div>
 </template>
+
+<style scoped>
+.profile-lease-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+</style>
