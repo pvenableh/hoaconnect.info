@@ -34,7 +34,7 @@ import { findRawTypeSizes } from "./lib/audit-matchers";
  * 2026-12-11 (UX rollout W1.6) — **252**: a meeting's board attendee is `type-micro`, not `text-[10px]`.
  * 2026-12-11 (UX rollout W3.3) — **249**: the ledger's rows read `type-card` / `type-meta`, no `text-[11px]` tags.
  */
-const BASELINE = 239;
+const BASELINE = 236;
 
 runFileAudit({
   name: "type-scale",
