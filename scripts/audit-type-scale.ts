@@ -31,8 +31,9 @@ import { findRawTypeSizes } from "./lib/audit-matchers";
  * BackLink wear `type-micro` instead of `text-[11px]` tracked caps.
  *
  * 2026-12-11 (UX rollout W1.3) — **253**: the requests list's urgent tag drops `text-[10px]`.
+ * 2026-12-11 (UX rollout W1.6) — **252**: a meeting's board attendee is `type-micro`, not `text-[10px]`.
  */
-const BASELINE = 253;
+const BASELINE = 252;
 
 runFileAudit({
   name: "type-scale",

@@ -1,13 +1,8 @@
 <script setup lang="ts">
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { agendaItems, meetingPlainText } from "#core/shared/meetings/agenda-order";
 import type { MeetingAttachment } from "#core/shared/meetings/files";
 import { formatBytes } from "#core/shared/support/attachments";
+import { groupByMonth } from "#core/shared/month-groups";
 
 type MeetingFile = Omit<MeetingAttachment, "linkId">;
 
@@ -61,6 +56,32 @@ const past = computed(() =>
     (m: any) => !(m.meeting_date && new Date(m.meeting_date) >= now.value && m.status !== "completed")
   )
 );
+
+// Phones and desk alike: one grouped list per month (docs/plan-ux-rollout.md
+// W1.6), soonest first for what is coming, latest first for what is past.
+const thisYear = new Date().getFullYear();
+const upcomingMonths = computed(() => groupByMonth(upcoming.value, (m: any) => m.meeting_date, { currentYear: thisYear, undatedLabel: "No date set" }));
+const pastSorted = computed(() =>
+  [...past.value].sort((a: any, b: any) => (Date.parse(b.meeting_date ?? "") || 0) - (Date.parse(a.meeting_date ?? "") || 0))
+);
+const pastMonths = computed(() => groupByMonth(pastSorted.value, (m: any) => m.meeting_date, { currentYear: thisYear, undatedLabel: "No date set" }));
+
+// One line under a meeting's title: when, where, and what it carries.
+const metaOf = (m: any, isPast: boolean) => {
+  const bits = [formatDateTime(m.meeting_date)];
+  if (!isPast && m.location) bits.push(m.location);
+  if (isPast && m.minutes) bits.push("Minutes");
+  if (isPast && m.recording_url) bits.push("Recording");
+  const files = filesOf(m).length;
+  if (files) bits.push(`${files} ${files === 1 ? "file" : "files"}`);
+  const decks = decksOf(m).length;
+  if (decks) bits.push(decks === 1 ? "Presentation" : `${decks} presentations`);
+  return bits.join(" · ");
+};
+
+// RSVP: the home's sheet ("Are you coming?" around HomeRsvp), opened from a row.
+// HomeRsvp reads the meeting's RSVPs when it mounts, so nothing is read until asked.
+const rsvpId = ref<string | null>(null);
 
 const formatDateTime = (d?: string | null) => {
   if (!d) return "No date set";
@@ -120,61 +141,43 @@ useMarkItemRead("hoa_meetings", () =>
           description="Notices, agendas, minutes and recordings for your community."
         />
 
-        <section v-if="upcoming.length" class="space-y-3">
-          <h2 class="type-micro t-text-secondary">Upcoming</h2>
-          <!-- The cards get their own container so `.stagger-item`'s :nth-child
-               counts cards and starts the first one at 0ms; as direct children of
-               the section the <h2> would have taken the first slot. -->
-          <div class="grid gap-3">
-          <button
-            v-for="m in upcoming"
-            :key="m.id"
-            class="stagger-item ios-card p-4 w-full text-left ios-press"
-            @click="openDetail(m)"
-          >
-            <div class="flex items-center gap-2">
-              <Icon :name="'i-lucide-' + (TYPE_ICONS[m.type] || 'users')" class="size-4 t-accent-app" />
-              <h3 class="font-semibold t-text">{{ m.title }}</h3>
-            </div>
-            <p class="text-sm t-text-muted mt-1">
-              <Icon name="i-lucide-calendar" class="size-3.5 inline align-[-0.2em] mr-1" />
-              {{ formatDateTime(m.meeting_date) }}
-              <span v-if="m.location"> · {{ m.location }}</span>
-            </p>
-            <p v-if="filesOf(m).length" class="mt-1 text-xs t-text-muted">
-              <Icon name="i-lucide-paperclip" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}
-            </p>
-            <p v-if="decksOf(m).length" class="mt-1 text-xs t-text-muted">
-              <Icon name="lucide:presentation" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}
-            </p>
-          </button>
+        <section v-if="upcoming.length" class="space-y-3" data-testid="meetings-upcoming">
+          <h2 class="type-section">Upcoming</h2>
+          <div v-for="g in upcomingMonths" :key="`up-${g.key}`" class="space-y-1.5">
+            <h3 class="type-meta px-4" data-testid="meetings-month">{{ g.label }}</h3>
+            <AppGroupedList as="ul">
+              <li v-for="m in g.items" :key="m.id" class="meeting-row" data-record-row>
+                <button type="button" class="meeting-row__open ios-press" @click="openDetail(m)">
+                  <Icon :name="'i-lucide-' + (TYPE_ICONS[m.type] || 'users')" class="size-4 shrink-0 t-accent-app" aria-hidden="true" />
+                  <span class="min-w-0 flex-1">
+                    <span class="type-card block truncate">{{ m.title }}</span>
+                    <span class="type-meta block truncate">{{ metaOf(m, false) }}</span>
+                  </span>
+                </button>
+                <AppButton size="sm" variant="outline" class="shrink-0" :aria-label="`RSVP to ${m.title}`" data-testid="meeting-rsvp" @click="rsvpId = String(m.id)">
+                  RSVP
+                </AppButton>
+              </li>
+            </AppGroupedList>
           </div>
         </section>
 
-        <section v-if="past.length" class="space-y-3">
-          <h2 class="type-micro t-text-secondary">Past</h2>
-          <div class="grid gap-3">
-          <button
-            v-for="m in past"
-            :key="m.id"
-            class="stagger-item ios-card p-4 w-full text-left ios-press"
-            @click="openDetail(m)"
-          >
-            <div class="flex items-center gap-2">
-              <Icon :name="'i-lucide-' + (TYPE_ICONS[m.type] || 'users')" class="size-4 t-text-muted" />
-              <h3 class="font-semibold t-text">{{ m.title }}</h3>
-            </div>
-            <p class="text-sm t-text-muted mt-1">
-              <Icon name="i-lucide-calendar" class="size-3.5 inline align-[-0.2em] mr-1" />
-              {{ formatDateTime(m.meeting_date) }}
-            </p>
-            <div class="flex items-center gap-3 mt-1 text-xs t-text-muted">
-              <span v-if="m.minutes"><Icon name="i-lucide-file-text" class="size-3.5 inline align-[-0.2em] mr-0.5" />Minutes</span>
-              <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline align-[-0.2em] mr-0.5" />Recording</span>
-              <span v-if="filesOf(m).length"><Icon name="i-lucide-paperclip" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}</span>
-              <span v-if="decksOf(m).length"><Icon name="lucide:presentation" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}</span>
-            </div>
-          </button>
+        <section v-if="past.length" class="space-y-3" data-testid="meetings-past">
+          <h2 class="type-section">Past</h2>
+          <div v-for="g in pastMonths" :key="`past-${g.key}`" class="space-y-1.5">
+            <h3 class="type-meta px-4" data-testid="meetings-month">{{ g.label }}</h3>
+            <AppGroupedList as="ul">
+              <li v-for="m in g.items" :key="m.id" class="meeting-row" data-record-row>
+                <button type="button" class="meeting-row__open ios-press" @click="openDetail(m)">
+                  <Icon :name="'i-lucide-' + (TYPE_ICONS[m.type] || 'users')" class="size-4 shrink-0 t-text-muted" aria-hidden="true" />
+                  <span class="min-w-0 flex-1">
+                    <span class="type-card block truncate">{{ m.title }}</span>
+                    <span class="type-meta block truncate">{{ metaOf(m, true) }}</span>
+                  </span>
+                  <Icon name="lucide:chevron-right" class="size-4 shrink-0 t-text-muted" aria-hidden="true" />
+                </button>
+              </li>
+            </AppGroupedList>
           </div>
         </section>
 
@@ -192,14 +195,20 @@ useMarkItemRead("hoa_meetings", () =>
         </div>
       </PageContainer>
 
-    <Dialog v-model:open="showDetail">
-      <AppDialogContent v-if="selected" class="ui-kit max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{{ selected.title }}</DialogTitle>
-          <DialogDescription>{{ formatDateTime(selected.meeting_date) }}</DialogDescription>
-        </DialogHeader>
+    <!-- The meeting, as a sheet (a centred dialog at the desk). -->
+    <AppBottomSheet
+      v-model:open="showDetail"
+      :title="selected?.title ?? 'Meeting'"
+      :description="selected ? formatDateTime(selected.meeting_date) : undefined"
+      size="lg"
+      :confirm-discard="false"
+    >
+        <div v-if="selected" class="space-y-5 py-2" data-testid="meeting-detail">
+          <div v-if="upcoming.some((m: any) => m.id === selected.id)" data-testid="meeting-detail-rsvp">
+            <h4 class="type-micro t-text-secondary">Are you coming?</h4>
+            <HomeRsvp :meeting-id="String(selected.id)" />
+          </div>
 
-        <div class="space-y-5 py-2">
           <div v-if="selected.location || selected.virtual_url" class="text-sm t-text-secondary space-y-1">
             <p v-if="selected.location"><Icon name="i-lucide-map-pin" class="size-4 inline align-[-0.2em] mr-1" />{{ selected.location }}</p>
             <p v-if="selected.virtual_url">
@@ -277,7 +286,7 @@ useMarkItemRead("hoa_meetings", () =>
               <li v-for="a in selected.attendees" :key="a.id" class="flex items-center justify-between text-sm">
                 <span class="t-text">{{ memberName(a.hoa_member) }}</span>
                 <span class="flex items-center gap-2">
-                  <span v-if="a.is_board_member" class="rounded-md px-2 py-0.5 text-[10px] font-medium t-bg-accent/20 t-text-accent">
+                  <span v-if="a.is_board_member" class="type-micro t-text-accent">
                     {{ a.role_at_meeting || "Board" }}
                   </span>
                   <span class="text-xs t-text-muted capitalize">{{ a.attendance }}</span>
@@ -286,7 +295,30 @@ useMarkItemRead("hoa_meetings", () =>
             </ul>
           </div>
         </div>
-      </AppDialogContent>
-    </Dialog>
+    </AppBottomSheet>
+
+    <AppBottomSheet :open="!!rsvpId" title="Are you coming?" :confirm-discard="false" @update:open="(v: boolean) => !v && (rsvpId = null)">
+      <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" />
+    </AppBottomSheet>
   </div>
 </template>
+
+<style scoped>
+/* A row: the meeting opens from its title; RSVP sits beside it, not inside it. */
+.meeting-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-right: calc(var(--card-inset) + 0.375rem);
+}
+.meeting-row__open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0 0.75rem calc(var(--card-inset) + 0.375rem);
+  text-align: left;
+  color: inherit;
+}
+</style>
