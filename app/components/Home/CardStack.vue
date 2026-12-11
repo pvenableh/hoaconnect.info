@@ -421,13 +421,22 @@ async function toggleFan() {
 
 /* ---- the one-time hint ---------------------------------------------------------------- */
 
+// Once per mount: the hint's line may stay up for the visit, the nudge does not repeat.
+let nudged = false;
 onMounted(() => {
   watch(
     () => [props.hint, top.value?.key] as const,
     ([hint, key]) => {
-      if (!hint || !key || reduced()) return;
+      if (!hint || !key || nudged) return;
+      // Reduced motion: no nudge; the line alone is the hint, and it counts as shown.
+      if (reduced()) {
+        nudged = true;
+        emit("hinted");
+        return;
+      }
       const el = els.get(key);
       if (!el || typeof el.animate !== "function") return;
+      nudged = true;
       setTimeout(() => {
         if (!el.isConnected || drag) return;
         el.animate(

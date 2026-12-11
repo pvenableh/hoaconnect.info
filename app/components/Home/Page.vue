@@ -85,6 +85,8 @@ const requestPanel = useAppSlideOver("request");
 const { proposeFromNotice, proposingId } = useDirectorLayer();
 const stackApi = homeNeeds.stackApi;
 
+/** A sentence for the live region: no full stop after a title's own "?" or "!". */
+const said = (t: string) => (/[.?!]$/.test(t) ? t : `${t}.`);
 const idOf = (key: string) => key.slice(key.indexOf(":") + 1);
 const itemOf = (key: string) => needs.all.value.find((i) => i.key === key) ?? needs.listOnly.value.find((i) => i.key === key) ?? null;
 
@@ -126,6 +128,15 @@ function openSheet(item: NeedItem) {
   }
 }
 
+/** RSVP can be changed while the sheet is open; the card leaves once it closes with an answer. */
+const rsvpAnswered = ref(false);
+function onRsvpClosed() {
+  rsvpId.value = null;
+  if (rsvpAnswered.value) sheetDone();
+  else sheetClosed();
+  rsvpAnswered.value = false;
+}
+
 /** A sheet wrote its change: the card leaves (nothing to undo here; the write is done). */
 function sheetDone() {
   const key = sheetFor.value;
@@ -133,7 +144,7 @@ function sheetDone() {
   if (key) {
     const item = itemOf(key);
     needs.complete(key, { committed: true });
-    live.value = item ? `Done: ${item.title}.` : "Done.";
+    live.value = item ? said(`Done: ${item.title}`) : "Done.";
   }
 }
 function sheetClosed() {
@@ -154,8 +165,8 @@ function onDo(key: string) {
   }
   if (item.verb.kind === "sheet") return openSheet(item);
   needs.complete(key);
-  live.value = `Done: ${item.title}. Undo is available.`;
-  toast(`${item.verb.label}: ${item.title}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
+  live.value = `${said(`Done: ${item.title}`)} Undo is available.`;
+  toast(item.title.startsWith(item.verb.label) ? item.title : `${item.verb.label}: ${item.title}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
 }
 
 function onLater(key: string) {
@@ -164,12 +175,12 @@ function onLater(key: string) {
   const last = needs.lastAction.value;
   const snoozed = last?.kind === "later" && last.snoozed;
   live.value = item ? `${item.title}: ${snoozed ? "hidden until tomorrow" : "moved to the bottom"}.` : "";
-  if (snoozed) toast(`Hidden until tomorrow: ${item?.title ?? "card"}`, { action: { label: "Undo", onClick: () => onUndo() } });
+  if (snoozed) toast(`Hidden until tomorrow: ${item?.title ?? "card"}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
 }
 
 function onUndo() {
   const back = needs.undo();
-  live.value = back ? `Back: ${back.item.title}.` : "Nothing to undo.";
+  live.value = back ? said(`Back: ${back.item.title}`) : "Nothing to undo.";
 }
 
 /* Proposal review: the admin assistant's row, in a sheet. */
@@ -220,13 +231,22 @@ const suggestion = computed(() =>
 );
 
 /* ---- The one-time swipe hint (owner decision iv) ------------------------ */
+// Decided once per visit: the nudge runs once and is recorded on the account,
+// but the line stays for the rest of this visit so it can be read.
 const account = useAccountAppPrefs();
-const hinted = ref(false);
-const showHint = computed(
-  () => account.settled.value && !hinted.value && !account.prefs.value?.home?.hinted && needs.settled.value && stackItems.value.length > 0,
+const hintThisVisit = ref<boolean | null>(null);
+watch(
+  () => account.settled.value && needs.settled.value && stackItems.value.length > 0,
+  (ready) => {
+    if (ready && hintThisVisit.value === null) hintThisVisit.value = !account.prefs.value?.home?.hinted;
+  },
+  { immediate: true },
 );
+const showHint = computed(() => hintThisVisit.value === true && stackItems.value.length > 0);
+let hintRecorded = false;
 function onHinted() {
-  hinted.value = true;
+  if (hintRecorded) return;
+  hintRecorded = true;
   if (account.prefs.value) account.prefs.value = { ...account.prefs.value, home: { ...account.prefs.value.home, hinted: true } };
   $fetch("/api/user/app-prefs", { method: "PATCH", body: { home: { hinted: true } } }).catch(() => {});
 }
@@ -289,6 +309,13 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
         </template>
         <template #empty>
           <HomeCaughtUp :line="caught" :suggestion="suggestion" />
+          <!-- The last card's Undo stays reachable once the stack is empty. -->
+          <div v-if="needs.canUndo.value" class="mt-2 flex justify-end">
+            <AppButton variant="ghost" size="sm" class="min-h-11" data-testid="home-stack-undo" @click="onUndo">
+              <Icon name="lucide:undo-2" class="size-4" />
+              Undo
+            </AppButton>
+          </div>
         </template>
         <template #hint>
           <p class="mt-2 px-1 text-xs t-text-muted" data-testid="home-swipe-hint">Swipe right to do it, left for later. The buttons do the same.</p>
@@ -354,8 +381,8 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <!-- The sheets the cards open. -->
     <HomePaySheet :charge-id="payId" @paid="sheetDone" @close="(payId = null), sheetClosed()" />
     <HomeVoteSheet :poll-id="voteId" @voted="sheetDone" @close="(voteId = null), sheetClosed()" />
-    <AppBottomSheet :open="!!rsvpId" title="Are you coming?" @update:open="(v: boolean) => !v && ((rsvpId = null), sheetClosed())">
-      <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" />
+    <AppBottomSheet :open="!!rsvpId" title="Are you coming?" @update:open="(v: boolean) => !v && onRsvpClosed()">
+      <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" @answered="rsvpAnswered = true" />
     </AppBottomSheet>
     <HomeSignSheet
       :open="!!signForm"

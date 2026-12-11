@@ -8,6 +8,8 @@ import { toast } from "vue-sonner";
 import { RSVP_LABEL, RSVP_RESPONSES, type RsvpResponse } from "#core/shared/meetings/rsvp";
 
 const props = defineProps<{ meetingId: string }>();
+/** The answer was recorded (the home's stack takes the RSVP card away when its sheet closes). */
+const emit = defineEmits<{ answered: [response: RsvpResponse] }>();
 const orgId = useState<string | null>("selectedOrgId", () => null);
 
 interface RsvpState { mine: RsvpResponse | null; counts: Record<RsvpResponse, number>; open: boolean }
@@ -29,6 +31,7 @@ async function answer(response: RsvpResponse) {
   try {
     data.value = await $fetch<RsvpState>(`/api/org/meetings/${props.meetingId}/rsvp`, { method: "POST", body: { orgId: orgId.value, response } });
     toast.success(response === "going" ? "See you there" : response === "maybe" ? "Marked as maybe" : "Marked as not going");
+    emit("answered", response);
   } catch (e: any) {
     toast.error(e?.data?.statusMessage || e?.data?.message || "That didn't work");
   } finally {
