@@ -26,7 +26,7 @@ const TYPE_ICONS: Record<string, string> = {
   committee: "users-round",
 };
 
-const { data: meetings } = await useAsyncData(
+const { data: meetings, status } = await useAsyncData(
   `hoa-meetings-member-${orgId.value}`,
   async () => {
     if (!orgId.value) return [];
@@ -45,6 +45,10 @@ const { data: meetings } = await useAsyncData(
   },
   { watch: [orgId], server: false }
 );
+
+// server: false renders "idle" first: count it as loading, or the empty
+// state shows before the list has been asked for.
+const pending = computed(() => status.value === "idle" || status.value === "pending");
 
 const now = computed(() => new Date());
 const upcoming = computed(() =>
@@ -133,15 +137,15 @@ useMarkItemRead("hoa_meetings", () =>
               <h3 class="font-semibold t-text">{{ m.title }}</h3>
             </div>
             <p class="text-sm t-text-muted mt-1">
-              <Icon name="i-lucide-calendar" class="size-3.5 inline -mt-0.5 mr-1" />
+              <Icon name="i-lucide-calendar" class="size-3.5 inline align-[-0.2em] mr-1" />
               {{ formatDateTime(m.meeting_date) }}
               <span v-if="m.location"> · {{ m.location }}</span>
             </p>
             <p v-if="filesOf(m).length" class="mt-1 text-xs t-text-muted">
-              <Icon name="i-lucide-paperclip" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}
+              <Icon name="i-lucide-paperclip" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}
             </p>
             <p v-if="decksOf(m).length" class="mt-1 text-xs t-text-muted">
-              <Icon name="lucide:presentation" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}
+              <Icon name="lucide:presentation" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}
             </p>
           </button>
           </div>
@@ -161,14 +165,14 @@ useMarkItemRead("hoa_meetings", () =>
               <h3 class="font-semibold t-text">{{ m.title }}</h3>
             </div>
             <p class="text-sm t-text-muted mt-1">
-              <Icon name="i-lucide-calendar" class="size-3.5 inline -mt-0.5 mr-1" />
+              <Icon name="i-lucide-calendar" class="size-3.5 inline align-[-0.2em] mr-1" />
               {{ formatDateTime(m.meeting_date) }}
             </p>
             <div class="flex items-center gap-3 mt-1 text-xs t-text-muted">
-              <span v-if="m.minutes"><Icon name="i-lucide-file-text" class="size-3.5 inline -mt-0.5 mr-0.5" />Minutes</span>
-              <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline -mt-0.5 mr-0.5" />Recording</span>
-              <span v-if="filesOf(m).length"><Icon name="i-lucide-paperclip" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}</span>
-              <span v-if="decksOf(m).length"><Icon name="lucide:presentation" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}</span>
+              <span v-if="m.minutes"><Icon name="i-lucide-file-text" class="size-3.5 inline align-[-0.2em] mr-0.5" />Minutes</span>
+              <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline align-[-0.2em] mr-0.5" />Recording</span>
+              <span v-if="filesOf(m).length"><Icon name="i-lucide-paperclip" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ filesOf(m).length }} {{ filesOf(m).length === 1 ? "file" : "files" }}</span>
+              <span v-if="decksOf(m).length"><Icon name="lucide:presentation" class="size-3.5 inline align-[-0.2em] mr-0.5" />{{ decksOf(m).length === 1 ? "Presentation" : `${decksOf(m).length} presentations` }}</span>
             </div>
           </button>
           </div>
@@ -178,7 +182,8 @@ useMarkItemRead("hoa_meetings", () =>
              It used to live inside it, which meant a community with upcoming
              meetings and no past ones still rendered a bare "PAST" heading with
              nothing under it. -->
-        <div v-if="!upcoming.length && !past.length" class="ios-card">
+        <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading meetings" /></div>
+        <div v-else-if="!upcoming.length && !past.length" class="ios-card">
           <AppEmptyState
             icon="lucide:calendar-off"
             title="No meetings published yet"
@@ -196,10 +201,10 @@ useMarkItemRead("hoa_meetings", () =>
 
         <div class="space-y-5 py-2">
           <div v-if="selected.location || selected.virtual_url" class="text-sm t-text-secondary space-y-1">
-            <p v-if="selected.location"><Icon name="i-lucide-map-pin" class="size-4 inline -mt-0.5 mr-1" />{{ selected.location }}</p>
+            <p v-if="selected.location"><Icon name="i-lucide-map-pin" class="size-4 inline align-[-0.2em] mr-1" />{{ selected.location }}</p>
             <p v-if="selected.virtual_url">
-              <Icon name="i-lucide-video" class="size-4 inline -mt-0.5 mr-1" />
-              <a :href="selected.virtual_url" target="_blank" class="t-accent-app underline">Join virtually</a>
+              <Icon name="i-lucide-video" class="size-4 inline align-[-0.2em] mr-1" />
+              <a :href="selected.virtual_url" target="_blank" class="app-hit t-accent-app underline">Join virtually</a>
             </p>
           </div>
 
@@ -218,8 +223,8 @@ useMarkItemRead("hoa_meetings", () =>
 
           <div v-if="selected.recording_url">
             <h4 class="type-micro t-text-secondary mb-1">Recording</h4>
-            <a :href="selected.recording_url" target="_blank" class="t-accent-app underline text-sm">
-              <Icon name="i-lucide-play-circle" class="size-4 inline -mt-0.5 mr-1" />Watch recording
+            <a :href="selected.recording_url" target="_blank" class="app-hit t-accent-app underline text-sm">
+              <Icon name="i-lucide-play-circle" class="size-4 inline align-[-0.2em] mr-1" />Watch recording
             </a>
           </div>
 
@@ -257,7 +262,7 @@ useMarkItemRead("hoa_meetings", () =>
             </ul>
             <ul v-if="selectedDocs.length" class="space-y-1.5">
               <li v-for="f in selectedDocs" :key="f.id" class="flex items-center justify-between gap-3 text-sm">
-                <a :href="f.url" target="_blank" rel="noopener" class="min-w-0 flex items-center gap-2 t-accent-app underline">
+                <a :href="f.url" target="_blank" rel="noopener" class="app-hit min-w-0 flex items-center gap-2 t-accent-app underline">
                   <Icon name="lucide:file-text" class="size-4 shrink-0" aria-hidden="true" />
                   <span class="truncate">{{ f.filename || "Document" }}</span>
                 </a>

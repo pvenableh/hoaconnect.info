@@ -21,6 +21,6 @@ const text = computed(() => {
 
 <template>
   <p v-if="text" class="text-xs t-text-muted mt-1" data-testid="meeting-rsvp-count">
-    <Icon name="i-lucide-calendar-check" class="size-3.5 inline -mt-0.5 mr-1" />RSVPs: {{ text }}
+    <Icon name="i-lucide-calendar-check" class="size-3.5 inline align-[-0.2em] mr-1" />RSVPs: {{ text }}
   </p>
 </template>
