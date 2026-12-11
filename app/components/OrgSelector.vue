@@ -229,12 +229,12 @@ const goToAgency = async (accountId: string) => {
     <!-- Default trigger: org avatar (logo / initials) with subscription dot. -->
     <DropdownMenuTrigger
       v-else
-      class="app-hit group flex items-center gap-2 rounded-full pl-0.5 pr-2 py-0.5 hover:t-bg-subtle transition-colors focus:outline-none"
+      class="org-switch app-hit group flex items-center gap-2 rounded-full pl-0.5 pr-2 py-0.5 hover:t-bg-subtle transition-colors focus:outline-none"
       :title="currentOrg?.organization?.name || 'Organization'"
       aria-label="Switch organization"
     >
       <span
-        class="relative grid place-items-center w-8 h-8 rounded-full overflow-hidden bg-cyan-500/15 text-[11px] font-semibold text-cyan-700 shrink-0"
+        class="org-switch__face relative grid place-items-center w-8 h-8 rounded-full overflow-hidden bg-cyan-500/15 text-[11px] font-semibold text-cyan-700 shrink-0"
       >
         <img
           v-if="logoUrl(currentOrg?.organization)"
@@ -393,3 +393,23 @@ const goToAgency = async (accountId: string) => {
     </AppDropdownMenuContent>
   </DropdownMenu>
 </template>
+
+<style scoped>
+/* From 1024px, Earnest's chrome geometry (App/Nav.vue): the switcher's face is
+   --chrome-face inside a --chrome-btn tall pill, level with "+", search and
+   the avatar. */
+@media (min-width: 1024px) {
+  .org-switch {
+    height: var(--chrome-btn, 34px);
+    padding-block: calc((var(--chrome-btn, 34px) - var(--chrome-face, 28px)) / 2);
+    padding-left: calc((var(--chrome-btn, 34px) - var(--chrome-face, 28px)) / 2);
+  }
+  .org-switch__face {
+    width: var(--chrome-face, 28px);
+    height: var(--chrome-face, 28px);
+  }
+  .org-switch:focus-visible {
+    box-shadow: 0 0 0 2px var(--theme-accent-primary);
+  }
+}
+</style>

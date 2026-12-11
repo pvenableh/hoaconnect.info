@@ -24,3 +24,16 @@ export function assetImageUrl(
 ): string {
   return `${directusUrl}/assets/${fileId}?${ASSET_IMAGE[size]}`;
 }
+
+type FileRef = string | { id?: string | null } | null | undefined;
+
+/**
+ * The file id of a community's mark: its square icon first, then its logo.
+ * The header and the switcher draw it small, where a wide logo shrinks to a
+ * sliver and the icon reads. Directus may return a file as its id or expanded.
+ */
+export function orgMarkFileId(settings: { icon?: FileRef; logo?: FileRef } | null | undefined): string | null {
+  const file = settings?.icon || settings?.logo;
+  if (!file) return null;
+  return (typeof file === "string" ? file : file.id) || null;
+}

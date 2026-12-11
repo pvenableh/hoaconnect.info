@@ -1,3 +1,5 @@
+import { nextTitleCollapsed } from "#core/shared/nav/title-collapse";
+
 /**
  * usePageTitle — the page title as SHELL state, not page markup (Earnest's
  * AppHeader → AppHeaderOutlet, ported).
@@ -93,17 +95,13 @@ export function usePageTitle() {
 }
 
 /**
- * useTitleCollapse — flips `collapsed` as the large title passes under the
- * sticky chrome. Mounted once, by the workspace layout.
+ * useTitleCollapse — flips `collapsed` as the page scrolls under the sticky
+ * chrome. Mounted once, by the workspace layout.
  *
- * The workspace scrolls the WINDOW (unlike Earnest's shell, whose `<main>` is
- * the scroller), so this listens there. It measures rather than guessing a
- * scroll offset: the title's height and the chrome above it (Nav, SubNav, a
- * banner) all vary by page, and "the title's bottom edge has gone under the
- * chrome's bottom edge" is the event that matters. Hysteretic — collapse once
- * the title is fully under, restore once 16px of it is back — so a title
- * parked on the line cannot flicker while a trackpad settles. A page with no
- * title collapses on any real scroll, which is what earns the Nav its rule.
+ * Earnest's thresholds (core/shared/nav/title-collapse.ts): the title rolls
+ * into the bar past 28px and hands back within 12px of the top. The workspace
+ * scrolls the WINDOW (unlike Earnest's shell, whose `<main>` is the scroller),
+ * so this listens there.
  */
 export function useTitleCollapse() {
   const { collapsed } = usePageTitle();
@@ -112,22 +110,7 @@ export function useTitleCollapse() {
 
   function measure() {
     frame = 0;
-    const heading = document.querySelector<HTMLElement>("[data-page-title-heading]");
-    const chromeBottom = Math.max(
-      0,
-      ...Array.from(document.querySelectorAll<HTMLElement>("[data-app-nav]")).map(
-        (el) => el.getBoundingClientRect().bottom
-      )
-    );
-    if (heading && heading.offsetParent !== null) {
-      const bottom = heading.getBoundingClientRect().bottom;
-      if (!collapsed.value && bottom <= chromeBottom) collapsed.value = true;
-      else if (collapsed.value && bottom > chromeBottom + 16) collapsed.value = false;
-      return;
-    }
-    const y = window.scrollY;
-    if (!collapsed.value && y > 16) collapsed.value = true;
-    else if (collapsed.value && y < 4) collapsed.value = false;
+    collapsed.value = nextTitleCollapsed(collapsed.value, window.scrollY);
   }
 
   function onScroll() {

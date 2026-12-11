@@ -31,7 +31,8 @@ const route = useRoute();
 // A page that owns the whole viewport and scrolls internally sets
 // `definePageMeta({ immersive: true })`: the shell pins to h-dvh and the
 // navigation STAYS — it used to take a separate `channels` layout
-// that dropped the navigation. The page pads its foot for the tab bar.
+// that dropped the navigation. The page pads its foot for the tab bar, or for
+// the rail pill from 1024px (Messages drops that while the rail is away).
 const immersive = computed(() => !!route.meta.immersive);
 // The page title lives in the shell (AppHeaderOutlet, below); this hands it to
 // the Nav as it scrolls under the chrome, and earns the Nav its hairline.
@@ -263,7 +264,8 @@ onMounted(() => {
     >
       <slot />
     </main>
-    <!-- No footer: an in-app page ends at its content, above the tab bar. The
+    <!-- No footer: an in-app page ends at its content, above the tab bar (the
+         rail pill from 1024px). The
          account menu carries Account, Your profile and Help & support. -->
 
     <ClientOnly>

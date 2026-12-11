@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { assetImageUrl } from "#core/shared/asset-url";
+import { assetImageUrl, orgMarkFileId } from "#core/shared/asset-url";
 import { toast } from "vue-sonner";
+import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { appLabelForPath } from "#core/shared/nav/registry";
 import { activePage } from "#core/shared/nav/shell";
 import { managerChip } from "#core/shared/roles/hat-badge";
@@ -130,8 +131,8 @@ const spotlight = useSpotlight();
 // The bar's centre is two lines: the community's name, and the page's title
 // under it in smaller text; from sm it reads hub › page. Both lines are always
 // there, so the bar never changes height. Scrolling still hands the title up:
-// once the large title in the shell's outlet passes under the bar, the page
-// line takes the ink (colour only, nothing moves), becomes a back-to-top
+// past 28px of scroll (back within 12px, Earnest's thresholds, useTitleCollapse)
+// the page line takes the ink (colour only, nothing moves), becomes a back-to-top
 // button, and the bar earns its bottom hairline — a static rule under an
 // unscrolled page is chrome for its own sake. Outside the workspace (no
 // outlet) the bar keeps its permanent rule.
@@ -236,24 +237,12 @@ const contextAwareStatusBadge = computed(() => {
   return null;
 });
 
-// Build logo URL from Directus asset - prefer activeHoa for public pages, then currentOrg for logged-in users
+// The community's mark in the centre: its square icon first, then its logo, as
+// the switcher draws it (OrgSelector). The public page's record first, then the
+// signed-in user's community.
 const orgLogoUrl = computed(() => {
-  // First check activeHoa (public org page)
-  const activeLogoId = activeHoa.value?.logo;
-  if (activeLogoId) {
-    const fileId =
-      typeof activeLogoId === "string" ? activeLogoId : activeLogoId?.id;
-    if (fileId) {
-      return assetImageUrl(config.public.directus.url, fileId, "logoWide");
-    }
-  }
-
-  // Fall back to currentOrg for logged-in users
-  const logoId = currentOrg.value?.organization?.settings?.logo;
-  if (!logoId) return null;
-  const fileId = typeof logoId === "string" ? logoId : logoId?.id;
-  if (!fileId) return null;
-  return assetImageUrl(config.public.directus.url, fileId, "logoWide");
+  const fileId = orgMarkFileId(activeHoa.value) ?? orgMarkFileId(currentOrg.value?.organization?.settings);
+  return fileId ? assetImageUrl(config.public.directus.url, fileId, "logoWide") : null;
 });
 
 // Get organization name - prefer activeHoa for public pages
@@ -297,11 +286,6 @@ const userAvatarUrl = computed(() => {
   return null;
 });
 
-// The workspace has one chrome — the floating dock — so the dock-appearance
-// settings apply everywhere there is an org context. An organization's theme no
-// longer selects a nav shape (that choice dressed its public landing page, not
-// the tool), which is why there is nothing here reading settings.theme.
-
 </script>
 
 <template>
@@ -312,7 +296,7 @@ const userAvatarUrl = computed(() => {
     aria-label="Header"
     data-app-nav
   >
-    <div class="max-w-7xl mx-auto py-2.5 sm:py-4">
+    <div class="app-nav__inner w-full max-w-7xl mx-auto py-2.5 sm:py-4 lg:py-0">
       <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
         <!-- The centre: the community's name (or logo), and under it the page
              (hub › page from sm). One column that truncates inside its cell,
@@ -406,22 +390,32 @@ const userAvatarUrl = computed(() => {
           </ClientOnly>
 
           <!-- Spotlight (⌘K) — search records, jump anywhere in the workspace, or
-               (for the assistant's audience) ask it a question:
-               a labelled field-like pill from sm, a plain glyph on a phone. -->
-          <button
-            v-if="isOnOrgPage"
-            type="button"
-            class="hidden sm:inline-flex items-center gap-2 header-pill header-pill--wide app-nav__search"
-            :title="`${showAsk ? 'Search or ask the assistant' : 'Search'} (${spotlightShortcut})`"
-            :aria-label="showAsk ? 'Search or ask the assistant' : 'Search'"
-            aria-keyshortcuts="Meta+K Control+K"
-            data-spotlight-trigger
-            @click="spotlight.open()"
-          >
-            <Icon name="i-lucide-search" class="w-4 h-4 shrink-0" />
-            <span class="text-sm">{{ showAsk ? "Search or ask" : "Search" }}</span>
-            <kbd class="app-nav__kbd text-xs">{{ spotlightShortcut }}</kbd>
-          </button>
+               (for the assistant's audience) ask it a question. From 1024px
+               it is Earnest's search: the glyph alone in a --chrome-btn box,
+               the shortcut in its tooltip. Between sm and lg, a labelled
+               field-like pill with the shortcut in it; a plain glyph on a phone. -->
+          <TooltipProvider v-if="isOnOrgPage" :delay-duration="300">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  type="button"
+                  class="hidden sm:inline-flex items-center gap-2 header-pill header-pill--wide app-nav__search"
+                  :aria-label="showAsk ? 'Search or ask the assistant' : 'Search'"
+                  aria-keyshortcuts="Meta+K Control+K"
+                  data-spotlight-trigger
+                  @click="spotlight.open()"
+                >
+                  <Icon name="i-lucide-search" class="w-4 h-4 lg:w-5 lg:h-5 shrink-0" />
+                  <span class="text-sm lg:hidden">{{ showAsk ? "Search or ask" : "Search" }}</span>
+                  <kbd class="app-nav__kbd text-xs lg:hidden">{{ spotlightShortcut }}</kbd>
+                </button>
+              </TooltipTrigger>
+              <AppTooltipContent side="bottom" :side-offset="6" class="app-nav__search-tip z-[70] max-lg:hidden">
+                {{ showAsk ? "Search or ask" : "Search" }}
+                <kbd class="app-nav__kbd app-nav__kbd--tip text-xs">{{ spotlightShortcut }}</kbd>
+              </AppTooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <button
             v-if="isOnOrgPage"
             type="button"
@@ -520,8 +514,14 @@ const userAvatarUrl = computed(() => {
 
 <style scoped>
 /* The bar runs edge to edge under the status bar and a side notch; its
-   content keeps the 1rem / 1.5rem gutter inside the safe area. */
+   content keeps the 1rem / 1.5rem gutter inside the safe area.
+   `--chrome-btn` / `--chrome-face` are Earnest's chrome contract: the org
+   switcher, "+", search and the avatar share a 34px box with a 28px face
+   inside it (OrgSelector, App/CreateMenu, App/AccountMenu read them, from
+   1024px). */
 .app-nav {
+  --chrome-btn: 34px;
+  --chrome-face: 28px;
   padding-top: var(--safe-top);
   padding-left: calc(1rem + var(--safe-left));
   padding-right: calc(1rem + var(--safe-right) + var(--inspector-pad, 0px));
@@ -530,6 +530,16 @@ const userAvatarUrl = computed(() => {
   .app-nav {
     padding-left: calc(1.5rem + var(--safe-left));
     padding-right: calc(1.5rem + var(--safe-right) + var(--inspector-pad, 0px));
+  }
+}
+/* From 1024px, Earnest's chrome: a fixed 56px band under the status bar,
+   whatever sits in it (useChromeHeight still measures it into --app-nav-h). */
+@media (min-width: 1024px) {
+  .app-nav {
+    min-height: calc(56px + var(--safe-top));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
 }
 /* A docked inspector (≥1280, App/SlideOverStack.vue) sets --inspector-pad on
@@ -623,6 +633,33 @@ const userAvatarUrl = computed(() => {
   font-family: inherit;
   font-weight: 600;
 }
+/* From 1024px search is Earnest's: no fill, no rim, just the glyph in the
+   shared --chrome-btn box, so the utility stays quieter than the controls
+   that carry state. The header pill's ::after keeps the --target-min hit area. */
+@media (min-width: 1024px) {
+  .header-pill.app-nav__search {
+    width: var(--chrome-btn);
+    height: var(--chrome-btn);
+    min-width: 0;
+    padding: 0;
+    justify-content: center;
+    background: transparent;
+    box-shadow: none;
+  }
+  .header-pill.app-nav__search:hover,
+  .header-pill.app-nav__search[data-state="delayed-open"],
+  .header-pill.app-nav__search[data-state="instant-open"] {
+    color: var(--theme-text-primary);
+    background: transparent;
+    box-shadow: none;
+  }
+  .header-pill.app-nav__search:focus-visible {
+    box-shadow: 0 0 0 2px var(--theme-accent-primary);
+  }
+}
+.app-nav__kbd--tip {
+  margin-left: 0.5rem;
+}
 /* The phone's search glyph: a 44px target, no pill. */
 /* (Display comes from the Tailwind classes, so `sm:hidden` keeps working.) */
 .app-nav__icon-btn {
@@ -650,6 +687,12 @@ const userAvatarUrl = computed(() => {
   }
   .app-nav__search {
     min-width: 12rem;
+  }
+}
+@media (pointer: coarse) and (min-width: 1024px) {
+  .header-pill.app-nav__search {
+    min-width: 0;
+    min-height: 0;
   }
 }
 

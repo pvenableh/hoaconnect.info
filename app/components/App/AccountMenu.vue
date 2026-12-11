@@ -66,7 +66,7 @@ const bodyProps = computed(() => ({ ...props }));
         data-account-menu-trigger
       >
         <span class="account-trigger__ring">
-          <Avatar class="size-8">
+          <Avatar class="account-trigger__face size-8">
             <AvatarImage v-if="avatarUrl" :src="avatarUrl" :alt="''" />
             <AvatarFallback class="account-trigger__fallback text-xs">{{ initials }}</AvatarFallback>
           </Avatar>
@@ -112,6 +112,7 @@ const bodyProps = computed(() => ({ ...props }));
 .account-trigger:active {
   scale: 0.92;
 }
+
 /* The header pill's ring: faint at rest, the accent on hover, focus and open. */
 .account-trigger__ring {
   display: grid;
@@ -162,6 +163,42 @@ const bodyProps = computed(() => ({ ...props }));
   }
   .account-trigger__badge {
     animation: none;
+  }
+}
+/* From 1024px, Earnest's chrome geometry (App/Nav.vue): a --chrome-btn ring
+   box around a --chrome-face avatar, no bleed into the bar's gutter. The
+   ::after keeps the hit area at --target-min (44px to a finger). */
+@media (min-width: 1024px) {
+  .account-trigger {
+    width: var(--chrome-btn, 34px);
+    height: var(--chrome-btn, 34px);
+    margin: 0;
+  }
+  .account-trigger::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--target-min, 44px));
+    height: max(100%, var(--target-min, 44px));
+    transform: translate(-50%, -50%);
+  }
+  .account-trigger__ring {
+    width: 100%;
+    height: 100%;
+  }
+  .account-trigger__face {
+    width: var(--chrome-face, 28px);
+    height: var(--chrome-face, 28px);
+  }
+  .account-trigger:hover .account-trigger__ring,
+  .account-trigger:focus-visible .account-trigger__ring,
+  .account-trigger.is-active .account-trigger__ring {
+    box-shadow: inset 0 0 0 2px var(--theme-accent-primary);
+  }
+  .account-trigger__badge {
+    top: -0.25rem;
+    right: -0.375rem;
   }
 }
 </style>
