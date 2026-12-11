@@ -23,9 +23,16 @@ const usd = (amount: number, currency: string | null | undefined) => {
   }
 };
 
-export function paymentReceivedMessage(amount: number, currency: string | null | undefined, label: string | null | undefined): string {
+export function paymentReceivedMessage(
+  amount: number,
+  currency: string | null | undefined,
+  label: string | null | undefined,
+  /** The processing fee inside `amount`, in cents: the receipt names it as its own line. */
+  feeCents = 0,
+): string {
   const what = String(label ?? "").trim();
-  return `We received your payment of ${usd(amount, currency)}${what && what.length <= 80 ? ` for ${what}` : ""}. Thank you.`;
+  const fee = feeCents > 0 ? ` That includes a ${usd(feeCents / 100, currency)} processing fee.` : "";
+  return `We received your payment of ${usd(amount, currency)}${what && what.length <= 80 ? ` for ${what}` : ""}.${fee} Thank you.`;
 }
 
 type MemberRow = { id?: string; first_name?: string | null; last_name?: string | null; user?: string | { id?: string } | null };
@@ -42,6 +49,8 @@ export async function notifyPaymentReceived(
     currency?: string | null;
     /** What it was for ("November dues"). */
     label?: string | null;
+    /** The owner's processing fee inside `amount`, in cents. */
+    feeCents?: number;
   }
 ): Promise<boolean> {
   if (!input.organizationId || !input.memberId || !(input.amount > 0)) return false;
@@ -57,7 +66,7 @@ export async function notifyPaymentReceived(
     const userOf = (m?: MemberRow) => (typeof m?.user === "string" ? m.user : m?.user?.id ? String(m.user.id) : null);
     const payer = input.paidByMemberId ? rows?.find((r) => r.id === input.paidByMemberId) : rows?.[0];
     const owner = input.paidByMemberId ? rows?.find((r) => r.id === input.memberId) : undefined;
-    const received = paymentReceivedMessage(input.amount, input.currency, input.label);
+    const received = paymentReceivedMessage(input.amount, input.currency, input.label, input.feeCents);
     const name = [payer?.first_name, payer?.last_name].filter(Boolean).join(" ").trim() || "Your representative";
     const told = [
       { user: userOf(payer), message: received },

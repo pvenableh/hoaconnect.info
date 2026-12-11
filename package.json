@@ -93,6 +93,7 @@
     "link:requests-channels": "dotenv -- tsx scripts/link-requests-channels.ts",
     "create:meetings": "dotenv -- tsx scripts/create-meetings-collections.ts",
     "add:connect-fields": "dotenv -- tsx scripts/add-connect-fields.ts",
+    "add:payment-fee-fields": "dotenv -- tsx scripts/add-payment-fee-fields.ts",
     "create:comments": "dotenv -- tsx scripts/create-comments-collections.ts",
     "create:acknowledgments": "dotenv -- tsx scripts/create-acknowledgments.ts",
     "create:meeting-rsvps": "dotenv -- tsx scripts/create-meeting-rsvps.ts",

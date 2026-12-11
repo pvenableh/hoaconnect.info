@@ -1518,6 +1518,11 @@ export interface PaymentSubject {
   readonly receivedOn?: string | null;
   /** Offline payments: the deposit it went into. */
   readonly deposit?: string | null;
+  /**
+   * Online: the processing fee in cents. On a payment it is the owner's fee, inside `amount` and
+   * not applied to any charge; on a refund it is the part of `amount` that was the fee returned.
+   */
+  readonly feeCents?: number | null;
 }
 
 /** Why an offline payment was reversed (docs/spec-receivables.md §2). */
@@ -1568,6 +1573,7 @@ export function buildPaymentRecordedEntry(input: {
   const who = p.memberName?.trim() || p.unitLabel?.trim() || "A household";
   const description = p.description?.trim() || null;
   const forWhat = description ? ` toward ${description}` : "";
+  const fee = input.source === "manual" ? 0 : Math.max(0, Number(p.feeCents) || 0) / 100;
 
   // A payment taken online and a payment a manager marked received are
   // different claims about the world, and the sentence says which it is.
@@ -1579,7 +1585,7 @@ export function buildPaymentRecordedEntry(input: {
     ? `${offline} for ${money} from ${who}${forWhat}${received}.`
     : input.source === "manual"
       ? `${who}'s payment of ${money} was recorded${forWhat}, received outside the app.`
-      : `${who} paid ${money}${forWhat}.`;
+      : `${who} paid ${money}${forWhat}${fee > 0 ? `, including a ${formatMoney(fee, p.currency ?? "USD")} processing fee` : ""}.`;
 
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
@@ -1605,6 +1611,7 @@ export function buildPaymentRecordedEntry(input: {
       reference: p.reference ?? null,
       received_on: p.receivedOn ?? null,
       deposit: p.deposit ?? null,
+      ...(fee > 0 ? { processing_fee: fee } : {}),
     },
   };
 }
@@ -1645,13 +1652,14 @@ export function buildPaymentRefundedEntry(input: {
   const description = p.description?.trim() || null;
   const forWhat = description ? ` (${description})` : "";
   const part = input.fullyRefunded ? "the payment in full" : "part of the payment";
+  const refundedFee = (input.source ?? "stripe") === "manual" ? 0 : Math.max(0, Number(p.feeCents) || 0) / 100;
   const source: PaymentSource = input.source ?? "stripe";
   const offline = source === "manual" ? offlinePaymentPhrase(p) ?? "Payment" : null;
   let summary: string;
   if (offline && input.reason === "returned") summary = `${offline} from ${who}${forWhat} was returned: ${money} reversed, ${part}.`;
   else if (offline && input.reason === "entered_in_error") summary = `${offline} from ${who}${forWhat} was entered in error: ${money} reversed, ${part}.`;
   else if (offline) summary = `${money} was refunded to ${who}${forWhat} outside the app — ${part}.`;
-  else summary = `${money} was refunded to ${who}${forWhat} — ${part}.`;
+  else summary = `${money} was refunded to ${who}${forWhat} — ${part}${refundedFee > 0 ? `, including the ${formatMoney(refundedFee, p.currency ?? "USD")} processing fee` : ""}.`;
 
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
@@ -1674,6 +1682,7 @@ export function buildPaymentRefundedEntry(input: {
       description,
       fully_refunded: input.fullyRefunded,
       reference: p.reference ?? null,
+      ...(refundedFee > 0 ? { processing_fee_refunded: refundedFee } : {}),
       ...(source === "manual"
         ? { source, reason: input.reason ?? null, method: p.method ?? null, received_on: p.receivedOn ?? null }
         : {}),

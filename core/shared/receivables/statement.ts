@@ -55,7 +55,22 @@ export interface AllocRow {
   reference?: string | null;
 }
 
-export type StatementLineKind = "charge" | "payment" | "credit" | "credit_applied" | "refund";
+/**
+ * The processing fee an owner paid on top of an online payment. It is not a
+ * charge and never reaches an allocation, so the fee sits on the statement as a
+ * line of its own that leaves the balance where it is (docs/spec-payments-exact.md §2).
+ */
+export interface StatementFee {
+  transactionId: string;
+  /** The day the payment was made. */
+  date: string;
+  /** Dollars, as stored. */
+  amount: unknown;
+  method?: string | null;
+  reference?: string | null;
+}
+
+export type StatementLineKind = "charge" | "payment" | "credit" | "credit_applied" | "refund" | "fee";
 
 export interface StatementLine {
   date: string;
@@ -66,6 +81,8 @@ export interface StatementLine {
   amountCents: number;
   balanceCents: number;
   chargeId: string | null;
+  /** A `fee` line only: the fee, in cents. `amountCents` is 0 so the balance does not move. */
+  feeCents?: number;
 }
 
 export interface StatementFund {
@@ -90,7 +107,7 @@ export interface Statement {
 
 const CLOSED = new Set(["canceled", "draft"]);
 const day = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : "");
-const KIND_ORDER: Record<StatementLineKind, number> = { charge: 0, payment: 1, credit_applied: 2, credit: 3, refund: 4 };
+const KIND_ORDER: Record<StatementLineKind, number> = { charge: 0, payment: 1, credit_applied: 2, credit: 3, refund: 4, fee: 5 };
 
 /** The day a charge lands on the statement: its due date, else the day it was made. */
 export const chargeDay = (c: StatementCharge): string => day(c.dueDate) || day(c.createdAt);
@@ -111,6 +128,8 @@ function lineKind(a: AllocRow): StatementLineKind {
 export function buildStatement(input: {
   charges: StatementCharge[];
   allocations: AllocRow[];
+  /** Processing fees paid with online payments; empty or absent when there are none. */
+  fees?: StatementFee[];
   from: string;
   to: string;
   operatingFundId: string;
@@ -127,7 +146,7 @@ export function buildStatement(input: {
     return members.size > 1 && c?.memberName ? `${t} (${c.memberName})` : t;
   };
 
-  type Raw = { date: string; kind: StatementLineKind; label: string; fundId: string; amountCents: number; chargeId: string | null; fundOwed: boolean; seq: number };
+  type Raw = { date: string; kind: StatementLineKind; label: string; fundId: string; amountCents: number; chargeId: string | null; fundOwed: boolean; seq: number; feeCents?: number };
   const raw: Raw[] = [];
   let seq = 0;
   for (const c of charges) {
@@ -162,6 +181,11 @@ export function buildStatement(input: {
     else label = "Credit refunded";
     raw.push({ date: day(a.date), kind, label, fundId, amountCents: -amount, chargeId: a.chargeId ?? null, fundOwed: !!a.chargeId, seq: seq++ });
   }
+  for (const f of input.fees ?? []) {
+    const feeCents = cents(f.amount);
+    if (feeCents <= 0) continue;
+    raw.push({ date: day(f.date), kind: "fee", label: `Processing fee $${(feeCents / 100).toFixed(2)}, paid with the payment (not a charge)`, fundId: op, amountCents: 0, chargeId: null, fundOwed: false, seq: seq++, feeCents });
+  }
   raw.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || x.seq - y.seq));
 
   const funds = new Map<string, StatementFund>();
@@ -190,7 +214,7 @@ export function buildStatement(input: {
       if (r.kind === "charge") f.chargedCents += r.amountCents;
       else f.paidCents -= r.amountCents;
     }
-    lines.push({ date: r.date, kind: r.kind, label: r.label, fundId: r.fundId, amountCents: r.amountCents, balanceCents: balance, chargeId: r.chargeId });
+    lines.push({ date: r.date, kind: r.kind, label: r.label, fundId: r.fundId, amountCents: r.amountCents, balanceCents: balance, chargeId: r.chargeId, ...(r.feeCents ? { feeCents: r.feeCents } : {}) });
   }
 
   const byFund = [...funds.values()]

@@ -54,6 +54,33 @@
               These instructions will be shown to members on payment pages
             </p>
           </div>
+
+          <!-- Who pays the online processing fee (docs/spec-payments-exact.md §2). Shown
+               once the fee fields exist on the instance: the row carries the field then. -->
+          <div v-if="feeFieldExists" class="space-y-3 pt-4 border-t" data-testid="payment-settings-fee-payer">
+            <div class="space-y-0.5">
+              <Label>Who pays the processing fee</Label>
+              <p class="text-xs text-muted-foreground">
+                Paying online by card or bank costs a processing fee. Owners can always pay by cheque with no fee.
+              </p>
+            </div>
+            <div class="space-y-3" role="radiogroup" aria-label="Who pays the processing fee">
+              <label class="flex items-start gap-3 text-sm cursor-pointer">
+                <input v-model="form.feePayer" type="radio" name="fee-payer" value="owner" class="mt-1" :disabled="isSaving" />
+                <span>
+                  <span class="font-medium">The owner</span>
+                  <span class="block text-muted-foreground">The fee is added to what they pay, and they see it before they confirm.</span>
+                </span>
+              </label>
+              <label class="flex items-start gap-3 text-sm cursor-pointer">
+                <input v-model="form.feePayer" type="radio" name="fee-payer" value="community" class="mt-1" :disabled="isSaving" />
+                <span>
+                  <span class="font-medium">The association</span>
+                  <span class="block text-muted-foreground">Owners pay exactly what they owe; the fee comes out of the association's payout.</span>
+                </span>
+              </label>
+            </div>
+          </div>
         </form>
       </CardContent>
     </AppCard>
@@ -202,6 +229,10 @@ const { buildOrgPath } = useOrgNavigation();
 
 const isSaving = ref(false);
 
+// The fee field is added by scripts/add-payment-fee-fields.ts: until then the row has no such key and the card stays hidden.
+const feeFieldExists = computed(() => props.organization.convenience_fee_payer !== undefined);
+const feePayerOf = (org: HoaOrganization): "owner" | "community" => (org.convenience_fee_payer === "community" ? "community" : "owner");
+
 // Form data
 const form = ref({
   defaultMonthlyDues: props.organization.default_monthly_dues || 0,
@@ -209,6 +240,7 @@ const form = ref({
   lateFeeEnabled: props.organization.late_fee_enabled || false,
   lateFeeAmount: props.organization.late_fee_amount || 0,
   gracePeriodDays: props.organization.payment_grace_period_days || 15,
+  feePayer: feePayerOf(props.organization),
 });
 
 // Calculate max total
@@ -227,7 +259,8 @@ const hasChanges = computed(() => {
     form.value.paymentInstructions !== (props.organization.payment_instructions || "") ||
     form.value.lateFeeEnabled !== (props.organization.late_fee_enabled || false) ||
     form.value.lateFeeAmount !== (props.organization.late_fee_amount || 0) ||
-    form.value.gracePeriodDays !== (props.organization.payment_grace_period_days || 15)
+    form.value.gracePeriodDays !== (props.organization.payment_grace_period_days || 15) ||
+    (feeFieldExists.value && form.value.feePayer !== feePayerOf(props.organization))
   );
 });
 
@@ -245,6 +278,7 @@ watch(
       lateFeeEnabled: newOrg.late_fee_enabled || false,
       lateFeeAmount: newOrg.late_fee_amount || 0,
       gracePeriodDays: newOrg.payment_grace_period_days || 15,
+      feePayer: feePayerOf(newOrg),
     };
   },
   { deep: true }
@@ -263,6 +297,7 @@ const saveChanges = async () => {
       late_fee_enabled: form.value.lateFeeEnabled,
       late_fee_amount: form.value.lateFeeAmount,
       payment_grace_period_days: form.value.gracePeriodDays,
+      ...(feeFieldExists.value ? { convenience_fee_payer: form.value.feePayer } : {}),
     });
 
     emit("updated", { ...props.organization, ...updated });

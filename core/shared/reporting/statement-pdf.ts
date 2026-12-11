@@ -31,6 +31,7 @@ const KIND_LABEL: Record<StatementLine["kind"], string> = {
   credit: "Credit",
   credit_applied: "Credit applied",
   refund: "Reversal",
+  fee: "Processing fee",
 };
 
 export function buildStatementDoc(i: StatementDocInput): ReportDoc {
@@ -46,7 +47,8 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
     { label: "Balance", value: money(s.closing) },
   ];
 
-  const row = (l: StatementLine, balanceCents: number) => [i.fdate(l.date), KIND_LABEL[l.kind], l.label, money(l.amountCents), money(balanceCents)];
+  // A fee line leaves the balance alone: its Amount cell is blank in Activity (the label names the fee) and shows the fee in the fees table.
+  const row = (l: StatementLine, balanceCents: number, showFee = false) => [i.fdate(l.date), KIND_LABEL[l.kind], l.label, l.kind === "fee" ? (showFee ? money(l.feeCents ?? 0) : "") : money(l.amountCents), money(balanceCents)];
   const head = ["Date", "Type", "Description", "Amount", "Balance"];
   const tables: ReportTable[] = [];
 
@@ -68,7 +70,7 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
         emptyText: "No activity in this period.",
       });
     }
-    const creditLines = s.lines.filter((l) => l.chargeId == null);
+    const creditLines = s.lines.filter((l) => l.chargeId == null && l.kind !== "fee");
     if (creditLines.length || s.creditCents) {
       let held = s.creditCents + creditLines.reduce((t, l) => t + l.amountCents, 0);
       tables.push({
@@ -78,6 +80,17 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
         foot: ["Credit held", "", "", "", money(s.creditCents)],
         numeric: [3, 4],
         emptyText: "No credit activity in this period.",
+      });
+    }
+    const feeLines = s.lines.filter((l) => l.kind === "fee");
+    if (feeLines.length) {
+      tables.push({
+        title: "Processing fees",
+        head: ["Date", "Type", "Description", "Fee", "Balance"],
+        body: feeLines.map((l) => row(l, l.balanceCents, true)),
+        foot: ["Paid in fees", "", "", money(feeLines.reduce((t, l) => t + (l.feeCents ?? 0), 0)), ""],
+        numeric: [3, 4],
+        emptyText: "No fees in this period.",
       });
     }
   } else {

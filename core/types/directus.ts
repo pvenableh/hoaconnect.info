@@ -2117,6 +2117,14 @@ export interface HoaOrganization {
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
+	/** @description Who pays the online processing fee. Null reads owner. Exists after add-payment-fee-fields. */
+	convenience_fee_payer?: 'owner' | 'community' | null;
+	/** @description Flat fee on a bank payment, in cents. Null: platform default. */
+	convenience_fee_bank_cents?: number | null;
+	/** @description Percent fee on a card, in basis points. Null: platform default. */
+	convenience_fee_card_bps?: number | null;
+	/** @description Charged when a payment is returned. Null: off. */
+	returned_payment_fee?: number | null;
 }
 
 export interface HoaPage {
@@ -3186,6 +3194,14 @@ export interface PaymentMethod {
 	user_created?: DirectusUser | string | null;
 	date_updated?: string | null;
 	user_updated?: DirectusUser | string | null;
+	/** @description What autopay may pay. Null reads dues. */
+	autopay_scope?: 'dues' | 'all' | null;
+	/** @description The most one autopay charge may be. Null: none. */
+	autopay_ceiling?: number | null;
+	/** @description When the owner authorized autopay (Reg E 1005.10(b)). */
+	autopay_authorized_at?: string | null;
+	/** @description The exact words the owner agreed to. */
+	autopay_authorization_text?: string | null;
 }
 
 export interface PaymentName {
@@ -3329,7 +3345,20 @@ export interface PaymentTransaction {
 	last4?: string | null;
 	receipt_url?: string | null;
 	receipt_email?: string | null;
+	/** @description Retired: no longer written (spec-payments-exact §2). Old rows keep it. */
 	processing_fee?: number | null;
+	/** @description Fee the owner paid on top of dues. Never allocated. Exists after add-payment-fee-fields; read behind PAYMENT_FEE_FIELDS=1. */
+	convenience_fee?: number | null;
+	/** @description Fee the community bore. */
+	absorbed_fee?: number | null;
+	/** @description The application_fee_amount taken on this payment. */
+	platform_fee?: number | null;
+	/** @description Stripe's cost, from the balance transaction. */
+	stripe_fee?: number | null;
+	/** @description Set when the payment goes processing (1.4). */
+	pending_since?: string | null;
+	/** @description Dispute state (1.4). Null reads none. */
+	disputed?: 'none' | 'open' | 'won' | 'lost' | null;
 	net_amount?: number | null;
 	notes?: string | null;
 	metadata?: 'json' | null;

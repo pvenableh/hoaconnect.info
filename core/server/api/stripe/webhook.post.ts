@@ -4,6 +4,8 @@ import type { AcaciaInvoice } from '#core/server/utils/stripe';
 import type { PaymentTransaction } from '#core/types/directus';
 import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shared/ledger/entries';
 import { planChargeRefund } from '#core/shared/billing/refund';
+import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-booking';
+import { feeFieldsOn } from '#core/server/utils/pay-quote';
 import { parseChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, reverseTransaction } from '#core/server/utils/allocations';
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from '#core/shared/funds/backfill';
@@ -132,7 +134,7 @@ export default defineEventHandler(async (event) => {
 
 			case 'charge.succeeded': {
 				const charge = stripeEvent.data.object as Stripe.Charge;
-				await handleChargeSucceeded(directus, charge);
+				await handleChargeSucceeded(directus, charge, stripe, stripeEvent.account);
 				break;
 			}
 
@@ -240,6 +242,9 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 	// payment_request_id path stays for the older one-charge checkout.
 	const chargeIds = parseChargeIds(metadata.charge_ids);
 	const paymentRequestId = metadata.payment_request_id || chargeIds[0] || undefined;
+	// The owner's processing fee rides on top of the dues in the same charge: it
+	// is never allocated (a card payment must not leave a credit line).
+	const fee = splitIntentFee(paymentIntent.amount, metadata);
 
 	// Create payment transaction record
 	try {
@@ -285,6 +290,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 				source: 'stripe',
 				lines: done.lines,
 				creditCents: done.creditCents,
+				feeCents: fee.convenienceFeeCents,
 			});
 			await notifyPaymentReceived(directus, {
 				organizationId: priorOrg,
@@ -293,6 +299,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 				amount: paymentIntent.amount / 100,
 				currency: paymentIntent.currency,
 				label: paymentIntent.description || null,
+				...(fee.convenienceFeeCents > 0 ? { feeCents: fee.convenienceFeeCents } : {}),
 			});
 			return;
 		}
@@ -308,6 +315,15 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			stripe_payment_intent_id: paymentIntent.id,
 			stripe_customer_id: (paymentIntent.customer as string) || null,
 			receipt_email: paymentIntent.receipt_email,
+			// The fee fields exist once add-payment-fee-fields is applied (PAYMENT_FEE_FIELDS=1).
+			// The gross stays in `amount`; the fee is its own field. `processing_fee` is retired.
+			...(feeFieldsOn()
+				? {
+						convenience_fee: fee.convenienceFeeCents / 100,
+						absorbed_fee: fee.absorbedFeeCents / 100,
+						platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
+					}
+				: {}),
 			// Marked as booked through allocations: a resend after a failed
 			// allocation finishes the booking (completeBooking).
 			metadata: { ...(paymentIntent.metadata ?? {}), [ALLOCATION_MARK]: '1' } as unknown as PaymentTransaction['metadata'],
@@ -335,7 +351,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 					transactionId: transaction.id,
 					memberId: memberId || null,
 					date: allocationDate(paymentIntent.created ? paymentIntent.created * 1000 : null),
-					amountCents: paymentIntent.amount,
+					amountCents: fee.allocCents,
 					chargeIds: chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : [],
 				})
 			: null;
@@ -362,6 +378,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			source: 'stripe',
 			lines: booked?.lines ?? null,
 			creditCents: booked?.creditCents ?? 0,
+			feeCents: fee.convenienceFeeCents,
 		});
 
 		// The member's receipt: bell + push. Never throws (see payment-notify.ts).
@@ -372,6 +389,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			amount: paymentIntent.amount / 100,
 			currency: paymentIntent.currency,
 			label: paymentIntent.description || null,
+			...(fee.convenienceFeeCents > 0 ? { feeCents: fee.convenienceFeeCents } : {}),
 		});
 	} catch (err) {
 		console.error('Error creating payment transaction:', err);
@@ -414,7 +432,27 @@ async function handlePaymentIntentCanceled(directus: ReturnType<typeof getTypedD
 	await handlePaymentIntentFailed(directus, paymentIntent);
 }
 
-async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectus>, charge: Stripe.Charge) {
+/**
+ * Stripe's actual cost of a charge, in dollars, from its balance transaction
+ * (spec-payments-exact §1.4): on the platform account for destination charges,
+ * on the connected account for a direct charge (autopay, where `account` is
+ * the event's). Null when it cannot be read: the fee is a record, not a
+ * reason to fail the webhook.
+ */
+async function stripeFeeOf(stripe: Stripe, charge: Stripe.Charge, account?: string | null): Promise<number | null> {
+	try {
+		const bt = charge.balance_transaction;
+		if (bt && typeof bt === 'object') return bt.fee / 100;
+		const full = await stripe.charges.retrieve(charge.id, { expand: ['balance_transaction'] }, account ? { stripeAccount: account } : undefined);
+		const got = full.balance_transaction;
+		return got && typeof got === 'object' ? got.fee / 100 : null;
+	} catch (err) {
+		console.warn(`Could not read Stripe's fee for charge ${charge.id}:`, (err as Error).message);
+		return null;
+	}
+}
+
+async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectus>, charge: Stripe.Charge, stripe?: Stripe, account?: string | null) {
 	console.log('Charge Succeeded:', charge.id);
 
 	// Update transaction with charge details
@@ -436,16 +474,23 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 			// net the transaction still holds — never put the gross back over it,
 			// or a redelivered refund would reverse the money a second time.
 			const netAlreadySet = transaction.net_amount != null;
+			const stripeFee = feeFieldsOn() && stripe ? await stripeFeeOf(stripe, charge, account) : null;
 			await directus.request(
 				updateItem('payment_transactions', transaction.id, {
 					stripe_charge_id: charge.id,
 					receipt_url: charge.receipt_url,
-					payment_method_type: charge.payment_method_details?.type,
+					stripe_payment_method: charge.payment_method_details?.type as PaymentTransaction['stripe_payment_method'],
 					last4:
 						charge.payment_method_details?.card?.last4 ||
 						charge.payment_method_details?.us_bank_account?.last4 ||
 						null,
-					processing_fee: charge.application_fee_amount ? charge.application_fee_amount / 100 : null,
+					// `processing_fee` is retired; the fee fields (when applied) say what each part was.
+					...(feeFieldsOn()
+						? {
+								platform_fee: (charge.application_fee_amount ?? 0) / 100,
+								...(stripeFee != null ? { stripe_fee: stripeFee } : {}),
+							}
+						: {}),
 					...(netAlreadySet ? {} : { net_amount: charge.amount_captured / 100 }),
 				})
 			);
@@ -504,15 +549,31 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 		// reuses rows already written under this refund_ref and moves only the
 		// charges that do not show them yet).
 		const txOrg = typeof transaction.organization === 'string' ? transaction.organization : transaction.organization?.id;
-		if (txOrg) {
+		// The owner's fee was never allocated, so it is returned last: allocations
+		// take the refund first, the fee only once they are whole (fee-booking.ts).
+		const deltaCents = Math.round(plan.delta * 100);
+		const grossCents = Math.round((Number(transaction.amount) || 0) * 100);
+		const refund = splitRefundForFee({
+			grossCents,
+			feeCents: Math.round((Number(transaction.convenience_fee) || 0) * 100),
+			refundedBeforeCents: charge.amount_refunded - deltaCents,
+			refundedAfterCents: charge.amount_refunded,
+		});
+		const feeBefore = splitRefundForFee({
+			grossCents,
+			feeCents: Math.round((Number(transaction.convenience_fee) || 0) * 100),
+			refundedBeforeCents: 0,
+			refundedAfterCents: charge.amount_refunded - deltaCents,
+		}).feeToDateCents;
+		if (txOrg && refund.allocDeltaCents > 0) {
 			const { paidChargeIds, concurrent } = await reverseTransaction(directus, {
 				orgId: txOrg,
 				transactionId: transaction.id,
 				memberId: (typeof transaction.member === 'string' ? transaction.member : transaction.member?.id) || null,
 				date: allocationDate(),
-				refundCents: Math.round(plan.delta * 100),
+				refundCents: refund.allocDeltaCents,
 				refundRef: `${charge.id}:${charge.amount_refunded}`,
-				refundedToDateCents: charge.amount_refunded,
+				refundedToDateCents: refund.allocToDateCents,
 			});
 			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(txOrg, id);
 			if (concurrent) {
@@ -540,6 +601,7 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 			description: transaction.description || null,
 			reference: paymentIntentId ?? charge.id,
 			fullyRefunded: plan.fullyRefunded,
+			feeCents: refund.feeToDateCents - feeBefore,
 		});
 	} catch (err) {
 		// Rethrown: the webhook answers with an error and Stripe resends. The
@@ -942,6 +1004,8 @@ async function recordPaymentInLedger(
 		/** The allocation lines booked for it, when any (docs/spec-funds.md §2). */
 		lines?: AllocLine[] | null;
 		creditCents?: number;
+		/** The owner's processing fee in cents, inside `amount` and not allocated. */
+		feeCents?: number;
 	}
 ) {
 	if (!input.organizationId) return;
@@ -962,6 +1026,7 @@ async function recordPaymentInLedger(
 				description: input.description,
 				method: input.method,
 				reference: input.reference,
+				feeCents: input.feeCents,
 			},
 			status: 'succeeded',
 			source: input.source,
@@ -1042,6 +1107,8 @@ async function recordRefundInLedger(
 		description: string | null;
 		reference: string | null;
 		fullyRefunded: boolean;
+		/** The part of `amount` that was the owner's processing fee, in cents. */
+		feeCents?: number;
 	}
 ) {
 	if (!input.organizationId) return;
@@ -1058,6 +1125,7 @@ async function recordRefundInLedger(
 				currency: input.currency,
 				description: input.description,
 				reference: input.reference,
+				feeCents: input.feeCents,
 			},
 			fullyRefunded: input.fullyRefunded,
 			actor: { userId: null, name: 'Stripe refund', email: null },

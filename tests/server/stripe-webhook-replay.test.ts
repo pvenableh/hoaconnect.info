@@ -153,7 +153,9 @@ describe("charge.succeeded", () => {
     await deliver("charge.succeeded.json");
 
     expect(txns()[0]).toEqual(after);
-    expect(after).toMatchObject({ stripe_charge_id: "ch_3QfixtureDues", last4: "4242", processing_fee: 8, net_amount: 250 });
+    expect(after).toMatchObject({ stripe_charge_id: "ch_3QfixtureDues", last4: "4242", net_amount: 250 });
+    // `processing_fee` is retired: nothing writes it any more (spec-payments-exact §2).
+    expect(after).not.toHaveProperty("processing_fee");
   });
 });
 

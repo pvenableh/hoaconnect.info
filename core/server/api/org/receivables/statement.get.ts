@@ -20,8 +20,9 @@
  * statement's closing matches aging for the same household and day, apart
  * from what the Statements tab says (charges not due yet, held credit).
  */
-import { buildStatement, type AllocRow, type StatementCharge } from "#core/shared/receivables/statement";
+import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
+import { feeFieldsOn } from "#core/server/utils/pay-quote";
 
 export default defineEventHandler(async (event) => {
   const { orgId, userId } = await receivablesOrgId(event);
@@ -66,6 +67,8 @@ export default defineEventHandler(async (event) => {
       fields: [
         "id", "kind", "payment_request", "fund", "member", "amount", "date", "transaction.id",
         ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference"] : []),
+        // The owner's processing fee, once the fee fields exist (PAYMENT_FEE_FIELDS=1).
+        ...(feeFieldsOn() ? ["transaction.convenience_fee"] : []),
       ],
       filter: { ...org, ...allocSubject },
       sort: ["date"],
@@ -111,6 +114,18 @@ export default defineEventHandler(async (event) => {
       reference: a.transaction?.reference ?? null,
     }));
 
+  // One fee line per payment, on the day of its first payment row.
+  const fees: StatementFee[] = [];
+  const feeSeen = new Set<string>();
+  for (const a of read.allocations as any[]) {
+    const tx = idOf(a.transaction);
+    if (!tx || feeSeen.has(tx) || !mine(a.member) || a.kind === "refund") continue;
+    feeSeen.add(tx);
+    if (Number(a.transaction?.convenience_fee) > 0) {
+      fees.push({ transactionId: tx, date: String(a.date ?? "").slice(0, 10), amount: a.transaction.convenience_fee, method: a.transaction?.method ?? null, reference: a.transaction?.reference ?? null });
+    }
+  }
+
   let subjectOut: { kind: "unit" | "member"; id: string; name: string };
   if (unitId) {
     const u = read.unit?.[0];
@@ -123,7 +138,7 @@ export default defineEventHandler(async (event) => {
     subjectOut = { kind: "member", id, name: memberName(m) };
   }
 
-  const statement = buildStatement({ charges, allocations, from, to, operatingFundId: funds.operatingId });
+  const statement = buildStatement({ charges, allocations, fees, from, to, operatingFundId: funds.operatingId });
   return {
     subject: subjectOut,
     from,

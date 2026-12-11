@@ -3,30 +3,14 @@
     <!-- A sheet that already titles the charge leaves this out (heading=false):
          "Make Payment", then the charge, then PAYMENT said it twice. -->
     <h1 v-if="heading" class="text-2xl font-bold mb-2 uppercase tracking-wider">Payment</h1>
-    <p class="mt-2 mb-6 text-sm t-text-secondary">
-      Please note, a credit card payment will add a 2.9% + $0.30 processing fee.
-      Using a bank account for payment adds
-      <strong>no fees.</strong>
-    </p>
+    <!-- The processing fee is priced by the server and shown by the pay sheet (package 1.3). -->
 
     <!-- Total Display -->
     <div class="t-bg-subtle rounded-lg p-4 mb-6">
       <h5 class="text-lg font-semibold uppercase tracking-wide">
         <span class="t-text-secondary">Total:</span>
-        <span class="ml-2">${{ formatNumber(totalWithFees) }}</span>
+        <span class="ml-2">${{ formatNumber(props.amount) }}</span>
       </h5>
-      <p
-        v-if="panel === 'card'"
-        class="text-xs t-text-secondary mt-1 uppercase"
-      >
-        Includes a ${{ stripeFee }} processing fee
-      </p>
-      <p
-        v-else
-        class="text-xs text-green-600 dark:text-green-400 mt-1 uppercase"
-      >
-        No processing fees
-      </p>
     </div>
 
     <!-- Payment Method Tabs -->
@@ -124,31 +108,19 @@ function changePanel(newPanel: "bank" | "card", key: number) {
   panel.value = newPanel;
 }
 
-const stripeFee = computed(() => {
-  if (panel.value === "bank") return "0.00";
-  // Stripe standard fee: 2.9% + $0.30
-  return (props.amount * 0.029 + 0.3).toFixed(2);
-});
-
-const totalWithFees = computed(() => {
-  return (Number(props.amount) + Number(stripeFee.value)).toFixed(2);
-});
-
 function formatForStripe(amount: number) {
   // Convert dollars to cents (Stripe uses cents)
   return Math.round(amount * 100);
 }
 
-const total = computed(() => {
-  return formatForStripe(Number(totalWithFees.value));
-});
+// The amount as given: the server adds any processing fee itself (the quote), so
+// none is added here, or it would be charged twice.
+const total = computed(() => formatForStripe(Number(props.amount)));
 
 const paymentMetadata = computed(() => {
   return {
     ...props.metadata,
     payment_method_selected: panel.value,
-    original_amount: props.amount,
-    processing_fee: stripeFee.value,
   };
 });
 
