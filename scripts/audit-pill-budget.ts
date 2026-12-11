@@ -52,8 +52,10 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * 2026-12-06 (P2r) — 116: AI wallet meter in Draft with AI is 8px (a status pill on compose).
  * 2026-12-06 (P4d) — 113: the dock and the section strip are deleted.
  * 2026-12-06 (P4d) — 112: AppButton's default is 8px, not a pill.
+ * 2026-12-11 (W5.2) — 108: ResourceIndex's phone Filters toggle is an 8px button
+ * (its filters moved into AppFilterSheet; the chips are tagged allow-pill).
  */
-const BASELINE = 109;
+const BASELINE = 108;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");

@@ -1034,6 +1034,7 @@ const materials = [
             empty-description="Invite the first owner to get started."
             empty-icon="lucide:users"
             :bulk-actions="kitBulkActions"
+            :filter-labels="{ balance: (v: string) => (v === 'owing' ? 'Owing' : 'Settled') }"
             @create="sheetOpen = true"
             @open="sheetOpen = true"
           >

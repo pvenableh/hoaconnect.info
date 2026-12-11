@@ -35,6 +35,12 @@ export interface DataTableColumn<Row = Record<string, unknown>> {
   value?: (row: Row) => unknown;
 }
 
+/** The column a table is sorted by. `v-model:sort`; null = the rows' own order. */
+export interface DataTableSort {
+  key: string;
+  dir: "asc" | "desc";
+}
+
 import { groupRows } from "#core/app/composables/useResource";
 import { resolveStack, type DataTableStack } from "./data-table-stack";
 
@@ -95,8 +101,11 @@ const props = withDefaults(
 
 const emit = defineEmits<{ "row-click": [row: Row] }>();
 
-const sortKey = ref<string | null>(null);
-const sortDir = ref<"asc" | "desc">("asc");
+// Controlled when the parent binds `v-model:sort` (a phone's Filter sheet sorts
+// the same table), local otherwise.
+const sort = defineModel<DataTableSort | null>("sort", { default: null });
+const sortKey = computed(() => sort.value?.key ?? null);
+const sortDir = computed(() => sort.value?.dir ?? "asc");
 
 // Sorting reorders the DOM, which the browser cannot transition on its own — so
 // rows would silently swap places and the reader would have to re-read the list
@@ -108,12 +117,10 @@ const flip = useFlipList(tableEl, { itemSelector: "tbody [data-flip-id]" });
 async function toggleSort(col: DataTableColumn<Row>) {
   if (!col.sortable) return;
   flip.capture();
-  if (sortKey.value === col.key) {
-    sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
-  } else {
-    sortKey.value = col.key;
-    sortDir.value = "asc";
-  }
+  sort.value =
+    sortKey.value === col.key
+      ? { key: col.key, dir: sortDir.value === "asc" ? "desc" : "asc" }
+      : { key: col.key, dir: "asc" };
   await flip.play();
 }
 

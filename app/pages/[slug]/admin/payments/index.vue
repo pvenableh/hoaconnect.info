@@ -402,6 +402,7 @@ const TYPE_FILTERS = [
         :resource="charges"
         :columns="chargeColumns"
         :stack="chargeStack"
+        :filter-labels="{ type: (v: string) => TYPE_FILTERS.find((o) => o.value === v)?.label }"
         :noun="{ one: 'charge', other: 'charges' }"
         :can-create="canWrite"
         create-label="New charge"

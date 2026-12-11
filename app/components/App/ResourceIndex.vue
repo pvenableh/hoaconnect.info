@@ -35,7 +35,8 @@
  * it cannot use. Cell slots (`#cell-<key>`) pass straight to `AppDataTable`;
  * a control inside a cell must stop its click, or it also opens the row.
  */
-import type { DataTableColumn } from "./DataTable.vue";
+import type { DataTableColumn, DataTableSort } from "./DataTable.vue";
+import type { FilterChip } from "./FilterSheet.vue";
 import type { DataTableStack } from "./data-table-stack";
 import type { HeaderMoreItem } from "./header-types";
 import { selectionConfirm, type SelectionAction } from "./selection";
@@ -82,6 +83,11 @@ const props = withDefaults(
      * tap clears. `false` leaves the strip out.
      */
     summary?: boolean;
+    /**
+     * A chip's words for a set filter, by filter name (W5.2): `{ type: (v) =>
+     * TYPE_LABEL[v] }`. Without one the chip reads "name: value".
+     */
+    filterLabels?: Record<string, (value: string) => string | undefined>;
     /** Verbs on the selection, for the phone's bar and the desk's bulk bar. */
     bulkActions?: SelectionAction[];
   }>(),
@@ -153,9 +159,56 @@ function tapCount(value: string) {
 // rule 2: the first record is on the first screen). The app's one width decision
 // says `wide` on the server and first client render, so hydration agrees.
 const { isCompact: phone } = useWidthClass();
+// On a phone they open in `AppFilterSheet` (W5.2), with the sort, and each one
+// set shows as a chip that removes it.
 const filtersOpen = ref(false);
 const hasFilterControls = computed(() => props.resource.statusItems.length > 0 || !!slots.filters);
-const filtersSet = computed(() => props.resource.activeFilterCount + (statusNotDefault.value ? 1 : 0));
+const filterChips = computed<FilterChip[]>(() => {
+  const chips: FilterChip[] = [];
+  if (statusNotDefault.value) {
+    const s = props.resource.statusItems.find((i) => i.value === view.value.status);
+    chips.push({ key: "__status", label: s?.label ?? String(view.value.status) });
+  }
+  for (const [name, value] of Object.entries(props.resource.filters)) {
+    if (!isFilterSet(name)) continue;
+    chips.push({ key: name, label: props.filterLabels?.[name]?.(value) ?? `${name}: ${value}` });
+  }
+  return chips;
+});
+// The handle knows a filter's initial value; a set filter is one off it.
+const initialFilters = { ...props.resource.filters };
+function isFilterSet(name: string) {
+  return props.resource.filters[name] !== initialFilters[name];
+}
+function removeChip(key: string) {
+  if (key === "__status") {
+    if (defaultStatus.value) view.value.status = defaultStatus.value;
+  } else props.resource.resetFilter(key);
+}
+// Clear leaves the search alone: it is not a filter in the sheet.
+function clearFilters() {
+  for (const name of Object.keys(props.resource.filters)) props.resource.resetFilter(name);
+  if (defaultStatus.value) view.value.status = defaultStatus.value;
+}
+
+// Sort: the table's sort, shared with the sheet (one table, two controls).
+const sort = ref<DataTableSort | null>(null);
+const sortItems = computed(() => [
+  { value: "none", label: "Default order" },
+  ...props.columns
+    .filter((c) => c.sortable)
+    .flatMap((c) => [
+      { value: `${c.key}:asc`, label: `${c.label}, ascending` },
+      { value: `${c.key}:desc`, label: `${c.label}, descending` },
+    ]),
+]);
+const sortValue = computed({
+  get: () => (sort.value ? `${sort.value.key}:${sort.value.dir}` : "none"),
+  set: (v: string) => {
+    const [key, dir] = v.split(":");
+    sort.value = key && key !== "none" ? { key, dir: dir === "desc" ? "desc" : "asc" } : null;
+  },
+});
 
 const countLabel = computed(() => {
   // "0 charges" while the first load is in flight would be a false statement.
@@ -338,28 +391,28 @@ function rowClasses(row: Row) {
       >
         Select
       </AppButton>
-      <AppButton
-        v-if="phone && hasFilterControls"
-        variant="outline"
-        class="resource-index__filters-toggle rounded-full"
-        :aria-expanded="filtersOpen"
-        data-testid="resource-filters-toggle"
-        @click="filtersOpen = !filtersOpen"
+      <AppFilterSheet
+        v-if="phone && (hasFilterControls || sortItems.length > 1)"
+        v-model:open="filtersOpen"
+        v-model:sort="sortValue"
+        :title="`Filter ${noun.other}`"
+        :chips="filterChips"
+        :sort-items="sortItems.length > 1 ? sortItems : []"
+        @remove="removeChip"
+        @clear="clearFilters"
       >
-        <Icon name="lucide:sliders-horizontal" class="size-4" />
-        Filters<span v-if="filtersSet" class="tabular-nums"> ({{ filtersSet }})</span>
-      </AppButton>
-      <div v-if="phone && filtersOpen && hasFilterControls" class="resource-index__filters-body">
-        <AppSegmentedControl
-          v-if="resource.statusItems.length"
-          :model-value="view.status"
-          :items="resource.statusItems"
-          size="sm"
-          label="Status"
-          @update:model-value="(v) => (view.status = v)"
-        />
+        <div v-if="resource.statusItems.length" class="flex flex-col gap-1.5">
+          <span class="type-label t-text-muted">Status</span>
+          <AppSegmentedControl
+            :model-value="view.status"
+            :items="resource.statusItems"
+            size="sm"
+            label="Status"
+            @update:model-value="(v) => (view.status = v)"
+          />
+        </div>
         <slot name="filters" />
-      </div>
+      </AppFilterSheet>
     </div>
 
     <div v-if="!phone && selectable && resource.selected.length" class="resource-index__bulk">
@@ -404,6 +457,7 @@ function rowClasses(row: Row) {
         :group="group"
         :groups="groups"
         :stack="stack"
+        v-model:sort="sort"
         :row-selected="rowSelected"
         v-on="rowListeners"
       >
@@ -524,18 +578,6 @@ function rowClasses(row: Row) {
     flex: 1 1 8rem;
     max-width: none;
   }
-}
-.resource-index__filters-body {
-  display: flex;
-  flex: 1 0 100%;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.5rem;
-}
-.resource-index__filters-body :deep(button[role="combobox"]),
-.resource-index__filters-body :deep(input) {
-  width: 100%;
-  min-height: 44px;
 }
 .resource-index__search-icon {
   position: absolute;
