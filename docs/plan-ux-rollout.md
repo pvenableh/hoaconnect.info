@@ -675,3 +675,76 @@ unchanged this wave). Reduced motion beyond `check:phone`'s reduce context. The 
 - The board persona's empty roster ("Unauthorized" from the realtime channel list) is worth a look
   before wave 3's board walk; it is not from wave 2.
 - Nothing blocks wave 3.
+
+### Wave 3 (2026-12-11)
+
+**Before W3.1: the board's empty Messages list.** Not a permission bug and not the persona switch:
+channels are membership-scoped (`scripts/restrict-channel-access.ts`) and board access is real
+`hoa_channel_members` rows, made when a channel is created. A board member seated after the channels
+existed was never enrolled; the back-fill route that does it (`/api/hoa/channels/backfill-board`) had no
+caller. Fixed in `bd17c109`: `POST /api/org/board-terms` enrolls a published seat
+(`enrollOrgChannelMembers`, shared with the back-fill route; four reads and one batched create on a
+rare admin action; a failure keeps the seat). The demo was repaired by running the back-fill once (one
+row: the board persona in Board Room). The "Unauthorized" wave 2 saw is the **Nuxt DevTools dock's own
+badge** (`devframes-dock-embedded`, bottom left), dev-only chrome on every persona, not the app: every
+app request on a fresh board page answers 200. No Directus change was needed.
+
+**Landed** (local `main`, no push): `bd17c109` the board channel fix above; W3.1 `b4cf675d` `/approvals`:
+the list stays the default, each approval waiting on you has one verb, Decide, opening the home's
+`HomeApproveSheet` (Approve or Decline with a note; new `recordLink` prop hides its "full record" line
+here); `Review one by one` (`FinanceApprovalsReview`) stacks those approvals with the home's cards
+(`fromApprovals`, `HomeNeedCard`); a swipe, Enter or the card's verb only opens the sheet, the card
+leaves once the sheet decides, Later moves it down with Undo; W3.2 `c52d5e42` `/tasks`: sections as
+grouped swipe rows (`TasksTaskRow` on `AppSwipeRow`; `Home/TaskRow.vue` deleted): swipe right, the
+check or ⋯ marks done (Not done on a done task), instant with a 6 s Undo, written late
+(`useTaskQuickDone`); `Review one by one` over the open tasks (Mark done flies out, Later, ⌘Z);
+W3.3 `b2671ece` `/board` roster as a grouped list below 768 px (Officers, Directors; the card grid from
+768 px), `/ledger` (and `admin/ledger`) one grouped list per month with kind and "Board only" on the
+meta line, `/financials` one grouped list per fiscal year; W3.4 this entry.
+
+**Checks.** Per step: the step's tests (`channel-enrollment`, `board-terms-routes`, `approvals-review`,
+`tasks`), `audit:all` (29 green) and `check:phone` on its pages. Wave check: full suite 560 files /
+9,294 tests pass, `nuxt typecheck` clean. `check:phone` (375, reduced motion): `/approvals`, `/tasks`,
+`/board`, `/ledger`, `/financials` as board; `/tasks`, `/board` as team; `/ledger`, `/financials` as
+owner: all pass. Browser at 375 as board: Messages lists Board Room after the fix; `/approvals` review
+mode open, the card's verb opens the decide sheet over the stack (no POST), Cancel, Later then Undo
+from the toast; `/board`, `/ledger` (Details opens the fields), `/financials`. As team at 375: `/tasks`
+swipe a task done by synthetic touch pointer events, Undo from the toast (no task write after 7 s);
+review mode Mark done then ⌘Z (the card comes back, the toast is dismissed). At 1440 by keyboard as
+board: Enter opens review with focus on the top card, Enter opens the sheet with focus in the note,
+Escape closes the sheet back to the card, Escape closes the stack back to the button; the list's
+Decide opens the sheet (as a centred dialog) and Escape returns focus to it. As team: a row's ⋯ by
+Enter, Done, then Undo (no write).
+
+**Not checked.** Approving or declining for real (left the demo's money approvals waiting; the sheet's
+POST is the home's, unchanged); a task written after the window in the browser (unit tests cover it;
+Undo kept the demo unchanged); a real finger swipe (synthetic touch events, as wave 2); reduced motion
+beyond `check:phone`'s reduce context; the 4× CPU-throttled walk; `/board` with `showEmail` (no route
+passes it).
+
+**Baselines.** `raw-buttons` 265 → 263, `type-scale` 252 → 249. No other moved.
+
+**Deviations.**
+- Board channels: fixed in code with a test (`bd17c109`) before W3.1, as the brief asked.
+- W3.1: the review stack is its own component (`Finance/ApprovalsReview.vue`), not only `approvals.vue`,
+  so it can be tested without mounting the page. The page's prompt-based Approve / Reject per card is
+  gone; Decline lives only in the sheet. Approvals' Later shows a toast with Undo (the home's plain
+  Later does not).
+- W3.2: the round check is the same late-commit verb as the swipe (not an immediate write), so every
+  way of marking done has the one Undo. Flipping a task back inside the window cancels the write.
+- W3.3: none of the three pages uses `AppDataTable`, so neither W5.3's contract nor `stack` applies;
+  they are grouped lists. `board.vue` is unchanged (the roster is `BoardMembersSection`).
+
+**For wave 4 and later.**
+- New shared pieces: `useTaskQuickDone` (instant done with Undo, `undoLast` for a stack's ⌘Z, toast
+  dismissed on undo), `FinanceApprovalsReview`, `TasksTaskRow`, `HomeApproveSheet`'s `recordLink`,
+  `enrollOrgChannelMembers`.
+- A `data-testid` passed to `AppReviewMode` is dropped: its button keeps `review-mode-open`.
+- W6.1 builds on W3.1: the decide sheet and `FinanceApprovalsReview` are in place; for admins and
+  managers without a board seat the review mode should not show (decision 1).
+- After an instant verb moves a row to another section (task done), keyboard focus is not put back on
+  a neighbour; the review stack's top card also loses focus after ⌘Z. Worth a shared fix in
+  `AppSwipeRow` / `AppCardStack` later.
+- Board members seated with a future start or as a draft are not enrolled until the back-fill runs;
+  a daily job, or enrolling when a term starts, would close that.
+- Nothing blocks wave 4.
