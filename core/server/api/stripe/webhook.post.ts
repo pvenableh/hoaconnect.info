@@ -267,8 +267,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 	const memberId = metadata.member_id;
 	// Set when an owner's representative paid the owner's charge: it books to the owner.
 	const paidByMemberId = metadata.paid_by_member_id || undefined;
-	// One payment can cover several charges: the owner's "Pay" button and the
-	// autopay worker both send metadata.charge_ids (comma-separated). The single
+	// One payment can cover several charges: the pay sheet (pay-quote.ts) and the
+	// autopay worker both write metadata.charge_ids (comma-separated). The single
 	// payment_request_id path stays for the older one-charge checkout.
 	const chargeIds = parseChargeIds(metadata.charge_ids);
 	const paymentRequestId = metadata.payment_request_id || chargeIds[0] || undefined;

@@ -9,36 +9,13 @@
     <!-- Monthly Dues -->
     <AppCard>
       <div class="p-6 space-y-1.5">
-        <CardTitle>Monthly Dues</CardTitle>
+        <CardTitle>How owners pay</CardTitle>
         <CardDescription>
-          Configure default monthly dues for your HOA members
+          What owners are told when they pay by cheque or another way
         </CardDescription>
       </div>
       <CardContent>
         <form @submit.prevent="saveChanges" class="space-y-4">
-          <!-- Default Monthly Dues -->
-          <div class="space-y-2">
-            <Label for="monthlyDues">Default Monthly Dues Amount</Label>
-            <div class="relative">
-              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                $
-              </span>
-              <AppInput
-                id="monthlyDues"
-                v-model.number="form.defaultMonthlyDues"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="0.00"
-                class="pl-7"
-                :disabled="isSaving"
-              />
-            </div>
-            <p class="text-xs text-muted-foreground">
-              This amount will be used as the default when creating payment requests
-            </p>
-          </div>
-
           <!-- Payment Instructions -->
           <div class="space-y-2">
             <Label for="paymentInstructions">Payment Instructions</Label>
@@ -51,7 +28,7 @@
               :disabled="isSaving"
             />
             <p class="text-xs text-muted-foreground">
-              These instructions will be shown to members on payment pages
+              Shown on the pay sheet, under "Pay another way"
             </p>
           </div>
 
@@ -130,10 +107,10 @@
           <!-- Late Fee Amount -->
           <div v-if="form.lateFeeEnabled" class="space-y-4 pt-4 border-t">
             <div class="space-y-2">
-              <Label for="lateFeeAmount">Late Fee Amount</Label>
+              <Label for="lateFeeAmount">{{ form.lateFeeKind === "percent" ? "Late Fee Percentage" : "Late Fee Amount" }}</Label>
               <div class="relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                  $
+                  {{ form.lateFeeKind === "percent" ? "%" : "$" }}
                 </span>
                 <AppInput
                   id="lateFeeAmount"
@@ -146,6 +123,14 @@
                   :disabled="isSaving"
                 />
               </div>
+            </div>
+
+            <div class="space-y-2">
+              <Label for="lateFeeKind">Fee type</Label>
+              <select id="lateFeeKind" v-model="form.lateFeeKind" class="w-full px-3 py-2 border rounded-md bg-background" :disabled="isSaving">
+                <option value="flat">A flat amount</option>
+                <option value="percent">A percentage of what is owed</option>
+              </select>
             </div>
 
             <!-- Grace Period -->
@@ -164,34 +149,33 @@
                 Number of days after due date before late fees are applied
               </p>
             </div>
-          </div>
-        </div>
-      </CardContent>
-    </AppCard>
 
-    <!-- Payment Summary Preview -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <CardTitle>Payment Preview</CardTitle>
-        <CardDescription>
-          How a typical payment request would look with these settings
-        </CardDescription>
-      </div>
-      <CardContent>
-        <div class="p-4 rounded-lg border bg-muted/30">
-          <div class="space-y-3">
-            <div class="flex justify-between">
-              <span>Monthly Dues</span>
-              <span class="font-medium">${{ (form.defaultMonthlyDues || 0).toFixed(2) }}</span>
+            <div class="space-y-2">
+              <Label for="lateFeeRepeat">How often</Label>
+              <select id="lateFeeRepeat" v-model="form.lateFeeRepeat" class="w-full px-3 py-2 border rounded-md bg-background" :disabled="isSaving">
+                <option value="once">Once per charge</option>
+                <option value="monthly">Each month it stays unpaid</option>
+              </select>
             </div>
-            <div v-if="form.lateFeeEnabled" class="flex justify-between text-destructive">
-              <span>Late Fee (after {{ form.gracePeriodDays }} days)</span>
-              <span class="font-medium">${{ (form.lateFeeAmount || 0).toFixed(2) }}</span>
+
+            <div class="space-y-2">
+              <Label for="lateFeeCap">Most in fees per charge (optional)</Label>
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                <AppInput
+                  id="lateFeeCap"
+                  v-model="form.lateFeeCap"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="No limit"
+                  class="pl-7"
+                  :disabled="isSaving"
+                />
+              </div>
             </div>
-            <div class="pt-3 border-t flex justify-between font-bold">
-              <span>Maximum Total</span>
-              <span>${{ maxTotal.toFixed(2) }}</span>
-            </div>
+
+            <p class="text-sm" data-testid="late-fee-sentence">{{ feeSentence }}</p>
           </div>
         </div>
       </CardContent>
@@ -214,6 +198,7 @@
 <script setup lang="ts">
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
+import { lateFeeSentence, lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -233,35 +218,44 @@ const isSaving = ref(false);
 const feeFieldExists = computed(() => props.organization.convenience_fee_payer !== undefined);
 const feePayerOf = (org: HoaOrganization): "owner" | "community" => (org.convenience_fee_payer === "community" ? "community" : "owner");
 
-// Form data
-const form = ref({
-  defaultMonthlyDues: props.organization.default_monthly_dues || 0,
-  paymentInstructions: props.organization.payment_instructions || "",
-  lateFeeEnabled: props.organization.late_fee_enabled || false,
-  lateFeeAmount: props.organization.late_fee_amount || 0,
-  gracePeriodDays: props.organization.payment_grace_period_days || 15,
-  feePayer: feePayerOf(props.organization),
-});
+// Form data. A saved 0 stays 0: the default fills only what was never saved.
+const formOf = (org: HoaOrganization) => {
+  const late = lateFeeSettingsOf(org);
+  return {
+    paymentInstructions: org.payment_instructions || "",
+    lateFeeEnabled: late.enabled,
+    lateFeeAmount: late.amount,
+    lateFeeKind: late.kind,
+    lateFeeRepeat: late.repeat,
+    lateFeeCap: late.cap == null ? "" : String(late.cap),
+    gracePeriodDays: late.graceDays,
+    feePayer: feePayerOf(org),
+  };
+};
+const form = ref(formOf(props.organization));
 
-// Calculate max total
-const maxTotal = computed(() => {
-  let total = form.value.defaultMonthlyDues || 0;
-  if (form.value.lateFeeEnabled) {
-    total += form.value.lateFeeAmount || 0;
-  }
-  return total;
-});
+const capOf = (v: string | number | null | undefined): number | null => {
+  const n = Number(v);
+  return v === "" || v == null || !(n > 0) ? null : n;
+};
+
+const feeSentence = computed(() =>
+  lateFeeSentence({
+    amount: Number(form.value.lateFeeAmount) || 0,
+    kind: form.value.lateFeeKind,
+    repeat: form.value.lateFeeRepeat,
+    cap: capOf(form.value.lateFeeCap),
+    graceDays: Number(form.value.gracePeriodDays) || 0,
+  }),
+);
 
 // Check if form has changes
 const hasChanges = computed(() => {
-  return (
-    form.value.defaultMonthlyDues !== (props.organization.default_monthly_dues || 0) ||
-    form.value.paymentInstructions !== (props.organization.payment_instructions || "") ||
-    form.value.lateFeeEnabled !== (props.organization.late_fee_enabled || false) ||
-    form.value.lateFeeAmount !== (props.organization.late_fee_amount || 0) ||
-    form.value.gracePeriodDays !== (props.organization.payment_grace_period_days || 15) ||
-    (feeFieldExists.value && form.value.feePayer !== feePayerOf(props.organization))
-  );
+  const saved = formOf(props.organization);
+  return (Object.keys(saved) as (keyof typeof saved)[]).some((k) => {
+    if (k === "feePayer" && !feeFieldExists.value) return false;
+    return form.value[k] !== saved[k];
+  });
 });
 
 // Hold off the silent background update while this form is dirty — a
@@ -272,14 +266,7 @@ useUnsavedWork().guardUnsaved(hasChanges);
 watch(
   () => props.organization,
   (newOrg) => {
-    form.value = {
-      defaultMonthlyDues: newOrg.default_monthly_dues || 0,
-      paymentInstructions: newOrg.payment_instructions || "",
-      lateFeeEnabled: newOrg.late_fee_enabled || false,
-      lateFeeAmount: newOrg.late_fee_amount || 0,
-      gracePeriodDays: newOrg.payment_grace_period_days || 15,
-      feePayer: feePayerOf(newOrg),
-    };
+    form.value = formOf(newOrg);
   },
   { deep: true }
 );
@@ -292,10 +279,12 @@ const saveChanges = async () => {
 
   try {
     const updated = await updateOrganization(props.organization.id, {
-      default_monthly_dues: form.value.defaultMonthlyDues,
       payment_instructions: form.value.paymentInstructions,
       late_fee_enabled: form.value.lateFeeEnabled,
       late_fee_amount: form.value.lateFeeAmount,
+      late_fee_kind: form.value.lateFeeKind,
+      late_fee_repeat: form.value.lateFeeRepeat,
+      late_fee_cap: capOf(form.value.lateFeeCap),
       payment_grace_period_days: form.value.gracePeriodDays,
       ...(feeFieldExists.value ? { convenience_fee_payer: form.value.feePayer } : {}),
     });

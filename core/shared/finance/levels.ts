@@ -72,7 +72,7 @@ export const FINANCE_LEVELS: ReadonlyArray<{
   {
     key: "collect",
     label: "Collect",
-    blurb: "Dues, charges, autopay and expenses, with reports posted beside them.",
+    blurb: "Dues, charges, online payments and expenses, with reports posted beside them.",
     features: featuresOf("collect"),
   },
   {

@@ -1,4 +1,5 @@
 import { planAutopay, type AutopayHistory, type AutopayRun } from "./autopay";
+import { LATE_FEE_DEFAULTS } from "./late-fee-defaults";
 
 /**
  * Billing engine — pure. No Directus, no clock, no Stripe.
@@ -456,8 +457,8 @@ export function lateFeesToApply(
   if (!policy.enabled || !(Number(policy.amount) > 0)) return [];
   const clearing = new Set(onTheirWay);
   const today = asOf.slice(0, 10);
-  const grace = Math.max(0, Math.floor(policy.grace_days ?? 0));
-  const repeat = policy.repeat ?? "once";
+  const grace = Math.max(0, Math.floor(policy.grace_days ?? LATE_FEE_DEFAULTS.graceDays));
+  const repeat = policy.repeat ?? LATE_FEE_DEFAULTS.repeat;
   const period = repeat === "monthly" ? monthKey(today) : "once";
   const capCents = typeof policy.cap === "number" && policy.cap > 0 ? cents(policy.cap) : null;
 
@@ -482,7 +483,7 @@ export function lateFeesToApply(
 
     const remaining = cents(Number(c.amount_remaining ?? 0));
     let feeCents =
-      (policy.kind ?? "flat") === "percent" ? Math.round((remaining * policy.amount) / 100) : cents(policy.amount);
+      (policy.kind ?? LATE_FEE_DEFAULTS.kind) === "percent" ? Math.round((remaining * policy.amount) / 100) : cents(policy.amount);
     if (capCents !== null) feeCents = Math.min(feeCents, capCents - (feeTotals.get(c.id) ?? 0));
     if (feeCents <= 0) continue;
 

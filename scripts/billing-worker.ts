@@ -70,6 +70,7 @@ import {
   type MethodLike,
 } from "../core/shared/billing/engine";
 import { feeSettingsOf } from "../core/shared/billing/fee-settings";
+import { LATE_FEE_DEFAULTS, lateFeePolicyOf } from "../core/shared/billing/late-fee-defaults";
 import { QUOTE_VERSION, QuoteError, directChargeApplicationFeeCents, quote, type CardFunding, type Quote } from "../core/shared/billing/quote";
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
@@ -450,14 +451,7 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
 // ── 2. Late fees ────────────────────────────────────────────────────────────
 
 async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts, onTheirWay: Set<string>): Promise<ChargeRow[]> {
-  const policy = {
-    enabled: !!org.late_fee_enabled,
-    amount: Number(org.late_fee_amount ?? 0),
-    kind: org.late_fee_kind ?? "flat",
-    repeat: org.late_fee_repeat ?? "once",
-    cap: org.late_fee_cap ?? null,
-    grace_days: org.payment_grace_period_days ?? 0,
-  };
+  const policy = lateFeePolicyOf(org);
   // A charge with a bank payment on its way is not late while it clears (spec-payments-exact §3).
   const drafts: LateFeeDraft[] = lateFeesToApply(charges, policy, AS_OF, onTheirWay);
   const inserted: ChargeRow[] = [];
@@ -492,7 +486,7 @@ async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], co
   }
 
   // Open charges past the grace period read as overdue from here on.
-  const grace = Math.max(0, Math.floor(policy.grace_days ?? 0));
+  const grace = Math.max(0, Math.floor(policy.grace_days ?? LATE_FEE_DEFAULTS.graceDays));
   for (const c of charges) {
     if (c.request_type === "late_fee" || !c.due_date || onTheirWay.has(c.id)) continue;
     const open = (c.status === "active" || c.status === "partially_paid") && Number(c.amount_remaining ?? 0) > 0;
@@ -944,7 +938,7 @@ async function sendReminders(
   counts: RunCounts,
   opts: { withoutAccountOnly?: boolean } = {}
 ): Promise<void> {
-  const grace = Math.max(0, Math.floor(org.payment_grace_period_days ?? 0));
+  const grace = Math.max(0, Math.floor(org.payment_grace_period_days ?? LATE_FEE_DEFAULTS.graceDays));
   const isOpen = (c: ChargeRow) => ["active", "partially_paid", "overdue"].includes(c.status ?? "") && Number(c.amount_remaining ?? 0) > 0;
 
   // Latest applicable stage per charge, sent at most once. Earlier stages the
