@@ -7,6 +7,7 @@ import { emailPhase4Schema } from "../../utils/email-send-health";
 import { isRecurrenceRule, validTimeZone, type RecurrenceRule } from "#core/shared/email/recurrence";
 import { assertEmailFilesInOrg } from "#core/server/utils/org-files";
 import { createAs } from "#core/server/utils/create-as";
+import { PUBLIC_NEEDS_EVERYONE, emailVisibilityOf, mayBePublic } from "#core/shared/email/visibility";
 
 interface SaveEmailBody {
   emailId?: string;
@@ -32,6 +33,8 @@ interface SaveEmailBody {
   bcc?: string[];
   /** essential | community — defaults from emailType; a newsletter can't be essential. */
   emailClass?: string;
+  /** public only when someone chose it, and only to all members; anything else is private. */
+  visibility?: string;
 }
 
 export default defineEventHandler(async (event) => {
@@ -60,6 +63,7 @@ export default defineEventHandler(async (event) => {
     cc,
     bcc,
     emailClass: requestedClass,
+    visibility: requestedVisibility,
   } = body;
 
   if (!isRecurrenceRule(requestedRule)) {
@@ -84,6 +88,11 @@ export default defineEventHandler(async (event) => {
   const classResolution = resolveEmailClass(emailType, requestedClass);
   if (classResolution.ok === false) {
     throw createError({ statusCode: 400, message: classResolution.message, data: { code: classResolution.code } });
+  }
+
+  const visibility = emailVisibilityOf(requestedVisibility);
+  if (visibility === "public" && !mayBePublic(recipientFilter)) {
+    throw createError({ statusCode: 400, message: PUBLIC_NEEDS_EVERYONE, data: { code: "public_needs_everyone" } });
   }
 
   // A saved email is sent later (the cron, a recurrence) from what is stored
@@ -170,6 +179,8 @@ export default defineEventHandler(async (event) => {
       cc: cc?.length ? cc : null,
       bcc: bcc?.length ? bcc : null,
       web_slug: webSlug,
+      // Always written: the column's own default is public.
+      visibility,
       ...(schema.emailClass ? { email_class: classResolution.emailClass } : {}),
     };
 

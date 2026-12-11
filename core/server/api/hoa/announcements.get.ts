@@ -41,7 +41,9 @@ export default defineEventHandler(async (event) => {
         // slug did not make it community news, and this route is the PUBLIC
         // landing teaser — anyone at all can read what it returns.
         visibility: { _eq: "public" },
-      },
+        // Nor is one sent to owners, tenants or chosen people (email-web-access.ts).
+        _or: [{ recipient_filter: { _null: true } }, { recipient_filter: { _eq: "all" } }],
+      } as any,
       fields: ["id", "subject", "subtitle", "sent_at", "web_slug"],
       sort: ["-sent_at"],
       limit: n,

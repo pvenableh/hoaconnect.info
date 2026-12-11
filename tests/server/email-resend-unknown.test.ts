@@ -89,6 +89,7 @@ describe("resend to the unknown", () => {
       content: "<p>Dues are due.</p>",
       greeting: "Hi {{first_name}},",
       email_class: "essential",
+      visibility: "private",
       recipient_filter: "custom",
       recipient_ids: ["m-bo", "m-cy"],
       attachments: [{ directus_files_id: "file-pdf" }],

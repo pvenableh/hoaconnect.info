@@ -392,3 +392,72 @@ describe("POST /api/email/send — the class rules at the send", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+/**
+ * Who can open it on the web (docs/email-sending.md §12): every save and send
+ * writes `visibility` itself, since the column's own default is public.
+ */
+describe("email visibility: private unless the sender makes an email to everyone public", () => {
+  const save = async () => (await import("#core/server/api/email/save.post")).default as any;
+  const send = async () => (await import("#core/server/api/email/send.post")).default as any;
+  const written = () => ops.filter((o) => ["createItem", "updateItem"].includes(o.op) && o.collection === "hoa_emails" && o.data.subject);
+  const MEMBERS = [
+    { id: "m-1", first_name: "One", email: "one@x.com" },
+    { id: "m-2", first_name: "Two", email: "two@x.com" },
+    { id: "m-none", first_name: "No address", email: "" },
+  ];
+  const base = { organizationId: ORG_A, subject: "Past due", content: "<p>x</p>", emailType: "notice", includeBoardFooter: false };
+
+  beforeEach(() => {
+    reads.hoa_organizations = () => ({ id: ORG_A, name: "Oak Court", slug: "oak", street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", settings: null });
+    // The explicit ids when the send asks for them; every active member otherwise.
+    reads.hoa_members = (op) => MEMBERS.filter((m) => !op.query.filter.id || op.query.filter.id._in.includes(m.id));
+    reads.hoa_emails = () => [];
+  });
+
+  it("save writes private when nothing, or anything but public, was asked for", async () => {
+    for (const visibility of [undefined, null, "everyone", "private"]) {
+      ops = [];
+      body = { ...base, visibility };
+      await (await save())({});
+      expect(written()[0]!.data.visibility, String(visibility)).toBe("private");
+    }
+  });
+
+  it("save keeps a public choice for all members, scheduled and repeating too", async () => {
+    body = { ...base, visibility: "public", recipientFilter: "all", status: "scheduled", scheduledAt: "2027-01-01T10:00:00Z", recurrenceRule: "monthly" };
+    await (await save())({});
+    expect(written()[0]!.data).toMatchObject({ visibility: "public", recipient_filter: "all" });
+  });
+
+  it("save and send refuse public for a narrower audience, writing and mailing nothing", async () => {
+    for (const recipientFilter of ["owners", "tenants", "custom"]) {
+      body = { ...base, visibility: "public", recipientFilter, recipientIds: ["m-1"] };
+      for (const route of [await save(), await send()]) {
+        await expect(route({}), recipientFilter).rejects.toMatchObject({ statusCode: 400, data: { code: "public_needs_everyone" } });
+      }
+    }
+    expect(written()).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("a send to one person is private and stored as that person, not as everyone", async () => {
+    body = { ...base, recipientIds: ["m-1"] };
+    await (await send())({});
+    expect(written()[0]!.data).toMatchObject({ visibility: "private", recipient_filter: "custom", recipient_ids: ["m-1"] });
+  });
+
+  it("a send to one person that claims to be everyone can't be public", async () => {
+    body = { ...base, recipientIds: ["m-1"], recipientFilter: "all", visibility: "public" };
+    await expect((await send())({})).rejects.toMatchObject({ statusCode: 400, data: { code: "public_needs_everyone" } });
+    expect(written()).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("a send to every member can be public; one with no address doesn't count against it", async () => {
+    body = { ...base, recipientIds: ["m-1", "m-2"], recipientFilter: "all", visibility: "public" };
+    await (await send())({});
+    expect(written()[0]!.data).toMatchObject({ visibility: "public", recipient_filter: "all", recipient_ids: null });
+    expect(sent).toHaveLength(2);
+  });
+});

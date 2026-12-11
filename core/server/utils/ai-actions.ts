@@ -308,6 +308,7 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
       email_type: "basic",
       content_mode: "visual",
       status: "draft",
+      visibility: "private",
       recipient_filter: ["all", "owners", "tenants"].includes(payload.audience) ? payload.audience : "all",
     }, userId)) as { id: string };
     return { result: { emailId: created.id }, undo: { kind: "delete", collection: "hoa_emails", id: created.id } };

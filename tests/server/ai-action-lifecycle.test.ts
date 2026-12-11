@@ -393,6 +393,7 @@ describe("the outbound cap survives every path, at the top of the dial", () => {
     // without a further, separate human act.
     expect(rows.hoa_emails).toHaveLength(1);
     expect(rows.hoa_emails[0].status).toBe("draft");
+    expect(rows.hoa_emails[0].visibility).toBe("private");
   });
 
   it("refuses to auto-run outbound at tier 3 no matter which outbound action it is", async () => {

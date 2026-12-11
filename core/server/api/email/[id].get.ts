@@ -51,6 +51,7 @@ export default defineEventHandler(async (event) => {
           // The saved targeting, so the composer reopens a draft with the
           // audience it was saved with (a custom list must not become "all").
           "recipient_filter",
+          "visibility",
           "recipient_ids",
           "recipient_count",
           "delivered_count",

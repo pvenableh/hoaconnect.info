@@ -22,6 +22,7 @@ import type { HoaEmail, HoaEmailRecipient, HoaMember } from "#core/types/directu
 export type EmailType = "basic" | "alert" | "newsletter" | "announcement" | "reminder" | "notice";
 
 import type { EmailClass } from "#core/shared/email/email-class";
+import type { EmailAudience, EmailVisibility } from "#core/shared/email/visibility";
 import type { RecurrenceRule } from "#core/shared/email/recurrence";
 
 export interface EmailAttachmentInfo {
@@ -70,8 +71,10 @@ export interface EmailSaveData {
   recurrenceRule?: RecurrenceRule;
   /** The composer's IANA zone; recurrence follows its wall clock (Phase 4). */
   recurrenceTimeZone?: string | null;
-  recipientFilter?: "all" | "owners" | "tenants" | "custom";
+  recipientFilter?: EmailAudience;
   recipientIds?: string[];
+  /** Omitted = private. Public only to all members. */
+  visibility?: EmailVisibility;
   attachmentIds?: string[];
   /** Per-send override of the org's default header line ("Official Communication of …"). */
   headerText?: string | null;
@@ -88,6 +91,10 @@ export interface EmailSaveData {
 export interface EmailSendData extends EmailFormData {
   organizationId: string;
   emailId?: string;
+  /** Who the recipients are: everyone, a group, or chosen people. */
+  recipientFilter?: EmailAudience;
+  /** Omitted = private. Public only to all members. */
+  visibility?: EmailVisibility;
 }
 
 export interface EmailPreviewData {

@@ -71,6 +71,8 @@ export async function createResendDraft(
       scheduled_at: null,
       next_run_at: null,
       recurrence_rule: "none",
+      // To a few chosen people: never public, whatever the original was.
+      visibility: "private",
       recipient_filter: "custom",
       recipient_ids: memberIds,
       attachments,

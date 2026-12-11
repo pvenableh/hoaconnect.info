@@ -52,9 +52,16 @@ export default defineEventHandler(async (event): Promise<CommunityNewsItem[]> =>
     // Explicitly 'public', never merely "not private". A row with no visibility
     // set predates the field and stays out of the feed until someone says
     // otherwise — the failure mode of forgetting is then invisibility, not a
-    // leak. New emails carry the column default of 'public', so this costs
-    // nothing going forward.
-    const audience: any[] = [{ visibility: { _eq: "public" } }];
+    // leak. New emails are saved private unless the sender chose public. One
+    // sent to a narrower audience is never public (email-web-access.ts).
+    const audience: any[] = [
+      {
+        _and: [
+          { visibility: { _eq: "public" } },
+          { _or: [{ recipient_filter: { _null: true } }, { recipient_filter: { _eq: "all" } }] },
+        ],
+      },
+    ];
     if (personalIds.length) audience.push({ id: { _in: personalIds } });
 
     const n = Math.min(Number(limit) || 20, 50);

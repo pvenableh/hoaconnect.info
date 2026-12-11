@@ -53,8 +53,9 @@
  *     (core/shared/meetings/files.ts). An unmarked meeting PDF still reaches
  *     the same rule below.
  *
- *   - **An old email's attachment** that no record names is its community's by
- *     its folder (email-attachment-files.ts): every member.
+ *   - **An email's attachment** opens for whoever may open the email
+ *     (email-file-access.ts). An old one that no record names is found by the
+ *     link in the email's text and its folder (email-attachment-files.ts).
  *
  *   - **A financial report's PDF** (`record-financial-report`) is decided by
  *     `mayOpenFinancialReportFile` (financial-reports.ts): a published
@@ -82,6 +83,7 @@ import { mayOpenSpaceMapFile } from "#core/server/utils/space-files";
 import { mayOpenPageFile } from "#core/server/utils/page-files";
 import { mayOpenFinancialReportFile } from "#core/server/utils/financial-reports";
 import { emailAttachmentOrgId } from "#core/server/utils/email-attachment-files";
+import { mayOpenEmailAttachment, mayOpenLinkedEmailFile } from "#core/server/utils/email-file-access";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -209,17 +211,20 @@ export default defineEventHandler(async (event) => {
     // (meeting-audience.ts).
     const receipt = await mayOpenExpenseReceipt(event, id);
     const meeting = await mayOpenMeetingFile(event, id);
-    const owners = await fileOwnerOrgIds(id, { except: ["hoa_leases", "payment_expenses", "hoa_meetings", "hoa_meetings_files"] });
-    // An old email's attachment that no record names: its folder says whose.
-    if (owners.size === 0 && lease !== true && receipt !== true && meeting !== true && !isRecordFileMarker(file.description)) {
+    const owners = await fileOwnerOrgIds(id, { except: ["hoa_leases", "payment_expenses", "hoa_meetings", "hoa_meetings_files", "hoa_emails_files"] });
+    // An email's attachment opens for whoever may open the email. An old one
+    // that no record names is found by the link in the email's text; its
+    // folder says which community's.
+    let email = await mayOpenEmailAttachment(event, id);
+    if (email === null && owners.size === 0 && lease !== true && receipt !== true && meeting !== true && !isRecordFileMarker(file.description)) {
       const filed = await emailAttachmentOrgId(file.folder);
-      if (filed) owners.add(filed);
+      if (filed) email = await mayOpenLinkedEmailFile(event, id, filed);
     }
-    if (owners.size === 0 && lease !== true && receipt !== true && meeting !== true) {
+    if (owners.size === 0 && lease !== true && receipt !== true && meeting !== true && email !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
 
-    let allowed = lease === true || receipt === true || meeting === true;
+    let allowed = lease === true || receipt === true || meeting === true || email === true;
     for (const orgId of allowed ? [] : owners) {
       const [member, admin] = await Promise.all([
         checkMembership(event, orgId),

@@ -895,6 +895,7 @@ async function seedRecurringEmail(c: Round3Ctx, cfg: DemoRound3Def, t: Round3Tar
     next_run_at: at,
     // The first Monday, every month. Before Phase 4 there is no nth-weekday rule, so a plain monthly.
     recurrence_rule: phase4 ? "monthly_nth_weekday" : "monthly",
+    visibility: "private",
     recipient_filter: "all",
     recipient_ids: null,
     web_slug: cfg.email.webSlug,

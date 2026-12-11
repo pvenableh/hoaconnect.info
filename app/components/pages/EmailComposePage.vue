@@ -18,6 +18,7 @@ import {
 } from "#core/shared/email/cc";
 import { residencyFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { findUnknownTags } from "#core/shared/email/merge-fields";
+import { EMAIL_VISIBILITIES, emailVisibilityOf, mayBePublic, type EmailVisibility } from "#core/shared/email/visibility";
 import { recurrenceOptions, recurrenceSentence, type RecurrenceRule } from "#core/shared/email/recurrence";
 import {
   canBeEssential,
@@ -68,6 +69,8 @@ const form = reactive({
   // Phase 3a: essential (can't be unsubscribed) or community (opt-out-able).
   // Follows the type until the sender picks one; a newsletter is never essential.
   emailClass: "community" as EmailClass,
+  // Who can open the web version. Private until the sender says otherwise.
+  visibility: "private" as EmailVisibility,
   contentMode: "visual" as "visual" | "mjml" | "builder",
   greeting: "",
   salutation: "",
@@ -221,6 +224,7 @@ watch(
       form.emailClass = isEmailClass((email as any).email_class) && canBeEssential(form.emailType)
         ? (email as any).email_class
         : defaultEmailClass(form.emailType);
+      form.visibility = emailVisibilityOf((email as any).visibility);
       form.contentMode = (email as any).content_mode === "mjml" ? "mjml" : "visual";
       form.greeting = email.greeting || "";
       form.salutation = email.salutation || "";
@@ -261,9 +265,9 @@ watch(
       // draft for three people could have gone to everyone.
       const savedFilter = (email as any).recipient_filter;
       const savedIds = (email as any).recipient_ids;
-      if (savedFilter === "custom" && Array.isArray(savedIds)) {
+      if (savedFilter === "custom") {
         selectionMode.value = "selected";
-        form.recipientIds = [...savedIds];
+        form.recipientIds = Array.isArray(savedIds) ? [...savedIds] : [];
       } else if (savedFilter === "all" || savedFilter === "owners" || savedFilter === "tenants") {
         selectionMode.value = "all";
         recipientFilter.value = savedFilter;
@@ -429,6 +433,28 @@ const selectedRecipients = computed(() => {
 
 const recipientCount = computed(() => selectedRecipients.value.length);
 
+// The recipient choice as it is stored: a draft keeps it, so it reopens with
+// the audience it was saved with.
+const targetingForSave = () => {
+  if (selectionMode.value === "selected") {
+    return { recipientFilter: "custom" as const, recipientIds: [...form.recipientIds] };
+  }
+  return { recipientFilter: recipientFilter.value as "all" | "owners" | "tenants", recipientIds: undefined };
+};
+
+// ── Who can open the web version (docs/email-sending.md §12) ──────────────
+// Public is offered only for an email to all members; narrowing the audience
+// puts it back to private, and widening it again does not bring public back.
+const canBePublic = computed(() => mayBePublic(targetingForSave().recipientFilter));
+const visibilityItems = EMAIL_VISIBILITIES.map((v) => ({ value: v.value, label: v.label, icon: v.value === "public" ? "lucide:globe" : "lucide:lock" }));
+const visibilityBlurb = computed(() => EMAIL_VISIBILITIES.find((v) => v.value === form.visibility)?.blurb);
+const setVisibility = (value: string) => {
+  form.visibility = canBePublic.value ? emailVisibilityOf(value) : "private";
+};
+watch(canBePublic, (can) => {
+  if (!can) form.visibility = "private";
+}, { immediate: true });
+
 // ── CC / BCC ──────────────────────────────────────────────────────────────
 // The cutoff (ccBccThreshold) is read with the recipients, above.
 const ccTokenLabel = ccEntryLabel; // expose to template
@@ -537,6 +563,8 @@ const handleSaveDraft = async () => {
       content: form.content,
       emailType: form.emailType,
       emailClass: form.emailClass,
+      visibility: form.visibility,
+      ...targetingForSave(),
       contentMode: apiContentMode.value,
       greeting: form.greeting || undefined,
       salutation: form.salutation || undefined,
@@ -586,6 +614,8 @@ const handleSend = async () => {
         content: form.content,
         emailType: form.emailType,
         emailClass: form.emailClass,
+        visibility: form.visibility,
+        ...targetingForSave(),
       contentMode: apiContentMode.value,
         greeting: form.greeting || undefined,
         salutation: form.salutation || undefined,
@@ -611,6 +641,8 @@ const handleSend = async () => {
       includeBoardFooter: form.includeBoardFooter,
       headerText: form.headerText || undefined,
       recipientIds,
+      recipientFilter: targetingForSave().recipientFilter,
+      visibility: form.visibility,
       emailId,
       attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
       cc: form.cc.length > 0 ? form.cc : undefined,
@@ -683,14 +715,6 @@ watch(repeatOptions, (opts) => {
   if (!opts.some((o) => o.value === recurrenceRule.value)) recurrenceRule.value = "none";
 });
 
-// Map the recipient UI to stored targeting for the scheduler
-const targetingForSave = () => {
-  if (selectionMode.value === "selected") {
-    return { recipientFilter: "custom" as const, recipientIds: [...form.recipientIds] };
-  }
-  return { recipientFilter: recipientFilter.value as "all" | "owners" | "tenants", recipientIds: undefined };
-};
-
 const handleSchedule = async () => {
   if (!orgId.value || !form.subject || !form.content) {
     toast.error("Please fill in subject and content");
@@ -719,6 +743,7 @@ const handleSchedule = async () => {
       content: form.content,
       emailType: form.emailType,
       emailClass: form.emailClass,
+      visibility: form.visibility,
       contentMode: apiContentMode.value,
       greeting: form.greeting || undefined,
       salutation: form.salutation || undefined,
@@ -949,6 +974,8 @@ const handleTestEmail = async () => {
         content: form.content,
         emailType: form.emailType,
         emailClass: form.emailClass,
+        visibility: form.visibility,
+        ...targetingForSave(),
       contentMode: apiContentMode.value,
         greeting: form.greeting || undefined,
         salutation: form.salutation || undefined,
@@ -1046,8 +1073,8 @@ useSeoMeta({
               <div class="p-6 space-y-1.5">
                 <CardTitle>Email Type</CardTitle>
                 <CardDescription>
-                  Sets the tone and styling. Every type is delivered as email (with a
-                  shareable web link) — it does not post to the resident Announcements feed.
+                  Sets the tone and styling. Every type is delivered as email, with a
+                  web version — it does not post to the resident Announcements feed.
                 </CardDescription>
               </div>
               <CardContent>
@@ -1517,6 +1544,31 @@ useSeoMeta({
                     No {{ recipientTypeLabel }} with email addresses found
                   </div>
                 </div>
+              </CardContent>
+            </AppCard>
+
+            <!-- Who can open the web version -->
+            <AppCard data-email-visibility>
+              <div class="p-6 space-y-1.5">
+                <CardTitle>Who can open it on the web</CardTitle>
+                <CardDescription>
+                  Each email has a web version, behind its "view in browser" link.
+                </CardDescription>
+              </div>
+              <CardContent class="space-y-2">
+                <AppSegmentedControl
+                  v-if="canBePublic"
+                  :items="visibilityItems"
+                  :model-value="form.visibility"
+                  size="sm"
+                  label="Who can open it on the web"
+                  @update:model-value="setVisibility"
+                />
+                <p v-else class="text-sm font-medium t-text">Private</p>
+                <p class="text-xs t-text-muted">
+                  {{ visibilityBlurb }}
+                  <template v-if="!canBePublic"> Only an email to all members can be made public.</template>
+                </p>
               </CardContent>
             </AppCard>
 

@@ -41,6 +41,7 @@ import {
 import { readSendProgress, runInlineTick } from "../../utils/email-send-tick";
 import { assertEmailFilesInOrg } from "#core/server/utils/org-files";
 import { createAsCaller } from "#core/server/utils/create-as";
+import { PUBLIC_NEEDS_EVERYONE, emailVisibilityOf, isEmailAudience, mayBePublic } from "#core/shared/email/visibility";
 
 interface SendEmailBody {
   organizationId: string;
@@ -62,13 +63,17 @@ interface SendEmailBody {
   bcc?: string[]; // BCC entries: emails and/or group tokens
   /** essential | community — defaults from emailType; a newsletter can't be essential. */
   emailClass?: string;
+  /** Who `recipientIds` is: everyone, a group, or chosen people. Missing counts as chosen people. */
+  recipientFilter?: string;
+  /** public only when someone chose it, and only to all members; anything else is private. */
+  visibility?: string;
 }
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const body = await readBody<SendEmailBody>(event);
 
-  const { organizationId, subject, subtitle, content, emailType, contentMode = "visual", recipientIds, greeting, salutation, includeBoardFooter = true, emailId, attachmentIds, urgent, headerText, footerImageId, cc, bcc, emailClass: requestedClass } = body;
+  const { organizationId, subject, subtitle, content, emailType, contentMode = "visual", recipientIds, greeting, salutation, includeBoardFooter = true, emailId, attachmentIds, urgent, headerText, footerImageId, cc, bcc, emailClass: requestedClass, recipientFilter: requestedFilter, visibility: requestedVisibility } = body;
 
   // Validation
   if (!organizationId || !subject || !content || !emailType || !recipientIds?.length) {
@@ -81,6 +86,11 @@ export default defineEventHandler(async (event) => {
   // Authorize: must be an org admin, or a property manager with the
   // "communications" grant. (Previously this route only required a session.)
   await requireAreaWork(event, organizationId, "communications");
+
+  const recipientFilter = isEmailAudience(requestedFilter) ? requestedFilter : "custom";
+  const visibility = emailVisibilityOf(requestedVisibility);
+  const refusePublic = () => createError({ statusCode: 400, message: PUBLIC_NEEDS_EVERYONE, data: { code: "public_needs_everyone" } });
+  if (visibility === "public" && !mayBePublic(recipientFilter)) throw refusePublic();
 
   // Every file this send stores or mails — attachments, the body's images, the
   // footer photo — must be this community's (org-files.ts), before anything is
@@ -159,6 +169,20 @@ export default defineEventHandler(async (event) => {
       });
     }
 
+    // "All members" is the sender's word; a public email checks it, so a notice
+    // to one unit can't be opened to the world by calling it everyone.
+    if (visibility === "public") {
+      const everyone = (await directus.request(
+        readItems("hoa_members", {
+          filter: { organization: { _eq: organizationId }, status: { _eq: "active" }, email: { _nnull: true } },
+          fields: ["id", "email"],
+          limit: -1,
+        })
+      )) as Array<{ id: string; email?: string | null }>;
+      const chosen = new Set(audience.map((m) => String(m.id)));
+      if (everyone.some((m) => m.email && !chosen.has(String(m.id)))) throw refusePublic();
+    }
+
     // Bounced addresses drop out of every send; opted-out members out of
     // community mail. Explicit ids don't override that — a recipient picker is
     // not consent.
@@ -204,6 +228,10 @@ export default defineEventHandler(async (event) => {
       ...(schema.emailClass ? { email_class: emailClass } : {}),
       attachments: attachmentIds?.length ? attachmentIds.map((fileId) => ({ directus_files_id: fileId })) : [],
       web_slug: webSlug,
+      // Always written: the column's own default is public.
+      visibility,
+      recipient_filter: recipientFilter,
+      recipient_ids: recipientFilter === "custom" ? recipientIds : null,
       header_text: headerText || null,
       footer_image: footerImageId || null,
       cc: cc?.length ? cc : null,
