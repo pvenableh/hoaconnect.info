@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { HeaderMoreItem } from "~/components/App/header-types";
 /**
  * Building access (docs/spec-connections.md, "Pages"): door activity, people
  * and doors from the community's door-access system, and camera snapshots
@@ -46,6 +47,12 @@ function sendAway() {
   void navigateTo(buildOrgPath("/"), { replace: true });
 }
 
+// Connections (admins only) sits in the header's ⋯: a prop, not a slot behind
+// `v-if`, which AppPageHeader would read once (docs/plan-ux-rollout.md W1.1).
+const more = computed<HeaderMoreItem[]>(() =>
+  admin.value ? [{ label: "Connections", icon: "lucide:settings", to: buildOrgPath("/admin/settings/connections"), testid: "access-connections" }] : [],
+);
+
 useHead({ title: "Building access" });
 </script>
 
@@ -55,16 +62,8 @@ useHead({ title: "Building access" });
       <AppPageHeader
         title="Building access"
         description="Who came and went through the community's doors, and what its cameras see. What you open here is logged."
-      >
-        <template v-if="admin" #actions>
-          <AppButton variant="outline" size="sm" as-child>
-            <NuxtLink :to="buildOrgPath('/admin/settings/connections')">
-              <Icon name="lucide:settings" class="size-4 mr-1.5" />
-              Connections
-            </NuxtLink>
-          </AppButton>
-        </template>
-      </AppPageHeader>
+        :more="more"
+      />
 
       <AppTabLine v-model="tab" :items="tabs" label="Building access views" />
 

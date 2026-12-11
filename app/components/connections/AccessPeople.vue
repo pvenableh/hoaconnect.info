@@ -101,19 +101,20 @@ const memberAlias = (p: LinkedAccessPerson) => {
               <Icon name="lucide:user-check" class="size-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate">Member in HOA Connect<template v-if="memberAlias(p)"> as {{ memberAlias(p) }}</template></span>
             </p>
-            <ul v-if="p.link?.flags.length" class="flex flex-wrap gap-1.5" aria-label="Needs a look">
+            <ul v-if="p.link?.flags.length" class="space-y-0.5" aria-label="Needs a look">
               <li
                 v-for="f in p.link.flags"
                 :key="f"
-                class="rounded-full px-2 py-0.5 text-xs font-medium bg-warning/15 text-warning"
+                class="type-meta flex items-center gap-1 font-medium text-warning"
                 :data-flag="f"
-              >{{ accessLinkFlagText(f, p.link) }}</li>
+              >
+                <Icon name="lucide:circle-alert" class="size-3.5 shrink-0" aria-hidden="true" />{{ accessLinkFlagText(f, p.link) }}
+              </li>
             </ul>
           </div>
-          <span
-            class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-            :class="p.active ? 'bg-success/15 text-success' : 't-bg-subtle t-text-muted'"
-          >{{ p.active ? "Active" : "Suspended" }}</span>
+          <span class="type-meta shrink-0 inline-flex items-center gap-1.5" data-testid="access-person-state">
+            <span class="status-dot" :class="{ 'status-dot--ok': p.active }" aria-hidden="true" />{{ p.active ? "Active" : "Suspended" }}
+          </span>
         </li>
       </ul>
       <div v-if="next" class="flex justify-center">

@@ -53,7 +53,7 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * 2026-12-06 (P4d) — 113: the dock and the section strip are deleted.
  * 2026-12-06 (P4d) — 112: AppButton's default is 8px, not a pill.
  */
-const BASELINE = 111;
+const BASELINE = 109;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");

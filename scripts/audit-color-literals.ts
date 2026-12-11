@@ -51,7 +51,7 @@ const PUBLIC_SURFACE =
  * headings and link hovers stop being `text-white` on the light page.
  * 2026-12-11 (UX rollout W1.3) — **507**: the requests list's urgent tag is `text-destructive`.
  */
-const BASELINE = 500;
+const BASELINE = 497;
 
 runFileAudit({
   name: "color-literals",
