@@ -260,7 +260,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | # | Id | Model | Package | Status |
 |---|---|---|---|---|
 | 0 | 1.0 | Opus | Spec | ☑ |
-| 1 | 1.1 | Opus | Quote and server pricing (D1) | ☐ |
+| 1 | 1.1 | Opus | Quote and server pricing (D1) | ☑ `ea346f73` |
 | 2 | 1.2 | Sonnet | Fee fields, webhook, receipt, "Who pays the fee" (D2); schema dry run | ☐ |
 | 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ☐ |
 | 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☐ |
