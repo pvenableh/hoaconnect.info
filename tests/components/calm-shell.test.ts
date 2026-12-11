@@ -310,6 +310,13 @@ describe("shell data", () => {
     expect(byId.community).toBe(3);
   });
 
+  it("badges Messages with its own key, and opens it on /admin/channels", () => {
+    const lists = appPagesFor("admin", ctx({ admin: true }));
+    const messages = railItems(lists, to, { messages: 5, community: 1 }).find((i) => i.id === "messages")!;
+    expect(messages).toMatchObject({ icon: "messages-square", label: "Messages", badge: 5, to: "/demo/admin/channels" });
+    expect(activePage(lists, { path: "/demo/admin/channels/general", query: {} }, to)?.app).toBe("messages");
+  });
+
   it("stores only a non-default shell choice", () => {
     expect(mergeAppPrefs({}, { shell: { rail: true, list: true } })).toEqual({ shell: { rail: true } });
     expect(mergeAppPrefs({ shell: { rail: true } }, { shell: { rail: false } })).toEqual({});

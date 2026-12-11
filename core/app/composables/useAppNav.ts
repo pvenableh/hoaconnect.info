@@ -52,11 +52,10 @@ const NOTIF_BADGE_KEYS: Record<string, string[]> = {
 
 export function badgeCountsFor(
   notifications: readonly { readonly type?: string | null; readonly isRead?: boolean }[] | null | undefined,
-  // Unread channel messages. Channels are deliberately off the dock (they open
-  // as a slide-over from the top nav), but they live UNDER Communications, so
-  // their unread rolls into that section's badge — otherwise the one surface
-  // that counts unread messages is the one place the dock stays silent about.
-  // Passed in rather than read here so this stays a pure mapping function.
+  // Unread channel messages: the Messages app's badge (its own rail app since
+  // plan-earnest-shell-parity P3), and no longer Community's, so one message
+  // is counted once. Passed in rather than read here so this stays a pure
+  // mapping function.
   channelUnread = 0,
   // Emails of this org mid-send (the send queue, Phase 3b): Communications
   // shows them until they finish, so a send running in the background is
@@ -73,7 +72,7 @@ export function badgeCountsFor(
     }
   }
   const channels = Math.max(0, Math.floor(Number(channelUnread) || 0));
-  if (channels) counts.community = (counts.community || 0) + channels;
+  if (channels) counts.messages = channels;
   const sending = Math.max(0, Math.floor(Number(sendingEmails) || 0));
   if (sending) counts.community = (counts.community || 0) + sending;
   const due = Math.max(0, Math.floor(Number(chargesDue) || 0));

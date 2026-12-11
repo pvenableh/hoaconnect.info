@@ -39,6 +39,9 @@ export function useNavContext() {
     return ctx && ctx.orgId && ctx.orgId === access.currentDomainOrgId.value ? ctx : null;
   });
   const capabilities = computed<Capability[]>(() => (server.value ? role.capabilities.value : []));
+  // Messages (the header's old `showChat`): admins, board seats, and anyone
+  // invited into a channel here. Nav.vue refreshes the membership lookup.
+  const { hasChannelMembership } = useChannelAccess();
 
   const base = computed<NavContext>(() => ({
     admin: access.isAdminOfCurrentDomain.value,
@@ -52,6 +55,10 @@ export function useNavContext() {
     // the pinned pages ride on the server context.
     pagesListed: server.value && role.pages.value ? role.pages.value.listed > 0 : null,
     pinnedPages: server.value && role.pages.value ? pinnedPageEntries(role.pages.value.pinned) : [],
+    chat:
+      access.isAdminOfCurrentDomain.value ||
+      access.isBoardMemberOfCurrentDomain.value ||
+      hasChannelMembership.value,
   }));
 
   const previewing = computed(() => isPreviewingMember.value && base.value.admin);

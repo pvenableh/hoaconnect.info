@@ -589,9 +589,11 @@ onBeforeUnmount(() => {
 <template>
   <main class="flex-1 flex flex-col min-h-0" :class="embedded ? 'bg-transparent' : 't-bg-elevated'">
     <!-- Channel Header -->
+    <!-- The page's own header on the Messages page (Earnest's in-page header):
+         no shell title sits above it there. -->
     <header
-      class="flex items-center justify-between px-4 py-3 border-b t-border"
-      :class="embedded ? '' : 't-bg-elevated'"
+      class="flex items-center justify-between py-3 border-b t-border shrink-0"
+      :class="embedded ? 'px-4' : 'px-5 t-bg-elevated'"
     >
       <div class="flex items-center gap-3 min-w-0">
         <!-- Back button (always in the panel; mobile-only on the full page) -->
@@ -612,7 +614,17 @@ onBeforeUnmount(() => {
         <div v-else-if="currentChannel" class="min-w-0">
           <div class="flex items-center gap-2">
             <Icon :name="isDm ? 'lucide:message-circle' : currentChannel.is_private ? 'lucide:lock' : 'lucide:hash'" class="w-5 h-5 t-text-muted shrink-0" />
-            <h1 class="font-semibold text-lg truncate">{{ channelTitle }}</h1>
+            <h1 class="font-semibold truncate" :class="embedded ? 'text-lg' : 'text-base'">{{ channelTitle }}</h1>
+            <!-- The connection, as a dot beside the name (Earnest); the panel keeps its labelled dot. -->
+            <span
+              v-if="!embedded"
+              class="w-2 h-2 rounded-full shrink-0"
+              :class="isConnected ? 'bg-success' : 'bg-destructive'"
+              :title="isConnected ? 'Connected' : 'Disconnected'"
+              role="img"
+              :aria-label="isConnected ? 'Connected' : 'Disconnected'"
+              data-testid="channel-connection"
+            />
             <span
               v-if="currentChannel.is_private && !isDm"
               class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted shrink-0"
@@ -734,7 +746,7 @@ onBeforeUnmount(() => {
           </AppDropdownMenuContent>
         </DropdownMenu>
 
-        <AppStatusDot :tone="isConnected ? 'good' : 'bad'" :label="isConnected ? 'Connected' : 'Disconnected'" class="hidden sm:inline-flex" />
+        <AppStatusDot v-if="embedded" :tone="isConnected ? 'good' : 'bad'" :label="isConnected ? 'Connected' : 'Disconnected'" class="hidden sm:inline-flex" />
       </div>
     </header>
 
@@ -750,7 +762,9 @@ onBeforeUnmount(() => {
     </Alert>
 
     <!-- Messages Area -->
-    <div ref="messagesContainer" class="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+    <div ref="messagesContainer" class="flex-1 overflow-y-auto py-4" :class="embedded ? 'px-4' : 'px-5'">
+      <!-- One reading column, capped and centred like the composer below. -->
+      <div class="max-w-3xl mx-auto space-y-4" :class="{ 'h-full': !visibleMessages.length }">
       <div v-if="messagesLoading && !messages?.length" class="space-y-4">
         <div v-for="n in 5" :key="n" class="flex items-start gap-3 p-2">
           <div class="w-8 h-8 rounded-full t-bg-subtle animate-pulse" />
@@ -798,12 +812,12 @@ onBeforeUnmount(() => {
         </template>
       </template>
 
-      <div v-else-if="!messagesLoading && currentChannel" class="flex flex-col items-center justify-center h-full t-text-muted">
-        <div class="w-16 h-16 rounded-full t-bg-subtle flex items-center justify-center mb-4">
-          <Icon name="lucide:message-square" class="w-8 h-8" />
+      <div v-else-if="!messagesLoading && currentChannel" class="flex flex-col items-center justify-center h-full text-center t-text-muted">
+        <div class="w-12 h-12 rounded-2xl t-bg-subtle flex items-center justify-center mb-3">
+          <Icon :name="isDm ? 'lucide:message-circle' : 'lucide:hash'" class="w-6 h-6 opacity-60" />
         </div>
-        <p class="font-medium mb-1">No messages yet</p>
-        <p class="text-sm">Be the first to send a message in #{{ currentChannel.name }}!</p>
+        <p class="text-sm font-medium">This is the start of {{ isDm ? channelTitle : `#${currentChannel.name}` }}</p>
+        <p class="text-xs mt-1">Send a message to get the conversation going.</p>
       </div>
 
       <div v-else-if="!channelLoading && !currentChannel" class="flex flex-col items-center justify-center h-full t-text-muted">
@@ -814,15 +828,16 @@ onBeforeUnmount(() => {
           <Icon name="lucide:arrow-left" class="w-4 h-4 mr-2" /> Back to channels
         </AppButton>
       </div>
+      </div>
     </div>
 
     <!-- Posting paused (docs/spec-member-restrictions.md): one line in the composer's place. -->
-    <div v-if="currentChannel && postingPaused" class="p-3 sm:p-4" data-testid="channel-composer-paused">
-      <p class="max-w-4xl mx-auto ios-card card-attention p-3 text-sm t-text-muted">{{ postingPausedLine }}</p>
+    <div v-if="currentChannel && postingPaused" :class="embedded ? 'p-3 sm:p-4' : 'px-5 pb-4 pt-2'" data-testid="channel-composer-paused">
+      <p class="max-w-3xl mx-auto ios-card card-attention p-3 text-sm t-text-muted">{{ postingPausedLine }}</p>
     </div>
     <!-- Message Input -->
-    <div v-else-if="currentChannel" class="p-3 sm:p-4">
-      <div class="max-w-4xl mx-auto ios-card p-3" data-testid="channel-composer">
+    <div v-else-if="currentChannel" class="shrink-0" :class="embedded ? 'p-3 sm:p-4' : 'px-5 pb-4 pt-2'">
+      <div class="max-w-3xl mx-auto ios-card p-3" data-testid="channel-composer">
         <div class="flex gap-3">
           <div class="flex-1">
             <ChannelsChannelEditor

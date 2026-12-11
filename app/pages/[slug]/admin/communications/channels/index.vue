@@ -62,7 +62,6 @@ const newChannel = () => router.replace({ query: { ...route.query, new: "channel
             v-if="orgId"
             embedded
             :organization-id="orgId"
-            :org-name="orgName"
             :is-admin="isAdmin"
           />
         </AppCard>

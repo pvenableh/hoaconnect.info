@@ -7,6 +7,11 @@ const props = defineProps<{
   organizationId: string;
   selectedChannelSlug?: string;
   isAdmin?: boolean;
+  /**
+   * In the Messages roster (ChannelsWorkspace), whose own header carries the
+   * title and New: no header here, and Earnest's quiet empty state.
+   */
+  bare?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -278,7 +283,7 @@ const selectChannel = (channel: HoaChannel) => {
 <template>
   <div class="channels-list">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-2">
+    <div v-if="!bare" class="flex items-center justify-between px-3 py-2">
       <h2 class="text-sm font-semibold t-text-muted uppercase tracking-wide">
         Channels
       </h2>
@@ -460,7 +465,17 @@ const selectChannel = (channel: HoaChannel) => {
       </div>
 
       <!-- Empty State -->
-      <div v-if="!hasAnyChannel">
+      <div v-if="!hasAnyChannel && bare">
+        <AppEmptyState icon="lucide:hash" title="No channels yet" size="sm">
+          <template v-if="props.isAdmin" #actions>
+            <AppButton size="sm" variant="outline" @click="emit('create')">
+              <Icon name="lucide:plus" />
+              New Channel
+            </AppButton>
+          </template>
+        </AppEmptyState>
+      </div>
+      <div v-else-if="!hasAnyChannel">
         <AppEmptyState
           icon="lucide:message-square-plus"
           title="Start your community's channels"

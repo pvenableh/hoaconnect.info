@@ -1,12 +1,16 @@
 <script setup lang="ts">
 /**
- * ChannelsWorkspace — the one channels surface: the channel list beside either
- * the open thread or, with no channel picked, org-wide message search.
+ * ChannelsWorkspace — the one channels surface, laid out as Earnest's Channels
+ * page: a 280px roster (title, New, the rail toggle, Close, then search across
+ * every channel and the list) beside the open thread, which carries its own
+ * header. With no channel open the right pane says so.
  *
  * Two hosts, one component:
- *   - `/admin/channels` and `/admin/channels/:channel` render it full height,
- *     inside the workspace shell as an IMMERSIVE page (auth layout with
- *     `meta.immersive`: the page is h-dvh, the footer hides, the dock stays).
+ *   - `/admin/channels` and `/admin/channels/:channel` (the Messages app) render
+ *     it full height as an IMMERSIVE page (auth layout with `meta.immersive`:
+ *     the page is h-dvh). At 1024px and up the rail slides off by default and
+ *     the roster's toggle brings it back (useChannelsRail); Close returns to
+ *     the page you came from.
  *   - `/admin/communications/channels` renders it `embedded` in the
  *     Communications hub at a fixed height; picking a channel there opens the
  *     full-height page.
@@ -20,7 +24,6 @@ import type { HoaChannel } from "#core/types/directus";
 
 const props = defineProps<{
   organizationId: string;
-  orgName: string;
   isAdmin: boolean;
   canManage?: boolean;
   /** The open channel; omit for the list + search view. */
@@ -34,6 +37,24 @@ const router = useRouter();
 const { buildOrgPath } = useOrgNavigation();
 
 const showCreateModal = ref(false);
+
+// ── The Messages page's own way out (1024px and up) ─────────────────────────
+// The rail is away by default here, so the roster offers it back, and Close
+// returns to the page you came from: remembered on the way in, since moving
+// between channels pushes history of its own. A direct load has nowhere to go
+// back to, so the community's home.
+const { widthClass, measured } = useWidthClass();
+const desktop = computed(() => !props.embedded && measured.value && widthClass.value === "wide");
+const { railHidden, toggleRail } = useChannelsRail();
+const exitTo = useState<string | null>("channels-exit-to", () => null);
+if (import.meta.client && !props.embedded) {
+  const back = window.history.state?.back;
+  const here = buildOrgPath("/admin/channels");
+  if (typeof back === "string" && back !== here && !back.startsWith(`${here}/`) && !back.startsWith(`${here}?`)) {
+    exitTo.value = back;
+  }
+}
+const close = () => router.push(exitTo.value || buildOrgPath("/"));
 
 const openChannel = (channel: { slug: string }) =>
   router.push(buildOrgPath(`/admin/channels/${channel.slug}`));
@@ -77,30 +98,100 @@ useCreateIntent("channel", () => {
 <template>
   <div
     class="channels-workspace flex min-h-0"
-    :class="[embedded ? 'channels-workspace--embedded' : 'h-full', { 'max-md:flex-col': !channelSlug }]"
+    :class="embedded ? 'channels-workspace--embedded' : 'h-full'"
     data-channels-workspace
   >
-    <!-- Channel list. On a phone it is one pane at a time: with no channel open the
-         list takes the whole width (the search sits above it), and with one open the
-         thread does, its own back button returning here. -->
+    <!-- Roster. On a phone it is one pane at a time: with no channel open the
+         roster takes the whole width, and with one open the thread does, its
+         own back button returning here. -->
     <aside
-      class="w-64 shrink-0 border-r t-border t-bg-alt overflow-y-auto max-md:w-full max-md:flex-1 max-md:border-r-0"
-      :class="{ 'hidden md:block': channelSlug }"
+      class="channels-roster flex-col min-h-0 w-full md:w-[280px] md:shrink-0 md:border-r t-border"
+      :class="channelSlug ? 'hidden md:flex' : 'flex'"
+      data-channels-roster
     >
-      <div v-if="!embedded" class="p-4 border-b t-border">
-        <p class="type-micro">Channels</p>
-        <p class="font-semibold text-lg truncate">{{ orgName }}</p>
+      <div class="px-4 pt-4 pb-2 shrink-0">
+        <div v-if="!embedded" class="flex items-center justify-between gap-2 mb-3">
+          <h1 class="text-lg font-semibold truncate">Messages</h1>
+          <div class="flex items-center gap-1 shrink-0">
+            <AppButton v-if="isAdmin" size="sm" class="h-8 gap-1.5" @click="showCreateModal = true">
+              <Icon name="lucide:plus" class="w-3.5 h-3.5" />
+              New
+            </AppButton>
+            <AppButton
+              v-if="desktop"
+              size="icon-sm"
+              variant="ghost"
+              :aria-label="railHidden ? 'Show the app rail' : 'Hide the app rail'"
+              :title="railHidden ? 'Show the app rail' : 'Hide the app rail'"
+              :aria-pressed="!railHidden"
+              data-rail-toggle
+              @click="toggleRail"
+            >
+              <Icon :name="railHidden ? 'lucide:panel-bottom-open' : 'lucide:panel-bottom-close'" class="w-4 h-4" />
+            </AppButton>
+            <AppButton
+              v-if="desktop"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Close Messages"
+              title="Close Messages"
+              data-messages-close
+              @click="close"
+            >
+              <Icon name="lucide:x" class="w-4 h-4" />
+            </AppButton>
+          </div>
+        </div>
+        <div class="relative">
+          <Icon
+            name="lucide:search"
+            class="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 t-text-muted pointer-events-none"
+          />
+          <AppInput
+            v-model="searchQuery"
+            type="search"
+            placeholder="Search messages"
+            aria-label="Search messages in every channel"
+            class="pl-9 pr-3"
+          />
+        </div>
       </div>
-      <ChannelsList
-        :organization-id="organizationId"
-        :selected-channel-slug="channelSlug || undefined"
-        :is-admin="isAdmin"
-        @select="(c: HoaChannel) => openChannel(c)"
-        @create="showCreateModal = true"
-      />
+
+      <div class="flex-1 overflow-y-auto px-2 pb-4 min-h-0">
+        <!-- Searching: matches across every channel, in place of the list. -->
+        <div v-if="searchQuery.trim()" class="pt-1" data-channels-search-results>
+          <p class="px-3 pt-1.5 pb-1 type-micro t-text-muted">Messages</p>
+          <div v-if="searching && !searchResults.length" class="px-3 py-2 text-xs t-text-muted">Searching…</div>
+          <!-- allow-bare-empty: a search's no-match line inside the roster, not a page's empty state -->
+          <p v-else-if="!searchResults.length" class="px-3 py-2 text-xs t-text-muted">No messages found.</p>
+          <button
+            v-for="r in searchResults"
+            :key="r.id"
+            type="button"
+            class="w-full text-left px-3 py-2 rounded-lg hover:t-bg-subtle transition-colors"
+            @click="openResult(r)"
+          >
+            <span class="flex items-center gap-1.5 text-xs t-text-muted">
+              <Icon name="lucide:hash" class="w-3 h-3 shrink-0" />
+              <span class="font-medium truncate">{{ r.channel?.name }}</span>
+              <span class="ml-auto shrink-0">{{ fmtTime(r.date_created) }}</span>
+            </span>
+            <span class="block text-xs t-text line-clamp-2 mt-0.5">{{ r.snippet }}</span>
+          </button>
+        </div>
+        <ChannelsList
+          v-show="!searchQuery.trim()"
+          bare
+          :organization-id="organizationId"
+          :selected-channel-slug="channelSlug || undefined"
+          :is-admin="isAdmin"
+          @select="(c: HoaChannel) => openChannel(c)"
+          @create="showCreateModal = true"
+        />
+      </div>
     </aside>
 
-    <!-- Thread -->
+    <!-- Thread, with its own header -->
     <ChannelsChannelThread
       v-if="channelSlug"
       :organization-id="organizationId"
@@ -113,56 +204,18 @@ useCreateIntent("channel", () => {
       @deleted="backToList"
     />
 
-    <!-- No channel picked: org-wide search. -->
-    <main
+    <!-- Nothing open (wider than a phone; there the roster is the page). -->
+    <section
       v-else
-      class="flex-1 min-w-0 overflow-y-auto flex flex-col items-center px-4 py-10 max-md:order-first max-md:flex-none max-md:py-3 max-md:overflow-visible"
-      :class="embedded ? 'justify-start' : 'justify-center t-bg-elevated'"
+      class="flex-1 min-w-0 hidden md:flex flex-col items-center justify-center text-center px-6"
+      data-channels-empty
     >
-      <div class="w-full max-w-lg">
-        <div class="text-center mb-6 max-md:hidden">
-          <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-            <Icon name="lucide:message-square" class="w-7 h-7 text-primary" />
-          </div>
-          <h2 class="text-xl font-semibold mb-1">Pick a channel</h2>
-          <p class="t-text-muted text-sm">
-            Open a conversation from the list, or search across all of them.
-          </p>
-        </div>
-
-        <div class="relative">
-          <Icon
-            name="lucide:search"
-            class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 t-text-muted"
-          />
-          <AppInput v-model="searchQuery" placeholder="Search all channels…" class="pl-9" />
-        </div>
-        <div
-          v-if="searchQuery.trim()"
-          class="mt-3 ios-card divide-y divide-black/[0.04] dark:divide-white/[0.05] max-h-80 overflow-y-auto"
-        >
-          <div v-if="searching" class="py-6 flex justify-center">
-            <div class="spinner-ios" />
-          </div>
-          <template v-else-if="searchResults.length">
-            <button
-              v-for="r in searchResults"
-              :key="r.id"
-              class="w-full text-left px-4 py-3 hover:t-bg-subtle"
-              @click="openResult(r)"
-            >
-              <div class="flex items-center gap-2 mb-0.5">
-                <Icon name="lucide:hash" class="w-3.5 h-3.5 t-text-muted" />
-                <span class="text-xs font-medium t-text-muted">{{ r.channel?.name }}</span>
-                <span class="text-xs t-text-muted ml-auto">{{ fmtTime(r.date_created) }}</span>
-              </div>
-              <p class="text-sm t-text line-clamp-2">{{ r.snippet }}</p>
-            </button>
-          </template>
-          <p v-else class="text-sm t-text-muted py-6 text-center">No matches.</p>
-        </div>
+      <div class="w-14 h-14 rounded-2xl t-bg-subtle flex items-center justify-center mb-3">
+        <Icon name="lucide:messages-square" class="w-7 h-7 t-text-muted opacity-60" />
       </div>
-    </main>
+      <p class="text-sm font-medium t-text-muted">Select a channel</p>
+      <p class="text-xs t-text-muted mt-1">Pick a conversation from the list to start chatting.</p>
+    </section>
 
     <ChannelsCreateChannelModal
       v-model:open="showCreateModal"

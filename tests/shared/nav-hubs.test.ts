@@ -78,11 +78,12 @@ describe("layoutFor reads the community's state", () => {
 });
 
 describe("a running community's admin: six hubs by job, then Setup", () => {
-  it("offers Today, Work, Money, Community, Homes, Board and Setup; the queue first with the manager hat", () => {
-    expect(dockFor("running")).toEqual(["dashboard", "requests", "payments", "community", "people", "board-hub", "settings"]);
-    expect(dockFor("running", true)).toEqual(["queue", "dashboard", "requests", "payments", "community", "people", "board-hub", "settings"]);
+  // Messages (plan-earnest-shell-parity P3) is no hub: its one page is listed as itself.
+  it("offers Today, Work, Money, Community, Messages, Homes, Board and Setup; the queue first with the manager hat", () => {
+    expect(dockFor("running")).toEqual(["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"]);
+    expect(dockFor("running", true)).toEqual(["queue", "dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"]);
     const labels = navEntriesFor("admin", admin()).map((e) => e.label);
-    expect(labels).toEqual(["Today", "Work", "Money", "Community", "Homes", "Board", "Setup"]);
+    expect(labels).toEqual(["Today", "Work", "Money", "Community", "Messages", "Homes", "Board", "Setup"]);
   });
 
   // §3.2's pills, in its order; what the table has no page for (Reports,
@@ -91,7 +92,7 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
     ["dashboard", ["overview", "building"]],
     ["requests", ["requests-admin", "projects-admin", "tasks-admin", "approvals-admin", "leads"]],
     ["payments", ["payments-admin", "receivables-admin", "bank-admin", "quickbooks-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]],
-    ["community", ["email", "channels", "polls-admin", "ideas-admin", "pages-admin", "meetings-admin", "documents-admin", "storage", "moderation"]],
+    ["community", ["email", "polls-admin", "ideas-admin", "pages-admin", "meetings-admin", "documents-admin", "storage", "moderation"]],
     ["people", ["members", "units", "spaces-admin", "security-admin", "vendors-admin"]],
     ["board-hub", ["boardroom", "board-roster", "responsibilities-register", "rules-admin", "governing-admin", "activity", "ledger-admin"]],
     ["settings", SETUP_AREAS],
@@ -107,13 +108,14 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
       requests: "/admin/requests",
       payments: "/admin/payments",
       community: "/admin/communications",
+      channels: "/admin/channels",
       people: "/admin/members",
       "board-hub": "/admin/boardroom",
       settings: "/admin/settings",
     });
   });
 
-  it("every hub is an operate entry except Setup, and every pill matches its hub's kind", () => {
+  it("every hub (and Messages, a page of its own) is an operate entry except Setup, and every pill matches its hub's kind", () => {
     for (const id of LAYOUT_PAGES.admin) {
       const kind = id === SETUP_HUB ? "setup" : "operate";
       expect(NAV_ENTRIES.find((e) => e.id === id)?.kind, id).toBe(kind);
@@ -169,6 +171,10 @@ describe("Setup stays reachable once running", () => {
 
 describe("the regroup moved no gate", () => {
   // The two hubs retired with D4: their roots stay gated through their successors.
+  // One need moved on purpose since the fixture: Messages' `channels` traded
+  // `admin` for `chat` (admins, board seats, channel members), the people the
+  // header's Messages button and the channel-access middleware already took.
+  // Its route gate is that middleware's, not nav-gate's, so no route moved.
   const RETIRED = { comms: "community", records: "board-hub" } as const;
 
   it("keeps every entry's needs as they were", () => {
@@ -232,7 +238,8 @@ place("money/coming-in", "payments-admin pay receivables-admin receivables");
 place("money/going-out", "expenses money-approvals-admin money-approvals");
 place("money/books", "bank-admin quickbooks-admin quickbooks-mgr financial-reports-admin financial-reports-mgr financials");
 place("community", "community");
-place("community/talk", "email channels communications");
+place("community/talk", "email communications");
+place("messages", "channels");
 place("community/decide", "meetings-admin meetings meetings-mgr polls-admin polls feedback ideas-admin ideas ideas-mgr");
 place("community/publish", "pages-admin pages pages-mgr documents-admin documents documents-mgr storage rules-admin rules governing-admin governing");
 place("community/board", "board-hub boardroom board-roster board responsibilities-register responsibilities responsibilities-mgr ledger-admin ledger");
@@ -276,9 +283,9 @@ describe("every entry has an app and a group (spec §2c)", () => {
     }
   });
 
-  it("matches §2c's counts per app (98 in all)", () => {
+  it("matches §2c's counts per app (98 in all), Messages' one page moved out of Community", () => {
     const count = (app: NavAppId) => NAV_ENTRIES.filter((e) => e.app === app).length;
-    expect(["today", "work", "money", "community", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 14, 33, 13, 18]);
+    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 14, 32, 1, 13, 18]);
   });
 
   it("puts Projects under Work in all three forms (Q9)", () => {
@@ -334,15 +341,16 @@ describe("Board is a group inside Community, for seats and admins (spec §2b)", 
 });
 
 describe("five-app layouts per role", () => {
-  it("offers Today, Work, Money, Community and Homes, and Setup at the foot for an admin", () => {
-    expect(APP_LAYOUTS.admin).toEqual(["today", "work", "money", "community", "homes", "setup"]);
-    expect(APP_LAYOUTS.member).toEqual(["today", "work", "money", "community", "homes"]);
+  it("offers Today, Work, Money, Community, Messages and Homes, and Setup at the foot for an admin", () => {
+    expect(APP_LAYOUTS.admin).toEqual(["today", "work", "money", "community", "messages", "homes", "setup"]);
+    expect(APP_LAYOUTS.member).toEqual(["today", "work", "money", "community", "messages", "homes"]);
+    expect(APP_LAYOUTS.manager).toEqual(["today", "work", "money", "community", "messages", "homes"]);
     expect(NAV_APPS.filter((a) => a.foot).map((a) => a.id)).toEqual(["setup"]);
   });
 
   it("an admin's lists hold every destination once, in the right app", () => {
     const apps = appPagesFor("admin", admin(), { managerHat: true });
-    expect(apps.map((a) => a.app.id)).toEqual(["today", "work", "money", "community", "homes", "setup"]);
+    expect(apps.map((a) => a.app.id)).toEqual(["today", "work", "money", "community", "messages", "homes", "setup"]);
     const all = apps.flatMap((a) => [...a.ungrouped, ...a.groups.flatMap((g) => g.entries)]);
     expect(new Set(all.map((e) => e.id)).size).toBe(all.length);
     for (const e of all) expect(PLACEMENT[e.id].split("/")[0], e.id).toBe(apps.find((a) => [...a.ungrouped, ...a.groups.flatMap((g) => g.entries)].includes(e))!.app.id);
@@ -366,5 +374,13 @@ describe("five-app layouts per role", () => {
     expect(phoneAppSlots("manager", five)).toEqual({ slots: ["today", "work", "money"], more: ["community", "homes"] });
     expect(phoneAppSlots("manager", ["today", "work", "community"])).toEqual({ slots: ["today", "work"], more: ["community"] });
     expect(phoneAppSlots("admin", [...five, "setup"])).toEqual({ slots: ["today", "work", "money", "community"], more: ["homes", "setup"] });
+  });
+
+  it("a phone never lists Messages: below 1024px it is the header's button and slide-over", () => {
+    expect(phoneAppSlots("admin", ["today", "work", "money", "community", "messages", "homes", "setup"])).toEqual({
+      slots: ["today", "work", "money", "community"],
+      more: ["homes", "setup"],
+    });
+    expect(phoneAppSlots("member", ["today", "messages"])).toEqual({ slots: ["today"], more: [] });
   });
 });

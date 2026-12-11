@@ -104,8 +104,8 @@ onMounted(() => membershipHats.load());
 // Per-org module toggles (gate optional member-facing nav links).
 const { isEnabled: isModuleEnabled } = useModules();
 
-// Messages is its own button in the header, with its own badge (Session 18,
-// option A); the assistant opens from the avatar's menu (App/AccountMenu.vue,
+// Messages is its own button in the header below 1024px, with its own badge
+// (Session 18, option A), and a rail app above it; the assistant opens from the avatar's menu (App/AccountMenu.vue,
 // plan §2.4 "One account menu"), and its waiting actions feed the avatar's
 // badge. Channels: admins, active board members, and any member invited into
 // at least one channel.
@@ -432,16 +432,18 @@ const userAvatarUrl = computed(() => {
             <Icon name="i-lucide-search" class="w-5 h-5" />
           </button>
 
-          <!-- Messages: its own door and its own badge (unread messages), at
-               every width, between Search and the avatar (asked 2026-11-19,
+          <!-- Messages below 1024px: its own door and its own badge (unread
+               messages), between Search and the avatar (asked 2026-11-19,
                Session 18; option A). Opens the Channels slide-over. A round
-               pill from sm, a 44px glyph on a phone. Client-only: the unread
-               count and channel access are client state. -->
+               pill from sm, a 44px glyph on a phone. At 1024px and up Messages
+               is a rail app with its own page (plan-earnest-shell-parity P3),
+               so the door hides there. Client-only: the unread count and
+               channel access are client state. -->
           <ClientOnly>
             <template v-if="showChat">
               <button
                 type="button"
-                class="hidden sm:inline-grid place-items-center header-pill app-nav__msg"
+                class="hidden sm:inline-grid lg:hidden place-items-center header-pill app-nav__msg"
                 :class="{ 'is-active': channelsPanel.isOpen.value }"
                 :aria-label="messagesLabel"
                 :aria-expanded="channelsPanel.isOpen.value"

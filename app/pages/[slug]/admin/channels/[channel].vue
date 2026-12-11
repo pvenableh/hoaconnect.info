@@ -2,18 +2,18 @@
 definePageMeta({
   middleware: ["channel-access", "subscription"],
   layout: "auth",
-  // Full height inside the workspace shell: the footer hides, the dock stays.
+  // The Messages app: full height inside the workspace shell, with its own
+  // header; at 1024px and up the rail slides off until the roster's toggle.
   immersive: true,
   // No route animation when switching channels — just swap the content.
   pageTransition: false,
 });
 
 const route = useRoute();
-const { selectedOrgId, currentOrg } = await useSelectedOrg();
+const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain, isBoardMemberOfCurrentDomain } = useCurrentDomainAccess();
 
 const orgId = computed(() => selectedOrgId.value);
-const orgName = computed(() => currentOrg.value?.organization?.name || "Channels");
 const isAdmin = computed(() => isAdminOfCurrentDomain.value);
 const canManage = computed(() => isAdmin.value || isBoardMemberOfCurrentDomain.value);
 
@@ -55,7 +55,6 @@ onBeforeUnmount(clearAiFocus);
       <ChannelsWorkspace
         v-if="orgId"
         :organization-id="orgId"
-        :org-name="orgName"
         :is-admin="isAdmin"
         :can-manage="canManage"
         :channel-slug="channelSlug"

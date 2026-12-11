@@ -17,4 +17,14 @@ describe("badgeCountsFor", () => {
     const counts = badgeCountsFor([{ type: "payment", isRead: false }], 0, 0, 0);
     expect(counts.pay).toBeUndefined();
   });
+
+  it("badges Messages, not Community, with unread channel messages", () => {
+    const counts = badgeCountsFor([{ type: "announcement", isRead: false }], 4, 0, 0);
+    expect(counts.messages).toBe(4);
+    expect(counts.community).toBe(1);
+  });
+
+  it("leaves Messages unbadged with nothing unread", () => {
+    expect(badgeCountsFor([], 0, 0, 0).messages).toBeUndefined();
+  });
 });

@@ -108,7 +108,7 @@
   ],
   "channels": [
    {
-    "admin": true
+    "chat": true
    },
    {
     "module": "channels"

@@ -17,6 +17,8 @@ import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/toolti
 const props = defineProps<{
   items: RailItem[];
   activeId?: NavAppId | null;
+  /** Slid off the bottom edge (Messages, useChannelsRail). Out of the tab order too. */
+  away?: boolean;
 }>();
 const emit = defineEmits<{ select: [id: NavAppId] }>();
 
@@ -110,7 +112,7 @@ const chipStyle = (id: string) => {
     <nav
       ref="railEl"
       class="app-rail chrome-float material-rail"
-      :class="{ 'app-rail--magnify': magnify }"
+      :class="{ 'app-rail--magnify': magnify, 'app-rail--away': away }"
       :style="pillStyle"
       aria-label="Apps"
       data-app-rail
@@ -174,11 +176,31 @@ const chipStyle = (id: string) => {
   user-select: none;
   transition: padding 80ms ease-out;
 }
+/* Away (Messages): down past the window's edge on the spring, fading as it
+   goes. `visibility` lands after the slide, so the pill leaves the tab order,
+   and comes back at once on the way up. Earnest's timings. */
+.app-rail--away {
+  transform: translate(-50%, calc(100% + 1.5rem + var(--safe-bottom)));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   .app-rail {
     transition:
       padding 80ms ease-out,
-      left 400ms var(--spring);
+      left 400ms var(--spring),
+      transform 420ms var(--spring),
+      opacity 300ms ease,
+      visibility 0s;
+  }
+  .app-rail--away {
+    transition:
+      padding 80ms ease-out,
+      left 400ms var(--spring),
+      transform 420ms var(--spring),
+      opacity 300ms ease,
+      visibility 0s 420ms;
   }
 }
 .app-rail__list {

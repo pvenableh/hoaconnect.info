@@ -28,6 +28,12 @@ export type NavNeed =
   /** A boolean on the organization; unset counts as true. */
   | { orgFlag: "show_board" }
   /**
+   * Messages (channels and DMs): an admin, a board seat, or anyone invited
+   * into a channel here (`NavContext.chat`). The channel-access middleware
+   * admits the same people to the pages.
+   */
+  | { chat: true }
+  /**
    * Any one of them holds. Unlike a bare `module` need, a module named in here
    * is also checked by nav-gate (meetsAccess), so it closes the page too.
    */
@@ -40,8 +46,8 @@ export type NavNeed =
  */
 export type NavKind = "setup" | "operate";
 
-/** The five apps and Setup (docs/spec-calm-shell.md §2c). Setup sits at the rail's foot. */
-export type NavAppId = "today" | "work" | "money" | "community" | "homes" | "setup";
+/** The apps and Setup (docs/spec-calm-shell.md §2c). Setup sits at the rail's foot. */
+export type NavAppId = "today" | "work" | "money" | "community" | "messages" | "homes" | "setup";
 
 export interface NavEntry {
   id: string;
@@ -138,9 +144,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "financial-reports-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [cap("money:read"), mod("financial_reports")], description: "Budgets, statements and audits posted for owners and the board." },
 
   // Community: what the community says and reads together.
-  { id: "community", app: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/admin/channels", "/polls", "/ideas", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation", "/admin/pages"] },
+  { id: "community", app: "community", kind: "operate", label: "Community", icon: "messages-square", path: "/admin/communications", needs: [A], match: ["/admin/communications", "/admin/email", "/admin/announcements", "/polls", "/ideas", "/admin/meetings", "/admin/presentations", "/meetings", "/admin/documents", "/documents", "/admin/files", "/admin/moderation", "/admin/pages"] },
   { id: "email", app: "community", group: "talk", kind: "operate", section: "community", label: "Email", icon: "mail", path: "/admin/communications", needs: [A, mod("email")], routes: ["/admin/email"], description: "Compose and send to your community." },
-  { id: "channels", app: "community", group: "talk", kind: "operate", section: "community", label: "Channels", icon: "messages-square", path: "/admin/channels", needs: [A, mod("channels")], description: "Group chat for the board and committees." },
+  // Messages: its own app (plan-earnest-shell-parity P3), one page holding the
+  // channels and DMs. No hub: every layout lists it as a page of its own.
+  { id: "channels", app: "messages", kind: "operate", label: "Messages", icon: "messages-square", path: "/admin/channels", needs: [{ chat: true }, mod("channels")], description: "Channels and direct messages for the board, committees and anyone invited." },
   // Polls has no /admin page: the member route carries the create form and
   // results for anyone the polls routes call a manager.
   { id: "polls-admin", app: "community", group: "decide", kind: "operate", section: "community", label: "Decisions", icon: "vote", path: "/polls", needs: [A, mod("polls")], routes: ["/admin/polls"], description: "Polls and ballots put to the community." },
@@ -342,7 +350,7 @@ export const NAV_APPS: readonly NavApp[] = [
   {
     id: "community",
     label: "Community",
-    icon: "messages-square",
+    icon: "users-round",
     groups: [
       { id: "talk", label: "Talk" },
       { id: "decide", label: "Decide" },
@@ -350,6 +358,7 @@ export const NAV_APPS: readonly NavApp[] = [
       { id: "board", label: "Board", need: { capability: "money:read" } },
     ],
   },
+  { id: "messages", label: "Messages", icon: "messages-square", groups: [] },
   { id: "homes", label: "Homes", icon: "house", groups: [] },
   {
     id: "setup",
@@ -377,11 +386,11 @@ export function navApp(id: NavAppId): NavApp {
  * (`appsFor`). Setup is admin only: its entries all need admin.
  */
 export const APP_LAYOUTS = {
-  admin: ["today", "work", "money", "community", "homes", "setup"],
+  admin: ["today", "work", "money", "community", "messages", "homes", "setup"],
   /** While setting up, the checklist and Setup's areas are the whole product. */
   setup: ["setup"],
-  manager: ["today", "work", "money", "community", "homes"],
-  member: ["today", "work", "money", "community", "homes"],
+  manager: ["today", "work", "money", "community", "messages", "homes"],
+  member: ["today", "work", "money", "community", "messages", "homes"],
 } as const satisfies Record<string, readonly NavAppId[]>;
 
 export type NavLayoutId = keyof typeof APP_LAYOUTS;
@@ -416,12 +425,13 @@ export const ROUTE_ONLY_PAGES: readonly { path: string; why: string }[] = [
  */
 export const LAYOUT_PAGES = {
   /** A running community's admin; the queue joins when the manager hat is on. */
-  admin: ["dashboard", "requests", "payments", "community", "people", "board-hub", "settings"],
+  // `channels` is no hub: it is Messages' one page, listed as itself.
+  admin: ["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
   setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks", "channels"],
   // A board seat's register stands in for the published page (SHADOWED_BY).
-  member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "rules", "governing", "spaces", "spaces-board", "vendors", "boardroom", "board", "responsibilities-register", "responsibilities"],
+  member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "rules", "governing", "spaces", "spaces-board", "vendors", "boardroom", "board", "responsibilities-register", "responsibilities", "channels"],
 } as const satisfies Record<NavLayoutId, readonly string[]>;
 
 /** The two layouts an admin gets, one per community state. */
@@ -485,6 +495,12 @@ export interface NavContext {
    * by the server. The member layout appends them after its own entries.
    */
   pinnedPages?: readonly NavEntry[];
+  /**
+   * May this person use Messages here: an admin, a board seat, or a member of
+   * at least one channel (the header's old `showChat`). Absent reads as no;
+   * the `chat` need still admits an admin.
+   */
+  chat?: boolean | null;
 }
 
 /**
@@ -529,6 +545,7 @@ export function holds(need: NavNeed, ctx: NavContext): boolean {
     return keys.some((k) => ctx.isEnabled(k));
   }
   if ("any" in need) return need.any.some((n) => holds(n, ctx));
+  if ("chat" in need) return ctx.admin || ctx.chat === true;
   return ctx.orgFlag(need.orgFlag);
 }
 
@@ -662,7 +679,14 @@ function layoutPages(layout: NavLayoutId, ctx: NavContext, opts: { managerHat?: 
     const queue = BY_ID.get("queue");
     if (queue && meets(queue, ctx)) out.push(queue);
   }
-  for (const h of hubs) out.push(...visiblePills(h, ctx));
+  for (const h of hubs) {
+    // A hub stands for its pills; a page listed as itself (Messages) is one.
+    if (isHub(h)) out.push(...visiblePills(h, ctx));
+    else {
+      const e = BY_ID.get(h);
+      if (e && meets(e, ctx)) out.push(e);
+    }
+  }
   return out;
 }
 
@@ -709,12 +733,18 @@ export const PHONE_APP_SLOTS: Partial<Record<NavLayoutId, readonly NavAppId[]>> 
   admin: ["today", "work", "money", "community"],
 };
 
+/**
+ * Apps a phone never lists: below 1024px Messages is the header's button and
+ * its slide-over panel, as it was before it joined the rail.
+ */
+const PHONE_OFF: readonly NavAppId[] = ["messages"];
+
 export function phoneAppSlots(
   layout: NavLayoutId,
   offered: readonly NavAppId[],
 ): { slots: NavAppId[]; more: NavAppId[] } {
   const slots = (PHONE_APP_SLOTS[layout] ?? []).filter((a) => offered.includes(a));
-  return { slots, more: offered.filter((a) => !slots.includes(a)) };
+  return { slots, more: offered.filter((a) => !slots.includes(a) && !PHONE_OFF.includes(a)) };
 }
 
 /** The context an admin previewing the member view is shown: no hats, areas or capabilities. */
@@ -858,7 +888,7 @@ export interface TransitionOrder {
 export function transitionOrder(layout: "admin" | "member"): TransitionOrder {
   const listed = LAYOUT_PAGES[layout].map((id) => BY_ID.get(id)!);
   const hubs = layout === "admin" ? listed : [];
-  const pages = (layout === "admin" ? listed.flatMap((h) => pillsOf(h.id)) : listed).sort(byAppOrder);
+  const pages = (layout === "admin" ? listed.flatMap((h) => (isHub(h.id) ? pillsOf(h.id) : [h])) : listed).sort(byAppOrder);
   const out: TransitionOrder = { apps: [], sections: {} };
   for (const { id } of NAV_APPS) {
     const own = pages.filter((e) => e.app === id);

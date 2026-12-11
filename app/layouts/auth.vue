@@ -59,6 +59,13 @@ const shellStyle = computed(() =>
   shell.active ? { "--app-dock-h": "0px" } : undefined
 );
 
+// Messages (1024px and up) is immersive with its own header, and the rail
+// slides off by default; the roster's toggle brings it back (useChannelsRail).
+// While it is away the page runs to the window's foot.
+const inMessages = computed(() => shell.active && immersive.value && shell.activeApp === "messages");
+const { railHidden } = useChannelsRail();
+const railAway = computed(() => inMessages.value && railHidden.value);
+
 // Below 1024px: four apps and More, from the same lists.
 const tabItems = computed(() =>
   shell.phoneApps.slots.flatMap((id) => railItems.value.filter((i) => i.id === id))
@@ -175,6 +182,8 @@ onMounted(() => {
     :class="[
       immersive ? 'h-dvh overflow-hidden' : 'min-h-screen',
       shell.active && 'app-shell--rail',
+      inMessages && 'app-shell--messages',
+      railAway && 'app-shell--rail-away',
       shellPending && hasStrip && 'app-shell--pending-strip',
     ]"
     :style="shellStyle"
@@ -182,7 +191,7 @@ onMounted(() => {
     <!-- Past the rail, header and page strip for keyboard and screen reader users. -->
     <a href="#app-main" class="app-skip text-sm" @click.prevent="main?.focus()">Skip to content</a>
     <ClientOnly>
-      <AppRail v-if="shell.active" :items="railItems" :active-id="shell.activeApp" />
+      <AppRail v-if="shell.active" :items="railItems" :active-id="shell.activeApp" :away="railAway" />
     </ClientOnly>
     <AppNav />
 
@@ -226,6 +235,8 @@ onMounted(() => {
     <!-- The page's ONE title. Here — outside <slot />, so it survives every
          navigation and changes in place while the page slides — and pages
          register into it with <AppPageHeader> (composables/usePageTitle.ts). -->
+    <!-- Messages registers no title (its roster and thread carry their own
+         headers), so the outlet stays hidden there, as Earnest's page does. -->
     <AppHeaderOutlet
       class="app-inspector-pad"
       :title-menu="shell.compact && !!shell.current"
@@ -277,9 +288,11 @@ onMounted(() => {
       </template>
     </ClientOnly>
 
-    <!-- Slide-over Channels panel (chat as an overlay, not a full page) -->
+    <!-- Below 1024px, Messages is the header's button and this slide-over; at
+         1024px and up it is a rail app with its own page (useChannelsPanel
+         opens that page there instead). -->
     <ClientOnly>
-      <AppChannelsPanel />
+      <AppChannelsPanel v-if="!shell.active" />
     </ClientOnly>
 
     <!-- Slide-over AI assistant panel (contextual chat as an overlay) -->
@@ -374,6 +387,11 @@ onMounted(() => {
 .app-shell--rail .app-main--dock-pad {
   padding-bottom: calc(5rem + var(--safe-bottom));
 }
+/* Messages: with the rail slid away the page runs to the foot; the padding
+   moves with the rail, on its curve, so the composer rises as the rail does. */
+.app-shell--rail.app-shell--rail-away .app-main--dock-pad {
+  padding-bottom: var(--safe-bottom);
+}
 /* Pages stop above the tab bar (its measured height, --app-dock-h), its 1rem
    offset and a 1rem breath; the rail shell above overrides this. */
 .app-main--dock-pad {
@@ -396,6 +414,11 @@ onMounted(() => {
   .app-main,
   .app-inspector-pad {
     transition: padding-right 400ms var(--spring);
+  }
+  .app-shell--messages .app-main {
+    transition:
+      padding-right 400ms var(--spring),
+      padding-bottom 420ms var(--spring);
   }
 }
 </style>

@@ -247,8 +247,8 @@ const dock = (c: NavContext, managerHat = false, previewing = false) => {
 };
 
 describe("what each role's dock shows", () => {
-  it("admin of a running community: the six hubs and Setup; the queue only with the manager hat", () => {
-    expect(dock(PERSONAS.admin)).toEqual(["dashboard", "requests", "payments", "community", "people", "board-hub", "settings"]);
+  it("admin of a running community: the six hubs, Messages and Setup; the queue only with the manager hat", () => {
+    expect(dock(PERSONAS.admin)).toEqual(["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"]);
     expect(dock(PERSONAS.admin, true)[0]).toBe("queue");
   });
 
@@ -577,6 +577,30 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   it("a manager's dock is unchanged but for Tasks", () => {
     expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", "tasks"]);
     expect(dock(PERSONAS.fullService)).not.toContain("projects");
+  });
+});
+
+describe("Messages, its own app (plan-earnest-shell-parity P3)", () => {
+  const apps = (layout: "admin" | "member" | "manager", c: NavContext) => appPagesFor(layout, c).map((a) => a.app.id);
+
+  it("shows as the header's Messages button did: admins, board seats and channel members, with channels on", () => {
+    expect(apps("admin", PERSONAS.admin!)).toContain("messages");
+    expect(apps("member", PERSONAS.owner!)).not.toContain("messages");
+    expect(apps("member", { ...PERSONAS.owner!, chat: true })).toContain("messages");
+    expect(apps("member", { ...PERSONAS.owner!, chat: null })).not.toContain("messages");
+    expect(apps("admin", { ...PERSONAS.admin!, isEnabled: (m) => m !== "channels" })).not.toContain("messages");
+  });
+
+  it("sits after Community, and only Messages holds the channels page", () => {
+    const list = apps("member", { ...PERSONAS.owner!, chat: true });
+    expect(list.indexOf("messages")).toBe(list.indexOf("community") + 1);
+    const community = appPagesFor("admin", PERSONAS.admin!).find((a) => a.app.id === "community")!;
+    expect([...community.ungrouped, ...community.groups.flatMap((g) => g.entries)].map((e) => e.id)).not.toContain("channels");
+  });
+
+  it("an admin previewing the member view keeps it, as the header button did", () => {
+    const view = previewContext({ ...PERSONAS.admin!, chat: true });
+    expect(apps("member", view)).toContain("messages");
   });
 });
 
