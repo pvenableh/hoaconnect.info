@@ -11,6 +11,7 @@
  * View at /ui-kit on the main domain. Standalone (no app shell, no org context).
  */
 import { visibleVerbs } from "#core/shared/create-verbs";
+import type { SwipeAction } from "#core/app/composables/useSwipeRow";
 import { HELPER_AREA_KEYS } from "#core/shared/roles/area-grants";
 import { HELPER_AREA_COPY } from "#core/shared/roles/helper-area-copy";
 import {
@@ -135,7 +136,14 @@ const marksHeat: Record<string, number> = (() => {
 
 // Motion kit B
 const kitSheetOpen = ref(false);
-const swipe = useSwipeRow({ actionWidth: 88 });
+// AppSwipeRow: instant verbs (Undo is the caller's toast) and a sheet verb.
+const swipeLog = ref("Swipe a row on a phone, or use its ⋯.");
+const swipeDemoActions = {
+  read: { label: "Read", icon: "lucide:mail-open", tone: "accent", run: () => void (swipeLog.value = "Marked read (Undo would show here).") },
+  done: { label: "Done", icon: "lucide:check", tone: "accent", run: () => void (swipeLog.value = "Marked done (Undo would show here).") },
+  assign: { label: "Assign", icon: "lucide:user-plus", tone: "neutral", opensSheet: true, run: () => void (swipeLog.value = "Would open the Assign sheet.") },
+  hide: { label: "Hide", icon: "lucide:eye-off", tone: "danger", run: () => void (swipeLog.value = "Hidden (Undo would show here).") },
+} satisfies Record<string, SwipeAction>;
 const shared = useSharedElement();
 const sharedTile = ref<HTMLElement | null>(null);
 const sharedOpen = ref(false);
@@ -873,19 +881,16 @@ const materials = [
               <p class="type-body">Pull the grabber down, or press Escape.</p>
             </AppBottomSheet>
           </div>
-          <div class="swipe-demo" data-kit="swipe-row">
-            <div class="swipe-demo__action type-meta">Archive</div>
-            <div
-              class="swipe-demo__row type-body"
-              :style="{ transform: `translate3d(${swipe.offset.value}px, 0, 0)`, transition: swipe.dragging.value ? 'none' : 'transform 240ms var(--spring-out)' }"
-              style="touch-action: pan-y"
-              @pointerdown="swipe.handlers.onPointerDown"
-              @pointermove="swipe.handlers.onPointerMove"
-              @pointerup="swipe.handlers.onPointerUp"
-              @pointercancel="swipe.handlers.onPointerCancel"
-            >
-              Swipe me left (touch)
-            </div>
+          <div class="space-y-2" data-kit="swipe-row">
+            <AppSwipeList class="ios-card overflow-hidden divide-y">
+              <AppSwipeRow as="li" label="Pool hours change" :leading="[swipeDemoActions.read]" :trailing="[swipeDemoActions.hide]">
+                <p class="px-4 py-3 type-body">Pool hours change</p>
+              </AppSwipeRow>
+              <AppSwipeRow as="li" label="Gate repair" :trailing="[swipeDemoActions.done, swipeDemoActions.assign]">
+                <p class="px-4 py-3 type-body">Gate repair</p>
+              </AppSwipeRow>
+            </AppSwipeList>
+            <p class="type-meta t-text-muted" aria-live="polite">{{ swipeLog }}</p>
           </div>
           <div class="ios-card p-3" data-kit="large-title">
             <AppLargeTitle title="Large title" subtitle="Scroll the page: the bar title fades in." />
@@ -1496,7 +1501,4 @@ class="flex items-center justify-center w-8 h-8 rounded-full shrink-0"
 </template>
 
 <style scoped>
-.swipe-demo { position: relative; overflow: hidden; border-radius: 0.75rem; }
-.swipe-demo__action { position: absolute; inset: 0 0 0 auto; width: 88px; display: grid; place-items: center; background: var(--theme-bg-secondary); }
-.swipe-demo__row { position: relative; padding: 0.875rem 1rem; background: var(--theme-card-bg, var(--background)); }
 </style>
