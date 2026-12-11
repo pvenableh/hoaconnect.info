@@ -270,7 +270,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☑ `d4b66a03`; walked on demo |
 | 9 | 1.11 | Sonnet | Test users and reset | ☑ `2b20c94a`; walked card, bank, pending, autopay run; late-fee save 403 (below) |
 | 10 | 1.8 | Opus | Books check | ☑ `7c8ba1b7`; green on demo, demo-classic, payments-test |
-| 11 | 1.9 | Opus | Phase review | ☐ |
+| 11 | 1.9 | Opus | Phase review | ☑ `f10b1667`; walked card and bank (pending → succeeded); books green on demo, demo-classic, payments-test; permission script dry run waits on Peter |
 
 Notes for 1.9 (conductor):
 - `add-payment-fee-fields` applied on Peter's word, 2026-12-11; types regenerated and typecheck clean.
@@ -300,6 +300,41 @@ Notes for 1.9 (conductor):
 - From 1.8: the Books check panel was not seen on screen (no board sign-in in the browser). `transition-test` fails rules
   1–2 on one pre-allocation `manual_…` payment ($450.25): old data, `pnpm backfill:allocations --org <id>` fixes it.
   payments-test was empty when checked: re-run `check:books` after 1.9's walk with payments in it.
+
+1.9 findings (review of every Phase 1 money path, 2026-12-11):
+- **Fixed** — `PAYMENT_FEE_FIELDS` gate removed everywhere (fee fields and `payments_test_mode`/`livemode` always read).
+- **Fixed** — ACH return: Stripe's docs (ACH Direct Debit, "Transaction failures") say a failure after `succeeded` comes
+  as a **dispute** with reason `insufficient_funds`, `incorrect_account_details` or `bank_cannot_process`, not
+  `charge.refunded`. `handleDispute` now treats those on a bank payment as a return (unbooks, returned-payment fee);
+  card disputes are unchanged. The event sequence beyond the reason was not seen live.
+- **Fixed** — pending → succeeded guard: two racing deliveries now book once without `FUNDS_DEDUPE_KEYS` (the booking
+  re-reads its own rows and forces dedupe keys); a failed (declined) row is retried and booked on a later success, a
+  returned row is never booked again.
+- **Fixed** — autopay ceiling is a calendar-month total; first failure emails the owner (`failed_retry` notice); the
+  worker's run/send path moved to `scripts/lib/autopay-pass.ts` with tests.
+- **Fixed** — no reminder (worker or reminder tick) and no new quote (409 `on_its_way`) for a charge with a bank payment on its way.
+- **Fixed** — Payouts "Not connected": the seed wrote `connect_onboarding_status: "complete"`, not a valid value; now `"active"`.
+- **Fixed** (reviewer) — summary and the test-mode wall treat a null `livemode` as the community's mode; run-day
+  late fee no longer charged on held charges; a pay intent with no charges is refused (it booked credit on the platform
+  account); books rule 8 cap includes the absorbed fee; the intent idempotency key covers save-card/email/description.
+- **Permission script** — `scripts/restrict-feature-locks-writes.ts` is now dry run by default: HOA Admin update row
+  #98 gains `convenience_fee_payer` (76 → 77 fields); `convenience_fee_bank_cents`, `convenience_fee_card_bps`,
+  `payments_test_mode` stay closed (#98 and #148). One apply for Peter; the Payment Settings save is 403 until then.
+- **Listed** — "Income vs expenses (all time)" and the Charges tab's Paid bar still sum all-time `amount_paid` (Phase 2).
+- **Listed** — `transition-test`'s pre-allocation $450.25 payment fails rules 1–2; `pnpm backfill:allocations --org <id>`.
+- **Listed** — re-pricing trusts the client's `paymentMethodId` for card funding (debit/prepaid); needs a server-side
+  confirm or a funding check in the webhook.
+- **Listed** — an identical partial payment within 10 minutes returns the earlier intent (Phase 2 partial payments).
+- **Listed** — an autopay notice that can't be emailed is never stamped, so the charge waits forever with no staff alert.
+- **Listed** — the Reg E "amount changed" check compares subtotals, not fee-inclusive totals.
+- **Listed** — `returned_payment_fee` has no settings field and HOA Admin can't write it.
+- **Listed** — manual bank entry (microdeposits) leaves the pay sheet on "Pay" with only a console error
+  ("Additional verification required"); the owner sees nothing. The walk verified it with Stripe's test amounts by CLI.
+- **Listed** — `pnpm lint` fails on the warning cap (252 > 148); one is in a touched file (unused `subscriptionId`,
+  `webhook.post.ts`, older than 1.9), the rest in untouched files.
+- **Not walked** — the admin views (Books check panel, Payment Settings save, Payouts panel) in the browser: the
+  admin's test sign-in could not be read in this session. Checked instead: `check:books` green, the seeded status is
+  `active`, the dry run shows the 403's cause.
 
 ### Phase 2 — The owner's money screen
 
