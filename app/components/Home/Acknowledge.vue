@@ -3,7 +3,7 @@
  * HomeAcknowledge — "Needs you" rows for notices the community asked the person
  * to acknowledge (docs/scope-notices-and-forms.md, step 2). The list is the
  * server's (`/api/org/acknowledgments/mine`, org- and hat-aware); an
- * acknowledgment goes through `POST /api/org/acknowledgments`, which sets the
+ * acknowledgment goes through useAcknowledge (`POST /api/org/acknowledgments`), which sets the
  * unique key. The row leaves the list when the server says ok. Renders nothing
  * when nothing is owed.
  */
@@ -29,12 +29,13 @@ const gone = ref(new Set<string>());
 const rows = computed(() => (data.value?.notices ?? []).filter((n) => !gone.value.has(n.id)));
 const busy = ref<string | null>(null);
 const live = ref("");
+const { acknowledge: post } = useAcknowledge(() => props.organizationId);
 
 async function acknowledge(id: string, method: "swipe" | "button") {
   const notice = rows.value.find((n) => n.id === id);
   busy.value = id;
   try {
-    await $fetch("/api/org/acknowledgments", { method: "POST", body: { orgId: props.organizationId, announcementId: id, method } });
+    await post(id, method);
     gone.value = new Set([...gone.value, id]);
     live.value = `Acknowledged ${notice?.title ?? "notice"}`;
     toast.success(live.value);

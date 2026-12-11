@@ -4,7 +4,6 @@
  * with a signature Ring (decisions so far against the number needed). Approve
  * or decline in the card; the server decides again (as on the Approvals page).
  */
-import { toast } from "vue-sonner";
 import { approvalHeadline } from "#core/shared/money/approval-headline";
 import { waitingOnWords, type WaitingPerson } from "#core/shared/money/waiting-on";
 
@@ -26,7 +25,7 @@ const { buildOrgPath } = useOrgNavigation();
 const { prompt } = useConfirm();
 const chargePanel = useAppSlideOver("charge");
 const approvalPanel = useAppSlideOver("approval");
-const busy = ref<string | null>(null);
+const { decide: post, busy } = useApprovalDecide(orgId);
 // The record opens over the home: a charge in its own panel, anything else
 // (an expense, a fund transfer) in the approval panel. The link to Approvals stays for a new tab.
 const openRecord = (a: Item, e: Event) => {
@@ -69,19 +68,8 @@ const decide = async (a: Item, decision: "approve" | "reject") => {
     destructive: decision === "reject",
   });
   if (note === null) return;
-  busy.value = a.id;
-  try {
-    await $fetch(`/api/org/money/approvals/${a.id}/decide`, {
-      method: "POST",
-      body: { orgId: orgId.value, decision, note: note || null },
-    });
-    toast.success(decision === "approve" ? "Approved" : "Rejected");
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't work");
-  } finally {
-    busy.value = null;
-    await refresh();
-  }
+  await post(a.id, decision, note);
+  await refresh();
 };
 </script>
 

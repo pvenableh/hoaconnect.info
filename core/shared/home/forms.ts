@@ -27,6 +27,15 @@ export interface SignForm {
   title?: string | null;
 }
 
+/** A form the person still owes, as `GET /api/org/forms/mine` returns it. */
+export interface OwedForm {
+  id: string;
+  title: string;
+  description: string | null;
+  dueDate: string | null;
+  hasDocument: boolean;
+}
+
 export interface SignatureRecord {
   form: string;
   member: string;
