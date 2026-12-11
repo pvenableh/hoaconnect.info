@@ -168,3 +168,65 @@ describe("PATCH /api/user/app-prefs", () => {
     expect(ops.filter((o) => o.op === "updateUser")).toEqual([]);
   });
 });
+
+describe("home layout (plan-home-hybrid (d))", () => {
+  const ORG = "org-mine";
+  const FOREIGN = "org-foreign";
+  // The caller is an owner on the board in ORG and holds nothing in FOREIGN.
+  beforeEach(() => {
+    vi.stubGlobal("getRoleContextWith", async (_e: unknown, orgId: string) => ({
+      allowed: orgId === ORG,
+      rows: {},
+      context: {
+        orgId,
+        residency: orgId === ORG ? "owner" : "none",
+        hats: { admin: false, manager: false, board: orgId === ORG },
+        helps: [],
+      },
+    }));
+  });
+
+  it("writes one community's tiles, stamped with the hats and the time, unknown keys dropped", async () => {
+    stored = { home: { orgs: { "org-other": { tiles: ["balance"], roles: ["owner"], at: "2026-01-01T00:00:00.000Z" } } } };
+    body = { home: { orgId: ORG, tiles: ["balance", "nope", "past-due", "balance", "tasks-done"], roles: ["admin"] } };
+    await (await loadPatch())({});
+    const written = ops.find((o) => o.op === "updateUser")!.data.app_prefs;
+    expect(written.home.orgs[ORG].tiles).toEqual(["balance", "past-due"]);
+    expect(written.home.orgs[ORG].roles).toEqual(["board", "owner"]);
+    expect(Date.parse(written.home.orgs[ORG].at)).toBeGreaterThan(0);
+    // Only that community's entry is replaced.
+    expect(written.home.orgs["org-other"].tiles).toEqual(["balance"]);
+  });
+
+  it("refuses a community the caller is not in, and writes nothing", async () => {
+    body = { home: { orgId: FOREIGN, tiles: ["balance"] } };
+    await expect((await loadPatch())({})).rejects.toMatchObject({ statusCode: 403 });
+    expect(ops.filter((o) => o.op === "updateUser")).toEqual([]);
+  });
+
+  it("a body cannot write home.orgs directly", async () => {
+    body = { home: { orgs: { [FOREIGN]: { tiles: ["balance"], roles: ["admin"], at: "2026-12-01T00:00:00Z" } } } };
+    await expect((await loadPatch())({})).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("records the one-time hint", async () => {
+    body = { home: { hinted: true } };
+    await (await loadPatch())({});
+    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs.home).toEqual({ hinted: true });
+  });
+
+  it("sanitize keeps at most 50 communities, the newest", async () => {
+    const orgs: Record<string, unknown> = {};
+    for (let i = 0; i < 55; i++) orgs[`o${i}`] = { tiles: ["balance"], roles: ["owner"], at: new Date(Date.UTC(2026, 0, 1 + i)).toISOString() };
+    const out = sanitizeAppPrefs({ home: { orgs } });
+    const ids = Object.keys(out.home!.orgs!);
+    expect(ids).toHaveLength(50);
+    expect(ids).not.toContain("o0");
+    expect(ids).toContain("o54");
+  });
+
+  it("merge keeps the hint once set and drops unknown tiles from storage on read", () => {
+    const merged = mergeAppPrefs({ home: { hinted: true } }, { home: { orgs: { a: { tiles: ["balance", "x"], roles: ["owner", "wizard"], at: "2026-12-01T00:00:00Z" } } } });
+    expect(merged.home).toEqual({ hinted: true, orgs: { a: { tiles: ["balance"], roles: ["owner"], at: "2026-12-01T00:00:00Z" } } });
+  });
+});

@@ -8,7 +8,8 @@
  * default). Per person rather than per device: a board member who keeps it
  * shut on the laptop keeps it shut on the phone.
  *
- * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs }, shell: { rail, list } }`. Every key optional, and
+ * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs }, shell: { rail, list },
+ *   home: { hinted, orgs: { [orgId]: { tiles, roles, at } } } }`. Every key optional, and
  * a default is never stored: Tint on, the community's swatch and names on are
  * what an absent key means, so a person who never changed them stores nothing
  * (`dock.names: false` is the only dock value ever written), and the
@@ -37,6 +38,9 @@ import {
   isTintSwatchId,
   type TintSwatchId,
 } from "#core/shared/branding/accent";
+
+import { isTileKey, TILE_CAP, type TileKey } from "#core/shared/home/tiles";
+import { HOME_ROLE_ORDER, type HomeRole } from "#core/shared/home/roles";
 
 export type { TintSwatchId };
 
@@ -70,7 +74,27 @@ export interface ShellPrefs {
 
 export const DEFAULT_SHELL: Required<ShellPrefs> = { rail: false, list: true };
 
+/** One community's home layout (docs/plan-home-hybrid.md (d)). */
+export interface HomeLayoutPrefs {
+  /** Ordered tile keys, known keys only, at most six. */
+  tiles: TileKey[];
+  /** The hats held when last saved (a new hat appends its first default). */
+  roles: HomeRole[];
+  /** ISO time of the save, for pruning. */
+  at: string;
+}
+
+/** The home: the one-time swipe hint, and each community's tiles. */
+export interface HomePrefs {
+  hinted?: boolean;
+  orgs?: Record<string, HomeLayoutPrefs>;
+}
+
+/** At most this many communities' layouts are kept; the oldest goes first. */
+export const HOME_ORGS_MAX = 50;
+
 export interface AppPrefs {
+  home?: HomePrefs;
   shell?: ShellPrefs;
   tint?: TintPrefs;
   dock?: DockPrefs;
@@ -93,7 +117,49 @@ function compact(prefs: AppPrefs): AppPrefs {
   if (prefs.dock && Object.keys(prefs.dock).length) out.dock = prefs.dock;
   if (prefs.attention && Object.keys(prefs.attention).length) out.attention = prefs.attention;
   if (prefs.shell && Object.keys(prefs.shell).length) out.shell = prefs.shell;
+  if (prefs.home) {
+    const home: HomePrefs = {};
+    if (prefs.home.hinted === true) home.hinted = true;
+    if (prefs.home.orgs && Object.keys(prefs.home.orgs).length) home.orgs = prefs.home.orgs;
+    if (Object.keys(home).length) out.home = home;
+  }
   return out;
+}
+
+const ORG_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** A stored layout entry: known tile keys once each (capped), known hats, a time. */
+export function sanitizeHomeLayout(input: unknown): HomeLayoutPrefs | null {
+  if (!isRecord(input) || !Array.isArray(input.tiles)) return null;
+  const tiles: TileKey[] = [];
+  for (const k of input.tiles) if (isTileKey(k) && !tiles.includes(k) && tiles.length < TILE_CAP) tiles.push(k);
+  const roles = Array.isArray(input.roles) ? HOME_ROLE_ORDER.filter((r) => (input.roles as unknown[]).includes(r)) : [];
+  const at = typeof input.at === "string" && Number.isFinite(Date.parse(input.at)) ? input.at : new Date(0).toISOString();
+  return { tiles, roles, at };
+}
+
+function sanitizeHome(input: unknown): HomePrefs {
+  if (!isRecord(input)) return {};
+  const out: HomePrefs = {};
+  if (input.hinted === true) out.hinted = true;
+  if (isRecord(input.orgs)) {
+    const orgs: Record<string, HomeLayoutPrefs> = {};
+    for (const [id, v] of Object.entries(input.orgs)) {
+      if (!ORG_ID.test(id)) continue;
+      const entry = sanitizeHomeLayout(v);
+      if (entry) orgs[id] = entry;
+    }
+    out.orgs = pruneHomeOrgs(orgs);
+  }
+  return out;
+}
+
+/** Keep the newest HOME_ORGS_MAX entries by `at`. */
+export function pruneHomeOrgs(orgs: Record<string, HomeLayoutPrefs>, max = HOME_ORGS_MAX): Record<string, HomeLayoutPrefs> {
+  const entries = Object.entries(orgs);
+  if (entries.length <= max) return orgs;
+  entries.sort((a, b) => Date.parse(b[1].at) - Date.parse(a[1].at));
+  return Object.fromEntries(entries.slice(0, max));
 }
 
 /**
@@ -121,7 +187,7 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
     if (typeof input.shell.rail === "boolean") shell.rail = input.shell.rail;
     if (typeof input.shell.list === "boolean") shell.list = input.shell.list;
   }
-  return compact({ tint, dock, attention, shell });
+  return compact({ tint, dock, attention, shell, home: sanitizeHome(input.home) });
 }
 
 /** Drop what an absent key already means. */
@@ -137,7 +203,7 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   const shell: ShellPrefs = { ...prefs.shell };
   if (shell.rail === DEFAULT_SHELL.rail) delete shell.rail;
   if (shell.list === DEFAULT_SHELL.list) delete shell.list;
-  return compact({ tint, dock, attention, shell });
+  return compact({ tint, dock, attention, shell, home: prefs.home });
 }
 
 /**
@@ -152,5 +218,10 @@ export function mergeAppPrefs(base: unknown, patch: unknown): AppPrefs {
     dock: { ...a.dock, ...b.dock },
     attention: { ...a.attention, ...b.attention },
     shell: { ...a.shell, ...b.shell },
+    // Per community: a patch's entry replaces only that community's.
+    home: {
+      hinted: a.home?.hinted || b.home?.hinted,
+      orgs: pruneHomeOrgs({ ...a.home?.orgs, ...b.home?.orgs }),
+    },
   });
 }
