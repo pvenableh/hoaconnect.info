@@ -71,6 +71,8 @@ export const RELATIONS: Record<string, Record<string, string>> = {
   hoa_poll_votes: { cast_by: "hoa_members" },
   hoa_poll_vote_log: { member: "hoa_members" },
   hoa_member_units: { unit_id: "hoa_units", member_id: "hoa_members" },
+  payment_names: { unit: "hoa_units", vendor: "hoa_vendors" },
+  bank_transactions: { unit: "hoa_units", vendor: "hoa_vendors" },
 };
 
 /** What Directus does to the ideas when a decision or a project is deleted: SET NULL. */

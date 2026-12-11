@@ -56,7 +56,14 @@ export type BankRefusal =
   | "account_disconnected"
   | "already_matched"
   | "expense_taken"
-  | "row_removed";
+  | "row_removed"
+  | "names_not_available"
+  | "bad_payment_name"
+  | "bad_party"
+  | "bad_day"
+  | "bad_action"
+  | "name_taken"
+  | "name_ended";
 
 const REFUSAL_TEXT: Readonly<Record<BankRefusal, string>> = Object.freeze({
   bank_not_available: "Bank feeds are not available yet on this server.",
@@ -80,6 +87,13 @@ const REFUSAL_TEXT: Readonly<Record<BankRefusal, string>> = Object.freeze({
   already_matched: "That row is matched already. Undo the match first.",
   expense_taken: "That expense is linked to another bank row.",
   row_removed: "The bank no longer reports that row.",
+  names_not_available: "Names on payments are not available yet on this server.",
+  bad_payment_name: "Enter the name as it appears at the bank, up to 200 characters.",
+  bad_party: "Choose one unit or one vendor of this community.",
+  bad_day: "Check the dates: the last day can't be before the first.",
+  bad_action: "That change isn't one this list can make.",
+  name_taken: "That name is already on the list.",
+  name_ended: "That name has ended. Put it back first.",
 });
 
 export function refuseBank(statusCode: 400 | 403 | 404 | 409 | 429, reason: BankRefusal, data: Record<string, unknown> = {}): never {

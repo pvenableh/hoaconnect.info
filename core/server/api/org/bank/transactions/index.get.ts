@@ -7,9 +7,18 @@
  * range (YYYY-MM-DD) and `pending` (true or false). Rows of hidden accounts
  * are left out of the feed.
  *
+ * `unit` or `vendor` keeps the rows a person confirmed as theirs. Each row
+ * carries its `party`, or, when it has none, the `suggestions` from the names on
+ * payments (§12) and the bank's own wording (`payee`). Before those records are
+ * applied `names` is false and the feed reads as it did.
+ *
  * Who: admins and board seats with `money:read` (`canReadFeed`); an owner and
  * a `billing` manager get 403. 404 below Track; 409 before the schema.
  */
+import { readItems } from "@directus/sdk";
+import { isSchemaMissing } from "#core/server/bank/sync";
+import { PARTY_FIELDS, PAYMENT_NAME_FIELDS, paymentNameFacts, partyOf, type Party } from "#core/server/utils/payment-names";
+import { payeeOf, suggestParties } from "#core/shared/bank/payment-names";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, readBankAccounts, readBankRows, refuseBank, bankRefId, transactionOut } from "#core/server/utils/bank";
 
 const MATCH_KINDS = ["none", "deposit", "transfer", "expense", "ignored"] as const;
@@ -45,18 +54,35 @@ export default defineEventHandler(async (event) => {
     filter.push({ pending: { _eq: q.pending === "true" } });
   }
 
+  const byParty = (["unit", "vendor"] as const).find((k) => typeof q[k] === "string" && q[k]);
+  if (byParty) filter.push({ [byParty]: { _eq: q[byParty] } });
+
   const limit = Math.min(Math.max(Math.floor(Number(q.limit)) || 50, 1), 200);
   const page = Math.max(Math.floor(Number(q.page)) || 1, 1);
-  const rows = await readBankRows("bank_transactions", {
-    filter: { _and: filter },
-    fields: [...TRANSACTION_FIELDS],
-    sort: ["-date", "-id"],
-    limit: limit + 1,
-    offset: (page - 1) * limit,
+  const query = { filter: { _and: filter }, fields: [...TRANSACTION_FIELDS], sort: ["-date", "-id"], limit: limit + 1, offset: (page - 1) * limit };
+  // The names on payments came after the feed: without them the feed still reads.
+  const d = getTypedDirectus();
+  const withNames = await Promise.all([
+    d.request(readItems("bank_transactions" as any, { ...query, fields: [...TRANSACTION_FIELDS, ...PARTY_FIELDS] } as any)),
+    d.request(readItems("payment_names" as any, { filter: { organization: { _eq: orgId } }, fields: [...PAYMENT_NAME_FIELDS], limit: -1 } as any)),
+  ]).catch((e) => {
+    if (isSchemaMissing(e)) return null;
+    throw e;
   });
+  const rows = (withNames?.[0] ?? (await readBankRows("bank_transactions", query))) as Array<Record<string, any>>;
+  const saved = (withNames?.[1] ?? []) as Array<Record<string, any>>;
+  const facts = saved.map(paymentNameFacts);
+  const labels = new Map(saved.map(partyOf).filter((p): p is Party => !!p).map((p) => [`${p.kind}:${p.id}`, p.label]));
+  const partyOut = (t: Record<string, any>) => {
+    if (!withNames) return {};
+    const party = partyOf(t);
+    const suggestions = party || t.removed_at ? [] : suggestParties({ name: t.name, merchant: t.merchant, date: t.date }, facts);
+    return { party, payee: payeeOf(t.name) ?? payeeOf(t.merchant), suggestions: suggestions.map((s) => ({ ...s, label: labels.get(`${s.kind}:${s.id}`) ?? s.name })) };
+  };
   const names = new Map(accounts.map((a) => [a.id, a.name ?? null]));
   return {
-    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null })),
+    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, ...partyOut(t) })),
+    names: !!withNames,
     page,
     limit,
     hasMore: rows.length > limit,

@@ -77,6 +77,31 @@ export interface BankRow {
   removed_at?: string | null;
   match_kind?: "none" | "deposit" | "transfer" | "expense" | "ignored";
   note?: string | null;
+  /** The unit or vendor a person confirmed (§12). Absent before those records exist on the server. */
+  party?: BankParty | null;
+  /** Who the bank's wording names, without the references. */
+  payee?: string | null;
+  suggestions?: Array<BankParty & { name: string }>;
+}
+
+export interface BankParty {
+  kind: "unit" | "vendor";
+  id: string;
+  label: string;
+}
+
+/** A name a unit or vendor goes by at the bank (§12). */
+export interface PaymentName {
+  id: string;
+  party: BankParty | null;
+  name: string;
+  holds_title: boolean;
+  start_date: string | null;
+  end_date: string | null;
+  added_by: string | null;
+  added_at: string | null;
+  ended_by: string | null;
+  ended_at: string | null;
 }
 
 export interface TransferProposal {

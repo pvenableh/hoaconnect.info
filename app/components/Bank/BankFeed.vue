@@ -124,6 +124,28 @@ async function unpair(r: BankRow) {
     toast.error(errorOf(e));
   }
 }
+
+// ── Whose payment (§12) ──────────────────────────────────────────────────────
+// Suggested from the names on payments, confirmed by a person, saved on the row.
+const partyOpen = ref(false);
+const partyRow = ref<BankRow | null>(null);
+function chooseParty(r: BankRow) {
+  partyRow.value = r;
+  partyOpen.value = true;
+}
+async function setParty(r: BankRow, p: { kind: "unit" | "vendor"; id: string; label: string } | null) {
+  try {
+    await $fetch(`/api/org/bank/transactions/${encodeURIComponent(r.id)}/party`, { method: "POST", body: { orgId: selectedOrgId.value, ...(p ? { [p.kind]: p.id } : {}) } });
+    toast.success(p ? `Saved as ${p.label}` : "Unit or vendor cleared");
+    changed();
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
+}
+/** The row menu has something to offer. */
+const hasMatchAction = (r: BankRow) => ((r.match_kind === "none" || r.match_kind === "ignored") && !r.removed_at) || r.match_kind === "transfer" || r.match_kind === "expense";
+const hasPartyAction = (r: BankRow) => r.party !== undefined && (!r.removed_at || !!r.party);
+
 const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(Math.abs(r.amount ?? 0))}`;
 </script>
 
@@ -203,18 +225,32 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                   <template v-if="r.pending"> · Pending</template>
                   <template v-if="r.removed_at"> · No longer at the bank</template>
                   <template v-if="r.match_kind && r.match_kind !== 'none'"> · {{ MATCH_LABEL[r.match_kind] }}</template>
+                  <template v-if="r.party"> · <span class="t-text" data-testid="bank-row-party">{{ r.party.label }}</span></template>
+                </p>
+                <p v-if="r.suggestions?.length" class="flex flex-wrap items-center gap-2 text-xs t-text-muted" data-testid="bank-row-suggestions">
+                  <span>{{ r.suggestions.length > 1 ? "Which one?" : "Suggested:" }}</span>
+                  <template v-if="canAct">
+                    <AppButton v-for="p in r.suggestions" :key="p.id" size="xs" variant="outline" @click="setParty(r, p)"><Icon name="lucide:check" /> {{ p.label }}</AppButton>
+                  </template>
+                  <span v-else>{{ r.suggestions.map((p) => p.label).join(", ") }}</span>
                 </p>
               </div>
               <p class="text-sm font-medium tabular-nums t-text" :class="(r.amount ?? 0) > 0 ? 'text-success' : ''">{{ amountText(r) }}</p>
-              <DropdownMenu v-if="canAct && (((r.match_kind === 'none' || r.match_kind === 'ignored') && !r.removed_at) || r.match_kind === 'transfer' || r.match_kind === 'expense')">
+              <DropdownMenu v-if="canAct && (hasMatchAction(r) || hasPartyAction(r))">
                 <DropdownMenuTrigger as-child>
                   <AppButton variant="ghost" size="icon-sm" aria-label="More actions for this row"><Icon name="lucide:ellipsis" /></AppButton>
                 </DropdownMenuTrigger>
                 <AppDropdownMenuContent align="end">
-                  <DropdownMenuItem v-if="r.match_kind === 'none'" @select="setKind(r, 'ignored')"><Icon name="lucide:eye-off" class="w-4 h-4 mr-2" /> Ignore</DropdownMenuItem>
-                  <DropdownMenuItem v-else-if="r.match_kind === 'transfer'" @select="unpair(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo the pair</DropdownMenuItem>
-                  <DropdownMenuItem v-else-if="r.match_kind === 'expense'" @select="setKind(r, 'none')"><Icon name="lucide:unlink" class="w-4 h-4 mr-2" /> Unlink the expense</DropdownMenuItem>
-                  <DropdownMenuItem v-else @select="setKind(r, 'none')"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Put back</DropdownMenuItem>
+                  <template v-if="hasPartyAction(r)">
+                    <DropdownMenuItem v-if="!r.removed_at" @select="chooseParty(r)"><Icon name="lucide:tag" class="w-4 h-4 mr-2" /> {{ r.party ? "Change Unit or Vendor" : "Choose Unit or Vendor" }}</DropdownMenuItem>
+                    <DropdownMenuItem v-if="r.party" @select="setParty(r, null)"><Icon name="lucide:x" class="w-4 h-4 mr-2" /> Clear Unit or Vendor</DropdownMenuItem>
+                  </template>
+                  <template v-if="hasMatchAction(r)">
+                    <DropdownMenuItem v-if="r.match_kind === 'none'" @select="setKind(r, 'ignored')"><Icon name="lucide:eye-off" class="w-4 h-4 mr-2" /> Ignore</DropdownMenuItem>
+                    <DropdownMenuItem v-else-if="r.match_kind === 'transfer'" @select="unpair(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo the pair</DropdownMenuItem>
+                    <DropdownMenuItem v-else-if="r.match_kind === 'expense'" @select="setKind(r, 'none')"><Icon name="lucide:unlink" class="w-4 h-4 mr-2" /> Unlink the expense</DropdownMenuItem>
+                    <DropdownMenuItem v-else @select="setKind(r, 'none')"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Put back</DropdownMenuItem>
+                  </template>
                 </AppDropdownMenuContent>
               </DropdownMenu>
             </li>
@@ -222,6 +258,9 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
           <div v-if="feedLoading" class="py-4 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the feed" /></div>
           <div v-else-if="hasMore" class="flex justify-center"><AppButton variant="outline" size="sm" @click="more">Show More</AppButton></div>
         </section>
+
+        <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :version="version" @changed="loadFeed(true)" />
+        <BankPartySheet v-if="selectedOrgId" v-model:open="partyOpen" :org-id="selectedOrgId" :row="partyRow" @done="changed" />
       </template>
     </PageContainer>
   </div>

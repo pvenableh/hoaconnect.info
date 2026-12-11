@@ -237,6 +237,9 @@ const sinceDate = (d: string | null) => fmtDate(d);
           </template>
         </UnitsUnitRecordList>
 
+        <!-- Names on payments: admins and the board; absent for anyone else -->
+        <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :unit-id="unitId" />
+
         <!-- Pets -->
         <UnitsUnitRecordList
           title="Pets" icon="paw-print" add-label="Pet"

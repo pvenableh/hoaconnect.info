@@ -290,3 +290,24 @@ Taken by the conductor on the recommendation, 2026-12-04, operator away; the ope
 12. The Plaid client is plain `fetch`.
 
 Not decided: pricing, and everything in §9 that needs the operator's own accounts. Applying schema (steps 0 and 2), the Sandbox and Production checks, and merging into `main` each still need the operator at that step.
+
+## 12. Names on payments (2026-12-11)
+
+A bank description names who paid in the bank's words: "Zelle payment from SUNRISE FLATS LLC 23274973682" for a unit two people own, "Patricia" for a Pat. A unit or vendor therefore has a list of names.
+
+**Records** (`pnpm add:payment-names`, additive, no Directus permissions):
+- `payment_names`: `organization`, one of `unit` or `vendor`, `name`, `key` (what is compared), `holds_title` (units; a record that grants nothing), `start_date`, `end_date`, `added_by`, `ended_by`, `ended_at`.
+- `bank_transactions` gains `unit`, `vendor`, `party_by`, `party_at`: what a person confirmed.
+
+**Rules**
+1. A name only suggests. The confirmed unit or vendor is on the bank row, so no change to a name moves a past payment.
+2. Names are ended, never deleted. "Name changed" ends the old one and starts the new one the same day; "Fix a typo" corrects in place.
+3. A match is the whole name, in use on the row's day, both ends included (`core/shared/bank/payment-names.ts`). Never a shared word. `payeeOf` drops what changes each time: Zelle references, ACH and wire wrapping, dates, masked account numbers. A row that names nobody (a remote deposit, a transfer between own accounts) has no payee, suggests nothing and can't be remembered.
+4. One name on several units or vendors: all are offered.
+5. Confirming says whose payment it is and nothing more. No charge is paid, no balance changes, and the row's deposit, transfer or expense match is separate.
+
+**Who**: read with `money:read`, change with `money:enter` (admins and board seats). The names need no module, so title can be recorded before a bank is connected; matching a row needs the bank feed (Track).
+
+**Routes**: `GET`/`POST /api/org/payment-names`, `PATCH /api/org/payment-names/:id` (`change`, `correct`, `end`, `reopen`, `details`), `POST /api/org/bank/transactions/:id/party`. `GET bank/transactions` adds `party`, `payee` and `suggestions`, and filters by `unit` or `vendor`. Before the records are applied the feed reads as it did and the names answer 409 `names_not_available`.
+
+**Pages**: the admin unit page (that unit's names) and Money hub › Bank (every name, and each row's suggestion).
