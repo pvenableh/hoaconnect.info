@@ -45,6 +45,22 @@ const { badges: shellBadges } = useShellBadges(toRef(shell, "enabled"));
 const railItems = computed(() => shell.railItemsFor(shellBadges.value));
 const floorGroups = computed(() => shell.floorGroupsFor(shellBadges.value));
 const showFloors = computed(() => shell.listOpen && !!shell.shownList);
+
+// The rail and list are client-only (the server has no width). Until the window
+// is read, a signed-in community page holds their column open at wide widths, so
+// the page does not jump sideways when they arrive.
+const { measured } = useWidthClass();
+const shellPending = computed(() => !measured.value && !!user.value && !!route.params.slug);
+
+// Hiding the list removes its button, and showing it removes the rail's: focus
+// goes to the one that takes its place, not to <body>.
+const setList = async (open: boolean) => {
+  shell.setListOpen(open);
+  await nextTick();
+  document.querySelector<HTMLElement>(open ? "[data-floors-collapse]" : "[data-rail-expand]")?.focus();
+};
+
+const main = ref<HTMLElement | null>(null);
 const shellStyle = computed(() =>
   shell.active
     ? { "--app-shell-w": showFloors.value ? "17.5rem" : "4.5rem", "--app-dock-h": "0px" }
@@ -164,9 +180,15 @@ onMounted(() => {
 <template>
   <div
     class="ui-kit bg-background flex flex-col"
-    :class="[immersive ? 'h-dvh overflow-hidden' : 'min-h-screen', shell.active && 'app-shell--rail']"
+    :class="[
+      immersive ? 'h-dvh overflow-hidden' : 'min-h-screen',
+      shell.active && 'app-shell--rail',
+      shellPending && 'app-shell--pending',
+    ]"
     :style="shellStyle"
   >
+    <!-- Past the rail, list and header for keyboard and screen reader users. -->
+    <a href="#app-main" class="app-skip text-sm" @click.prevent="main?.focus()">Skip to content</a>
     <ClientOnly>
       <div v-if="shell.active" class="app-shell__side" data-app-shell>
         <AppRail
@@ -174,7 +196,7 @@ onMounted(() => {
           :active-id="shell.activeApp"
           :collapsed="!showFloors"
           @select="shell.setListOpen(true)"
-          @expand="shell.setListOpen(true)"
+          @expand="setList(true)"
         />
         <AppFloorList
           v-if="showFloors"
@@ -182,7 +204,7 @@ onMounted(() => {
           :groups="floorGroups"
           :active-id="shell.current?.entry"
           collapsible
-          @collapse="shell.setListOpen(false)"
+          @collapse="setList(false)"
         />
       </div>
     </ClientOnly>
@@ -235,6 +257,9 @@ onMounted(() => {
     />
 
     <main
+      id="app-main"
+      ref="main"
+      tabindex="-1"
       class="app-main flex-1"
       :class="['app-main--dock-pad', immersive && 'min-h-0']"
     >
@@ -327,6 +352,40 @@ onMounted(() => {
 .app-shell--rail {
   padding-left: var(--app-shell-w);
 }
+@media (min-width: 1024px) {
+  .app-shell--pending {
+    padding-left: 17.5rem;
+  }
+}
+.app-skip {
+  position: fixed;
+  z-index: 50;
+  top: calc(0.5rem + var(--safe-top));
+  left: calc(0.5rem + var(--safe-left));
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border);
+}
+/* Off screen until the keyboard reaches it. */
+.app-skip:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The skip target takes focus without drawing a ring round the whole page. */
+#app-main:focus {
+  outline: none;
+}
 .app-shell--rail .app-main--dock-pad {
   padding-bottom: calc(2rem + var(--safe-bottom));
 }
@@ -341,8 +400,11 @@ onMounted(() => {
   display: flex;
   padding-left: var(--safe-left);
 }
-/* Pages stop above the tab bar (its measured height, --app-dock-h) and a
-   breath; the rail shell above overrides this. */
+/* Pages stop above the tab bar (its measured height, --app-dock-h), its 1rem
+   offset and a 1rem breath; the rail shell above overrides this. */
+.app-main--dock-pad {
+  padding-bottom: calc(var(--app-dock-h, 4.5rem) + 2rem + var(--safe-bottom));
+}
 /* A phone on its side has a notch and rounded corners at left and right; the
    page's own gutter starts inside them. 0 upright, so nothing moves there. */
 .app-main {

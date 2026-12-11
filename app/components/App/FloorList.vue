@@ -45,7 +45,10 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
             @click="emit('select', item.id)"
           >
             <span class="truncate">{{ item.label }}</span>
-            <span v-if="item.badge" class="app-floors__count">{{ item.badge }}</span>
+            <template v-if="item.badge">
+              <span class="app-floors__count" aria-hidden="true">{{ item.badge }}</span>
+              <span class="sr-only">, {{ item.badge }} waiting</span>
+            </template>
           </NuxtLink>
         </li>
       </ul>
@@ -57,7 +60,7 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
 .app-floors {
   width: var(--app-floors-w, 13rem);
   height: 100%;
-  padding: 0.875rem 0.625rem;
+  padding: 0.875rem 0.625rem calc(0.875rem + var(--safe-bottom));
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--background);
@@ -83,7 +86,7 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
 }
 .app-floors__group {
   margin: 0.75rem 0.5rem 0.25rem;
-  font-size: 0.6875rem;
+  font-size: max(11px, 0.6875rem);
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--muted-foreground);
@@ -100,6 +103,9 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
 .app-floors__item:hover {
   color: var(--foreground);
 }
+.app-floors__item:not(.app-floors__item--on):hover {
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
+}
 .app-floors__item--on {
   background: var(--muted);
   color: var(--foreground);
@@ -107,5 +113,18 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
 }
 .app-floors__count {
   font-weight: 400;
+}
+/* A finger needs 44px; a pointer keeps the compact list. */
+@media (pointer: coarse) {
+  .app-floors__item {
+    align-items: center;
+    min-height: 44px;
+  }
+  .app-floors__collapse {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
 }
 </style>

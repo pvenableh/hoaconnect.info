@@ -305,6 +305,7 @@ const userAvatarUrl = computed(() => {
     ref="navEl"
     class="app-nav glass-bar sticky top-0 z-40 border-b"
     :class="earnedRule ? ['app-nav--earned', { 'app-nav--ruled': titleCollapsed }] : 't-border'"
+    aria-label="Header"
     data-app-nav
   >
     <div class="max-w-7xl mx-auto py-2.5 sm:py-4">
@@ -632,6 +633,18 @@ const userAvatarUrl = computed(() => {
 .app-nav__icon-btn:focus-visible {
   outline: 2px solid var(--theme-accent-primary);
   outline-offset: -4px;
+}
+
+/* A finger at tablet width and up still gets 44px from the two pills. */
+@media (pointer: coarse) {
+  .app-nav__search,
+  .app-nav__msg {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .app-nav__search {
+    min-width: 12rem;
+  }
 }
 
 /* Messages: the badge sits on the glyph's corner, like the avatar's. */

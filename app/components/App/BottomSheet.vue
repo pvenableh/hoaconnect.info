@@ -80,6 +80,9 @@ const props = withDefaults(
     dirty?: boolean | null;
     /** Ask before a gesture, Escape, the backdrop or the ✕ throws edits away. */
     confirmDiscard?: boolean;
+    /** Draw the ✕ on the bottom sheet too (the dialog always has it): for a
+     *  sheet with no Cancel of its own, so there is a control to leave by. */
+    closeButton?: boolean;
     /** Compact-width resting heights. The sheet opens at the largest. */
     detents?: SheetDetent[];
   }>(),
@@ -90,6 +93,7 @@ const props = withDefaults(
     size: "md",
     dirty: null,
     confirmDiscard: true,
+    closeButton: false,
     detents: () => ["medium", "large"],
   },
 );
@@ -527,9 +531,10 @@ const backdropStyle = computed(() => ({
         </div>
 
         <button
-          v-if="!persistent && asDialog"
+          v-if="!persistent && (asDialog || closeButton)"
           type="button"
           class="sheet__close"
+          :class="{ 'sheet__close--sheet': !asDialog }"
           aria-label="Close"
           @click="requestDismiss"
         >
@@ -666,6 +671,12 @@ const backdropStyle = computed(() => ({
   border-radius: 999px;
   color: var(--theme-text-muted);
   transition: background var(--motion-fast, 160ms) ease, color var(--motion-fast, 160ms) ease;
+}
+.sheet__close--sheet {
+  top: 1rem;
+  right: 0.5rem;
+  width: 44px;
+  height: 44px;
 }
 .sheet__close:hover {
   background: color-mix(in srgb, var(--theme-bg-secondary) 80%, transparent);

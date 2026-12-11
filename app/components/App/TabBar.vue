@@ -66,7 +66,10 @@ const count = (n: number) => (n > 99 ? "99+" : n);
     >
       <Icon :name="`lucide:${item.icon}`" class="app-tabbar__icon" aria-hidden="true" />
       <span class="app-tabbar__label">{{ item.label }}</span>
-      <span v-if="item.badge" class="app-tabbar__badge">{{ count(item.badge) }}</span>
+      <template v-if="item.badge">
+        <span class="app-tabbar__badge" aria-hidden="true">{{ count(item.badge) }}</span>
+        <span class="sr-only">, {{ item.badge }} waiting</span>
+      </template>
     </NuxtLink>
     <!-- allow-raw-button: a tab in the bar, the same cell as its link siblings -->
     <button
@@ -81,7 +84,10 @@ const count = (n: number) => (n > 99 ? "99+" : n);
     >
       <Icon name="lucide:ellipsis" class="app-tabbar__icon" aria-hidden="true" />
       <span class="app-tabbar__label">More</span>
-      <span v-if="moreBadge" class="app-tabbar__badge">{{ count(moreBadge) }}</span>
+      <template v-if="moreBadge">
+        <span class="app-tabbar__badge" aria-hidden="true">{{ count(moreBadge) }}</span>
+        <span class="sr-only">, {{ moreBadge }} waiting</span>
+      </template>
     </button>
   </nav>
 </template>
@@ -110,7 +116,7 @@ const count = (n: number) => (n > 99 ? "99+" : n);
   justify-content: center;
   gap: 0.125rem;
   border-radius: 0.875rem;
-  font-size: 0.6875rem;
+  font-size: max(11px, 0.6875rem);
   color: var(--muted-foreground);
 }
 .app-tabbar__item--on {

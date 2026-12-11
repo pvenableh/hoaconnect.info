@@ -15,7 +15,7 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
 </script>
 
 <template>
-  <AppBottomSheet :open="open" :title="title" always-sheet :confirm-discard="false" @update:open="emit('update:open', $event)">
+  <AppBottomSheet :open="open" :title="title" always-sheet close-button :confirm-discard="false" @update:open="emit('update:open', $event)">
     <div class="app-page-sheet" :class="{ 'app-page-sheet--one': lists.length === 1 }" data-page-list-sheet>
       <AppFloorList
         v-for="list in lists"

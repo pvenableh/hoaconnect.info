@@ -87,6 +87,7 @@ const bodyProps = computed(() => ({ ...props }));
     v-if="isPhone"
     :open="open"
     always-sheet
+    close-button
     :confirm-discard="false"
     title="Account"
     max-height="92vh"

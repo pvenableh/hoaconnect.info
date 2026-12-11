@@ -32,7 +32,10 @@ const foot = computed(() => props.items.filter((i) => i.foot));
         >
           <Icon :name="`lucide:${item.icon}`" class="app-rail__icon" aria-hidden="true" />
           <span>{{ item.label }}</span>
-          <span v-if="item.badge" class="app-rail__badge">{{ item.badge > 99 ? "99+" : item.badge }}</span>
+          <template v-if="item.badge">
+            <span class="app-rail__badge" aria-hidden="true">{{ item.badge > 99 ? "99+" : item.badge }}</span>
+            <span class="sr-only">, {{ item.badge }} waiting</span>
+          </template>
         </NuxtLink>
       </li>
     </ul>
@@ -57,7 +60,7 @@ const foot = computed(() => props.items.filter((i) => i.foot));
   align-items: center;
   width: var(--app-rail-w, 4.5rem);
   height: 100%;
-  padding: 0.75rem 0;
+  padding: 0.75rem 0 calc(0.75rem + var(--safe-bottom));
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: color-mix(in srgb, var(--muted) 50%, transparent);
@@ -79,11 +82,20 @@ const foot = computed(() => props.items.filter((i) => i.foot));
   width: 4rem;
   padding: 0.5rem 0;
   border-radius: 0.5rem;
-  font-size: 0.6875rem;
+  font-size: max(11px, 0.6875rem);
   color: var(--muted-foreground);
 }
 .app-rail__item:hover {
   color: var(--foreground);
+}
+.app-rail__item:not(.app-rail__item--on):hover {
+  background: color-mix(in srgb, var(--background) 65%, transparent);
+}
+@media (pointer: coarse) {
+  .app-rail__expand {
+    min-height: 44px;
+    justify-content: center;
+  }
 }
 .app-rail__item--on {
   background: var(--background);
@@ -102,8 +114,8 @@ const foot = computed(() => props.items.filter((i) => i.foot));
   min-width: 1rem;
   padding: 0 0.25rem;
   border-radius: 999px;
-  background: var(--theme-accent-primary);
-  color: #fff;
+  background: var(--destructive);
+  color: var(--destructive-foreground);
   font-size: 0.625rem;
   line-height: 1rem;
   text-align: center;

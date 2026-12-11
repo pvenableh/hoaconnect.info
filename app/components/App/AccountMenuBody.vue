@@ -237,7 +237,7 @@ function openAssistant() {
 .account-menu__legal-link {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: 44px;
 }
 .account-menu__legal-link:hover {
   color: var(--theme-text-primary);
@@ -259,6 +259,12 @@ function openAssistant() {
   gap: 0.375rem;
 }
 .account-menu__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -0.5rem;
   font-weight: 500;
   color: var(--theme-link-color);
   border-radius: 0.375rem;
@@ -358,6 +364,15 @@ function openAssistant() {
 .account-menu__row--destructive,
 .account-menu__row--destructive .account-menu__icon {
   color: var(--destructive);
+}
+@media (pointer: coarse), (max-width: 639px) {
+  .account-menu__row {
+    min-height: 44px;
+  }
+  .account-menu__back {
+    width: 44px;
+    height: 44px;
+  }
 }
 .account-menu__appearance {
   padding-inline: 0.5rem;
