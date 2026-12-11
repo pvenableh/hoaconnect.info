@@ -37,7 +37,7 @@
  */
 import type { DataTableColumn, DataTableSort } from "./DataTable.vue";
 import type { FilterChip } from "./FilterSheet.vue";
-import type { DataTableStack } from "./data-table-stack";
+import type { DataTablePhone, DataTableStack } from "./data-table-stack";
 import type { HeaderMoreItem } from "./header-types";
 import { selectionConfirm, type SelectionAction } from "./selection";
 import type { ResourceHandle } from "#core/app/composables/useResource";
@@ -77,6 +77,10 @@ const props = withDefaults(
      * rows carry something long: a list of holders, a sentence.
      */
     stack?: DataTableStack;
+    /** The phone row (W5.3): passed to AppDataTable. Wins over `stack` on a phone. */
+    phone?: DataTablePhone;
+    /** Phones only: rows per "Show more". */
+    phonePageSize?: number;
     /**
      * With no `#summary` slot, the strip shows one count per status (counting
      * up), and a tap filters the table as the segmented control does; a second
@@ -158,7 +162,7 @@ function tapCount(value: string) {
 // "Filters" button that says how many are set; the search stays in view (plan §3.4,
 // rule 2: the first record is on the first screen). The app's one width decision
 // says `wide` on the server and first client render, so hydration agrees.
-const { isCompact: phone } = useWidthClass();
+const { isCompact: compact } = useWidthClass();
 // On a phone they open in `AppFilterSheet` (W5.2), with the sort, and each one
 // set shows as a chip that removes it.
 const filtersOpen = ref(false);
@@ -240,11 +244,11 @@ function leaveSelection() {
   selecting.value = false;
   props.resource.clear();
 }
-watch(phone, (isPhone) => {
+watch(compact, (isPhone) => {
   if (!isPhone && selecting.value) selecting.value = false;
 });
 const headerMore = computed<HeaderMoreItem[] | undefined>(() =>
-  phone.value && selectable.value && !selecting.value && props.resource.total
+  compact.value && selectable.value && !selecting.value && props.resource.total
     ? [{ label: "Select", icon: "lucide:circle-check", testid: "resource-select", onSelect: () => enterSelection() }]
     : undefined,
 );
@@ -256,11 +260,11 @@ const press = useLongPress(
   },
   {
     match: (t) => t.closest(".data-table__row[data-flip-id]"),
-    enabled: () => phone.value && selectable.value && !selecting.value,
+    enabled: () => compact.value && selectable.value && !selecting.value,
   },
 );
 const rowSelected = computed(() =>
-  phone.value && selecting.value ? (row: Row) => props.resource.isSelected(row) : undefined,
+  compact.value && selecting.value ? (row: Row) => props.resource.isSelected(row) : undefined,
 );
 
 // The desk's bulk bar runs the same verbs, with the same confirm.
@@ -278,7 +282,7 @@ const cellSlots = computed(() => Object.keys(slots).filter((n) => n.startsWith("
 // `@open` listener (a page with no panel yet). Otherwise the rows stay plain.
 const instance = getCurrentInstance();
 const clickable = computed(
-  () => !!props.resource.panel || !!instance?.vnode.props?.onOpen || (phone.value && selecting.value),
+  () => !!props.resource.panel || !!instance?.vnode.props?.onOpen || (compact.value && selecting.value),
 );
 function onRowClick(row: Row) {
   if (rowSelected.value) {
@@ -371,7 +375,7 @@ function rowClasses(row: Row) {
           @update:model-value="(v) => (view.query = String(v ?? ''))"
         />
       </div>
-      <template v-if="!phone">
+      <template v-if="!compact">
         <AppSegmentedControl
           v-if="resource.statusItems.length"
           :model-value="view.status"
@@ -383,7 +387,7 @@ function rowClasses(row: Row) {
         <slot name="filters" />
       </template>
       <AppButton
-        v-if="phone && !title && selectable && !selecting && resource.total"
+        v-if="compact && !title && selectable && !selecting && resource.total"
         variant="outline"
         class="resource-index__filters-toggle"
         data-testid="resource-select"
@@ -392,7 +396,7 @@ function rowClasses(row: Row) {
         Select
       </AppButton>
       <AppFilterSheet
-        v-if="phone && (hasFilterControls || sortItems.length > 1)"
+        v-if="compact && (hasFilterControls || sortItems.length > 1)"
         v-model:open="filtersOpen"
         v-model:sort="sortValue"
         :title="`Filter ${noun.other}`"
@@ -415,7 +419,7 @@ function rowClasses(row: Row) {
       </AppFilterSheet>
     </div>
 
-    <div v-if="!phone && selectable && resource.selected.length" class="resource-index__bulk">
+    <div v-if="!compact && selectable && resource.selected.length" class="resource-index__bulk">
       <span class="type-meta t-text tabular-nums">{{ resource.selected.length }} selected</span>
       <AppButton size="sm" variant="ghost" @click="resource.selectAll()">Select All</AppButton>
       <AppButton size="sm" variant="ghost" @click="resource.clear()">Clear</AppButton>
@@ -457,6 +461,8 @@ function rowClasses(row: Row) {
         :group="group"
         :groups="groups"
         :stack="stack"
+        :phone="phone"
+        :phone-page-size="phonePageSize"
         v-model:sort="sort"
         :row-selected="rowSelected"
         v-on="rowListeners"
@@ -515,7 +521,7 @@ function rowClasses(row: Row) {
     </div>
 
     <AppSelectionBar
-      v-if="phone && selecting"
+      v-if="compact && selecting"
       :count="resource.selected.length"
       :noun="noun"
       :actions="bulkActions ?? []"
@@ -527,7 +533,7 @@ function rowClasses(row: Row) {
       @done="leaveSelection"
     />
     <!-- Room under the last row for the bar. -->
-    <div v-if="phone && selecting" class="resource-index__bar-room" aria-hidden="true" />
+    <div v-if="compact && selecting" class="resource-index__bar-room" aria-hidden="true" />
   </div>
 </template>
 
