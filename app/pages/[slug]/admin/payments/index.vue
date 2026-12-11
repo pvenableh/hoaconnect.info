@@ -106,6 +106,52 @@ const { data: orgBalance } = await useAsyncData(
 
 const memberName = chargeMemberName;
 
+// --- This month (spec-payments-exact §6) -------------------------------
+// One server route does the maths in the community's time zone and names the
+// rows behind each figure; a figure opens them.
+const { data: summary, refresh: refreshSummary } = await useAsyncData(
+  `admin-payments-summary-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return null;
+    return await $fetch<any>("/api/org/money/summary", { query: { orgId: selectedOrgId.value } }).catch(() => null);
+  },
+  { watch: [selectedOrgId], server: false }
+);
+const summaryPending = computed(() => !summary.value);
+const monthName = computed(() => {
+  const key = summary.value?.month?.key as string | undefined;
+  return key ? formatCalendarDay(`${key}-01`, { month: "long" }) : "This month";
+});
+const ratePercent = computed(() => (summary.value?.rate?.percent == null ? "—" : `${summary.value.rate.percent}%`));
+
+// The rows behind a figure, in one sheet of lines: charges, or the payments in.
+type FigureKey = "collected" | "billed" | "rate" | "outstanding";
+const openFigure = ref<FigureKey | null>(null);
+// The sheet keeps its rows while it closes, so it does not flash "Nothing here yet".
+const shownFigure = ref<FigureKey>("billed");
+watch(openFigure, (v) => { if (v) shownFigure.value = v; });
+const chargeById = computed(() => new Map<string, any>((summary.value?.chargeRows ?? []).map((c: any) => [c.id, c])));
+const figureTitle = computed(
+  () => ({ collected: `Collected in ${monthName.value}`, billed: `Billed for ${monthName.value}`, rate: `Collected toward ${monthName.value} charges`, outstanding: "Outstanding" })[shownFigure.value]
+);
+const figureRows = computed(() => {
+  const sm = summary.value;
+  if (!sm) return [] as Array<{ id: string; label: string; meta: string; amount: number }>;
+  const charge = (id: string, amount: (c: any) => number) => {
+    const c = chargeById.value.get(id);
+    return c ? { id, label: c.title, meta: [c.who, c.unit, c.due ? `due ${fdate(c.due)}` : ""].filter(Boolean).join(" · "), amount: amount(c) } : null;
+  };
+  if (shownFigure.value === "collected") {
+    return (sm.lines ?? []).map((l: any) => {
+      const c = l.charge ? chargeById.value.get(l.charge) : null;
+      const what = l.kind === "refund" ? "Refund" : l.kind === "credit_applied" ? "Credit applied" : "Payment";
+      return { id: l.id, label: c ? `${what}: ${c.title}` : what, meta: [c?.who, fdate(l.date)].filter(Boolean).join(" · "), amount: l.amount };
+    });
+  }
+  if (shownFigure.value === "outstanding") return sm.outstanding.ids.map((id: string) => charge(id, (c) => c.remaining)).filter(Boolean);
+  return (shownFigure.value === "rate" ? sm.rate.chargeIds : sm.billed.ids).map((id: string) => charge(id, (c) => c.amount)).filter(Boolean);
+});
+
 // --- Stats --------------------------------------------------------------
 const totalOutstanding = computed(() =>
   requests.value
@@ -131,16 +177,24 @@ const maxFlow = computed(() => Math.max(totalCollected.value, totalExpenses.valu
 const incomePct = computed(() => (totalCollected.value / maxFlow.value) * 100);
 const expensePct = computed(() => (totalExpenses.value / maxFlow.value) * 100);
 
-// Recent activity: most recent paid charges + expenses, merged by date. Keyed
-// by the record, not by what it says: two owners paying the same dues at the
-// same moment are two rows, and a shared key left one drawn twice on a phone.
-// An expense's date is the day it was entered for, not a moment (calendarDayOf).
+// Recent activity: the payments that came in (succeeded, "On its way" while
+// pending, failed), from the server's transactions, merged with expenses by
+// date. A paid charge is not an event: a payment is. Keyed by the record, not
+// by what it says: two owners paying the same dues at the same moment are two
+// rows. An expense's date is the day it was entered for, not a moment
+// (calendarDayOf).
 const recentActivity = computed(() => {
-  const income = requests.value
-    .filter((r) => r.status === "paid" && r.paid_at)
-    .map((r) => ({ id: `in-${r.id}`, kind: "in" as const, label: r.title, member: memberName(r.member), amount: r.amount_paid ?? r.amount ?? 0, date: r.paid_at as string }));
+  const income = ((summary.value?.activity ?? []) as any[]).map((t) => ({
+    id: `in-${t.id}`,
+    kind: "in" as const,
+    label: t.what as string,
+    member: t.who as string,
+    amount: t.amount as number,
+    date: t.date as string,
+    state: t.status as "succeeded" | "pending" | "failed",
+  }));
   const out = (expenses.value || [])
-    .map((e) => ({ id: `out-${e.id}`, kind: "out" as const, label: e.title, member: e.vendor || "—", amount: e.amount || 0, date: (calendarDayOf(e.expense_date) || e.date_created) as string }));
+    .map((e) => ({ id: `out-${e.id}`, kind: "out" as const, label: e.title, member: e.vendor || "—", amount: e.amount || 0, date: (calendarDayOf(e.expense_date) || e.date_created) as string, state: "succeeded" as const }));
   return [...income, ...out]
     .filter((x) => x.date)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -162,7 +216,7 @@ const onSaved = async (kind: "charge" | "schedule") => {
     await refreshSchedules();
     tab.value = "recurring";
   } else {
-    await charges.refresh();
+    await Promise.all([charges.refresh(), refreshSummary()]);
   }
 };
 
@@ -276,28 +330,71 @@ const TYPE_FILTERS = [
       <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->
       <PaymentTestModeBand :org-id="selectedOrgId" />
 
-      <!-- Stats -->
+      <!-- Stats: this month, in the community's time zone. Each figure opens its rows. -->
       <AppStatBand class="grid grid-cols-2 gap-4">
-        <div class="ios-card p-5">
+        <!-- allow-raw-button: a stat tile is a card that opens its rows, not a labelled action -->
+        <button type="button" class="ios-card p-5 text-left" data-testid="figure-outstanding" @click="openFigure = 'outstanding'">
           <p class="text-xs uppercase tracking-wide t-text-muted">Outstanding</p>
-          <div v-if="firstLoad" class="river-skeleton h-8 w-28 mt-1" />
-          <p v-else class="text-2xl font-semibold tabular-nums t-text mt-1">
-            <AppCountUp :value="totalOutstanding" :decimals="2" prefix="$" />
-          </p>
-        </div>
-        <div class="ios-card p-5">
-          <p class="text-xs uppercase tracking-wide t-text-muted">Collected</p>
+          <div v-if="summaryPending" class="river-skeleton h-8 w-28 mt-1" />
+          <template v-else>
+            <p class="text-2xl font-semibold tabular-nums t-text mt-1">
+              <AppCountUp :value="summary.outstanding.amount" :decimals="2" prefix="$" />
+            </p>
+            <p v-if="summary.outstanding.byFund.length > 1" class="mt-1 text-xs t-text-muted tabular-nums">
+              <span v-for="(f, i) in summary.outstanding.byFund" :key="f.fundId ?? 'op'">{{ i ? " · " : "" }}{{ f.name }} {{ currency(f.amount) }}</span>
+            </p>
+          </template>
+        </button>
+        <!-- allow-raw-button: a stat tile is a card that opens its rows, not a labelled action -->
+        <button type="button" class="ios-card p-5 text-left" data-testid="figure-collected" @click="openFigure = 'collected'">
+          <p class="text-xs uppercase tracking-wide t-text-muted">Collected in {{ monthName }}</p>
           <!-- Status colour from the theme, not a raw palette class, so it
                follows light/dark like every other positive figure. -->
-          <div v-if="firstLoad" class="river-skeleton h-8 w-28 mt-1" />
+          <div v-if="summaryPending" class="river-skeleton h-8 w-28 mt-1" />
           <p v-else class="text-2xl font-semibold tabular-nums mt-1" style="color: var(--success)">
-            <AppCountUp :value="totalCollected" :decimals="2" prefix="$" />
+            <AppCountUp :value="summary.collected.amount" :decimals="2" prefix="$" />
           </p>
-        </div>
+        </button>
+        <!-- allow-raw-button: a stat tile is a card that opens its rows, not a labelled action -->
+        <button type="button" class="ios-card p-5 text-left" data-testid="figure-billed" @click="openFigure = 'billed'">
+          <p class="text-xs uppercase tracking-wide t-text-muted">Billed for {{ monthName }}</p>
+          <div v-if="summaryPending" class="river-skeleton h-8 w-28 mt-1" />
+          <p v-else class="text-2xl font-semibold tabular-nums t-text mt-1">
+            <AppCountUp :value="summary.billed.amount" :decimals="2" prefix="$" />
+          </p>
+        </button>
+        <!-- allow-raw-button: a stat tile is a card that opens its rows, not a labelled action -->
+        <button type="button" class="ios-card p-5 text-left" data-testid="figure-rate" @click="openFigure = 'rate'">
+          <p class="text-xs uppercase tracking-wide t-text-muted">Paid so far in {{ monthName }}</p>
+          <div v-if="summaryPending" class="river-skeleton h-8 w-28 mt-1" />
+          <template v-else>
+            <p class="text-2xl font-semibold tabular-nums t-text mt-1">{{ ratePercent }}</p>
+            <p class="mt-1 text-xs t-text-muted tabular-nums">{{ currency(summary.rate.collected) }} of {{ currency(summary.rate.billed) }}</p>
+          </template>
+        </button>
       </AppStatBand>
 
+      <Dialog :open="openFigure !== null" @update:open="(v: boolean) => { if (!v) openFigure = null }">
+        <DialogContent class="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{{ figureTitle }}</DialogTitle>
+            <DialogDescription v-if="summary">{{ formatCalendarDay(summary.month.start) }} to {{ formatCalendarDay(summary.month.end) }}</DialogDescription>
+          </DialogHeader>
+          <ul class="max-h-[60vh] overflow-y-auto divide-y divide-black/[0.06] dark:divide-white/[0.08]" data-testid="figure-rows">
+            <li v-for="r in figureRows" :key="r.id" class="flex items-start justify-between gap-3 py-2">
+              <span class="min-w-0">
+                <span class="block truncate t-text">{{ r.label }}</span>
+                <span class="block truncate text-xs t-text-muted">{{ r.meta }}</span>
+              </span>
+              <span class="shrink-0 tabular-nums t-text">{{ currency(r.amount) }}</span>
+            </li>
+            <li v-if="!figureRows.length" class="py-6 text-center text-sm t-text-muted">Nothing here yet.</li>
+          </ul>
+        </DialogContent>
+      </Dialog>
+
       <!--
-        The two totals above say HOW MUCH. These say whether that is a healthy
+        The figures above say HOW MUCH. These say whether that is a healthy
         number: cash in against cash out over the year, and — the one a
         treasurer is actually asked — how long the outstanding money has been
         outstanding. $4,200 not yet due and $4,200 ninety days late read
@@ -381,13 +478,15 @@ const TYPE_FILTERS = [
                   <Icon :name="row.kind === 'in' ? 'lucide:arrow-down-left' : 'lucide:arrow-up-right'" class="w-3 h-3" />
                 </span>
                 <span class="t-text">{{ row.label }}</span>
+                <span v-if="row.state === 'pending'" class="text-xs t-text-muted">On its way</span>
+                <span v-else-if="row.state === 'failed'" class="text-xs text-destructive">Didn't go through</span>
               </span>
             </template>
             <template #cell-date="{ value }">
               <span class="t-text-muted">{{ fdate(value as string) }}</span>
             </template>
             <template #cell-amount="{ row }">
-              <span class="font-medium" :class="row.kind === 'in' ? 'text-success' : 'text-destructive'">
+              <span class="font-medium" :class="[row.kind === 'in' ? 'text-success' : 'text-destructive', row.state === 'failed' ? 'line-through opacity-60' : '']">
                 {{ row.kind === 'in' ? '+' : '−' }}{{ currency(row.amount) }}
               </span>
             </template>

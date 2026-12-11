@@ -1,0 +1,207 @@
+/**
+ * The Money hub's numbers (docs/spec-payments-exact.md §6). Pure: the route
+ * reads once and hands the rows here; the screen opens each figure's rows.
+ *
+ * Money comes from `payment_allocations`, not from charges, so a partial
+ * payment shows the day it was made and a refund takes itself back out:
+ *   collected    payment + credit_applied (the charge side) less refund rows
+ *                dated this month. Never a convenience fee (it is never
+ *                allocated), never a `credit` line, never the credit side of a
+ *                credit_applied, never a payment still pending or failed, and
+ *                never a test-mode row in a live community (or the reverse).
+ *   billed       charges due this month, not canceled.
+ *   rate         what has been collected toward those charges, over billed.
+ *   outstanding  `amount_remaining` of the open charges, by fund.
+ *
+ * "This month" is the community's month: `today` is its wall-clock day
+ * (localIsoDate), and allocation and due dates are calendar days.
+ */
+import { calendarDayOf } from "../calendar-day";
+import { cents, fromCents } from "./charge-corrections";
+
+export interface SummaryAllocation {
+  id: string;
+  kind: string;
+  amount: unknown;
+  date?: string | null;
+  payment_request?: string | null;
+  /** The transaction this row sits under: its status and mode. Absent = not asked. */
+  transaction?: { status?: string | null; livemode?: boolean | null } | null;
+}
+
+export interface SummaryCharge {
+  id: string;
+  status?: string | null;
+  due_date?: string | null;
+  amount?: unknown;
+  amount_remaining?: unknown;
+  fund?: string | null;
+  request_type?: string | null;
+}
+
+export interface SummaryFund {
+  id: string;
+  name?: string | null;
+  kind?: string | null;
+}
+
+export interface Figure {
+  /** Dollars. */
+  amount: number;
+  /** The rows this number is made of, so the screen can open them. */
+  ids: string[];
+}
+
+export interface MoneySummary {
+  /** "2026-12" and its first and last day, in the community's calendar. */
+  month: { key: string; start: string; end: string };
+  collected: Figure & { /** Allocation rows. */ rows: "allocations" };
+  billed: Figure & { rows: "charges" };
+  rate: {
+    /** Whole percent, or null when nothing is billed. */
+    percent: number | null;
+    collected: number;
+    billed: number;
+    /** Allocation rows toward the charges due this month, and those charges. */
+    allocationIds: string[];
+    chargeIds: string[];
+  };
+  outstanding: Figure & {
+    rows: "charges";
+    byFund: Array<Figure & { fundId: string | null; name: string }>;
+  };
+}
+
+/** Allocation kinds that are money in or out: a `credit` line is held, not collected. */
+const MOVES_MONEY = new Set(["payment", "credit_applied", "refund"]);
+/** A transaction whose money has settled. Pending and failed ones book nothing. */
+const SETTLED = new Set(["succeeded", "refunded"]);
+const CLOSED = new Set(["paid", "canceled"]);
+
+/** "2026-12" → first and last calendar day. */
+export function monthBounds(today: string): { key: string; start: string; end: string } {
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  const key = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { key, start: `${key}-01`, end: `${key}-${String(last).padStart(2, "0")}` };
+}
+
+const inMonth = (day: string | null, key: string) => !!day && day.slice(0, 7) === key;
+
+export function summariseMoney(input: {
+  /** The community's wall-clock day, YYYY-MM-DD (localIsoDate). */
+  today: string;
+  allocations: readonly SummaryAllocation[];
+  charges: readonly SummaryCharge[];
+  funds?: readonly SummaryFund[];
+  /** The community's Stripe mode, or null when rows carry no mode (fields not applied yet). */
+  mode?: "test" | "live" | null;
+}): MoneySummary {
+  const month = monthBounds(input.today);
+  const mode = input.mode ?? null;
+
+  // Rows that are real money in this community.
+  const counted = input.allocations.filter((a) => {
+    if (!MOVES_MONEY.has(a.kind)) return false;
+    // credit_applied's negative line takes credit off; its positive line, on a charge, is money toward it.
+    if (a.kind === "credit_applied" && !a.payment_request) return false;
+    const tx = a.transaction;
+    if (tx?.status && !SETTLED.has(tx.status)) return false;
+    // `livemode` defaults to false (test): a row that never said is a test row.
+    if (mode && tx && (tx.livemode === true ? "live" : "test") !== mode) return false;
+    return true;
+  });
+
+  const collectedRows = counted.filter((a) => inMonth(calendarDayOf(a.date), month.key));
+  const sum = (rows: readonly { amount: unknown }[]) => rows.reduce((s, r) => s + cents(r.amount), 0);
+
+  const billedCharges = input.charges.filter((c) => c.status !== "canceled" && inMonth(calendarDayOf(c.due_date), month.key));
+  const billedIds = new Set(billedCharges.map((c) => String(c.id)));
+  const towardBilled = counted.filter((a) => a.payment_request && billedIds.has(String(a.payment_request)));
+  const billedCents = billedCharges.reduce((s, c) => s + cents(c.amount), 0);
+  const towardCents = sum(towardBilled);
+
+  const open = input.charges.filter((c) => !CLOSED.has(String(c.status)) && cents(c.amount_remaining) > 0);
+  const operating = input.funds?.find((f) => f.kind === "operating")?.id ?? null;
+  const fundName = new Map((input.funds ?? []).map((f) => [String(f.id), f.name || "Fund"]));
+  const byFund = new Map<string | null, SummaryCharge[]>();
+  for (const c of open) {
+    const key = c.fund ? String(c.fund) : operating;
+    byFund.set(key, [...(byFund.get(key) ?? []), c]);
+  }
+
+  return {
+    month,
+    collected: { amount: fromCents(sum(collectedRows)), ids: collectedRows.map((a) => String(a.id)), rows: "allocations" },
+    billed: { amount: fromCents(billedCents), ids: billedCharges.map((c) => String(c.id)), rows: "charges" },
+    rate: {
+      percent: billedCents > 0 ? Math.round((towardCents / billedCents) * 100) : null,
+      collected: fromCents(towardCents),
+      billed: fromCents(billedCents),
+      allocationIds: towardBilled.map((a) => String(a.id)),
+      chargeIds: [...billedIds],
+    },
+    outstanding: {
+      amount: fromCents(open.reduce((s, c) => s + cents(c.amount_remaining), 0)),
+      ids: open.map((c) => String(c.id)),
+      rows: "charges",
+      byFund: [...byFund.entries()]
+        .map(([fundId, rows]) => ({
+          fundId,
+          name: (fundId && fundName.get(fundId)) || "Operating",
+          amount: fromCents(rows.reduce((s, c) => s + cents(c.amount_remaining), 0)),
+          ids: rows.map((c) => String(c.id)),
+        }))
+        .sort((a, b) => b.amount - a.amount),
+    },
+  };
+}
+
+export interface ActivityTransaction {
+  id: string;
+  status?: string | null;
+  amount?: unknown;
+  date_created?: string | null;
+  received_on?: string | null;
+  livemode?: boolean | null;
+  member?: { first_name?: string | null; last_name?: string | null } | string | null;
+  payment_request?: { title?: string | null } | string | null;
+}
+
+export interface ActivityRow {
+  id: string;
+  /** `pending` reads "On its way" on the screen. */
+  status: "succeeded" | "pending" | "failed";
+  amount: number;
+  date: string;
+  who: string;
+  what: string;
+}
+
+/**
+ * The feed's money-in rows: payment transactions, newest first. Succeeded
+ * (a refunded one stays in: it did succeed), pending ("On its way") and
+ * failed; canceled ones are not events anyone needs. A test row never shows in
+ * a live community, nor the reverse.
+ */
+export function activityOf(txs: readonly ActivityTransaction[], mode: "test" | "live" | null, limit = 8): ActivityRow[] {
+  const out: ActivityRow[] = [];
+  for (const t of txs) {
+    const status = t.status === "refunded" ? "succeeded" : t.status;
+    if (status !== "succeeded" && status !== "pending" && status !== "failed") continue;
+    if (mode && (t.livemode === true ? "live" : "test") !== mode) continue;
+    const date = t.received_on || t.date_created;
+    if (!date) continue;
+    const m = t.member && typeof t.member === "object" ? t.member : null;
+    const title = t.payment_request && typeof t.payment_request === "object" ? t.payment_request.title : null;
+    out.push({
+      id: String(t.id),
+      status,
+      amount: fromCents(cents(t.amount)),
+      date,
+      who: [m?.first_name, m?.last_name].filter(Boolean).join(" ") || "—",
+      what: title || "Payment",
+    });
+  }
+  return out.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, limit);
+}
