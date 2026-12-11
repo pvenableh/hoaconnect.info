@@ -3,7 +3,8 @@
  *
  * The directory is names, roles and residency. A co-member's email, phone,
  * mailing address and balances are not theirs to read through Directus, nor are
- * another household's vehicles and pets, nor a document that is not published.
+ * another household's unit record, vehicles and pets, nor a document that is not
+ * published.
  * Admins keep all of it through their own policy.
  *
  * A person's OWN member rows keep every field. Directus gives one rule one
@@ -28,21 +29,19 @@ export const OWN_MEMBER_ROWS = { user: { _eq: "$CURRENT_USER" } } as const;
 
 const MY_COMMUNITIES = { _in: "$CURRENT_USER.hoa_members.organization" } as const;
 
-/** A vehicle or pet on the caller's own member row, or at a unit they live in or own now. */
+/** A unit the caller lives in or owns now. */
+export const MY_UNIT_ROWS = {
+  members: {
+    _and: [
+      { member_id: { user: { _eq: "$CURRENT_USER" } } },
+      { _or: [{ end_date: { _null: true } }, { end_date: { _gte: "$NOW" } }] },
+    ],
+  },
+} as const;
+
+/** A vehicle or pet on the caller's own member row, or at one of their units. */
 export const MY_HOUSEHOLD_ROWS = {
-  _or: [
-    { member_id: { user: { _eq: "$CURRENT_USER" } } },
-    {
-      unit_id: {
-        members: {
-          _and: [
-            { member_id: { user: { _eq: "$CURRENT_USER" } } },
-            { _or: [{ end_date: { _null: true } }, { end_date: { _gte: "$NOW" } }] },
-          ],
-        },
-      },
-    },
-  ],
+  _or: [{ member_id: { user: { _eq: "$CURRENT_USER" } } }, { unit_id: MY_UNIT_ROWS }],
 } as const;
 
 export const PUBLISHED_DOCUMENTS = {

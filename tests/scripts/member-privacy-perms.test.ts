@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DIRECTORY_FIELDS, MY_HOUSEHOLD_ROWS, OWN_MEMBER_ROWS, PUBLISHED_DOCUMENTS } from "../../scripts/lib/member-privacy-perms";
+import { DIRECTORY_FIELDS, MY_HOUSEHOLD_ROWS, MY_UNIT_ROWS, OWN_MEMBER_ROWS, PUBLISHED_DOCUMENTS } from "../../scripts/lib/member-privacy-perms";
 
 const script = readFileSync(resolve(process.cwd(), "scripts/setup-directus-permissions.ts"), "utf8");
 
@@ -17,9 +17,10 @@ describe("the resident privacy rules", () => {
     expect(DIRECTORY_FIELDS).toEqual(expect.arrayContaining(["id", "user", "organization", "first_name", "last_name", "units"]));
   });
 
-  it("own rows are the caller's own, vehicles and pets their household's, documents published only", () => {
+  it("own rows are the caller's own, units, vehicles and pets their household's, documents published only", () => {
     expect(OWN_MEMBER_ROWS).toEqual({ user: { _eq: "$CURRENT_USER" } });
     expect(MY_HOUSEHOLD_ROWS._or).toHaveLength(2);
+    expect(MY_HOUSEHOLD_ROWS._or[1]).toEqual({ unit_id: MY_UNIT_ROWS });
     expect(JSON.stringify(MY_HOUSEHOLD_ROWS)).not.toContain("organization");
     expect(JSON.stringify(PUBLISHED_DOCUMENTS)).toContain('"status":{"_eq":"published"}');
   });

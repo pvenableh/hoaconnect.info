@@ -26,7 +26,7 @@ import { baseOf, planSharedValidations, type LiveRule, type PolicyKind } from ".
 import { MANAGER_SCOPE_FIELDS, MEMBER_SCOPE_FIELDS, adminScopeChanges, channelScopeChanges, postingOrgsByUser, scopeChanges, type ScopedChannelRow, type ScopedMembership, type ScopedMembershipWithGrants } from "../core/shared/roles/admin-scope";
 import { readRestrictedNow } from "./lib/restricted-members";
 import { MEMBER_MEETING_COLLECTIONS, narrowCommentRule, narrowMemberCommentRule } from "./lib/meeting-audience-perms";
-import { DIRECTORY_FIELDS, MEMBER_REMOVED_SYSTEM_READS, MY_HOUSEHOLD_ROWS, OWN_MEMBER_ROWS, OWN_RECORD_POLICY, PUBLISHED_DOCUMENTS } from "./lib/member-privacy-perms";
+import { DIRECTORY_FIELDS, MEMBER_REMOVED_SYSTEM_READS, MY_HOUSEHOLD_ROWS, MY_UNIT_ROWS, OWN_MEMBER_ROWS, OWN_RECORD_POLICY, PUBLISHED_DOCUMENTS } from "./lib/member-privacy-perms";
 import { ADMIN_FILE_FIELDS, PLACEMENT_FIELDS, adminWritableFields, fieldsWithout } from "../core/shared/roles/admin-file-fields";
 
 // ============================================================================
@@ -1233,6 +1233,7 @@ const MY_OWN = { user_created: { _eq: "$CURRENT_USER" } };
 const SCOPES: Record<string, Partial<Record<string, Partial<Record<Permission["action"], object>>>>> = {
   // Other people's records (scripts/lib/member-privacy-perms.ts).
   hoa_documents: { "HOA Member": { read: PUBLISHED_DOCUMENTS } },
+  hoa_units: { "HOA Member": { read: MY_UNIT_ROWS } },
   hoa_vehicles: { "HOA Member": { read: MY_HOUSEHOLD_ROWS } },
   hoa_pets: { "HOA Member": { read: MY_HOUSEHOLD_ROWS } },
   hoa_channels: {
