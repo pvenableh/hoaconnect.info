@@ -2114,19 +2114,19 @@ export interface HoaOrganization {
 	quickbooks_leads?: boolean;
 	/** @description Operator-set locks: { key: { reason, locked_at, by } }. Written only by /api/ops/communities/:id/feature-lock. */
 	feature_locks?: Record<string, any> | null;
+	/** @description Who pays the online processing fee. The community sets this. */
+	convenience_fee_payer?: 'owner' | 'community';
+	/** @description Flat fee on a bank payment, in cents. Empty: platform default (300). Platform operator only. */
+	convenience_fee_bank_cents?: number | null;
+	/** @description Percent fee on a card, in basis points. Empty: platform default (300). Platform operator only. */
+	convenience_fee_card_bps?: number | null;
+	/** @description Charged when a payment is returned. Empty: off. */
+	returned_payment_fee?: number | null;
+	/** @description Stripe runs in test mode for this community. Platform operator only, through the ops console. */
+	payments_test_mode?: boolean;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
-	/** @description Who pays the online processing fee. Null reads owner. Exists after add-payment-fee-fields. */
-	convenience_fee_payer?: 'owner' | 'community' | null;
-	/** @description Flat fee on a bank payment, in cents. Null: platform default. */
-	convenience_fee_bank_cents?: number | null;
-	/** @description Percent fee on a card, in basis points. Null: platform default. */
-	convenience_fee_card_bps?: number | null;
-	/** @description Charged when a payment is returned. Null: off. */
-	returned_payment_fee?: number | null;
-	/** @description Stripe runs in test mode for this community, whatever the platform's mode. Written only by /api/ops/communities/:id/payments-mode. Exists after add-payment-fee-fields; read behind PAYMENT_FEE_FIELDS=1. */
-	payments_test_mode?: boolean | null;
 }
 
 export interface HoaPage {
@@ -3196,13 +3196,13 @@ export interface PaymentMethod {
 	user_created?: DirectusUser | string | null;
 	date_updated?: string | null;
 	user_updated?: DirectusUser | string | null;
-	/** @description What autopay may pay. Null reads dues. */
-	autopay_scope?: 'dues' | 'all' | null;
-	/** @description The most one autopay charge may be. Null: none. */
+	/** @description What autopay may pay. */
+	autopay_scope?: 'dues' | 'all';
+	/** @description The most one autopay charge may be. Empty: none. */
 	autopay_ceiling?: number | null;
 	/** @description When the owner authorized autopay (Reg E 1005.10(b)). */
 	autopay_authorized_at?: string | null;
-	/** @description The exact words the owner agreed to. */
+	/** @description The exact words the owner agreed to; emailed as their copy. */
 	autopay_authorization_text?: string | null;
 }
 
@@ -3347,22 +3347,7 @@ export interface PaymentTransaction {
 	last4?: string | null;
 	receipt_url?: string | null;
 	receipt_email?: string | null;
-	/** @description Retired: no longer written (spec-payments-exact §2). Old rows keep it. */
 	processing_fee?: number | null;
-	/** @description Fee the owner paid on top of dues. Never allocated. Exists after add-payment-fee-fields; read behind PAYMENT_FEE_FIELDS=1. */
-	convenience_fee?: number | null;
-	/** @description Fee the community bore. */
-	absorbed_fee?: number | null;
-	/** @description The application_fee_amount taken on this payment. */
-	platform_fee?: number | null;
-	/** @description Stripe's cost, from the balance transaction. */
-	stripe_fee?: number | null;
-	/** @description Set when the payment goes processing (1.4). */
-	pending_since?: string | null;
-	/** @description Dispute state (1.4). Null reads none. */
-	disputed?: 'none' | 'open' | 'won' | 'lost' | null;
-	/** @description Stripe's livemode for this payment. False: a test payment (never platform revenue). Null: written before the field existed. */
-	livemode?: boolean | null;
 	net_amount?: number | null;
 	notes?: string | null;
 	metadata?: 'json' | null;
@@ -3381,6 +3366,20 @@ export interface PaymentTransaction {
 	qbo_realm?: string | null;
 	/** @description QuickBooks entity id (Payment or CreditMemo). The mirror keys on (qbo_realm, qbo_id); stripe_payment_intent_id = qbo_<realm>_<Entity>_<id> stays the replay key. */
 	qbo_id?: string | null;
+	/** @description Fee the owner paid on top of dues. Never allocated. */
+	convenience_fee?: number | null;
+	/** @description Fee the community bore. */
+	absorbed_fee?: number | null;
+	/** @description The application_fee_amount taken on this payment. */
+	platform_fee?: number | null;
+	/** @description Stripe's cost, from the balance transaction. */
+	stripe_fee?: number | null;
+	/** @description Set when the payment goes processing (a bank debit in flight). */
+	pending_since?: string | null;
+	/** @description Dispute state, from the dispute webhooks. */
+	disputed?: 'none' | 'open' | 'won' | 'lost';
+	/** @description Stripe's livemode for this payment. False: a test payment, never platform revenue. Empty: written before this field. */
+	livemode?: boolean | null;
 }
 
 export interface PushSubscription {

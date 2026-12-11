@@ -261,8 +261,8 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 |---|---|---|---|---|
 | 0 | 1.0 | Opus | Spec | ☑ |
 | 1 | 1.1 | Opus | Quote and server pricing (D1) | ☑ `ea346f73` |
-| 2 | 1.2 | Sonnet | Fee fields, webhook, receipt, "Who pays the fee" (D2); schema dry run | ◐ `bcd62cc1`, waits for the apply (with 1.10) |
-| 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ◐ `cc567f7d`, waits for the apply |
+| 2 | 1.2 | Sonnet | Fee fields, webhook, receipt, "Who pays the fee" (D2); schema dry run | ☑ `bcd62cc1`; applied 2026-12-11 |
+| 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ☑ `cc567f7d`; applied 2026-12-11 |
 | 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☐ |
 | 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☐ |
 | 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☐ |
@@ -271,6 +271,13 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 9 | 1.11 | Sonnet | Test users and reset | ☐ |
 | 10 | 1.8 | Opus | Books check | ☐ |
 | 11 | 1.9 | Opus | Phase review | ☐ |
+
+Notes for 1.9 (conductor):
+- `add-payment-fee-fields` applied on Peter's word, 2026-12-11; types regenerated and typecheck clean.
+  `PAYMENT_FEE_FIELDS=1` is set in the worktree's `.env` only; 1.9 removes the gate now that the fields exist (or production needs the flag).
+- `restrict-feature-locks-writes` re-checked: `payments_test_mode` is not writable by HOA Admin. It does **not** cover
+  `convenience_fee_bank_cents` and `convenience_fee_card_bps`, which the spec says only the operator writes: 1.9 adds
+  them to that script (a permission apply for Peter).
 
 ### Phase 2 — The owner's money screen
 
