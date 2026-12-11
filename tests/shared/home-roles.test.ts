@@ -88,3 +88,18 @@ describe("home role config", () => {
     expect(homeFor(emptyRoleContext("org")).sources).toEqual([]);
   });
 });
+
+// The board and admin reads (/api/org/acknowledgments/pending, /api/org/forms/pending)
+// answer 403 to anyone else. A resident's home must never name a source or a tile
+// that sends them, so the call is not made at all (no read, no console error).
+describe("a resident's home asks nothing board-only", () => {
+  const BOARD_ONLY_SOURCES = ["ack-tracking", "form-tracking", "approvals", "setup-health", "decide-do"];
+  const BOARD_ONLY_TILES = ["acks-outstanding", "forms-outstanding", "signatures", "past-due", "collected"];
+  for (const residency of ["owner", "tenant"] as const) {
+    it(`${residency}: no tracking source, no pending-reading tile`, () => {
+      const bands = homeFor(ctx({ residency }));
+      expect(bands.sources.filter((s) => BOARD_ONLY_SOURCES.includes(s))).toEqual([]);
+      expect(ROLE_TILES[residency].catalog.filter((k) => BOARD_ONLY_TILES.includes(k))).toEqual([]);
+    });
+  }
+});
