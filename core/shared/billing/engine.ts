@@ -1,3 +1,5 @@
+import { planAutopay, type AutopayHistory, type AutopayRun } from "./autopay";
+
 /**
  * Billing engine — pure. No Directus, no clock, no Stripe.
  *
@@ -130,16 +132,15 @@ export interface MethodLike {
   id: string;
   member: string;
   is_autopay?: boolean | null;
+  /** Dropped from use (autopay runs on charge due dates); the field stays. */
   autopay_day?: number | null;
   status?: "active" | "disabled" | null;
-}
-
-export interface AutopayRun {
-  member: string;
-  method: string;
-  /** Charge ids, oldest due first. */
-  charges: string[];
-  total: number;
+  /** The saved method's type: autopay prices through the quote with it. */
+  type?: "card" | "us_bank_account" | null;
+  autopay_scope?: "dues" | "all" | null;
+  autopay_ceiling?: number | null;
+  /** Reg E 1005.10(b): no authorization, no run. */
+  autopay_authorized_at?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -507,9 +508,8 @@ export function lateFeesToApply(
 // ---------------------------------------------------------------------------
 
 /**
- * Runs for `asOf`. A method's `autopay_day` is clamped to the month's last
- * day, so day 30 runs on Feb 28. Every open charge is included, oldest due
- * first: a generated charge is a bill, regardless of its due date.
+ * Runs for `asOf`, per charge due date and never early (core/shared/billing/
+ * autopay.ts holds the rules: scope, ceiling, the 10-day notice, the retry).
  * `alreadyCharged` holds member ids with an autopay attempt today; the worker
  * knows that, the engine does not.
  */
@@ -520,39 +520,10 @@ export function autopayRunsFor(
   alreadyCharged: Iterable<string> = [],
   /** Charges with a bank payment on its way (pending-payments.ts): never charged a second time. */
   onTheirWay: Iterable<string> = [],
+  history: AutopayHistory = {},
 ): AutopayRun[] {
-  const today = parse(asOf.slice(0, 10));
-  const lastDay = daysInMonth(today.y, today.m);
-  const skip = new Set(alreadyCharged);
-
-  const chosen = new Map<string, MethodLike>();
-  for (const m of methods) {
-    if (!m.is_autopay || (m.status ?? "active") !== "active" || skip.has(m.member)) continue;
-    const day = Math.min(Math.max(1, Math.floor(m.autopay_day ?? 0)), lastDay);
-    if (day !== today.d) continue;
-    if (!chosen.has(m.member)) chosen.set(m.member, m);
-  }
-  if (chosen.size === 0) return [];
-
-  const clearing = new Set(onTheirWay);
-  const byMember = new Map<string, ChargeLike[]>();
-  for (const c of openCharges) {
-    if (!isOpen(c) || !chosen.has(c.member) || clearing.has(c.id)) continue;
-    const list = byMember.get(c.member) ?? [];
-    list.push(c);
-    byMember.set(c.member, list);
-  }
-
-  const out: AutopayRun[] = [];
-  for (const [member, m] of chosen) {
-    const list = (byMember.get(member) ?? []).sort((a, b) => {
-      const da = a.due_date ?? "";
-      const db = b.due_date ?? "";
-      return da < db ? -1 : da > db ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-    });
-    const totalCents = list.reduce((s, c) => s + cents(Number(c.amount_remaining ?? 0)), 0);
-    if (totalCents <= 0) continue;
-    out.push({ member, method: m.id, charges: list.map((c) => c.id), total: fromCents(totalCents) });
-  }
-  return out;
+  return planAutopay(asOf, methods, openCharges, history, { alreadyCharged, onTheirWay }).runs;
 }
+
+export { planAutopay, autopayNotices } from "./autopay";
+export type { AutopayRun, AutopayHistory, AutopayAttempt, AutopayNotice, AutopayNoticeRecord } from "./autopay";

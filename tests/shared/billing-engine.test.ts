@@ -3,6 +3,7 @@ import {
   chargesDueForPeriod,
   lateFeesToApply,
   autopayRunsFor,
+  planAutopay,
   periodsFor,
   periodLabel,
   nextDueDate,
@@ -11,6 +12,7 @@ import {
   type ChargeLike,
   type LateFeePolicy,
   type MethodLike,
+  type AutopayAttempt,
 } from "#core/shared/billing/engine";
 
 const schedule = (over: Partial<ScheduleLike> = {}): ScheduleLike => ({
@@ -64,12 +66,14 @@ const policy = (over: Partial<LateFeePolicy> = {}): LateFeePolicy => ({
   ...over,
 });
 
+const AUTH = "2026-01-01T00:00:00.000Z";
 const method = (over: Partial<MethodLike> = {}): MethodLike => ({
   id: "pm1",
   member: "m1",
   is_autopay: true,
   autopay_day: 5,
   status: "active",
+  autopay_authorized_at: AUTH,
   ...over,
 });
 
@@ -319,44 +323,126 @@ describe("autopayRunsFor", () => {
     charge({ id: "c1", due_date: "2026-03-01", amount_remaining: 120.5, status: "partially_paid" }),
     charge({ id: "other", member: "m2", amount_remaining: 10 }),
   ];
+  /** A prior run of the same amount: no changed-amount notice stands in the way. */
+  const known = (amountCents: number, over: Partial<AutopayAttempt> = {}): AutopayAttempt => ({
+    member: "m1",
+    date: "2026-03-01",
+    status: "succeeded",
+    amountCents,
+    charges: ["old"],
+    authorizedAt: AUTH,
+    ...over,
+  });
+  const steady = { attempts: [known(42050)] };
 
-  it("runs on the method's day, oldest charge first, with the member's total", () => {
-    const runs = autopayRunsFor("2026-04-05", [method()], open);
+  it("runs on the due date, oldest charge first, with the member's total", () => {
+    const runs = autopayRunsFor("2026-04-01", [method()], open, [], [], steady);
     expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({ member: "m1", method: "pm1", charges: ["c1", "c2"], total: 420.5 });
+    expect(runs[0]).toMatchObject({ member: "m1", method: "pm1", charges: ["c1", "c2"], total: 420.5, totalCents: 42050, runOn: "2026-04-01", retryOf: null });
   });
 
-  it("does not run on other days, for disabled methods, or when autopay is off", () => {
-    expect(autopayRunsFor("2026-04-06", [method()], open)).toEqual([]);
-    expect(autopayRunsFor("2026-04-05", [method({ status: "disabled" })], open)).toEqual([]);
-    expect(autopayRunsFor("2026-04-05", [method({ is_autopay: false })], open)).toEqual([]);
+  it("is not early: a charge not yet due is left alone", () => {
+    const future = [charge({ id: "c3", due_date: "2026-04-01", amount_remaining: 300 })];
+    expect(autopayRunsFor("2026-03-31", [method()], future, [], [], { attempts: [known(30000)] })).toEqual([]);
+    expect(autopayRunsFor("2026-04-01", [method()], future, [], [], { attempts: [known(30000)] })).toHaveLength(1);
   });
 
-  it("on the 29th–31st only methods clamped to the month's last day run", () => {
-    expect(autopayRunsFor("2026-01-31", [method({ autopay_day: 15 })], open)).toEqual([]);
-    expect(autopayRunsFor("2026-01-31", [method({ autopay_day: 31 })], open)).toHaveLength(1);
-    expect(autopayRunsFor("2026-01-30", [method({ autopay_day: 31 })], open)).toEqual([]);
-    // February has no 30th: a day-30 method runs on the 28th.
-    expect(autopayRunsFor("2026-02-28", [method({ autopay_day: 30 })], open)).toHaveLength(1);
-    expect(autopayRunsFor("2026-04-30", [method({ autopay_day: 30 })], open)).toHaveLength(1);
+  it("takes only what is due: a later charge waits for its own day", () => {
+    const rows = [charge({ id: "a", due_date: "2026-04-01" }), charge({ id: "b", due_date: "2026-05-01" })];
+    expect(autopayRunsFor("2026-04-01", [method()], rows, [], [], { attempts: [known(30000)] })[0]).toMatchObject({ charges: ["a"], total: 300 });
+  });
+
+  it("catches a charge due yesterday (a missed pass) today", () => {
+    const rows = [charge({ id: "a", due_date: "2026-03-31" })];
+    expect(autopayRunsFor("2026-04-01", [method()], rows, [], [], { attempts: [known(30000)] })).toHaveLength(1);
+  });
+
+  it("does not run for disabled methods, autopay off, or without a signed authorization", () => {
+    expect(autopayRunsFor("2026-04-05", [method({ status: "disabled" })], open, [], [], steady)).toEqual([]);
+    expect(autopayRunsFor("2026-04-05", [method({ is_autopay: false })], open, [], [], steady)).toEqual([]);
+    expect(autopayRunsFor("2026-04-05", [method({ autopay_authorized_at: null })], open, [], [], steady)).toEqual([]);
+  });
+
+  it("ignores autopay_day", () => {
+    expect(autopayRunsFor("2026-04-05", [method({ autopay_day: 20 })], open, [], [], steady)).toHaveLength(1);
   });
 
   it("skips members already charged today and members with nothing open", () => {
-    expect(autopayRunsFor("2026-04-05", [method()], open, new Set(["m1"]))).toEqual([]);
+    expect(autopayRunsFor("2026-04-05", [method()], open, new Set(["m1"]), [], steady)).toEqual([]);
     expect(autopayRunsFor("2026-04-05", [method({ member: "m3" })], open)).toEqual([]);
-    expect(
-      autopayRunsFor("2026-04-05", [method()], [charge({ status: "paid", amount_remaining: 0 })]),
-    ).toEqual([]);
+    expect(autopayRunsFor("2026-04-05", [method()], [charge({ status: "paid", amount_remaining: 0 })])).toEqual([]);
   });
 
   it("leaves out a charge with a bank payment on its way; nothing else on its way, no run", () => {
-    expect(autopayRunsFor("2026-04-05", [method()], open, [], ["c1"])[0]).toMatchObject({ charges: ["c2"], total: 300 });
-    expect(autopayRunsFor("2026-04-05", [method()], open, [], ["c1", "c2"])).toEqual([]);
+    expect(autopayRunsFor("2026-04-05", [method()], open, [], ["c1"], { attempts: [known(30000)] })[0]).toMatchObject({ charges: ["c2"], total: 300 });
+    expect(autopayRunsFor("2026-04-05", [method()], open, [], ["c1", "c2"], steady)).toEqual([]);
   });
 
   it("uses one method per member, preferring the first listed", () => {
-    const runs = autopayRunsFor("2026-04-05", [method({ id: "pmA" }), method({ id: "pmB" })], open);
+    const runs = autopayRunsFor("2026-04-05", [method({ id: "pmA" }), method({ id: "pmB" })], open, [], [], steady);
     expect(runs.map((r) => r.method)).toEqual(["pmA"]);
+  });
+
+  describe("scope", () => {
+    const rows = [
+      charge({ id: "dues", due_date: "2026-04-01", amount_remaining: 300 }),
+      charge({ id: "fee", request_type: "late_fee", source: "late_fee", source_id: "dues", due_date: "2026-04-01", amount_remaining: 25 }),
+      charge({ id: "assess", request_type: "assessment", due_date: "2026-04-01", amount_remaining: 1000 }),
+    ];
+    it("dues (the default) is monthly dues and their late fees", () => {
+      const runs = autopayRunsFor("2026-04-01", [method()], rows, [], [], { attempts: [known(32500)] });
+      expect(runs[0]).toMatchObject({ charges: ["dues", "fee"], total: 325 });
+    });
+    it("all includes an assessment", () => {
+      const runs = autopayRunsFor("2026-04-01", [method({ autopay_scope: "all" })], rows, [], [], { attempts: [known(132500)] });
+      expect(runs[0]).toMatchObject({ charges: ["assess", "dues", "fee"], total: 1325 });
+    });
+  });
+
+  describe("ceiling", () => {
+    const rows = [charge({ id: "a", due_date: "2026-04-01", amount_remaining: 300 })];
+    it("a run over the ceiling charges nothing", () => {
+      expect(autopayRunsFor("2026-04-01", [method({ autopay_ceiling: 250 })], rows, [], [], { attempts: [known(30000)] })).toEqual([]);
+    });
+    it("at the ceiling it runs", () => {
+      expect(autopayRunsFor("2026-04-01", [method({ autopay_ceiling: 300 })], rows, [], [], { attempts: [known(30000)] })).toHaveLength(1);
+    });
+  });
+
+  describe("failure: one retry, three days later, then stop", () => {
+    const rows = [charge({ id: "a", due_date: "2026-04-01", amount_remaining: 300 })];
+    const failed = known(30000, { date: "2026-04-01", status: "failed", charges: ["a"] });
+
+    it("the day after a failure the charge, due yesterday, is not run again", () => {
+      expect(autopayRunsFor("2026-04-02", [method()], rows, [], [], { attempts: [failed] })).toEqual([]);
+      expect(autopayRunsFor("2026-04-03", [method()], rows, [], [], { attempts: [failed] })).toEqual([]);
+    });
+    it("three days after, it retries the failed charges", () => {
+      const runs = autopayRunsFor("2026-04-04", [method()], rows, [], [], { attempts: [failed] });
+      expect(runs).toEqual([expect.objectContaining({ charges: ["a"], runOn: "2026-04-04", retryOf: "2026-04-01" })]);
+    });
+    it("after the retry fails it stops: no third run, whatever the day", () => {
+      const retry = known(30000, { date: "2026-04-04", retryOf: "2026-04-01", status: "failed", charges: ["a"] });
+      expect(autopayRunsFor("2026-04-05", [method()], rows, [], [], { attempts: [failed, retry] })).toEqual([]);
+      expect(autopayRunsFor("2026-05-01", [method()], rows, [], [], { attempts: [failed, retry] })).toEqual([]);
+    });
+    it("a charge posted later still runs on its own due date", () => {
+      const more = [...rows, charge({ id: "b", due_date: "2026-05-01", amount_remaining: 300 })];
+      const retry = known(30000, { date: "2026-04-04", retryOf: "2026-04-01", status: "failed", charges: ["a"] });
+      expect(autopayRunsFor("2026-05-01", [method()], more, [], [], { attempts: [failed, retry] })[0]).toMatchObject({ charges: ["b"] });
+    });
+    it("a new authorization starts clean", () => {
+      const m = method({ autopay_authorized_at: "2026-04-02T00:00:00.000Z" });
+      expect(autopayRunsFor("2026-04-02", [m], rows, [], [], { attempts: [failed] })).toEqual([]); // first run of the new authorization: notice first
+    });
+  });
+
+  it("a charge held by an autopay notice is reported held, so it accrues no late fee", () => {
+    const rows = [charge({ id: "a", due_date: "2026-04-01", amount_remaining: 300 })];
+    const plan = planAutopay("2026-04-01", [method()], rows, {});
+    expect(plan.runs).toEqual([]);
+    expect(plan.held).toEqual(["a"]);
+    expect(plan.notices).toEqual([expect.objectContaining({ kind: "ten_day", runOn: "2026-04-11" })]);
   });
 });
 

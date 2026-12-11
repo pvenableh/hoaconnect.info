@@ -3,6 +3,8 @@ import { STRIPE_APP } from "#core/shared/billing/stripe-app";
 import { z } from 'zod';
 import { readItems, createItem, updateItem } from '@directus/sdk';
 import { modeOfOrg } from '#core/shared/billing/stripe-mode';
+import { autopayAuthorizationText } from '#core/shared/billing/autopay-authorization';
+import { notifyUsers } from '#core/server/utils/notify';
 // getTypedDirectus, requireMembership, isDemoOrg are auto-imported from server/utils
 
 /**
@@ -16,11 +18,16 @@ import { modeOfOrg } from '#core/shared/billing/stripe-mode';
  *     this member there (created on first use, remembered on payment_methods).
  *     The client confirms it with Stripe.js, passing the connected account id.
  *
- *   POST { organizationId, setupIntentId, autopayDay? }
+ *   POST { organizationId, setupIntentId, autopay?, autopayScope?, autopayCeiling? }
  *     → { paymentMethodId, last4, brand, type }
  *     After confirmation: reads the SetupIntent back from Stripe (never trusts
  *     a payment method id from the browser), attaches it, and upserts the
- *     payment_methods row. `is_autopay` is set only when autopayDay is given.
+ *     payment_methods row. `is_autopay` is set only when `autopay` is true.
+ *     Turning autopay on is a written authorization (Reg E 1005.10(b)): the
+ *     route stores `autopay_authorized_at` and the exact
+ *     `autopay_authorization_text` and emails the owner a copy. Autopay runs
+ *     on charge due dates (docs/spec-payments-exact.md §4); scope is `dues`
+ *     (default) or `all`, the ceiling optional dollars. No screen yet (2.3).
  *
  * Why the connected account: the billing worker charges autopay off-session
  * as a direct charge on that account (docs/billing-cron.md), and a payment
@@ -34,12 +41,51 @@ import { modeOfOrg } from '#core/shared/billing/stripe-mode';
 const schema = z.object({
   organizationId: z.string().uuid(),
   setupIntentId: z.string().startsWith('seti_').optional(),
-  autopayDay: z.number().int().min(1).max(28).optional(),
+  autopay: z.boolean().optional(),
+  autopayScope: z.enum(['dues', 'all']).optional(),
+  autopayCeiling: z.number().positive().max(1_000_000).nullable().optional(),
 });
+
+/** The owner keeps a copy of what they agreed to (1005.10(b)). Best-effort: the authorization is already stored. */
+async function emailAuthorizationCopy(
+  directus: ReturnType<typeof getTypedDirectus>,
+  organizationId: string,
+  memberId: string,
+  orgName: string,
+  text: string,
+  authorizedAt: string,
+): Promise<void> {
+  try {
+    const [m] = (await directus.request(
+      readItems('hoa_members', { filter: { id: { _eq: memberId } }, fields: ['user'], limit: 1 }),
+    )) as Array<{ user?: string | { id?: string } | null }>;
+    const userId = typeof m?.user === 'string' ? m.user : (m?.user?.id ?? null);
+    if (!userId) return;
+    const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const when = authorizedAt.slice(0, 10);
+    await notifyUsers({
+      organizationId,
+      recipientUserIds: [userId],
+      category: 'payment',
+      subject: `Your autopay authorization — ${orgName}`,
+      message: `Autopay is on. A copy of what you agreed to on ${when} is in your email.`,
+      path: '/payments',
+      essential: true,
+      email: {
+        heading: 'Your autopay authorization',
+        subject: `Your autopay authorization — ${orgName}`,
+        emailType: 'notice',
+        bodyHtml: `<p>Here is a copy of what you agreed to on ${esc(when)}. Keep it for your records.</p><p>${esc(text)}</p>`,
+      },
+    });
+  } catch (e) {
+    console.warn('[autopay] authorization copy not sent:', (e as Error).message);
+  }
+}
 
 export default defineEventHandler(async (event) => {
   try {
-    const { organizationId, setupIntentId, autopayDay } = schema.parse(await readBody(event));
+    const { organizationId, setupIntentId, autopay, autopayScope, autopayCeiling } = schema.parse(await readBody(event));
 
     const { memberId } = await requireMembership(event, organizationId);
     await requireModule(event, organizationId, "payments");
@@ -140,6 +186,12 @@ export default defineEventHandler(async (event) => {
     const last4 = (type === 'card' ? pm.card?.last4 : pm.us_bank_account?.last4) ?? null;
     const brand = (type === 'card' ? pm.card?.brand : pm.us_bank_account?.bank_name) ?? null;
 
+    const authorizedAt = new Date().toISOString();
+    const methodLabel = `${type === 'card' ? (brand ?? 'card') : `${brand ?? 'bank'} account`} ending ${last4 ?? '????'}`;
+    const authorizationText = autopay
+      ? autopayAuthorizationText({ orgName: org.name || 'your association', scope: autopayScope ?? 'dues', ceiling: autopayCeiling ?? null, methodLabel })
+      : null;
+
     const row = {
       organization: organizationId,
       member: memberId,
@@ -149,7 +201,15 @@ export default defineEventHandler(async (event) => {
       last4,
       brand,
       status: 'active' as const,
-      ...(autopayDay ? { is_autopay: true, autopay_day: autopayDay } : {}),
+      ...(autopay
+        ? {
+            is_autopay: true,
+            autopay_scope: autopayScope ?? 'dues',
+            autopay_ceiling: autopayCeiling ?? null,
+            autopay_authorized_at: authorizedAt,
+            autopay_authorization_text: authorizationText,
+          }
+        : {}),
     };
 
     const existing = existingMethods.find((m) => m.stripe_payment_method_id === pm.id);
@@ -158,10 +218,11 @@ export default defineEventHandler(async (event) => {
       : ((await directus.request(createItem('payment_methods', row))) as { id: string });
 
     // Autopay picks one method per member: enabling this one turns the rest off.
-    if (autopayDay) {
+    if (autopay) {
       for (const m of existingMethods) {
         if (m.id !== saved.id) await directus.request(updateItem('payment_methods', m.id, { is_autopay: false }));
       }
+      await emailAuthorizationCopy(directus, organizationId, memberId, org.name || 'your association', authorizationText!, authorizedAt);
     }
 
     return { id: saved.id, paymentMethodId: pm.id, customerId, type, last4, brand };
