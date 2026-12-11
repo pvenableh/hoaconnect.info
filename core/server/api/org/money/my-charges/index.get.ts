@@ -74,7 +74,9 @@ export default defineEventHandler(async (event) => {
     org: {
       collection: "hoa_organizations",
       filter: { id: { _eq: orgId } },
-      fields: ["allocation_order"],
+      // is_demo: the demo community takes no payments (paymentintent refuses), so
+      // the pay sheet says so instead of asking for an intent it will not get.
+      fields: ["allocation_order", "is_demo"],
       limit: 1,
     },
     ...((memberId ? { managing: billingLinksSpec(orgId, memberId) } : {}) as { managing: ReadSpec }),
@@ -83,7 +85,8 @@ export default defineEventHandler(async (event) => {
   const managing = (read.managing ?? []) as OwnLink[];
 
   const op = ((operating ?? []) as Array<{ id?: string; name?: string | null }>)[0];
-  const order = asApplyOrder(((org ?? []) as Array<{ allocation_order?: string | null }>)[0]?.allocation_order);
+  const orgRow = ((org ?? []) as Array<{ allocation_order?: string | null; is_demo?: boolean | null }>)[0];
+  const order = asApplyOrder(orgRow?.allocation_order);
   const creditOf = (member: string, rows: any[]) => (unappliedCredit(creditRowsFor(lead, rows)).get(member) ?? 0) / 100;
   // How much of each of one member's open charges their held credit will pay.
   const coversOf = (held: number, rows: any[]) =>
@@ -108,6 +111,7 @@ export default defineEventHandler(async (event) => {
     charges: [...own.map((c) => view(c, covers)), ...(memberId && managing.length ? await managedCharges(String(memberId)) : [])],
     credit,
     quickbooks_leads: lead,
+    demo: orgRow?.is_demo === true,
   };
 
   /** The charges the caller manages for an owner. All of the owner's are read, so their credit is spread as it will be applied; only the managed unit's leave. */

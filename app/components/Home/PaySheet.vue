@@ -16,6 +16,8 @@ const orgId = useState<string | null>("selectedOrgId");
 type OwnCharge = PaymentRequest & { credit_covers?: number | null; payable?: boolean };
 const charge = ref<OwnCharge | null>(null);
 const failed = ref(false);
+/** The demo community takes no payments; the sheet says so rather than asking Stripe. */
+const demo = ref(false);
 
 // The caller's own charges come from GET /api/org/money/my-charges, which also
 // says how much of each the member's held credit will pay (credit_covers):
@@ -25,10 +27,12 @@ watch(
   async (id) => {
     charge.value = null;
     failed.value = false;
+    demo.value = false;
     if (!id) return;
     try {
       if (!orgId.value) throw new Error("No community selected");
-      const res = await $fetch<{ charges: OwnCharge[] }>("/api/org/money/my-charges", { query: { orgId: orgId.value } });
+      const res = await $fetch<{ charges: OwnCharge[]; demo?: boolean }>("/api/org/money/my-charges", { query: { orgId: orgId.value } });
+      demo.value = res.demo === true;
       const found = (res.charges ?? []).find((c) => String(c.id) === String(id)) ?? null;
       if (!found) throw new Error("Not found");
       charge.value = found;
@@ -66,6 +70,9 @@ const onPaid = () => {
       </p>
       <p v-else-if="amount <= 0" class="text-sm t-text-muted" data-testid="pay-sheet-credit-covers">
         Your credit of {{ money(covered) }} covers this charge. It is applied at the next billing run; nothing to pay.
+      </p>
+      <p v-else-if="demo" class="text-sm t-text-secondary" data-testid="pay-sheet-demo">
+        Payments are disabled in the demo. In your community, this is where you pay {{ money(amount) }} by bank account or card.
       </p>
       <PaymentMethods
         v-else

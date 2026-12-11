@@ -80,6 +80,12 @@ describe("a resident's own charges", () => {
     expect(out.charges.map((c: any) => c.id).sort()).toEqual(["c-dues", "c-roof"]);
   });
 
+  it("says whether the community is the demo, which takes no payments, from the read it already makes", async () => {
+    expect((await call()).demo).toBe(false);
+    TABLES.hoa_organizations = [{ id: LENOX, allocation_order: "due_date_then_type", is_demo: true }];
+    expect((await call()).demo).toBe(true);
+  });
+
   it("names each charge's fund; none set reads as Operating", async () => {
     const out = await call();
     const by = Object.fromEntries(out.charges.map((c: any) => [c.id, c]));
