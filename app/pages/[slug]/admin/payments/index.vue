@@ -677,6 +677,7 @@ const TYPE_FILTERS = [
 
       <!-- Reports tab -->
       <template v-else-if="tab === 'reports'">
+        <PaymentBooksCheck :org-id="selectedOrgId" class="mb-4" />
         <PaymentFinancialsReport
           :requests="requests"
           :expenses="expenses || []"

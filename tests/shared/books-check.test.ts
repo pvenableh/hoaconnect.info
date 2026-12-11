@@ -1,0 +1,177 @@
+import { describe, it, expect } from "vitest";
+import { checkBooks, heldByPayment, booksReadSpecs, type BooksRows } from "#core/shared/money/books-check";
+
+// A clean community: Operating and Reserve, two households.
+//  - Ann: $250 dues (Operating) paid by card with a $7.75 fee; $100 reserve
+//    assessment half paid by cheque; $20 overpaid, held as credit.
+//  - Ben: $250 dues partly refunded ($50 of a $250 bank payment); a pending
+//    ACH payment of $100 on a $100 charge; a fully refunded $103 card payment
+//    on a $100 charge (fee $3 returned last).
+function clean(): BooksRows {
+  return {
+    funds: [
+      { id: "op", name: "Operating", kind: "operating", status: "active", opening_balance: "1000.00", opening_balance_date: "2026-01-01", date_created: "2026-01-01" },
+      { id: "res", name: "Reserve", kind: "reserve", status: "active", opening_balance: "5000.00", opening_balance_date: "2026-01-01", date_created: "2026-01-01" },
+    ],
+    members: [
+      { id: "ann", first_name: "Ann", last_name: "Lee" },
+      { id: "ben", first_name: "Ben", last_name: "Ode" },
+    ],
+    charges: [
+      { id: "c1", title: "Dues", status: "paid", member: "ann", fund: null, amount: "250.00", amount_paid: "250.00", amount_remaining: "0.00", due_date: "2026-11-01" },
+      { id: "c2", title: "Roof", status: "partially_paid", member: "ann", fund: "res", amount: "100.00", amount_paid: "50.00", amount_remaining: "50.00", due_date: "2026-11-01" },
+      { id: "c3", title: "Dues", status: "partially_paid", member: "ben", fund: "op", amount: "250.00", amount_paid: "200.00", amount_remaining: "50.00", due_date: "2026-11-01" },
+      { id: "c4", title: "Dues Dec", status: "active", member: "ben", fund: "op", amount: "100.00", amount_paid: "0.00", amount_remaining: "100.00", due_date: "2026-12-01" },
+      { id: "c5", title: "Fine", status: "active", member: "ben", fund: "op", amount: "100.00", amount_paid: "0.00", amount_remaining: "100.00", due_date: "2026-12-01" },
+      { id: "c6", title: "Old", status: "canceled", member: "ben", fund: "op", amount: "40.00", amount_paid: "0.00", amount_remaining: "40.00", due_date: "2026-10-01" },
+    ],
+    transactions: [
+      { id: "t1", status: "succeeded", member: "ann", amount: "257.75", net_amount: null, convenience_fee: "7.75", platform_fee: "0.27", stripe_fee: "7.48", livemode: true, stripe_payment_intent_id: "pi_1" },
+      { id: "t2", status: "succeeded", member: "ann", amount: "70.00", net_amount: null, convenience_fee: null, platform_fee: null, livemode: null },
+      { id: "t3", status: "succeeded", member: "ben", amount: "250.00", net_amount: "200.00", convenience_fee: null, platform_fee: "0.00", absorbed_fee: "2.00", stripe_fee: "2.00", livemode: true },
+      { id: "t4", status: "pending", member: "ben", amount: "100.00", net_amount: null, livemode: true },
+      { id: "t5", status: "refunded", member: "ben", amount: "103.00", net_amount: "0.00", convenience_fee: "3.00", platform_fee: "0.00", stripe_fee: "3.29", livemode: true },
+      { id: "t6", status: "failed", member: "ben", amount: "100.00", livemode: true },
+    ],
+    allocations: [
+      { id: "a1", kind: "payment", amount: "250.00", date: "2026-11-02", transaction: "t1", payment_request: "c1", fund: "op", member: "ann" },
+      { id: "a2", kind: "payment", amount: "50.00", date: "2026-11-03", transaction: "t2", payment_request: "c2", fund: "res", member: "ann" },
+      { id: "a3", kind: "credit", amount: "20.00", date: "2026-11-03", transaction: "t2", payment_request: null, fund: "op", member: "ann" },
+      { id: "a4", kind: "payment", amount: "250.00", date: "2026-11-04", transaction: "t3", payment_request: "c3", fund: "op", member: "ben" },
+      { id: "a5", kind: "refund", amount: "-50.00", date: "2026-11-10", transaction: "t3", payment_request: "c3", fund: "op", member: "ben" },
+      { id: "a6", kind: "payment", amount: "100.00", date: "2026-11-05", transaction: "t5", payment_request: "c5", fund: "op", member: "ben" },
+      { id: "a7", kind: "refund", amount: "-100.00", date: "2026-11-06", transaction: "t5", payment_request: "c5", fund: "op", member: "ben" },
+    ],
+    expenses: [{ id: "e1", fund: "op", status: "paid", amount: "300.00", paid_date: "2026-11-15" }],
+    transfers: [{ id: "x1", from_fund: "op", to_fund: "res", amount: "200.00", status: "done", date: "2026-11-20" }],
+  };
+}
+
+const failing = (rows: BooksRows, mode: "live" | "test" = "test") =>
+  checkBooks(rows, { mode }).rules.filter((r) => !r.ok).map((r) => r.rule);
+const failureOf = (rows: BooksRows, rule: number, mode: "live" | "test" = "test") =>
+  checkBooks(rows, { mode }).rules.find((r) => r.rule === rule)!.failures;
+const ids = (f: { rows: Array<{ id: string }> }[]) => f.flatMap((x) => x.rows.map((r) => r.id));
+
+describe("checkBooks", () => {
+  it("passes a clean community, every rule green", () => {
+    const r = checkBooks(clean(), { mode: "live" });
+    expect(r.rules.filter((x) => !x.ok)).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it("handles a pending payment: it books nothing and rule 1 skips it", () => {
+    const r = checkBooks(clean(), { mode: "test" });
+    expect(r.rules.find((x) => x.rule === 6)!.checked).toBe(1);
+    expect(r.rules.find((x) => x.rule === 1)!.checked).toBe(5);
+  });
+
+  it("handles a refunded fee: returned last, so a full refund leaves allocations at zero", () => {
+    expect(heldByPayment({ id: "t", status: "refunded", amount: "103.00", net_amount: "0.00", convenience_fee: "3.00" })).toEqual({
+      grossCents: 10300, refundedCents: 10300, feeKeptCents: 0, allocExpectedCents: 0,
+    });
+    // A $50 refund of a $103 payment comes off the allocations; the fee stays.
+    expect(heldByPayment({ id: "t", status: "succeeded", amount: "103.00", net_amount: "53.00", convenience_fee: "3.00" }).allocExpectedCents).toBe(5000);
+    // A $101.50 refund takes every allocation and half the fee.
+    expect(heldByPayment({ id: "t", status: "succeeded", amount: "103.00", net_amount: "1.50", convenience_fee: "3.00" })).toMatchObject({ feeKeptCents: 150, allocExpectedCents: 0 });
+  });
+
+  it("rule 1: allocations that do not add up to the payment", () => {
+    const rows = clean();
+    rows.allocations[0].amount = "257.75"; // the fee allocated too
+    rows.charges[0].amount_paid = "257.75";
+    rows.charges[0].amount_remaining = "-7.75";
+    expect(failing(rows)).toContain(1);
+    expect(ids(failureOf(rows, 1))).toEqual(["t1", "a1"]);
+  });
+
+  it("rule 1: a failed payment still holding allocations", () => {
+    const rows = clean();
+    rows.allocations.push({ id: "a9", kind: "credit", amount: "100.00", date: "2026-11-07", transaction: "t6", payment_request: null, fund: "op", member: "ben" });
+    expect(ids(failureOf(rows, 1))).toEqual(["t6", "a9"]);
+  });
+
+  it("rule 2: a charge's paid that its allocations do not carry", () => {
+    const rows = clean();
+    rows.charges[3].amount_paid = "40.00";
+    rows.charges[3].amount_remaining = "60.00";
+    expect(ids(failureOf(rows, 2))).toEqual(["c4"]);
+  });
+
+  it("rule 2: remaining that is not amount less paid", () => {
+    const rows = clean();
+    rows.charges[1].amount_remaining = "45.00";
+    expect(failureOf(rows, 2)[0].message).toMatch(/remaining \$45\.00, amount less paid \$50\.00/);
+  });
+
+  it("rule 3: statement and aging part ways for a household", () => {
+    const rows = clean();
+    // Ann's cheque toward her own charge, booked to Ben's household: his statement takes it off what he owes.
+    rows.allocations[1].member = "ben";
+    const f = failureOf(rows, 3);
+    expect(f.map((x) => x.rows[0].id)).toEqual(["ben"]);
+    expect(f[0].message).toMatch(/statement .* aging .* open charges/);
+  });
+
+  it("rule 4: an allocation in a fund the community does not have", () => {
+    const rows = clean();
+    rows.allocations[2].fund = "gone";
+    expect(ids(failureOf(rows, 4))).toEqual(["a3"]);
+  });
+
+  it("rule 4: a credit_applied pair that does not net to zero", () => {
+    const rows = clean();
+    rows.allocations.push(
+      { id: "a10", kind: "credit_applied", amount: "20.00", date: "2026-11-08", transaction: "t2", payment_request: "c2", fund: "res", member: "ann" },
+      { id: "a11", kind: "credit_applied", amount: "-15.00", date: "2026-11-08", transaction: "t2", payment_request: null, fund: "op", member: "ann" },
+    );
+    expect(ids(failureOf(rows, 4))).toEqual(["a10", "a11"]);
+  });
+
+  it("rule 5: a credit line equal to the processing fee (the D2 signature)", () => {
+    const rows = clean();
+    rows.allocations.push({ id: "a12", kind: "credit", amount: "7.75", date: "2026-11-02", transaction: "t1", payment_request: null, fund: "op", member: "ann" });
+    expect(ids(failureOf(rows, 5))).toEqual(["t1", "a12"]);
+  });
+
+  it("rule 6: a pending payment that booked allocations", () => {
+    const rows = clean();
+    rows.allocations.push({ id: "a13", kind: "payment", amount: "100.00", date: "2026-11-09", transaction: "t4", payment_request: "c4", fund: "op", member: "ben" });
+    expect(ids(failureOf(rows, 6))).toEqual(["t4", "a13"]);
+  });
+
+  it("rule 7: a test payment in a live community, not in a test one", () => {
+    expect(ids(failureOf(clean(), 7, "live"))).toEqual([]);
+    const rows = clean();
+    rows.transactions[1].livemode = false;
+    expect(failureOf(rows, 7, "test")).toEqual([]);
+    expect(ids(failureOf(rows, 7, "live"))).toEqual(["t2"]);
+  });
+
+  it("rule 7: a live community with test rows fails; null (written before the field) passes", () => {
+    const rows = clean();
+    for (const t of rows.transactions) t.livemode = t.id === "t1" ? false : null;
+    expect(ids(failureOf(rows, 7, "live"))).toEqual(["t1"]);
+  });
+
+  it("rule 8: dues money in the platform fee (the old 2%)", () => {
+    const rows = clean();
+    rows.transactions[1].platform_fee = "1.40"; // 2% of a $70 cheque-sized payment with no fee at all
+    expect(ids(failureOf(rows, 8))).toEqual(["t2"]);
+  });
+
+  it("names the rows of each failure and nothing else fails with them", () => {
+    const rows = clean();
+    rows.transactions[1].platform_fee = "1.40";
+    expect(failing(rows)).toEqual([8]);
+  });
+});
+
+describe("booksReadSpecs", () => {
+  it("reads the fee fields only once they exist", () => {
+    expect(booksReadSpecs("o", { feeFields: false }).transactions.fields).not.toContain("convenience_fee");
+    expect(booksReadSpecs("o", { feeFields: true }).transactions.fields).toEqual(expect.arrayContaining(["convenience_fee", "platform_fee", "stripe_fee", "livemode"]));
+    expect(booksReadSpecs("o", { feeFields: true }).org.fields).toContain("payments_test_mode");
+  });
+});
