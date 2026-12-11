@@ -263,7 +263,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 1 | 1.1 | Opus | Quote and server pricing (D1) | ☑ `ea346f73` |
 | 2 | 1.2 | Sonnet | Fee fields, webhook, receipt, "Who pays the fee" (D2); schema dry run | ☑ `bcd62cc1`; applied 2026-12-11 |
 | 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ☑ `cc567f7d`; applied 2026-12-11 |
-| 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☐ |
+| 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☑ `26ef0944`; walked: card and bank test payments |
 | 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☐ |
 | 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☐ |
 | 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☐ |
