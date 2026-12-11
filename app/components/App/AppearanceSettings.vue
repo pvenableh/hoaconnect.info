@@ -85,6 +85,8 @@ function onSwatchKey(e: KeyboardEvent, i: number) {
         @keydown="onSwatchKey($event, i)"
       >
         <Icon v-if="s.id === 'community'" name="lucide:house" class="appearance__swatch-icon" aria-hidden="true" />
+        <!-- 44px for a finger; both pseudo-elements already draw the dot and ring. -->
+        <span class="appearance__swatch-hit" aria-hidden="true" />
       </button>
     </div>
 
@@ -177,5 +179,34 @@ function onSwatchKey(e: KeyboardEvent, i: number) {
   width: 0.875rem;
   height: 0.875rem;
   color: var(--theme-button-text);
+}
+.appearance__swatch-hit {
+  display: none;
+}
+/* Taller and wider targets under a finger, drawn the same. */
+@media (pointer: coarse) {
+  .appearance__swatch-hit {
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  /* The control scrolls sideways when crowded, which would clip the taller
+     target; three filled items never need to. */
+  .appearance :deep(.segmented) {
+    overflow: visible;
+  }
+  .appearance :deep(.segmented__item)::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
 }
 </style>
