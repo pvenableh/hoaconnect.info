@@ -319,6 +319,7 @@ export interface MembershipHats {
   hats: RoleContext["hats"];
   managerTitle: string | null;
   residency: RoleContext["residency"];
+  representative: boolean;
 }
 
 /**
@@ -374,7 +375,7 @@ export async function getMembershipHats(event: H3Event): Promise<MembershipHats[
           )) ?? []) as RoleBoardTerm[]);
     }
     const ctx = resolveRoleContext(membership, terms, null, { userId, globalRoleId, roles, orgId });
-    out.push({ orgId, hats: ctx.hats, managerTitle: ctx.managerTitle, residency: ctx.residency });
+    out.push({ orgId, hats: ctx.hats, managerTitle: ctx.managerTitle, residency: ctx.residency, representative: ctx.representative });
   }
   return out;
 }

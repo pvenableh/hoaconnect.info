@@ -103,7 +103,7 @@ export type WeightedUnitRow = Narrow<Omit<HoaUnit, "status">, "id", "voting_weig
 };
 
 /** `hoa_member_units`, as ballot eligibility reads it. */
-export type OwnerLinkRow = Pick<HoaMemberUnit, "unit_id" | "member_type" | "end_date">;
+export type OwnerLinkRow = Pick<HoaMemberUnit, "unit_id" | "member_type" | "end_date" | "can_vote">;
 
 export function refId(ref: Ref): string | null {
   if (!ref) return null;

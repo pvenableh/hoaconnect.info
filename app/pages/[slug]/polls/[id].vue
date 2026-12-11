@@ -77,7 +77,7 @@ const facts = computed(() => {
   const out: { icon: string; text: string }[] = [];
   out.push({ icon: "lucide:calendar-clock", text: deadlineWords(x, when) });
   if (x.kind === "ballot") {
-    out.push({ icon: "lucide:home", text: "A ballot: one vote per unit, cast by any of its current owners and changeable until the deadline." });
+    out.push({ icon: "lucide:home", text: "A ballot: one vote per unit, cast by any of its current owners, or a representative the board lets vote, and changeable until the deadline." });
     if (x.weighting) out.push({ icon: "lucide:scale", text: weightingSentence(x.weighting, x.eligible_weight ?? x.eligible_units ?? 0) });
     out.push({
       icon: "lucide:gavel",
@@ -118,12 +118,15 @@ const chosenKeys = computed<string[]>(() => {
   if (isBallot.value) return unit.value?.vote ? [unit.value.vote.optionId] : [];
   return you.value?.mine?.optionIds ?? [];
 });
-const canVote = computed(() => you.value?.canVote === true && d.value?.status === "open");
+const canVote = computed(
+  () => (isBallot.value && unit.value ? unit.value.canVote : you.value?.canVote === true) && d.value?.status === "open"
+);
 const notVoting = computed(() => {
   const x = d.value;
   if (!x || x.status !== "open" || canVote.value) return null;
-  const r = you.value?.refusal;
+  const r = (isBallot.value && unit.value ? unit.value.refusal : null) ?? you.value?.refusal;
   if (r === "past_deadline") return VOTE_REFUSAL_TEXT.past_deadline;
+  if (r === "set_by_other") return VOTE_REFUSAL_TEXT.set_by_other;
   if (canManage.value) return "You run this decision. Only members it is put to vote on it.";
   return r ? VOTE_REFUSAL_TEXT[r] : null;
 });
@@ -309,7 +312,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
           </p>
           <p v-else class="text-sm t-text">Unit {{ unit?.unitNumber }} has not voted{{ closed ? "" : " yet" }}.</p>
           <p class="text-xs t-text-muted">
-            Any current owner of the unit may cast or change its vote until voting closes. Only the unit's owners see its choice and who set it.
+            Any current owner of the unit may cast or change its vote until voting closes. A representative with voting turned on may cast it, and change only their own. Only they see its choice and who set it.
           </p>
           <ul v-if="unit?.log.length" class="border-t t-border pt-2 space-y-1" aria-label="Changes to the unit's vote">
             <li v-for="(row, i) in unit.log" :key="i" class="flex flex-wrap justify-between gap-x-3 text-xs t-text-secondary">

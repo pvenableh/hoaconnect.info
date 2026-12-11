@@ -20,7 +20,7 @@
 import { createItem, deleteItems, readItems, updateItem } from "@directus/sdk";
 import type { VoteLogAction } from "#core/shared/decisions/records";
 import type { VoteRowIn } from "#core/shared/decisions/view";
-import { isCurrentOwnerLink, VOTE_REFUSAL_TEXT, type VoteRefusal } from "#core/shared/decisions/access";
+import { isCurrentVoterLink, VOTE_REFUSAL_TEXT, type VoteRefusal } from "#core/shared/decisions/access";
 import { ballotVoteId, pollVoteId } from "./decision-ids";
 
 const isDuplicate = (e: any): boolean =>
@@ -52,6 +52,8 @@ export interface BallotWrite {
   readonly memberId: string;
   /** The unit's row as read, if any. */
   readonly existing: VoteRowIn | null;
+  /** Owns the unit. A representative does not, and never replaces a vote another person set. */
+  readonly isOwner: boolean;
   readonly now: Date;
 }
 
@@ -77,6 +79,9 @@ export async function writeBallotVote(w: BallotWrite): Promise<{ action: Exclude
     null
   );
   if (made === "exists") {
+    // Someone set it while this request was on its way. An owner's change
+    // stands as the latest; a representative's would overrule them.
+    if (!w.isOwner) throw refused("set_by_other");
     await update();
     return { action: "changed", previous: null, row };
   }
@@ -169,28 +174,28 @@ export async function appendVoteLog(row: {
   }
 }
 
-/** The login ids of a unit's other current owners with an active membership here. */
+/** The login ids of everyone else who shares a unit's vote: its current owners, and a representative who may vote; active here. */
 export async function coOwnerUserIds(orgId: string, unitId: string, exceptUserId: string | null, now: Date): Promise<string[]> {
   const links = (await getTypedDirectus().request(
     readItems("hoa_member_units", {
       filter: {
         unit_id: { _eq: unitId },
-        member_type: { _eq: "owner" },
+        member_type: { _in: ["owner", "representative"] },
         member_id: { organization: { _eq: orgId }, status: { _eq: "active" } },
       },
-      fields: ["member_type", "end_date", "member_id.user"] as any,
+      fields: ["member_type", "can_vote", "end_date", "member_id.user"] as any,
       limit: -1,
     } as any)
   )) as any[];
   const users = (links ?? [])
-    .filter((l) => isCurrentOwnerLink(l, now))
+    .filter((l) => isCurrentVoterLink(l, now))
     .map((l) => (typeof l?.member_id?.user === "object" ? l.member_id.user?.id : l?.member_id?.user))
     .filter((u): u is string => typeof u === "string" && !!u && u !== exceptUserId);
   return [...new Set(users)];
 }
 
 /**
- * Tell a unit's other owners that one of them cast or changed its vote
+ * Tell the others who share a unit's vote that one of them cast or changed its vote
  * ("Jane changed your unit's vote on the elevator interiors to Option 1").
  * Never throws.
  */
@@ -237,6 +242,8 @@ const REFUSAL_STATUS: Record<VoteRefusal, number> = {
   inactive: 403,
   not_in_audience: 403,
   not_owner: 403,
+  not_authorized: 403,
+  set_by_other: 403,
   not_eligible: 403,
 };
 

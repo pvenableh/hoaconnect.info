@@ -41,7 +41,7 @@ export interface UnitTile {
   number: string;
   /** Primary occupant's name ("Maya Chen", "Maya Chen +1"), or null when vacant. */
   occupant: string | null;
-  role: "Owner" | "Tenant" | null;
+  role: "Owner" | "Tenant" | "Representative" | null;
   /** Dollars owed across this unit's occupants; 0 when nothing is owed. */
   balance: number;
   status: TileStatus;
@@ -115,7 +115,7 @@ export function unitTiles(units: TileUnit[], links: TileLink[], today: string, c
     const name = first ? fullName(first.member_id!) : "";
     const occupant = first ? `${name || "Resident"}${occ.length > 1 ? ` +${occ.length - 1}` : ""}` : null;
     const type = first ? (first.member_type ?? first.member_id!.member_type) : null;
-    const role = type === "owner" ? "Owner" : type === "tenant" ? "Tenant" : null;
+    const role = type === "owner" ? "Owner" : type === "tenant" ? "Tenant" : type === "representative" ? "Representative" : null;
     const balance = Math.round((owed.get(u.id) ?? 0) * 100) / 100;
 
     let status: TileStatus;

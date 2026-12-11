@@ -5,7 +5,7 @@
  * the organization the caller was checked against.
  */
 import { readItems } from "@directus/sdk";
-import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
+import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
 import { todayUtc } from "#core/shared/roles/role-context";
 import type { AckNotice, AckRecipient, AckRecord } from "#core/shared/home/acknowledgments";
 import type { ReadSpec } from "./directus-graphql";
@@ -133,7 +133,7 @@ export function ackRecipientsFrom(orgId: string, members: readonly any[] | null 
   return (members ?? []).map((m) => ({
     memberId: String(m.id),
     organization: orgId,
-    residency: residencyFor(m) ?? "none",
+    residency: standingFor(m) ?? "none",
     board: board.has(String(m.id)),
     userId: idOf(m.user),
     firstName: m.first_name ?? null,

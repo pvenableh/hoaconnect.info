@@ -1003,3 +1003,13 @@ carrying a residency, hoa_members 136.
 When done: update the plan's phase status and Operator TODOs, and ask before
 pushing.
 ````
+
+## The owner's representative (2026-12-11)
+
+An individual property manager, relative or attorney who acts for a unit's owner. A third value on the **unit link** (`hoa_member_units.member_type = "representative"`), not a login role and never on the person's own row.
+
+- `standingFor(member)` answers what reaches them (an owner's view: meetings, documents, notices, forms, owners' email, the unit's records and spaces, reporting a lease). `residencyFor(member)` answers what they are, and is null: they are not counted, billed, sent dues reminders or matched to a QuickBooks customer as an owner.
+- Use `standingFor` to decide access and audiences, `residencyFor` to count, `residencyLabel` to name.
+- The link also holds `authorized_by`, `authorized_on`, `can_vote` and the existing `end_date`. Admins set them on the Members page; `member-units/assign` writes them, and clears them when the link becomes an owner's or a tenant's.
+- Accepting an invitation never turns a representative's link into an owner's.
+- **Order:** run `pnpm add:owner-representative --apply --backup <file>` before deploying code that reads the fields. Directus refuses a read naming a field it lacks, which would break the decision and Members pages.

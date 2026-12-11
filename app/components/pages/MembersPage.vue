@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useDirectusAuth, useDirectusItems } from "#imports";
 import { toast } from "vue-sonner";
-import { residencyFor } from "#core/shared/members/residency";
+import { normalizeUnitLinkType, REPRESENTATIVE, residencyFor, residencyLabel } from "#core/shared/members/residency";
 import { ROSTER_SORTS, sortRoster, type RosterSortKey } from "#core/shared/members/roster-sort";
 import { navEntry } from "#core/shared/nav/registry";
 import { isCurrentBoardTerm } from "#core/shared/roles/role-context";
@@ -35,11 +35,12 @@ const assignMemberUnit = async (
   memberId: string,
   unitId: string,
   isPrimaryUnit = true,
-  memberType?: string | null
+  memberType?: string | null,
+  representative?: { authorizedBy: string; authorizedOn: string; endsOn: string; canVote: boolean }
 ) => {
   return await $fetch("/api/hoa/member-units/assign", {
     method: "POST",
-    body: { memberId, unitId, isPrimaryUnit, memberType },
+    body: { memberId, unitId, isPrimaryUnit, memberType, representative },
   });
 };
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
@@ -149,6 +150,9 @@ const { data: allMembers, refresh: refreshMembers } = await useAsyncData(
           "units.is_primary_unit",
           "units.member_type",
           "units.end_date",
+          "units.can_vote",
+          "units.authorized_by",
+          "units.authorized_on",
           "units.unit_id.id",
           "units.unit_id.unit_number",
         ],
@@ -461,7 +465,7 @@ const members = computed(() => {
       ? rows
       : rows.filter((m: any) => memberOnboarding(m)?.state === onboardingFilter.value);
   if (unlinkedOnly.value) filtered = filtered.filter((m: any) => isUnlinked(m));
-  return sortRoster(filtered as any[], rosterSort.value, rosterDir.value, (m) => residencyFor(m) || "");
+  return sortRoster(filtered as any[], rosterSort.value, rosterDir.value, (m) => residencyLabel(m)?.toLowerCase() || "");
 });
 
 // The board dropdown picks from ACTIVE members only. It used to read the same
@@ -582,7 +586,25 @@ const form = reactive({
   role: config.public.directusRoleMember as string,
   unit: null as string | null,
   status: "active",
+  // An owner's representative's authority, saved on the unit link.
+  authorized_by: "",
+  authorized_on: "",
+  ends_on: "",
+  can_vote: false,
 });
+const isRepForm = computed(() => form.member_type === REPRESENTATIVE);
+// "Representative" belongs to the unit, never to the person's own row.
+const ownMemberType = () => (isRepForm.value ? null : form.member_type);
+const assignFormUnit = (memberId: string) =>
+  assignMemberUnit(
+    memberId,
+    form.unit!,
+    true,
+    form.member_type,
+    isRepForm.value
+      ? { authorizedBy: form.authorized_by, authorizedOn: form.authorized_on, endsOn: form.ends_on, canVote: form.can_vote }
+      : undefined
+  );
 
 const resetForm = () => {
   form.first_name = "";
@@ -594,6 +616,10 @@ const resetForm = () => {
   form.role = config.public.directusRoleMember;
   form.unit = null;
   form.status = "active";
+  form.authorized_by = "";
+  form.authorized_on = "";
+  form.ends_on = "";
+  form.can_vote = false;
   editingId.value = null;
 };
 
@@ -611,7 +637,13 @@ const handleEdit = (member: any) => {
   // Residency comes from the unit link when it has one, so opening the form
   // shows the value the rest of the app actually resolves — not the member's
   // older fallback value, which would then be re-saved over the link's.
-  form.member_type = residencyFor(member) || member.member_type || "owner";
+  const link = member.units?.find((u: any) => u.is_primary_unit) ?? member.units?.[0];
+  const isRep = normalizeUnitLinkType(link?.member_type) === REPRESENTATIVE;
+  form.member_type = isRep ? REPRESENTATIVE : residencyFor(member) || member.member_type || "owner";
+  form.authorized_by = isRep ? link.authorized_by || "" : "";
+  form.authorized_on = isRep ? String(link.authorized_on || "").slice(0, 10) : "";
+  form.ends_on = isRep ? String(link.end_date || "").slice(0, 10) : "";
+  form.can_vote = isRep && link.can_vote === true;
   form.role = member.role || config.public.directusRoleMember;
   form.status = member.status;
 
@@ -672,6 +704,10 @@ const handleSubmit = async () => {
     toast.error("No organization selected");
     return;
   }
+  if (isRepForm.value && !form.unit) {
+    toast.error("Pick the unit they represent the owner of");
+    return;
+  }
 
   try {
     if (editingId.value) {
@@ -681,7 +717,7 @@ const handleSubmit = async () => {
         email: form.email,
         phone: form.phone,
         company: form.company || null,
-        member_type: form.member_type,
+        member_type: ownMemberType(),
         role: form.role,
         status: form.status,
       });
@@ -692,7 +728,7 @@ const handleSubmit = async () => {
       // first. The endpoint is idempotent per (member, unit), so re-saving an
       // unchanged form updates that link instead of duplicating it.
       if (form.unit) {
-        await assignMemberUnit(editingId.value, form.unit, true, form.member_type);
+        await assignFormUnit(editingId.value);
       }
 
       toast.success("Member updated");
@@ -703,14 +739,14 @@ const handleSubmit = async () => {
         email: form.email,
         phone: form.phone,
         company: form.company || null,
-        member_type: form.member_type,
+        member_type: ownMemberType(),
         role: form.role,
         organization: organization.value.id,
         status: form.status,
       })) as any;
 
       if (form.unit && newMember?.id) {
-        await assignMemberUnit(newMember.id, form.unit, true, form.member_type);
+        await assignFormUnit(newMember.id);
       }
 
       toast.success("Member added");
@@ -1185,9 +1221,9 @@ useSeoMeta({
                       </span>
                       <p class="type-meta truncate">
                         <!-- Each part with a " · " only after something: no "— · No unit" when residency is unknown. -->
-                        <span v-if="residencyFor(row)" class="capitalize">{{ residencyFor(row) }}</span>
+                        <span v-if="residencyLabel(row)">{{ residencyLabel(row) }}</span>
                         <template v-if="isUnlinked(row)">
-                          <template v-if="residencyFor(row)"> · </template>
+                          <template v-if="residencyLabel(row)"> · </template>
                           <span class="inline-flex items-center gap-1 t-text-accent">
                             <Icon name="lucide:alert-triangle" class="w-3.5 h-3.5" />
                             <!-- allow-raw-button: an inline link-styled action inside a row's meta line -->
@@ -1201,8 +1237,8 @@ useSeoMeta({
                             </button>
                           </span>
                         </template>
-                        <template v-else-if="formatUnits(row)"><template v-if="residencyFor(row)"> · </template>{{ formatUnits(row) }}</template>
-                        <template v-if="row.email"><template v-if="residencyFor(row) || isUnlinked(row) || formatUnits(row)"> · </template>{{ row.email }}</template>
+                        <template v-else-if="formatUnits(row)"><template v-if="residencyLabel(row)"> · </template>{{ formatUnits(row) }}</template>
+                        <template v-if="row.email"><template v-if="residencyLabel(row) || isUnlinked(row) || formatUnits(row)"> · </template>{{ row.email }}</template>
                       </p>
                       <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 type-meta">
                         <span class="font-medium t-text-secondary">{{ getRoleDisplay(row.role) }}</span>
@@ -1620,6 +1656,7 @@ useSeoMeta({
                   >
                     <option value="owner">Owner</option>
                     <option value="tenant">Tenant</option>
+                    <option value="representative">Owner's representative</option>
                     <option value="property_manager">Property Manager</option>
                   </select>
                 </div>
@@ -1663,6 +1700,36 @@ useSeoMeta({
                   >
                 </p>
               </div>
+
+              <fieldset v-if="isRepForm" class="grid gap-4 rounded-lg border t-border p-4" data-testid="representative-fields">
+                <legend class="px-1 type-card">Acting for the owner</legend>
+                <p class="text-xs t-text-muted">
+                  They see what this unit's owner sees. They are not listed, counted or billed as an owner.
+                </p>
+                <div class="grid gap-2">
+                  <Label for="authorized-by">Authorized by</Label>
+                  <AppInput id="authorized-by" v-model="form.authorized_by" placeholder="The owner's name" />
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                  <div class="grid gap-2">
+                    <Label for="authorized-on">Authorized on</Label>
+                    <DateInput id="authorized-on" v-model="form.authorized_on" />
+                  </div>
+                  <div class="grid gap-2">
+                    <Label for="ends-on">Ends on (optional)</Label>
+                    <DateInput id="ends-on" v-model="form.ends_on" />
+                  </div>
+                </div>
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0">
+                    <Label for="rep-can-vote">Can vote for this unit</Label>
+                    <p class="text-xs t-text-muted mt-1">
+                      The unit still has one vote. An owner can change what they cast; they can't change an owner's.
+                    </p>
+                  </div>
+                  <AppSwitch id="rep-can-vote" v-model="form.can_vote" />
+                </div>
+              </fieldset>
 
               <div class="grid gap-2">
                 <Label for="status">Status</Label>

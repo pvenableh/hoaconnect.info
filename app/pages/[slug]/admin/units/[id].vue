@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import type { UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
+import type { OccupantRecord, UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
 import { vehicleName, vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import type { RunnerSpace } from "#core/app/composables/useSpaces";
@@ -132,6 +132,16 @@ const money = (v?: number | null) =>
 const memberName = (m?: Pick<UnitRecordMember, "first_name" | "last_name"> | null) =>
   m ? `${m.first_name || ""} ${m.last_name || ""}`.trim() || "—" : "—";
 
+/** "Owner's representative · can vote · authorized by Jane Ames, Jun 1, 2026". */
+const representativeWords = (o: OccupantRecord) =>
+  [
+    "Owner's representative",
+    o.can_vote ? "can vote" : "can't vote",
+    o.authorized_by
+      ? `authorized by ${o.authorized_by}${o.authorized_on ? `, ${fmtDate(o.authorized_on)}` : ""}`
+      : "no authorization recorded",
+  ].join(" · ");
+
 const { buildOrgPath } = useOrgNavigation();
 
 // ── Spaces (docs/spec-spaces.md, "Pages" › Admin unit page) ────────────────
@@ -215,7 +225,8 @@ const sinceDate = (d: string | null) => fmtDate(d);
                   <span v-if="item.is_primary_unit" class="ml-1 text-[10px] uppercase tracking-wide text-violet-600">primary</span>
                 </p>
                 <p class="text-xs t-text-muted">
-                  <span class="capitalize">{{ item.member_type || item.member_id?.member_type || "resident" }}</span>
+                  <span v-if="item.member_type === 'representative'">{{ representativeWords(item) }}</span>
+                  <span v-else class="capitalize">{{ item.member_type || item.member_id?.member_type || "resident" }}</span>
                   <span v-if="item.ownership_percentage"> · pays {{ item.ownership_percentage }}% of this unit's charges</span>
                   · {{ range(item.start_date, item.end_date) }}
                 </p>

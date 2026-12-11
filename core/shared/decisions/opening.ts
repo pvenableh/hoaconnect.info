@@ -10,7 +10,7 @@
  *
  * Pure: no Directus, no H3, no clock (the caller passes `now`).
  */
-import { isCurrentOwnerLink } from "./access";
+import { isCurrentVoterLink } from "./access";
 import { formatShare } from "./outcome";
 import { MIN_OPTIONS, refId, type DecisionRow, type OwnerLinkRow, type Ref, type ThresholdBase, type Weighting, type WeightedUnitRow } from "./records";
 import {
@@ -29,10 +29,10 @@ export interface PreflightLink extends OwnerLinkRow {
   readonly member_id?: Ref | { readonly id?: string | null; readonly status?: string | null; readonly user?: Ref };
 }
 
-/** Is this link a current owner on file who can vote: an owner link now, not archived, its member active. */
+/** Can this link vote: an owner's now, or a representative's with voting on; not archived, its member active. */
 export function isVotingOwnerLink(link: PreflightLink, now: Date): boolean {
   if (link.status === "archived") return false;
-  if (!isCurrentOwnerLink(link, now)) return false;
+  if (!isCurrentVoterLink(link, now)) return false;
   const member = link.member_id;
   if (member && typeof member === "object" && "status" in member && member.status != null) return member.status === "active";
   return true;

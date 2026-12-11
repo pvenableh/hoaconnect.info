@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
   const today = new Date().toISOString().slice(0, 10);
   const owners = new Map<string, Array<{ memberId: string; name: string }>>();
   for (const l of read.links_ ?? []) {
-    if (l.status === "archived" || l.member_type === "tenant") continue;
+    if (l.status === "archived" || l.member_type === "tenant" || l.member_type === "representative") continue;
     if (l.end_date && String(l.end_date).slice(0, 10) < today) continue;
     const unitId = refId(l.unit_id);
     const memberId = refId(l.member_id);

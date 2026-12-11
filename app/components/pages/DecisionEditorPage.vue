@@ -367,7 +367,7 @@ const subtitle = computed(() =>
             <p class="mt-1.5 text-sm t-text-muted">
               {{
                 ballot
-                  ? "A ballot: one vote per unit, cast by any current owner. Counts stay hidden until it closes, and the result is recorded in the Community Ledger."
+                  ? "A ballot: one vote per unit, cast by any current owner or a representative allowed to vote. Counts stay hidden until it closes, and the result is recorded in the Community Ledger."
                   : "A poll: one vote per member, to hear the community's view."
               }}
               The kind cannot change once the draft is saved.

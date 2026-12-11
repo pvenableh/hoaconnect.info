@@ -12,7 +12,7 @@
  */
 import type { HoaMember, HoaOrganization } from "#core/types/directus";
 import { MERGE_FIELD_BY_KEY, MERGE_FIELD_REGISTRY, MERGE_TAG_RE, findUnknownTags, type MergeFieldGroup } from "#core/shared/email/merge-fields";
-import { residencyFor } from "#core/shared/members/residency";
+import { residencyLabel } from "#core/shared/members/residency";
 import { vehicleName, vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";
 
 export interface MergeField {
@@ -80,7 +80,7 @@ export function resolveMergeFields(
     // back to hoa_members.member_type. A caller that fetched the `units` alias
     // (send.post.ts and sendEmailJob both do) gets the link's answer here; one
     // that did not still gets the member's, unchanged.
-    member_type: residencyFor(member) || "",
+    member_type: residencyLabel(member)?.toLowerCase() || "",
     company: member?.company || "",
     outstanding_balance: money(member?.outstanding_balance),
     payment_status: member?.payment_status || "",

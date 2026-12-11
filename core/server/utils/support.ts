@@ -9,7 +9,7 @@
 import { createItem, readItems, updateItem } from "@directus/sdk";
 import type { H3Event } from "h3";
 import type { ReadSpec } from "./directus-graphql";
-import { residencyFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import { standingFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { opsCan } from "#core/shared/ops/permissions";
 import {
   NO_ROLES,
@@ -67,7 +67,7 @@ export async function supportRolesFor(
           : role === config.public.directusRolePropertyManager
             ? "property_manager"
             : "member";
-      roles.residency = residencyFor(m) ?? null;
+      roles.residency = standingFor(m) ?? null;
       if (roles.membership === "property_manager") {
         const g = normalizeGrants(m.manager_permissions);
         roles.managerGrants = MANAGER_GRANT_KEYS.filter((k) => g[k]);

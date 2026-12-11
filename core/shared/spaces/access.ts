@@ -22,6 +22,7 @@
  *
  * Pure: no Directus, no H3. `now` is passed in.
  */
+import { normalizeUnitLinkType } from "../members/residency";
 import type { RoleContext } from "../roles/role-context";
 import { placementOf, refId, type Placement, type SpaceRow } from "./records";
 
@@ -46,11 +47,11 @@ export interface SpaceUnitLink {
 
 /**
  * Is this link a current occupancy as of `now`? No end, or an end later than
- * now (an unreadable end is kept, as residency.ts keeps it). Owner and tenant
- * links alike; a link with no `member_type` yet is the unit link all the same.
+ * now (an unreadable end is kept, as residency.ts keeps it). Owner, tenant and
+ * owner's representative links alike; a link with no `member_type` yet is the unit link all the same.
  */
 export function isCurrentUnitLink(link: SpaceUnitLink, now: Date): boolean {
-  if (link.member_type != null && link.member_type !== "owner" && link.member_type !== "tenant") return false;
+  if (link.member_type != null && normalizeUnitLinkType(link.member_type) === null) return false;
   if (!link.end_date) return true;
   const end = new Date(link.end_date).getTime();
   if (Number.isNaN(end)) return true;

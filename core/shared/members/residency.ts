@@ -29,6 +29,30 @@ export function normalizeResidency(input: unknown): Residency | null {
   return input === "owner" || input === "tenant" ? input : null;
 }
 
+// ── The owner's representative ──────────────────────────────────────────────
+//
+// Someone who acts for a unit's owner: an individual property manager, a
+// relative, an attorney. It is a third value on the UNIT LINK
+// (`hoa_member_units.member_type`), never on the person and never a login role:
+// they represent unit 201, not the community.
+//
+// Two questions are asked of it, and they have different answers:
+//   - Are they an owner?  No. `residencyFor` answers null, so they are not
+//     counted, billed or listed as one.
+//   - What do they see?   What the owner sees. `standingFor` answers "owner",
+//     and every audience and access check reads that one.
+// Voting is a third question, per link: `can_vote`, off until the board turns
+// it on (core/shared/decisions/access.ts).
+
+/** The unit link's value for an owner's representative. */
+export const REPRESENTATIVE = "representative" as const;
+export type UnitLinkType = Residency | typeof REPRESENTATIVE;
+
+/** What a unit link may say. Junk is null, as in `normalizeResidency`. */
+export function normalizeUnitLinkType(input: unknown): UnitLinkType | null {
+  return input === REPRESENTATIVE ? REPRESENTATIVE : normalizeResidency(input);
+}
+
 /** Is this a value we deliberately accept as "unspecified" rather than a typo? */
 export function isKnownNonResidency(input: unknown): boolean {
   return input == null || input === "" || input === "property_manager";
@@ -57,6 +81,8 @@ export interface UnitLinkResidency {
   member_type?: unknown;
   is_primary_unit?: boolean | null;
   end_date?: string | null;
+  /** A representative's voting authority; read only where votes are decided. */
+  can_vote?: boolean | null;
 }
 
 /** The shape `residencyFor` needs off a `hoa_members` row. */
@@ -131,6 +157,10 @@ export function resolveResidency(
     return { residency: normalizeResidency(chosen.member_type), source: "unit_link" };
   }
 
+  // A representative is neither owner nor tenant, whatever their own row says:
+  // falling back would count Sandra as an owner because someone once typed it.
+  if (representedLinks(member, { asOf }).length) return { residency: null, source: "none" };
+
   const fallback = normalizeResidency(member?.member_type);
   return fallback
     ? { residency: fallback, source: "member_fallback" }
@@ -143,6 +173,52 @@ export function residencyFor(
   options?: { asOf?: Date }
 ): Residency | null {
   return resolveResidency(member, options).residency;
+}
+
+/** The member's current links as an owner's representative. */
+export function representedLinks(
+  member: MemberResidency | null | undefined,
+  options?: { asOf?: Date }
+): UnitLinkResidency[] {
+  const asOf = options?.asOf ?? new Date();
+  const links = Array.isArray(member?.units) ? member.units : [];
+  return links.filter(
+    (l): l is UnitLinkResidency => !!l && typeof l === "object" && l.member_type === REPRESENTATIVE && isCurrentLink(l, asOf)
+  );
+}
+
+/**
+ * Does this person act for an owner here, and is not an owner themselves?
+ * Someone who owns one unit and represents another is an owner.
+ */
+export function isRepresentative(member: MemberResidency | null | undefined, options?: { asOf?: Date }): boolean {
+  return representedLinks(member, options).length > 0 && residencyFor(member, options) !== "owner";
+}
+
+/**
+ * Whose view this person has: what audiences, meetings, documents, notices and
+ * emails are decided by. An owner's representative stands as an owner, also
+ * when they rent another unit here. Use `residencyFor` to COUNT or NAME people
+ * and this to decide what reaches them.
+ */
+export function standingFor(member: MemberResidency | null | undefined, options?: { asOf?: Date }): Residency | null {
+  return representedLinks(member, options).length ? "owner" : residencyFor(member, options);
+}
+
+/** "Owner", "Tenant" or "Owner's representative"; null when unknown. */
+export function residencyLabel(member: MemberResidency | null | undefined, options?: { asOf?: Date }): string | null {
+  if (isRepresentative(member, options)) return "Owner's representative";
+  const r = residencyFor(member, options);
+  return r === "owner" ? "Owner" : r === "tenant" ? "Tenant" : null;
+}
+
+/**
+ * Represents an owner with no say in votes: no represented unit has voting on,
+ * and no residency of their own to vote as. Needs `units.can_vote` in the read.
+ */
+export function representsWithoutVote(member: MemberResidency | null | undefined, options?: { asOf?: Date }): boolean {
+  const links = representedLinks(member, options);
+  return links.length > 0 && !links.some((l) => l.can_vote === true) && residencyFor(member, options) === null;
 }
 
 /**

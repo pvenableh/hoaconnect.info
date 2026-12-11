@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HoaMember } from "#core/types/directus";
-import { residencyFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import { standingFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 
 // Audience overview — who receives your communications, grouped the same way the
 // composer targets them (All / Owners / Tenants). Each group deep-links into the
@@ -54,16 +54,16 @@ const groups = computed(() => [
   {
     key: "owners" as const,
     label: "Owners",
-    description: "Property owners only.",
+    description: "Property owners, and anyone who represents one.",
     icon: "lucide:home",
-    count: all.value.filter((m) => residencyFor(m as any) === "owner").length,
+    count: all.value.filter((m) => standingFor(m as any) === "owner").length,
   },
   {
     key: "tenants" as const,
     label: "Tenants",
     description: "Renters / non-owner residents.",
     icon: "lucide:key",
-    count: all.value.filter((m) => residencyFor(m as any) === "tenant").length,
+    count: all.value.filter((m) => standingFor(m as any) === "tenant").length,
   },
 ]);
 

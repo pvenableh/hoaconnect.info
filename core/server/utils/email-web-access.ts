@@ -12,7 +12,7 @@
 
 import { readItems } from "@directus/sdk";
 import type { H3Event } from "h3";
-import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
+import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
 
 export interface WebEmailAudience {
   id: string;
@@ -78,5 +78,5 @@ async function wasSentTo(email: WebEmailAudience, members: any[]): Promise<boole
     const listed = idList(email.recipient_ids);
     return members.some((m) => listed.includes(String(m.id)));
   }
-  return members.some((m) => residencyFor(m) === (filter === "owners" ? "owner" : "tenant"));
+  return members.some((m) => standingFor(m) === (filter === "owners" ? "owner" : "tenant"));
 }

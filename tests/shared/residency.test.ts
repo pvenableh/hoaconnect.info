@@ -6,6 +6,10 @@ import {
   residencyFor,
   resolveResidency,
   RESIDENCY_UNIT_FIELDS,
+  isRepresentative,
+  representsWithoutVote,
+  residencyLabel,
+  standingFor,
 } from "#core/shared/members/residency";
 
 describe("normalizeResidency", () => {
@@ -175,5 +179,41 @@ describe("residencyFor — unit link first, member_type as fallback", () => {
       "units.is_primary_unit",
       "units.end_date",
     ]);
+  });
+});
+
+describe("an owner's representative", () => {
+  const rep = (over = {}) => ({ member_type: "representative", ...over });
+
+  it("is not an owner, even when their own row says so, and stands as one", () => {
+    const sandra = { member_type: "owner", units: [rep()] };
+    expect(residencyFor(sandra)).toBeNull();
+    expect(standingFor(sandra)).toBe("owner");
+    expect(residencyLabel(sandra)).toBe("Owner's representative");
+  });
+
+  it("stops when their end date passes", () => {
+    const past = { member_type: null, units: [rep({ end_date: "2020-01-01" })] };
+    expect(standingFor(past)).toBeNull();
+    expect(isRepresentative(past)).toBe(false);
+  });
+
+  it("is an owner when they also own a unit, and a tenant for counting when they also rent one", () => {
+    const both = { units: [rep(), { member_type: "owner" }] };
+    expect([residencyFor(both), isRepresentative(both), residencyLabel(both)]).toEqual(["owner", false, "Owner"]);
+    const renter = { units: [rep(), { member_type: "tenant" }] };
+    expect([residencyFor(renter), standingFor(renter)]).toEqual(["tenant", "owner"]);
+  });
+
+  it("votes nowhere unless a unit they represent has voting on", () => {
+    expect(representsWithoutVote({ units: [rep()] })).toBe(true);
+    expect(representsWithoutVote({ units: [rep({ can_vote: false }), rep({ can_vote: true })] })).toBe(false);
+    expect(representsWithoutVote({ units: [{ member_type: "owner" }] })).toBe(false);
+  });
+
+  it("leaves everyone else exactly as residencyFor reads them", () => {
+    for (const m of [null, {}, { member_type: "tenant" }, { member_type: "owner", units: [{ member_type: "tenant" }] }]) {
+      expect(standingFor(m)).toBe(residencyFor(m));
+    }
   });
 });

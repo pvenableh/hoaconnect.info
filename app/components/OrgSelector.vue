@@ -15,7 +15,7 @@ const nav = useNavContext();
 
 import { hatLine, managerChip } from "#core/shared/roles/hat-badge";
 import { isCurrentBoardTerm, todayUtc } from "#core/shared/roles/role-context";
-import { residencyFor } from "#core/shared/members/residency";
+import { residencyLabel } from "#core/shared/members/residency";
 import { SETUP_HUB, navEntry } from "#core/shared/nav/registry";
 
 const { currentOrg, memberships, setOrganization, hasMultipleOrgs, isAdmin } =
@@ -90,10 +90,8 @@ const roleLabel = (m: any): string => {
   if (roleId === config.public.directusRolePropertyManager) return "Manager";
   if (adminRoleIds.includes(roleId)) return "Admin";
   if (hasActiveBoardTerm(m)) return "Board";
-  const residency = residencyFor(m);
-  if (residency === "owner") return "Owner";
-  if (residency === "tenant") return "Resident";
-  return "Member";
+  const residency = residencyLabel(m);
+  return residency === "Tenant" ? "Resident" : (residency ?? "Member");
 };
 
 const statusColor = (status: string | null | undefined) => {

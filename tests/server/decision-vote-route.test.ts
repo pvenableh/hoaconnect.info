@@ -240,3 +240,51 @@ describe("a ballot", () => {
     }
   });
 });
+
+describe("an owner's representative on a ballot", () => {
+  const REP: Who = { userId: "uR", memberId: "mR", first_name: "Sam", last_name: "Hale", active: true, residency: "owner" };
+  const join = (can_vote: boolean | null) => {
+    state.db.hoa_members!.push({ id: "mR", user: "uR", organization: ORG, status: "active", first_name: "Sam", last_name: "Hale" });
+    state.db.hoa_member_units!.push({ unit_id: "U1", member_type: "representative", can_vote, end_date: null, member_id: "mR" });
+  };
+
+  it("casts the unit's one vote and its owners are told; an owner changes it, and then it stands", async () => {
+    join(true);
+    as(REP);
+    expect((await vote("ballot", ["a"])).action).toBe("cast");
+    expect(state.notified[0].recipientUserIds.sort()).toEqual(["uA", "uB", "uD"]);
+    expect((await vote("ballot", ["b"])).action).toBe("changed");
+
+    as(WHO.ownerA);
+    expect((await vote("ballot", ["a"])).action).toBe("changed");
+    expect(state.notified[2].recipientUserIds).toContain("uR");
+
+    as(REP);
+    await expect(vote("ballot", ["b"])).rejects.toMatchObject({ statusCode: 403, data: { reason: "set_by_other" } });
+    expect(votes("ballot")).toEqual([expect.objectContaining({ unit: "U1", option_id: "a", cast_by: "mA" })]);
+    const you = (await read("ballot")).decision.you;
+    expect(you).toMatchObject({ canVote: false, refusal: "set_by_other" });
+    expect(you.units[0].vote).toMatchObject({ optionId: "a", castBy: "Jane Ames" });
+  });
+
+  it("racing an owner, never overrules them", async () => {
+    // The owner's row landed after the representative's request read none.
+    await vote("ballot", ["a"]);
+    const { writeBallotVote } = await import("#core/server/utils/decision-votes");
+    const late = { orgId: ORG, pollId: "ballot", unitId: "U1", optionId: "b", memberId: "mR", existing: null, now: new Date() };
+    await expect(writeBallotVote({ ...late, isOwner: false })).rejects.toMatchObject({ data: { reason: "set_by_other" } });
+    expect(votes("ballot")).toEqual([expect.objectContaining({ option_id: "a", cast_by: "mA" })]);
+  });
+
+  it("without voting sees the ballot, not the unit's choice, and is refused; nor is told of votes", async () => {
+    join(false);
+    await vote("ballot", ["a"]);
+    expect(state.notified[0].recipientUserIds).not.toContain("uR");
+    as(REP);
+    const seen = (await read("ballot")).decision;
+    expect(seen.you).toMatchObject({ canVote: false, refusal: "not_authorized", units: [] });
+    expect(JSON.stringify(seen)).not.toContain("Jane");
+    await expect(vote("ballot", ["b"])).rejects.toMatchObject({ statusCode: 403, data: { reason: "not_authorized" } });
+    await expect(vote("poll", ["a"])).rejects.toMatchObject({ statusCode: 403, data: { reason: "not_authorized" } });
+  });
+});

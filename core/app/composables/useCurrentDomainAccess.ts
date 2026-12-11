@@ -22,7 +22,7 @@
 import { normalizeGrants, type AreaKey, type ManagerGrantKey } from "#core/shared/transition/grants";
 import { isCurrentBoardTerm, todayUtc } from "#core/shared/roles/role-context";
 import { roleContextFromMembership, useRoleContext } from "./useRoleContext";
-import { residencyFor } from "#core/shared/members/residency";
+import { standingFor } from "#core/shared/members/residency";
 
 export const useCurrentDomainAccess = () => {
   const { activeHoa } = useActiveHoa();
@@ -189,9 +189,9 @@ export const useCurrentDomainAccess = () => {
 
   // Owner or tenant of this membership whatever its status (the role context
   // above reads "none" for a row that is not active): the current unit link
-  // first, member_type as the fallback.
+  // first, member_type as the fallback. An owner's representative reads "owner".
   const currentDomainMemberType = computed<"owner" | "tenant" | null>(() =>
-    residencyFor(currentDomainMembership.value as any)
+    standingFor(currentDomainMembership.value as any)
   );
 
   return {

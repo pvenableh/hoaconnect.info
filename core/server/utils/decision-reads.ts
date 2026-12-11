@@ -11,7 +11,7 @@
  */
 import type { H3Event } from "h3";
 import type { BatchSpec } from "./directus-graphql";
-import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
+import { RESIDENCY_UNIT_FIELDS, representsWithoutVote, standingFor } from "#core/shared/members/residency";
 import { decisionView, type DecisionCaller, type DecisionItem, type DecisionRowsIn } from "#core/shared/decisions/view";
 import { decisionViewerOf, type DecisionViewer } from "#core/shared/decisions/access";
 import type { OwnerLinkRow } from "#core/shared/decisions/records";
@@ -37,7 +37,7 @@ const VOTE_FIELDS = [
 export const ELIGIBLE_FIELDS = ["poll", "unit", "unit_number", "weight"] as const;
 const LOG_FIELDS = ["poll", "unit", "member.id", "member.first_name", "member.last_name", "action", "option_ids", "at"] as const;
 /** The caller's membership: residency, unit links (with the unit) and the name co-owners are told. */
-const ME_FIELDS = ["id", "status", "first_name", "last_name", "member_type", ...RESIDENCY_UNIT_FIELDS, "units.unit_id"] as const;
+const ME_FIELDS = ["id", "status", "first_name", "last_name", "member_type", ...RESIDENCY_UNIT_FIELDS, "units.unit_id", "units.can_vote"] as const;
 
 export type DecisionKey = "dec_poll" | "dec_options" | "dec_votes" | "dec_eligible" | "dec_me" | "dec_log" | "dec_images" | "dec_attachments";
 export type DecisionListKey = "dec_options" | "dec_votes" | "dec_eligible" | "dec_me";
@@ -98,8 +98,8 @@ export function openSpecs(orgId: string, pollId: string): Record<OpenKey, BatchS
     },
     dec_owners: {
       collection: "hoa_member_units",
-      filter: { unit_id: { organization: org, status: { _eq: "active" } }, member_type: { _eq: "owner" } },
-      fields: ["unit_id", "member_type", "end_date", "status", "member_id.status"],
+      filter: { unit_id: { organization: org, status: { _eq: "active" } }, member_type: { _in: ["owner", "representative"] } },
+      fields: ["unit_id", "member_type", "can_vote", "end_date", "status", "member_id.status"],
       limit: -1,
     },
   };
@@ -120,7 +120,9 @@ export function linksOf(member: any | null): OwnerLinkRow[] {
 export function decisionCaller(viewer: DecisionViewer, userId: string | null, meRows: readonly any[] | undefined, now = new Date()): DecisionCaller {
   const member = membershipOf(meRows);
   const active = member?.status === "active" ? member : null;
-  return { viewer, userId, memberId: active?.id ? String(active.id) : null, links: active ? linksOf(active) : [], now };
+  // A representative sees as an owner; whether they vote is on their links, read only here.
+  const who = active && representsWithoutVote(active, { asOf: now }) ? { ...viewer, noVote: true } : viewer;
+  return { viewer: who, userId, memberId: active?.id ? String(active.id) : null, links: active ? linksOf(active) : [], now };
 }
 
 /**
@@ -137,7 +139,7 @@ export function viewerFromPollAccess(
   return {
     runs: access.canManage,
     active,
-    residency: active ? (residencyFor(member) ?? "none") : "none",
+    residency: active ? (standingFor(member) ?? "none") : "none",
     board: access.isBoard,
   };
 }
@@ -216,7 +218,7 @@ export async function loadDecision(
     orgId,
     userId,
     session,
-    viewer,
+    viewer: caller.viewer,
     viaGrant: viewer.runs && !context.hats.admin && !context.hats.board && !context.active,
     caller,
     me: membershipOf(rows.dec_me),

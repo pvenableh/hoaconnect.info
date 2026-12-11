@@ -6,7 +6,8 @@
  *
  * The routes read every vote row with the app's token, so this is the privacy
  * boundary, and it has one rule: **a name never leaves against a choice**
- * except a unit's to its own current owners. Everyone else gets counts and
+ * except a unit's to its own current owners (and a representative of theirs
+ * who may vote for it). Everyone else gets counts and
  * turnout, and counts only once results are visible:
  *
  *   ballot                  turnout only until closed, for every hat
@@ -100,6 +101,10 @@ export interface DecisionOptionOut {
 export interface UnitVoteOut {
   readonly unitId: string;
   readonly unitNumber: string | null;
+  /** May the caller set it now? A representative may not change a vote someone else set. */
+  readonly canVote: boolean;
+  /** Why not, when they may not. */
+  readonly refusal: VoteRefusal | null;
   /** The unit's choice, who last set it and when; null until someone votes for the unit. */
   readonly vote: { readonly optionId: string; readonly castBy: string | null; readonly at: string | null } | null;
   /** Newest first. */
@@ -112,7 +117,7 @@ export interface DecisionYou {
   readonly refusal: VoteRefusal | null;
   /** Poll: the caller's own choice. */
   readonly mine: { readonly optionIds: string[]; readonly at: string | null } | null;
-  /** Ballot: the eligible units the caller currently owns. */
+  /** Ballot: the eligible units the caller may vote for: owned, or represented with voting on. */
   readonly units: readonly UnitVoteOut[];
 }
 
@@ -331,10 +336,20 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
 
     const eligibleIds = eligible.map((e) => refId(e.unit)).filter((u): u is string => !!u);
     const mine = ballotUnitsFor(caller.links, eligibleIds, now).filter((u) => seesUnitVote(caller.links, u, now));
+    const votedUnitIds = votes.map((v) => refId(v.unit)).filter((u): u is string => !!u);
+    const setByOthersUnitIds = votes
+      .filter((v) => !caller.memberId || refId(v.cast_by as never) !== caller.memberId)
+      .map((v) => refId(v.unit))
+      .filter((u): u is string => !!u);
+    const decide = (unitId: string | null) =>
+      decideBallotVote({ decision, viewer, links: caller.links, eligibleUnitIds: eligibleIds, votedUnitIds, setByOthersUnitIds, unitId, now });
     const units: UnitVoteOut[] = mine.map((unitId) => {
       const row = votes.find((v) => refId(v.unit) === unitId);
+      const decided = decide(unitId);
       return {
         unitId,
+        canVote: decided.ok,
+        refusal: "reason" in decided ? decided.reason : null,
         unitNumber: eligible.find((e) => refId(e.unit) === unitId)?.unit_number ?? null,
         vote: row ? { optionId: row.option_id, castBy: nameOf(row.cast_by), at: row.date_updated ?? row.date_created ?? null } : null,
         log: log
@@ -344,17 +359,10 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
       };
     });
     hasVoted = units.some((u) => u.vote);
-    const votedUnitIds = votes.map((v) => refId(v.unit)).filter((u): u is string => !!u);
-    const decided = decideBallotVote({
-      decision,
-      viewer,
-      links: caller.links,
-      eligibleUnitIds: eligibleIds,
-      votedUnitIds,
-      unitId: mine[0] ?? null,
-      now,
-    });
-    you = { canVote: decided.ok, refusal: "reason" in decided ? decided.reason : null, mine: null, units };
+    const canVote = units.some((u) => u.canVote);
+    const none = units.length ? null : decide(null);
+    const refusal = canVote ? null : (units[0]?.refusal ?? (none && "reason" in none ? none.reason : null));
+    you = { canVote, refusal, mine: null, units };
   } else {
     tally = tallyPoll(options, votes);
     const own = caller.userId ? votes.filter((v) => refId(v.user) === caller.userId) : [];

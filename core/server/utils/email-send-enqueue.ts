@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { partitionAudience, type EmailClass, type SuppressionReason } from "#core/shared/email/email-class";
 import { checkSendCompliance } from "#core/shared/email/unsubscribe";
 import { DEFAULT_CC_BCC_THRESHOLD } from "#core/shared/email/cc";
-import { residencyFor } from "#core/shared/members/residency";
+import { standingFor } from "#core/shared/members/residency";
 import { emailComplianceSchema, ensureUnsubscribeTokens, MEMBER_SUPPRESSION_FIELDS } from "./email-compliance";
 import { resolveMergeFields } from "./email-merge";
 import { resolveCcBccEmails } from "./email-cc-contacts";
@@ -66,7 +66,7 @@ export function audienceFields(withSuppression: boolean): unknown[] {
     "id", "first_name", "last_name", "email", "phone", "member_type", "company",
     "payment_status", "last_payment_amount", "last_payment_date",
     ...(withSuppression ? MEMBER_SUPPRESSION_FIELDS : []),
-    // `member_type` and `end_date` are what residencyFor() reads off the link;
+    // `member_type` and `end_date` are what standingFor() reads off the link;
     // the rest feeds the unit merge fields.
     { units: ["id", "is_primary_unit", "member_type", "end_date", { unit_id: ["id", "unit_number"] }] },
     // The {{parking_spot}} token reads the space's label (email-merge.ts).
@@ -314,7 +314,7 @@ export function plannedFor(
 
 // ── The scheduled path ──────────────────────────────────────────────────────
 
-/** Who a saved email goes to, from its stored targeting (owners/tenants resolved by residencyFor). */
+/** Who a saved email goes to, from its stored targeting (owners/tenants resolved by standingFor: an owner's representative gets owners' mail). */
 export async function resolveScheduledAudience(
   directus: DirectusLike,
   organizationId: string,
@@ -339,7 +339,7 @@ export async function resolveScheduledAudience(
   )) as AudienceMember[];
   if (recipientFilter !== "owners" && recipientFilter !== "tenants") return members;
   const target = recipientFilter === "owners" ? "owner" : "tenant";
-  return members.filter((m) => residencyFor(m as any) === target);
+  return members.filter((m) => standingFor(m as any) === target);
 }
 
 /**

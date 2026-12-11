@@ -10,6 +10,7 @@ export interface HatBadgeInput {
   hats: { board: boolean; manager: boolean; admin: boolean };
   managerTitle: string | null;
   residency: "owner" | "tenant" | "none";
+  representative?: boolean;
 }
 
 /**
@@ -29,7 +30,8 @@ export function hatLine(b: HatBadgeInput): string {
   const parts: string[] = [];
   if (b.hats.admin) parts.push("Admin");
   if (b.hats.board) parts.push("Board");
-  if (b.residency === "owner") parts.push("Owner");
+  if (b.representative) parts.push("Owner's representative");
+  else if (b.residency === "owner") parts.push("Owner");
   else if (b.residency === "tenant") parts.push("Resident");
   if (!parts.length) return b.hats.manager ? "" : "Member";
   return parts.join(" · ");

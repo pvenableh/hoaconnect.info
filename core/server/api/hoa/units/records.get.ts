@@ -1,5 +1,6 @@
 import { readItems, readItem } from "@directus/sdk";
 import { withInvitedTenants } from "#core/server/utils/lease-requests";
+import { normalizeUnitLinkType } from "#core/shared/members/residency";
 import { withVehicleSpace } from "#core/shared/spaces/vehicles";
 import { VEHICLE_SPACE_FIELDS } from "#core/server/utils/vehicle-space";
 
@@ -120,7 +121,7 @@ export default defineEventHandler(async (event) => {
     occupiesNow = myOccupancy.some(
       (o: any) =>
         o.status !== "archived" &&
-        (o.member_type == null || o.member_type === "owner" || o.member_type === "tenant") &&
+        (o.member_type == null || normalizeUnitLinkType(o.member_type) !== null) &&
         (!o.end_date || !(new Date(o.end_date).getTime() <= now))
     );
   }
@@ -130,7 +131,10 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_member_units", {
         filter: { unit_id: { _eq: unitId }, member_id: { organization: { _eq: orgId } } },
-        fields: ["id", "is_primary_unit", "ownership_percentage", "start_date", "end_date", "member_type", { member_id: ["id", "first_name", "last_name", "member_type", "email"] }],
+        fields: ["id", "is_primary_unit", "ownership_percentage", "start_date", "end_date", "member_type",
+          // A representative's authority is for whoever sees the whole unit, not for its other residents.
+          ...(canViewAll ? (["can_vote", "authorized_by", "authorized_on"] as const) : []),
+          { member_id: ["id", "first_name", "last_name", "member_type", "email"] }],
         sort: ["-is_primary_unit", "end_date", "-start_date"],
         limit: -1,
       })

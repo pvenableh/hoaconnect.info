@@ -30,7 +30,7 @@ import { VENDOR_END_FIELDS, vendorEndsOn } from "#core/shared/vendors/contract-e
 import * as sdk from "@directus/sdk";
 import { fromAbsolute, toCalendarDate } from "@internationalized/date";
 import { residencyFor } from "#core/shared/members/residency";
-import { isCurrentOwnerLink } from "#core/shared/decisions/access";
+import { isCurrentVoterLink } from "#core/shared/decisions/access";
 import { kindOf } from "#core/shared/decisions/records";
 import { decisionResult, optionsOf } from "#core/shared/decisions/view";
 import { DECISION_FIELDS } from "./decision-reads";
@@ -638,6 +638,8 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
               });
               for (const l of links) {
                 if (l.status === "archived" || l.member_id?.status !== "active") continue;
+                // Dues are the owner's: a representative is not asked for them.
+                if (l.member_type === "representative") continue;
                 const userId = idOf(l.member_id?.user);
                 const unit = idOf(l.unit_id);
                 if (!userId || !unit) continue;
@@ -778,15 +780,15 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 : Promise.resolve([]),
               ballots.length
                 ? read<any>("hoa_member_units", {
-                    filter: { member_type: { _eq: "owner" }, member_id: { organization: { _eq: org.id }, status: { _eq: "active" } } },
-                    fields: ["unit_id", "member_type", "end_date", "status", "member_id.user"],
+                    filter: { member_type: { _in: ["owner", "representative"] }, member_id: { organization: { _eq: org.id }, status: { _eq: "active" } } },
+                    fields: ["unit_id", "member_type", "can_vote", "end_date", "status", "member_id.user"],
                   })
                 : Promise.resolve([]),
             ]);
-            // Each unit's current owners (user ids), for the ballots.
+            // Who may cast each unit's vote (user ids): its current owners, and a representative with voting on.
             const ownersOf = new Map<string, string[]>();
             for (const l of ownerLinks) {
-              if (l.status === "archived" || !isCurrentOwnerLink(l, asOf)) continue;
+              if (l.status === "archived" || !isCurrentVoterLink(l, asOf)) continue;
               const unit = idOf(l.unit_id);
               const user = idOf(l.member_id?.user);
               if (unit && user) ownersOf.set(unit, [...new Set([...(ownersOf.get(unit) ?? []), user])]);

@@ -10,6 +10,7 @@
  * Pure: no Directus.
  */
 import { z } from "zod";
+import { normalizeUnitLinkType, REPRESENTATIVE } from "../members/residency";
 import { dateInputToTimestamp } from "./record-dates";
 import type { UnitLink } from "./record-writes";
 
@@ -67,8 +68,10 @@ export interface OwnerUnitLink extends UnitLink {
 }
 
 /**
- * The units a person owns in `orgId` on `today` (YYYY-MM-DD), primary first: a
- * current link (not archived, not ended) whose residency is owner. A link
+ * The units a person owns, or represents the owner of, in `orgId` on `today`
+ * (YYYY-MM-DD), primary first: a current link (not archived, not ended) whose
+ * residency is owner, or an owner's representative, who may report the lease
+ * of the unit they manage (a person reviews it either way). A link
  * with no residency falls back to the person's own `member_type`, as
  * residencyFor() does (core/shared/members/residency.ts).
  */
@@ -86,8 +89,8 @@ export function ownedUnitsInOrg(
     if (org !== orgId) continue;
     if (l.status === "archived") continue;
     if (l.end_date && l.end_date.slice(0, 10) < today) continue;
-    const residency = l.member_type === "owner" || l.member_type === "tenant" ? l.member_type : memberType;
-    if (residency !== "owner") continue;
+    const type = normalizeUnitLinkType(l.member_type) ?? memberType;
+    if (type !== "owner" && type !== REPRESENTATIVE) continue;
     if (out.some((u) => u.id === unit.id)) continue;
     out.push({ id: unit.id, unit_number: unit.unit_number ?? null, primary: !!l.is_primary_unit });
   }

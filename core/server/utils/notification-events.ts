@@ -20,7 +20,7 @@
 import { withMemberName } from "#core/shared/members/display-name";
 import { memberNamePartsFor } from "./member-names";
 import { orgTimeZone } from "#core/shared/org-timezone";
-import { RESIDENCY_UNIT_FIELDS, residencyFor, type MemberResidency } from "#core/shared/members/residency";
+import { RESIDENCY_UNIT_FIELDS, standingFor, type MemberResidency } from "#core/shared/members/residency";
 import { readItem, readItems, readNotifications } from "@directus/sdk";
 import {
   planNotifyEvent,
@@ -266,7 +266,7 @@ export async function adminUserIds(orgId: string): Promise<string[]> {
  *
  * The audience vocabulary comes from the content collections
  * (`all | owners | tenants | board_members`) and has to be translated to the
- * membership model, where "owners"/"tenants" is the residency `residencyFor()`
+ * membership model, where "owners"/"tenants" is the residency `standingFor()`
  * resolves (the current unit link first, `hoa_members.member_type` as the
  * fallback) and board
  * membership lives in a separate terms collection. `all` is the common case and
@@ -311,7 +311,7 @@ export async function orgAudienceUserIds(orgId: string, audience: string): Promi
     })
   )) as Array<MemberResidency & { user: unknown }>;
   const want = tag === "owners" ? "owner" : "tenant";
-  const audienceRows = byResidency ? (rows || []).filter((r) => residencyFor(r) === want) : rows || [];
+  const audienceRows = byResidency ? (rows || []).filter((r) => standingFor(r) === want) : rows || [];
   return [...new Set(audienceRows.map((r) => idOf(r.user)).filter(Boolean) as string[])];
 }
 

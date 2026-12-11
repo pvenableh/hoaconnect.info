@@ -17,7 +17,7 @@
  * to these rows.
  */
 import { canAskCommunity, NO_ROLES, supportCategoriesFor, type SupportRoles } from "#core/shared/support/access";
-import { residencyFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import { standingFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { normalizeGrants, MANAGER_GRANT_KEYS } from "#core/shared/transition/grants";
 import type { BatchSpec } from "./directus-graphql";
 
@@ -64,7 +64,7 @@ export function supportRolesOf(member: any, board: readonly any[], roles: { hoaA
   if (!member) return out;
   const role = idOf(member.role);
   out.membership = role === roles.hoaAdmin ? "hoa_admin" : role === roles.propertyManager ? "property_manager" : "member";
-  out.residency = residencyFor(member) ?? null;
+  out.residency = standingFor(member) ?? null;
   if (out.membership === "property_manager") {
     const g = normalizeGrants(member.manager_permissions);
     out.managerGrants = MANAGER_GRANT_KEYS.filter((k) => g[k]);

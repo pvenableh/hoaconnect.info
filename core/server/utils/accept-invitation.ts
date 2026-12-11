@@ -24,7 +24,7 @@
  */
 import { createItem, createUser, readItems, readUsers, updateItem } from "@directus/sdk";
 import { DIRECTUS_EMAIL_OFF } from "#core/shared/notifications/preferences";
-import { normalizeResidency, residencyOnAccept } from "#core/shared/members/residency";
+import { normalizeResidency, REPRESENTATIVE, residencyOnAccept } from "#core/shared/members/residency";
 import { invitableMembers } from "#core/shared/members/invitability";
 import { claimInvitedLeases } from "./lease-requests";
 import { passwordTokens, type PasswordTokens } from "./password-session";
@@ -324,7 +324,9 @@ async function markAccepted(invitationId: string): Promise<void> {
 /**
  * Link the member to the unit they were invited to, keyed on (member, unit):
  * an adopted member may already hold the link. Residency goes on the link too,
- * since residencyFor() reads the link first. Never a second primary unit.
+ * since residencyFor() reads the link first. Never a second primary unit, and
+ * an owner's representative stays one: the board set that on the link, and the
+ * invitation's Type offers only owner, tenant and manager.
  */
 async function linkInvitedUnit(memberId: string, unitId: string, residency: string | null, adopted: boolean): Promise<void> {
   const directus = getTypedDirectus();
@@ -332,10 +334,10 @@ async function linkInvitedUnit(memberId: string, unitId: string, residency: stri
     ? ((await directus.request(
         readItems("hoa_member_units", {
           filter: { member_id: { _eq: memberId } },
-          fields: ["id", "unit_id", "is_primary_unit"],
+          fields: ["id", "unit_id", "is_primary_unit", "member_type"],
           limit: -1,
         } as never)
-      )) as unknown as Array<{ id: string; unit_id?: unknown; is_primary_unit?: boolean | null }>)
+      )) as unknown as Array<{ id: string; unit_id?: unknown; is_primary_unit?: boolean | null; member_type?: unknown }>)
     : [];
   const existing = links.find((l) => idOf(l.unit_id) === unitId);
   const hasOtherPrimary = links.some((l) => l.id !== existing?.id && l.is_primary_unit);
@@ -344,7 +346,7 @@ async function linkInvitedUnit(memberId: string, unitId: string, residency: stri
     await directus.request(
       updateItem("hoa_member_units", existing.id, {
         ...(hasOtherPrimary ? {} : { is_primary_unit: true }),
-        ...(residency ? { member_type: residency } : {}),
+        ...(residency && existing.member_type !== REPRESENTATIVE ? { member_type: residency } : {}),
       } as never)
     );
     return;

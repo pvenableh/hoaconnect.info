@@ -168,7 +168,7 @@ describe("vote on a poll", () => {
 describe("vote on a ballot", () => {
   const ELIGIBLE = ["u1", "u2", "u3"];
   const vote = (over: Partial<Parameters<typeof decideBallotVote>[0]> = {}) =>
-    decideBallotVote({ decision: ballot(), viewer: OWNER, links: [owns("u1")], eligibleUnitIds: ELIGIBLE, votedUnitIds: [], now: NOW, ...over });
+    decideBallotVote({ decision: ballot(), viewer: OWNER, links: [owns("u1")], eligibleUnitIds: ELIGIBLE, votedUnitIds: [], setByOthersUnitIds: [], now: NOW, ...over });
 
   it("a current owner of an eligible unit casts its vote; the unit is picked for them when they own one", () => {
     expect(vote()).toEqual({ ok: true, unitId: "u1", action: "cast" });
@@ -246,5 +246,49 @@ describe("owner links", () => {
     expect(seesUnitVote([owns("u1", { member_type: "tenant" })], "u1", NOW)).toBe(false);
     expect(seesUnitVote([owns("u2")], "u1", NOW)).toBe(false);
     expect(seesUnitVote([], "u1", NOW)).toBe(false);
+  });
+});
+
+describe("an owner's representative", () => {
+  const ELIGIBLE = ["u1", "u2", "u3"];
+  const rep = (unit: string, can_vote: boolean | null, over: Partial<OwnerLinkRow> = {}) =>
+    owns(unit, { member_type: "representative", can_vote, ...over });
+  const ask = (over: Partial<Parameters<typeof decideBallotVote>[0]> = {}) =>
+    decideBallotVote({
+      decision: ballot(),
+      viewer: OWNER,
+      links: [rep("u1", true)],
+      eligibleUnitIds: ELIGIBLE,
+      votedUnitIds: [],
+      setByOthersUnitIds: [],
+      now: NOW,
+      ...over,
+    });
+
+  it("casts the unit's vote only with voting turned on", () => {
+    expect(ask()).toEqual({ ok: true, unitId: "u1", action: "cast" });
+    for (const off of [false, null]) {
+      expect(ask({ viewer: viewer({ noVote: true }), links: [rep("u1", off)] })).toEqual({ ok: false, reason: "not_authorized" });
+    }
+    expect(ask({ links: [rep("u1", true, { end_date: EARLIER })] })).toEqual({ ok: false, reason: "not_owner" });
+  });
+
+  it("changes a vote they cast, never one somebody else set; an owner changes either", () => {
+    expect(ask({ votedUnitIds: ["u1"] })).toEqual({ ok: true, unitId: "u1", action: "changed" });
+    expect(ask({ votedUnitIds: ["u1"], setByOthersUnitIds: ["u1"] })).toEqual({ ok: false, reason: "set_by_other" });
+    expect(ask({ links: [owns("u1")], votedUnitIds: ["u1"], setByOthersUnitIds: ["u1"] })).toEqual({ ok: true, unitId: "u1", action: "changed" });
+  });
+
+  it("someone who owns and represents the same unit votes as its owner", () => {
+    expect(ask({ links: [rep("u1", false), owns("u1")], votedUnitIds: ["u1"], setByOthersUnitIds: ["u1"] })).toMatchObject({ ok: true });
+  });
+
+  it("without voting, sees an owners' poll and does not vote in any", () => {
+    const quiet = viewer({ noVote: true });
+    for (const audience of ["all", "owners"]) {
+      expect(canSeeDecision(poll({ target_audience: audience }), quiet)).toBe(true);
+      expect(decidePollVote(poll({ target_audience: audience }), quiet, false, NOW)).toEqual({ ok: false, reason: "not_authorized" });
+    }
+    expect(decidePollVote(poll({ target_audience: "tenants" }), quiet, false, NOW)).toEqual({ ok: false, reason: "not_in_audience" });
   });
 });

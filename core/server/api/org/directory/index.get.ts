@@ -8,7 +8,7 @@
  */
 import { readForArea, requireOrgId } from "#core/server/utils/area-reads";
 import type { ReadSpec } from "#core/server/utils/directus-graphql";
-import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
+import { RESIDENCY_UNIT_FIELDS, residencyLabel } from "#core/shared/members/residency";
 
 const DIRECTORY_FIELDS = ["id", "first_name", "last_name", "email", "phone", "member_type"] as const;
 
@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   // links themselves stay on the server.
   const members = ((rows.directory ?? []) as Array<Record<string, any>>).map(({ units, ...m }) => ({
     ...m,
-    member_type: residencyFor({ member_type: m.member_type, units }),
+    member_type: residencyLabel({ member_type: m.member_type, units })?.toLowerCase() ?? null,
   }));
   return { members };
 });

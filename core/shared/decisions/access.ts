@@ -20,6 +20,11 @@
  * deadline; the latest change stands. It cannot be withdrawn. A poll vote can
  * be changed or withdrawn until the poll closes.
  *
+ * **An owner's representative votes only where the board turned it on**
+ * (`can_vote` on their unit link). They share the unit's one vote and never
+ * outrank an owner: they may cast it and change what they cast themselves, and
+ * a vote someone else set stands. An owner may change theirs.
+ *
  * Pure: no Directus, no H3, no clock (the caller passes `now`).
  */
 import { audienceReaches, type AudienceResidency } from "../audience/reach";
@@ -35,6 +40,8 @@ export interface DecisionViewer {
   readonly residency: AudienceResidency;
   /** Holds a current board seat here. */
   readonly board: boolean;
+  /** Represents an owner without voting authority: sees as an owner, votes on nothing. */
+  readonly noVote?: boolean;
 }
 
 /** The viewer from a resolved role context. */
@@ -91,6 +98,8 @@ export type VoteRefusal =
   | "inactive"
   | "not_in_audience"
   | "not_owner"
+  | "not_authorized"
+  | "set_by_other"
   | "not_eligible"
   | "choose_unit";
 
@@ -117,7 +126,8 @@ export function pollAudienceVotes(
   viewer: DecisionViewer
 ): boolean {
   if (!decisionReaches(decision, viewer)) return false;
-  return decisionAudience(decision) === "board_members" ? viewer.board : viewer.residency !== "none";
+  if (decisionAudience(decision) === "board_members") return viewer.board;
+  return viewer.residency !== "none" && viewer.noVote !== true;
 }
 
 /** Cast or change a vote on a poll. `hasVoted`: the viewer already has a vote on it. */
@@ -131,7 +141,10 @@ export function decidePollVote(
   const closed = openForVotes(decision, now);
   if (closed) return { ok: false, reason: closed };
   if (viewer.active !== true) return { ok: false, reason: "inactive" };
-  if (!pollAudienceVotes(decision, viewer)) return { ok: false, reason: "not_in_audience" };
+  if (!pollAudienceVotes(decision, viewer)) {
+    const unauthorized = viewer.noVote === true && decisionReaches(decision, viewer) && decisionAudience(decision) !== "board_members";
+    return { ok: false, reason: unauthorized ? "not_authorized" : "not_in_audience" };
+  }
   return { ok: true, action: hasVoted ? "changed" : "cast" };
 }
 
@@ -172,19 +185,35 @@ export function currentOwnedUnitIds(links: readonly OwnerLinkRow[], now: Date): 
   return out;
 }
 
-/** The eligible units this member may vote for on a ballot: owned now and on the list. */
+/** May this link cast its unit's vote as of `now`: a current owner's, or a representative's with voting turned on. */
+export function isCurrentVoterLink(link: OwnerLinkRow, now: Date): boolean {
+  if (link.member_type === "representative") return link.can_vote === true && isCurrentOwnerLink({ ...link, member_type: "owner" }, now);
+  return isCurrentOwnerLink(link, now);
+}
+
+/** The units whose vote a member may cast, in link order, without repeats. */
+export function currentVotingUnitIds(links: readonly OwnerLinkRow[], now: Date): string[] {
+  const out: string[] = [];
+  for (const link of links) {
+    const unit = refId(link.unit_id);
+    if (unit && isCurrentVoterLink(link, now) && !out.includes(unit)) out.push(unit);
+  }
+  return out;
+}
+
+/** The eligible units this member may vote for on a ballot: theirs to vote now, and on the list. */
 export function ballotUnitsFor(
   links: readonly OwnerLinkRow[],
   eligibleUnitIds: readonly string[],
   now: Date
 ): string[] {
   const eligible = new Set(eligibleUnitIds);
-  return currentOwnedUnitIds(links, now).filter((u) => eligible.has(u));
+  return currentVotingUnitIds(links, now).filter((u) => eligible.has(u));
 }
 
-/** May this member see the unit's choice, who cast it, and its log? A current owner, and no one else. */
+/** May this member see the unit's choice, who cast it, and its log? Whoever may cast it, and no one else. */
 export function seesUnitVote(links: readonly OwnerLinkRow[], unitId: string, now: Date): boolean {
-  return currentOwnedUnitIds(links, now).includes(unitId);
+  return currentVotingUnitIds(links, now).includes(unitId);
 }
 
 export type BallotVoteDecision =
@@ -194,9 +223,11 @@ export type BallotVoteDecision =
 /**
  * Cast or change a unit's vote on a ballot.
  *
- * `unitId` is the unit the caller picked; it may be omitted only when they own
- * exactly one eligible unit. `votedUnitIds` are the eligible units that already
- * have a vote, whoever cast it: a co-owner's vote is changed, not duplicated.
+ * `unitId` is the unit the caller picked; it may be omitted only when they vote
+ * for exactly one eligible unit. `votedUnitIds` are the eligible units that
+ * already have a vote, whoever cast it: a co-owner's vote is changed, not
+ * duplicated. `setByOthersUnitIds` are those last set by anyone but the caller,
+ * which a representative may not change.
  */
 export function decideBallotVote(input: {
   readonly decision: Pick<DecisionRow, "kind" | "status" | "closes_at">;
@@ -204,6 +235,7 @@ export function decideBallotVote(input: {
   readonly links: readonly OwnerLinkRow[];
   readonly eligibleUnitIds: readonly string[];
   readonly votedUnitIds: readonly string[];
+  readonly setByOthersUnitIds: readonly string[];
   readonly unitId?: string | null;
   readonly now: Date;
 }): BallotVoteDecision {
@@ -213,8 +245,8 @@ export function decideBallotVote(input: {
   if (closed) return { ok: false, reason: closed };
   if (viewer.active !== true) return { ok: false, reason: "inactive" };
 
-  const owned = currentOwnedUnitIds(links, now);
-  if (!owned.length) return { ok: false, reason: "not_owner" };
+  const voting = currentVotingUnitIds(links, now);
+  if (!voting.length) return { ok: false, reason: viewer.noVote === true ? "not_authorized" : "not_owner" };
   const mine = ballotUnitsFor(links, eligibleUnitIds, now);
 
   let unitId = input.unitId ?? null;
@@ -223,8 +255,11 @@ export function decideBallotVote(input: {
     if (mine.length > 1) return { ok: false, reason: "choose_unit" };
     unitId = mine[0]!;
   }
-  if (!owned.includes(unitId)) return { ok: false, reason: "not_owner" };
+  if (!voting.includes(unitId)) return { ok: false, reason: "not_owner" };
   if (!mine.includes(unitId)) return { ok: false, reason: "not_eligible" };
+  if (input.setByOthersUnitIds.includes(unitId) && !currentOwnedUnitIds(links, now).includes(unitId)) {
+    return { ok: false, reason: "set_by_other" };
+  }
 
   return { ok: true, unitId, action: votedUnitIds.includes(unitId) ? "changed" : "cast" };
 }
@@ -242,6 +277,8 @@ export const VOTE_REFUSAL_TEXT: Record<VoteRefusal, string> = {
   inactive: "Only active members vote.",
   not_in_audience: "This decision is not put to you.",
   not_owner: "Only a current owner of the unit votes on a ballot.",
+  not_authorized: "You represent an owner here, and voting has not been turned on for you. Ask the board.",
+  set_by_other: "Someone else set this unit's vote. A representative can change only a vote they cast themselves.",
   not_eligible: "That unit is not on this ballot.",
   choose_unit: "Choose which of your units you are voting for.",
 };

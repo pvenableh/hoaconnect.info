@@ -27,7 +27,7 @@ import {
   normalizeGrants,
   type AreaKey,
 } from "../transition/grants";
-import { residencyFor, type MemberResidency } from "../members/residency";
+import { isRepresentative, standingFor, type MemberResidency } from "../members/residency";
 import { isHelperArea } from "./area-grants";
 
 type Ref = string | { id?: string | null } | null | undefined;
@@ -123,7 +123,10 @@ export interface RoleContext {
    * what members see (meetings, their files and decks) needs this.
    */
   active: boolean;
+  /** Whose view they have (standingFor): an owner's representative reads "owner". */
   residency: "owner" | "tenant" | "none";
+  /** Acts for an owner here and owns nothing themselves: shown as a representative, never as an owner. */
+  representative: boolean;
   hats: { board: boolean; manager: boolean; admin: boolean };
   areas: Record<AreaKey, AreaAccess>;
   isAccountOwner: boolean;
@@ -155,6 +158,7 @@ export function emptyRoleContext(orgId: string | null = null): RoleContext {
     membershipId: null,
     active: false,
     residency: "none",
+    representative: false,
     hats: { board: false, manager: false, admin: false },
     areas: areaMap(() => ({ canWork: false, isNotified: false })),
     isAccountOwner: false,
@@ -204,7 +208,8 @@ export function resolveRoleContext(
   }
 
   ctx.active = true;
-  ctx.residency = residencyFor(membership) ?? "none";
+  ctx.residency = standingFor(membership) ?? "none";
+  ctx.representative = isRepresentative(membership);
   ctx.hats.board = (boardTerms?.length ?? 0) > 0;
   ctx.hats.manager = source === "hat" ? membership.is_manager === true : isPmRole;
   ctx.managerTitle = ctx.hats.manager ? membership.manager_title?.trim() || null : null;

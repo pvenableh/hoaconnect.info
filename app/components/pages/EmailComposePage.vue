@@ -16,7 +16,7 @@ import {
   ccEntryLabel,
   isValidEmail,
 } from "#core/shared/email/cc";
-import { residencyFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import { residencyLabel, standingFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { findUnknownTags } from "#core/shared/email/merge-fields";
 import { EMAIL_VISIBILITIES, emailVisibilityOf, mayBePublic, type EmailVisibility } from "#core/shared/email/visibility";
 import { recurrenceOptions, recurrenceSentence, type RecurrenceRule } from "#core/shared/email/recurrence";
@@ -172,12 +172,13 @@ const members = computed(() => {
     return allMembersList;
   }
   const target = recipientFilter.value.slice(0, -1); // "owners" -> "owner"
-  return allMembersList.filter((m) => residencyFor(m as any) === target);
+  return allMembersList.filter((m) => standingFor(m as any) === target);
 });
 
 // The badge on each row must show the SAME residency the filter above used to
 // pick them, or an admin sees "owner" on someone the owners filter excluded.
-const residencyOf = (m: any) => residencyFor(m);
+// An owner's representative is picked with the owners and says so by name.
+const residencyOf = (m: any) => residencyLabel(m);
 
 // Computed label for recipient type (fixes template parsing issue)
 const recipientTypeLabel = computed(() => {
@@ -189,8 +190,8 @@ const memberCounts = computed(() => {
   const all = allMembers.value || [];
   return {
     all: all.length,
-    owners: all.filter((m) => residencyFor(m as any) === "owner").length,
-    tenants: all.filter((m) => residencyFor(m as any) === "tenant").length,
+    owners: all.filter((m) => standingFor(m as any) === "owner").length,
+    tenants: all.filter((m) => standingFor(m as any) === "tenant").length,
   };
 });
 
@@ -1524,7 +1525,7 @@ useSeoMeta({
                           v-if="residencyOf(member)"
                           :class="[
                             'text-[10px] px-1.5 py-0.5 rounded-md uppercase font-semibold',
-                            residencyOf(member) === 'owner'
+                            residencyOf(member) !== 'Tenant'
                               ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200'
                               : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200',
                           ]"

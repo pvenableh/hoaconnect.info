@@ -1,6 +1,6 @@
 import { readItem, readItems, createItem, updateItem } from "@directus/sdk";
 import type { HoaOrganization } from "#core/types/directus";
-import { normalizeResidency, isKnownNonResidency } from "#core/shared/members/residency";
+import { normalizeUnitLinkType, isKnownNonResidency, REPRESENTATIVE } from "#core/shared/members/residency";
 
 /**
  * Assign a unit to a member - Admin only
@@ -9,10 +9,16 @@ import { normalizeResidency, isKnownNonResidency } from "#core/shared/members/re
  * UPDATES that link rather than creating a second one. Without this, editing a
  * member twice would leave two rows for the same unit and `residencyFor()`
  * would pick between duplicates.
+ *
+ * `memberType: "representative"` makes them the owner's representative for this
+ * unit, with `representative: { authorizedBy, authorizedOn, endsOn, canVote }`:
+ * who authorized them and when, the day it ends if any, and whether they may
+ * cast the unit's vote (off unless `canVote` is exactly true). Making the link
+ * an owner's or a tenant's again clears all four.
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  const { memberId, unitId, isPrimaryUnit = true, memberType } = body;
+  const { memberId, unitId, isPrimaryUnit = true, memberType, representative } = body;
 
   if (!memberId || !unitId) {
     throw createError({
@@ -29,13 +35,14 @@ export default defineEventHandler(async (event) => {
   // production, a write of "COMPLETE-GARBAGE" was accepted. This normalization
   // is the only real guard, so a junk value is a 400 rather than a silent write
   // that later decides a mail audience.
-  const normalizedMemberType = normalizeResidency(memberType);
+  const normalizedMemberType = normalizeUnitLinkType(memberType);
   if (memberType !== undefined && normalizedMemberType === null && !isKnownNonResidency(memberType)) {
     throw createError({
       statusCode: 400,
-      message: "memberType must be 'owner' or 'tenant'",
+      message: "memberType must be 'owner', 'tenant' or 'representative'",
     });
   }
+  const authority = normalizedMemberType === REPRESENTATIVE ? readAuthority(representative) : null;
 
   try {
     const directus = getTypedDirectus();
@@ -98,7 +105,7 @@ export default defineEventHandler(async (event) => {
     const existingLinks = await directus.request(
       readItems("hoa_member_units", {
         filter: { member_id: { _eq: memberId } },
-        fields: ["id", "unit_id", "is_primary_unit"],
+        fields: ["id", "unit_id", "is_primary_unit", "member_type"],
         limit: -1,
       })
     );
@@ -119,11 +126,21 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    // An owner's or tenant's link carries no authority, so one that was a
+    // representative's loses it, end date included: that was the day it ended.
+    const wasRepresentative = existing?.member_type === REPRESENTATIVE;
+    const authorityFields =
+      authority ??
+      (wasRepresentative && normalizedMemberType !== null
+        ? { can_vote: false, authorized_by: null, authorized_on: null, end_date: null }
+        : {});
+
     const assignment = existing
       ? await directus.request(
           updateItem("hoa_member_units", existing.id, {
             is_primary_unit: isPrimaryUnit,
             ...(normalizedMemberType !== null ? { member_type: normalizedMemberType } : {}),
+            ...authorityFields,
           })
         )
       : await directus.request(
@@ -132,6 +149,7 @@ export default defineEventHandler(async (event) => {
             unit_id: unitId,
             is_primary_unit: isPrimaryUnit,
             member_type: normalizedMemberType,
+            ...authorityFields,
             status: "published",
           })
         );
@@ -149,3 +167,22 @@ export default defineEventHandler(async (event) => {
     });
   }
 });
+
+/** The authority an admin recorded for a representative. 400 for a date that is not a day. */
+function readAuthority(raw: any) {
+  const day = (v: unknown, what: string): string | null => {
+    if (v == null || v === "") return null;
+    const s = String(v).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) {
+      throw createError({ statusCode: 400, message: `${what} must be a date` });
+    }
+    return s;
+  };
+  const by = typeof raw?.authorizedBy === "string" ? raw.authorizedBy.trim().slice(0, 255) : "";
+  return {
+    can_vote: raw?.canVote === true,
+    authorized_by: by || null,
+    authorized_on: day(raw?.authorizedOn, "The day they were authorized"),
+    end_date: day(raw?.endsOn, "The end date"),
+  };
+}

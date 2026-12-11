@@ -199,7 +199,7 @@ function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string,
           return !!u && u.organization === f.organization?._eq && (!f.status || u.status === f.status._eq);
         };
         out[key] = db.hoa_member_units!
-          .filter((l) => unitOk(l.unit_id) && l.member_type === spec.filter.member_type?._eq)
+          .filter((l) => unitOk(l.unit_id) && spec.filter.member_type?._in?.includes(l.member_type))
           .map((l) => ({ ...l, member_id: { status: memberById(db, l.member_id)?.status ?? null } }));
         break;
       }
@@ -339,7 +339,7 @@ async function run(state: DecisionState, cmd: any): Promise<any> {
       if (cmd.collection !== "hoa_member_units") throw new Error(`unexpected read of ${cmd.collection}`);
       const f = cmd.query.filter;
       return table
-        .filter((l) => l.unit_id === f.unit_id._eq && l.member_type === f.member_type._eq)
+        .filter((l) => l.unit_id === f.unit_id._eq && f.member_type._in.includes(l.member_type))
         .map((l) => ({ ...l, member_id: memberById(db, l.member_id) }))
         .filter((l) => l.member_id?.organization === f.member_id.organization._eq && l.member_id?.status === f.member_id.status._eq);
     }

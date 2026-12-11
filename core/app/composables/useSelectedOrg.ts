@@ -1,6 +1,6 @@
 // composables/useSelectedOrg.ts
 import type { HoaBoardMember } from "#core/types/directus";
-import { RESIDENCY_UNIT_FIELDS, residencyFor } from "#core/shared/members/residency";
+import { RESIDENCY_UNIT_FIELDS, isRepresentative as representsOwner, standingFor } from "#core/shared/members/residency";
 
 /**
  * Composable to manage the currently selected organization
@@ -301,7 +301,9 @@ export const useSelectedOrg = async () => {
   });
 
   // Owner or tenant: the current unit link first, member_type as the fallback.
-  const memberType = computed<"owner" | "tenant" | null>(() => residencyFor(currentOrg.value as any));
+  // An owner's representative stands as an owner; name them with isRepresentative.
+  const memberType = computed<"owner" | "tenant" | null>(() => standingFor(currentOrg.value as any));
+  const isRepresentative = computed(() => representsOwner(currentOrg.value as any));
 
   // Check if member is an owner
   const isOwner = computed(() => {
@@ -440,6 +442,7 @@ export const useSelectedOrg = async () => {
     memberType,
     isOwner,
     isTenant,
+    isRepresentative,
     // Board member helpers
     isBoardMember,
     activeBoardTerms,

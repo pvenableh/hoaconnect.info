@@ -20,7 +20,7 @@
  */
 import type { Actor, Capability } from "#core/shared/permissions";
 import { hasCapability } from "#core/shared/permissions";
-import { RESIDENCY_UNIT_FIELDS, residencyFor } from "../members/residency";
+import { RESIDENCY_UNIT_FIELDS, residencyLabel } from "../members/residency";
 
 export type SearchGroupKey =
   | "members"
@@ -113,7 +113,7 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     toHit: (r) => ({
       id: String(r.id),
       name: [r.first_name, r.last_name].filter(Boolean).join(" ") || r.email || "Member",
-      description: join(r.email, residencyFor(r)),
+      description: join(r.email, residencyLabel(r)?.toLowerCase()),
       to: `/admin/members?member=${encodeURIComponent(String(r.id))}`,
       ...(r.user ? { userId: String(typeof r.user === "object" ? r.user.id : r.user) } : {}),
     }),

@@ -1967,7 +1967,13 @@ export interface HoaMemberUnit {
 	member_id?: HoaMember | string | null;
 	unit_id?: HoaUnit | string | null;
 	/** @description Residency on THIS unit. Preferred over hoa_members.member_type by residencyFor(); null falls back to the member's own value while unit links are still being filled in. */
-	member_type?: 'owner' | 'tenant' | null;
+	member_type?: 'owner' | 'tenant' | 'representative' | null;
+	/** @description Owner's representative only: may cast this unit's one vote. Off until the board turns it on. */
+	can_vote?: boolean | null;
+	/** @description Owner's representative only: the owner who authorized them. */
+	authorized_by?: string | null;
+	/** @description Owner's representative only: the day the owner authorized them. */
+	authorized_on?: string | null;
 }
 
 export interface HoaNewsletterBlock {
