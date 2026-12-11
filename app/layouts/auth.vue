@@ -261,7 +261,7 @@ onMounted(() => {
       ref="main"
       tabindex="-1"
       class="app-main flex-1"
-      :class="['app-main--dock-pad', immersive && 'min-h-0']"
+      :class="[(shell.compact || shell.active) && 'app-main--dock-pad', immersive && 'min-h-0']"
     >
       <slot />
     </main>
