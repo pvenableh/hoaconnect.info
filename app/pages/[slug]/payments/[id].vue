@@ -115,8 +115,18 @@ const currency = (value?: number | string | null) =>
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const formatDate = (d?: string | null) => formatCalendarDay(d, { year: "numeric", month: "long", day: "numeric" });
 const statusLabel = (r: ChargeRow) => (isWaivedRow(r) ? "Waived" : chargeStatusLabel(r as any));
-const statusClass = (r: ChargeRow) =>
-  chargeStatusLabel(r as any) === "Upcoming" ? "t-bg-subtle t-text-secondary" : chargeStatusClass(r as any);
+const statusTone = (r: ChargeRow) => (isWaivedRow(r) ? "neutral" : chargeStatusTone(r as any));
+// AppGroupedRow's dot speaks ok / warn / bad / neutral.
+const dotOf = (r: ChargeRow) => ({ good: "ok", warn: "warn", bad: "bad", neutral: "neutral" } as const)[statusTone(r)];
+// One line under the method: the day, the reference, who paid, and, for an
+// autopay payment that paid every open charge at once, how many it covered.
+const paymentMeta = (p: DetailPayment) =>
+  [
+    formatCalendarDay(p.date_created, { year: "numeric", month: "long", day: "numeric" }),
+    paymentReference(p),
+    p.paid_by ? `Paid by ${p.paid_by}` : null,
+    (p.covers ?? 1) > 1 ? `One payment for ${p.covers} charges` : null,
+  ].filter(Boolean).join(" · ");
 </script>
 
 <template>
@@ -168,11 +178,7 @@ const statusClass = (r: ChargeRow) =>
                 {{ note(charge) }}
               </p>
             </div>
-            <span
-              class="inline-flex shrink-0 px-2 py-0.5 rounded-md text-xs font-medium"
-              :class="statusClass(charge)"
-              data-testid="charge-status"
-            >{{ statusLabel(charge) }}</span>
+            <AppStatusDot class="shrink-0" :tone="statusTone(charge)" :label="statusLabel(charge)" data-testid="charge-status" />
           </div>
           <div v-if="open && payable" class="mt-4">
             <AppButton class="rounded-md w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
@@ -189,133 +195,79 @@ const statusClass = (r: ChargeRow) =>
               <Icon name="lucide:printer" class="mr-1.5 h-4 w-4" /> Print receipt
             </AppButton>
           </div>
-          <div class="ios-card p-5">
-            <p v-if="orgName" class="font-semibold t-text">{{ orgName }}</p>
-            <p class="text-sm t-text-muted">Payment receipt</p>
-            <dl class="mt-4 divide-y divide-black/[0.06] dark:divide-white/[0.08] text-sm">
-              <div class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">For</dt>
-                <dd class="t-text text-right">{{ charge.title }}</dd>
-              </div>
-              <div v-if="charge.fundName" class="flex justify-between gap-4 py-2" data-testid="charge-fund">
-                <dt class="t-text-muted">Fund</dt>
-                <dd class="t-text text-right">{{ charge.fundName }}</dd>
-              </div>
-              <div v-if="home" class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Home</dt>
-                <dd class="t-text text-right">{{ home }}</dd>
-              </div>
-              <div class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Paid on</dt>
-                <dd class="t-text text-right">{{ formatDate(receipt.paidOn) }}</dd>
-              </div>
-              <div class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Amount</dt>
-                <dd class="t-text text-right font-semibold tabular-nums">{{ currency(receipt.amount) }}</dd>
-              </div>
-              <div class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Method</dt>
-                <dd class="t-text text-right">{{ receipt.method }}</dd>
-              </div>
-              <div v-if="receipt.paidBy" class="flex justify-between gap-4 py-2" data-testid="charge-paid-by">
-                <dt class="t-text-muted">Paid by</dt>
-                <dd class="t-text text-right">{{ receipt.paidBy }}</dd>
-              </div>
-              <div class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Reference</dt>
-                <dd class="t-text text-right font-mono text-xs break-all">{{ receipt.reference }}</dd>
-              </div>
-            </dl>
-            <a
-              v-if="receipt.receiptUrl"
-              :href="receipt.receiptUrl"
-              target="_blank"
-              rel="noopener"
-              class="mt-3 inline-flex items-center gap-1 text-sm t-text-accent underline-offset-2 hover:underline print:hidden"
-            >
-              Card receipt from Stripe <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
-            </a>
-          </div>
+          <p class="type-meta px-4">
+            <span v-if="orgName" class="font-semibold t-text">{{ orgName }} · </span>Payment receipt
+          </p>
+          <AppGroupedList as="dl">
+            <AppGroupedField label="For" :value="charge.title" />
+            <AppGroupedField v-if="charge.fundName" label="Fund" :value="charge.fundName" data-testid="charge-fund" />
+            <AppGroupedField v-if="home" label="Home" :value="home" />
+            <AppGroupedField label="Paid on" :value="formatDate(receipt.paidOn)" />
+            <AppGroupedField label="Amount" :value="currency(receipt.amount)" strong />
+            <AppGroupedField label="Method" :value="receipt.method" />
+            <AppGroupedField v-if="receipt.paidBy" label="Paid by" :value="receipt.paidBy" data-testid="charge-paid-by" />
+            <AppGroupedField label="Reference" :value="receipt.reference" mono />
+            <AppGroupedField v-if="receipt.receiptUrl" label="Card receipt" class="print:hidden">
+              <a
+                :href="receipt.receiptUrl"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex items-center gap-1 t-text-accent underline-offset-2 hover:underline"
+              >
+                From Stripe <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
+              </a>
+            </AppGroupedField>
+          </AppGroupedList>
         </section>
 
         <!-- What it is -->
         <section class="space-y-3 print:hidden">
           <h2 class="type-section">Details</h2>
-          <div class="ios-card p-5">
-            <p v-if="charge.description" class="text-sm t-text mb-3">{{ charge.description }}</p>
-            <dl class="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-sm">
-              <div v-if="home" class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Home</dt>
-                <dd class="t-text text-right">{{ home }}</dd>
-              </div>
-              <div class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Amount</dt>
-                <dd class="t-text text-right tabular-nums">{{ currency(charge.amount) }}</dd>
-              </div>
-              <div class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Due</dt>
-                <dd class="t-text text-right">{{ formatDate(charge.due_date) }}</dd>
-              </div>
-              <div v-if="period" class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Covers</dt>
-                <dd class="t-text text-right">{{ period }}</dd>
-              </div>
-              <div v-if="typeTag" class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Type</dt>
-                <dd class="t-text text-right">{{ typeTag }}</dd>
-              </div>
-              <div v-if="charge.request_type === 'late_fee' && charge.source_id" class="flex justify-between gap-4 py-2">
-                <dt class="t-text-muted">Late on</dt>
-                <dd class="text-right">
-                  <NuxtLink :to="buildOrgPath(`/payments/${charge.source_id}`)" class="t-text-accent underline-offset-2 hover:underline">
-                    The charge it was added to
-                  </NuxtLink>
-                </dd>
-              </div>
-            </dl>
-          </div>
+          <p v-if="charge.description" class="text-sm t-text px-1">{{ charge.description }}</p>
+          <AppGroupedList as="dl">
+            <AppGroupedField v-if="home" label="Home" :value="home" />
+            <AppGroupedField label="Amount" :value="currency(charge.amount)" />
+            <AppGroupedField label="Due" :value="formatDate(charge.due_date)" />
+            <AppGroupedField v-if="period" label="Covers" :value="period" />
+            <AppGroupedField v-if="typeTag" label="Type" :value="typeTag" />
+            <AppGroupedField v-if="charge.request_type === 'late_fee' && charge.source_id" label="Late on">
+              <NuxtLink :to="buildOrgPath(`/payments/${charge.source_id}`)" class="t-text-accent underline-offset-2 hover:underline">
+                The charge it was added to
+              </NuxtLink>
+            </AppGroupedField>
+          </AppGroupedList>
         </section>
 
         <!-- Late fees it drew -->
         <section v-if="lateFees.length" class="space-y-3 print:hidden" data-testid="charge-late-fees">
           <h2 class="type-section">Late fees</h2>
-          <div class="ios-card divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-            <NuxtLink
+          <AppGroupedList>
+            <AppGroupedRow
               v-for="fee in lateFees"
               :key="fee.id"
               :to="buildOrgPath(`/payments/${fee.id}`)"
-              class="flex items-center justify-between gap-3 px-5 py-3 hover:t-bg-subtle"
-            >
-              <div class="min-w-0">
-                <p class="t-text text-sm font-medium truncate">{{ fee.title }}</p>
-                <span class="inline-flex mt-1 px-2 py-0.5 rounded-md text-xs font-medium" :class="statusClass(fee)">{{ statusLabel(fee) }}</span>
-                <p v-if="!isWaivedRow(fee) && note(fee)" class="text-xs t-text-muted mt-1">{{ note(fee) }}</p>
-              </div>
-              <span class="t-text text-sm tabular-nums shrink-0">{{ currency(fee.amount) }}</span>
-            </NuxtLink>
-          </div>
+              :title="fee.title"
+              :meta="[statusLabel(fee), !isWaivedRow(fee) ? note(fee) : null].filter(Boolean).join(' · ')"
+              :status="dotOf(fee)"
+              :status-label="statusLabel(fee)"
+              :trailing="currency(fee.amount)"
+            />
+          </AppGroupedList>
         </section>
 
         <!-- Payments recorded against it -->
         <section class="space-y-3 print:hidden" data-testid="charge-payments">
           <h2 class="type-section">Payments</h2>
-          <div v-if="payments.length" class="ios-card divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-            <div v-for="p in payments" :key="p.id" class="flex items-center justify-between gap-3 px-5 py-3">
-              <div class="min-w-0">
-                <p class="t-text text-sm font-medium">{{ paymentMethodLabel(p) }}</p>
-                <p class="t-text-muted text-xs">
-                  {{ formatCalendarDay(p.date_created, { year: "numeric", month: "long", day: "numeric" }) }}
-                  · <span class="font-mono break-all">{{ paymentReference(p) }}</span>
-                </p>
-                <p v-if="p.paid_by" class="t-text-muted text-xs" data-testid="charge-payment-by">Paid by {{ p.paid_by }}</p>
-                <!-- Autopay pays every open charge in one payment: its amount is all of them. -->
-                <p v-if="(p.covers ?? 1) > 1" class="t-text-muted text-xs" data-testid="charge-payment-covers">
-                  One payment for {{ p.covers }} charges
-                </p>
-              </div>
-              <span class="t-text text-sm font-medium tabular-nums shrink-0">{{ currency(p.amount) }}</span>
-            </div>
-          </div>
+          <AppGroupedList v-if="payments.length">
+            <AppGroupedRow
+              v-for="p in payments"
+              :key="p.id"
+              :title="paymentMethodLabel(p)"
+              :meta="paymentMeta(p)"
+              :trailing="currency(p.amount)"
+              data-testid="charge-payment"
+            />
+          </AppGroupedList>
           <p v-else class="text-sm t-text-muted">No payments recorded against this charge yet.</p>
         </section>
       </template>

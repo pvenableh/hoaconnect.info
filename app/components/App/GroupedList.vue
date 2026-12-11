@@ -5,17 +5,19 @@
   <AppEmptyState>, so a list is never a blank card.
 -->
 <script setup lang="ts">
-defineProps<{
+withDefaults(defineProps<{
+  /** The element: `dl` for a record's fields (<AppGroupedField>), `ul`/`ol` for rows that are list items. */
+  as?: string;
   /** True when there are no rows: the empty state shows instead of the slot. */
   empty?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
   emptyIcon?: string;
-}>();
+}>(), { as: "div" });
 </script>
 
 <template>
-  <div class="grouped-list ios-card">
+  <component :is="as" class="grouped-list ios-card">
     <AppEmptyState
       v-if="empty"
       size="sm"
@@ -26,7 +28,7 @@ defineProps<{
       <template #actions><slot name="empty-actions" /></template>
     </AppEmptyState>
     <slot v-else />
-  </div>
+  </component>
 </template>
 
 <style scoped>

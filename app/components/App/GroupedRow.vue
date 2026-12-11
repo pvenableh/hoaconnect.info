@@ -3,6 +3,9 @@
   optional status dot and trailing text, the whole row the link when `to` is set.
 -->
 <script setup lang="ts">
+// A string `:is` does not find NuxtLink (it is imported per use, not registered
+// globally), so the row rendered an inert <nuxtlink> element.
+const NuxtLink = resolveComponent("NuxtLink");
 defineProps<{
   title: string;
   meta?: string;
@@ -16,7 +19,7 @@ defineProps<{
 
 <template>
   <component
-    :is="to ? 'NuxtLink' : 'div'"
+    :is="to ? NuxtLink : 'div'"
     :to="to"
     class="grouped-row"
     :class="{ 'grouped-row--link ios-press': to }"
