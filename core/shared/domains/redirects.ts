@@ -100,9 +100,18 @@ export function matchRedirect(url: string, redirects: DomainRedirects | null): s
 /** App route that opens a file for a signed-in viewer. */
 export const FILE_OPEN_PATH = "/files";
 
-/** `/files/<id>` and nothing else: the one `?redirect=` sign-in follows. */
+/** `/files/<id>` and nothing else: one of the two `?redirect=` targets sign-in follows. */
 export function isFileOpenPath(path: unknown): path is string {
   return typeof path === "string" && path.startsWith(`${FILE_OPEN_PATH}/`) && FILE_ID.test(path.slice(FILE_OPEN_PATH.length + 1));
+}
+
+/**
+ * `/<community>/announcements/email/<slug or id>` and nothing else (the
+ * community is absent on its own domain): the other `?redirect=` target
+ * sign-in follows, so a private email's link comes back to the email.
+ */
+export function isEmailWebPath(path: unknown): path is string {
+  return typeof path === "string" && /^(?:\/[A-Za-z0-9][\w-]*)?\/announcements\/email\/[A-Za-z0-9][\w-]*$/.test(path);
 }
 
 /**

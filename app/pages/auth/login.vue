@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { isFileOpenPath } from "#core/shared/domains/redirects";
+import { isEmailWebPath, isFileOpenPath } from "#core/shared/domains/redirects";
 
 definePageMeta({ layout: "auth-blank" });
 
@@ -38,6 +38,11 @@ const handleSubmit = async (values: { email: string; password: string }) => {
     // it is a server route that ends in the file itself.
     if (isFileOpenPath(route.query.redirect)) {
       window.location.assign(route.query.redirect);
+      return;
+    }
+    // A private email's link: back to the email, which checks who may open it.
+    if (isEmailWebPath(route.query.redirect)) {
+      await navigateTo(route.query.redirect, { replace: true });
       return;
     }
 

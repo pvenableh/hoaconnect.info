@@ -254,3 +254,17 @@ alert's red stays white), and a logo whose dimensions Directus knows is shown
 
 Test sends, transactional notifications and billing reminders take the org's white-label sender from `resolveSender()` (the digest worker is unchanged).
 Transactional notifications and billing reminders also skip bounced members.
+
+## 12. Who can open an email on the web
+
+`core/server/utils/email-web-access.ts` decides, for the page `/{community}/announcements/email/{slug or id}` (`GET /api/email/resolve`) and the document in it (`GET /api/email/view/:id`).
+
+| Email | Opens for |
+|---|---|
+| Sent, `visibility` is `public` and it went to everyone | anyone with the link |
+| Any other sent email, a missing or unknown `visibility` included | a signed-in, active member it was sent to, and whoever works communications |
+| Draft | whoever works communications |
+
+- **"Sent to" is the delivery record** (`hoa_email_recipients`), not `recipient_filter`. Notices to one unit have been stored with the filter `all`, so the filter would open them to every member. The filter (owners, tenants, custom) decides only for an email with no delivery record; one with no record and the filter `all` or none is the senders' alone. Someone who joined later does not see private emails from before.
+- **Signed out**, every address that isn't a public email answers the same 401, one with no email included, so neither the subject nor the email's existence is given away. The page goes to sign-in, which comes back to the email (`isEmailWebPath`); the document link goes to the page.
+- `pnpm tsx scripts/make-emails-private.ts --org <slug>` lists a community's emails that are still public. It writes only with `--apply --backup <file>`, and `--restore <file> --apply` undoes it.

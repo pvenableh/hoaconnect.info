@@ -1,6 +1,6 @@
 import { readItems } from "@directus/sdk";
 import type { HoaEmail } from "#core/types/directus";
-import { WEB_AUDIENCE_FIELDS, mayViewSentEmail } from "../../utils/email-web-access";
+import { WEB_AUDIENCE_FIELDS, isSignedIn, mayViewSentEmail } from "../../utils/email-web-access";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -11,10 +11,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * either the email's web_slug (pretty) or its id (always-unique fallback). The
  * org slug scopes the lookup so web_slugs only need to be unique per-org.
  *
- * Public for SENT emails that went to everyone. One with a narrower audience
- * resolves only for that audience (utils/email-web-access.ts). A draft resolves
- * only for the people who can send in the community's name, and is otherwise
- * "not found" — `web_slug` comes from the subject, so a draft's is guessable.
+ * Public for SENT emails that someone made public and sent to everyone. Any
+ * other sent email resolves only for the people it was sent to and for senders
+ * (utils/email-web-access.ts); a draft only for senders.
+ *
+ * Signed out, everything that isn't public answers the same 401, an address
+ * with no email included: the page then offers a sign-in, and neither the
+ * subject nor whether the email exists is given away (`web_slug` comes from the
+ * subject, so it is guessable). Signed in without access is "not found".
  */
 export default defineEventHandler(async (event) => {
   const { org, ref } = getQuery(event) as { org?: string; ref?: string };
@@ -40,20 +44,25 @@ export default defineEventHandler(async (event) => {
     })
   )) as unknown as Array<Pick<HoaEmail, "id" | "subject" | "web_slug" | "status" | "organization">>;
 
+  // The one refusal, whatever the reason.
+  const refuse = async () =>
+    (await isSignedIn(event))
+      ? createError({ statusCode: 404, message: "Email not found" })
+      : createError({ statusCode: 401, message: "Sign in to open this email" });
+
   const email = emails[0];
-  if (!email) {
-    throw createError({ statusCode: 404, message: "Email not found" });
-  }
+  if (!email) throw await refuse();
   const orgId = typeof email.organization === "string" ? email.organization : (email.organization as { id?: string } | null)?.id;
   if (email.status === "sent" && !(orgId && (await mayViewSentEmail(event, email as any, orgId)))) {
-    throw createError({ statusCode: 404, message: "Email not found" });
+    throw await refuse();
   }
   if (email.status === "draft") {
     const allowed = orgId
       ? await requireAreaWork(event, orgId, "communications").then(() => true, () => false)
       : false;
-    if (!allowed) throw createError({ statusCode: 404, message: "Email not found" });
+    if (!allowed) throw await refuse();
   }
 
+  setHeader(event, "Cache-Control", "private, no-store");
   return { id: email.id, subject: email.subject };
 });

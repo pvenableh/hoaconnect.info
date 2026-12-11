@@ -1,7 +1,8 @@
 // Old links on a custom domain: matching, safety (never an open redirect),
 // the asset host's file list, and the 1033 map against the legacy page census.
 import { describe, it, expect } from "vitest";
-import { assetRedirectPath, documentRedirectPath, isFileOpenPath, isSafeTarget, matchRedirect, parseRedirects } from "#core/shared/domains/redirects";
+import { assetRedirectPath, documentRedirectPath, isEmailWebPath,
+  isFileOpenPath, isSafeTarget, matchRedirect, parseRedirects } from "#core/shared/domains/redirects";
 import { build1033Paths, WRITTEN_PAGES } from "../../scripts/migrate-1033/redirect-map";
 
 const ID = "0a1b2c3d-1111-2222-3333-444455556666";
@@ -148,5 +149,13 @@ describe("the 1033 map", () => {
   it("sends a draft page's path to the community home", () => {
     const draft = build1033Paths({ slug: "1033-lenox", announcements: [], presentations: [], publishedPages: new Set() });
     expect(draft["/welcome"]).toBe("/1033-lenox");
+  });
+});
+
+describe("isEmailWebPath", () => {
+  it("follows an email's own page and nothing else", () => {
+    for (const ok of ["/1033-lenox/announcements/email/pool-hours", "/announcements/email/00000000-0000-4000-8000-000000000001"]) expect(isEmailWebPath(ok)).toBe(true);
+    for (const bad of ["//evil.test/announcements/email/x", "https://evil.test/announcements/email/x", "/a/b/announcements/email/x", "/a/announcements/email/", "/a/announcements/email/../x", "/a/announcements/email/x?y=1", "/dashboard", null, ["/a/announcements/email/x"]])
+      expect(isEmailWebPath(bad), String(bad)).toBe(false);
   });
 });

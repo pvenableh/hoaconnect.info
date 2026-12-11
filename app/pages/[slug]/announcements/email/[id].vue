@@ -7,8 +7,11 @@
  * The org slug scopes the lookup (so web_slugs only need to be unique per org);
  * the id always works as a fallback. We resolve the friendly ref to a concrete
  * email id, then render the standalone email document in a full-viewport iframe
- * so its own styles stay isolated from the app shell. No auth — emails are
- * viewable by anyone with the link.
+ * so its own styles stay isolated from the app shell.
+ *
+ * Only an email someone made public opens for anyone with the link. For any
+ * other, a signed-out visitor is sent to sign in and comes back here; nothing
+ * about the email (its subject, or whether it exists) is shown first.
  */
 definePageMeta({
   layout: false,
@@ -23,20 +26,23 @@ const { data, error } = await useFetch<{ id: string; subject: string }>(
   { query: { org: orgSlug, ref: ref_ } }
 );
 
-if (error.value || !data.value?.id) {
+if (error.value?.statusCode === 401) {
+  await navigateTo(`/auth/login?redirect=${encodeURIComponent(route.path)}`, { replace: true });
+} else if (error.value || !data.value?.id) {
   throw createError({ statusCode: 404, statusMessage: "Email not found" });
 }
 
-const viewUrl = computed(() => `/api/email/view/${data.value!.id}`);
+const viewUrl = computed(() => (data.value?.id ? `/api/email/view/${data.value.id}` : ""));
 
 useHead({
   title: data.value?.subject || "Email",
+  meta: [{ name: "robots", content: "noindex" }],
 });
 </script>
 
 <template>
   <div class="email-web-view">
-    <iframe :src="viewUrl" title="Email" frameborder="0" />
+    <iframe v-if="viewUrl" :src="viewUrl" title="Email" frameborder="0" />
   </div>
 </template>
 
