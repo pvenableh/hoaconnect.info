@@ -62,6 +62,20 @@ afterEach(() => {
   confirmAnswer.value = false;
 });
 
+describe("AppBottomSheet — first focus", () => {
+  it("skips a switch's hidden input for the first field a person can reach", async () => {
+    await sheet(true, `<input type="checkbox" tabindex="-1" aria-hidden="true" data-hidden /><input data-field />`);
+    expect(document.activeElement?.hasAttribute("data-field")).toBe(true);
+  });
+
+  it("with no reachable field, focuses the sheet itself, so Escape still answers", async () => {
+    const w = await sheet(true, `<input type="checkbox" tabindex="-1" aria-hidden="true" />`);
+    expect(document.querySelector("[role=dialog]")?.contains(document.activeElement)).toBe(true);
+    press("Escape", document.activeElement!);
+    expect(w.emitted("update:open")?.at(-1)).toEqual([false]);
+  });
+});
+
 describe("AppBottomSheet — Escape", () => {
   it("closes the sheet, and the slide-over stack never hears the key", async () => {
     const w = await sheet(true);

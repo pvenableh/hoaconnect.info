@@ -608,3 +608,70 @@ signature or a committed acknowledgment (left the demo data as it was); reduced 
   is an "Edit details" card under the grouped details; W7.2 owns its redesign.
 - `decisions/ImageLightbox.vue` duplicates `AppPhotoSheet`; folding it in is a small cleanup for later.
 - Nothing blocks wave 2.
+
+### Wave 2 (2026-12-11)
+
+**Landed** (local `main`, no push): W2.1 `37b80404` the Messages roster below 768 px as grouped inset
+lists (Pinned, Channels and their folders, Private, Direct messages), each row a link into its thread
+(`ChannelsChannelPhoneRow` on `AppSwipeRow`/`AppSwipeList`): swipe right Mark read (only while unread),
+swipe left Mute / Unmute, both in the row's ⋯ with Move to folder for admins (menu only), both instant
+with a 6 s Undo on the deferred queue (`useChannelQuickActions`); the two-pane roster keeps its compact
+rows; W2.2 `49b0713e` the thread as a compact bar on phones (back, name, search, members, options at
+44 px; description, Private pill and presence from 768 px), composer as the last row clear of the home
+indicator with a 16 px field, members as an `AppBottomSheet`, image attachments in `AppPhotoSheet`;
+W2.3 `909968b5` `/feed` comments in a large sheet on phones (inline at the desk), email cards link to
+their web view, `announcements/email/[id]` gains a bar with the subject and Back; W2.4 `51e47530`
+`/support`, `/support/new`, `/support/:id` on `AppPageHeader`, the reply pinned on phones, image
+attachments in `AppPhotoSheet`; W2.5 this entry and the `AppBottomSheet` first-focus fix below.
+
+**Checks.** Per step: the step's tests, `audit:all` (29 green) and `check:phone` on its pages. Wave
+check: full suite 557 files / 9,279 tests pass, `nuxt typecheck` clean. `check:phone` (375, reduced
+motion) as admin on `admin/channels`, a thread, `admin/communications/channels`, `/feed`, `/support`,
+`/support/new`; as owner on `/feed`, `/support`, `/support/new`; as tenant on `/feed`: 10/10 pass.
+Browser at 375 as admin: the roster's rows; a swipe on Board Room by synthetic touch pointer events
+(open at −80 px showing Mute), Mute from the revealed button then Undo from the toast (no POST: the
+write waits out the window); the ⋯ menu (Mute, Move to folder); a row pushes into its thread; the
+thread's bar fits 375 (it ran off the right edge before); the members sheet recedes the page. As owner
+at 375: `/feed` and a post's comments sheet; `/support` and `/support/new`. At 1440 by keyboard as
+admin: Enter on a roster row opens the thread, the two-pane layout and compact rows unchanged, no back
+button; members opens as a centred dialog with focus in its search field, Escape closes it and returns
+focus to the trigger (after the fix below); a post's Comment opens the thread inline by Enter.
+
+**Not checked.** Swipe by mouse drag: `AppSwipeRow` takes touch and pen only (W0.3), so the swipe was
+driven by synthetic touch pointer events, not a real finger. Mark read in a browser (no channel in the
+demo had unread messages; unit tests cover it, Undo included). A support thread (none in the demo, and
+opening one messages HOA Connect; unit tests cover the header, the pinned reply and the photo sheet).
+The email web view with a real email (the demo's only email is scheduled, and `/api/email/resolve`
+answers 404 for unsent mail; unit tests cover the bar). The channels roster as a resident: owner and
+tenant have no channel membership in the demo, so `channel-access` sends them home; as board, the
+roster is empty with an "Unauthorized" toast from the realtime channel list (`useRealtimeSubscription`,
+unchanged this wave). Reduced motion beyond `check:phone`'s reduce context. The 4× CPU-throttled walk.
+
+**Baselines.** `raw-buttons` 267 → 265, `page-h1` 27 → 24. No other moved.
+
+**Deviations.**
+- W2.1: the mute flag rides the unread call the roster already makes (`muted: true` on a channel's
+  entry; the server's cursor rows carried it), so no new reads. `useChannelUnread.markRead` no longer
+  takes a muted channel's count off the total (it was never in it). Mark read waits out the Undo window
+  because the read cursor only moves forward.
+- W2.2: "attachments as sheets" is in `ChannelAttachments` (not in the plan's file list). The library
+  picker (`StorageFilePickerDialog`, five users) stays a reka dialog.
+- W2.3: section 2.3 allows a "feed read" swipe, but feed items have no per-reader read state; adding one
+  is a schema change and W2.3's row does not ask for it, so the feed has no swipe.
+- W2.4: the support thread keeps `AppPageHeader`'s collapsing title (section 2.5 excludes threads):
+  `AppPageHeader` has no fixed compact mode, and a raw title would add to `page-h1`. `[slug]/support/[id]`
+  is a redirect and is unchanged.
+- W2.5 fix: `AppBottomSheet` focused the first matching field on open, and a switch's hidden native
+  checkbox (tabindex −1) matched first, so focus stayed on the trigger and Escape (which answers only
+  inside the sheet) did nothing: channel members at the desk. It now takes the first field a person can
+  tab to, and falls back to the sheet itself. Any sheet with a switch before its first field had this.
+
+**For wave 3 and later.**
+- New shared pieces: `ChannelsChannelPhoneRow`, `useChannelQuickActions` (a template for any list's
+  instant swipe verbs: overlay state held for the window, `createDeferredQueue`, flush on page hide),
+  `useChannelUnread.setMuted` / `mutedFor`.
+- `AppSwipeRow` rows that are links work: the swipe's click is swallowed, a tap navigates.
+- W3.2 (`/tasks` done with Undo) can copy `useChannelQuickActions`' shape directly.
+- The board persona's empty roster ("Unauthorized" from the realtime channel list) is worth a look
+  before wave 3's board walk; it is not from wave 2.
+- Nothing blocks wave 3.

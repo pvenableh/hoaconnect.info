@@ -245,10 +245,26 @@ function onKeydown(e: KeyboardEvent) {
 const FIELD =
   'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable="true"]';
 
+/**
+ * The first field a person could tab to. A switch or checkbox renders a hidden
+ * native input (tabindex -1) for forms; taking that one moved focus nowhere, so
+ * focus stayed on the button that opened the sheet and Escape, which answers
+ * only inside the sheet, did nothing (channel members, W2.5).
+ */
+function firstField(root: HTMLElement | null | undefined): HTMLElement | null {
+  if (!root) return null;
+  for (const el of root.querySelectorAll<HTMLElement>(FIELD)) {
+    if (el.tabIndex >= 0 && el.getAttribute("aria-hidden") !== "true") return el;
+  }
+  return null;
+}
+
 function onMountAutoFocus(e: Event) {
   e.preventDefault();
-  const field = pointer.value === "fine" ? bodyEl.value?.querySelector<HTMLElement>(FIELD) : null;
-  (field ?? sheetEl.value)?.focus({ preventScroll: true });
+  const field = pointer.value === "fine" ? firstField(bodyEl.value) : null;
+  field?.focus({ preventScroll: true });
+  // Whatever the field did, focus ends inside the sheet.
+  if (!sheetEl.value?.contains(document.activeElement)) sheetEl.value?.focus({ preventScroll: true });
 }
 
 // ── Leaving ────────────────────────────────────────────────────────────────
