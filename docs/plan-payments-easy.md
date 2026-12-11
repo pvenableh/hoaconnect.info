@@ -264,7 +264,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 2 | 1.2 | Sonnet | Fee fields, webhook, receipt, "Who pays the fee" (D2); schema dry run | ☑ `bcd62cc1`; applied 2026-12-11 |
 | 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ☑ `cc567f7d`; applied 2026-12-11 |
 | 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☑ `26ef0944`; walked: card and bank test payments |
-| 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☐ |
+| 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☑ `5446b0ea` |
 | 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☐ |
 | 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☐ |
 | 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☐ |
@@ -278,6 +278,9 @@ Notes for 1.9 (conductor):
 - `restrict-feature-locks-writes` re-checked: `payments_test_mode` is not writable by HOA Admin. It does **not** cover
   `convenience_fee_bank_cents` and `convenience_fee_card_bps`, which the spec says only the operator writes: 1.9 adds
   them to that script (a permission apply for Peter).
+- From 1.4: an ACH return arriving as `charge.refunded` is not handled (only `charge.failed` on a booked payment counts as a
+  return); confirm in Stripe's docs which event an ACH return sends. Two racing `succeeded` deliveries on one pending row can
+  both book unless `FUNDS_DEDUPE_KEYS=1` is on: decide whether that flag is on everywhere or the guard needs no flag.
 
 ### Phase 2 — The owner's money screen
 
