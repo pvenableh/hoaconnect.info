@@ -268,7 +268,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☑ `381d56c1`; worker dry run clean, live autopay path first exercised in 1.11 |
 | 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☑ `e304a933`; walked, save not exercised |
 | 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☑ `d4b66a03`; walked on demo |
-| 9 | 1.11 | Sonnet | Test users and reset | ☐ |
+| 9 | 1.11 | Sonnet | Test users and reset | ☑ `2b20c94a`; walked card, bank, pending, autopay run; late-fee save 403 (below) |
 | 10 | 1.8 | Opus | Books check | ☐ |
 | 11 | 1.9 | Opus | Phase review | ☐ |
 
@@ -289,6 +289,14 @@ Notes for 1.9 (conductor):
   community. The pay sheet's no-fee line shows only when there is a fee.
 - From 1.7: "Income vs expenses (all time)" and the Charges tab's Paid bar still sum all-time `amount_paid`. Pending and
   failed rows in the activity feed and the Collected dialog were not seen on screen: 1.11's walk covers them.
+- From 1.11: **the late-fee/payment settings save returns 403 for HOA Admin**, because the form sends
+  `convenience_fee_payer`, which that role cannot write. Must be fixed before `payments-easy` merges to `main`. 1.9 writes
+  one permission script (dry run) that grants HOA Admin `convenience_fee_payer` and closes
+  `convenience_fee_bank_cents`/`convenience_fee_card_bps` to it: one apply for Peter.
+  Also: the worker reminds an owner about a charge whose bank payment is on its way; the Payouts panel says "Not
+  connected" for the seeded test account; the Reset route ran only in unit tests (no operator sign-in), the seed's
+  `--apply` reset path was used instead. Test sign-ins are in the gitignored `.env.test-users` of 1.11's worktree;
+  re-running the seed makes new ones.
 
 ### Phase 2 — The owner's money screen
 
