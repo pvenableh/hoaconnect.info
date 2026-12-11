@@ -776,7 +776,11 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 		.app-hit {
 			position: relative;
 		}
-		.app-hit::after {
+		/* The stock dialog and sheet ✕ is already `absolute`, so it needs no
+		   `relative` of its own. */
+		.app-hit::after,
+		[data-slot='dialog-close']::after,
+		[data-slot='sheet-close']::after {
 			content: "";
 			position: absolute;
 			top: 50%;

@@ -1084,7 +1084,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
             <NuxtLink
               v-if="spacesEnabled && mySpaceLabels.length"
               :to="buildOrgPath('/spaces')"
-              class="mt-4 flex items-center gap-2 text-sm t-text hover:underline"
+              class="app-hit mt-4 flex items-center gap-2 text-sm t-text hover:underline"
               data-testid="dashboard-your-spaces"
             >
               <Icon name="lucide:square-parking" class="size-4 t-text-muted shrink-0" />
