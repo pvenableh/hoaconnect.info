@@ -12,6 +12,8 @@
  */
 import { visibleVerbs } from "#core/shared/create-verbs";
 import type { SwipeAction } from "#core/app/composables/useSwipeRow";
+import type { SelectionAction } from "~/components/App/selection";
+import { toast } from "vue-sonner";
 import { HELPER_AREA_KEYS } from "#core/shared/roles/area-grants";
 import { HELPER_AREA_COPY } from "#core/shared/roles/helper-area-copy";
 import {
@@ -210,6 +212,12 @@ const kitResource = useResource<(typeof members)[number]>(
   },
   { orgId: ref("kit") },
 );
+// Selection verbs (W5.1): Message sends, so it confirms with the count; Copy
+// Names runs at once. On a phone: header ⋯ → Select, or hold a row.
+const kitBulkActions: SelectionAction[] = [
+  { label: "Message", icon: "lucide:mail", outward: true, run: () => toast.success(`Messaged ${kitResource.selected.length}`) },
+  { label: "Copy Names", icon: "lucide:copy", run: () => toast.success(`Copied ${kitResource.selected.length}`) },
+];
 const toggleKitResourceEmpty = async () => {
   kitResourceEmpty.value = !kitResourceEmpty.value;
   await kitResource.refresh();
@@ -1025,6 +1033,7 @@ const materials = [
             search-placeholder="Search name or unit"
             empty-description="Invite the first owner to get started."
             empty-icon="lucide:users"
+            :bulk-actions="kitBulkActions"
             @create="sheetOpen = true"
             @open="sheetOpen = true"
           >
@@ -1044,9 +1053,6 @@ const materials = [
               <span :class="value < 0 ? 'text-destructive' : ''">
                 {{ value < 0 ? `-$${Math.abs(value as number)}` : `$${value}` }}
               </span>
-            </template>
-            <template #bulk="{ rows }">
-              <AppButton size="sm" variant="outline" :disabled="!rows.length">Message Selected</AppButton>
             </template>
           </AppResourceIndex>
         </div>

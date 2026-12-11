@@ -74,6 +74,13 @@ const props = withDefaults(
      * a Sort strip for the sortable columns.
      */
     stack?: DataTableStack;
+    /**
+     * Phone selection mode (W5.1): true or false says the row is picked or
+     * not, and the row becomes a toggle (aria-pressed) with a check mark;
+     * undefined (the default) is the plain row. The desk's checkbox column is
+     * a cell slot and does not use this.
+     */
+    rowSelected?: (row: Row) => boolean | undefined;
   }>(),
   {
     rowKey: "id",
@@ -254,10 +261,15 @@ const alignClass = (col: DataTableColumn<Row>) =>
               :class="[{ 'data-table__row--clickable': clickable }, rowClass?.(entry.row)]"
               :tabindex="clickable ? 0 : undefined"
               :role="clickable ? 'button' : undefined"
+              :aria-pressed="clickable ? rowSelected?.(entry.row) : undefined"
+              :data-picked="rowSelected?.(entry.row) === undefined ? undefined : String(rowSelected(entry.row))"
               @click="clickable && emit('row-click', entry.row)"
               @keydown.enter="clickable && emit('row-click', entry.row)"
               @keydown.space.prevent="clickable && emit('row-click', entry.row)"
             >
+              <TableCell v-if="rowSelected?.(entry.row) !== undefined" class="data-table__pick" data-label="" aria-hidden="true">
+                <Icon :name="rowSelected?.(entry.row) ? 'lucide:circle-check' : 'lucide:circle'" class="size-5" />
+              </TableCell>
               <TableCell v-if="stacked" class="data-table__stack-cell">
                 <div class="data-table__stack-top">
                   <div class="data-table__stack-primary">
@@ -509,6 +521,33 @@ const alignClass = (col: DataTableColumn<Row>) =>
   }
   .data-table__scroll--stacked :deep(tbody tr) {
     padding: 0;
+  }
+  /* Selection mode: the check sits at the row's top right; the row's other
+     lines keep their width. No press menu on a held row. */
+  .data-table__scroll :deep(tbody tr[data-picked]) {
+    position: relative;
+    padding-right: 2.5rem;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .data-table__scroll :deep(tbody td.data-table__pick) {
+    position: absolute;
+    top: 0.625rem;
+    right: 0.5rem;
+    padding: 0;
+    color: var(--theme-text-muted);
+  }
+  .data-table__scroll :deep(tbody tr[data-picked="true"]) {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+  }
+  .data-table__scroll :deep(tbody tr[data-picked="true"] td.data-table__pick) {
+    color: var(--primary);
+  }
+}
+/* The check is a phone affordance: the desk has the checkbox column. */
+@media (min-width: 640px) {
+  .data-table__pick {
+    display: none;
   }
 }
 </style>

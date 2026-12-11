@@ -22,16 +22,29 @@
  * `group` and `groups` draw the rows in sections with sticky headers, for every
  * index that has them (docs/spec-resource-scaffold.md).
  *
+ * Selection (docs/plan-ux-rollout.md W5.1): a `#bulk` slot or `bulkActions`
+ * turns it on. The desk gets the leading checkbox column and the inline bulk
+ * bar; a phone gets `Select` (the header ⋯, or a toolbar button without a
+ * title) and a long press on a row, then row taps toggle and `AppSelectionBar`
+ * carries the verbs above the tab bar until Done or Escape. `bulkActions` are
+ * `SelectionAction`s (./selection.ts), drawn on both; an `outward` one (sends,
+ * or touches money) is confirmed with the count first. The `#bulk` slot is
+ * desk-only markup.
+ *
  * `canCreate: false` hides every create control: a role never sees a control
  * it cannot use. Cell slots (`#cell-<key>`) pass straight to `AppDataTable`;
  * a control inside a cell must stop its click, or it also opens the row.
  */
 import type { DataTableColumn } from "./DataTable.vue";
 import type { DataTableStack } from "./data-table-stack";
+import type { HeaderMoreItem } from "./header-types";
+import { selectionConfirm, type SelectionAction } from "./selection";
 import type { ResourceHandle } from "#core/app/composables/useResource";
 import { useAppSlideOver } from "#core/app/composables/useAppSlideOverStack";
 import { flipPayloadFrom } from "#core/app/composables/useFlipFromRow";
 import { useSharedElement } from "#core/app/composables/useSharedElement";
+import { useLongPress } from "#core/app/composables/useLongPress";
+import { useConfirm } from "#core/app/composables/useConfirm";
 
 const props = withDefaults(
   defineProps<{
@@ -69,6 +82,8 @@ const props = withDefaults(
      * tap clears. `false` leaves the strip out.
      */
     summary?: boolean;
+    /** Verbs on the selection, for the phone's bar and the desk's bulk bar. */
+    bulkActions?: SelectionAction[];
   }>(),
   { canCreate: false, emptyIcon: "lucide:inbox", summary: true },
 );
@@ -152,19 +167,71 @@ const showCreate = computed(() => props.canCreate && !!props.createLabel);
 const placeholder = computed(() => props.searchPlaceholder ?? `Search ${props.noun.other}`);
 const emptyTitleText = computed(() => props.emptyTitle ?? `No ${props.noun.other} yet`);
 
-// Bulk actions: a `#bulk` slot turns on a leading checkbox column.
+// Bulk actions: a `#bulk` slot or `bulkActions` turns on selection. The desk's
+// checkbox column hides on a phone, which selects through selection mode.
 const SELECT_SLOT = "cell-__select";
-const selectable = computed(() => !!slots.bulk);
+const selectable = computed(() => !!slots.bulk || !!props.bulkActions?.length);
 const tableColumns = computed<DataTableColumn<Row>[]>(() =>
-  selectable.value ? [{ key: "__select", label: "", class: "w-10" }, ...props.columns] : props.columns,
+  selectable.value
+    ? [{ key: "__select", label: "", class: "w-10", hideOnMobile: true }, ...props.columns]
+    : props.columns,
 );
+
+// Phone selection mode.
+const selecting = ref(false);
+function enterSelection(row?: Row) {
+  selecting.value = true;
+  if (row && !props.resource.isSelected(row)) props.resource.toggle(row);
+}
+function leaveSelection() {
+  selecting.value = false;
+  props.resource.clear();
+}
+watch(phone, (isPhone) => {
+  if (!isPhone && selecting.value) selecting.value = false;
+});
+const headerMore = computed<HeaderMoreItem[] | undefined>(() =>
+  phone.value && selectable.value && !selecting.value && props.resource.total
+    ? [{ label: "Select", icon: "lucide:circle-check", testid: "resource-select", onSelect: () => enterSelection() }]
+    : undefined,
+);
+const rowByKey = (key: string | null | undefined) => (key ? props.resource.find(key) : null);
+const press = useLongPress(
+  (el) => {
+    const row = rowByKey(el.getAttribute("data-flip-id"));
+    if (row) enterSelection(row);
+  },
+  {
+    match: (t) => t.closest(".data-table__row[data-flip-id]"),
+    enabled: () => phone.value && selectable.value && !selecting.value,
+  },
+);
+const rowSelected = computed(() =>
+  phone.value && selecting.value ? (row: Row) => props.resource.isSelected(row) : undefined,
+);
+
+// The desk's bulk bar runs the same verbs, with the same confirm.
+const { confirm } = useConfirm();
+async function deskAct(action: SelectionAction) {
+  const n = props.resource.selected.length;
+  if (!n) return;
+  const ask = selectionConfirm(action, n, props.noun);
+  if (ask && !(await confirm(ask))) return;
+  await action.run();
+}
 const cellSlots = computed(() => Object.keys(slots).filter((n) => n.startsWith("cell-")));
 
 // A row is clickable only when something opens: the resource's panel, or an
 // `@open` listener (a page with no panel yet). Otherwise the rows stay plain.
 const instance = getCurrentInstance();
-const clickable = computed(() => !!props.resource.panel || !!instance?.vnode.props?.onOpen);
+const clickable = computed(
+  () => !!props.resource.panel || !!instance?.vnode.props?.onOpen || (phone.value && selecting.value),
+);
 function onRowClick(row: Row) {
+  if (rowSelected.value) {
+    props.resource.toggle(row);
+    return;
+  }
   if (slide) {
     const key = props.resource.keyOf(row);
     const el = lastRowEl;
@@ -188,7 +255,7 @@ function rowClasses(row: Row) {
 
 <template>
   <div ref="rootEl" class="resource-index">
-    <AppPageHeader v-if="title" :title="title" :description="description">
+    <AppPageHeader v-if="title" :title="title" :description="description" :more="headerMore">
       <template #meta>
         <span class="type-meta t-text-muted tabular-nums">{{ countLabel }}</span>
         <slot name="meta" />
@@ -263,7 +330,16 @@ function rowClasses(row: Row) {
         <slot name="filters" />
       </template>
       <AppButton
-        v-else-if="hasFilterControls"
+        v-if="phone && !title && selectable && !selecting && resource.total"
+        variant="outline"
+        class="resource-index__filters-toggle"
+        data-testid="resource-select"
+        @click="enterSelection()"
+      >
+        Select
+      </AppButton>
+      <AppButton
+        v-if="phone && hasFilterControls"
         variant="outline"
         class="resource-index__filters-toggle rounded-full"
         :aria-expanded="filtersOpen"
@@ -286,11 +362,21 @@ function rowClasses(row: Row) {
       </div>
     </div>
 
-    <div v-if="selectable && resource.selected.length" class="resource-index__bulk">
+    <div v-if="!phone && selectable && resource.selected.length" class="resource-index__bulk">
       <span class="type-meta t-text tabular-nums">{{ resource.selected.length }} selected</span>
       <AppButton size="sm" variant="ghost" @click="resource.selectAll()">Select All</AppButton>
       <AppButton size="sm" variant="ghost" @click="resource.clear()">Clear</AppButton>
       <div class="resource-index__bulk-actions">
+        <AppButton
+          v-for="a in bulkActions ?? []"
+          :key="a.label"
+          size="sm"
+          :variant="a.danger ? 'destructive' : 'outline'"
+          :data-testid="a.testid"
+          @click="deskAct(a)"
+        >
+          {{ a.label }}
+        </AppButton>
         <slot name="bulk" :rows="resource.selectedRows" />
       </div>
     </div>
@@ -301,8 +387,13 @@ function rowClasses(row: Row) {
     <div
       class="ios-card px-2 pb-2"
       :class="group ? 'overflow-clip' : 'overflow-hidden'"
-      @click.capture="noteRow"
+      @click.capture="(e: MouseEvent) => (press.onClickCapture(e), noteRow(e))"
       @keydown.capture="noteRow"
+      @pointerdown="press.onPointerdown"
+      @pointermove="press.onPointermove"
+      @pointerup="press.onPointerup"
+      @pointercancel="press.onPointercancel"
+      @contextmenu="press.onContextmenu"
     >
       <AppDataTable
         :columns="tableColumns"
@@ -313,6 +404,7 @@ function rowClasses(row: Row) {
         :group="group"
         :groups="groups"
         :stack="stack"
+        :row-selected="rowSelected"
         v-on="rowListeners"
       >
         <template v-if="selectable" #[SELECT_SLOT]="{ row }">
@@ -367,6 +459,21 @@ function rowClasses(row: Row) {
         </template>
       </AppDataTable>
     </div>
+
+    <AppSelectionBar
+      v-if="phone && selecting"
+      :count="resource.selected.length"
+      :noun="noun"
+      :actions="bulkActions ?? []"
+      :more="
+        resource.selected.length < resource.visible.length
+          ? [{ label: 'Select All', icon: 'lucide:list-checks', onSelect: () => resource.selectAll() }]
+          : [{ label: 'Deselect All', icon: 'lucide:list-x', onSelect: () => resource.clear() }]
+      "
+      @done="leaveSelection"
+    />
+    <!-- Room under the last row for the bar. -->
+    <div v-if="phone && selecting" class="resource-index__bar-room" aria-hidden="true" />
   </div>
 </template>
 
@@ -448,6 +555,9 @@ function rowClasses(row: Row) {
   padding: 0.375rem 0.75rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--theme-bg-secondary) 80%, transparent);
+}
+.resource-index__bar-room {
+  height: 4.5rem;
 }
 .resource-index__bulk-actions {
   display: flex;
