@@ -7,8 +7,9 @@
  *
  *   - ACROSS APPS (Homes → Money): a full lateral slide whose direction is the
  *     apps' order on the rail — later app in from the right (`page-forward`),
- *     earlier app in from the left (`page-back`). The page moves the way the
- *     rail reads, whatever the history says.
+ *     earlier app in from the left (`page-back`). The rail is a row along the
+ *     bottom of the window (and the tab bar below 1024px), so the page moves the
+ *     way the rail reads, left to right, whatever the history says.
  *   - ACROSS FLOORS of one app (its page list: Members → Units): the
  *     floor-strip variant, a short slide in the list's order (`floor-forward`
  *     / `floor-back`). Same app, so the page only shifts, it does not leave.

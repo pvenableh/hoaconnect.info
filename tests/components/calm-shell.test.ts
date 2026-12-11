@@ -41,28 +41,47 @@ const key = (selector: string, k: string) => wrapper!.find(selector).trigger("ke
 const focused = () => (document.activeElement as HTMLElement)?.getAttribute("href");
 
 describe("AppRail", () => {
-  it("marks the open app and puts Setup at the foot", () => {
-    wrapper = mount(Rail, { props: { items, activeId: "money" }, global });
+  const railGlobal = { stubs: { ...global.stubs, AppTooltipContent: true } };
+
+  it("marks the open app and puts Setup last, after a divider", () => {
+    wrapper = mount(Rail, { props: { items, activeId: "money" }, global: railGlobal });
     expect(wrapper.find('[data-rail-app="money"]').attributes("aria-current")).toBe("true");
     expect(wrapper.find('[data-rail-app="today"]').attributes("aria-current")).toBeUndefined();
-    expect(wrapper.find(".app-rail__list--foot").text()).toBe("Setup");
+    const lists = wrapper.findAll(".app-rail__list");
+    expect(lists).toHaveLength(2);
+    expect(lists[1]!.classes()).toContain("app-rail__list--foot");
+    expect(lists[1]!.text()).toBe("Setup");
+    expect(wrapper.find(".app-rail__divider").attributes("aria-hidden")).toBe("true");
   });
 
-  it("moves with Up, Down, Home and End", async () => {
-    wrapper = mount(Rail, { props: { items }, global, attachTo: document.body });
+  it("names each icon-only chip and counts what is waiting", () => {
+    const badged = [{ ...items[0]!, badge: 120 }, ...items.slice(1)];
+    wrapper = mount(Rail, { props: { items: badged }, global: railGlobal });
+    const today = wrapper.find('[data-rail-app="today"]');
+    expect(today.findAll(".sr-only").map((s) => s.text())).toEqual(["Today", ", 120 waiting"]);
+    expect(today.find(".app-rail__badge").text()).toBe("99+");
+    expect(wrapper.find('[data-rail-app="money"] .app-rail__badge').exists()).toBe(false);
+  });
+
+  it("moves with Left, Right, Home and End", async () => {
+    wrapper = mount(Rail, { props: { items }, global: railGlobal, attachTo: document.body });
     (wrapper.find('[data-rail-app="today"]').element as HTMLElement).focus();
-    await key('[data-rail-app="today"]', "ArrowDown");
+    await key('[data-rail-app="today"]', "ArrowRight");
     expect(focused()).toBe("/demo/admin/payments");
     await key('[data-rail-app="money"]', "End");
     expect(focused()).toBe("/demo/admin/settings");
-    await key('[data-rail-app="setup"]', "ArrowDown");
+    await key('[data-rail-app="setup"]', "ArrowRight");
+    expect(focused()).toBe("/demo");
+    await key('[data-rail-app="today"]', "ArrowLeft");
+    expect(focused()).toBe("/demo/admin/settings");
+    await key('[data-rail-app="setup"]', "Home");
     expect(focused()).toBe("/demo");
   });
 
-  it("offers to open a collapsed page list", async () => {
-    wrapper = mount(Rail, { props: { items, collapsed: true }, global });
-    await wrapper.find("[data-rail-expand]").trigger("click");
-    expect(wrapper.emitted("expand")).toHaveLength(1);
+  it("emits the chosen app", async () => {
+    wrapper = mount(Rail, { props: { items }, global: railGlobal });
+    await wrapper.find('[data-rail-app="money"]').trigger("click");
+    expect(wrapper.emitted("select")).toEqual([["money"]]);
   });
 });
 

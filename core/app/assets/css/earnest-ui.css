@@ -1474,6 +1474,34 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 }
 .glass-surface--hoverable:hover { box-shadow: var(--mat-hairline), var(--mat-shadow-3); }
 
+/* The desktop app rail (App/Rail.vue): Earnest's floating dock pill. A heavier
+   blur than the bar (24px, saturate 160%) so the chips read as sitting on glass
+   whatever scrolls under them; the fill is the `.chrome-float` ground the pill
+   also wears, a shade more opaque in dark where less light comes through. */
+.material-rail {
+	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) 88%, transparent);
+	-webkit-backdrop-filter: blur(24px) saturate(160%);
+	backdrop-filter: blur(24px) saturate(160%);
+	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
+}
+.dark .material-rail {
+	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) 90%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+	.material-rail,
+	.dark .material-rail {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: var(--chrome-float, var(--theme-bg-elevated));
+	}
+}
+@media (prefers-contrast: more) {
+	.material-rail {
+		outline: 1px solid var(--theme-text-muted);
+		outline-offset: -1px;
+	}
+}
+
 .material-solid {
 	background-color: var(--theme-card-bg);
 	border: 0;

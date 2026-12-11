@@ -46,4 +46,16 @@ describe("shell hit areas", () => {
     await radios[1]!.get(".appearance__swatch-hit").trigger("click");
     expect(setTintSwatch).toHaveBeenCalledOnce();
   });
+
+  it("each rail chip's link reaches the target minimum, and magnification only scales the chip", () => {
+    const src = readFileSync("app/components/App/Rail.vue", "utf8");
+    const item = src.match(/\.app-rail__item\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(item).toMatch(/min-width:\s*var\(--target-min/);
+    expect(item).toMatch(/min-height:\s*var\(--target-min/);
+    // Off for a finger and under reduced motion; the link only slides (translate).
+    expect(src).toMatch(/any-pointer: fine\) and \(prefers-reduced-motion: no-preference\)/);
+    const linkStyle = src.slice(src.indexOf("const linkStyle"), src.indexOf("const chipStyle"));
+    expect(linkStyle).toMatch(/translateX/);
+    expect(linkStyle).not.toMatch(/scale\(/);
+  });
 });

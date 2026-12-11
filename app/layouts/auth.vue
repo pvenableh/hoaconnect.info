@@ -49,8 +49,8 @@ const floorGroups = computed(() => shell.floorGroupsFor(shellBadges.value));
 const hasStrip = computed(() => !!shell.current && floorGroups.value.reduce((n, g) => n + g.items.length, 0) > 1);
 
 // The rail and strip are client-only (the server has no width). Until the window
-// is read, a signed-in community page holds their room at wide widths, so the
-// page does not jump when they arrive.
+// is read, a signed-in community page holds the strip's room at wide widths, so
+// the page does not jump when it arrives. The rail floats, so it holds none.
 const { measured } = useWidthClass();
 const shellPending = computed(() => !measured.value && !!user.value && !!route.params.slug);
 
@@ -175,17 +175,14 @@ onMounted(() => {
     :class="[
       immersive ? 'h-dvh overflow-hidden' : 'min-h-screen',
       shell.active && 'app-shell--rail',
-      shellPending && 'app-shell--pending',
       shellPending && hasStrip && 'app-shell--pending-strip',
     ]"
     :style="shellStyle"
   >
-    <!-- Past the rail, list and header for keyboard and screen reader users. -->
+    <!-- Past the rail, header and page strip for keyboard and screen reader users. -->
     <a href="#app-main" class="app-skip text-sm" @click.prevent="main?.focus()">Skip to content</a>
     <ClientOnly>
-      <div v-if="shell.active" class="app-shell__side" data-app-shell>
-        <AppRail :items="railItems" :active-id="shell.activeApp" />
-      </div>
+      <AppRail v-if="shell.active" :items="railItems" :active-id="shell.activeApp" />
     </ClientOnly>
     <AppNav />
 
@@ -337,16 +334,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* The rail is fixed at the left; the whole column, header included, starts
-   beside it. */
-.app-shell--rail {
-  --app-shell-w: 4.5rem;
-  padding-left: var(--app-shell-w);
-}
 @media (min-width: 1024px) {
-  .app-shell--pending {
-    padding-left: 4.5rem;
-  }
   /* The strip's box (App/FloorStrip.vue), under the header the page still draws itself. */
   .app-shell--pending-strip :deep(.page-header) {
     margin-bottom: calc(1.5rem + 4rem);
@@ -381,19 +369,10 @@ onMounted(() => {
 #app-main:focus {
   outline: none;
 }
+/* The rail floats at the bottom (App/Rail.vue: 0.75rem up, about 3.25rem
+   tall): pages, and an immersive page's composer, end clear of it. */
 .app-shell--rail .app-main--dock-pad {
-  padding-bottom: calc(2rem + var(--safe-bottom));
-}
-/* An immersive page runs to the foot: there is no tab bar to clear. */
-.app-shell--rail .app-main--dock-pad.min-h-0 {
-  padding-bottom: var(--safe-bottom);
-}
-.app-shell__side {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 40;
-  display: flex;
-  padding-left: var(--safe-left);
+  padding-bottom: calc(5rem + var(--safe-bottom));
 }
 /* Pages stop above the tab bar (its measured height, --app-dock-h), its 1rem
    offset and a 1rem breath; the rail shell above overrides this. */
