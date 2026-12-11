@@ -88,7 +88,10 @@ const orgLogoUrl = computed(() => {
 // by the org's module toggles (and show_board). This is the "everything in one
 // place" map: communications, documents, money, meetings, and the resident's own
 // household record, all a tap away. Mirrors the member dock/nav set.
-const showBoard = computed(() => organization.value?.show_board !== false);
+// Read where nav-gate reads it: the selected organization doesn't carry the flag,
+// so the tile stayed lit and led to a page that turned the resident away.
+const { activeHoa } = useActiveHoa();
+const showBoard = computed(() => (activeHoa.value as { show_board?: boolean } | null)?.show_board !== false);
 // Every section is shown so the resident sees the full shape of their portal;
 // modules the community hasn't enabled render greyed + non-navigating (a disabled
 // card mustn't link — module.global.ts would just bounce it back to the dashboard).
