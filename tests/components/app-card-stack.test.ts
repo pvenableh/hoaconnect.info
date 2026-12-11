@@ -1,5 +1,5 @@
 /**
- * HomeCardStack (docs/plan-home-hybrid.md step 9): every gesture has a key and
+ * AppCardStack (docs/plan-home-hybrid.md step 9): every gesture has a key and
  * a button, the peeks are inert, the edges belong to the system, and reduced
  * motion never loads GSAP.
  */
@@ -37,7 +37,7 @@ const items = [{ key: "a", title: "First" }, { key: "b", title: "Second" }, { ke
 const wrappers: ReturnType<typeof mount>[] = [];
 
 async function stack(props: Record<string, unknown> = {}) {
-  const CardStack = (await import("~/components/Home/CardStack.vue")).default;
+  const CardStack = (await import("~/components/App/CardStack.vue")).default;
   const w = mount(CardStack as any, {
     props: { items, label: "Needs you", ...props },
     slots: {
@@ -63,7 +63,7 @@ const key = async (el: Element, k: string, extra: KeyboardEventInit = {}) => {
   await flushPromises();
 };
 
-describe("HomeCardStack", () => {
+describe("AppCardStack", () => {
   it("names the region and the position", async () => {
     const w = await stack();
     expect(w.get("[data-testid=card-stack]").attributes("aria-label")).toBe("Needs you, 4 items");

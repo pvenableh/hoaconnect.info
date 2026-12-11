@@ -5,7 +5,7 @@
  * every hat; what fills it comes from the hats (ROLE_HOMES, tiles.ts).
  *
  *  - The stack: useHomeNeeds (the role's sources) → useNeeds (rank, Later,
- *    Undo, deferred instant writes) → HomeCardStack. A card's verb opens its
+ *    Undo, deferred instant writes) → AppCardStack. A card's verb opens its
  *    sheet (pay, vote, RSVP, sign, approve, see who, review), follows a link, or
  *    is an instant write with a 6 s Undo. Money never moves on a swipe: a right
  *    swipe on a sheet verb opens the sheet and the card springs back.
@@ -310,7 +310,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <slot name="before" />
 
     <ClientOnly>
-      <HomeCardStack
+      <AppCardStack
         :items="stackItems"
         label="Needs you"
         :loading="!needs.settled.value"
@@ -347,7 +347,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
         <template #hint>
           <p class="mt-2 px-1 text-xs t-text-muted" data-testid="home-swipe-hint">Swipe right to do it, left for later. The buttons do the same.</p>
         </template>
-      </HomeCardStack>
+      </AppCardStack>
       <template #fallback>
         <div class="space-y-2" aria-hidden="true">
           <div class="h-11" />

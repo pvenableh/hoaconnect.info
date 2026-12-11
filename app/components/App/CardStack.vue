@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T extends { key: string }">
 /**
- * HomeCardStack — a ranked pile of cards, one on top, swipe or tap to clear it
+ * AppCardStack — a ranked pile of cards, one on top, swipe or tap to clear it
  * (docs/plan-home-hybrid.md (b) "The stack", (c)). Generic: it knows nothing
  * about HOAs, needs or roles; the caller renders each card through slots and
  * decides what a verb means. Generalised from the stacks home's Stack.vue and

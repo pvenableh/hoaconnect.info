@@ -90,7 +90,7 @@ const stamp = computed(() => (props.item.verb.kind === "instant" ? props.item.ve
   background: var(--theme-text-muted);
 }
 /* The words that grow under the finger while the card is dragged
-   (CardStack sets data-swipe and --swipe-progress on the card). */
+   (AppCardStack sets data-swipe and --swipe-progress on the card). */
 .need-card__stamp {
   position: absolute;
   top: 14px;
