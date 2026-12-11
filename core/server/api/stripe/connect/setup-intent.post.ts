@@ -140,6 +140,16 @@ export default defineEventHandler(async (event) => {
       const c = await stripe.customers.retrieve(customerId, connected);
       if ((c as Stripe.DeletedCustomer).deleted) customerId = null;
     }
+    // Step 2 belongs to the customer step 1 made: the first save has no row to
+    // remember it by, so take it from the SetupIntent itself, after checking
+    // that this member in this community made it (its metadata).
+    if (setupIntentId && !customerId) {
+      const made = await stripe.setupIntents.retrieve(setupIntentId, connected);
+      if (made.metadata?.member_id !== memberId || made.metadata?.organization_id !== organizationId) {
+        throw createError({ statusCode: 403, message: 'That SetupIntent belongs to another customer' });
+      }
+      customerId = typeof made.customer === 'string' ? made.customer : (made.customer?.id ?? null);
+    }
     if (!customerId) {
       const customer = await stripe.customers.create(
         {

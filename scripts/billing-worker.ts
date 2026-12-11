@@ -712,6 +712,7 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
         html: buildEmailHtml({ ...base, appUrl: APP_URL, headerText: branding.headerText, footerImage: branding.footerImage, homepageUrl: branding.homepageUrl }),
         text: buildEmailText(base),
         orgId: org.id,
+        sandbox: MODE_FIELDS_ON && org.payments_test_mode === true,
       });
       if (r.owner) ownerDelivered = true;
       console.log(`   emailed autopay ${n.kind} → ${r.email}`);
@@ -883,6 +884,8 @@ async function sendViaSendgrid(msg: {
   html: string;
   text: string;
   orgId: string;
+  /** A test community's mail is validated by SendGrid and delivered to no one. */
+  sandbox?: boolean;
 }): Promise<void> {
   const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
@@ -897,6 +900,7 @@ async function sendViaSendgrid(msg: {
       ],
       categories: ["HOA Connect", "billing-reminder", `org:${msg.orgId}`],
       custom_args: { org_id: msg.orgId },
+      ...(msg.sandbox ? { mail_settings: { sandbox_mode: { enable: true } } } : {}),
       ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
     }),
   });
@@ -1035,6 +1039,7 @@ async function sendReminders(
           html: buildEmailHtml({ ...base, appUrl: APP_URL, headerText: branding.headerText, footerImage: branding.footerImage, homepageUrl: branding.homepageUrl }),
           text: buildEmailText(base),
           orgId: org.id,
+          sandbox: MODE_FIELDS_ON && org.payments_test_mode === true,
         });
         delivered = true;
         console.log(`   emailed ${who} <${email}> · ${stage} · ${money(total)}`);
