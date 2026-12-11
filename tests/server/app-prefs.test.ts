@@ -215,6 +215,23 @@ describe("home layout (plan-home-hybrid (d))", () => {
     expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs.home).toEqual({ hinted: true });
   });
 
+  it("records the backdrop choice, and a later choice of waves replaces it", async () => {
+    stored = { home: { hinted: true } };
+    body = { home: { ambient: "off" } };
+    await (await loadPatch())({});
+    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs.home).toEqual({ hinted: true, ambient: "off" });
+    ops = [];
+    stored = { home: { hinted: true, ambient: "off" } };
+    body = { home: { ambient: "waves" } };
+    await (await loadPatch())({});
+    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs.home).toEqual({ hinted: true, ambient: "waves" });
+  });
+
+  it("ignores an unknown backdrop", async () => {
+    body = { home: { ambient: "sparkles" } };
+    await expect((await loadPatch())({})).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it("sanitize keeps at most 50 communities, the newest", async () => {
     const orgs: Record<string, unknown> = {};
     for (let i = 0; i < 55; i++) orgs[`o${i}`] = { tiles: ["balance"], roles: ["owner"], at: new Date(Date.UTC(2026, 0, 1 + i)).toISOString() };

@@ -265,6 +265,21 @@ function onAddTile(key: TileKey) {
 }
 const barMax = (values: { value: number }[]) => Math.max(1, ...values.map((v) => v.value));
 
+/* ---- The ambient backdrop (owner decision ii, revised) ------------------ */
+// Behind the home for every role; the person turns it off (or picks the other
+// look) in tile edit mode, the home's one place for personal settings. Off on
+// low-end devices (html.lite); under reduced motion it holds still.
+const ambient = useHomeAmbient();
+const lite = ref(false);
+onMounted(() => (lite.value = document.documentElement.classList.contains("lite")));
+const showAmbient = computed(() => ambient.on.value && !lite.value);
+const ambientVariant = computed<"waves" | "orbs">(() => (ambient.style.value === "orbs" ? "orbs" : "waves"));
+const ambientItems = [
+  { value: "waves", label: "Waves" },
+  { value: "orbs", label: "Orbs" },
+  { value: "off", label: "Off" },
+];
+
 /* ---- What's new: the admin's Know rows ---------------------------------- */
 const know = computed(() =>
   roles.value.includes("admin") ? (stackApi.stacks.value.know ?? []).map((k) => ({ key: k.key, title: k.title, sub: k.sub ?? null, route: k.route ?? null })) : [],
@@ -274,7 +289,19 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 </script>
 
 <template>
-  <div class="home-page space-y-6" data-home-page :data-home-roles="roles.join(' ')">
+  <!-- `relative isolate`: the backdrop's negative z-index paints above this
+       element's ground and under every child, and never escapes to the shell. -->
+  <div
+    class="home-page relative isolate space-y-6"
+    :class="{ 'home-page--ambient': showAmbient }"
+    data-home-page
+    :data-home-roles="roles.join(' ')"
+  >
+    <!-- Calmed for the home: half the tuned alpha and half again as slow, so it
+         stays behind the springing cards rather than competing with them. -->
+    <ClientOnly>
+      <HomeAmbientBackground v-if="showAmbient" :variant="ambientVariant" :intensity="0.5" :pace="1.5" />
+    </ClientOnly>
     <!-- allow-page-eyebrow: none; the community's name is the nav's first line. -->
     <AppPageHeader eyebrow="" :title="title" :description="headerLine">
       <template #actions><slot name="actions" /></template>
@@ -366,6 +393,16 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
             </template>
           </template>
         </HomeTileRow>
+        <div v-if="tiles.editing.value" class="mt-4 flex flex-wrap items-center justify-between gap-3" data-testid="home-ambient-control">
+          <span class="text-sm t-text-secondary">Background</span>
+          <AppSegmentedControl
+            :model-value="ambient.style.value"
+            :items="ambientItems"
+            size="sm"
+            label="Home background"
+            @update:model-value="(v: string) => ambient.set(v as 'waves' | 'orbs' | 'off')"
+          />
+        </div>
         <HomeTileCatalogSheet v-model:open="catalogOpen" :catalog="tiles.offer.value.catalog" :tiles="tiles.tiles.value" :at-cap="tiles.atCap.value" @add="onAddTile" />
       </section>
     </ClientOnly>
@@ -426,6 +463,21 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 </template>
 
 <style scoped>
+/*
+ * Text that sits on the page ground rather than on a card. The accent and muted
+ * colours clear AA on the plain ground with little to spare (4.58:1 and 4.98:1
+ * in light), so any tint under them fails; with the backdrop on, they take the
+ * secondary text colour (4.73:1 with every band stacked at full alpha, 6.1:1 at
+ * the home's half alpha) and the two text links the primary one. Inside a card
+ * nothing changes: cards are opaque.
+ */
+.home-page--ambient :deep(:is(.t-eyebrow, .type-micro, .t-text-muted, .page-header__description):not(.ios-card *, [role="dialog"] *)) {
+  color: var(--theme-text-secondary);
+}
+.home-page--ambient :deep(:is([data-testid="card-stack-fan"], .tile-row__edit)) {
+  color: var(--theme-text-primary);
+}
+
 .home-page__bars {
   display: inline-flex;
   align-items: flex-end;

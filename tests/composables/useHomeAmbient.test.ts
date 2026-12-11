@@ -4,6 +4,7 @@ import {
   normalizeAmbient,
   nextAmbient,
   readStoredAmbient,
+  resolveAmbient,
   type AmbientStyle,
 } from "../../core/app/composables/useHomeAmbient";
 
@@ -22,9 +23,17 @@ vi.stubGlobal("localStorage", {
   setItem: (k: string, v: string) => void store.set(k, v),
 });
 
+// The account's app_prefs (useAccountAppPrefs) and the PATCH that records a choice.
+let accountPrefs: { value: any };
+const patches: unknown[] = [];
+vi.stubGlobal("$fetch", async (_url: string, opts: { body: unknown }) => void patches.push(opts.body));
+vi.stubGlobal("useAccountAppPrefs", () => ({ prefs: accountPrefs, settled: { value: true }, load: () => {} }));
+
 beforeEach(() => {
   store.clear();
   readyCallbacks.length = 0;
+  patches.length = 0;
+  accountPrefs = ref(null);
 });
 
 describe("normalizeAmbient", () => {
@@ -56,7 +65,29 @@ describe("useHomeAmbient", () => {
     expect(a.on.value).toBe(true);
   });
 
-  it("persists the choice so the preference is per-device", () => {
+  it("an account choice wins over the device, and the device keeps a copy", async () => {
+    store.set("hoa.home.ambient", "orbs");
+    const a = useHomeAmbient();
+    accountPrefs.value = { home: { ambient: "off" } };
+    await nextTick();
+    expect(a.style.value).toBe("off");
+    expect(store.get("hoa.home.ambient")).toBe("off");
+  });
+
+  it("with no account choice, the device's own stands", () => {
+    expect(resolveAmbient(undefined, "orbs")).toBe("orbs");
+    expect(resolveAmbient("waves", "orbs")).toBe("waves");
+    expect(resolveAmbient("sparkles", "off")).toBe("off");
+  });
+
+  it("a choice is recorded on the account", () => {
+    const a = useHomeAmbient();
+    accountPrefs.value = { home: { hinted: true } };
+    a.set("off");
+    expect(accountPrefs.value.home).toEqual({ hinted: true, ambient: "off" });
+  });
+
+  it("persists the choice on the device too", () => {
     const a = useHomeAmbient();
     a.set("orbs");
     expect(store.get("hoa.home.ambient")).toBe("orbs");
