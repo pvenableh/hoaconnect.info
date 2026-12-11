@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RequestRow } from "#core/app/composables/useRequests";
-import { getWorkflow, getStateMeta } from "#core/app/config/requestWorkflows";
+import { getWorkflow, getStateMeta, requestStateTone } from "#core/app/config/requestWorkflows";
 
 const props = defineProps<{
   requests: RequestRow[];
@@ -40,8 +40,9 @@ const accentClass: Record<string, string> = {
   sky: "bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200",
 };
 
-const accentTone = (accent: string | undefined) =>
-  accent === "red" ? "bad" : accent === "amber" || accent === "orange" ? "warn" : accent === "sky" || accent === "violet" ? "info" : "neutral";
+// The dot speaks for the request's state (waiting, resolved), not its type:
+// the type already has its icon.
+const stateTone = (r: RequestRow) => requestStateTone(r.type, (r.metadata?.workflow_state as string) || undefined);
 
 const stateLabel = (r: RequestRow) =>
   getStateMeta(r.type, (r.metadata?.workflow_state as string) || undefined).label;
@@ -60,75 +61,95 @@ const formatDate = (s: string | null | undefined) =>
 </script>
 
 <template>
+  <!-- One grouped inset list (docs/plan-ux-rollout.md W1.3): the parent gives no
+       card; the skeleton and the empty states bring their own. -->
   <div>
-    <WidgetRowSkeleton v-if="loading" :rows="5" avatar-shape="square" />
+    <div v-if="loading" class="ios-card p-2">
+      <WidgetRowSkeleton :rows="5" avatar-shape="square" />
+    </div>
 
     <!-- `filtered` is set by a parent whose filters (not an empty queue) emptied
          the list; first run is the default. CTAs come in through #empty-actions. -->
-    <AppEmptyState
-      v-else-if="!requests.length && filtered"
-      variant="search"
-      title="No requests match these filters"
-      description="Try a different type or status."
-      size="sm"
-    />
+    <div v-else-if="!requests.length && filtered" class="ios-card">
+      <AppEmptyState
+        variant="search"
+        title="No requests match these filters"
+        description="Try a different type or status."
+        size="sm"
+      />
+    </div>
 
-    <AppEmptyState
-      v-else-if="!requests.length"
-      icon="lucide:clipboard-list"
-      :title="emptyTitle ?? 'Track community requests'"
-      :description="emptyDescription ?? 'Maintenance, review and complaint requests all land here.'"
-      :steps="[
-        'Pick the type of request',
-        'Describe what is needed',
-        'Follow updates here as it moves along',
-      ]"
-      size="sm"
-    >
-      <template v-if="$slots['empty-actions']" #actions>
-        <slot name="empty-actions" />
-      </template>
-    </AppEmptyState>
+    <div v-else-if="!requests.length" class="ios-card">
+      <AppEmptyState
+        icon="lucide:clipboard-list"
+        :title="emptyTitle ?? 'Track community requests'"
+        :description="emptyDescription ?? 'Maintenance, review and complaint requests all land here.'"
+        :steps="[
+          'Pick the type of request',
+          'Describe what is needed',
+          'Follow updates here as it moves along',
+        ]"
+        size="sm"
+      >
+        <template v-if="$slots['empty-actions']" #actions>
+          <slot name="empty-actions" />
+        </template>
+      </AppEmptyState>
+    </div>
 
-    <StaggerList
-      v-else
-      :items="requests"
-      tag="ul"
-      item-tag="li"
-      class="divide-y divide-black/[0.06] dark:divide-white/[0.08]"
-      v-slot="{ item: r }"
-    >
+    <AppGroupedList v-else as="ul" data-testid="request-list">
+      <li v-for="r in requests" :key="r.id">
         <NuxtLink
           :to="`${basePath}/${r.id}`"
-          class="flex items-center gap-3 px-3 py-3 hover:t-bg-subtle rounded-xl transition-colors"
+          class="request-row ios-press"
+          data-record-row
           @click="openRow(r, $event)"
         >
-          <div
-            class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+          <span
+            class="request-row__icon"
             :class="accentClass[getWorkflow(r.type).accent] || 't-bg-subtle t-text-secondary'"
+            aria-hidden="true"
           >
-            <Icon :name="getWorkflow(r.type).icon" class="w-4.5 h-4.5" />
-          </div>
+            <Icon :name="getWorkflow(r.type).icon" class="size-4" />
+          </span>
 
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-2">
-              <p class="font-medium t-text truncate">{{ r.title }}</p>
-              <span
-                v-if="r.priority === 'urgent'"
-                class="text-[10px] font-semibold text-red-600 uppercase"
-              >Urgent</span>
-            </div>
-            <p class="text-xs t-text-muted truncate">
-              {{ getWorkflow(r.type).label }}
-              <template v-if="personName(r.assigned_to)"> · {{ personName(r.assigned_to) }}</template>
-            </p>
-          </div>
+          <span class="min-w-0 flex-1">
+            <span class="type-card block truncate">{{ r.title }}</span>
+            <span class="type-meta block truncate">
+              <span v-if="r.priority === 'urgent'" class="font-semibold text-destructive">Urgent · </span>{{ getWorkflow(r.type).label }}<template v-if="personName(r.assigned_to)"> · {{ personName(r.assigned_to) }}</template> · {{ formatDate(r.date_updated || r.date_created) }}
+            </span>
+          </span>
 
-          <div class="flex flex-col items-end gap-1 flex-shrink-0">
-            <AppStatusDot :tone="accentTone(getWorkflow(r.type).accent)" :label="stateLabel(r)" />
-            <span class="text-xs t-text-muted">{{ formatDate(r.date_updated || r.date_created) }}</span>
-          </div>
+          <AppStatusDot class="shrink-0" :tone="stateTone(r)" :label="stateLabel(r)" />
+          <Icon name="lucide:chevron-right" class="size-4 shrink-0 t-text-muted" aria-hidden="true" />
         </NuxtLink>
-    </StaggerList>
+      </li>
+    </AppGroupedList>
   </div>
 </template>
+
+<style scoped>
+/* AppGroupedRow's shape, with the type's icon leading and the state trailing. */
+.request-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+  color: inherit;
+  text-decoration: none;
+}
+.request-row__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+}
+@media (hover: hover) {
+  .request-row:hover {
+    background: var(--theme-bg-secondary);
+  }
+}
+</style>

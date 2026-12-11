@@ -44,14 +44,11 @@ const onCreated = async (id: string) => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Requests" description="Questions for your community, maintenance, architectural review and complaints.">
-        <template #actions>
-          <AppButton class="rounded-md" @click="showNew = !showNew">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
-            New request
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Requests"
+        description="Questions for your community, maintenance, architectural review and complaints."
+        :primary="{ label: 'New request', icon: 'lucide:plus', testid: 'requests-new', onSelect: () => (showNew = true) }"
+      />
 
       <AppBottomSheet v-model:open="showNew" title="New request">
         <RequestsRequestForm
@@ -62,18 +59,16 @@ const onCreated = async (id: string) => {
         />
       </AppBottomSheet>
 
-      <div class="ios-card p-2">
-        <!-- This list holds only the requests the viewer sent (a board member
-             included), so the empty state says so. The header's New request is
-             the one way in; the empty state does not repeat it. -->
-        <RequestsRequestList
-          :requests="requests || []"
-          :base-path="basePath"
-          :loading="pending"
-          empty-title="No requests from you yet"
-          empty-description="The ones you send show up here."
-        />
-      </div>
+      <!-- This list holds only the requests the viewer sent (a board member
+           included), so the empty state says so. The header's New request is
+           the one way in; the empty state does not repeat it. -->
+      <RequestsRequestList
+        :requests="requests || []"
+        :base-path="basePath"
+        :loading="pending"
+        empty-title="No requests from you yet"
+        empty-description="The ones you send show up here."
+      />
     </PageContainer>
   </div>
 </template>

@@ -129,18 +129,16 @@ const createViolation = async () => {
         </Select>
       </div>
 
-      <div class="ios-card p-2">
-        <RequestsRequestList
-          :requests="filtered"
-          :base-path="basePath"
-          :loading="pending"
-          :filtered="!!requests?.length"
-        >
-          <template v-if="canCreateViolation" #empty-actions>
-            <AppButton class="rounded-md" @click="openNew">New violation</AppButton>
-          </template>
-        </RequestsRequestList>
-      </div>
+      <RequestsRequestList
+        :requests="filtered"
+        :base-path="basePath"
+        :loading="pending"
+        :filtered="!!requests?.length"
+      >
+        <template v-if="canCreateViolation" #empty-actions>
+          <AppButton class="rounded-md" @click="openNew">New violation</AppButton>
+        </template>
+      </RequestsRequestList>
     </PageContainer>
 
     <AppBottomSheet
