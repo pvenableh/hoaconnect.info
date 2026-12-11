@@ -58,6 +58,8 @@ export interface SpaceListFilters {
   status?: SpaceStatus | null;
   unit?: string | null;
   q?: string | null;
+  /** "1": only the caller's own units' spaces, even for someone who runs them. */
+  mine?: "1" | null;
 }
 
 export interface SpaceDetail {

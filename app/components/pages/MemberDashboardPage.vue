@@ -408,7 +408,8 @@ const householdStats = computed(() => ({
 
 // "Your spaces" (docs/spec-spaces.md, "Pages" › Member dashboard): the labels
 // of the spaces assigned to the caller's units, from the spaces route (which
-// gives a member only their own), linking to the Spaces page.
+// gives only their own with `mine`, though a board seat runs every space),
+// linking to the Spaces page.
 const spacesEnabled = computed(() => isEnabled("spaces"));
 const { list: listSpaces } = useSpaces();
 const { data: mySpaceLabels } = await useAsyncData(
@@ -416,7 +417,7 @@ const { data: mySpaceLabels } = await useAsyncData(
   async () => {
     if (!orgId.value || !spacesEnabled.value) return [] as string[];
     try {
-      return (await listSpaces()).spaces.map((s) => s.label);
+      return (await listSpaces({ mine: "1" })).spaces.map((s) => s.label);
     } catch {
       return [] as string[];
     }
@@ -447,8 +448,20 @@ const MEMBER_NEEDS = ["balance-due", "votes", "my-requests", "notices", "forms-t
 const MEMBER_GLANCE = ["paid-ring", "balance-sparkline", "next-meeting", "request-status-track", "next-event"];
 const memberNeeds = computed(() => homeBands.value.needs.some((k) => MEMBER_NEEDS.includes(k)));
 const memberGlance = computed(() => homeBands.value.glance.some((k) => MEMBER_GLANCE.includes(k)));
-const otherNeeds = computed(() => ["approvals", "my-tasks", "delegated-queue"].some((k) => homeBands.value.needs.includes(k as any)));
-const otherGlance = computed(() => ["arrears-meter", "team-ring", "community-load"].some((k) => homeBands.value.glance.includes(k as any)));
+// The board's money: approvals go with payments or expenses (as the nav's Approvals
+// entry), its glance with payments, and the vendor strip with vendors.
+const boardApprovalsShown = computed(
+  () => (homeBands.value.needs as string[]).includes("approvals") && (isEnabled("payments") || isEnabled("expenses")),
+);
+const boardGlanceShown = computed(
+  () => (homeBands.value.glance as string[]).includes("arrears-meter") && (isEnabled("payments") || isEnabled("vendors")),
+);
+const otherNeeds = computed(
+  () => boardApprovalsShown.value || ["my-tasks", "delegated-queue"].some((k) => homeBands.value.needs.includes(k as any)),
+);
+const otherGlance = computed(
+  () => boardGlanceShown.value || ["team-ring", "community-load"].some((k) => homeBands.value.glance.includes(k as any)),
+);
 const has = {
   needs: (k: string) => (homeBands.value.needs as string[]).includes(k),
   glance: (k: string) => (homeBands.value.glance as string[]).includes(k),
@@ -459,7 +472,7 @@ const has = {
 const needsListShown = computed(
   () =>
     needsLoading.value ||
-    has.needs("approvals") ||
+    boardApprovalsShown.value ||
     (has.needs("balance-due") && nextByKind("dues").length > 0) ||
     (has.needs("votes") && nextByKind("poll").length > 0) ||
     !(has.needs("my-requests") && (homeRequests.value?.length ?? 0) > 0)
@@ -844,7 +857,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
         >
           <template #needs>
             <HomeManagerQueue v-if="has.needs('delegated-queue')" :role-context="roleContext" />
-            <HomeBoardNeeds v-if="has.needs('approvals')" />
+            <HomeBoardNeeds v-if="boardApprovalsShown" />
             <HomeAckPending v-if="roleContext.hats.board" :organization-id="orgId" />
             <HomeFormTracking v-if="roleContext.hats.board" :organization-id="orgId" />
             <HomeAcknowledge :organization-id="orgId" :swipe="has.acts('swipe-acknowledge')" />
@@ -881,7 +894,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
                     Loading…
                   </li>
                   <li
-                    v-else-if="!has.needs('approvals') && !(has.needs('balance-due') && nextByKind('dues').length) && !(has.needs('votes') && nextByKind('poll').length)"
+                    v-else-if="!boardApprovalsShown && !(has.needs('balance-due') && nextByKind('dues').length) && !(has.needs('votes') && nextByKind('poll').length)"
                     class="px-4 py-3 text-sm t-text-muted"
                   >
                     Nothing needs you right now.
@@ -933,7 +946,7 @@ function formatBoardTermDate(dateString: string | null | undefined): string {
 
           <template #glance>
             <HomeManagerGlance v-if="has.glance('community-load')" :role-context="roleContext" />
-            <HomeBoardGlance v-if="has.glance('arrears-meter')" />
+            <HomeBoardGlance v-if="boardGlanceShown" />
             <HomeTeamGlance v-if="has.glance('team-ring')" :tasks="myTasks" :loading="myTasksLoading" />
             <div v-if="memberGlanceShown" class="space-y-3">
               <h2 v-if="!otherGlance" class="t-eyebrow">At a glance</h2>

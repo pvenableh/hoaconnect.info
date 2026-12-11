@@ -1,5 +1,5 @@
 /**
- * GET /api/org/spaces?orgId=…|slug=…[&type=…&map=…&status=…&unit=…&q=…] —
+ * GET /api/org/spaces?orgId=…|slug=…[&type=…&map=…&status=…&unit=…&q=…&mine=1] —
  * the community's spaces (docs/spec-spaces.md, "Routes").
  *
  *   member  the spaces currently assigned to a unit they currently occupy:
@@ -12,6 +12,9 @@
  *           vehicles use it; filtered by `type` (an id,
  *           or "none"), `map` (an id, or "none"), `status`, `unit` (an id) and
  *           `q` (label or unit number, case ignored).
+ *
+ * `mine=1` answers a runner as a member: only their own units' spaces (the
+ * resident home's "Your spaces").
  *
  * Sorted by label as people read them ("P-2" before "P-10"). One request:
  * the spaces, the open assignments and the vehicles on spaces ride with the
@@ -34,8 +37,9 @@ export default defineEventHandler(async (event) => {
   const startsOn = startsOnBySpace(rows.open);
   const vehicles = vehiclesBySpace(rows.vehicles, rows.spaces);
 
-  if (!viewer.runs) {
-    const spaces = (rows.spaces ?? []).map((s) => spaceOutFor(s, viewer, startsOn, vehicles)).filter((s): s is SpaceOut => !!s);
+  if (!viewer.runs || q.mine === "1") {
+    const self = { ...viewer, runs: false };
+    const spaces = (rows.spaces ?? []).map((s) => spaceOutFor(s, self, startsOn, vehicles)).filter((s): s is SpaceOut => !!s);
     return { spaces: spaces.sort(byLabel), canRun: false };
   }
 

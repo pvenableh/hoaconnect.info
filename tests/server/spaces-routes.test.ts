@@ -197,6 +197,22 @@ describe("a runner's spaces", () => {
     expect(spaces.find((s: any) => s.id === "s-bike")).toMatchObject({ status: "out_of_service", type: { id: "t-old", label: "Carport" }, map: null, unit: null, starts_on: null });
   });
 
+  it("mine=1: only their own unit's spaces, as a member reads them", async () => {
+    state.who = WHO.owner;
+    const asMember = await list();
+    expect(asMember.spaces.length).toBeGreaterThan(0);
+
+    const link = state.db.hoa_member_units!.find((l) => l.unit_id === "u101")!;
+    const boardMember = state.db.hoa_members!.find((m) => m.user === WHO.board.userId)!;
+    state.db.hoa_member_units!.push({ ...link, id: "l-board", member_id: boardMember.id });
+    state.who = WHO.board;
+    expect((await list()).spaces).toHaveLength(9);
+    expect(await list({ mine: "1" })).toEqual(asMember);
+
+    state.who = WHO.admin;
+    expect((await list({ mine: "1" })).spaces).toEqual([]);
+  });
+
   it("a vehicle count per space: the holding unit's live vehicles only", async () => {
     const { spaces } = await list();
     const counts = Object.fromEntries(spaces.map((s: any) => [s.label, s.vehicle_count]));
