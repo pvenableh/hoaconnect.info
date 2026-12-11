@@ -48,7 +48,8 @@ export function useHomeShell() {
   const hour = ref<number | null>(null);
   onMounted(() => (hour.value = new Date().getHours()));
   const title = computed(() => {
-    const first = (user.value as { first_name?: string | null } | null)?.first_name ?? null;
+    const u = user.value as { firstName?: string | null; first_name?: string | null } | null;
+    const first = u?.firstName ?? u?.first_name ?? null;
     return hour.value === null ? (first ? `Hello, ${first}` : "Today") : greetingFor(hour.value, first);
   });
 
