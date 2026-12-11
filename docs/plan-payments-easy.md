@@ -266,7 +266,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☑ `26ef0944`; walked: card and bank test payments |
 | 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☑ `5446b0ea` |
 | 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☑ `381d56c1`; worker dry run clean, live autopay path first exercised in 1.11 |
-| 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☐ |
+| 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☑ `e304a933`; walked, save not exercised |
 | 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☐ |
 | 9 | 1.11 | Sonnet | Test users and reset | ☐ |
 | 10 | 1.8 | Opus | Books check | ☐ |
@@ -285,6 +285,8 @@ Notes for 1.9 (conductor):
   No email to the owner on the first autopay failure (only on the stop after the retry): §10 item 5 and 1.4 want one.
   A notice counts as sent only when the email goes out, so autopay never runs without a SendGrid key: 1.11 needs a test
   email path for its autopay walk. The worker's send/run path has no tests: 1.9 adds them.
+- From 1.6: the late-fee form's save to Directus was not walked (demo data left alone): 1.11 saves it on the test
+  community. The pay sheet's no-fee line shows only when there is a fee.
 
 ### Phase 2 — The owner's money screen
 
