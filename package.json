@@ -136,6 +136,7 @@
     "create:receivables": "dotenv -- tsx scripts/create-receivables.ts",
     "create:bank": "dotenv -- tsx scripts/create-bank-feed.ts",
     "add:payment-names": "dotenv -- tsx scripts/add-payment-names.ts",
+    "snapshot:layout": "dotenv -- tsx scripts/snapshot-directus-layout.ts",
     "create:quickbooks": "dotenv -- tsx scripts/create-quickbooks.ts",
     "create:financial-reports": "dotenv -- tsx scripts/create-financial-reports.ts",
     "create:governance": "dotenv -- tsx scripts/create-governance-collection.ts",

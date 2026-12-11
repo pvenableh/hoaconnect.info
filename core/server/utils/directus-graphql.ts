@@ -14,14 +14,17 @@
  * m2o compares `{ id: ... }`, and `deep` becomes arguments on the nested field.
  * GraphQL also sends a decimal as a number (100) where REST sends text
  * ("100.00"), so decimals go back to text at their column's scale. The
- * relations and the decimal scales come from one `/graphql/system` read, made
- * in the background and kept for ten minutes;
- * until it is ready, or if GraphQL refuses a query, the specs run as parallel
- * REST reads (today's behaviour), so the batch is never slower or wronger
- * than the reads it replaces. Related primary keys are assumed to be `id`.
+ * relations and the decimal scales come from the layout saved with the code
+ * (pnpm snapshot:layout), then from a `/graphql/system` read made in the
+ * background a minute after an instance starts and every half hour after
+ * (LAYOUT_TIMING). If GraphQL refuses a query, the specs run as parallel
+ * REST reads, so the batch is never wronger than the reads it replaces.
+ * Related primary keys are assumed to be `id`.
  */
 import { aggregate, readItems } from "@directus/sdk";
 import { directusFetch } from "#core/server/utils/directus-fetch";
+import { LAYOUT_QUERY, layoutOf, type DirectusLayout } from "#core/server/utils/directus-layout";
+import savedLayout from "#core/server/generated/directus-layout.json";
 
 export interface ReadSpec {
   collection: string;
@@ -64,8 +67,22 @@ export interface RelationMap {
   fields?: Map<string, Set<string>>;
 }
 
-const RELATIONS_TTL_MS = 10 * 60_000;
-let relations: { map: RelationMap; at: number } | null = null;
+/**
+ * Where the map comes from. A new server instance starts from the layout saved
+ * with the code (pnpm snapshot:layout) and reads the live one later: the read
+ * is ~300 KB and enough work that Directus turned other requests away "under
+ * pressure" when it ran in an instance's first, busiest moments. The live read
+ * then repeats every half hour, so a schema change made since the save is seen
+ * within about a minute of a start and half an hour after that. A failed read
+ * waits a little before the next try rather than trying on every request.
+ */
+export const LAYOUT_TIMING = {
+  /** After an instance's first batch, before its first live read; plus up to half again, so instances started together spread out. */
+  firstReadMs: 60_000,
+  refreshMs: 30 * 60_000,
+  retryMs: 2 * 60_000,
+};
+let relations: { map: RelationMap; nextReadAt: number } | null = null;
 let loading: Promise<void> | null = null;
 
 /**
@@ -93,29 +110,56 @@ export function relationMapOf(rows: readonly any[], fields: readonly any[] = [],
   return allFields ? { m2o, o2m, decimals, fields: known } : { m2o, o2m, decimals };
 }
 
+/** The map from a saved or freshly read layout: it lists the whole schema, so a field missing from it does not exist. */
+export function relationMapFromLayout(layout: DirectusLayout): RelationMap {
+  return {
+    m2o: new Map(Object.entries(layout.m2o)),
+    o2m: new Map(Object.entries(layout.o2m)),
+    decimals: new Map(Object.entries(layout.decimals)),
+    fields: new Map(Object.entries(layout.fields).map(([c, f]) => [c, new Set(f)])),
+  };
+}
+
 function loadRelations(): void {
   if (loading) return;
   const config = useRuntimeConfig();
   loading = fetch(`${config.directus.url}/graphql/system`, {
     method: "POST",
     headers: { Authorization: `Bearer ${config.directus.staticToken}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      query: "{ relations { collection field related_collection meta { one_field } } fields { collection field type schema { numeric_scale } } }",
-    }),
+    body: JSON.stringify({ query: LAYOUT_QUERY }),
   })
     .then(async (r) => {
       const body = (await r.json()) as any;
       if (!r.ok || body?.errors?.length || !body?.data?.relations) throw new Error(`schema read ${r.status}`);
-      relations = { map: relationMapOf(body.data.relations, body.data.fields ?? [], true), at: Date.now() };
+      relations = {
+        map: relationMapFromLayout(layoutOf(body.data.relations, body.data.fields ?? [])),
+        nextReadAt: Date.now() + LAYOUT_TIMING.refreshMs,
+      };
     })
-    .catch((e) => console.warn("[directus-graphql] schema read failed; using REST:", e?.message ?? e))
+    .catch((e) => {
+      console.warn("[directus-graphql] layout read failed; keeping the one in use:", e?.message ?? e);
+      if (relations) relations.nextReadAt = Date.now() + LAYOUT_TIMING.retryMs;
+    })
     .finally(() => (loading = null));
 }
 
-/** The schema map if it is loaded (refreshing it in the background when stale), else null. */
+/**
+ * The schema map: the saved layout until the live one has been read, and the
+ * live one after. Reads the live layout in the background, never while a
+ * request waits, and never in an instance's first minute.
+ */
 function currentRelations(): RelationMap | null {
-  if (!relations || Date.now() - relations.at > RELATIONS_TTL_MS) loadRelations();
-  return relations?.map ?? null;
+  const now = Date.now();
+  if (!relations) {
+    const wait = LAYOUT_TIMING.firstReadMs * (1 + Math.random() * 0.5);
+    relations = { map: relationMapFromLayout(savedLayout as DirectusLayout), nextReadAt: now + wait };
+    // Read on time even if no batch comes then; an instance that is paused
+    // meanwhile reads at its next batch instead (below).
+    (setTimeout(loadRelations, wait) as unknown as { unref?: () => void }).unref?.();
+  } else if (now >= relations.nextReadAt) {
+    loadRelations();
+  }
+  return relations.map;
 }
 
 // ── Query building (pure; exported for tests) ────────────────────────────────
