@@ -101,7 +101,7 @@ useCreateIntent("channel", () => {
     :class="embedded ? 'channels-workspace--embedded' : 'h-full'"
     data-channels-workspace
   >
-    <!-- Roster. On a phone it is one pane at a time: with no channel open the
+    <!-- Roster. On a phone it is one pane at a time (grouped swipe rows, W2.1): with no channel open the
          roster takes the whole width, and with one open the thread does, its
          own back button returning here. -->
     <aside
@@ -157,7 +157,7 @@ useCreateIntent("channel", () => {
         </div>
       </div>
 
-      <div class="flex-1 overflow-y-auto px-2 pb-4 min-h-0">
+      <div class="flex-1 overflow-y-auto px-4 md:px-2 pb-4 min-h-0">
         <!-- Searching: matches across every channel, in place of the list. -->
         <div v-if="searchQuery.trim()" class="pt-1" data-channels-search-results>
           <p class="px-3 pt-1.5 pb-1 type-micro t-text-muted">Messages</p>

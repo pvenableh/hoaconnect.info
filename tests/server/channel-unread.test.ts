@@ -155,6 +155,8 @@ describe("bucket 1 — channels with a read cursor", () => {
 
     const res = await run();
     expect(res.channels.muted.count).toBe(2);
+    // The roster's swipe offers Unmute from this flag (W2.1).
+    expect(res.channels.muted.muted).toBe(true);
     expect(res.total).toBe(1);
   });
 

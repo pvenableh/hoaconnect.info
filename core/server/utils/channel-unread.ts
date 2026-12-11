@@ -40,6 +40,8 @@ import { accessSnapshotSpecs } from "./access-snapshot";
 export interface ChannelUnread {
   count: number;
   lastReadAt: string | null;
+  /** Present (true) only when the caller muted the channel: the roster's Mute / Unmute. */
+  muted?: true;
 }
 
 export interface UnreadResult {
@@ -194,7 +196,7 @@ export function unreadFrom(
   let total = 0;
   live.forEach((c, i) => {
     const count = Number(counts[`b1_${i}`]?.[0]?.count ?? 0) || 0;
-    channels[c.channelId] = { count, lastReadAt: c.lastReadAt };
+    channels[c.channelId] = { count, lastReadAt: c.lastReadAt, ...(c.muted ? { muted: true as const } : {}) };
     // Muted reports its count but never demands attention.
     if (!c.muted) total += count;
   });

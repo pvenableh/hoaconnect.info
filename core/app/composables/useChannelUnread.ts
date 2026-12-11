@@ -27,6 +27,8 @@
 export interface ChannelUnread {
   count: number;
   lastReadAt: string | null;
+  /** True when the caller muted the channel (the server sends it only then). */
+  muted?: boolean;
 }
 
 interface UnreadState {
@@ -76,29 +78,44 @@ export function useChannelUnread() {
    * cross-device, but the badge should clear the instant you open the channel,
    * not a request later.
    */
-  async function markRead(channelId?: string | null, at?: string | null): Promise<void> {
+  async function markRead(
+    channelId?: string | null,
+    at?: string | null,
+    opts: { keepalive?: boolean } = {}
+  ): Promise<void> {
     if (!channelId) return;
     const existing = state.value.channels[channelId];
     const stamp = at || new Date().toISOString();
-    if (existing?.count) {
-      state.value = {
-        channels: { ...state.value.channels, [channelId]: { count: 0, lastReadAt: stamp } },
-        total: Math.max(0, state.value.total - existing.count),
-      };
-    } else {
-      state.value = {
-        channels: { ...state.value.channels, [channelId]: { count: 0, lastReadAt: stamp } },
-        total: state.value.total,
-      };
-    }
+    // A muted channel was never in the total, so reading it takes nothing off.
+    const taken = existing?.count && !existing.muted ? existing.count : 0;
+    state.value = {
+      channels: { ...state.value.channels, [channelId]: { ...existing, count: 0, lastReadAt: stamp } },
+      total: Math.max(0, state.value.total - taken),
+    };
     try {
       await $fetch(`/api/hoa/channels/${channelId}/read`, {
         method: "POST",
         body: { last_read_at: stamp },
+        // A write flushed as the page goes away must outlive it.
+        ...(opts.keepalive ? { keepalive: true } : {}),
       });
     } catch {
       // Non-fatal — the next refresh reconciles against the server's cursor.
     }
+  }
+
+  /**
+   * Record a mute the server has accepted, without a refetch: the flag on the
+   * row, and the channel's count in or out of the total.
+   */
+  function setMuted(channelId: string, muted: boolean): void {
+    const existing = state.value.channels[channelId] ?? { count: 0, lastReadAt: null };
+    if (!!existing.muted === muted) return;
+    const delta = muted ? -existing.count : existing.count;
+    state.value = {
+      channels: { ...state.value.channels, [channelId]: { ...existing, muted } },
+      total: Math.max(0, state.value.total + delta),
+    };
   }
 
   /**
@@ -158,7 +175,10 @@ export function useChannelUnread() {
   const lastReadAtFor = (channelId?: string | null): string | null =>
     channelId ? state.value.channels[channelId]?.lastReadAt || null : null;
 
+  const mutedFor = (channelId?: string | null): boolean =>
+    channelId ? !!state.value.channels[channelId]?.muted : false;
+
   const total = computed(() => state.value.total);
 
-  return { state, refresh, markRead, watchLive, countFor, lastReadAtFor, total };
+  return { state, refresh, markRead, setMuted, watchLive, countFor, lastReadAtFor, mutedFor, total };
 }
