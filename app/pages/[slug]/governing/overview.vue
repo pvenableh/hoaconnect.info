@@ -135,7 +135,7 @@ const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/s
                     :href="entry.reference.url"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="t-text-accent underline"
+                    class="app-hit t-text-accent underline"
                   >
                     {{ entry.reference.code }}
                   </a>

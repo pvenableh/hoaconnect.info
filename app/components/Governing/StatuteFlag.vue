@@ -187,7 +187,7 @@ const saveEdit = async () => {
         <dt class="type-micro t-text-muted">Citation</dt>
         <dd v-if="flag.statute_citation" class="type-body t-text">{{ flag.statute_citation }}</dd>
         <dd v-for="reference in flag.references" :key="reference.id" class="type-meta t-text-muted flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
-          <a v-if="reference.url" :href="reference.url" target="_blank" rel="noopener noreferrer" class="t-text-accent underline">
+          <a v-if="reference.url" :href="reference.url" target="_blank" rel="noopener noreferrer" class="app-hit t-text-accent underline">
             {{ reference.code }}<Icon name="lucide:external-link" class="w-3 h-3 ml-1 inline" />
           </a>
           <span v-else>{{ reference.code }}</span>
@@ -203,7 +203,7 @@ const saveEdit = async () => {
             v-for="p in provisions"
             :key="p.id"
             :to="buildOrgPath(`/governing/provisions/${p.id}`)"
-            class="t-text-accent underline"
+            class="app-hit t-text-accent underline"
           >
             {{ [p.citation, p.heading].filter(Boolean).join(" · ") }}
           </NuxtLink>
