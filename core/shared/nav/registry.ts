@@ -103,12 +103,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Records, whose needs named modules and would hide the hub with them off.
   { id: "dashboard", app: "today", kind: "operate", label: "Today", icon: "sun", path: "/", needs: [A], match: ["__root__"] },
   { id: "overview", app: "today", kind: "operate", section: "dashboard", label: "Overview", icon: "layout-dashboard", path: "/", needs: [A], description: "Your community at a glance." },
-  // The dashboard's second view, a pill since 2026-11-18. Same page,
-  // `?tab=building`: useSectionNav matches a pill's query. It stays under Today
-  // (§3.2 puts the feed in Community): the dock picks its slot by path alone,
-  // so on `/?tab=building` Today is the active hub and Community's pills could
-  // never show it as the current page.
-  { id: "building", app: "today", kind: "operate", section: "dashboard", label: "Building", icon: "building-2", path: "/?tab=building", needs: [A, mod("feed")], description: "The building feed: announcements, documents and mail as they happen." },
+  // The building feed, its own page since the hybrid home (docs/plan-home-hybrid.md
+  // step 16): the home is the stack, tiles and What's new, and an old
+  // `/?tab=building` link redirects here. Still a Today pill. Open to everyone
+  // the feed module admits, as the /feed route always was.
+  { id: "building", app: "today", kind: "operate", section: "dashboard", label: "Building", icon: "building-2", path: "/feed", needs: [mod("feed")], description: "The building feed: announcements, documents and mail as they happen." },
 
   // Work: everything someone has to act on, in one place.
   { id: "requests", app: "work", kind: "operate", label: "Work", icon: "briefcase", path: "/admin/more", needs: [A], match: ["/admin/more", "/admin/requests", "/admin/projects", "/tasks", "/admin/approvals", "/admin/leads"] },
@@ -396,10 +395,7 @@ export const APP_LAYOUTS = {
 export type NavLayoutId = keyof typeof APP_LAYOUTS;
 
 /** Routes with a module gate and no nav entry. */
-export const ROUTE_ONLY_GATES: readonly { path: string; module: string }[] = [
-  // The building feed is a Dashboard tab, not an app.
-  { path: "/feed", module: "feed" },
-];
+export const ROUTE_ONLY_GATES: readonly { path: string; module: string }[] = [];
 
 /**
  * Pages under app/pages/[slug] that are no destination of their own, so no

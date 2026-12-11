@@ -265,7 +265,7 @@ describe("announcements (server-created only)", () => {
     expect(p.category).toBe("announcement");
     expect(p.audience).toEqual({ kind: "org-audience", audience: "all" });
     expect(p.once).toBe(true);
-    expect(p.path).toBe("/?tab=building");
+    expect(p.path).toBe("/feed");
   });
 
   it("uses the announcement's own title and a plain-text excerpt", () => {
