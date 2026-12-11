@@ -31,7 +31,8 @@ export default defineEventHandler(async (event) => {
     "reviewed_at",
     "date_created",
     {
-      member: ["id", "first_name", "last_name"],
+      // What is on file now, for the reviewer's before → after (W6.2); same read.
+      member: ["id", "first_name", "last_name", "phone", "mailing_address"],
       submitted_by: ["id", "first_name", "last_name"],
       reviewed_by: ["first_name", "last_name"],
     },

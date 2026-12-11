@@ -1,24 +1,44 @@
 <script setup lang="ts">
-import { vehicleName } from "#core/shared/spaces/vehicles";
-import { toast } from "vue-sonner";
-import { leaseRequestLine } from "#core/shared/units/lease-requests";
+/**
+ * Profile changes waiting on a reviewer (admin / PM-directory): names,
+ * phones, mailing addresses, vehicles, pets and owners' leases.
+ *
+ * Phone-first (docs/plan-ux-rollout.md W6.2, §2.3, §2.9 Queues):
+ * - Each row says who and what changed ("Mailing address → 12 Elm St").
+ * - Phones: swipe right Approve (instant, written after the 6 s Undo
+ *   window, so Undo writes nothing), swipe left Decline (opens the sheet
+ *   for the reason). Both are in the row's ⋯. A tap opens the change in a
+ *   sheet with Approve and Decline. `Select` (header ⋯) or a long press
+ *   enters selection; `Approve selected` confirms with the count.
+ * - The desk (768 px up): a table with a checkbox column and the change's
+ *   before → after beside it; j / k move, Enter opens, x selects.
+ *
+ * Light middleware so Property Managers (not just admins) can reach it; the
+ * server gates the data to reviewers and answers 403 otherwise, shown as a
+ * clean "not authorized" state.
+ */
+import type { SwipeAction } from "#core/app/composables/useSwipeRow";
+import type { DataTableColumn } from "~/components/App/DataTable.vue";
+import type { SelectionAction } from "~/components/App/selection";
+import { useLongPress } from "#core/app/composables/useLongPress";
+import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
+import { approvalAge } from "#core/shared/money/approval-order";
+import {
+  changeLabel,
+  changeLine,
+  memberName,
+  type ChangeRequestRow,
+} from "#core/shared/units/profile-change-summary";
 
-// A vehicle request's spot: the space chosen (its label kept on the request
-// when it was filed), "no space" when it clears one.
-const spotOf = (p: Record<string, any>): string =>
-  p.space_label ? ` · ${p.space_label}` : "space" in p && p.space == null ? " · no space" : "";
-
-// Light middleware so Property Managers (not just admins) can reach it; the
-// server gates the data to reviewers (admin / PM-directory) and returns 403
-// otherwise, which we surface as a clean "not authorized" state.
 definePageMeta({
   middleware: ["auth", "subscription"],
   layout: "auth",
 });
 
+type Row = ChangeRequestRow & { id: string };
+
 const { selectedOrgId } = await useSelectedOrg();
-const { listRequests, decide, requestDocumentUrl } = useChangeRequests();
-const { prompt } = useConfirm();
+const { listRequests, requestDocumentUrl } = useChangeRequests();
 
 const denied = ref(false);
 const { data, status, refresh } = await useAsyncData(
@@ -38,97 +58,158 @@ const { data, status, refresh } = await useAsyncData(
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 
-const requests = computed(() => data.value?.requests || []);
+const decider = useProfileChangeDecide({ orgId: selectedOrgId, onCommitted: () => refresh() });
+watch(data, (d) => decider.settle((d?.requests ?? []).map((r: any) => String(r.id))));
+// Oldest first: what has waited longest leads (§2.9).
+const requests = computed<Row[]>(() =>
+  decider.view(((data.value?.requests || []) as Row[]).slice().sort((a, b) => String(a.date_created ?? "").localeCompare(String(b.date_created ?? ""))))
+);
 
-const memberName = (r: any) =>
-  [r.member?.first_name, r.member?.last_name].filter(Boolean).join(" ") || "A resident";
+const phone = useMediaQuery("(max-width: 767.98px)");
+const age = (r: Row) => approvalAge(r.date_created);
 
-const KIND_LABEL: Record<string, string> = {
-  name: "Name",
-  contact: "Contact info",
-  mailing_address: "Mailing address",
-  vehicle: "Vehicle",
-  pet: "Pet",
-  lease: "Lease",
-};
-
-const summarize = (r: any): string => {
-  const p = r.payload || {};
-  // The current name is the membership's, which is what other members see.
-  if (r.kind === "name") return `${memberName(r)} → ${[p.first_name, p.last_name].filter(Boolean).join(" ") || "—"}`;
-  if (r.kind === "contact") return `Phone → ${p.phone || "—"}`;
-  if (r.kind === "mailing_address") {
-    const a = p.mailing_address || {};
-    return [a.line1, a.line2, [a.city, a.state].filter(Boolean).join(", "), a.zip].filter(Boolean).join(" · ") || "—";
+// ── Open one: a sheet on the phone, the side panel at the desk ──────────────
+const openId = ref<string | null>(null);
+const open = computed(() => requests.value.find((r) => r.id === openId.value) ?? null);
+const previewOpen = ref(false);
+function show(r: Row) {
+  openId.value = r.id;
+  if (phone.value) previewOpen.value = true;
+}
+watch(requests, (list) => {
+  if (openId.value && !list.some((r) => r.id === openId.value)) {
+    openId.value = null;
+    previewOpen.value = false;
   }
-  if (r.kind === "vehicle") {
-    if (r.action === "delete") return "Remove this vehicle";
-    return `${vehicleName(p)}${p.license_plate ? " · " + p.license_plate : ""}${spotOf(p)}${p.unit_number ? " · Unit " + p.unit_number : ""}`;
-  }
-  if (r.kind === "pet") {
-    if (r.action === "delete") return "Remove this pet";
-    return `${p.name || ""}${p.type ? " (" + p.type + ")" : ""}${p.breed ? " · " + p.breed : ""}${p.unit_number ? " · Unit " + p.unit_number : ""}`;
-  }
-  if (r.kind === "lease") return leaseRequestLine(p);
-  return r.kind;
-};
+});
+// The desk shows the first change when none is picked.
+const shown = computed(() => open.value ?? (phone.value ? null : requests.value[0] ?? null));
 
-// A lease is reported, not added: one label is enough.
-const badge = (r: any) =>
-  r.kind === "lease"
-    ? KIND_LABEL.lease
-    : `${r.action === "create" ? "Add" : r.action === "delete" ? "Remove" : "Update"} · ${KIND_LABEL[r.kind] || r.kind}`;
+// ── Decide ──────────────────────────────────────────────────────────────────
+function approve(r: Row) {
+  previewOpen.value = false;
+  decider.approve(r);
+}
+const declining = ref<Row | null>(null);
+const reason = ref("");
+const declineBusy = ref(false);
+function askDecline(r: Row) {
+  previewOpen.value = false;
+  reason.value = "";
+  declining.value = r;
+}
+async function confirmDecline() {
+  const r = declining.value;
+  if (!r) return;
+  declineBusy.value = true;
+  const ok = await decider.decline(r, reason.value);
+  declineBusy.value = false;
+  if (ok) declining.value = null;
+}
 
-const busy = ref<string | null>(null);
+const swipeLeading = (r: Row): SwipeAction[] => [{ label: "Approve", icon: "lucide:check", tone: "accent", run: () => approve(r) }];
+const swipeTrailing = (r: Row): SwipeAction[] => [{ label: "Decline", icon: "lucide:x", tone: "danger", opensSheet: true, run: () => askDecline(r) }];
 
-const approve = async (r: any) => {
-  busy.value = r.id;
-  try {
-    const res = await decide(r.id, "approve");
-    const lease = res?.lease;
-    if (lease) {
-      const unit = lease.unitNumber ? `Unit ${lease.unitNumber}` : "the unit";
-      toast.success(`Lease recorded on ${unit}`, {
-        description:
-          lease.tenant === "invited"
-            ? `${lease.tenantName} was sent an invitation as its tenant.`
-            : lease.tenant === "already_invited"
-              ? `${lease.tenantName} already has an invitation; they become its tenant when they join.`
-              : `${lease.tenantName} is its tenant.`,
-      });
-    } else {
-      toast.success("Approved");
-    }
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't approve");
-  } finally {
-    busy.value = null;
-  }
-};
+// ── Selection: phone bar and desk checkboxes, one set ──────────────────────
+const selectedIds = ref(new Set<string>());
+const selecting = ref(false);
+const selectedRows = computed(() => requests.value.filter((r) => selectedIds.value.has(r.id)));
+const isSelected = (r: Row) => selectedIds.value.has(r.id);
+function toggle(r: Row) {
+  const next = new Set(selectedIds.value);
+  if (next.has(r.id)) next.delete(r.id);
+  else next.add(r.id);
+  selectedIds.value = next;
+}
+const noun = { one: "change", other: "changes" };
+const bulkActions: SelectionAction[] = [
+  {
+    label: "Approve Selected",
+    icon: "lucide:check-check",
+    testid: "approve-selected",
+    // Approving a lease can send its tenant an invitation: always confirmed, with the count.
+    confirm: (n) => ({
+      title: `Approve ${n === 1 ? "1 change" : `${n} changes`}?`,
+      body: "Each is applied to the resident's record at once. An approved lease invites its tenant.",
+      confirmLabel: "Approve",
+    }),
+    run: async () => {
+      await decider.approveMany(selectedRows.value);
+      leaveSelection();
+    },
+  },
+];
+const { confirm } = useConfirm();
+async function deskApproveSelected() {
+  const n = selectedRows.value.length;
+  if (!n) return;
+  const ask = bulkActions[0]!.confirm!(n);
+  if (!(await confirm(ask))) return;
+  await bulkActions[0]!.run();
+}
+function enterSelection(r?: Row) {
+  selecting.value = true;
+  if (r) selectedIds.value = new Set([r.id]);
+}
+function leaveSelection() {
+  selecting.value = false;
+  selectedIds.value = new Set();
+}
+watch(requests, (list) => {
+  const live = new Set(list.map((r) => r.id));
+  if ([...selectedIds.value].some((id) => !live.has(id))) selectedIds.value = new Set([...selectedIds.value].filter((id) => live.has(id)));
+});
+watch(phone, (p) => !p && (selecting.value = false));
+const headerMore = computed(() =>
+  phone.value && !selecting.value && requests.value.length
+    ? [{ label: "Select", icon: "lucide:circle-check", testid: "approvals-select", onSelect: () => enterSelection() }]
+    : undefined
+);
+const press = useLongPress(
+  (el) => {
+    const r = requests.value.find((x) => x.id === el.getAttribute("data-change-id"));
+    if (r) enterSelection(r);
+  },
+  { match: (t) => t.closest("[data-change-id]"), enabled: () => phone.value && !selecting.value }
+);
+function onRowTap(r: Row) {
+  if (selecting.value) toggle(r);
+  else show(r);
+}
 
-const reject = async (r: any) => {
-  const reason = await prompt({
-    title: "Reject this request?",
-    body: "Your reason is shown to the resident.",
-    label: "Reason (optional)",
-    multiline: true,
-    confirmLabel: "Reject",
-    destructive: true,
+// ── The desk table ──────────────────────────────────────────────────────────
+const columns: DataTableColumn<Row>[] = [
+  { key: "__select", label: "", class: "w-10" },
+  { key: "member", label: "Resident", value: (r) => memberName(r) },
+  { key: "change", label: "Change", value: (r) => changeLine(r) },
+  { key: "age", label: "Waiting", align: "right", value: (r) => age(r) },
+];
+const tableEl = ref<HTMLElement | null>(null);
+const modalOpen = () => !!document.querySelector('[aria-modal="true"], [role="alertdialog"], [role="dialog"]');
+const deskLive = () => import.meta.client && !phone.value && !!tableEl.value?.isConnected && !modalOpen();
+const tableRows = () => [...(tableEl.value?.querySelectorAll<HTMLElement>(".data-table__row[data-flip-id]") ?? [])];
+function moveRow(dir: 1 | -1) {
+  const list = requests.value;
+  const at = openId.value ? list.findIndex((r) => r.id === openId.value) : -1;
+  const next = list[stepRow(at, list.length, dir)];
+  if (!next) return;
+  openId.value = next.id;
+  nextTick(() => {
+    const el = tableRows().find((e) => e.dataset.flipId === next.id);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "nearest" });
   });
-  if (reason === null) return;
-  const note = reason || undefined;
-  busy.value = r.id;
-  try {
-    await decide(r.id, "reject", note);
-    toast.success("Rejected");
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't reject");
-  } finally {
-    busy.value = null;
-  }
-};
+}
+useShortcuts([
+  { ...LIST_KEYS.next, when: deskLive, run: () => moveRow(1) },
+  { ...LIST_KEYS.prev, when: deskLive, run: () => moveRow(-1) },
+  {
+    ...LIST_KEYS.select,
+    when: deskLive,
+    claim: () => !!shown.value,
+    run: () => shown.value && toggle(shown.value),
+  },
+]);
 </script>
 
 <template>
@@ -136,14 +217,15 @@ const reject = async (r: any) => {
     <PageContainer class="space-y-6">
       <AppPageHeader
         title="Approvals"
-        description="Resident-submitted changes to contact info, mailing addresses, vehicles, and pets, and owners' leases."
+        description="Residents' changes to their name, phone, mailing address, vehicles and pets, and owners' leases."
+        :more="headerMore"
       />
 
       <div v-if="denied" class="rounded-xl border border-destructive/30 bg-destructive/10 t-text px-4 py-3 text-sm">
         You don't have access to review changes for this organization.
       </div>
 
-      <div v-else-if="pending" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
+      <div v-else-if="pending && !requests.length" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
       <AppEmptyState
         v-else-if="!requests.length"
@@ -152,38 +234,144 @@ const reject = async (r: any) => {
         description="Changes that need your sign-off appear here."
       />
 
-      <ul v-else class="space-y-3">
-        <li v-for="r in requests" :key="r.id" class="ios-card rounded-xl t-bg-elevated p-4">
-          <div class="flex items-start justify-between gap-4">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 text-sm">
-                <span class="font-medium">{{ memberName(r) }}</span>
-                <span class="text-[11px] uppercase tracking-wide rounded-md px-2 py-0.5 t-bg-subtle t-text-muted">
-                  {{ badge(r) }}
+      <template v-else>
+        <!-- Phone: swipe rows (W6.2). -->
+        <div
+          v-if="phone"
+          @pointerdown="press.onPointerdown"
+          @pointermove="press.onPointermove"
+          @pointerup="press.onPointerup"
+          @pointercancel="press.onPointercancel"
+          @click.capture="press.onClickCapture"
+          @contextmenu="press.onContextmenu"
+        >
+          <AppSwipeList class="ios-card overflow-hidden divide-y" aria-label="Changes to review" data-testid="approvals-phone-list">
+            <AppSwipeRow
+              v-for="r in requests"
+              :key="r.id"
+              as="li"
+              :label="`${memberName(r)}: ${changeLabel(r)}`"
+              :leading="swipeLeading(r)"
+              :trailing="swipeTrailing(r)"
+              :disabled="selecting"
+              :data-change-id="r.id"
+            >
+              <AppGroupedRow
+                button
+                :title="memberName(r)"
+                :meta="changeLine(r)"
+                :trailing="age(r)"
+                :aria-pressed="selecting ? isSelected(r) : undefined"
+                data-testid="approval-row"
+                @click="onRowTap(r)"
+              >
+                <template v-if="selecting" #trailing>
+                  <Icon :name="isSelected(r) ? 'lucide:circle-check' : 'lucide:circle'" class="size-5 shrink-0" :class="isSelected(r) ? 't-text-accent' : 't-text-muted'" />
+                </template>
+              </AppGroupedRow>
+            </AppSwipeRow>
+          </AppSwipeList>
+          <div v-if="selecting" class="h-20" aria-hidden="true" />
+        </div>
+
+        <!-- The desk: the table beside the change's before → after. -->
+        <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] gap-6 items-start">
+          <div ref="tableEl" class="approvals-table space-y-3 min-w-0">
+            <div v-if="selectedRows.length" class="flex items-center gap-3 ios-card px-4 py-2" data-testid="approvals-bulk-bar">
+              <span class="type-meta t-text-muted tabular-nums" aria-live="polite">{{ selectedRows.length }} selected</span>
+              <AppButton size="sm" data-testid="approve-selected-desk" @click="deskApproveSelected">Approve selected</AppButton>
+              <AppButton size="sm" variant="ghost" @click="selectedIds = new Set()">Clear</AppButton>
+            </div>
+            <AppDataTable :columns="columns" :rows="requests" :row-class="(r: Row) => (shown?.id === r.id ? 'approvals-row--open' : undefined)" @row-click="(r: Row) => (openId = r.id)">
+              <template #cell-__select="{ row }">
+                <span class="inline-flex" @click.stop @keydown.stop>
+                  <Checkbox
+                    :model-value="isSelected(row)"
+                    :aria-label="`Select ${memberName(row)}: ${changeLabel(row)}`"
+                    @update:model-value="toggle(row)"
+                  />
                 </span>
-              </div>
-              <p class="mt-1.5 text-sm t-text">{{ summarize(r) }}</p>
-              <p v-if="r.kind === 'lease'" class="mt-1 text-xs t-text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span>{{ r.payload?.tenant_email }}</span>
-                <a
-                  v-if="r.payload?.document"
-                  :href="requestDocumentUrl(r.id)"
-                  target="_blank"
-                  rel="noopener"
-                  class="text-blue-600 hover:underline inline-flex items-center gap-1"
-                >
-                  <Icon name="i-lucide-paperclip" class="size-3.5" /> {{ r.payload?.document_name || "Signed lease" }}
-                </a>
-              </p>
-              <p v-if="r.note" class="mt-1 text-xs t-text-muted italic">“{{ r.note }}”</p>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <AppButton variant="ghost" size="sm" :disabled="busy === r.id" @click="reject(r)">Reject</AppButton>
-              <AppButton size="sm" :disabled="busy === r.id" @click="approve(r)">{{ busy === r.id ? "…" : "Approve" }}</AppButton>
-            </div>
+              </template>
+              <template #cell-member="{ row }">
+                <span class="type-card">{{ memberName(row) }}</span>
+              </template>
+              <template #cell-change="{ row }">
+                <span class="t-text-muted">{{ changeLine(row) }}</span>
+              </template>
+              <template #cell-age="{ row }">
+                <span class="tabular-nums t-text-muted">{{ age(row) }}</span>
+              </template>
+            </AppDataTable>
           </div>
-        </li>
-      </ul>
+
+          <section v-if="shown" class="ios-card p-5 space-y-4 lg:sticky lg:top-4" aria-live="polite" data-testid="approval-diff">
+            <h2 class="type-section t-text">{{ memberName(shown) }}</h2>
+            <AdminProfileChangeDiff :change="shown" :document-url="shown.payload?.document ? requestDocumentUrl(shown.id) : null" />
+            <div class="flex justify-end gap-2">
+              <AppButton variant="ghost" data-testid="approval-decline" @click="askDecline(shown)">Decline</AppButton>
+              <AppButton data-testid="approval-approve" @click="approve(shown)">Approve</AppButton>
+            </div>
+          </section>
+        </div>
+      </template>
     </PageContainer>
+
+    <AppSelectionBar
+      v-if="phone && selecting"
+      :count="selectedRows.length"
+      :noun="noun"
+      :actions="bulkActions"
+      :more="
+        selectedRows.length < requests.length
+          ? [{ label: 'Select All', icon: 'lucide:list-checks', onSelect: () => (selectedIds = new Set(requests.map((r) => r.id))) }]
+          : [{ label: 'Deselect All', icon: 'lucide:list-x', onSelect: () => (selectedIds = new Set()) }]
+      "
+      @done="leaveSelection"
+    />
+
+    <!-- The change itself (phone): Approve or Decline. -->
+    <AppBottomSheet
+      :open="previewOpen && !!open"
+      :title="open ? memberName(open) : 'Change'"
+      :confirm-discard="false"
+      :detents="['medium', 'large']"
+      @update:open="(v: boolean) => (previewOpen = v)"
+    >
+      <div v-if="open" class="space-y-4 p-1" data-testid="approval-preview">
+        <AdminProfileChangeDiff :change="open" :document-url="open.payload?.document ? requestDocumentUrl(open.id) : null" />
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="ghost" class="min-h-11" @click="askDecline(open)">Decline</AppButton>
+          <AppButton class="min-h-11" data-testid="approval-preview-approve" @click="approve(open)">Approve</AppButton>
+        </div>
+      </div>
+    </AppBottomSheet>
+
+    <!-- Decline, with the reason the resident sees. -->
+    <AppBottomSheet
+      :open="!!declining"
+      :title="declining ? `Decline ${memberName(declining)}'s change?` : 'Decline'"
+      :description="declining ? changeLine(declining) : undefined"
+      :persistent="declineBusy"
+      @update:open="(v: boolean) => !v && (declining = null)"
+    >
+      <form v-if="declining" class="space-y-4 p-1" data-testid="approval-decline-sheet" @submit.prevent="confirmDecline">
+        <div class="space-y-1.5">
+          <label for="decline-reason" class="text-sm font-medium t-text">Reason (optional)</label>
+          <AppTextarea id="decline-reason" v-model="reason" rows="3" placeholder="Shown to the resident" data-testid="approval-decline-reason" />
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton type="button" variant="ghost" class="min-h-11" @click="declining = null">Cancel</AppButton>
+          <AppButton type="submit" variant="destructive" class="min-h-11" :disabled="declineBusy" data-testid="approval-decline-confirm">
+            {{ declineBusy ? "Declining…" : "Decline" }}
+          </AppButton>
+        </div>
+      </form>
+    </AppBottomSheet>
   </div>
 </template>
+
+<style scoped>
+.approvals-table :deep(.approvals-row--open) {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+</style>

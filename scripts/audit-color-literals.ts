@@ -50,8 +50,9 @@ const PUBLIC_SURFACE =
  * 2026-12-01 (Apple platform session 25) — **528**: the signed-in footer's
  * headings and link hovers stop being `text-white` on the light page.
  * 2026-12-11 (UX rollout W1.3) — **507**: the requests list's urgent tag is `text-destructive`.
+ * 2026-12-11 (UX rollout W6.2) — **494**: the lease document link on profile approvals is `t-text-accent`.
  */
-const BASELINE = 495;
+const BASELINE = 494;
 
 runFileAudit({
   name: "color-literals",

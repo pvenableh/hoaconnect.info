@@ -317,6 +317,6 @@ useShortcuts([
 
 <style scoped>
 .approvals-row--open {
-  background: var(--theme-bg-secondary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 </style>
