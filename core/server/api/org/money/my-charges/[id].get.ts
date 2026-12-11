@@ -49,6 +49,7 @@ import {
 } from "#core/shared/billing/charge-detail";
 import { forOwner, managedChargeFor, type ChargeForOwner, type OwnLink } from "#core/shared/billing/managed";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
+import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "source_id",
@@ -115,8 +116,15 @@ export default defineEventHandler(async (event) => {
       sort: ["date_created"],
       limit: 100,
     },
+    // A bank payment still clearing on it (spec-payments-exact §3): "On its way", no second payment.
+    pending: {
+      collection: "payment_transactions",
+      filter: { organization: { _eq: orgId }, member: { _eq: memberId }, status: { _eq: "pending" } },
+      fields: [...PENDING_TX_FIELDS],
+      limit: 200,
+    },
   }, orgId);
-  const { allocations, operating, approvals } = read;
+  const { allocations, operating, approvals, pending } = read;
 
   const op = (operating ?? [])[0] as { name?: string | null } | undefined;
   const withFund = <T extends { fund?: any }>(c: T) => ({ ...c, fundName: chargeFundName(c, op) });
@@ -130,7 +138,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    charge: { ...withFund(charge), payable: payableOnline(lead, charge) },
+    charge: { ...withFund(charge), payable: payableOnline(lead, charge), on_its_way: chargesOnTheirWay((pending ?? []) as any[]).has(String(charge.id)) },
     credit: Math.min(Math.max(0, creditCents) / 100, owner ? Number(charge.amount_remaining ?? charge.amount) || 0 : Infinity),
     ...(owner ? { for_owner: owner } : {}),
     quickbooks_leads: lead,

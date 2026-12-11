@@ -26,6 +26,10 @@
  * (core/shared/billing/managed.ts) also gets that unit's owner's charges for
  * the unit, each with `for_owner: { name, unit }`. `credit_covers` on those
  * nets the owner's credit; the credit itself is not returned.
+ *
+ * A charge with a bank payment still clearing (a `pending` transaction naming
+ * it, spec-payments-exact §3) carries `on_its_way: true`: the page says "On its
+ * way" and offers no second payment. Read in the same batch.
  */
 import { unappliedCredit } from "#core/shared/funds/balances";
 import { countsInBalance, creditRowsFor, payableOnline } from "#core/shared/quickbooks/owner-view";
@@ -36,6 +40,7 @@ import { asApplyOrder, toAllocCharge } from "#core/server/utils/allocations";
 import { forOwner, managedChargeFor, type ChargeForOwner, type OwnLink } from "#core/shared/billing/managed";
 import type { ReadSpec } from "#core/server/utils/directus-graphql";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
+import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining",
@@ -77,9 +82,10 @@ export default defineEventHandler(async (event) => {
       fields: ["allocation_order"],
       limit: 1,
     },
+    pending: pendingSpec(memberId ? { _eq: memberId } : { user: { _eq: String(userId) } }),
     ...((memberId ? { managing: billingLinksSpec(orgId, memberId) } : {}) as { managing: ReadSpec }),
   }, orgId);
-  const { charges, operating, allocations, org } = read;
+  const { charges, operating, allocations, org, pending } = read;
   const managing = (read.managing ?? []) as OwnLink[];
 
   const op = ((operating ?? []) as Array<{ id?: string; name?: string | null }>)[0];
@@ -88,7 +94,7 @@ export default defineEventHandler(async (event) => {
   // How much of each of one member's open charges their held credit will pay.
   const coversOf = (held: number, rows: any[]) =>
     held > 0 && !lead ? creditCoverage(Math.round(held * 100), rows.filter((c) => OPEN.has(String(c.status))).map(toAllocCharge), order) : new Map<string, number>();
-  const view = (c: any, covers: Map<string, number>, owner?: ChargeForOwner) => {
+  const view = (c: any, covers: Map<string, number>, onTheirWay: Set<string>, owner?: ChargeForOwner) => {
     const fund = c.fund && typeof c.fund === "object" ? c.fund : null;
     return {
       ...c,
@@ -97,6 +103,7 @@ export default defineEventHandler(async (event) => {
       credit_covers: (covers.get(String(c.id)) ?? 0) / 100,
       payable: payableOnline(lead, c),
       counted: countsInBalance(lead, c),
+      on_its_way: onTheirWay.has(String(c.id)),
       ...(owner ? { for_owner: owner } : {}),
     };
   };
@@ -105,10 +112,20 @@ export default defineEventHandler(async (event) => {
   const credit = memberId ? creditOf(String(memberId), (allocations ?? []) as any[]) : 0;
   const covers = coversOf(credit, own);
   return {
-    charges: [...own.map((c) => view(c, covers)), ...(memberId && managing.length ? await managedCharges(String(memberId)) : [])],
+    charges: [...own.map((c) => view(c, covers, chargesOnTheirWay((pending ?? []) as any[]))), ...(memberId && managing.length ? await managedCharges(String(memberId)) : [])],
     credit,
     quickbooks_leads: lead,
   };
+
+  /** Bank payments still clearing for these members (spec-payments-exact §3). */
+  function pendingSpec(member: Record<string, unknown>) {
+    return {
+      collection: "payment_transactions",
+      filter: { organization: { _eq: orgId }, member, status: { _eq: "pending" } },
+      fields: [...PENDING_TX_FIELDS],
+      limit: 200,
+    };
+  }
 
   /** The charges the caller manages for an owner. All of the owner's are read, so their credit is spread as it will be applied; only the managed unit's leave. */
   async function managedCharges(caller: string) {
@@ -129,14 +146,16 @@ export default defineEventHandler(async (event) => {
         fields: ["member", "payment_request", "amount", "refund_ref"],
         limit: 2000,
       },
+      pending: pendingSpec({ _in: ids }),
     });
+    const onTheirWay = chargesOnTheirWay((theirs.pending ?? []) as any[]);
     return owners.flatMap((o) => {
       const rows = ((theirs.charges ?? []) as any[]).filter((c) => String(c.member?.id ?? c.member) === o.memberId);
       const held = creditOf(o.memberId, (theirs.allocations ?? []) as any[]);
       const spread = coversOf(held, rows);
       return rows.flatMap((c) => {
         const mine = managedChargeFor([o], c);
-        return mine ? [view(c, spread, forOwner(mine))] : [];
+        return mine ? [view(c, spread, onTheirWay, forOwner(mine))] : [];
       });
     });
   }

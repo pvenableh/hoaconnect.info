@@ -306,6 +306,11 @@ describe("lateFeesToApply", () => {
     ];
     expect(lateFeesToApply(rows, policy(), "2026-05-01").map((f) => f.charge)).toEqual(["partial"]);
   });
+
+  it("a charge with a bank payment on its way is not late while it clears (spec-payments-exact §3)", () => {
+    const rows = [charge(), charge({ id: "c2" })];
+    expect(lateFeesToApply(rows, policy(), "2026-05-01", new Set(["c1"])).map((f) => f.charge)).toEqual(["c2"]);
+  });
 });
 
 describe("autopayRunsFor", () => {
@@ -342,6 +347,11 @@ describe("autopayRunsFor", () => {
     expect(
       autopayRunsFor("2026-04-05", [method()], [charge({ status: "paid", amount_remaining: 0 })]),
     ).toEqual([]);
+  });
+
+  it("leaves out a charge with a bank payment on its way; nothing else on its way, no run", () => {
+    expect(autopayRunsFor("2026-04-05", [method()], open, [], ["c1"])[0]).toMatchObject({ charges: ["c2"], total: 300 });
+    expect(autopayRunsFor("2026-04-05", [method()], open, [], ["c1", "c2"])).toEqual([]);
   });
 
   it("uses one method per member, preferring the first listed", () => {

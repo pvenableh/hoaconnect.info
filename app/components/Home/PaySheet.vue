@@ -6,6 +6,7 @@
  * Stripe confirms by webhook, so `paid` asks the home to read again shortly.
  */
 import type { PaymentRequest } from "#core/types/directus";
+import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 
 const props = defineProps<{ chargeId: string | null }>();
 const emit = defineEmits<{ close: []; paid: [] }>();
@@ -13,7 +14,7 @@ const emit = defineEmits<{ close: []; paid: [] }>();
 const { user } = useDirectusAuth();
 // The community in view (useSelectedOrg keeps it in this state).
 const orgId = useState<string | null>("selectedOrgId");
-type OwnCharge = PaymentRequest & { credit_covers?: number | null; payable?: boolean };
+type OwnCharge = PaymentRequest & { credit_covers?: number | null; payable?: boolean; on_its_way?: boolean };
 const charge = ref<OwnCharge | null>(null);
 const failed = ref(false);
 
@@ -69,6 +70,10 @@ const returnUrl = computed(() => {
       <!-- QuickBooks leads, or the charge is a QuickBooks copy: nothing is paid online (spec-quickbooks.md Decided 3, 12). -->
       <p v-else-if="charge.payable === false" class="text-sm t-text-muted" data-testid="pay-sheet-not-online">
         Your community takes payments through QuickBooks. Pay as your QuickBooks invoice says; your balance here updates after it syncs.
+      </p>
+      <!-- A bank payment on this charge is still clearing (spec-payments-exact §3): no second payment. -->
+      <p v-else-if="charge.on_its_way" class="text-sm t-text-muted" data-testid="pay-sheet-on-its-way">
+        {{ ON_ITS_WAY_LABEL }}: your bank payment is clearing. It usually takes a few business days.
       </p>
       <p v-else-if="amount <= 0" class="text-sm t-text-muted" data-testid="pay-sheet-credit-covers">
         Your credit of {{ money(covered) }} covers this charge. It is applied at the next billing run; nothing to pay.

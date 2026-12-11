@@ -40,6 +40,7 @@ beforeEach(() => {
     hoa_member_units: [],
     finance_funds: [{ id: "f-op", organization: LENOX, kind: "operating", name: "Operating" }],
     hoa_organizations: [{ id: LENOX, allocation_order: "due_date_then_type" }],
+    payment_transactions: [],
     payment_requests: [
       charge({ id: "c-dues" }),
       charge({ id: "c-roof", request_type: "assessment", fund: { id: "f-roof", name: "Roof Assessment" } }),
@@ -97,6 +98,16 @@ describe("a resident's own charges", () => {
     TABLES.payment_requests[1]!.amount = "10.00";
     const by = Object.fromEntries((await call()).charges.map((c: any) => [c.id, c.credit_covers]));
     expect(by).toEqual({ "c-roof": 10, "c-dues": 15 });
+  });
+
+  it("a charge with the caller's bank payment still clearing reads On its way; nobody else's pending payment counts", async () => {
+    TABLES.payment_transactions = [
+      { organization: LENOX, member: OWEN, status: "pending", payment_request: null, metadata: { charge_ids: "c-roof" } },
+      { organization: LENOX, member: OWEN, status: "failed", payment_request: "c-dues", metadata: {} },
+      { organization: LENOX, member: SOFIA, status: "pending", payment_request: "c-dues", metadata: {} },
+    ];
+    const by = Object.fromEntries((await call()).charges.map((c: any) => [c.id, c.on_its_way]));
+    expect(by).toEqual({ "c-dues": false, "c-roof": true });
   });
 
   it("no credit covers nothing", async () => {

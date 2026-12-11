@@ -28,6 +28,7 @@ import {
   type DetailPayment,
 } from "#core/shared/billing/charge-detail";
 import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
+import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -87,7 +88,9 @@ const open = computed(() => !!charge.value && isOpenCharge(charge.value as any))
 const mirrored = computed(() => (charge.value as { source?: string | null } | null)?.source === "quickbooks");
 // While QuickBooks leads, a charge made here before connecting is not paid online either (Decided 12).
 const leads = computed(() => detail.value?.quickbooks_leads === true);
-const payable = computed(() => !mirrored.value && (charge.value as { payable?: boolean } | null)?.payable !== false);
+// A bank payment on it still clearing (spec-payments-exact §3): "On its way", no second payment.
+const onItsWay = computed(() => (charge.value as { on_its_way?: boolean } | null)?.on_its_way === true);
+const payable = computed(() => !mirrored.value && !onItsWay.value && (charge.value as { payable?: boolean } | null)?.payable !== false);
 // Waived in full: the stored waiver link, or an approved waiver on a canceled charge.
 const isWaivedRow = (r: ChargeRow) => isWaived(r) || (r.status === "canceled" && note(r) === "Waived by the board");
 const waived = computed(() => !!charge.value && isWaivedRow(charge.value));
@@ -174,6 +177,9 @@ const statusClass = (r: ChargeRow) =>
               data-testid="charge-status"
             >{{ statusLabel(charge) }}</span>
           </div>
+          <p v-if="open && onItsWay" class="mt-4 inline-flex items-center gap-1 text-sm t-text-secondary" data-testid="charge-on-its-way">
+            <Icon name="heroicons:clock" class="h-4 w-4" /> {{ ON_ITS_WAY_LABEL }}: your bank payment is clearing. It usually takes a few business days.
+          </p>
           <div v-if="open && payable" class="mt-4">
             <AppButton class="rounded-md w-full sm:w-auto" data-testid="charge-pay" @click="payingId = String(charge.id)">
               <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> {{ (detail?.credit ?? 0) > 0 ? "Pay" : `Pay ${currency(due)}` }}

@@ -66,6 +66,7 @@ import {
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
+import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
 import {
   DEFAULT_APPLY_ORDER,
   chargeUpdates,
@@ -437,7 +438,7 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
 
 // ── 2. Late fees ────────────────────────────────────────────────────────────
 
-async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
+async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts, onTheirWay: Set<string>): Promise<ChargeRow[]> {
   const policy = {
     enabled: !!org.late_fee_enabled,
     amount: Number(org.late_fee_amount ?? 0),
@@ -446,7 +447,8 @@ async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], co
     cap: org.late_fee_cap ?? null,
     grace_days: org.payment_grace_period_days ?? 0,
   };
-  const drafts: LateFeeDraft[] = lateFeesToApply(charges, policy, AS_OF);
+  // A charge with a bank payment on its way is not late while it clears (spec-payments-exact §3).
+  const drafts: LateFeeDraft[] = lateFeesToApply(charges, policy, AS_OF, onTheirWay);
   const inserted: ChargeRow[] = [];
   // Q4: a late fee lands in Operating, whatever the parent charge's fund.
   const operating = lateFeeFundFor(funds);
@@ -481,7 +483,7 @@ async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], co
   // Open charges past the grace period read as overdue from here on.
   const grace = Math.max(0, Math.floor(policy.grace_days ?? 0));
   for (const c of charges) {
-    if (c.request_type === "late_fee" || !c.due_date) continue;
+    if (c.request_type === "late_fee" || !c.due_date || onTheirWay.has(c.id)) continue;
     const open = (c.status === "active" || c.status === "partially_paid") && Number(c.amount_remaining ?? 0) > 0;
     if (open && addDays(c.due_date, grace) < AS_OF) {
       await patch("payment_requests", c.id, { status: "overdue" });
@@ -520,7 +522,7 @@ async function membersAttemptedToday(org: OrgRow): Promise<Set<string>> {
   return out;
 }
 
-async function runAutopay(org: OrgRow, charges: ChargeRow[], members: Map<string, MemberRow>, counts: RunCounts): Promise<void> {
+async function runAutopay(org: OrgRow, charges: ChargeRow[], members: Map<string, MemberRow>, counts: RunCounts, onTheirWay: Set<string>): Promise<void> {
   const methods: (MethodLike & { stripe_customer_id?: string | null; stripe_payment_method_id?: string | null })[] = (
     await items("payment_methods", {
       filter: { organization: { _eq: org.id }, is_autopay: { _eq: true }, status: { _eq: "active" } },
@@ -530,7 +532,7 @@ async function runAutopay(org: OrgRow, charges: ChargeRow[], members: Map<string
   if (!methods.length) return;
 
   const attempted = await membersAttemptedToday(org);
-  const runs = autopayRunsFor(AS_OF, methods, charges, attempted).filter((r) => !AUTOPAY_MEMBER || r.member === AUTOPAY_MEMBER);
+  const runs = autopayRunsFor(AS_OF, methods, charges, attempted, onTheirWay).filter((r) => !AUTOPAY_MEMBER || r.member === AUTOPAY_MEMBER);
   if (!runs.length) {
     console.log(`   autopay: nothing due today (${methods.length} method(s), ${attempted.size} already attempted)`);
     return;
@@ -905,9 +907,13 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const generated = await generate(org, schedules, funds, links, charges, counts);
   charges.push(...generated);
   await applyHeldCredit(org, funds, charges);
-  const fees = await applyLateFees(org, funds, charges, counts);
+  // Bank payments still clearing (`pending`, spec-payments-exact §3): their charges get no late fee and no autopay.
+  const onTheirWay = chargesOnTheirWay(
+    await items("payment_transactions", { filter: { organization: { _eq: org.id }, status: { _eq: "pending" } }, fields: [...PENDING_TX_FIELDS], limit: -1 }),
+  );
+  const fees = await applyLateFees(org, funds, charges, counts, onTheirWay);
   charges.push(...fees);
-  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts);
+  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts, onTheirWay);
   // Once a board turns on the reminder engine's dues rule (Phase 5a,
   // core/shared/reminders/), it sends this community's dues reminders to
   // everyone with an app account — hourly, on the community's clock — and

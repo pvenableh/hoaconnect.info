@@ -445,8 +445,15 @@ function isOpen(c: ChargeLike): boolean {
  * `charges` must include every non-canceled charge for the org, paid late fees
  * included: a fee already applied for a period is how duplicates are avoided.
  */
-export function lateFeesToApply(charges: ChargeLike[], policy: LateFeePolicy, asOf: string): LateFeeDraft[] {
+export function lateFeesToApply(
+  charges: ChargeLike[],
+  policy: LateFeePolicy,
+  asOf: string,
+  /** Charges with a bank payment on its way (pending-payments.ts): never late while it clears. */
+  onTheirWay: Iterable<string> = [],
+): LateFeeDraft[] {
   if (!policy.enabled || !(Number(policy.amount) > 0)) return [];
+  const clearing = new Set(onTheirWay);
   const today = asOf.slice(0, 10);
   const grace = Math.max(0, Math.floor(policy.grace_days ?? 0));
   const repeat = policy.repeat ?? "once";
@@ -467,7 +474,7 @@ export function lateFeesToApply(charges: ChargeLike[], policy: LateFeePolicy, as
 
   const out: LateFeeDraft[] = [];
   for (const c of charges) {
-    if (c.request_type === "late_fee" || !isOpen(c) || !c.due_date) continue;
+    if (c.request_type === "late_fee" || !isOpen(c) || !c.due_date || clearing.has(c.id)) continue;
     const late = addDays(c.due_date.slice(0, 10), grace) < today;
     if (!late) continue;
     if (feePeriods.get(c.id)?.has(period)) continue;
@@ -511,6 +518,8 @@ export function autopayRunsFor(
   methods: MethodLike[],
   openCharges: ChargeLike[],
   alreadyCharged: Iterable<string> = [],
+  /** Charges with a bank payment on its way (pending-payments.ts): never charged a second time. */
+  onTheirWay: Iterable<string> = [],
 ): AutopayRun[] {
   const today = parse(asOf.slice(0, 10));
   const lastDay = daysInMonth(today.y, today.m);
@@ -525,9 +534,10 @@ export function autopayRunsFor(
   }
   if (chosen.size === 0) return [];
 
+  const clearing = new Set(onTheirWay);
   const byMember = new Map<string, ChargeLike[]>();
   for (const c of openCharges) {
-    if (!isOpen(c) || !chosen.has(c.member)) continue;
+    if (!isOpen(c) || !chosen.has(c.member) || clearing.has(c.id)) continue;
     const list = byMember.get(c.member) ?? [];
     list.push(c);
     byMember.set(c.member, list);

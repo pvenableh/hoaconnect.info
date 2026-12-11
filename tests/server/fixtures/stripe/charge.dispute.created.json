@@ -1,0 +1,27 @@
+{
+  "id": "evt_3QfixtureDp",
+  "object": "event",
+  "api_version": "2024-11-20.acacia",
+  "created": 1794500000,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "charge.dispute.created",
+  "data": {
+    "object": {
+      "id": "dp_1QfixtureBank",
+      "object": "dispute",
+      "amount": 25300,
+      "charge": "ch_3QfixtureBank",
+      "payment_intent": "pi_3QfixtureBank",
+      "currency": "usd",
+      "reason": "general",
+      "status": "needs_response",
+      "metadata": {},
+      "livemode": false
+    }
+  }
+}

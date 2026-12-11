@@ -274,7 +274,7 @@ describe("payment_intent.succeeded", () => {
     expect(notifyPaymentReceived).not.toHaveBeenCalled();
   });
 
-  it("dedupes on the PaymentIntent id and only against a succeeded row", async () => {
+  it("dedupes on the PaymentIntent id against a succeeded row, or the pending row a bank payment left", async () => {
     await fire("payment_intent.succeeded", paymentIntent());
 
     const lookup = commands().find(
@@ -282,7 +282,7 @@ describe("payment_intent.succeeded", () => {
     );
     expect(lookup!.query.filter).toEqual({
       stripe_payment_intent_id: { _eq: "pi_1" },
-      status: { _eq: "succeeded" },
+      status: { _in: ["succeeded", "pending"] },
     });
   });
 

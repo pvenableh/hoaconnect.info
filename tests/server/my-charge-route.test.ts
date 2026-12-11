@@ -165,6 +165,12 @@ describe("a resident's own charge", () => {
     expect(sep.payments.map((p: any) => p.id)).toEqual(["t-auto"]);
   });
 
+  it("a charge with the member's bank payment still clearing reads On its way (spec-payments-exact §3)", async () => {
+    expect((await call("c-nov")).charge.on_its_way).toBe(false);
+    TABLES.payment_transactions!.push(tx({ id: "t-bank", status: "pending", payment_request: null, metadata: { charge_ids: "c-nov" } }));
+    expect((await call("c-nov")).charge.on_its_way).toBe(true);
+  });
+
   it("names the fund of the charge and of each late fee; none set reads as Operating", async () => {
     expect((await call("c-oct")).charge.fundName).toBe("Roof Reserve");
     const nov = await call("c-nov");

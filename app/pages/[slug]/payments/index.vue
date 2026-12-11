@@ -5,6 +5,7 @@ import { formatCalendarDay } from "#core/shared/calendar-day";
 import { dueSplit, num, owed } from "#core/shared/home/glances";
 import { chargeIdsOf, type StoredPayment } from "#core/shared/billing/charge-detail";
 import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
+import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -42,7 +43,8 @@ async function saveStatement() {
 // While QuickBooks leads (docs/spec-quickbooks.md Decided 12) the route says
 // which charges are `payable` online (none) and `counted` in the balance (the
 // QuickBooks copies only), and the credit is QuickBooks' unapplied payments.
-type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean; for_owner?: ChargeForOwner };
+// `on_its_way`: a bank payment on it is still clearing (spec-payments-exact §3): no second payment.
+type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean; on_its_way?: boolean; for_owner?: ChargeForOwner };
 const { data: statement, status, refresh } = await useAsyncData(
   `member-payments-${selectedOrgId.value}`,
   async () => {
@@ -54,7 +56,7 @@ const { data: statement, status, refresh } = await useAsyncData(
 const requests = computed(() => statement.value?.charges ?? []);
 const credit = computed(() => statement.value?.credit ?? 0);
 const quickbooksLeads = computed(() => statement.value?.quickbooks_leads === true);
-const payable = (r: OwnCharge) => r.source !== "quickbooks" && r.payable !== false;
+const payable = (r: OwnCharge) => r.source !== "quickbooks" && r.payable !== false && !r.on_its_way;
 
 // Community funds the board has opened to owners: balance and progress to target.
 interface CommunityFund { id: string; name: string; kind: string; purpose: string | null; balance: number; target: number | null; progress: number | null }
@@ -335,6 +337,9 @@ const TYPE_LABEL: Record<string, string> = {
               <p class="text-xs t-text-muted mt-1">{{ currency(request.amount_paid) }} paid</p>
             </div>
 
+            <p v-if="request.on_its_way" class="mt-4 inline-flex items-center gap-1 text-sm t-text-secondary" data-testid="payment-on-its-way">
+              <Icon name="heroicons:clock" class="h-4 w-4" /> {{ ON_ITS_WAY_LABEL }}: your bank payment is clearing. It usually takes a few business days.
+            </p>
             <div v-if="payable(request)" class="mt-4 relative z-10 w-fit">
               <AppButton class="rounded-md" @click="payRequest(request)">
                 <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay Now

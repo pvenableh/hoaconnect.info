@@ -10,7 +10,8 @@ import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#c
 import { parseChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, reverseTransaction } from '#core/server/utils/allocations';
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from '#core/shared/funds/backfill';
-import { isRecordNotUnique } from '#core/shared/funds/dedupe';
+import { fundsDedupeKeysOn, isRecordNotUnique } from '#core/shared/funds/dedupe';
+import { operatingFundId } from '#core/server/utils/funds';
 import type { AllocLine } from '#core/shared/funds/allocate';
 import { orgStatusForStripeSubscription } from '#core/shared/billing/subscription-status';
 import { isHoaConnectObject } from '#core/shared/billing/stripe-app';
@@ -130,6 +131,12 @@ export default defineEventHandler(async (event) => {
 				break;
 			}
 
+			case 'payment_intent.processing': {
+				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
+				await handlePaymentIntentProcessing(directus, paymentIntent);
+				break;
+			}
+
 			case 'payment_intent.payment_failed': {
 				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
 				await handlePaymentIntentFailed(directus, paymentIntent);
@@ -151,6 +158,19 @@ export default defineEventHandler(async (event) => {
 			case 'charge.refunded': {
 				const charge = stripeEvent.data.object as Stripe.Charge;
 				await handleChargeRefunded(directus, charge);
+				break;
+			}
+
+			case 'charge.failed': {
+				const charge = stripeEvent.data.object as Stripe.Charge;
+				await handleChargeFailed(directus, charge);
+				break;
+			}
+
+			case 'charge.dispute.created':
+			case 'charge.dispute.closed': {
+				const dispute = stripeEvent.data.object as Stripe.Dispute;
+				await handleDispute(directus, dispute, stripeEvent.type);
 				break;
 			}
 
@@ -263,17 +283,21 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		// already booked a succeeded transaction for it, stop. Without this the
 		// retry both duplicates the ledger row and double-credits the linked
 		// payment request's amount_paid.
+		// A bank payment wrote a `pending` row at `processing` (spec-payments-exact
+		// §3): that same row is flipped and booked below, so the guard looks for
+		// it too.
 		const existing = (await directus.request(
 			readItems('payment_transactions', {
 				filter: {
 					stripe_payment_intent_id: { _eq: paymentIntent.id },
-					status: { _eq: 'succeeded' },
+					status: { _in: ['succeeded', 'pending'] },
 				},
 				fields: BACKFILL_TX_FIELDS as any,
 				limit: 1,
 			})
 		)) as any[];
-		if (existing?.length) {
+		const pendingRow = existing?.[0]?.status === 'pending' ? existing[0] : null;
+		if (existing?.length && !pendingRow) {
 			// A resend after a delivery that wrote the transaction and then failed
 			// to book its allocations (that delivery threw, so Stripe resent):
 			// finish the booking, then write what that delivery never reached
@@ -345,12 +369,28 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		// stripe_payment_intent_id is UNIQUE on the instance: a second delivery
 		// racing past the check above is refused here, and that is a replay.
 		let transaction: { id?: string };
-		try {
-			transaction = (await directus.request(createItem('payment_transactions', transactionData))) as { id?: string };
-		} catch (err) {
-			if (!isRecordNotUnique(err)) throw err;
-			console.log(`Payment intent ${paymentIntent.id} recorded by a concurrent delivery — skipping duplicate`);
-			return;
+		if (pendingRow) {
+			// The bank payment cleared: the same row becomes the payment (its
+			// `pending_since` stays as the record of when it went out). Booked
+			// now, not at processing (decision D-D). A resend after this write
+			// finds it succeeded and marked, and completeBooking finishes.
+			try {
+				await directus.request(updateItem('payment_transactions', pendingRow.id, transactionData));
+			} catch (err) {
+				// Answer with an error so Stripe resends: a row left pending would
+				// never be booked.
+				throw new AllocationFailed(err);
+			}
+			transaction = { id: String(pendingRow.id) };
+			console.log(`Payment intent ${paymentIntent.id}: the pending payment cleared`);
+		} else {
+			try {
+				transaction = (await directus.request(createItem('payment_transactions', transactionData))) as { id?: string };
+			} catch (err) {
+				if (!isRecordNotUnique(err)) throw err;
+				console.log(`Payment intent ${paymentIntent.id} recorded by a concurrent delivery — skipping duplicate`);
+				return;
+			}
 		}
 
 		// Split it across the charges (this org's only) through allocate.ts and
@@ -414,6 +454,64 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 	}
 }
 
+/**
+ * A bank (ACH) payment went out and is clearing (spec-payments-exact §3,
+ * decision D-D): the transaction is written `pending` with `pending_since`,
+ * and nothing is allocated. The charges it names read "On its way"
+ * (`my-charges`), and autopay and late fees leave them alone
+ * (pending-payments.ts). `succeeded` flips this same row and books it;
+ * `payment_failed` marks it failed. Idempotent on the intent id (UNIQUE on
+ * the instance): a replay, or a `processing` that arrives after the outcome,
+ * finds the row and writes nothing.
+ */
+async function handlePaymentIntentProcessing(directus: ReturnType<typeof getTypedDirectus>, paymentIntent: Stripe.PaymentIntent) {
+	console.log('Payment Intent Processing:', paymentIntent.id);
+	const metadata = paymentIntent.metadata || {};
+	if (metadata.kind === 'ai_credits') return;
+
+	const prior = await transactionOfIntent(directus, paymentIntent.id, ['id', 'status']);
+	if (prior) {
+		console.log(`Payment intent ${paymentIntent.id} already recorded (${prior.status}) — skipping`);
+		return;
+	}
+	const chargeIds = parseChargeIds(metadata.charge_ids);
+	const fee = splitIntentFee(paymentIntent.amount, metadata);
+	try {
+		await directus.request(
+			createItem('payment_transactions', {
+				status: 'pending' as const,
+				organization: metadata.organization_id || null,
+				member: metadata.member_id || null,
+				payment_request: metadata.payment_request_id || chargeIds[0] || null,
+				amount: paymentIntent.amount / 100,
+				currency: paymentIntent.currency,
+				description: paymentIntent.description || '',
+				stripe_payment_intent_id: paymentIntent.id,
+				stripe_customer_id: (paymentIntent.customer as string) || null,
+				receipt_email: paymentIntent.receipt_email,
+				...(feeFieldsOn()
+					? {
+							convenience_fee: fee.convenienceFeeCents / 100,
+							absorbed_fee: fee.absorbedFeeCents / 100,
+							platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
+							pending_since: new Date().toISOString(),
+						}
+					: {}),
+				...(paymentModeFieldsOn() ? { livemode: paymentIntent.livemode === true } : {}),
+				// No allocation mark: nothing is booked until it clears.
+				metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
+			})
+		);
+	} catch (err) {
+		if (isRecordNotUnique(err)) {
+			console.log(`Payment intent ${paymentIntent.id} recorded by a concurrent delivery — skipping duplicate`);
+			return;
+		}
+		// Rethrown: Stripe resends, and the charges must read "On its way".
+		throw err;
+	}
+}
+
 async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDirectus>, paymentIntent: Stripe.PaymentIntent) {
 	console.log('Payment Intent Failed:', paymentIntent.id);
 
@@ -422,6 +520,18 @@ async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDir
 	const memberId = metadata.member_id;
 	const paymentRequestId = metadata.payment_request_id;
 
+	// A bank payment that failed while it cleared: the pending row is failed,
+	// the owner and treasurer told, the returned-payment fee posted (§3). A
+	// row already failed (a replay) or settled is left alone.
+	const prior = await transactionOfIntent(directus, paymentIntent.id, returnTxFields());
+	if (prior) {
+		if (prior.status === 'pending') await returnPayment(directus, prior, { afterSuccess: false });
+		else console.log(`Payment intent ${paymentIntent.id} is already ${prior.status} — nothing to fail`);
+		return;
+	}
+
+	// A card that was declined at the sheet: recorded, nobody told (the owner
+	// saw it happen), no fee.
 	try {
 		await directus.request(
 			createItem('payment_transactions', {
@@ -439,6 +549,281 @@ async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDir
 	} catch (err) {
 		console.error('Error creating failed transaction record:', err);
 	}
+}
+
+/**
+ * `charge.failed`: a bank payment that failed while it cleared (the row is
+ * pending), or one the bank returned after it landed (the row is succeeded:
+ * an ACH return). Both are a returned payment (§3). With no row, the
+ * intent's own `payment_failed` records it.
+ */
+async function handleChargeFailed(directus: ReturnType<typeof getTypedDirectus>, charge: Stripe.Charge) {
+	console.log('Charge Failed:', charge.id);
+	const paymentIntentId = idOf(charge.payment_intent);
+	if (!paymentIntentId) return;
+	const prior = await transactionOfIntent(directus, paymentIntentId, returnTxFields());
+	if (!prior) {
+		console.log(`Charge ${charge.id} failed with no transaction — payment_intent.payment_failed records it`);
+		return;
+	}
+	if (prior.status === 'pending') await returnPayment(directus, prior, { afterSuccess: false, chargeId: charge.id });
+	else if (prior.status === 'succeeded') await returnPayment(directus, prior, { afterSuccess: true, chargeId: charge.id });
+	else console.log(`Charge ${charge.id}: transaction already ${prior.status} — nothing to do`);
+}
+
+/** What a returned payment or a dispute reads of its transaction; the fee fields once applied. */
+const returnTxFields = () => [
+	'id', 'status', 'organization', 'member', 'amount', 'net_amount', 'currency', 'description', 'metadata',
+	'stripe_payment_intent_id', 'stripe_charge_id', 'livemode',
+	...(feeFieldsOn() ? ['convenience_fee', 'disputed'] : []),
+];
+
+const idOf = (v: unknown): string | null =>
+	v == null ? null : typeof v === 'string' ? v : typeof v === 'object' && (v as { id?: unknown }).id != null ? String((v as { id: unknown }).id) : null;
+
+async function transactionOfIntent(directus: ReturnType<typeof getTypedDirectus>, paymentIntentId: string, fields: string[]): Promise<any | null> {
+	const rows = (await directus.request(
+		readItems('payment_transactions', {
+			filter: { stripe_payment_intent_id: { _eq: paymentIntentId } },
+			fields: fields as any,
+			limit: 1,
+		})
+	)) as any[];
+	return rows?.[0] ?? null;
+}
+
+/** A dispute's transaction: by its payment intent, else by its charge. */
+async function transactionOfDispute(directus: ReturnType<typeof getTypedDirectus>, dispute: Stripe.Dispute, fields: string[]): Promise<any | null> {
+	const piId = idOf(dispute.payment_intent);
+	if (piId) {
+		const tx = await transactionOfIntent(directus, piId, fields);
+		if (tx) return tx;
+	}
+	const chargeId = idOf(dispute.charge);
+	if (!chargeId) return null;
+	const rows = (await directus.request(
+		readItems('payment_transactions', { filter: { stripe_charge_id: { _eq: chargeId } }, fields: fields as any, limit: 1 })
+	)) as any[];
+	return rows?.[0] ?? null;
+}
+
+/**
+ * Take back what a payment booked (spec-payments-exact §3): its allocations as
+ * `refund` rows under `refundRef` (keyed by payment_allocations.dedupe_key, so a
+ * resend writes none twice), the owner's processing fee last. A pending row
+ * booked nothing (D-D) and reverses nothing. Returns the dollars taken back and
+ * the fee part of them, or null when another delivery is doing it.
+ */
+async function takeBack(
+	directus: ReturnType<typeof getTypedDirectus>,
+	tx: any,
+	input: { takeCents: number; refundRef: string }
+): Promise<{ amountCents: number; feeCents: number } | null> {
+	const orgId = idOf(tx.organization);
+	const grossCents = Math.round((Number(tx.amount) || 0) * 100);
+	const feeCents = Math.round((Number(tx.convenience_fee) || 0) * 100);
+	const netCents = tx.net_amount != null ? Math.round(Number(tx.net_amount) * 100) : grossCents;
+	const takeCents = Math.max(0, Math.min(input.takeCents, netCents));
+	const before = grossCents - netCents;
+	const split = splitRefundForFee({ grossCents, feeCents, refundedBeforeCents: before, refundedAfterCents: before + takeCents });
+	const feeBefore = splitRefundForFee({ grossCents, feeCents, refundedBeforeCents: 0, refundedAfterCents: before }).feeToDateCents;
+	if (orgId && split.allocDeltaCents > 0) {
+		const { paidChargeIds, concurrent } = await reverseTransaction(directus, {
+			orgId,
+			transactionId: String(tx.id),
+			memberId: idOf(tx.member),
+			date: allocationDate(),
+			refundCents: split.allocDeltaCents,
+			refundRef: input.refundRef,
+		});
+		for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+		if (concurrent) return null;
+	}
+	return { amountCents: takeCents, feeCents: split.feeToDateCents - feeBefore };
+}
+
+/**
+ * The returned-payment fee (§10 item 6, Q6): when the community set
+ * `returned_payment_fee`, one waivable Operating charge "Returned payment
+ * fee" on the owner, once per payment. Found again by its source (the
+ * transaction) on a resend; `dedupe_key` refuses a racing one.
+ */
+async function postReturnedPaymentFee(directus: ReturnType<typeof getTypedDirectus>, tx: any): Promise<number> {
+	const orgId = idOf(tx.organization);
+	const memberId = idOf(tx.member);
+	if (!orgId || !memberId || !feeFieldsOn()) return 0;
+	const [org] = (await directus.request(
+		readItems('hoa_organizations', { filter: { id: { _eq: orgId } }, fields: ['returned_payment_fee'] as any, limit: 1 })
+	)) as Array<{ returned_payment_fee?: number | string | null }>;
+	const amount = Math.round((Number(org?.returned_payment_fee) || 0) * 100) / 100;
+	if (!(amount > 0)) return 0;
+	const prior = (await directus.request(
+		readItems('payment_requests', {
+			filter: { organization: { _eq: orgId }, source_id: { _eq: String(tx.id) }, request_type: { _eq: 'other' } },
+			fields: ['id', 'amount'],
+			limit: 1,
+		})
+	)) as Array<{ id: string; amount?: number | string | null }>;
+	if (prior?.length) return Number(prior[0]!.amount) || amount;
+	const today = new Date().toISOString().slice(0, 10);
+	try {
+		await directus.request(
+			createItem('payment_requests', {
+				status: 'active',
+				organization: orgId,
+				member: memberId,
+				request_type: 'other',
+				title: 'Returned payment fee',
+				description: 'Your bank returned a payment. The board can waive this fee.',
+				amount,
+				amount_paid: 0,
+				amount_remaining: amount,
+				due_date: today,
+				source: 'manual',
+				source_id: String(tx.id),
+				fund: await operatingFundId(orgId, directus as any),
+				...(fundsDedupeKeysOn() ? { dedupe_key: `returned_fee:${tx.stripe_payment_intent_id ?? tx.id}` } : {}),
+			} as any)
+		);
+	} catch (err) {
+		if (!isRecordNotUnique(err)) throw err;
+		console.log(`Returned-payment fee for ${tx.stripe_payment_intent_id} posted by a concurrent delivery`);
+	}
+	return amount;
+}
+
+/**
+ * A bank payment that failed while clearing, or came back after it landed
+ * (spec-payments-exact §3): reverse what it booked (`fail:<pi>`), post the
+ * returned-payment fee, mark it failed, then tell the owner and treasurer.
+ * The status write is the guard and comes after the money: a run that stops
+ * before it is finished by Stripe's resend, which reuses the rows and the fee.
+ */
+async function returnPayment(
+	directus: ReturnType<typeof getTypedDirectus>,
+	tx: any,
+	opts: { afterSuccess: boolean; chargeId?: string }
+): Promise<void> {
+	const pi = String(tx.stripe_payment_intent_id ?? tx.id);
+	const back = opts.afterSuccess ? await takeBack(directus, tx, { takeCents: Number.MAX_SAFE_INTEGER, refundRef: `fail:${pi}` }) : { amountCents: 0, feeCents: 0 };
+	if (!back) {
+		console.log(`Returned payment ${pi} is being reversed by a concurrent delivery — skipping duplicate`);
+		return;
+	}
+	const feeAmount = await postReturnedPaymentFee(directus, tx);
+	await directus.request(
+		updateItem('payment_transactions', tx.id, {
+			status: 'failed',
+			...(opts.afterSuccess ? { net_amount: 0 } : {}),
+			...(opts.chargeId ? { stripe_charge_id: opts.chargeId } : {}),
+		} as any)
+	);
+	const orgId = idOf(tx.organization);
+	const memberId = idOf(tx.member);
+	const md = (tx.metadata && typeof tx.metadata === 'object' ? tx.metadata : {}) as Record<string, string>;
+	if (opts.afterSuccess && back.amountCents > 0) {
+		await recordRefundInLedger(directus, {
+			organizationId: orgId,
+			memberId,
+			transactionId: String(tx.id),
+			amount: back.amountCents / 100,
+			currency: tx.currency ?? null,
+			description: tx.description || null,
+			reference: pi,
+			fullyRefunded: true,
+			feeCents: back.feeCents,
+			actorName: 'Returned bank payment',
+		});
+	}
+	await notifyPaymentReturned(directus, {
+		organizationId: orgId,
+		memberId,
+		...(md.paid_by_member_id ? { paidByMemberId: md.paid_by_member_id } : {}),
+		amount: Number(tx.amount) || 0,
+		currency: tx.currency ?? null,
+		label: tx.description || null,
+		afterSuccess: opts.afterSuccess,
+		feeAmount,
+		...(tx.livemode === false ? { testMode: true } : {}),
+	});
+}
+
+/**
+ * Disputes (spec-payments-exact §3). `created`: `disputed = 'open'` and the
+ * board is told; the books don't move (Stripe holds the money, shown, not
+ * booked). `closed`: won (or closed in the association's favor) → `won`; lost
+ * → taken back like a refund for the disputed amount (`dispute:<id>`), then
+ * `lost`. The `disputed` value is the guard: a replay finds it written.
+ */
+async function handleDispute(directus: ReturnType<typeof getTypedDirectus>, dispute: Stripe.Dispute, type: string) {
+	console.log('Dispute:', type, dispute.id, dispute.status);
+	if (!feeFieldsOn()) {
+		console.log(`Dispute ${dispute.id}: the disputed field is not applied yet — nothing recorded`);
+		return;
+	}
+	const tx = await transactionOfDispute(directus, dispute, returnTxFields());
+	if (!tx) {
+		console.log(`Dispute ${dispute.id}: no transaction for this payment — nothing to do`);
+		return;
+	}
+	const orgId = idOf(tx.organization);
+	const memberId = idOf(tx.member);
+	const testMode = tx.livemode === false ? { testMode: true } : {};
+	const amount = (dispute.amount ?? 0) / 100;
+	const current = tx.disputed ?? 'none';
+
+	if (type === 'charge.dispute.created') {
+		if (current !== 'none') {
+			console.log(`Dispute ${dispute.id} already recorded (${current}) — skipping`);
+			return;
+		}
+		await directus.request(updateItem('payment_transactions', tx.id, { disputed: 'open' } as any));
+		await notifyPaymentDisputed(directus, { organizationId: orgId, memberId, amount, currency: dispute.currency ?? tx.currency, stage: 'open', ...testMode });
+		return;
+	}
+
+	const outcome: 'won' | 'lost' = dispute.status === 'lost' ? 'lost' : 'won';
+	if (current === outcome) {
+		console.log(`Dispute ${dispute.id} already closed (${outcome}) — skipping`);
+		return;
+	}
+	if (outcome === 'won') {
+		await directus.request(updateItem('payment_transactions', tx.id, { disputed: 'won' } as any));
+		await notifyPaymentDisputed(directus, { organizationId: orgId, memberId, amount, currency: dispute.currency ?? tx.currency, stage: 'won', ...testMode });
+		return;
+	}
+
+	// Lost: the disputed amount leaves the books like a refund, before the guard is written.
+	const back = await takeBack(directus, tx, { takeCents: dispute.amount ?? 0, refundRef: `dispute:${dispute.id}` });
+	if (!back) {
+		console.log(`Dispute ${dispute.id} is being reversed by a concurrent delivery — skipping duplicate`);
+		return;
+	}
+	const grossCents = Math.round((Number(tx.amount) || 0) * 100);
+	const netBefore = tx.net_amount != null ? Math.round(Number(tx.net_amount) * 100) : grossCents;
+	const netAfter = Math.max(0, netBefore - back.amountCents);
+	await directus.request(
+		updateItem('payment_transactions', tx.id, {
+			disputed: 'lost',
+			net_amount: netAfter / 100,
+			...(netAfter === 0 ? { status: 'refunded' } : {}),
+		} as any)
+	);
+	if (back.amountCents > 0) {
+		await recordRefundInLedger(directus, {
+			organizationId: orgId,
+			memberId,
+			transactionId: String(tx.id),
+			amount: back.amountCents / 100,
+			currency: tx.currency ?? null,
+			description: tx.description || null,
+			reference: String(tx.stripe_payment_intent_id ?? dispute.id),
+			fullyRefunded: netAfter === 0,
+			feeCents: back.feeCents,
+			actorName: 'Lost dispute',
+		});
+	}
+	await notifyPaymentDisputed(directus, { organizationId: orgId, memberId, amount, currency: dispute.currency ?? tx.currency, stage: 'lost', ...testMode });
 }
 
 async function handlePaymentIntentCanceled(directus: ReturnType<typeof getTypedDirectus>, paymentIntent: Stripe.PaymentIntent) {
@@ -1124,6 +1509,8 @@ async function recordRefundInLedger(
 		fullyRefunded: boolean;
 		/** The part of `amount` that was the owner's processing fee, in cents. */
 		feeCents?: number;
+		/** Who took it back: a refund (default), a returned bank payment, a lost dispute. */
+		actorName?: string;
 	}
 ) {
 	if (!input.organizationId) return;
@@ -1143,7 +1530,7 @@ async function recordRefundInLedger(
 				feeCents: input.feeCents,
 			},
 			fullyRefunded: input.fullyRefunded,
-			actor: { userId: null, name: 'Stripe refund', email: null },
+			actor: { userId: null, name: input.actorName ?? 'Stripe refund', email: null },
 			occurredAt: new Date().toISOString(),
 		});
 		if (entry) await writeAuditEntry(entry);
@@ -1161,6 +1548,12 @@ async function recordRefundInLedger(
  */
 async function expectedModeOf(directus: ReturnType<typeof getTypedDirectus>, ev: Stripe.Event): Promise<StripeMode> {
 	const object = ev.data.object as { id?: string; object?: string; metadata?: Record<string, string> | null };
+	// A dispute carries no metadata of ours: its community is its payment's.
+	if (ev.type.startsWith('charge.dispute.')) {
+		const tx = await transactionOfDispute(directus, ev.data.object as Stripe.Dispute, ['organization']);
+		const org = tx ? idOf(tx.organization) : null;
+		return org ? stripeModeFor(org) : platformStripeMode();
+	}
 	if (ev.type.startsWith('payment_intent.') || ev.type.startsWith('charge.')) {
 		const md = object.metadata ?? {};
 		if (md.kind === 'ai_credits') return platformStripeMode();
