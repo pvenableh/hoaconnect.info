@@ -270,7 +270,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☑ `d4b66a03`; walked on demo |
 | 9 | 1.11 | Sonnet | Test users and reset | ☑ `2b20c94a`; walked card, bank, pending, autopay run; late-fee save 403 (below) |
 | 10 | 1.8 | Opus | Books check | ☑ `7c8ba1b7`; green on demo, demo-classic, payments-test |
-| 11 | 1.9 | Opus | Phase review | ☑ `f10b1667`; walked card and bank (pending → succeeded); books green on demo, demo-classic, payments-test; permission script dry run waits on Peter |
+| 11 | 1.9 | Opus | Phase review | ☑ `f10b1667`; walked card and bank (pending → succeeded); books green on demo, demo-classic, payments-test; permission script applied on Peter's word 2026-12-11 |
 
 Notes for 1.9 (conductor):
 - `add-payment-fee-fields` applied on Peter's word, 2026-12-11; types regenerated and typecheck clean.
