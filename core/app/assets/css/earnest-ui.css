@@ -1601,3 +1601,137 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
   transform: translateY(calc(var(--spacing) * 0.5));
   color: currentColor;
 }
+
+/* =============================================================================
+   iOS-NATIVE SURFACES (docs/plan-home-hybrid.md (b), step 9b)
+============================================================================= */
+
+/* ---- Low-end fallback: html.lite ------------------------------------------
+   Set once at boot by core/app/plugins/lite.client.ts on a device that reports
+   <= 2 GB of memory or <= 4 cores (Chromium only; Safari reports neither).
+   Backdrop blur is the expensive part — every scrolled frame re-blurs what is
+   under a bar — so lite mirrors the Reduce Transparency fallback above: fills
+   to 100%, no blur, every material on its own solid ground. AppBottomSheet
+   skips the page recede under lite (the scrim still dims), and the tile jiggle
+   below stops. */
+html.lite,
+html.lite.dark,
+html.lite .dark {
+	--mat-bar-fill: 100%;
+	--mat-menu-fill: 100%;
+	--mat-sheet-fill: 100%;
+}
+html.lite :is(
+	.material-bar, .glass-bar, .material-menu, .material-sheet, .material-rail,
+	.glass-surface, .glass-surface--strong,
+	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim,
+	.dialog-overlay-glass, [data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'],
+	[data-slot='sheet-overlay'], [data-sonner-toast]
+) {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+html.lite .glass-bar {
+	background: var(--theme-bg-elevated);
+}
+html.lite .material-rail {
+	background-color: var(--chrome-float, var(--theme-bg-elevated));
+}
+
+/* ---- Receding page scrim ---------------------------------------------------
+   While AppBottomSheet recedes the page behind it (scale 0.94, rounded top),
+   its scrim is a plain dim: blurring a layer that is already scaling would pay
+   for the blur on every frame of the recede and the drag. */
+.dialog-overlay-glass--dim {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+@layer components {
+	/* ---- Continuous corners ------------------------------------------------
+	   Progressive enhancement: where `corner-shape` exists (Chromium today) the
+	   card's radius becomes a superellipse, the iOS continuous corner; Safari
+	   and Firefox keep the plain radius. */
+	@supports (corner-shape: superellipse(1.5)) {
+		.ios-card {
+			corner-shape: superellipse(1.5);
+		}
+	}
+
+	/* ---- Tile lift (Home Screen long press) --------------------------------
+	   `.tile-liftable` on every tile sets up the shadow layer; `.tile-lifted`
+	   while it is held. The lift is the `scale` property (it composes with the
+	   sortable's `transform` and the press feedback's own `scale`); the deeper
+	   shadow lives on ::after and only its OPACITY animates — an animated
+	   box-shadow repaints every frame. Reduced motion: no scale, an outline
+	   shows which tile is held. */
+	.tile-liftable {
+		position: relative;
+		transition: scale var(--motion-fast, 160ms) var(--spring);
+	}
+	.tile-liftable::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: var(--mat-shadow-3);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--motion-fast, 160ms) var(--spring-out);
+	}
+	.tile-lifted {
+		z-index: 2;
+		scale: 1.06;
+	}
+	.tile-lifted::after {
+		opacity: 1;
+	}
+
+	/* ---- Tile jiggle (edit mode) -------------------------------------------
+	   `.tile-jiggle` on each tile only while edit mode is on (the Done button
+	   that ends it must be visible). About 1.25deg on the `rotate` property, so
+	   it composes with the sortable's transform and the lift's scale. Phases
+	   and periods vary by :nth-child so the grid never wobbles in lockstep; a
+	   caller can set `--jiggle-delay` per tile instead. The held tile is still.
+	   Never under reduced motion or html.lite. */
+	.tile-jiggle {
+		--jiggle-angle: 1.25deg;
+		animation: tile-jiggle 260ms ease-in-out var(--jiggle-delay, 0ms) infinite alternate;
+	}
+	.tile-jiggle:nth-child(2n) {
+		--jiggle-angle: -1.25deg;
+		animation-duration: 280ms;
+	}
+	.tile-jiggle:nth-child(3n + 1) {
+		--jiggle-delay: -90ms;
+	}
+	.tile-jiggle:nth-child(3n + 2) {
+		--jiggle-delay: -170ms;
+	}
+	.tile-jiggle.tile-lifted {
+		animation: none;
+	}
+	html.lite .tile-jiggle {
+		animation: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tile-jiggle {
+			animation: none;
+		}
+		.tile-liftable,
+		.tile-liftable::after {
+			transition: none;
+		}
+		.tile-lifted {
+			scale: none;
+			outline: 2px solid hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l));
+			outline-offset: 2px;
+		}
+	}
+}
+
+@keyframes tile-jiggle {
+	from { rotate: calc(-1 * var(--jiggle-angle, 1.25deg)); }
+	to   { rotate: var(--jiggle-angle, 1.25deg); }
+}

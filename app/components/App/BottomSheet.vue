@@ -3,6 +3,17 @@
 // on `document`, and same-target listeners run in registration order, so
 // without this the sheet UNDER a nested one would answer Escape first.
 const openSheets: symbol[] = [];
+
+// The page recede (plan-home-hybrid (b), owner decision vii). One app root,
+// so one owner at a time: the first sheet that recedes it. A nested sheet
+// opened over it leaves the root alone; a sheet that opens while the owner is
+// still leaving takes the root over mid-flight instead of waiting.
+const recedeState: {
+  owner: symbol | null;
+  scroll: number;
+  closing: ReturnType<typeof setTimeout> | null;
+  shifted: HTMLElement[];
+} = { owner: null, scroll: 0, closing: null, shifted: [] };
 </script>
 
 <script setup lang="ts">
@@ -50,6 +61,7 @@ import {
   SHEET_LARGE_VH,
   SHEET_MEDIUM_SLACK,
   SHEET_MEDIUM_VH,
+  prefersReducedMotion,
   sheetDetentRelease,
   sheetDragOffset,
   transition as motionTransition,
@@ -85,6 +97,13 @@ const props = withDefaults(
     closeButton?: boolean;
     /** Compact-width resting heights. The sheet opens at the largest. */
     detents?: SheetDetent[];
+    /**
+     * Recede the page behind the bottom sheet (scale 0.94, rounded top), as
+     * iOS does; it follows the sheet back as it is dragged down. On by default
+     * app-wide; `false` opts out (a sheet that must leave the page as it is).
+     * Never in the dialog presentation, under reduced motion or `html.lite`.
+     */
+    recede?: boolean;
   }>(),
   {
     maxHeight: `${SHEET_LARGE_VH * 100}dvh`,
@@ -95,6 +114,7 @@ const props = withDefaults(
     confirmDiscard: true,
     closeButton: false,
     detents: () => ["medium", "large"],
+    recede: true,
   },
 );
 
@@ -251,6 +271,7 @@ function show() {
   if (!openSheets.includes(sheetKey)) openSheets.push(sheetKey);
   if (!releaseTrap) releaseTrap = suspendSlideOverTrap();
   rendered.value = true;
+  startRecede();
 }
 
 function dropFromStack() {
@@ -261,6 +282,7 @@ function dropFromStack() {
 function hide() {
   if (leaveTimer) clearTimeout(leaveTimer);
   dropFromStack();
+  endRecede();
   if (!rendered.value) return;
   leaving.value = true;
   leaveTimer = setTimeout(() => {
@@ -286,6 +308,7 @@ onBeforeUnmount(() => {
   if (leaveTimer) clearTimeout(leaveTimer);
   if (pinTimer) clearTimeout(pinTimer);
   dropFromStack();
+  endRecede(true);
   releaseTrap?.();
   releaseTrap = null;
 });
@@ -463,6 +486,146 @@ const sheetStyle = computed(() => {
   };
 });
 
+// ── Page recede (compact bottom sheet only) ─────────────────────────────────
+// iOS pushes the page back behind a sheet: it scales to 0.94 from its top
+// centre, rounds its top corners and drops a little below the status bar; the
+// scrim dims it (no blur — see `.dialog-overlay-glass--dim`). As the sheet is
+// dragged down the page comes forward in proportion, so a dismissing pull
+// hands the screen back continuously.
+//
+// WHAT RECEDES: `#__nuxt`, the Nuxt root. The sheet is teleported to <body>, a
+// sibling of it, so the sheet never scales with the page (checked on open;
+// if a sheet ever renders inside the root, it does not recede).
+//
+// WHY THE ROOT IS PINNED: a transform makes the root the containing block of
+// every `position: fixed` descendant (the tab bar, the dock). With the window
+// scrolled, those would jump to the top/bottom of the whole document. So for
+// as long as it recedes, the root becomes a viewport-sized fixed box
+// (overflow hidden) and its children are shifted up by the scroll offset with
+// `top` (not a transform, which would capture the fixed bars again). The page
+// looks the same, its fixed bars stay put, the window cannot scroll behind the
+// sheet, and the scroll position is restored when the inline styles go.
+//
+// Off: dialog presentation, wide screens, `recede=false`, reduced motion and
+// `html.lite` (one large layer scaling is what a low-end phone feels).
+const RECEDE_SCALE = 0.94;
+const RECEDE_RADIUS_PX = 12;
+const RECEDE_DROP = "(var(--safe-top, 0px) + 10px)";
+const RECEDE_CLOSE_MS = 200;
+const ROOT_PROPS = [
+  "position",
+  "inset",
+  "overflow",
+  "transform",
+  "transform-origin",
+  "border-radius",
+  "transition",
+  "will-change",
+] as const;
+
+const receding = ref(false);
+
+function recedeRoot(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return document.getElementById("__nuxt");
+}
+
+function recedeAllowed() {
+  if (!props.recede || asDialog.value || !isCompact.value) return false;
+  if (prefersReducedMotion()) return false;
+  return !document.documentElement.classList.contains("lite");
+}
+
+/** progress 0 = fully receded, 1 = back at rest. */
+function applyRecede(root: HTMLElement, progress: number, transition: string) {
+  const k = Math.round((1 - Math.min(1, Math.max(0, progress))) * 1000) / 1000;
+  const scale = Math.round((1 - (1 - RECEDE_SCALE) * k) * 10000) / 10000;
+  root.style.transition = transition;
+  root.style.transform = `translate3d(0, calc(${k} * ${RECEDE_DROP}), 0) scale(${scale})`;
+  root.style.borderRadius = `${RECEDE_RADIUS_PX * k}px ${RECEDE_RADIUS_PX * k}px 0 0`;
+}
+
+function recedeTransition(ms: number, easing: "spring" | "springOut") {
+  return dragging.value
+    ? "none"
+    : `${motionTransition("transform", ms, easing)}, ${motionTransition("border-radius", ms, easing)}`;
+}
+
+function startRecede() {
+  if (!recedeAllowed()) return;
+  const root = recedeRoot();
+  if (!root) return;
+  if (recedeState.owner && !recedeState.closing) return; // a sheet under this one owns it
+  if (recedeState.closing) {
+    // The previous owner is still leaving: take the pinned root over as it is.
+    clearTimeout(recedeState.closing);
+    recedeState.closing = null;
+  } else {
+    // Pin first, at rest, with no transition; the page looks unchanged.
+    recedeState.scroll = window.scrollY || 0;
+    root.style.position = "fixed";
+    root.style.inset = "0";
+    root.style.overflow = "hidden";
+    root.style.transformOrigin = "50% 0";
+    root.style.willChange = "transform";
+    recedeState.shifted = [...root.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+    for (const child of recedeState.shifted) {
+      child.style.position = "relative";
+      child.style.top = `${-recedeState.scroll}px`;
+    }
+    applyRecede(root, 1, "none");
+    void root.offsetHeight; // commit the rest pose so the recede transitions from it
+  }
+  recedeState.owner = sheetKey;
+  receding.value = true;
+  applyRecede(root, 0, recedeTransition(SNAP_MS, "spring"));
+}
+
+/** Drop every inline style the recede wrote and give the window its scroll back. */
+function clearRecede() {
+  const root = recedeRoot();
+  if (recedeState.closing) clearTimeout(recedeState.closing);
+  recedeState.closing = null;
+  if (root) for (const prop of ROOT_PROPS) root.style.removeProperty(prop);
+  for (const child of recedeState.shifted) {
+    child.style.removeProperty("position");
+    child.style.removeProperty("top");
+  }
+  recedeState.shifted = [];
+  if (recedeState.scroll > 0) window.scrollTo(0, recedeState.scroll);
+  recedeState.scroll = 0;
+  recedeState.owner = null;
+}
+
+/** Bring the page forward, then clear once the transition has played. */
+function endRecede(immediately = false) {
+  if (!receding.value) return;
+  receding.value = false;
+  if (recedeState.owner !== sheetKey) return;
+  const root = recedeRoot();
+  if (immediately || !root) return clearRecede();
+  applyRecede(root, 1, recedeTransition(RECEDE_CLOSE_MS, "springOut"));
+  // A timeout, not transitionend: that never fires in a background tab.
+  recedeState.closing = setTimeout(clearRecede, RECEDE_CLOSE_MS + 20);
+}
+
+// The sheet must not be inside what recedes. Teleport to <body> guarantees it;
+// this is the check that keeps a future change from scaling the sheet itself.
+watch(sheetEl, (el) => {
+  const root = recedeRoot();
+  if (el && receding.value && root?.contains(el)) endRecede(true);
+});
+
+// Follow the drag: the page comes forward as the sheet goes down.
+watch([dragY, dragging, detent], () => {
+  if (!receding.value || leaving.value || recedeState.owner !== sheetKey) return;
+  const root = recedeRoot();
+  if (!root) return;
+  const down = Math.max(0, dragY.value);
+  const height = sheetEl.value?.offsetHeight || window.innerHeight;
+  applyRecede(root, down / height, recedeTransition(SNAP_MS, "spring"));
+});
+
 /** Backdrop fades out as the sheet is dragged away. */
 const backdropStyle = computed(() => ({
   opacity: dragging.value && dragY.value > 0 ? Math.max(0, 1 - dragY.value / 300) : undefined,
@@ -482,6 +645,7 @@ const backdropStyle = computed(() => ({
     >
       <div
         class="sheet__backdrop dialog-overlay-glass"
+        :class="{ 'dialog-overlay-glass--dim': receding }"
         :style="backdropStyle"
         @click="onBackdrop"
       />
