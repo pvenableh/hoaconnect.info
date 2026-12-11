@@ -12,6 +12,8 @@
  */
 import { visibleVerbs } from "#core/shared/create-verbs";
 import type { SwipeAction } from "#core/app/composables/useSwipeRow";
+import type { SelectionAction } from "~/components/App/selection";
+import { toast } from "vue-sonner";
 import { HELPER_AREA_KEYS } from "#core/shared/roles/area-grants";
 import { HELPER_AREA_COPY } from "#core/shared/roles/helper-area-copy";
 import {
@@ -210,6 +212,12 @@ const kitResource = useResource<(typeof members)[number]>(
   },
   { orgId: ref("kit") },
 );
+// Selection verbs (W5.1): Message sends, so it confirms with the count; Copy
+// Names runs at once. On a phone: header ⋯ → Select, or hold a row.
+const kitBulkActions: SelectionAction[] = [
+  { label: "Message", icon: "lucide:mail", outward: true, run: () => toast.success(`Messaged ${kitResource.selected.length}`) },
+  { label: "Copy Names", icon: "lucide:copy", run: () => toast.success(`Copied ${kitResource.selected.length}`) },
+];
 const toggleKitResourceEmpty = async () => {
   kitResourceEmpty.value = !kitResourceEmpty.value;
   await kitResource.refresh();
@@ -1008,8 +1016,13 @@ const materials = [
         <p class="type-body">
           The index of plan §2.3, by construction: count, search, the one
           segmented status filter, any further filter as a select, the rows,
-          and an empty state that offers the create action. A `#bulk` slot adds
-          checkboxes and a selection bar. Rows open the resource's panel.
+          and an empty state that offers the create action. Rows open the
+          resource's panel. Admin phone foundations (wave 5): `bulkActions`
+          add checkboxes at the desk and, on a phone, Select (header ⋯ or hold
+          a row) with `AppSelectionBar`; Message is outward, so it confirms
+          with the count. On a phone the filters and sort open in
+          `AppFilterSheet` with removable chips, and `phone` draws each row as
+          name and balance over unit and type, three at a time with Show more.
         </p>
         <div class="mt-3 space-y-3">
           <AppButton size="sm" variant="outline" @click="toggleKitResourceEmpty">
@@ -1025,6 +1038,10 @@ const materials = [
             search-placeholder="Search name or unit"
             empty-description="Invite the first owner to get started."
             empty-icon="lucide:users"
+            :bulk-actions="kitBulkActions"
+            :phone="{ primary: 'name', trailing: 'balance', meta: ['unit', 'type'] }"
+            :phone-page-size="3"
+            :filter-labels="{ balance: (v: string) => (v === 'owing' ? 'Owing' : 'Settled') }"
             @create="sheetOpen = true"
             @open="sheetOpen = true"
           >
@@ -1045,10 +1062,28 @@ const materials = [
                 {{ value < 0 ? `-$${Math.abs(value as number)}` : `$${value}` }}
               </span>
             </template>
-            <template #bulk="{ rows }">
-              <AppButton size="sm" variant="outline" :disabled="!rows.length">Message Selected</AppButton>
-            </template>
           </AppResourceIndex>
+        </div>
+      </section>
+
+      <!-- ── Record on a phone (W5.4) ─────────────────────────────────── -->
+      <section data-kit="record-phone">
+        <h2 class="type-section">Record on a phone</h2>
+        <p class="type-body">
+          A record's one verb (`verb` on `AppSlideOverShell`) leads its header at
+          the desk and pins above the tab bar on a phone as `AppRecordVerbBar`,
+          with its ⋯. People get `AppContactActions`: Call, Text and Email, each
+          named for the person, and only the ones there is something to reach.
+        </p>
+        <div class="mt-3 ios-card p-4 space-y-3">
+          <p class="type-card">Dana Whitfield · 4B</p>
+          <AppContactActions name="Dana Whitfield" phone="(305) 555-0100" email="dana@example.test" />
+          <AppContactActions name="Marcus Lee" email="marcus@example.test" />
+          <p class="type-meta md:block hidden">The pinned bar shows below 768 px.</p>
+          <AppRecordVerbBar
+            :verb="{ label: 'Record Payment', icon: 'lucide:check', onSelect: () => toast.success('Would open Record a payment') }"
+            :more="[{ label: 'Edit Charge', icon: 'lucide:pencil', onSelect: () => toast('Would open Edit') }]"
+          />
         </div>
       </section>
 

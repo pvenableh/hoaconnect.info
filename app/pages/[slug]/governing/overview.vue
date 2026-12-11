@@ -28,7 +28,18 @@ const { data, error, refresh } = await useAsyncData(
 );
 
 const manages = computed(() => !!data.value?.can_manage && !isPreviewingMember.value);
-const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/search"), query: { relationship } });
+const searchPath = (relationship: string) => `${buildOrgPath("/governing/search")}?relationship=${encodeURIComponent(relationship)}`;
+const plural = (n: number, one: string, many: string) => ({ value: n, noun: n === 1 ? one : many });
+// "12 comparisons · 340 provisions · 3 documents", under the title.
+const headerFacts = computed(() => {
+  const d = data.value;
+  if (!d || (!d.flag_count && !d.dismissed.length)) return undefined;
+  return [
+    plural(d.flag_count, "comparison", "comparisons"),
+    plural(d.provision_count, "provision", "provisions"),
+    plural(d.document_count, "document", "documents"),
+  ];
+});
 </script>
 
 <template>
@@ -41,6 +52,7 @@ const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/s
         description="Where state law and your recorded documents meet, point by point."
         :back-to="buildOrgPath('/governing')"
         back-label="Governing documents"
+        :facts="headerFacts"
       />
 
       <AppEmptyState
@@ -61,26 +73,21 @@ const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/s
       />
 
       <template v-else>
-        <p class="ios-card px-4 py-3 type-meta t-text-secondary" data-testid="governing-flag-notice">{{ FLAG_NOTICE }}</p>
+        <p class="type-meta t-text-secondary" data-testid="governing-flag-notice">{{ FLAG_NOTICE }}</p>
 
         <section class="space-y-2">
           <h2 class="type-section t-text">By relationship</h2>
-          <ul class="ios-card divide-y t-border" data-testid="governing-relationship-counts">
+          <AppGroupedList as="ul" data-testid="governing-relationship-counts">
             <li v-for="r in RELATIONSHIP_ORDER" :key="r">
-              <NuxtLink :to="searchPath(r)" class="px-4 py-3 flex items-center gap-3">
-                <span class="flex-1 min-w-0" :class="r === 'counsel_review' ? 'type-card t-text' : 'type-body t-text'">
-                  {{ RELATIONSHIP_LABELS[r] }}
-                </span>
-                <span class="type-body t-text-secondary tabular-nums">{{ data.by_relationship[r] }}</span>
-                <Icon name="lucide:chevron-right" class="w-4 h-4 t-text-muted shrink-0" />
-              </NuxtLink>
+              <AppGroupedRow
+                :to="searchPath(r)"
+                :title="RELATIONSHIP_LABELS[r]"
+                :trailing="String(data.by_relationship[r])"
+                :status="r === 'counsel_review' && data.by_relationship[r] ? 'warn' : undefined"
+                :status-label="r === 'counsel_review' && data.by_relationship[r] ? 'Needs counsel' : undefined"
+              />
             </li>
-          </ul>
-          <p class="type-meta t-text-muted">
-            {{ data.flag_count }} {{ data.flag_count === 1 ? "comparison" : "comparisons" }} across {{ data.provision_count }}
-            {{ data.provision_count === 1 ? "provision" : "provisions" }} in {{ data.document_count }}
-            {{ data.document_count === 1 ? "document" : "documents" }}.
-          </p>
+          </AppGroupedList>
         </section>
 
         <section class="space-y-2" data-testid="governing-open-questions">
@@ -127,8 +134,8 @@ const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/s
             <p class="type-meta t-text-muted">
               References with no checked date, marked for recheck, or last checked more than {{ data.stale_after_days }} days ago.
             </p>
-            <ul v-if="data.stale_references.length" class="ios-card divide-y t-border">
-              <li v-for="entry in data.stale_references" :key="entry.reference.id" class="px-4 py-3 space-y-1">
+            <AppGroupedList v-if="data.stale_references.length" as="ul">
+              <li v-for="entry in data.stale_references" :key="entry.reference.id" class="governing-ref space-y-1">
                 <p class="type-body t-text">
                   <a
                     v-if="entry.reference.url"
@@ -148,7 +155,7 @@ const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/s
                   <span>Cited by {{ entry.flag_count }} {{ entry.flag_count === 1 ? "flag" : "flags" }}</span>
                 </p>
               </li>
-            </ul>
+            </AppGroupedList>
             <AppEmptyState
               v-else
               icon="lucide:circle-check"
@@ -177,3 +184,10 @@ const searchPath = (relationship: string) => ({ path: buildOrgPath("/governing/s
     </PageContainer>
   </div>
 </template>
+
+<style scoped>
+.governing-ref {
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+  overflow-wrap: anywhere;
+}
+</style>

@@ -143,6 +143,13 @@ const map = computed(() => mapModel(register.rows, day.value));
 const { holder, unassigned, focus, showAll } = useRegisterFocus({ unassignedDefault: true });
 const focused = computed(() => focusMap(map.value, focus.value));
 const holders = computed(() => focusOptions(map.value));
+// The phone's filter chips (W5.2).
+const filterLabels = {
+  category: (v: string) => CATEGORIES.find((c) => c.key === v)?.label,
+  holder: (v: string) => holders.value.find((h) => h.value === v)?.label,
+  basis: () => "Basis unknown",
+  review: () => "Review overdue",
+};
 const holderLabel = computed(() => (focused.value.holder ? focusLabel(focused.value.holder, focused.value.shown) : null));
 // The last name the pick resolved to, for a day it holds nothing (it is not on the map then).
 const lastHolderName = ref<string | null>(null);
@@ -301,6 +308,7 @@ const emptyDescription = computed(() =>
         :group="(r: RegisterRow) => r.category"
         :groups="REGISTER_GROUPS"
         :stack="stack"
+        :filter-labels="filterLabels"
         :row-class="(r: RegisterRow) => (r.status === 'retired' ? 'opacity-70' : undefined)"
         data-register-view="grid"
         @create="creating = true"

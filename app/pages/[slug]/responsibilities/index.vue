@@ -89,6 +89,7 @@ const map = computed(() => mapModel(publishedMapRows(resource.rows), registerTod
 const { holder, unassigned, focus, showAll } = useRegisterFocus({ unassignedDefault: false });
 const focused = computed(() => focusMap(map.value, focus.value));
 const holderOptionsList = computed(() => focusOptions(map.value));
+const filterLabels = { holder: (v: string) => holderOptionsList.value.find((h) => h.value === v)?.label };
 const holderLabel = computed(() => (focused.value.holder ? focusLabel(focused.value.holder, focused.value.shown) : null));
 // The last name the pick resolved to, for a day it holds nothing (it is not on the map then).
 const lastHolderName = ref<string | null>(null);
@@ -194,6 +195,7 @@ const day = (d: string) => {
         :group="(r: PublishedRow) => r.category"
         :groups="REGISTER_GROUPS"
         :stack="stack"
+        :filter-labels="filterLabels"
       >
         <template #filters>
           <Select v-model="resource.filters.holder">

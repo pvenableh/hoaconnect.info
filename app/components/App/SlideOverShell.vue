@@ -15,6 +15,7 @@
 <script setup lang="ts">
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import { prefersReducedMotion } from "#core/shared/motion";
+import type { HeaderMoreItem, RecordVerb } from "./header-types";
 
 const props = defineProps<{
   title?: string | null;
@@ -40,6 +41,13 @@ const props = defineProps<{
    * slide-over header, so one panel component serves both presentations.
    */
   page?: string | null;
+  /**
+   * The record's one verb (W5.4): first in the slide-over's header actions; on
+   * a page, in the header at the desk and pinned above the tab bar on a phone
+   * (`AppRecordVerbBar`). Secondary verbs go in `more` (a ⋯ beside it).
+   */
+  verb?: RecordVerb | null;
+  more?: HeaderMoreItem[];
 }>();
 
 defineEmits<{
@@ -189,14 +197,31 @@ onBeforeUnmount(() => {
     </template>
     <template v-else-if="page">
       <!-- Full page (a deep link): the page header, then the same body. -->
+      <!-- #actions is always given: AppPageHeader reads its slots once, so a
+           panel's actions that wait on its data never reached the header. -->
       <AppPageHeader :title="title || ''" :description="subtitle || undefined" :back-to="page" back-label="Back">
-        <template v-if="$slots.actions" #actions>
+        <template #actions>
+          <span v-if="verb || more?.length" class="app-slide-over-shell__desk-verbs">
+            <AppButton
+              v-if="verb"
+              size="sm"
+              :disabled="verb.disabled || verb.busy"
+              :data-testid="verb.testid ?? 'record-verb'"
+              @click="verb.onSelect()"
+            >
+              <Icon v-if="verb.busy" name="lucide:loader-2" class="size-4 mr-1.5 animate-spin" aria-hidden="true" />
+              <Icon v-else-if="verb.icon" :name="verb.icon" class="size-4 mr-1.5" aria-hidden="true" />
+              {{ verb.label }}
+            </AppButton>
+            <AppHeaderMore v-if="more?.length" :items="more" all-widths />
+          </span>
           <slot name="actions" />
         </template>
       </AppPageHeader>
       <div class="app-slide-over-shell__page-body">
         <slot />
       </div>
+      <AppRecordVerbBar :verb="verb" :more="more" />
       <footer v-if="$slots.footer" class="app-slide-over-shell__page-footer">
         <slot name="footer" />
       </footer>
@@ -221,7 +246,19 @@ onBeforeUnmount(() => {
             <p v-if="subtitle" class="app-slide-over-shell__subtitle">{{ subtitle }}</p>
           </div>
 
-          <div v-if="$slots.actions" class="app-slide-over-shell__actions">
+          <div v-if="$slots.actions || verb || more?.length" class="app-slide-over-shell__actions">
+            <AppButton
+              v-if="verb"
+              size="sm"
+              :disabled="verb.disabled || verb.busy"
+              :data-testid="verb.testid ?? 'record-verb'"
+              @click="verb.onSelect()"
+            >
+              <Icon v-if="verb.busy" name="lucide:loader-2" class="size-4 mr-1.5 animate-spin" aria-hidden="true" />
+              <Icon v-else-if="verb.icon" :name="verb.icon" class="size-4 mr-1.5" aria-hidden="true" />
+              {{ verb.label }}
+            </AppButton>
+            <AppHeaderMore v-if="more?.length" :items="more" all-widths />
             <slot name="actions" />
           </div>
         </div>
@@ -275,6 +312,15 @@ onBeforeUnmount(() => {
 .app-slide-over-shell--page {
   height: auto;
   background: transparent;
+}
+/* A phone record page pins its verb at the bottom instead (AppRecordVerbBar). */
+.app-slide-over-shell__desk-verbs {
+  display: contents;
+}
+@media (max-width: 767.98px) {
+  .app-slide-over-shell__desk-verbs {
+    display: none;
+  }
 }
 .app-slide-over-shell__page-footer {
   margin-top: 1.5rem;

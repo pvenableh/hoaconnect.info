@@ -238,7 +238,7 @@ const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + 
           <p class="text-sm text-destructive">{{ photoError }}</p>
           <AppButton v-if="photoError !== 'This entry has no photo.'" variant="outline" size="sm" @click="fetchPhoto">Try again</AppButton>
         </div>
-        <img v-else-if="photoUrl" :src="photoUrl" alt="The photo taken at this entry" class="w-full rounded-xl bg-black/5 object-contain max-h-[60dvh]" />
+        <img v-else-if="photoUrl" :src="photoUrl" alt="The photo taken at this entry" class="w-full rounded-xl t-bg-subtle object-contain max-h-[60dvh]" />
         <p class="text-xs t-text-muted flex items-center gap-1">
           <Icon name="lucide:scroll-text" class="size-3.5" aria-hidden="true" />
           Opening a photo is logged, with your name and the time.

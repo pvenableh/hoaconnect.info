@@ -25,7 +25,7 @@ import { findPageH1s } from "./lib/audit-matchers";
  * 2026-12-11 (UX rollout W1.7) — **27**: a document's page is on `AppPageHeader`.
  * 2026-12-11 (UX rollout W2.4) — **24**: the three support pages are on `AppPageHeader`.
  */
-const BASELINE = 24;
+const BASELINE = 22;
 
 runFileAudit({
   name: "page-h1",

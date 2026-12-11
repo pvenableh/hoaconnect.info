@@ -167,7 +167,7 @@ const readAtText = computed(() => (readAt.value ? readAt.value.toLocaleTimeStrin
     </div>
     <ul v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" :aria-busy="loading" data-testid="cameras-grid">
       <li v-for="c in cameras" :key="c.id" class="ios-card overflow-hidden" :data-camera="c.id" :data-online="c.online">
-        <div class="relative aspect-video bg-black/5 dark:bg-white/5 flex items-center justify-center">
+        <div class="relative aspect-video t-bg-subtle flex items-center justify-center">
           <img v-if="shots[c.id]?.url" :src="shots[c.id]!.url!" :alt="`Latest snapshot from ${c.name}`" class="absolute inset-0 size-full object-cover" />
           <span v-else-if="c.online && shots[c.id]?.loading" class="spinner-ios" role="status" :aria-label="`Loading ${c.name}`" />
           <p v-else class="px-4 text-center text-sm t-text-muted">
@@ -176,7 +176,7 @@ const readAtText = computed(() => (readAt.value ? readAt.value.toLocaleTimeStrin
           </p>
         </div>
         <div class="px-4 py-3 flex items-center gap-3">
-          <span class="size-2 rounded-full shrink-0" :class="c.online ? 'bg-emerald-500' : 'bg-zinc-400'" aria-hidden="true" />
+          <span class="status-dot" :class="{ 'status-dot--ok': c.online }" aria-hidden="true" />
           <span class="text-sm font-medium t-text truncate">{{ c.name }}</span>
           <span class="sr-only">{{ c.online ? "online" : "offline" }}</span>
           <AppButton

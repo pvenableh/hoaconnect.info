@@ -22,6 +22,13 @@
  *      (tests/components/panel-registry.test.ts checks the nav registry gates
  *      it as it gates the index).
  *   5. The index opens it through `useResource({ panel: "<type>" }).open(row)`.
+ *
+ * On a phone (below 768 px, docs/plan-ux-rollout.md 2.2 and W5.4) a record is
+ * always a page: a panel with a `page` is not drawn as a slide-over there; the
+ * stack replaces the `?slide=` entry with the record's route, so Back returns
+ * to the list. A panel with no route of its own that is a verb (`sheet`:
+ * approval, task) rises as a bottom sheet instead of pushing in from the side.
+ * `phoneDestination` says which.
  */
 import type { Component } from "vue";
 import { defineAsyncComponent } from "vue";
@@ -36,12 +43,14 @@ export interface PanelEntry {
   index?: string;
   /** Org-relative full-page route, with `:id` ("/admin/payments/charges/:id"). */
   page?: string;
+  /** No route of its own and a verb, not a record: a bottom sheet on a phone. */
+  sheet?: boolean;
 }
 
 export const PANELS: Record<string, PanelEntry> = {
   request: { load: () => import("./RequestPanel.vue") },
-  task: { load: () => import("./TaskPanel.vue") },
-  approval: { load: () => import("./ApprovalPanel.vue") },
+  task: { load: () => import("./TaskPanel.vue"), sheet: true },
+  approval: { load: () => import("./ApprovalPanel.vue"), sheet: true },
   charge: {
     load: () => import("./ChargePanel.vue"),
     resource: "charges",
@@ -85,4 +94,20 @@ export function hasPanel(type: string): boolean {
 export function recordPath(type: string, id: string): string | null {
   const page = PANELS[type]?.page;
   return page ? page.replace(":id", encodeURIComponent(id)) : null;
+}
+
+/**
+ * Where a panel opens on a phone (below 768 px): its record page, a bottom
+ * sheet, or the side panel (full width) as at the desk. Only the bottom panel
+ * of the stack goes to a page: one pushed from inside another stays a panel.
+ */
+export type PhoneDestination = { kind: "page"; path: string } | { kind: "sheet" } | { kind: "panel" };
+
+export function phoneDestination(type: string, id: string, depth = 1): PhoneDestination {
+  const entry = PANELS[type];
+  if (!entry) return { kind: "panel" };
+  const path = recordPath(type, id);
+  if (path && depth === 1) return { kind: "page", path };
+  if (entry.sheet) return { kind: "sheet" };
+  return { kind: "panel" };
 }

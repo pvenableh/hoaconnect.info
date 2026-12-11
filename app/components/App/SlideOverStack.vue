@@ -38,11 +38,11 @@
 -->
 <script setup lang="ts">
 import { FocusScope } from "reka-ui";
-import { usePreferredReducedMotion, useScrollLock } from "@vueuse/core";
+import { useMediaQuery, usePreferredReducedMotion, useScrollLock } from "@vueuse/core";
 import { DURATION } from "#core/shared/motion";
 import { escapeClaimed } from "#core/shared/escape-passthrough";
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
-import { getPanelComponent } from "~/components/panels/registry";
+import { getPanelComponent, getPanelEntry, phoneDestination } from "~/components/panels/registry";
 import { INSPECTOR_GAP, INSPECTOR_WIDTH } from "#core/app/composables/useAppSlideOverStack";
 
 // This component is the stack's single owner: it also runs the URL → stack
@@ -50,6 +50,29 @@ import { INSPECTOR_GAP, INSPECTOR_WIDTH } from "#core/app/composables/useAppSlid
 useAppSlideOverStackUrlSync();
 
 const { stack, depth, pop } = useAppSlideOverStack();
+
+// ── Phones (docs/plan-ux-rollout.md 2.2, W5.4) ──────────────────────────────
+// Below 768 px a record is a page: a bottom panel with a route is never drawn
+// here; its `?slide=` entry is replaced with the record's route, so Back goes
+// to the list. A verb panel with no route (approval, task) rises as a sheet.
+const narrow = useMediaQuery("(max-width: 767.98px)");
+const router = useRouter();
+const { buildOrgPath } = useOrgNavigation();
+function phonePage(p: { type: string; id: string }, index: number): string | null {
+  if (!narrow.value || index !== 0) return null;
+  const d = phoneDestination(p.type, p.id, 1);
+  return d.kind === "page" ? d.path : null;
+}
+watch(
+  () => [stack.value.map((p) => `${p.type}:${p.id}`).join("/"), narrow.value] as const,
+  () => {
+    if (!import.meta.client || stack.value.length !== 1) return;
+    const path = phonePage(stack.value[0]!, 0);
+    if (path) void router.replace(buildOrgPath(path));
+  },
+  { immediate: true },
+);
+const asSheet = (type: string) => narrow.value && !!getPanelEntry(type)?.sheet;
 const flips = useSlideOverFlips();
 const { count: trapSuspend } = useSlideOverFocusTrapSuspend();
 
@@ -115,7 +138,9 @@ function panelKey(p: { type: string; id: string }): string {
 function syncRendered() {
   const next = stack.value
     .slice(0, 2)
-    .map((p) => {
+    .map((p, i) => {
+      // Going to its page on a phone: never drawn, so it does not flash.
+      if (phonePage(p, i)) return null;
       const component = getPanelComponent(p.type);
       return component
         ? { type: p.type, id: p.id, mode: p.mode, component, key: panelKey(p) }
@@ -264,6 +289,17 @@ const renderable = computed(() => {
         zIndex: 3,
       };
     }
+    // A sheet rises from the bottom and steps back in place, not to the side.
+    const sheet = asSheet(r.type);
+    if (sheet && !reduced.value) {
+      pose = {
+        ...pose,
+        transform: String(pose.transform)
+          .replace("translate3d(100%, 0, 0)", "translate3d(0, 100%, 0)")
+          .replace("translate3d(-20%, 0, 0) ", ""),
+        boxShadow: "0 -12px 24px -8px rgb(0 0 0 / 0.18)",
+      };
+    }
     return {
       key: r.key,
       type: r.type,
@@ -272,6 +308,7 @@ const renderable = computed(() => {
       component: r.component,
       flipFrom: r.flipFrom,
       isTop,
+      sheet,
       style: {
         ...pose,
         transition: reduced.value
@@ -523,6 +560,7 @@ onBeforeUnmount(() => {
           v-for="panel in renderable"
           :key="panel.key"
           class="app-slide-over-stack__panel"
+          :class="{ 'app-slide-over-stack__panel--sheet': panel.sheet }"
           :style="panel.style"
           :role="panel.isTop ? (docked ? 'complementary' : 'dialog') : undefined"
           :aria-modal="panel.isTop && !docked ? 'true' : undefined"
@@ -629,11 +667,24 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+/* Phone sheet (approval, task): from the bottom, the page's top still showing. */
+.app-slide-over-stack__panel--sheet {
+  top: 8dvh;
+  left: 0;
+  max-width: none;
+  border-radius: 1rem 1rem 0 0;
+  overflow: hidden;
+  transform: translate3d(0, 100%, 0);
+}
+
 /* Desktop: right-anchored sheet at max-w-2xl. Mobile: full width so the
  * push feels like iOS view navigation. */
 @media (min-width: 640px) {
   .app-slide-over-stack__panel {
     max-width: 42rem;
+  }
+  .app-slide-over-stack__panel.app-slide-over-stack__panel--sheet {
+    max-width: none;
   }
 
   /* Fullscreen shell host — the surface inside owns its chrome and would be

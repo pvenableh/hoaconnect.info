@@ -42,6 +42,10 @@ const provisionPath = (id: string) => buildOrgPath(`/governing/provisions/${id}`
 const documentPath = (id: string) => buildOrgPath(`/governing/${id}`);
 const brief = (p: { citation: string | null; heading: string | null }) => [p.citation, p.heading].filter(Boolean).join(" · ");
 
+const bookAndPage = computed(() =>
+  doc.value && provision.value ? formatBookAndPage(doc.value.or_book, provision.value.or_page_start, provision.value.or_page_end) : ""
+);
+
 const copyCitation = async () => {
   if (!data.value?.citation) return;
   try {
@@ -68,15 +72,17 @@ const copyCitation = async () => {
       </template>
 
       <template v-else>
+        <!-- Copy Citation is the one verb; the record's facts are grouped rows. -->
         <AppPageHeader
           :eyebrow="doc.title ?? kindLabel(doc.kind)"
           :title="provision.citation ?? 'Provision'"
           :description="provision.heading ?? undefined"
           :back-to="`${documentPath(doc.id)}#p-${provision.id}`"
           back-label="Reading view"
+          :primary="{ label: 'Copy Citation', icon: 'lucide:copy', testid: 'governing-copy-citation', onSelect: copyCitation }"
         />
 
-        <div class="ios-card p-5 space-y-3">
+        <div class="ios-card p-4 md:p-5 space-y-3">
           <div v-if="provision.review_state === 'ocr_draft' || provision.uncertain" class="flex flex-wrap gap-2">
             <span v-if="provision.review_state === 'ocr_draft'" class="type-meta t-text-secondary">Not yet reviewed</span>
             <span v-if="provision.uncertain" class="type-meta t-text-secondary">Uncertain reading</span>
@@ -84,40 +90,19 @@ const copyCitation = async () => {
           <p class="governing-text type-body t-text">{{ provision.text }}</p>
         </div>
 
-        <div class="ios-card p-4 space-y-4">
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="flex-1 min-w-0">
-              <p class="type-micro t-text-muted">Citation</p>
-              <p class="type-body t-text select-all" data-testid="governing-citation">{{ data.citation }}</p>
-            </div>
-            <AppButton variant="outline" @click="copyCitation">
-              <Icon name="lucide:copy" class="w-4 h-4 mr-1.5" /> Copy Citation
-            </AppButton>
-          </div>
-
-          <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-t t-border pt-3">
-            <div>
-              <dt class="type-micro t-text-muted">Source document</dt>
-              <dd class="type-body">
-                <NuxtLink :to="documentPath(doc.id)" class="t-text-accent underline">{{ doc.title }}</NuxtLink>
-              </dd>
-            </div>
-            <div v-if="formatBookAndPage(doc.or_book, provision.or_page_start, provision.or_page_end)">
-              <dt class="type-micro t-text-muted">Recorded at</dt>
-              <dd class="type-body t-text">{{ formatBookAndPage(doc.or_book, provision.or_page_start, provision.or_page_end) }}</dd>
-            </div>
-            <div v-if="doc.recorded_on">
-              <dt class="type-micro t-text-muted">Recorded</dt>
-              <dd class="type-body t-text">{{ formatRecordDate(doc.recorded_on) }}</dd>
-            </div>
-            <div v-if="data.parent">
-              <dt class="type-micro t-text-muted">Part of</dt>
-              <dd class="type-body">
-                <NuxtLink :to="provisionPath(data.parent.id)" class="t-text-accent underline">{{ brief(data.parent) }}</NuxtLink>
-              </dd>
-            </div>
-          </dl>
-        </div>
+        <AppGroupedList as="dl">
+          <AppGroupedField label="Citation">
+            <span class="select-all" data-testid="governing-citation">{{ data.citation }}</span>
+          </AppGroupedField>
+          <AppGroupedField label="Source document">
+            <NuxtLink :to="documentPath(doc.id)" class="t-text-accent underline">{{ doc.title }}</NuxtLink>
+          </AppGroupedField>
+          <AppGroupedField v-if="bookAndPage" label="Recorded at" :value="bookAndPage" />
+          <AppGroupedField v-if="doc.recorded_on" label="Recorded" :value="formatRecordDate(doc.recorded_on)" />
+          <AppGroupedField v-if="data.parent" label="Part of">
+            <NuxtLink :to="provisionPath(data.parent.id)" class="t-text-accent underline">{{ brief(data.parent) }}</NuxtLink>
+          </AppGroupedField>
+        </AppGroupedList>
 
         <section v-if="data.flags.length" class="space-y-2" data-testid="governing-flags">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -141,8 +126,8 @@ const copyCitation = async () => {
 
         <section v-if="data.links.length || data.document_amends" class="space-y-2">
           <h2 class="type-section t-text">Amendment chain</h2>
-          <ul class="ios-card divide-y t-border">
-            <li v-for="link in data.links" :key="link.id" class="px-4 py-3 space-y-1">
+          <AppGroupedList as="ul">
+            <li v-for="link in data.links" :key="link.id" class="governing-item space-y-1">
               <p class="type-body t-text">
                 <span class="t-text-secondary">{{ linkLabel(link.type, link.direction) }}</span>
                 {{ " " }}
@@ -151,23 +136,23 @@ const copyCitation = async () => {
               <p v-if="link.other_document_title" class="type-meta t-text-muted">{{ link.other_document_title }}</p>
               <p v-if="link.note" class="governing-text type-meta t-text-secondary">{{ link.note }}</p>
             </li>
-            <li v-if="data.document_amends" class="px-4 py-3">
+            <li v-if="data.document_amends" class="governing-item">
               <p class="type-body t-text">
                 <span class="t-text-secondary">This document amends</span>
                 {{ " " }}
                 <NuxtLink :to="documentPath(data.document_amends.id)" class="t-text-accent underline">{{ data.document_amends.title }}</NuxtLink>
               </p>
             </li>
-          </ul>
+          </AppGroupedList>
         </section>
 
         <section v-if="data.children.length" class="space-y-2">
           <h2 class="type-section t-text">Subsections</h2>
-          <ul class="ios-card divide-y t-border">
-            <li v-for="child in data.children" :key="child.id" class="px-4 py-2.5">
-              <NuxtLink :to="provisionPath(child.id)" class="type-body t-text-accent underline">{{ brief(child) }}</NuxtLink>
+          <AppGroupedList as="ul">
+            <li v-for="child in data.children" :key="child.id">
+              <AppGroupedRow :to="provisionPath(child.id)" :title="child.citation ?? 'Provision'" :meta="child.heading ?? undefined" />
             </li>
-          </ul>
+          </AppGroupedList>
         </section>
 
         <nav aria-label="Neighbouring provisions" class="flex items-start justify-between gap-4 border-t t-border pt-4">
@@ -190,6 +175,10 @@ const copyCitation = async () => {
 /* The words are the record: keep every line break and space as stored. */
 .governing-text {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.governing-item {
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
   overflow-wrap: anywhere;
 }
 </style>

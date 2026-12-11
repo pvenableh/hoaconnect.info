@@ -4,11 +4,17 @@
   the status control (only the moves the table allows; a note is required to
   decline), put it to a vote, start or link a project, hide or show it again.
 
+  Record shape (docs/plan-ux-rollout.md W4.1): the panel shows where the idea
+  stands, its decision and project, the link-a-project picker and who supports
+  it; the verbs (status moves, put to a vote, start a project, hide) are
+  `verbs`, which the page puts in its header's ⋯ menu.
+
   Each action is one route call; the page reloads the idea after it. The
   routes check again, so a button shown here never grants anything.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import type { HeaderMoreItem } from "~/components/App/header-types";
 import type { IdeaDetail, IdeaSupporter } from "#core/app/composables/useIdeas";
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects } from "#core/app/composables/useProjects";
@@ -88,6 +94,7 @@ function tellWho(to: IdeaStatus): string {
 }
 
 async function move(to: IdeaStatus) {
+  if (busy.value) return;
   const required = noteRequired(to);
   const note = await prompt({
     title: `${STATUS_ACTION[to]}?`,
@@ -113,17 +120,13 @@ async function move(to: IdeaStatus) {
 }
 
 // ---- Put to a vote ----
-const kind = ref<"poll" | "ballot">("poll");
-const kindItems = [
-  { value: "poll", label: "Poll" },
-  { value: "ballot", label: "Ballot" },
-];
-async function putToVote() {
+async function putToVote(as: "poll" | "ballot") {
+  if (busy.value) return;
   let id: string | null = null;
   const ok = await run(
     "vote",
     async () => {
-      const answer = await ideas.putToVote(idea.value.id, kind.value);
+      const answer = await ideas.putToVote(idea.value.id, as);
       id = answer.id;
       toast.success(`Draft ${answer.kind} made from the idea. Add its options, then open it.`);
     },
@@ -155,6 +158,7 @@ watch(
   { immediate: true }
 );
 async function startProject() {
+  if (busy.value) return;
   const ok = await confirm({
     title: "Start a project from this idea?",
     body: "A new project in Planning, titled from the idea, with its description. Members can see it.",
@@ -181,6 +185,7 @@ async function linkOrStart(projectId: string | null) {
 
 // ---- Hide ----
 async function hide() {
+  if (busy.value) return;
   const reason = await prompt({
     title: "Hide this idea from members?",
     body: "Its author is told, with your reason. Open reports on it are closed as acted on. You can show it again.",
@@ -198,39 +203,56 @@ async function hide() {
   }
 }
 async function unhide() {
+  if (busy.value) return;
   if (await run("unhide", () => ideas.unhide(idea.value.id), "Couldn't show it again.")) {
     toast.success("Shown to members again");
     emit("changed");
   }
 }
+
+// ---- The verbs, for the page's ⋯ menu ----
+/** Every board verb this idea allows now, in the panel's order: status, vote, project, hide. */
+const verbs = computed<HeaderMoreItem[]>(() => {
+  const out: HeaderMoreItem[] = moves.value
+    .filter((m) => !m.disabled)
+    .map((m) => ({
+      label: STATUS_ACTION[m.status],
+      icon: STATUS_ICON[m.status],
+      testid: `idea-status-${m.status}`,
+      danger: m.status === "declined",
+      onSelect: () => void move(m.status),
+    }));
+  if (!idea.value.decision && !idea.value.isHidden) {
+    out.push(
+      { label: "Put to a poll", icon: "lucide:vote", testid: "idea-put-to-vote-poll", onSelect: () => void putToVote("poll") },
+      { label: "Put to a ballot", icon: "lucide:vote", testid: "idea-put-to-vote-ballot", onSelect: () => void putToVote("ballot") }
+    );
+  }
+  if (canLink.value && can.value.canStartProject) {
+    out.push({ label: "Start a project", icon: "lucide:kanban-square", testid: "idea-start-project", onSelect: () => void startProject() });
+  }
+  out.push(
+    idea.value.isHidden
+      ? { label: "Show to members again", icon: "lucide:eye", testid: "idea-unhide", onSelect: () => void unhide() }
+      : { label: "Hide from members", icon: "lucide:eye-off", testid: "idea-hide", danger: true, onSelect: () => void hide() }
+  );
+  return out;
+});
+defineExpose({ verbs });
 </script>
 
 <template>
   <section class="ios-card p-4 sm:p-5 space-y-5" aria-labelledby="idea-board" data-testid="idea-board-panel">
     <div>
       <h2 id="idea-board" class="type-card t-text">Board</h2>
-      <p class="text-sm t-text-muted">Only whoever runs ideas sees this panel.</p>
+      <p class="type-meta">Only whoever runs ideas sees this panel. Change the status, put it to a vote or hide it from ⋯ at the top.</p>
     </div>
 
     <!-- Status -->
     <div class="space-y-2">
       <h3 class="type-label t-text-muted">Status</h3>
-      <div class="flex flex-wrap items-center gap-2">
-        <IdeasIdeaStatusChip :status="idea.status" />
-        <AppButton
-          v-for="m in moves"
-          :key="m.status"
-          size="sm"
-          :variant="m.status === 'declined' ? 'outline' : 'secondary'"
-          :disabled="m.disabled || !!busy"
-          :data-testid="`idea-status-${m.status}`"
-          @click="move(m.status)"
-        >
-          <Icon :name="STATUS_ICON[m.status]" class="size-4 mr-1.5" />
-          {{ STATUS_ACTION[m.status] }}
-        </AppButton>
-      </div>
-      <p v-if="votingHint" class="text-xs t-text-muted">{{ votingHint }}</p>
+      <IdeasIdeaStatusChip :status="idea.status" />
+      <p v-if="votingHint" class="type-meta">{{ votingHint }}</p>
     </div>
 
     <!-- A vote -->
@@ -241,18 +263,10 @@ async function unhide() {
         <NuxtLink :to="decisionHref!" class="t-accent-app underline">{{ idea.decision.title }}</NuxtLink>
         <span class="t-text-muted"> · {{ idea.decision.status === "draft" ? "draft, not open yet" : idea.decision.status }}</span>
       </p>
-      <template v-else-if="!idea.isHidden">
-        <div class="flex flex-wrap items-center gap-2">
-          <AppSegmentedControl v-model="kind" :items="kindItems" size="sm" label="Kind of decision" />
-          <AppButton size="sm" :disabled="!!busy" data-testid="idea-put-to-vote" @click="putToVote">
-            <Icon name="lucide:vote" class="size-4 mr-1.5" />
-            Put to a vote
-          </AppButton>
-        </div>
-        <p class="text-xs t-text-muted">
-          Makes a draft {{ kind }} from the idea and opens it in the editor. Members don't see it, and the idea stays as it is, until you open it.
-        </p>
-      </template>
+      <p v-else-if="!idea.isHidden" class="type-meta">
+        Put to a poll or a ballot from ⋯: it makes a draft from the idea and opens it in the editor. Members don't see it, and the idea stays as it
+        is, until you open it.
+      </p>
       <p v-else class="text-sm t-text-muted">A hidden idea can't be put to a vote.</p>
     </div>
 
@@ -263,25 +277,20 @@ async function unhide() {
         <NuxtLink :to="buildOrgPath(`/projects/${idea.project.id}`)" class="t-accent-app underline">{{ idea.project.title }}</NuxtLink>
       </p>
       <template v-else-if="canLink">
-        <div class="flex flex-wrap items-center gap-2">
-          <AppButton v-if="can.canStartProject" size="sm" :disabled="!!busy" data-testid="idea-start-project" @click="startProject">
-            <Icon name="lucide:kanban-square" class="size-4 mr-1.5" />
-            Start a project
-          </AppButton>
-          <template v-if="projects?.length">
-            <Select v-model="projectPick">
-              <AppSelectTrigger class="w-56" aria-label="Project to link" data-testid="idea-project-pick">
-                <SelectValue placeholder="Link an existing project" />
-              </AppSelectTrigger>
-              <AppSelectContent>
-                <SelectItem v-for="p in projects" :key="p.id" :value="p.id">{{ p.title }}</SelectItem>
-              </AppSelectContent>
-            </Select>
-            <AppButton size="sm" variant="outline" :disabled="!projectPick || !!busy" data-testid="idea-link-project" @click="linkOrStart(projectPick)">Link</AppButton>
-          </template>
+        <div v-if="projects?.length" class="flex flex-wrap items-center gap-2">
+          <Select v-model="projectPick">
+            <AppSelectTrigger class="w-56 max-w-full" aria-label="Project to link" data-testid="idea-project-pick">
+              <SelectValue placeholder="Link an existing project" />
+            </AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem v-for="p in projects" :key="p.id" :value="p.id">{{ p.title }}</SelectItem>
+            </AppSelectContent>
+          </Select>
+          <AppButton size="sm" variant="outline" :disabled="!projectPick || !!busy" data-testid="idea-link-project" @click="linkOrStart(projectPick)">Link</AppButton>
         </div>
-        <p v-if="!can.canStartProject" class="text-xs t-text-muted">
-          Starting a project needs project access (an admin, or whoever works Projects). You can link one they made.
+        <p class="type-meta">
+          <template v-if="can.canStartProject">Start a project from ⋯, or link one that exists.</template>
+          <template v-else>Starting a project needs project access (an admin, or whoever works Projects). You can link one they made.</template>
         </p>
         <p v-if="projectError" class="text-sm text-destructive" role="alert">{{ projectError }}</p>
       </template>
@@ -299,19 +308,7 @@ async function unhide() {
           <span class="t-text-muted">{{ day(s.at) }}</span>
         </li>
       </ul>
-      <p class="text-xs t-text-muted">Members see only the count.</p>
-    </div>
-
-    <!-- Hide -->
-    <div class="border-t t-border pt-4 flex flex-wrap items-center gap-2">
-      <AppButton v-if="!idea.isHidden" size="sm" variant="outline" :disabled="!!busy" data-testid="idea-hide" @click="hide">
-        <Icon name="lucide:eye-off" class="size-4 mr-1.5" />
-        Hide from members
-      </AppButton>
-      <AppButton v-else size="sm" variant="outline" :disabled="!!busy" data-testid="idea-unhide" @click="unhide">
-        <Icon name="lucide:eye" class="size-4 mr-1.5" />
-        Show to members again
-      </AppButton>
+      <p class="type-meta">Members see only the count.</p>
     </div>
   </section>
 </template>

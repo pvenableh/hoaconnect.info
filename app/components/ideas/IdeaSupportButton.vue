@@ -19,8 +19,13 @@ const props = withDefaults(
     size?: "sm" | "md";
     /** Show "The board can see who supports an idea" under the button. */
     hint?: boolean;
+    /**
+     * A phone list row's trailing control (docs/plan-ux-rollout.md W4.1): the
+     * heart and the count only, the words in the label.
+     */
+    compact?: boolean;
   }>(),
-  { size: "sm", hint: false }
+  { size: "sm", hint: false, compact: false }
 );
 const emit = defineEmits<{ changed: [state: { supported: boolean; supportCount: number }] }>();
 
@@ -44,7 +49,26 @@ async function toggle() {
 </script>
 
 <template>
-  <div class="inline-flex flex-col items-start gap-1">
+  <AppButton
+    v-if="compact && enabled"
+    type="button"
+    size="sm"
+    :variant="idea.supported ? 'secondary' : 'ghost'"
+    class="idea-support--compact shrink-0"
+    :disabled="busy"
+    :aria-pressed="idea.supported"
+    :aria-label="idea.supported ? `You support this. ${countWords}. Tap to withdraw your support.` : `Support this idea. ${countWords}.`"
+    data-testid="idea-support"
+    @click.stop.prevent="toggle"
+  >
+    <Icon :name="idea.supported ? 'lucide:heart-handshake' : 'lucide:heart'" class="size-4" aria-hidden="true" />
+    <span class="ml-1 tabular-nums">{{ idea.supportCount }}</span>
+  </AppButton>
+  <span v-else-if="compact" class="type-meta inline-flex shrink-0 items-center gap-1" :aria-label="countWords" data-testid="idea-support-count">
+    <Icon name="lucide:heart" class="size-4" aria-hidden="true" />
+    <span class="tabular-nums" aria-hidden="true">{{ idea.supportCount }}</span>
+  </span>
+  <div v-else class="inline-flex flex-col items-start gap-1">
     <AppButton
       v-if="enabled"
       type="button"
@@ -67,3 +91,11 @@ async function toggle() {
     <span v-if="hint && enabled" class="text-xs t-text-muted">The board can see who supports an idea.</span>
   </div>
 </template>
+
+<style scoped>
+/* A 44 px target in a phone row. */
+.idea-support--compact {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+</style>

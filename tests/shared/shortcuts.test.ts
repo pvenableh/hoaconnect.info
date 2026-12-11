@@ -72,3 +72,45 @@ describe('liveRows', () => {
 		expect(liveRows([shell, off]).map((r) => r.id)).toEqual(['search']);
 	});
 });
+
+// A list's keys at the desk (docs/plan-ux-rollout.md W5.5).
+import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
+
+describe("list keys", () => {
+	const list = Object.values(LIST_KEYS) as ShortcutDef[];
+
+	it("are bare keys that never fire while typing in a field", () => {
+		for (const [key, e] of [["j", ev("j")], ["k", ev("k")], ["x", ev("x")], ["/", ev("/")], ["Enter", ev("Enter")], ["Escape", ev("Escape")]] as const) {
+			expect(findShortcut(e, list, false)?.key, key).toBe(key.toLowerCase());
+			expect(findShortcut(e, list, true), `${key} in a field`).toBeUndefined();
+		}
+	});
+
+	it("leave ⌘ chords alone: ⌘/ is still the shortcuts list, ⌘K still search", () => {
+		const all = [...rows, ...list];
+		expect(findShortcut(ev("/", { metaKey: true }), all, false)?.id).toBe("list");
+		expect(findShortcut(ev("/"), all, false)?.id).toBe("list-search");
+		expect(findShortcut(ev("k", { metaKey: true }), all, false)?.id).toBe("search");
+		expect(findShortcut(ev("J", { shiftKey: true }), all, false)).toBeUndefined();
+	});
+
+	it("are listed in the ⌘/ sheet under Go and Edit", () => {
+		const groups = groupShortcuts(liveRows(list));
+		expect(groups.map((g) => g.group)).toEqual(["Edit", "Go"]);
+		expect(groups.find((g) => g.group === "Go")!.rows.map((r) => keyCaps(r, true).join(""))).toEqual(["J", "K", "↩︎", "Esc"]);
+		expect(groups.find((g) => g.group === "Edit")!.rows.map((r) => r.label)).toEqual(["Select Row", "Search the List"]);
+	});
+
+	it.each([
+		[-1, 5, 1, 0],
+		[-1, 5, -1, 4],
+		[0, 5, 1, 1],
+		[4, 5, 1, 4],
+		[0, 5, -1, 0],
+		[2, 5, -1, 1],
+		[9, 5, 1, 0],
+		[0, 0, 1, -1],
+	] as const)("stepRow(%i of %i, %i) → %i", (current, count, dir, want) => {
+		expect(stepRow(current, count, dir)).toBe(want);
+	});
+});

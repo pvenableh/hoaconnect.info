@@ -10,7 +10,9 @@
  *   · The notification matrix — the master switch and the ten categories, email
  *     and in-app — shared with the bell and the account page.
  *
- * The footer's "Preferences" link lands here (`/{slug}/profile#email`).
+ * The footer's "Preferences" link lands on `/{slug}/profile#email`, which opens
+ * the household page's Email sheet; this is that sheet's body (its title and
+ * description are the sheet's), so it draws no card of its own.
  * Client-only reads; every switch saves optimistically and reverts on failure.
  */
 import { toast } from "vue-sonner";
@@ -86,12 +88,7 @@ const org = computed(() => props.orgName || "your community");
 </script>
 
 <template>
-  <section id="email" class="ios-card p-5 space-y-6 scroll-mt-24" data-email-preferences>
-    <header class="space-y-1">
-      <h2 class="text-base font-semibold t-text">Email</h2>
-      <p class="text-sm t-text-muted">What {{ org }} sends you, and what you're notified about.</p>
-    </header>
-
+  <section id="email" class="space-y-6" data-email-preferences :aria-label="`Email from ${org}`">
     <!-- Community mail: the unsubscribe link's switch, per community -->
     <div class="flex items-start justify-between gap-4" data-pref="community">
       <div class="min-w-0">
@@ -144,7 +141,7 @@ const org = computed(() => props.orgName || "your community");
       </div>
 
       <div class="rounded-[var(--card-radius-inner)] overflow-hidden t-bg-subtle">
-        <div class="grid grid-cols-[1fr_3.5rem_3.5rem] items-center gap-x-2 px-4 py-2 text-[11px] font-medium uppercase tracking-wide t-text-muted">
+        <div class="grid grid-cols-[1fr_3.5rem_3.5rem] items-center gap-x-2 px-4 py-2 type-micro t-text-muted">
           <span>Category</span>
           <span class="text-center">In-app</span>
           <span class="text-center">Email</span>

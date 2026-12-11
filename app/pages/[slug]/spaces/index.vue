@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { vehicleName } from "#core/shared/spaces/vehicles";
 /**
  * My spaces (docs/spec-spaces.md, "Pages" › Member): the parking, storage and
- * other spaces assigned to the units the caller currently occupies, each as a
- * card (label, type, the board's note for them, since when, their vehicles on
- * it), grouped by unit when they have several. Below, each map holding one of
- * their spaces, with their spaces highlighted and every other space a blank
- * shape (Decided 2): no label, status or unit, and nothing to open.
+ * other spaces assigned to the units the caller currently occupies (label,
+ * type, the board's note for them, since when, their vehicles on it), grouped
+ * by unit when they have several, and each map holding one of their spaces,
+ * with their spaces highlighted and every other space a blank shape
+ * (Decided 2): no label, status or unit, and nothing to open.
+ *
+ * Below 768 px (W4.5) the map fills the content area edge to edge, between the
+ * header and the tab bar, and the list is a medium sheet opened by "Your
+ * spaces · N"; tapping one of your spaces on the map opens its row there.
+ * Without a map the page is just the list. From 768 px the list sits beside
+ * the map. Several maps switch with a segmented control. No booking here.
  *
  * Everything shown is what `GET /api/org/spaces` and `GET /maps` built for this
  * caller; another unit's space never reaches the browser beyond its shape.
  */
+import { useEventListener, useMediaQuery } from "@vueuse/core";
 import type { MapSpace, OwnSpace, Space, SpaceMap } from "#core/app/composables/useSpaces";
 import type { CanvasMark } from "~/components/spaces/SpaceMapCanvas.vue";
 
@@ -56,16 +62,69 @@ const marksOf = (m: SpaceMap): CanvasMark[] =>
 const ownOn = (m: SpaceMap) => m.spaces.filter((s): s is OwnSpace => s.kind === "own").map((s) => s.label);
 const imageOf = (m: SpaceMap) => (m.image ? spacesApi.mapImageUrl(m.image) : null);
 
-const { getUrl } = useDirectusFiles();
-const since = (d: string | null) =>
-  d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null;
-const carName = (v: { year: string | null; color: string | null; make: string | null; model: string | null }) => vehicleName(v) || "Vehicle";
+// ── Which map, which space ──────────────────────────────────────────────────
+const mapId = ref<string | null>(null);
+watch(
+  maps,
+  (list) => {
+    if (!list.some((m) => m.id === mapId.value)) mapId.value = list[0]?.id ?? null;
+  },
+  { immediate: true }
+);
+const currentMap = computed(() => maps.value.find((m) => m.id === mapId.value) ?? null);
+const mapTabs = computed(() => maps.value.map((m) => ({ value: m.id, label: m.title })));
+const mapIdModel = computed({ get: () => mapId.value ?? "", set: (v: string) => (mapId.value = v) });
+
+/** Space id → the map the page draws it on. */
+const mapOfSpace = computed(() => {
+  const out = new Map<string, string>();
+  for (const m of maps.value) for (const s of m.spaces) if (s.kind === "own") out.set(s.id, m.id);
+  return out;
+});
+const locatable = computed(() => new Set(mapOfSpace.value.keys()));
+
+const selected = ref<string | null>(null);
+const sheetOpen = ref(false);
+const desk = useMediaQuery("(min-width: 768px)");
+watch(desk, (wide) => {
+  if (wide) sheetOpen.value = false;
+});
+
+function showRow(key: string) {
+  const where = desk.value ? "desk" : "sheet";
+  nextTick(() => {
+    document.querySelector(`[data-my-spaces="${where}"] [data-space="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });
+  });
+}
+/** A tap on one of your spaces on the map: its row, in the sheet on a phone. */
+function onPick(key: string) {
+  selected.value = key;
+  if (!desk.value) sheetOpen.value = true;
+  showRow(key);
+}
+/** "Show" on a row: switch to its map and mark it there. */
+function onLocate(spaceId: string) {
+  const m = mapOfSpace.value.get(spaceId);
+  if (m) mapId.value = m;
+  selected.value = spaceId;
+  sheetOpen.value = false;
+}
+
+// ── Phone: the map fills down to the tab bar ────────────────────────────────
+const bleed = ref<HTMLElement | null>(null);
+const bleedTop = ref(0);
+function measure() {
+  if (!bleed.value) return;
+  bleedTop.value = Math.round(bleed.value.getBoundingClientRect().top + window.scrollY);
+}
+watch(bleed, (el) => el && nextTick(measure), { flush: "post" });
+useEventListener("resize", measure);
 
 useHead({ title: "Spaces" });
 </script>
 
 <template>
-  <div class="min-h-screen t-bg t-text t-transition">
+  <div class="md:min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
       <AppPageHeader title="Spaces" description="The parking, storage and other spaces assigned to your home." />
 
@@ -88,53 +147,102 @@ useHead({ title: "Spaces" });
         />
       </div>
 
-      <template v-else>
-        <section v-for="g in groups" :key="g.id" class="space-y-3" :aria-label="groups.length > 1 ? `Unit ${g.number}` : 'Your spaces'">
-          <h2 v-if="groups.length > 1" class="type-section t-text">Unit {{ g.number }}</h2>
-          <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <article v-for="s in g.spaces" :key="s.id" class="ios-card p-4 space-y-3" :data-space="s.id">
-              <div class="flex items-start gap-3">
-                <span class="size-10 shrink-0 rounded-xl bg-primary text-primary-foreground flex items-center justify-center" aria-hidden="true">
-                  <Icon :name="`lucide:${s.type.icon}`" class="size-5" />
-                </span>
-                <div class="min-w-0">
-                  <h3 class="type-card t-text truncate">{{ s.label }}</h3>
-                  <p class="text-sm t-text-muted">
-                    {{ s.type.label }}<template v-if="s.map"> · {{ s.map.title }}</template>
-                  </p>
-                </div>
-              </div>
-              <p v-if="s.member_note" class="text-sm t-text-secondary">{{ s.member_note }}</p>
-              <p v-if="since(s.starts_on)" class="text-xs t-text-muted">Yours since {{ since(s.starts_on) }}</p>
-              <ul v-if="s.vehicles?.length" class="space-y-2" :aria-label="`Vehicles on ${s.label}`">
-                <li v-for="v in s.vehicles" :key="v.id" class="flex items-center gap-2 text-sm">
-                  <span class="size-8 shrink-0 rounded-lg overflow-hidden t-bg-subtle flex items-center justify-center">
-                    <img v-if="v.image" :src="getUrl(v.image, { width: 64, height: 64, fit: 'cover' }) || ''" alt="" class="size-full object-cover" />
-                    <Icon v-else name="lucide:car" class="size-4 t-text-muted" />
-                  </span>
-                  <span class="min-w-0 truncate t-text">{{ carName(v) }}</span>
-                  <span v-if="v.license_plate" class="text-xs t-text-muted shrink-0">{{ v.license_plate }}</span>
-                </li>
-              </ul>
-            </article>
+      <!-- No map: just the list, at every width. -->
+      <SpacesMySpacesList v-else-if="!currentMap" :groups="groups" place="page" />
+
+      <div v-else class="md:grid md:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] md:gap-6 md:items-start">
+        <!-- Desk: the list beside the map. On a phone it is the sheet below. -->
+        <aside class="hidden md:block" aria-label="Your spaces">
+          <SpacesMySpacesList :groups="groups" :highlight="selected" :locatable="locatable" place="desk" @locate="onLocate" />
+        </aside>
+
+        <section class="space-y-3 md:sticky md:top-[calc(var(--app-chrome-h,4rem)+1rem)]" aria-labelledby="space-map-title">
+          <AppSegmentedControl v-if="mapTabs.length > 1" v-model="mapIdModel" :items="mapTabs" label="Maps" fill />
+          <div>
+            <h2 id="space-map-title" class="type-section t-text" :class="{ 'sr-only': mapTabs.length > 1 }">{{ currentMap.title }}</h2>
+            <p class="type-meta">Yours here: {{ ownOn(currentMap).join(", ") }}. Other spaces are shown as plain shapes.</p>
+          </div>
+          <div ref="bleed" class="my-spaces-bleed relative -mx-4 sm:-mx-6 md:mx-0" :style="{ '--bleed-top': `${bleedTop}px` }">
+            <SpacesSpaceMapCanvas
+              :key="currentMap.id"
+              :kind="currentMap.kind"
+              :image="imageOf(currentMap)"
+              :width="currentMap.width"
+              :height="currentMap.height"
+              :rows="currentMap.grid_rows"
+              :columns="currentMap.grid_columns"
+              :marks="marksOf(currentMap)"
+              :selected-key="selected"
+              pickable
+              :label="`${currentMap.title}: your spaces highlighted`"
+              @pick="onPick"
+            />
+            <div class="my-spaces-open md:hidden">
+              <AppButton type="button" variant="secondary" class="shadow-lg" data-testid="my-spaces-open" @click="sheetOpen = true">
+                <Icon name="lucide:list" class="size-4" />
+                <span>Your spaces · {{ own.length }}</span>
+              </AppButton>
+            </div>
           </div>
         </section>
 
-        <section v-for="m in maps" :key="m.id" class="space-y-2" :aria-labelledby="`space-map-${m.id}`">
-          <h2 :id="`space-map-${m.id}`" class="type-section t-text">{{ m.title }}</h2>
-          <p class="text-sm t-text-muted">Yours here: {{ ownOn(m).join(", ") }}. Other spaces are shown as plain shapes.</p>
-          <SpacesSpaceMapCanvas
-            :kind="m.kind"
-            :image="imageOf(m)"
-            :width="m.width"
-            :height="m.height"
-            :rows="m.grid_rows"
-            :columns="m.grid_columns"
-            :marks="marksOf(m)"
-            :label="`${m.title}: your spaces highlighted`"
-          />
-        </section>
-      </template>
+        <AppBottomSheet
+          v-model:open="sheetOpen"
+          title="Your spaces"
+          :detents="['medium']"
+          :confirm-discard="false"
+          :recede="false"
+          close-button
+        >
+          <SpacesMySpacesList :groups="groups" :highlight="selected" :locatable="locatable" heading="h3" place="sheet" @locate="onLocate" />
+        </AppBottomSheet>
+      </div>
     </PageContainer>
   </div>
 </template>
+
+<style scoped>
+.my-spaces-open {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 3;
+}
+/* Below 768 px the map runs edge to edge from where it starts down to the tab
+   bar (its measured height, --app-dock-h, its 1rem offset and a breath); the
+   negative margin takes back the page's own bottom padding beyond that. */
+@media (max-width: 767.98px) {
+  .my-spaces-bleed {
+    height: max(16rem, calc(100dvh - var(--bleed-top) - var(--app-dock-h, 4.5rem) - 1.5rem - var(--safe-bottom, 0px)));
+    margin-bottom: -2rem;
+  }
+  .my-spaces-bleed :deep(.space-map) {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .my-spaces-bleed :deep(.space-map[data-kind="floor_plan"]) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .my-spaces-bleed :deep(.space-map[data-kind="floor_plan"] > :first-child) {
+    padding-inline: 1rem;
+  }
+  .my-spaces-bleed :deep(.space-map__viewport),
+  .my-spaces-bleed :deep(.space-map__grid-scroll) {
+    max-height: none;
+    height: 100%;
+    border-radius: 0;
+    padding-bottom: 4.5rem;
+  }
+  /* A plan wider than it is tall sits in the middle, not at the top. Auto
+     margins, so a zoomed plan still scrolls to its top edge. */
+  .my-spaces-bleed :deep(.space-map__viewport) {
+    display: flex;
+    flex-direction: column;
+  }
+  .my-spaces-bleed :deep(.space-map__plane) {
+    flex-shrink: 0;
+    margin-block: auto;
+  }
+}
+</style>

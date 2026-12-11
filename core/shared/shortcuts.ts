@@ -114,3 +114,29 @@ export function groupShortcuts<T extends ShortcutDef>(rows: readonly T[]): { gro
     (g) => g.rows.length,
   );
 }
+
+/**
+ * A list's keys at the desk (docs/plan-ux-rollout.md W5.5): j and k move
+ * between rows, Enter opens one, x selects it, / goes to the list's search,
+ * Escape closes the open record. Bare keys, so never while typing in a field
+ * (`inFields` stays false). `AppResourceIndex` registers them while it is on
+ * screen at the desk; the ⌘/ list shows them from these rows.
+ */
+export const LIST_KEYS = {
+  next: { id: "list-next", key: "j", label: "Next Row", group: "Go" },
+  prev: { id: "list-prev", key: "k", label: "Previous Row", group: "Go" },
+  open: { id: "list-open", key: "enter", label: "Open Row", group: "Go" },
+  close: { id: "list-close", key: "escape", label: "Close Record", group: "Go" },
+  select: { id: "list-select", key: "x", label: "Select Row", group: "Edit" },
+  search: { id: "list-search", key: "/", label: "Search the List", group: "Edit" },
+} as const satisfies Record<string, ShortcutDef>;
+
+/**
+ * The row j or k lands on: the next or previous one, held at the ends; with
+ * no current row, j starts at the top and k at the bottom. -1 for no rows.
+ */
+export function stepRow(current: number, count: number, dir: 1 | -1): number {
+  if (count <= 0) return -1;
+  if (current < 0 || current >= count) return dir > 0 ? 0 : count - 1;
+  return Math.min(count - 1, Math.max(0, current + dir));
+}

@@ -8,6 +8,13 @@
  * where they are used, and sees the open reports in a "Reported ideas" strip
  * at the top (Decided 12), the Moderation page being admin-only.
  *
+ * Phone-first (docs/plan-ux-rollout.md W4.1): "Share an idea" is the header's
+ * one primary and Categories sits behind ⋯. Below 768 px "Your ideas" and the
+ * board are grouped lists (`IdeasIdeaRow`, support as each row's trailing
+ * control) and the filters are one Filter button and sheet with applied
+ * filters as chips (`IdeasIdeaFilters`); from 768 px the strip, the card grid
+ * and the inline selects stay.
+ *
  * Every idea shown is what `GET /api/org/ideas` built for this caller, so an
  * anonymous idea's author never reaches a member's browser.
  */
@@ -15,6 +22,7 @@ import type { Idea, IdeaCategories, IdeaList } from "#core/app/composables/useId
 import { IDEA_STATUSES, type IdeaStatus } from "#core/shared/ideas/records";
 import { IDEA_STATUS_TEXT } from "#core/shared/ideas/status";
 import type { IdeaSort } from "#core/shared/ideas/view";
+import type { HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -76,6 +84,8 @@ const sortItems: { value: IdeaSort; label: string }[] = [
   { value: "updated", label: "Recently updated" },
 ];
 
+const categoryChoices = computed(() => categoryItems.value.map((c) => ({ value: c.id, label: c.label })));
+
 const hrefOf = (i: Idea) => buildOrgPath(`/ideas/${i.id}`);
 
 /** Support given or taken back on a card: the route's count, on both lists. */
@@ -100,6 +110,17 @@ if (import.meta.client) {
   );
 }
 const editingCategories = ref(false);
+
+// The calm header: one primary (Share an idea), Categories behind ⋯. Props, not
+// slots: AppPageHeader reads its slots once, before the board says who may do what.
+const headerPrimary = computed<SplitItem | undefined>(() =>
+  canSubmit.value ? { label: "Share an idea", icon: "lucide:plus", testid: "idea-new", onSelect: () => (sharing.value = true) } : undefined
+);
+const headerMore = computed<HeaderMoreItem[]>(() =>
+  canEditCategories.value
+    ? [{ label: "Categories", icon: "lucide:tags", testid: "idea-categories-open", onSelect: () => (editingCategories.value = true) }]
+    : []
+);
 async function onShared(id: string) {
   await Promise.all([refreshBoard(), refreshMine()]);
   await navigateTo(buildOrgPath(`/ideas/${id}`));
@@ -122,26 +143,24 @@ useHead({ title: "Ideas" });
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Ideas" description="Share what you would like the community to do. Support your neighbours' ideas; the board can put them to a vote or start a project.">
-        <template v-if="canSubmit || canEditCategories" #actions>
-          <AppButton v-if="canEditCategories" variant="outline" data-testid="idea-categories-open" @click="editingCategories = true">
-            <Icon name="lucide:tags" class="size-4 mr-1.5" />
-            Categories
-          </AppButton>
-          <AppButton v-if="canSubmit" data-testid="idea-new" @click="sharing = true">
-            <Icon name="lucide:plus" class="size-4 mr-1.5" />
-            Share an idea
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Ideas"
+        description="Share what you would like the community to do. Support your neighbours' ideas; the board can put them to a vote or start a project."
+        :primary="headerPrimary"
+        :more="headerMore"
+      />
 
       <!-- Reported ideas, for whoever runs ideas (Decided 12: Moderation is admin-only) -->
       <IdeasIdeaReportsSection v-if="canRun" variant="board" @changed="onReportsChanged" />
 
-      <!-- Your ideas, above the board (the 1033 board's "Your submissions") -->
+      <!-- Your ideas, above the board (the 1033 board's "Your submissions"):
+           a grouped list on phones, the strip of cards from 768 px. -->
       <section v-if="mine.length" class="space-y-3" aria-labelledby="ideas-mine">
         <h2 id="ideas-mine" class="type-section t-text">Your ideas</h2>
-        <div class="ideas-strip flex gap-3 overflow-x-auto pb-1">
+        <AppGroupedList as="ul" class="md:hidden" data-testid="ideas-mine-phone">
+          <IdeasIdeaRow v-for="i in mine" :key="i.id" :idea="i" :to="hrefOf(i)" :can-submit="canSubmit" :data-mine-idea="i.id" />
+        </AppGroupedList>
+        <div class="ideas-strip hidden md:flex gap-3 overflow-x-auto pb-1">
           <NuxtLink
             v-for="i in mine"
             :key="i.id"
@@ -150,8 +169,8 @@ useHead({ title: "Ideas" });
             :data-mine-idea="i.id"
           >
             <IdeasIdeaStatusChip :status="i.status" />
-            <p class="text-sm font-medium t-text line-clamp-2">{{ i.title }}</p>
-            <p class="text-xs t-text-muted">
+            <p class="type-card t-text line-clamp-2">{{ i.title }}</p>
+            <p class="type-meta">
               {{ i.supportCount }} {{ i.supportCount === 1 ? "supporter" : "supporters" }} · {{ i.commentCount }}
               {{ i.commentCount === 1 ? "comment" : "comments" }}<template v-if="i.isHidden"> · Hidden</template>
             </p>
@@ -159,10 +178,21 @@ useHead({ title: "Ideas" });
         </div>
       </section>
 
-      <!-- Filters and sort: one Select each (plan §2.3) -->
-      <div class="ideas-filters grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+      <!-- Filters and sort. Phones: one Filter button, a sheet, applied filters as chips;
+           the desk keeps one Select each (plan §2.3). -->
+      <IdeasIdeaFilters
+        v-model:category="category"
+        v-model:status="status"
+        v-model:sort="sort"
+        class="md:hidden"
+        :all="ALL"
+        :category-items="categoryChoices"
+        :status-items="statusItems"
+        :sort-items="sortItems"
+      />
+      <div class="ideas-filters hidden md:flex md:flex-wrap md:items-center gap-2">
         <Select v-model="category">
-          <AppSelectTrigger class="w-full sm:w-44 rounded-md" aria-label="Category" data-testid="ideas-filter-category">
+          <AppSelectTrigger class="w-44 rounded-md" aria-label="Category" data-testid="ideas-filter-category">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -172,7 +202,7 @@ useHead({ title: "Ideas" });
           </AppSelectContent>
         </Select>
         <Select v-model="status">
-          <AppSelectTrigger class="w-full sm:w-44 rounded-md" aria-label="Status" data-testid="ideas-filter-status">
+          <AppSelectTrigger class="w-44 rounded-md" aria-label="Status" data-testid="ideas-filter-status">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -181,7 +211,7 @@ useHead({ title: "Ideas" });
           </AppSelectContent>
         </Select>
         <Select v-model="sort">
-          <AppSelectTrigger class="col-span-2 w-full sm:w-44 rounded-md sm:ml-auto" aria-label="Sort" data-testid="ideas-sort">
+          <AppSelectTrigger class="w-44 rounded-md ml-auto" aria-label="Sort" data-testid="ideas-sort">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -200,8 +230,14 @@ useHead({ title: "Ideas" });
         </AppEmptyState>
       </div>
 
-      <section v-else-if="ideas.length" aria-label="The board" class="ideas-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <IdeasIdeaCard v-for="i in ideas" :key="i.id" :idea="i" :to="hrefOf(i)" :can-submit="canSubmit" @support-changed="onSupport(i.id, $event)" />
+      <section v-else-if="ideas.length" aria-label="The board">
+        <!-- Phones: one grouped list, support as each row's trailing control. -->
+        <AppGroupedList as="ul" class="md:hidden" data-testid="ideas-board-phone">
+          <IdeasIdeaRow v-for="i in ideas" :key="i.id" :idea="i" :to="hrefOf(i)" :can-submit="canSubmit" @support-changed="onSupport(i.id, $event)" />
+        </AppGroupedList>
+        <div class="ideas-grid hidden md:grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <IdeasIdeaCard v-for="i in ideas" :key="i.id" :idea="i" :to="hrefOf(i)" :can-submit="canSubmit" @support-changed="onSupport(i.id, $event)" />
+        </div>
       </section>
 
       <div v-else class="ios-card">

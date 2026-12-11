@@ -59,3 +59,62 @@ describe("resolveStack", () => {
     expect(v.primary).toBe(withValue[0]);
   });
 });
+
+// The phone columns contract (docs/plan-ux-rollout.md W5.3).
+import { phoneRowsShown, resolvePhone } from "~/components/App/data-table-stack";
+
+describe("resolvePhone", () => {
+  const money = ["member", "title", "amount", "status", "due", "unit", "method", "fund"].map((key) => ({ key }));
+
+  it.each([
+    ["no contract", undefined, null],
+    ["a primary that is not a column", { primary: "nope" }, null],
+  ])("%s is no phone row: the table's own phone form stays", (_, phone, out) => {
+    expect(resolvePhone(money, phone as any)).toBe(out);
+  });
+
+  it.each([
+    [
+      "identity, figure, status and two facts",
+      { primary: "member", trailing: "amount", status: "status", meta: ["due", "unit"] },
+      { primary: "member", trailing: "amount", status: "status", meta: ["due", "unit"], dropped: [] },
+    ],
+    [
+      "more than two facts: the first two stay, the rest are dropped",
+      { primary: "member", meta: ["due", "unit", "method", "fund"] },
+      { primary: "member", trailing: null, status: null, meta: ["due", "unit"], dropped: ["method", "fund"] },
+    ],
+    [
+      "a fact that repeats line one, or is no column, is not drawn",
+      { primary: "member", trailing: "amount", meta: ["member", "typo", "amount", "due"] },
+      { primary: "member", trailing: "amount", status: null, meta: ["due"], dropped: ["typo"] },
+    ],
+    [
+      "a trailing or status that is no column is dropped",
+      { primary: "title", trailing: "nope", status: "nada", meta: [] },
+      { primary: "title", trailing: null, status: null, meta: [], dropped: [] },
+    ],
+  ])("%s", (_, phone, want) => {
+    const v = resolvePhone(money, phone)!;
+    expect({
+      primary: v.primary.key,
+      trailing: v.trailing?.key ?? null,
+      status: v.status?.key ?? null,
+      meta: keys(v.meta),
+      dropped: v.dropped,
+    }).toEqual(want);
+  });
+});
+
+describe("phoneRowsShown (Show more)", () => {
+  it.each([
+    [40, undefined, 1, { shown: 40, more: 0 }],
+    [40, 25, 1, { shown: 25, more: 15 }],
+    [40, 25, 2, { shown: 40, more: 0 }],
+    [60, 25, 2, { shown: 50, more: 10 }],
+    [10, 25, 1, { shown: 10, more: 0 }],
+    [0, 25, 1, { shown: 0, more: 0 }],
+  ])("%i rows, page %s, %i pages", (total, size, pages, want) => {
+    expect(phoneRowsShown(total, size, pages)).toEqual(want);
+  });
+});

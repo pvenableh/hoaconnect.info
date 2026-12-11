@@ -163,6 +163,8 @@ export interface ResourceHandle<Row> {
   /** How many of the page's further filters are off their initial value (search and status not counted). */
   readonly activeFilterCount: number;
   reset: () => void;
+  /** Puts one further filter back on its initial value (a removed chip). */
+  resetFilter: (name: string) => void;
   // Selection
   readonly selected: string[];
   readonly selectedRows: Row[];
@@ -272,6 +274,11 @@ export function useResource<Row>(
     Object.assign(filters, initialFilters());
   }
 
+  function resetFilter(name: string) {
+    const f = def.filters?.[name];
+    if (f) filters[name] = f.initial;
+  }
+
   const find = (id: string | null | undefined) => (id ? rows.value.find((r) => keyOf(r) === id) ?? null : null);
 
   const selectedSet = computed(() => new Set(selected.value));
@@ -334,6 +341,7 @@ export function useResource<Row>(
     isFiltered,
     activeFilterCount,
     reset,
+    resetFilter,
     // Selection
     selected,
     selectedRows,

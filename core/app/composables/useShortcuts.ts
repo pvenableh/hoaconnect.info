@@ -17,6 +17,12 @@ export interface Shortcut extends ShortcutDef {
   run: (e: KeyboardEvent) => void;
   /** Leave the key to the browser (and out of the list) while this is false. */
   when?: () => boolean;
+  /**
+   * Listed, but take this press only when it is for this row: false leaves
+   * the event alone (not prevented, not run). For a bare key that also means
+   * something to whatever has focus, such as Enter on a button (W5.5).
+   */
+  claim?: (e: KeyboardEvent) => boolean;
 }
 
 // Module scope, written on the client only (the listener and `useShortcuts`
@@ -77,7 +83,7 @@ export function installShortcutListener(): () => void {
     const live = rows.value.filter((r) => r.when?.() ?? true);
     // Newest first, so a page's row beats the app-wide one for the same keys.
     const hit = findShortcut(e, [...live].reverse(), inTextField(e.target));
-    if (!hit) return;
+    if (!hit || (hit.claim && !hit.claim(e))) return;
     e.preventDefault();
     hit.run(e);
   };

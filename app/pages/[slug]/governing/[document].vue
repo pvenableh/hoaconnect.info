@@ -84,6 +84,44 @@ const facts = computed(() => {
   ].filter((f) => f.value);
 });
 
+const manages = computed(() => !!data.value?.can_manage && !isPreviewingMember.value);
+
+// The header: status and size as facts; for people who manage the text, Review
+// (or Edit) Text is the one filled verb; Contents behind ⋯ at every width.
+const headerFacts = computed(() => {
+  const d = doc.value;
+  if (!d) return undefined;
+  const out: { value: string | number; noun: string; tone?: "warn" }[] = [];
+  if (d.status !== "published") out.push({ value: statusLabel(d.status), noun: "", tone: "warn" });
+  out.push({ value: provisions.value.length, noun: provisions.value.length === 1 ? "provision" : "provisions" });
+  return out;
+});
+const headerPrimary = computed(() => {
+  const d = doc.value;
+  if (!d || !manages.value || !provisions.value.length) return undefined;
+  return {
+    label: d.status === "published" ? "Edit Text" : "Review Text",
+    icon: "lucide:file-pen-line",
+    to: buildOrgPath(`/governing/review/${d.id}`),
+    testid: "governing-review-text",
+  };
+});
+const contentsOpen = ref(false);
+const headerMore = computed(() =>
+  provisions.value.length
+    ? [{ label: "Contents", icon: "lucide:list", testid: "governing-contents", onSelect: () => (contentsOpen.value = true) }]
+    : undefined
+);
+
+// From the contents sheet: put the provision in the URL (Back and sharing keep
+// it) and bring it into view once the sheet has gone.
+const router = useRouter();
+const jumpTo = async (id: string) => {
+  await router.replace({ hash: `#p-${id}` });
+  await nextTick();
+  document.getElementById(`p-${id}`)?.scrollIntoView({ block: "start" });
+};
+
 // Arriving with #p-<id> (from a provision page or a search result): the
 // provisions render after the fetch, so the browser's own jump has no target yet.
 const scrollToHash = async () => {
@@ -115,35 +153,26 @@ onMounted(scrollToHash);
           :title="doc.title ?? 'Untitled document'"
           :back-to="buildOrgPath('/governing')"
           back-label="Governing documents"
+          :facts="headerFacts"
+          :primary="headerPrimary"
+          :more="headerMore"
         />
 
-        <div class="ios-card p-4 space-y-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <span v-if="doc.status !== 'published'" class="type-meta t-text-secondary">{{ statusLabel(doc.status) }}</span>
-            <span class="type-meta t-text-muted">
-              {{ provisions.length }} {{ provisions.length === 1 ? "provision" : "provisions" }}
-            </span>
-          </div>
-          <dl v-if="facts.length" class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
-            <div v-for="fact in facts" :key="fact.label">
-              <dt class="type-micro t-text-muted">{{ fact.label }}</dt>
-              <dd class="type-body t-text">{{ fact.value }}</dd>
-            </div>
-          </dl>
-          <p v-if="data?.amends" class="type-body t-text-secondary">
-            Amends
+        <!-- The recording facts and the amendment links, as grouped rows. -->
+        <AppGroupedList v-if="facts.length || data?.amends || data?.amended_by.length" as="dl" data-testid="governing-document-facts">
+          <AppGroupedField v-for="fact in facts" :key="fact.label" :label="fact.label" :value="fact.value" />
+          <AppGroupedField v-if="data?.amends" label="Amends">
             <NuxtLink :to="buildOrgPath(`/governing/${data.amends.id}`)" class="t-text-accent underline">{{ data.amends.title }}</NuxtLink>
-          </p>
-          <div v-if="data?.amended_by.length" class="type-body t-text-secondary">
-            Amended by
-            <ul class="mt-1 space-y-0.5">
+          </AppGroupedField>
+          <AppGroupedField v-if="data?.amended_by.length" label="Amended by">
+            <ul class="space-y-0.5">
               <li v-for="other in data.amended_by" :key="other.id">
                 <NuxtLink :to="buildOrgPath(`/governing/${other.id}`)" class="t-text-accent underline">{{ other.title }}</NuxtLink>
                 <span v-if="other.recorded_on" class="t-text-muted">, recorded {{ formatRecordDate(other.recorded_on) }}</span>
               </li>
             </ul>
-          </div>
-        </div>
+          </AppGroupedField>
+        </AppGroupedList>
 
         <GoverningOriginalDocuments
           :sources="data?.sources ?? []"
@@ -163,14 +192,9 @@ onMounted(scrollToHash);
           @changed="refresh()"
         />
 
-        <div v-if="data?.can_manage && !isPreviewingMember && provisions.length" class="ios-card px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="governing-review-link">
-          <p class="type-meta t-text-secondary flex-1 min-w-0">
-            {{ doc.status === "published" ? "Correct the text against the original. Each edit is recorded." : `${unreviewed} of ${provisions.length} provisions still to review before this can be published.` }}
-          </p>
-          <AppButton as-child size="sm" :variant="doc.status === 'published' ? 'outline' : 'default'">
-            <NuxtLink :to="buildOrgPath(`/governing/review/${doc.id}`)">{{ doc.status === "published" ? "Edit Text" : "Review Text" }}</NuxtLink>
-          </AppButton>
-        </div>
+        <p v-if="manages && provisions.length" class="type-meta t-text-secondary" data-testid="governing-review-link">
+          {{ doc.status === "published" ? "Correct the text against the original with Edit Text. Each edit is recorded." : `${unreviewed} of ${provisions.length} provisions still to review before this can be published.` }}
+        </p>
 
         <div
           v-if="aiDraftOn && data?.can_manage && !isPreviewingMember && doc.status === 'published' && provisions.length"
@@ -203,9 +227,13 @@ onMounted(scrollToHash);
         />
 
         <div v-else class="lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8 space-y-6 lg:space-y-0">
-          <nav aria-label="Table of contents" class="lg:sticky lg:top-[calc(var(--app-chrome-h,4rem)+1.5rem)] lg:self-start">
+          <!-- Below lg the contents are a sheet: the side column does not fit a phone. -->
+          <AppButton variant="outline" class="lg:hidden w-full" data-testid="governing-contents-open" @click="contentsOpen = true">
+            <Icon name="lucide:list" class="w-4 h-4 mr-1.5" /> Contents · {{ provisions.length }}
+          </AppButton>
+          <nav aria-label="Table of contents" class="hidden lg:block lg:sticky lg:top-[calc(var(--app-chrome-h,4rem)+1.5rem)] lg:self-start">
             <p class="type-micro t-text-muted mb-2">Contents</p>
-            <ol class="governing-toc space-y-1 max-h-64 lg:max-h-[70vh] overflow-y-auto pr-2">
+            <ol class="governing-toc space-y-1 max-h-[70vh] overflow-y-auto pr-2">
               <li v-for="p in provisions" :key="p.id" :style="{ paddingLeft: `${(depths.get(p.id) ?? 0) * 0.75}rem` }">
                 <a :href="`#p-${p.id}`" class="type-meta t-text-secondary hover:t-text block">
                   <span class="t-text">{{ p.citation ?? p.original_label ?? "Draft" }}</span>
@@ -259,6 +287,8 @@ onMounted(scrollToHash);
         </div>
       </template>
     </PageContainer>
+
+    <GoverningContentsSheet v-model:open="contentsOpen" :provisions="provisions" :depths="depths" @pick="jumpTo" />
   </div>
 </template>
 

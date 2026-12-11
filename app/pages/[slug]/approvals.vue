@@ -15,9 +15,16 @@
  * and Decline both live, with a note. `Review one by one` in the header opens
  * the stack over the approvals waiting on you (FinanceApprovalsReview). Money is
  * never on a swipe: a swipe there only opens the same sheet.
+ *
+ * W6.1: what waits on you comes first, then the oldest (`orderApprovals`).
+ * `Review one by one` shows only to a board seat (owner decision 1): admins
+ * and managers who read money without a seat get the list and nothing else.
+ * At the desk (1024 px up) the page is two panes, the list beside the open
+ * approval with who has decided; j / k move, Enter decides, as in W5.5.
  */
 import { approvalHeadline, closedOnCharge } from "#core/shared/money/approval-headline";
-import { andList, waitingOnWords } from "#core/shared/money/waiting-on";
+import { approvalAge, orderApprovals } from "#core/shared/money/approval-order";
+import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
 
 definePageMeta({
   middleware: ["nav-gate"],
@@ -71,14 +78,16 @@ const { data, status, refresh } = await useAsyncData(
   () => `money-approvals-${selectedOrgId.value}-${view.value}`,
   () =>
     selectedOrgId.value
-      ? $fetch<{ approvals: ApprovalItem[]; awaitingMe: number }>("/api/org/money/approvals", { query: { orgId: selectedOrgId.value, view: view.value } })
-      : Promise.resolve({ approvals: [] as ApprovalItem[], awaitingMe: 0 }),
+      ? $fetch<{ approvals: ApprovalItem[]; awaitingMe: number; boardSeat?: boolean }>("/api/org/money/approvals", { query: { orgId: selectedOrgId.value, view: view.value } })
+      : Promise.resolve({ approvals: [] as ApprovalItem[], awaitingMe: 0, boardSeat: false }),
   { watch: [selectedOrgId, view], server: false }
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
-const items = computed(() => data.value?.approvals ?? []);
+const items = computed(() => orderApprovals(data.value?.approvals ?? []));
+/** Review one by one is the board's (decision 1). */
+const boardSeat = computed(() => !!data.value?.boardSeat);
 const views = computed(() => [
   { value: "open", label: "Waiting" },
   { value: "awaiting-me", label: "Needs me", count: data.value?.awaitingMe ?? 0 },
@@ -108,27 +117,6 @@ const STATE_CLASS: Record<string, string> = {
   superseded: "t-bg-subtle t-text-muted",
 };
 
-/** What the rule needs, in words. */
-const ruleLine = (a: ApprovalItem) =>
-  a.mode === "committee"
-    ? "Needs two of the President, Treasurer and Secretary."
-    : a.smallBoard
-      ? `The board is small, so it needs ${a.needed === 1 ? "one approval" : `${a.needed} approvals`} from members who didn't ask for it or change it.`
-      : "Needs a majority of the board.";
-
-/** Who still has to act, or why nobody can. The count is already in `progress`
- *  ("0 of 2 approvals"), so this names people, and gives a number only when more
- *  can act than are needed. */
-const stillNeeds = (a: ApprovalItem) => {
-  if (a.state === "cannot_approve") {
-    return "Not enough board members can decide this: the people who asked for it or changed it can't. It can still be recorded paid, and it will be flagged as paid before approval.";
-  }
-  if (a.state !== "pending") return null;
-  const who = waitingOnWords(a.waiting_on, user.value?.id, { office: true });
-  if (!who) return null;
-  return a.waiting_on.length > a.remaining ? `${a.remaining} more from ${who}.` : `Waiting on ${who}.`;
-};
-
 /** The approval the decide sheet is open for (from a card's Decide or the review stack). */
 const deciding = ref<ApprovalItem | null>(null);
 const reviewing = ref(false);
@@ -152,6 +140,57 @@ async function onDecided(decision: "approve" | "reject") {
   await refresh();
 }
 watch(data, () => (decidedIds.value = new Set()));
+
+const STATE_TONE: Record<string, "neutral" | "good" | "warn" | "bad" | "info"> = {
+  pending: "info",
+  approved: "good",
+  rejected: "bad",
+  cannot_approve: "warn",
+  superseded: "neutral",
+};
+const waitsOnMe = (a: ApprovalItem) => a.canDecide && a.state === "pending";
+const rowMeta = (a: ApprovalItem) =>
+  [KIND_LABEL[a.kind], waitsOnMe(a) ? "Needs you" : a.state === "pending" ? a.progress : stateLabel(a), approvalAge(a.date_created)].filter(Boolean).join(" · ");
+
+// ── The desk: list beside the open approval (W6.1) ───────────────────────────
+const openId = ref<string | null>(null);
+const open = computed(() => shown.value.find((a) => a.id === openId.value) ?? shown.value[0] ?? null);
+watch(shown, (list) => {
+  if (openId.value && !list.some((a) => a.id === openId.value)) openId.value = list[0]?.id ?? null;
+});
+const deskEl = ref<HTMLElement | null>(null);
+const desk = useMediaQuery("(min-width: 1024px)");
+const modalOpen = () => !!document.querySelector('[aria-modal="true"], [role="alertdialog"], [role="dialog"]');
+const deskLive = () => import.meta.client && desk.value && !!deskEl.value?.isConnected && !modalOpen() && !reviewing.value;
+const deskRows = () => [...(deskEl.value?.querySelectorAll<HTMLElement>("[data-approval-row]") ?? [])];
+function moveRow(dir: 1 | -1) {
+  const list = shown.value;
+  // Nothing picked yet (the first is only shown): j starts at the top.
+  const at = openId.value ? list.findIndex((a) => a.id === openId.value) : -1;
+  const next = list[stepRow(at, list.length, dir)];
+  if (!next) return;
+  openId.value = next.id;
+  nextTick(() => {
+    const el = deskRows().find((r) => r.dataset.approvalRow === next.id);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "nearest" });
+  });
+}
+useShortcuts([
+  { ...LIST_KEYS.next, when: deskLive, run: () => moveRow(1) },
+  { ...LIST_KEYS.prev, when: deskLive, run: () => moveRow(-1) },
+  {
+    ...LIST_KEYS.open,
+    label: "Decide",
+    when: () => deskLive() && !!open.value && waitsOnMe(open.value),
+    // Enter on a button is the button's own; this decides from a row or the page.
+    claim: () => {
+      const active = document.activeElement as HTMLElement | null;
+      return !active || active === document.body || !!active.dataset?.approvalRow;
+    },
+    run: () => open.value && openDecide(open.value),
+  },
+]);
 </script>
 
 <template>
@@ -164,7 +203,14 @@ watch(data, () => (decidedIds.value = new Set()));
         <!-- Always given (AppPageHeader reads its slots once); the button shows itself from two approvals. -->
         <template #actions>
           <ClientOnly>
-            <FinanceApprovalsReview ref="review" v-model:open="reviewing" :approvals="shown" :viewer-id="user?.id" @decide="(a) => openDecide(a as ApprovalItem)" />
+            <FinanceApprovalsReview
+              v-if="boardSeat"
+              ref="review"
+              v-model:open="reviewing"
+              :approvals="shown"
+              :viewer-id="user?.id"
+              @decide="(a) => openDecide(a as ApprovalItem)"
+            />
           </ClientOnly>
         </template>
       </AppPageHeader>
@@ -180,49 +226,81 @@ watch(data, () => (decidedIds.value = new Set()));
         description="When someone submits an expense, asks to void one, asks to waive or move a charge, or proposes moving money between funds, it appears here."
       />
 
-      <div v-else class="space-y-4">
-        <article v-for="a in shown" :key="a.id" class="ios-card p-5 space-y-3">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0 space-y-1">
-              <p class="text-xs uppercase tracking-wide t-text-muted">
-                {{ KIND_LABEL[a.kind] }}<template v-if="a.round > 1"> · Round {{ a.round }}</template>
-                <template v-if="a.date_created"> · {{ fdate(a.date_created) }}</template>
-              </p>
-              <h2 class="font-semibold t-text">{{ headline(a) }}</h2>
-              <p v-if="a.requested_by" class="text-sm t-text-muted">Asked by {{ a.requested_by.name }}</p>
-              <p v-if="a.reason" class="text-sm t-text">“{{ a.reason }}”</p>
+      <template v-else>
+        <!-- Phone and tablet: one card per approval (W3.1). -->
+        <div class="space-y-4 lg:hidden">
+          <article v-for="a in shown" :key="a.id" class="ios-card p-5 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0 space-y-1">
+                <p class="text-xs uppercase tracking-wide t-text-muted">
+                  {{ KIND_LABEL[a.kind] }}<template v-if="a.round > 1"> · Round {{ a.round }}</template>
+                  <template v-if="a.date_created"> · {{ fdate(a.date_created) }}</template>
+                </p>
+                <h2 class="font-semibold t-text">{{ headline(a) }}</h2>
+                <p v-if="a.requested_by" class="text-sm t-text-muted">Asked by {{ a.requested_by.name }}</p>
+                <p v-if="a.reason" class="text-sm t-text">“{{ a.reason }}”</p>
+              </div>
+              <div v-if="!(view === 'open' && a.state === 'pending') || paidEarly(a)" class="flex flex-col items-end gap-1">
+                <!-- Under "Waiting" every card is waiting; the pill speaks only where states mix. -->
+                <span v-if="!(view === 'open' && a.state === 'pending')" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="STATE_CLASS[a.state]">{{ stateLabel(a) }}</span>
+                <span v-if="paidEarly(a)" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-md px-2 py-0.5 text-xs font-medium">
+                  <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
+                </span>
+              </div>
             </div>
-            <div v-if="!(view === 'open' && a.state === 'pending') || paidEarly(a)" class="flex flex-col items-end gap-1">
-              <!-- Under "Waiting" every card is waiting; the pill speaks only where states mix. -->
-              <span v-if="!(view === 'open' && a.state === 'pending')" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="STATE_CLASS[a.state]">{{ stateLabel(a) }}</span>
-              <span v-if="paidEarly(a)" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-md px-2 py-0.5 text-xs font-medium">
-                <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
-              </span>
+
+            <FinanceApprovalBody :approval="a" :viewer-id="user?.id" />
+
+            <!-- One verb: Approve and Decline are both in the sheet, with a note. -->
+            <div v-if="waitsOnMe(a)" class="flex justify-end pt-1">
+              <AppButton class="min-h-11 w-full sm:w-auto" data-testid="approval-decide" @click="openDecide(a)">Decide</AppButton>
             </div>
-          </div>
+          </article>
+        </div>
 
-          <div class="text-sm space-y-1">
-            <p class="font-medium t-text">{{ a.progress }}</p>
-            <p class="t-text-muted">{{ ruleLine(a) }}</p>
-            <p v-if="stillNeeds(a)" class="t-text-muted">{{ stillNeeds(a) }}</p>
-            <p v-if="a.excluded.length" class="t-text-muted">{{ andList(a.excluded.map((p) => p.name)) }} can't decide this.</p>
-          </div>
-
-          <ul v-if="a.decisions.length" class="text-sm space-y-1 border-t t-border pt-3">
-            <li v-for="d in a.decisions" :key="d.id" class="flex flex-wrap items-start gap-x-2">
-              <Icon :name="d.decision === 'approve' ? 'lucide:check' : 'lucide:x'" :class="d.decision === 'approve' ? 'text-success' : 'text-destructive'" class="w-4 h-4 mt-0.5" />
-              <span class="t-text">{{ d.office ? `${d.name} (${d.office})` : d.name }} {{ d.decision === "approve" ? "approved" : "rejected" }}</span>
-              <span v-if="d.date_created" class="t-text-muted">{{ fdate(d.date_created) }}</span>
-              <span v-if="d.note" class="t-text-muted w-full pl-6">“{{ d.note }}”</span>
+        <!-- The desk: the list beside the open approval (W6.1). -->
+        <div ref="deskEl" class="hidden lg:grid grid-cols-[minmax(0,24rem)_minmax(0,1fr)] gap-6 items-start" data-testid="approvals-desk">
+          <AppGroupedList as="ul" aria-label="Approvals">
+            <li v-for="a in shown" :key="a.id">
+              <AppGroupedRow
+                button
+                :title="headline(a)"
+                :meta="rowMeta(a)"
+                :status="waitsOnMe(a) ? 'warn' : a.state === 'approved' ? 'ok' : a.state === 'rejected' ? 'bad' : 'neutral'"
+                :status-label="waitsOnMe(a) ? 'Needs you' : stateLabel(a)"
+                :data-approval-row="a.id"
+                :aria-current="open?.id === a.id ? 'true' : undefined"
+                :class="{ 'approvals-row--open': open?.id === a.id }"
+                @click="openId = a.id"
+              />
             </li>
-          </ul>
+          </AppGroupedList>
 
-          <!-- One verb: Approve and Decline are both in the sheet, with a note. -->
-          <div v-if="a.canDecide && a.state === 'pending'" class="flex justify-end pt-1">
-            <AppButton class="min-h-11 w-full sm:w-auto" data-testid="approval-decide" @click="openDecide(a)">Decide</AppButton>
-          </div>
-        </article>
-      </div>
+          <section v-if="open" class="ios-card p-6 space-y-4 sticky top-4" aria-live="polite" data-testid="approval-detail">
+            <div class="space-y-1">
+              <p class="type-meta t-text-muted">
+                {{ KIND_LABEL[open.kind] }}<template v-if="open.round > 1"> · Round {{ open.round }}</template>
+                <template v-if="open.date_created"> · {{ fdate(open.date_created) }}</template>
+              </p>
+              <h2 class="type-section t-text">{{ headline(open) }}</h2>
+              <p v-if="open.requested_by" class="text-sm t-text-muted">Asked by {{ open.requested_by.name }}</p>
+              <p v-if="open.reason" class="text-sm t-text">“{{ open.reason }}”</p>
+              <div class="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                <AppStatusDot :tone="STATE_TONE[open.state] ?? 'neutral'" :label="stateLabel(open)" />
+                <span v-if="paidEarly(open)" class="type-meta text-warning inline-flex items-center gap-1">
+                  <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
+                </span>
+              </div>
+            </div>
+
+            <FinanceApprovalBody :approval="open" :viewer-id="user?.id" heading />
+
+            <div v-if="waitsOnMe(open)" class="flex justify-end">
+              <AppButton class="min-h-11" data-testid="approval-decide-desk" @click="openDecide(open)">Decide</AppButton>
+            </div>
+          </section>
+        </div>
+      </template>
     </PageContainer>
 
     <HomeApproveSheet
@@ -236,3 +314,9 @@ watch(data, () => (decidedIds.value = new Set()));
     />
   </div>
 </template>
+
+<style scoped>
+.approvals-row--open {
+  background: var(--theme-bg-secondary);
+}
+</style>

@@ -27,7 +27,10 @@ export interface DataTableColumn<Row = Record<string, unknown>> {
   align?: "left" | "right" | "center";
   /** Enables the sort affordance on this column. */
   sortable?: boolean;
-  /** Hide below `sm` — for columns that are context rather than identity. */
+  /**
+   * Hide below `sm` — for columns that are context rather than identity.
+   * Superseded by the table's `phone` contract (W5.3); still read until wave 6.
+   */
   hideOnMobile?: boolean;
   /** Extra classes for the cell. */
   class?: string;
@@ -35,8 +38,20 @@ export interface DataTableColumn<Row = Record<string, unknown>> {
   value?: (row: Row) => unknown;
 }
 
+/** The column a table is sorted by. `v-model:sort`; null = the rows' own order. */
+export interface DataTableSort {
+  key: string;
+  dir: "asc" | "desc";
+}
+
 import { groupRows } from "#core/app/composables/useResource";
-import { resolveStack, type DataTableStack } from "./data-table-stack";
+import {
+  phoneRowsShown,
+  resolvePhone,
+  resolveStack,
+  type DataTablePhone,
+  type DataTableStack,
+} from "./data-table-stack";
 
 const props = withDefaults(
   defineProps<{
@@ -74,6 +89,23 @@ const props = withDefaults(
      * a Sort strip for the sortable columns.
      */
     stack?: DataTableStack;
+    /**
+     * Phone selection mode (W5.1): true or false says the row is picked or
+     * not, and the row becomes a toggle (aria-pressed) with a check mark;
+     * undefined (the default) is the plain row. The desk's checkbox column is
+     * a cell slot and does not use this.
+     */
+    rowSelected?: (row: Row) => boolean | undefined;
+    /**
+     * The phone row (W5.3, docs/plan-ux-rollout.md 2.9 "Tables"): below 640 px
+     * each record is `primary` and `trailing` on line one, `status` and at most
+     * two `meta` facts on line two; every other column lives in the record.
+     * Cells use the same `#cell-<key>` slots. The desk is unchanged. Wins over
+     * `stack` and `hideOnMobile` on a phone.
+     */
+    phone?: DataTablePhone;
+    /** Phones only: draw this many rows, then "Show more" adds as many again. */
+    phonePageSize?: number;
   }>(),
   {
     rowKey: "id",
@@ -88,8 +120,11 @@ const props = withDefaults(
 
 const emit = defineEmits<{ "row-click": [row: Row] }>();
 
-const sortKey = ref<string | null>(null);
-const sortDir = ref<"asc" | "desc">("asc");
+// Controlled when the parent binds `v-model:sort` (a phone's Filter sheet sorts
+// the same table), local otherwise.
+const sort = defineModel<DataTableSort | null>("sort", { default: null });
+const sortKey = computed(() => sort.value?.key ?? null);
+const sortDir = computed(() => sort.value?.dir ?? "asc");
 
 // Sorting reorders the DOM, which the browser cannot transition on its own — so
 // rows would silently swap places and the reader would have to re-read the list
@@ -101,12 +136,10 @@ const flip = useFlipList(tableEl, { itemSelector: "tbody [data-flip-id]" });
 async function toggleSort(col: DataTableColumn<Row>) {
   if (!col.sortable) return;
   flip.capture();
-  if (sortKey.value === col.key) {
-    sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
-  } else {
-    sortKey.value = col.key;
-    sortDir.value = "asc";
-  }
+  sort.value =
+    sortKey.value === col.key
+      ? { key: col.key, dir: sortDir.value === "asc" ? "desc" : "asc" }
+      : { key: col.key, dir: "asc" };
   await flip.play();
 }
 
@@ -154,6 +187,35 @@ const entries = computed<Entry[]>(() => {
 
 // null when there is no stack, or it names no real primary column.
 const stacked = computed(() => resolveStack(props.columns, props.stack));
+const phoneView = computed(() => resolvePhone(props.columns, props.phone));
+if (import.meta.dev) {
+  watch(
+    () => phoneView.value?.dropped.join(","),
+    (d) => d && console.warn(`[AppDataTable] phone.meta keeps at most 2 real columns; dropped: ${d}`),
+    { immediate: true },
+  );
+}
+
+// "Show more" replaces pagination on a phone. The desk draws every row.
+const { isCompact } = useWidthClass();
+const phonePages = ref(1);
+watch(
+  () => props.rows,
+  () => (phonePages.value = 1),
+);
+const rowCount = computed(() => entries.value.filter((e) => e.type === "row").length);
+const shownRows = computed(() =>
+  isCompact.value ? phoneRowsShown(rowCount.value, props.phonePageSize, phonePages.value) : null,
+);
+const drawnEntries = computed(() => {
+  const shown = shownRows.value?.shown;
+  if (shown === undefined || shown >= rowCount.value) return entries.value;
+  // Group headers do not count against the page; a header left with no rows goes.
+  let rows = 0;
+  const kept = entries.value.filter((e) => e.type === "group" || ++rows <= shown);
+  return kept.filter((e, i) => e.type === "row" || kept[i + 1]?.type === "row");
+});
+const moreCount = computed(() => shownRows.value?.more ?? 0);
 const sortable = computed(() => props.columns.filter((c) => c.sortable));
 const sortIcon = (col: DataTableColumn<Row>) =>
   sortKey.value === col.key ? (sortDir.value === "asc" ? "lucide:arrow-up" : "lucide:arrow-down") : "lucide:chevrons-up-down";
@@ -179,6 +241,7 @@ const alignClass = (col: DataTableColumn<Row>) =>
         'data-table__scroll--sticky': stickyHeader,
         'data-table__scroll--grouped': !!group,
         'data-table__scroll--stacked': !!stacked,
+        'data-table__scroll--phone': !!phoneView,
       }"
     >
       <Table class="data-table__table">
@@ -238,7 +301,7 @@ const alignClass = (col: DataTableColumn<Row>) =>
             </template>
           </TableRow>
 
-          <template v-for="entry in loading ? [] : entries" :key="entry.id">
+          <template v-for="entry in loading ? [] : drawnEntries" :key="entry.id">
             <TableRow v-if="entry.type === 'group'" class="data-table__group-row hover:bg-transparent">
               <TableHead :colspan="stacked ? 1 : columns.length" scope="rowgroup" class="data-table__group">
                 <div class="data-table__group-inner">
@@ -254,10 +317,15 @@ const alignClass = (col: DataTableColumn<Row>) =>
               :class="[{ 'data-table__row--clickable': clickable }, rowClass?.(entry.row)]"
               :tabindex="clickable ? 0 : undefined"
               :role="clickable ? 'button' : undefined"
+              :aria-pressed="clickable ? rowSelected?.(entry.row) : undefined"
+              :data-picked="rowSelected?.(entry.row) === undefined ? undefined : String(rowSelected(entry.row))"
               @click="clickable && emit('row-click', entry.row)"
               @keydown.enter="clickable && emit('row-click', entry.row)"
               @keydown.space.prevent="clickable && emit('row-click', entry.row)"
             >
+              <TableCell v-if="rowSelected?.(entry.row) !== undefined" class="data-table__pick" data-label="" aria-hidden="true">
+                <Icon :name="rowSelected?.(entry.row) ? 'lucide:circle-check' : 'lucide:circle'" class="size-5" />
+              </TableCell>
               <TableCell v-if="stacked" class="data-table__stack-cell">
                 <div class="data-table__stack-top">
                   <div class="data-table__stack-primary">
@@ -292,10 +360,42 @@ const alignClass = (col: DataTableColumn<Row>) =>
                   </slot>
                 </TableCell>
               </template>
+              <TableCell v-if="phoneView" class="data-table__phone-cell" data-label="">
+                <div class="data-table__phone-top">
+                  <div class="data-table__phone-primary">
+                    <slot :name="`cell-${phoneView.primary.key}`" :row="entry.row" :value="cellValue(entry.row, phoneView.primary)">
+                      {{ cellValue(entry.row, phoneView.primary) }}
+                    </slot>
+                  </div>
+                  <div v-if="phoneView.trailing" class="data-table__phone-trailing tabular-nums">
+                    <slot :name="`cell-${phoneView.trailing.key}`" :row="entry.row" :value="cellValue(entry.row, phoneView.trailing)">
+                      {{ cellValue(entry.row, phoneView.trailing) }}
+                    </slot>
+                  </div>
+                </div>
+                <div v-if="phoneView.status || phoneView.meta.length" class="data-table__phone-meta type-meta">
+                  <span v-if="phoneView.status" class="data-table__phone-fact">
+                    <slot :name="`cell-${phoneView.status.key}`" :row="entry.row" :value="cellValue(entry.row, phoneView.status)">
+                      {{ cellValue(entry.row, phoneView.status) }}
+                    </slot>
+                  </span>
+                  <span v-for="col in phoneView.meta" :key="col.key" class="data-table__phone-fact">
+                    <slot :name="`cell-${col.key}`" :row="entry.row" :value="cellValue(entry.row, col)">
+                      {{ cellValue(entry.row, col) }}
+                    </slot>
+                  </span>
+                </div>
+              </TableCell>
             </TableRow>
           </template>
         </TableBody>
       </Table>
+    </div>
+
+    <div v-if="!loading && moreCount > 0" class="data-table__more">
+      <AppButton variant="ghost" class="w-full" data-testid="data-table-show-more" @click="phonePages++">
+        Show {{ moreCount }} more
+      </AppButton>
     </div>
 
     <div v-if="!loading && !rows.length" class="data-table__empty">
@@ -509,6 +609,93 @@ const alignClass = (col: DataTableColumn<Row>) =>
   }
   .data-table__scroll--stacked :deep(tbody tr) {
     padding: 0;
+  }
+  /* Selection mode: the check sits at the row's top right; the row's other
+     lines keep their width. No press menu on a held row. */
+  .data-table__scroll :deep(tbody tr[data-picked]) {
+    position: relative;
+    padding-right: 2.5rem;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .data-table__scroll :deep(tbody td.data-table__pick) {
+    position: absolute;
+    top: 0.625rem;
+    right: 0.5rem;
+    padding: 0;
+    color: var(--theme-text-muted);
+  }
+  .data-table__scroll :deep(tbody tr[data-picked="true"]) {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+  }
+  .data-table__scroll :deep(tbody tr[data-picked="true"] td.data-table__pick) {
+    color: var(--primary);
+  }
+}
+/* The phone row (W5.3): with `phone`, a record below 640 px is the phone
+   cell alone; every column cell (and the stacked cell) gives way to it. */
+@media (max-width: 639px) {
+  .data-table__scroll--phone :deep(tbody td:not(.data-table__phone-cell):not(.data-table__pick)) {
+    display: none;
+  }
+  .data-table__scroll--phone :deep(tbody td.data-table__phone-cell) {
+    display: block;
+    text-align: left;
+    padding: 0.625rem 0.5rem;
+  }
+  .data-table__scroll--phone :deep(tbody td.data-table__phone-cell)::before {
+    content: none;
+  }
+  .data-table__scroll--phone :deep(tbody tr) {
+    padding: 0;
+  }
+  /* A stacked table's Sort strip goes too: the Filter sheet sorts on a phone. */
+  .data-table__scroll--phone :deep(thead) {
+    display: none !important;
+  }
+}
+.data-table__phone-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.data-table__phone-primary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--theme-text-primary);
+}
+.data-table__phone-trailing {
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--theme-text-primary);
+}
+.data-table__phone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0;
+  margin-top: 0.25rem;
+  color: var(--theme-text-muted);
+}
+.data-table__phone-fact + .data-table__phone-fact::before {
+  content: "·";
+  margin-inline: 0.375rem;
+}
+.data-table__more {
+  border-top: 1px solid var(--theme-border-light);
+  padding-top: 0.25rem;
+}
+@media (min-width: 640px) {
+  .data-table__phone-cell {
+    display: none;
+  }
+}
+/* The check is a phone affordance: the desk has the checkbox column. */
+@media (min-width: 640px) {
+  .data-table__pick {
+    display: none;
   }
 }
 </style>

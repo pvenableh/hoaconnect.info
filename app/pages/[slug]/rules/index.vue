@@ -30,7 +30,6 @@ const loading = ref(true);
 const hadRules = ref(false);
 watch(results, (r) => { if (r.length) hadRules.value = true; });
 const showFinders = computed(() => hadRules.value || !!query.value || activeCategory.value !== null);
-const expandedId = ref<string | null>(null);
 const detailCache = ref<Record<string, GovernanceItem>>({});
 
 const runSearch = async () => {
@@ -60,29 +59,31 @@ const grouped = computed(() => {
 const categoryLabel = (value: string) =>
   GOVERNANCE_CATEGORIES.find((c) => c.value === value)?.label || value;
 
-// ── Snippet + highlight ────────────────────────────────────────────────────────
+// ── Rows and the rule sheet ────────────────────────────────────────────────────
 const stripHtml = (html?: string | null) => (html || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-const escapeReg = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const highlight = (text: string) => {
-  const safe = escapeHtml(text);
-  const q = debouncedQuery.value.trim();
-  if (!q) return safe;
-  return safe.replace(new RegExp(`(${escapeReg(escapeHtml(q))})`, "ig"), '<mark class="bg-yellow-200 rounded px-0.5">$1</mark>');
-};
-
+// The row's one meta line: the summary (or the text), and when searching, the
+// words around the first match so the reason it matched is on screen.
 const snippet = (item: GovernanceItem) => {
   const base = item.summary?.trim() || stripHtml(item.content);
-  return highlight(base.length > 220 ? `${base.slice(0, 220)}…` : base);
+  const q = debouncedQuery.value.trim().toLowerCase();
+  const at = q ? base.toLowerCase().indexOf(q) : -1;
+  if (at > 40) return `…${base.slice(at - 30)}`;
+  return base;
 };
+const rowTitle = (item: GovernanceItem) => [item.section_number, item.title].filter(Boolean).join(" ");
+const statusText = (s: GovernanceItem["status"]) => (s === "draft" ? "Draft" : s === "archived" ? "Archived" : "Published");
 
-const toggle = async (item: GovernanceItem) => {
-  if (expandedId.value === item.id) {
-    expandedId.value = null;
-    return;
-  }
-  expandedId.value = item.id;
+// A rule opens in a sheet (plan 2.2: it has no page of its own and returns you
+// to the list where you were).
+const openRuleId = ref<string | null>(null);
+const showRule = computed({
+  get: () => openRuleId.value !== null,
+  set: (v: boolean) => { if (!v) openRuleId.value = null; },
+});
+const openRule = computed(() => results.value.find((r) => r.id === openRuleId.value) ?? null);
+const openItem = async (item: GovernanceItem) => {
+  openRuleId.value = item.id;
   if (!detailCache.value[item.id]) {
     try {
       detailCache.value[item.id] = (await getRule(item.id)) as GovernanceItem;
@@ -90,6 +91,37 @@ const toggle = async (item: GovernanceItem) => {
       console.error("Failed to load rule:", e);
     }
   }
+};
+const ruleFacts = computed(() => {
+  const item = openRule.value;
+  if (!item) return [];
+  const out: { value: string; noun: string }[] = [{ value: categoryLabel(item.category), noun: "" }];
+  if (item.status !== "published") out.push({ value: statusText(item.status), noun: "" });
+  if (item.effective_date) out.push({ value: fmtDate(item.effective_date), noun: "effective" });
+  return out;
+});
+const ruleTags = computed(() => {
+  const item = openRule.value;
+  return item ? detailCache.value[item.id]?.tags || item.tags || [] : [];
+});
+// The editor and the confirm replace the rule sheet rather than stack on it.
+const editFromSheet = async (item: GovernanceItem) => {
+  openRuleId.value = null;
+  await nextTick();
+  await openEdit(item);
+};
+const deleteFromSheet = async (item: GovernanceItem) => {
+  openRuleId.value = null;
+  await nextTick();
+  await onDelete(item);
+};
+
+// ── Filter (phones): one button opening a sheet; the applied one as a chip ──────
+const showFilter = ref(false);
+const chips = computed(() => (activeCategory.value ? [{ key: "category", label: categoryLabel(activeCategory.value) }] : []));
+const pickCategory = (value: string | null) => {
+  activeCategory.value = value;
+  showFilter.value = false;
 };
 
 // ── Admin create/edit ──────────────────────────────────────────────────────────
@@ -174,37 +206,43 @@ const fmtDate = (v?: string | null) =>
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-5">
-      <AppPageHeader title="Rules" description="Search by-laws, CC&Rs, rules and policies.">
-        <template v-if="canManage" #actions>
-          <AppButton class="rounded-md" @click="openCreate">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> New
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        title="Rules"
+        description="Search by-laws, CC&Rs, rules and policies."
+        :primary="canManage ? { label: 'New Rule', icon: 'lucide:plus', testid: 'rule-new', onSelect: openCreate } : undefined"
+        :facts="!loading && results.length ? [{ value: results.length, noun: results.length === 1 ? 'entry' : 'entries' }] : undefined"
+      />
 
-      <!-- Search and a category Select (plan §2.3: a further filter is a Select, not a
-           pill row). Both wait until there is something to search: over "No rules
-           published yet" they were a search box and six chips that found nothing. -->
-      <div v-if="showFinders" class="flex flex-wrap items-center gap-2">
-        <div class="relative min-w-0 flex-1 basis-48">
-          <Icon name="lucide:search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 t-text-muted" />
-          <input
-            v-model="query"
-            type="search"
-            placeholder="Search rules…"
-            aria-label="Search rules"
-            class="glass-field w-full pl-9 pr-3 py-2.5 rounded-md text-sm"
-          />
+      <!-- Search and the category. Both wait until there is something to search:
+           over "No rules published yet" they were a box and a Select that found
+           nothing. On a phone the category is one Filter button opening a sheet,
+           the applied one a removable chip; the desk keeps the inline Select. -->
+      <div v-if="showFinders" class="space-y-2">
+        <div class="flex items-center gap-2">
+          <div class="relative min-w-0 flex-1">
+            <Icon name="lucide:search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 t-text-muted" />
+            <input
+              v-model="query"
+              type="search"
+              placeholder="Search rules…"
+              aria-label="Search rules"
+              class="glass-field w-full pl-9 pr-3 py-2.5 rounded-md text-base md:text-sm"
+            />
+          </div>
+          <AppButton variant="outline" class="md:hidden shrink-0" data-testid="rules-filter" @click="showFilter = true">
+            <Icon name="lucide:sliders-horizontal" class="w-4 h-4 mr-1.5" /> Filter
+          </AppButton>
+          <Select v-model="categoryFilter">
+            <AppSelectTrigger class="hidden md:flex w-40 rounded-md" aria-label="Category">
+              <SelectValue />
+            </AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem value="all">All categories</SelectItem>
+              <SelectItem v-for="c in GOVERNANCE_CATEGORIES" :key="c.value" :value="c.value">{{ c.label }}</SelectItem>
+            </AppSelectContent>
+          </Select>
         </div>
-        <Select v-model="categoryFilter">
-          <AppSelectTrigger class="w-40 rounded-md" aria-label="Category">
-            <SelectValue />
-          </AppSelectTrigger>
-          <AppSelectContent>
-            <SelectItem value="all">All categories</SelectItem>
-            <SelectItem v-for="c in GOVERNANCE_CATEGORIES" :key="c.value" :value="c.value">{{ c.label }}</SelectItem>
-          </AppSelectContent>
-        </Select>
+        <GoverningFilterChips class="md:hidden" :chips="chips" @remove="activeCategory = null" />
       </div>
 
       <!-- Loading -->
@@ -220,58 +258,82 @@ const fmtDate = (v?: string | null) =>
         />
       </div>
 
-      <!-- Grouped results -->
+      <!-- One grouped list per category; a row opens the rule in a sheet. -->
       <div v-else class="space-y-6">
-        <section v-for="group in grouped" :key="group.value" class="space-y-2">
-          <h2 class="text-xs font-semibold uppercase tracking-wide t-text-muted">{{ group.label }}</h2>
-          <div class="space-y-2">
-            <div v-for="item in group.items" :key="item.id" class="ios-card overflow-hidden">
-              <button class="w-full text-left px-4 py-3 flex items-start gap-3" @click="toggle(item)">
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span v-if="item.section_number" class="text-xs font-mono t-text-muted">{{ item.section_number }}</span>
-                    <h3 class="text-sm font-semibold t-text" v-html="highlight(item.title)" />
-                    <span v-if="item.status !== 'published'" class="text-[10px] uppercase px-1.5 py-0.5 rounded t-bg-subtle t-text-muted">{{ item.status }}</span>
-                  </div>
-                  <p class="text-xs t-text-muted mt-1 line-clamp-2" v-html="snippet(item)" />
-                </div>
-                <Icon :name="expandedId === item.id ? 'lucide:chevron-up' : 'lucide:chevron-down'" class="w-4 h-4 t-text-muted shrink-0 mt-0.5" />
-              </button>
-
-              <!-- Expanded detail -->
-              <div v-if="expandedId === item.id" class="px-4 pb-4 border-t t-border">
-                <div class="flex flex-wrap items-center gap-3 py-2 text-xs t-text-muted">
-                  <span class="px-2 py-0.5 rounded-md t-bg-subtle">{{ categoryLabel(item.category) }}</span>
-                  <span v-if="item.effective_date">Effective {{ fmtDate(item.effective_date) }}</span>
-                  <span v-for="tag in (detailCache[item.id]?.tags || item.tags || [])" :key="tag" class="t-accent-app">#{{ tag }}</span>
-                  <span v-if="canManage" class="ml-auto flex items-center gap-2">
-                    <button class="hover:t-text inline-flex items-center gap-1" @click.stop="openEdit(item)">
-                      <Icon name="lucide:pencil" class="w-3.5 h-3.5" /> Edit
-                    </button>
-                    <button class="hover:text-red-600 inline-flex items-center gap-1" @click.stop="onDelete(item)">
-                      <Icon name="lucide:trash-2" class="w-3.5 h-3.5" /> Delete
-                    </button>
-                  </span>
-                </div>
-                <div v-if="!detailCache[item.id]" class="py-3 flex justify-center"><div class="spinner-ios" /></div>
-                <div
-                  v-else-if="detailCache[item.id]?.content"
-                  class="tiptap-content text-sm t-text-secondary leading-relaxed"
-                  v-html="detailCache[item.id]?.content"
-                />
-                <p v-else class="text-sm t-text-muted py-2">No additional text for this entry.</p>
-              </div>
-            </div>
-          </div>
+        <section v-for="group in grouped" :key="group.value" class="space-y-2" :data-category="group.value">
+          <h2 class="type-section">
+            {{ group.label }}
+            <span class="type-meta t-text-muted font-normal tabular-nums">{{ group.items.length }}</span>
+          </h2>
+          <AppGroupedList as="ul">
+            <li v-for="item in group.items" :key="item.id">
+              <AppGroupedRow
+                button
+                :title="rowTitle(item)"
+                :meta="snippet(item) || undefined"
+                :status="item.status !== 'published' ? 'warn' : undefined"
+                :status-label="item.status !== 'published' ? statusText(item.status) : undefined"
+                data-record-row
+                :data-rule="item.id"
+                @click="openItem(item)"
+              />
+            </li>
+          </AppGroupedList>
         </section>
       </div>
     </PageContainer>
 
+    <!-- One rule: its facts, tags and text; Edit and Delete for admins. -->
+    <AppBottomSheet
+      v-model:open="showRule"
+      :title="openRule ? rowTitle(openRule) : 'Rule'"
+      size="lg"
+      close-button
+    >
+      <div v-if="openRule" class="space-y-3">
+        <AppFactsLine :facts="ruleFacts" />
+        <p v-if="ruleTags.length" class="type-meta t-accent-app flex flex-wrap gap-x-2">
+          <span v-for="tag in ruleTags" :key="tag">#{{ tag }}</span>
+        </p>
+        <div v-if="!detailCache[openRule.id]" class="py-6 flex justify-center"><div class="spinner-ios" /></div>
+        <div
+          v-else-if="detailCache[openRule.id]?.content"
+          class="tiptap-content type-body t-text-secondary"
+          v-html="detailCache[openRule.id]?.content"
+        />
+        <p v-else class="type-body t-text-muted py-2">No additional text for this entry.</p>
+      </div>
+      <template v-if="canManage && openRule" #footer>
+        <AppButton type="button" variant="ghost" class="rounded-md text-destructive" @click="deleteFromSheet(openRule)">
+          <Icon name="lucide:trash-2" class="w-4 h-4 mr-1.5" /> Delete
+        </AppButton>
+        <AppButton type="button" variant="outline" class="rounded-md" @click="editFromSheet(openRule)">
+          <Icon name="lucide:pencil" class="w-4 h-4 mr-1.5" /> Edit
+        </AppButton>
+      </template>
+    </AppBottomSheet>
+
+    <!-- Filter (phones): the category, one tap to choose. -->
+    <AppBottomSheet v-model:open="showFilter" title="Filter" :detents="['medium']" close-button>
+      <AppGroupedList as="ul" aria-label="Category">
+        <li>
+          <AppGroupedRow button title="All categories" :aria-pressed="activeCategory === null" @click="pickCategory(null)">
+            <template #trailing><Icon v-if="activeCategory === null" name="lucide:check" class="size-4 t-text-accent" /></template>
+          </AppGroupedRow>
+        </li>
+        <li v-for="c in GOVERNANCE_CATEGORIES" :key="c.value">
+          <AppGroupedRow button :title="c.label" :aria-pressed="activeCategory === c.value" @click="pickCategory(c.value)">
+            <template #trailing><Icon v-if="activeCategory === c.value" name="lucide:check" class="size-4 t-text-accent" /></template>
+          </AppGroupedRow>
+        </li>
+      </AppGroupedList>
+    </AppBottomSheet>
+
     <!-- Admin editor -->
     <AppBottomSheet v-model:open="showEditor" :title="form.id ? 'Edit rule' : 'New rule'" size="lg">
         <form id="rule-editor-form" class="space-y-4" @submit.prevent="save">
-          <div class="grid grid-cols-3 gap-3">
-            <div class="col-span-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
               <label class="block text-sm font-medium t-text-secondary mb-1.5">Title *</label>
               <AppInput v-model="form.title" placeholder="e.g. Pet policy" />
             </div>
@@ -328,13 +390,17 @@ const fmtDate = (v?: string | null) =>
 </template>
 
 <style scoped>
-.tiptap-content :deep(h1) { font-size: 1.25rem; font-weight: 700; margin: 0.75rem 0 0.5rem; }
-.tiptap-content :deep(h2) { font-size: 1.1rem; font-weight: 600; margin: 0.75rem 0 0.5rem; }
+/* Rich text inside the rule sheet; sizes relative to the sheet's type-body. */
+.tiptap-content :deep(h1) { font-weight: 700; margin: 0.75rem 0 0.5rem; }
+.tiptap-content :deep(h2) { font-weight: 600; margin: 0.75rem 0 0.5rem; }
 .tiptap-content :deep(h3) { font-weight: 600; margin: 0.5rem 0; }
 .tiptap-content :deep(p) { margin: 0.5rem 0; }
 .tiptap-content :deep(ul) { list-style: disc; padding-left: 1.25rem; margin: 0.5rem 0; }
 .tiptap-content :deep(ol) { list-style: decimal; padding-left: 1.25rem; margin: 0.5rem 0; }
 .tiptap-content :deep(a) { color: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l)); text-decoration: underline; }
-.tiptap-content :deep(table) { border-collapse: collapse; margin: 0.5rem 0; }
-.tiptap-content :deep(td), .tiptap-content :deep(th) { border: 1px solid var(--t-border, #e5e7eb); padding: 0.25rem 0.5rem; }
+/* A wide table scrolls inside itself, never the page, at 375. */
+.tiptap-content :deep(table) { border-collapse: collapse; margin: 0.5rem 0; display: block; max-width: 100%; overflow-x: auto; }
+.tiptap-content :deep(td), .tiptap-content :deep(th) { border: 1px solid var(--theme-border-primary); padding: 0.25rem 0.5rem; }
+.tiptap-content :deep(img) { max-width: 100%; height: auto; }
+.tiptap-content { overflow-wrap: anywhere; }
 </style>
