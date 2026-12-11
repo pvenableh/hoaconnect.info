@@ -8,11 +8,14 @@
         <!-- Logo & Icon -->
         <section class="form-section">
           <h3 class="form-section__title type-card">Logo & Icon</h3>
-          <p class="form-section__hint">Upload your organization's logo and favicon</p>
+          <p class="form-section__hint">A logo of any shape, and a square icon for small places</p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Logo Upload -->
             <div class="space-y-4">
-              <Label>Logo</Label>
+              <div>
+                <Label>Logo</Label>
+                <p class="mt-1 text-xs text-muted-foreground">Emails, the app header, sign-in and your public pages.</p>
+              </div>
               <div
                 class="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
                 @click="triggerLogoUpload"
@@ -58,7 +61,10 @@
 
             <!-- Icon Upload -->
             <div class="space-y-4">
-              <Label>Favicon / Icon</Label>
+              <div>
+                <Label>Square icon</Label>
+                <p class="mt-1 text-xs text-muted-foreground">The community switcher, the browser tab and the Home Screen.</p>
+              </div>
               <div
                 class="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
                 @click="triggerIconUpload"
@@ -86,7 +92,7 @@
                   {{ iconPreview ? "Click to change" : "Click or drag to upload" }}
                 </p>
                 <p class="text-xs text-muted-foreground">
-                  Recommended: 512x512px, PNG
+                  Recommended: a square PNG, at least 512x512px
                 </p>
               </div>
               <AppButton
@@ -101,6 +107,11 @@
               </AppButton>
             </div>
           </div>
+          <SettingsBrandMarkPreview
+            :logo-url="logoPreview || currentLogoUrl"
+            :icon-url="iconPreview || currentIconUrl"
+            :name="organization.name || 'Your community'"
+          />
         </section>
 
         <!-- The public site's theme (Classic / Modern / Luxury) is chosen in ONE
