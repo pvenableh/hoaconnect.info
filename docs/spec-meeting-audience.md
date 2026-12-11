@@ -24,6 +24,15 @@ A meeting's `target_audience` (all · owners · tenants · board_members) today 
 - A meeting that does not reach the caller is **absent**, as an unpublished one is: not listed, and a 404 by id.
 - **Only an active membership is reached** (decided 2026-12-03). A pending membership sees no meeting, its files, calendar file, comments or decks, whatever the audience and even with a board seat on record: `RoleContext.active` (true only for an active row in `resolveRoleContext`) becomes `MeetingViewer.active`, and `meetingReaches` requires it of anyone who does not work meetings. A pending admin keeps the work rule, as today. The list answers a pending member with no meetings (200, so home and the feed load without errors); one meeting, its RSVP, calendar file and comments are a 404; a meeting file and a slide image are refused; a deck is a 403, as for any non-member.
 
+## The community's default (2026-12-11)
+
+A community sets who a **new board meeting** starts open to: **Owners only** or **Everyone**. It is `modules.meeting_audience_default` on `hoa_organizations` (`core/shared/meetings/default-audience.ts`), set by an admin on Setup › Features, under Meetings. It is only a starting value: each meeting keeps its own `target_audience`, the editor can change it, and that value alone decides who sees the meeting.
+
+- **Unset or unknown reads Owners only.** Minutes often name units, money owed and disputes. A meeting can be opened to tenants at any time; one they have read cannot be taken back. Whether tenants are entitled to see meetings is for the association's documents or its attorney, and the app does not say.
+- Annual, special and committee meetings start at Everyone, as before. A meeting the assistant schedules takes the same default and is still a draft.
+- **Existing meetings change only on request.** The setting says how many board meetings differ and offers to change them, behind a confirmation with the count (`POST /api/org/meetings/audience-default/apply`, 409 if the count or the setting moved). One set to tenants or to the board alone was narrowed on purpose and is left.
+- **Narrowing takes back unread notices** of the people a meeting no longer reaches, from the apply and from the editor. Opening meetings up notifies no one. Emails already sent stay sent.
+
 ## Enforcement is on the server
 
 Directus cannot express residency in a permission filter, and a rule only the page applies is not a rule. So the member's reads move behind routes, as polls' did, and the HOA Member policy stops reading `hoa_meetings` directly.
@@ -42,6 +51,7 @@ Directus cannot express residency in a permission filter, and a rule only the pa
 
 - `tests/shared/meeting-audience.test.ts`: each audience against owner, tenant, no residency, board seat; null and unknown values.
 - `tests/server/meetings-member-routes.test.ts`: the list leaves out meetings that do not reach the caller; RSVP, calendar and comments answer 404 for one; whoever works meetings and a board seat see all; another community's meeting is a 404.
+- `tests/shared/meeting-default-audience.test.ts` and `tests/server/meeting-audience-default-routes.test.ts`: the default, who may set it, the apply with its count, what an owner, a tenant and a board seat then get, and the notices taken back.
 - The existing meetings and reminder tests still pass unchanged.
 
 ## Order

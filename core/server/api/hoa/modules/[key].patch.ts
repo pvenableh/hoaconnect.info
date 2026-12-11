@@ -2,7 +2,7 @@
 // feature on or off (docs/spec-calm-shell.md Q10): the server merges that single
 // key into `modules` and answers with the full map, so two quick toggles cannot
 // overwrite each other. Saves for one org run one at a time on this server
-// (`saveQueue`): the merge reads `modules` then writes it, so two requests in
+// (`inOrgModulesQueue`): the merge reads `modules` then writes it, so two requests in
 // flight together would otherwise each write a map missing the other's key.
 //
 // Refused: a key that is not a toggleable feature (the finance level has its own
@@ -18,6 +18,7 @@ import { ALL_MODULE_KEYS } from "#core/shared/features/module-keys";
 import { AUTO_EXPIRED_PREFIX } from "#core/shared/ai/actions";
 import { featureState } from "#core/shared/features/feature-state";
 import { loadFeatureOrg } from "#core/server/utils/features";
+import { inOrgModulesQueue } from "#core/server/utils/org-modules-queue";
 
 const body = z
   .object({
@@ -25,19 +26,6 @@ const body = z
     enabled: z.boolean({ message: "Say whether the feature is on." }),
   })
   .strict();
-
-// One chain per org: each save waits for the one before it to finish.
-const saveQueue = new Map<string, Promise<unknown>>();
-function inOrgQueue<T>(orgId: string, run: () => Promise<T>): Promise<T> {
-  const prev = saveQueue.get(orgId) ?? Promise.resolve();
-  const next = prev.catch(() => undefined).then(run);
-  const tail = next.catch(() => undefined);
-  saveQueue.set(orgId, tail);
-  tail.then(() => {
-    if (saveQueue.get(orgId) === tail) saveQueue.delete(orgId);
-  });
-  return next;
-}
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -49,7 +37,7 @@ export default defineEventHandler(async (event) => {
 
   await requireAdminAccess(event, orgId);
 
-  return inOrgQueue(orgId, async () => {
+  return inOrgModulesQueue(orgId, async () => {
     const org = await loadFeatureOrg(orgId);
     const state = featureState(org, key);
     if (state.state === "locked") {

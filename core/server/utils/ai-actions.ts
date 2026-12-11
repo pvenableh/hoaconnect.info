@@ -20,6 +20,8 @@
 // getTypedDirectus is auto-imported from server/utils/directus.ts.
 
 import { createAs } from "./create-as";
+import { loadFeatureOrg } from "./features";
+import { newMeetingAudience } from "#core/shared/meetings/default-audience";
 import { createItem, readItem, readItems, readUsers, updateItem, deleteItem } from "@directus/sdk";
 import {
   actionByKey,
@@ -280,6 +282,8 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
       agenda: payload.agenda ?? null,
       status: "scheduled",
       is_published: false,
+      // The community's default; the person who publishes the draft can change it.
+      target_audience: newMeetingAudience(type, (await loadFeatureOrg(orgId)).modules),
     }, userId)) as { id: string };
     return { result: { meetingId: created.id }, undo: { kind: "delete", collection: "hoa_meetings", id: created.id } };
   },

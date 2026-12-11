@@ -403,19 +403,23 @@ async function orgPushContext(orgId: string): Promise<PushOrgContext | null> {
  * would otherwise badge the dock for good, since opening the thing is what reads
  * it and there is nothing left to open. Archived, as reading it would; never
  * deleted. Best-effort: the caller's write has already landed.
+ *
+ * `keepUserIds`: people who can still open it (its audience was narrowed, not
+ * removed); their notices stay.
  */
-export async function withdrawItemNotifications(collection: string, item: string): Promise<number> {
+export async function withdrawItemNotifications(collection: string, item: string, keepUserIds: readonly string[] = []): Promise<number> {
   if (!collection || !item) return 0;
   const admin = getTypedDirectus();
   try {
     const rows = (await admin.request(
       readNotifications({
         filter: { collection: { _eq: collection }, item: { _eq: item }, status: { _eq: "inbox" } },
-        fields: ["id"],
+        fields: ["id", "recipient"],
         limit: -1,
       })
-    )) as Array<{ id: number }>;
-    const ids = rows.map((r) => r.id);
+    )) as Array<{ id: number; recipient?: string | { id: string } | null }>;
+    const keep = new Set(keepUserIds);
+    const ids = rows.filter((r) => !keep.has(String((r.recipient as { id?: string } | null)?.id ?? r.recipient))).map((r) => r.id);
     if (ids.length) await admin.request(updateNotifications(ids, { status: "archived" }));
     return ids.length;
   } catch (e) {

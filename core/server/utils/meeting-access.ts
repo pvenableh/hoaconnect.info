@@ -93,13 +93,13 @@ export function meetingRow(body: MeetingBody) {
 }
 
 /** The meeting `id` if it is `orgId`'s, else 404. */
-export async function requireOrgMeeting(orgId: string, id: string): Promise<{ id: string }> {
+export async function requireOrgMeeting(orgId: string, id: string): Promise<{ id: string; target_audience: string | null }> {
   const rows = (await getTypedDirectus().request(
-    readItems("hoa_meetings" as any, { filter: { id: { _eq: id } }, fields: ["id", "organization"], limit: 1 } as any)
+    readItems("hoa_meetings" as any, { filter: { id: { _eq: id } }, fields: ["id", "organization", "target_audience"], limit: 1 } as any)
   )) as any[];
   const row = rows?.[0];
   if (!row || idOf(row.organization) !== orgId) throw createError({ statusCode: 404, message: "Meeting not found" });
-  return { id: String(row.id) };
+  return { id: String(row.id), target_audience: row.target_audience ?? null };
 }
 
 /** Parse a body with zod, 400 with the first message. */

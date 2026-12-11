@@ -110,11 +110,10 @@ async function toggle(key: string, enabled: boolean) {
           @changed="onLevelChanged"
         />
         <div class="divide-y">
+          <div v-for="mod in group.modules" :key="mod.key" class="py-3 first:pt-0 last:pb-0">
           <div
-            v-for="mod in group.modules"
-            :key="mod.key"
             :data-feature-row="mod.key"
-            class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
+            class="flex items-center justify-between"
             :class="[mod.parent ? 'pl-6' : '', dimmed(mod.key) ? 'opacity-60' : '']"
           >
             <div class="space-y-0.5 pr-4">
@@ -133,6 +132,14 @@ async function toggle(key: string, enabled: boolean) {
               :aria-label="mod.label"
               @update:model-value="(v: boolean) => toggle(mod.key, v)"
             />
+          </div>
+          <!-- Who a new board meeting is open to (docs/spec-meeting-audience.md). -->
+          <SettingsMeetingAudienceDefault
+            v-if="mod.key === 'meetings' && stateOf('meetings').state === 'on'"
+            class="mt-3"
+            :org-id="organization.id"
+            @changed="onLevelChanged"
+          />
           </div>
         </div>
       </CardContent>

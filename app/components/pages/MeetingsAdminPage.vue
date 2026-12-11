@@ -4,6 +4,7 @@ import { agendaItems, agendaText, type AgendaItem } from "#core/shared/meetings/
 import { meetingInputsToTimestamp, meetingTimestampToInputs } from "#core/shared/meetings/date-fields";
 import { meetingDecksOf } from "#core/shared/presentations/meeting-decks";
 import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
+import { newMeetingAudience } from "#core/shared/meetings/default-audience";
 import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut, type MeetingAttachment } from "#core/shared/meetings/files";
 import { formatBytes } from "#core/shared/support/attachments";
 
@@ -16,6 +17,8 @@ const { announce } = useNotifyEvent();
 // The Board Room's decision records are an admin's; a manager or helper does
 // not see the strip (its routes and the minutes pages are admin-only).
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
+// Who a new board meeting starts open to (Setup › Features, Meetings).
+const { modules: orgModules } = useModules();
 
 // Board Room decision records live HERE, not only inside the Board Room: an
 // HOA already keeps its record of itself under Meetings, and minutes you had to
@@ -306,8 +309,18 @@ const resetForm = () => {
   editingId.value = null;
 };
 
+// A new meeting starts with the community's default for its type, and follows
+// the type until someone picks an audience for this meeting.
+const audienceTouched = ref(false);
+const applyDefaultAudience = () => {
+  if (!editingId.value && !audienceTouched.value) form.target_audience = newMeetingAudience(form.type, orgModules.value);
+};
+watch(() => form.type, applyDefaultAudience);
+
 const handleAdd = () => {
   resetForm();
+  audienceTouched.value = false;
+  applyDefaultAudience();
   showModal.value = true;
 };
 // "+ New → New Meeting" and Spotlight land here with ?new=meeting.
@@ -756,9 +769,17 @@ const agendaList = computed<AgendaItem[]>({
           </div>
           <div>
             <label class="text-sm font-medium t-text">Audience</label>
-            <select v-model="form.target_audience" class="mt-1 w-full rounded-lg px-3 py-2 text-sm t-text">
+            <select
+              v-model="form.target_audience"
+              class="mt-1 w-full rounded-lg px-3 py-2 text-sm t-text"
+              aria-label="Audience"
+              aria-describedby="meeting-audience-help"
+              data-testid="meeting-audience"
+              @change="audienceTouched = true"
+            >
               <option v-for="o in AUDIENCE_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
+            <p id="meeting-audience-help" class="mt-1 text-xs t-text-muted">Who can see this meeting once it is published, with its agenda, minutes, recording and files. The board always can.</p>
           </div>
         </div>
 
