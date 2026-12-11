@@ -20,7 +20,7 @@
  */
 import type { Actor, Capability } from "#core/shared/permissions";
 import { hasCapability } from "#core/shared/permissions";
-import { RESIDENCY_UNIT_FIELDS, residencyLabel } from "../members/residency";
+import { RESIDENCY_LABEL_FIELDS, residencyLabel } from "../members/residency";
 
 export type SearchGroupKey =
   | "members"
@@ -108,7 +108,7 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     collection: "hoa_members",
     module: "directory",
     requires: "directory:read",
-    fields: ["id", "first_name", "last_name", "email", "member_type", ...RESIDENCY_UNIT_FIELDS, "company", "user"],
+    fields: ["id", "first_name", "last_name", "email", "member_type", ...RESIDENCY_LABEL_FIELDS, "company", "user"],
     searchFields: ["first_name", "last_name", "email", "company", "phone"],
     toHit: (r) => ({
       id: String(r.id),

@@ -1,6 +1,6 @@
 import { readItem, readItems, createItem, updateItem } from "@directus/sdk";
 import type { HoaOrganization } from "#core/types/directus";
-import { normalizeUnitLinkType, isKnownNonResidency, REPRESENTATIVE } from "#core/shared/members/residency";
+import { normalizeActsAs, normalizeUnitLinkType, isKnownNonResidency, REPRESENTATIVE } from "#core/shared/members/residency";
 
 /**
  * Assign a unit to a member - Admin only
@@ -11,10 +11,11 @@ import { normalizeUnitLinkType, isKnownNonResidency, REPRESENTATIVE } from "#cor
  * would pick between duplicates.
  *
  * `memberType: "representative"` makes them the owner's representative for this
- * unit, with `representative: { authorizedBy, authorizedOn, endsOn, canVote }`:
- * who authorized them and when, the day it ends if any, and whether they may
- * cast the unit's vote (off unless `canVote` is exactly true). Making the link
- * an owner's or a tenant's again clears all four.
+ * unit, with `representative: { actsAs, authorizedBy, authorizedOn, endsOn,
+ * canVote, canManageBilling }`: what they are to the owner (a label), who
+ * authorized them and when, the day it ends if any, and whether they may cast
+ * the unit's vote and see and pay its charges (each off unless exactly true).
+ * Making the link an owner's or a tenant's again clears them all.
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -132,7 +133,7 @@ export default defineEventHandler(async (event) => {
     const authorityFields =
       authority ??
       (wasRepresentative && normalizedMemberType !== null
-        ? { can_vote: false, authorized_by: null, authorized_on: null, end_date: null }
+        ? { can_vote: false, can_manage_billing: false, acts_as: null, authorized_by: null, authorized_on: null, end_date: null }
         : {});
 
     const assignment = existing
@@ -181,6 +182,8 @@ function readAuthority(raw: any) {
   const by = typeof raw?.authorizedBy === "string" ? raw.authorizedBy.trim().slice(0, 255) : "";
   return {
     can_vote: raw?.canVote === true,
+    can_manage_billing: raw?.canManageBilling === true,
+    acts_as: normalizeActsAs(raw?.actsAs),
     authorized_by: by || null,
     authorized_on: day(raw?.authorizedOn, "The day they were authorized"),
     end_date: day(raw?.endsOn, "The end date"),

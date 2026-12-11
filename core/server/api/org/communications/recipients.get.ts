@@ -9,7 +9,7 @@
  * request with the caller's access snapshot.
  */
 import { readForArea, requireOrgId } from "#core/server/utils/area-reads";
-import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import { RESIDENCY_LABEL_FIELDS } from "#core/shared/members/residency";
 
 export default defineEventHandler(async (event) => {
   const orgId = requireOrgId(getQuery(event).orgId);
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     members: {
       collection: "hoa_members",
       filter: { organization: { _eq: orgId }, status: { _eq: "active" }, email: { _nnull: true } },
-      fields: ["id", "first_name", "last_name", "email", "status", "member_type", ...RESIDENCY_UNIT_FIELDS],
+      fields: ["id", "first_name", "last_name", "email", "status", "member_type", ...RESIDENCY_LABEL_FIELDS],
       sort: ["last_name", "first_name"],
       limit: -1,
     },

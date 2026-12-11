@@ -3,6 +3,7 @@ import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { dueSplit, num, owed } from "#core/shared/home/glances";
 import { chargeIdsOf, type StoredPayment } from "#core/shared/billing/charge-detail";
+import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -41,7 +42,7 @@ async function saveStatement() {
 // While QuickBooks leads (docs/spec-quickbooks.md Decided 12) the route says
 // which charges are `payable` online (none) and `counted` in the balance (the
 // QuickBooks copies only), and the credit is QuickBooks' unapplied payments.
-type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean };
+type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean; for_owner?: ChargeForOwner };
 const { data: statement, status, refresh } = await useAsyncData(
   `member-payments-${selectedOrgId.value}`,
   async () => {
@@ -140,7 +141,7 @@ const history = computed(() => [
   })),
   ...paid.value.filter((r) => !covered.value.has(String(r.id))).map((r) => ({
     id: `req-${r.id}`,
-    description: r.title,
+    description: r.for_owner ? `${r.title} · ${forOwnerWords(r.for_owner)}` : r.title,
     date: r.paid_at,
     amount: num(r.amount),
     receiptUrl: null,
@@ -284,6 +285,7 @@ const TYPE_LABEL: Record<string, string> = {
                   <span v-if="request.source === 'quickbooks'" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
                   <span v-else-if="request.counted === false" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted" data-testid="before-quickbooks">Before QuickBooks, not counted</span>
                 </div>
+                <p v-if="request.for_owner" class="text-sm t-text-secondary mt-1" data-testid="payments-for-owner">{{ forOwnerWords(request.for_owner) }}</p>
                 <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
                 <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-sm t-text-muted mt-2">
                   <span class="inline-flex items-center gap-1">

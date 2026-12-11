@@ -46,6 +46,15 @@ describe("notifyPaymentReceived", () => {
     });
   });
 
+  it("paid by the owner's representative: both are told, the owner that it was made for them", async () => {
+    const d = directus([{ id: "m1", user: "user-1" }, { id: "m2", user: { id: "user-2" }, first_name: "Sandra", last_name: "Reyes" }]);
+    expect(await notifyPaymentReceived(d, { ...input, paidByMemberId: "m2" })).toBe(true);
+    expect(h.notify.mock.calls.map(([n]) => [n.recipientUserIds, n.message])).toEqual([
+      [["user-2"], "We received your payment of $250.00 for January dues. Thank you."],
+      [["user-1"], "Sandra Reyes made a payment for you. We received the payment of $250.00 for January dues."],
+    ]);
+  });
+
   it("reads the member inside the community: another community's member id finds nobody", async () => {
     const d = directus([]);
     expect(await notifyPaymentReceived(d, input)).toBe(false);

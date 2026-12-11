@@ -6,7 +6,7 @@
 // Same harness as connect-endpoints.test.ts: Nitro auto-imports are stubbed as
 // globals and the Stripe SDK is mocked, so the handler runs as a plain
 // function with no Nuxt/Stripe/Directus runtime.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
 
 const { paymentIntentsCreate } = vi.hoisted(() => ({
@@ -330,6 +330,42 @@ describe("whose charge this is", () => {
     delete body.paymentRequestId;
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_leads" } });
     expect(paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
+  describe("paying for a unit's owner", () => {
+    const OWNER = "55555555-5555-4555-8555-555555555555";
+    const THEIRS = "66666666-6666-4666-8666-666666666666";
+    let billing: boolean;
+    beforeEach(() => {
+      billing = true;
+      CHARGES.push({ id: THEIRS, organization: ORG, member: OWNER });
+      body.paymentRequestId = THEIRS;
+      body.memberId = OWNER;
+      org = { ...org, first_name: "Sandra", last_name: "Reyes" };
+      vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => ({
+        links: [{ unit_id: "u-201", member_type: "representative", end_date: null, can_manage_billing: billing }],
+        charges: specs.charges ? [{ id: THEIRS, member: OWNER, unit: "u-201" }] : [],
+        household: [{ unit_id: { id: "u-201", unit_number: "201" }, member_type: "owner", is_primary_unit: true, member_id: { id: OWNER } }],
+      }));
+    });
+    afterEach(() => void CHARGES.pop());
+
+    it("books to the owner and says who paid", async () => {
+      await handler(event);
+      expect(created().metadata).toMatchObject({ member_id: OWNER, payment_request_id: THEIRS, paid_by_member_id: MEMBER, paid_by_name: "Sandra Reyes" });
+    });
+
+    it("is refused with billing off, without naming the charge, or for another member than the one billed", async () => {
+      billing = false;
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
+      billing = true;
+      body.memberId = "88888888-8888-4888-8888-888888888888";
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
+      body.memberId = OWNER;
+      delete body.paymentRequestId;
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
+      expect(paymentIntentsCreate).not.toHaveBeenCalled();
+    });
   });
 
   it("books the caller's own member id even when the body names none", async () => {

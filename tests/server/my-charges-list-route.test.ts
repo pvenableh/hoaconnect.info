@@ -18,10 +18,14 @@ function match(row: any, filter: any): boolean {
   return Object.entries(filter).every(([k, cond]: [string, any]) => {
     if (k === "_and") return cond.every((f: any) => match(row, f));
     const v = row[k];
-    if (cond && typeof cond === "object" && !("_eq" in cond) && !("_neq" in cond)) return v && typeof v === "object" ? match(v, cond) : false;
+    if (cond && typeof cond === "object" && !["_eq", "_neq", "_in", "_null"].some((op) => op in cond)) {
+      return Array.isArray(v) ? v.some((x) => match(x, cond)) : v && typeof v === "object" ? match(v, cond) : false;
+    }
     const scalar = v && typeof v === "object" ? v.id : v;
     if ("_eq" in cond) return scalar === cond._eq;
     if ("_neq" in cond) return scalar !== cond._neq;
+    if ("_in" in cond) return cond._in.includes(scalar);
+    if ("_null" in cond) return (scalar == null) === cond._null;
     return false;
   });
 }
@@ -33,6 +37,7 @@ beforeEach(() => {
   TABLES = {
     // No QuickBooks link: the lead lock is off (core/server/utils/quickbooks.ts).
     quickbooks_links: [],
+    hoa_member_units: [],
     finance_funds: [{ id: "f-op", organization: LENOX, kind: "operating", name: "Operating" }],
     hoa_organizations: [{ id: LENOX, allocation_order: "due_date_then_type" }],
     payment_requests: [
@@ -123,6 +128,62 @@ describe("a resident's own charges", () => {
     const after = await call();
     expect(after).toMatchObject({ credit: 85, quickbooks_leads: false });
     expect(after.charges.find((c: any) => c.id === "c-dues")).toMatchObject({ payable: true, counted: true });
+  });
+
+  describe("managing a unit's billing for its owner", () => {
+    const OLGA = { id: "m-olga", user: "u-olga", organization: LENOX, first_name: "Olga", last_name: "Ames", member_type: "owner" };
+    const TESS = { id: "m-tess", user: "u-tess", organization: LENOX, first_name: "Tess", last_name: "Roe", member_type: "tenant" };
+    const unit = (n: string) => ({ id: `u-${n}`, unit_number: n });
+    /** The caller, Owen, represents unit 201; Olga owns 201 (home) and 305; Tess rents 201. */
+    const links = (over: Record<string, any> = {}) => {
+      const olgas = [{ unit_id: "u-201" }, { unit_id: "u-305" }];
+      return [
+        { unit_id: unit("201"), member_type: "representative", can_manage_billing: true, end_date: null, member_id: { ...OWEN, organization: LENOX, units: [{ unit_id: "u-201" }] }, ...over },
+        // The link says nothing: her own row says owner.
+        { unit_id: unit("201"), member_type: null, is_primary_unit: true, end_date: null, member_id: { ...OLGA, units: olgas } },
+        { unit_id: unit("305"), member_type: "owner", is_primary_unit: false, end_date: null, member_id: { ...OLGA, units: olgas } },
+        { unit_id: unit("201"), member_type: "tenant", is_primary_unit: true, end_date: null, member_id: { ...TESS, units: [{ unit_id: "u-201" }] } },
+      ];
+    };
+    beforeEach(() => {
+      TABLES.hoa_member_units = links();
+      TABLES.payment_requests.push(
+        charge({ id: "c-201", member: OLGA, unit: "u-201", due_date: "2026-12-01" }),
+        charge({ id: "c-home", member: OLGA, unit: null, amount: "100.00", due_date: "2026-11-01" }),
+        charge({ id: "c-305", member: OLGA, unit: "u-305", due_date: "2026-10-01", amount: "30.00" }),
+        charge({ id: "c-201-draft", member: OLGA, unit: "u-201", status: "draft" }),
+        charge({ id: "c-tess", member: TESS, unit: "u-201" }),
+        charge({ id: "c-olga-elsewhere", member: OLGA, unit: "u-201", organization: "org-other" })
+      );
+      TABLES.payment_allocations.push({ organization: LENOX, member: "m-olga", payment_request: null, kind: "credit", amount: "70.00" });
+    });
+    const managed = (out: any) => out.charges.filter((c: any) => c.for_owner).map((c: any) => c.id).sort();
+
+    it("adds the owner's charges for that unit, and never their other unit's, the tenant's, or a draft", async () => {
+      const out = await call();
+      expect(managed(out)).toEqual(["c-201", "c-home"]);
+      expect(out.charges.map((c: any) => c.id)).toHaveLength(4);
+      expect(out.charges.find((c: any) => c.id === "c-201").for_owner).toEqual({ name: "Olga Ames", unit: "201" });
+    });
+
+    it("nets the owner's credit as it will be applied (305 first), and returns only the caller's own credit", async () => {
+      const out = await call();
+      const by = Object.fromEntries(out.charges.map((c: any) => [c.id, c.credit_covers]));
+      expect([by["c-home"], by["c-201"]]).toEqual([40, 0]);
+      expect(out.credit).toBe(25);
+    });
+
+    it("shows none of it with billing off, or once the representation has ended", async () => {
+      TABLES.hoa_member_units = links({ can_manage_billing: false });
+      expect(managed(await call())).toEqual([]);
+      TABLES.hoa_member_units = links({ end_date: "2020-01-01" });
+      expect(managed(await call())).toEqual([]);
+    });
+
+    it("shows none of it once the owner's own link has ended", async () => {
+      TABLES.hoa_member_units[1]!.end_date = "2020-01-01";
+      expect(managed(await call())).toEqual([]);
+    });
   });
 
   it("is gone when the community has payments off", async () => {

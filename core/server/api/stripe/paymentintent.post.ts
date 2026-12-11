@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { STRIPE_APP } from '#core/shared/billing/stripe-app';
 import { z } from 'zod';
 import { readItem, readItems } from '@directus/sdk';
+import { ownerOfManagedCharge } from '#core/server/utils/managed-billing';
 import { QUICKBOOKS_LEADS_TEXT, accountingLead } from '#core/server/utils/quickbooks';
 // getTypedDirectus is auto-imported from server/utils/directus.ts
 
@@ -77,14 +78,21 @@ export default defineEventHandler(async (event) => {
 
 		// The community is required and the caller must be an active member of
 		// it (the same check as connect/setup-intent). The member id is the
-		// caller's own, never the body's.
+		// caller's own, never the body's, unless the named charge is one they
+		// manage for a unit's owner (core/shared/billing/managed.ts): that
+		// payment books to the owner, and says who paid.
 		const organizationId = validatedData.organizationId;
 		if (!organizationId) {
 			throw createError({ statusCode: 400, message: 'organizationId is required' });
 		}
 		const membership = await requireMembership(event, organizationId);
-		const memberId = membership.memberId;
-		if (!memberId || (validatedData.memberId && validatedData.memberId !== memberId)) {
+		const callerId = membership.memberId;
+		let memberId = callerId;
+		if (callerId && validatedData.memberId && validatedData.memberId !== callerId && validatedData.paymentRequestId) {
+			const owner = await ownerOfManagedCharge(organizationId, callerId, validatedData.paymentRequestId);
+			if (owner?.memberId === validatedData.memberId) memberId = owner.memberId;
+		}
+		if (!callerId || !memberId || (validatedData.memberId && validatedData.memberId !== memberId)) {
 			throw createError({ statusCode: 403, message: 'You can only pay your own charges.' });
 		}
 
@@ -139,6 +147,18 @@ export default defineEventHandler(async (event) => {
 			throw createError({ statusCode: 403, message: 'Payments are disabled in the demo.' });
 		}
 
+		// Who is paying for the owner, for the receipt and the ledger.
+		let paidBy: Record<string, string> = {};
+		if (memberId !== callerId) {
+			const payer = (await getTypedDirectus().request(
+				readItem('hoa_members', callerId, { fields: ['first_name', 'last_name'] })
+			)) as { first_name?: string | null; last_name?: string | null } | null;
+			paidBy = {
+				paid_by_member_id: callerId,
+				paid_by_name: [payer?.first_name, payer?.last_name].filter(Boolean).join(' ').trim().slice(0, 200) || "The owner's representative",
+			};
+		}
+
 		// Construct payment intent options
 		const baseOptions: Stripe.PaymentIntentCreateParams = {
 			amount: validatedData.amount,
@@ -152,6 +172,7 @@ export default defineEventHandler(async (event) => {
 				organization_id: organizationId,
 				member_id: memberId,
 				payment_request_id: validatedData.paymentRequestId || '',
+				...paidBy,
 				// Client metadata is NOT spread here: the webhook books from these
 				// keys (kind, org_id, credits, charge_ids…), so they are the server's.
 			},

@@ -29,8 +29,11 @@ export interface OccupantRecord {
   end_date?: string | null;
   /** This link's own residency; the member's `member_type` is only the fallback. */
   member_type?: string | null;
+  /** What a representative is to the owner (a label). */
+  acts_as?: string | null;
   /** An owner's representative's authority, for admins and the board only. */
   can_vote?: boolean | null;
+  can_manage_billing?: boolean | null;
   authorized_by?: string | null;
   authorized_on?: string | null;
   member_id?: UnitRecordMember | null;

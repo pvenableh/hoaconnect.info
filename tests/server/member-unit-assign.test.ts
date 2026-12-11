@@ -48,13 +48,17 @@ describe("assigning an owner's representative", () => {
     await assign({ memberType: "representative", representative: { canVote: true } });
     expect(writes[1].data).toMatchObject({ can_vote: true, authorized_by: null });
     await assign({ memberType: "representative", representative: { canVote: "yes" } });
-    expect(writes[2].data.can_vote).toBe(false);
+    expect(writes[2].data).toMatchObject({ can_vote: false, can_manage_billing: false, acts_as: null });
+    await assign({ memberType: "representative", representative: { canManageBilling: true, actsAs: "property_manager" } });
+    expect(writes[3].data).toMatchObject({ can_vote: false, can_manage_billing: true, acts_as: "property_manager" });
+    await assign({ memberType: "representative", representative: { canManageBilling: 1, actsAs: "admin" } });
+    expect(writes[4].data).toMatchObject({ can_manage_billing: false, acts_as: null });
   });
 
   it("clears it all when the link becomes an owner's, and never touches a plain link's dates", async () => {
     links = [{ id: "l1", unit_id: "u1", is_primary_unit: true, member_type: "representative" }];
     await assign({ memberType: "owner" });
-    expect(writes[0].data).toEqual({ is_primary_unit: true, member_type: "owner", can_vote: false, authorized_by: null, authorized_on: null, end_date: null });
+    expect(writes[0].data).toEqual({ is_primary_unit: true, member_type: "owner", can_vote: false, can_manage_billing: false, acts_as: null, authorized_by: null, authorized_on: null, end_date: null });
     links = [{ id: "l1", unit_id: "u1", is_primary_unit: true, member_type: "tenant" }];
     await assign({ memberType: "owner", representative: { canVote: true } });
     expect(writes[1].data).toEqual({ is_primary_unit: true, member_type: "owner" });

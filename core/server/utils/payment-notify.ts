@@ -28,12 +28,16 @@ export function paymentReceivedMessage(amount: number, currency: string | null |
   return `We received your payment of ${usd(amount, currency)}${what && what.length <= 80 ? ` for ${what}` : ""}. Thank you.`;
 }
 
+type MemberRow = { id?: string; first_name?: string | null; last_name?: string | null; user?: string | { id?: string } | null };
+
 export async function notifyPaymentReceived(
   directus: { request: (op: any) => Promise<any> },
   input: {
     organizationId: string | null;
     /** The `hoa_members` row that paid. */
     memberId: string | null;
+    /** The owner's representative who paid it for them, when one did: both are told. */
+    paidByMemberId?: string;
     amount: number;
     currency?: string | null;
     /** What it was for ("November dues"). */
@@ -45,25 +49,32 @@ export async function notifyPaymentReceived(
     const rows = (await directus.request(
       // Untyped: `directus` is whatever client the caller holds (the webhook's typed one, a test's fake).
       (readItems as any)("hoa_members", {
-        filter: { id: { _eq: input.memberId }, organization: { _eq: input.organizationId } },
-        fields: ["user"],
-        limit: 1,
+        filter: { id: input.paidByMemberId ? { _in: [input.memberId, input.paidByMemberId] } : { _eq: input.memberId }, organization: { _eq: input.organizationId } },
+        fields: input.paidByMemberId ? ["id", "user", "first_name", "last_name"] : ["user"],
+        limit: 2,
       })
-    )) as Array<{ user?: string | { id?: string } | null }>;
-    const raw = rows?.[0]?.user;
-    const userId = typeof raw === "string" ? raw : raw?.id ? String(raw.id) : null;
-    if (!userId) return false;
-
-    await notifyUsers({
-      organizationId: input.organizationId,
-      recipientUserIds: [userId],
-      category: "payment",
-      subject: "Payment received",
-      message: paymentReceivedMessage(input.amount, input.currency, input.label),
-      path: "/payments",
-      origin: (useRuntimeConfig().public.appUrl as string) || null,
-    });
-    return true;
+    )) as MemberRow[];
+    const userOf = (m?: MemberRow) => (typeof m?.user === "string" ? m.user : m?.user?.id ? String(m.user.id) : null);
+    const payer = input.paidByMemberId ? rows?.find((r) => r.id === input.paidByMemberId) : rows?.[0];
+    const owner = input.paidByMemberId ? rows?.find((r) => r.id === input.memberId) : undefined;
+    const received = paymentReceivedMessage(input.amount, input.currency, input.label);
+    const name = [payer?.first_name, payer?.last_name].filter(Boolean).join(" ").trim() || "Your representative";
+    const told = [
+      { user: userOf(payer), message: received },
+      { user: userOf(owner), message: `${name} made a payment for you. ${received.replace("your payment", "the payment").replace(" Thank you.", "")}` },
+    ].filter((t): t is { user: string; message: string } => !!t.user);
+    for (const { user, message } of told) {
+      await notifyUsers({
+        organizationId: input.organizationId,
+        recipientUserIds: [user],
+        category: "payment",
+        subject: "Payment received",
+        message,
+        path: "/payments",
+        origin: (useRuntimeConfig().public.appUrl as string) || null,
+      });
+    }
+    return told.length > 0;
   } catch (e) {
     console.warn("[payments] receipt notification failed:", (e as Error).message);
     return false;

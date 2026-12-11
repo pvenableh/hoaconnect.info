@@ -42,11 +42,24 @@ export function normalizeResidency(input: unknown): Residency | null {
 //   - What do they see?   What the owner sees. `standingFor` answers "owner",
 //     and every audience and access check reads that one.
 // Voting is a third question, per link: `can_vote`, off until the board turns
-// it on (core/shared/decisions/access.ts).
+// it on (core/shared/decisions/access.ts). So is paying the unit's charges:
+// `can_manage_billing` (core/shared/billing/managed.ts).
 
 /** The unit link's value for an owner's representative. */
 export const REPRESENTATIVE = "representative" as const;
 export type UnitLinkType = Residency | typeof REPRESENTATIVE;
+
+/** What kind of representative, for the label only: it decides nothing. */
+export const ACTS_AS = { property_manager: "property manager", family: "family member", attorney: "attorney" } as const;
+export type ActsAs = keyof typeof ACTS_AS;
+export function normalizeActsAs(input: unknown): ActsAs | null {
+  return typeof input === "string" && Object.hasOwn(ACTS_AS, input) ? (input as ActsAs) : null;
+}
+/** "Owner's property manager"; "Owner's representative" when the kind is not set. */
+export function representativeLabel(actsAs: unknown): string {
+  const kind = normalizeActsAs(actsAs);
+  return `Owner's ${kind ? ACTS_AS[kind] : "representative"}`;
+}
 
 /** What a unit link may say. Junk is null, as in `normalizeResidency`. */
 export function normalizeUnitLinkType(input: unknown): UnitLinkType | null {
@@ -83,6 +96,8 @@ export interface UnitLinkResidency {
   end_date?: string | null;
   /** A representative's voting authority; read only where votes are decided. */
   can_vote?: boolean | null;
+  /** What kind of representative; read only for the label. */
+  acts_as?: unknown;
 }
 
 /** The shape `residencyFor` needs off a `hoa_members` row. */
@@ -114,7 +129,7 @@ export interface ResolvedResidency {
  * this collection filters on it either. Filtering here would ignore 97% of the
  * real links and silently fall back to `member_type` for all of 1033 Lenox.
  */
-function isCurrentLink(link: UnitLinkResidency, asOf: Date): boolean {
+export function isCurrentLink(link: { end_date?: string | null }, asOf: Date): boolean {
   if (!link.end_date) return true;
   const end = new Date(link.end_date);
   if (Number.isNaN(end.getTime())) return true; // unparseable → don't discard a real link
@@ -205,9 +220,16 @@ export function standingFor(member: MemberResidency | null | undefined, options?
   return representedLinks(member, options).length ? "owner" : residencyFor(member, options);
 }
 
-/** "Owner", "Tenant" or "Owner's representative"; null when unknown. */
+/**
+ * "Owner", "Tenant", or what a representative is to the owner ("Owner's
+ * property manager"); null when unknown. Needs RESIDENCY_LABEL_FIELDS to say
+ * which kind; without it they read "Owner's representative".
+ */
 export function residencyLabel(member: MemberResidency | null | undefined, options?: { asOf?: Date }): string | null {
-  if (isRepresentative(member, options)) return "Owner's representative";
+  if (isRepresentative(member, options)) {
+    const links = representedLinks(member, options);
+    return representativeLabel((links.find((l) => l.is_primary_unit && normalizeActsAs(l.acts_as)) ?? links.find((l) => normalizeActsAs(l.acts_as)))?.acts_as);
+  }
   const r = residencyFor(member, options);
   return r === "owner" ? "Owner" : r === "tenant" ? "Tenant" : null;
 }
@@ -232,3 +254,6 @@ export const RESIDENCY_UNIT_FIELDS = [
   "units.is_primary_unit",
   "units.end_date",
 ] as const;
+
+/** The same, for a read that also NAMES people with `residencyLabel`. */
+export const RESIDENCY_LABEL_FIELDS = [...RESIDENCY_UNIT_FIELDS, "units.acts_as"] as const;

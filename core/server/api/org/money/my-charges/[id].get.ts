@@ -28,6 +28,11 @@
  * While QuickBooks leads (read inside the second batch; docs/spec-quickbooks.md
  * Decided 12): `payable` is false for every charge and `credit` is the
  * mirror's unapplied payments only (core/shared/quickbooks/owner-view.ts).
+ *
+ * A charge that is not the caller's is read again as one they manage for a
+ * unit's owner (core/shared/billing/managed.ts), and is a 404 when it isn't.
+ * That answer carries `for_owner`, only the managed unit of the owner's, and
+ * no more of the owner's credit than this charge could take.
  */
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { creditRowsFor, payableOnline } from "#core/shared/quickbooks/owner-view";
@@ -36,11 +41,14 @@ import {
   approvalView,
   chargeDetailFilter,
   chargeFundName,
+  managedDetailFilter,
   paymentsFromAllocations,
   splitChargeAndFees,
   type ChargeApprovalView,
   type StoredAllocation,
 } from "#core/shared/billing/charge-detail";
+import { forOwner, managedChargeFor, type ChargeForOwner, type OwnLink } from "#core/shared/billing/managed";
+import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "source_id",
@@ -49,7 +57,7 @@ const CHARGE_FIELDS = [
   "member.units.is_primary_unit", "member.units.end_date", "member.units.unit_id.unit_number",
 ];
 
-const TRANSACTION_FIELDS = ["id", "amount", "status", "date_created", "stripe_payment_method", "last4", "stripe_payment_intent_id", "stripe_charge_id", "receipt_url"];
+const TRANSACTION_FIELDS = ["id", "amount", "status", "date_created", "stripe_payment_method", "last4", "stripe_payment_intent_id", "stripe_charge_id", "receipt_url", "metadata"];
 /** The receivables fields, only once the instance has them. */
 const allocationFields = () => [
   "kind", "amount", "payment_request", "refund_ref",
@@ -63,7 +71,7 @@ export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") || "");
   if (!id) throw createError({ statusCode: 400, message: "A charge id is required" });
 
-  await requireMembership(event, orgId);
+  const { memberId: callerId } = (await requireMembership(event, orgId)) as { memberId?: string | null };
   await requireModule(event, orgId, "payments");
 
   const { charges } = await readItemsBatch({
@@ -75,7 +83,12 @@ export default defineEventHandler(async (event) => {
       limit: 50,
     },
   });
-  const { charge, lateFees } = splitChargeAndFees((charges ?? []) as any[], id);
+  let { charge, lateFees } = splitChargeAndFees((charges ?? []) as any[], id);
+  let owner: ChargeForOwner | null = null;
+  if (!charge && callerId) {
+    const managed = await managedDetail(String(callerId));
+    if (managed) ({ charge, lateFees, owner } = managed);
+  }
   if (!charge) throw createError({ statusCode: 404, message: "No such charge of yours in this community." });
 
   const memberId = typeof charge.member === "object" && charge.member ? String(charge.member.id) : String(charge.member);
@@ -118,10 +131,36 @@ export default defineEventHandler(async (event) => {
 
   return {
     charge: { ...withFund(charge), payable: payableOnline(lead, charge) },
-    credit: Math.max(0, creditCents) / 100,
+    credit: Math.min(Math.max(0, creditCents) / 100, owner ? Number(charge.amount_remaining ?? charge.amount) || 0 : Infinity),
+    ...(owner ? { for_owner: owner } : {}),
     quickbooks_leads: lead,
     lateFees: lateFees.map(withFund),
     payments: paymentsFromAllocations((allocations ?? []) as StoredAllocation[], id),
     approvals: (approvals ?? []).map(approvalView).filter((a: ChargeApprovalView | null): a is ChargeApprovalView => !!a),
   };
+
+  async function managedDetail(caller: string) {
+    const { links } = await readItemsBatch({ links: billingLinksSpec(orgId, caller) });
+    const owners = await readManagedOwners(orgId, caller, (links ?? []) as OwnLink[]);
+    if (!owners.length) return null;
+    const { charges: rows } = await readItemsBatch({
+      charges: {
+        collection: "payment_requests",
+        filter: managedDetailFilter(orgId, owners.map((o) => o.memberId), id),
+        fields: [...CHARGE_FIELDS, "unit.id"],
+        sort: ["date_created"],
+        limit: 50,
+      },
+    });
+    const found = splitChargeAndFees((rows ?? []) as any[], id);
+    const mine = found.charge ? managedChargeFor(owners, found.charge as { member?: unknown; unit?: unknown }) : null;
+    if (!mine) return null;
+    // The owner's other homes are not the caller's to see.
+    const only = (c: any) => ({ ...c, member: { id: mine.owner.memberId }, unit: { unit_number: mine.unit.number } });
+    return {
+      charge: only(found.charge),
+      lateFees: found.lateFees.filter((f: any) => managedChargeFor([mine.owner], f)?.unit.id === mine.unit.id).map(only),
+      owner: forOwner(mine),
+    };
+  }
 });

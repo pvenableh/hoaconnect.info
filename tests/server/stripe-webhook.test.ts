@@ -259,6 +259,12 @@ describe("payment_intent.succeeded", () => {
     expect(notifyPaymentReceived).not.toHaveBeenCalled();
   });
 
+  it("a representative's payment books to the owner and is told with who paid", async () => {
+    await fire("payment_intent.succeeded", paymentIntent({ metadata: { ...paymentIntent().metadata, paid_by_member_id: "m-rep" } }));
+    expect(writes("createItem", "payment_transactions")[0]!.data).toMatchObject({ member: MEMBER });
+    expect(notifyPaymentReceived.mock.calls[0]![1]).toMatchObject({ memberId: MEMBER, paidByMemberId: "m-rep" });
+  });
+
   it("an AI credit top-up is not a resident's payment: no receipt", async () => {
     await fire("payment_intent.succeeded", { ...paymentIntent(), metadata: { kind: "ai_credits", org_id: ORG, credits: "100" } });
     expect(notifyPaymentReceived).not.toHaveBeenCalled();

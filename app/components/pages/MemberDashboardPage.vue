@@ -38,7 +38,7 @@ const {
   memberType,
   isOwner,
   isTenant,
-  isRepresentative,
+  representativeTitle,
   isBoardMember,
   boardTitleDisplay,
   activeBoardTerms,
@@ -661,7 +661,7 @@ const portalEyebrow = computed(() => (showResidentActions.value ? "Resident port
 
 // Get member type display text
 const memberTypeDisplay = computed(() => {
-  if (isRepresentative.value) return "Owner's representative";
+  if (representativeTitle.value) return representativeTitle.value;
   if (memberType.value === "owner") return "Owner";
   if (memberType.value === "tenant") return "Resident";
   return "Member";

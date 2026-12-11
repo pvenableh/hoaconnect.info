@@ -29,7 +29,7 @@ function match(row: any, filter: any): boolean {
     if (k === "_or") return cond.some((f: any) => match(row, f));
     const v = row[k];
     if (cond && typeof cond === "object" && !("_eq" in cond) && !("_neq" in cond) && !("_in" in cond)) {
-      return v && typeof v === "object" ? match(v, cond) : false;
+      return Array.isArray(v) ? v.some((x) => match(x, cond)) : v && typeof v === "object" ? match(v, cond) : false;
     }
     const scalar = v && typeof v === "object" ? v.id : v;
     if ("_eq" in cond) return scalar === cond._eq;
@@ -78,6 +78,7 @@ beforeEach(() => {
   TABLES = {
     // No QuickBooks link: the lead lock is off (core/server/utils/quickbooks.ts).
     quickbooks_links: [],
+    hoa_member_units: [],
     finance_funds: [
       { id: "f-op", organization: LENOX, kind: "operating", name: "Operating" },
       { id: "f-res", organization: LENOX, kind: "reserve", name: "Roof Reserve" },
@@ -191,6 +192,38 @@ describe("a resident's own charge", () => {
   });
 });
 
+describe("a charge managed for a unit's owner", () => {
+  const OLGA = { id: "m-olga", user: "u-olga", organization: LENOX, first_name: "Olga", last_name: "Ames", member_type: "owner", units: [{ unit_id: "u-201" }, { unit_id: "u-305" }] };
+  const rep = { unit_id: { id: "u-201", unit_number: "201" }, member_type: "representative", can_manage_billing: true, end_date: null, member_id: { ...OWEN, organization: LENOX } };
+  beforeEach(() => {
+    TABLES.hoa_member_units = [
+      rep,
+      { unit_id: { id: "u-201", unit_number: "201" }, member_type: "owner", is_primary_unit: true, end_date: null, member_id: OLGA },
+      { unit_id: { id: "u-305", unit_number: "305" }, member_type: "owner", end_date: null, member_id: OLGA },
+    ];
+    const u = (n: string) => ({ id: `u-${n}`, unit_number: n });
+    TABLES.payment_requests!.push(
+      charge({ id: "c-201", member: OLGA, unit: u("201"), amount: "100.00", status: "paid", amount_paid: "100.00" }),
+      charge({ id: "c-305", member: OLGA, unit: u("305") })
+    );
+    const paid = tx({ id: "t-rep", member: OLGA.id, amount: "100.00", metadata: { paid_by_member_id: OWEN.id, paid_by_name: "Owen Park" } });
+    TABLES.payment_allocations!.push(alloc(paid, { payment_request: "c-201", amount: "100.00" }));
+  });
+
+  it("opens, says whose it is and who paid, and names none of the owner's other homes", async () => {
+    const out = await call("c-201");
+    expect(out.for_owner).toEqual({ name: "Olga Ames", unit: "201" });
+    expect(out.payments[0]).toMatchObject({ id: "t-rep", paid_by: "Owen Park" });
+    expect(JSON.stringify(out)).not.toMatch(/305|u-olga|paid_by_member_id/);
+  });
+
+  it("is a 404 for the owner's other unit, and for this one with billing off", async () => {
+    await expect(call("c-305")).rejects.toMatchObject({ statusCode: 404 });
+    TABLES.hoa_member_units![0] = { ...rep, can_manage_billing: null };
+    await expect(call("c-201")).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
 describe("refused", () => {
   it("while QuickBooks leads the charge is not payable online and the credit is the mirror's only (spec-quickbooks Decided 12)", async () => {
     expect(await call("c-nov")).toMatchObject({ charge: { payable: true }, quickbooks_leads: false });
@@ -205,7 +238,8 @@ describe("refused", () => {
 
   it("someone else's charge in the same community is a 404, and nothing past the charge is read", async () => {
     await expect(call("c-sofia")).rejects.toMatchObject({ statusCode: 404 });
-    expect(batches).toHaveLength(1);
+    // Past the charge, only whether the caller manages anyone's billing.
+    expect(batches.map((b) => Object.keys(b))).toEqual([["charges"], ["links"]]);
   });
 
   it("a charge in another community is a 403 when the caller is not a member there", async () => {

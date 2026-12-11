@@ -192,6 +192,11 @@ describe("an owner's representative", () => {
     expect(residencyLabel(sandra)).toBe("Owner's representative");
   });
 
+  it("is named by what they are to the owner, when the link says", () => {
+    expect(residencyLabel({ units: [rep({ acts_as: "property_manager" })] })).toBe("Owner's property manager");
+    expect(residencyLabel({ units: [rep({ acts_as: "garbage" })] })).toBe("Owner's representative");
+  });
+
   it("stops when their end date passes", () => {
     const past = { member_type: null, units: [rep({ end_date: "2020-01-01" })] };
     expect(standingFor(past)).toBeNull();

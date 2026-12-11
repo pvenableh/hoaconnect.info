@@ -5,17 +5,19 @@
  *   hoa_member_units.can_vote       boolean, default false: may cast the unit's one vote
  *   hoa_member_units.authorized_by  string: the owner who authorized them
  *   hoa_member_units.authorized_on  date: when
+ *   hoa_member_units.can_manage_billing  boolean, default false: may see and pay the owner's charges for the unit
+ *   hoa_member_units.acts_as        string: property_manager | family | attorney, for the label
  *   hoa_member_units.member_type    gains the dropdown choice "representative"
  *
  * Additive: no row, rule or existing field's data changes. Apply it BEFORE the
- * code that reads the fields is deployed: the decision pages and the Members
- * page name them, and Directus refuses a read that names a field it lacks.
+ * code that reads the fields is deployed: the decision, Payments, directory and
+ * Members pages name them, and Directus refuses a read that names a field it lacks.
  *
  *   pnpm add:owner-representative             the dry run, and the default
  *   pnpm add:owner-representative --apply --backup <new file.json>
  *       saves the collection's fields as they are to the file, then writes
  *
- * Idempotent. To undo: delete the three fields and restore `member_type`'s
+ * Idempotent. To undo: delete the fields it added and restore `member_type`'s
  * options from the backup.
  */
 import { writeFileSync } from "node:fs";
@@ -60,6 +62,30 @@ const FIELDS = [
     type: "date",
     schema: { is_nullable: true },
     meta: { interface: "datetime", width: "half", note: "Owner's representative only: the day the owner authorized them." },
+  },
+  {
+    field: "can_manage_billing",
+    type: "boolean",
+    schema: { is_nullable: true, default_value: false },
+    meta: { interface: "boolean", special: ["cast-boolean"], width: "half", note: "Owner's representative only: may see and pay this unit's owner's charges. Off until the board turns it on." },
+  },
+  {
+    field: "acts_as",
+    type: "string",
+    schema: { is_nullable: true, max_length: 32 },
+    meta: {
+      interface: "select-dropdown",
+      width: "half",
+      options: {
+        allowNone: true,
+        choices: [
+          { text: "Property manager", value: "property_manager" },
+          { text: "Family member", value: "family" },
+          { text: "Attorney", value: "attorney" },
+        ],
+      },
+      note: "Owner's representative only: what they are to the owner. A label; it grants nothing.",
+    },
   },
 ];
 

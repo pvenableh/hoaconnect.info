@@ -631,25 +631,32 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
             if (quickbooksLeads) return;
             const units = [...new Set(rows.map((r) => idOf(r.unit)).filter(Boolean) as string[])];
             const residents = new Map<string, ChargeInput["residents"]>();
+            // `unit|member` of each current owner, and who manages the unit's billing for them.
+            const owns = new Set<string>();
+            const managers = new Map<string, ChargeInput["residents"]>();
             if (units.length) {
               const links = await read<any>("hoa_member_units", {
                 filter: { unit_id: { _in: units } },
-                fields: ["unit_id", "member_type", "is_primary_unit", "end_date", "status", "member_id.user", "member_id.member_type", "member_id.status"],
+                fields: ["unit_id", "member_type", "can_manage_billing", "is_primary_unit", "end_date", "status", "member_id.id", "member_id.user", "member_id.member_type", "member_id.status"],
               });
               for (const l of links) {
                 if (l.status === "archived" || l.member_id?.status !== "active") continue;
-                // Dues are the owner's: a representative is not asked for them.
-                if (l.member_type === "representative") continue;
                 const userId = idOf(l.member_id?.user);
                 const unit = idOf(l.unit_id);
-                if (!userId || !unit) continue;
+                if (!unit) continue;
                 // residencyFor on this one link: an ended link resolves to the member's own type.
                 if (l.end_date && Date.parse(l.end_date) < asOf.getTime()) continue;
+                // Dues are the owner's: a representative is asked for them only with billing on (core/shared/billing/managed.ts).
+                if (l.member_type === "representative") {
+                  if (userId && l.can_manage_billing === true) managers.set(unit, [...(managers.get(unit) ?? []), { userId, residency: "owner" }]);
+                  continue;
+                }
                 const residency = residencyFor(
                   { member_type: l.member_id?.member_type, units: [{ member_type: l.member_type, is_primary_unit: l.is_primary_unit, end_date: l.end_date }] } as any,
                   { asOf }
                 );
-                residents.set(unit, [...(residents.get(unit) ?? []), { userId, residency }]);
+                if (residency === "owner") owns.add(`${unit}|${idOf(l.member_id)}`);
+                if (userId) residents.set(unit, [...(residents.get(unit) ?? []), { userId, residency }]);
               }
             }
             snap.charges = rows.map((r) => {
@@ -662,7 +669,10 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
                 amountRemaining: Number(r.amount_remaining) || 0,
                 dueDate: r.due_date ?? null,
                 billedUserId: idOf(r.member?.user),
-                residents: residents.get(idOf(r.unit) ?? "") ?? [],
+                residents: [
+                  ...(residents.get(idOf(r.unit) ?? "") ?? []),
+                  ...(owns.has(`${idOf(r.unit)}|${idOf(r.member)}`) ? (managers.get(idOf(r.unit) ?? "") ?? []) : []),
+                ],
                 sentStages: Object.keys(sent).filter((k) => !!sent[k]),
               } satisfies ChargeInput;
             });

@@ -131,9 +131,9 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_member_units", {
         filter: { unit_id: { _eq: unitId }, member_id: { organization: { _eq: orgId } } },
-        fields: ["id", "is_primary_unit", "ownership_percentage", "start_date", "end_date", "member_type",
+        fields: ["id", "is_primary_unit", "ownership_percentage", "start_date", "end_date", "member_type", "acts_as",
           // A representative's authority is for whoever sees the whole unit, not for its other residents.
-          ...(canViewAll ? (["can_vote", "authorized_by", "authorized_on"] as const) : []),
+          ...(canViewAll ? (["can_vote", "can_manage_billing", "authorized_by", "authorized_on"] as const) : []),
           { member_id: ["id", "first_name", "last_name", "member_type", "email"] }],
         sort: ["-is_primary_unit", "end_date", "-start_date"],
         limit: -1,

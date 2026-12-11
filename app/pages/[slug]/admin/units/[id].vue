@@ -3,6 +3,7 @@ import { toast } from "vue-sonner";
 import type { OccupantRecord, UnitRecordsResponse, UnitRecordMember } from "#core/app/composables/useUnitRecords";
 import { vehicleName, vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
+import { representativeLabel } from "#core/shared/members/residency";
 import type { RunnerSpace } from "#core/app/composables/useSpaces";
 
 const { confirm } = useConfirm();
@@ -132,15 +133,16 @@ const money = (v?: number | null) =>
 const memberName = (m?: Pick<UnitRecordMember, "first_name" | "last_name"> | null) =>
   m ? `${m.first_name || ""} ${m.last_name || ""}`.trim() || "—" : "—";
 
-/** "Owner's representative · can vote · authorized by Jane Ames, Jun 1, 2026". */
+/** "Owner's property manager · can vote · authorized by Jane Ames, Jun 1, 2026". */
 const representativeWords = (o: OccupantRecord) =>
   [
-    "Owner's representative",
+    representativeLabel(o.acts_as),
     o.can_vote ? "can vote" : "can't vote",
+    o.can_manage_billing ? "can pay this unit's charges" : null,
     o.authorized_by
       ? `authorized by ${o.authorized_by}${o.authorized_on ? `, ${fmtDate(o.authorized_on)}` : ""}`
       : "no authorization recorded",
-  ].join(" · ");
+  ].filter(Boolean).join(" · ");
 
 const { buildOrgPath } = useOrgNavigation();
 

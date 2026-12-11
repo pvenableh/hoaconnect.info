@@ -27,6 +27,7 @@ import {
   type DetailCharge,
   type DetailPayment,
 } from "#core/shared/billing/charge-detail";
+import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -49,6 +50,8 @@ interface ChargeDetail {
   approvals: ChargeApprovalView[];
   /** The member's held credit; the pay sheet nets the part this charge takes. */
   credit?: number;
+  /** Set when the reader manages this charge for the unit's owner. */
+  for_owner?: ChargeForOwner;
   /** QuickBooks leads this community: no charge is paid online (spec-quickbooks.md Decided 12). */
   quickbooks_leads?: boolean;
 }
@@ -156,6 +159,7 @@ const statusClass = (r: ChargeRow) =>
                 <template v-else-if="waived">Waived by the board</template>
                 <template v-else>Due {{ formatDate(charge.due_date) }}</template>
               </p>
+              <p v-if="detail?.for_owner" class="text-sm t-text-secondary mt-0.5" data-testid="charge-for-owner">{{ forOwnerWords(detail.for_owner) }}</p>
               <p v-if="charge.fundName" class="text-xs t-text-muted mt-0.5" data-testid="charge-fund-line">For the {{ charge.fundName }} fund</p>
               <p v-if="mirrored" class="text-xs t-text-muted mt-0.5" data-testid="charge-from-quickbooks">From QuickBooks. It is paid there, and your balance updates here.</p>
               <p v-else-if="leads && open" class="text-xs t-text-muted mt-0.5" data-testid="charge-before-quickbooks">Made here before your community moved its invoices to QuickBooks. It is not paid online and not counted in your balance; your community settles it in QuickBooks.</p>
@@ -212,6 +216,10 @@ const statusClass = (r: ChargeRow) =>
               <div class="flex justify-between gap-4 py-2">
                 <dt class="t-text-muted">Method</dt>
                 <dd class="t-text text-right">{{ receipt.method }}</dd>
+              </div>
+              <div v-if="receipt.paidBy" class="flex justify-between gap-4 py-2" data-testid="charge-paid-by">
+                <dt class="t-text-muted">Paid by</dt>
+                <dd class="t-text text-right">{{ receipt.paidBy }}</dd>
               </div>
               <div class="flex justify-between gap-4 py-2">
                 <dt class="t-text-muted">Reference</dt>
@@ -299,6 +307,7 @@ const statusClass = (r: ChargeRow) =>
                   {{ formatCalendarDay(p.date_created, { year: "numeric", month: "long", day: "numeric" }) }}
                   · <span class="font-mono break-all">{{ paymentReference(p) }}</span>
                 </p>
+                <p v-if="p.paid_by" class="t-text-muted text-xs" data-testid="charge-payment-by">Paid by {{ p.paid_by }}</p>
                 <!-- Autopay pays every open charge in one payment: its amount is all of them. -->
                 <p v-if="(p.covers ?? 1) > 1" class="t-text-muted text-xs" data-testid="charge-payment-covers">
                   One payment for {{ p.covers }} charges

@@ -1974,6 +1974,10 @@ export interface HoaMemberUnit {
 	authorized_by?: string | null;
 	/** @description Owner's representative only: the day the owner authorized them. */
 	authorized_on?: string | null;
+	/** @description Owner's representative only: may see and pay this unit's owner's charges. Off until the board turns it on. */
+	can_manage_billing?: boolean | null;
+	/** @description Owner's representative only: what they are to the owner, for the label. */
+	acts_as?: 'property_manager' | 'family' | 'attorney' | null;
 }
 
 export interface HoaNewsletterBlock {

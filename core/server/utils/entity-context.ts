@@ -16,7 +16,7 @@
 import { vehicleName } from "#core/shared/spaces/vehicles";
 import { readItems } from "@directus/sdk";
 import { withOpenBalances } from "./member-balance";
-import { RESIDENCY_UNIT_FIELDS, residencyLabel } from "#core/shared/members/residency";
+import { RESIDENCY_LABEL_FIELDS, residencyLabel } from "#core/shared/members/residency";
 
 /** ~800-token budget (≈ chars/4) for a whole dossier — keep the prompt lean. */
 const ENTITY_BUDGET_CHARS = 3200;
@@ -133,7 +133,7 @@ async function buildMemberContext(orgId: string, id: string): Promise<string | n
     "phone",
     "company",
     "member_type",
-    ...RESIDENCY_UNIT_FIELDS,
+    ...RESIDENCY_LABEL_FIELDS,
     "status",
     "payment_status",
     "last_payment_date",

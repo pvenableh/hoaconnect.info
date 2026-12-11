@@ -71,7 +71,7 @@ const {
   isBoardMember,
   boardTitleDisplay,
   memberType,
-  isRepresentative,
+  representativeTitle,
 } = user.value
   ? await useSelectedOrg()
   : {
@@ -81,7 +81,7 @@ const {
       isBoardMember: ref(false),
       boardTitleDisplay: ref(null),
       memberType: ref(null),
-      isRepresentative: ref(false),
+      representativeTitle: ref(null),
     };
 
 // Get current domain access - checks if user is admin/member of the org they're VIEWING
@@ -216,7 +216,7 @@ const contextAwareStatusBadge = computed(() => {
     }
     // Say which kind, as the home chip does: an owner read "Member" here and "Owner" there.
     if (isMemberOfCurrentDomain.value) {
-      if (isRepresentative.value) return "Owner's representative";
+      if (representativeTitle.value) return representativeTitle.value;
       if (memberType.value === "owner") return "Owner";
       if (memberType.value === "tenant") return "Resident";
       return "Member";
@@ -230,7 +230,7 @@ const contextAwareStatusBadge = computed(() => {
   if (isBoardMember.value && boardTitleDisplay.value) {
     return boardTitleDisplay.value;
   }
-  if (isRepresentative.value) return "Owner's representative";
+  if (representativeTitle.value) return representativeTitle.value;
   if (memberType.value === "owner") return "Owner";
   if (memberType.value === "tenant") return "Resident";
   return null;

@@ -38,6 +38,8 @@ export interface DetailPayment {
   covers?: number;
   /** What this payment put on this charge, after any refund (from its allocations). */
   applied?: number;
+  /** Who paid it for the owner: their representative. Absent when the owner paid. */
+  paid_by?: string;
 }
 
 /** A transaction as the server reads it: the links that say which charges it pays. */
@@ -66,6 +68,8 @@ export interface ChargeReceipt {
   reference: string;
   /** Stripe's own receipt, when one exists. */
   receiptUrl: string | null;
+  /** The owner's representative who paid, when one did. */
+  paidBy: string | null;
 }
 
 /** "Dec 2, 2026", read as the calendar day it names (no timezone shift). */
@@ -194,10 +198,17 @@ export function paymentsFromAllocations(rows: StoredAllocation[], chargeId: stri
     );
     const applied = here.reduce((s, r) => s + cents(r.amount), 0) / 100;
     // The page needs neither the transaction's links nor its PaymentIntent keys.
-    const { payment_request: _link, metadata: _meta, ...rest } = tx as StoredPayment;
-    out.push({ ...rest, covers: Math.max(1, paid.size), applied });
+    const { payment_request: _link, metadata, ...rest } = tx as StoredPayment;
+    const paidBy = paidByName(metadata);
+    out.push({ ...rest, covers: Math.max(1, paid.size), applied, ...(paidBy ? { paid_by: paidBy } : {}) });
   }
   return out.sort((a, b) => time(a.date_created) - time(b.date_created));
+}
+
+/** The representative who paid, as the payment route wrote it (stripe/paymentintent.post.ts). */
+function paidByName(raw: unknown): string | null {
+  const name = raw && typeof raw === "object" ? (raw as Record<string, unknown>).paid_by_name : null;
+  return typeof name === "string" && name.trim() ? name.trim() : null;
 }
 
 /** The fund a charge is in, by name: its own, else the community's operating fund. */
@@ -231,6 +242,7 @@ export function chargeReceipt(charge: DetailCharge, payments: DetailPayment[]): 
     method: methods.length ? methods.join(", ") : "Not recorded",
     reference: last ? paymentReference(last) : `HOA-${String(charge.id).slice(0, 8).toUpperCase()}`,
     receiptUrl: last?.receipt_url ?? null,
+    paidBy: [...new Set(payments.map((p) => p.paid_by).filter(Boolean))].join(", ") || null,
   };
 }
 
@@ -303,10 +315,18 @@ export function splitChargeAndFees<T extends DetailCharge>(rows: T[], id: string
  * (`member.user`), written out because the server reads with its own token.
  */
 export function chargeDetailFilter(orgId: string, userId: string, id: string) {
+  return detailFilter(orgId, { user: { _eq: userId } }, id);
+}
+/** The same for a charge billed to `memberIds`: the caller must be shown to manage it (managed.ts). */
+export function managedDetailFilter(orgId: string, memberIds: string[], id: string) {
+  return detailFilter(orgId, { _in: memberIds }, id);
+}
+
+function detailFilter(orgId: string, member: Record<string, unknown>, id: string) {
   return {
     _and: [
       { organization: { _eq: orgId } },
-      { member: { user: { _eq: userId } } },
+      { member },
       { status: { _neq: "draft" } },
       { _or: [{ id: { _eq: id } }, { _and: [{ source_id: { _eq: id } }, { request_type: { _eq: "late_fee" } }] }] },
     ],

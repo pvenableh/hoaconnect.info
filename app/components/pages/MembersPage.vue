@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useDirectusAuth, useDirectusItems } from "#imports";
 import { toast } from "vue-sonner";
-import { normalizeUnitLinkType, REPRESENTATIVE, residencyFor, residencyLabel } from "#core/shared/members/residency";
+import { normalizeActsAs, normalizeUnitLinkType, REPRESENTATIVE, residencyFor, residencyLabel } from "#core/shared/members/residency";
 import { ROSTER_SORTS, sortRoster, type RosterSortKey } from "#core/shared/members/roster-sort";
 import { navEntry } from "#core/shared/nav/registry";
 import { isCurrentBoardTerm } from "#core/shared/roles/role-context";
@@ -36,7 +36,7 @@ const assignMemberUnit = async (
   unitId: string,
   isPrimaryUnit = true,
   memberType?: string | null,
-  representative?: { authorizedBy: string; authorizedOn: string; endsOn: string; canVote: boolean }
+  representative?: { actsAs: string; authorizedBy: string; authorizedOn: string; endsOn: string; canVote: boolean; canManageBilling: boolean }
 ) => {
   return await $fetch("/api/hoa/member-units/assign", {
     method: "POST",
@@ -150,7 +150,9 @@ const { data: allMembers, refresh: refreshMembers } = await useAsyncData(
           "units.is_primary_unit",
           "units.member_type",
           "units.end_date",
+          "units.acts_as",
           "units.can_vote",
+          "units.can_manage_billing",
           "units.authorized_by",
           "units.authorized_on",
           "units.unit_id.id",
@@ -591,6 +593,8 @@ const form = reactive({
   authorized_on: "",
   ends_on: "",
   can_vote: false,
+  can_manage_billing: false,
+  acts_as: "",
 });
 const isRepForm = computed(() => form.member_type === REPRESENTATIVE);
 // "Representative" belongs to the unit, never to the person's own row.
@@ -602,7 +606,14 @@ const assignFormUnit = (memberId: string) =>
     true,
     form.member_type,
     isRepForm.value
-      ? { authorizedBy: form.authorized_by, authorizedOn: form.authorized_on, endsOn: form.ends_on, canVote: form.can_vote }
+      ? {
+          actsAs: form.acts_as,
+          authorizedBy: form.authorized_by,
+          authorizedOn: form.authorized_on,
+          endsOn: form.ends_on,
+          canVote: form.can_vote,
+          canManageBilling: form.can_manage_billing,
+        }
       : undefined
   );
 
@@ -620,6 +631,8 @@ const resetForm = () => {
   form.authorized_on = "";
   form.ends_on = "";
   form.can_vote = false;
+  form.can_manage_billing = false;
+  form.acts_as = "";
   editingId.value = null;
 };
 
@@ -644,6 +657,8 @@ const handleEdit = (member: any) => {
   form.authorized_on = isRep ? String(link.authorized_on || "").slice(0, 10) : "";
   form.ends_on = isRep ? String(link.end_date || "").slice(0, 10) : "";
   form.can_vote = isRep && link.can_vote === true;
+  form.can_manage_billing = isRep && link.can_manage_billing === true;
+  form.acts_as = (isRep && normalizeActsAs(link.acts_as)) || "";
   form.role = member.role || config.public.directusRoleMember;
   form.status = member.status;
 
@@ -1707,6 +1722,16 @@ useSeoMeta({
                   They see what this unit's owner sees. They are not listed, counted or billed as an owner.
                 </p>
                 <div class="grid gap-2">
+                  <Label for="acts-as">They are the owner's</Label>
+                  <select id="acts-as" v-model="form.acts_as" class="w-full p-2 border rounded">
+                    <option value="">Representative</option>
+                    <option value="property_manager">Property manager</option>
+                    <option value="family">Family member</option>
+                    <option value="attorney">Attorney</option>
+                  </select>
+                  <p class="text-xs t-text-muted">Shown beside their name. It doesn't give access to the community's management.</p>
+                </div>
+                <div class="grid gap-2">
                   <Label for="authorized-by">Authorized by</Label>
                   <AppInput id="authorized-by" v-model="form.authorized_by" placeholder="The owner's name" />
                 </div>
@@ -1728,6 +1753,15 @@ useSeoMeta({
                     </p>
                   </div>
                   <AppSwitch id="rep-can-vote" v-model="form.can_vote" />
+                </div>
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0">
+                    <Label for="rep-can-manage-billing">Can see and pay this unit's charges</Label>
+                    <p class="text-xs t-text-muted mt-1">
+                      Charges stay in the owner's name. They can't see the owner's saved payment methods or other units.
+                    </p>
+                  </div>
+                  <AppSwitch id="rep-can-manage-billing" v-model="form.can_manage_billing" />
                 </div>
               </fieldset>
 

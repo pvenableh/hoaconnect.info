@@ -8,7 +8,7 @@
  */
 import { readForArea, requireOrgId } from "#core/server/utils/area-reads";
 import type { ReadSpec } from "#core/server/utils/directus-graphql";
-import { RESIDENCY_UNIT_FIELDS, residencyLabel } from "#core/shared/members/residency";
+import { RESIDENCY_LABEL_FIELDS, residencyLabel } from "#core/shared/members/residency";
 
 const DIRECTORY_FIELDS = ["id", "first_name", "last_name", "email", "phone", "member_type"] as const;
 
@@ -16,7 +16,7 @@ function directorySpec(orgId: string): ReadSpec {
   return {
     collection: "hoa_members",
     filter: { organization: { _eq: orgId }, status: { _eq: "active" } },
-    fields: [...DIRECTORY_FIELDS, ...RESIDENCY_UNIT_FIELDS],
+    fields: [...DIRECTORY_FIELDS, ...RESIDENCY_LABEL_FIELDS],
     sort: ["first_name"],
     limit: -1,
   };

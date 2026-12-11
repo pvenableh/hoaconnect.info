@@ -1010,6 +1010,8 @@ An individual property manager, relative or attorney who acts for a unit's owner
 
 - `standingFor(member)` answers what reaches them (an owner's view: meetings, documents, notices, forms, owners' email, the unit's records and spaces, reporting a lease). `residencyFor(member)` answers what they are, and is null: they are not counted, billed, sent dues reminders or matched to a QuickBooks customer as an owner.
 - Use `standingFor` to decide access and audiences, `residencyFor` to count, `residencyLabel` to name.
+- `can_manage_billing`, per link and off by default: they also see and pay that unit's owner's charges (`core/shared/billing/managed.ts`), and get the dues reminder for a charge that names the unit. The charge and its payment stay the owner's; the payment's metadata, the receipt and the ledger say who paid. Never the owner's other units, saved payment methods or credit balance.
+- `acts_as` (`property_manager`, `family`, `attorney`) is only the label: "Owner's property manager". It is not the community's Property Manager role. A read that names people spreads `RESIDENCY_LABEL_FIELDS`.
 - The link also holds `authorized_by`, `authorized_on`, `can_vote` and the existing `end_date`. Admins set them on the Members page; `member-units/assign` writes them, and clears them when the link becomes an owner's or a tenant's.
 - Accepting an invitation never turns a representative's link into an owner's.
-- **Order:** run `pnpm add:owner-representative --apply --backup <file>` before deploying code that reads the fields. Directus refuses a read naming a field it lacks, which would break the decision and Members pages.
+- **Order:** run `pnpm add:owner-representative --apply --backup <file>` before deploying code that reads the fields. Directus refuses a read naming a field it lacks, which would break the decision, Payments, directory and Members pages.

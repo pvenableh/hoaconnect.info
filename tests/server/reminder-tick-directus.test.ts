@@ -68,6 +68,18 @@ beforeEach(() => {
 });
 
 describe("runReminderTick on directusReminderStore", () => {
+  it("reminds an owner's representative only with billing on, and only of that unit's owner's charges", async () => {
+    const link = (user: string, over: Record<string, unknown>) => ({ unit_id: "unit-1", status: "active", end_date: null, member_id: { id: `m-${user}`, user, status: "active" }, ...over });
+    db.seed("hoa_member_units", [
+      link("u1", { member_type: "owner", member_id: { id: "m1", user: "u1", status: "active" } }),
+      link("rep-on", { member_type: "representative", can_manage_billing: true }),
+      link("rep-off", { member_type: "representative", can_manage_billing: false }),
+      link("rep-else", { unit_id: "unit-9", member_type: "representative", can_manage_billing: true }),
+    ]);
+    await tick();
+    expect(sends.map((s) => s.recipients.join(",")).sort()).toEqual(["rep-on", "u1", "u2"]);
+  });
+
   it("claims a log row per reminder before sending, sends one notice per person, stamps the charges", async () => {
     const r = await tick();
 

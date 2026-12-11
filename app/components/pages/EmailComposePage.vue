@@ -16,7 +16,7 @@ import {
   ccEntryLabel,
   isValidEmail,
 } from "#core/shared/email/cc";
-import { residencyLabel, standingFor, RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import { residencyLabel, standingFor, RESIDENCY_LABEL_FIELDS } from "#core/shared/members/residency";
 import { findUnknownTags } from "#core/shared/email/merge-fields";
 import { EMAIL_VISIBILITIES, emailVisibilityOf, mayBePublic, type EmailVisibility } from "#core/shared/email/visibility";
 import { recurrenceOptions, recurrenceSentence, type RecurrenceRule } from "#core/shared/email/recurrence";

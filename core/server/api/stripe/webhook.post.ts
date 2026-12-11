@@ -233,6 +233,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 
 	const organizationId = metadata.organization_id;
 	const memberId = metadata.member_id;
+	// Set when an owner's representative paid the owner's charge: it books to the owner.
+	const paidByMemberId = metadata.paid_by_member_id || undefined;
 	// One payment can cover several charges: the owner's "Pay" button and the
 	// autopay worker both send metadata.charge_ids (comma-separated). The single
 	// payment_request_id path stays for the older one-charge checkout.
@@ -273,6 +275,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			await recordPaymentInLedger(directus, {
 				organizationId: priorOrg,
 				memberId: memberId || null,
+				paidByMemberId,
 				transactionId: String(prior.id),
 				amount: paymentIntent.amount / 100,
 				currency: paymentIntent.currency,
@@ -286,6 +289,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			await notifyPaymentReceived(directus, {
 				organizationId: priorOrg,
 				memberId: memberId || null,
+				paidByMemberId,
 				amount: paymentIntent.amount / 100,
 				currency: paymentIntent.currency,
 				label: paymentIntent.description || null,
@@ -348,6 +352,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		await recordPaymentInLedger(directus, {
 			organizationId: organizationId || null,
 			memberId: memberId || null,
+			paidByMemberId,
 			transactionId: transaction?.id ?? null,
 			amount: paymentIntent.amount / 100,
 			currency: paymentIntent.currency,
@@ -363,6 +368,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		await notifyPaymentReceived(directus, {
 			organizationId: organizationId || null,
 			memberId: memberId || null,
+			paidByMemberId,
 			amount: paymentIntent.amount / 100,
 			currency: paymentIntent.currency,
 			label: paymentIntent.description || null,
@@ -924,6 +930,8 @@ async function recordPaymentInLedger(
 	input: {
 		organizationId: string | null;
 		memberId: string | null;
+		/** The owner's representative who paid, when one did. */
+		paidByMemberId?: string;
 		transactionId: string | null;
 		amount: number;
 		currency: string | null;
@@ -940,6 +948,7 @@ async function recordPaymentInLedger(
 
 	try {
 		const { memberName, memberEmail, memberUser, organizationName } = await resolvePayer(directus, input.organizationId, input.memberId);
+		const actor = input.paidByMemberId ? await resolvePayer(directus, input.organizationId, input.paidByMemberId) : { memberName, memberEmail, memberUser };
 
 		const entry = buildPaymentRecordedEntry({
 			organizationId: input.organizationId,
@@ -957,9 +966,9 @@ async function recordPaymentInLedger(
 			status: 'succeeded',
 			source: input.source,
 			actor: {
-				userId: memberUser,
-				name: memberName || 'An online payment',
-				email: memberEmail,
+				userId: actor.memberUser,
+				name: actor.memberName || 'An online payment',
+				email: actor.memberEmail,
 			},
 			occurredAt: new Date().toISOString(),
 		});

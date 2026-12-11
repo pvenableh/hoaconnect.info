@@ -167,6 +167,7 @@ describe("chargeReceipt", () => {
       method: "Card ending 4242",
       reference: "ch_456",
       receiptUrl: "https://pay.stripe.com/receipts/ch_456",
+      paidBy: null,
     });
   });
 
@@ -181,7 +182,7 @@ describe("chargeReceipt", () => {
 
   it("still gives a receipt for a paid charge with no payment on file", () => {
     const r = chargeReceipt({ id: "0f9e8d7c-aaaa", status: "paid", amount: "180", paid_at: "2026-10-01" }, []);
-    expect(r).toEqual({ paidOn: "2026-10-01", amount: 180, method: "Not recorded", reference: "HOA-0F9E8D7C", receiptUrl: null });
+    expect(r).toEqual({ paidOn: "2026-10-01", amount: 180, method: "Not recorded", reference: "HOA-0F9E8D7C", receiptUrl: null, paidBy: null });
   });
 
   it("shows what this charge took when the allocations say, never the overpayment's credit", () => {
