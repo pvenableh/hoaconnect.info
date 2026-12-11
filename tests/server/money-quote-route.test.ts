@@ -58,7 +58,7 @@ beforeEach(() => {
     charges: [{ id: DUES, title: "December dues", status: "active", source: "manual", amount: "250.00", amount_paid: "0", due_date: "2026-12-01", request_type: "dues", date_created: "2026-11-01", fund: "op" }],
     allocations: [],
     operating: [{ id: "op" }],
-    org: [{ id: ORG, allocation_order: null, state: "OR", stripe_connect_account_id: "acct_org", connect_charges_enabled: true }],
+    org: [{ id: ORG, allocation_order: null, state: "OR", stripe_connect_account_id: "acct_org", connect_charges_enabled: true, payment_instructions: "  Cheque to the HOA, PO Box 1.  " }],
   }));
 });
 
@@ -68,6 +68,11 @@ describe("POST /api/org/money/quote", () => {
     expect(res.quote).toMatchObject({ subtotalCents: 25000, feeCents: 750, totalCents: 25750, feeReason: "owner_pays" });
     expect(res.cardFunding).toBe("unknown");
     expect(pmRetrieve).not.toHaveBeenCalled();
+  });
+
+  it("carries the community's payment instructions: the no-fee way to pay", async () => {
+    const res = await handler(event);
+    expect(res.paymentInstructions).toBe("Cheque to the HOA, PO Box 1.");
   });
 
   it("a debit card (read from Stripe) carries no fee", async () => {

@@ -24,7 +24,7 @@ const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
  * package 1.2's schema script; until it is applied they are not read and the
  * platform defaults apply (fee-settings.ts).
  */
-const ORG_FIELDS = ["id", "allocation_order", "state", "stripe_connect_account_id", "connect_charges_enabled"];
+const ORG_FIELDS = ["id", "allocation_order", "state", "stripe_connect_account_id", "connect_charges_enabled", "payment_instructions"];
 export const FEE_FIELDS = ["convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps"];
 export const feeFieldsOn = (env: Record<string, string | undefined> = process.env): boolean => env.PAYMENT_FEE_FIELDS === "1";
 
@@ -37,6 +37,8 @@ export interface PayContext {
   operatingFundId: string | null;
   connectAccountId: string | null;
   connectChargesEnabled: boolean;
+  /** The no-fee way to pay (a cheque), as the community wrote it. */
+  paymentInstructions?: string | null;
 }
 
 const idOf = (v: unknown): string | null =>
@@ -96,6 +98,7 @@ export async function readPayContext(orgId: string, memberId: string): Promise<P
     operatingFundId: idOf(((read.operating ?? [])[0] as { id?: string } | undefined)?.id),
     connectAccountId: (org.stripe_connect_account_id as string | null | undefined) ?? null,
     connectChargesEnabled: org.connect_charges_enabled === true,
+    paymentInstructions: typeof org.payment_instructions === "string" && org.payment_instructions.trim() ? org.payment_instructions.trim() : null,
   };
 }
 

@@ -138,6 +138,13 @@ type PaymentIntentWithCharge = PaymentIntent & {
 const route = useRoute();
 const router = useRouter();
 const config = useRuntimeConfig();
+
+// A payment made for a community is read on that community's Payments page
+// (Stripe's query kept); this page stays for a visitor with no community.
+const { activeHoa } = useActiveHoa();
+const { currentOrg } = await useSelectedOrg();
+const communitySlug = (activeHoa.value as { slug?: string } | null)?.slug ?? currentOrg.value?.organization?.slug;
+if (communitySlug) await navigateTo({ path: `/${communitySlug}/payments`, query: route.query }, { replace: true });
 const { formatCurrency } = useStripePayment();
 
 // State

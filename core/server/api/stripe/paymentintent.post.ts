@@ -39,6 +39,11 @@ const paymentIntentSchema = z.object({
 	amountCents: z.number().int().positive().nullish(),
 	// The total the sheet showed; a different server total is 409 quote_changed.
 	quoteTotalCents: z.number().int().nonnegative().optional(),
+	// One intent per sheet: when the method changes the sheet sends the intent it
+	// already has and this route updates it (amount, fee, method) instead of
+	// making another. Not updatable any more (confirmed, cancelled) is 409
+	// `intent_not_updatable`; the sheet then starts a new one.
+	paymentIntentId: z.string().regex(/^pi_[A-Za-z0-9_]+$/).optional(),
 	description: z.string().optional(),
 	metadata: z.record(z.any()).optional(),
 	// Stripe Connect: when true (and the org has an active connected account),
@@ -133,7 +138,10 @@ export default defineEventHandler(async (event) => {
 		// customer's saved payment methods.
 
 		// Create the payment intent
-		const paymentIntent = await stripe.paymentIntents.create(baseOptions, idempotencyKey ? { idempotencyKey } : undefined);
+		const paymentIntent =
+			isDues && validatedData.paymentIntentId
+				? await updateDuesIntent(stripe, validatedData.paymentIntentId, baseOptions, chargeIds)
+				: await stripe.paymentIntents.create(baseOptions, idempotencyKey ? { idempotencyKey } : undefined);
 
 		// Log successful creation
 		console.log('Payment Intent Created:', {
@@ -209,6 +217,42 @@ export default defineEventHandler(async (event) => {
 		});
 	}
 });
+
+/**
+ * The sheet's own intent, repriced for a new method (spec §1.3: one intent per
+ * sheet). It must be this member's, for these charges, and still unconfirmed.
+ */
+async function updateDuesIntent(
+	stripe: Stripe,
+	intentId: string,
+	o: Stripe.PaymentIntentCreateParams,
+	chargeIds: string[],
+): Promise<Stripe.PaymentIntent> {
+	const pi = await stripe.paymentIntents.retrieve(intentId);
+	const md = (pi.metadata ?? {}) as Record<string, string>;
+	const same = new Set(String(md.charge_ids ?? '').split(',').filter(Boolean));
+	const mine =
+		md.organization_id === o.metadata?.organization_id &&
+		md.member_id === o.metadata?.member_id &&
+		same.size === new Set(chargeIds).size &&
+		chargeIds.every((id) => same.has(id));
+	if (!mine) throw createError({ statusCode: 404, message: 'No such payment of yours.' });
+	if (pi.status !== 'requires_payment_method' && pi.status !== 'requires_confirmation') {
+		throw createError({
+			statusCode: 409,
+			message: 'This payment can no longer be changed.',
+			data: { reason: 'intent_not_updatable' },
+		});
+	}
+	return stripe.paymentIntents.update(intentId, {
+		amount: o.amount,
+		...(o.description ? { description: o.description } : {}),
+		payment_method_types: o.payment_method_types,
+		...(o.payment_method_options ? { payment_method_options: o.payment_method_options } : {}),
+		metadata: o.metadata,
+		...(pi.transfer_data?.destination ? { application_fee_amount: o.application_fee_amount ?? 0 } : {}),
+	});
+}
 
 interface IntentPlan {
 	options: Stripe.PaymentIntentCreateParams;

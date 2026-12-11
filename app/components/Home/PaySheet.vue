@@ -44,10 +44,15 @@ const remaining = computed(() => Number(charge.value?.amount_remaining ?? charge
 const covered = computed(() => Math.min(remaining.value, Number(charge.value?.credit_covers ?? 0)));
 const amount = computed(() => Math.max(0, Math.round((remaining.value - covered.value) * 100) / 100));
 const money = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
-const onPaid = () => {
-  emit("paid");
-  emit("close");
-};
+// Where Stripe sends the browser back to when a method needs a redirect: an
+// absolute address on this community's own Payments page.
+const route = useRoute();
+const { activeHoa } = useActiveHoa();
+const returnUrl = computed(() => {
+  const slug = (route.params.slug as string | undefined) ?? (activeHoa.value as { slug?: string } | null)?.slug;
+  const path = slug ? `/${slug}/payments` : "/payments";
+  return `${import.meta.client ? window.location.origin : ""}${path}?payment_success=true`;
+});
 </script>
 
 <template>
@@ -70,18 +75,16 @@ const onPaid = () => {
       </p>
       <PaymentMethods
         v-else
+        :key="charge.id"
         :email="user?.email || ''"
-        :amount="amount"
+        :organization-id="String(charge.organization || orgId)"
+        :charge-ids="[String(charge.id)]"
+        :member-id="charge.member ? String(charge.member) : null"
+        :description="charge.title"
         :heading="false"
-        :metadata="{
-          organizationId: charge.organization,
-          memberId: charge.member,
-          paymentRequestId: charge.id,
-          description: charge.title,
-          routeDuesToConnect: true,
-        }"
-        return-url="/payments?payment_success=true"
-        @success="onPaid"
+        :return-url="returnUrl"
+        @success="emit('paid')"
+        @done="emit('close')"
       />
     </div>
   </AppBottomSheet>

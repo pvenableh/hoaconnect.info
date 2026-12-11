@@ -80,5 +80,5 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return { quote: q, cardFunding, ...(intentAmountCents != null ? { intentAmountCents } : {}) };
+  return { quote: q, cardFunding, paymentInstructions: ctx.paymentInstructions ?? null, ...(intentAmountCents != null ? { intentAmountCents } : {}) };
 });

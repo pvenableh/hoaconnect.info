@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { dueSplit, num, owed } from "#core/shared/home/glances";
@@ -29,7 +30,6 @@ async function saveStatement() {
   try {
     await downloadStatement();
   } catch (e) {
-    const { toast } = await import("vue-sonner");
     const x = e as { data?: { message?: string }; message?: string };
     toast.error(x?.data?.message || x?.message || "The statement could not be made.");
   }
@@ -170,6 +170,18 @@ const payRequest = (request: PaymentRequest) => {
 };
 // Stripe confirms async via webhook; refresh shortly after to pick up status.
 const handlePaymentSuccess = () => setTimeout(() => refresh(), 1500);
+
+// Back from a Stripe redirect (3DS, a bank sign-in): say how it went, then clear
+// Stripe's query so a reload does not say it again.
+const returned = useRoute();
+onMounted(async () => {
+  const status = returned.query.redirect_status;
+  if (!status && !returned.query.payment_success) return;
+  if (status === "failed") toast.error("The payment did not go through. Nothing was charged.");
+  else toast.success(status === "processing" ? "Your payment is being processed." : "Payment received.");
+  handlePaymentSuccess();
+  await navigateTo({ path: returned.path }, { replace: true });
+});
 
 // --- Formatting ---------------------------------------------------------
 const currency = (value?: number | null) =>

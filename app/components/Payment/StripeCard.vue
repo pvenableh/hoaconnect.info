@@ -52,7 +52,7 @@
     <!-- Stripe Payment Element -->
     <div v-show="!isElementLoading">
       <!-- A community in Stripe test mode: the test card and bank, one tap each (spec-payments-exact §7). -->
-      <PaymentTestFills v-if="testMode && !props.clientSecret" :method="props.paymentType" class="mb-4" />
+      <PaymentTestFills v-if="testMode && (!props.clientSecret || props.livemode !== null)" :method="props.paymentType" class="mb-4" />
       <div id="payment-element" class="mb-6" />
 
       <div class="mt-6 space-y-4">
@@ -125,10 +125,28 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  // Show the result in place (the pay sheet) instead of going to the return URL.
+  inPlace: {
+    type: Boolean,
+    default: false,
+  },
+  // The mode of the intent the sheet made (the community's), so Stripe.js loads
+  // with that mode's key. Null for a subscription's platform intent.
+  livemode: {
+    type: Boolean as PropType<boolean | null>,
+    default: null,
+  },
+  // Card only: called with the payment method before the card is confirmed so
+  // the sheet can re-price a debit or prepaid card (D-A). Returns the intent's
+  // total in cents.
+  reprice: {
+    type: Function as PropType<(paymentMethodId: string) => Promise<number>>,
+    default: undefined,
+  },
 });
 
 const emit = defineEmits<{
-  success: [paymentIntentId: string];
+  success: [paymentIntentId: string, status: string];
   error: [error: Error];
 }>();
 
@@ -140,7 +158,7 @@ const isElementReady = ref(false);
 const isSubmitting = ref(false);
 const error = ref<{ title: string; message: string; refused?: boolean } | null>(null);
 // The community's Stripe mode, from the intent the server made (spec-payments-exact §7).
-const testMode = ref(false);
+const testMode = ref(props.livemode === false);
 
 let stripe: Stripe | null = null;
 let elements: StripeElements | null = null;
@@ -152,7 +170,8 @@ const submitButtonText = computed(() => {
 });
 
 const defaultReturnUrl = computed(() => {
-  const url = props.returnUrl || `${window.location.origin}/payment/confirmation`;
+  // Always absolute: Stripe needs a full URL and `new URL` throws on a path.
+  const url = new URL(props.returnUrl || "/payments", window.location.origin).toString();
   // The confirmation page reads the intent back with the same mode's key.
   if (!testMode.value || config.public.stripeTestMode === true) return url;
   return `${url}${url.includes("?") ? "&" : "?"}stripe_mode=test`;
@@ -185,27 +204,6 @@ const handleError = (message: string, err: any = null) => {
   };
   isSubmitting.value = false;
   emit("error", err || new Error(message));
-};
-
-const createPaymentIntent = async () => {
-  try {
-    const data = await $fetch("/api/stripe/paymentintent", {
-      method: "POST",
-      body: {
-        amount: props.amount,
-        email: props.email,
-        paymentType: props.paymentType,
-        ...props.metadata,
-      },
-    });
-
-    console.log("Payment Intent Response:", data);
-    return data;
-  } catch (err: any) {
-    console.error("Payment Intent Error:", err);
-    handleError(serverReason(err) || err.message || "Failed to create payment intent", err);
-    throw err;
-  }
 };
 
 const setupStripeElement = async (clientSecret: string) => {
@@ -261,7 +259,12 @@ const setupStripeElement = async (clientSecret: string) => {
       },
     };
 
-    elements = stripe.elements(options);
+    // A card is re-priced before it is confirmed (D-A), which needs the payment
+    // method made first: Stripe wants that said when Elements is created.
+    elements = stripe.elements({
+      ...options,
+      ...(props.reprice && props.paymentType === "card" ? { paymentMethodCreation: "manual" as const } : {}),
+    });
     const paymentElement = elements.create("payment");
 
     paymentElement.on("ready", () => {
@@ -298,39 +301,58 @@ const handleSubmit = async () => {
     error.value = null;
     isSubmitting.value = true;
 
-    // confirmPayment can either redirect (for 3DS, ACH, etc.) or return directly
-    // When it redirects, this code won't continue executing
-    // When it returns directly (for simple card payments), we need to handle the result
+    // A card is re-priced first (D-A): its funding is only known once Stripe
+    // has the payment method. The total can only go down (no fee on debit); a
+    // higher one is shown and not charged.
+    let paymentMethodId: string | null = null;
+    if (props.reprice && props.paymentType === "card") {
+      const submitted = await elements.submit();
+      if (submitted.error) throw submitted.error;
+      const created = await stripe.createPaymentMethod({
+        elements,
+        params: { billing_details: { email: props.email } },
+      });
+      if (created.error) throw created.error;
+      paymentMethodId = created.paymentMethod.id;
+      const total = await props.reprice(paymentMethodId);
+      if (total > Number(props.amount)) {
+        throw new Error(`The amount changed to ${formatAmount(total)}. Check it and pay again.`);
+      }
+    }
+
+    // confirmPayment redirects only when the method needs it (3DS, a bank
+    // redirect); otherwise it returns and the sheet shows the result itself.
     const { error: stripeError, paymentIntent } = await stripe.confirmPayment({
-      elements,
+      ...(paymentMethodId ? { clientSecret: props.clientSecret } : { elements }),
       confirmParams: {
         return_url: defaultReturnUrl.value,
-        payment_method_data: {
-          billing_details: {
-            email: props.email,
-          },
-        },
+        ...(paymentMethodId
+          ? { payment_method: paymentMethodId }
+          : { payment_method_data: { billing_details: { email: props.email } } }),
       },
-      redirect: 'if_required', // Only redirect if the payment method requires it
-    });
+      redirect: "if_required",
+    } as any);
 
     if (stripeError) {
       throw stripeError;
     }
 
-    // If we get here, payment completed without redirect
-    // This happens for some payment methods that don't require additional authentication
     if (paymentIntent) {
-      if (paymentIntent.status === 'succeeded' || paymentIntent.status === 'processing') {
-        // Payment successful or initiated (ACH) - redirect to return URL manually
-        const returnUrl = new URL(defaultReturnUrl.value);
-        returnUrl.searchParams.set('payment_intent', paymentIntent.id);
-        returnUrl.searchParams.set('payment_intent_client_secret', paymentIntent.client_secret || '');
-        returnUrl.searchParams.set('redirect_status', 'succeeded');
-        window.location.href = returnUrl.toString();
-      } else if (paymentIntent.status === 'requires_action') {
-        // Additional action required - Stripe should have handled this with redirect
-        throw new Error('Additional verification required. Please try again.');
+      if (paymentIntent.status === "succeeded" || paymentIntent.status === "processing") {
+        if (props.inPlace) {
+          // The pay sheet shows the result itself.
+          isSubmitting.value = false;
+          emit("success", paymentIntent.id, paymentIntent.status);
+        } else {
+          // Subscription checkout: on to the return page, as before.
+          const returnUrl = new URL(defaultReturnUrl.value);
+          returnUrl.searchParams.set("payment_intent", paymentIntent.id);
+          returnUrl.searchParams.set("payment_intent_client_secret", paymentIntent.client_secret || "");
+          returnUrl.searchParams.set("redirect_status", "succeeded");
+          window.location.href = returnUrl.toString();
+        }
+      } else if (paymentIntent.status === "requires_action") {
+        throw new Error("Additional verification required. Please try again.");
       } else {
         throw new Error(`Payment not completed. Status: ${paymentIntent.status}`);
       }
@@ -343,18 +365,14 @@ const handleSubmit = async () => {
 // Initialize
 onMounted(async () => {
   try {
-    // Use a caller-provided client secret (subscription checkout: the
-    // platform's own mode) or create a dues PaymentIntent on the fly, whose
-    // mode is the community's: Stripe.js loads with that mode's key.
-    let clientSecret: string = props.clientSecret;
+    // The sheet makes the intent (one per sheet) and hands its secret in; a
+    // subscription's platform intent has no `livemode` and uses the platform key.
+    const clientSecret = props.clientSecret;
+    if (!clientSecret) throw new Error("Missing client secret for Stripe Elements");
     let publicKey = config.public.stripePublicKey as string | undefined;
-    if (!clientSecret) {
-      const intent = (await createPaymentIntent()) as { clientSecret: string; livemode?: boolean };
-      clientSecret = intent.clientSecret;
-      if (typeof intent.livemode === "boolean") {
-        testMode.value = !intent.livemode;
-        publicKey = stripePublicKeyFor(testMode.value);
-      }
+    if (typeof props.livemode === "boolean") {
+      testMode.value = !props.livemode;
+      publicKey = stripePublicKeyFor(testMode.value);
     }
     if (!publicKey) {
       throw new Error("Stripe public key not configured");

@@ -13,13 +13,18 @@ import type { H3Event } from "h3";
 import { stubStripeModeGlobals } from "./support/stripe-mode-globals";
 import { resetAccountingLeadCache } from "#core/server/utils/quickbooks";
 
-const { paymentIntentsCreate, stripeKeys } = vi.hoisted(() => ({ paymentIntentsCreate: vi.fn(), stripeKeys: [] as string[] }));
+const { paymentIntentsCreate, paymentIntentsRetrieve, paymentIntentsUpdate, stripeKeys } = vi.hoisted(() => ({
+  paymentIntentsCreate: vi.fn(),
+  paymentIntentsRetrieve: vi.fn(),
+  paymentIntentsUpdate: vi.fn(),
+  stripeKeys: [] as string[],
+}));
 
 vi.mock("stripe", () => {
   class StripeError extends Error {}
   function MockStripe(this: any, key: string) {
     stripeKeys.push(key);
-    this.paymentIntents = { create: paymentIntentsCreate };
+    this.paymentIntents = { create: paymentIntentsCreate, retrieve: paymentIntentsRetrieve, update: paymentIntentsUpdate };
   }
   (MockStripe as any).errors = { StripeError };
   return { default: MockStripe };
@@ -482,5 +487,55 @@ describe("test mode per community", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("one intent per sheet: the method changes, the intent is updated", () => {
+  const existing = (over: Record<string, any> = {}) => ({
+    id: "pi_1",
+    status: "requires_payment_method",
+    amount: 25000,
+    transfer_data: { destination: "acct_org" },
+    metadata: { organization_id: ORG, member_id: MEMBER, charge_ids: DUES },
+    ...over,
+  });
+  beforeEach(() => {
+    paymentIntentsRetrieve.mockResolvedValue(existing());
+    paymentIntentsUpdate.mockImplementation(async (id: string, p: any) => ({ id, client_secret: `${id}_secret`, amount: p.amount, currency: "usd" }));
+  });
+
+  it("updates amount, fee, method and metadata on the intent it was given; creates nothing", async () => {
+    body.paymentIntentId = "pi_1";
+    body.method = "card";
+    const res = await handler(event);
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+    const [id, patch] = paymentIntentsUpdate.mock.calls[0]!;
+    expect(id).toBe("pi_1");
+    expect(patch.payment_method_types).toEqual(["card"]);
+    expect(patch.amount).toBe(res.amount);
+    expect(patch.metadata.charge_ids).toBe(DUES);
+    expect(patch.application_fee_amount).toBeGreaterThanOrEqual(0);
+    expect(res.id).toBe("pi_1");
+  });
+
+  it("another member's intent is 404, and nothing is updated", async () => {
+    paymentIntentsRetrieve.mockResolvedValue(existing({ metadata: { organization_id: ORG, member_id: OWNER, charge_ids: DUES } }));
+    body.paymentIntentId = "pi_1";
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 });
+    expect(paymentIntentsUpdate).not.toHaveBeenCalled();
+  });
+
+  it("an intent already confirmed is 409 intent_not_updatable", async () => {
+    paymentIntentsRetrieve.mockResolvedValue(existing({ status: "processing" }));
+    body.paymentIntentId = "pi_1";
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "intent_not_updatable" } });
+    expect(paymentIntentsUpdate).not.toHaveBeenCalled();
+  });
+
+  it("a stale total is still 409 quote_changed, before anything is touched", async () => {
+    body.paymentIntentId = "pi_1";
+    body.quoteTotalCents = 1;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "quote_changed" } });
+    expect(paymentIntentsUpdate).not.toHaveBeenCalled();
   });
 });
