@@ -267,7 +267,7 @@ recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
 | 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☑ `5446b0ea` |
 | 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☑ `381d56c1`; worker dry run clean, live autopay path first exercised in 1.11 |
 | 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☑ `e304a933`; walked, save not exercised |
-| 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☐ |
+| 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☑ `d4b66a03`; walked on demo |
 | 9 | 1.11 | Sonnet | Test users and reset | ☐ |
 | 10 | 1.8 | Opus | Books check | ☐ |
 | 11 | 1.9 | Opus | Phase review | ☐ |
@@ -287,6 +287,8 @@ Notes for 1.9 (conductor):
   email path for its autopay walk. The worker's send/run path has no tests: 1.9 adds them.
 - From 1.6: the late-fee form's save to Directus was not walked (demo data left alone): 1.11 saves it on the test
   community. The pay sheet's no-fee line shows only when there is a fee.
+- From 1.7: "Income vs expenses (all time)" and the Charges tab's Paid bar still sum all-time `amount_paid`. Pending and
+  failed rows in the activity feed and the Collected dialog were not seen on screen: 1.11's walk covers them.
 
 ### Phase 2 — The owner's money screen
 
