@@ -228,15 +228,15 @@
               <h3 class="form-section__title type-card">Notifications</h3>
               <p class="form-section__hint">Manage how you receive notifications</p>
               <!-- Master email switch -->
-              <label class="flex items-center justify-between gap-3">
+              <div class="flex items-center justify-between gap-3">
                 <div>
                   <p class="font-medium">Email notifications</p>
                   <p class="text-sm text-muted-foreground">
                     Master switch — turn off to stop all notification emails.
                   </p>
                 </div>
-                <input v-model="emailMaster" type="checkbox" class="h-4 w-4 rounded t-border" />
-              </label>
+                <AppSwitch v-model="emailMaster" aria-label="Email notifications" />
+              </div>
 
               <!-- Per-category matrix -->
               <div class="overflow-hidden rounded-lg border">
@@ -248,22 +248,24 @@
                 <div
                   v-for="cat in notifCategories"
                   :key="cat.key"
-                  class="grid grid-cols-[1fr_4rem_4rem] items-center gap-x-2 border-b px-4 py-2.5 last:border-b-0"
+                  class="grid grid-cols-[1fr_4rem_4rem] items-center gap-x-2 border-b px-4 py-2.5 last:border-b-0 pointer-coarse:py-3"
                 >
                   <span class="text-sm">{{ cat.label }}</span>
-                  <input
-                    type="checkbox"
-                    class="mx-auto h-4 w-4 rounded t-border"
-                    :checked="catBell(cat.key)"
-                    @change="setCatBell(cat.key, ($event.target as HTMLInputElement).checked)"
-                  />
-                  <input
-                    type="checkbox"
-                    class="mx-auto h-4 w-4 rounded t-border disabled:opacity-40"
-                    :checked="catEmail(cat.key)"
-                    :disabled="!emailMaster"
-                    @change="setCatEmail(cat.key, ($event.target as HTMLInputElement).checked)"
-                  />
+                  <span class="flex justify-center">
+                    <AppSwitch
+                      :model-value="catBell(cat.key)"
+                      :aria-label="`${cat.label} in-app`"
+                      @update:model-value="(v: boolean) => setCatBell(cat.key, v)"
+                    />
+                  </span>
+                  <span class="flex justify-center">
+                    <AppSwitch
+                      :model-value="catEmail(cat.key)"
+                      :disabled="!emailMaster"
+                      :aria-label="`${cat.label} email`"
+                      @update:model-value="(v: boolean) => setCatEmail(cat.key, v)"
+                    />
+                  </span>
                 </div>
               </div>
 
@@ -356,13 +358,13 @@
             <section class="form-section">
               <h3 class="form-section__title type-card">Email digest</h3>
               <p class="form-section__hint">A periodic summary of what's new in your community.</p>
-              <label class="flex items-center justify-between gap-3">
+              <div class="flex items-center justify-between gap-3">
                 <div>
                   <p class="font-medium">Send me a digest</p>
                   <p class="text-sm text-muted-foreground">A daily or weekly roundup email.</p>
                 </div>
-                <input v-model="digestEnabled" type="checkbox" class="h-4 w-4 rounded t-border" />
-              </label>
+                <AppSwitch v-model="digestEnabled" aria-label="Send me a digest" />
+              </div>
 
               <div v-if="digestEnabled" class="space-y-4">
                 <div class="grid gap-4 sm:grid-cols-2">
