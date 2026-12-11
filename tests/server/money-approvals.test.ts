@@ -224,12 +224,16 @@ describe("deciding", () => {
     as(WHO.ann);
     await submit();
     const seen: Record<string, boolean> = {};
+    const seated: Record<string, boolean> = {};
     for (const [k, who] of Object.entries({ ann: WHO.ann, pat: WHO.pat, sam: WHO.sam, dee: WHO.dee, admin: WHO.admin })) {
       as(who);
-      const { approvals } = await h.approvals!(ev({ query: { orgId: ORG } }));
+      const { approvals, boardSeat } = await h.approvals!(ev({ query: { orgId: ORG } }));
       seen[k] = approvals[0].canDecide;
+      seated[k] = boardSeat;
     }
     expect(seen).toEqual({ ann: false, pat: true, sam: true, dee: false, admin: false });
+    // W6.1: Review one by one is the board's; an admin with no seat reads the list only.
+    expect(seated).toEqual({ ann: true, pat: true, sam: true, dee: true, admin: false });
     as(WHO.pat);
     const mine = await h.approvals!(ev({ query: { orgId: ORG, view: "awaiting-me" } }));
     expect(mine.approvals).toHaveLength(1);

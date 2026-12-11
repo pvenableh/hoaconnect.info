@@ -1,7 +1,8 @@
 /**
  * GET /api/org/money/approvals?orgId=&view=open|awaiting-me|all — the
  * community's money approvals with their subject, the rule's view now and
- * `canDecide` for the caller (money:read: every board seat, admins).
+ * `canDecide` for the caller (money:read: every board seat, admins), and
+ * `boardSeat`, whether the caller holds one.
  * docs/spec-money-approvals.md.
  */
 export default defineEventHandler(async (event) => {
@@ -28,5 +29,8 @@ export default defineEventHandler(async (event) => {
   return {
     approvals: view === "all" ? items : view === "awaiting-me" ? open.filter((i) => i.canDecide) : open,
     awaitingMe: open.filter((i) => i.canDecide).length,
+    // Holds a current board seat: `Review one by one` is the board's only
+    // (owner decision 1). From the seats already read, so no read of its own.
+    boardSeat: !!userId && list.seats.some((s) => s.userId === userId),
   };
 });
