@@ -86,7 +86,6 @@ defineExpose({ decided });
     :items="items"
     label="Approvals"
     :live="live"
-    data-testid="approvals-review-open"
     @do="onDo"
     @later="onLater"
     @undo="onUndo"
