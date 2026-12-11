@@ -501,7 +501,7 @@ _Each wave appends: steps and commits, checks run and results, baselines moved, 
 
 ### Wave 0 (2026-12-11)
 
-**Landed** (local `main`, no push): W0.1 `514095b6` card stack → `App/CardStack.vue` (`AppCardStack`);
+**Landed** (local `main`, no push): W0.1 `f1b606e9` card stack → `App/CardStack.vue` (`AppCardStack`);
 W0.2 `6cae6c4c` spring tokens (`--spring-smooth/-snappy/-lift` + `-ms`, `linear()` under `@supports`;
 `--spring` → smooth, `--spring-out` → snappy); W0.6 `7a0b845c` rules in `docs/ux-standards.md`;
 W0.4 `7f320831` `AppReviewMode`; W0.3 `c86c8fdd` `AppSwipeRow` + `AppSwipeList`; W0.5 `d955dbe9`
