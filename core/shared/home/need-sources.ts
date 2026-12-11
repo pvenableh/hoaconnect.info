@@ -318,13 +318,17 @@ export function fromSetupIssues(issues: readonly SetupIssue[], opts: { trialDays
   const out: NeedItem[] = issues.map((i) => {
     const blocking = i.key === "plan" || i.key === "payouts";
     const failed = i.key === "plan" && /payment failed/i.test(i.detail);
+    // The eyebrow is the kind and how pressing it is; the sentence is said once,
+    // as the title (payouts, domain) or as the detail under a plan action.
+    const planTitle = failed ? "Update the card on file" : /trial/i.test(i.detail) ? "Choose a plan" : "Set up billing";
     return {
       key: `setup:${i.key}`,
       source: "setup",
       hat: "admin" as const,
       tier: blocking ? 0 : 2,
-      eyebrow: `${i.label} · ${i.detail.charAt(0).toLowerCase()}${i.detail.slice(1)}`,
-      title: failed ? "Update the card on file" : i.key === "plan" ? (/trial/i.test(i.detail) ? "Choose a plan" : "Set up billing") : i.detail,
+      eyebrow: `${i.label} · ${i.tone === "bad" ? "Action needed" : blocking ? "Needs setup" : "When you can"}`,
+      title: i.key === "plan" ? planTitle : i.detail,
+      detail: i.key === "plan" ? i.detail : undefined,
       verb: { label: failed ? "Update card" : i.key === "plan" && /trial/i.test(i.detail) ? "Choose a plan" : ISSUE_VERB[i.key], kind: "link" as const },
       snoozable: !blocking,
       route: i.path,

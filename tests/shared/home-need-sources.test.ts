@@ -188,7 +188,8 @@ describe("fromSetupIssues", () => {
   it("a failed payment is tier 0, unsnoozable, Update card", () => {
     const [n] = fromSetupIssues([{ key: "plan", label: "Billing", detail: "A payment failed", tone: "bad", path: "/p" }]);
     expect(n).toMatchObject({ tier: 0, snoozable: false, title: "Update the card on file", verb: { label: "Update card" } });
-    expect(n!.eyebrow).toBe("Billing · a payment failed");
+    expect(n!.eyebrow).toBe("Billing · Action needed");
+    expect(n!.detail).toBe("A payment failed");
   });
 
   it("a trial ending within a week is tier 0; 8 to 14 days is tier 2", () => {
@@ -204,6 +205,16 @@ describe("fromSetupIssues", () => {
       { key: "site", label: "Custom domain", detail: "x.org is not verified yet", tone: "warn", path: "/d" },
     ]);
     expect(out.map((n) => n.tier)).toEqual([0, 2]);
+  });
+
+  it("the eyebrow is the kind and urgency; the sentence is said once, as the title", () => {
+    const [payouts, site] = fromSetupIssues([
+      { key: "payouts", label: "Payouts", detail: "Not connected, so no online dues yet", tone: "warn", path: "/p" },
+      { key: "site", label: "Custom domain", detail: "x.org is not verified yet", tone: "warn", path: "/d" },
+    ]);
+    expect(payouts).toMatchObject({ eyebrow: "Payouts · Needs setup", title: "Not connected, so no online dues yet" });
+    expect(site).toMatchObject({ eyebrow: "Custom domain · When you can", title: "x.org is not verified yet" });
+    for (const n of [payouts!, site!]) expect(n.eyebrow.toLowerCase()).not.toContain(n.title.toLowerCase());
   });
 });
 
