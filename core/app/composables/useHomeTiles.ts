@@ -46,7 +46,14 @@ import type { AppPrefs } from "#core/shared/nav/app-prefs";
 
 /** Debounce for the account save. */
 export const HOME_TILES_SAVE_DELAY = 800;
-export const homeTilesCacheKey = (orgId: string) => `home-tiles:${orgId}`;
+/**
+ * The device cache is per person AND community: a key without the person let a
+ * second account on the same device (a shared tablet, or demo personas) paint
+ * the first one's layout, filtered to its own hats, until the account answered;
+ * with no account entry to answer, that stuck (the owner saw only My requests,
+ * what was left of the admin's tiles).
+ */
+export const homeTilesCacheKey = (orgId: string, userId: string) => `home-tiles:${userId}:${orgId}`;
 
 // `import.meta.client` is Nuxt's; plain vitest leaves it undefined, so fall
 // back to "is there a window" (false on the server either way).
@@ -80,10 +87,10 @@ export function useAccountAppPrefs() {
   return { prefs, settled, load };
 }
 
-function readCache(orgId: string): SavedLayout | null {
-  if (!onClient()) return null;
+function readCache(orgId: string, userId: string | null | undefined): SavedLayout | null {
+  if (!onClient() || !userId) return null;
   try {
-    const raw = JSON.parse(localStorage.getItem(homeTilesCacheKey(orgId)) || "null") as SavedLayout | null;
+    const raw = JSON.parse(localStorage.getItem(homeTilesCacheKey(orgId, userId)) || "null") as SavedLayout | null;
     if (!raw || !Array.isArray(raw.tiles)) return null;
     return { tiles: raw.tiles, roles: Array.isArray(raw.roles) ? raw.roles : [] };
   } catch {
@@ -91,10 +98,10 @@ function readCache(orgId: string): SavedLayout | null {
   }
 }
 
-function writeCache(orgId: string, layout: SavedLayout) {
-  if (!onClient()) return;
+function writeCache(orgId: string, userId: string | null | undefined, layout: SavedLayout) {
+  if (!onClient() || !userId) return;
   try {
-    localStorage.setItem(homeTilesCacheKey(orgId), JSON.stringify({ tiles: layout.tiles, roles: layout.roles }));
+    localStorage.setItem(homeTilesCacheKey(orgId, userId), JSON.stringify({ tiles: layout.tiles, roles: layout.roles }));
   } catch {
     // Storage full or blocked: the account copy still holds it.
   }
@@ -124,6 +131,8 @@ export function useHomeTiles(
   orgId: MaybeRefOrGetter<string | null | undefined>,
   roles: MaybeRefOrGetter<HomeRole[]>,
   ctx: MaybeRefOrGetter<TileContext> = {},
+  /** Whose layout: the device cache is kept per person. Without one, no cache. */
+  userId: MaybeRefOrGetter<string | null | undefined> = null,
 ): HomeTiles {
   const account = useAccountAppPrefs();
   const offer = computed(() => tilesFor(toValue(roles), toValue(ctx)));
@@ -168,7 +177,7 @@ export function useHomeTiles(
     edited = true;
     saved.value = { tiles: keys, roles: [...toValue(roles)] };
     if (!id) return;
-    writeCache(id, saved.value);
+    writeCache(id, toValue(userId), saved.value);
     pending = { orgId: id, tiles: keys };
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => flush(), HOME_TILES_SAVE_DELAY);
@@ -180,17 +189,17 @@ export function useHomeTiles(
     if (!entry || edited) return;
     saved.value = { tiles: [...entry.tiles], roles: [...(entry.roles ?? [])] };
     fromAccount.value = true;
-    writeCache(id, saved.value);
+    writeCache(id, toValue(userId), saved.value);
   }
 
   watch(
-    () => toValue(orgId),
-    (id, prev) => {
+    () => [toValue(orgId), toValue(userId)] as const,
+    ([id], prev) => {
       // A save for the community being left goes now, not into the next one.
-      if (prev && prev !== id) flush();
+      if (prev?.[0] && prev[0] !== id) flush();
       edited = false;
       fromAccount.value = false;
-      saved.value = id ? readCache(id) : null;
+      saved.value = id ? readCache(id, toValue(userId)) : null;
       if (id) applyAccount(id);
     },
     { immediate: true },

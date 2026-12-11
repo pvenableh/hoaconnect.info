@@ -206,7 +206,7 @@ async function onPropose(noticeId: string) {
 }
 
 /* ---- Caught up --------------------------------------------------------- */
-const tiles = useHomeTiles(orgId, roles, () => props.tileContext);
+const tiles = useHomeTiles(orgId, roles, () => props.tileContext, () => props.userId);
 const tileValues = useHomeTileValues(
   () => tiles.tiles.value,
   () => ({ orgId: orgId.value, userId: props.userId, memberId: props.memberId, roleContext: props.roleContext }),
