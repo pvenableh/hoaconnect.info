@@ -23,7 +23,6 @@ import {
   LAYOUT_PAGES,
   appPagesFor,
   phoneAppSlots,
-  phoneTabFor,
   placeEntry,
   ROUTE_ONLY_GATES,
   ROUTE_ONLY_PAGES,
@@ -381,20 +380,11 @@ describe("five-app layouts per role", () => {
     expect(phoneAppSlots("admin", [...five, "setup"])).toEqual({ slots: ["today", "work", "money", "community"], more: ["homes", "setup"] });
   });
 
-  it("a phone never lists Messages: below 1024px it is the header's button and slide-over", () => {
+  it("keeps Messages out of the phone's slots and More: it has its own place in the pill", () => {
     expect(phoneAppSlots("admin", ["today", "work", "money", "community", "messages", "homes", "setup"])).toEqual({
       slots: ["today", "work", "money", "community"],
       more: ["homes", "setup"],
     });
     expect(phoneAppSlots("member", ["today", "messages"])).toEqual({ slots: ["today"], more: [] });
-  });
-
-  it("a phone lights Community on the Messages pages, as it did when channels lived there", () => {
-    expect(phoneTabFor("messages")).toBe("community");
-    expect(phoneTabFor("money")).toBe("money");
-    expect(phoneTabFor(null)).toBeNull();
-    // An admin's Community is a tab, so the channels pages light it.
-    const { slots } = phoneAppSlots("admin", ["today", "work", "money", "community", "messages", "homes", "setup"]);
-    expect(slots).toContain(phoneTabFor("messages"));
   });
 });

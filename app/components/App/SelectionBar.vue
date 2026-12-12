@@ -97,7 +97,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 </template>
 
 <style scoped>
-/* Above the tab bar (its measured height, --app-dock-h, and its 1rem offset)
+/* Above the app pill (--app-dock-h: its height and offset)
    and the home indicator, as the pinned composer sits. Chrome, so a solid
    surface. Below the slide-overs (60) and sheets (70). */
 .app-selection-bar {
@@ -105,7 +105,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   z-index: 45;
   left: 0.75rem;
   right: 0.75rem;
-  bottom: calc(var(--app-dock-h, 4.5rem) + 1.5rem + var(--safe-bottom, 0px));
+  bottom: calc(var(--app-dock-h, 5.5rem) + 0.5rem + var(--safe-bottom, 0px));
   display: flex;
   align-items: center;
   gap: 0.5rem;

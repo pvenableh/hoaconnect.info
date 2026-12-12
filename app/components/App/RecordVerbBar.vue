@@ -34,7 +34,7 @@ defineProps<{ verb?: RecordVerb | null; more?: HeaderMoreItem[] }>();
 .app-record-verb-bar {
   position: sticky;
   z-index: 5;
-  bottom: calc(var(--app-dock-h, 4.5rem) + 1.5rem + var(--safe-bottom, 0px));
+  bottom: calc(var(--app-dock-h, 5.5rem) + 0.5rem + var(--safe-bottom, 0px));
   display: flex;
   gap: 0.5rem;
   margin-top: 1.5rem;

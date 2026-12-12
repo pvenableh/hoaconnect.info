@@ -49,7 +49,7 @@ describe("shell hit areas", () => {
 
   it("each rail chip's link reaches the target minimum, and magnification only scales the chip", () => {
     const src = readFileSync("app/components/App/Rail.vue", "utf8");
-    const item = src.match(/\.app-rail__item\s*\{[^}]*\}/)?.[0] ?? "";
+    const item = src.match(/^\.app-rail__item\s*\{[^}]*\}/m)?.[0] ?? "";
     expect(item).toMatch(/min-width:\s*var\(--target-min/);
     expect(item).toMatch(/min-height:\s*var\(--target-min/);
     // Off for a finger and under reduced motion; the link only slides (translate).
@@ -71,12 +71,11 @@ describe("shell hit areas", () => {
     // --target-min) sized to the box, with the shortcut in its tooltip only.
     expect(nav.match(/@click="spotlight\.open\(\)"/g)).toHaveLength(1);
     expect(nav).toMatch(/class="[^"]*header-pill[^"]*app-nav__search/);
-    expect(nav).toMatch(/\.header-pill\.app-nav__search,\s*\.header-pill\.app-nav__msg\s*\{[^}]*width:\s*var\(--chrome-btn\)/);
+    expect(nav).toMatch(/\.header-pill\.app-nav__search\s*\{[^}]*width:\s*var\(--chrome-btn\)/);
     expect(nav).toMatch(/aria-keyshortcuts="Meta\+K/);
     expect(nav).not.toMatch(/header-pill--wide/);
-    // Messages: one button, below 1024px only.
-    expect(nav.match(/@click="channelsPanel\.open\(\)"/g)).toHaveLength(1);
-    expect(nav).toMatch(/class="[^"]*lg:hidden[^"]*app-nav__msg/);
+    // Messages is in the app pill at every width, never a header button.
+    expect(nav).not.toMatch(/data-messages-trigger|useChannelsPanel|useChannelUnread/);
 
     const create = readFileSync("app/components/App/CreateMenu.vue", "utf8");
     expect(create).toMatch(/\.header-pill\.create-menu\s*\{[^}]*width:\s*var\(--chrome-btn/);

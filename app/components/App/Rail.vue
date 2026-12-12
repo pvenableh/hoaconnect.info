@@ -1,11 +1,15 @@
 <script setup lang="ts">
-// The desktop app rail (1024px and up): Earnest's floating dock pill, fixed at
-// the bottom centre. One icon chip per app with its name in a tooltip; Setup
-// sits last, after a hairline. Presentational: useCalmShell supplies the items.
-// Left and Right move between apps; Home and End jump.
+// The app bar at every width: Earnest's floating dock pill, fixed at the bottom
+// centre. One icon chip per app with its name in a tooltip; Setup sits last,
+// after a hairline. Below 1024px (`compact`) it holds the phone's app slots,
+// Messages and More: a tap on an app with several pages asks for its page list
+// instead of navigating. At every width the pill's height plus its offset goes
+// into --app-dock-h (0 while it is away), so pages, toasts and bars stop above
+// it. Presentational: useCalmShell supplies the
+// items. Left and Right move along the pill; Home and End jump.
 //
-// Dock magnification (ported from Earnest's App/Rail.vue): with a mouse at
-// 980px and up the chips near the pointer grow (peak 1.65× within 160px) and
+// Dock magnification (ported from Earnest's App/Rail.vue): with a mouse, on the
+// wide rail, the chips near the pointer grow (peak 1.65× within 160px) and
 // their neighbours step aside. Off for touch, and under reduced motion. Only the
 // chip scales; the link (the hit target) slides with it at its own size, so no
 // target shrinks below --target-min.
@@ -17,14 +21,41 @@ import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/toolti
 const props = defineProps<{
   items: RailItem[];
   activeId?: NavAppId | null;
-  /** Slid off the bottom edge (Messages, useChannelsRail). Out of the tab order too. */
+  /** Slid off the bottom edge (Messages). Out of the tab order too. */
   away?: boolean;
+  /** Below 1024px: no magnification, apps open their page lists, More. */
+  compact?: boolean;
+  /** There are apps behind More (compact). */
+  hasMore?: boolean;
+  /** The open page belongs to one of them. */
+  moreActive?: boolean;
+  moreBadge?: number;
+  /** Apps with more than one page: tapping one opens its list (compact). */
+  listed?: NavAppId[];
 }>();
-const emit = defineEmits<{ select: [id: NavAppId] }>();
+const emit = defineEmits<{ select: [id: NavAppId]; open: [id: NavAppId]; more: [] }>();
 
 const main = computed(() => props.items.filter((i) => !i.foot));
 const foot = computed(() => props.items.filter((i) => i.foot));
-const groups = computed(() => [main.value, foot.value].filter((g) => g.length));
+const groups = computed(() => {
+  const all = [main.value, foot.value].filter((g) => g.length);
+  // Nothing but More to show: still a list to put it in.
+  return all.length || !props.compact || !props.hasMore ? all : [[]];
+});
+const count = (n: number) => (n > 99 ? "99+" : n);
+
+// Pages, toasts and bars stop above the pill: its height and its 0.75rem.
+const railEl = ref<HTMLElement | null>(null);
+const dockEl = computed(() => (props.away ? null : railEl.value));
+useChromeHeight(dockEl, "--app-dock-h", 0.75);
+
+// A one-page app is just a link: no one-item sheet. Messages is never listed.
+const opensList = (id: NavAppId) => !!props.compact && id !== "messages" && !!props.listed?.includes(id);
+function onTap(event: MouseEvent, id: NavAppId) {
+  if (!opensList(id) || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  emit("open", id);
+}
 
 // ── Magnification ──────────────────────────────────────────────────────────
 const MAGNIFY_QUERY =
@@ -33,15 +64,15 @@ const REACH = 160;
 const PEAK = 0.65;
 const CHIP = 32;
 
-const railEl = ref<HTMLElement | null>(null);
-const magnify = ref(false);
+const magnifyMatches = ref(false);
+const magnify = computed(() => magnifyMatches.value && !props.compact);
 const scales = ref<Record<string, number>>({});
 const shifts = ref<Record<string, number>>({});
 const grow = ref({ left: 0, right: 0 });
 
 let query: MediaQueryList | null = null;
 const syncMagnify = () => {
-  magnify.value = !!query?.matches;
+  magnifyMatches.value = !!query?.matches;
   if (!magnify.value) reset();
 };
 onMounted(() => {
@@ -112,7 +143,7 @@ const chipStyle = (id: string) => {
     <nav
       ref="railEl"
       class="app-rail chrome-float material-rail"
-      :class="{ 'app-rail--magnify': magnify, 'app-rail--away': away }"
+      :class="{ 'app-rail--magnify': magnify, 'app-rail--away': away, 'app-rail--compact': compact }"
       :style="pillStyle"
       aria-label="Apps"
       data-app-rail
@@ -132,14 +163,14 @@ const chipStyle = (id: string) => {
                   :class="{ 'app-rail__item--on': item.id === activeId }"
                   :style="linkStyle(item.id)"
                   :aria-current="item.id === activeId ? 'true' : undefined"
+                  :aria-haspopup="opensList(item.id) ? 'dialog' : undefined"
                   :data-rail-app="item.id"
+                  @click.capture="onTap($event, item.id)"
                   @click="emit('select', item.id)"
                 >
                   <span class="app-rail__chip" :style="chipStyle(item.id)">
                     <Icon :name="`lucide:${item.icon}`" class="app-rail__icon" aria-hidden="true" />
-                    <span v-if="item.badge" class="app-rail__badge" aria-hidden="true">{{
-                      item.badge > 99 ? "99+" : item.badge
-                    }}</span>
+                    <span v-if="item.badge" class="app-rail__badge" aria-hidden="true">{{ count(item.badge) }}</span>
                   </span>
                   <span class="sr-only">{{ item.label }}</span>
                   <span v-if="item.badge" class="sr-only">, {{ item.badge }} waiting</span>
@@ -149,6 +180,25 @@ const chipStyle = (id: string) => {
                 {{ item.label }}
               </AppTooltipContent>
             </Tooltip>
+          </li>
+          <li v-if="compact && hasMore && g === 0">
+            <!-- allow-raw-button: a cell of the pill, the same as its link siblings -->
+            <button
+              type="button"
+              class="app-rail__item"
+              :class="{ 'app-rail__item--on': moreActive }"
+              :aria-current="moreActive ? 'true' : undefined"
+              aria-haspopup="dialog"
+              data-rail-more
+              @click="emit('more')"
+            >
+              <span class="app-rail__chip">
+                <Icon name="lucide:ellipsis" class="app-rail__icon" aria-hidden="true" />
+                <span v-if="moreBadge" class="app-rail__badge" aria-hidden="true">{{ count(moreBadge) }}</span>
+              </span>
+              <span class="sr-only">More</span>
+              <span v-if="moreBadge" class="sr-only">, {{ moreBadge }} waiting</span>
+            </button>
           </li>
         </ul>
       </template>
@@ -201,6 +251,31 @@ const chipStyle = (id: string) => {
       transform 420ms var(--spring),
       opacity 300ms ease,
       visibility 0s 420ms;
+  }
+}
+/* Below 1024px: centred in the window, inside 1rem each side. Six 44px cells
+   fit 288px (320 wide) with a 2px gap and 6px at the pill's ends; from 360px
+   there is room to breathe. The cells never shrink. */
+.app-rail--compact {
+  max-width: calc(100vw - 2rem);
+  width: max-content;
+  padding: 0.25rem 6px;
+  gap: 2px;
+}
+.app-rail--compact .app-rail__list {
+  gap: 2px;
+}
+.app-rail--compact .app-rail__item {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (min-width: 360px) {
+  .app-rail--compact,
+  .app-rail--compact .app-rail__list {
+    gap: 4px;
+  }
+  .app-rail--compact {
+    padding: 0.375rem 0.5rem;
   }
 }
 .app-rail__list {

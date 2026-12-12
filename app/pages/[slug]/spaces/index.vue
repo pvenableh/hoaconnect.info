@@ -210,11 +210,11 @@ useHead({ title: "Spaces" });
   z-index: 3;
 }
 /* Below 768 px the map runs edge to edge from where it starts down to the tab
-   bar (its measured height, --app-dock-h, its 1rem offset and a breath); the
+   pill (--app-dock-h: its height and offset, and a breath); the
    negative margin takes back the page's own bottom padding beyond that. */
 @media (max-width: 767.98px) {
   .my-spaces-bleed {
-    height: max(16rem, calc(100dvh - var(--bleed-top) - var(--app-dock-h, 4.5rem) - 1.5rem - var(--safe-bottom, 0px)));
+    height: max(16rem, calc(100dvh - var(--bleed-top) - var(--app-dock-h, 5.5rem) - 0.5rem - var(--safe-bottom, 0px)));
     margin-bottom: -2rem;
   }
   .my-spaces-bleed :deep(.space-map) {

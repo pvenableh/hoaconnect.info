@@ -98,9 +98,9 @@ const replyRows = computed(() => (isCompact.value ? 2 : 4));
   .support-reply {
     position: sticky;
     z-index: 5;
-    /* With the tab bar: its height, its 1rem offset and a breath. Without one
-       (no community in the URL, so often no bar): 0.75rem off the bottom. */
-    bottom: calc(var(--app-dock-h, -0.75rem) + 1.5rem + var(--safe-bottom, 0px));
+    /* With the app pill: its height and offset, and a breath. Without one (no
+       community in the URL, so often no pill): 0.75rem off the bottom. */
+    bottom: calc(var(--app-dock-h, 0.25rem) + 0.5rem + var(--safe-bottom, 0px));
     background: var(--theme-bg-elevated);
     box-shadow: var(--card-shadow);
   }

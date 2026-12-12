@@ -105,23 +105,8 @@ onMounted(() => membershipHats.load());
 // Per-org module toggles (gate optional member-facing nav links).
 const { isEnabled: isModuleEnabled } = useModules();
 
-// Messages is its own button in the header below 1024px, with its own badge
-// (Session 18, option A), and a rail app above it; the assistant opens from the avatar's menu (App/AccountMenu.vue,
-// plan §2.4 "One account menu"), and its waiting actions feed the avatar's
-// badge. Channels: admins, active board members, and any member invited into
-// at least one channel.
-const channelUnread = useChannelUnread();
-channelUnread.watchLive();
-onMounted(() => channelUnread.refresh());
-const channelsPanel = useChannelsPanel();
-const messagesBadge = computed(() => {
-  const n = channelUnread.total.value;
-  return n > 0 ? (n > 9 ? "9+" : String(n)) : null;
-});
-const messagesLabel = computed(() => {
-  const n = channelUnread.total.value;
-  return n > 0 ? `Messages, ${n} unread` : "Messages";
-});
+// The assistant opens from the avatar's menu (App/AccountMenu.vue, plan §2.4
+// "One account menu"), and its waiting actions feed the avatar's badge.
 // The assistant: staff only (admin / board / property manager). Its actions
 // awaiting review count toward the badge.
 const aiPendingCount = useAiPendingCount();
@@ -154,19 +139,11 @@ const spotlightShortcut = ref("Ctrl K");
 onMounted(() => {
   if (isMacPlatform()) spotlightShortcut.value = "⌘K";
 });
-const { hasChannelMembership, refresh: refreshChannelAccess } = useChannelAccess();
+// Messages shows in the app pill to anyone invited into a channel here
+// (useNavContext); this keeps that lookup fresh.
+const { refresh: refreshChannelAccess } = useChannelAccess();
 onMounted(refreshChannelAccess);
 watch(() => route.params.slug, refreshChannelAccess);
-const showChat = computed(
-  () =>
-    !!user.value &&
-    isOnOrgPage.value &&
-    isModuleEnabled("channels") &&
-    (isAdminOfCurrentDomain.value ||
-      isBoardMemberOfCurrentDomain.value ||
-      hasChannelMembership.value)
-);
-
 // Persistent "view as member" preview — an admin previewing the resident view
 // sees the member UI everywhere (not just the clean root).
 const { isPreviewingMember } = useViewAs();
@@ -310,37 +287,13 @@ const userAvatarUrl = computed(() => {
       >
         <!-- Left: the community's round mark, at every width (a phone has no
              other way to switch). Off a community page it shows on a phone
-             only: the desktop's left cell carries the marketing links there.
-             Messages sits beside it below 1024px until the app bar takes it
-             (docs/plan-glass-shapes.md P4): a fourth control on the right
-             would leave a phone no room for a centred name. -->
+             only: the desktop's left cell carries the marketing links there. -->
         <div
           v-if="user"
           class="col-start-1 row-start-1 justify-self-start flex items-center gap-2"
           :class="{ 'md:hidden': isMainMarketingDomain }"
         >
           <OrgSelector />
-
-          <!-- Messages: its own door and its own badge (unread messages).
-               Opens the Channels slide-over. At 1024px and up it is a rail app
-               with its own page (plan-earnest-shell-parity P3), so the door
-               hides there. Client-only: the unread count and channel access
-               are client state. -->
-          <ClientOnly>
-            <button
-              v-if="showChat"
-              type="button"
-              class="inline-grid lg:hidden place-items-center header-pill app-nav__msg"
-              :class="{ 'is-active': channelsPanel.isOpen.value }"
-              :aria-label="messagesLabel"
-              :aria-expanded="channelsPanel.isOpen.value"
-              data-messages-trigger
-              @click="channelsPanel.open()"
-            >
-              <Icon name="i-lucide-messages-square" class="size-5" />
-              <span v-if="messagesBadge" class="app-nav__badge text-[0.625rem]" aria-hidden="true">{{ messagesBadge }}</span>
-            </button>
-          </ClientOnly>
         </div>
 
         <!-- Marketing Nav Links - Show on main marketing domain (even if logged in) -->
@@ -506,7 +459,7 @@ const userAvatarUrl = computed(() => {
    edge to edge under a side notch, its content inside a 0.75 / 1 / 1.5rem
    gutter (useChromeHeight measures it into --app-nav-h).
    `--chrome-btn` / `--chrome-face` are the chrome contract: the org switcher,
-   Messages, "+", search and the avatar share a 34px box with a 28px face
+   "+", search and the avatar share a 34px box with a 28px face
    inside it (OrgSelector, App/CreateMenu, App/AccountMenu read them). */
 .app-nav {
   --chrome-btn: 34px;
@@ -698,25 +651,21 @@ const userAvatarUrl = computed(() => {
   }
 }
 
-/* Search and Messages are Earnest's chrome glyphs: no fill, no rim, in the
-   shared --chrome-btn box, so they stay quieter than the avatar. The header
-   pill's ::after keeps the --target-min hit area (44px to a finger). */
-.header-pill.app-nav__search,
-.header-pill.app-nav__msg {
+/* Search is Earnest's chrome glyph: no fill, no rim, in the shared
+   --chrome-btn box, so it stays quieter than the avatar. The header pill's
+   ::after keeps the --target-min hit area (44px to a finger). */
+.header-pill.app-nav__search {
   width: var(--chrome-btn);
   height: var(--chrome-btn);
   background: transparent;
   box-shadow: none;
 }
-.header-pill.app-nav__search:hover,
-.header-pill.app-nav__msg:hover {
+.header-pill.app-nav__search:hover {
   color: var(--theme-text-primary);
   background: transparent;
   box-shadow: none;
 }
-.header-pill.app-nav__search:focus-visible,
-.header-pill.app-nav__msg:focus-visible,
-.header-pill.app-nav__msg.is-active {
+.header-pill.app-nav__search:focus-visible {
   box-shadow: 0 0 0 2px var(--theme-accent-primary);
 }
 .app-nav__kbd {
@@ -727,30 +676,5 @@ const userAvatarUrl = computed(() => {
   color: var(--theme-text-tertiary);
   font-family: inherit;
   font-weight: 600;
-}
-
-/* Messages: the badge sits on the glyph's corner, like the avatar's. */
-.app-nav__badge {
-  position: absolute;
-  top: -0.25rem;
-  right: -0.375rem;
-  min-width: 1.125rem;
-  height: 1.125rem;
-  padding: 0 0.3125rem;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  background: var(--destructive);
-  color: var(--destructive-foreground);
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: 0 0 0 2px var(--theme-bg-elevated);
-  pointer-events: none;
-  animation: badge-pop var(--motion-base, 240ms) var(--spring) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .app-nav__badge {
-    animation: none;
-  }
 }
 </style>

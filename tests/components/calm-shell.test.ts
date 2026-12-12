@@ -7,7 +7,6 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { mount } from "@vue/test-utils";
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, Teleport, watch } from "vue";
-import TabBar from "../../app/components/App/TabBar.vue";
 import PageListSheet from "../../app/components/App/PageListSheet.vue";
 import { appPagesFor, phoneAppSlots, type NavContext } from "../../core/shared/nav/registry";
 import { activePage, floorGroups, railItems, stripFit } from "../../core/shared/nav/shell";
@@ -208,54 +207,84 @@ describe("AppFloorStrip", () => {
   });
 });
 
-describe("AppTabBar", () => {
-  const apps = items.slice(0, 2);
-
-  it("marks the open app, and asks for its pages when it is tapped again", async () => {
-    wrapper = mount(TabBar, { props: { items: apps, activeId: "money", hasMore: true }, global });
-    expect(wrapper.find('[data-tab-app="money"]').attributes("aria-current")).toBe("true");
-    expect(wrapper.find('[data-tab-app="today"]').attributes("aria-current")).toBeUndefined();
-    await wrapper.find('[data-tab-app="today"]').trigger("click");
-    expect(wrapper.emitted("open")).toBeUndefined();
-    await wrapper.find('[data-tab-app="money"]').trigger("click");
-    expect(wrapper.emitted("open")).toEqual([["money"]]);
-    await wrapper.find("[data-tab-more]").trigger("click");
-    expect(wrapper.emitted("more")).toHaveLength(1);
-  });
+describe("AppRail below 1024px", () => {
+  const railGlobal = { stubs: { ...global.stubs, AppTooltipContent: true } };
+  const apps = [
+    items[0]!,
+    items[1]!,
+    { id: "messages" as const, label: "Messages", icon: "messages-square", to: "/demo/admin/channels", badge: 3 },
+  ];
+  const pill = (props: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    mount(Rail, { props: { items: apps, compact: true, ...props }, global: railGlobal, ...extra });
+  const app = (id: string) => wrapper!.find(`[data-rail-app="${id}"]`);
 
   it("opens a listed app's pages from any tab, so every page is two taps away", async () => {
-    wrapper = mount(TabBar, { props: { items: apps, activeId: "money", listed: ["today"] }, global });
-    expect(wrapper.find('[data-tab-app="today"]').attributes("aria-haspopup")).toBe("dialog");
-    await wrapper.find('[data-tab-app="today"]').trigger("click");
+    wrapper = pill({ activeId: "money", listed: ["today", "messages"] });
+    expect(app("money").attributes("aria-current")).toBe("true");
+    expect(app("today").attributes("aria-haspopup")).toBe("dialog");
+    await app("today").trigger("click");
     expect(wrapper.emitted("open")).toEqual([["today"]]);
-    await wrapper.find('[data-tab-app="today"]').trigger("click", { metaKey: true });
+    await app("today").trigger("click", { metaKey: true });
     expect(wrapper.emitted("open")).toHaveLength(1);
-    // Money is open but has one page: its tab is a plain link, no one-item sheet.
-    expect(wrapper.find('[data-tab-app="money"]').attributes("aria-haspopup")).toBeUndefined();
-    await wrapper.find('[data-tab-app="money"]').trigger("click");
+    // Money is open but has one page: its chip is a plain link, no one-item sheet.
+    expect(app("money").attributes("aria-haspopup")).toBeUndefined();
+    await app("money").trigger("click");
     expect(wrapper.emitted("open")).toHaveLength(1);
   });
 
-  it("moves with Left, Right, Home and End, More included", async () => {
-    wrapper = mount(TabBar, { props: { items: apps, hasMore: true }, global, attachTo: document.body });
-    (wrapper.find('[data-tab-app="today"]').element as HTMLElement).focus();
-    await key('[data-tab-app="today"]', "ArrowLeft");
-    expect(document.activeElement?.hasAttribute("data-tab-more")).toBe(true);
-    await key("[data-tab-more]", "Home");
+  it("goes straight to Messages, with its own unread count and no sheet", async () => {
+    wrapper = pill({ listed: ["messages"], hasMore: true, moreBadge: 2 });
+    expect(app("messages").attributes("aria-haspopup")).toBeUndefined();
+    await app("messages").trigger("click");
+    expect(wrapper.emitted("open")).toBeUndefined();
+    expect(app("messages").find(".app-rail__badge").text()).toBe("3");
+    expect(app("messages").findAll(".sr-only").map((n) => n.text())).toEqual(["Messages", ", 3 waiting"]);
+    expect(wrapper.find("[data-rail-more] .app-rail__badge").text()).toBe("2");
+  });
+
+  it("puts More last, asks for it, and marks it when the page sits behind it", async () => {
+    wrapper = pill({ hasMore: true });
+    const cells = wrapper.findAll("a, button");
+    expect(cells.at(-1)!.attributes("data-rail-more")).toBeDefined();
+    expect(cells.at(-2)!.attributes("data-rail-app")).toBe("messages");
+    await wrapper.find("[data-rail-more]").trigger("click");
+    expect(wrapper.emitted("more")).toHaveLength(1);
+    await wrapper.setProps({ moreActive: true });
+    expect(wrapper.find("[data-rail-more]").attributes("aria-current")).toBe("true");
+  });
+
+  it("has no More when every app fits, and none on the wide rail", async () => {
+    wrapper = pill({});
+    expect(wrapper.find("[data-rail-more]").exists()).toBe(false);
+    await wrapper.setProps({ hasMore: true, compact: false });
+    expect(wrapper.find("[data-rail-more]").exists()).toBe(false);
+    expect(wrapper.find('[data-rail-app="today"]').attributes("aria-haspopup")).toBeUndefined();
+  });
+
+  it("moves with Left and Right, More included", async () => {
+    wrapper = pill({ hasMore: true }, { attachTo: document.body });
+    (app("today").element as HTMLElement).focus();
+    await key('[data-rail-app="today"]', "ArrowLeft");
+    expect(document.activeElement?.hasAttribute("data-rail-more")).toBe(true);
+    await key("[data-rail-more]", "Home");
     expect(focused()).toBe("/demo");
-    await key('[data-tab-app="today"]', "ArrowRight");
-    expect(focused()).toBe("/demo/admin/payments");
   });
 
-  it("drops More when every app fits, and marks it when the page sits behind it", async () => {
-    wrapper = mount(TabBar, { props: { items: apps }, global });
-    expect(wrapper.find("[data-tab-more]").exists()).toBe(false);
-    await wrapper.setProps({ hasMore: true, moreActive: true });
-    expect(wrapper.find("[data-tab-more]").attributes("aria-current")).toBe("true");
+  // Vitest drops scoped CSS, so the size contract is read from the source: six
+  // 44px cells, 2px apart, 6px at the ends: 286px, inside a 320px window's 288.
+  it("keeps six 44px targets inside a 320px window, without magnification", () => {
+    const rail = readFileSync("app/components/App/Rail.vue", "utf8");
+    const rule = (selector: string) => rail.split(`\n${selector} {`)[1]!.split("\n}")[0]!;
+    expect(rule(".app-rail--compact .app-rail__item")).toContain("min-width: 44px;");
+    expect(rule(".app-rail--compact .app-rail__item")).toContain("min-height: 44px;");
+    expect(rule(".app-rail--compact")).toContain("max-width: calc(100vw - 2rem);");
+    expect(rule(".app-rail--compact")).toContain("padding: 0.25rem 6px;");
+    expect(rule(".app-rail--compact")).toContain("gap: 2px;");
+    expect(rail).toContain("const magnify = computed(() => magnifyMatches.value && !props.compact);");
   });
 
   it("gives each role its apps, the rest behind More", () => {
-    const all = ["today", "work", "money", "community", "homes", "setup"] as const;
+    const all = ["today", "work", "money", "community", "messages", "homes", "setup"] as const;
     expect(phoneAppSlots("admin", all)).toEqual({
       slots: ["today", "work", "money", "community"],
       more: ["homes", "setup"],
