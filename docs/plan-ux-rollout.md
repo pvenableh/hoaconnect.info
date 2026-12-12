@@ -1338,3 +1338,90 @@ tests. The demo has no treasurer login; the board persona holds `money:enter`, s
 - New shared pieces: `PaymentWhoPaid`, `PaymentRemindSheet`, `whoPaid` / `chargeRun` / `remindConfirm` /
   `dollars` (`core/shared/money/who-paid.ts`), `ExpensesRowMore` (`expenseVerbs`), `ExpensesRecordSheet`.
 - Nothing in the code blocks wave 11.
+
+### Wave 11 (2026-12-12)
+
+**Commits.** `924dc5f6` W11.1 · `9ec3047b` W11.2 · `a47f33f5` W11.3 · `c6a7650e` W11.4 · `a83129c0` W11.5 · this
+commit W11.6. W11.3, W11.4 and W11.5 were built by subagents in parallel (one writer per file) beside W11.1
+and W11.2, then reviewed and committed here in order.
+
+**What landed.**
+- W11.1: Meetings (admin and manager) leads with `MeetingsNextMeeting`: when, where, the RSVP count, the
+  first five agenda items, and Send Reminder, Edit, Delete; a draft says residents can't see it.
+  `MeetingsReminderSheet` names the audience and the recipient count, and its Send confirms "Remind 2
+  members?" before anything goes out. On a phone the other meetings are grouped rows that open the edit
+  sheet (Delete in its footer), the year strip folds (`AppPhoneFold`), and the minutes read-only with
+  "Write minutes on a computer · Copy link". Rules in `core/shared/meetings/reminder.ts` (`nextMeeting`,
+  `canRemind`, `reminderRecipients`, `boardIdsOn`, `reminderConfirm`, `reminderDraft`).
+- W11.2: a project's tasks (`ProjectsTaskList`) and a team's tasks are `TasksTaskRow` swipe rows on a phone
+  with `useTaskQuickDone` (Done at once, written after the 6 s Undo window); subtasks indent (`depth`).
+  Projects are grouped rows; the board and org timeline render at the desk only; New and Edit project are
+  sheets at every width. A project's Timeline tab is desk-only on phones ("Work the timeline on a
+  computer · Copy link"). Teams are grouped rows with New team in a sheet; a team's roster has Make lead
+  and Remove in each row's ⋯. Both record pages moved onto `AppPageHeader`.
+- W11.3: Responsibilities on a phone is the list only (W5.3 phone row; a row's ⋯ assigns, hands over or
+  adds a holder through the holder sheet a drop opens; "Use the map on a computer · Copy link"). A job's
+  page pins Assign or Hand Over, the rest in ⋯, facts as grouped rows, history the latest three with Show
+  all. Boardroom leads with live meetings and the plan on the table, decision records as a grouped list
+  (`BoardroomMinutesList`). Activity: one Filter sheet with chips, figures in `AppPhoneFold`, recent
+  activity on the phone contract.
+- W11.4: Documents and Files browse as grouped rows with a ⋯ per file (`StoragePhoneFileRow`: Open, Share
+  or Copy link, Download, Rename, Delete confirmed); Upload takes one file in a sheet through
+  `DocumentsUploadOneForm` (moved out of the upload page, which now uses it too); "Organise files on a
+  computer · Copy link" stands in for the categories manager, bulk move and batch edit.
+- W11.5: Spaces run on the phone contract with the existing space sheet (Assign, Release) and one Filter
+  sheet; New map desk-only. Vendors and management settings: grouped rows, edit sheets, inline grant
+  switches, preset and routing sheets. Leads: `New · Handled · All`, rows with age and a status dot,
+  `LeadsLeadSheet` with Call · Text · Email and Mark handled / Reopen; no swipe.
+
+**Checks.**
+- Per step: the step's tests (`meetings-reminder`, `meetings-admin-phone`, `projects-teams-phone`, `tasks`,
+  `resident-projects`, `responsibilities-phone`, `boardroom-phone`, `admin-activity-phone`, the
+  responsibilities, activity, panel and slide-over suites, `documents-phone`, `storage-phone`,
+  `member-documents`, `sheet-form-buttons`, `leads-phone`, `spaces-run-phone`,
+  `property-management-phone`, the space and vendor suites) and `audit:all` (29 green at each commit).
+- Wave check: full suite 624 files / 9,861 tests pass at the first run; `nuxt typecheck` clean. A server
+  file was touched afterwards so the dev server rebuilds.
+
+**Not checked: the browser walk and `check:phone`.** As in waves 9 and 10, opening the browser pane needs
+the owner's approval at the computer and none came over Remote Control (one try), and the dev server was
+not running, so `check:phone` could not run either. Not walked: admin and manager at 375 (the next
+meeting, Send reminder up to its confirm, a project task swiped done then Undo, uploading one document),
+the 1440 desk by keyboard, reduced motion, the 4× CPU-throttled walk. Every flow above is covered only by
+component tests. No email was sent and nothing in the demo data changed.
+
+**Baselines.** `page-h1` 18 → 16 (W11.2) → 15 (W11.5), `filter-pills` 3 → 2, `raw-buttons` 255 → 254 (W11.5).
+`empty-states` stays 42: `HEAD` counted 43 between W11.1 and W11.4 (the leads page's old bare empty line,
+already over before this wave), and W11.5 removed it.
+
+**Deviations.**
+- W11.1: there is no meeting reminder route. The reminder is a private, essential-class `reminder` email
+  through the composer's save and send routes (`useEmailSystem`), as W10.1's Remind does, to the members
+  with an email whom the meeting's audience reaches (board seats counted on the meeting's day). Who it
+  reaches is read from `/api/org/communications/recipients` when the sheet first opens (one read, on
+  demand). Both routes need the Communications area: Send Reminder shows only to those who work it, and
+  the sheet says so on a 403. The next-meeting card shows at the desk too (phone-first, scaled up).
+- W11.2: `TasksTaskRow` gained `depth`; the project Timeline (Gantt) became desk-only on phones, which the
+  plan did not list; New and Edit project became sheets.
+- W11.3: Activity's recent list is an `AppDataTable` at the desk (it was a grouped list); `ResponsibilityPanel`
+  changed (the job's page).
+- W11.4: Share copies the document's own page link; no public link was added. The phone builds the
+  category list from the documents already read (no new reads). The extracted form's `defineExpose`
+  moved above its `await` (lint).
+- W11.5: spaces have no bookings in the data model, so there is nothing to approve; the phone leads with
+  spaces and who holds them. `BuildingAccessPage` is unchanged (its tabs are already rows). The leads
+  page's title is now "Leads" (the registry label, `page-title` gate).
+
+**For wave 12.**
+- The pre-commit audit reads the working tree, so a parallel lane's uncommitted work can hide a
+  regression in a commit (it hid `empty-states` here). Measure a commit's own counts from a `git archive`
+  of `HEAD` when lanes run side by side.
+- `AppDeskOnly` (W12.2) can fold the "… on a computer · Copy link" lines that now exist by hand: email
+  templates, reports, meeting minutes, the project timeline, the responsibilities map, documents
+  organising, space maps.
+- Still owed when the owner is at the computer: the wave 9, 10 and 11 browser walks and `check:phone`.
+- Phone uploads over 4 MB are refused (no client resize), now for documents as well as receipts.
+- New shared pieces: `MeetingsNextMeeting`, `MeetingsReminderSheet`, `core/shared/meetings/reminder.ts`,
+  `ResponsibilitiesRowMore`, `BoardroomMinutesList`, `DocumentsUploadOneForm`, `StoragePhoneFileRow`
+  (`phoneFileMeta`), `LeadsLeadSheet`, `PropertyManagementPresetSheet`, `PropertyManagementRoutingSheet`.
+- Nothing in the code blocks wave 12.
