@@ -30,8 +30,12 @@ import { findBoxes } from "./lib/audit-matchers";
  * are one surface of `.form-section` groups now, which also took one old one.
  *
  * 2026-11-16 — **22**: the SEO form's search preview sits flat, set off by a rule (−1).
+ *
+ * 2026-12-12 (UX rollout W12.1) — **4**: Organization › General is grouped rows
+ * with a sheet per field group, Reminders' rules are headed groups on one
+ * surface, and the brand mark's three stand-ins are tagged as the objects they are.
  */
-const BASELINE = 12;
+const BASELINE = 4;
 
 const SCOPE = [
   /^app\/components\/Settings\//,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Settings hub — the single, discoverable home for everything "configure the
-// org". Renders the shared AdminSectionHub with grouped cards.
+// org". Renders the shared AdminSectionHub as grouped rows (W12.1).
 import type { HubGroup } from "~/components/Admin/SectionHub.vue";
 
 const { buildOrgPath } = useOrgNavigation();

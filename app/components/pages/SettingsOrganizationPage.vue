@@ -11,9 +11,14 @@
       </div>
 
       <template v-else-if="organization">
+        <!-- On a phone the Settings hub is the list of sections (W12.1), so this
+             page shows the one section it was opened on, with Settings to go
+             back; the desk keeps the tab line. -->
         <AppPageHeader
-          title="Organization"
-          description="Identity, branding, features, and billing for your community."
+          :title="phone ? activeLabel : 'Organization'"
+          :description="phone ? undefined : 'Identity, branding, features, and billing for your community.'"
+          :back-to="phone ? buildOrgPath('/admin/settings') : undefined"
+          :back-label="phone ? 'Settings' : undefined"
         >
           <template #actions>
             <AppButton variant="outline" @click="navigateToOrg('/admin/settings/domains')">
@@ -24,6 +29,7 @@
         </AppPageHeader>
 
         <AppTabLine
+          v-if="!phone"
           v-model="activeTab"
           :items="tabItems"
           label="Settings sections"
@@ -113,7 +119,8 @@
 import type { HoaOrganization, BlockSetting } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { featureOn } from "#core/shared/finance/levels";
-const { navigateToOrg } = useOrgNavigation();
+const { navigateToOrg, buildOrgPath } = useOrgNavigation();
+const phone = usePhoneLayout();
 const { patchActiveHoa } = useActiveHoa();
 
 // Track client-side hydration
@@ -162,6 +169,8 @@ const activeTab = useTabQuery({
   values: allTabs.map((t) => t.id),
   fallback: "general",
 });
+
+const activeLabel = computed(() => allTabs.find((t) => t.id === activeTab.value)?.label ?? "Organization");
 
 // Organization data
 const organization = ref<HoaOrganization | null>(null);

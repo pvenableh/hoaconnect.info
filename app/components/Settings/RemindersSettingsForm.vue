@@ -25,15 +25,21 @@
             <p class="text-xs text-muted-foreground">"Due tomorrow" means your tomorrow. The notification digest uses it too.</p>
           </div>
         </div>
-      </CardContent>
-    </AppCard>
 
-    <AppCard v-for="rule in REMINDER_RULES" :key="rule" :data-testid="`reminder-rule-${rule}`">
-      <div class="p-6 space-y-1.5">
+        <!-- One surface (settings-boxes, W12.1): each rule is a headed group
+             set off by a rule, not a card of its own. -->
+        <section
+          v-for="rule in REMINDER_RULES"
+          :key="rule"
+          class="mt-6 space-y-4 border-t pt-5"
+          :aria-labelledby="`reminder-rule-title-${rule}`"
+          :data-testid="`reminder-rule-${rule}`"
+        >
+        <div class="space-y-1.5">
         <div class="flex items-start justify-between gap-4">
           <div class="space-y-1">
-            <CardTitle>{{ RULE_LABELS[rule] }}</CardTitle>
-            <CardDescription>{{ RULE_GUIDE[rule].summary }}</CardDescription>
+            <h3 :id="`reminder-rule-title-${rule}`" class="type-card">{{ RULE_LABELS[rule] }}</h3>
+            <p class="type-meta">{{ RULE_GUIDE[rule].summary }}</p>
           </div>
           <AppSwitch
             v-model="form.rules[rule].enabled"
@@ -43,8 +49,7 @@
           />
         </div>
         <p v-if="approvalNote(rule)" class="text-xs text-muted-foreground">{{ approvalNote(rule) }}</p>
-      </div>
-      <CardContent class="space-y-4">
+        </div>
         <div class="space-y-2">
           <p class="text-sm font-medium">Send</p>
           <label
@@ -67,7 +72,7 @@
           Include tenants (the billed member and owners are always included)
         </label>
 
-        <details class="group rounded-md border px-3 py-2">
+        <details class="group">
           <summary class="cursor-pointer text-sm font-medium">Use your own wording</summary>
           <div class="space-y-3 pt-3">
             <div class="space-y-1.5">
@@ -85,6 +90,7 @@
             </p>
           </div>
         </details>
+        </section>
       </CardContent>
     </AppCard>
 
