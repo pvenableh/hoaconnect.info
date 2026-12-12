@@ -707,6 +707,8 @@ export async function completeBooking(
      */
     online?: OnlineBooking;
     amountCents?: number;
+    /** The charges an online payment pays, when more than its `charge_ids` (pay ahead's months, spec-payments-owner §2.9.2). */
+    chargeIds?: string[];
   },
 ): Promise<
   | { mode: "none" | "already" | "backfilled" }
@@ -739,7 +741,7 @@ export async function completeBooking(
       memberId: idOf(tx.member),
       date: input.date ?? backfillDate(tx),
       amountCents: input.amountCents ?? cents(tx.amount),
-      chargeIds: input.charges ? input.charges.map((c) => String(c.id)) : chargeIdsOf(tx),
+      chargeIds: input.charges ? input.charges.map((c) => String(c.id)) : (input.chargeIds ?? chargeIdsOf(tx)),
       ...(input.charges ? { charges: input.charges } : {}),
       ...(input.online && !input.lines ? { online: input.online } : {}),
       ...(input.order ? { order: input.order } : {}),

@@ -54,7 +54,9 @@ import webpush from "web-push";
 // Reused app modules — imported by RELATIVE path (the `#core` alias is Nuxt-only).
 import {
   chargesDueForPeriod,
-  chargeKey,
+  existingScheduleKeys,
+  scheduleLinks,
+  type ScheduleChargeRow,
   lateFeesToApply,
   planAutopay,
   type AutopayHistory,
@@ -74,6 +76,7 @@ import type { CardFunding, Quote } from "../core/shared/billing/quote";
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
+import { duesDedupeKey } from "../core/shared/billing/pay-ahead";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
 import {
   asApplyOrder,
@@ -268,29 +271,16 @@ interface RunCounts {
 // ── 1. Generate ─────────────────────────────────────────────────────────────
 
 /**
- * Links for a schedule: the org's hoa_member_units rows, narrowed by the
- * schedule's audience ({ all: true } or { units: [ids] }) and, for a legacy
- * per-member schedule, by its `member`.
+ * Links for a schedule (engine.ts `scheduleLinks`: audience and legacy member).
  *
  * `unit_rate` for per_unit_rate schedules: hoa_units carries no rate field
  * yet, so every unit rates 1 (the schedule amount, per unit). Adding a unit
  * field is a schema change; the worker will read it from here once it exists.
  */
-function linksFor(schedule: any, links: BillableLink[]): BillableLink[] {
-  const audience = schedule.audience && typeof schedule.audience === "object" ? schedule.audience : null;
-  const units: string[] | null = Array.isArray(audience?.units) ? audience.units.map(String) : null;
-  const member = id(schedule.member);
-  return links.filter((l) => (!units || units.includes(l.unit)) && (!member || l.member === member));
-}
+const linksFor = (schedule: any, links: BillableLink[]): BillableLink[] => scheduleLinks(schedule, links);
 
 function existingKeysFor(charges: ChargeRow[], schedulesById: Map<string, any>): Set<string> {
-  const keys = new Set<string>();
-  for (const c of charges) {
-    if (c.source !== "schedule" || !c.source_id || !c.unit || !c.period_start) continue;
-    const split = schedulesById.get(c.source_id)?.amount_source === "ownership_pct";
-    keys.add(chargeKey(c.source_id, id(c.unit)!, c.period_start.slice(0, 7), split ? c.member : null));
-  }
-  return keys;
+  return existingScheduleKeys(charges as ScheduleChargeRow[], (sid) => schedulesById.get(sid)?.amount_source === "ownership_pct");
 }
 
 async function generate(org: OrgRow, schedules: any[], funds: any[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
@@ -311,6 +301,7 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
     if (!drafts.length) continue;
 
     let newest = s.last_generated_period ?? "";
+    let made = 0;
     for (const d of drafts) {
       const row = {
         status: "active",
@@ -329,10 +320,22 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
         source: d.source,
         source_id: d.source_id,
         fund: target.fund,
+        // The worker's key, as pay ahead writes it (spec-payments-owner §2.9.1):
+        // a pay-ahead booking and this run racing on one month make one charge.
+        ...(fundsDedupeKeysOn() ? { dedupe_key: duesDedupeKey(d.key) } : {}),
       };
-      const created = await insert("payment_requests", row);
+      let created: { id: string } | null;
+      try {
+        created = await insert("payment_requests", row);
+      } catch (e) {
+        if (!isRecordNotUnique(e)) throw e;
+        existingKeys.add(d.key);
+        console.log(`   ${d.title} · unit ${d.unit} was made a moment ago (a pay-ahead payment) — skipped`);
+        continue;
+      }
       inserted.push({ ...(row as any), id: created?.id ?? `dry:${d.key}` });
       existingKeys.add(d.key);
+      made++;
       counts.charges++;
       counts.chargesAmount += d.amount;
       if (d.period > newest) newest = d.period;
@@ -341,7 +344,7 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
 
     await patch("payment_schedules", s.id, {
       last_generated_period: newest,
-      total_payments_generated: Number(s.total_payments_generated ?? 0) + drafts.length,
+      total_payments_generated: Number(s.total_payments_generated ?? 0) + made,
       last_payment_gnerated_at: new Date().toISOString(),
     });
     console.log(`   schedule "${s.title}" → last_generated_period ${newest}`);
@@ -996,8 +999,10 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   charges.push(...generated);
   await applyHeldCredit(org, funds, charges);
   // Bank payments still clearing (`pending`, spec-payments-exact §3): their charges get no late fee and no autopay.
+  // A month a pay-ahead bank payment is paying (§2.9.6) is on its way too, once posted.
   const onTheirWay = chargesOnTheirWay(
     await items("payment_transactions", { filter: { organization: { _eq: org.id }, status: { _eq: "pending" } }, fields: [...PENDING_TX_FIELDS], limit: -1 }),
+    charges,
   );
   // A charge waiting on an autopay notice is due but not late (spec §4): it joins the clearing set for late fees and the overdue flip.
   const autopayState = await loadAutopay(org, charges.filter((c) => c.source !== "quickbooks"));

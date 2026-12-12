@@ -7,6 +7,7 @@
  */
 import { cents } from "./charge-corrections";
 import { pendingOf, type PendingTx } from "./my-account";
+import { aheadCentsOf } from "../billing/pay-ahead";
 import { countsInBalance, isMirroredAllocation } from "../quickbooks/owner-view";
 import { buildStatement, type AllocRow, type Statement, type StatementCharge } from "../receivables/statement";
 import { formatCalendarDay } from "../calendar-day";
@@ -134,12 +135,15 @@ export function ownerBalanceFromRows(
     notYetDueCents += owes;
     if (!notYetDueDay || due < notYetDueDay) notYetDueDay = due;
   }
+  const aheadOf = new Map(rows.pending.map((t) => [String(t.id), aheadCentsOf(t.metadata)]));
   return ownerBalance({
     statement,
     notYetDueCents,
     notYetDueDay,
     everCharged: rows.charges.some((c) => !["draft", "canceled"].includes(String(c.status ?? ""))),
-    pending: pendingOf(rows.pending).map((p) => ({ amountCents: cents(p.amount), feeCents: 0 })),
+    // A pay-ahead payment clearing pays months not posted yet (spec-payments-owner
+    // §2.9.6): that part is left out, or it would read as credit to come.
+    pending: pendingOf(rows.pending).map((p) => ({ amountCents: cents(p.amount), feeCents: aheadOf.get(p.transactionId) ?? 0 })),
     quickbooks: rows.quickbooks,
     ...when,
   });

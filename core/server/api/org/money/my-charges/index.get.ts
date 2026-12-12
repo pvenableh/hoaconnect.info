@@ -55,7 +55,7 @@ import { allocRowOf, statementChargeOf } from "#core/shared/money/statement-rows
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining",
   "due_date", "paid_at", "reminder_sent_at", "organization", "member", "fund.id", "fund.name", "date_created",
-  "source_id", "unit.id", "unit.unit_number",
+  "source_id", "unit.id", "unit.unit_number", "period_start",
 ];
 
 const OPEN = new Set(["active", "overdue", "partially_paid"]);
@@ -169,9 +169,11 @@ export default defineEventHandler(async (event) => {
     },
     { today: now.slice(0, 10), now },
   );
+  // A month a pay-ahead bank payment is paying, once posted, reads on its way (spec-payments-owner §2.9.6).
+  const ownOnTheirWay = chargesOnTheirWay((pending ?? []) as any[], own);
   return {
     balance,
-    charges: [...own.map((c) => view(c, covers, chargesOnTheirWay((pending ?? []) as any[]), ownUnit(c))), ...(memberId && managing.length ? await managedCharges(String(memberId)) : [])],
+    charges: [...own.map((c) => view(c, covers, ownOnTheirWay, ownUnit(c))), ...(memberId && managing.length ? await managedCharges(String(memberId)) : [])],
     credit,
     quickbooks_leads: lead,
     demo: orgRow?.is_demo === true,
@@ -211,7 +213,7 @@ export default defineEventHandler(async (event) => {
       },
       pending: pendingSpec({ _in: ids }),
     });
-    const onTheirWay = chargesOnTheirWay((theirs.pending ?? []) as any[]);
+    const onTheirWay = chargesOnTheirWay((theirs.pending ?? []) as any[], (theirs.charges ?? []) as any[]);
     return owners.flatMap((o) => {
       const rows = ((theirs.charges ?? []) as any[]).filter((c) => String(c.member?.id ?? c.member) === o.memberId);
       const held = creditOf(o.memberId, (theirs.allocations ?? []) as any[]);
