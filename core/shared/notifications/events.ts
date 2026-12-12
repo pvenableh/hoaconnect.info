@@ -75,6 +75,8 @@ export interface NotifyEventInput {
   item: Record<string, any>;
   /** The community's IANA time zone, for the times an email states. */
   timeZone?: string;
+  /** `timeZone` is a person's own, not the community's: a time names it ("4:00 PM PST"). */
+  ownZone?: boolean;
   /** Fallback when the row's own id field is absent. */
   itemId: string;
 }
@@ -186,7 +188,7 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
     case "hoa_meetings": {
       if (!item.is_published) return null;
       const label = MEETING_TYPE_LABELS[String(item.type || "")] || "Meeting";
-      const when = formatMeetingDate(item.meeting_date, input.timeZone);
+      const when = formatMeetingDate(item.meeting_date, input.timeZone, input.ownZone === true);
       return {
         email: meetingAnnouncementEmail(item, label, when),
         category: "meeting",
@@ -259,8 +261,8 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
   }
 }
 
-/** "Tue, Mar 4 at 6:00 PM", or "" when the date is missing or unparseable. */
-export function formatMeetingDate(value: unknown, timeZone?: string): string {
+/** "Tue, Mar 4 at 6:00 PM" ("… 3:00 PM PST" with `withZone`), or "" when the date is missing or unparseable. */
+export function formatMeetingDate(value: unknown, timeZone?: string, withZone = false): string {
   if (!value) return "";
   const d = new Date(String(value));
   if (Number.isNaN(d.getTime())) return "";
@@ -271,6 +273,7 @@ export function formatMeetingDate(value: unknown, timeZone?: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(withZone ? { timeZoneName: "short" as const } : {}),
   });
 }
 

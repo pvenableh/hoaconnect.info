@@ -35,6 +35,7 @@ import { kindOf } from "#core/shared/decisions/records";
 import { decisionResult, optionsOf } from "#core/shared/decisions/view";
 import { DECISION_FIELDS } from "./decision-reads";
 import { orgTimeZone } from "#core/shared/org-timezone";
+import { readMemberTimeZones } from "./member-time-zones";
 import {
   anyReminderEnabled,
   REMINDER_RULES,
@@ -1011,6 +1012,12 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
       }
 
       await Promise.all(tasks);
+      // Times in a meeting or vote email read on each person's own clock.
+      const timed = [
+        ...snap.meetings.flatMap((m) => m.audienceUserIds),
+        ...snap.polls.flatMap((p) => [...p.audienceUserIds, ...(p.ballot?.unitOwners.flatMap((u) => u.userIds) ?? [])]),
+      ];
+      if (timed.length) snap.memberTimeZones = await readMemberTimeZones(directus, timed, tz);
       return snap;
     },
 

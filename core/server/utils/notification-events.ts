@@ -28,6 +28,7 @@ import {
   type NotifyEventPlan,
 } from "#core/shared/notifications/events";
 import { notifyUsers } from "./notify";
+import { readMemberTimeZones } from "./member-time-zones";
 
 /** Per-collection field sets. Enough to route and to write the copy, no more. */
 const HYDRATE_FIELDS: Record<string, string[]> = {
@@ -156,13 +157,10 @@ export async function announceEvent(input: {
     }
   }
 
-  const plan = planNotifyEvent({
-    collection: input.collection,
-    action: input.action,
-    item,
-    itemId: input.itemId,
-    timeZone: item.organization && typeof item.organization === "object" ? orgTimeZone(item.organization) : undefined,
-  });
+  const communityZone = item.organization && typeof item.organization === "object" ? orgTimeZone(item.organization) : undefined;
+  const planIn = (timeZone: string | undefined, ownZone = false) =>
+    planNotifyEvent({ collection: input.collection, action: input.action, item, itemId: input.itemId, timeZone, ownZone });
+  const plan = planIn(communityZone);
   if (!plan) return { ok: false, reason: "not a notifiable change" };
 
   if (plan.once && (await alreadyAnnounced(plan))) {
@@ -172,21 +170,44 @@ export async function announceEvent(input: {
   const recipients = await resolveAudience(orgId, plan.audience, item);
   if (!recipients.length) return { ok: true, bell: 0, push: 0, email: 0 };
 
-  const counts = await notifyUsers({
-    organizationId: orgId,
-    recipientUserIds: recipients,
-    category: plan.category,
-    subject: plan.subject,
-    message: plan.message,
-    collection: plan.collection,
-    item: plan.item,
-    path: plan.path,
-    origin: input.origin ?? null,
-    excludeUserId: input.actorId || plan.actorId || null,
-    // A published meeting's email twin, gated on each member's meeting email
-    // preference by notifyUsers.
-    email: plan.email ? { ...plan.email, emailType: "notice", badgeLabel: "Meeting" } : null,
-  });
+  const send = (p: NotifyEventPlan, to: string[]) =>
+    notifyUsers({
+      organizationId: orgId,
+      recipientUserIds: to,
+      category: p.category,
+      subject: p.subject,
+      message: p.message,
+      collection: p.collection,
+      item: p.item,
+      path: p.path,
+      origin: input.origin ?? null,
+      excludeUserId: input.actorId || p.actorId || null,
+      // A published meeting's email twin, gated on each member's meeting email
+      // preference by notifyUsers.
+      email: p.email ? { ...p.email, emailType: "notice", badgeLabel: "Meeting" } : null,
+    });
+
+  // A meeting's time reads on each person's own clock when they chose one
+  // (Account › Language and time zone): one send per zone, the rest as planned.
+  const zones =
+    plan.email && communityZone && input.collection === "hoa_meetings"
+      ? await readMemberTimeZones(getTypedDirectus(), recipients, communityZone)
+      : {};
+  const byZone = new Map<string, string[]>();
+  const onCommunity: string[] = [];
+  for (const u of recipients) {
+    const z = zones[u];
+    if (z) byZone.set(z, [...(byZone.get(z) ?? []), u]);
+    else onCommunity.push(u);
+  }
+  const counts = { bell: 0, push: 0, email: 0 };
+  const add = (c: { bell: number; push: number; email: number }) => {
+    counts.bell += c.bell;
+    counts.push += c.push;
+    counts.email += c.email;
+  };
+  if (onCommunity.length) add(await send(plan, onCommunity));
+  for (const [zone, to] of byZone) add(await send(planIn(zone, true) ?? plan, to));
 
   return { ok: true, ...counts };
 }

@@ -110,6 +110,8 @@ export class MemoryDirectus {
     this.ops.push(op);
     const c = op.collection;
     switch (op.op) {
+      // directus_users reads as any collection does (the descriptor names it).
+      case "readUsers":
       case "readItems": {
         const q = op.query ?? {};
         let rows = this.all(c, q.filter);

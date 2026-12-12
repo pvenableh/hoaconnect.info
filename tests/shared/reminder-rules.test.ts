@@ -277,6 +277,22 @@ describe("meetings — a week before, the day before, an hour before (push only)
     expect(r).toMatchObject({ channels: ["push"], urgency: "high", ttlSeconds: 55 * 60 });
   });
 
+  it("a person with a zone of their own reads the time there, named, in a send of its own", () => {
+    const rs = run(snap({ meetings: [meeting()], memberTimeZones: { u2: "America/Los_Angeles" } }), "2026-11-10T14:30:00Z");
+    const u1 = rs.find((r) => r.member === "u1")!;
+    const u2 = rs.find((r) => r.member === "u2")!;
+    expect(u1.vars.when).toBe("today at 6:30 PM");
+    expect(u2.vars.when).toBe("today at 3:30 PM PST");
+    expect(u2.vars.time).toBe("3:30 PM PST");
+    // Which reminder is due stays on the community's clock.
+    expect(u2.stage).toBe(u1.stage);
+    expect(groupReminders(rs)).toHaveLength(2);
+    // A zone that matches the community's is no zone of one's own.
+    const same = run(snap({ meetings: [meeting()], memberTimeZones: { u2: NY } }), "2026-11-10T14:30:00Z");
+    expect(same.find((r) => r.member === "u2")!.vars.when).toBe("today at 6:30 PM");
+    expect(groupReminders(same)).toHaveLength(1);
+  });
+
   it("says today / tomorrow on the community's clock", () => {
     expect(run(s(), "2026-11-09T23:30:00Z")[0]!.vars.when).toBe("tomorrow at 6:30 PM");
     expect(run(s(), "2026-11-10T14:30:00Z")[0]!.vars.when).toBe("today at 6:30 PM");

@@ -38,6 +38,7 @@ import {
   type ReminderSender,
   type ReminderStore,
 } from "./reminders";
+import { readMemberTimeZones } from "./member-time-zones";
 
 type DirectusLike = { request: (op: any) => Promise<any> };
 const readItems = (...a: unknown[]) => (sdk as any).readItems(...a);
@@ -259,15 +260,26 @@ export async function remindMeetingNow(
       .filter((n): n is string => typeof n === "string" && !!n),
   };
   const remindedToday = await loggedToday(deps, org, "meeting", [meeting.id], asOf);
-  const plan = planMeetingRemindNow(meeting, { asOf, timeZone: org.timeZone, remindedToday });
+  // A dry run only counts; the zones matter only to the words sent.
+  const memberTimeZones = ask.dryRun ? undefined : await readMemberTimeZones(deps.directus, meeting.audienceUserIds, org.timeZone);
+  const plan = planMeetingRemindNow(meeting, { asOf, timeZone: org.timeZone, remindedToday, memberTimeZones });
   if (plan.refused) throw refusal(plan.refused);
 
   if (ask.dryRun || !plan.reminders.length) {
     return { dryRun: ask.dryRun, sent: ask.dryRun ? plan.recipients.length : 0, skipped: plan.alreadyReminded, audience };
   }
-  const r = await sendGroup(deps, store, org, plan.reminders, settings.rules.meeting.copy);
-  if (r.failed) throw createError({ statusCode: 502, message: "The reminder didn't send. Try again." });
-  return { dryRun: false, sent: r.sent.length, skipped: plan.alreadyReminded + r.lost, audience };
+  // One send per wording: a person on their own clock is a group of their zone.
+  let sent = 0;
+  let lost = 0;
+  let failed = false;
+  for (const group of groupReminders(plan.reminders)) {
+    const r = await sendGroup(deps, store, org, group, settings.rules.meeting.copy);
+    sent += r.sent.length;
+    lost += r.lost;
+    failed ||= !!r.failed;
+  }
+  if (failed && !sent) throw createError({ statusCode: 502, message: "The reminder didn't send. Try again." });
+  return { dryRun: false, sent, skipped: plan.alreadyReminded + lost, audience };
 }
 
 function refusal(reason: MeetingRemindRefusal) {

@@ -35,9 +35,12 @@ import {
   formatWhen,
   instant,
   localDay,
+  memberClock,
   reminderClock,
+  zoneGroup,
   reminderKey,
   type ChargeInput,
+  type ReminderClock,
   type MeetingInput,
   type Reminder,
   type ReminderLine,
@@ -242,7 +245,7 @@ export interface MeetingRemindPlan {
  */
 export function planMeetingRemindNow(
   m: MeetingInput,
-  opts: { asOf: Date; timeZone: string; remindedToday: ReadonlySet<string> },
+  opts: { asOf: Date; timeZone: string; remindedToday: ReadonlySet<string>; memberTimeZones?: Record<string, string> },
 ): MeetingRemindPlan {
   const none = (refused: MeetingRemindRefusal): MeetingRemindPlan => ({ refused, recipients: [], alreadyReminded: 0, reminders: [] });
   if (!m.published) return none("not_published");
@@ -251,14 +254,20 @@ export function planMeetingRemindNow(
   if (!Number.isFinite(starts) || starts <= opts.asOf.getTime()) return none("past");
 
   const clock = reminderClock(opts.asOf, opts.timeZone, 0);
-  const day = toCalendarDate(fromAbsolute(starts, opts.timeZone));
-  const vars = {
+  const attachments = (m.attachments ?? []).map((n) => n.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+  // Each person reads the time on their own clock, as the scheduled reminder does.
+  const varsFor = (c: ReminderClock) => ({
     title: m.title,
-    when: formatWhen(starts, clock),
-    time: formatTime(starts, opts.timeZone),
-    date: formatDay(day),
+    when: formatWhen(starts, c),
+    time: formatTime(starts, c.timeZone, c.ownZone === true),
+    date: formatDay(toCalendarDate(fromAbsolute(starts, c.timeZone))),
     location: m.location || "",
-    attachments: (m.attachments ?? []).map((n) => n.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"),
+    attachments,
+  });
+  const shared = varsFor(clock);
+  const ownVars = (member: string) => {
+    const own = memberClock(clock, opts.memberTimeZones, member);
+    return own === clock ? shared : varsFor(own);
   };
   const anchor = `now.${localDayAnchor(opts.asOf, opts.timeZone)}`;
   const audience = [...new Set(m.audienceUserIds)];
@@ -275,12 +284,12 @@ export function planMeetingRemindNow(
       member,
       audience: "member",
       template: "reminder-meeting",
-      vars,
+      vars: ownVars(member),
       urgency: "normal",
       channels: ALL,
       essential: false,
       category: "meeting",
-      group: `meeting-now:${m.id}`,
+      group: `meeting-now:${m.id}${zoneGroup(memberClock(clock, opts.memberTimeZones, member))}`,
     })),
   };
 }

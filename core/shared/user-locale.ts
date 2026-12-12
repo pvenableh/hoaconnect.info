@@ -13,7 +13,9 @@
  *
  * The app is not translated: the language is kept, shown and returned, and
  * nothing renders in it yet. The time zone is used where the app already shows
- * a date on a wall clock for this person (`personTimeZone`).
+ * a date on a wall clock for this person (`personTimeZone`), and in the times
+ * an email states: meeting and vote reminders and the meeting announcement
+ * read on it, with the zone named (core/server/utils/member-time-zones.ts).
  */
 import { validTimeZone } from "#core/shared/email/recurrence";
 import { US_TIME_ZONES } from "#core/shared/org-timezone";
