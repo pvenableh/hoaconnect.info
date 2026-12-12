@@ -219,7 +219,7 @@ export const useSpaces = () => {
   /** Its spaces stay, on no map. */
   const removeMap = (id: string) => $fetch<{ deleted: string; spacesMoved: number }>(mapUrl(id), { method: "DELETE", query: orgParam() });
 
-  /** A floor plan: JPEG, PNG or WebP (render a PDF page to an image first), at most 10 MB. */
+  /** A floor plan: JPEG, PNG or WebP (render a PDF page to an image first), at most 4 MB. */
   const uploadMapImage = (id: string, file: Blob, filename = "plan.jpg") => {
     const form = new FormData();
     for (const [k, v] of Object.entries(orgParam())) form.append(k, v);

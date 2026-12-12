@@ -176,7 +176,7 @@ describe("POST /:id/files", () => {
   it("refused: a PDF, too big, an unknown use, a non-editor, another community's page", async () => {
     as("editor");
     await expect(put("p-garage", "block", PDF)).rejects.toMatchObject({ statusCode: 400 });
-    await expect(put("p-garage", "block", Buffer.concat([JPEG, Buffer.alloc(10 * 1024 * 1024)]))).rejects.toMatchObject({ statusCode: 413 });
+    await expect(put("p-garage", "block", Buffer.concat([JPEG, Buffer.alloc(4 * 1024 * 1024)]))).rejects.toMatchObject({ statusCode: 413 });
     await expect(put("p-garage", "banner")).rejects.toMatchObject({ statusCode: 400, data: { reason: "bad_use" } });
     await expect(put("p-foreign", "cover")).rejects.toMatchObject({ statusCode: 404 });
     as("board");

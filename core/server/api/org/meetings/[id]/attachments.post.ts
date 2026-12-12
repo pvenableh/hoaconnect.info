@@ -1,7 +1,7 @@
 /**
  * POST /api/org/meetings/:id/attachments — multipart: `orgId`, `file`. Attach
- * one file to the meeting: a PDF (20 MB at most) or a JPEG, PNG or WebP image
- * (8 MB at most, capped and re-encoded). Admin, the `meetings` grant, or a
+ * one file to the meeting: a PDF (4 MB at most) or a JPEG, PNG or WebP image
+ * (4 MB at most, capped and re-encoded). Admin, the `meetings` grant, or a
  * helper or committee holding it; 404 for another community's meeting.
  *
  * Stored with the app's token in Records › Meetings, marked `record-meeting`

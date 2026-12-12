@@ -4,7 +4,7 @@
  * "Routes" and "Rich options").
  *
  * One image (JPEG, PNG or WebP, 4 MB at most, capped and re-encoded; at most 6
- * per option) or one attachment (a PDF, 10 MB at most; at most 5 per option),
+ * per option) or one attachment (a PDF, 4 MB at most; at most 5 per option),
  * stored as a decision record file (Records › Decisions, `record-decision`)
  * and added at the end of the option's list. `:optionId` is the option's key
  * or its row id. Served only through the asset proxy, to whoever may see the

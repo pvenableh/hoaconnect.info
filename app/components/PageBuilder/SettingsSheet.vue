@@ -15,6 +15,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 import {
   MAX_PAGE_INTRO_LENGTH,
   MAX_PAGE_SLUG_LENGTH,
@@ -80,13 +81,20 @@ function setNavSlot(next: PageNavSlot) {
 
 const uploading = ref(false);
 const coverInput = ref<HTMLInputElement | null>(null);
+/** The cover photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
+const preparing = ref(false);
 async function onCover(e: Event) {
   const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file) return;
+  const picked = input.files?.[0];
+  if (!picked) return;
   uploading.value = true;
   try {
-    await props.uploadCover(file);
+    const out = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
+    if (out.error) {
+      toast.error(out.error);
+      return;
+    }
+    await props.uploadCover(out.file);
   } finally {
     uploading.value = false;
     input.value = "";
@@ -148,7 +156,7 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
           />
           <AppButton type="button" variant="outline" size="sm" :disabled="uploading" @click="coverInput?.click()">
             <Icon :name="uploading ? 'lucide:loader-circle' : 'lucide:upload'" class="size-3.5" :class="{ 'animate-spin': uploading }" />
-            {{ d.cover ? "Replace" : "Upload" }}
+            {{ preparing ? PREPARING_PHOTO : d.cover ? "Replace" : "Upload" }}
           </AppButton>
           <AppButton v-if="d.cover" type="button" variant="ghost" size="sm" @click="d.cover = null">Remove</AppButton>
         </div>

@@ -25,8 +25,9 @@ import {
   MAX_OPTION_SUMMARY_LENGTH,
   MIN_OPTIONS,
   MAX_OPTION_IMAGE_BYTES,
+  MAX_OPTION_ATTACHMENT_BYTES,
 } from "#core/shared/decisions/records";
-import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto } from "#core/app/utils/photo-upload";
+import { FILE_TOO_BIG, PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto } from "#core/app/utils/photo-upload";
 import { MAX_DESCRIPTION_LENGTH, MAX_TITLE_LENGTH } from "#core/shared/decisions/editing";
 import {
   blankOption,
@@ -198,10 +199,16 @@ async function onPicked(e: Event) {
   input.value = "";
   const target = pick.value;
   if (!target || !files.length) return;
+  const big = target.kind === "attachment" ? files.find((f) => f.size > MAX_OPTION_ATTACHMENT_BYTES) : undefined;
+  if (big) {
+    toast.error(`${big.name}: ${FILE_TOO_BIG}`);
+    return;
+  }
   await run(
     "upload",
     async () => {
-      // A photo over the 4 MB image cap is redrawn to fit first (fitPhoto).
+      // One upload is one Vercel request: a photo over the 4 MB cap is redrawn
+      // to fit first (fitPhoto); a PDF over 4 MB was refused above.
       if (target.kind !== "attachment") {
         preparing.value = true;
         try {
@@ -447,7 +454,7 @@ const subtitle = computed(() =>
           <div>
             <h2 id="decision-options-heading" class="type-section t-text">Options</h2>
             <p class="text-sm t-text-muted">
-              {{ MIN_OPTIONS }} to {{ MAX_OPTIONS }} options. Images (JPEG, PNG or WebP, up to 4 MB) and PDFs (up to 10 MB) are added once the draft is saved.
+              {{ MIN_OPTIONS }} to {{ MAX_OPTIONS }} options. Images (JPEG, PNG or WebP, up to 4 MB; a larger photo is made smaller) and PDFs (up to 4 MB) are added once the draft is saved.
               <template v-if="isDraft && options.length > 1">Drag to reorder.</template>
             </p>
             <p v-if="preparing" class="text-sm t-text-muted" role="status" data-testid="decision-photo-preparing">{{ PREPARING_PHOTO }}</p>

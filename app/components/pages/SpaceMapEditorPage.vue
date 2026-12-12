@@ -19,6 +19,7 @@
 import { toast } from "vue-sonner";
 import type { RunnerSpace, Space, SpaceMap } from "#core/app/composables/useSpaces";
 import { openPdf } from "#core/app/composables/usePresentationImport";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload, needsFit } from "#core/app/utils/photo-upload";
 import type { DataTableColumn } from "~/components/App/DataTable.vue";
 import type { CanvasMark } from "~/components/spaces/SpaceMapCanvas.vue";
 import { MAX_MAP_IMAGE_EDGE, type Placement } from "#core/shared/spaces/records";
@@ -210,9 +211,21 @@ async function onFile(e: Event) {
       } finally {
         pdf.close();
       }
-    } else if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    } else if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) {
       toast.error("Choose a JPEG, PNG or WebP image, or a PDF.");
       return;
+    } else {
+      // One upload is one Vercel request (4.5 MB): a plan over 4 MB is redrawn
+      // to fit, never below 2048 px on its longest side so labels stay legible.
+      const fit = { types: WEB_PHOTO_TYPES, minEdge: 2048 };
+      if (needsFit(file, fit)) uploading.value = PREPARING_PHOTO;
+      const out = await fitForUpload(file, fit);
+      if (out.error) {
+        toast.error(out.error);
+        return;
+      }
+      blob = out.file;
+      name = out.file.name;
     }
     uploading.value = "Uploading the plan…";
     await spacesApi.uploadMapImage(m.id, blob, name);
