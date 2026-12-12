@@ -8,15 +8,9 @@
 
 import type { PaymentExpense } from "#core/types/directus";
 import type { ExpenseAction } from "#core/shared/expenses/expense-writes";
+import { EXPENSE_CATEGORIES as CATEGORIES } from "#core/shared/finance/categories";
 
-export const EXPENSE_CATEGORIES = [
-  { value: "maintenance", label: "Maintenance" },
-  { value: "utilities", label: "Utilities" },
-  { value: "insurance", label: "Insurance" },
-  { value: "landscaping", label: "Landscaping" },
-  { value: "admin", label: "Administration" },
-  { value: "other", label: "Other" },
-] as const;
+export const EXPENSE_CATEGORIES = CATEGORIES.map((c) => ({ value: c.key, label: c.label }));
 
 export const EXPENSE_STATUSES = [
   { value: "draft", label: "Draft" },

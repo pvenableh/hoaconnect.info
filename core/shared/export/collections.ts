@@ -403,6 +403,13 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // were grouped into. No household is named; the totals are summed from payments.
   direct("payment_deposits", "Bank deposits", BOTH),
   direct("payment_expenses", "Expenses", BOTH),
+  // Budgets (docs/plan-finance-dashboard.md §5a). Owners see an adopted budget's
+  // marks, so the shareable copy carries adopted ones; a draft is the board's.
+  // Lines follow their budget, so a draft's lines stay out with it.
+  direct("budgets", "Budgets", BOTH, {
+    shareableRows: { field: "state", keep: ["adopted"], note: "Adopted budgets only. Drafts stay in the community's own full export." },
+  }),
+  via("budget_lines", "Budget lines", "budgets", "budget", BOTH),
   // Bank feed (docs/spec-bank-accounts.md): what the bank said, with the
   // matches a person confirmed. No sealed token lives here (that is on the
   // connection row, full only); the feed names no household.

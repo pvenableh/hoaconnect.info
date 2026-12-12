@@ -2262,6 +2262,10 @@ export interface HoaOrganization {
 	fiscal_year_start_month?: number | null;
 	/** @description True while a QuickBooks link leads this community's money (mode quickbooks_leads, not frozen). Kept by the app; read by the payment_schedules update and delete permissions. */
 	quickbooks_leads?: boolean;
+	/** @description Owners can see Finances. Written only by the app's server routes. */
+	owners_see_finances?: boolean;
+	/** @description Owners can see vendors on Finances. Written only by the app's server routes. */
+	owners_see_vendors?: boolean;
 	/** @description Operator-set locks: { key: { reason, locked_at, by } }. Written only by /api/ops/communities/:id/feature-lock. */
 	feature_locks?: Record<string, any> | null;
 	/** @description Who pays the online processing fee. The community sets this. */
@@ -3126,6 +3130,8 @@ export interface HoaVendor {
 	date_updated?: string | null;
 	/** @description When the current contract or insurance cover runs out (leave blank if none) */
 	contract_end?: string | null;
+	/** @description Usual expense category. `category` is the vendor's trade. */
+	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
 }
 
 export interface MoneyApprovalDecision {
@@ -3349,11 +3355,51 @@ export interface PaymentDeposit {
 	bank_account?: BankAccount | string | null;
 }
 
+/** One budget per community, fiscal year and fund (server token only). */
+export interface Budget {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The year the fiscal year ends in. @required */
+	fiscal_year: number;
+	/** @description Null reads as the operating fund. */
+	fund?: FinanceFund | string | null;
+	/** @description "<organization>:<fiscal_year>:<fund id, or operating>", unique. @required */
+	scope_key: string;
+	state?: 'draft' | 'adopted';
+	adopted_on?: string | null;
+	/** @description The budget PDF the board voted on. */
+	document?: HoaFinancialReport | string | null;
+	started_from?: 'actuals' | 'budget' | 'blank' | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface BudgetLine {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	budget: Budget | string;
+	/** @required */
+	kind: 'income' | 'expense';
+	/** @description An expense category key, or an income group key. @required */
+	category: string;
+	/** @description The year's amount, USD. @required */
+	amount: number;
+	/** @description Twelve amounts from the fiscal year's first month. Null spreads evenly. */
+	months?: number[] | null;
+}
+
 export interface PaymentExpense {
 	/** @primaryKey */
 	id: string;
 	status?: 'draft' | 'submitted' | 'approved' | 'rejected' | 'paid' | 'void' | null;
-	category?: 'maintenance' | 'utilities' | 'insurance' | 'landscaping' | 'admin' | 'other' | null;
+	category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
 	/** @required */
 	title: string;
 	/** @description Who was paid */
@@ -3389,6 +3435,10 @@ export interface PaymentExpense {
 	void_reason?: string | null;
 	/** @description Null reads as the organization's operating fund. */
 	fund?: FinanceFund | string | null;
+	/** @description The directory vendor paid. `vendor` keeps what was typed. */
+	vendor_ref?: HoaVendor | string | null;
+	/** @description Recorded from a bank debit, already paid. */
+	paid_at_bank?: boolean;
 }
 
 export interface PaymentMethod {
@@ -4371,6 +4421,8 @@ export interface Schema {
 	ai_wallets: AiWallet[];
 	autopay_authorizations: AutopayAuthorization[];
 	bank_accounts: BankAccount[];
+	budget_lines: BudgetLine[];
+	budgets: Budget[];
 	bank_transactions: BankTransaction[];
 	billing_account_members: BillingAccountMember[];
 	billing_accounts: BillingAccount[];
@@ -4556,6 +4608,8 @@ export enum CollectionNames {
 	block_hero = 'block_hero',
 	block_settings = 'block_settings',
 	books_openings = 'books_openings',
+	budget_lines = 'budget_lines',
+	budgets = 'budgets',
 	coupons = 'coupons',
 	coupons_subscription_plans = 'coupons_subscription_plans',
 	coupon_usage = 'coupon_usage',

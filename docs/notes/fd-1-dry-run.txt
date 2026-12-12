@@ -1,0 +1,56 @@
+🚀 add-finance-dashboard (dry run: nothing is written; --apply to write)
+📡 https://admin.hoaconnect.info
+
+📁 New collections
+   🔎 would create collection budgets
+   🔎 would create collection budget_lines
+
+📁 budgets
+   🔎 would create budgets.organization (uuid)
+   🔎 would relate budgets.organization → hoa_organizations (on delete CASCADE)
+   🔎 would create budgets.fiscal_year (integer)
+   🔎 would create budgets.fund (uuid)
+   🔎 would relate budgets.fund → finance_funds (on delete SET NULL)
+   🔎 would create budgets.scope_key (string, unique)
+   🔎 would create budgets.state (string, default draft)
+   🔎 would create budgets.adopted_on (date)
+   🔎 would create budgets.document (uuid)
+   🔎 would relate budgets.document → hoa_financial_reports (on delete SET NULL)
+   🔎 would create budgets.started_from (string)
+   🔎 would create budgets.user_created (uuid)
+   🔎 would relate budgets.user_created → directus_users (on delete SET NULL)
+   🔎 would create budgets.date_created (timestamp)
+   🔎 would create budgets.user_updated (uuid)
+   🔎 would relate budgets.user_updated → directus_users (on delete SET NULL)
+   🔎 would create budgets.date_updated (timestamp)
+
+📁 budget_lines
+   🔎 would create budget_lines.organization (uuid)
+   🔎 would relate budget_lines.organization → hoa_organizations (on delete CASCADE)
+   🔎 would create budget_lines.budget (uuid)
+   🔎 would relate budget_lines.budget → budgets (on delete CASCADE)
+   🔎 would create budget_lines.kind (string)
+   🔎 would create budget_lines.category (string)
+   🔎 would create budget_lines.amount (decimal)
+   🔎 would create budget_lines.months (json)
+
+📁 hoa_organizations
+   🔎 would create hoa_organizations.owners_see_finances (boolean, default true)
+   🔎 would create hoa_organizations.owners_see_vendors (boolean, default false)
+
+📁 payment_expenses
+   🔎 would create payment_expenses.vendor_ref (uuid)
+   🔎 would relate payment_expenses.vendor_ref → hoa_vendors (on delete SET NULL)
+   🔎 would create payment_expenses.paid_at_bank (boolean, default false)
+
+📁 hoa_vendors
+   🔎 would create hoa_vendors.default_category (string)
+
+📁 Choices
+   🔎 would set payment_expenses.category choices to insurance, landscaping, utilities, maintenance, management, professional, admin, taxes_licenses, bank_fees, reserve_projects, amenities, other (was maintenance, utilities, insurance, landscaping, admin, other; adds management, professional, taxes_licenses, bank_fees, reserve_projects, amenities, relabels the kept ones)
+
+🔒 Permissions: no non-admin write on owners_see_finances, owners_see_vendors
+   ⏭️  2 write rule(s) checked: none grants them
+
+✅ Done: 34 change(s) would be made.
+After the apply: pnpm snapshot:layout, then pnpm generate:types.

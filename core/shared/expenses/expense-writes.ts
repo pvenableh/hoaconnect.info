@@ -21,8 +21,9 @@
  * Pure: no Directus.
  */
 import { z } from "zod";
+import { EXPENSE_CATEGORY_KEYS } from "../finance/categories";
 
-export const EXPENSE_CATEGORY_VALUES = ["maintenance", "utilities", "insurance", "landscaping", "admin", "other"] as const;
+export const EXPENSE_CATEGORY_VALUES = EXPENSE_CATEGORY_KEYS;
 export const EXPENSE_STATUS_VALUES = ["draft", "submitted", "approved", "rejected", "paid", "void"] as const;
 export type ExpenseStatus = (typeof EXPENSE_STATUS_VALUES)[number];
 

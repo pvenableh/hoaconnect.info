@@ -260,9 +260,20 @@ describe("tiers", () => {
     }
   });
 
+  it("keeps a draft budget, and its lines, out of the shareable tier", () => {
+    const budgets = entryFor("budgets")!;
+    expect(keepsRow(budgets, "shareable", { state: "adopted" })).toBe(true);
+    expect(keepsRow(budgets, "shareable", { state: "draft" })).toBe(false);
+    expect(keepsRow(budgets, "full", { state: "draft" })).toBe(true);
+    // Reached only through an exported budget, so a draft's lines never travel.
+    expect(entryFor("budget_lines")?.scope).toEqual({ kind: "via", parent: "budgets", field: "budget" });
+  });
+
+  const OTHER_FILTERED = ["org_audit_log", "hoa_financial_reports", "budgets"];
+
   it("filters no other collection by row, so an unfiltered entry stays unfiltered", () => {
     for (const entry of EXPORT_MAP) {
-      if (entry.collection === "org_audit_log" || entry.collection === "hoa_financial_reports" || GOVERNING_FILTERED.includes(entry.collection)) continue;
+      if (OTHER_FILTERED.includes(entry.collection) || GOVERNING_FILTERED.includes(entry.collection)) continue;
       expect(rowFilterFor(entry, "shareable"), `${entry.collection}`).toBeNull();
       expect(keepsRow(entry, "shareable", { anything: "at all" })).toBe(true);
     }
