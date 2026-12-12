@@ -23,7 +23,7 @@ import { findFilterPills } from "./lib/audit-matchers";
  * 2026-12-06 (P2r) — 4: P2 tab lines replaced the view pills.
  * 2026-12-11 (UX rollout W6.3) — **3**: Moderation's Open / All is `AppTabLine`.
  */
-const BASELINE = 3;
+const BASELINE = 2;
 
 runFileAudit({
   name: "filter-pills",

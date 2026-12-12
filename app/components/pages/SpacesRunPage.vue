@@ -12,11 +12,18 @@
  *
  * What the caller may do is the routes' (`canRun`, `canEdit`); the page only
  * hides what they would refuse.
+ *
+ * On a phone (docs/plan-ux-rollout.md W11.5, 2.9 "Tables"): the spaces are
+ * the table's phone rows (space and unit, then the status dot, type and map);
+ * a row opens the space's sheet, which carries Assign and Release. Filters and
+ * sort sit in one Filter sheet. Spaces have no bookings yet, so who holds a
+ * space (its unit) is the row's "who". Drawing a map is a desk tool (2.8):
+ * New map is not offered below 768 px; Open still shows the map.
  */
 import { toast } from "vue-sonner";
 import { refDebounced } from "@vueuse/core";
 import type { RunnerSpace, Space, SpaceMap, SpaceTypes } from "#core/app/composables/useSpaces";
-import type { DataTableColumn } from "~/components/App/DataTable.vue";
+import type { DataTableColumn, DataTableSort } from "~/components/App/DataTable.vue";
 import { SPACE_STATUSES, type SpaceStatus } from "#core/shared/spaces/records";
 
 const route = useRoute();
@@ -25,6 +32,8 @@ const spacesApi = useSpaces();
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
 await useSelectedOrg();
+// Whole-layout swap (filters, New map) after mount, so the server's desk HTML hydrates.
+const phone = usePhoneLayout();
 
 const base = computed(() => (route.path.includes("/manage/") ? "/manage/spaces" : "/admin/spaces"));
 
@@ -85,13 +94,48 @@ const segments = computed(() => [
 
 const columns: DataTableColumn<RunnerSpace>[] = [
   { key: "label", label: "Space", sortable: true },
-  { key: "type", label: "Type", value: (s) => s.type.label, sortable: true, hideOnMobile: true },
-  { key: "map", label: "Map", value: (s) => s.map?.title ?? null, sortable: true, hideOnMobile: true },
+  { key: "type", label: "Type", value: (s) => s.type.label, sortable: true },
+  { key: "map", label: "Map", value: (s) => s.map?.title ?? null, sortable: true },
   { key: "status", label: "Status", value: (s) => STATUS_TEXT[s.status], sortable: true },
   { key: "unit", label: "Unit", value: (s) => s.unit?.unit_number ?? null, sortable: true },
-  { key: "vehicles", label: "Vehicles", value: (s) => s.vehicle_count ?? 0, sortable: true, align: "right", hideOnMobile: true },
+  { key: "vehicles", label: "Vehicles", value: (s) => s.vehicle_count ?? 0, sortable: true, align: "right" },
   { key: "actions", label: "", align: "right" },
 ];
+// The phone row (W5.3 contract): space and unit, then the status dot, type and
+// map. Vehicles and the row's Assign / Release live in the space's sheet.
+const spacesPhone = { primary: "label", trailing: "unit", status: "status", meta: ["type", "map"] };
+const PHONE_PAGE = 25;
+
+// ── Phone filters: one sheet (type, map, status, sort), chips that remove ───
+const filtersOpen = ref(false);
+const sort = ref<DataTableSort | null>(null);
+const sortItems = [
+  { value: "none", label: "As listed" },
+  { value: "label:asc", label: "Space, A to Z" },
+  { value: "unit:asc", label: "Unit" },
+  { value: "status:asc", label: "Status" },
+];
+const sortValue = computed({
+  get: () => (sort.value ? `${sort.value.key}:${sort.value.dir}` : "none"),
+  set: (v: string) => {
+    const [key, dir] = v.split(":");
+    sort.value = key && key !== "none" ? { key, dir: dir === "desc" ? "desc" : "asc" } : null;
+  },
+});
+const filterChips = computed(() => {
+  const chips: { key: string; label: string }[] = [];
+  if (typeFilter.value !== ALL)
+    chips.push({ key: "type", label: typeFilter.value === "none" ? "No type" : types.value.find((t) => t.id === typeFilter.value)?.label ?? "One type" });
+  if (mapFilter.value !== ALL)
+    chips.push({ key: "map", label: mapFilter.value === "none" ? "On no map" : maps.value.find((m) => m.id === mapFilter.value)?.title ?? "One map" });
+  if (statusFilter.value !== ALL) chips.push({ key: "status", label: STATUS_TEXT[statusFilter.value as SpaceStatus] ?? statusFilter.value });
+  return chips;
+});
+function removeChip(key: string) {
+  if (key === "type") typeFilter.value = ALL;
+  if (key === "map") mapFilter.value = ALL;
+  if (key === "status") statusFilter.value = ALL;
+}
 
 // ── Sheets ──────────────────────────────────────────────────────────────────
 const adding = ref(false);
@@ -174,6 +218,10 @@ function clearFilters() {
   typeFilter.value = mapFilter.value = statusFilter.value = ALL;
   search.value = "";
 }
+/** The Filter sheet's Clear leaves the search alone (W5.2). */
+function clearSheetFilters() {
+  typeFilter.value = mapFilter.value = statusFilter.value = ALL;
+}
 
 useHead({ title: "Spaces" });
 </script>
@@ -183,7 +231,7 @@ useHead({ title: "Spaces" });
     <PageContainer class="space-y-6">
       <AppPageHeader title="Spaces" description="Parking, storage and other spaces: who holds them, and where they are.">
         <template v-if="canRun" #actions>
-          <AppButton v-if="view === 'maps'" data-testid="space-map-new" @click="newMap">
+          <AppButton v-if="view === 'maps' && !phone" data-testid="space-map-new" @click="newMap">
             <Icon name="lucide:plus" class="size-4 mr-1.5" />
             New map
           </AppButton>
@@ -198,7 +246,53 @@ useHead({ title: "Spaces" });
 
       <!-- Spaces -->
       <template v-if="view === 'spaces'">
-        <div class="spaces-filters grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <!-- Filters: a sheet on a phone (W5.2), the inline row at the desk -->
+        <div v-if="phone" class="space-y-3" data-testid="spaces-phone-filters">
+          <AppInput v-model="search" type="search" placeholder="Search label or unit" aria-label="Search spaces" data-testid="spaces-search" />
+          <AppFilterSheet
+            v-model:open="filtersOpen"
+            v-model:sort="sortValue"
+            title="Filter spaces"
+            :chips="filterChips"
+            :sort-items="sortItems"
+            @remove="removeChip"
+            @clear="clearSheetFilters"
+          >
+            <div class="flex flex-col gap-1.5">
+              <Label for="spaces-filter-type" class="type-label t-text-muted">Type</Label>
+              <Select v-model="typeFilter">
+                <AppSelectTrigger id="spaces-filter-type" class="w-full rounded-md"><SelectValue /></AppSelectTrigger>
+                <AppSelectContent>
+                  <SelectItem :value="ALL">All types</SelectItem>
+                  <SelectItem v-for="t in types" :key="t.id" :value="t.id">{{ t.label }}</SelectItem>
+                  <SelectItem value="none">No type</SelectItem>
+                </AppSelectContent>
+              </Select>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <Label for="spaces-filter-map" class="type-label t-text-muted">Map</Label>
+              <Select v-model="mapFilter">
+                <AppSelectTrigger id="spaces-filter-map" class="w-full rounded-md"><SelectValue /></AppSelectTrigger>
+                <AppSelectContent>
+                  <SelectItem :value="ALL">All maps</SelectItem>
+                  <SelectItem v-for="m in maps" :key="m.id" :value="m.id">{{ m.title }}</SelectItem>
+                  <SelectItem value="none">On no map</SelectItem>
+                </AppSelectContent>
+              </Select>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <Label for="spaces-filter-status" class="type-label t-text-muted">Status</Label>
+              <Select v-model="statusFilter">
+                <AppSelectTrigger id="spaces-filter-status" class="w-full rounded-md"><SelectValue /></AppSelectTrigger>
+                <AppSelectContent>
+                  <SelectItem :value="ALL">Any status</SelectItem>
+                  <SelectItem v-for="s in SPACE_STATUSES" :key="s" :value="s">{{ STATUS_TEXT[s] }}</SelectItem>
+                </AppSelectContent>
+              </Select>
+            </div>
+          </AppFilterSheet>
+        </div>
+        <div v-else class="spaces-filters grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <AppInput v-model="search" type="search" placeholder="Search label or unit" aria-label="Search spaces" class="col-span-2 sm:w-56" data-testid="spaces-search" />
           <Select v-model="typeFilter">
             <AppSelectTrigger class="w-full sm:w-44 rounded-md" aria-label="Type"><SelectValue /></AppSelectTrigger>
@@ -241,6 +335,9 @@ useHead({ title: "Spaces" });
           empty-icon="lucide:square-parking"
           :empty-title="filtered ? 'No space matches' : 'No spaces yet'"
           :empty-description="filtered ? 'Try another filter or search.' : 'Add the community\'s parking spaces, lockers and racks, one at a time or from a pattern.'"
+          v-model:sort="sort"
+          :phone="spacesPhone"
+          :phone-page-size="PHONE_PAGE"
           data-testid="spaces-table"
           @row-click="openSpace"
         >
@@ -273,6 +370,9 @@ useHead({ title: "Spaces" });
 
       <!-- Maps -->
       <template v-else-if="view === 'maps'">
+        <p v-if="phone && canRun" class="text-sm t-text-muted" data-testid="space-maps-desk-note">
+          <Icon name="lucide:monitor" class="size-4 inline -mt-0.5 mr-1" aria-hidden="true" />Draw and place maps on a computer.
+        </p>
         <div v-if="!maps.length" class="ios-card">
           <AppEmptyState
             icon="lucide:map"
@@ -280,7 +380,7 @@ useHead({ title: "Spaces" });
             description="A floor plan (an image or a PDF page) with pins, or a grid of rows and columns. Spaces work without one; a map shows members where theirs is."
             size="sm"
           >
-            <template v-if="canRun" #actions>
+            <template v-if="canRun && !phone" #actions>
               <AppButton @click="newMap">New map</AppButton>
             </template>
           </AppEmptyState>

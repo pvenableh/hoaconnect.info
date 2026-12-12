@@ -1,12 +1,21 @@
 <script setup lang="ts">
+import { approvalAge } from "#core/shared/money/approval-order";
+import type { LeadView } from "~/components/Leads/LeadSheet.vue";
+
 definePageMeta({
   middleware: ["admin", "subscription"],
   layout: "auth",
 });
 
+/**
+ * Website leads (docs/plan-ux-rollout.md W11.5, 2.9 "Queues"): a tab line of
+ * New · Handled · All. On a phone each lead is a row (name, what about, age,
+ * status dot) that opens as a sheet with Call · Text · Email and Mark handled;
+ * no swipe. The desk keeps its cards with the inline links and buttons.
+ */
 const { buildOrgPath } = useOrgNavigation();
-// Bound in setup so `navigateTo` resolves in the template (Nuxt global). Same runtime.
-const goTo = (path: string) => navigateTo(path);
+// Whole-layout swap after mount, so the server's desk HTML hydrates.
+const phone = usePhoneLayout();
 const { selectedOrgId } = await useSelectedOrg();
 const { list, updateRequest } = useRequests();
 
@@ -19,6 +28,7 @@ const { data: leads, status, refresh } = await useAsyncData(
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 
+const isHandled = (r: any) => r.status === "resolved" || r.status === "closed";
 const statusFilter = ref<"open" | "resolved" | "all">("open");
 const filtered = computed(() => {
   let rows = leads.value || [];
@@ -31,6 +41,15 @@ const filtered = computed(() => {
 const openCount = computed(
   () => (leads.value || []).filter((r: any) => r.status !== "resolved" && r.status !== "closed").length
 );
+const tabs = computed(() => [
+  { value: "open", label: "New", count: openCount.value },
+  { value: "resolved", label: "Handled" },
+  { value: "all", label: "All" },
+]);
+const tab = computed({
+  get: () => statusFilter.value as string,
+  set: (v: string) => (statusFilter.value = v as typeof statusFilter.value),
+});
 
 const CATEGORY_LABEL: Record<string, string> = {
   sale: "Purchase",
@@ -41,12 +60,38 @@ const meta = (r: any) => r.metadata || {};
 const fmtDate = (d?: string) =>
   d ? new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
 
+const nameOf = (r: any) => meta(r).visitor_name || "Website visitor";
+const sourceOf = (r: any) => CATEGORY_LABEL[meta(r).inquiry_category] || "General";
+
+// ── Phone: the lead as a sheet (no route of its own) ─────────────────────────
+const openId = ref<string | null>(null);
+const sheetOpen = ref(false);
+const openLead = (r: any) => {
+  openId.value = r.id;
+  sheetOpen.value = true;
+};
+const sheetLead = computed<LeadView | null>(() => {
+  const r = (leads.value || []).find((x: any) => x.id === openId.value);
+  if (!r) return null;
+  return {
+    id: r.id,
+    name: nameOf(r),
+    email: meta(r).visitor_email || null,
+    phone: meta(r).visitor_phone || null,
+    source: sourceOf(r),
+    received: fmtDate(r.date_created),
+    message: r.description || null,
+    handled: isHandled(r),
+  };
+});
+
 const busy = ref<string | null>(null);
 const setStatus = async (id: string, status: string) => {
   busy.value = id;
   try {
     await updateRequest(id, { status } as any);
     await refresh();
+    sheetOpen.value = false;
   } finally {
     busy.value = null;
   }
@@ -56,71 +101,56 @@ const setStatus = async (id: string, status: string) => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <div>
-        <AppButton
-          variant="ghost"
-          size="sm"
-          class="mb-2 -ml-2"
-          @click="goTo(buildOrgPath('/admin/requests'))"
-        >
-          <Icon name="lucide:arrow-left" class="w-4 h-4 mr-1.5" />
-          Requests
-        </AppButton>
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h1 class="text-2xl font-semibold t-text">Website leads</h1>
-            <p class="text-sm t-text-muted mt-0.5">
-              Inquiries submitted from your public landing page.
-            </p>
-          </div>
-          <span
-            v-if="openCount"
-            class="type-micro font-semibold text-primary"
-          >
-            {{ openCount }} new
-          </span>
-        </div>
-      </div>
+      <AppPageHeader
+        title="Leads"
+        description="Inquiries submitted from your public landing page."
+        :back-to="buildOrgPath('/admin/requests')"
+        back-label="Requests"
+      />
 
-      <!-- Status filter -->
-      <div class="flex gap-1.5">
-        <button
-          v-for="opt in [
-            { key: 'open', label: 'New' },
-            { key: 'resolved', label: 'Handled' },
-            { key: 'all', label: 'All' },
-          ]"
-          :key="opt.key"
-          class="filter-pill"
-          :class="{ 'filter-pill--active': statusFilter === opt.key }"
-          @click="statusFilter = opt.key as any"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
+      <AppTabLine v-model="tab" :items="tabs" label="Lead status" />
 
       <div v-if="pending" class="flex justify-center py-16"><div class="spinner-ios" /></div>
 
-      <div v-else-if="!filtered.length" class="ios-card p-10 text-center">
-        <Icon name="lucide:inbox" class="w-10 h-10 mx-auto mb-3 t-text-muted" />
-        <p class="t-text-muted text-sm">No leads here yet.</p>
+      <div v-else-if="!filtered.length" class="ios-card">
+        <AppEmptyState
+          icon="lucide:inbox"
+          :title="statusFilter === 'resolved' ? 'No handled leads' : 'No leads here yet'"
+          description="Inquiries from your public landing page show here."
+          size="sm"
+        />
       </div>
 
-      <div v-else class="space-y-3">
+      <!-- Phone: one row per lead; it opens as a sheet with Call · Text · Email -->
+      <AppGroupedList v-else-if="phone" as="ul" data-testid="leads-phone-list">
+        <li v-for="lead in filtered" :key="lead.id">
+          <AppGroupedRow
+            button
+            :title="nameOf(lead)"
+            :meta="sourceOf(lead)"
+            :trailing="approvalAge(lead.date_created)"
+            :status="isHandled(lead) ? 'ok' : 'warn'"
+            :status-label="isHandled(lead) ? 'Handled' : 'New'"
+            :data-lead="lead.id"
+            @click="openLead(lead)"
+          />
+        </li>
+      </AppGroupedList>
+
+      <div v-else class="space-y-3" data-testid="leads-desk-list">
         <div
           v-for="lead in filtered"
           :key="lead.id"
           class="ios-card p-5 flex flex-col sm:flex-row sm:items-start gap-4"
+          :data-lead="lead.id"
         >
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 mb-1.5">
-              <span class="type-micro t-text-secondary">
-                {{ CATEGORY_LABEL[meta(lead).inquiry_category] || "General" }}
-              </span>
+              <span class="type-micro t-text-secondary">{{ sourceOf(lead) }}</span>
               <span class="text-xs t-text-muted">{{ fmtDate(lead.date_created) }}</span>
-              <AppStatusDot v-if="lead.status === 'resolved' || lead.status === 'closed'" tone="good" label="Handled" />
+              <AppStatusDot v-if="isHandled(lead)" tone="good" label="Handled" />
             </div>
-            <p class="font-medium t-text">{{ meta(lead).visitor_name || "Website visitor" }}</p>
+            <p class="font-medium t-text">{{ nameOf(lead) }}</p>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 mt-1 text-sm">
               <a
                 v-if="meta(lead).visitor_email"
@@ -146,11 +176,12 @@ const setStatus = async (id: string, status: string) => {
 
           <div class="shrink-0">
             <AppButton
-              v-if="lead.status !== 'resolved' && lead.status !== 'closed'"
+              v-if="!isHandled(lead)"
               size="sm"
               variant="outline"
               class="rounded-md"
               :disabled="busy === lead.id"
+              data-testid="lead-desk-handled"
               @click="setStatus(lead.id, 'resolved')"
             >
               <Icon name="lucide:check" class="w-4 h-4 mr-1.5" />
@@ -170,5 +201,7 @@ const setStatus = async (id: string, status: string) => {
         </div>
       </div>
     </PageContainer>
+
+    <LeadsLeadSheet v-model:open="sheetOpen" :lead="sheetLead" :busy="busy === openId" @status="setStatus" />
   </div>
 </template>

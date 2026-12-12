@@ -15,6 +15,12 @@
  *    community and what they can do; a handover is the same subject, and
  *    burying it in a menu of its own is how it gets found only in a crisis.
  *  - Routing: inquiry type → management role + "always notify the board".
+ *
+ * On a phone (docs/plan-ux-rollout.md W11.5, 2.9 "Settings"): each section is
+ * a grouped list. A vendor row opens its edit sheet (which also carries
+ * Archive and Delete); a manager's switches stay inline and "Set all at once"
+ * is a sheet; routing's board switch is inline and saves at once, the type →
+ * vendor map edits in a sheet. The desk keeps every card and control.
  */
 import { toast } from "vue-sonner";
 import { requestTypeList } from "#core/app/config/requestWorkflows";
@@ -22,6 +28,8 @@ import { GRANT_PRESETS, matchPreset, presetFor } from "#core/shared/transition/g
 import type { HoaVendor } from "#core/types/directus";
 
 const { confirm } = useConfirm();
+// Whole-layout swap after mount, so the server's desk HTML hydrates.
+const phone = usePhoneLayout();
 
 const config = useRuntimeConfig();
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
@@ -98,6 +106,20 @@ const categoryLabel = (v: HoaVendor) =>
     : CATEGORY_OPTIONS.find((o) => o.value === v.category)?.label || v.category;
 const roleLabel = (k?: string | null) => MANAGEMENT_ROLE_OPTIONS.find((o) => o.value === k)?.label || k || "—";
 const vendorTitle = (v: HoaVendor) => v.company || v.name || "Unnamed vendor";
+/** A phone row's second line: the category (and a manager's role), then who. */
+const vendorMeta = (v: HoaVendor) =>
+  [categoryLabel(v), v.category === "management" && v.management_role ? roleLabel(v.management_role) : null, v.company && v.name ? v.name : null]
+    .filter(Boolean)
+    .join(" · ");
+/** A phone row's dot: only what differs from an active, visible vendor. */
+const vendorDot = (v: HoaVendor): { status: "warn" | "neutral"; label: string } | null =>
+  v.status === "archived"
+    ? { status: "neutral", label: "Archived" }
+    : v.status === "inactive"
+      ? { status: "warn", label: "Inactive" }
+      : v.show_to_members === false
+        ? { status: "neutral", label: "Hidden from members" }
+        : null;
 
 // ─────────────────────────── Vendors ───────────────────────────
 const vendors = ref<HoaVendor[]>([]);
@@ -251,15 +273,28 @@ const archiveVendor = async (v: HoaVendor) => {
 };
 
 const deleteVendor = async (v: HoaVendor) => {
-  if (!v.id) return;
-  if (!(await confirm({ title: `Permanently delete ${vendorTitle(v)}?`, body: "Use Archive to keep history instead.", confirmLabel: "Delete", destructive: true }))) return;
+  if (!v.id) return false;
+  if (!(await confirm({ title: `Permanently delete ${vendorTitle(v)}?`, body: "Use Archive to keep history instead.", confirmLabel: "Delete", destructive: true }))) return false;
   try {
     await vendorsApi.remove(v.id);
     toast.success("Vendor deleted");
     await loadVendors();
+    return true;
   } catch (e: any) {
     toast.error(e.message || "Failed to delete vendor");
+    return false;
   }
+};
+
+// On a phone a vendor's Archive and Delete live in its sheet, not on the row.
+const editingVendor = computed(() => vendors.value.find((v) => v.id === editing.value.id) ?? null);
+const archiveEditing = async () => {
+  if (!editingVendor.value) return;
+  await archiveVendor(editingVendor.value);
+  dialogOpen.value = false;
+};
+const deleteEditing = async () => {
+  if (editingVendor.value && (await deleteVendor(editingVendor.value))) dialogOpen.value = false;
 };
 
 // ─────────────────────────── Managers ───────────────────────────
@@ -351,6 +386,21 @@ const applyPreset = async (m: ManagerRow, key: string) => {
   if (res) toast.success(`${preset.label} applied`);
 };
 
+// On a phone "Set all at once" is a sheet (the desk keeps its button row).
+const presetManager = ref<ManagerRow | null>(null);
+const presetOpen = ref(false);
+const managerName = (m: ManagerRow) => `${m.first_name || ""} ${m.last_name || ""}`.trim() || m.email || "Manager";
+const openPreset = (m: ManagerRow) => {
+  presetManager.value = m;
+  presetOpen.value = true;
+};
+const applyPresetFromSheet = async (key: string) => {
+  if (!presetManager.value) return;
+  await applyPreset(presetManager.value, key);
+  presetOpen.value = false;
+};
+const currentPresetKey = (m: ManagerRow | null) => (m ? matchPreset(m.manager_permissions)?.key ?? null : null);
+
 const inviteOpen = ref(false);
 const invite = ref({ firstName: "", lastName: "", email: "", preset: "standard" });
 const inviting = ref(false);
@@ -409,16 +459,33 @@ const loadRouting = async () => {
 };
 
 const saveRouting = async () => {
-  if (!orgId.value) return;
+  if (!orgId.value) return false;
   savingRouting.value = true;
   try {
     await orgApi.update(orgId.value, { inquiry_routing: routing.value } as any);
     toast.success("Routing saved");
+    return true;
   } catch (e: any) {
     toast.error(e.message || "Failed to save routing");
+    return false;
   } finally {
     savingRouting.value = false;
   }
+};
+
+// Phone: the board switch saves as it flips (back if the save fails); the
+// type → vendor map edits in a sheet and saves from there.
+const routingOpen = ref(false);
+const routingLabel = (v?: string) => ROUTING_OPTIONS.find((o) => o.value === v)?.label ?? "General";
+const setBoardDefault = async (v: boolean) => {
+  routing.value.board_default = v;
+  if (!(await saveRouting())) routing.value.board_default = !v;
+};
+const saveRoutingMap = async (map: Record<string, string>) => {
+  const before = routing.value.map;
+  routing.value.map = map;
+  if (await saveRouting()) routingOpen.value = false;
+  else routing.value.map = before;
 };
 
 watch(orgId, () => {
@@ -431,13 +498,11 @@ watch(orgId, () => {
 <template>
   <div class="min-h-screen t-bg">
     <PageContainer>
-      <div class="mb-8">
-        <h1 class="text-3xl font-bold t-text">Vendors &amp; management</h1>
-        <p class="t-text-muted mt-2">
-          Keep your service providers in one place, control who members can see, and decide who's
-          notified about inquiries.
-        </p>
-      </div>
+      <AppPageHeader
+        title="Vendors & management"
+        description="Keep your service providers in one place, control who members can see, and decide who's notified about inquiries."
+        class="mb-6"
+      />
 
       <AppTabLine
         v-model="activeTab"
@@ -449,7 +514,41 @@ watch(orgId, () => {
       <AppTabPanels :value="activeTab" :items="tabItems">
 
         <!-- ───────── Vendors ───────── -->
-        <div v-if="activeTab === 'vendors'" class="space-y-6">
+        <div v-if="activeTab === 'vendors' && phone" class="space-y-4" data-testid="vendors-phone">
+          <div class="flex items-center gap-2">
+            <AppButton class="flex-1" data-testid="vendor-add" @click="openNew">
+              <Icon name="lucide:plus" class="h-4 w-4 mr-1.5" />Add vendor
+            </AppButton>
+            <AppButton variant="outline" data-testid="vendor-archive-toggle" @click="showArchived = !showArchived">
+              <Icon :name="showArchived ? 'lucide:list' : 'lucide:archive'" class="h-4 w-4 mr-1.5" />
+              {{ showArchived ? "Active" : "Archive" }}
+            </AppButton>
+          </div>
+          <div v-if="loadingVendors" class="py-10 text-center t-text-muted">Loading…</div>
+          <div v-else-if="!visibleVendors.length" class="ios-card">
+            <AppEmptyState
+              icon="lucide:contact"
+              :title="showArchived ? 'No archived vendors' : 'No vendors yet'"
+              :description="showArchived ? 'Archived vendors keep their history here.' : 'Add your management company, attorney, etc.'"
+              size="sm"
+            />
+          </div>
+          <AppGroupedList v-else as="ul">
+            <li v-for="v in visibleVendors" :key="v.id">
+              <AppGroupedRow
+                button
+                :title="vendorTitle(v)"
+                :meta="vendorMeta(v)"
+                :status="vendorDot(v)?.status"
+                :status-label="vendorDot(v)?.label"
+                :data-vendor="v.id"
+                @click="openEdit(v)"
+              />
+            </li>
+          </AppGroupedList>
+        </div>
+
+        <div v-else-if="activeTab === 'vendors'" class="space-y-6">
           <AppCard>
             <div class="p-6flex flex-row items-start justify-between gap-3">
               <div>
@@ -502,7 +601,49 @@ watch(orgId, () => {
         </div>
 
         <!-- ───────── Managers ───────── -->
-        <div v-if="activeTab === 'managers'" class="space-y-6">
+        <div v-if="activeTab === 'managers' && phone" class="space-y-6" data-testid="managers-phone">
+          <AppButton class="w-full" data-testid="manager-invite" @click="inviteOpen = true">
+            <Icon name="lucide:user-plus" class="h-4 w-4 mr-1.5" />Invite manager
+          </AppButton>
+          <div v-if="loadingManagers" class="py-10 text-center t-text-muted">Loading…</div>
+          <AppGroupedList v-else-if="!managers.length" empty empty-icon="lucide:user-cog" empty-title="No property managers yet" empty-description="Invite one to grant scoped access." />
+          <template v-else>
+            <section v-for="m in managers" :key="m.id" class="space-y-2" :data-manager="m.id">
+              <AppGroupedList>
+                <AppGroupedRow
+                  :title="managerName(m)"
+                  :meta="m.email || undefined"
+                  :status="m.status && m.status !== 'active' ? 'warn' : undefined"
+                  :status-label="m.status && m.status !== 'active' ? m.status : undefined"
+                />
+                <AppGroupedRow
+                  button
+                  title="Set all at once"
+                  :trailing="presetLabel(m) ?? 'Custom'"
+                  :disabled="savingGrants[m.id]"
+                  data-testid="manager-preset-open"
+                  @click="openPreset(m)"
+                />
+              </AppGroupedList>
+              <AppGroupedList>
+                <div v-for="g in GRANTS" :key="g.key" class="flex items-center justify-between gap-3 px-4 py-3" :data-grant="g.key">
+                  <div class="min-w-0 space-y-0.5">
+                    <p class="text-sm font-medium t-text">{{ g.label }}</p>
+                    <p class="text-xs t-text-muted">{{ g.desc }}</p>
+                  </div>
+                  <AppSwitch
+                    :model-value="grantValue(m, g.key)"
+                    :disabled="savingGrants[m.id]"
+                    :aria-label="`${g.label}, ${managerName(m)}`"
+                    @update:model-value="(v) => toggleGrant(m, g.key, v)"
+                  />
+                </div>
+              </AppGroupedList>
+            </section>
+          </template>
+        </div>
+
+        <div v-else-if="activeTab === 'managers'" class="space-y-6">
           <AppCard>
             <div class="p-6flex flex-row items-start justify-between gap-3">
               <div>
@@ -579,7 +720,34 @@ watch(orgId, () => {
         </div>
 
         <!-- ───────── Routing ───────── -->
-        <div v-if="activeTab === 'routing'" class="space-y-6">
+        <div v-if="activeTab === 'routing' && phone" class="space-y-4" data-testid="routing-phone">
+          <div v-if="loadingRouting" class="py-10 text-center t-text-muted">Loading…</div>
+          <template v-else>
+            <AppGroupedList>
+              <div class="flex items-center justify-between gap-3 px-4 py-3">
+                <div class="min-w-0 space-y-0.5">
+                  <p class="text-sm font-medium t-text">Always notify the board</p>
+                  <p class="text-xs t-text-muted">The board is notified on every inquiry, in addition to the routed vendor.</p>
+                </div>
+                <AppSwitch
+                  :model-value="routing.board_default"
+                  :disabled="savingRouting"
+                  aria-label="Always notify the board"
+                  data-testid="routing-board-default"
+                  @update:model-value="setBoardDefault"
+                />
+              </div>
+            </AppGroupedList>
+            <AppGroupedList as="ul">
+              <li v-for="t in requestTypeList" :key="t.type">
+                <AppGroupedRow button :title="t.label" :trailing="routingLabel(routing.map[t.type])" :data-routing-row="t.type" @click="routingOpen = true" />
+              </li>
+            </AppGroupedList>
+            <p class="text-xs t-text-muted px-1">Routes to active vendors in the <strong>Management</strong> category whose role matches.</p>
+          </template>
+        </div>
+
+        <div v-else-if="activeTab === 'routing'" class="space-y-6">
           <AppCard>
             <div class="p-6 space-y-1.5">
               <CardTitle>Inquiry routing</CardTitle>
@@ -627,7 +795,7 @@ watch(orgId, () => {
       size="md"
     >
         <form id="vendor-form" class="ui-kit space-y-4" @submit.prevent="saveVendor">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Category</Label>
               <select v-model="editing.category" class="flex h-9 w-full rounded-md border bg-transparent px-3 text-sm">
@@ -640,7 +808,7 @@ watch(orgId, () => {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Company / firm</Label>
               <AppInput v-model="editing.company" placeholder="Acme Property Mgmt" />
@@ -651,7 +819,7 @@ watch(orgId, () => {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Email</Label>
               <AppInput v-model="editing.email" type="email" placeholder="name@company.com" />
@@ -662,7 +830,7 @@ watch(orgId, () => {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Website</Label>
               <AppInput v-model="editing.website" placeholder="https://…" />
@@ -673,7 +841,7 @@ watch(orgId, () => {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Active since</Label>
               <DateInput v-model="editing.active_since" />
@@ -729,6 +897,17 @@ watch(orgId, () => {
             <Label>Notes</Label>
             <textarea v-model="editing.notes" rows="3" class="flex w-full rounded-md border bg-transparent px-3 py-2 text-sm" placeholder="Contract terms, account number, etc." />
           </div>
+
+          <!-- Phone: the row's Archive and Delete live here -->
+          <div v-if="phone && editingVendor" class="flex gap-2 pt-2" data-testid="vendor-sheet-verbs">
+            <AppButton type="button" variant="outline" class="flex-1" data-testid="vendor-archive" @click="archiveEditing">
+              <Icon :name="editingVendor.status === 'archived' ? 'lucide:archive-restore' : 'lucide:archive'" class="h-4 w-4 mr-1.5" />
+              {{ editingVendor.status === "archived" ? "Restore" : "Archive" }}
+            </AppButton>
+            <AppButton type="button" variant="ghost" class="flex-1 text-destructive" data-testid="vendor-delete" @click="deleteEditing">
+              <Icon name="lucide:trash-2" class="h-4 w-4 mr-1.5" />Delete
+            </AppButton>
+          </div>
         </form>
         <template #footer>
           <AppButton type="button" variant="outline" class="rounded-md" @click="dialogOpen = false">Cancel</AppButton>
@@ -738,6 +917,22 @@ watch(orgId, () => {
         </template>
     </AppBottomSheet>
 
+    <PropertyManagementPresetSheet
+      v-model:open="presetOpen"
+      :name="presetManager ? managerName(presetManager) : ''"
+      :current="currentPresetKey(presetManager)"
+      :busy="presetManager ? savingGrants[presetManager.id] : false"
+      @apply="applyPresetFromSheet"
+    />
+    <PropertyManagementRoutingSheet
+      v-model:open="routingOpen"
+      :map="routing.map"
+      :types="requestTypeList"
+      :options="ROUTING_OPTIONS"
+      :busy="savingRouting"
+      @save="saveRoutingMap"
+    />
+
     <!-- Invite dialog -->
     <AppBottomSheet
       v-model:open="inviteOpen"
@@ -746,7 +941,7 @@ watch(orgId, () => {
       size="md"
     >
         <form id="invite-property-manager-form" class="ui-kit space-y-4" @submit.prevent="sendInvite">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>First name</Label>
               <AppInput v-model="invite.firstName" />

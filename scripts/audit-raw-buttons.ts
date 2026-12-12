@@ -65,7 +65,7 @@ const PRIMITIVES = [
  * 2026-12-11 (UX rollout W3.3) — **263**: the ledger's Details and Load older are `AppButton`s.
  * 2026-12-11 (UX rollout W6.3) — **258**: Moderation's filter buttons are `AppTabLine`.
  */
-const BASELINE = 255;
+const BASELINE = 254;
 
 runFileAudit({
   name: "raw-buttons",
