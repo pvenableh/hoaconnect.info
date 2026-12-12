@@ -1529,3 +1529,38 @@ upload; a task swiped done with Undo; the settings hub, Organization › General
 - Fixed: Payment settings (layout only), Branding and its email sender, SEO, Modules and Subscription
   (the tab and `/settings/subscription`) are grouped rows with a sheet per group (`5b2dc99c`, `fa543d7d`,
   `f568cb27`, `5ff65a24`, `9c72be8a`, `baf1e3dc`). `settings-boxes` 4 → 1 (the Reminders preview).
+- Fixed: Account's language and time zone now save and load (`6473a80f`): language in
+  `directus_users.language`, time zone in `app_prefs.timeZone`. The zone takes effect in the home's Up Next
+  and the community ledger (`32003458`). No screen picks a language yet, and server emails still use the
+  community's zone.
+- Shared-index note: helpers working in one checkout swept each other's staged files into `5b2dc99c`
+  (a home-tiles file) and `baf1e3dc` (the reminder routes and some upload work); `baf1e3dc` alone does not
+  build. Not rewritten (no amends). Parallel lanes in one checkout should commit with a pathspec.
+
+### Browser walk (2026-12-12, at the computer)
+
+Suite 10,024 tests in 638 files, `nuxt typecheck` clean, `audit:all` 29 green (before the fixes below).
+`check:phone --role` for admin, manager, owner, tenant, board and team: 35 pass, 3 fail (admin and owner
+home at 703 and 723 px, admin Settings at 785 px); after `a576eb31` admin and owner pass every route.
+
+Walked in the browser pane, nothing sent or recorded:
+- 375 admin: the notice composer to its confirm ("Send to 11 members?"); Payments' who-has-paid; a
+  household's sheet and Remind to its confirm (dry run through the new route; a household with no app
+  account is listed as left out); Receivables' Record a check sheet; the meeting reminder sheet
+  ("Everyone · 7 members"); the settings hub; Payment settings' Late fees sheet; New expense with a 36 MB
+  generated photo (redrawn to a JPEG that fits; discarded unsaved); "Design your site" at 375.
+- 1440 dark: Payments and Payment settings; Tab reaches the grouped rows with a 2 px focus outline.
+- 375 with `html.lite` forced: the home renders with no console errors.
+
+Found and fixed in this pass:
+- `cc34a786` Receivables on a phone showed Record payment and Record a check, both opening one sheet:
+  the header's goes on a phone's Receive tab.
+- `693152b7` "cheque" → "check" across the money screens (US spelling).
+- `67c2e9f1` the Remind sheet titled "Remind 0 households" while counting and when it reached no one.
+- `a576eb31` Settings: only the glance tiles worth a look on a phone; the probe counts the home's card
+  stack as its lead.
+- `34ae00eb` the site builder's live preview threw DataCloneError on every post (pre-existing, 8 days).
+
+Still not done: 768 and 1024 passes, reduced motion with the OS setting on, a task swiped done with
+Undo (the demo projects have no tasks), a real document upload, the 4× CPU-throttled walk and a
+real-finger long press.
