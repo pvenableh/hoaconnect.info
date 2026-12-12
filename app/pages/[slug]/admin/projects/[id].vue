@@ -2,7 +2,6 @@
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { projectOpensOnTimeline } from "#core/shared/projects/timeline";
-import { toast } from "vue-sonner";
 
 const { confirm } = useConfirm();
 
@@ -58,15 +57,6 @@ watch(
   { immediate: true }
 );
 const hasSchedule = computed(() => !!project.value && projectOpensOnTimeline(project.value as any));
-async function copyTimelineLink() {
-  const url = window.location.href;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied", { description: "Open it on a computer to work the timeline." });
-  } catch {
-    toast("Work the timeline on a computer", { description: url });
-  }
-}
 
 // Anchor the AI assistant to this project while the page is open, so it answers
 // about THIS project and keeps its own thread for it.
@@ -244,13 +234,13 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
 
         <!-- Overview -->
         <div v-if="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div v-if="phone && hasSchedule" class="flex items-center justify-between gap-3 px-1" data-testid="project-timeline-desk-only">
-            <p class="type-meta">Work the timeline on a computer</p>
-            <AppButton size="sm" variant="outline" class="rounded-md shrink-0" @click="copyTimelineLink">
-              <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
-              Copy link
-            </AppButton>
-          </div>
+          <AppDeskOnly
+            v-if="phone && hasSchedule"
+            class="lg:col-span-3"
+            label="Work the timeline on a computer"
+            hint="Open it on a computer to work the timeline."
+            data-testid="project-timeline-desk-only"
+          />
           <div class="ios-card p-5">
             <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Budget</p>
             <p class="text-2xl font-semibold t-text">{{ money(project.budget_amount) }}</p>

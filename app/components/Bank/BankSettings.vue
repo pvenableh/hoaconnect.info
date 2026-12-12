@@ -19,6 +19,7 @@ import {
 const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
+const phone = usePhoneLayout();
 
 interface Loaded { off: "schema" | "level" | null; connections: BankConnection[]; accounts: BankAccount[]; sampleBank?: boolean }
 const { data, status, error, refresh } = await useAsyncData<Loaded>(
@@ -187,7 +188,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
         title="Bank accounts"
         description="Connect your bank to see what it says next to your funds. Nothing is reconciled and nothing moves on its own: you confirm each match."
       >
-        <template v-if="!off && !error && selectedOrgId" #actions>
+        <template v-if="!off && !error && selectedOrgId && !phone" #actions>
           <AppButton size="sm" :disabled="connecting" data-testid="bank-connect" @click="connect">
             <Icon v-if="connecting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             <Icon v-else name="lucide:landmark" class="w-4 h-4 mr-1.5" />
@@ -205,6 +206,25 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
           <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
         </AppEmptyState>
       </div>
+
+      <AppDeskOnly v-else-if="phone" label="Set up bank accounts on a computer" hint="Open Bank accounts on a computer to connect a bank or choose funds." data-testid="bank-settings-phone">
+        <AppGroupedList v-if="!connections.length && !orphans.length" empty empty-icon="lucide:landmark" empty-title="No bank connected" />
+        <section v-for="c in connections" :key="c.id" class="space-y-2" :data-connection="c.id">
+          <h2 class="type-card t-text px-1">{{ c.label ?? "Bank" }}</h2>
+          <AppGroupedList as="dl">
+            <AppGroupedField label="Status" :value="STATUS[c.status ?? 'active']?.label ?? c.status" />
+            <AppGroupedField label="Last synced" :value="c.last_synced_at ? fdate(c.last_synced_at) : 'Not synced yet'" />
+            <AppGroupedField
+              v-for="a in accountsOf(c)"
+              :key="a.id"
+              :label="accountLabel(a)"
+              :value="a.status === 'hidden' ? 'Hidden' : a.status === 'disconnected' ? 'Disconnected' : (a.fundName ?? 'Operating')"
+              :data-account="a.id"
+            />
+          </AppGroupedList>
+        </section>
+        <p v-if="orphans.length" class="type-meta px-1">{{ orphans.length }} disconnected {{ orphans.length === 1 ? "account" : "accounts" }}; their history stays in the feed.</p>
+      </AppDeskOnly>
 
       <template v-else>
         <p v-if="connectError" role="alert" class="text-sm text-destructive" data-testid="bank-connect-error">{{ connectError }}</p>

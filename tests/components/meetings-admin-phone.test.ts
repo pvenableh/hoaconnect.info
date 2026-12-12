@@ -9,6 +9,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
 
@@ -42,6 +44,7 @@ const fetchMock = vi.fn(async (url: string, _o?: any) => {
 vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
 vi.stubGlobal("useEmailSystem", () => ({ saveDraft, sendEmail }));
 vi.stubGlobal("useNotifyEvent", () => ({ announce: vi.fn() }));
@@ -95,7 +98,7 @@ async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingsAdminPage) }) }), {
     attachTo: document.body,
     global: {
-      components: {
+      components: { AppDeskOnly,
         PageContainer: pass(), AppPageHeader: pass("header"), AppTabLine: pass(), AppTabPanels: pass(), PresentationsList: pass(),
         AppPhoneFold: pass(), AdminMeetingsGlance: pass(), BoardroomMinutesStrip: pass(),
         MeetingsNextMeeting: NextMeeting, MeetingsReminderSheet: ReminderSheet, MeetingsRsvpCount: RsvpCount,

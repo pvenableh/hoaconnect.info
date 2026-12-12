@@ -90,16 +90,6 @@ const rowMeta = (tpl: HoaEmailTemplate) =>
 const useTemplate = (tpl: HoaEmailTemplate) =>
   navigateToOrg(comms.path(`/compose?template=${encodeURIComponent(tpl.id)}`));
 
-async function copyPageLink() {
-  const url = window.location.href;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied", { description: "Open it on a computer to edit templates." });
-  } catch {
-    toast("Edit templates on a computer", { description: url });
-  }
-}
-
 useSeoMeta({ title: "Email Templates" });
 </script>
 
@@ -151,13 +141,7 @@ useSeoMeta({ title: "Email Templates" });
             />
           </li>
         </AppGroupedList>
-        <div class="flex items-center justify-between gap-3 px-1" data-testid="templates-desk-only">
-          <p class="type-meta">Edit templates on a computer</p>
-          <AppButton size="sm" variant="outline" class="rounded-md shrink-0" @click="copyPageLink">
-            <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
-            Copy link
-          </AppButton>
-        </div>
+        <AppDeskOnly label="Edit templates on a computer" hint="Open it on a computer to edit templates." data-testid="templates-desk-only" />
       </template>
 
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

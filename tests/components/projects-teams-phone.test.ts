@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, getCurrentInstance, h, nextTick, onBeforeUnmount, onMounted, ref, resolveComponent, toValue, watch } from "vue";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("@/components/ui/dropdown-menu", () => {
   const pass = defineComponent({ setup: (_, { slots }) => () => slots.default?.() });
@@ -44,6 +46,7 @@ vi.stubGlobal("$fetch", fetchMock);
 for (const [k, v] of Object.entries({ onMounted, onBeforeUnmount, getCurrentInstance, nextTick, toValue, watch })) vi.stubGlobal(k, v);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useState", (_k: string, init: () => unknown) => ref(init()));
 vi.stubGlobal("useAppSlideOver", () => ({ open: vi.fn() }));
 vi.stubGlobal("flipPayloadFrom", () => undefined);
@@ -84,7 +87,7 @@ const field = defineComponent({
   emits: ["update:modelValue"],
   setup: (p, { attrs, emit }) => () => h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
 });
-const components = {
+const components = { AppDeskOnly,
   AppSwipeList: SwipeList, AppSwipeRow: SwipeRow, TasksTaskRow: TaskRow, ProjectsTaskItem: TaskItem,
   AppButton, AppDropdownMenuContent: pass(), Icon: pass("i"), NuxtLink, AppGroupedList, AppGroupedRow, AppBottomSheet,
   AppInput: field, Label: pass("label"),

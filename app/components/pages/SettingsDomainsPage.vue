@@ -162,6 +162,9 @@ const copy = async (text: string) => {
   }
 };
 
+// On a phone (plan 2.8) the setup reads as status; DNS records and the landing switch stay at the desk.
+const phone = usePhoneLayout();
+
 useSeoMeta({ title: "Public site" });
 </script>
 
@@ -194,6 +197,15 @@ useSeoMeta({ title: "Public site" });
       </AppPageHeader>
 
       <div v-if="loading" class="flex justify-center py-16"><div class="spinner-ios" /></div>
+
+      <AppDeskOnly v-else-if="phone" label="Set up the domain on a computer" hint="Open it on a computer to add DNS records or change the landing page.">
+        <AppGroupedList as="dl" data-testid="domains-phone-status">
+          <AppGroupedField label="Landing page" :value="org?.external_url ? 'External site' : 'Built-in'" />
+          <AppGroupedField v-if="org?.external_url" label="External site" :value="org.external_url" mono />
+          <AppGroupedField label="Custom domain" :value="org?.custom_domain || 'None'" :mono="hasDomain" />
+          <AppGroupedField label="Status"><AppStatusDot :tone="statusTone" :label="statusLabel" /></AppGroupedField>
+        </AppGroupedList>
+      </AppDeskOnly>
 
       <template v-else>
         <!-- Design-your-site CTA -->

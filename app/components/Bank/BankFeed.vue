@@ -16,6 +16,7 @@ const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
 const { can } = useCapabilities();
+const phone = usePhoneLayout();
 const canAct = computed(() => isAdminOfCurrentDomain.value || can("money:enter"));
 
 /** Bumped after a write so the matches and the feed read again. */
@@ -146,6 +147,8 @@ async function setParty(r: BankRow, p: { kind: "unit" | "vendor"; id: string; la
 const hasMatchAction = (r: BankRow) => ((r.match_kind === "none" || r.match_kind === "ignored") && !r.removed_at) || r.match_kind === "transfer" || r.match_kind === "expense";
 const hasPartyAction = (r: BankRow) => r.party !== undefined && (!r.removed_at || !!r.party);
 
+/** Phone (2.8): rows not yet matched among those loaded; the feed pages, so "latest N" while more remain. */
+const unmatchedLoaded = computed(() => rows.value.filter((r) => r.match_kind === "none" && !r.removed_at).length);
 const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(Math.abs(r.amount ?? 0))}`;
 </script>
 
@@ -167,6 +170,20 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
           <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
         </AppEmptyState>
       </div>
+
+      <AppDeskOnly v-else-if="phone" label="Match transactions on a computer" hint="Open Bank on a computer to match and confirm rows." data-testid="bank-phone">
+        <AppGroupedList :as="accounts.length ? 'dl' : 'div'" :empty="!accounts.length" empty-icon="lucide:landmark" empty-title="No bank connected" empty-description="An admin connects a bank under Setup, then Bank accounts.">
+          <AppGroupedField v-for="a in accounts" :key="a.id" :label="accountLabel(a)" strong :data-account="a.id">
+            <!-- allow-bare-empty: one account's balance value, the same copy as its desk card, not a page empty state -->
+            {{ a.balance_current == null ? "No balance yet" : money(a.balance_current) }}
+          </AppGroupedField>
+        </AppGroupedList>
+        <AppGroupedList as="dl">
+          <AppGroupedField :label="hasMore ? `Not matched, latest ${rows.length}` : 'Not matched'" data-testid="bank-phone-unmatched">
+            <span class="tabular-nums">{{ feedLoading && !rows.length ? "…" : unmatchedLoaded }}</span>
+          </AppGroupedField>
+        </AppGroupedList>
+      </AppDeskOnly>
 
       <template v-else>
         <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="bank-accounts-title">

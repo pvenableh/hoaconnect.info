@@ -18,6 +18,8 @@ import {
 import type { AiLandingResult } from "#core/shared/landing/ai";
 
 const { confirm } = useConfirm();
+// Below 768 px the site is previewed, not built (plan-ux-rollout 2.8).
+const phone = usePhoneLayout();
 
 const route = useRoute();
 const { navigateToOrg } = useOrgNavigation();
@@ -334,7 +336,7 @@ useSeoMeta({ title: "Design your site" });
             update live.
           </p>
         </div>
-        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div v-if="!phone" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <AppButton v-if="aiDraftOn" variant="outline" size="sm" @click="showWizard = true">
             <Icon name="lucide:sparkles" class="w-4 h-4 mr-1.5" /> Generate with AI
           </AppButton>
@@ -353,6 +355,25 @@ useSeoMeta({ title: "Design your site" });
       </div>
 
       <div v-if="loading" class="flex justify-center py-16"><div class="spinner-ios" /></div>
+
+      <AppDeskOnly
+        v-else-if="phone"
+        label="Edit your site on a computer"
+        hint="Open it on a computer to add, change and reorder its sections."
+      >
+        <AppButton as="a" :href="`/${slug}`" target="_blank" rel="noopener" variant="outline" size="sm" data-testid="site-phone-view">
+          <Icon name="lucide:external-link" class="w-4 h-4 mr-1.5" /> View your site
+        </AppButton>
+        <LandingBuilderPreview
+          :slug="slug"
+          :draft="draft"
+          :theme="previewTheme"
+          :mode="landing.mode"
+          :palette="landing.palette"
+          class="h-[70vh]"
+          data-testid="site-phone-preview"
+        />
+      </AppDeskOnly>
 
       <div v-else class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(380px,42%)] gap-6 items-start">
         <!-- Builder -->

@@ -16,6 +16,8 @@ import type { Poll } from "#core/app/composables/usePolls";
 const props = defineProps<{ presentationId: string }>();
 
 const { confirm } = useConfirm();
+// Below 768 px a deck is viewed and presented, not edited (plan-ux-rollout 2.8).
+const phone = usePhoneLayout();
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 const base = usePresentationsBase();
 const orgIdState = useState<string | null>("selectedOrgId", () => null);
@@ -228,6 +230,7 @@ const meetingWhen = (d: string | null) =>
 
 // ---- Present, delete ----
 const viewerHref = computed(() => buildOrgPath(base.viewer(props.presentationId, { present: true })));
+const viewHref = computed(() => buildOrgPath(base.viewer(props.presentationId)));
 
 async function removeDeck() {
   const n = state.slides.length;
@@ -278,6 +281,31 @@ async function removeDeck() {
           </template>
         </AppEmptyState>
       </div>
+
+      <AppDeskOnly
+        v-else-if="phone"
+        label="Edit this presentation on a computer"
+        hint="Open it on a computer to add, reorder and describe its slides."
+      >
+        <section class="ios-card p-4 space-y-3" data-testid="deck-phone-view">
+          <p v-if="deck?.description" class="type-meta">{{ deck.description }}</p>
+          <p class="type-meta">
+            {{ deckMeetings.length ? `On ${deckMeetings.map((m) => m.title || "Untitled meeting").join(", ")}` : "Not on a meeting yet" }}
+          </p>
+          <ul v-if="state.slides.length" class="grid grid-cols-2 gap-2">
+            <li v-for="(s, i) in state.slides" :key="s.id" class="slide-thumb t-bg-subtle rounded-lg overflow-hidden">
+              <img v-if="s.kind === 'image' && s.file" :src="slideImageUrl(s.file, 480)" :alt="s.alt_text || `Slide ${i + 1}`" class="size-full object-contain" loading="lazy" decoding="async" />
+              <span v-else class="type-meta flex items-center gap-1"><Icon :name="kindIcon(s.kind)" class="size-4" aria-hidden="true" />{{ kindLabel(s.kind) }}</span>
+            </li>
+          </ul>
+          <AppButton v-if="state.slides.length" as-child variant="outline" size="sm">
+            <NuxtLink :to="viewHref" data-testid="deck-phone-view-link">
+              <Icon name="lucide:eye" class="size-4 mr-1.5" />
+              View
+            </NuxtLink>
+          </AppButton>
+        </section>
+      </AppDeskOnly>
 
       <template v-else>
         <!-- Details -->

@@ -272,6 +272,11 @@ const removeDraft = async () => {
 };
 
 const markerList = (p: GoverningReviewProvision) => OCR_MARKERS.filter((m) => p.markers[m] > 0).map((m) => ({ marker: m, count: p.markers[m], blocking: m === BLOCKING_MARKER }));
+// On a phone (plan 2.8) the summary and the flagged provisions read; the side-by-side review stays at the desk.
+const phone = usePhoneLayout();
+const flagged = computed(() => provisions.value.filter((p) => markerList(p).length));
+const provisionName = (p: GoverningReviewProvision) => p.citation || p.heading || p.original_label || `Provision ${indexOf(p) + 1}`;
+
 const blockerText = computed(() => {
   const b = data.value?.blockers;
   if (!b) return "";
@@ -306,6 +311,35 @@ const blockerText = computed(() => {
           back-label="Document"
         />
 
+        <AppDeskOnly v-if="phone" label="Review on a computer" hint="Open it on a computer to check each provision against its page.">
+          <AppGroupedList as="dl" data-testid="governing-review-phone-summary">
+            <AppGroupedField label="Status" :value="statusLabel(doc.status)" />
+            <AppGroupedField label="Reviewed" :value="`${reviewedCount} of ${provisions.length}`" />
+            <AppGroupedField v-if="isDraft && blockerText" label="Before publishing" :value="blockerText" />
+          </AppGroupedList>
+          <AppGroupedList v-if="flagged.length" as="ul" aria-label="Flagged provisions" data-testid="governing-review-phone-flags">
+            <li v-for="p in flagged" :key="p.id">
+              <AppGroupedRow
+                :title="provisionName(p)"
+                :meta="markerList(p).map((m) => `${m.marker} × ${m.count}`).join(' · ')"
+                :trailing="REVIEW_STATE_LABELS[p.review_state]"
+                :status="markerList(p).some((m) => m.blocking) ? 'bad' : 'warn'"
+                :status-label="markerList(p).some((m) => m.blocking) ? 'Blocks publishing' : 'Flagged'"
+              />
+            </li>
+          </AppGroupedList>
+          <AppGroupedList as="ul">
+            <li>
+              <AppGroupedRow
+                icon="lucide:history"
+                title="Change History"
+                :to="buildOrgPath(`/governing/audit?document=${doc.id}`)"
+              />
+            </li>
+          </AppGroupedList>
+        </AppDeskOnly>
+
+        <template v-else>
         <div class="ios-card p-4 space-y-3" data-testid="governing-review-summary">
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span class="type-meta t-text-secondary">{{ statusLabel(doc.status) }}</span>
@@ -539,6 +573,7 @@ const blockerText = computed(() => {
             </details>
           </div>
         </div>
+        </template>
       </template>
     </PageContainer>
   </div>

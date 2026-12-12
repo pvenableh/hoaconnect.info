@@ -11,6 +11,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, resolveComponent, Suspense } from "vue";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn() }) }));
 
@@ -40,6 +42,7 @@ const writeText = vi.fn(async () => {});
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
 vi.stubGlobal("useCreateIntent", () => {});
 vi.stubGlobal("useTabQuery", () => tab);
@@ -97,7 +100,7 @@ async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(DocumentsPage) }) }), {
     attachTo: document.body,
     global: {
-      components: {
+      components: { AppDeskOnly,
         PageContainer: pass(), AppPageHeader, AppButton, AppBottomSheet, AppGroupedList, AppGroupedRow, StoragePhoneFileRow,
         DocumentsUploadOneForm, AppTabLine: pass(), AppTabPanels: pass(), AppFilterSheet: pass(), AppSegmentedControl: pass(),
         DocumentsCategoryManager: pass(), DocumentsDocumentCategoryView: pass(), DocumentsBatchDocumentUpload: pass(),
@@ -191,7 +194,7 @@ describe("documents on a phone", () => {
     const w = await mountPage();
     const line = w.get("[data-testid=documents-desk-only]");
     expect(line.text()).toContain("Organise files on a computer");
-    await line.get("[data-testid=documents-copy-link]").trigger("click");
+    await line.get("[data-testid=desk-only-copy]").trigger("click");
     expect(writeText).toHaveBeenCalledWith(window.location.href);
     const text = w.text();
     expect(text).not.toContain("Manage categories");

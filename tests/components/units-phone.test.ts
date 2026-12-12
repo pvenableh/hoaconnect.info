@@ -10,6 +10,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, resolveComponent, Suspense } from "vue";
 import { unitBalance, unitGroupKey, unitGroups, unitMatches, latest } from "../../app/components/units/unit-phone";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), message: vi.fn() }) }));
 
@@ -35,6 +37,7 @@ vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("definePageMeta", () => {});
 vi.stubGlobal("useMediaQuery", () => phone);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true) }));
 vi.stubGlobal("useCreateIntent", () => {});
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
@@ -106,7 +109,7 @@ const AppRecordTile = defineComponent({ props: ["title"], setup: (p) => () => h(
 async function mountPage(Page: any) {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(Page) }) }), {
     global: {
-      components: {
+      components: { AppDeskOnly,
         PageContainer: pass(), AppPageHeader, AppGroupedList, AppGroupedField, AppButton, AppInput, Icon: pass("i"),
         NuxtLink: defineComponent({ props: ["to"], setup: (p, { slots, attrs }) => () => h("a", { ...attrs, href: p.to }, slots.default?.()) }),
         AppAzList, AppGroupedRow, AppContactActions, UnitsUnitRecordList, UnitsBulkAddSheet, AppRecordTile,

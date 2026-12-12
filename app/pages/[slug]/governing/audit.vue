@@ -85,6 +85,8 @@ onMounted(load);
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 const who = (e: GoverningAuditEntry) => e.actor_name || e.actor_email || "Unknown";
+// On a phone (plan 2.8) the history reads as a list; filters and before-and-after stay at the desk.
+const phone = usePhoneLayout();
 </script>
 
 <template>
@@ -107,7 +109,7 @@ const who = (e: GoverningAuditEntry) => e.actor_name || e.actor_email || "Unknow
       />
 
       <template v-else>
-        <div class="flex flex-wrap items-center gap-2">
+        <div v-if="!phone" class="flex flex-wrap items-center gap-2">
           <Select v-model="documentFilter">
             <AppSelectTrigger class="w-56" aria-label="Document"><SelectValue placeholder="Document" /></AppSelectTrigger>
             <AppSelectContent>
@@ -141,7 +143,19 @@ const who = (e: GoverningAuditEntry) => e.actor_name || e.actor_email || "Unknow
         />
 
         <template v-else>
-          <ul class="space-y-2" data-testid="governing-audit">
+          <AppDeskOnly v-if="phone" label="Filter and compare on a computer" hint="Open it on a computer to filter the history and see before and after.">
+            <AppGroupedList as="ul" aria-label="Recorded changes" data-testid="governing-audit-phone">
+              <li v-for="entry in entries" :key="entry.id" :data-action="entry.action">
+                <AppGroupedRow
+                  :title="entry.summary || auditActionLabel(entry.action)"
+                  :meta="`${auditActionLabel(entry.action)} · ${when(entry.occurred_at)} · ${who(entry)}`"
+                  :to="entry.document && titleOf(entry.document) ? buildOrgPath(`/governing/${entry.document}`) : undefined"
+                />
+              </li>
+            </AppGroupedList>
+          </AppDeskOnly>
+
+          <ul v-else class="space-y-2" data-testid="governing-audit">
             <li v-for="entry in entries" :key="entry.id" class="ios-card px-4 py-3 space-y-2" :data-action="entry.action">
               <div class="flex flex-wrap items-start gap-x-3 gap-y-1">
                 <div class="flex-1 min-w-0">

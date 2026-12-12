@@ -9,6 +9,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
@@ -30,6 +32,7 @@ const members = [
 vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
 vi.stubGlobal("useOrgNavigation", () => ({ navigateToOrg: vi.fn(), buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useCommsBase", () => ({ path: (p = "") => `/admin/communications${p}`, managed: ref(false) }));
@@ -82,6 +85,7 @@ async function mountPage(props: Record<string, unknown> = {}) {
     attachTo: document.body,
     global: {
       stubs: {
+        AppDeskOnly,
         Suspense: false, CommunicationsNoticeComposer: NoticeComposer, AppButton, AppGroupedRow, AppBottomSheet, DateTimeInput: field,
         AppPageHeader: defineComponent({ props: ["title"], setup: (p) => () => h("header", { class: "page-header" }, p.title) }),
       },

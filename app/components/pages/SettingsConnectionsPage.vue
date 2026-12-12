@@ -197,6 +197,14 @@ const STATUS: Record<string, { text: string; tone: "good" | "neutral" | "bad" }>
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : null;
 
+// On a phone (plan 2.8) each connection reads as status; adding, testing and the audit stay at the desk.
+const phone = usePhoneLayout();
+const ROW_STATUS = { good: "ok", neutral: "neutral", bad: "bad" } as const;
+const rowMeta = (x: Connection) =>
+  [PROVIDER_LABELS[x.provider] ?? x.provider, when(x.last_ok_at) ? `Last answered ${when(x.last_ok_at)}` : "Not reached yet", x.last_error ? `Last error: ${x.last_error}` : null]
+    .filter(Boolean)
+    .join(" · ");
+
 useHead({ title: "Connections" });
 </script>
 
@@ -210,9 +218,36 @@ useHead({ title: "Connections" });
         description="Link the door-access and camera systems your community already uses. Credentials are sealed on our server and never shown again, and every look at the data is recorded."
       />
 
-      <AppTabLine v-model="view" :items="segments" label="Connections views" />
+      <AppTabLine v-if="!phone" v-model="view" :items="segments" label="Connections views" />
 
-      <template v-if="view === 'connections'">
+      <AppDeskOnly v-if="phone" label="Manage connections on a computer" hint="Open it on a computer to add, test or change a connection.">
+        <div v-if="pending && !data?.providers.length" class="py-16 flex justify-center">
+          <span class="spinner-ios" role="status" aria-label="Loading connections" />
+        </div>
+        <AppGroupedList
+          v-else-if="loadError && !loadError.hidden"
+          empty
+          empty-icon="lucide:plug"
+          empty-title="Connections aren't available"
+          :empty-description="loadError.message"
+        />
+        <template v-else>
+        <AppGroupedList v-for="c in ADDON_CATEGORIES" :key="c" as="ul" :aria-label="CARD[c].title" :data-category-phone="c">
+          <li><AppGroupedRow :icon="CARD[c].icon" :title="CARD[c].title" :trailing="addonOn(c) ? 'Add-on on' : 'Add-on off'" :meta="byCategory(c).length ? undefined : CARD[c].none" /></li>
+          <li v-for="x in byCategory(c)" :key="x.id" :data-connection="x.id">
+            <AppGroupedRow
+              :title="x.label"
+              :meta="rowMeta(x)"
+              :status="ROW_STATUS[STATUS[x.status]?.tone ?? 'neutral']"
+              :status-label="STATUS[x.status]?.text ?? x.status"
+              :trailing="STATUS[x.status]?.text ?? x.status"
+            />
+          </li>
+        </AppGroupedList>
+        </template>
+      </AppDeskOnly>
+
+      <template v-else-if="view === 'connections'">
         <div v-if="pending && !data?.providers.length" class="py-16 flex justify-center">
           <span class="spinner-ios" role="status" aria-label="Loading connections" />
         </div>

@@ -24,6 +24,7 @@ const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
 const route = useRoute();
 const router = useRouter();
+const phone = usePhoneLayout();
 
 interface Loaded { off: "schema" | "level" | null; status: QboStatus | null }
 const { data, status: loadState, error, refresh } = await useAsyncData<Loaded>(
@@ -166,6 +167,17 @@ async function disconnect() {
           <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
         </AppEmptyState>
       </div>
+
+      <AppDeskOnly v-else-if="qbo && selectedOrgId && phone" label="Manage QuickBooks on a computer" hint="Open QuickBooks on a computer to connect, match customers or map funds." data-testid="qbo-phone">
+        <AppGroupedList as="dl">
+          <AppGroupedField label="Connection" :value="link ? `${link.companyName ?? 'QuickBooks'} · ${LINK_STATUS[link.status]?.label ?? link.status}` : 'Not connected'" />
+          <AppGroupedField label="Last sync" :value="qbo.lastRun?.at ? ftime(qbo.lastRun.at) : 'Not yet'" />
+          <AppGroupedField v-if="qbo.lastRun" label="Copied" :value="runSummary(qbo.lastRun.counts)" />
+          <AppGroupedField v-if="link" label="Customers to match"><span class="tabular-nums">{{ qbo.unmatched }}</span></AppGroupedField>
+          <AppGroupedField v-if="link" label="Unmapped lines"><span class="tabular-nums">{{ qbo.unmapped }}</span></AppGroupedField>
+        </AppGroupedList>
+        <p v-if="link?.lastError" role="alert" class="rounded-xl border p-3 text-sm text-destructive" data-testid="qbo-last-error">{{ link.lastError }}</p>
+      </AppDeskOnly>
 
       <template v-else-if="qbo && selectedOrgId">
         <AppTabLine v-if="tabs.length > 1" v-model="tab" :items="tabs" label="QuickBooks sections" />

@@ -85,6 +85,13 @@ const transfers = ref<InstanceType<typeof FundTransfers> | null>(null);
 const transferFunds = computed(() => funds.value.map((f) => ({ id: f.id, name: f.name, kind: f.kind, status: f.status })));
 const proposeFor = (d: Due) => transfers.value?.startPropose({ from: d.from, to: d.to, amount: d.amount });
 // "Operating owes Reserve" is money that landed in Operating for another fund: Operating pays it over.
+
+// On a phone (plan 2.8) the funds read; opening, closing, transfers and assessments stay at the desk.
+const phone = usePhoneLayout();
+const fundMeta = (f: FundRow) =>
+  [KIND_LABEL[f.kind] ?? f.kind, f.status === "closed" ? "Closed" : !f.owner_visible ? "Board only" : null, f.target ? `of ${money(f.target)}` : null]
+    .filter(Boolean)
+    .join(" · ");
 </script>
 
 <template>
@@ -96,7 +103,7 @@ const proposeFor = (d: Due) => transfers.value?.startPropose({ from: d.from, to:
         title="Funds"
         description="Operating, reserves and special assessments. Each charge and expense lands in one fund, and each fund's balance is its opening balance plus what came in, less what went out, plus what was moved."
       >
-        <template #actions>
+        <template v-if="!phone" #actions>
           <AppButton variant="outline" size="sm" data-testid="new-assessment" @click="wizardOpen = true">
             <Icon name="lucide:receipt" class="w-4 h-4 mr-1.5" /> Special assessment
           </AppButton>
@@ -114,6 +121,18 @@ const proposeFor = (d: Due) => transfers.value?.startPropose({ from: d.from, to:
           <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>
         </AppEmptyState>
       </div>
+
+      <AppDeskOnly v-else-if="phone" label="Set up funds on a computer" hint="Open it on a computer to open funds, move money or publish an assessment.">
+        <AppGroupedList v-if="dues.length" as="dl" data-testid="due-to-funds-phone">
+          <AppGroupedField v-for="d in dues" :key="`${d.from}-${d.to}`" :label="`${d.fromName ?? 'Operating'} owes ${d.toName ?? 'a fund'}`" :value="money(d.amount)" strong />
+        </AppGroupedList>
+        <AppGroupedList v-if="!funds.length" empty empty-icon="lucide:piggy-bank" empty-title="No funds yet" />
+        <AppGroupedList v-else as="ul" aria-label="Funds" data-testid="funds-list-phone">
+          <li v-for="f in funds" :key="f.id" :data-fund="f.id">
+            <AppGroupedRow :title="f.name" :meta="fundMeta(f)" :trailing="money(f.balance)" />
+          </li>
+        </AppGroupedList>
+      </AppDeskOnly>
 
       <template v-else>
         <section v-if="dues.length" class="ios-card p-4 sm:p-5 space-y-2" data-testid="due-to-funds">

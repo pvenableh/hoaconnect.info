@@ -370,9 +370,7 @@ useHead({ title: "Spaces" });
 
       <!-- Maps -->
       <template v-else-if="view === 'maps'">
-        <p v-if="phone && canRun" class="text-sm t-text-muted" data-testid="space-maps-desk-note">
-          <Icon name="lucide:monitor" class="size-4 inline -mt-0.5 mr-1" aria-hidden="true" />Draw and place maps on a computer.
-        </p>
+        <AppDeskOnly v-if="phone && canRun" label="Draw and place maps on a computer" hint="Open it on a computer to draw a map." data-testid="space-maps-desk-note" />
         <div v-if="!maps.length" class="ios-card">
           <AppEmptyState
             icon="lucide:map"

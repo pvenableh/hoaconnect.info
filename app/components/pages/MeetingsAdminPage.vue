@@ -138,17 +138,6 @@ const residentMeetingsLink = computed(() =>
   import.meta.client ? `${window.location.origin}${buildOrgPath("/meetings")}` : null,
 );
 
-// The minutes on a phone: read-only, with the link to open them at a computer.
-async function copyMinutesLink() {
-  const url = window.location.href;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied", { description: "Open it on a computer to write the minutes." });
-  } catch {
-    toast("Write the minutes on a computer", { description: url });
-  }
-}
-
 // ---- Helpers ----
 const memberName = (m: any) => {
   if (!m) return "Unknown";
@@ -859,13 +848,7 @@ const agendaList = computed<AgendaItem[]>({
             <p v-if="form.minutes" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-6">{{ form.minutes }}</p>
             <!-- allow-bare-empty: one field of a meeting's sheet, not a page's collection -->
             <p v-else class="mt-1 type-meta">No minutes yet.</p>
-            <div class="mt-2 flex items-center justify-between gap-3">
-              <p class="type-meta">Write minutes on a computer</p>
-              <AppButton type="button" size="sm" variant="outline" class="rounded-md shrink-0" @click="copyMinutesLink">
-                <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
-                Copy link
-              </AppButton>
-            </div>
+            <AppDeskOnly class="mt-2" label="Write minutes on a computer" hint="Open it on a computer to write the minutes." />
           </template>
         </div>
         <div v-else>

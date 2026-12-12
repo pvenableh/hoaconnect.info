@@ -3,7 +3,7 @@
 // (Session 3A). The file is stored as it is; the draft, its pages and its text
 // stay hidden from members until the document is reviewed and published.
 import { toast } from "vue-sonner";
-import { kindLabel } from "#core/shared/governing/labels";
+import { kindLabel, statusLabel } from "#core/shared/governing/labels";
 import { DOCUMENT_KINDS, UPLOAD_MAX_BYTES } from "#core/shared/governing/upload";
 
 definePageMeta({
@@ -24,6 +24,9 @@ const { data, status } = await useAsyncData(
 );
 const waiting = computed(() => status.value === "idle" || (status.value === "pending" && !data.value));
 const canManage = computed(() => data.value?.can_manage === true);
+// On a phone (plan 2.8) the upload stays at the desk; the drafts already made show instead.
+const phone = usePhoneLayout();
+const drafts = computed(() => (data.value?.documents ?? []).filter((d) => d.status === "draft" || d.status === "in_review"));
 
 const title = ref("");
 const kind = ref<string>("other");
@@ -78,6 +81,26 @@ const submit = async () => {
         title="Only the board and administrators can upload"
         description="Published governing documents are on the list."
       />
+
+      <AppDeskOnly v-else-if="phone" label="Upload on a computer" hint="Open it on a computer to upload a PDF or an image.">
+        <AppGroupedList
+          v-if="!drafts.length"
+          empty
+          empty-icon="lucide:file-text"
+          empty-title="No drafts waiting"
+          empty-description="Uploaded documents wait here until they are reviewed and published."
+        />
+        <AppGroupedList v-else as="ul" aria-label="Drafts waiting for review" data-testid="governing-upload-drafts">
+          <li v-for="d in drafts" :key="d.id">
+            <AppGroupedRow
+              :title="d.title ?? 'Untitled document'"
+              :meta="`${kindLabel(d.kind)} · ${d.provision_count} ${d.provision_count === 1 ? 'provision' : 'provisions'}`"
+              :trailing="statusLabel(d.status)"
+              :to="buildOrgPath(`/governing/${d.id}`)"
+            />
+          </li>
+        </AppGroupedList>
+      </AppDeskOnly>
 
       <form v-else class="ios-card p-4 space-y-4" @submit.prevent="submit">
         <label class="w-full px-3 py-2 border t-border rounded-md type-meta cursor-pointer flex items-center gap-2 t-text-secondary hover:t-text">
