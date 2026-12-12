@@ -65,6 +65,19 @@ Below 768 px these show a read-only view, the verbs that make sense away from a 
 | Email templates and audience segments (edit) | Pick a template, use a segment |
 | Storage organisation (bulk move, categories) | Browse, upload one file, share |
 
+## The assistant: one prompt table, two engines
+
+_From `docs/plan-ai-access.md` (P1 to P9, 2026-12-12). The plan is the long form._
+
+| Concern | Do | Don't |
+|---|---|---|
+| **Who gets it** | Ask `useAiAccess().can(surface)` (`ask`, `assistant`, `draft`, `notices`, `director`) after `load()`. It is the server's answer: role ceiling, the community's switch, its audience, the person's override. On the server, `requireAiAccess(event, surface, orgId)` after the route's own role gate; `{ spends: true }` on a route that calls a model. | `isEnabled("ai_*")` plus a hand-rolled role check; a setting that widens past the role (none can). |
+| **Prompts** | Chips come from `promptsFor` (`GET /api/ai/prompts`, `useAiPrompts()`): one table, filled from the community's data and the caller's role, the same chips with AI on and off. On a record page, the record's own prompts. | A hard-coded chip list per component; a count chip the caller cannot open. |
+| **Two engines** | AI on: a chip goes to the assistant, and the router answers from the records first. AI off, outside the audience, or out of credits (402): the same chip runs its no-model resolver (a quick answer, cited passages, or a link). | A blank where the assistant was; an error toast for a 403 or 402 from an AI route (the refusal plugin flips the surface to its fallback). |
+| **Without AI** | The search box keeps its place, headed "Search your community's records". The Director strip becomes one shut line, "Common questions about this …", that opens to the page's prompts. "Worth a look" notices stay (they are arithmetic, on the `attention` key) with Open and no Propose. | A disabled Ask box; a credits meter on search. |
+| **Answers from the records** | Labelled "From your records", with the citation and date, no credit charge, and "Ask the assistant anyway" one tap away. Passages are quoted, never reworded. | Dressing a fact card or a passage as model prose. |
+| **Operator data** | Turn content, settings changes and the answer cache are App Admin only (`ai.content`), on the server token. Nothing about them reaches a community page, the ledger, the feed, notifications or the data export. | Showing a community admin what someone asked; a notice at the AI inputs (the privacy policy carries it). |
+
 ## Running them
 
 ```bash
@@ -106,6 +119,8 @@ A marker is a comment on the line or within two lines above it (six for the box 
 | `allow-pill` | template | A non-button that is genuinely a pill (a person chip in a token field). Buttons are not counted. |
 | `allow-shape` | template / `<style>` | A button that is deliberately a rectangle (a full-width menu row, a calendar cell). |
 | `allow-detached-promise` | script | Deliberate fire-and-forget, with **why it wins its race**. |
+| `allow-ai-access` | server route | An AI route that acts for the community, not a person (a cron), or calls no model. |
+| `allow-ai-activity` | server route | A model call with no question and answer to review (OCR, flag suggestions). |
 
 Example: `<!-- allow-raw-button: calendar day cell, 42 per month, its own material -->`.
 

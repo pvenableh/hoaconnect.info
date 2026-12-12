@@ -126,6 +126,21 @@ Build:
 4. **Delinquency copilot (later)** — HITL reminder/escalation sequences riding
    on activated payments.
 
+*Status, 2026-12-12* (`docs/plan-ai-access.md`, P1 to P9, local `main`): item 1
+is built (`docs/plan-phase6-owner-ai.md`) and now reaches people one by one.
+Each community sets who uses each AI surface (Ask, staff assistant, Draft,
+suggested actions, Director) inside fixed role ceilings, with per-person
+overrides and an optional monthly credit cap. Everyone without AI (switched off,
+outside the audience, or out of credits) gets a no-model guided search: quick
+answers, cited passages and records, with the same generated prompts as the
+assistant. With AI on, the records answer first, free, labelled "From your
+records"; the model is paid only for wording or reasoning, and repeat questions
+come from an answer cache. Item 3 is partly met by that guided search
+(structured facts: meetings, balances, offices, past due, open requests). The
+operator console keeps an App Admin only history of turns and settings changes
+to improve the product. Still open: item 2, item 4, and the privacy-policy line
+on stored assistant content (Peter, before launch).
+
 ## Pillar D — Payment Management ("Dues into your account, not ours.")
 
 *Promise:* "Dues go straight into your association's own account. The board sees
