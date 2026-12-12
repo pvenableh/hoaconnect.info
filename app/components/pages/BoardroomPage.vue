@@ -28,6 +28,13 @@
  *    `useBoardroomSession` for the full note. The room's contract is
  *    "the revision moved, re-read the steps", which a socket would satisfy
  *    identically if the read policy is ever added.
+ *
+ * 4. **A phone leads with the room, then the record** (plan W11.3). Away from
+ *    a desk a board member joins the meeting that is live, follows its slides
+ *    and decides its steps, and reads the minutes. So below 768 px the order
+ *    is: live meetings, the plan on the table (when there is one), the
+ *    decision records as a list, and the agenda (drafting) last. The desk's
+ *    order is unchanged. Same reads either way.
  */
 import type { DirectorPlanStep } from "#core/app/composables/useDirectorLayer";
 
@@ -49,6 +56,21 @@ const SUBJECT_LABEL: Record<string, string> = {
   meetings: "Meetings",
   operations: "Operations",
 };
+
+// The whole-layout branch waits for mount, so the server's desk HTML hydrates.
+const phoneLayout = usePhoneLayout();
+
+type Part = "live" | "agenda" | "plan" | "minutes";
+const DESK_ORDER: Part[] = ["live", "agenda", "plan", "minutes"];
+const PHONE_ORDER: Part[] = ["live", "plan", "minutes", "agenda"];
+const parts = computed(() => (phoneLayout.value ? PHONE_ORDER : DESK_ORDER));
+
+/** On a phone the plan sits above the agenda, so a draft brings it into view. */
+async function showPlan() {
+  if (!phoneLayout.value) return;
+  await nextTick();
+  document.querySelector("[data-boardroom-part=plan]")?.scrollIntoView({ block: "start" });
+}
 
 const subject = ref("");
 const topic = ref("");
@@ -79,6 +101,7 @@ async function draft(refresh = false) {
   if (drafting.value) return;
   drafting.value = true;
   recorded.value = null;
+  void showPlan();
   try {
     const res = await layer.planThis({
       subject: subject.value || null,
@@ -208,106 +231,125 @@ watch(
       {{ room.error.value }}
     </p>
 
-    <BoardroomLiveSessions :sessions="otherLive" :busy="room.busy.value" @join="joinLive" />
+    <template v-for="part in parts" :key="part">
+      <BoardroomLiveSessions v-if="part === 'live'" :sessions="otherLive" :busy="room.busy.value" @join="joinLive" />
 
-    <BoardroomAgenda
-      v-if="layer.enabled.value"
-      v-model:subject="subject"
-      v-model:topic="topic"
-      :busy="drafting"
-      :has-plan="!!plan"
-      :cached="plan?.cached"
-      @draft="draft(false)"
-      @redraft="draft(true)"
-    />
+      <template v-else-if="part === 'agenda'">
+        <BoardroomAgenda
+          v-if="layer.enabled.value"
+          v-model:subject="subject"
+          v-model:topic="topic"
+          :busy="drafting"
+          :has-plan="!!plan"
+          :cached="plan?.cached"
+          @draft="draft(false)"
+          @redraft="draft(true)"
+        />
 
-    <p v-if="layer.planError.value" class="text-xs text-red-600 dark:text-red-400">
-      {{ layer.planError.value }}
-    </p>
+        <p v-if="layer.planError.value" class="text-xs text-red-600 dark:text-red-400">
+          {{ layer.planError.value }}
+        </p>
+      </template>
 
-    <div v-if="drafting" class="flex items-center gap-2 text-sm t-text-muted py-8 justify-center">
-      <span class="spinner-ios" />
-      Reading what this association is actually carrying…
-    </div>
-
-    <template v-else-if="plan">
-      <BoardroomSlides
-        :points="plan.points"
-        :current="room.session.value?.currentSlide"
-        :interactive="room.isLive.value"
-        @select="room.present($event)"
-      />
-
-      <BoardroomBriefing
-        :intro="plan.intro"
-        :money="plan.money"
-        :cached="plan.cached"
-        :saved-at="plan.savedAt"
-      />
-
-      <BoardroomSteps
-        v-if="steps.length"
-        :steps="steps"
-        :busy-id="layer.actions.busyId.value"
-        :skipped="(plan as any).skipped"
-        @approve="decide($event, 'approve')"
-        @reject="decide($event, 'reject')"
-        @undo="undo"
-        @edit="editStep"
-      />
-
-      <p v-else class="text-sm t-text-muted">
-        No steps were drafted for this — nothing here needs an action right now.
-      </p>
-
-      <!-- Recording is the meeting's full stop: the server reads the steps back
-           itself, so the record's tally cannot come from this screen. -->
-      <div class="flex items-center gap-3 flex-wrap">
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium glass-btn-soft ios-press disabled:opacity-50"
-          :disabled="minutes.saving.value || !plan.planId"
-          @click="recordMinutes"
-        >
-          <Icon
-            :name="minutes.saving.value ? 'i-lucide-loader-2' : 'i-lucide-gavel'"
-            class="w-4 h-4"
-            :class="minutes.saving.value ? 'animate-spin' : ''"
-          />
-          Record the minutes
-        </button>
-        <NuxtLink
-          v-if="recorded"
-          :to="`${minutesHref}/${recorded}`"
-          class="text-xs t-text-accent underline underline-offset-2"
-        >
-          Recorded — open the decision record
-        </NuxtLink>
-        <span v-else-if="minutes.error.value" class="text-xs text-red-600 dark:text-red-400">
-          {{ minutes.error.value }}
-        </span>
-      </div>
-    </template>
-
-    <div v-else-if="layer.enabled.value" class="ios-card p-8 text-center">
-      <span
-        class="mx-auto mb-3 w-12 h-12 rounded-2xl t-bg-subtle flex items-center justify-center"
-        aria-hidden="true"
+      <div
+        v-else-if="part === 'plan' && (drafting || plan || (layer.enabled.value && !phoneLayout))"
+        class="space-y-5 scroll-mt-4"
+        data-boardroom-part="plan"
       >
-        <Icon name="i-lucide-gavel" class="w-6 h-6 t-text-muted" />
-      </span>
-      <p class="text-sm font-medium t-text">Nothing on the table yet</p>
-      <p class="text-xs t-text-muted mt-1 max-w-sm mx-auto">
-        Pick what this session is about and draft a plan. The assistant reads your association's
-        own records first — it proposes steps, it never takes them.
-      </p>
-    </div>
+        <div v-if="drafting" class="flex items-center gap-2 text-sm t-text-muted py-8 justify-center">
+          <span class="spinner-ios" />
+          Reading what this association is actually carrying…
+        </div>
 
-    <BoardroomMinutesStrip
-      :minutes="minutes.list.value"
-      :loading="minutes.loading.value"
-      :href-base="minutesHref"
-      hide-when-empty
-    />
+        <template v-else-if="plan">
+          <BoardroomSlides
+            :points="plan.points"
+            :current="room.session.value?.currentSlide"
+            :interactive="room.isLive.value"
+            @select="room.present($event)"
+          />
+
+          <BoardroomBriefing
+            :intro="plan.intro"
+            :money="plan.money"
+            :cached="plan.cached"
+            :saved-at="plan.savedAt"
+          />
+
+          <BoardroomSteps
+            v-if="steps.length"
+            :steps="steps"
+            :busy-id="layer.actions.busyId.value"
+            :skipped="(plan as any).skipped"
+            @approve="decide($event, 'approve')"
+            @reject="decide($event, 'reject')"
+            @undo="undo"
+            @edit="editStep"
+          />
+
+          <p v-else class="text-sm t-text-muted">
+            No steps were drafted for this — nothing here needs an action right now.
+          </p>
+
+          <!-- Recording is the meeting's full stop: the server reads the steps back
+               itself, so the record's tally cannot come from this screen. -->
+          <div class="flex items-center gap-3 flex-wrap">
+            <button
+              type="button"
+              class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium glass-btn-soft ios-press disabled:opacity-50"
+              :disabled="minutes.saving.value || !plan.planId"
+              @click="recordMinutes"
+            >
+              <Icon
+                :name="minutes.saving.value ? 'i-lucide-loader-2' : 'i-lucide-gavel'"
+                class="w-4 h-4"
+                :class="minutes.saving.value ? 'animate-spin' : ''"
+              />
+              Record the minutes
+            </button>
+            <NuxtLink
+              v-if="recorded"
+              :to="`${minutesHref}/${recorded}`"
+              class="text-xs t-text-accent underline underline-offset-2"
+            >
+              Recorded — open the decision record
+            </NuxtLink>
+            <span v-else-if="minutes.error.value" class="text-xs text-red-600 dark:text-red-400">
+              {{ minutes.error.value }}
+            </span>
+          </div>
+        </template>
+
+        <div v-else-if="layer.enabled.value && !phoneLayout" class="ios-card p-8 text-center">
+          <span
+            class="mx-auto mb-3 w-12 h-12 rounded-2xl t-bg-subtle flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <Icon name="i-lucide-gavel" class="w-6 h-6 t-text-muted" />
+          </span>
+          <p class="text-sm font-medium t-text">Nothing on the table yet</p>
+          <p class="text-xs t-text-muted mt-1 max-w-sm mx-auto">
+            Pick what this session is about and draft a plan. The assistant reads your association's
+            own records first — it proposes steps, it never takes them.
+          </p>
+        </div>
+      </div>
+
+      <template v-else-if="part === 'minutes'">
+        <BoardroomMinutesList
+          v-if="phoneLayout"
+          :minutes="minutes.list.value"
+          :loading="minutes.loading.value"
+          :href-base="minutesHref"
+        />
+        <BoardroomMinutesStrip
+          v-else
+          :minutes="minutes.list.value"
+          :loading="minutes.loading.value"
+          :href-base="minutesHref"
+          hide-when-empty
+        />
+      </template>
+    </template>
   </PageContainer>
 </template>

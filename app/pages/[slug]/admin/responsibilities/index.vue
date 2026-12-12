@@ -23,6 +23,14 @@
 // own switch, shown by default here (they are the work to do). Both live in
 // the URL (`?holder=`, `?unassigned=0`), so Grid and Map share them and a link
 // reopens them; the rules are pure (core/shared/responsibilities/focus.ts).
+//
+// On a phone (W11.3, docs/plan-ux-rollout.md 2.8): the list only. The map and
+// the drag strip are desk tools; a row's ⋯ assigns or hands over through the
+// same holder sheet a drop opens, and one line offers the map's link to open on
+// a computer. The row is the W5.3 phone contract: the job, then its status dot,
+// who holds it and when it was last verified.
+import { toast } from "vue-sonner";
+import type { HolderVerb } from "~/components/Responsibilities/RowMore.vue";
 import { CATEGORIES, FLORIDA_CONDOMINIUM, cadenceLabel, basisLabel } from "#core/shared/responsibilities/config";
 import { PICK_KINDS, REGISTER_GROUPS, whoLine, type HolderPick } from "#core/shared/responsibilities/register-view";
 import { changeDays, mapModel } from "#core/shared/responsibilities/map";
@@ -40,6 +48,11 @@ const { resource: register, viewer, visibility, asOf, asOfIsToday, meta } = reg;
 const { confirm } = useConfirm();
 
 const creating = ref(false);
+
+// The whole-layout branch (map, header) waits for mount, so hydration agrees;
+// the cells follow the table's own phone row (below 640 px).
+const phoneLayout = usePhoneLayout();
+const { isCompact: phoneRow } = useWidthClass();
 
 // ── Drag a person or office onto a job (Session 13) ─────────────────────────
 // A drop opens the holder sheet with the pick already made. The sheet confirms
@@ -82,6 +95,15 @@ function onHolderDrop(job: RegisterRow, payload: string) {
   dropSheet.value = true;
 }
 
+/** A phone row's ⋯: the holder sheet, as a drop opens it, with nobody picked yet. */
+function actOnRow(job: RegisterRow, verb: HolderVerb) {
+  dropJob.value = job;
+  dropPick.value = null;
+  dropHolder.value = verb.holder;
+  dropMode.value = verb.mode;
+  dropSheet.value = true;
+}
+
 const columns = [
   { key: "title", label: "Job", sortable: true },
   { key: "who", label: "Who", value: (r: RegisterRow) => whoLine(r) },
@@ -101,6 +123,12 @@ const stack = {
   bare: ["who"],
 };
 
+// The phone row (W5.3): the job, then the status dot, who and last verified.
+// Cadence and basis move into the job's page.
+const phone = { primary: "title", status: "status", meta: ["who", "last_verified"] };
+const STATUS_TONE: Record<string, "good" | "warn" | "neutral"> = { active: "good", disputed: "warn", retired: "neutral" };
+const STATUS_WORD: Record<string, string> = { active: "Active", disputed: "Disputed", retired: "Retired" };
+
 
 // The as-of control reads the register as it stood on a day. A date half typed
 // into the field is not a date yet, so only a whole one reloads.
@@ -119,6 +147,8 @@ async function applyFlorida() {
 
 // ── Grid | Map ──────────────────────────────────────────────────────────────
 const view = useTabQuery({ key: "view", values: ["grid", "map"], fallback: "grid" });
+// A phone shows the list, whatever the link asked for (the map is a desk tool).
+const shown = computed(() => (phoneLayout.value ? "grid" : view.value));
 const viewItems = [
   { value: "grid", label: "Grid", icon: "lucide:rows-3" },
   { value: "map", label: "Map", icon: "lucide:waypoints" },
@@ -206,7 +236,7 @@ function typeDay(d: string) {
 
 // The grid and the panel show the rows the route built for `meta.asOf`.
 const stale = computed(() => !!meta.value && meta.value.asOf !== day.value);
-watch(view, (v) => {
+watch(shown, (v) => {
   if (v === "grid" && stale.value) void reg.setAsOf(day.value);
 });
 
@@ -220,6 +250,26 @@ const pdfHref = computed(
   () => `/api/org/responsibilities/export.pdf?orgId=${encodeURIComponent(selectedOrgId.value ?? "")}&asOf=${encodeURIComponent(asOf.value)}`,
 );
 
+// ── The phone's header and its desk-only line ───────────────────────────────
+const phonePrimary = computed(() =>
+  viewer.value.canEdit ? { label: "New job", icon: "lucide:plus", testid: "responsibility-new", onSelect: () => (creating.value = true) } : undefined,
+);
+const phoneMore = computed(() => [
+  ...(viewer.value.canEdit ? [{ label: "Add the Florida condominium list", icon: "lucide:list-plus", onSelect: () => void applyFlorida() }] : []),
+  { label: "Export PDF", icon: "lucide:file-down", onSelect: () => void window.open(pdfHref.value, "_blank", "noopener") },
+]);
+
+async function copyMapLink() {
+  const url = new URL(window.location.href);
+  url.searchParams.set("view", "map");
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    toast.success("Link copied", { description: "Open it on a computer to use the map." });
+  } catch {
+    toast("Use the map on a computer", { description: url.toString() });
+  }
+}
+
 const emptyDescription = computed(() =>
   viewer.value.canEdit
     ? "Start from the Florida condominium list, or add jobs one at a time. Then say who holds each."
@@ -230,11 +280,16 @@ const emptyDescription = computed(() =>
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Responsibilities" description="Who handles what in the community, how often, and who did before.">
+      <AppPageHeader
+        title="Responsibilities"
+        description="Who handles what in the community, how often, and who did before."
+        :primary="phoneLayout ? phonePrimary : undefined"
+        :more="phoneLayout ? phoneMore : undefined"
+      >
         <template #meta>
           <span v-if="!asOfIsToday" class="type-meta text-warning">As of {{ registerDay(asOf) }}</span>
         </template>
-        <template #actions>
+        <template v-if="!phoneLayout" #actions>
           <AppButton v-if="viewer.canEdit" variant="outline" class="rounded-md max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" @click="applyFlorida">
             <Icon name="lucide:list-plus" class="w-4 h-4 mr-1.5" />
             <span class="max-sm:hidden">Start from the Florida condominium list</span>
@@ -259,7 +314,7 @@ const emptyDescription = computed(() =>
         </template>
       </AppPageHeader>
 
-      <AppTabLine v-model="view" :items="viewItems" label="Register views" />
+      <AppTabLine v-if="!phoneLayout" v-model="view" :items="viewItems" label="Register views" />
 
       <ResponsibilitiesFocusBar
         v-if="register.total"
@@ -269,14 +324,14 @@ const emptyDescription = computed(() =>
         @clear="holder = null"
       />
 
-      <AppEmptyState v-if="view === 'grid' && emptyFocus" :title="emptyFocus.title" :description="emptyFocus.description" icon="lucide:filter-x" size="sm">
+      <AppEmptyState v-if="shown === 'grid' && emptyFocus" :title="emptyFocus.title" :description="emptyFocus.description" icon="lucide:filter-x" size="sm">
         <template #actions>
           <AppButton variant="outline" size="sm" class="rounded-md" @click="showAll">Show All</AppButton>
         </template>
       </AppEmptyState>
 
       <div
-        v-if="viewer.canEdit && view === 'grid' && draggable.length"
+        v-if="!phoneLayout && viewer.canEdit && shown === 'grid' && draggable.length"
         class="flex flex-wrap items-center gap-2 max-sm:hidden"
         aria-label="People and offices you can drag onto a job"
       >
@@ -295,7 +350,7 @@ const emptyDescription = computed(() =>
       </div>
 
       <AppResourceIndex
-        v-if="view === 'grid' && !emptyFocus"
+        v-if="shown === 'grid' && !emptyFocus"
         :resource="register"
         :columns="columns"
         :noun="{ one: 'job', other: 'jobs' }"
@@ -308,6 +363,7 @@ const emptyDescription = computed(() =>
         :group="(r: RegisterRow) => r.category"
         :groups="REGISTER_GROUPS"
         :stack="stack"
+        :phone="phone"
         :filter-labels="filterLabels"
         :row-class="(r: RegisterRow) => (r.status === 'retired' ? 'opacity-70' : undefined)"
         data-register-view="grid"
@@ -383,12 +439,18 @@ const emptyDescription = computed(() =>
         </template>
 
         <template #cell-title="{ row }">
-          <AppDropTarget :accepts="[HOLDER_MIME]" :type="HOLDER_MIME" :disabled="!viewer.canEdit" @drop="(p: string) => onHolderDrop(row, p)">
+          <span v-if="phoneRow" class="flex items-center gap-2 min-w-0">
+            <span class="t-text min-w-0 flex-1" :class="{ 'line-through': row.status === 'retired' }">{{ row.title }}</span>
+            <ResponsibilitiesRowMore v-if="viewer.canEdit" :row="row" @act="(v: HolderVerb) => actOnRow(row, v)" />
+          </span>
+          <AppDropTarget
+            v-else :accepts="[HOLDER_MIME]" :type="HOLDER_MIME" :disabled="!viewer.canEdit" @drop="(p: string) => onHolderDrop(row, p)">
             <span class="t-text" :class="{ 'line-through': row.status === 'retired' }">{{ row.title }}</span>
           </AppDropTarget>
         </template>
         <template #cell-who="{ row }">
           <span v-if="row.status === 'retired'" class="t-text-muted">—</span>
+          <span v-else-if="phoneRow" :class="row.holders.length ? 't-text-secondary' : 'text-warning'">{{ whoLine(row) || "Unassigned" }}</span>
           <ResponsibilitiesHolderChips v-else :holders="row.holders" :unassigned-since="row.unassignedSince" />
         </template>
         <template #cell-basis="{ row }">
@@ -400,12 +462,21 @@ const emptyDescription = computed(() =>
           <span class="t-text-muted">{{ value || "—" }}</span>
         </template>
         <template #cell-last_verified="{ row }">
-          <span :class="row.reviewOverdue ? 'text-warning' : 't-text-muted'">
+          <span v-if="phoneRow" :class="row.reviewOverdue ? 'text-warning' : 't-text-muted'">
+            {{ row.last_verified ? `Verified ${registerDay(row.last_verified)}` : "Never verified" }}
+          </span>
+          <span v-else :class="row.reviewOverdue ? 'text-warning' : 't-text-muted'">
             {{ row.last_verified ? registerDay(row.last_verified) : "Never" }}
           </span>
         </template>
         <template #cell-status="{ row }">
+          <AppStatusDot
+            v-if="phoneRow"
+            :tone="STATUS_TONE[row.status as string] ?? 'neutral'"
+            :label="STATUS_WORD[row.status as string] ?? String(row.status)"
+          />
           <span
+            v-else
             class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium capitalize"
             :class="RESPONSIBILITY_STATUS_CLASS[row.status as string]"
           >
@@ -414,7 +485,7 @@ const emptyDescription = computed(() =>
         </template>
       </AppResourceIndex>
 
-      <div v-else-if="view === 'map'" class="space-y-4">
+      <div v-else-if="shown === 'map'" class="space-y-4">
         <ResponsibilitiesMapSlider :days="snapDays" :model-value="day" :today="today" @update:model-value="slideTo" @type="typeDay" />
         <AppEmptyState v-if="register.error" title="Could not load" :description="register.error" icon="lucide:cloud-off" size="sm">
           <template #actions>
@@ -443,6 +514,15 @@ const emptyDescription = computed(() =>
           can-open
           @open="openJob"
         />
+      </div>
+
+      <!-- The map is a desk tool (2.8): one line on a phone, with the link to open there. -->
+      <div v-if="phoneLayout && register.total" class="flex items-center justify-between gap-3 px-1" data-testid="responsibilities-map-desk-only">
+        <p class="type-meta">Use the map on a computer</p>
+        <AppButton size="sm" variant="outline" class="rounded-md shrink-0" @click="copyMapLink">
+          <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
+          Copy link
+        </AppButton>
       </div>
 
       <ResponsibilitiesJobForm

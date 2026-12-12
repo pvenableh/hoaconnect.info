@@ -1,4 +1,12 @@
 <script setup lang="ts">
+/**
+ * Community activity (admin). Plan W11.3, 2.9 "Tables": the recent activity is
+ * a table at the desk (who, what, which page or file, when; sortable) and, on
+ * a phone, the table's phone row: who and when, then the event and what it
+ * touched, with "Show more". On a phone the window and the type fold into one
+ * Filter sheet with chips, and the four figures fold behind a row; the chart
+ * and the top lists stay as they are. No new reads: the same one request.
+ */
 import { VisXYContainer, VisLine, VisAxis, VisArea } from "@unovis/vue";
 import { ChartContainer, type ChartConfig } from "~/components/ui/chart";
 import {
@@ -7,6 +15,8 @@ import {
   memberLabel,
   type ActivityRow,
 } from "#core/shared/activity/summary";
+import type { DataTableColumn } from "~/components/App/DataTable.vue";
+import type { FilterChip } from "~/components/App/FilterSheet.vue";
 
 const { selectedOrgId } = await useSelectedOrg();
 const orgId = computed(() => selectedOrgId.value);
@@ -99,6 +109,35 @@ const tickFormat = (i: number) => {
 
 const fmtTime = (d?: string | null) =>
   d ? new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+
+// ── Recent activity: a table at the desk, its phone row below 640 px ─────────
+const RECENT_MAX = 100;
+const recent = computed(() => rows.value.slice(0, RECENT_MAX));
+const eventLabel = (r: ActivityRow) => EVENT_LABELS[r.event_type || ""] || r.event_type || "";
+const columns: DataTableColumn<ActivityRow>[] = [
+  { key: "who", label: "Who", sortable: true, value: (r) => memberLabel(r.member) },
+  { key: "event", label: "Event", sortable: true, value: eventLabel },
+  { key: "what", label: "Page or file", value: (r) => r.label || r.path || "" },
+  { key: "when", label: "When", align: "right", sortable: true, class: "tabular-nums", value: (r) => r.date_created || "" },
+];
+const phoneRow = { primary: "who", trailing: "when", meta: ["event", "what"] };
+
+// ── Filters: segmented controls at the desk, one sheet on a phone ───────────
+const phoneLayout = usePhoneLayout();
+const filtersOpen = ref(false);
+const DEFAULT_RANGE = "30";
+const filterChips = computed<FilterChip[]>(() => [
+  ...(range.value !== DEFAULT_RANGE ? [{ key: "range", label: `Last ${range.value} days` }] : []),
+  ...(eventType.value ? [{ key: "type", label: TYPE_FILTERS.find((t) => t.value === eventType.value)?.label ?? eventType.value }] : []),
+]);
+function removeChip(key: string) {
+  if (key === "range") range.value = DEFAULT_RANGE;
+  if (key === "type") eventType.value = "";
+}
+function clearFilters() {
+  range.value = DEFAULT_RANGE;
+  eventType.value = "";
+}
 </script>
 
 <template>
@@ -107,7 +146,7 @@ const fmtTime = (d?: string | null) =>
       title="Activity"
       description="Resident page views, downloads, and logins across the community."
     >
-      <template #actions>
+      <template v-if="!phoneLayout" #actions>
         <AppSegmentedControl v-model="range" :items="RANGES" size="sm" label="Time range" />
       </template>
     </AppPageHeader>
@@ -121,40 +160,73 @@ const fmtTime = (d?: string | null) =>
     </div>
 
     <template v-else>
-      <!-- Figures: one strip on a phone -->
-      <AppStatBand class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <AppStatCard
-          v-for="s in stats"
-          :key="s.label"
-          :label="s.label"
-          :value="s.value.toLocaleString()"
-          :icon="s.icon"
-          :loading="loading"
-        />
-      </AppStatBand>
+      <!-- On a phone: the window and the type in one Filter sheet, chips beneath. -->
+      <div v-if="phoneLayout" class="flex flex-wrap items-center gap-2" data-testid="activity-phone-filters">
+        <AppFilterSheet
+          v-model:open="filtersOpen"
+          title="Filter activity"
+          :chips="filterChips"
+          @remove="removeChip"
+          @clear="clearFilters"
+        >
+          <div class="flex flex-col gap-1.5">
+            <span class="type-label t-text-muted">Time range</span>
+            <AppSegmentedControl v-model="range" :items="RANGES" size="sm" label="Time range" />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <span class="type-label t-text-muted">Event type</span>
+            <AppSegmentedControl v-model="eventType" :items="TYPE_FILTERS" size="sm" label="Event type" />
+          </div>
+        </AppFilterSheet>
+      </div>
+
+      <!-- Figures: behind a row on a phone, where who did what comes first -->
+      <AppPhoneFold label="Figures">
+        <AppStatBand class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <AppStatCard
+            v-for="s in stats"
+            :key="s.label"
+            :label="s.label"
+            :value="s.value.toLocaleString()"
+            :icon="s.icon"
+            :loading="loading"
+          />
+        </AppStatBand>
+      </AppPhoneFold>
 
       <!-- Type filter -->
-      <AppSegmentedControl v-model="eventType" :items="TYPE_FILTERS" size="sm" label="Event type" />
+      <AppSegmentedControl v-if="!phoneLayout" v-model="eventType" :items="TYPE_FILTERS" size="sm" label="Event type" />
 
-      <!-- Recent activity: one grouped list; first record on a phone's first screen -->
-      <section class="space-y-2">
+      <!-- Recent activity: the table at the desk; who, what and when on a phone -->
+      <section class="space-y-2" data-testid="activity-recent">
         <h2 class="type-section">Recent activity</h2>
-        <WidgetRowSkeleton v-if="loading" :rows="8" :lines="1" class="p-2" />
-        <AppGroupedList
-          v-else
-          :empty="!rows.length"
-          empty-icon="lucide:activity"
-          empty-title="No activity in this period"
-          :empty-description="eventType ? 'Nothing of this type was recorded — try All, or a longer window.' : 'Try a longer window.'"
-        >
-          <AppGroupedRow
-            v-for="row in rows.slice(0, 100)"
-            :key="row.id"
-            :title="memberLabel(row.member)"
-            :meta="[EVENT_LABELS[row.event_type || ''] || row.event_type, row.label || row.path].filter(Boolean).join(' · ')"
-            :trailing="fmtTime(row.date_created)"
-          />
-        </AppGroupedList>
+        <div class="ios-card overflow-hidden px-2 pb-2">
+          <AppDataTable
+            :columns="columns"
+            :rows="recent"
+            :phone="phoneRow"
+            :phone-page-size="25"
+            :loading="loading"
+            :loading-rows="8"
+            :filtered="!!eventType"
+            empty-icon="lucide:activity"
+            empty-title="No activity in this period"
+            :empty-description="eventType ? 'Nothing of this type was recorded — try All, or a longer window.' : 'Try a longer window.'"
+          >
+            <template #cell-who="{ value }">
+              <span class="t-text">{{ value }}</span>
+            </template>
+            <template #cell-event="{ value }">
+              <span class="t-text-muted">{{ value }}</span>
+            </template>
+            <template #cell-what="{ value }">
+              <span class="t-text-muted break-all">{{ value || "—" }}</span>
+            </template>
+            <template #cell-when="{ row }">
+              <span class="t-text-muted tabular-nums">{{ fmtTime(row.date_created) }}</span>
+            </template>
+          </AppDataTable>
+        </div>
       </section>
 
       <!-- Trend chart: behind a Summary row on a phone -->

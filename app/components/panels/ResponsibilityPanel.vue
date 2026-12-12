@@ -12,6 +12,11 @@
   controls are the editors' (`viewer.canEdit`): a board seat reading the
   register sees the same facts and history and no controls.
 
+  On a phone the job is a page (2.2): its one verb (Assign, or Hand Over) is
+  pinned above the tab bar through the shell's `verb`, the rest in its ⋯
+  (`more`), the facts are grouped rows, and the history shows the latest
+  three with Show all (W11.3, docs/plan-ux-rollout.md 2.9 "Records").
+
   Not here yet: the discussion thread (hoa_channels links to a request, a
   project or a vendor, not to a job), and attaching files (the files section
   lists what the route returns).
@@ -20,6 +25,7 @@
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import { basisLabel, cadenceLabel, categoryLabel, endReasonLabel, roleLabel } from "#core/shared/responsibilities/config";
 import type { HolderView } from "#core/shared/responsibilities/views";
+import type { HeaderMoreItem } from "~/components/App/header-types";
 
 const props = defineProps<{
   id: string;
@@ -63,6 +69,49 @@ function startAssign() {
   holderSheet.value = true;
 }
 
+// ── A phone page: the verb pinned, the rest in ⋯ ────────────────────────────
+// Only as a page (a slide-over at the desk keeps its header actions), and only
+// after mount, so the server's HTML hydrates unchanged.
+const phoneLayout = usePhoneLayout();
+const phonePage = computed(() => phoneLayout.value && !!props.page);
+// Several open holders: which one hands over is a choice, so a medium sheet.
+const pickHolder = ref(false);
+const phoneVerb = computed(() => {
+  if (!phonePage.value || !canAct.value) return null;
+  const open = openHolders.value;
+  if (!open.length) return { label: "Assign", icon: "lucide:user-plus", testid: "responsibility-verb", onSelect: startAssign };
+  return {
+    label: "Hand Over",
+    icon: "lucide:repeat",
+    testid: "responsibility-verb",
+    onSelect: () => (open.length === 1 ? startHandOver(open[0]!) : (pickHolder.value = true)),
+  };
+});
+const phoneMore = computed<HeaderMoreItem[] | undefined>(() => {
+  if (!phonePage.value || !viewer.value.canEdit || !job.value) return undefined;
+  if (retired.value) return [{ label: "Edit Job", icon: "lucide:pencil", onSelect: () => (editing.value = true) }];
+  const j = job.value;
+  return [
+    ...(openHolders.value.length ? [{ label: "Add a Holder", icon: "lucide:user-plus", onSelect: startAssign }] : []),
+    { label: "Mark Verified Today", icon: "lucide:check-check", onSelect: () => void reg.markVerified(j.id) },
+    { label: "Edit Job", icon: "lucide:pencil", onSelect: () => (editing.value = true) },
+    { label: "Retire Job", icon: "lucide:archive", danger: true, onSelect: () => void retire() },
+  ];
+});
+function handOverFrom(h: HolderView) {
+  pickHolder.value = false;
+  startHandOver(h);
+}
+
+// The history on a phone: the latest three, then Show all.
+const HISTORY_SHOWN = 3;
+const showAllHistory = ref(false);
+const history = computed(() => {
+  const all = job.value?.assignees ?? [];
+  return phonePage.value && !showAllHistory.value ? all.slice(0, HISTORY_SHOWN) : all;
+});
+const historyHidden = computed(() => (job.value?.assignees.length ?? 0) - history.value.length);
+
 async function retire() {
   const j = job.value;
   if (!j) return;
@@ -105,9 +154,11 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
     :title="job?.title || 'Job'"
     :subtitle="job ? categoryLabel(job.category) : null"
     :page="page"
+    :verb="phoneVerb"
+    :more="phoneMore"
     @close="$emit('close')"
   >
-    <template v-if="canAct" #actions>
+    <template v-if="canAct && !phonePage" #actions>
       <DropdownMenu v-if="openHolders.length > 1">
         <DropdownMenuTrigger as-child>
           <AppButton size="sm" class="rounded-md">
@@ -156,7 +207,7 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
         </AppDropdownMenuContent>
       </DropdownMenu>
     </template>
-    <template v-else-if="viewer.canEdit && job && retired" #actions>
+    <template v-else-if="viewer.canEdit && job && retired && !phonePage" #actions>
       <AppButton size="sm" variant="outline" class="rounded-md" @click="editing = true">Edit Job</AppButton>
     </template>
 
@@ -195,7 +246,10 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
 
       <section class="space-y-2">
         <h3 class="type-card">Details</h3>
-        <dl class="responsibility-panel__facts">
+        <AppGroupedList v-if="phonePage" as="dl" data-testid="responsibility-facts-phone">
+          <AppGroupedField v-for="f in facts" :key="f.label" :label="f.label" :value="f.value" :class="{ 'text-warning': f.warn }" />
+        </AppGroupedList>
+        <dl v-else class="responsibility-panel__facts">
           <div v-for="f in facts" :key="f.label" class="responsibility-panel__fact">
             <dt class="type-meta t-text-muted">{{ f.label }}</dt>
             <dd :class="f.warn ? 'text-warning' : 't-text'">{{ f.value }}</dd>
@@ -211,7 +265,7 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
       <section class="space-y-2">
         <h3 class="type-card">Who has held it</h3>
         <ol v-if="job.assignees.length" class="responsibility-panel__timeline">
-          <li v-for="a in job.assignees" :key="a.id" class="responsibility-panel__event">
+          <li v-for="a in history" :key="a.id" class="responsibility-panel__event">
             <span class="responsibility-panel__dot" :class="{ 'responsibility-panel__dot--now': !a.end_date }" aria-hidden="true">
               <Icon :name="a.end_date ? 'lucide:circle-check' : 'lucide:circle-dot'" class="w-3.5 h-3.5" />
             </span>
@@ -232,7 +286,12 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
             </div>
             <AppButton v-if="viewer.canEdit" variant="ghost" size="sm" class="shrink-0" @click="correcting = a">Correct</AppButton>
           </li>
-          <li class="responsibility-panel__event">
+          <li v-if="historyHidden > 0" class="responsibility-panel__event">
+            <AppButton variant="ghost" size="sm" class="-ml-2" data-testid="responsibility-history-all" @click="showAllHistory = true">
+              Show all {{ job.assignees.length }}
+            </AppButton>
+          </li>
+          <li v-else class="responsibility-panel__event">
             <span class="responsibility-panel__dot" aria-hidden="true"><Icon name="lucide:file-plus" class="w-3.5 h-3.5" /></span>
             <span class="t-text">Job added</span>
             <span class="type-meta t-text-muted ml-auto">{{ registerDay(job.date_created) }}</span>
@@ -263,6 +322,13 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
       :create-job="reg.createJob"
       :patch-job="reg.patchJob"
     />
+    <AppBottomSheet v-if="phonePage" v-model:open="pickHolder" title="Hand over from" size="md">
+      <AppGroupedList as="ul" class="my-2">
+        <li v-for="h in openHolders" :key="h.id">
+          <AppGroupedRow button :title="h.name" :meta="roleLabel(h.role)" :data-testid="`hand-over-from-${h.id}`" @click="handOverFrom(h)" />
+        </li>
+      </AppGroupedList>
+    </AppBottomSheet>
     <ResponsibilitiesHolderCorrectForm v-model:open="correctSheet" :holder="correcting" :correct="reg.correctHolder" />
     <ResponsibilitiesHolderForm
       v-if="selectedOrgId"
