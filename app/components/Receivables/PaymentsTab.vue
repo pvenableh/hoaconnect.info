@@ -71,7 +71,7 @@ const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props
 </script>
 
 <template>
-  <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="rp-list-title" data-testid="payments-panel">
+  <section class="space-y-4" aria-labelledby="rp-list-title" data-testid="payments-panel">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 id="rp-list-title" class="type-card t-text">Payments</h2>
       <select v-model="method" aria-label="Filter by how it was paid" class="px-3 py-1.5 border rounded-md bg-background text-sm" data-testid="payments-method">
@@ -85,8 +85,9 @@ const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props
     </AppEmptyState>
     <AppEmptyState v-else-if="!rows.length" icon="lucide:hand-coins" title="No payments here yet" description="Payments recorded or paid online show up here." size="sm" />
 
-    <ul v-else class="divide-y rounded-xl border" data-testid="payments-list">
-      <li v-for="p in rows" :key="p.id" class="flex items-start gap-3 p-3" :data-payment="p.id">
+    <!-- A phone list as at the desk: grouped rows, the amount right; actions in the row's ⋯, never on a swipe (W10.3). -->
+    <AppGroupedList v-else as="ul" aria-label="Payments" data-testid="payments-list">
+      <li v-for="p in rows" :key="p.id" class="flex items-start gap-3 px-4 py-3" :data-payment="p.id">
         <div class="min-w-0 flex-1 space-y-0.5">
           <p class="flex flex-wrap items-center gap-2 text-sm font-medium t-text">
             <span class="truncate">{{ p.memberName || "Household" }}</span>
@@ -107,7 +108,7 @@ const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props
           </AppDropdownMenuContent>
         </DropdownMenu>
       </li>
-    </ul>
+    </AppGroupedList>
     <div v-if="hasMore" class="flex justify-center">
       <AppButton variant="outline" size="sm" :disabled="loadingMore" @click="more">Show More</AppButton>
     </div>

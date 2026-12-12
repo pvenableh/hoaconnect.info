@@ -5,6 +5,12 @@
   applied) it says so calmly and shows the latest payments instead, so
   recording still works. Opening, closing and recording are the recorder's
   (`canRecord`); the server checks again.
+
+  Phone-first (docs/plan-ux-rollout.md W10.3): the tab leads with Record a
+  Check (the Record a payment sheet, whose Record Payment is the confirm), then
+  the open deposit as one facts line, Close Deposit (its sheet asks the bank's
+  total) and its payments as grouped rows. The desk keeps the header's Record
+  payment and gains nothing new.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -80,6 +86,11 @@ const running = computed(() => {
     </div>
 
     <template v-else>
+      <!-- A phone's job here: a cheque arrived. The desk has the header's Record payment. -->
+      <AppButton v-if="canRecord" class="w-full md:hidden" data-testid="record-check" @click="emit('record')">
+        <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record a Check
+      </AppButton>
+
       <section v-if="view.off" class="ios-card p-4 sm:p-6 space-y-2" aria-labelledby="rc-off-title" data-testid="deposits-off">
         <h2 id="rc-off-title" class="type-card t-text">Deposits</h2>
         <p class="text-sm t-text-muted">
@@ -87,7 +98,7 @@ const running = computed(() => {
         </p>
       </section>
 
-      <section v-else class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="rc-deposit-title" data-testid="open-deposit">
+      <section v-if="!view.off" class="space-y-3" aria-labelledby="rc-deposit-title" data-testid="open-deposit">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="space-y-0.5">
             <h2 id="rc-deposit-title" class="type-card t-text">{{ deposit ? "Open deposit" : "No open deposit" }}</h2>
@@ -106,32 +117,25 @@ const running = computed(() => {
             </AppButton>
           </div>
         </div>
-        <ul v-if="running.length" class="divide-y rounded-xl border" data-testid="deposit-payments">
-          <li v-for="r in running" :key="r.p.id" class="flex items-center gap-3 p-3">
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium t-text">{{ r.p.memberName || "Household" }}</p>
-              <p class="text-xs t-text-muted">{{ paidWith(r.p) }} · received {{ fdate(r.p.receivedOn) }}</p>
-            </div>
-            <div class="text-right tabular-nums">
-              <p class="text-sm t-text">{{ centsMoney(Math.round(r.p.amount * 100)) }}</p>
-              <p class="text-xs t-text-muted">{{ centsMoney(r.total) }} so far</p>
-            </div>
+        <AppGroupedList v-if="running.length" as="ul" aria-label="Payments in this deposit" data-testid="deposit-payments">
+          <li v-for="r in running" :key="r.p.id">
+            <AppGroupedRow
+              :title="r.p.memberName || 'Household'"
+              :meta="`${paidWith(r.p)} · received ${fdate(r.p.receivedOn)} · ${centsMoney(r.total)} so far`"
+              :trailing="centsMoney(Math.round(r.p.amount * 100))"
+            />
           </li>
-        </ul>
+        </AppGroupedList>
         <p v-else-if="deposit" class="text-sm t-text-muted">Nothing in this deposit yet. Record a payment and it lands here.</p>
       </section>
 
-      <section v-if="view.recent.length" class="ios-card p-4 sm:p-6 space-y-3" aria-labelledby="rc-recent-title" data-testid="recent-payments">
+      <section v-if="view.recent.length" class="space-y-3" aria-labelledby="rc-recent-title" data-testid="recent-payments">
         <h2 id="rc-recent-title" class="type-card t-text">Latest payments</h2>
-        <ul class="divide-y rounded-xl border">
-          <li v-for="p in view.recent" :key="p.id" class="flex items-center gap-3 p-3">
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium t-text">{{ p.memberName || "Household" }}</p>
-              <p class="text-xs t-text-muted">{{ paidWith(p) }} · {{ fdate(p.receivedOn) }}</p>
-            </div>
-            <p class="text-sm tabular-nums t-text">{{ centsMoney(Math.round(p.amount * 100)) }}</p>
+        <AppGroupedList as="ul" aria-label="Latest payments">
+          <li v-for="p in view.recent" :key="p.id">
+            <AppGroupedRow :title="p.memberName || 'Household'" :meta="`${paidWith(p)} · ${fdate(p.receivedOn)}`" :trailing="centsMoney(Math.round(p.amount * 100))" />
           </li>
-        </ul>
+        </AppGroupedList>
       </section>
     </template>
   </div>

@@ -69,7 +69,7 @@ const diffText = (d: DepositRow) => {
 </script>
 
 <template>
-  <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="dp-title" data-testid="deposits-panel">
+  <section class="space-y-4" aria-labelledby="dp-title" data-testid="deposits-panel">
     <h2 id="dp-title" class="type-card t-text">Deposits</h2>
     <div v-if="pending" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading deposits" /></div>
     <AppEmptyState v-else-if="error" icon="lucide:landmark" title="Deposits aren't available" :description="errorOf(error)" size="sm">
@@ -79,8 +79,8 @@ const diffText = (d: DepositRow) => {
       Bank deposits are not set up in this community yet. Payments you record are saved on their own for now.
     </p>
     <AppEmptyState v-else-if="!data?.deposits.length" icon="lucide:landmark" title="No deposits yet" description="Open one under Receive to group cheques you take to the bank together." size="sm" />
-    <ul v-else class="divide-y rounded-xl border" data-testid="deposits-list">
-      <li v-for="d in data.deposits" :key="d.id" class="flex items-start gap-3 p-3" :data-deposit="d.id">
+    <AppGroupedList v-else as="ul" aria-label="Deposits" data-testid="deposits-list">
+      <li v-for="d in data.deposits" :key="d.id" class="flex items-start gap-3 px-4 py-3" :data-deposit="d.id">
         <div class="min-w-0 flex-1 space-y-0.5">
           <p class="flex flex-wrap items-center gap-2 text-sm font-medium t-text">
             <span>{{ d.reference ? `Slip ${d.reference}` : "Deposit" }}</span>
@@ -113,6 +113,6 @@ const diffText = (d: DepositRow) => {
           </AppDropdownMenuContent>
         </DropdownMenu>
       </li>
-    </ul>
+    </AppGroupedList>
   </section>
 </template>

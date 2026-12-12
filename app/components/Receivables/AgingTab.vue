@@ -53,6 +53,14 @@ const BUCKETS = [
   { key: "d61_90", label: "61-90" },
   { key: "d90_plus", label: "90+" },
 ] as const;
+
+/** The oldest bucket holding money: "31-60 days: $120.00 · oldest due Oct 1". */
+const lateOf = (r: AgingRow) => r.d1_30 + r.d31_60 + r.d61_90 + r.d90_plus > 0;
+function agingMeta(r: AgingRow): string {
+  const oldest = [...BUCKETS].reverse().find((b) => b.key !== "current" && r[b.key] > 0);
+  const bucket = oldest ? `${oldest.label} days: ${money(r[oldest.key])}` : "Not yet due";
+  return [bucket, r.oldestDueDate ? `oldest due ${fdate(r.oldestDueDate)}` : ""].filter(Boolean).join(" · ");
+}
 </script>
 
 <template>
@@ -95,7 +103,13 @@ const BUCKETS = [
           <h3 :id="`ag-${t.fundId}`" class="type-card t-text">{{ t.fundName }}</h3>
           <p class="text-sm tabular-nums t-text">{{ money(t.report.totals.outstanding) }} owed</p>
         </div>
-        <div class="overflow-x-auto">
+        <!-- Phone (W10.3): one row a household, what it owes on the right and its oldest late bucket under it. The desk: every bucket. -->
+        <ul class="md:hidden -mx-4 divide-y" :aria-label="`${t.fundName}: who owes what`" data-testid="aging-phone-list">
+          <li v-for="r in t.report.rows" :key="r.memberId">
+            <AppGroupedRow :title="r.memberName" :meta="agingMeta(r)" :trailing="money(r.outstanding)" :status="lateOf(r) ? 'bad' : 'warn'" :status-label="lateOf(r) ? 'Past due' : 'Not yet due'" />
+          </li>
+        </ul>
+        <div class="hidden md:block overflow-x-auto">
           <table class="w-full min-w-[34rem] text-sm tabular-nums">
             <thead>
               <tr class="text-left t-text-muted text-xs">

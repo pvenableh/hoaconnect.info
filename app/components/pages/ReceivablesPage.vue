@@ -61,7 +61,7 @@ const startClose = (d: DepositRow) => {
       <AppTabLine v-model="tab" :items="TABS" label="Receivables views" />
 
       <template v-if="selectedOrgId">
-        <ReceivablesReceiveTab v-if="tab === 'receive'" :org-id="selectedOrgId" :can-record="canRecord" :version="version" @close="startClose" @changed="changed" />
+        <ReceivablesReceiveTab v-if="tab === 'receive'" :org-id="selectedOrgId" :can-record="canRecord" :version="version" @record="recordOpen = true" @close="startClose" @changed="changed" />
         <ReceivablesPaymentsTab
           v-else-if="tab === 'payments'"
           :org-id="selectedOrgId"
