@@ -613,6 +613,15 @@ tap count in the Shipped section. Targets:
    recommendation, not yet confirmed by Peter): opening it invites abuse of the
    test account even though no money moves.
 
+10. **Owner payments are direct charges on the community's Stripe account**
+   (Peter, 2026-12-12, spec-payments-owner D-1). Every owner payment, not only
+   autopay, is charged on the connected account, with one Stripe customer per
+   member there, so saved methods and autopay share one card or bank. The fee
+   comes back as the application fee. The community's account pays Stripe's
+   fees and carries disputes. Phase 1's quote and books-check rules for
+   destination charges are revised in 2.2a (Opus). spec-payments-owner D-2 to
+   D-17 are adopted as recommended.
+
 ## 11. Kickoff prompt for the conductor
 
 Open a new session in this repo, set its model to Opus, then paste (this runs
