@@ -45,6 +45,8 @@ let db: MemoryDirectus;
 let receipts: any[];
 let returned: any[];
 let disputes: any[];
+let onItsWay: any[];
+let verify: any[];
 let rawBody: string;
 
 const deliver = async (name: string) => {
@@ -92,6 +94,8 @@ beforeEach(() => {
   receipts = [];
   returned = [];
   disputes = [];
+  onItsWay = [];
+  verify = [];
 
   constructEvent.mockImplementation((body: string) => JSON.parse(body));
   vi.stubGlobal("useRuntimeConfig", () => ({ stripeSecretKeyTest: "sk_test_x", stripeSecretKeyLive: "", public: {} }));
@@ -108,9 +112,36 @@ beforeEach(() => {
   vi.stubGlobal("notifyPaymentReceived", async (_d: unknown, r: any) => (receipts.push(r), true));
   vi.stubGlobal("notifyPaymentReturned", async (_d: unknown, r: any) => (returned.push(r), true));
   vi.stubGlobal("notifyPaymentDisputed", async (_d: unknown, r: any) => (disputes.push(r), true));
+  vi.stubGlobal("notifyPaymentOnItsWay", async (_d: unknown, r: any) => (onItsWay.push(r), true));
+  vi.stubGlobal("notifyVerifyBank", async (_d: unknown, r: any) => (verify.push(r), true));
   vi.stubGlobal("writeAuditEntry", async (entry: any) => (await db.request({ op: "createItem", collection: "org_audit_log", data: entry })).id);
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("owner notices (spec-payments-owner §6)", () => {
+  it("on its way: told once per event, however often it is delivered", async () => {
+    await deliverTwice("payment_intent.processing.bank.json");
+    expect(onItsWay).toEqual([expect.objectContaining({ organizationId: ORG, memberId: MEMBER, amount: 253, testMode: true })]);
+  });
+
+  it("failed: told once, with the charges it named so what is owed can be said", async () => {
+    await deliverTwice("payment_intent.processing.bank.json");
+    await deliverTwice("payment_intent.payment_failed.bank.json");
+    expect(returned).toHaveLength(1);
+    expect(returned[0]).toMatchObject({ organizationId: ORG, memberId: MEMBER, chargeIds: [REQUEST] });
+  });
+
+  it("a bank to verify: the owner is sent the hosted page", async () => {
+    rawBody = JSON.stringify({
+      id: "evt_verify",
+      type: "payment_intent.requires_action",
+      livemode: false,
+      data: { object: { id: PI, livemode: false, metadata: { app: "hoaconnect", organization_id: ORG, member_id: MEMBER }, next_action: { type: "verify_with_microdeposits", verify_with_microdeposits: { hosted_verification_url: "https://payments.stripe.com/verify/x" } } } },
+    });
+    expect(await handler({} as H3Event)).toEqual({ received: true });
+    expect(verify).toEqual([expect.objectContaining({ organizationId: ORG, memberId: MEMBER, url: "https://payments.stripe.com/verify/x" })]);
+  });
+});
 
 describe("payment_intent.processing — replayed", () => {
   it("records one pending transaction, books nothing, and the charge reads On its way", async () => {

@@ -11,6 +11,8 @@ import {
   shouldSendDigest,
   sanitizePreferences,
   DIGEST_DEFAULTS,
+  PAYMENT_NOTICES,
+  paymentNoticeAllowed,
 } from "#core/shared/notifications/preferences";
 
 describe("notification preferences — immediate gating (opt-in defaults)", () => {
@@ -117,5 +119,30 @@ describe("sanitizePreferences", () => {
   it("returns an empty object for junk input", () => {
     expect(sanitizePreferences(null)).toEqual({});
     expect(sanitizePreferences("nope")).toEqual({});
+  });
+});
+
+describe("payment notices (spec-payments-owner §6, D-12)", () => {
+  const off = Object.fromEntries(PAYMENT_NOTICES.map((n) => [n.key, false]));
+
+  it("has four switchable notices", () => {
+    expect(PAYMENT_NOTICES.filter((n) => n.optional).map((n) => n.key)).toEqual(["payment_posted", "payment_received", "payment_on_its_way", "statement_year_end"]);
+  });
+
+  it("an optional switch stops email and push, never the bell; a missing key is on", () => {
+    expect(paymentNoticeAllowed({ payment_posted: false }, "payment_posted", "email")).toBe(false);
+    expect(paymentNoticeAllowed({ payment_posted: false }, "payment_posted", "push")).toBe(false);
+    expect(paymentNoticeAllowed({ payment_posted: false }, "payment_posted", "bell")).toBe(true);
+    expect(paymentNoticeAllowed(null, "payment_posted", "email")).toBe(true);
+  });
+
+  it("the always-sent kinds ignore every switch", () => {
+    for (const n of PAYMENT_NOTICES.filter((x) => !x.optional)) {
+      for (const channel of ["email", "push", "bell"] as const) expect(paymentNoticeAllowed(off, n.key, channel)).toBe(true);
+    }
+  });
+
+  it("a save keeps the optional switches and drops the others", () => {
+    expect(sanitizePreferences({ payment_posted: false, payment_failed: false, statement_year_end: true })).toEqual({ payment_posted: false, statement_year_end: true });
   });
 });

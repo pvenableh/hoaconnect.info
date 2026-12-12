@@ -22,7 +22,9 @@
 
 import {
   NOTIFICATION_CATEGORIES,
+  OPTIONAL_PAYMENT_NOTICES,
   type NotificationCategory,
+  type OptionalPaymentNotice,
 } from "#core/shared/notifications/preferences";
 
 const _prefs = ref<Record<string, unknown>>({});
@@ -104,6 +106,27 @@ export function useNotificationPreferences() {
     }
   }
 
+  /** Is this payment notice on (email and push)? Missing key = on. */
+  function noticeEnabled(notice: OptionalPaymentNotice): boolean {
+    return _prefs.value[notice] !== false;
+  }
+
+  /** Flip one payment notice. Returns false when the save was rolled back. */
+  async function setNoticeEnabled(notice: OptionalPaymentNotice, enabled: boolean): Promise<boolean> {
+    const previous = { ..._prefs.value };
+    _prefs.value = { ..._prefs.value, [notice]: enabled };
+    try {
+      await $fetch("/api/user/notification-preferences", {
+        method: "PATCH",
+        body: { notification_preferences: _prefs.value },
+      });
+      return true;
+    } catch {
+      _prefs.value = previous;
+      return false;
+    }
+  }
+
   /** The app's master email switch (`email_enabled`). Returns false when rolled back. */
   async function setEmailMaster(enabled: boolean): Promise<boolean> {
     const previous = _emailMaster.value;
@@ -131,6 +154,9 @@ export function useNotificationPreferences() {
     emailMaster: readonly(_emailMaster),
     emailEnabled,
     setEmailEnabled,
+    paymentNotices: OPTIONAL_PAYMENT_NOTICES,
+    noticeEnabled,
+    setNoticeEnabled,
     setEmailMaster,
   };
 }

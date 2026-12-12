@@ -17,6 +17,7 @@
 import { deleteItem, readItems } from "@directus/sdk";
 import { buildSpecialAssessmentPublishedEntry } from "#core/shared/ledger/entries";
 import { createManyAs } from "#core/server/utils/create-as";
+import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 import { refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { assessmentDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 
@@ -83,8 +84,9 @@ export default defineEventHandler(async (event) => {
     ));
 
   const many = plan.installments.length > 1;
+  let posted: unknown[];
   try {
-    await createManyAs(
+    posted = await createManyAs(
       "payment_requests",
       plan.charges.map((c) => ({
         organization: orgId,
@@ -117,6 +119,9 @@ export default defineEventHandler(async (event) => {
     }
     throw e;
   }
+
+  // One "new bill" notice per home and due day (spec-payments-owner §6.3). Never fails the publish.
+  await notifyChargesPosted(getTypedDirectus() as never, { organizationId: orgId, charges: (posted ?? []) as never });
 
   const unitCents = plan.perUnit.map((p) => p.cents);
   let recorded = false;

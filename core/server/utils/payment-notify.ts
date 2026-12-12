@@ -1,8 +1,9 @@
 /**
- * "Payment received" (Earnest parity round 3, Phase 5b): the receipt a member
- * sees in their bell, and as a push, the moment a payment lands — online (the
- * Stripe webhook, autopay included) or recorded by an admin (an offline check).
- * Bell and push only: Stripe already emails its own receipt for online payments.
+ * The owner's payment notices (docs/spec-payments-owner.md §6): new bill,
+ * payment received, bank payment on its way, payment failed, bank to verify.
+ * Each is a bell, a push and a branded email through `notifyUsers`, gated by
+ * the member's switch for that notice. The billing worker sends its own (it has
+ * no Nuxt): scripts/lib/owner-notices.ts.
  *
  * Best-effort and silent about its own failure, like `recordPaymentInLedger`:
  * the payment is already booked, and a webhook that threw here would be one
@@ -12,9 +13,10 @@
  * Callers are already exactly-once (the webhook's PaymentIntent guard; the
  * manual route's `paid` check), so this needs no key of its own.
  */
-import { readItems } from "@directus/sdk";
+import { readItems, updateItem } from "@directus/sdk";
 import { notifyUsers } from "./notify";
 import { TEST_MODE_NOTICE } from "#core/shared/billing/stripe-mode";
+import { chargePostedNotices, postedNoticeDue, receiptBillLines, type PaidLine, type PostedCharge } from "#core/shared/billing/posted-notices";
 
 const usd = (amount: number, currency: string | null | undefined) => {
   try {
@@ -38,6 +40,37 @@ export function paymentReceivedMessage(
 
 type MemberRow = { id?: string; first_name?: string | null; last_name?: string | null; user?: string | { id?: string } | null };
 
+const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const paragraphs = (...lines: Array<string | null | undefined>) =>
+  lines.filter((l): l is string => !!l).map((l) => `<p style="margin:0 0 8px">${esc(l)}</p>`).join("");
+const appUrl = () => (useRuntimeConfig().public.appUrl as string) || "";
+/** Test mode: the subject says so, and the body says first that no money moved (spec §6.4). */
+const testSubject = (subject: string, testMode?: boolean) => (testMode ? `${subject} (test mode)` : subject);
+
+const CHARGE_FIELDS = ["id", "member", "unit", "title", "request_type", "amount", "amount_remaining", "due_date", "fund", "status", "source", "source_id", "metadata"];
+
+async function fundNamesOf(directus: Client, orgId: string): Promise<Record<string, string>> {
+  const rows = (await directus.request((readItems as any)("finance_funds", { filter: { organization: { _eq: orgId } }, fields: ["id", "name"], limit: -1 }))) as Array<{ id: string; name?: string | null }>;
+  return Object.fromEntries((rows ?? []).map((f) => [f.id, f.name ?? ""]));
+}
+
+/** What the payment covered, one line per bill; null when it cannot be read (the receipt then says the label). */
+async function receiptLines(directus: Client, orgId: string, lines: PaidLine[] | null | undefined): Promise<string[] | null> {
+  const ids = [...new Set((lines ?? []).map((l) => l.chargeId).filter((x): x is string => !!x))];
+  if (!ids.length) return null;
+  try {
+    const [charges, funds] = await Promise.all([
+      directus.request((readItems as any)("payment_requests", { filter: { id: { _in: ids }, organization: { _eq: orgId } }, fields: CHARGE_FIELDS, limit: -1 })) as Promise<PostedCharge[]>,
+      fundNamesOf(directus, orgId),
+    ]);
+    const out = receiptBillLines(lines!, charges ?? [], funds);
+    return out.length ? out : null;
+  } catch (e) {
+    console.warn("[payments] receipt lines unreadable:", (e as Error).message);
+    return null;
+  }
+}
+
 export async function notifyPaymentReceived(
   directus: { request: (op: any) => Promise<any> },
   input: {
@@ -54,6 +87,10 @@ export async function notifyPaymentReceived(
     feeCents?: number;
     /** A Stripe test-mode payment (spec-payments-exact §7): the receipt says no real money moved. */
     testMode?: boolean;
+    /** How the payment was booked: the receipt lists each bill on its own line. */
+    lines?: PaidLine[] | null;
+    /** The `payment_transactions` row, for the receipt PDF's link. */
+    transactionId?: string | null;
   }
 ): Promise<boolean> {
   if (!input.organizationId || !input.memberId || !(input.amount > 0)) return false;
@@ -69,21 +106,34 @@ export async function notifyPaymentReceived(
     const userOf = (m?: MemberRow) => (typeof m?.user === "string" ? m.user : m?.user?.id ? String(m.user.id) : null);
     const payer = input.paidByMemberId ? rows?.find((r) => r.id === input.paidByMemberId) : rows?.[0];
     const owner = input.paidByMemberId ? rows?.find((r) => r.id === input.memberId) : undefined;
-    const received = `${input.testMode ? `${TEST_MODE_NOTICE} ` : ""}${paymentReceivedMessage(input.amount, input.currency, input.label, input.feeCents)}`;
+    const test = input.testMode ? TEST_MODE_NOTICE : null;
+    const bills = await receiptLines(directus, input.organizationId, input.lines);
+    const feeCents = input.feeCents ?? 0;
+    const fee = bills && feeCents > 0 ? `Processing fee: ${usd(feeCents / 100, input.currency)}` : null;
+    const headline = bills ? `We received your payment of ${usd(input.amount, input.currency)}.` : paymentReceivedMessage(input.amount, input.currency, input.label, feeCents);
     const name = [payer?.first_name, payer?.last_name].filter(Boolean).join(" ").trim() || "Your representative";
     const told = [
-      { user: userOf(payer), message: received },
-      { user: userOf(owner), message: `${name} made a payment for you. ${received.replace("your payment", "the payment").replace(" Thank you.", "")}` },
-    ].filter((t): t is { user: string; message: string } => !!t.user);
-    for (const { user, message } of told) {
+      { user: userOf(payer), lead: headline },
+      { user: userOf(owner), lead: `${name} made a payment for you. ${headline.replace("your payment", "the payment").replace(" Thank you.", "")}` },
+    ].filter((t): t is { user: string; lead: string } => !!t.user);
+    const subject = testSubject(`Payment received: ${usd(input.amount, input.currency)}`, input.testMode);
+    const receipt = input.transactionId && appUrl()
+      ? `${appUrl()}/api/org/money/receipts/${input.transactionId}.pdf?orgId=${input.organizationId}`
+      : undefined;
+    for (const { user, lead } of told) {
       await notifyUsers({
         organizationId: input.organizationId,
         recipientUserIds: [user],
         category: "payment",
-        subject: input.testMode ? "Payment received (test mode)" : "Payment received",
-        message,
+        notice: "payment_received",
+        subject,
+        message: [test, lead, ...(bills ?? []), fee].filter(Boolean).join("\n"),
         path: "/payments",
-        origin: (useRuntimeConfig().public.appUrl as string) || null,
+        origin: appUrl() || null,
+        email: {
+          bodyHtml: paragraphs(test, lead, ...(bills ?? []), fee, receipt ? "View your receipt below." : null),
+          cta: receipt ? { label: "View Receipt", path: "/payments", href: receipt } : { label: "See Payments", path: "/payments" },
+        },
       });
     }
     return told.length > 0;
@@ -138,14 +188,48 @@ export function paymentReturnedMessage(input: {
   afterSuccess?: boolean;
   /** The returned-payment fee posted on the account, in dollars; 0 when the community charges none. */
   feeAmount?: number;
+  /** Stripe's decline, failure or dispute code, said in plain words. */
+  reason?: string | null;
+  /** What the charges still owe after this, in dollars. */
+  stillOwed?: number | null;
 }): string {
   const what = String(input.label ?? "").trim();
   const forWhat = what && what.length <= 80 ? ` for ${what}` : "";
   const lead = input.afterSuccess
-    ? `Your bank returned your payment of ${usd(input.amount, input.currency)}${forWhat}. The charge is open again.`
-    : `Your bank payment of ${usd(input.amount, input.currency)}${forWhat} didn't go through. The charge is still open.`;
+    ? `Your payment of ${usd(input.amount, input.currency)}${forWhat} was returned.`
+    : `Your payment of ${usd(input.amount, input.currency)}${forWhat} did not go through.`;
+  const why = declineWords(input.reason);
+  const owed = input.stillOwed && input.stillOwed > 0
+    ? `${usd(input.stillOwed, input.currency)} is still owed.`
+    : input.afterSuccess ? "The charge is open again." : "The charge is still open.";
   const fee = input.feeAmount && input.feeAmount > 0 ? ` A ${usd(input.feeAmount, input.currency)} returned-payment fee was added to your account.` : "";
-  return `${lead}${fee} You can pay again from Payments.`;
+  return `${lead}${why ? ` ${why}` : ""} ${owed}${fee} You can pay again from Payments.`;
+}
+
+/** Stripe's code for why a payment failed, as the owner reads it; null when there is none. */
+export function declineWords(code: string | null | undefined): string | null {
+  switch (String(code ?? "")) {
+    case "":
+      return null;
+    case "insufficient_funds":
+      return "Your bank returned it: insufficient funds.";
+    case "account_closed":
+      return "Your bank returned it: the account is closed.";
+    case "no_account":
+    case "incorrect_account_details":
+    case "invalid_account_number":
+      return "Your bank could not find that account.";
+    case "debit_not_authorized":
+    case "customer_initiated":
+      return "Your bank says the payment was not authorized.";
+    case "expired_card":
+      return "Your card has expired.";
+    case "card_declined":
+    case "generic_decline":
+      return "Your card was declined.";
+    default:
+      return "Your bank did not accept it.";
+  }
 }
 
 /**
@@ -166,10 +250,28 @@ export async function notifyPaymentReturned(
     afterSuccess?: boolean;
     feeAmount?: number;
     testMode?: boolean;
+    reason?: string | null;
+    /** The charges the payment named: what they still owe is said. */
+    chargeIds?: string[];
   },
 ): Promise<boolean> {
   if (!input.organizationId) return false;
   try {
+    let stillOwed: number | null = null;
+    if (input.chargeIds?.length) {
+      try {
+        const open = (await directus.request(
+          (readItems as any)("payment_requests", {
+            filter: { id: { _in: input.chargeIds }, organization: { _eq: input.organizationId }, status: { _in: ["active", "overdue", "partially_paid"] } },
+            fields: ["amount_remaining"],
+            limit: -1,
+          }),
+        )) as Array<{ amount_remaining?: number | string | null }>;
+        stillOwed = Math.round((open ?? []).reduce((s, c) => s + Number(c.amount_remaining ?? 0), 0) * 100) / 100;
+      } catch (e) {
+        console.warn("[payments] what is still owed could not be read:", (e as Error).message);
+      }
+    }
     const memberIds = [input.memberId, input.paidByMemberId].filter((x): x is string => !!x);
     const members = memberIds.length
       ? ((await directus.request(
@@ -191,10 +293,19 @@ export async function notifyPaymentReturned(
         organizationId: input.organizationId,
         recipientUserIds: ownerUsers,
         category: "payment",
-        subject,
-        message: `${test}${paymentReturnedMessage(input)}`,
+        notice: "payment_failed",
+        essential: true,
+        subject: testSubject(`Your ${usd(input.amount, input.currency)} payment did not go through`, input.testMode),
+        message: `${test}${paymentReturnedMessage({ ...input, stillOwed })}`,
+        // No amount on a lock screen (spec §6.1).
+        pushText: { title: "A payment did not go through", body: "Open Payments to see it." },
         path: "/payments",
         origin,
+        email: {
+          emailType: "alert",
+          bodyHtml: paragraphs(input.testMode ? TEST_MODE_NOTICE : null, paymentReturnedMessage({ ...input, stillOwed })),
+          cta: { label: "Pay Again", path: "/payments" },
+        },
       });
     }
     const staff = (await paymentStaffUserIds(directus, input.organizationId, "treasurer")).filter((u) => !ownerUsers.includes(u));
@@ -264,5 +375,140 @@ export async function notifyPaymentDisputed(
   } catch (e) {
     console.warn("[payments] dispute notification failed:", (e as Error).message);
     return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// On its way, and a bank to verify (spec-payments-owner §3.6, §6)
+// ---------------------------------------------------------------------------
+
+/** The members' app accounts, inside the community. */
+async function usersOfMembers(directus: Client, orgId: string, memberIds: Array<string | null | undefined>): Promise<string[]> {
+  const ids = memberIds.filter((x): x is string => !!x);
+  if (!ids.length) return [];
+  const rows = (await directus.request(
+    (readItems as any)("hoa_members", { filter: { id: { _in: ids }, organization: { _eq: orgId } }, fields: ["id", "user"], limit: ids.length }),
+  )) as MemberRow[];
+  return [...new Set((rows ?? []).map((m) => userIdOf(m.user)).filter((x): x is string => !!x))];
+}
+
+/** A bank payment went out and is clearing. Best-effort; the pending row's write is the once-per-event guard. */
+export async function notifyPaymentOnItsWay(
+  directus: Client,
+  input: { organizationId: string | null; memberId: string | null; paidByMemberId?: string; amount: number; currency?: string | null; testMode?: boolean },
+): Promise<boolean> {
+  if (!input.organizationId || !(input.amount > 0)) return false;
+  try {
+    const users = await usersOfMembers(directus, input.organizationId, [input.memberId, input.paidByMemberId]);
+    if (!users.length) return false;
+    const message = "It usually takes 3–5 business days. Your balance updates when it clears.";
+    const test = input.testMode ? TEST_MODE_NOTICE : null;
+    await notifyUsers({
+      organizationId: input.organizationId,
+      recipientUserIds: users,
+      category: "payment",
+      notice: "payment_on_its_way",
+      subject: testSubject(`Your ${usd(input.amount, input.currency)} bank payment is on its way`, input.testMode),
+      message: [test, message].filter(Boolean).join(" "),
+      path: "/payments",
+      origin: appUrl() || null,
+      email: { bodyHtml: paragraphs(test, message), cta: { label: "See Payments", path: "/payments" } },
+    });
+    return true;
+  } catch (e) {
+    console.warn("[payments] on-its-way notification failed:", (e as Error).message);
+    return false;
+  }
+}
+
+/** Microdeposits are on the way: the link that finishes adding the bank. Always sent. */
+export async function notifyVerifyBank(
+  directus: Client,
+  input: { organizationId: string | null; memberId: string | null; url: string | null | undefined; testMode?: boolean },
+): Promise<boolean> {
+  if (!input.organizationId || !input.url) return false;
+  try {
+    const users = await usersOfMembers(directus, input.organizationId, [input.memberId]);
+    if (!users.length) return false;
+    const message = "Check your bank in 1–2 business days for a small deposit from Stripe, then finish adding your account.";
+    const test = input.testMode ? TEST_MODE_NOTICE : null;
+    await notifyUsers({
+      organizationId: input.organizationId,
+      recipientUserIds: users,
+      category: "payment",
+      notice: "payment_verify_bank",
+      essential: true,
+      subject: testSubject("Finish adding your bank account", input.testMode),
+      message: [test, message].filter(Boolean).join(" "),
+      path: "/payments",
+      origin: appUrl() || null,
+      email: { bodyHtml: paragraphs(test, message), cta: { label: "Verify Account", path: "/payments", href: input.url } },
+    });
+    return true;
+  } catch (e) {
+    console.warn("[payments] verify-bank notification failed:", (e as Error).message);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// New bills (spec-payments-owner §6.3)
+// ---------------------------------------------------------------------------
+
+/**
+ * Tell the owners of charges just posted by a route (a manual charge, a
+ * published assessment), one notice per bill, and stamp the charges so nothing
+ * tells them again. The words are `chargePostedNotices`'s; the billing worker
+ * sends its own. Best-effort: the charges are already written.
+ */
+export async function notifyChargesPosted(
+  directus: Client,
+  input: { organizationId: string; charges: PostedCharge[] },
+): Promise<number> {
+  const orgId = input.organizationId;
+  const charges = input.charges.filter((c) => c.id && postedNoticeDue(c));
+  if (!charges.length) return 0;
+  try {
+    const memberIds = [...new Set(charges.map((c) => userIdOf(c.member)).filter((x): x is string => !!x))];
+    const [members, methods, funds, orgs] = await Promise.all([
+      directus.request((readItems as any)("hoa_members", { filter: { id: { _in: memberIds }, organization: { _eq: orgId }, status: { _eq: "active" } }, fields: ["id", "user"], limit: -1 })) as Promise<MemberRow[]>,
+      directus.request((readItems as any)("payment_methods", { filter: { organization: { _eq: orgId }, member: { _in: memberIds }, is_autopay: { _eq: true }, status: { _eq: "active" } }, fields: ["member", "autopay_scope", "autopay_ceiling"], limit: -1 })) as Promise<any[]>,
+      fundNamesOf(directus, orgId),
+      directus.request((readItems as any)("hoa_organizations", { filter: { id: { _eq: orgId } }, fields: ["payments_test_mode"], limit: 1 })) as Promise<Array<{ payments_test_mode?: boolean | null }>>,
+    ]);
+    const autopay = new Map((methods ?? []).map((m) => [userIdOf(m.member), m]));
+    const users = new Map((members ?? []).map((m) => [m.id!, userIdOf(m.user)]));
+    const testMode = orgs?.[0]?.payments_test_mode === true;
+    const test = testMode ? TEST_MODE_NOTICE : null;
+    const today = new Date().toISOString().slice(0, 10);
+    const notices = chargePostedNotices(charges, (members ?? []).map((m) => ({ id: m.id!, autopay: autopay.get(m.id!) ?? null })), today, funds);
+    const byId = new Map(charges.map((c) => [c.id, c]));
+    let told = 0;
+    for (const n of notices) {
+      const user = users.get(n.memberId);
+      if (!user) continue;
+      await notifyUsers({
+        organizationId: orgId,
+        recipientUserIds: [user],
+        category: "payment",
+        notice: "payment_posted",
+        subject: testSubject(n.subject, testMode),
+        message: [test, n.message].filter(Boolean).join(" "),
+        path: "/payments",
+        origin: appUrl() || null,
+        email: { bodyHtml: paragraphs(test, n.message), cta: n.cta },
+      });
+      told++;
+      for (const id of n.chargeIds) {
+        const meta = byId.get(id)?.metadata;
+        await directus.request(
+          (updateItem as any)("payment_requests", id, { metadata: { ...(meta && typeof meta === "object" ? meta : {}), posted_notice_at: new Date().toISOString() } }),
+        );
+      }
+    }
+    return told;
+  } catch (e) {
+    console.warn("[payments] new-bill notification failed:", (e as Error).message);
+    return 0;
   }
 }

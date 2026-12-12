@@ -52,7 +52,10 @@ import {
   bellAllowed,
   emailAllowed,
   emailMasterOn,
+  paymentNoticeAllowed,
+  paymentNoticeMandatory,
   DIRECTUS_EMAIL_OFF,
+  type PaymentNoticeKind,
   type NotificationCategory,
 } from "#core/shared/notifications/preferences";
 import { buildPushPayload, pushAllowed, type PushActionInput, type PushOrgContext } from "#core/shared/notifications/push";
@@ -68,7 +71,7 @@ export interface NotifyEmail {
   /** Body paragraph(s) as HTML. Callers escape their own interpolations. */
   bodyHtml: string;
   /** Pill CTA — org-relative path, absolutised per send. */
-  cta?: { label: string; path: string };
+  cta?: { label: string; path: string; href?: string };
   /** Header treatment. Defaults to "notice". */
   emailType?: "basic" | "notice" | "alert" | "reminder";
   /** The header badge's text, in place of the type's own ("Notice"). */
@@ -116,6 +119,14 @@ export interface NotifyOptions {
    * footer says it can't be unsubscribed. Bell and push are unchanged.
    */
   essential?: boolean;
+  /**
+   * A payment notice (spec-payments-owner §6): an optional one's own switch
+   * stops its email and push; an always-sent one is emailed whatever the
+   * member muted. The bell row is unaffected.
+   */
+  notice?: PaymentNoticeKind | null;
+  /** What the push says, when it must say less than the bell (no amount on a lock screen). */
+  pushText?: { title: string; body: string } | null;
   /**
    * A notice the person must get even with this category's bell, or every
    * bell, switched off: their posting was paused or the pause lifted
@@ -201,7 +212,8 @@ export async function notifyUsers(
   // switch still decides.
   let push = 0;
   const allowedPush = allowedBell.filter((u) =>
-    pushAllowed((u.notification_preferences as never) ?? null, opts.category)
+    pushAllowed((u.notification_preferences as never) ?? null, opts.category) &&
+    (!opts.notice || paymentNoticeAllowed((u.notification_preferences as never) ?? null, opts.notice, "push"))
   );
   // No slug means no org-scoped link, and an unscoped push ("New task") is
   // useless to a member who belongs to three communities. Skip push, keep bells.
@@ -210,8 +222,8 @@ export async function notifyUsers(
   const org = wantPush && allowedPush.length ? await orgPushContext(opts.organizationId) : null;
   if (wantPush && allowedPush.length && org) {
     const payload = buildPushPayload({
-      title: opts.subject,
-      body: opts.message,
+      title: opts.pushText?.title ?? opts.subject,
+      body: opts.pushText?.body ?? opts.message,
       org,
       path: opts.path,
       origin: opts.origin,
@@ -229,11 +241,12 @@ export async function notifyUsers(
   // request for a quiet app, not for a silent inbox, and the reverse holds too.
   let email = 0;
   if (opts.email) {
-    const allowedEmail = users.filter((u) =>
-      opts.essential
-        ? emailMasterOn((u.notification_preferences as never) ?? null)
-        : emailAllowed((u.notification_preferences as never) ?? null, opts.category)
-    );
+    const allowedEmail = users.filter((u) => {
+      const prefs = (u.notification_preferences as never) ?? null;
+      if (paymentNoticeMandatory(opts.notice)) return true;
+      if (opts.notice && !paymentNoticeAllowed(prefs, opts.notice, "email")) return false;
+      return opts.essential ? emailMasterOn(prefs) : emailAllowed(prefs, opts.category);
+    });
     if (allowedEmail.length) {
       // sendBrandedTransactionalEmail re-scopes to the org and re-checks the
       // same preferences with the same shared helper. Both are deliberate: it
@@ -250,6 +263,7 @@ export async function notifyUsers(
         badgeLabel: opts.email.badgeLabel,
         category: opts.category,
         essential: opts.essential === true,
+        notice: opts.notice ?? null,
         contentPartial: opts.email.contentPartial ?? null,
         replyToFor: opts.email.replyToFor ?? null,
       }).catch((e) => console.warn("[notify] email twin failed", (e as Error).message));

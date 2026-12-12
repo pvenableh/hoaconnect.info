@@ -308,3 +308,25 @@ describe("the three channels gate independently", () => {
     });
   });
 });
+
+describe("notifyUsers — a payment notice's own switch", () => {
+  const payment = { ...base, category: "payment" as const, email: EMAIL };
+
+  it("off: no email and no push, the bell is still written", async () => {
+    directusRequest = sequencedDirectus([{ id: "u1", notification_preferences: { payment_posted: false } }]);
+    expect(await notifyUsers({ ...payment, recipientUserIds: ["u1"], notice: "payment_posted" })).toEqual({ bell: 1, push: 0, email: 0 });
+  });
+
+  it("an always-sent notice is emailed with every mute on", async () => {
+    directusRequest = sequencedDirectus([{ id: "u1", notification_preferences: { _email: false, _all: false } }]);
+    const res = await notifyUsers({ ...payment, recipientUserIds: ["u1"], notice: "payment_failed", essential: true });
+    expect(res.email).toBe(1);
+    expect(sendEmail.mock.calls[0]![0]).toMatchObject({ notice: "payment_failed" });
+  });
+
+  it("the push may say less than the bell", async () => {
+    directusRequest = sequencedDirectus([{ id: "u1" }]);
+    await notifyUsers({ ...payment, recipientUserIds: ["u1"], subject: "Your $5.00 payment did not go through", pushText: { title: "A payment did not go through", body: "Open Payments to see it." } });
+    expect(JSON.stringify(sendPush.mock.calls[0]![1])).not.toContain("$5.00");
+  });
+});

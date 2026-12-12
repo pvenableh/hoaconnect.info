@@ -255,6 +255,8 @@ describe("payment_intent.succeeded", () => {
       amount: 250,
       currency: "usd",
       label: "January dues",
+      transactionId: "new-row",
+      lines: [expect.objectContaining({ chargeId: REQUEST, amountCents: 25000 })],
     });
 
     notifyPaymentReceived.mockClear();

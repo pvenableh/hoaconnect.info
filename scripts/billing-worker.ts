@@ -95,6 +95,7 @@ import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "..
 import { metadataOf, stampAfterDelta } from "../core/shared/funds/settle";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
+import { TEST_MODE_NOTICE } from "../core/shared/billing/stripe-mode";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
 import { buildEmailHtml, buildEmailText } from "../core/server/utils/email-templates-mjml";
 import { resolveSender } from "../core/server/utils/sendgrid";
@@ -102,6 +103,16 @@ import { essentialEmailAllowed } from "../core/shared/email/email-class";
 import { resolveReminderSettings } from "../core/shared/reminders/settings";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
 import { methodLabel, noticeCopy, runAutopayPass, type AutopayMethod } from "./lib/autopay-pass";
+import {
+  blockedNoticeMessage,
+  noticeWaitedTooLong,
+  ownerChannels,
+  runPostedNotices,
+  yearEndNotice,
+  yearEndRecipients,
+  yearEndYear,
+  type OwnerNotice,
+} from "./lib/owner-notices";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -666,11 +677,102 @@ async function treasurerUserIds(orgId: string): Promise<string[]> {
   }
 }
 
-/** Email one notice to the owner (and the treasurer for the staff kinds). True when the owner's copy went out. */
-async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRow | undefined, m: AutopayMethodRow, q: Quote | null): Promise<boolean> {
+const appUrlOf = (org: OrgRow, path: string) => (APP_URL ? `${APP_URL}/${org.slug}${path}` : "");
+const isTestOrg = (org: OrgRow) => modeOfOrg(org, STRIPE_LIVE) === "test";
+
+/** One branded email of an owner notice, with its button. Throws when SendGrid refuses it. */
+async function emailNotice(
+  org: OrgRow,
+  msg: { to: string; toName?: string; subject: string; lines: string[]; button?: { label: string; href: string } },
+): Promise<void> {
+  const settings = org.settings && typeof org.settings === "object" ? org.settings : null;
+  const orgForEmail = { ...org, settings };
+  const branding = resolveEmailBranding(orgForEmail as any, null, { appUrl: APP_URL });
+  const sender = resolveSender(orgForEmail, "transactional");
+  const lines = [...(isTestOrg(org) ? [TEST_MODE_NOTICE] : []), ...msg.lines];
+  const button = msg.button?.href
+    ? `<p style="margin:24px 0 4px"><a href="${esc(msg.button.href)}" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:12px 24px;border-radius:9999px;font-weight:600;font-size:15px">${esc(msg.button.label)}</a></p>`
+    : "";
+  const content = `${lines.map((l) => `<p style="margin:0 0 12px">${esc(l)}</p>`).join("")}${button}`;
+  const base = { organization: orgForEmail as any, subject: msg.subject, content, emailType: "notice", recipientFirstName: msg.toName, directusUrl: DIRECTUS_URL } as any;
+  await sendViaSendgrid({
+    to: msg.to,
+    toName: msg.toName,
+    from: { email: sender.fromAddress || FROM_EMAIL, name: sender.fromName || FROM_NAME },
+    replyTo: sender.replyTo ? { email: sender.replyTo.email } : undefined,
+    subject: msg.subject,
+    html: buildEmailHtml({ ...base, appUrl: APP_URL, headerText: branding.headerText, footerImage: branding.footerImage, homepageUrl: branding.homepageUrl }),
+    text: buildEmailText(base),
+    orgId: org.id,
+    sandbox: org.payments_test_mode === true,
+  });
+}
+
+async function userOf(userId: string | null | undefined): Promise<any | null> {
+  if (!userId) return null;
+  const [u] = (await directus.request(
+    readUsers({ filter: { id: { _eq: userId } } as any, fields: ["id", "email", "notification_preferences", "email_notifications"] as any, limit: 1 }),
+  )) as any[];
+  return u ?? null;
+}
+
+/** The bell row and push of an owner notice. True when either reached them. */
+async function bellAndPush(org: OrgRow, user: any, channels: { bell: boolean; push: boolean }, notice: OwnerNotice): Promise<boolean> {
+  if (!user?.id || !channels.bell) return false;
+  try {
+    // Directus emails every new notification row to a user still set to it; the app's switch is `_email`.
+    if (user.email_notifications) await directus.request(updateUser(user.id, { email_notifications: false } as never));
+    await directus.request(createNotification({ recipient: user.id, subject: notice.subject, message: notice.message }));
+    if (channels.push) {
+      await pushToUser(user.id, {
+        title: notice.subject.slice(0, 80),
+        body: notice.message.slice(0, 160),
+        url: appUrlOf(org, notice.cta.path) || `/${org.slug}${notice.cta.path}`,
+        tag: `billing:${org.id}:${notice.notice}`,
+        org: { id: org.id, slug: org.slug, name: org.name },
+      });
+    }
+    return true;
+  } catch (e) {
+    console.warn(`   bell FAILED → ${user.id}: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** One owner notice (new bill, year-end): bell, push and email, each by the member's switches. */
+async function sendOwnerNotice(org: OrgRow, member: MemberRow | undefined, notice: OwnerNotice): Promise<boolean> {
+  if (!member) return false;
+  if (org.is_demo && !DEMO_ALLOW_EMAIL) {
+    console.log(`   [demo] suppressed ${notice.notice} → member ${member.id}`);
+    return false;
+  }
+  const user = await userOf(member.user);
+  const channels = ownerChannels(user?.notification_preferences, notice.notice, { bounced: !essentialEmailAllowed(member) });
+  let told = await bellAndPush(org, user, channels, notice);
+  const email = user?.email || member.email || null;
+  if (email && SENDGRID_API_KEY && channels.email) {
+    try {
+      const href = notice.cta.href || appUrlOf(org, notice.cta.path);
+      await emailNotice(org, { to: email, toName: member.first_name || undefined, subject: notice.subject, lines: [notice.message], button: { label: notice.cta.label, href } });
+      told = true;
+      console.log(`   emailed ${notice.notice} → ${email} · ${notice.subject}`);
+    } catch (e) {
+      console.warn(`   ${notice.notice} email FAILED → ${email}: ${(e as Error).message}`);
+    }
+  }
+  return told;
+}
+
+/** Email one autopay notice to the owner (and the treasurer for the staff kinds). True when the owner's copy went out. */
+async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRow | undefined, m: AutopayMethodRow, q: Quote | null, history: AutopayHistory): Promise<boolean> {
   const orgName = org.name || org.slug;
   const who = `${member?.first_name ?? ""} ${member?.last_name ?? ""}`.trim() || n.member;
-  const { subject, lead } = noticeCopy(n, who, methodLabel(m), q, orgName);
+  const last = (history.attempts ?? [])
+    .filter((a) => a.member === n.member && a.status !== "failed")
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const copy = noticeCopy(n, who, methodLabel(m), q, orgName, 3, { today: AS_OF, ceiling: m.autopay_ceiling, lastCents: last?.amountCents ?? null });
+  const subject = isTestOrg(org) ? `${copy.subject} (test mode)` : copy.subject;
+  const lead = copy.lead;
   if (DRY_RUN) {
     console.log(`   would send autopay ${n.kind} → ${who} · ${subject}`);
     return false;
@@ -679,16 +781,11 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
     console.log(`   [demo] suppressed autopay ${n.kind} → ${who}`);
     return false;
   }
-  const settings = org.settings && typeof org.settings === "object" ? org.settings : null;
-  const orgForEmail = { ...org, settings };
-  const branding = resolveEmailBranding(orgForEmail as any, null, { appUrl: APP_URL });
-  const sender = resolveSender(orgForEmail, "transactional");
-  const from = { email: sender.fromAddress || FROM_EMAIL, name: sender.fromName || FROM_NAME };
-  const payUrl = APP_URL ? `${APP_URL}/${org.slug}/payments` : "";
 
   const recipients: { email: string; name?: string; owner: boolean }[] = [];
-  const owner = member?.user ? (await directus.request(readUsers({ filter: { id: { _eq: member.user } } as any, fields: ["id", "email"] as any, limit: 1 })) as any[])[0] : null;
+  const owner = await userOf(member?.user);
   const ownerEmail = owner?.email || member?.email || null;
+  // Always sent: the law or the signed authorization requires it. Only a dead address stops it.
   if (ownerEmail && essentialEmailAllowed(member)) recipients.push({ email: ownerEmail, name: member?.first_name || undefined, owner: true });
   if (n.to === "owner_and_treasurer") {
     const ids = await treasurerUserIds(org.id);
@@ -701,23 +798,16 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
   }
   if (!SENDGRID_API_KEY || !recipients.length) return false;
 
+  const ownerWords = lead.replace(who + "'s", "your").replace(who + " has", "you have");
   let ownerDelivered = false;
   for (const r of recipients) {
-    const content = `<p style="margin:0 0 12px">${esc(r.owner ? lead.replace(who + "'s", "your").replace(who + " has", "you have") : lead)}</p>${
-      payUrl && r.owner ? `<p style="margin:24px 0 4px"><a href="${esc(payUrl)}" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:12px 24px;border-radius:9999px;font-weight:600;font-size:15px">Open payments</a></p>` : ""
-    }`;
-    const base = { organization: orgForEmail as any, subject, content, emailType: "notice", recipientFirstName: r.name, directusUrl: DIRECTUS_URL } as any;
     try {
-      await sendViaSendgrid({
+      await emailNotice(org, {
         to: r.email,
         toName: r.name,
-        from,
-        replyTo: sender.replyTo ? { email: sender.replyTo.email } : undefined,
         subject,
-        html: buildEmailHtml({ ...base, appUrl: APP_URL, headerText: branding.headerText, footerImage: branding.footerImage, homepageUrl: branding.homepageUrl }),
-        text: buildEmailText(base),
-        orgId: org.id,
-        sandbox: org.payments_test_mode === true,
+        lines: [r.owner ? ownerWords : lead],
+        ...(r.owner ? { button: { label: copy.button, href: appUrlOf(org, "/payments") } } : {}),
       });
       if (r.owner) ownerDelivered = true;
       console.log(`   emailed autopay ${n.kind} → ${r.email}`);
@@ -725,7 +815,50 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
       console.warn(`   autopay notice email FAILED → ${r.email}: ${(e as Error).message}`);
     }
   }
+  // The bell and push go with the copy that counts, once (the notice is stamped then).
+  if (ownerDelivered) {
+    const kind = n.kind === "ten_day" ? "autopay_ten_day" : n.kind === "three_day" ? "autopay_three_day" : n.kind === "over_ceiling" ? "autopay_over_ceiling" : "autopay_failed";
+    await bellAndPush(org, owner, ownerChannels(owner?.notification_preferences, kind), { notice: kind, subject, message: ownerWords, cta: { label: copy.button, path: "/payments" } });
+  }
   return ownerDelivered;
+}
+
+/** An autopay notice that could not be emailed: three days past due, the treasurer hears once (§6.5). */
+async function tellNoticeBlocked(org: OrgRow, n: AutopayNotice, charges: ChargeRow[]): Promise<void> {
+  if (DRY_RUN || (org.is_demo && !DEMO_ALLOW_EMAIL)) return;
+  const rows = charges.filter((c) => n.charges.includes(c.id));
+  if (!noticeWaitedTooLong(rows.map((c) => c.due_date), AS_OF)) return;
+  const fresh = await items("payment_requests", { filter: { id: { _in: n.charges } }, fields: ["id", "metadata"] });
+  if (fresh.some((c) => (metadataOf(c.metadata) as Record<string, unknown>).notice_blocked_told)) return;
+  const unitId = rows.find((c) => c.unit)?.unit;
+  const [unit] = unitId ? await items("hoa_units", { filter: { id: { _eq: unitId } }, fields: ["unit_number"] }) : [];
+  await tellTreasurer(org, "Autopay is waiting", blockedNoticeMessage(unit?.unit_number ? `Unit ${unit.unit_number}` : "an owner"));
+  await stampCharges(n.charges, { notice_blocked_told: AS_OF });
+}
+
+/** Merge keys into each charge's metadata, on a fresh read. */
+async function stampCharges(chargeIds: string[], patchWith: Record<string, unknown>): Promise<void> {
+  for (const cid of chargeIds) {
+    const fresh = (await items("payment_requests", { filter: { id: { _eq: cid } }, fields: ["id", "metadata"] }))[0];
+    await patch("payment_requests", cid, { metadata: { ...(metadataOf(fresh?.metadata) as Record<string, unknown>), ...patchWith } });
+  }
+}
+
+/** January 2 on: the year-end statement, once per household with lines last year. */
+async function sendYearEnd(org: OrgRow, charges: ChargeRow[], members: Map<string, MemberRow>): Promise<void> {
+  const year = yearEndYear(AS_OF);
+  if (!year) return;
+  for (const r of yearEndRecipients(charges, year)) {
+    if (DRY_RUN) {
+      console.log(`   would tell member ${r.member}: ${year} year-end statement`);
+      continue;
+    }
+    const href = APP_URL ? `${APP_URL}/api/org/money/statements/year-end.pdf?orgId=${org.id}&year=${year}` : "";
+    if (!(await sendOwnerNotice(org, members.get(r.member), yearEndNotice(year, href, isTestOrg(org))))) continue;
+    const fresh = (await items("payment_requests", { filter: { id: { _eq: r.chargeId } }, fields: ["id", "metadata"] }))[0];
+    const prior = (metadataOf(fresh?.metadata) as Record<string, unknown>).year_end_notices;
+    await stampCharges([r.chargeId], { year_end_notices: [...(Array.isArray(prior) ? prior : []), String(year)] });
+  }
 }
 
 /** Record a sent notice on the charges it names, so a second pass sends nothing. */
@@ -773,7 +906,8 @@ async function runAutopay(
     {
       price: async (m, run) => priceCharges(org, m, charges.filter((c) => run.charges.includes(c.id)), operatingFundId, state.funding),
       totals: (m, rows) => priceCharges(org, m, rows as ChargeRow[], operatingFundId, state.funding),
-      send: (n, member, m, q) => sendAutopayNotice(org, n, member as MemberRow | undefined, m, q),
+      send: (n, member, m, q) => sendAutopayNotice(org, n, member as MemberRow | undefined, m, q, state.history),
+      blocked: (n) => tellNoticeBlocked(org, n, charges),
       stamp: stampNotice,
       stripe: () => (stripe ? { createIntent: (params, opts) => stripe.paymentIntents.create(params, opts) } : null),
       log: (l) => console.log(l),
@@ -1037,7 +1171,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
       filter: { organization: { _eq: org.id } },
       fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund", ...(deskFieldsOn() ? [...DESK_SCHEDULE_FIELDS, "metadata"] : [])],
     }),
-    items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "kind", "status", "date_created"] }),
+    items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "name", "kind", "status", "date_created"] }),
     items("hoa_units", { filter: { organization: { _eq: org.id } }, fields: ["id", "unit_number", "voting_weight", ...(deskFieldsOn() ? ["dues_rate"] : [])] }),
     items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" } }, fields: ["id", "first_name", "last_name", "email", "user", "email_bounced"] }),
     items("hoa_member_units", {
@@ -1100,6 +1234,24 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const heldByNotice = autopayHeld(org, autopayState, charges.filter((c) => c.source !== "quickbooks"), onTheirWay, lateFeeFundFor(funds));
   const fees = await applyLateFees(org, funds, charges, counts, new Set([...onTheirWay, ...heldByNotice]));
   charges.push(...fees);
+  // One "new bill" notice per bill this run posted (spec-payments-owner §6.3).
+  await runPostedNotices(
+    {
+      charges: [...generated, ...fees],
+      methods: autopayState?.methods ?? [],
+      memberIds: [...members.keys()],
+      fundNames: Object.fromEntries(funds.map((f) => [f.id, f.name ?? ""])),
+      today: AS_OF,
+      testMode: isTestOrg(org),
+      dryRun: DRY_RUN,
+    },
+    {
+      send: (memberId, notice) => sendOwnerNotice(org, members.get(memberId), notice),
+      stamp: (ids) => stampCharges(ids, { posted_notice_at: new Date().toISOString() }),
+      log: (l) => console.log(l),
+    },
+  );
+  await sendYearEnd(org, charges, members);
   await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts, onTheirWay, autopayState, lateFeeFundFor(funds));
   // Once a board turns on the reminder engine's dues rule (Phase 5a,
   // core/shared/reminders/), it sends this community's dues reminders to

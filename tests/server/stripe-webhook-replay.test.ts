@@ -108,6 +108,7 @@ beforeEach(() => {
   // Waivers closing on payment are tests/server/money-waivers.test.ts's.
   vi.stubGlobal("closeWaiversOfPaidCharge", vi.fn(async () => 0));
   vi.stubGlobal("mapStripeStatus", () => ({ subscription_status: "active", status: "active" }));
+  vi.stubGlobal("notifyPaymentOnItsWay", async () => true);
   vi.stubGlobal("notifyPaymentReceived", async (_d: unknown, r: any) => {
     receipts.push(r);
     return true;

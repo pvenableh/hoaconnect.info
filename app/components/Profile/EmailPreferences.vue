@@ -17,7 +17,7 @@
  */
 import { toast } from "vue-sonner";
 import { ESSENTIAL_MAIL_EXAMPLES } from "#core/shared/email/email-class";
-import type { NotificationCategory } from "#core/shared/notifications/preferences";
+import type { NotificationCategory, OptionalPaymentNotice } from "#core/shared/notifications/preferences";
 
 const props = defineProps<{ orgId: string | null | undefined; orgName?: string | null }>();
 
@@ -80,6 +80,10 @@ async function setEmail(key: NotificationCategory, on: boolean) {
 }
 async function setBell(key: NotificationCategory, on: boolean) {
   if (!(await prefs.setBellEnabled(key, on))) toast.error("Couldn't save that. Try again.");
+}
+
+async function setNotice(key: OptionalPaymentNotice, on: boolean) {
+  if (!(await prefs.setNoticeEnabled(key, on))) toast.error("Couldn't save that. Try again.");
 }
 
 const fmt = (iso: string | null | undefined) =>
@@ -170,6 +174,23 @@ const org = computed(() => props.orgName || "your community");
           </span>
         </div>
       </div>
+      <!-- Payments & dues, notice by notice (spec-payments-owner §6.2): each stops its email and push. -->
+      <div class="space-y-2" data-pref="payment-notices">
+        <p class="text-sm font-medium t-text">Payments &amp; dues</p>
+        <AppGroupedList>
+          <AppGroupedRow v-for="n in prefs.paymentNotices" :key="n.key" :title="n.label" :data-notice="n.key">
+            <template #trailing>
+              <AppSwitch
+                :model-value="prefs.noticeEnabled(n.key)"
+                :aria-label="`${n.label} notices`"
+                @update:model-value="(v: boolean) => setNotice(n.key, v)"
+              />
+            </template>
+          </AppGroupedRow>
+        </AppGroupedList>
+        <p class="text-xs t-text-muted">Failed payments and autopay notices are always sent.</p>
+      </div>
+
       <p class="text-xs t-text-muted">
         Digest emails are set on your
         <NuxtLink to="/account" class="underline underline-offset-2">account page</NuxtLink>.

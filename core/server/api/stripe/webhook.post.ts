@@ -146,6 +146,21 @@ export default defineEventHandler(async (event) => {
 				break;
 			}
 
+			case 'payment_intent.requires_action': {
+				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
+				const next = paymentIntent.next_action;
+				// A bank entered by hand waits for its microdeposits (§3.6); any other action is the sheet's.
+				if (next?.type === 'verify_with_microdeposits') {
+					await notifyVerifyBank(directus, {
+						organizationId: paymentIntent.metadata?.organization_id || null,
+						memberId: paymentIntent.metadata?.paid_by_member_id || paymentIntent.metadata?.member_id || null,
+						url: next.verify_with_microdeposits?.hosted_verification_url,
+						...(paymentIntent.livemode === false ? { testMode: true } : {}),
+					});
+				}
+				break;
+			}
+
 			case 'payment_intent.payment_failed': {
 				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
 				await handlePaymentIntentFailed(directus, paymentIntent);
@@ -373,6 +388,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 				feeCents: fee.convenienceFeeCents,
 			});
 			await notifyPaymentReceived(directus, {
+				lines: done.lines,
+				transactionId: String(prior.id),
 				organizationId: priorOrg,
 				memberId: memberId || null,
 				paidByMemberId,
@@ -492,6 +509,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 
 		// The member's receipt: bell + push. Never throws (see payment-notify.ts).
 		await notifyPaymentReceived(directus, {
+			lines: booked?.lines ?? null,
+			transactionId: transaction?.id ?? null,
 			organizationId: organizationId || null,
 			memberId: memberId || null,
 			paidByMemberId,
@@ -563,6 +582,15 @@ async function handlePaymentIntentProcessing(directus: ReturnType<typeof getType
 		};
 		if (retry) await directus.request(updateItem('payment_transactions', prior.id, pendingData));
 		else await directus.request(createItem('payment_transactions', pendingData));
+		// Once per event: a redelivery finds the row above and stops there.
+		await notifyPaymentOnItsWay(directus, {
+			organizationId: pendingData.organization,
+			memberId: pendingData.member,
+			paidByMemberId: metadata.paid_by_member_id || undefined,
+			amount: pendingData.amount,
+			currency: paymentIntent.currency,
+			...(paymentIntent.livemode === false ? { testMode: true } : {}),
+		});
 	} catch (err) {
 		if (isRecordNotUnique(err)) {
 			console.log(`Payment intent ${paymentIntent.id} recorded by a concurrent delivery — skipping duplicate`);
@@ -586,7 +614,7 @@ async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDir
 	// row already failed (a replay) or settled is left alone.
 	const prior = await transactionOfIntent(directus, paymentIntent.id, returnTxFields());
 	if (prior) {
-		if (prior.status === 'pending') await returnPayment(directus, prior, { afterSuccess: false });
+		if (prior.status === 'pending') await returnPayment(directus, prior, { afterSuccess: false, reason: paymentIntent.last_payment_error?.decline_code ?? paymentIntent.last_payment_error?.code });
 		else console.log(`Payment intent ${paymentIntent.id} is already ${prior.status} — nothing to fail`);
 		return;
 	}
@@ -627,8 +655,8 @@ async function handleChargeFailed(directus: ReturnType<typeof getTypedDirectus>,
 		console.log(`Charge ${charge.id} failed with no transaction — payment_intent.payment_failed records it`);
 		return;
 	}
-	if (prior.status === 'pending') await returnPayment(directus, prior, { afterSuccess: false, chargeId: charge.id });
-	else if (prior.status === 'succeeded') await returnPayment(directus, prior, { afterSuccess: true, chargeId: charge.id });
+	if (prior.status === 'pending') await returnPayment(directus, prior, { afterSuccess: false, chargeId: charge.id, reason: charge.failure_code });
+	else if (prior.status === 'succeeded') await returnPayment(directus, prior, { afterSuccess: true, chargeId: charge.id, reason: charge.failure_code });
 	else console.log(`Charge ${charge.id}: transaction already ${prior.status} — nothing to do`);
 }
 
@@ -776,7 +804,7 @@ async function postReturnedPaymentFee(directus: ReturnType<typeof getTypedDirect
 async function returnPayment(
 	directus: ReturnType<typeof getTypedDirectus>,
 	tx: any,
-	opts: { afterSuccess: boolean; chargeId?: string }
+	opts: { afterSuccess: boolean; chargeId?: string; reason?: string | null }
 ): Promise<void> {
 	const pi = String(tx.stripe_payment_intent_id ?? tx.id);
 	const back = opts.afterSuccess ? await takeBack(directus, tx, { takeCents: Number.MAX_SAFE_INTEGER, refundRef: `fail:${pi}` }) : { amountCents: 0, feeCents: 0 };
@@ -818,6 +846,8 @@ async function returnPayment(
 		label: tx.description || null,
 		afterSuccess: opts.afterSuccess,
 		feeAmount,
+		reason: opts.reason ?? null,
+		chargeIds: chargeIdsFromMetadata(md),
 		...(tx.livemode === false ? { testMode: true } : {}),
 	});
 }
@@ -850,7 +880,7 @@ async function handleDispute(directus: ReturnType<typeof getTypedDirectus>, disp
 			console.log(`ACH return ${dispute.id} already booked — skipping`);
 			return;
 		}
-		if (tx.status === 'succeeded') await returnPayment(directus, tx, { afterSuccess: true });
+		if (tx.status === 'succeeded') await returnPayment(directus, tx, { afterSuccess: true, reason: dispute.reason });
 		else console.log(`ACH return ${dispute.id}: transaction already ${tx.status}`);
 		await directus.request(updateItem('payment_transactions', tx.id, { disputed: 'lost' } as any));
 		return;

@@ -391,6 +391,8 @@ export default defineEventHandler(async (event) => {
     amount: fromCents(amountCents),
     currency: "usd",
     label: describeCharges(titles),
+    lines: booked?.lines ?? null,
+    transactionId,
   });
 
   return {

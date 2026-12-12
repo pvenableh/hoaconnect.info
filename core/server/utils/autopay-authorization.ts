@@ -71,13 +71,15 @@ export async function emailAuthorizationCopy(organizationId: string, userId: str
       organizationId,
       recipientUserIds: [userId],
       category: "payment",
-      subject: `Your autopay authorization — ${orgName}`,
+      notice: "autopay_changed",
+      subject: "Autopay is on",
       message: `Autopay is on. A copy of what you agreed to on ${when} is in your email.`,
       path: "/payments",
       essential: true,
       email: {
         heading: "Your autopay authorization",
-        subject: `Your autopay authorization — ${orgName}`,
+        subject: `Autopay is on — ${orgName}`,
+        cta: { label: "See Autopay", path: "/payments" },
         emailType: "notice",
         bodyHtml: `<p>Here is a copy of what you agreed to on ${esc(when)}. Keep it for your records.</p><p>${esc(text)}</p>`,
       },
@@ -95,11 +97,12 @@ export async function emailAutopayOff(organizationId: string, userId: string, or
       organizationId,
       recipientUserIds: [userId],
       category: "payment",
-      subject: `Autopay is off — ${orgName}`,
+      notice: "autopay_changed",
+      subject: "Autopay is off",
       message,
       path: "/payments",
       essential: true,
-      email: { heading: "Autopay is off", subject: `Autopay is off — ${orgName}`, emailType: "notice", bodyHtml: `<p>${esc(message)}</p>` },
+      email: { heading: "Autopay is off", subject: `Autopay is off — ${orgName}`, emailType: "notice", bodyHtml: `<p>${esc(message)}</p>`, cta: { label: "See Autopay", path: "/payments" } },
     });
   } catch (e) {
     console.warn("[autopay] off notice not sent:", (e as Error).message);

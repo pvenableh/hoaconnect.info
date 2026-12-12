@@ -13,6 +13,7 @@
 import { readItems } from "@directus/sdk";
 import { z } from "zod";
 import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
 const body = z
@@ -68,5 +69,7 @@ export default defineEventHandler(async (event) => {
     },
     admin.userId
   );
+  // The owner hears of the new bill (spec-payments-owner §6.3). Never fails the create.
+  await notifyChargesPosted(getTypedDirectus() as never, { organizationId: orgId, charges: [row as never] });
   return numericMoney([row as object], ["amount", "amount_paid", "amount_remaining"])[0];
 });

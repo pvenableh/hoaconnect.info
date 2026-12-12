@@ -96,6 +96,14 @@ describe("runAutopayPass", () => {
     expect(t.intents).toEqual([]);
   });
 
+  it("a 10-day notice that cannot be emailed is reported as blocked, not stamped", async () => {
+    const t = setup({ asOf: "2026-04-21", history: { attempts: [{ ...prior, amountCents: 25000 }], notices: [] } });
+    (t.deps.send as any).mockResolvedValueOnce(false);
+    const blocked = vi.fn(async () => undefined);
+    await runAutopayPass(t.input, { ...t.deps, blocked }, t.counts);
+    expect(blocked).toHaveBeenCalledWith(expect.objectContaining({ kind: "ten_day" }));
+  });
+
   it("without --autopay, or on a dry run, nothing is sent or charged", async () => {
     for (const over of [{ enabled: false }, { dryRun: true }]) {
       const t = setup(over, { throws: true });
@@ -145,9 +153,20 @@ describe("runAutopayPass", () => {
 });
 
 describe("noticeCopy", () => {
+  const n = (kind: any, runOn = "2026-05-01") => ({ kind, member: "m1", method: "pm-row", runOn, amountCents: 40300, charges: ["c1"], to: "owner" as const });
+  const copy = (kind: any, ctx = {}) => noticeCopy(n(kind), "Dana", "visa ending 4242", null, "Oak Court", 3, ctx);
+
+  it("subjects and buttons are the spec's", () => {
+    expect(copy("ten_day", { today: "2026-04-21", lastCents: 38300 })).toMatchObject({ subject: "Autopay will charge $403.00 on May 1", button: "See Autopay" });
+    expect(copy("ten_day", { today: "2026-04-21", lastCents: 38300 }).lead).toContain("went up $20.00");
+    expect(copy("three_day", { today: "2026-04-28" }).subject).toBe("Autopay charges $403.00 in 3 days");
+    expect(copy("three_day", { today: "2026-04-30" }).subject).toBe("Autopay charges $403.00 on May 1");
+    expect(copy("over_ceiling", { ceiling: 500 })).toMatchObject({ subject: "Autopay did not charge $403.00: over your $500.00 limit", button: "Pay Now" });
+  });
+
   it("the first-failure notice names the amount and the retry day", () => {
     const { subject, lead } = noticeCopy({ kind: "failed_retry", member: "m1", method: "pm-row", runOn: "2026-05-01", amountCents: 30000, charges: ["c1"], to: "owner" }, "Dana Reyes", "bank account ending 6789", null, "Oak Court");
-    expect(subject).toBe("Autopay payment of $300.00 didn't go through");
-    expect(lead).toContain("May 4, 2026");
+    expect(subject).toBe("Autopay could not charge $300.00");
+    expect(lead).toContain("May 4.");
   });
 });
