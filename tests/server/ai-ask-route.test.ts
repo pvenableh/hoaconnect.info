@@ -30,6 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "u" } }));
   vi.stubGlobal("readBody", async () => ({ question, slug: "oak" }));
   vi.stubGlobal("resolveOrgId", async () => "org-1");
+  vi.stubGlobal("requireAiAccess", async () => {}); // the gate itself is ai-access-routes.test.ts
   vi.stubGlobal("checkAdminAccess", async () => ({ isAdmin: false }));
   vi.stubGlobal("checkMembership", async () => ({ isMember: true, memberId }));
   vi.stubGlobal("getBoardPosition", async () => null);
