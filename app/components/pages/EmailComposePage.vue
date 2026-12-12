@@ -1005,7 +1005,9 @@ const recipientsSentence = computed(() => {
   return `${label} · ${countWords(recipientCount.value)}`;
 });
 const { confirm: confirmPhone } = useConfirm();
-const phoneSend = async () => {
+// Phone and desk alike: the send names its count and asks first. It can't be
+// unsent, and the desk's Send went straight out to the whole audience.
+const confirmSend = async () => {
   if (!form.subject || !form.content) {
     toast.error("Please fill in subject and content");
     return;
@@ -1150,7 +1152,7 @@ useSeoMeta({
               <AppGroupedRow title="Preview" icon="lucide:eye" button :disabled="previewLoading" @click="handlePreview" />
             </AppGroupedList>
             <div class="grid gap-2">
-              <AppButton class="w-full" :disabled="emailSystem.isSending.value || !recipientCount" data-testid="designed-send" @click="phoneSend">
+              <AppButton class="w-full" :disabled="emailSystem.isSending.value || !recipientCount" data-testid="designed-send" @click="confirmSend">
                 <Icon name="lucide:send" />
                 Send now
               </AppButton>
@@ -1805,7 +1807,8 @@ useSeoMeta({
                 <AppButton
                   class="w-full"
                   size="lg"
-                  @click="handleSend"
+                  data-testid="desk-send"
+                  @click="confirmSend"
                   :disabled="
                     emailSystem.isSending.value || recipientCount === 0
                   "
