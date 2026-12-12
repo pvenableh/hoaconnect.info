@@ -156,7 +156,20 @@ export default defineEventHandler(async (event) => {
 
   // The asker's own balance first: theirs alone, so never routed to the records or the shared answer cache.
   const own = isOwnBalanceQuestion(question) && membership.memberId ? await ownBalance(String(membership.memberId)) : null;
-  if (own) return own;
+  if (own) {
+    await recordAiActivity(event, {
+      orgId,
+      userId,
+      surface: "ask",
+      question,
+      answer: own.answer,
+      citations: own.citations,
+      route: "answer",
+      why: "fact",
+      model: RECORDS_MODEL,
+    });
+    return own;
+  }
 
   // ── Route ────────────────────────────────────────────────────────────────
   const routeInput = { question, answers: found.answers, passages: found.passages, override: overrideFrom(body?.route) };

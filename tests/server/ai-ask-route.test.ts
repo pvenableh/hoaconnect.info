@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { todayDay } from "#core/server/utils/receivables";
 
 const data = vi.hoisted(() => ({ current: null as any }));
+const recorded = vi.hoisted(() => [] as any[]);
+vi.mock("#core/server/utils/ai-activity", () => ({ recordAiActivity: async (_e: any, input: any) => void recorded.push(input) }));
 vi.mock("#core/server/utils/my-account", () => ({
   readAccount: async () => data.current,
   balanceOfAccount: () => data.current.balance,
@@ -41,6 +43,7 @@ beforeEach(() => {
   paymentsOn = true;
   data.current = { balance, isOwner: true, org: { testMode: true } };
   llm.mockClear();
+  recorded.length = 0;
   wallet.mockClear();
   charged.mockClear();
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "u" } }));
@@ -71,6 +74,13 @@ describe("ask: the asker's own balance", () => {
     expect(r.citations).toEqual([{ kind: "account", label: "My account", href: "/oak/payments/account" }]);
     expect(r.credits).toBe(0);
     for (const fn of [llm, wallet, charged]) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("keeps the turn in the activity history, as an answer from the records", async () => {
+    const r = await handler({});
+    expect(recorded).toEqual([
+      { orgId: "org-1", userId: "u", surface: "ask", question, answer: r.answer, citations: r.citations, route: "answer", why: "fact", model: expect.any(String) },
+    ]);
   });
 
   // At zero credits, falling through shows as the insufficient-credits answer.
