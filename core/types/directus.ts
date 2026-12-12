@@ -3180,6 +3180,8 @@ export interface AutopayAuthorization {
 	organization: HoaOrganization | string;
 	/** @description The owner who agreed. */
 	member?: HoaMember | string | null;
+	/** @description Who agreed, as named then. Kept if the member is deleted. */
+	member_name?: string | null;
 	/** @description The method at sign-up. */
 	payment_method?: PaymentMethod | string | null;
 	/** @description The method in words, kept after it is removed. @required */

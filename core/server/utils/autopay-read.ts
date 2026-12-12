@@ -37,7 +37,8 @@ export interface AutopayReadMethod {
 
 const YEAR_MS = 365 * 86_400_000;
 
-export async function readAutopay(orgId: string, memberId: string) {
+/** `who` also reads the member's name, for the authorization record. */
+export async function readAutopay(orgId: string, memberId: string, opts: { who?: boolean } = {}) {
   const { read, lead } = await readBatchWithLead(
     readItemsBatch,
     {
@@ -72,6 +73,9 @@ export async function readAutopay(orgId: string, memberId: string) {
         fields: ["id", "title", "member", "amount", "frequency", "cadence", "start_date", "end_date", "last_generated_period", "status"],
         limit: 50,
       },
+      ...(opts.who
+        ? { who: { collection: "hoa_members", filter: { id: { _eq: memberId }, organization: { _eq: orgId } }, fields: ["first_name", "last_name", "email"], limit: 1 } }
+        : {}),
       operating: { collection: "finance_funds", filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } }, fields: ["id"], limit: 1 },
     },
     orgId,
@@ -79,8 +83,10 @@ export async function readAutopay(orgId: string, memberId: string) {
   const org = ((read.org ?? [])[0] ?? {}) as AutopayReadOrg;
   const charges = ((read.charges ?? []) as any[]).map((c) => ({ ...c, id: String(c.id), member: memberId }));
   const schedules = ((read.schedules ?? []) as any[]).map((s) => ({ ...s, member: memberId, amount: Number(s.amount) }));
+  const who = (read.who ?? [])[0] as { first_name?: string | null; last_name?: string | null; email?: string | null } | undefined;
   return {
     lead,
+    memberName: [who?.first_name, who?.last_name].filter(Boolean).join(" ").trim() || who?.email || null,
     org,
     methods: (read.methods ?? []) as AutopayReadMethod[],
     charges,

@@ -62,6 +62,7 @@ beforeEach(() => {
     return {
       ...(specs.__quickbooks_lead ? { __quickbooks_lead: lead ? [{ id: "l" }] : [] } : {}),
       ...(specs.org ? { org: [orgRow] } : {}),
+      ...(specs.who ? { who: [{ first_name: "Olive", last_name: "Owner", email: "olive@example.com" }] } : {}),
       ...(specs.methods ? { methods: mine(methods, specs.methods.filter) } : {}),
       ...(specs.charges ? { charges } : {}),
       ...(specs.pending ? { pending: [], schedules: [], operating: [] } : {}),
@@ -110,7 +111,7 @@ describe("POST autopay", () => {
     expect(await post(event)).toMatchObject({ on: true });
     expect(batches).toBe(1);
     const record = writes.find((w) => w.collection === "autopay_authorizations");
-    expect(record).toMatchObject({ cmd: "createItem", data: { member: ME, payment_method: MINE, method_label: "Chase bank account ending 6789", ceiling: 500, text_version: "2", livemode: false } });
+    expect(record).toMatchObject({ cmd: "createItem", data: { member: ME, member_name: "Olive Owner", payment_method: MINE, method_label: "Chase bank account ending 6789", ceiling: 500, text_version: "2", livemode: false } });
     expect(writes.filter((w) => w.collection === "autopay_authorizations")).toHaveLength(1);
     const method = writes.find((w) => w.collection === "payment_methods")!;
     expect(method.data).toMatchObject({ is_autopay: true, autopay_scope: "dues", autopay_ceiling: 500, autopay_authorization_text: record!.data.text });
@@ -146,7 +147,8 @@ describe("DELETE autopay", () => {
     expect(await del(event)).toEqual({ on: false });
     expect(writes).toEqual([
       expect.objectContaining({ collection: "payment_methods", id: MINE, data: { is_autopay: false } }),
-      expect.objectContaining({ collection: "autopay_authorizations", id: "auth-1", data: expect.objectContaining({ ended_by: "owner" }) }),
+      // Ending touches nothing else: who agreed is never rewritten.
+      expect.objectContaining({ collection: "autopay_authorizations", id: "auth-1", data: { ended_at: expect.any(String), ended_by: "owner" } }),
     ]);
     expect((notifyUsers.mock.calls[0] as any)[0].subject).toContain("Autopay is off");
   });

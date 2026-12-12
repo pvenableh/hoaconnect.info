@@ -39,6 +39,8 @@ export async function recordAuthorization(
   a: {
     organization: string;
     member: string;
+    /** Who agreed, as named now: kept on the record, never updated. */
+    memberName: string | null;
     paymentMethod: string;
     methodLabel: string;
     scope: AutopayScope;
@@ -54,6 +56,7 @@ export async function recordAuthorization(
     createItem("autopay_authorizations" as never, {
       organization: a.organization,
       member: a.member,
+      member_name: a.memberName,
       payment_method: a.paymentMethod,
       method_label: a.methodLabel,
       scope: a.scope,

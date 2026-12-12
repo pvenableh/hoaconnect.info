@@ -4,8 +4,9 @@
  * years; `payment_methods` holds only the latest one, so turning autopay off and
  * on again overwrote it.
  *
- *   autopay_authorizations (new)  one row per agreement: who, which method (and
- *                                 its name, so a removed method still reads),
+ *   autopay_authorizations (new)  one row per agreement: who (and their name,
+ *                                 so a deleted member still reads), which method
+ *                                 (and its name, so a removed method still reads),
  *                                 scope, monthly ceiling, the exact words and
  *                                 their version, when it began and ended
  *
@@ -66,7 +67,7 @@ async function ensureCollection(): Promise<void> {
         collection: COLLECTION,
         icon: "autorenew",
         note: "Autopay authorizations (Reg E 1005.13): one row per agreement, kept after autopay is off. Written only by the app's routes.",
-        display_template: "{{method_label}} · {{authorized_at}}",
+        display_template: "{{member_name}} · {{method_label}} · {{authorized_at}}",
       },
       schema: { name: COLLECTION },
       fields: [
@@ -132,6 +133,8 @@ async function main(): Promise<void> {
   await ensureRelation("organization", "hoa_organizations", "CASCADE");
   await ensureField("member", m2o("The owner who agreed.", "{{first_name}} {{last_name}}"));
   await ensureRelation("member", "hoa_members", "SET NULL");
+  // A snapshot: written once, never updated (`member` is SET NULL).
+  await ensureField("member_name", text("Who agreed, as named then. Kept if the member is deleted.", false));
   await ensureField("payment_method", m2o("The method at sign-up.", "{{brand}} {{last4}}"));
   await ensureRelation("payment_method", "payment_methods", "SET NULL");
   await ensureField("method_label", text("The method in words, kept after it is removed."));

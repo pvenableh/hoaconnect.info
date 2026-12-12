@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   await requireModule(event, orgId, "payments");
   if (!memberId) throw createError({ statusCode: 403, message: "No member record for this community." });
 
-  const r = await readAutopay(orgId, memberId);
+  const r = await readAutopay(orgId, memberId, { who: true });
   if (r.lead) refuseWhileQuickbooksLeads();
   if (r.org.is_demo) throw createError({ statusCode: 403, message: "Autopay is disabled in the demo." });
   const account = r.org.stripe_connect_account_id;
@@ -68,6 +68,7 @@ export default defineEventHandler(async (event) => {
   await recordAuthorization(directus, {
     organization: orgId,
     member: memberId,
+    memberName: r.memberName,
     paymentMethod: method.id,
     methodLabel,
     scope,
