@@ -15,6 +15,17 @@ import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn() }) }));
+// The canvas work is fitPhoto's own (photo-upload.test.ts); here only what the form does with its answer.
+const fitPhotoMock = vi.fn();
+vi.mock("#core/app/utils/photo-upload", async (orig) => ({ ...(await orig<object>()), fitPhoto: (...a: unknown[]) => fitPhotoMock(...a) }));
+const { toast } = await import("vue-sonner");
+const MB = 1024 * 1024;
+const sized = (name: string, type: string, bytes: number) => {
+  const f = new File(["x"], name, { type });
+  Object.defineProperty(f, "size", { value: bytes });
+  return f;
+};
+const uploadFile = vi.fn(async (_f: File, _m?: unknown) => ({ id: "up1" }));
 
 const folders = [
   { id: "f1", name: "Minutes", parent: "root" },
@@ -60,7 +71,7 @@ vi.stubGlobal("useDirectusItems", (collection: string) => ({
 vi.stubGlobal("useDirectusFiles", () => ({
   getAuthUrl: (id: string) => `/assets/${id}`,
   moveToFolder: vi.fn(),
-  upload: vi.fn(async () => ({ id: "up1" })),
+  upload: uploadFile,
 }));
 vi.stubGlobal("useDirectusFolders", () => ({
   list: vi.fn(async () => folders),
@@ -123,6 +134,9 @@ beforeEach(() => {
   confirmMock.mockReset().mockResolvedValue(false);
   removeDoc.mockClear();
   writeText.mockClear();
+  uploadFile.mockClear();
+  fitPhotoMock.mockReset();
+  vi.mocked(toast.error).mockClear();
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 });
 
@@ -187,6 +201,50 @@ describe("documents on a phone", () => {
     const submit = w.get("[data-testid=documents-upload-submit]");
     expect(submit.attributes("type")).toBe("submit");
     expect(submit.attributes("form")).toBe("documents-upload-one");
+    w.unmount();
+  });
+
+  async function openUpload() {
+    const w = await mountPage();
+    await w.get("[data-testid=documents-phone-upload]").trigger("click");
+    await flushPromises();
+    return { w, input: w.get(".sheet [data-testid=documents-upload-input]") };
+  }
+
+  it("a photo over 4 MB is redrawn to fit, saying so while it runs, and the smaller one is uploaded", async () => {
+    const { w, input } = await openUpload();
+    const big = sized("notice.HEIC", "image/heic", 9 * MB);
+    const small = sized("notice.jpg", "image/jpeg", 3 * MB);
+    let finish!: (v: unknown) => void;
+    fitPhotoMock.mockReturnValue(new Promise((r) => (finish = r)));
+    Object.defineProperty(input.element, "files", { value: [big] });
+    await input.trigger("change");
+    expect(w.get("[data-testid=documents-upload-preparing]").text()).toBe("Preparing photo…");
+    finish({ file: small, status: "resized" });
+    await flushPromises();
+    expect(w.find("[data-testid=documents-upload-preparing]").exists()).toBe(false);
+    expect(w.get(".sheet").text()).toContain("notice.jpg (3.00 MB)");
+    await w.get("form#documents-upload-one").trigger("submit");
+    await flushPromises();
+    expect(uploadFile).toHaveBeenCalledWith(small, expect.objectContaining({ title: "notice" }));
+    w.unmount();
+  });
+
+  it("a photo that still can't fit is refused with the 4 MB message; a PDF is never redrawn", async () => {
+    const { w, input } = await openUpload();
+    const big = sized("huge.jpg", "image/jpeg", 40 * MB);
+    fitPhotoMock.mockResolvedValue({ file: big, status: "failed" });
+    Object.defineProperty(input.element, "files", { value: [big], configurable: true });
+    await input.trigger("change");
+    await flushPromises();
+    expect(toast.error).toHaveBeenCalledWith("That photo is over 4 MB. Save a smaller copy and try again.");
+    expect(w.get(".sheet").text()).not.toContain("huge.jpg");
+
+    Object.defineProperty(input.element, "files", { value: [sized("budget.pdf", "application/pdf", 2 * MB)] });
+    await input.trigger("change");
+    await flushPromises();
+    expect(fitPhotoMock).toHaveBeenCalledTimes(1);
+    expect(w.get(".sheet").text()).toContain("budget.pdf");
     w.unmount();
   });
 

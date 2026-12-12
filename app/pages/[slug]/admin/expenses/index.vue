@@ -5,6 +5,7 @@ import type { ExpenseRow } from "#core/app/composables/useExpenses";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { toast } from "vue-sonner";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
+import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitPhoto, needsFit } from "#core/app/utils/photo-upload";
 
 // nav-gate: admins and every board seat (money:read). What anyone may DO to a
 // row comes from the server (`row.actions`, docs/spec-money-approvals.md):
@@ -98,7 +99,9 @@ const paidLocked = computed(() => editing.value?.status === "paid");
 const withBoard = computed(() => ["submitted", "approved", "rejected"].includes(String(editing.value?.status)));
 const isDraft = computed(() => !editing.value || editing.value.status === "draft");
 
-const canSave = computed(() => !!form.value.title.trim() && (form.value.amount || 0) > 0);
+/** A receipt photo being redrawn to fit the 4 MB cap (fitPhoto). */
+const preparingReceipt = ref(false);
+const canSave = computed(() => !!form.value.title.trim() && (form.value.amount || 0) > 0 && !preparingReceipt.value);
 
 const payload = async () => {
   let receiptId = form.value.receipt;
@@ -197,13 +200,22 @@ const voidRow = async (row: ExpenseRow) => {
 
 const paying = ref<ExpenseRow | null>(null);
 
-// What /api/org/expenses/receipt takes (expense-receipts.ts).
+// What /api/org/expenses/receipt takes (expense-receipts.ts). A phone photo
+// over the cap, or a HEIC, is redrawn as a JPEG that fits first (fitPhoto).
 const RECEIPT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-const RECEIPT_MAX_BYTES = 4 * 1024 * 1024;
+const RECEIPT_MAX_BYTES = PHOTO_UPLOAD_MAX_BYTES;
 
-const onFile = (ev: Event) => {
+const onFile = async (ev: Event) => {
   const input = ev.target as HTMLInputElement;
-  const f = input.files?.[0] || null;
+  let f = input.files?.[0] || null;
+  if (f && needsFit(f, { maxBytes: RECEIPT_MAX_BYTES, types: RECEIPT_TYPES })) {
+    preparingReceipt.value = true;
+    try {
+      f = (await fitPhoto(f, { maxBytes: RECEIPT_MAX_BYTES, types: RECEIPT_TYPES })).file;
+    } finally {
+      preparingReceipt.value = false;
+    }
+  }
   if (f && !RECEIPT_TYPES.includes(f.type)) {
     toast.error("A receipt has to be a PDF or a photo (JPEG, PNG or WebP).");
     input.value = "";
@@ -481,7 +493,8 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
             <Label for="expense-receipt">Receipt / invoice</Label>
             <!-- On a phone: the camera, straight to a photo of the receipt. The
                  same upload as the file below (POST /api/org/expenses/receipt,
-                 or /[id]/receipt once saved): a photo of 4 MB at most. -->
+                 or /[id]/receipt once saved): 4 MB at most, so a larger
+                 photo is redrawn to fit first (fitPhoto). -->
             <AppButton as="label" type="button" variant="outline" class="md:hidden w-full min-h-[44px] cursor-pointer">
               <Icon name="lucide:camera" class="size-4" />
               Take a photo
@@ -502,7 +515,8 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
               data-testid="expense-receipt-file"
               @change="onFile"
             />
-            <p v-if="receiptFile" class="text-xs t-text-muted" data-testid="expense-receipt-chosen">{{ receiptFile.name }}</p>
+            <p v-if="preparingReceipt" class="text-xs t-text-muted" role="status" data-testid="expense-receipt-preparing">{{ PREPARING_PHOTO }}</p>
+            <p v-else-if="receiptFile" class="text-xs t-text-muted" data-testid="expense-receipt-chosen">{{ receiptFile.name }}</p>
             <p v-else-if="form.receipt" class="text-xs t-text-muted">A receipt is already attached. Choosing a new file replaces it.</p>
           </div>
         </div>

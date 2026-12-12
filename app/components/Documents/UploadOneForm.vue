@@ -157,13 +157,13 @@ async function takeFile(picked: File) {
 
 const { isOverDropZone } = useDropZone(dropZoneRef, {
   onDrop: (files) => {
-    if (files && files.length > 0) takeFile(files[0]!);
+    if (files && files.length > 0) void takeFile(files[0]!);
   },
 });
 
 const handleFileChange = (event: Event) => {
   const target = event.target as HTMLInputElement;
-  if (target.files && target.files[0]) takeFile(target.files[0]);
+  if (target.files && target.files[0]) void takeFile(target.files[0]);
 };
 
 const triggerFileInput = () => {

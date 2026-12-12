@@ -5,7 +5,8 @@
  * row opens, and the row's ⋯. Both offer exactly the server's `row.actions`,
  * and Delete and Void go through the page's existing confirms, writing nothing
  * on Cancel. New expense is a sheet with a camera input for the receipt, sent
- * through the existing receipt upload. No money verb is on a swipe.
+ * through the existing receipt upload; a photo over 4 MB is redrawn to fit
+ * first (fitPhoto). No money verb is on a swipe.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -14,6 +15,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+// The canvas work is fitPhoto's own (photo-upload.test.ts); here only what the page does with its answer.
+const fitPhotoMock = vi.fn();
+vi.mock("#core/app/utils/photo-upload", async (orig) => ({ ...(await orig<object>()), fitPhoto: (...a: unknown[]) => fitPhotoMock(...a) }));
+const { toast } = await import("vue-sonner");
+const MB = 1024 * 1024;
+const sized = (name: string, type: string, bytes: number) => {
+  const f = new File(["x"], name, { type });
+  Object.defineProperty(f, "size", { value: bytes });
+  return f;
+};
 
 const confirmMock = vi.fn(async (_o: { title: string }) => false);
 const promptMock = vi.fn(async (_o: { title: string }) => null as string | null);
@@ -146,6 +157,8 @@ beforeEach(() => {
   promptMock.mockReset().mockResolvedValue(null);
   Object.values(api).forEach((f) => f.mockClear());
   createIntent = null;
+  fitPhotoMock.mockReset();
+  vi.mocked(toast.error).mockClear();
 });
 
 describe("expenses on a phone: the row", () => {
@@ -248,6 +261,61 @@ describe("New expense", () => {
     expect(api.create).toHaveBeenCalledTimes(1);
     expect((api.create.mock.calls[0] as any)[0]).toMatchObject({ title: "Gate repair", receipt: "file-1" });
     expect((api.create.mock.calls[0] as any)[1]).toMatchObject({ submit: false });
+    expect(fitPhotoMock).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  async function openWithCamera() {
+    const w = await mountPage();
+    await w.get("[data-testid=primary]").trigger("click");
+    await flushPromises();
+    const sheet = w.get("section.sheet");
+    return { w, sheet, cam: sheet.get("[data-testid=expense-receipt-camera]") };
+  }
+
+  it("a photo over 4 MB is redrawn to fit, saying so while it runs, and the smaller one is sent", async () => {
+    const { w, sheet, cam } = await openWithCamera();
+    const big = sized("IMG_0042.HEIC", "image/heic", 7 * MB);
+    const small = sized("IMG_0042.jpg", "image/jpeg", 2 * MB);
+    let finish!: (v: unknown) => void;
+    fitPhotoMock.mockReturnValue(new Promise((r) => (finish = r)));
+    Object.defineProperty(cam.element, "files", { value: [big] });
+    await cam.trigger("change");
+    expect(sheet.get("[data-testid=expense-receipt-preparing]").text()).toBe("Preparing photo…");
+    expect(fitPhotoMock).toHaveBeenCalledWith(big, expect.objectContaining({ maxBytes: 4 * MB }));
+    finish({ file: small, status: "resized" });
+    await flushPromises();
+    expect(sheet.find("[data-testid=expense-receipt-preparing]").exists()).toBe(false);
+    expect(sheet.get("[data-testid=expense-receipt-chosen]").text()).toBe("IMG_0042.jpg");
+
+    await sheet.get("#expense-title").setValue("Gate repair");
+    await sheet.get("#expense-amount").setValue("80");
+    await sheet.get("form#expense-form").trigger("submit");
+    await flushPromises();
+    expect(api.uploadReceipt).toHaveBeenCalledWith(small);
+    w.unmount();
+  });
+
+  it("a photo that still can't fit gets the old over-4 MB message and nothing is chosen", async () => {
+    const { w, sheet, cam } = await openWithCamera();
+    const big = sized("huge.jpg", "image/jpeg", 30 * MB);
+    fitPhotoMock.mockResolvedValue({ file: big, status: "failed" });
+    Object.defineProperty(cam.element, "files", { value: [big] });
+    await cam.trigger("change");
+    await flushPromises();
+    expect(toast.error).toHaveBeenCalledWith("That file is over 4 MB. Save a smaller copy and try again.");
+    expect(sheet.find("[data-testid=expense-receipt-chosen]").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("a PDF over 4 MB is refused as before, never redrawn", async () => {
+    const { w, sheet } = await openWithCamera();
+    const input = sheet.get("[data-testid=expense-receipt-file]");
+    Object.defineProperty(input.element, "files", { value: [sized("invoice.pdf", "application/pdf", 6 * MB)] });
+    await input.trigger("change");
+    await flushPromises();
+    expect(fitPhotoMock).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("That file is over 4 MB. Save a smaller copy and try again.");
     w.unmount();
   });
 });
