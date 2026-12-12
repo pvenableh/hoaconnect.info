@@ -75,7 +75,7 @@ export const MODE_SWITCH_MESSAGE: Readonly<Record<ModeSwitchRefusal, string>> = 
 
 /**
  * The mode a transaction row's money belongs to. A Stripe row says
- * (`livemode`); a row with none (a cheque recorded by hand, a QuickBooks
+ * (`livemode`); a row with none (a check recorded by hand, a QuickBooks
  * mirror, a payment written before the field) follows its community.
  */
 export function modeOfRow(row: { livemode?: boolean | null }, communityMode: StripeMode): StripeMode {

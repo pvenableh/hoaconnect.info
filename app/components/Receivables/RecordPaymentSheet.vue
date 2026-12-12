@@ -1,6 +1,6 @@
 <!--
   RecordPaymentSheet — record a payment that arrived outside the app: a
-  cheque, a transfer, cash (docs/spec-receivables.md §6, Decided 7, 8).
+  check, a transfer, cash (docs/spec-receivables.md §6, Decided 7, 8).
 
   Pick a household or a unit; its open charges come from GET receivables/open
   and the sheet proposes the apply-order split (allocatePayment, run here) that

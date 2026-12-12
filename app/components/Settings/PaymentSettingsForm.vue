@@ -37,7 +37,7 @@
           />
         </li>
       </AppGroupedList>
-      <p class="type-meta px-4">What owners are told when they pay by cheque or another way.</p>
+      <p class="type-meta px-4">What owners are told when they pay by check or another way.</p>
     </section>
 
     <!-- Opening balance now lives on the Operating fund (docs/spec-funds.md Q10) -->
@@ -99,7 +99,7 @@
         <template v-else-if="sheet === 'fee'">
           <div class="space-y-3" data-testid="payment-settings-fee-payer">
             <p class="type-meta">
-              Paying online by card or bank costs a processing fee. Owners can always pay by cheque with no fee.
+              Paying online by card or bank costs a processing fee. Owners can always pay by check with no fee.
             </p>
             <div class="space-y-3" role="radiogroup" aria-label="Who pays the processing fee">
               <label class="flex items-start gap-3 text-sm cursor-pointer">

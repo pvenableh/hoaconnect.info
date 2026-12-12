@@ -57,7 +57,7 @@ const startClose = (d: DepositRow) => {
     <PageContainer class="space-y-6">
       <AppPageHeader
         title="Receivables"
-        description="Record the cheques and transfers that arrive, group them into bank deposits, and see who owes what."
+        description="Record the checks and transfers that arrive, group them into bank deposits, and see who owes what."
         :primary="headerRecord ? { label: 'Record payment', icon: 'lucide:plus', testid: 'record-payment', onSelect: () => (recordOpen = true) } : undefined"
       />
 

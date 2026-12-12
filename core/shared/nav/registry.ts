@@ -125,7 +125,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
   // aging and statements. The module is the level's (`receivables`, Collect and up);
   // who may record or reverse is the server's, so the page shows only those controls.
-  { id: "receivables-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", needs: [cap("money:read"), mod("receivables")], description: "Record cheques, deposits, who owes what, and statements." },
+  { id: "receivables-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", needs: [cap("money:read"), mod("receivables")], description: "Record checks, deposits, who owes what, and statements." },
   // Bank (docs/spec-bank-accounts.md §6): the feed, matches and balances. The module is the
   // level's (`bank_feed`, Track); who reads it is money:read, and the routes decide the rest.
   { id: "bank-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
