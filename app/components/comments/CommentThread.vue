@@ -207,14 +207,13 @@ const visibleThread = computed(() => {
 </template>
 
 <style scoped>
-/* Phones: the reply stays in reach while the thread scrolls, clear of the tab
-   bar (its measured height, --app-dock-h, and its 1rem offset) and the home
-   indicator. Chrome, so a solid surface, not glass over content. */
+/* Phones: the reply stays in reach while the thread scrolls, clear of the app
+   pill (--app-dock-h: its height and offset) and the home indicator. Chrome, so a solid surface, not glass over content. */
 @media (max-width: 767px) {
   .comment-thread__pinned {
     position: sticky;
     z-index: 5;
-    bottom: calc(var(--app-dock-h, 4.5rem) + 1.5rem + var(--safe-bottom));
+    bottom: calc(var(--app-dock-h, 5.5rem) + 0.5rem + var(--safe-bottom));
     margin-inline: -0.75rem;
     padding: 0.75rem;
     border-radius: 1rem;

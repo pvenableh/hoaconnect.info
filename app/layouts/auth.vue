@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { floorGroups as groupsOfApp } from "#core/shared/nav/shell";
-import { phoneTabFor, type NavAppId } from "#core/shared/nav/registry";
+import type { NavAppId } from "#core/shared/nav/registry";
 
 const { user } = useDirectusAuth();
 
@@ -31,16 +31,18 @@ const route = useRoute();
 // A page that owns the whole viewport and scrolls internally sets
 // `definePageMeta({ immersive: true })`: the shell pins to h-dvh and the
 // navigation STAYS — it used to take a separate `channels` layout
-// that dropped the navigation. The page pads its foot for the tab bar, or for
-// the rail pill from 1024px (Messages drops that while the rail is away).
+// that dropped the navigation. The page pads its foot for the app pill
+// (Messages drops that while the pill is away).
 const immersive = computed(() => !!route.meta.immersive);
 // The page title lives in the shell (AppHeaderOutlet, below); this hands it to
 // the Nav as it scrolls under the chrome, and earns the Nav its hairline.
 useTitleCollapse();
 
 // ── The shell ───────────────────────────────────────────────────────────────
-// The rail and the open app's page strip at 1024px and up, a tab bar with the
-// page list as a sheet below that. The tab bar's height is measured into --app-dock-h.
+// The app pill at every width (App/Rail.vue). At 1024px and up it sits under the
+// open app's page strip; below that it holds the phone's app slots, Messages and
+// More, and a tap opens an app's page list as a sheet. Its height is measured
+// into --app-dock-h.
 const shell = reactive(useCalmShell());
 const { badges: shellBadges } = useShellBadges(toRef(shell, "enabled"));
 const railItems = computed(() => shell.railItemsFor(shellBadges.value));
@@ -56,28 +58,29 @@ const { measured } = useWidthClass();
 const shellPending = computed(() => !measured.value && !!user.value && !!route.params.slug);
 
 const main = ref<HTMLElement | null>(null);
-const shellStyle = computed(() =>
-  shell.active ? { "--app-dock-h": "0px" } : undefined
-);
 
-// Messages (1024px and up) is immersive with its own header, and the rail
-// slides off by default; the roster's toggle brings it back (useChannelsRail).
-// While it is away the page runs to the window's foot.
-const inMessages = computed(() => shell.active && immersive.value && shell.activeApp === "messages");
+// Messages is immersive with its own header. At 1024px and up the pill is away
+// by default and the roster's menu brings it back (useChannelsRail). Below that
+// it stays on the roster and is away inside a thread, so the composer has the
+// foot of the screen. While it is away the page runs to the window's foot.
+const inMessages = computed(() => immersive.value && shell.activeApp === "messages");
 const { railHidden } = useChannelsRail();
-const railAway = computed(() => inMessages.value && railHidden.value);
-
-// Below 1024px: four apps and More, from the same lists.
-const tabItems = computed(() =>
-  shell.phoneApps.slots.flatMap((id) => railItems.value.filter((i) => i.id === id))
+const railAway = computed(
+  () => inMessages.value && (shell.compact ? !!route.params.channel : railHidden.value)
 );
+
+// Below 1024px: the four apps the phone leads with, then Messages (only where
+// the viewer may use it: the registry lists it on the same gate), then More.
+const phoneItems = computed(() =>
+  [...shell.phoneApps.slots, "messages" as const].flatMap((id) => railItems.value.filter((i) => i.id === id))
+);
+const pillItems = computed(() => (shell.compact ? phoneItems.value : railItems.value));
 const moreIds = computed(() => shell.phoneApps.more);
-// The tab lit for the open app: Messages has none, so it lights Community.
-const phoneTab = computed(() => phoneTabFor(shell.activeApp));
+const moreActive = computed(() => !!shell.activeApp && moreIds.value.includes(shell.activeApp));
 const moreBadge = computed(() =>
   railItems.value.reduce((n, i) => n + (moreIds.value.includes(i.id) ? (i.badge ?? 0) : 0), 0)
 );
-// A tab opens its app's list (one-page apps just go there); More lists the rest.
+// An app opens its list (one-page apps just go there); More lists the rest.
 const listedApps = computed(() =>
   shell.appPages
     .filter((a) => a.ungrouped.length + a.groups.reduce((n, g) => n + g.entries.length, 0) > 1)
@@ -189,13 +192,9 @@ onMounted(() => {
       railAway && 'app-shell--rail-away',
       shellPending && hasStrip && 'app-shell--pending-strip',
     ]"
-    :style="shellStyle"
   >
-    <!-- Past the rail, header and page strip for keyboard and screen reader users. -->
+    <!-- Past the header and page strip for keyboard and screen reader users. -->
     <a href="#app-main" class="app-skip text-sm" @click.prevent="main?.focus()">Skip to content</a>
-    <ClientOnly>
-      <AppRail v-if="shell.active" :items="railItems" :active-id="shell.activeApp" :away="railAway" />
-    </ClientOnly>
     <AppNav />
 
     <!-- Persistent "previewing member view" banner (admins only) — rides every
@@ -266,37 +265,32 @@ onMounted(() => {
     >
       <slot />
     </main>
-    <!-- No footer: an in-app page ends at its content, above the tab bar (the
-         rail pill from 1024px). The
+    <!-- No footer: an in-app page ends at its content, above the app pill. The
          account menu carries Account, Your profile and Help & support. -->
 
+    <!-- After the page, so the keyboard goes header, page, pill. -->
     <ClientOnly>
-      <template v-if="shell.compact">
-        <AppTabBar
-          :items="tabItems"
-          :active-id="phoneTab"
-          :has-more="moreIds.length > 0"
-          :more-active="!!phoneTab && moreIds.includes(phoneTab)"
-          :more-badge="moreBadge"
-          :listed="listedApps"
-          @open="openPageSheet"
-          @more="openPageSheet('more')"
-        />
-        <AppPageListSheet
-          :open="!!pageSheet"
-          :title="sheetTitle"
-          :lists="sheetLists"
-          :active-id="shell.current?.entry"
-          @update:open="pageSheet = null"
-        />
-      </template>
-    </ClientOnly>
-
-    <!-- Below 1024px, Messages is the header's button and this slide-over; at
-         1024px and up it is a rail app with its own page (useChannelsPanel
-         opens that page there instead). -->
-    <ClientOnly>
-      <AppChannelsPanel v-if="!shell.active" />
+      <AppRail
+        v-if="shell.enabled"
+        :items="pillItems"
+        :active-id="shell.activeApp"
+        :away="railAway"
+        :compact="shell.compact"
+        :has-more="shell.compact && moreIds.length > 0"
+        :more-active="moreActive"
+        :more-badge="moreBadge"
+        :listed="listedApps"
+        @open="openPageSheet"
+        @more="openPageSheet('more')"
+      />
+      <AppPageListSheet
+        v-if="shell.compact"
+        :open="!!pageSheet"
+        :title="sheetTitle"
+        :lists="sheetLists"
+        :active-id="shell.current?.entry"
+        @update:open="pageSheet = null"
+      />
     </ClientOnly>
 
     <!-- Slide-over AI assistant panel (contextual chat as an overlay) -->
@@ -386,20 +380,27 @@ onMounted(() => {
 #app-main:focus {
   outline: none;
 }
-/* The rail floats at the bottom (App/Rail.vue: 0.75rem up, about 3.25rem
-   tall): pages, and an immersive page's composer, end clear of it. */
+/* Pages stop above the app pill (--app-dock-h: its height and offset,
+   App/Rail.vue) and a 1rem breath; the wide shell below overrides this. */
+.app-main--dock-pad {
+  padding-bottom: calc(var(--app-dock-h, 5.5rem) + 1rem + var(--safe-bottom));
+}
+/* The wide rail floats at the bottom (0.75rem up, about 3.25rem tall): pages,
+   and an immersive page's composer, end clear of it. */
 .app-shell--rail .app-main--dock-pad {
   padding-bottom: calc(5rem + var(--safe-bottom));
 }
-/* Messages: with the rail slid away the page runs to the foot; the padding
-   moves with the rail, on its curve, so the composer rises as the rail does. */
+/* Messages: with the pill slid away the page runs to the foot; the padding
+   moves with the pill, on its curve, so the composer rises as it does. */
+.app-shell--rail-away .app-main--dock-pad,
 .app-shell--rail.app-shell--rail-away .app-main--dock-pad {
   padding-bottom: var(--safe-bottom);
 }
-/* Pages stop above the tab bar (its measured height, --app-dock-h), its 1rem
-   offset and a 1rem breath; the rail shell above overrides this. */
-.app-main--dock-pad {
-  padding-bottom: calc(var(--app-dock-h, 4.5rem) + 2rem + var(--safe-bottom));
+/* A phone's composer clears the home indicator itself. */
+@media (max-width: 767.98px) {
+  .app-shell--rail-away .app-main--dock-pad {
+    padding-bottom: 0;
+  }
 }
 /* A phone on its side has a notch and rounded corners at left and right; the
    page's own gutter starts inside them. 0 upright, so nothing moves there. */

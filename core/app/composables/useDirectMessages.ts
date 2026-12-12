@@ -16,7 +16,9 @@ const loadedFor = ref<string | null>(null);
 
 export function useDirectMessages() {
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
-  const panel = useChannelsPanel();
+  // Captured in setup: the DM opens from click handlers, outside it.
+  const nuxtApp = useNuxtApp();
+  const { buildOrgPath } = useOrgNavigation();
 
   /** Reload who each of my DMs is with. Cheap: one route, my memberships only. */
   const refreshPeers = async (organization?: string | null) => {
@@ -37,7 +39,7 @@ export function useDirectMessages() {
     (channelId && peers.value[channelId]) || null;
 
   /**
-   * Open (or create) my DM with `userId` in the slide-over Channels panel.
+   * Open (or create) my DM with `userId` on the Messages page.
    * Resolves to the channel, or null with a toast on failure.
    */
   const startDirectMessage = async (userId: string, organization?: string | null) => {
@@ -49,7 +51,7 @@ export function useDirectMessages() {
         { method: "POST", body: { organization: org, userId } }
       );
       await refreshPeers(org);
-      panel.open(res.channel.slug);
+      await nuxtApp.runWithContext(() => navigateTo(buildOrgPath(`/admin/channels/${res.channel.slug}`)));
       return res.channel;
     } catch (e: any) {
       const { toast } = await import("vue-sonner");

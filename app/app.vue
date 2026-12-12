@@ -6,7 +6,7 @@
     <!-- On a phone the dock sits at the foot of the screen, on a tablet the tab
          bar, and from 1024px the rail's floating pill: toasts rise above them. -->
     <Toaster
-      :mobile-offset="{ bottom: 'calc(var(--app-dock-h, 4.5rem) + 2rem + env(safe-area-inset-bottom))' }"
+      :mobile-offset="{ bottom: 'calc(var(--app-dock-h, 5.5rem) + 1rem + env(safe-area-inset-bottom))' }"
       :offset="{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }"
     />
     <!-- The one host for useConfirm(): every confirm/alert in the app renders here. -->

@@ -1,9 +1,8 @@
 // useAiAssistant — global state for the slide-over AI assistant panel.
 //
-// The assistant is an ambient surface you pop open over the current page (like
-// the Channels panel), not a full-page destination. A launcher button toggles
-// it; deep links can open it on a specific conversation. Mirrors
-// useChannelsPanel so the two overlays behave identically.
+// The assistant is an ambient surface you pop open over the current page, not a
+// full-page destination. A launcher button toggles it; deep links can open it
+// on a specific conversation.
 
 const isOpen = ref(false);
 const activeConversationId = ref<string | null>(null);

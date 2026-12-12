@@ -717,7 +717,7 @@ export function appPagesFor(layout: NavLayoutId, ctx: NavContext, opts: { manage
 }
 
 /**
- * The phone's tab bar: these apps and More, per layout (spec §2c, "Phone").
+ * The phone's app pill: these apps, Messages and More, per layout (spec §2c, "Phone").
  * A resident gets Today, Money, Work, Community; a manager Today, Work and
  * Money (Money only shows when they hold a Money page, as `area:billing`
  * does); an admin Today, Work, Money, Community. What a preset leaves out, and
@@ -730,27 +730,18 @@ export const PHONE_APP_SLOTS: Partial<Record<NavLayoutId, readonly NavAppId[]>> 
 };
 
 /**
- * Apps a phone never lists: below 1024px Messages is the header's button and
- * its slide-over panel, as it was before it joined the rail.
+ * Apps that are neither a phone slot nor behind More: below 1024px Messages has
+ * a slot of its own in the app pill, between the apps and More (plan-glass-shapes
+ * P4), with its own unread badge.
  */
-const PHONE_OFF: readonly NavAppId[] = ["messages"];
-
-/**
- * The tab a phone lights for the open app. Messages has no tab, so its pages
- * light Community, where channels lived before Messages joined the rail.
- */
-const PHONE_STAND_IN: Partial<Record<NavAppId, NavAppId>> = { messages: "community" };
-
-export function phoneTabFor(app: NavAppId | null | undefined): NavAppId | null {
-  return app ? (PHONE_STAND_IN[app] ?? app) : null;
-}
+const PHONE_OWN_SLOT: readonly NavAppId[] = ["messages"];
 
 export function phoneAppSlots(
   layout: NavLayoutId,
   offered: readonly NavAppId[],
 ): { slots: NavAppId[]; more: NavAppId[] } {
   const slots = (PHONE_APP_SLOTS[layout] ?? []).filter((a) => offered.includes(a));
-  return { slots, more: offered.filter((a) => !slots.includes(a) && !PHONE_OFF.includes(a)) };
+  return { slots, more: offered.filter((a) => !slots.includes(a) && !PHONE_OWN_SLOT.includes(a)) };
 }
 
 /** The context an admin previewing the member view is shown: no hats, areas or capabilities. */

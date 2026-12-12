@@ -587,7 +587,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="flex-1 flex flex-col min-h-0" :class="embedded ? 'bg-transparent' : 't-bg-elevated'">
+  <main class="flex-1 min-w-0 flex flex-col min-h-0" :class="embedded ? 'bg-transparent' : 't-bg-elevated'">
     <!-- Channel Header -->
     <!-- The page's own header on the Messages page (Earnest's in-page header):
          no shell title sits above it there. -->
@@ -596,21 +596,35 @@ onBeforeUnmount(() => {
          wait for the wider header. -->
     <header
       class="flex items-center justify-between gap-2 border-b t-border shrink-0"
-      :class="embedded ? 'px-4 py-3' : 'pl-1 pr-3 py-1.5 md:px-5 md:py-3 t-bg-elevated'"
+      :class="embedded ? 'px-4 py-3' : 'pl-3 pr-3 py-1.5 md:px-5 md:py-3 t-bg-elevated'"
       data-testid="channel-thread-bar"
     >
       <div class="flex items-center gap-1 md:gap-3 min-w-0 flex-1">
-        <!-- Back button (always in the panel; mobile-only on the full page) -->
+        <!-- Back to the roster: always where the thread is embedded; on the
+             Messages page below 1024px, where it is also how the app pill
+             comes back. -->
         <AppButton
+          v-if="embedded"
           variant="ghost"
           size="icon"
-          :class="embedded ? '' : 'md:hidden'"
           class="t-text-muted hover:t-text shrink-0 size-11"
           aria-label="Back to channels"
           title="Back to channels"
           @click="emit('back')"
         >
           <Icon name="lucide:chevron-left" class="w-5 h-5" />
+        </AppButton>
+        <AppButton
+          v-else
+          variant="outline"
+          class="h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-xs min-[360px]:pl-2 min-[360px]:pr-3 lg:hidden"
+          aria-label="Back to Messages"
+          title="Back to Messages"
+          data-thread-back
+          @click="emit('back')"
+        >
+          <Icon name="lucide:chevron-left" class="w-4 h-4" />
+          <span class="hidden min-[360px]:inline">Messages</span>
         </AppButton>
 
         <div v-if="channelLoading" class="space-y-1">
@@ -870,7 +884,7 @@ onBeforeUnmount(() => {
               @mention="handleMention"
             />
             <!-- Pending attachments -->
-            <div v-if="messageAttachments.length" class="mt-2">
+            <div v-if="messageAttachments.length" class="mt-2" data-testid="channel-composer-attachments">
               <ChannelsChannelAttachments :ids="messageAttachments" />
               <button
                 class="mt-1 text-xs t-text-muted hover:t-text"

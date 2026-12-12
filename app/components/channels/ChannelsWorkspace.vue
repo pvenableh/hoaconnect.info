@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
  * ChannelsWorkspace — the one channels surface, laid out as Earnest's Channels
- * page: a 280px roster (title, New, the rail toggle, Close, then search across
- * every channel and the list) beside the open thread, which carries its own
+ * page: a 280px roster (the way back, title, New and the ⋯ menu, then search
+ * across every channel and the list) beside the open thread, which carries its own
  * header. With no channel open the right pane says so.
  *
  * Two hosts, one component:
  *   - `/admin/channels` and `/admin/channels/:channel` (the Messages app) render
  *     it full height as an IMMERSIVE page (auth layout with `meta.immersive`:
- *     the page is h-dvh). At 1024px and up the rail slides off by default and
- *     the roster's toggle brings it back (useChannelsRail); Close returns to
- *     the page you came from.
+ *     the page is h-dvh). At 1024px and up the app pill slides off by default
+ *     and the roster's ⋯ menu brings it back (useChannelsRail); below that it
+ *     stays on the roster and slides off inside a thread. The back control at
+ *     the head of the roster, and Esc, return to the page you came from.
  *   - `/admin/communications/channels` renders it `embedded` in the
  *     Communications hub at a fixed height; picking a channel there opens the
  *     full-height page.
@@ -21,6 +22,8 @@
  * no way across to the rest of the app.
  */
 import type { HoaChannel } from "#core/types/directus";
+import { activePage } from "#core/shared/nav/shell";
+import { escapeClaimed } from "#core/shared/escape-passthrough";
 
 const props = defineProps<{
   organizationId: string;
@@ -38,13 +41,12 @@ const { buildOrgPath } = useOrgNavigation();
 
 const showCreateModal = ref(false);
 
-// ── The Messages page's own way out (1024px and up) ─────────────────────────
-// The rail is away by default here, so the roster offers it back, and Close
-// returns to the page you came from: remembered on the way in, since moving
-// between channels pushes history of its own. A direct load has nowhere to go
-// back to, so the community's home.
+// ── The Messages page's own way out ────────────────────────────────────────
+// "Back to {place}" returns to the page you came from: remembered on the way
+// in, since moving between channels pushes history of its own. A direct load
+// has nowhere to go back to, so the community's home.
 const { widthClass, measured } = useWidthClass();
-const desktop = computed(() => !props.embedded && measured.value && widthClass.value === "wide");
+const wide = computed(() => measured.value && widthClass.value === "wide");
 const { railHidden, toggleRail } = useChannelsRail();
 const exitTo = useState<string | null>("channels-exit-to", () => null);
 if (import.meta.client && !props.embedded) {
@@ -55,6 +57,67 @@ if (import.meta.client && !props.embedded) {
   }
 }
 const close = () => router.push(exitTo.value || buildOrgPath("/"));
+
+// What that place is called, for the control's label and name. A page no app
+// lists has none, and the control says just "Back".
+const navContext = useNavContext();
+const place = computed(() => {
+  if (!exitTo.value) return "Home";
+  const to = router.resolve(exitTo.value);
+  if (to.path === buildOrgPath("/")) return "Home";
+  const lists = navContext.appPages.value;
+  const at = activePage(lists, { path: to.path, query: to.query }, buildOrgPath);
+  const list = lists.find((a) => a.app.id === at?.app);
+  const entries = list ? [...list.ungrouped, ...list.groups.flatMap((g) => g.entries)] : [];
+  return entries.find((e) => e.id === at?.entry)?.label ?? null;
+});
+const backLabel = computed(() => (place.value ? `Back to ${place.value}` : "Back"));
+
+const rosterMenu = computed(() =>
+  wide.value
+    ? [
+        {
+          label: railHidden.value ? "Show app bar" : "Hide app bar",
+          icon: railHidden.value ? "lucide:panel-bottom-open" : "lucide:panel-bottom-close",
+          onSelect: toggleRail,
+          testid: "rail-toggle",
+        },
+      ]
+    : []
+);
+
+// Esc is the back control: from a thread on a narrow screen to the roster (its
+// "‹ Messages"), else out of Messages. It waits its turn behind anything open,
+// and never leaves a draft. Read in the capture phase, before the layer that
+// takes the key has closed itself.
+let layerOpen = false;
+const openLayer = () =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .mentions-menu')
+  ).some((el) => el.getClientRects().length > 0);
+const composerHasDraft = () =>
+  !!document.querySelector('[data-testid="channel-composer"] .ProseMirror')?.textContent?.trim() ||
+  !!document.querySelector('[data-testid="channel-composer"] [data-testid="channel-composer-attachments"]');
+const onEscapeSeen = (e: KeyboardEvent) => {
+  if (e.key === "Escape") layerOpen = openLayer();
+};
+const onEscape = (e: KeyboardEvent) => {
+  if (e.key !== "Escape" || e.isComposing || escapeClaimed(e) || layerOpen || composerHasDraft()) return;
+  // Text in a field: the key is the field's (a search box clears itself).
+  if (e.target instanceof HTMLInputElement && e.target.value) return;
+  e.preventDefault();
+  if (!wide.value && props.channelSlug) backToList();
+  else void close();
+};
+onMounted(() => {
+  if (props.embedded) return;
+  window.addEventListener("keydown", onEscapeSeen, true);
+  window.addEventListener("keydown", onEscape);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onEscapeSeen, true);
+  window.removeEventListener("keydown", onEscape);
+});
 
 const openChannel = (channel: { slug: string }) =>
   router.push(buildOrgPath(`/admin/channels/${channel.slug}`));
@@ -110,36 +173,34 @@ useCreateIntent("channel", () => {
       data-channels-roster
     >
       <div class="px-4 pt-4 pb-2 shrink-0">
-        <div v-if="!embedded" class="flex items-center justify-between gap-2 mb-3">
-          <h1 class="text-lg font-semibold truncate">Messages</h1>
+        <div v-if="!embedded" class="flex items-center gap-1.5 mb-3">
+          <!-- The way out, first in the header: a labelled way back, not a ✕
+               that reads as "dismiss this column". -->
+          <AppButton
+            variant="outline"
+            class="h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-xs sm:pl-2 sm:pr-3"
+            :aria-label="backLabel"
+            :title="backLabel"
+            data-messages-close
+            @click="close"
+          >
+            <Icon name="lucide:chevron-left" class="w-4 h-4" />
+            <span class="hidden max-w-[10rem] truncate sm:inline md:max-w-[3.75rem]">{{ place ?? "Back" }}</span>
+          </AppButton>
+          <h1 class="min-w-0 flex-1 text-base font-semibold truncate">Messages</h1>
           <div class="flex items-center gap-1 shrink-0">
-            <AppButton v-if="isAdmin" size="sm" class="h-8 gap-1.5" @click="showCreateModal = true">
+            <AppButton
+              v-if="isAdmin"
+              size="sm"
+              class="h-8 gap-1.5 md:size-8 md:px-0"
+              aria-label="New channel"
+              title="New channel"
+              @click="showCreateModal = true"
+            >
               <Icon name="lucide:plus" class="w-3.5 h-3.5" />
-              New
+              <span class="md:sr-only">New</span>
             </AppButton>
-            <AppButton
-              v-if="desktop"
-              size="icon-sm"
-              variant="ghost"
-              :aria-label="railHidden ? 'Show the app rail' : 'Hide the app rail'"
-              :title="railHidden ? 'Show the app rail' : 'Hide the app rail'"
-              :aria-pressed="!railHidden"
-              data-rail-toggle
-              @click="toggleRail"
-            >
-              <Icon :name="railHidden ? 'lucide:panel-bottom-open' : 'lucide:panel-bottom-close'" class="w-4 h-4" />
-            </AppButton>
-            <AppButton
-              v-if="desktop"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Close Messages"
-              title="Close Messages"
-              data-messages-close
-              @click="close"
-            >
-              <Icon name="lucide:x" class="w-4 h-4" />
-            </AppButton>
+            <AppHeaderMore v-if="rosterMenu.length" :items="rosterMenu" all-widths class="size-8" />
           </div>
         </div>
         <div class="relative">

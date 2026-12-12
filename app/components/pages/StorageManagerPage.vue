@@ -880,7 +880,7 @@ async function loadFolderSize(id: string) {
     <Transition name="fade">
       <div
         v-if="selected.size && !phone"
-        class="glass-surface glass-surface--strong fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-lg"
+        class="glass-surface glass-surface--strong fixed bottom-[calc(var(--app-dock-h,5.5rem)+0.5rem+var(--safe-bottom,0px))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-lg"
       >
         <span class="text-sm font-medium">{{ selected.size }} selected</span>
         <AppButton v-if="canManage" variant="destructive" size="sm" class="h-8" @click="bulkDelete">
