@@ -217,8 +217,9 @@ const headerMore = computed<HeaderMoreItem[]>(() =>
     ? [{ label: statementBusy.value ? "Making statement…" : "Download statement", icon: "lucide:file-down", testid: "payments-statement", onSelect: () => { if (!statementBusy.value) void saveStatement(); } }]
     : []
 );
-// Stripe confirms async via webhook; refresh shortly after to pick up status.
-const handlePaymentSuccess = () => setTimeout(() => refresh(), 1500);
+// Stripe confirms async via webhook, which books one line at a time: one early
+// read can show a paid charge as still due, so read again after it has finished.
+const handlePaymentSuccess = () => [1500, 5000, 12000].forEach((ms) => setTimeout(() => refresh(), ms));
 
 // Back from a Stripe redirect (3DS, a bank sign-in): say how it went, then clear
 // Stripe's query so a reload does not say it again.
