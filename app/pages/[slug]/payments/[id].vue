@@ -272,7 +272,17 @@ const paymentMeta = (p: DetailPayment) =>
               :meta="paymentMeta(p)"
               :trailing="currency(p.amount)"
               data-testid="charge-payment"
-            />
+            >
+              <template #trailing>
+                <a
+                  :href="`/api/org/money/receipts/${p.id}.pdf?orgId=${selectedOrgId}`"
+                  target="_blank"
+                  rel="noopener"
+                  class="type-meta shrink-0 t-text-accent underline-offset-2 hover:underline"
+                  data-testid="charge-payment-receipt"
+                >View Receipt</a>
+              </template>
+            </AppGroupedRow>
           </AppGroupedList>
           <p v-else class="text-sm t-text-muted">No payments recorded against this charge yet.</p>
         </section>

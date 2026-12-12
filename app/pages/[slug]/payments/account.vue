@@ -1,0 +1,94 @@
+<!--
+  My account (/[slug]/payments/account, docs/spec-payments-owner.md §5): the
+  household's running ledger, a statement for any period, the year-end
+  statement and each payment's receipt. One read: GET /api/org/money/my-account.
+-->
+<script setup lang="ts">
+import type { MyAccount } from "#core/shared/money/my-account";
+import type { AccountFilters } from "~/components/Payment/AccountLedger.vue";
+import type { Fact, HeaderMoreItem } from "~/components/App/header-types";
+
+definePageMeta({
+  middleware: ["auth", "subscription"],
+  layout: "auth",
+});
+
+const { selectedOrgId, currentOrg } = await useSelectedOrg();
+const { buildOrgPath } = useOrgNavigation();
+const orgName = computed(() => (currentOrg.value?.organization as { name?: string } | undefined)?.name ?? null);
+
+const currentYear = new Date().getFullYear();
+const filters = ref<AccountFilters>({ year: currentYear, unitId: "", fundId: "", payer: "" });
+
+const { data: account, status, error, refresh } = await useAsyncData(
+  `my-account-${selectedOrgId.value}`,
+  async (): Promise<MyAccount | null> => {
+    if (!selectedOrgId.value) return null;
+    const f = filters.value;
+    return await $fetch<MyAccount>("/api/org/money/my-account", {
+      query: {
+        orgId: selectedOrgId.value,
+        ...(f.year !== currentYear ? { year: f.year } : {}),
+        ...(f.unitId ? { unitId: f.unitId } : {}),
+        ...(f.fundId ? { fundId: f.fundId } : {}),
+        ...(f.payer ? { payer: f.payer } : {}),
+      },
+    });
+  },
+  { watch: [selectedOrgId, filters], server: false }
+);
+// server: false, so the server renders "idle": that is loading too.
+const loading = computed(() => status.value === "idle" || status.value === "pending");
+
+const pdfQuery = () => `orgId=${encodeURIComponent(selectedOrgId.value ?? "")}${filters.value.payer ? `&payer=${encodeURIComponent(filters.value.payer)}` : ""}`;
+const receiptHref = (transactionId: string) => `/api/org/money/receipts/${encodeURIComponent(transactionId)}.pdf?orgId=${encodeURIComponent(selectedOrgId.value ?? "")}`;
+const chargePath = (id: string) => buildOrgPath(`/payments/${id}`);
+// The newest past year with lines: its statement is ready from January 1.
+const yearEnd = computed(() => {
+  const year = account.value?.years.find((y) => y < currentYear);
+  return year ? { year, href: `/api/org/money/statements/year-end.pdf?year=${year}&${pdfQuery()}` } : null;
+});
+
+const statementOpen = ref(false);
+const facts = computed<Fact[]>(() => {
+  const a = account.value;
+  if (!a) return [];
+  const usd = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(c / 100);
+  return [{ value: usd(a.closingCents), noun: "balance" }, ...(a.creditCents > 0 ? [{ value: usd(a.creditCents), noun: "credit" }] : [])];
+});
+const more = computed<HeaderMoreItem[]>(() => [
+  { label: "Statement for a Period…", icon: "lucide:file-down", testid: "account-statement", onSelect: () => { statementOpen.value = true; } },
+  ...(yearEnd.value
+    ? [{ label: `Year-End Statement ${yearEnd.value.year}`, icon: "lucide:file-text", testid: "account-year-end-menu", onSelect: () => { window.open(yearEnd.value!.href, "_blank", "noopener"); } }]
+    : []),
+]);
+</script>
+
+<template>
+  <div class="ui-kit min-h-screen t-bg">
+    <PageContainer class="space-y-6">
+      <AppPageHeader title="My account" :back-to="buildOrgPath('/payments')" back-label="Payments" :facts="facts" :more="more" />
+      <PaymentTestModeBand :org-id="selectedOrgId" />
+      <PaymentAccountLedger
+        v-model:filters="filters"
+        :account="account ?? null"
+        :loading="loading"
+        :failed="!!error"
+        :current-year="currentYear"
+        :charge-path="chargePath"
+        :receipt-href="receiptHref"
+        :year-end="yearEnd"
+        @retry="refresh()"
+      />
+      <PaymentStatementSheet
+        :open="statementOpen"
+        :org-id="selectedOrgId"
+        :org-name="orgName"
+        :units="account?.units ?? []"
+        :funds="account?.funds ?? []"
+        :payer="filters.payer"
+        @close="statementOpen = false"
+      />
+    </PageContainer>
+  </div>
+</template>

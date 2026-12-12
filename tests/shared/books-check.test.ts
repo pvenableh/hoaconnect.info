@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it("handles a pending payment: it books nothing and rule 1 skips it", () => {
@@ -75,6 +75,20 @@ describe("checkBooks", () => {
     expect(heldByPayment({ id: "t", status: "succeeded", amount: "103.00", net_amount: "53.00", convenience_fee: "3.00" }).allocExpectedCents).toBe(5000);
     // A $101.50 refund takes every allocation and half the fee.
     expect(heldByPayment({ id: "t", status: "succeeded", amount: "103.00", net_amount: "1.50", convenience_fee: "3.00" })).toMatchObject({ feeKeptCents: 150, allocExpectedCents: 0 });
+  });
+
+  it("rule 10: My account closes where the statement does, waivers and pending payments included", () => {
+    const rows = clean();
+    const now = new Date("2026-12-12");
+    const rule = () => checkBooks(rows, { mode: "test", now }).rules.find((x) => x.rule === 10)!;
+    // Ann's roof charge was cut from $100 to $80 by a waiver; the books still agree.
+    rows.charges[1] = { ...rows.charges[1]!, amount: "80.00", amount_remaining: "30.00" };
+    rows.waivers = [{ charge: "c2", kind: "waive", state: "approved", amount: "20.00", decided_at: "2026-11-25T10:00:00Z" }];
+    expect(rule()).toMatchObject({ ok: true, checked: 2 });
+    // Seeded mismatch: a waiver dated past today leaves the charge at its old amount, with no line taking it off.
+    rows.waivers = [{ ...rows.waivers[0]!, decided_at: "2027-03-01T00:00:00Z" }];
+    expect(rule().ok).toBe(false);
+    expect(rule().failures[0]!.message).toContain("Ann Lee: My account closes at");
   });
 
   it("rule 1: allocations that do not add up to the payment", () => {

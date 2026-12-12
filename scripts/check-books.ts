@@ -50,6 +50,7 @@ async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }
     funds: await read(specs.funds),
     expenses: await read(specs.expenses),
     transfers: await read(specs.transfers),
+    waivers: await read(specs.waivers),
     members: await read(specs.people),
   };
   return { org, result: checkBooks(rows, { mode: modeOfOrg(org, PLATFORM_LIVE) }) };

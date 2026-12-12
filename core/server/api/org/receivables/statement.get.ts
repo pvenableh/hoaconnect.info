@@ -8,7 +8,7 @@
  * household is a 403; a unit shows just their own charges on it.
  *
  * One Directus request (readItemsBatch): the shared specs, the charges (not
- * canceled or draft), every allocation row for the subject with the payment's
+ * draft), the approved waivers, every allocation row for the subject with the payment's
  * method and reference, and for a unit its number. Who the caller is decides
  * which of those rows are kept; nothing is returned until it is known.
  * `from` defaults to January 1 of this year, `to` to today. The payment's
@@ -20,6 +20,7 @@
  * statement's closing matches aging for the same household and day, apart
  * from what the Statements tab says (charges not due yet, held credit).
  */
+import { waiversOf } from "#core/shared/money/my-account";
 import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isStripeLiveMode } from "#core/server/utils/stripe";
@@ -58,21 +59,29 @@ export default defineEventHandler(async (event) => {
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
-      fields: CHARGE_FIELDS,
-      filter: { ...org, status: { _nin: ["canceled", "draft"] }, ...subject },
+      // Canceled ones too: a full waiver cancels its charge, and the statement shows both.
+      fields: [...CHARGE_FIELDS, "source_id"],
+      filter: { ...org, status: { _nin: ["draft"] }, ...subject },
       sort: ["due_date", "date_created"],
       limit: -1,
     },
     allocations: {
       collection: "payment_allocations",
       fields: [
-        "id", "kind", "payment_request", "fund", "member", "amount", "date", "transaction.id",
+        "id", "kind", "payment_request", "fund", "member", "amount", "date", "refund_ref", "transaction.id",
         ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference"] : []),
         // The owner's processing fee.
         "transaction.convenience_fee",
       ],
       filter: { ...org, ...allocSubject },
       sort: ["date"],
+      limit: -1,
+    },
+    // An approved waiver shows as its own line (spec-payments-owner §5.1, D-15).
+    waivers: {
+      collection: "money_approvals",
+      fields: ["charge", "kind", "state", "amount", "decided_at"],
+      filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" }, charge: subject },
       limit: -1,
     },
     ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
@@ -103,6 +112,8 @@ export default defineEventHandler(async (event) => {
       unitId: idOf(c.unit),
       amountPaid: c.amount_paid,
       paidAt: c.paid_at ?? null,
+      requestType: c.request_type ?? null,
+      sourceId: c.source_id ?? null,
     }));
   const allocations: AllocRow[] = (read.allocations as any[])
     .filter((a) => mine(a.member))
@@ -115,6 +126,7 @@ export default defineEventHandler(async (event) => {
       transactionId: idOf(a.transaction),
       method: a.transaction?.method ?? null,
       reference: a.transaction?.reference ?? null,
+      refundRef: a.refund_ref ?? null,
     }));
 
   // One fee line per payment, on the day of its first payment row.
@@ -141,7 +153,8 @@ export default defineEventHandler(async (event) => {
     subjectOut = { kind: "member", id, name: memberName(m) };
   }
 
-  const statement = buildStatement({ charges, allocations, fees, from, to, operatingFundId: funds.operatingId });
+  const waivers = waiversOf((read.waivers ?? []) as any[], charges);
+  const statement = buildStatement({ charges, allocations, fees, waivers, from, to, operatingFundId: funds.operatingId });
   return {
     subject: subjectOut,
     from,
