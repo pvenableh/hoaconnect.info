@@ -61,6 +61,12 @@ const leftOut = computed(() =>
     .filter((x): x is { h: Household; why: string } => !!x.why && outcomeOf(x.h)?.outcome === "skipped"),
 );
 const count = computed(() => reachable.value.length);
+/** No count until the server has answered; "No one to remind" when it reaches nobody. */
+const title = computed(() => {
+  if (loading.value || !preview.value) return "Remind";
+  if (!count.value) return "No one to remind";
+  return count.value === 1 ? "Remind 1 household" : `Remind ${count.value} households`;
+});
 
 async function loadPreview() {
   if (!props.orgId || !chargeIds.value.length) return;
@@ -108,7 +114,7 @@ async function send() {
 </script>
 
 <template>
-  <AppBottomSheet v-model:open="open" :title="count === 1 ? 'Remind 1 household' : `Remind ${count} households`" :detents="['medium', 'large']">
+  <AppBottomSheet v-model:open="open" :title="title" :detents="['medium', 'large']">
     <form class="space-y-4" novalidate data-testid="remind-sheet" @submit.prevent="send">
       <p v-if="loading" class="type-meta t-text-muted" data-testid="remind-loading">Checking who this reaches…</p>
       <AppGroupedList v-else as="ul" aria-label="Who it reaches" data-testid="remind-to">
