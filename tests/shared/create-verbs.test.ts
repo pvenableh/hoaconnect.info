@@ -68,7 +68,7 @@ describe("matchVerbs — Spotlight", () => {
   it("matches a noun, a prefix, and an alias", () => {
     expect(matchVerbs("new meet", all).map((v) => v.id)).toEqual(["meeting"]);
     expect(matchVerbs("uni", all).map((v) => v.id)).toEqual(["unit"]);
-    expect(matchVerbs("dues", all).map((v) => v.id)).toEqual(["charge"]);
+    expect(matchVerbs("dues", all).map((v) => v.id)).toEqual(["charge", "dues"]);
     expect(matchVerbs("upload", all).map((v) => v.id)).toEqual(["document"]);
   });
 

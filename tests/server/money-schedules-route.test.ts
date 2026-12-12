@@ -17,6 +17,7 @@ const state: { who: Who; db: Db } = { who: PERSONAS.admin, db: {} };
 let fake: ReturnType<typeof stubGlobals>;
 let post: (e: any) => Promise<any>;
 let patch: (e: any) => Promise<any>;
+let preview: (e: any) => Promise<any>;
 let batches = 0;
 
 const db = (): Db => {
@@ -82,6 +83,7 @@ beforeAll(async () => {
   });
   post = (await import("#core/server/api/org/money/schedules/index.post")).default;
   patch = (await import("#core/server/api/org/money/schedules/[id].patch")).default;
+  preview = (await import("#core/server/api/org/money/schedules/preview.post")).default;
 });
 
 beforeEach(() => {
@@ -160,6 +162,49 @@ describe("POST /api/org/money/schedules", () => {
     expect(rows().map((r) => [r.amount, r.fund_share_bps, r.amount_source])).toEqual([[0, 8000, "per_unit_rate"], [0, 2000, "per_unit_rate"]]);
   });
 
+  it("refuses a first month before the community's books start here", async () => {
+    state.db.hoa_organizations = [{ id: ORG, books_start_date: "2027-01-01" }];
+    await expect(create({ start_date: "2026-12-15" })).rejects.toMatchObject({ statusCode: 400, data: { reason: "before_books" } });
+    await expect(create({ start_date: "2027-01-01" })).resolves.toMatchObject({ replayed: false });
+  });
+
+  it("gives the funds ids in line order, the order rounding ties use", async () => {
+    await create({ funds: [{ fundId: F.res, amount: 80 }, { fundId: F.op, amount: 320 }] });
+    const [first, second] = rows();
+    expect(first!.fund).toBe(F.res);
+    expect(first!.id < second!.id).toBe(true);
+  });
+});
+
+describe("POST /api/org/money/schedules/preview", () => {
+  const ask = (group: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => preview(ev({ body: { orgId: ORG, group: { ...GROUP, ...group }, ...extra } }));
+
+  it("answers the first run's charges per home and fund and writes nothing", async () => {
+    const out = await ask({ funds: [{ fundId: F.op, amount: 320 }, { fundId: F.res, amount: 80 }] });
+    expect(out.firstDue).toBe("2027-01-01");
+    expect(out.plan.periods[0].totalCents).toBe(80000);
+    expect(out.plan.periods[0].byFund).toEqual([{ fundId: F.op, cents: 64000 }, { fundId: F.res, cents: 16000 }]);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("previews a change to a saved group from its next unbilled period", async () => {
+    await create();
+    rows()[0]!.last_generated_period = "2027-02";
+    fake.reset();
+    const out = await ask({ funds: [{ fundId: F.op, amount: 350 }] }, { scheduleId: rows()[0]!.id });
+    expect(out.firstDue).toBe("2027-03-01");
+    expect(out.plan.periods[0].totalCents).toBe(70000);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("refuses what the write refuses", async () => {
+    state.who = PERSONAS.owner;
+    await expect(ask()).rejects.toMatchObject({ statusCode: 403 });
+    state.who = PERSONAS.admin;
+    await expect(ask({ funds: [{ fundId: F.closed, amount: 1 }] })).rejects.toMatchObject({ statusCode: 400 });
+    lead();
+    await expect(ask()).rejects.toMatchObject({ statusCode: 409 });
+  });
 });
 
 describe("PATCH /api/org/money/schedules/[id]", () => {
