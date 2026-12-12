@@ -5,7 +5,7 @@ import { computed, ref, defineComponent, h } from "vue";
 
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("ref", ref);
-vi.stubGlobal("useModules", () => ({ isEnabled: () => true }));
+vi.stubGlobal("useAiAccess", () => ({ can: () => true, ready: ref(true), load: async () => {} }));
 const balance = { everCharged: true, leftCents: 20700 };
 vi.stubGlobal("$fetch", vi.fn(async () => ({ answer: "You have $207.00 left to pay.", grounded: true, credits: 0, balance, citations: [{ kind: "account", label: "My account", href: "/oak/payments/account" }] })));
 const AskTheHoa = (await import("../../app/components/ai/AskTheHoa.vue")).default;

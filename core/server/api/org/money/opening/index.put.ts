@@ -7,7 +7,7 @@
  */
 import { createItem, updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { openingPlan, refusalWords, statementTotal, storedStatementLines, type StatementLine } from "#core/shared/money/opening";
+import { openingPlan, refusalWords, statementTotal, storedStatementLines, type FundLine, type StatementLine } from "#core/shared/money/opening";
 import { booksOpen, openingFileIds, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { assertDocumentInOrg } from "#core/server/utils/unit-record-writes";
 
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
-  const { orgId, startDate, fundLines, fileIds } = parsed.data;
+  const { orgId, startDate, fileIds } = parsed.data;
   const org = { organization: { _eq: orgId } };
   const ctx = await readOpening(orgId, {
     charges: { collection: "payment_requests", filter: { ...org, status: { _nin: ["paid", "canceled", "draft"] } }, fields: ["id", "status", "due_date", "request_type"], limit: -1 },
@@ -61,6 +61,7 @@ export default defineEventHandler(async (event) => {
     unclearedCents: l.unclearedCents,
     inTransitCents: l.inTransitCents,
   }));
+  const fundLines: FundLine[] = parsed.data.fundLines.map((l) => ({ fundId: l.fundId, cents: l.cents }));
   const plan = openingPlan({ startDate, statementLines, fundLines, fileIds }, {
     funds: ctx.funds,
     charges: ctx.read.charges ?? [],
