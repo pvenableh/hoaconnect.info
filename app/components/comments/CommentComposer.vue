@@ -10,12 +10,19 @@ const props = withDefaults(
     canPostInternal?: boolean;
     placeholder?: string;
     compact?: boolean;
+    /**
+     * Staff replying on a record (docs/plan-ux-rollout.md W7.2): the button
+     * reads Reply (Add note when the switch is on), and the internal-note
+     * switch says what it does in the field's placeholder.
+     */
+    reply?: boolean;
   }>(),
   {
     parentComment: null,
     canPostInternal: false,
     placeholder: "Add a comment… Use @ to mention someone",
     compact: false,
+    reply: false,
   }
 );
 
@@ -33,6 +40,21 @@ const mentionedUsers = ref<string[]>([]);
 const isInternal = ref(false);
 const isSubmitting = ref(false);
 const editorRef = ref<{ clear: () => void; focus: () => void } | null>(null);
+const switchId = useId();
+
+const shownPlaceholder = computed(() =>
+  props.reply && isInternal.value ? "Internal note: staff only, the resident never sees it" : props.placeholder
+);
+const submitLabel = computed(() =>
+  props.parentComment || props.reply ? (isInternal.value ? "Add note" : "Reply") : "Comment"
+);
+
+/** Put the caret in the field; `internal` sets the switch first (staff only). */
+function focus(internal?: boolean) {
+  if (internal !== undefined && props.canPostInternal) isInternal.value = internal;
+  editorRef.value?.focus();
+}
+defineExpose({ focus });
 
 const onMention = (u: { id: string }) => {
   if (u?.id && !mentionedUsers.value.includes(u.id)) {
@@ -88,7 +110,7 @@ const submit = async () => {
       v-model="body"
       v-model:attachments="attachments"
       :organization-id="organizationId"
-      :placeholder="placeholder"
+      :placeholder="shownPlaceholder"
       :show-toolbar="!compact"
       allow-file-attachments
       upload-source="comment"
@@ -116,20 +138,20 @@ const submit = async () => {
     </div>
 
     <div class="flex items-center justify-between">
-      <label
-        v-if="canPostInternal"
-        class="inline-flex items-center gap-1.5 text-xs t-text-muted cursor-pointer select-none"
-      >
-        <input type="checkbox" v-model="isInternal" class="rounded t-border" />
-        <Icon name="lucide:lock" class="w-3 h-3" />
-        Internal (staff only)
-      </label>
+      <div v-if="canPostInternal" class="inline-flex items-center gap-2" data-testid="comment-internal">
+        <AppSwitch :id="switchId" v-model="isInternal" />
+        <label :for="switchId" class="inline-flex items-center gap-1.5 text-xs t-text-muted cursor-pointer select-none">
+          <Icon name="lucide:lock" class="w-3 h-3" aria-hidden="true" />
+          Internal note
+        </label>
+      </div>
       <span v-else />
 
       <AppButton
         size="sm"
         class="rounded-full"
         :disabled="isEmpty || isSubmitting"
+        data-testid="comment-submit"
         @click="submit"
       >
         <Icon
@@ -137,7 +159,7 @@ const submit = async () => {
           name="lucide:loader-2"
           class="w-3.5 h-3.5 mr-1 animate-spin"
         />
-        {{ parentComment ? "Reply" : "Comment" }}
+        {{ submitLabel }}
       </AppButton>
     </div>
   </div>

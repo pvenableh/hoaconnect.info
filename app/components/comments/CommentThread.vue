@@ -41,6 +41,8 @@ const props = withDefaults(
      * W1.4, a request's reply). At the desk it sits under the thread.
      */
     pinComposer?: boolean;
+    /** Staff replying on a record: the composer's Reply / Add note wording (W7.2). */
+    reply?: boolean;
   }>(),
   {
     isBoard: false,
@@ -52,6 +54,13 @@ const props = withDefaults(
 );
 
 const { user } = useDirectusAuth();
+
+// The pinned composer, for a record's Reply verb and its `r` key (W7.2, W7.5).
+const pinnedComposer = ref<{ focus: (internal?: boolean) => void } | null>(null);
+function focusComposer(internal?: boolean) {
+  pinnedComposer.value?.focus(internal);
+}
+defineExpose({ focusComposer });
 const { comments, threaded, isLoading, commentCount } = useComments(
   props.targetCollection,
   () => props.targetId
@@ -182,6 +191,8 @@ const visibleThread = computed(() => {
     <div v-if="pinComposer" class="comment-thread__pinned" data-testid="comment-composer-pinned">
       <CommentsCommentComposer
         v-if="canComment"
+        ref="pinnedComposer"
+        :reply="reply"
         :target-collection="targetCollection"
         :target-id="targetId"
         :organization-id="organizationId"

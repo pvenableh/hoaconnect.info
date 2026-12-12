@@ -1,0 +1,181 @@
+/**
+ * The staff side of a request (docs/plan-ux-rollout.md W7.2): Status and
+ * Assigned to are rows that open sheets (the workflow's moves and Close; the
+ * person sheet), the request's fields are grouped rows edited together in a
+ * sheet, and the pinned composer replies or, with the switch, adds an
+ * internal note. A resident keeps their own moves inline and sees none of it.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mount } from "@vue/test-utils";
+import { defineComponent, h, inject, nextTick, onMounted, ref, useId } from "vue";
+
+const toastCalls: { msg: string; opts: any }[] = [];
+vi.mock("vue-sonner", () => ({
+  toast: Object.assign((msg: string, opts: any) => toastCalls.push({ msg, opts }), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }),
+}));
+const fetchMock = vi.fn(async (..._a: unknown[]): Promise<any> => ({ commentId: null, announce: false }));
+vi.stubGlobal("$fetch", fetchMock);
+vi.stubGlobal("useNotifyEvent", () => ({ announce: vi.fn() }));
+const applyTransition = vi.fn(async () => {});
+vi.stubGlobal("useRequests", () => ({
+  applyTransition,
+  updateRequest: vi.fn(async () => {}),
+  currentState: (r: any) => r.metadata?.workflow_state ?? "open",
+  createRequest: vi.fn(),
+}));
+vi.stubGlobal("useInquiries", () => ({ transition: vi.fn(), saveDetails: vi.fn(), spawnTask: vi.fn() }));
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("useModules", () => ({ isEnabled: () => false }));
+vi.stubGlobal("useDirectusItems", () => ({ list: vi.fn(async () => []) }));
+vi.stubGlobal("useCurrentDomainAccess", () => ({
+  isAdminOfCurrentDomain: ref(true),
+  isBoardMemberOfCurrentDomain: ref(false),
+  isPropertyManagerOfCurrentDomain: ref(false),
+  canWorkArea: () => true,
+}));
+vi.stubGlobal("useMemberNames", () => ({ nameOf: (p: any) => [p.first_name, p.last_name].filter(Boolean).join(" ") }));
+vi.stubGlobal("useProjects", () => ({ promoteRequest: vi.fn() }));
+vi.stubGlobal("navigateTo", vi.fn());
+vi.stubGlobal("inject", inject);
+vi.stubGlobal("useId", useId);
+vi.stubGlobal("onMounted", onMounted);
+const queueActions = await import("../../core/app/composables/useRequestQueueActions");
+vi.stubGlobal("useRequestQueueActions", queueActions.useRequestQueueActions);
+
+const RequestDetail = (await import("../../app/components/requests/RequestDetail.vue")).default;
+const CommentComposer = (await import("../../app/components/comments/CommentComposer.vue")).default;
+
+const pass = (tag: string) => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, [slots.default?.(), slots.footer?.()]) });
+const AppGroupedRow = defineComponent({
+  props: { title: String, meta: String, trailing: String, button: Boolean, icon: String, accent: Boolean },
+  setup: (p, { attrs }) => () => h(p.button ? "button" : "div", { ...attrs, class: "row" }, [p.title, p.trailing ? ` ${p.trailing}` : "", p.meta ? ` (${p.meta})` : ""]),
+});
+const AppGroupedField = defineComponent({ props: ["label", "value"], setup: (p) => () => h("div", { class: "field" }, `${p.label}: ${p.value}`) });
+const AppBottomSheet = defineComponent({
+  props: ["open", "title", "description"],
+  emits: ["update:open"],
+  setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), slots.footer?.()]) : null),
+});
+const RequestsAssignSheet = defineComponent({ props: ["open", "title", "current", "orgId"], setup: (p) => () => (p.open ? h("div", { class: "assign-sheet", "data-title": p.title }) : null) });
+const focusComposer = vi.fn();
+const CommentsCommentThread = defineComponent({ props: ["reply"], setup: (p, { expose }) => (expose({ focusComposer }), () => h("div", { class: "thread", "data-reply": String(!!p.reply) })) });
+const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", attrs, slots.default?.()) });
+
+const components = {
+  AppGroupedRow,
+  AppGroupedField,
+  AppGroupedList: pass("div"),
+  AppBottomSheet,
+  RequestsAssignSheet,
+  CommentsCommentThread,
+  AppButton,
+  AppStatusDot: defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", { class: "dot" }, p.label) }),
+  AppPhotoSheet: pass("div"),
+  Icon: pass("i"),
+  NuxtLink: pass("a"),
+  ClientOnly: pass("div"),
+  Label: pass("label"),
+  AppInput: pass("input"),
+  AppTextarea: pass("textarea"),
+  DateInput: pass("input"),
+};
+
+const request = (o: Record<string, any> = {}) => ({
+  id: "r1",
+  type: "maintenance",
+  status: "open",
+  title: "Leaky faucet",
+  metadata: { workflow_state: "open", location: "3B", vendor: "Acme" },
+  submitted_by: { id: "u-ann", first_name: "Ann", last_name: "Lee" },
+  assigned_to: null,
+  date_created: "2026-12-01T00:00:00Z",
+  ...o,
+});
+const mountIt = (props: Record<string, any>) =>
+  mount(RequestDetail, { props: { request: request(), organizationId: "org", ...props }, global: { components } });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  fetchMock.mockClear();
+  applyTransition.mockClear();
+  focusComposer.mockClear();
+  toastCalls.length = 0;
+});
+afterEach(() => vi.useRealTimers());
+
+describe("RequestDetail, staff", () => {
+  it("shows Status and Assigned to as rows, no inline moves, and the fields with internal ones marked", () => {
+    const w = mountIt({ isBoard: true });
+    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Open");
+    expect(w.get("[data-testid=request-assign-row]").text()).toBe("Assigned to Not assigned");
+    expect(w.findAll(".field").map((f) => f.text())).toContain("Vendor · internal: Acme");
+    expect(w.text()).not.toContain("Edit details\nSave");
+    expect(w.findAll("button").some((b) => b.text() === "Assign")).toBe(false);
+    expect(w.get(".thread").attributes("data-reply")).toBe("true");
+  });
+
+  it("moves the status from its sheet, and Close waits out the Undo window", async () => {
+    const w = mountIt({ isBoard: true });
+    await w.get("[data-testid=request-status-row]").trigger("click");
+    const sheet = w.get("[data-testid=request-status-sheet]");
+    expect(sheet.findAll("button").map((b) => b.text())).toEqual(["Assign (Assigned)", "Close request (Closed)"]);
+    await sheet.findAll("button")[0]!.trigger("click");
+    expect(applyTransition).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }), "assigned", "Assign");
+
+    await w.get("[data-testid=request-status-row]").trigger("click");
+    await w.get("[data-testid=request-close]").trigger("click");
+    await nextTick();
+    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Closed");
+    expect(fetchMock).not.toHaveBeenCalled();
+    toastCalls.at(-1)!.opts.action.onClick();
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Open");
+  });
+
+  it("opens the person sheet and the details sheet, and its exposed verbs reach the composer", async () => {
+    const w = mountIt({ isBoard: true, request: request({ assigned_to: { id: "u-max", first_name: "Max", last_name: "Manager" } }) });
+    expect(w.get("[data-testid=request-assign-row]").text()).toBe("Assigned to Max Manager");
+    await w.get("[data-testid=request-assign-row]").trigger("click");
+    expect(w.get(".assign-sheet").attributes("data-title")).toBe("Assign Leaky faucet");
+    await w.get("[data-testid=request-edit-details]").trigger("click");
+    expect(w.find("[data-testid=request-details-form]").exists()).toBe(true);
+    (w.vm as any).focusReply(true);
+    expect(focusComposer).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("RequestDetail, a resident", () => {
+  it("keeps their own moves inline and none of the staff rows", () => {
+    const w = mountIt({ isSubmitter: true, request: request({ type: "question", metadata: { workflow_state: "answered" } }) });
+    expect(w.find("[data-testid=request-status-row]").exists()).toBe(false);
+    expect(w.findAll("button").map((b) => b.text())).toContain("Ask again");
+    expect(w.findAll(".field").map((f) => f.text())).toContain("Assigned to: Not assigned yet");
+    expect(w.get(".thread").attributes("data-reply")).toBe("false");
+  });
+});
+
+describe("CommentComposer as staff Reply", () => {
+  vi.stubGlobal("useComments", () => ({ createComment: vi.fn() }));
+  vi.stubGlobal("usePostingPause", () => ({ paused: ref(false), composerLine: ref("") }));
+  const AppSwitch = defineComponent({
+    props: ["modelValue", "id"],
+    emits: ["update:modelValue"],
+    setup: (p, { emit }) => () => h("input", { type: "checkbox", id: p.id, checked: p.modelValue, onChange: () => emit("update:modelValue", !p.modelValue) }),
+  });
+  const ChannelsChannelEditor = defineComponent({ props: ["placeholder"], setup: (p, { expose }) => (expose({ focus: vi.fn(), clear: vi.fn() }), () => h("div", { class: "editor" }, p.placeholder)) });
+
+  it("reads Reply, and Add note with the internal switch on, which the placeholder explains", async () => {
+    const w = mount(CommentComposer, {
+      props: { targetCollection: "hoa_requests", targetId: "r1", organizationId: "org", canPostInternal: true, reply: true },
+      global: { components: { AppSwitch, ChannelsChannelEditor, AppButton, Icon: pass("i") } },
+    });
+    expect(w.get("[data-testid=comment-submit]").text()).toBe("Reply");
+    await w.get("[data-testid=comment-internal] input").trigger("change");
+    expect(w.get("[data-testid=comment-submit]").text()).toBe("Add note");
+    expect(w.get(".editor").text()).toContain("Internal note");
+    (w.vm as any).focus(false);
+    await nextTick();
+    expect(w.get("[data-testid=comment-submit]").text()).toBe("Reply");
+  });
+});

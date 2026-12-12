@@ -8,6 +8,8 @@ import {
   requestStateTone,
 } from "#core/app/config/requestWorkflows";
 import { photosInHtml } from "#core/shared/html-photos";
+import { closeTargetOf } from "#core/shared/requests/managed";
+import type { RequestAssignee } from "#core/app/composables/useRequestQueueActions";
 
 const props = withDefaults(
   defineProps<{
@@ -165,6 +167,57 @@ const saveMetadata = async () => {
   }
 };
 
+// ── Staff: status and assignee as sheets, details edited in a sheet, Reply
+// (docs/plan-ux-rollout.md W7.2). Assign and Close write through the inquiries
+// routes on both staff pages, as the queue does (useRequestQueueActions).
+const actions = useRequestQueueActions({ orgId: () => props.organizationId, onCommitted: () => emit("updated") });
+const statusOpen = ref(false);
+const assignOpen = ref(false);
+const detailsOpen = ref(false);
+const assignedId = computed(() => idOf(local.value.assigned_to));
+const closeTarget = computed(() => closeTargetOf(local.value));
+// Close is offered when no workflow move already lands on the closed state.
+const canClose = computed(() => props.isBoard && !!closeTarget.value && !transitions.value.some((t) => t.to === closeTarget.value));
+// Closed inside the Undo window: the record already says so.
+const closing = computed(() => actions.held.value.has(local.value.id));
+const shownStateLabel = computed(() => (closing.value ? getStateMeta(local.value.type, closeTarget.value).label : stateMeta.value.label));
+const shownStateTone = computed(() => (closing.value ? requestStateTone(local.value.type, closeTarget.value) : stateTone.value));
+const filledMeta = computed(() => metaFields.value.filter((f) => hasMetaValue(local.value.metadata?.[f.key])));
+
+async function pickStatus(to: string, label: string) {
+  statusOpen.value = false;
+  await doTransition(to, label);
+}
+/** Close (the status sheet's row, the `c` key): instant, written after the Undo window. */
+function closeRequest() {
+  statusOpen.value = false;
+  if (!canClose.value || closing.value) return;
+  actions.close(local.value);
+}
+async function onAssign(p: RequestAssignee | null) {
+  await actions.assign([local.value], p);
+}
+async function saveDetailsSheet() {
+  try {
+    await saveMetadata();
+    detailsOpen.value = false;
+    toast.success("Details saved");
+  } catch (e: any) {
+    toast.error(e?.data?.message || e?.message || "Could not save the details");
+  }
+}
+
+// Reply: the pinned composer. The record's `r` key and its verb land here (W7.5).
+const thread = ref<{ focusComposer: (internal?: boolean) => void } | null>(null);
+function focusReply(internal?: boolean) {
+  thread.value?.focusComposer(internal);
+}
+defineExpose({
+  focusReply,
+  openAssign: () => props.isBoard && (assignOpen.value = true),
+  closeRequest,
+});
+
 // A bare "2026-12-10" parses as UTC midnight, the evening before west of Greenwich:
 // read it as local midnight so the day shown is the day stored.
 const formatDate = (s: string | null | undefined) =>
@@ -314,7 +367,7 @@ const doPromote = async () => {
             <span class="text-xs font-medium t-text-muted uppercase tracking-wide">
               {{ workflow.label }}
             </span>
-            <AppStatusDot :tone="stateTone" :label="stateMeta.label" data-testid="request-state" />
+            <AppStatusDot :tone="shownStateTone" :label="shownStateLabel" data-testid="request-state" />
             <AppStatusDot v-if="local.priority === 'urgent'" tone="bad" label="Urgent" />
           </div>
           <h1 class="text-xl font-semibold t-text mt-1">{{ local.title }}</h1>
@@ -333,8 +386,8 @@ const doPromote = async () => {
         v-html="description.html"
       />
 
-      <!-- Transitions -->
-      <div v-if="transitions.length" class="flex flex-wrap gap-2 mt-4 pt-4 border-t t-border">
+      <!-- Transitions: a resident's own moves. Staff move it from the Status sheet. -->
+      <div v-if="transitions.length && !isBoard" class="flex flex-wrap gap-2 mt-4 pt-4 border-t t-border">
         <AppButton
           v-for="t in transitions"
           :key="t.to"
@@ -479,63 +532,119 @@ const doPromote = async () => {
       </template>
     </AppBottomSheet>
 
-    <!-- Details: who, when, and what the request carries, as grouped rows.
-         Staff edit the request's own fields in the card under it. -->
-    <section class="space-y-2" data-testid="request-details">
+    <!-- Staff (W7.2): where it stands and who has it, each a sheet; the
+         request's fields as grouped rows, edited together in a sheet. -->
+    <section v-if="isBoard" class="space-y-2" data-testid="request-details">
+      <h2 class="type-section">Details</h2>
+      <AppGroupedList as="ul" aria-label="Status and assignee">
+        <li>
+          <AppGroupedRow button title="Status" :trailing="shownStateLabel" data-testid="request-status-row" @click="statusOpen = true" />
+        </li>
+        <li>
+          <AppGroupedRow
+            button
+            title="Assigned to"
+            :trailing="personName(local.assigned_to) ?? 'Not assigned'"
+            data-testid="request-assign-row"
+            @click="assignOpen = true"
+          />
+        </li>
+      </AppGroupedList>
+      <AppGroupedList as="dl">
+        <AppGroupedField v-if="personName(local.submitted_by)" label="From" :value="personName(local.submitted_by)" />
+        <AppGroupedField v-if="local.due_date" label="Due" :value="formatDate(local.due_date)" />
+        <AppGroupedField label="Sent" :value="formatDate(local.date_created)" />
+        <AppGroupedField
+          v-for="field in filledMeta"
+          :key="field.key"
+          :label="field.internal ? `${field.label} · internal` : field.label"
+          :value="field.type === 'date' ? formatDate(local.metadata?.[field.key]) : local.metadata?.[field.key]"
+        />
+      </AppGroupedList>
+      <AppGroupedList v-if="metaFields.length" as="ul">
+        <li>
+          <AppGroupedRow button accent icon="lucide:pencil" title="Edit details" data-testid="request-edit-details" @click="detailsOpen = true" />
+        </li>
+      </AppGroupedList>
+    </section>
+
+    <!-- A resident: who, when, and what the request carries, as grouped rows. -->
+    <section v-else class="space-y-2" data-testid="request-details">
       <h2 class="type-section">Details</h2>
       <AppGroupedList as="dl">
         <AppGroupedField v-if="personName(local.submitted_by)" label="From" :value="personName(local.submitted_by)" />
         <AppGroupedField label="Assigned to" :value="personName(local.assigned_to) ?? 'Not assigned yet'" />
         <AppGroupedField v-if="local.due_date" label="Due" :value="formatDate(local.due_date)" />
         <AppGroupedField label="Sent" :value="formatDate(local.date_created)" />
-        <template v-if="!isBoard">
-          <AppGroupedField
-            v-for="field in metaFields"
-            :key="field.key"
-            :label="field.label"
-            :value="field.type === 'date' ? formatDate(request.metadata?.[field.key]) : request.metadata?.[field.key]"
-          />
-        </template>
+        <AppGroupedField
+          v-for="field in metaFields"
+          :key="field.key"
+          :label="field.label"
+          :value="field.type === 'date' ? formatDate(request.metadata?.[field.key]) : request.metadata?.[field.key]"
+        />
       </AppGroupedList>
     </section>
 
-    <!-- Metadata -->
-    <div v-if="isBoard && metaFields.length" class="ios-card p-6">
-      <h3 class="font-semibold t-text mb-3">Edit details</h3>
-      <div class="grid grid-cols-2 gap-4">
-        <div v-for="field in metaFields" :key="field.key">
-          <label class="block text-xs font-medium t-text-muted mb-1">
-            {{ field.label }}
-            <span v-if="field.internal" class="text-amber-600">· internal</span>
-          </label>
-          <textarea
-            v-if="field.type === 'textarea'"
-            v-model="metaEdit[field.key]"
-            rows="2"
-            class="w-full px-2.5 py-1.5 border rounded-md bg-background text-sm resize-none"
-          />
-          <DateInput
-            v-else-if="field.type === 'date'"
-            v-model="metaEdit[field.key]"
-          />
-          <AppInput
-            v-else
-            v-model="metaEdit[field.key]"
-            :type="field.type === 'number' || field.type === 'currency' ? 'number' : 'text'"
-          />
-        </div>
-      </div>
-      <div class="flex justify-end mt-3">
-        <AppButton size="sm" class="rounded-md" :disabled="savingMeta" @click="saveMetadata">
-          <Icon v-if="savingMeta" name="lucide:loader-2" class="w-3.5 h-3.5 mr-1 animate-spin" />
-          Save details
-        </AppButton>
-      </div>
-    </div>
+    <template v-if="isBoard">
+      <!-- Status: the workflow's moves from here, and Close. -->
+      <AppBottomSheet v-model:open="statusOpen" title="Status" :description="`Now: ${shownStateLabel}`" :confirm-discard="false">
+        <AppGroupedList as="ul" aria-label="Move to" data-testid="request-status-sheet">
+          <li v-for="t in transitions" :key="t.to">
+            <AppGroupedRow
+              button
+              :title="t.label"
+              :meta="getStateMeta(local.type, t.to).label"
+              :disabled="transitioning"
+              @click="pickStatus(t.to, t.label)"
+            />
+          </li>
+          <li v-if="canClose">
+            <AppGroupedRow button icon="lucide:circle-check" title="Close request" :meta="getStateMeta(local.type, closeTarget).label" data-testid="request-close" @click="closeRequest" />
+          </li>
+          <li v-if="!transitions.length && !canClose" class="px-4 py-3 type-meta t-text-muted">No moves from here.</li>
+        </AppGroupedList>
+      </AppBottomSheet>
+
+      <RequestsAssignSheet
+        v-model:open="assignOpen"
+        :org-id="organizationId"
+        :title="`Assign ${local.title || 'request'}`"
+        :current="assignedId"
+        @pick="onAssign"
+      />
+
+      <!-- Edit details: the workflow's fields, internal ones marked. -->
+      <AppBottomSheet v-model:open="detailsOpen" title="Edit details" :persistent="savingMeta">
+        <form id="request-details-form" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-1" data-testid="request-details-form" @submit.prevent="saveDetailsSheet">
+          <div v-for="field in metaFields" :key="field.key" class="space-y-1.5">
+            <Label :for="`meta-${field.key}`" class="type-label t-text-muted">
+              {{ field.label }}<span v-if="field.internal"> · internal</span>
+            </Label>
+            <AppTextarea v-if="field.type === 'textarea'" :id="`meta-${field.key}`" v-model="metaEdit[field.key]" rows="2" />
+            <DateInput v-else-if="field.type === 'date'" :id="`meta-${field.key}`" v-model="metaEdit[field.key]" />
+            <AppInput
+              v-else
+              :id="`meta-${field.key}`"
+              v-model="metaEdit[field.key]"
+              :type="field.type === 'number' || field.type === 'currency' ? 'number' : 'text'"
+            />
+          </div>
+        </form>
+        <template #footer>
+          <AppButton type="button" variant="outline" :disabled="savingMeta" @click="detailsOpen = false">Cancel</AppButton>
+          <AppButton type="submit" form="request-details-form" :disabled="savingMeta" data-testid="request-details-save">
+            <Icon v-if="savingMeta" name="lucide:loader-2" class="w-3.5 h-3.5 mr-1 animate-spin" />
+            Save details
+          </AppButton>
+        </template>
+      </AppBottomSheet>
+    </template>
 
     <!-- Conversation -->
     <div class="ios-card p-6">
       <CommentsCommentThread
+        ref="thread"
+        :reply="isBoard"
         :target-collection="'hoa_requests'"
         :target-id="request.id"
         :organization-id="organizationId"
