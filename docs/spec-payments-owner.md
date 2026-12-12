@@ -11,6 +11,14 @@
 >
 > **Building is held until wave 12 of the UX rollout is committed** (§12 lists
 > what this spec takes from it). Stripe stays in test mode throughout.
+>
+> **Amended by package 2.0b (2026-12-12)** for the plan's §13 review of the
+> QuickBooks Bridge plan: §2.8 (what a payment covers follows the community's
+> apply order, including 4.9's new order), §5.7 (interest and collection-cost
+> lines on the owner's screens), §5A (package 2.7, the three balance lines),
+> decisions D-50 to D-56, and 2.7 in §13. Names taken from the plan's 4.9 row
+> and assumed where it gives none (§14). spec-payments-desk's own amendment
+> (4.0b) numbers its decisions from D-36; this spec's start at D-50.
 
 ---
 
@@ -37,6 +45,11 @@
 | Receipt | Stripe's hosted receipt link on card payments only; a receipt as grouped rows on `/payments/[id]` (the charge) | `payments/index.vue` history, `payments/[id].vue` |
 | Notices | `notifyUsers` writes the bell row, web push (mirrors the bell switch) and a branded email twin; per-**category** switches (`payment`, `payment_bell`) in `directus_users.notification_preferences` (JSON). Sent today: payment received (`notifyPaymentReceived`), returned/failed, disputed (board), autopay notices (worker, its own SendGrid path), reminders (worker: 7 days, due day, past grace). **No "a charge was posted" notice** | `core/server/utils/notify.ts`, `payment-notify.ts`, `core/shared/notifications/preferences.ts`, `scripts/billing-worker.ts` |
 | Owner prefs UI | `Profile/EmailPreferences.vue` and `Notification/Panel.vue` via `useNotificationPreferences` | `app/components/Profile/`, `core/app/composables/` |
+| Apply order | `ApplyOrder` = `due_date_then_type` (default) / `due_date_only` / `fees_last`, read from `hoa_organizations.allocation_order` by `asApplyOrder`. `applyOrderCompare` knows one fee type (`late_fee`). The list of orders is copied three times (`allocations.ts:73`, `billing-worker.ts:354`, `backfill-payment-allocations.ts`) | `core/shared/funds/allocate.ts`, `core/server/utils/allocations.ts` |
+| Preview vs booking | `quote()` fills the ticked charges with **its own loop** over `applyOrderCompare`, on amounts **net of held credit** (`creditCoverage`). The webhook books with `allocateTransaction` → `allocatePayment` over `metadata.charge_ids` on the charges' **full** remaining. With held credit and a partial payment the two split differently (A $100 with $40 credit cover, B $100, pay $100: the quote says A $60 + B $40; the webhook books A $100; the worker's credit then lands on B). End balances agree; the receipt does not match the preview | `quote.ts:176-186`, `webhook.post.ts:404-416`, `allocations.ts:322-334` |
+| Charge types | `request_type`: `monthly_dues`, `assessment`, `late_fee`, `other` (+ `fine` from 4.1). No `interest` or `collection_cost` yet (4.0b adds them) | `core/types/directus.ts:3444` |
+| QuickBooks "as of" | `quickbooks_links.cdc_since` is moved to the moment Intuit was asked **only when a change read succeeds**; `last_run_at` is stamped after every run, failed ones too. `quickbooks_sync_runs` keeps each run's `outcome`. Owners' balance rules while QuickBooks leads: `owner-view.ts` (`countsInBalance`, `creditRowsFor`) | `core/server/quickbooks/sync.ts:1010,1037,1104`, `core/shared/quickbooks/owner-view.ts` |
+| Ask the HOA | `POST /api/ai/ask`: documents and the community ledger only, no tools, cite or refuse. **It has no balance source**: an owner asking "what do I owe?" gets the community ledger's events or a refusal, never their account | `core/server/api/ai/ask.post.ts`, `core/shared/ai/ask.ts`, `app/components/ai/AskTheHoa.vue` |
 | Phone primitives | `AppBottomSheet` (detents, recede), `AppGroupedList`/`AppGroupedRow`/`AppGroupedField`, `AppFactsLine`, `AppPageHeader` (`primary`, `more`, `facts`; slots read once — give every slot always, `v-if` inside), `AppStatusDot`, `AppSwitch`, `AppEmptyState`, `AppPhoneFold`, `PaymentHistoryMonths`, `usePhoneLayout` (after mount), undo toast pattern (6 s late commit), `useConfirm()` | `app/components/App/`, `core/app/composables/` |
 
 ### Phase 1 items listed for Phase 2 (plan §5, "1.9 findings")
@@ -59,7 +72,8 @@
    owner never picks a fund or an account; every number opens its rows; plain
    words; phone first, one primary action, 44 px targets, nothing hover-only.
 2. Owner words: "Reserve savings", "Roof assessment", "On its way", "Covered
-   by your credit", "Processing fee" (receipt and statement), "Bank fee" /
+   by your credit", "Interest", "Collection costs", "Posted balance",
+   "Received, not yet applied", "Left to pay", "Processing fee" (receipt and statement), "Bank fee" /
    "Card fee" (the sheet). Never "allocation", "AR", "ledger entry",
    "transaction", "intent", "convenience fee".
 3. Buttons are `AppButton` in Title Case ("Pay $653.00", "Turn On Autopay",
@@ -260,8 +274,8 @@ due" (or "Covered by your credit"). Content, top to bottom:
    when any exist ("Your Dec 1 bank payment is on its way.").
 3. **Pay a different amount** — a row; tapping reveals `AppInput`
    (`inputmode="decimal"`, prefix "$", 44 px) and, under it, the sentence
-   from the quote's lines (§2.6): "This pays December dues in full and $50.00
-   of the roof assessment." Clearing it returns to the ticked total. Over the
+   from the quote's lines in the community's apply order (§2.8): "This pays
+   December dues in full and $50.00 of the roof assessment." Clearing it returns to the ticked total. Over the
    ticked total: "That is more than these bills come to." Under $0.50: "The
    least you can pay online is $0.50."
 4. **Pay with** — 2.1 keeps today's two choices as **rows** (bank first),
@@ -323,6 +337,8 @@ under the amount field), quote changed (409: "The amount changed to $X." in a
   rejects ids of two payers (`foreign_charge`: the quote reads one member).
 - Intent `description`: "HOA dues: <bill titles>" (≤ 200 chars, Stripe's
   statement descriptor stays the community's).
+- `quote()` makes its lines with `planPayment` (§2.8.2) instead of its own
+  loop; the answer is unchanged in shape (each `QuoteLine` gains `kind`).
 
 ### 2.7 Tests (2.1)
 
@@ -348,6 +364,160 @@ under the amount field), quote changed (409: "The amount changed to $X." in a
   an assessment pays all three in one test payment on the test community and
   the receipt (Stripe metadata `charge_ids`, the transaction's allocations
   and the notice) shows three lines; `check:books` green.
+
+### 2.8 What a payment covers follows the apply order (2.0b)
+
+The sentence under "Pay a different amount", the sheet's description of a
+payment and the done state's lines all say what the payment will pay **in the
+order the server will book it**. The order is the community's
+(`allocation_order`), never "oldest first" written into the screen. Today's
+three orders all go by due date first, so the words read oldest first; 4.9's
+new order (interest, then late fees, then collection costs, then
+assessments: plan Decided 12) reads fees first, and the sheet follows it
+without a screen change.
+
+#### 2.8.1 One list of orders and one rank per charge type (2.1)
+
+In `core/shared/funds/allocate.ts`:
+
+```ts
+export const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
+export function asApplyOrder(v: unknown): ApplyOrder;          // moved here from server/utils/allocations.ts
+export type ChargeKind = "interest" | "late_fee" | "collection_cost" | "charge";
+export function chargeKindOf(requestType: string | null | undefined): ChargeKind;
+//   "late_fee" → late_fee; "interest" → interest; "collection_cost" → collection_cost; anything else → charge
+export interface OrderRules {
+  /** Lines of these kinds are always part of a payment and cannot be unticked (D-51). */
+  pinned: readonly ChargeKind[];
+}
+export const ORDER_RULES: Record<ApplyOrder, OrderRules>;      // all three today: { pinned: [] }
+```
+
+`allocations.ts`, `billing-worker.ts` and `backfill-payment-allocations.ts`
+import `APPLY_ORDERS` and `asApplyOrder` instead of their copies, so 4.9 adds
+its order in **one** place (D-56). `applyOrderCompare` keeps its behaviour;
+its fee test reads `chargeKindOf` (today only `late_fee` is a fee, so nothing
+moves). `chargeKindOf` already knows `interest` and `collection_cost`; before
+4.0b's apply they never occur.
+
+#### 2.8.2 One planner for the preview and the booking (D-50)
+
+```ts
+/** What a payment of `amountCents` pays, in the community's order, after held credit. */
+export function planPayment(input: {
+  charges: AllocCharge[];        // all of the member's open charges (credit spreads over them)
+  chargeIds: string[];           // the ticked ones, plus any pinned (D-51)
+  amountCents: number;           // the subtotal: ≤ what the ticked charges owe after credit
+  heldCreditCents: number;
+  order: ApplyOrder;
+  operatingFundId: string;
+}): { lines: AllocLine[]; creditCoverCents: Map<string, number>; creditCents: number };
+```
+
+It nets each charge by `creditCoverage(heldCreditCents, charges, order)`,
+keeps the ticked ones, and calls **`allocatePayment`** on them: the function
+the webhook, `record.post.ts`, the worker's credit pass and the mirror already
+use. No caller fills charges with a loop of its own.
+
+- **2.1:** `quote()` calls `planPayment`; `QuoteLine` = `{ chargeId, fundId,
+  title, cents, kind: ChargeKind, owesCents }` (`owesCents` = what that line's
+  charge owes after credit, so the screen can say "in full" or "$50.00 of").
+  The sheet never computes a split.
+- **2.2a (Opus, money path):** the webhook books an online payment with
+  `planPayment` too. `allocateTransaction` gains an `online: { heldCreditCents,
+  allCharges }` input; the webhook reads, in its existing batch, the member's
+  open charges and held credit (`heldCreditByTransaction` over the member's
+  rows, as `my-charges` does) and passes them. The payment's lines are then
+  the quote's lines, and the worker's later credit pass lands where the quote
+  said it would. Offline payments (`record.post.ts`) keep `allocatePayment`
+  on full remaining: the recorder sees and edits the split before saving.
+- If the account changed between the quote and the booking (the worker
+  applied credit, staff posted a charge, a waiver), `planPayment` on the new
+  facts is the truth; the done state then reads the booked lines from the
+  transaction's allocations (the receipt's source) rather than the quote's.
+
+#### 2.8.3 The sentence
+
+Pure `core/shared/billing/covers.ts` (Vitest):
+
+```ts
+export function coversSentence(lines: QuoteLine[], opts: {
+  bills: Bill[];                         // to name a line by its bill ("December dues")
+  order: ApplyOrder;
+  untouched?: string[];                  // ticked bill keys the amount does not reach
+}): { sentence: string; orderNote: string | null };
+```
+
+Rules:
+
+1. Lines are read **in the order given** (the quote's, which is the apply
+   order). The sentence never re-sorts them.
+2. A line whose `cents` equals its `owesCents` is "in full"; the last line may
+   be partial ("$50.00 of the roof assessment"). Lines of one bill that are
+   all in full are named once by the bill ("December dues"); a bill split
+   over funds is never named by fund here.
+3. Up to three names, then "and 2 more bills".
+4. Fee-like lines (`late_fee`, `interest`, `collection_cost`) are named by
+   kind and amount: "the $25.00 late fee", "$12.40 of interest", "$150.00 of
+   collection costs".
+5. Ticked bills or lines the amount does not reach: a second sentence
+   "January dues stay unpaid." / "The $25.00 late fee stays unpaid."
+6. `orderNote` is set when `ORDER_RULES[order].pinned` is not empty: "Your
+   community applies every payment to interest and fees first, then to
+   dues." It shows under the sentence in `t-text-secondary`.
+
+Examples:
+
+| Order | Ticked | Amount | Sentence |
+|---|---|---|---|
+| any of today's three | December dues $400 (Dec 1), Roof assessment $250 (Dec 13) | $450 | "This pays December dues in full and $50.00 of the roof assessment." |
+| `fees_last` | December dues $400 with a $25 late fee, January dues $400 | $500 | "This pays December dues in full and $100.00 of January dues. The $25.00 late fee stays unpaid." |
+| 4.9's order | December dues $400, $25 late fee, $12.40 interest | $100 | "This pays $12.40 of interest, the $25.00 late fee and $62.60 of December dues." + the order note |
+
+The same function words the done state's heading line ("You paid December
+dues in full and $50.00 of the roof assessment.") from the **booked** lines,
+and 4.9's record sheet may call it for the desk (4.0b decides).
+
+#### 2.8.4 What Phase 2 builds now and what 4.9 adds
+
+| | Phase 2 (2.1, 2.2a) | 4.9 |
+|---|---|---|
+| Orders | The three that exist; one exported list | Adds its order to `APPLY_ORDERS` and `ORDER_RULES` with `pinned: ["interest", "late_fee", "collection_cost"]`; its rank in `applyOrderCompare` (interest 0, late fee 1, collection cost 2, everything else 3; then due date) |
+| Pinned lines | Built and tested with a test-only order; no real order pins | Turned on by its order (D-51) |
+| Sentence | `coversSentence` with all four kinds and the order note | No change: its tests add the 4.9 example above |
+| Interest | `chargeKindOf` knows it; display rules in §5.7 | Posts it, brings it up to the day in the quote (§5.7.2) |
+| Booking | `planPayment` in quote (2.1) and webhook (2.2a) | Nothing new: its order flows through the same call |
+
+#### 2.8.5 Pinned lines in the sheet (D-51)
+
+When `ORDER_RULES[order].pinned` is not empty, the bills in the sheet change
+shape: open lines of a pinned kind leave the bill of the charge they are on
+and form one group at the top, **"Interest and fees"**, ticked, with no tick
+box (a lock glyph is not used: the row's meta says "Always paid first"). The
+bills below hold only their other lines. The page's header Pay and the
+default ticks include the group. `quote` and `paymentintent` refuse a
+`chargeIds` that leaves out an open pinned line (`pinned_missing`, 422:
+"Interest and fees are paid first. Close and try again.") so the rule holds
+whatever the browser sends. Statute background: plan Decided 12; the owner
+cannot steer a payment past interest and fees by unticking.
+
+#### 2.8.6 Tests (2.1 and 2.2a)
+
+- `tests/shared/funds-allocate.test.ts`: `planPayment` equals `allocatePayment`
+  over credit-netted ticked charges; `chargeKindOf`; `APPLY_ORDERS` is the one
+  list (a grep test that no other file declares the array).
+- `tests/shared/billing-quote.test.ts`: lines from `planPayment` for each
+  order; the held-credit case from §0 (A $60 + B $40); `kind` and `owesCents`.
+- **Preview equals booking** (`tests/server/stripe-webhook-replay.test.ts`,
+  2.2a): for a seeded member with held credit, a partial payment, and each
+  order, the allocation rows the webhook writes equal the quote's lines
+  charge for charge.
+- `tests/shared/billing-covers.test.ts` (new): the three examples above;
+  bills named once; "and 2 more"; untouched bills; the order note only with a
+  pinning order.
+- `tests/components/pay-sheet.test.ts`: with a test pinning order the group
+  shows first, cannot be unticked, and the quote is called with its ids;
+  `pinned_missing` from the server is shown.
 
 ---
 
@@ -844,6 +1014,285 @@ leave the closing alone).
   and 10, the receipt PDF of the 2.1 payment shows three lines and the fee,
   and the year-end statement for the prior year downloads.
 
+### 5.7 Interest and collection-cost lines on the owner's screens (2.0b, D-55)
+
+From 4.9 a community may charge interest (plan Decided 12): the worker posts
+it as its own charges, `request_type: interest`, and staff enter collection
+costs and attorney's fees as `request_type: collection_cost` (names from the
+plan's 4.9 row). Phase 2 builds the display rules now, keyed on
+`chargeKindOf` (§2.8.1), so the owner's screens need no change when 4.9
+lands. Owner words join §1 rule 2: **"Interest"**, **"Collection costs"**.
+
+#### 5.7.1 How each screen shows them
+
+| Screen | `interest` | `collection_cost` |
+|---|---|---|
+| Bills (§2.1), orders that do not pin | A line in the bill of the charge it is on (the charge it accrues on is named in its metadata, 4.9's field; with none, the bill of its due day): label "Interest on December dues" | A line in the bill of its due day: label = its title ("Attorney's fees, letter of Nov 3"), else "Collection costs" |
+| Bills, a pinning order (§2.8.5) | In the "Interest and fees" group, first | Same group, after late fees |
+| Pay sheet line meta | "18% a year · through Dec 12" (rate and the day it runs to; rate from 4.0b's org fields, §14) | none |
+| My account (§5.1) | `kind: "charge"`, `chargeKind: "interest"`, label "Interest · December dues", fund as posted (Operating unless 4.9 says otherwise) | `kind: "charge"`, `chargeKind: "collection_cost"`, label its title |
+| Statement PDF, receipt, year-end | Same labels; the year-end summary adds "Interest paid" and "Collection costs paid" totals beside "Fees paid" when non-zero (owners ask for them at tax time) | |
+| Notices (§6) | Interest posted by the worker joins that run's `payment_posted` notice for the bill it sits in; a run that posts **only** interest sends no notice (monthly noise; it shows on the next bill, the page and My account) | A collection cost is posted by staff: it sends its own `payment_posted` notice like any manual charge |
+| Three balance lines (§5A) | Posted interest is in "Posted balance"; interest accrued since the last post is **not** (§5.7.2) | In "Posted balance" |
+
+`my-account`'s line type gains `chargeKind?: ChargeKind` (charge lines only);
+the filter sheet gets no new filter.
+
+#### 5.7.2 Interest brought up to the day in the quote
+
+4.9 brings interest up to the day in every quote, so a payoff figure is exact.
+The owner's side needs only this from it (4.9 decides how):
+
+- The quote may carry interest **not yet posted** as a `QuoteLine` with
+  `kind: "interest"`, `throughDay` (the day it runs to) and, for an accrual
+  that is not yet a charge, `chargeId: null` and `accrued: true`. The sheet
+  shows it as "Interest through today" in the pinned group or the bill, and
+  the total includes it.
+- Booking needs a charge to allocate to: assumed 4.9 **posts the accrual as
+  an `interest` charge when the intent is made** (inside `paymentintent`,
+  before `planPayment`), so the webhook books it like any line. If 4.9 picks
+  another way, §2.8.2's "preview equals booking" test is the contract it must
+  pass.
+- The three balance lines show posted interest only; when the community
+  charges interest and something accrues, one muted note under them says
+  "Interest since Dec 1: $3.21. It is added when you pay or at month end."
+  (from the same quote function with no ticks: `accruedInterestCents`).
+
+#### 5.7.3 Tests
+
+- `tests/shared/billing-bills.test.ts`: an `interest` line joins the bill of
+  its charge; a `collection_cost` its due day's bill; with a test pinning
+  order both move to the group.
+- `tests/shared/receivables-statement.test.ts`: interest and cost lines are
+  charges like any other (closing unchanged); `chargeKind` set.
+- `tests/shared/posted-notices.test.ts` (2.5): a run posting only interest
+  sends nothing; interest with dues joins the dues notice.
+- `tests/components/pay-sheet.test.ts`: an `accrued` quote line reads
+  "Interest through today" and is in the total.
+
+---
+
+## 5A. Three balance lines (package 2.7, D-52 to D-54)
+
+Plan §13 F. The owner's balance is three lines, not one number: **what is
+posted**, **payments on their way**, and **money received but not yet
+applied**, then what is left to pay. While QuickBooks leads, the first line
+says "as of" the last good sync. The payments page, My account, the
+statement and Ask the HOA all read **one** source, so the three numbers are
+the same wherever the owner looks.
+
+### 5A.1 The pure model
+
+`core/shared/money/owner-balance.ts` (Vitest):
+
+```ts
+export interface OwnerBalance {
+  postedCents: number;          // every posted open charge still owes, due or not (before credit)
+  onItsWayCents: number;        // bank payments still clearing (dues part only; never the fee)
+  unappliedCents: number;       // received, not yet put toward a charge (held credit)
+  leftCents: number;            // max(0, posted − onItsWay − unapplied)
+  creditAfterCents: number;     // max(0, onItsWay + unapplied − posted): credit once all clears
+  notYetDueCents: number;       // the part of posted due after today (said, not subtracted)
+  accruedInterestCents: number; // §5.7.2; 0 before 4.9 or when the community charges none
+  asOf:
+    | { source: "app"; day: string }                                   // today, community calendar
+    | { source: "quickbooks"; at: string; day: string; stale: boolean } // cdc_since
+    | { source: "quickbooks_loading" };                                // link live, no good sync yet
+}
+
+export function ownerBalance(input: {
+  statement: Statement;           // buildStatement over all time to the last charge's day, this household
+  notYetDueCents: number;
+  pending: Array<{ amountCents: number; feeCents: number }>;   // pending transactions
+  quickbooks: { leads: boolean; cdcSince: string | null; status: string | null } | null;
+  today: string;                  // community calendar day
+  now: string;                    // ISO, for staleness
+  accruedInterestCents?: number;
+}): OwnerBalance;
+```
+
+Rules:
+
+1. **Posted** = `statement.closing + statement.creditCents`, with the
+   statement built to the last charge's day, so a charge already posted but
+   due later is in it, and a payment made early on it is not read as credit
+   (the statement's closing is net of held credit; adding it back gives what
+   the charges still owe). So the posted line and the statement cannot drift
+   (D-52). `notYetDueCents` says how much of it falls due after today.
+2. **On its way** = Σ over `pending` of `amountCents − feeCents` (the
+   transaction's `amount` less its `convenience_fee`): the part that will
+   pay charges. A pending payment moves nothing until it succeeds (D-D).
+3. **Received, not yet applied** = `statement.creditCents` (while
+   QuickBooks leads, the mirror's unapplied payments only, by `creditRowsFor`,
+   as today).
+4. **Left to pay** = `max(0, posted − onItsWay − unapplied)`; when the
+   payments outrun the charges, `creditAfterCents` says by how much.
+5. While QuickBooks leads: on its way is always 0 (nothing is paid online);
+   the charges counted are `countsInBalance`'s; `asOf` is `quickbooks` with
+   `at = cdc_since`, `day` its community-calendar day, `stale` when it is more
+   than 48 hours before `now`; a live link with no `cdc_since` yet (backfill)
+   is `quickbooks_loading` and the posted line reads "Loading from
+   QuickBooks" with no figure (D-53). `last_run_at` is never used: it is
+   stamped after failed runs too.
+6. Whole cents throughout; every input already passed `cents()`.
+
+### 5A.2 One server reader and one route
+
+`core/server/utils/owner-balance.ts`:
+
+```ts
+export async function readOwnerBalance(input: {
+  orgId: string; memberId: string; today: string; now: string;
+  /** For a representative's managed owner: only the managed unit (managed.ts). */
+  unitIds?: string[] | null;
+}): Promise<OwnerBalance>;
+```
+
+One batched read (`readBatchWithLead`, which already answers "QuickBooks
+leads"): the household's charges and allocation rows (the statement route's
+specs), pending `payment_transactions` of the member (`status = pending`,
+`amount`, `convenience_fee`), and, only when it leads, the link's
+`cdc_since` and `status` (`quickbooks_links`, server token: owners have no
+policy on it). Then `buildStatement` (from the first charge's day to today)
+and `ownerBalance`. No second read per row. `ownerBalanceFromRows(rows,
+…)` is the same path for a caller that already read the rows.
+
+Route `GET /api/org/money/my-balance?orgId=&payer=` → `{ balance:
+OwnerBalance }`. Guards: `requireMembership` → `requireModule(payments)`;
+`payer` as in `my-account` (a representative's managed owner, only what
+`managed.ts` allows). Not gated by `requireNoAccountingLead` (it is a read,
+and the QuickBooks case is the point). Demo: answers from the demo data.
+
+Callers, and nothing else computes a balance for an owner:
+
+| Caller | How |
+|---|---|
+| Payments page (§2.3) | `my-charges` answers `balance` from `readOwnerBalance` in its own batch (the reader takes the already-read rows: `ownerBalanceFromRows`, the same pure path), so the page makes no extra request |
+| My account (§5) | `my-account` answers `balance` (for today, unfiltered) beside its lines |
+| Statement | `GET /api/org/receivables/statement` (owner path) and the period/year-end PDFs add `balance` when the period ends on or after today; a past period shows only "Balance on <day>" as now (on its way and unapplied have no meaning for a past day) |
+| Ask the HOA | `readOwnerBalance` for the asker's own household (§5A.5) |
+
+### 5A.3 The component
+
+`app/components/Payment/BalanceLines.vue` (new), props `{ balance:
+OwnerBalance; compact?: boolean }`. An `AppGroupedList` of grouped fields:
+
+```
+Posted balance                    $650.00
+On its way                       −$403.00
+Received, not yet applied         −$40.00
+─────────────────────────────────────────
+Left to pay                       $207.00
+Includes $400.00 not yet due (Jan 1)           ← muted, only when > 0
+Interest since Dec 1: $3.21. It is added …     ← muted, only when > 0 (§5.7.2)
+```
+
+- Every line shows, even at $0.00, so the three numbers are the same three
+  everywhere (plan done-when). Amounts `tabular-nums`; minus lines in
+  `t-text-secondary`, "Left to pay" in `t-text-primary` semibold.
+- When payments outrun charges: "Left to pay $0.00" and a muted line "$153.00
+  credit once your bank payment clears."
+- QuickBooks leads: the first label is **"Posted as of Dec 11"** (time added
+  when it is today: "Posted as of 3:40 PM today"); stale adds a warning line
+  `text-warning` "QuickBooks hasn't updated since Dec 9. Your board's
+  bookkeeper keeps it current."; loading: "Loading from QuickBooks" and the
+  other lines show "—".
+- Each figure opens its rows (plan §3 "every number opens its rows"): posted
+  → My account; on its way → the pending payments in history; received, not
+  yet applied → My account filtered to credit lines.
+- Help on "Received, not yet applied" (info row, not hover): "Money we have
+  from you that hasn't been put toward a bill yet. It is applied to your next
+  bill." While QuickBooks leads: "Payments QuickBooks hasn't applied to a bill
+  yet."
+
+Where it shows: the **payments page**, replacing §2.3 body item 4's meta
+line: a "Your balance" group (the component, `compact`) with the "My account"
+row under it; the header `facts` stay the bills' (due now · upcoming ·
+credit), because they drive Pay. **My account**: at the top, above the
+filters, for today (filters do not change it; the foot's filtered balance
+stays), and its header `facts` become "Left to pay $207.00 · $403.00 on its
+way" from the same object. At the desk, in the right column above Autopay.
+
+### 5A.4 The statement
+
+`statement-pdf.ts` (browser) and `money-pdf.ts` (server) draw the same three
+lines and "Left to pay" in the statement's foot when `balance` is present,
+with "as of" wording identical to the component (one `balanceLineLabels(b)`
+in `owner-balance.ts` gives both the labels and the amounts, so screen and
+PDF cannot word them differently).
+
+### 5A.5 Ask the HOA answers from the same source (D-54)
+
+- Pure `isOwnBalanceQuestion(question)` in `core/shared/ai/ask.ts`: true when
+  the question names the asker ("my", "I", "me", "we", "our") **and** a money
+  term ("balance", "owe", "due", "pay", "paid", "payment", "account",
+  "credit", "dues"). "When is my payment due?", "How much do I owe?", "Did my
+  payment go through?" → true; "What is the late fee?", "How are dues set?"
+  → false.
+- `ask.post.ts`: after the membership check and `requireFeature(ai_ask)`,
+  **before** the wallet check: if the question is a balance question, the
+  asker is a member with a household, and the payments module is on, the
+  route answers **without the model**: `readOwnerBalance` for the asker's
+  own household (never a managed owner's), and returns
+  `{ answer, grounded: true, citations: [{ kind: "account", label: "My
+  account", href: "/<slug>/payments/account" }], balance, credits: 0 }`.
+  Nothing is charged, and it answers at zero credits (it costs nothing and is
+  the owner's own record).
+- `answer` is made by `balanceAnswer(balance, organizationName)` in
+  `owner-balance.ts` from `balanceLineLabels`: "You have $207.00 left to
+  pay: $650.00 posted, $403.00 on its way, and $40.00 received but not yet
+  applied." While QuickBooks leads: "As of Dec 11 (QuickBooks' last update),
+  …". Loading: "Your account is still loading from QuickBooks. Check My
+  account later." A question that also asks something else gets the balance
+  and "Ask your other question on its own."
+- `AskTheHoa.vue` renders `balance` with `PaymentBalanceLines` under the
+  sentence, and the citation as a link. No model prose ever states the
+  figures, so the answer cannot disagree with the page.
+- Not a member with a household (staff, a tenant with no charges), or the
+  payments module off: falls through to today's answer path unchanged.
+
+### 5A.6 States and wording
+
+| State | Page and My account | Ask the HOA |
+|---|---|---|
+| Loading | Four skeleton rows | (the answer's own spinner) |
+| Error | "Your balance could not be loaded." + Try Again | "Your balance could not be loaded right now. Open My account." |
+| Nothing ever charged | The group is hidden (tenants as today) | "You have no charges with <community>." |
+| All paid | Four lines, "Left to pay $0.00" | "You're all caught up: nothing left to pay." |
+| Payment on its way | As drawn | Names the on-its-way amount |
+| Credit after clearing | "$153.00 credit once your bank payment clears." | Same sentence |
+| QuickBooks leads | "Posted as of Dec 11"; on its way $0.00 | "As of Dec 11 (QuickBooks' last update) …" |
+| QuickBooks stale (> 48 h) | Warning line | Adds "QuickBooks hasn't updated since Dec 9." |
+| QuickBooks loading | "Loading from QuickBooks", others "—" | Loading sentence |
+| Test mode | `TEST_MODE_NOTICE` band as on the page | Answer ends "(test mode)" |
+
+### 5A.7 Tests (2.7)
+
+- `tests/shared/owner-balance.test.ts` (new): posted = closing + credit;
+  on its way excludes the fee; left and credit-after; not yet due apart;
+  QuickBooks leads (counts and credit per `owner-view`), `as of` from
+  `cdc_since`, stale at 48 h, loading; `balanceLineLabels` and
+  `balanceAnswer` wording for each state.
+- `tests/server/my-balance-route.test.ts` (new): own only; representative
+  only the managed unit; one batch; the QuickBooks link read only when it
+  leads.
+- `tests/server/my-charges*.test.ts`, `my-account-route.test.ts`: `balance`
+  equals the `my-balance` route's for the same seed (one source).
+- `tests/server/receivables-statement-route.test.ts`: `balance` present for
+  a period ending today, absent for a past one.
+- `tests/shared/ai-ask.test.ts`: `isOwnBalanceQuestion` true/false lists above.
+- `tests/server/ai-ask-route.test.ts`: a balance question returns `balance`
+  and the sentence, calls no model, charges nothing, answers at zero
+  credits; a non-member falls through; payments off falls through.
+- `tests/components/balance-lines.test.ts` (new): every line at $0.00; the
+  QuickBooks labels; stale warning; credit-after line; each figure links.
+- **Done when** (plan): for the two-unit test owner with one bank payment on
+  its way and held credit, the payments page, My account, the statement PDF
+  for this year and an Ask the HOA answer to "How much do I owe?" give the
+  same three numbers; and on a community where QuickBooks leads (a
+  sandbox-linked test community if one exists, else the route and component
+  tests with a seeded link), all four say "as of" the same day.
+
 ---
 
 ## 6. Owner notices (package 2.5)
@@ -1085,7 +1534,7 @@ lists, "FOR JANE SMITH · UNIT 4B".
 │ │ │ $ 450.00                      │ │ │  AppInput, decimal keypad
 │ │ └───────────────────────────────┘ │ │
 │ │ This pays December dues in full   │ │  from the quote's lines,
-│ │ and $50.00 of the roof assessment.│ │  oldest first
+│ │ and $50.00 of the roof assessment.│ │  in the apply order (§2.8)
 │ └───────────────────────────────────┘ │
 ```
 
@@ -1306,6 +1755,25 @@ Numbered D-1 onward; spec-payments-exact's D-A to D-G stand.
 | D-16 | A card fee charged on a debit card (new card, funding learned at confirm) | Webhook flags it and tells the treasurer; books check rule 9; no automatic refund (plan §3 rule 8) |
 | D-17 | Saved-method cap | 5 active per member; the sixth save retires the oldest not used by autopay |
 
+Added by 2.0b (2026-12-12). **Money path** and **Schema** mark what the plan's
+§7 rules treat as such.
+
+| Id | Question | Recommendation | Flag |
+|---|---|---|---|
+| D-50 | The quote fills charges with its own loop on credit-netted amounts; the webhook books with `allocatePayment` on full amounts, so with held credit the receipt can differ from the preview (§0) | One planner, `planPayment` (credit netted, then `allocatePayment`), for the quote (2.1) **and** the webhook's online booking (2.2a). Offline recording keeps its editable split | **Money path** (webhook split changes when a member holds credit): built in 2.2a on Opus. No schema |
+| D-51 | Under 4.9's order, may an owner untick a bill to send a payment past interest and fees? | No. An order may **pin** kinds (`ORDER_RULES`); pinned open lines are always in the payment, shown first as "Interest and fees", and the server refuses ids that leave one out (`pinned_missing`). Built dormant in 2.1 (no order pins); 4.9's order turns it on. Plan Decided 12 | **Money path** (which charges a payment reaches; quote and intent refuse). No schema |
+| D-52 | What the three balance lines mean | Posted = every open posted charge's remaining (statement closing + held credit; due-later charges included and said); on its way = pending payments less their fee; received, not yet applied = held credit; left to pay = posted − both, floored at 0. One reader (`readOwnerBalance`) for page, My account, statement and Ask the HOA | No money moves; no schema |
+| D-53 | Which date "as of" uses while QuickBooks leads | `quickbooks_links.cdc_since` (moved only by a successful change read), never `last_run_at` (stamped after failures). Older than 48 h → a warning line; a live link with no `cdc_since` → "Loading from QuickBooks" | No schema (the field exists) |
+| D-54 | How Ask the HOA answers "what do I owe?" | Detected by `isOwnBalanceQuestion`; answered **without the model** from `readOwnerBalance` for the asker's own household: a fixed sentence plus the same lines component; no credits charged, answers at zero credits; staff, non-billed members and communities without payments fall through to today's path | No schema; changes Ask the HOA's no-model path |
+| D-55 | Interest and collection costs on owner screens | Lines in their charge's bill (or the pinned group), labelled "Interest on December dues" / their title; quote-time accrual shown as "Interest through today"; a worker run that posts only interest sends no notice; year-end totals for interest and costs paid. Assumed: 4.9 posts the accrual as a charge when the intent is made (§5.7.2) | Display only in Phase 2; 4.9 owns the money path |
+| D-56 | The list of apply orders is copied in three files | One exported `APPLY_ORDERS` and `asApplyOrder` in `allocate.ts` (2.1), so 4.9 adds its order once | Refactor; no behaviour change |
+
+No 2.0b decision needs a schema apply. Phase 2's single schema stop stays
+2.3's `scripts/add-autopay-authorizations.ts`, unchanged. The fields 4.9 needs
+(`interest` and `collection_cost` charge types, the new `allocation_order`
+value, the interest switch and rate) are Phase 4's, in 4.0b's
+`scripts/add-desk-fields.ts`; Phase 2 only reads them once they exist.
+
 ---
 
 ## 11. Data and API summary
@@ -1321,10 +1789,17 @@ Numbered D-1 onward; spec-payments-exact's D-A to D-G stand.
 | `GET /api/org/money/my-account` | 2.4 | new |
 | `GET /api/org/money/receipts/[id].pdf` | 2.4 | new |
 | `GET /api/org/money/statements/year-end.pdf` | 2.4 | new |
-| `webhook.post.ts` | 2.2a, 2.5 | connected-account events for on-session payments; save method; `fee_on_debit`; on-its-way and failed notices |
+| `GET /api/org/money/my-balance` | 2.7 | new (§5A.2) |
+| `my-charges`, `my-account`, `receivables/statement` | 2.7 | + `balance` from `readOwnerBalance` |
+| `POST /api/ai/ask` | 2.7 | own-balance questions answered from `readOwnerBalance`, no model (D-54) |
+| `POST /api/org/money/quote`, `paymentintent` | 2.1 | lines from `planPayment`, `QuoteLine.kind`/`owesCents`; 422 `pinned_missing` (dormant until 4.9) |
+| `webhook.post.ts` | 2.2a, 2.5 | connected-account events for on-session payments; save method; `fee_on_debit`; online payments booked with `planPayment` (D-50); on-its-way and failed notices |
 | `scripts/billing-worker.ts` | 2.3, 2.5 | total-based notice compare; posted notices; blocked-notice staff alert |
 
-New pure modules: `core/shared/billing/bills.ts` (2.1),
+New pure modules: `core/shared/billing/bills.ts` and `covers.ts` (2.1),
+`core/shared/money/owner-balance.ts` (2.7); additions to `funds/allocate.ts`
+(`APPLY_ORDERS`, `asApplyOrder`, `chargeKindOf`, `ORDER_RULES`,
+`planPayment`: 2.1) and `ai/ask.ts` (`isOwnBalanceQuestion`: 2.7);
 `core/shared/billing/posted-notices.ts` (2.5),
 `core/shared/reporting/receipt-pdf.ts` (2.4); additions to `autopay.ts`
 (`nextAutopayRun`), `autopay-authorization.ts`, `receivables/statement.ts`
@@ -1332,7 +1807,8 @@ New pure modules: `core/shared/billing/bills.ts` (2.1),
 `notifications/preferences.ts`.
 
 New server utils: `connected-customer.ts`, `wallet-domains.ts` (2.2a),
-`autopay-authorization.ts` (2.3), `money-pdf.ts` (2.4).
+`autopay-authorization.ts` (2.3), `money-pdf.ts` (2.4), `owner-balance.ts`
+(2.7). New component: `Payment/BalanceLines.vue` (2.7).
 
 Schema: **one script**, 2.3's `scripts/add-autopay-authorizations.ts`
 (D-7). Everything else uses existing fields or JSON keys.
@@ -1367,15 +1843,44 @@ as the seeded test users on the test community with real test payments
 
 | # | Id | Model | Spec | Files in scope | Tests | Done when |
 |---|---|---|---|---|---|---|
-| 1 | 2.1 | Sonnet | §2 | `core/shared/billing/bills.ts` (new); `my-charges/index.get.ts`; `quote.post.ts`, `pay-quote.ts`, `paymentintent.post.ts` (`options`, `sheetId`, one payer); `Home/PaySheet.vue`; `Payment/Methods.vue` (bills, amount, method rows; tabs go); `payments/index.vue`, `payments/[id].vue`, `Home/Page.vue` (props) | §2.7 | One test payment pays dues (two funds) and an assessment; the transaction's allocations and the receipt notice show three lines; `check:books` green; walked at 375 and 1280 |
-| 2 | 2.2a | **Opus** | §3.1–3.4, 3.6 (server) | `paymentintent.post.ts` (direct charge, saved method, save), `quote.post.ts` (`savedMethodId`), `connected-customer.ts`, `wallet-domains.ts` (new), `scripts/register-wallet-domains.ts` (new), `setup-intent.post.ts`, `webhook.post.ts`, `my-methods` routes (new), `books-check.ts` (rule 9) | §3.8 server rows | Replay suite green with `account`; a card and a bank test payment book as direct charges; `check:books` green on the test community; wallet domains registered on its test account (script dry run shown, then applied: test mode only) |
+| 1 | 2.1 | Sonnet | §2 (with §2.8) | `core/shared/billing/bills.ts`, `covers.ts` (new); `funds/allocate.ts` (`APPLY_ORDERS`, `chargeKindOf`, `ORDER_RULES`, `planPayment`), `allocations.ts`, `billing-worker.ts` and `backfill-payment-allocations.ts` (import the one list); `quote.ts`; `my-charges/index.get.ts`; `quote.post.ts`, `pay-quote.ts`, `paymentintent.post.ts` (`options`, `sheetId`, one payer); `Home/PaySheet.vue`; `Payment/Methods.vue` (bills, amount, method rows; tabs go); `payments/index.vue`, `payments/[id].vue`, `Home/Page.vue` (props) | §2.7 | One test payment pays dues (two funds) and an assessment; the transaction's allocations and the receipt notice show three lines; `check:books` green; walked at 375 and 1280 |
+| 2 | 2.2a | **Opus** | §3.1–3.4, 3.6 (server); §2.8.2 booking | `allocations.ts` (`allocateTransaction` `online` input, D-50), `paymentintent.post.ts` (direct charge, saved method, save), `quote.post.ts` (`savedMethodId`), `connected-customer.ts`, `wallet-domains.ts` (new), `scripts/register-wallet-domains.ts` (new), `setup-intent.post.ts`, `webhook.post.ts`, `my-methods` routes (new), `books-check.ts` (rule 9) | §3.8 server rows | Replay suite green with `account`; a card and a bank test payment book as direct charges; `check:books` green on the test community; wallet domains registered on its test account (script dry run shown, then applied: test mode only) |
 | 3 | 2.2b | Sonnet | §3.5–3.7 (screen) | `Payment/Methods.vue`, `Payment/StripeCard.vue` (Express Checkout, `stripeAccount`, appearance, `handleNextAction`, microdeposits), `Payment/SavedMethodsSheet.vue` (new), `payments/index.vue` (right column, ⋯) | §3.8 component rows | Second payment in two taps by saved bank and saved card; Google Pay in Chrome test mode; light and dark Element |
 | 4 | 2.3 | Sonnet | §4 | `autopay.ts`, `autopay-authorization.ts`, `scripts/add-autopay-authorizations.ts` (new, **dry run only**), types, `export/collections.ts`, autopay routes (new), `core/server/utils/autopay-authorization.ts` (new), `Payment/AutopayCard.vue`, `Payment/AutopaySheet.vue` (new), `Methods.vue` (offer), `scripts/lib/autopay-pass.ts` (total compare) | §4.8 | **Stop for Peter to apply the script.** Then: sign up from the offer, a worker run in test mode, turn off; emails in the test inbox |
 | 5 | 2.4 | Sonnet | §5 | `my-account` route, `receipts/[id].pdf`, `statements/year-end.pdf` (new), `receipt-pdf.ts`, `money-pdf.ts` (new), `statement.ts` (`waivers`, `pending`), `statement-pdf.ts` (`waived`), `books-check.ts` (rule 10), `payments/account.vue` (new), `useStatementPdf`, history rows (View Receipt) | §5.6 | My account closing = statement PDF = books rules 3 and 10 for the two-unit test owner; receipt and year-end PDFs open |
-| 6 | 2.5 | Sonnet | §6 | `preferences.ts`, `notify.ts`, `payment-notify.ts`, `posted-notices.ts` (new), `billing-worker.ts`, `fund-assessments.ts`, `charges/index.post.ts`, `webhook.post.ts` (on its way, failed), `Profile/EmailPreferences.vue` | §6.6 | Each §6.1 notice arrives in the test inbox; push for posted and received; the optional four switch off |
-| 7 | 2.6 | Opus | all | Review of every Phase 2 path; the security review skill over the diff of 2.2a, 2.3 and 2.4 routes | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role` owner, tenant at 375/768/1024/1440, light and dark | Browser walk as owner, two-unit owner, representative and tenant at 375 and 1280, light and dark; plan §9 tap counts recorded (pay everything with a saved bank: 2; turn on autopay after paying: 2); findings fixed or listed in the plan |
+| 6 | 2.7 | Sonnet | §5A, §5.7.1 display | `core/shared/money/owner-balance.ts`, `core/server/utils/owner-balance.ts`, `my-balance.get.ts` (new); `my-charges/index.get.ts`, `my-account` route, `receivables/statement.get.ts` (`balance`); `statement-pdf.ts`, `money-pdf.ts` (foot); `Payment/BalanceLines.vue` (new); `payments/index.vue`, `payments/account.vue`; `core/shared/ai/ask.ts`, `core/server/api/ai/ask.post.ts`, `app/components/ai/AskTheHoa.vue` | §5A.7, §5.7.3 | The page, My account, the statement PDF and an Ask the HOA answer give the same three numbers for the two-unit test owner (one bank payment on its way, held credit); while QuickBooks leads (sandbox link, or seeded in tests) all four say "as of" the same day |
+| 7 | 2.5 | Sonnet | §6 | `preferences.ts`, `notify.ts`, `payment-notify.ts`, `posted-notices.ts` (new), `billing-worker.ts`, `fund-assessments.ts`, `charges/index.post.ts`, `webhook.post.ts` (on its way, failed), `Profile/EmailPreferences.vue` | §6.6 | Each §6.1 notice arrives in the test inbox; push for posted and received; the optional four switch off |
+| 8 | 2.6 | Opus | all | Review of every Phase 2 path; the security review skill over the diff of 2.2a, 2.3 and 2.4 routes | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role` owner, tenant at 375/768/1024/1440, light and dark | Browser walk as owner, two-unit owner, representative and tenant at 375 and 1280, light and dark; plan §9 tap counts recorded (pay everything with a saved bank: 2; turn on autopay after paying: 2); findings fixed or listed in the plan |
 
 Order notes: 2.4 depends only on 2.0 and may run before 2.2 if the conductor
 prefers (it touches `statement.ts` and `books-check.ts`, which 2.2a's rule 9
 also touches: never at the same time). 2.5 after 2.3 (its autopay notices
-name the card). 2.3's apply stop does not block 2.4 or 2.5.
+name the card). 2.3's apply stop does not block 2.4 or 2.5. **2.7 needs 2.4**
+(My account, the statement's lines, `money-pdf.ts`) and comes before 2.5
+(one writer at a time; 2.5's `posted-notices.ts` interest rule, §5.7.3, is
+2.5's, and 2.7 touches no notice file). 2.6 reviews 2.7 too and adds an Ask
+the HOA balance question to its walk. 2.2a's `planPayment` booking (D-50)
+must land before 2.6's "preview equals booking" check.
+
+## 14. Names assumed from 4.9 (2.0b)
+
+4.0b is amending spec-payments-desk at the same time; until it is committed
+this spec uses the plan's 4.9 row and assumes where the row names nothing.
+The 2.x worker re-reads spec-payments-desk first and renames to match.
+
+| Thing | Name used here | Source |
+|---|---|---|
+| Interest charge type | `request_type: interest` | Plan 4.9 (b), §13 item 1 |
+| Collection cost charge type | `request_type: collection_cost` | Plan 4.9 (c), §13 item 1 |
+| The apply-order field | `hoa_organizations.allocation_order` | Existing field; plan §13 item 1 |
+| 4.9's order value | **`interest_first`** (assumed) | The row names the order, not the value |
+| Interest switch and rate | **`interest_enabled`** boolean and **`interest_rate`** decimal, percent a year (assumed) | Plan §13 item 1 "the interest rate and switch" |
+| The charge an interest line accrues on | **`metadata.accrues_on`** charge id (assumed) | Not named |
+| Accrual posted when the intent is made | assumed (§5.7.2) | Plan 4.9 (b) "brought up to the day in every quote" |
+
+Handed to 4.9 / 4.0b from this amendment: (1) whether dues-only autopay
+("Monthly dues and their late fees") also pays interest on those dues; if so,
+`autopayAuthorizationText` gains the word and its `text_version` moves;
+(2) the rank of `fine` under 4.9's order (the statute names interest, late
+fees, costs and assessments only); (3) `ORDER_RULES[interest_first].pinned`
+and `applyOrderCompare`'s ranks (§2.8.4).
