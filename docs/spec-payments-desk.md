@@ -16,6 +16,13 @@
 > direct charges (2.2a), the server PDF renderer (2.4), and charge-posted
 > notices (2.5). §16 lists the points where this spec and Phase 2 meet.
 > Stripe stays in test mode throughout.
+>
+> **Amended by 4.0b (2026-12-12)** for the packages plan §13 added: 4.7 the
+> unit is the account (§17), 4.8 unidentified money and the payout clearing
+> check (§18), 4.9 late fees, interest and the apply order by the governing
+> documents (§19, with what Fla. Stat. § 718.116 and § 720.3085 say), 4.10 the
+> bookkeeper's pack (§20). Their fields join the one apply (§3.1), their
+> decisions are D-36 to D-52 (§12), and the build order (§15) slots them in.
 
 ---
 
@@ -43,6 +50,13 @@
 | Credit memo | `payment_transactions.method` already has `credit_memo`: the QuickBooks mirror writes one transaction "held whole as credit until a payment applies it". Nothing in the app makes one | `core/shared/quickbooks/mirror.ts:15,561,716` |
 | Violations | `hoa_requests.type = 'violation'` with `unit` and `member` (the subject); worked on `manage/inquiries` (areas `inquiries`, `violations`) | `core/types/directus.ts:2519-2540`, `core/shared/nav/registry.ts:272` |
 | Books check | Rules 1–8 (Phase 1); Phase 2 adds 9 (fee on debit) and 10 (my-account closing). Pure `checkBooks`, `pnpm check:books`, board panel | `core/shared/money/books-check.ts` |
+| Apply order (4.0b) | `ApplyOrder` = `due_date_then_type` (default: oldest due first; on a due day, dues before late fees) / `due_date_only` / `fees_last`; only `late_fee` counts as a fee. The org's `allocation_order` is read by `record.post.ts:230` and the worker (`:378`, `:594`), but the Directus type lists one choice and **no screen sets it** | `core/shared/funds/allocate.ts:16,78`, `core/types/directus.ts:2110` |
+| Late fees (4.0b) | `lateFeesToApply`: flat, or percent **of what is still owed** (`amount_remaining`); `once` or `monthly`; a cap per charge; skipped while a bank payment clears or an autopay notice holds it. Applies to every type except `late_fee` itself. Inserted one row per draft into Operating (`lateFeeFundFor`), `unit` copied from the charge. Settings written **straight to Directus** by `PaymentSettingsForm.vue:211,283` | `core/shared/billing/engine.ts:450-500`, `late-fee-defaults.ts`, `scripts/billing-worker.ts:448-495` |
+| Units on money rows (4.0b) | `payment_requests.unit` exists: schedule charges, late fees and assessments set it; `POST /money/charges` (one manual charge) does **not** take a unit. `payment_transactions` has **no** unit. `payment_transactions.member` is optional in the type | `charges/index.post.ts:18-30`, `core/types/directus.ts:3328` |
+| Owner links on a sale (4.0b) | Removing an owner from a unit **deletes** the `hoa_member_units` row (`deleteItem`), so the seller's link and its dates are gone; the engine already reads `start_date`/`end_date` when a link has them | `core/server/api/hoa/member-units/remove.post.ts:56`, `engine.ts:45-60` |
+| Stripe's fee on a direct charge (4.0b) | `stripeFeeOf` stores the balance transaction's whole `fee`. On a **direct** charge that `fee` includes the application fee (Stripe lists `stripe_fee` and `application_fee` apart in `fee_details`), so autopay rows today hold Stripe's cost **plus** the platform's fee in `stripe_fee` (D-40) | `core/server/api/stripe/webhook.post.ts:876-887` |
+| Manager grants (4.0b) | Grants are keys of `AREAS` with a gate (`core/shared/transition/grants.ts`), stored in the Property Manager membership's `manager_permissions` JSON; `billing` and `security` are granted on purpose, in no preset. Financial reports: read and post by admin, `money:read`/`money:enter` seats, or the `documents` grant | `grants.ts:81,145`, `access-snapshot.ts:364`, `financial-reports.ts:70-90` |
+| Funds (4.0b) | `finance_funds`: name, kind, status, opening balance, purpose, target; no accounting class. Written through `PATCH /api/org/funds/[id]` | `core/types/directus.ts:474-503` |
 | Desk-only shell | `AppDeskOnly` (slot = read-only view and away-from-desk verbs, then "… on a computer · Copy link") | `app/components/App/DeskOnly.vue` |
 
 ### 0.1 Items handed to Phase 4
@@ -170,8 +184,13 @@ default, `--apply`. One script for the phase (plan §5), applied once:
 | `money_approvals` | `kind` + choices `credit`, `refund`; + `member` M2O `hoa_members` (credit); + `transaction` M2O `payment_transactions` (refund); + `lines` JSON (refund lines, §6.4); + `executed_at` timestamp; + `execution` JSON (`{ stripeRefundId?, transactionId?, error?, attempts }`) | §6.3, §6.4 (D-28, D-29, D-30) |
 | `stripe_payouts` (new) | see §7.2; carries `organization`; **no Directus policy** (server token only); joins `core/shared/export/collections.ts` | §7.2 (D-32) |
 | `bank_transactions` | `match_kind` + choice `payout`; + `payout` M2O `stripe_payouts`, null | §7.3 |
+| `payment_transactions` (4.7, 4.8) | + `unit` M2O `hoa_units`, null — the home a payment is for; null = several homes, or not known (D-36). `member` made **nullable** if it is not (the dry run says which). + `unidentified` boolean, default false — received, nobody named yet (D-39); + `assigned_at` timestamp, null; + `assigned_by` M2O `directus_users`, null | §17.2, §18.1 |
+| `payment_requests` (4.9) | `request_type` + choices `interest`, `collection_cost`; `source` + choice `interest` | §19.3, §19.5 (D-43, D-45) |
+| `payment_requests`, `payment_transactions` (data, 4.7) | Backfill: a charge with no `unit` gets its member's responsible unit on the charge's due date (`responsibleLink`, the engine's rule); a payment with no `unit` gets the one unit its allocations' charges share, else stays null. Rows the rule cannot place are listed and left null | test data only (D-38) |
+| `hoa_organizations` (4.9) | `late_fee_kind` + choice `greater_of`; + `late_fee_percent` decimal(5,2), null — the percent part of "greater of" (the flat part stays `late_fee_amount`); + `interest_enabled` boolean, default false; + `interest_rate` decimal(5,2), null — percent a year, simple; + `interest_rate_history` JSON, null — `[{ from: "YYYY-MM-DD", rate }]`, appended by the route on each change; + `collection_rules_preset` string `fl_condo`/`fl_hoa`, null — which preset was last applied; `allocation_order` choices set to the full list `due_date_then_type`, `due_date_only`, `fees_last`, `interest_first` (today's Directus field lists one) | §19 (D-42, D-43, D-44) |
+| `finance_funds` (4.10) | + `accounting_class` string(100), null — "Class name in your books", the fund's class or location in QuickBooks or the bookkeeper's software | §20.2 (D-50) |
 
-Permissions in the same apply (D-23, D-34), shown in the dry run with each
+Permissions in the same apply (D-23, D-34, D-47, D-51), shown in the dry run with each
 policy row's field count before and after:
 
 - HOA Admin policy: **remove** create, update and delete on `payment_schedules`
@@ -179,7 +198,25 @@ policy row's field count before and after:
 - HOA Admin policy: `hoa_units` update **without** `dues_rate` (written by the
   wizard's route only, §4.4).
 - HOA Admin policy: `hoa_organizations` update **gains** `returned_payment_fee`.
+- HOA Admin policy: `hoa_organizations` update **loses** `late_fee_enabled`,
+  `late_fee_amount`, `late_fee_kind`, `late_fee_repeat`, `late_fee_cap`,
+  `payment_grace_period_days` and `allocation_order`, and does **not** gain
+  the new 4.9 fields: the collection rules are written only through
+  `PATCH /api/org/money/collection-rules` (§19.6, D-47), which keeps the rate
+  history and the audit line.
+- HOA Admin policy: `finance_funds` gains nothing (`accounting_class` is
+  written by the existing `PATCH /api/org/funds/[id]`, §20.2).
+- HOA Admin policy: `payment_transactions` gains nothing (`unit`,
+  `unidentified`, `assigned_*` are written by routes with the app token).
 - `stripe_payouts`: no policy rows.
+- **The `bookkeeper` grant (D-51)** needs no Directus field (grants live in
+  `manager_permissions` JSON). The script **asserts** instead: the Property
+  Manager role's policies read none of `payment_transactions`,
+  `payment_allocations`, `payment_requests`, `payment_deposits`,
+  `stripe_payouts`, `bank_accounts`, `bank_transactions`, `money_approvals`,
+  `finance_funds` (every money read is a route). The dry run prints the rows
+  it finds; any row found stops the apply with its id, so a bookkeeper can
+  never read money around the routes.
 
 Types hand-written in `core/types/directus.ts` (`StripePayout`, the new fields
 and choices); `pnpm generate:types` must match after the apply. Reads that name
@@ -251,11 +288,25 @@ existing group).
 Pause/Resume/Cancel call these routes; `useDirectusItems("payment_schedules")`
 leaves the app (grep must find none).
 
+4.1 also writes, for the 4.0b packages, only what the apply needs to be
+whole: the types (`PaymentTransaction.unit/unidentified/assigned_at/assigned_by`,
+`member` optional; `request_type` and `source` choices; the org's new fields
+and `ApplyOrder` gaining `interest_first` **as a type only**, not yet
+handled by `applyOrderCompare`, which 4.9a does; `FinanceFund.accounting_class`)
+and the first cut of `PATCH /api/org/money/collection-rules` (§19.6) taking
+**today's** fields only (`late_fee_enabled/amount/kind/repeat/cap`,
+`payment_grace_period_days`; admin → module → QuickBooks lock; one audit line),
+with `PaymentSettingsForm.vue`'s late-fee save calling it instead of
+`useDirectusItems`. The apply removes HOA Admin's direct update on those
+fields, so the form must already use the route when Peter applies; 4.9a
+extends the route with the new fields.
+
 **Done when:** dry run shown; the routes and the worker pass their tests with
 the gate off and on; **stop for Peter to apply**; after the apply,
 `pnpm generate:types` matches, a real HOA Admin session gets 403 on a direct
-Directus create of `payment_schedules`, and `POST /schedules` answers 409 while
-QuickBooks leads.
+Directus create of `payment_schedules` and on a direct update of
+`hoa_organizations.late_fee_amount`, the Property Manager assertion printed
+"no money reads", and `POST /schedules` answers 409 while QuickBooks leads.
 
 ---
 
@@ -702,9 +753,33 @@ sample-bank row; `check:books` green, rule 14 included.
 | Bank row → payment, payout match | ✓ | ✓ | ✓ (`money:enter`) | ✓ (`canMatchDeposits`) | — |
 | Payout records | ✓ | ✓ | ✓ | ✓ | — |
 | Returned-payment fee setting | ✓ | — | — | — | — |
+| Money on a home (unit record, aging by home) (4.7) | ✓ | ✓ | ✓ | ✓ | — |
+| End Ownership (4.7; today's Remove) | ✓ | — | — | — | — |
+| Record a payment with no name; Assign it (4.8) | ✓ | ✓ | ✓ (`money:enter`) | ✓ | — |
+| Collection rules: late fee, interest, apply order, preset (4.9) | ✓ | — | — | — | — |
+| Collection cost charge (4.9) | ✓ | ✓ | — | — | — |
+| Skip a fee or interest that will post (4.9) | ✓ | ✓ | — | — | — |
+| Bookkeeper's pack (download) (4.10) | ✓ | ✓ | ✓ (`money:read`) | — | — |
+| Fund class names (4.10) | ✓ | — | — | — | — |
 
-A manager without `billing` sees no money screen: nav hidden by the registry,
-routes 403 ("Board, admin or billing access required").
+The **`bookkeeper` grant** (D-51) is a column of its own, for an outside firm
+signed in as a Property Manager membership with that grant and no other:
+
+| What | Manager + `bookkeeper` |
+|---|---|
+| Download the bookkeeper's pack, any month | ✓ |
+| Read and post financial reports (Money › Reports, `financial-reports.ts`) | ✓ (`readsBooks`, `writes`) |
+| Record, remind, bill, waive, credit, refund, assign, match, skip | — (403) |
+| Collections desk, household sheets, statements | — |
+| Bank feed, bank accounts, payouts' bank details, Stripe settings | — |
+| Setup › class names | — (the treasurer or admin sets them) |
+
+A manager holding both `billing` and `bookkeeper` has the union; no preset
+carries `bookkeeper` except the new **Bookkeeper** preset, which carries it
+alone. A manager without `billing` sees no money screen: nav hidden by the
+registry, routes 403 ("Board, admin or billing access required"); with only
+`bookkeeper` the nav shows **Bookkeeping** and **Financial reports** and
+nothing else under Money.
 
 ---
 
@@ -726,6 +801,15 @@ named; the bank feed stays on it with one new away-from-desk verb (D-31).
 | Payouts tab (Receivables) | Grouped rows: arrival, amount, matched dot | Table | No |
 | Unit rate on the unit record | Grouped row, Edit sheet | Same | No |
 | Statements batch PDF download | ⋯ "Download on a computer" (a 40-page PDF on a phone helps no one) | Download | Line only, via `AppDeskOnly` without a slot |
+| Money on a home (unit record section, 4.7) | Grouped rows by who each charge is billed to; Ask to Move from the row's sheet | Same, plus aging-by-home table in Receivables › Aging (a By Home / By Household switch) | No |
+| End Ownership sheet (4.7) | Whole flow (date, what stays owed) | Same, dialog | No |
+| Needs a name (4.8) | Grouped rows (amount, received, reference) → Assign (the record sheet) | Table in Receivables › Payments, filter "Needs a name" | No |
+| Record as Unidentified on a bank row (4.8) | Not in the bank feed's slot, which keeps confirmed rows only; on a phone an unnamed cheque is recorded from the record sheet ("Not known yet") | Bank row ⋯ | Bank feed stays **Yes** |
+| Payout clearing (rule 17, 4.8) | On the payout record: "Adds up" or the gap, one line | Same, plus the books panel | No |
+| Collection rules (Payment settings, 4.9) | All fields; the preset sheet | Same | No |
+| Fees and interest that will post (4.9) | A section on the Collections desk: grouped rows, Skip per row (`useConfirm`) | Table, Skip per row | No |
+| Bookkeeper's pack (Reports tab, `manage/bookkeeping`, 4.10) | The month picker and the totals; **Download** says "Download on a computer" (a zip of CSVs is for the bookkeeper's software) | Month picker, totals, Download | Download only, via `AppDeskOnly` without a slot; the totals show on a phone |
+| Fund class names (4.10) | Fund record, one grouped row "Class name in your books", Edit sheet | Same | No |
 
 ---
 
@@ -744,18 +828,31 @@ named; the bank feed stays on it with one new away-from-desk verb (D-31).
 | Ready to Record (phone) | rows skeleton | "Nothing to record. Bank rows with a confirmed home show here." | — |
 | Payouts | rows skeleton | "No payouts yet. Online payments reach your bank in a payout every few days." | — |
 | Payout record, items not read | — | "Reading this payout from Stripe…" then the list | "Stripe could not list this payout's payments." + Try Again |
+| Money on a home (4.7) | three skeleton rows | "Nothing is owed on this home." | "Could not load this home's money." + Try Again |
+| End Ownership (4.7) | — | Nothing owed: "Jane Smith owes nothing on Unit 4B." | — |
+| Needs a name (4.8) | rows skeleton | "Every payment has a name." | — |
+| Assign (4.8) | — | — | 409 already assigned: "Pat Lee assigned this payment to Jane Smith a moment ago." |
+| Fees and interest that will post (4.9) | rows skeleton | "Nothing will post tomorrow." (one line, not an empty state) | — |
+| Collection rules preset (4.9) | — | — | 422 rate over 18%: "The rate can be at most 18% a year." |
+| Bookkeeper's pack (4.10) | totals skeleton | "Nothing settled in November." + the not-settled count if any | 409 QuickBooks: "QuickBooks keeps this community's books, so the pack is off. Your bookkeeper reads QuickBooks." |
 
 Words: "Collections", "Billed", "Collected", "Collection rate", "Reminded",
 "Past grace", "60+ days", "On its way", "Send Reminder Now", "Record
 Payment", "Set Up Dues", "Start Dues", "Each home's own amount", "By
 percentage interest", "Where it goes", "Add a Fine", "Issue a Credit", "Ask
 the Board", "Refund…", "Retry Refund", "Record as Payment", "Confirm Match",
-"Payout". Never "AR", "allocation" or "ledger entry" on a screen a manager
-reads aloud to an owner (the household sheet, statements, notices).
+"Payout". 4.0b adds "Money on this home", "End Ownership", "Billed to",
+"Owner until", "Needs a name", "Not known yet", "Assign", "Adds up",
+"Interest", "Collection costs", "The greater of", "Apply payments to",
+"Fees and interest that will post", "Skip", "Bookkeeper's pack", "Class name
+in your books", "Settled", "Not settled". Never "AR", "allocation", "ledger
+entry", "suspense" or "clearing" on a screen a manager reads aloud to an owner
+(the household sheet, statements, notices); "clearing" and "suspense" appear
+only in the pack's CSV and its read-me, which are for a bookkeeper.
 
 ---
 
-## 11. Books check: rules 11–14
+## 11. Books check: rules 11–19
 
 Added to `RULES` and `checkBooks` with a seeded-bad-row test each
 (`tests/shared/books-check.test.ts`); `booksReadSpecs` reads the new fields.
@@ -765,7 +862,16 @@ Added to `RULES` and `checkBooks` with a seeded-bad-row test each
 | 11 | Every `credit_memo` transaction made in the app (`credit_<id>`) has an **approved** `credit` approval of the same amount and member; its allocations are counted neither as collected nor as fund income | 4.4 |
 | 12 | Every in-app refund (`refund_ref` from a refund whose metadata has `approval_id`) matches an approved, executed `refund` approval: per charge, reversed ≤ approved line; `fee_refunded` ≤ `convenience_fee`; rule 1 reads `fee_refunded` when set instead of fee-last | 4.4 |
 | 13 | The desk agrees: Σ stage `cents` + current owed = outstanding = rule 3's aging total; collected and billed recomputed from the rows equal `summariseMoney`'s | 4.3 |
-| 14 | Every stored **automatic** payout with `items_read_at`: Σ its transactions' net (gross − fee − refunds since) + Σ `items` = `amount`; no transaction in two payouts | 4.5 |
+| 14 | Every stored **automatic** payout with `items_read_at`: Stripe's listing is whole — Σ of the balance transactions read (the payments' and every item's net) = `amount`; no transaction in two payouts. (Rule 17 then checks that **our** books say the same.) | 4.5 |
+| 15 | **Every money row has its home.** In a community with units: every charge has a `unit` (mirrored QuickBooks charges excepted, listed as "no home: from QuickBooks"); every succeeded payment with one home has `unit`, and a payment's `unit`, when set, is the unit of every charge its allocations pay. Aging by home totals equal aging by household (both less held credit) | 4.7 |
+| 16 | **Unnamed money holds nothing.** `unidentified = true` ⇒ `member` null, no allocations, method offline (not `online`, not `credit_memo`), status `succeeded`. `unidentified = false` and offline and succeeded ⇒ `member` set. Rule 1 skips unidentified rows (they keep nothing in a fund yet); `assigned_at` set ⇒ `unidentified = false` and allocations exist | 4.8 |
+| 17 | **Each payout clears to $0.00** (D-40). For every payout with `items_read_at`: Σ over its payments of (`amount` − `stripe_fee` − `platform_fee`) + Σ its refund items (negative) + Σ its application-fee refunds (positive) + Σ its returns (`payment_failure_refund`, negative) + Σ its disputes and adjustments = `amount`, to the cent. Every refund or return item matches a booked reversal of the same `re_`/charge and amount; every payment in it is `succeeded`. A gap names the payout and the difference: "Payout po_… to Chase ••6789: our books say $1,284.50, Stripe paid $1,283.70 (−$0.80)" | 4.8 |
+| 18 | **Interest and fees follow the rules.** `interest` charges: only on `monthly_dues`/`assessment` parents; for each parent the posted ranges (`period_start`…`period_end`) never overlap; each line's amount equals `interestFor(parent, range, history)` recomputed from the rows (± 0 cents). `late_fee` under `greater_of`: amount = max(flat, round(percent × parent `amount`)), within the cap. No late fee or interest on an `interest`, `late_fee` or `collection_cost` parent | 4.9a |
+| 19 | **The pack returns to zero.** For the month: every settlement (payout or deposit) in `buildPack` sums to $0.00 (settled amount − Σ its rows' net); Σ the postings' `income` and `reclass` rows by fund equals the month's fund income from `incomeEntriesFromAllocations` for settled money; nothing appears in both the postings and the not-settled list except unidentified receipts (which are in both by design, D-49) | 4.10 |
+
+Rule numbers 15–19 assume Phase 2 took 9 and 10 only; if 2.0b's amendment
+(2.7) took a number above 10, the later package renumbers its own rules on
+the next free number and says so in its commit.
 
 ---
 
@@ -795,10 +901,34 @@ Numbered on from spec-payments-owner's D-17. **Schema** = needs the 4.1 apply;
 | D-34 | Returned-payment fee setting | A field in Payment settings' existing card; HOA Admin may write it (joins 4.1's apply) | **Permission apply** |
 | D-35 | Split 4.4 and 4.5 by model | 4.4a (Opus: credits, refunds, approvals execution, webhook refund booking) and 4.4b (Sonnet: bulk, fines, sheets); 4.5a (Opus: payout webhook, itemising, rule 14) and 4.5b (Sonnet: bank row to payment, payout screens). Plan §7 puts webhook and money-path logic on Opus | — |
 
+#### Added by 4.0b (packages 4.7–4.10)
+
+| Id | Question | Recommendation | Flag |
+|---|---|---|---|
+| D-36 | Where does "the unit" live on a payment? | `payment_transactions.unit` when the payment is for one home (the common case); null when it covers several (one Pay for a two-unit owner, spec-payments-owner §2.5) or is not known. Each line's home is its charge's `unit`; a held credit's home is the payment's `unit` (null = the household's). **No unit on allocations**: it would repeat the charge's. Manual charges (`POST /money/charges`) gain a required `unit` when the member owns one | **Schema** |
+| D-37 | What a sale does | Ending an owner's link sets `end_date` (the closing date) and keeps the row; a link with any money history is **never deleted** (`remove.post.ts` deletes only a link with no charges on that unit for that member). The seller's charges stay billed to the seller, unchanged. What is unpaid shows on the unit for the board, with the seller's name. Moving it to the buyer is the board's call through the existing **Move** approval; the app never moves it by itself. In Florida, state law makes the buyer jointly and severally liable with the seller (§ 718.116(1)(a), § 720.3085(2)(b)); the sheet says so as a fact for a Florida community and decides nothing | Changes who may do what (Remove becomes End Ownership; admin only, as today) |
+| D-38 | Rows made before 4.7 have no unit | The 4.1 apply backfills them by the engine's own rule (responsible owner's unit on the due date); what it cannot place is listed and left null. Test data only | **Schema** (data step) |
+| D-39 | Money nobody can name | A `payment_transactions` row with `unidentified = true`, `member` null, **no allocations**, in its deposit as usual. Listed under **Needs a name**; **Assign** (record sheet, amount locked) sets the member and unit, books allocations in the apply order **dated the day it was received**, stamps `assigned_at/by`. Who: whoever may record (admin, `money:enter`, billing manager). It is no fund's income until assigned; the bank side reads it as "Unidentified $X" | **Schema**, **money path** (rule 1 exception; a receipt in no fund) |
+| D-40 | How a payout clears under D-1 | On a direct charge the connected account receives the gross and pays Stripe's fee **and** the application fee out of it; refunds come out of its balance, the application fee comes back in proportion (`refund_application_fee`), Stripe's fee does not. So: payout = Σ (gross − Stripe's fee − application fee) + refunds + application-fee refunds + returns + disputes and adjustments (rule 17). **This needs `stripe_fee` to be Stripe's cost alone**: today `stripeFeeOf` stores the balance transaction's whole `fee`, which on a direct charge includes the application fee. Fix: sum `fee_details` of type `stripe_fee` (and `tax`) only; a one-off script restates existing test rows. Belongs in **2.2a** (it touches `webhook.post.ts` booking); if 2.2a has landed without it, 4.8 does it first | **Money path** (stored fee, books rules 8 and 17) |
+| D-41 | Where the statutes differ from plan §10 item 12 | See §19.1. (a) § 718.116(3) does **not** say interest is simple; § 720.3085(3) does, "notwithstanding the declaration or bylaws". The app computes **simple interest only**, for both. (b) Neither statute says interest may not be charged on late fees or on interest; the app's base is unpaid **assessment** amounts only (plan's rule kept, as the cautious reading). (c) Plan item 12's "unless the declaration says otherwise" for simple interest is not in § 718.116(3)'s text; dropped. (d) Both cap the declaration's rate at "the rate allowed by law"; the app caps the setting at **18%** (D-43). (e) § 720.3085(3)(b) has the same apply order and the same greater-of fee as condominiums, so a **Florida HOA** preset is added beside the condominium one. (f) The percent is of **each installment** (§ 718.116(3): "each delinquent installment"; § 720.3085(3)(a): "the amount of each installment"), not of what is left owing | **Decision for Peter** (changes what the presets set; money path) |
+| D-42 | Late fee "the greater of" | `late_fee_kind: greater_of`: fee = max(`late_fee_amount`, round(`late_fee_percent` % × the late charge's `amount`)), cap and repeat as today. `flat` and `percent` unchanged (`percent` stays "of what is still owed") | **Schema**, **money path** |
+| D-43 | How interest works | Off by default. Simple, Actual/365, accrued daily on each `monthly_dues`/`assessment` charge's unpaid amount from the day after its due date until paid; a partial payment lowers the base from the day it is dated; a rate change applies from its `from` date (`interest_rate_history`). The worker posts one `interest` line per charge per month for the month before (`interest:<charge>:<YYYY-MM>`); a quote or a recorded payment posts the days since the last line ("to the day") first, so a payoff is exact. Nothing posts on a charge paid in full within the grace period (the association may forgo it; owners would not understand 3 cents). Not while a bank payment clears; not while QuickBooks leads. Lands in Operating, like late fees (Q4). Rate 0–18% | **Schema**, **money path** |
+| D-44 | The new apply order | `interest_first`: interest, then late fees, then collection costs, then assessments (dues and special assessments), oldest due first within each; then fines and other charges, oldest first. The default stays `due_date_then_type`; a Florida preset sets `interest_first`. "Apply payments to" is a setting in Payment settings for the first time. The record sheet's proposed lines and the pay sheet's "what this covers" follow it (spec-payments-owner 2.0b) | **Money path** |
+| D-45 | Collection costs | `request_type: collection_cost` ("Collection costs" to the owner), entered by `money:bill` from New charge, Operating by default, never earns a late fee or interest, never paid by "dues only" autopay | **Schema** (choice) |
+| D-46 | Skip a fee or interest before it posts | "Fees and interest that will post" lists tomorrow's from the same pure functions; **Skip** (`money:bill`) stamps `metadata.fee_skips += { kind, period, by, at }` on the parent charge, which the worker reads; a ledger line. No approval, because nothing is booked yet: a posted fee is waived through approvals as today | Changes who may do what (Treasurer may forgo a fee without the board) |
+| D-47 | Who sets the collection rules | Admin only, as today, but **through a route** (`PATCH /money/collection-rules`) that keeps the rate history and an audit line; the 4.1 apply removes HOA Admin's direct update on the late-fee fields and `allocation_order` | **Permission apply** |
+| D-48 | Split 4.9 by model | 4.9a (**Opus**: engine, interest, apply order, quote and record booking, worker, collection-rules route, rule 18) and 4.9b (Sonnet: Payment settings, preset sheet, the will-post list, New charge's collection-cost type). Plan §7 puts money logic on Opus, as D-35 did | — |
+| D-49 | The pack's shape | A zip per month: `postings.csv` (one row per allocation, plus one fee row per payment, plus refund, return, dispute, unidentified and reclass rows), `settlements.csv` (one row per payout or deposit, returning to $0.00), `not-settled.csv` (on its way, failed, disputed, unidentified), `read-me.txt`. Online money is settled in the month its payout **arrived**; offline money in the month its deposit closed. An unidentified receipt posts to "Unidentified receipts" (so the deposit clears) **and** is listed as not settled; when assigned, a later month's pack carries reclass rows (out of Unidentified, into the funds). Credit memos are not money and are left out. CSV only: QuickBooks Online and Desktop, Xero and others import it with no Intuit approval | — |
+| D-50 | Fund class names | `finance_funds.accounting_class`, set on the fund record (Setup), blank = the fund's name in the pack | **Schema** |
+| D-51 | The `bookkeeper` grant | A manager grant key (`AREAS`, gate `bookkeeper-access.ts`), granted on purpose (`GRANTED_ON_PURPOSE`), carried by no preset but a new **Bookkeeper** preset that holds it alone. Download the pack; read and post financial reports. Nothing else: no record, remind, bill, waive, credit, refund, match; no bank feed, bank accounts or Stripe settings. The apply asserts no Property Manager policy reads a money collection | Changes who may do what; **permission apply** (assertion only) |
+| D-52 | The pack while QuickBooks leads | Off (409, nav hidden): QuickBooks is then the books, and the bookkeeper reads it. The mirror's own rows never enter a pack | — |
+
 **Stops for Peter:** one — the 4.1 apply (`scripts/add-desk-fields.ts`: fields,
-choices, the new collection, the data rewrite and the permission changes of
-D-23 and D-34). No live-mode Stripe call anywhere in the phase;
-`sync-stripe-payouts.ts` refuses a live key.
+choices, the new collection, the data rewrite and backfill, and the permission
+changes of D-23, D-34 and D-47 with the D-51 assertion). **D-41 is a decision
+for Peter** before 4.9a hard-codes a preset; the rest are adopted on these
+recommendations unless he objects. No live-mode Stripe call anywhere in the
+phase; `sync-stripe-payouts.ts` refuses a live key.
 
 ---
 
@@ -821,17 +951,39 @@ D-23 and D-34). No live-mode Stripe call anywhere in the phase;
 | `POST /api/org/bank/transactions/[id]/record-payment` | 4.5 | new |
 | `POST/DELETE /api/org/bank/matches/payout` | 4.5 | new |
 | `GET /api/org/money/payouts`, `GET …/payouts/[id]` | 4.5 | new |
+| `PATCH /api/org/money/collection-rules` | 4.1 (today's fields), 4.9a (the rest) | new |
+| `POST /api/org/money/charges` | 4.7, 4.9b | + `unit` (required when the member owns one); `request_type` + `collection_cost` |
+| `GET /api/org/receivables/aging` | 4.7 | + `?by=unit` |
+| `GET /api/org/units/[id]/money` | 4.7 | new: what is owed on the home, by who it is billed to |
+| `POST /api/hoa/member-units/end` | 4.7 | new: End Ownership (`end_date`); `remove.post.ts` refuses a link with money history (409, "End the ownership instead") |
+| `POST /api/org/payments/record` | 4.7, 4.8 | + `unit`; `memberId` optional when `unidentified: true` |
+| `POST /api/org/payments/[id]/assign` | 4.8 | new |
+| `POST /api/org/bank/transactions/[id]/record-unidentified` | 4.8 | new |
+| `GET /api/org/money/will-post`, `POST …/will-post/skip` | 4.9a (route), 4.9b (screen) | new |
+| `GET /api/org/money/bookkeeper-pack` (`?month=`; `.zip`), `GET …/bookkeeper-pack/summary` | 4.10 | new |
+| `PATCH /api/org/funds/[id]` | 4.10 | + `accounting_class` |
+| `webhook.post.ts` | 2.2a or 4.8 (D-40) | `stripe_fee` from `fee_details` |
 
 New pure modules: `core/shared/billing/split.ts` (4.1),
 `core/shared/billing/dues-plan.ts` (4.2), `core/shared/money/desk.ts` (4.3),
 `core/shared/billing/refund-lines.ts` (4.4), `core/shared/bank/payout-match.ts`,
 `core/shared/billing/payout-items.ts` (4.5); additions to `engine.ts`,
 `funds/assessment.ts`, `funds/balances.ts` (`isCreditMemo`), `money/summary.ts`,
-`money/books-check.ts` (rules 11–14), `reporting/statement-pdf.ts`
+`money/books-check.ts` (rules 11–19), `reporting/statement-pdf.ts`
 (`buildPeriodStatementDoc`), `permissions.ts` (`money:bill`).
 
+4.0b adds: `core/shared/reporting/ledger.ts` `agingByUnit` (4.7);
+`core/shared/money/unit-money.ts` (4.7); `core/shared/money/unidentified.ts`
+and `core/shared/billing/payout-clearing.ts` (4.8);
+`core/shared/billing/interest.ts`, `core/shared/billing/collection-rules.ts`
+(presets, `coverageLines`), additions to `engine.ts` (`greater_of`, type
+exclusions), `allocate.ts` (`interest_first`) and `quote.ts` (interest to the
+day) (4.9a); `core/shared/money/bookkeeper-pack.ts` (4.10).
+
 New server utils: `record-offline.ts` (4.5, extracted), `approval-execute.ts`
-(4.4), `payouts.ts` (4.5). Schema: **one script**, `scripts/add-desk-fields.ts`.
+(4.4), `payouts.ts` (4.5), `interest-to-date.ts` (4.9a: posts the days since
+the last line before a payment is priced or recorded), `bookkeeper-access.ts`
+(4.10). Schema: **one script**, `scripts/add-desk-fields.ts`.
 
 ---
 
@@ -839,14 +991,19 @@ New server utils: `record-offline.ts` (4.5, extracted), `approval-execute.ts`
 
 | Package | Tests |
 |---|---|
-| 4.1 | `tests/shared/billing-split.test.ts` (new): each method; rounding sums to the cent at unit, owner and fund level; `unit_rate` skip; `percent_interest` refuse; co-owner `primary` vs `ownership`; months per cadence; `LEGACY` map. `tests/shared/billing-engine.test.ts`: a two-fund group yields one charge per fund per unit with the same due day; `unit_rate` bps split. `tests/shared/funds-assessment.test.ts`: the new methods, the lost fallback. `tests/server/money-schedules-route.test.ts` (new): admin and Treasurer 200; other seat, billing manager 403; QuickBooks leads 409; closed fund 400; refusal 422 with labels; replay of `clientKey`; `wholeGroup`; read count one batch. `tests/scripts/add-desk-fields.test.ts`: dry run lists every change, second run skips all. A grep test: no `useDirectusItems("payment_schedules")` under `app/` |
+| 4.1 | `tests/shared/billing-split.test.ts` (new): each method; rounding sums to the cent at unit, owner and fund level; `unit_rate` skip; `percent_interest` refuse; co-owner `primary` vs `ownership`; months per cadence; `LEGACY` map. `tests/shared/billing-engine.test.ts`: a two-fund group yields one charge per fund per unit with the same due day; `unit_rate` bps split. `tests/shared/funds-assessment.test.ts`: the new methods, the lost fallback. `tests/server/money-schedules-route.test.ts` (new): admin and Treasurer 200; other seat, billing manager 403; QuickBooks leads 409; closed fund 400; refusal 422 with labels; replay of `clientKey`; `wholeGroup`; read count one batch. `tests/scripts/add-desk-fields.test.ts`: dry run lists every change, second run skips all; **4.0b's fields and choices** (each row of §3.1 named); the unit backfill places a charge by the responsible owner on its due date and lists what it cannot place; `allocation_order` ends with exactly four choices; HOA Admin loses the late-fee fields and `allocation_order` and gains none of 4.9's; the Property Manager assertion stops the apply on a seeded money-read row. `tests/server/collection-rules-route.test.ts` (new, today's fields): admin 200, Treasurer 403, QuickBooks 409, audit line. A grep test: no `useDirectusItems("payment_schedules")` under `app/`, and `PaymentSettingsForm.vue` writes no `late_fee_*` through `useDirectusItems` |
 | 4.2 | `tests/shared/dues-plan.test.ts` (new): preview = `chargesDueForPeriod` output for the same inputs; the worker dry-run JSON equals the preview (fixture). `tests/server/unit-rates-route.test.ts`. `tests/components/dues-wizard.test.ts` (new): steps gate Next; placed/unplaced remainder; percent step blocks on missing weights; Start Dues posts one group; edit opens on step 3 |
 | 4.3 | `tests/shared/money-desk.test.ts` (new): stages at grace boundaries and 60; on-its-way current; Σ stages = outstanding. `tests/server/money-desk-route.test.ts`: access per role; one batch. `tests/server/money-reminders-route.test.ts`: once per day; no email counted; stamps `metadata.reminders`; QuickBooks 409. `tests/server/statements-send.test.ts`: one email per household with a PDF; >50 queued. `tests/components/collections-desk.test.ts`: phone lead, stage tabs, household sheet verbs by role, bulk bar ≤ 3 verbs, no money on a swipe. `tests/shared/books-check.test.ts`: rule 13. Update `admin-payments-phone` and `who-paid` suites |
 | 4.4a | `tests/shared/refund-lines.test.ts` (new): pro-rata fee, remainder on last, full refund returns the whole fee, fee-only refund, over-refund refused. `tests/server/money-credits-route.test.ts`, `tests/server/money-refunds-route.test.ts` (new): who may ask; open approval 409; execution on approve books once (replayed decide, settle cron); Stripe called with `stripeAccount`, `refund_application_fee`, idempotency key; destination legacy adds `reverse_transfer`; failure leaves `execution.error`, retry works. `tests/server/stripe-webhook-replay.test.ts`: `charge.refunded` with metadata lines (direct, `account` set) reverses those charges only; replay books nothing; dashboard refund still fee-last; `refund.failed` re-books. `tests/shared/money-summary.test.ts` and `funds-balances.test.ts`: credit memos excluded. Books rules 11, 12 |
 | 4.4b | `tests/server/money-charges-bulk.test.ts` (new): preview = write; replay of `runKey`; co-owner split; 1000 cap; posted notices once per bill. `tests/server/money-fines.test.ts` (new): billed member rule; notice tick required; manager needs both grants; request activity line. `tests/components/charge-form.test.ts`: Several Homes; `fine-sheet`, `credit-sheet`, `refund-sheet` component tests (lines, fee share shown, totals) |
 | 4.5a | `tests/server/stripe-webhook-replay.test.ts`: each `payout.*` upserts once; `paid` itemises (direct `ch_` and legacy `py_` chains) with a stubbed balance-transaction list; manual payout skips itemising. `tests/shared/payout-items.test.ts`. Books rule 14. `tests/scripts/sync-stripe-payouts.test.ts`: refuses a live key |
 | 4.5b | `tests/shared/payout-match.test.ts` (new): one, several, none; business-day window; account preference. `tests/server/bank-record-payment.test.ts` (new): books like `record.post.ts` (same allocations), closed one-payment deposit, row matched, replay, unit not confirmed 409, billing manager 200, no-billing manager 403. `tests/server/bank-payout-match.test.ts`. `tests/components/bank-desk-only.test.ts`: Ready to Record and Payouts to Confirm in the phone slot |
-| 4.6 | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role admin,manager,board` at 375/768/1024/1440, light and dark; the security review skill over 4.4a's and 4.5a's routes |
+| 4.7 | `tests/shared/unit-money.test.ts` (new): a unit's open charges grouped by who they are billed to, seller flagged by `end_date`. `tests/shared/reporting-ledger.test.ts`: `agingByUnit` totals = `delinquencyAging` totals; charges with no unit in "No home". `tests/server/member-units-end.test.ts` (new): End Ownership sets `end_date`, keeps the row, admin only; `remove` refuses a link with money history (409) and still deletes one without. `tests/shared/billing-engine.test.ts`: **a unit sold mid-month** (seller's link ends the 14th, buyer's starts the 15th): this month's charge stays the seller's unchanged; next month's goes to the buyer; no row of the seller's is rewritten. `tests/server/money-charges.test.ts`: `unit` required for an owner, must be one of the member's (current or past) units. `tests/server/record-payment.test.ts`: `unit` stored; several units → null. Books rule 15 with seeded bad rows |
+| 4.8 | `tests/shared/unidentified.test.ts` (new): record → no allocations; assign → allocations in apply order dated `received_on`; second assign 409. `tests/server/payments-assign.test.ts` (new): who may (admin, `money:enter`, billing manager 200; no-billing manager, bookkeeper 403); replay of `clientKey`; QuickBooks 409. `tests/server/bank-record-unidentified.test.ts` (new): closed one-payment deposit, row matched, `unidentified` set. `tests/shared/payout-clearing.test.ts` (new): a direct charge $403.00 with Stripe's fee $3.00 and application fee $0.00 clears; with an application fee, clears only when `stripe_fee` excludes it (D-40, the bug case named); a partial refund with `refund_application_fee` in a later payout; an ACH return; a dispute; a gap of −$0.80 named. `tests/server/stripe-webhook-replay.test.ts`: `stripe_fee` from `fee_details` (direct: stripe only; destination: unchanged). Books rules 16 and 17 |
+| 4.9a | `tests/shared/billing-interest.test.ts` (new): Actual/365 simple on one charge; **interest over a partial payment** (base drops on the payment's date); **a rate change** mid-month (two segments, one line, rounded once); no interest on `interest`, `late_fee`, `collection_cost`, `fine`, `other`; paid within grace → none; clearing bank payment → none; to-the-day line then the month's line never overlap. `tests/shared/billing-engine.test.ts`: **greater-of** ($25 vs 5% of $400 → $25; of $1,000 → $50; cap honoured); late fees skip `interest` and `collection_cost`. `tests/shared/funds-allocate.test.ts`: **a $100 payment against $6.58 interest, a $25 late fee and $400 dues lands $6.58, $25.00, $68.42 in that order** under `interest_first`; the three old orders unchanged. `tests/shared/collection-rules.test.ts` (new): each preset's values; `coverageLines` words. `tests/server/collection-rules-route.test.ts`: new fields; history appended once per change; rate > 18 → 422. `tests/server/will-post.test.ts` (new): **the list equals what a worker dry run for tomorrow posts** (fixture); Skip stamps the parent and the worker then skips it. `tests/server/record-payment.test.ts` and the quote tests: interest to the day posted once, then priced. Books rule 18; **rules 1–3 accept interest and collection-cost lines** |
+| 4.9b | `tests/components/payment-settings.test.ts`: greater-of fields, interest switch and rate, "Apply payments to", preset sheet fills every value and all stay editable, the "check your declaration" line; `settings-boxes` still 4. `tests/components/collections-desk.test.ts`: the will-post section and Skip by role. `tests/components/charge-form.test.ts`: Collection costs type for `money:bill` only |
+| 4.10 | `tests/shared/bookkeeper-pack.test.ts` (new): **a payment split across Operating and an assessment gives two income rows and one fee row**; a payout's settlement row ends at $0.00; an absorbed fee gives a negative fee row; a refund in a later payout; an unidentified cheque in postings and not-settled, then reclass rows the month it is assigned; credit memos absent; class names used, blank → fund name; CSV escaping (commas, quotes, leading `=`/`+`/`-`/`@` neutralised). `tests/server/bookkeeper-pack-route.test.ts` (new): admin, seats (`money:read`), bookkeeper 200; billing manager, plain manager 403; QuickBooks leads 409; one batch read. `tests/server/bookkeeper-grant.test.ts` (new): **with only `bookkeeper`, every record, remind, bill, waive, credit, refund, assign, match, skip and bank route answers 403**, and financial-reports post answers 200. Books rule 19 |
+| 4.6 | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role admin,manager,board` at 375/768/1024/1440, light and dark; the security review skill over 4.4a's, 4.5a's, 4.8's and 4.10's routes, and over the `bookkeeper` grant |
 
 ---
 
@@ -861,19 +1018,35 @@ users on the test community (plan §7 rule 10); 1.11's seed gains a manager
 
 | # | Id | Model | Spec | Files in scope | Done when |
 |---|---|---|---|---|---|
-| 1 | 4.1 | Sonnet | §2, §3 | `scripts/add-desk-fields.ts` (new, **dry run only**), `core/types/directus.ts`, `core/shared/export/collections.ts`, `core/shared/billing/split.ts` (new), `engine.ts`, `funds/assessment.ts`, `fund-assessments.ts`, assessment routes and `Funds/AssessmentWizard.vue` (method names only), `scripts/billing-worker.ts`, `core/server/api/org/money/schedules/*` (new + moved GET), `permissions.ts` + `money-access.ts` (`money:bill`), `Payment/ChargeForm.vue`, `payments/index.vue` (schedule writes only) | §3.4's done-when; **stop for Peter to apply** |
+| 1 | 4.1 | Sonnet | §2, §3 | `scripts/add-desk-fields.ts` (new, **dry run only**), `core/types/directus.ts`, `core/shared/export/collections.ts`, `core/shared/billing/split.ts` (new), `engine.ts`, `funds/assessment.ts`, `fund-assessments.ts`, assessment routes and `Funds/AssessmentWizard.vue` (method names only), `scripts/billing-worker.ts`, `core/server/api/org/money/schedules/*` (new + moved GET), `permissions.ts` + `money-access.ts` (`money:bill`), `Payment/ChargeForm.vue`, `payments/index.vue` (schedule writes only), `core/server/api/org/money/collection-rules.patch.ts` (new, today's fields) and `PaymentSettingsForm.vue` (late-fee save only) | §3.4's done-when; **stop for Peter to apply** |
 | 2 | 4.3 | Sonnet | §5 | `core/shared/money/desk.ts` (new), `summary.ts` (not the credit-memo exclusion, which is 4.4a's), desk, reminders, statements routes (new), `statement-pdf.ts`, `Payment/CollectionsDesk.vue` (new), `WhoPaid.vue`, `RemindSheet.vue`, `payments/index.vue`, `ReceivablesPage.vue` (Who Owes tab), `PaymentSettingsForm.vue` (returned-payment fee), `books-check.ts` (rule 13) | Needs no new field, so it may run while Peter applies 4.1 (it must not touch 4.1's files). §5.6's done-when; walked at 375 and 1280 as admin and billing manager |
 | 3 | 4.2 | Sonnet | §4 | `core/shared/billing/dues-plan.ts` (new), unit-rates route (new), `Payment/DuesWizard.vue` (new), Recurring tab in `payments/index.vue`, the unit record's dues row | After the apply. §4.5's done-when |
 | 4 | 4.4a | **Opus** | §6.3, §6.4 | `money_approvals` utils, `approval-execute.ts` (new), decide route + retry, settle cron, credits and refunds routes (new), `refund-lines.ts` (new), `webhook.post.ts` (refund booking, `refund.failed`), `allocations.ts`, `fee-booking.ts`, `summary.ts`, `funds/balances.ts`, ledger income, `books-check.ts` (rules 1, 11, 12), notices `credit_issued`, `payment_refunded` | After the apply and after 2.2a (direct charges). Credit applied and line refund (direct, test mode) leave `check:books` green |
 | 5 | 4.4b | Sonnet | §6.1, §6.2 | bulk and fines routes (new), `ChargeForm.vue` (Several Homes), `Payment/FineSheet.vue`, `CreditSheet.vue`, `RefundSheet.vue` (new; call 4.4a's routes), request record ⋯ (`Requests`/`Inquiries` record), `bills.ts` label for `fine` if 2.1 has landed | §6.5's done-when |
 | 6 | 4.5a | **Opus** | §7.2 | `webhook.post.ts` (payouts), `core/server/utils/payouts.ts` (new), `payout-items.ts` (new), `scripts/sync-stripe-payouts.ts` (new, test key only), `books-check.ts` (rule 14) | A test payout stored and itemised; rule 14 green |
 | 7 | 4.5b | Sonnet | §7.1, §7.3 | `record-offline.ts` (extracted from `record.post.ts`), record-payment and payout-match routes (new), `payout-match.ts` (new), payouts routes (new), `admin/bank.vue` (row ⋯, the `AppDeskOnly` slot), `Receivables/PayoutsTab.vue`, payout record page/slide-over, `RecordPaymentSheet.vue` (prefill props) | §7.3's done-when |
-| 8 | 4.6 | Opus | all | Review of every Phase 4 path | Browser walk as admin, Treasurer seat, a board member, manager with and without `billing`, at 375 and 1280, light and dark; plan §9 tap counts recorded (split dues: one sheet, 5 steps, preview before save; a cheque seen at the bank: 2 taps; who has not paid: 0 taps); findings fixed or listed in the plan |
+| 8 | 4.7 | Sonnet | §17 | `core/server/api/org/money/charges/index.post.ts` (`unit`), `record-offline.ts` and `record.post.ts` (`unit`), `RecordPaymentSheet.vue` (For: home), `ChargeForm.vue` (home picker), `paymentintent.post.ts` and the worker's autopay intent (write `unit` when one home), `core/server/api/hoa/member-units/remove.post.ts`, `end.post.ts` (new), `UnitsPage.vue` (End Ownership), `reporting/ledger.ts` (`agingByUnit`), `receivables/aging.get.ts`, `unit-money.ts` (new), units `[id]/money.get.ts` (new), the unit record's money section, `Receivables` Aging switch, `books-check.ts` (rule 15) | After the apply (needs `payment_transactions.unit`) and after 4.5b (`record-offline.ts`). §17.6's done-when |
+| 9 | 4.9a | **Opus** | §19 (not §19.7–19.8's screens) | `allocate.ts` (`interest_first`), `engine.ts` (`greater_of`, exclusions), `interest.ts`, `collection-rules.ts` (new), `late-fee-defaults.ts`, `quote.ts` (interest to the day), `interest-to-date.ts` (new), `record-offline.ts`, `paymentintent.post.ts` (calls it before pricing), `scripts/billing-worker.ts` (interest step, skips), `collection-rules` route (extend), `will-post` routes (new), `autopay.ts` (dues scope includes dues interest), `books-check.ts` (rule 18; rules 1–3 read the new types) | After the apply. Runs after 4.7 (both touch `record-offline.ts`). §19.9's engine done-when |
+| 10 | 4.9b | Sonnet | §19.7, §19.8 | `PaymentSettingsForm.vue`, `Payment/CollectionRulesPresetSheet.vue` (new), `CollectionsDesk.vue` (will-post section), `ChargeForm.vue` (Collection costs), `bills.ts`/owner labels for `interest` and `collection_cost` if 2.1 has landed | §19.9's screen done-when |
+| 11 | 4.8 | Sonnet | §18 | `record-offline.ts` (unidentified), `record.post.ts`, assign route and bank record-unidentified route (new), `unidentified.ts`, `payout-clearing.ts` (new), `RecordPaymentSheet.vue` (Not known yet; Assign mode), `Receivables` Payments filter, `admin/bank.vue` row ⋯, payout record (clearing line), `books-check.ts` (rules 16, 17), and **`webhook.post.ts` `stripeFeeOf` + `scripts/restate-stripe-fees.ts` only if 2.2a did not do D-40** | After 4.5a/4.5b and 4.9a (record-offline). §18.5's done-when |
+| 12 | 4.10 | **Opus** | §20 | `bookkeeper-pack.ts` (new), pack routes (new), `bookkeeper-access.ts` (new), `grants.ts` (`bookkeeper`, preset), `financial-reports.ts` (`readsBooks`/`writes` for the grant), nav registry (`manage/bookkeeping`, Reports tab entry), `manage/bookkeeping.vue` (new), `Payment/BookkeeperPack.vue` (new), fund record (class name row), `funds/[id].patch.ts`, `books-check.ts` (rule 19) | After 4.5, 4.7, 4.8 and 4.9a (the pack reads payouts, units, unidentified rows and interest lines). §20.6's done-when |
+| 13 | 4.6 | Opus | all | Review of every Phase 4 path | Browser walk as admin, Treasurer seat, a board member, manager with and without `billing`, at 375 and 1280, light and dark; plan §9 tap counts recorded (split dues: one sheet, 5 steps, preview before save; a cheque seen at the bank: 2 taps; who has not paid: 0 taps); findings fixed or listed in the plan |
 
 Order notes: 4.3 runs during the apply stop (plan §7 rule 2: keep running what
 does not depend on it). 4.4a waits for Phase 2's 2.2a and 4.3 waits for 2.4's
 renderer (D-26); plan §6 already runs Phase 2 first. 4.5a and 4.4a both touch
 `webhook.post.ts` and `books-check.ts`: never at the same time.
+
+4.0b's packages: 4.7, 4.9a, 4.8 all touch `record-offline.ts` and
+`books-check.ts`, so they run one after another in that order. 4.9b and 4.3
+both touch `CollectionsDesk.vue` and `PaymentSettingsForm.vue`: 4.9b comes
+after 4.3. 4.10 is last before the review because it reads everything the
+others write. 4.6's walk adds: a sale on a test unit (End Ownership, the
+seller's charge stays, Ask to Move), an unnamed cheque recorded then
+assigned, a payout that clears, the Florida condominium preset with
+interest on and a partial payment, and the pack downloaded as a seeded
+`bookkeeper` user who then gets 403 on Record Payment. 1.11's seed gains that
+bookkeeper.
 
 ---
 
@@ -908,3 +1081,567 @@ renderer (D-26); plan §6 already runs Phase 2 first. 4.5a and 4.4a both touch
 8. **No conflict** with D-2 to D-15 or D-17: the desk reads the same
    allocations, the record sheet keeps its booking, and payouts read the
    connected balance that D-1's direct charges feed (R2 item 2).
+9. **`stripe_fee` on direct charges (D-40).** 2.2a owns the webhook's booking
+   on the Connect endpoint; it should store Stripe's cost alone
+   (`fee_details` type `stripe_fee`, plus `tax`), keep the application fee in
+   `platform_fee` only, and restate the test rows autopay has written. If it
+   lands without this, 4.8 does it first. Rule 8's cap is not loosened by it.
+10. **The apply order on the pay sheet (2.0b).** The pay sheet's "Pay a
+    different amount" and "what this covers" read the community's
+    `allocation_order`, which can now be `interest_first`: they call 4.9a's
+    `coverageLines(order, charges, cents)` (pure, `collection-rules.ts`), so
+    the owner sees "Interest $6.58 · Late fee $25.00 · December dues $68.42"
+    in the order the books will apply it. If 2.0b's amendment names its own
+    function, 4.9a uses that one instead of making a second.
+11. **Interest to the day in the quote.** Phase 2's quote (`quote.ts`) prices
+    ticked charges; with interest on, 4.9a's `interest-to-date.ts` posts the
+    days since the last interest line before the quote is made, so the quote
+    prices only posted lines and stays the one source of the amount.
+    `paymentintent.post.ts` (2.2a's direct-charge path) calls it first.
+12. **New charge types to the owner.** `interest` reads "Interest" and
+    `collection_cost` "Collection costs" on the bill, statement and My
+    account (2.1's `bills.ts` line labels, 2.4's ledger). Dues-only autopay
+    includes `interest` whose parent is `monthly_dues` (as it includes dues'
+    late fees) and never `collection_cost`.
+13. **The unit on payments (2.7, balance as posted).** 2.0b's 2.7 reads
+    balances by household; 4.7 adds `unit` to payments without changing a
+    household's balance. A two-home owner's balance stays one figure.
+
+---
+
+## 17. The unit is the account (package 4.7, plan §13 D)
+
+### 17.1 What changes
+
+Every charge and every payment says which home it is for. A sale ends the
+seller's link and keeps it; the seller's rows are never rewritten; what is
+unpaid stays on the home for the board to see, and whether the buyer owes it
+is the board's call (D-37). The household stays the payer: a statement,
+My account and the collections desk still read by household, and a two-home
+owner still pays once.
+
+### 17.2 Data
+
+- `payment_transactions.unit` (D-36): set where the row is written —
+  `record-offline.ts` (the recorder's "For" choice, else the one home of the
+  lines), the pay sheet's intent (`paymentintent.post.ts`: the one home of
+  the ticked charges, else null), the worker's autopay intent (same), 4.4a's
+  credit memo (the household's home when it has one), 4.8's assign. The
+  QuickBooks mirror leaves it null (rule 15 lists those as "from QuickBooks").
+- `payment_requests.unit`: already on schedule charges, late fees and
+  assessments; `POST /money/charges` gains `unit` (uuid). Required when the
+  member has any owner link; must be a unit the member is or was linked to
+  (else 422 "Jane Smith is not an owner of Unit 9."); the form preselects the
+  responsible unit. Bulk charges and fines already carry it (§6.1, §6.2).
+  Interest and collection costs (4.9) copy the parent's or ask, as above.
+- Backfill in the apply (D-38).
+
+### 17.3 A sale (End Ownership)
+
+`POST /api/hoa/member-units/end` `{ orgId, assignmentId, endDate, clientKey }`
+(admin, as Remove is today): sets `end_date` on the link; nothing else
+changes. `remove.post.ts` keeps deleting a link **with no money history**
+(no charge with that member and unit) and answers 409 "This owner has
+charges on this home. End the ownership instead." otherwise.
+
+The Units page's owner row ⋯ gains **End Ownership** in place of Remove when
+the link has history. Sheet (medium): "Last day as owner" (`DateInput`,
+default today), then the facts the server answers before the write
+(`GET /api/org/units/[id]/money?member=`): "Jane Smith owes $812.00 on Unit
+4B. It stays billed to Jane." and one plain line: "Whether the new owner pays
+it is the board's decision, by your governing documents and state law." For a
+community whose state is Florida a second line: "Florida law makes a new
+owner liable with the previous owner for assessments that came due before
+the sale (§ 718.116(1)(a) for condominiums, § 720.3085(2)(b) for homeowners'
+associations)." **End Ownership**. The engine already bills by link dates:
+the period that started before `end_date` stays the seller's; the next goes
+to whoever is responsible then.
+
+### 17.4 Money on a home
+
+`GET /api/org/units/[id]/money` (`requireReceivablesReadFrom`; one batch) →
+
+```ts
+{ unit: { id, label };
+  open: Array<{ memberId: string; name: string; current: boolean; ownerUntil: string | null;
+                owedCents: number; oldestDue: string | null; charges: Array<{ id, title, due, remainingCents }> }>;
+  totalCents: number; heldCreditCents: number }
+```
+
+Pure `core/shared/money/unit-money.ts` `unitMoney(unit, charges, links,
+allocations, txs)`. The unit record gains a **Money on this home** section:
+grouped rows per person billed ("Jane Smith · Owner until Nov 14 · $812.00",
+"Sam Ortiz · Owner · $0.00"), each opening the household sheet (§5.3); a
+former owner's row adds **Ask to Move to Sam Ortiz** (the existing `move`
+approval, `money:enter`), which `moveRefusal` already limits to charges with
+nothing paid.
+
+Receivables › Aging gains a **By Home / By Household** switch
+(`?by=unit`): `agingByUnit` in `reporting/ledger.ts` buckets each open
+charge by its `unit` (no unit → "No home"), held credit by the payment's
+`unit` (null → the household's responsible unit, else "No home"). Its total
+equals the household aging total (rule 15).
+
+### 17.5 What does not change
+
+Statements, My account, the desk, reminders and autopay read by household.
+The seller keeps receiving reminders for what is billed to them; their
+autopay pays nothing new (nothing new is billed to them).
+
+### 17.6 Done when (plan)
+
+A test unit sold mid-month (End Ownership on the 14th, the buyer linked from
+the 15th): the seller's December charge, its payment and its allocations are
+byte-for-byte unchanged (a test reads them before and after), January bills
+the buyer, the unit shows the seller's open amount; aging by home equals aging
+by household in total; `check:books` green, rule 15 included.
+
+---
+
+## 18. Unidentified money and the payout clearing check (package 4.8, plan §13 B, C)
+
+### 18.1 Money nobody can name (D-39)
+
+**Record.** Two ways in:
+
+- the record sheet: the household picker's first option is **Not known
+  yet**; the lines step is hidden ("It will be split when you name who it is
+  from."); method, amount, received on, reference, deposit as today →
+  **Record Payment**. `POST /api/org/payments/record` with `unidentified:
+  true` and no `memberId`.
+- a bank inflow row with no confirmed name, desk ⋯ **Record as
+  Unidentified**: `POST /api/org/bank/transactions/[id]/record-unidentified`
+  `{ orgId, clientKey, method, reference? }` books like §7.1 (a closed
+  one-payment deposit, the row matched), with no household.
+
+Both write one `payment_transactions` row: `unidentified: true`, `member`
+null, `method` offline, `status: succeeded`, `received_on`, `recorded_by`,
+`deposit`; **no allocations**. Guards: `requireReceivablesRecordFrom` →
+module → QuickBooks lock.
+
+**Needs a name.** Receivables › Payments gains a filter chip **Needs a
+name** (count), and the Collections desk's facts line adds "2 payments need a
+name · $450.00" when any (tap → the list). Rows: amount, received, method,
+reference, deposit.
+
+**Assign.** A row → the record sheet in Assign mode: amount, date and method
+locked; household and home chosen; lines proposed in the apply order and
+editable → **Assign Payment**. `POST /api/org/payments/[id]/assign` `{ orgId,
+memberId, unit?, lines?, clientKey }`: same guards; 409 if no longer
+unidentified ("Pat Lee assigned this payment to Jane Smith a moment ago.");
+writes the allocations through `record-offline.ts`'s booking (dated
+`received_on`), sets `member`, `unit`, `unidentified: false`, `assigned_at`,
+`assigned_by` in one update; a ledger line "Payment of $450.00 received Dec 3
+assigned to Jane Smith by Pat Lee". Undo is the payment's Reverse (admin), as
+today.
+
+Fund balances and income leave an unidentified row out (it has no
+allocation). Reports' bank-side figure shows it as "Unidentified $450.00" so
+the bank and the funds still reconcile.
+
+### 18.2 The clearing rule under D-1 (D-40)
+
+How a direct charge books on the connected account (spec-payments-owner
+§3.1): the owner pays the gross `amount` (dues plus any owner fee) to the
+community's Stripe account; Stripe takes its fee and the platform's
+`application_fee_amount` from that charge's balance transaction; the rest
+joins the balance and leaves in a payout. A refund leaves the balance;
+`refund_application_fee: true` brings the platform's fee back in proportion
+(an `application_fee_refund` balance transaction); Stripe's own fee is not
+returned. A bank payment that returns leaves the balance as a
+`payment_failure_refund`. A dispute takes the amount and Stripe's dispute fee.
+
+So for one payout (rule 17):
+
+```
+amount = Σ payments in it  (amount − stripe_fee − platform_fee)
+       + Σ refund items      (negative)
+       + Σ application-fee refunds (positive)
+       + Σ returns           (negative)
+       + Σ disputes and adjustments
+```
+
+checked to the cent. This holds only if `stripe_fee` is Stripe's cost alone:
+on a direct charge the balance transaction's `fee` is Stripe's fee **plus**
+the application fee, and `stripeFeeOf` stores the whole `fee` today
+(`webhook.post.ts:876-887`), so every autopay row already written carries the
+platform's fee twice over in the subtraction. The fix (D-40) reads
+`fee_details` and keeps the `stripe_fee` (and `tax`) parts; a restating
+script (`scripts/restate-stripe-fees.ts`, dry run default, test key only)
+re-reads the balance transactions of existing rows.
+
+Rule 14 (4.5a) checks Stripe's listing is whole; rule 17 checks our rows
+say the same thing. Destination charges made before 2.2a pay out from the
+platform's transfer instead; their payout items are `py_` payments whose
+`amount` is the transfer, and rule 17 reads `amount − platform_fee` for them
+(the platform paid Stripe's fee). Manual payouts (Phase 6) are out of rule 17
+until spec-fund-routing defines their contents.
+
+### 18.3 The screen
+
+The payout record (§7.3) gains one line under its amount: "Adds up: $1,284.50
+of payments less fees and refunds" (success dot) or "Does not add up: our
+books say $1,284.50, Stripe paid $1,283.70 (−$0.80)" (warning dot) with the
+rows behind it. The books panel lists failing payouts by rule 17.
+
+### 18.4 Pure modules
+
+`core/shared/money/unidentified.ts` (`isUnidentified`, the assign plan
+reusing `allocatePayment`), `core/shared/billing/payout-clearing.ts`
+(`clearPayout(payout, txs, refunds, items)` → `{ ok, expectedCents,
+gapCents, rows }`), used by rule 17 and the payout record.
+
+### 18.5 Done when (plan)
+
+On the test community: a cheque recorded with **Not known yet** shows under
+Needs a name with no allocation and `check:books` green; it is assigned to a
+household and its lines land in apply order dated the day received. A test
+payout from test card payments (direct charges) adds up; a seeded payout row
+with $0.80 more than its payments is named by rule 17.
+
+---
+
+## 19. Late fees, interest and the apply order, by the governing documents (packages 4.9a, 4.9b; plan §13 E, Decided 12)
+
+### 19.1 What the statutes say (read 2026-12-12)
+
+Read from the Florida Senate's statute pages, 2026 edition
+(`https://www.flsenate.gov/Laws/Statutes/2026/718.116`, `…/720.3085`); the
+2025 text of every subsection below is the same. Plan §10 item 12 was
+written from Peter's research; each point is checked here.
+
+**§ 718.116(3) (condominiums):**
+
+- Interest: assessments and installments not paid when due "bear interest at
+  the rate provided in the declaration, from the due date until paid." "The
+  rate may not exceed the rate allowed by law." If the declaration is silent,
+  "interest accrues at the rate of 18 percent per year."
+- Simple or compound: **not stated.** Nothing on interest on late fees or on
+  interest.
+- Late fee: "If provided by the declaration or bylaws, the association may,
+  in addition to such interest, charge an administrative late fee of up to
+  the greater of $25 or 5 percent of each delinquent installment for which
+  the payment is late." It is "in addition to" interest; "A late fee is not
+  subject to chapter 687 or s. 718.303(4)."
+- Apply order: "Any payment received by an association must be applied first
+  to any interest accrued by the association, then to any administrative
+  late fee, then to any costs and reasonable attorney fees incurred in
+  collection, and then to the delinquent assessment." This applies
+  "notwithstanding s. 673.3111, any purported accord and satisfaction, or
+  any restrictive endorsement, designation, or instruction placed on or
+  accompanying a payment."
+- On a sale, (1)(a): "a unit owner is jointly and severally liable with the
+  previous owner for all unpaid assessments that came due up to the time of
+  transfer of title"; (1)(c): the person acquiring title pays "within 30
+  days after transfer of title."
+
+**§ 720.3085 (homeowners' associations):**
+
+- Interest, (3): assessments not paid when due "bear interest from the due
+  date until paid at the rate provided in the declaration of covenants or
+  the bylaws", which "may not exceed the rate allowed by law"; with no rate,
+  "simple interest accrues at the rate of 18 percent per year."
+- Simple, (3): "Notwithstanding the declaration or bylaws, compound interest
+  may not accrue on assessments and installments on assessments that are not
+  paid when due." Nothing on interest on late fees or on interest.
+- Late fee, (3)(a): "If the declaration or bylaws so provide, the
+  association may also charge an administrative late fee not to exceed the
+  greater of $25 or 5 percent of the amount of each installment that is paid
+  past the due date." (3)(b): "A late fee is not subject to the provisions of
+  chapter 687 and is not a fine."
+- Apply order, (3)(b): "applied first to any interest accrued, then to any
+  administrative late fee, then to any costs and reasonable attorney fees
+  incurred in collection, and then to the delinquent assessment", applying
+  "notwithstanding any restrictive endorsement, designation, or instruction
+  placed on or accompanying a payment."
+- On a sale, (2)(b): "A parcel owner is jointly and severally liable with the
+  previous parcel owner for all unpaid assessments that came due up to the
+  time of transfer of title." No 30-day deadline.
+
+**Against plan §10 item 12** (D-41, a decision for Peter):
+
+| Plan item 12 says | The text says | Spec does |
+|---|---|---|
+| Interest from the due date until paid, declaration's rate or 18% | Same, both chapters | As written; the setting caps at 18% ("rate allowed by law" is not a number the app can know) |
+| Interest is simple | § 720.3085(3): simple, compound forbidden. § 718.116(3): silent | Simple only, for both |
+| …"on unpaid assessment amounts, not on earlier interest or late fees, unless the declaration says otherwise" | Neither statute says this, in either direction | Interest on `monthly_dues` and `assessment` only, as the cautious reading; the "unless" is dropped (the app has no compound or fee-bearing option) |
+| Late fee needs the declaration or bylaws; greater of $25 or 5% of each late installment | Same, both chapters; the percent is of the **installment** | `greater_of` on the charge's `amount`, not what is left owing |
+| Apply interest, late fees, costs and attorney's fees, then the assessment, whatever the cheque says | Same, both chapters | `interest_first` |
+| "Homeowners' associations … the spec checks it separately" | § 720.3085 matches on every point above | A Florida HOA preset with the same values |
+
+The app does not read a declaration. The presets say so and every value
+stays editable.
+
+### 19.2 Late fee: the greater of (D-42)
+
+`late_fee_kind: "greater_of"` with `late_fee_amount` (the flat part, dollars)
+and `late_fee_percent`. In `lateFeesToApply`: `feeCents = max(cents(amount),
+round(charge.amount cents × percent / 100))`, then the cap as today. The
+percent is of the installment (`amount`), never `amount_remaining` (§19.1).
+`lateFeeSentence` gains: "The greater of $25 or 5% of the installment is
+added 15 days after the due date, once." Late fees now skip parents of type
+`interest` and `collection_cost` (and `late_fee`, as today).
+
+### 19.3 Interest (D-43)
+
+`core/shared/billing/interest.ts`:
+
+```ts
+export interface RateChange { from: string; rate: number }            // percent a year
+export interface InterestBase { chargeId: string; dueDate: string; amountCents: number;
+  paid: Array<{ date: string; cents: number }> }                       // allocations to the charge, by date
+export function interestFor(base: InterestBase, from: string, to: string, history: RateChange[]): number;   // cents, rounded once
+export function interestToPost(charges, allocations, policy, asOf, opts: { onTheirWay, skips, graceDays })
+  : Array<{ key: string; parent: string; member: string; unit: string | null; from: string; to: string; cents: number }>;
+```
+
+Simple, Actual/365: for each day `d` in (`from`, `to`], add
+`unpaid_d × rate_d`; the line is `round(Σ / 36500)` (cents × percent, half up),
+once per line. `unpaid_d` is the charge's `amount` less what was allocated to
+it on or before `d` (payments and credits applied, refunds adding back).
+Interest starts the day after the due date. A charge paid in full within
+grace earns none (nothing posts); once past grace, interest counts from the
+day after the due date.
+
+Posting:
+
+- **Monthly**, worker step 2b, after late fees: for each eligible charge,
+  one line for the previous month from the day after the last posted
+  `period_end` (or the due date), key `interest:<charge>:<YYYY-MM>`,
+  `request_type: interest`, `source: interest`, `source_id` = parent,
+  `period_start`/`period_end` = the range, `due_date` = the run's day, the
+  parent's `member` and `unit`, Operating (`lateFeeFundFor`), title
+  "Interest on <parent title>, Dec 1–31". Inserted in batches.
+- **To the day**, `core/server/utils/interest-to-date.ts`: before a quote,
+  an online intent or a recorded payment for a household, post each eligible
+  charge's interest from the last `period_end` to today, key
+  `interest:<charge>:to:<date>`, so the money asked for is exact. The month's
+  line then starts after it. Replays post nothing (dedupe key).
+- Never: while a bank payment clears for the charge; while an autopay notice
+  holds it; while QuickBooks leads; on a skipped period (§19.8); with
+  `interest_enabled` false. Turning interest on does not post for the past:
+  it counts from the day it was turned on (`interest_rate_history[0].from`).
+
+Rate 0–18 (422 above). Each change appends `{ from: today, rate }`.
+
+### 19.4 Apply order (D-44)
+
+`ApplyOrder` gains `interest_first`. `applyOrderCompare("interest_first")`
+ranks by type, then due date, then today's tie-break:
+
+| Rank | Types |
+|---|---|
+| 1 | `interest` |
+| 2 | `late_fee` |
+| 3 | `collection_cost` |
+| 4 | `monthly_dues`, `assessment` |
+| 5 | `fine`, `other` |
+
+Refund reversal (`allocate.ts:286`) keeps newest-first by due date. The
+record sheet's proposed lines, the worker's held-credit application, autopay
+and the quote all already pass `order`; they pick it up. The pay sheet's
+words come from `coverageLines(order, charges, cents)` (§16 item 10).
+
+### 19.5 Collection costs (D-45)
+
+New charge's type list gains **Collection costs** for `money:bill`
+(admin, Treasurer office); fund Operating by default; title prefilled
+"Collection costs" with a description field for "Attorney's letter, Dec 3".
+No late fee, no interest, never in dues-only autopay. Owner label
+"Collection costs".
+
+### 19.6 The collection-rules route (D-47)
+
+`PATCH /api/org/money/collection-rules` `{ orgId, late_fee_enabled?,
+late_fee_amount?, late_fee_kind?, late_fee_percent?, late_fee_repeat?,
+late_fee_cap?, payment_grace_period_days?, interest_enabled?, interest_rate?,
+allocation_order?, preset?: "fl_condo" | "fl_hoa" | null }`: admin → module →
+QuickBooks lock. `preset` fills its values first and the body's own values
+win. Appends `interest_rate_history` when the rate or the switch changes
+(switching off appends `{ from, rate: 0 }`). One audit line listing each
+change ("Interest turned on at 18% a year by Pat Lee").
+
+Presets (`collection-rules.ts` `PRESETS`), from §19.1:
+
+| Field | `fl_condo` | `fl_hoa` |
+|---|---|---|
+| `late_fee_kind` | `greater_of` | `greater_of` |
+| `late_fee_amount` | 25 | 25 |
+| `late_fee_percent` | 5 | 5 |
+| `late_fee_repeat` | `once` | `once` |
+| `late_fee_cap` | null | null |
+| `interest_enabled` | true | true |
+| `interest_rate` | 18 | 18 |
+| `allocation_order` | `interest_first` | `interest_first` |
+| `late_fee_enabled` | unchanged: the sheet asks | unchanged: the sheet asks |
+
+Grace is left as the community set it.
+
+### 19.7 The screens (4.9b)
+
+**Payment settings**, the existing late-fee card renamed "Late fees and
+interest" (no new card; `settings-boxes` stays 4):
+
+- "How the fee is worked out": Flat amount / Percent of what is still owed /
+  **The greater of** (two fields: "$25.00" and "5% of the installment").
+- **Interest on late assessments** switch; "Rate a year" (percent, simple).
+  Under it: "Simple interest from the due date until paid, on dues and
+  assessments only. Never on interest, late fees or collection costs."
+- **Apply payments to**: Oldest first (today's default) / Oldest first,
+  fees together / Fees last / **Interest, then late fees, then collection
+  costs, then assessments**. One line: "Florida requires the last order for
+  condominiums and homeowners' associations."
+- **Use Florida's Rules…** (a link-styled button) → sheet: Condominium /
+  Homeowners' association; the values it will set (table above, as
+  sentences); two ticks the treasurer must answer: "Our declaration or
+  bylaws allow an administrative late fee" (on → `late_fee_enabled`) and "Our
+  declaration sets its own interest rate" (on → a rate field, else 18%). The
+  line: "These follow Florida Statutes § 718.116(3) or § 720.3085(3). Check
+  your declaration: its rate and its rules come first." **Apply**. Every
+  value stays editable afterwards.
+
+**Fees and interest that will post** (Collections desk, below the stages;
+`GET /api/org/money/will-post?orgId=` answers tomorrow's drafts from the
+worker's own functions with `asOf` = tomorrow): grouped rows "Jane Smith ·
+Unit 4B · Late fee $25.00 on December dues" / "Interest $6.58 on December
+dues, Dec 1–31"; **Skip** per row (`money:bill`; `useConfirm` "Skip this
+$25.00 late fee for Jane Smith?"). Hidden when nothing will post.
+
+### 19.8 Skip (D-46)
+
+`POST /api/org/money/will-post/skip` `{ orgId, parentId, kind: "late_fee" |
+"interest", period }`: `requireMoneyBill` → module → QuickBooks lock; stamps
+`metadata.fee_skips += { kind, period, by, at }` on the parent (one update)
+and a ledger line. `lateFeesToApply` and `interestToPost` read `fee_skips`
+and post nothing for that (kind, period). A skipped interest month is skipped
+for good: the next line starts after it.
+
+### 19.9 Done when (plan)
+
+Engine (4.9a): the tests in §14 pass — greater-of; interest over a partial
+payment and a rate change; a $100 payment against $6.58 interest, a $25.00
+late fee and $400.00 dues lands $6.58, $25.00, $68.42; the will-post list
+equals what the worker posts; `check:books` accepts interest and
+collection-cost lines (rules 1–3 and 18) on the test community after a
+worker run with the Florida condominium preset.
+
+Screens (4.9b): the preset applied in the browser on the test community, at
+375 and 1280; a partial payment recorded on the record sheet shows its lines
+in the new order before Record Payment.
+
+---
+
+## 20. The bookkeeper's pack (package 4.10, plan §13 A)
+
+### 20.1 What it is
+
+A monthly download for the outside bookkeeper: everything that **settled**
+that month (reached the bank in a payout, or went in a closed deposit), one
+row per allocation, fees apart, each payout or deposit returning to zero,
+plus what has not settled. Works for QuickBooks Online, QuickBooks Desktop or
+anything else that imports CSV (D-49). Off while QuickBooks leads (D-52).
+
+### 20.2 Setup: class names (D-50)
+
+The fund record gains a grouped row **Class name in your books** ("Reserve"
+/ blank → the fund's name), Edit sheet, saved through `PATCH
+/api/org/funds/[id]` (`accounting_class`, ≤ 100 characters). The pack's
+Setup link opens the funds list with that column shown at the desk.
+
+### 20.3 The files
+
+`GET /api/org/money/bookkeeper-pack?orgId=&month=YYYY-MM` → `hoa-<slug>-<YYYY-MM>-bookkeeper.zip`:
+
+**`postings.csv`**, one row each:
+
+| Column | Meaning |
+|---|---|
+| `settlement` | `po_…` or `deposit:<id>` |
+| `settled_on` | payout `arrival_date` / deposit `deposit_date` |
+| `kind` | `income`, `fee`, `refund`, `return`, `dispute`, `adjustment`, `unidentified`, `reclass` |
+| `method` | online card / online bank / check / ach / cash / money order / wire |
+| `received_on` | the payment's date |
+| `household` | name |
+| `unit` | label (blank: several or not known) |
+| `fund`, `class` | fund name; `accounting_class` or the fund name |
+| `charge` | the charge title ("December dues", "Roof assessment, 2 of 4", "Interest on …") |
+| `charge_type` | `monthly_dues`, `assessment`, `late_fee`, `interest`, `collection_cost`, `fine`, `other`, `credit` (held overpayment) |
+| `gross`, `fee`, `net` | dollars, 2 places; `net = gross − fee` |
+| `reference` | cheque number, `pi_…`, `re_…` |
+| `payment_id` | our transaction id, so rows of one payment group |
+
+- `income`: one per allocation of a settled payment (gross = the
+  allocation, fee 0).
+- `fee`: one per online payment: gross = the owner's fee
+  (`convenience_fee`, 0 if absorbed), fee = Stripe's fee + the application
+  fee, class Operating. So a payment's rows net to what it put in the payout.
+- `refund`/`return`: by line as booked (fund per reversed allocation),
+  negative; the application-fee refund as its own `fee` row, positive.
+- `dispute`/`adjustment`: the payout's items, no fund (class "Disputes").
+- `unidentified`: an unnamed receipt in this settlement, fund blank, class
+  "Unidentified receipts".
+- `reclass`: in the month a receipt is assigned (`assigned_at`), its
+  `unidentified` amount out (negative, "Unidentified receipts") and its
+  allocations in, by fund; no money moves, so these rows carry no
+  settlement and net to zero.
+
+**`settlements.csv`**: one row per payout or deposit: `settlement`,
+`settled_on`, `bank` (••last4), `amount`, `sum_of_rows`, `difference` —
+always `0.00` (rule 19); a payout rule 17 cannot clear is listed with its gap
+and the pack's read-me names it.
+
+**`not-settled.csv`**: payments with no paid payout or closed deposit by
+month end: on its way (bank payments clearing, payments in a pending
+payout), failed, disputed (open), and unidentified (unassigned), each with
+amount, date, household, method, why.
+
+**`read-me.txt`**: what each file is, the suggested accounts ("Post
+`income` rows to the assessment income account by class; `fee` rows: the
+owner's fee to fee income, the fee column to bank charges; `unidentified` to
+a suspense account until a later pack reclasses it"), the community, month,
+made at, by.
+
+CSV: UTF-8 with BOM, comma, quoted where needed; a cell starting with `=`,
+`+`, `-`, `@` is prefixed with `'` (formula injection), except signed number
+columns, which are numbers.
+
+Pure `core/shared/money/bookkeeper-pack.ts` `buildPack(rows, month, opts) →
+{ postings, settlements, notSettled, totals }`; the route zips. One batched
+read: payouts arrived in the month, deposits closed in the month, their
+transactions, allocations, charges (title, type, unit), funds, members,
+units, refunds, and the month's assigned receipts.
+
+`GET …/bookkeeper-pack/summary?orgId=&month=` answers `totals` (settled in,
+by fund, fees, refunds, not settled count and sum) for the screen.
+
+### 20.4 The screen
+
+Admins and seats: Payments › Reports gains a **Bookkeeper's Pack** card
+(month picker, the totals as an `AppFactsLine` — "Settled $12,535.00 ·
+Fees $148.20 · 3 not settled $1,203.00" — each opening its rows, and
+**Download**). The bookkeeper: `manage/bookkeeping` (nav "Bookkeeping"),
+the same card and a link to Financial reports. On a phone the totals show
+and Download is "Download on a computer" (`AppDeskOnly`, no slot).
+
+### 20.5 The `bookkeeper` grant (D-51)
+
+`AREAS` gains `{ key: "bookkeeper", label: "Bookkeeping exports", gate:
+"core/server/utils/bookkeeper-access.ts" }`, added to `GRANTED_ON_PURPOSE`;
+presets gain **Bookkeeper** ("Downloads the monthly bookkeeper's pack and
+posts financial reports. Cannot record, bill or see bank settings.") with
+only `bookkeeper` on. `bookkeeper-access.ts` `requirePackReader`: admin, a
+`money:read` seat, or the grant. `financial-reports.ts` `reportViewerFrom`:
+`readsBooks` and `writes` also true for the grant. Nothing else reads it:
+every other money and bank gate stays as it is, so the grant opens nothing
+else (the 4.10 grant test proves each route 403s). The 4.1 apply's assertion
+keeps Directus from opening a money collection to the Property Manager role.
+
+### 20.6 Done when (plan)
+
+On the test community, after a test card payment of $403.00 split $320.00
+Operating and $80.00 Roof assessment with a $3.00 owner fee, paid out: the
+November pack's postings hold two `income` rows ($320.00, $80.00) and one
+`fee` row; its payout's settlement row ends at **$0.00**; a seeded
+`bookkeeper` user downloads the pack, posts a financial report, and gets 403
+from Record Payment, Ask to Waive and the bank feed; `check:books` green,
+rule 19 included.
