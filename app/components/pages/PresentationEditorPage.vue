@@ -521,6 +521,7 @@ async function removeDeck() {
         </p>
         <ul v-else class="divide-y t-border">
           <li v-for="poll in polls" :key="poll.id">
+            <!-- allow-raw-button: a poll row in a list -->
             <button
               type="button"
               class="flex w-full items-center gap-3 py-3 text-left disabled:opacity-50"

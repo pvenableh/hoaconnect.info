@@ -147,6 +147,7 @@ useMarkItemRead("hoa_meetings", () =>
             <h3 class="type-meta px-4" data-testid="meetings-month">{{ g.label }}</h3>
             <AppGroupedList as="ul">
               <li v-for="m in g.items" :key="m.id" class="meeting-row" data-record-row>
+                <!-- allow-raw-button: a meeting row -->
                 <button type="button" class="meeting-row__open ios-press" @click="openDetail(m)">
                   <Icon :name="'i-lucide-' + (TYPE_ICONS[m.type] || 'users')" class="size-4 shrink-0 t-accent-app" aria-hidden="true" />
                   <span class="min-w-0 flex-1">
@@ -168,6 +169,7 @@ useMarkItemRead("hoa_meetings", () =>
             <h3 class="type-meta px-4" data-testid="meetings-month">{{ g.label }}</h3>
             <AppGroupedList as="ul">
               <li v-for="m in g.items" :key="m.id" class="meeting-row" data-record-row>
+                <!-- allow-raw-button: a meeting row -->
                 <button type="button" class="meeting-row__open ios-press" @click="openDetail(m)">
                   <Icon :name="'i-lucide-' + (TYPE_ICONS[m.type] || 'users')" class="size-4 shrink-0 t-text-muted" aria-hidden="true" />
                   <span class="min-w-0 flex-1">

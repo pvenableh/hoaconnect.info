@@ -224,6 +224,7 @@ const onSubmit = handleSubmit(async (values) => {
 
             <p class="text-center type-meta">
               Already have an account?
+              <!-- allow-raw-button: a text link -->
               <button
                 type="button"
                 class="font-medium t-text-accent underline-offset-4 hover:underline transition-colors"

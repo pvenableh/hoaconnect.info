@@ -273,15 +273,15 @@ const handleManageSubscription = (orgId: string, slug: string) => {
 
             <!-- Right: Actions -->
             <div class="flex items-center gap-2">
-              <button
+              <AppButton
                 v-if="membership.organization?.id !== selectedOrgId"
                 @click="handleSelectOrg(membership.organization?.id)"
-                class="px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                variant="outline"
               >
                 Switch to this
-              </button>
+              </AppButton>
 
-              <button
+              <AppButton
                 v-if="
                   membership.organization?.subscription_status === 'expired' ||
                   membership.organization?.subscription_status === 'canceled'
@@ -292,10 +292,9 @@ const handleManageSubscription = (orgId: string, slug: string) => {
                     membership.organization?.slug
                   )
                 "
-                class="px-4 py-2 text-sm font-medium bg-green-600 text-white hover:bg-green-700 rounded-lg transition"
               >
                 Renew Subscription
-              </button>
+              </AppButton>
 
               <NuxtLink
                 v-if="

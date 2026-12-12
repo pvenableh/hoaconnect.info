@@ -13,6 +13,7 @@
 
           <!-- Sale/Rent filter (only when both kinds exist) -->
           <div v-if="showFilter" class="mt-8 inline-flex rounded-full border t-border p-0.5">
+            <!-- allow-raw-button: public landing site: carries the community's theme -->
             <button
               v-for="opt in [
                 { key: 'all', label: 'All' },

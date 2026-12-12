@@ -21,6 +21,7 @@
           HOA Connect
         </NuxtLink>
         <div class="flex items-center gap-6">
+          <!-- allow-raw-button: public marketing page with its own theme styles -->
           <button
             @click="scrollToPlans"
             class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
@@ -430,20 +431,24 @@
             <div v-else>
               <!-- Billing interval toggle -->
               <div class="flex items-center justify-center gap-3 mb-8">
+                <!-- allow-raw-button: public marketing page with its own theme styles -->
+                <!-- allow-pill: a button, made a capsule -->
                 <button
                   type="button"
                   @click="billingAnnual = false"
-                  class="px-4 py-2 text-sm font-medium transition-all duration-300 rounded-lg"
+                  class="px-4 py-2 text-sm font-medium transition-all duration-300 rounded-full!"
                   :class="
                     !billingAnnual ? 't-btn' : 't-bg-subtle t-text hover:opacity-80'
                   "
                 >
                   Monthly
                 </button>
+                <!-- allow-raw-button: public marketing page with its own theme styles -->
+                <!-- allow-pill: a button, made a capsule -->
                 <button
                   type="button"
                   @click="billingAnnual = true"
-                  class="px-4 py-2 text-sm font-medium transition-all duration-300 rounded-lg"
+                  class="px-4 py-2 text-sm font-medium transition-all duration-300 rounded-full!"
                   :class="
                     billingAnnual ? 't-btn' : 't-bg-subtle t-text hover:opacity-80'
                   "
@@ -542,9 +547,11 @@
                     </li>
                   </ul>
 
+                  <!-- allow-raw-button: public marketing page with its own theme styles -->
+                  <!-- allow-pill: a button, made a capsule -->
                   <button
                     @click="selectPlan(tier.slug, tier.contactOnly)"
-                    class="w-full py-3 text-sm font-medium transition-all duration-300 relative z-10 rounded-lg"
+                    class="w-full py-3 text-sm font-medium transition-all duration-300 relative z-10 rounded-full!"
                     :class="[
                       tier.featured
                         ? 't-btn'
@@ -589,9 +596,11 @@
                   <span class="t-text-secondary">{{ f }}</span>
                 </li>
               </ul>
+              <!-- allow-raw-button: public marketing page with its own theme styles -->
+              <!-- allow-pill: a button, made a capsule -->
               <button
                 @click="selectPlan(undefined, true)"
-                class="t-btn px-6 py-3 text-sm font-medium transition-all duration-300 rounded-lg"
+                class="t-btn px-6 py-3 text-sm font-medium transition-all duration-300 rounded-full!"
               >
                 {{ signature.cta }}
               </button>
@@ -888,9 +897,11 @@
         <div
           class="cta-buttons flex flex-col sm:flex-row gap-4 justify-center opacity-0"
         >
+          <!-- allow-raw-button: public marketing page with its own theme styles -->
+          <!-- allow-pill: a button, made a capsule -->
           <button
             @click="scrollToPlans"
-            class="group relative px-8 py-4 text-lg font-semibold transition-all duration-300 overflow-hidden rounded-lg"
+            class="group relative px-8 py-4 text-lg font-semibold transition-all duration-300 overflow-hidden rounded-full"
           >
             <span
               class="absolute inset-0 bg-gradient-to-r from-[var(--theme-accent-primary)] to-[var(--theme-accent-secondary)]"

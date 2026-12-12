@@ -911,9 +911,7 @@ const agendaList = computed<AgendaItem[]>({
                   <option value="excused">Excused</option>
                   <option value="proxy">Proxy</option>
                 </select>
-                <button type="button" class="t-text-muted hover:text-destructive" :aria-label="`Remove ${memberName(a.hoa_member)}`" @click="removeAttendeeRow(idx)">
-                  <Icon name="i-lucide-x" class="size-4" aria-hidden="true" />
-                </button>
+                <ActionButton size="xs" variant="destructive" icon="i-lucide-x" :title="`Remove ${memberName(a.hoa_member)}`" @click="removeAttendeeRow(idx)" />
               </span>
             </li>
           </ul>

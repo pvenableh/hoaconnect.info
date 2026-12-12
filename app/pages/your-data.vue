@@ -33,12 +33,14 @@
           HOA Connect
         </NuxtLink>
         <div class="flex items-center gap-6">
+          <!-- allow-raw-button: a text link -->
           <button
             @click="scrollTo(exportRef)"
             class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
           >
             What's in an export
           </button>
+          <!-- allow-raw-button: a text link -->
           <button
             @click="scrollTo(gapsRef)"
             class="text-sm t-text-accent hover:opacity-80 transition-opacity hidden sm:block"

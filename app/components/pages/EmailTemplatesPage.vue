@@ -104,7 +104,7 @@ useSeoMeta({ title: "Email Templates" });
         description="Reusable starting points for your emails. Save one from the composer with “Save as template”."
       >
         <template #actions>
-          <AppButton class="rounded-md" @click="navigateToOrg(comms.path('/compose'))">
+          <AppButton @click="navigateToOrg(comms.path('/compose'))">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             New email
           </AppButton>
@@ -121,7 +121,7 @@ useSeoMeta({ title: "Email Templates" });
           title="No templates yet"
           description="Templates are made in the composer, not here — write an email you expect to send again, then choose “Save as template”."
         >
-          <AppButton class="rounded-md" @click="navigateToOrg(comms.path('/compose'))">
+          <AppButton @click="navigateToOrg(comms.path('/compose'))">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             Compose an email
           </AppButton>
@@ -159,7 +159,7 @@ useSeoMeta({ title: "Email Templates" });
           <p v-if="tpl.subject" class="text-xs t-text-muted mt-1 truncate">Subject: {{ tpl.subject }}</p>
 
           <div class="flex gap-2 mt-auto pt-3">
-            <AppButton size="sm" variant="outline" class="rounded-md flex-1" data-testid="template-use" @click="useTemplate(tpl)">
+            <AppButton size="sm" variant="outline" class="flex-1" data-testid="template-use" @click="useTemplate(tpl)">
               <Icon name="lucide:pencil" class="w-3.5 h-3.5 mr-1.5" />
               Use
             </AppButton>
@@ -167,7 +167,7 @@ useSeoMeta({ title: "Email Templates" });
               v-if="isOwned(tpl)"
               size="sm"
               variant="ghost"
-              class="rounded-md w-9 h-9 p-0"
+              class="w-9 h-9 p-0"
               aria-label="Delete template"
               data-testid="template-delete"
               @click="confirmDelete(tpl)"
@@ -191,7 +191,7 @@ useSeoMeta({ title: "Email Templates" });
         <p v-if="picked.description" class="text-sm t-text-muted">{{ picked.description }}</p>
       </div>
       <template #footer>
-        <AppButton v-if="picked" class="w-full rounded-md" data-testid="template-sheet-use" @click="useTemplate(picked)">
+        <AppButton v-if="picked" class="w-full" data-testid="template-sheet-use" @click="useTemplate(picked)">
           Use this template
         </AppButton>
       </template>

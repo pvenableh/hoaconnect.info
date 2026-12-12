@@ -116,6 +116,8 @@ function handlePaste(event: ClipboardEvent) {
     >
       <!-- Email Tags -->
       <TransitionGroup name="tag">
+        <!-- allow-raw-button: an email chip, removed by tapping it -->
+        <!-- allow-shape: an email chip, removed by tapping it -->
         <button
           v-for="email in emails"
           :key="email"

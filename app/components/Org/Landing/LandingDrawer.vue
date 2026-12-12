@@ -10,6 +10,7 @@
 <template>
   <div>
     <!-- Trigger — a wide two-line mark, no background (imitates 1033lenox). -->
+    <!-- allow-raw-button: public landing site: carries the community's theme -->
     <button
       type="button"
       class="landing-menu-btn"
@@ -35,6 +36,7 @@
       >
         <div class="flex items-center justify-between px-5 h-16 border-b t-border">
           <span class="text-sm uppercase tracking-ultra-wide truncate">{{ organization?.name }}</span>
+          <!-- allow-raw-button: public landing site: carries the community's theme -->
           <button
             type="button"
             class="inline-flex items-center justify-center w-9 h-9 t-text-secondary hover:t-text transition-colors"

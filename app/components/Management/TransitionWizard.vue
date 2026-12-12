@@ -366,6 +366,7 @@ const titleCase = (s: string | null) =>
           </div>
 
           <div v-if="preview?.successors.length" class="divide-y">
+            <!-- allow-raw-button: a radio row (one successor) -->
             <button
               v-for="s in preview.successors"
               :key="s.id"
@@ -425,6 +426,7 @@ const titleCase = (s: string | null) =>
               <div>
                 <p class="font-medium">This can't run yet</p>
                 <p>{{ b.message }}</p>
+                <!-- allow-raw-button: a text link inside a sentence -->
                 <button
                   v-if="b.code === 'successor_required'"
                   type="button"

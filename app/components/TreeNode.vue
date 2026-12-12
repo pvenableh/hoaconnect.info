@@ -151,10 +151,12 @@ const displayDate = computed(() => {
       }"
     >
       <!-- Expand/Collapse Button (only for folders with children) -->
+      <!-- allow-raw-button: the disclosure chevron of a tree row -->
       <button
         v-if="node.type === 'folder' && hasChildren"
         @click.stop="emit('toggle', node.id)"
-        class="w-4 h-4 flex items-center justify-center t-text-muted hover:t-text"
+        :aria-label="isExpanded ? 'Collapse folder' : 'Expand folder'"
+        class="w-4 h-4 flex items-center justify-center rounded-full t-text-muted hover:t-text"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -259,21 +261,27 @@ const displayDate = computed(() => {
       >
         <!-- Folder Actions -->
         <template v-if="node.type === 'folder'">
-          <button
+          <AppButton
             @click.stop="emit('uploadToFolder', node.id)"
-            class="p-1 hover:bg-blue-100 rounded"
+            variant="ghost"
+            size="icon-xs"
+            class="hover:bg-blue-100"
             title="Upload to this folder"
+            aria-label="Upload to this folder"
           >
-            <Icon name="heroicons:cloud-arrow-up" class="h-4 w-4 text-blue-600" />
-          </button>
-          <button
+            <Icon name="heroicons:cloud-arrow-up" class="size-4 text-blue-600" />
+          </AppButton>
+          <AppButton
             @click.stop="emit('createSubfolder', node.id)"
-            class="p-1 hover:t-bg-subtle rounded"
+            variant="ghost"
+            size="icon-xs"
+            class="hover:t-bg-subtle"
             title="Create subfolder"
+            aria-label="Create subfolder"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              class="h-4 w-4 t-text-secondary"
+              class="size-4 t-text-secondary"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -285,15 +293,18 @@ const displayDate = computed(() => {
                 d="M12 4v16m8-8H4"
               />
             </svg>
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             @click.stop="emit('deleteFolder', node.id)"
-            class="p-1 hover:bg-red-100 rounded"
+            variant="ghost"
+            size="icon-xs"
+            class="hover:bg-red-100"
             title="Delete folder"
+            aria-label="Delete folder"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              class="h-4 w-4 text-red-600"
+              class="size-4 text-red-600"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -305,32 +316,41 @@ const displayDate = computed(() => {
                 d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
               />
             </svg>
-          </button>
+          </AppButton>
         </template>
 
         <!-- File Actions -->
         <template v-else>
-          <button
+          <AppButton
             @click.stop="emit('editDocument', node.data)"
-            class="p-1 hover:bg-blue-100 rounded"
+            variant="ghost"
+            size="icon-xs"
+            class="hover:bg-blue-100"
             title="Edit document metadata"
+            aria-label="Edit document metadata"
           >
-            <Icon name="heroicons:pencil-square" class="h-4 w-4 text-blue-600" />
-          </button>
-          <button
+            <Icon name="heroicons:pencil-square" class="size-4 text-blue-600" />
+          </AppButton>
+          <AppButton
             @click.stop="emit('viewDocument', node.data)"
-            class="p-1 hover:t-bg-subtle rounded"
+            variant="ghost"
+            size="icon-xs"
+            class="hover:t-bg-subtle"
             title="Download document"
+            aria-label="Download document"
           >
-            <Icon name="i-lucide-download" class="h-4 w-4 t-text-secondary" />
-          </button>
-          <button
+            <Icon name="i-lucide-download" class="size-4 t-text-secondary" />
+          </AppButton>
+          <AppButton
             @click.stop="emit('deleteDocument', node.data.id)"
-            class="p-1 hover:bg-red-100 rounded"
+            variant="ghost"
+            size="icon-xs"
+            class="hover:bg-red-100"
             title="Delete document"
+            aria-label="Delete document"
           >
-            <Icon name="i-lucide-trash-2" class="h-4 w-4 text-red-600" />
-          </button>
+            <Icon name="i-lucide-trash-2" class="size-4 text-red-600" />
+          </AppButton>
         </template>
       </div>
     </div>

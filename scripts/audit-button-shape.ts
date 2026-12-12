@@ -24,8 +24,10 @@ import { findButtonShapes } from "./lib/audit-matchers";
  * family became capsules. P5 sweeps them by folder; P7 takes the money folders.
  * 2026-12-12 (glass shapes P5a) — **223**: Homes and Work swept.
  * 2026-12-12 (glass shapes P5b) — **131**: Community and shell swept.
+ * 2026-12-12 (glass shapes P5c) — **51**: Setup, account, operator and page bodies
+ * swept; what is left is money (P7) and LandingBuilder (P6).
  */
-const BASELINE = 131;
+const BASELINE = 51;
 
 runFileAudit({
   name: "button-shape",

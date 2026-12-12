@@ -82,6 +82,7 @@ watch(
 <template>
   <div :class="cn('flex flex-col gap-2', props.class)">
     <!-- Toggle button when no coupon applied -->
+    <!-- allow-raw-button: a text link -->
     <button
       v-if="!showInput && !hasAppliedCoupon"
       type="button"
@@ -123,14 +124,16 @@ watch(
             </span>
           </div>
         </div>
-        <button
+        <AppButton
           type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-full text-green-600 hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-900 transition-colors"
+          variant="ghost"
+          size="icon-xs"
+          class="text-green-600 hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-900"
           @click="handleRemove"
           aria-label="Remove coupon"
         >
-          <X class="h-4 w-4" />
-        </button>
+          <X class="size-4" />
+        </AppButton>
       </div>
     </Transition>
 
@@ -151,6 +154,7 @@ watch(
           >
             {{ label }}
           </label>
+          <!-- allow-raw-button: a text link -->
           <button
             type="button"
             class="text-xs text-muted-foreground hover:text-foreground transition-colors"

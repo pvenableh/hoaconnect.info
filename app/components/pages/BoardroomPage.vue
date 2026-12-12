@@ -294,9 +294,9 @@ watch(
           <!-- Recording is the meeting's full stop: the server reads the steps back
                itself, so the record's tally cannot come from this screen. -->
           <div class="flex items-center gap-3 flex-wrap">
-            <button
+            <AppButton
               type="button"
-              class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium glass-btn-soft ios-press disabled:opacity-50"
+              variant="outline"
               :disabled="minutes.saving.value || !plan.planId"
               @click="recordMinutes"
             >
@@ -306,7 +306,7 @@ watch(
                 :class="minutes.saving.value ? 'animate-spin' : ''"
               />
               Record the minutes
-            </button>
+            </AppButton>
             <NuxtLink
               v-if="recorded"
               :to="`${minutesHref}/${recorded}`"

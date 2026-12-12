@@ -572,6 +572,8 @@ async function loadFolderSize(id: string) {
     <nav class="mb-3 flex items-center gap-1 text-sm text-muted-foreground">
       <template v-for="(crumb, i) in breadcrumb" :key="crumb.id">
         <Icon v-if="i > 0" name="lucide:chevron-right" class="h-3.5 w-3.5 opacity-50" />
+        <!-- allow-raw-button: a breadcrumb text link -->
+        <!-- allow-shape: a breadcrumb text link -->
         <button
           class="rounded px-1.5 py-0.5 transition hover:bg-muted hover:text-foreground"
           :class="i === breadcrumb.length - 1 ? 'font-medium text-foreground' : ''"
@@ -720,9 +722,9 @@ async function loadFolderSize(id: string) {
           <div v-if="canManage" class="absolute right-1 top-1 opacity-0 transition group-hover:opacity-100" @click.stop>
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <button class="grid h-7 w-7 place-items-center rounded-md bg-background/80 text-muted-foreground hover:text-foreground">
-                  <Icon name="lucide:ellipsis" class="h-4 w-4" />
-                </button>
+                <AppButton type="button" variant="ghost" size="icon-sm" class="size-7 bg-background/80 text-muted-foreground hover:text-foreground" aria-label="More actions">
+                  <Icon name="lucide:ellipsis" class="size-4" />
+                </AppButton>
               </DropdownMenuTrigger>
               <AppDropdownMenuContent align="end">
                 <DropdownMenuItem @select="openFolder(folder)"><Icon name="lucide:folder-open" class="mr-2 h-4 w-4" />Open</DropdownMenuItem>
@@ -751,6 +753,8 @@ async function loadFolderSize(id: string) {
           <span class="text-[11px] text-muted-foreground">{{ formatFileSize(file.filesize) }}</span>
 
           <!-- select checkbox -->
+          <!-- allow-raw-button: a selection checkbox on a file tile -->
+          <!-- allow-shape: a selection checkbox on a file tile -->
           <button
             class="absolute left-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-md border bg-background/90 transition"
             :class="selected.has(file.id) ? 'border-primary bg-primary text-primary-foreground opacity-100' : 'text-transparent opacity-0 group-hover:opacity-100'"
@@ -762,9 +766,9 @@ async function loadFolderSize(id: string) {
           <div class="absolute right-1 top-1 opacity-0 transition group-hover:opacity-100" @click.stop>
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <button class="grid h-7 w-7 place-items-center rounded-md bg-background/80 text-muted-foreground hover:text-foreground">
-                  <Icon name="lucide:ellipsis" class="h-4 w-4" />
-                </button>
+                <AppButton type="button" variant="ghost" size="icon-sm" class="size-7 bg-background/80 text-muted-foreground hover:text-foreground" aria-label="More actions">
+                  <Icon name="lucide:ellipsis" class="size-4" />
+                </AppButton>
               </DropdownMenuTrigger>
               <AppDropdownMenuContent align="end">
                 <DropdownMenuItem @select="openFile(file)"><Icon name="lucide:eye" class="mr-2 h-4 w-4" />Preview</DropdownMenuItem>
@@ -823,6 +827,7 @@ async function loadFolderSize(id: string) {
               <span v-else-if="typeof folderSizes[row.folder!.id] === 'number'" class="text-muted-foreground">
                 {{ formatFileSize(folderSizes[row.folder!.id]!) }}
               </span>
+              <!-- allow-raw-button: a text link inside a file row -->
               <button
                 v-else
                 class="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
@@ -842,13 +847,16 @@ async function loadFolderSize(id: string) {
           <template #cell-actions="{ row }">
             <DropdownMenu v-if="row.kind === 'file' || canManage">
               <DropdownMenuTrigger as-child>
-                <button
-                  class="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                <AppButton
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="size-7 text-muted-foreground"
                   aria-label="More actions"
                   @click.stop
                 >
                   <Icon name="lucide:ellipsis" class="h-4 w-4" />
-                </button>
+                </AppButton>
               </DropdownMenuTrigger>
               <AppDropdownMenuContent align="end">
                 <template v-if="row.kind === 'folder'">
@@ -939,6 +947,8 @@ async function loadFolderSize(id: string) {
 
         <!-- Folder: keep-or-delete choice -->
         <div v-if="deleteTarget?.type === 'folder'" class="space-y-2">
+          <!-- allow-raw-button: a choice card in a dialog -->
+          <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/40 disabled:opacity-50"
             :disabled="busy"
@@ -950,6 +960,8 @@ async function loadFolderSize(id: string) {
               <p class="text-xs text-muted-foreground">Move everything inside up one level, then delete the empty folder.</p>
             </div>
           </button>
+          <!-- allow-raw-button: a choice card in a dialog -->
+          <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border border-destructive/30 p-3 text-left transition hover:bg-destructive/5 disabled:opacity-50"
             :disabled="busy"
@@ -988,6 +1000,8 @@ async function loadFolderSize(id: string) {
         </DialogHeader>
 
         <div v-if="!optimizeResult" class="space-y-2">
+          <!-- allow-raw-button: a choice card in a dialog -->
+          <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/40 disabled:opacity-50"
             :disabled="optimizeBusy"
@@ -999,6 +1013,8 @@ async function loadFolderSize(id: string) {
               <p class="text-xs text-muted-foreground">Re-encodes to JPEG/PNG — safe everywhere, including Outlook and Gmail. Recommended.</p>
             </div>
           </button>
+          <!-- allow-raw-button: a choice card in a dialog -->
+          <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/40 disabled:opacity-50"
             :disabled="optimizeBusy"
@@ -1082,6 +1098,8 @@ async function loadFolderSize(id: string) {
           <div class="flex items-center gap-1 border-b px-3 py-2 text-xs text-muted-foreground">
             <template v-for="(c, i) in moveNav.crumb" :key="c.id">
               <Icon v-if="i > 0" name="lucide:chevron-right" class="h-3 w-3 opacity-50" />
+              <!-- allow-raw-button: a breadcrumb text link -->
+              <!-- allow-shape: a breadcrumb text link -->
               <button class="rounded px-1 py-0.5 hover:bg-muted hover:text-foreground" @click="loadMoveNav(c.id)">
                 {{ i === 0 ? "Files" : c.name }}
               </button>
@@ -1089,6 +1107,8 @@ async function loadFolderSize(id: string) {
           </div>
           <div class="max-h-60 overflow-y-auto p-1">
             <p v-if="!moveNav.folders.length" class="px-3 py-6 text-center text-sm text-muted-foreground">No subfolders here.</p>
+            <!-- allow-raw-button: a folder row -->
+            <!-- allow-shape: a folder row -->
             <button
               v-for="folder in moveNav.folders"
               :key="folder.id"

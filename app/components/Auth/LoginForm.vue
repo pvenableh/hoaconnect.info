@@ -168,6 +168,7 @@ const onSubmit = handleSubmit(async (values) => {
               </label>
             </template>
             <template #label-end>
+              <!-- allow-raw-button: a text link -->
               <button
                 type="button"
                 class="text-sm t-text-muted hover:t-text underline-offset-4 hover:underline transition-colors"
@@ -193,6 +194,7 @@ const onSubmit = handleSubmit(async (values) => {
 
           <p class="text-center type-meta">
             Don't have an account?
+            <!-- allow-raw-button: a text link -->
             <button
               type="button"
               class="font-medium t-text-accent underline-offset-4 hover:underline transition-colors"
