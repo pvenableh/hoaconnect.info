@@ -180,6 +180,7 @@ html[data-tint='off'] {
 [data-sonner-toast],
 .material-rail,
 .float-chrome,
+.chrome-back,
 .glass-btn-soft,
 .app-btn-soft,
 .app-calendar [data-slot='calendar-prev-button'],
@@ -1526,6 +1527,33 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 		outline: 1px solid var(--theme-text-muted);
 		outline-offset: -1px;
 	}
+}
+
+/* ---- The way back out of Messages (roster "‹ Members", thread "‹ Messages") --
+   An outline AppButton dressed as header chrome: the header circles' tint,
+   rim and accent halo on hover and focus (theme.css .header-pill), primary
+   ink, so it reads as navigation, not as a quiet secondary action. Doubled up
+   with .app-btn-soft so it outranks that unlayered pane. (glass shapes P6) */
+.chrome-back.app-btn-soft,
+.dark .chrome-back.app-btn-soft {
+	color: var(--theme-text-primary);
+	background: color-mix(in srgb, var(--theme-accent-primary) 6%, var(--theme-bg-elevated));
+	box-shadow: var(--glass-rim-shadow);
+}
+@media (hover: hover) and (pointer: fine) {
+	.chrome-back.app-btn-soft:hover,
+	.dark .chrome-back.app-btn-soft:hover {
+		color: var(--theme-text-primary);
+		background: color-mix(in srgb, var(--theme-accent-primary) 13%, var(--theme-bg-elevated));
+		box-shadow:
+			0 0 0 2px var(--theme-bg-elevated),
+			0 0 0 3px var(--theme-accent-primary);
+	}
+}
+.chrome-back.app-btn-soft:focus-visible {
+	box-shadow:
+		0 0 0 2px var(--theme-bg-elevated),
+		0 0 0 3px var(--theme-accent-primary);
 }
 
 .material-solid {

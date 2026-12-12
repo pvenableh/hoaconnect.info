@@ -1,4 +1,4 @@
-import { readItem, updateItem, readItems } from "@directus/sdk";
+import { readItem, updateItem } from "@directus/sdk";
 import { sendHoaInvitationEmail } from "../../utils/invitation-email";
 import { randomBytes } from "crypto";
 import type { HoaOrganization, DirectusRole } from "#core/types/directus";

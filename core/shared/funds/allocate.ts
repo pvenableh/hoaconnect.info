@@ -13,7 +13,8 @@
 import { cents, fromCents } from "../money/charge-corrections";
 import { requestStatusAfter } from "../billing/refund";
 
-export type ApplyOrder = "due_date_then_type" | "due_date_only" | "fees_last";
+/** `interest_first` is a type only until package 4.9a teaches `applyOrderCompare` it; `asApplyOrder` reads it as the default. */
+export type ApplyOrder = "due_date_then_type" | "due_date_only" | "fees_last" | "interest_first";
 export const DEFAULT_APPLY_ORDER: ApplyOrder = "due_date_then_type";
 
 /** Every order a community can pick. The one list: nothing else declares it (D-66). */
@@ -41,6 +42,7 @@ export const ORDER_RULES: Record<ApplyOrder, OrderRules> = {
   due_date_then_type: { pinned: [] },
   due_date_only: { pinned: [] },
   fees_last: { pinned: [] },
+  interest_first: { pinned: [] },
 };
 
 export type AllocKind = "payment" | "credit" | "credit_applied" | "refund";

@@ -108,7 +108,7 @@ const checkSlugAvailability = (slug: string) => {
 
       slugAvailable.value = response.available;
       slugMessage.value = response.message;
-    } catch (error) {
+    } catch {
       slugAvailable.value = false;
       slugMessage.value = "Error checking slug availability";
     } finally {

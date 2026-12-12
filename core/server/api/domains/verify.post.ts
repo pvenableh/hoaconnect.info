@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
     const txt = await resolveTxt(recordName); // string[][]
     records = txt.map((parts) => parts.join(""));
     found = records.some((r) => r.trim() === expected || r.includes(token));
-  } catch (e: any) {
+  } catch {
     // ENOTFOUND / ENODATA → record not present yet
     found = false;
   }

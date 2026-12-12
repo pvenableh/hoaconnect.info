@@ -15,7 +15,7 @@ import FundSelect from "~/components/Funds/FundSelect.vue";
 const props = defineProps<{ orgId: string; projectId?: string | null }>();
 const emit = defineEmits<{ published: [result: { fund: { id: string; name: string }; created: number; replayed: boolean }] }>();
 
-type Method = "equal" | "per_unit_rate" | "ownership_pct";
+type Method = "equal" | "unit_rate" | "percent_interest";
 interface PlanCharge { unitId: string; unitNumber: string; memberId: string; memberName: string; dueDate: string; amountCents: number; installment: number; installments: number }
 interface Plan {
   totalCents: number;
@@ -23,6 +23,7 @@ interface Plan {
   charges: PlanCharge[];
   perUnit: Array<{ unitId: string; unitNumber: string; cents: number }>;
   unbilledUnits: Array<{ unitId: string; unitNumber: string }>;
+  noRateUnits: Array<{ unitId: string; unitNumber: string }>;
   installments: Array<{ dueDate: string; share: number }>;
 }
 
@@ -45,7 +46,9 @@ const planBody = () => ({
   orgId: props.orgId,
   purpose: purpose.value.trim(),
   totalAmount: Number(total.value),
-  method: method.value,
+  split_method: method.value,
+  // By percentage interest, a home's co-owners split it by their ownership share.
+  co_owner_split: method.value === "percent_interest" ? "ownership" : "primary",
   installments: dates.value.map((d) => ({ dueDate: d.dueDate || new Date().toISOString().slice(0, 10), share: Number(d.share) || 1 })),
 });
 const errorOf = (e: any) => e?.data?.message ?? e?.statusMessage ?? e?.message ?? "Something went wrong.";
@@ -117,13 +120,16 @@ const addDate = () => dates.value.push({ dueDate: "", share: 1 });
       <label class="block text-sm">How is it split?
         <select v-model="method" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" @change="preview">
           <option value="equal">Equally per unit</option>
-          <option value="per_unit_rate">Per unit rate</option>
-          <option value="ownership_pct">By ownership percentage</option>
+          <option value="unit_rate">By each unit's dues rate</option>
+          <option value="percent_interest">By percentage interest</option>
         </select>
       </label>
       <ul v-if="plan" class="text-sm divide-y border rounded-md max-h-64 overflow-auto">
         <li v-for="u in plan.perUnit" :key="u.unitId" class="flex justify-between px-3 py-1.5"><span>Unit {{ u.unitNumber }}</span><span>{{ money(u.cents) }}</span></li>
       </ul>
+      <p v-if="plan?.noRateUnits.length" class="text-sm text-warning">
+        {{ plan.noRateUnits.length }} unit(s) have no dues rate and are left out: {{ plan.noRateUnits.map((u) => u.unitNumber).join(", ") }}.
+      </p>
       <p v-if="plan?.unbilledUnits.length" class="text-sm text-warning">
         {{ plan.unbilledUnits.length }} unit(s) have no owner and are left out: {{ plan.unbilledUnits.map((u) => u.unitNumber).join(", ") }}.
       </p>

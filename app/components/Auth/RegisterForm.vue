@@ -102,7 +102,7 @@ const onSubmit = handleSubmit(async (values) => {
       ...submitValues,
       coupon: (appliedCoupon.value as AppliedCoupon | null) || undefined,
     } as RegisterSubmitValues);
-  } catch (error) {
+  } catch {
     toast.error("Registration failed", {
       description: "Please try again later.",
     });

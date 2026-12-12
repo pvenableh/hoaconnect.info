@@ -88,7 +88,7 @@ export default [
       "@typescript-eslint/ban-ts-comment": "off",
       "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/no-non-null-assertion": "off",
-      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", ignoreRestSiblings: true }],
       "@typescript-eslint/no-unused-expressions": "warn",
       "@typescript-eslint/no-empty-object-type": "warn",
       "@typescript-eslint/no-unsafe-function-type": "warn",
@@ -135,4 +135,18 @@ export default [
   // Service worker + the Node scripts have their own globals.
   { files: ["public/sw.js"], languageOptions: { globals: { ...globals.serviceworker } } },
   { files: ["scripts/**/*.ts", "scripts/**/*.mjs", "tests/**/*.ts"], rules: { "no-console": "off" } },
+
+  // Component tests mount the real SFC against inline stubs (`defineComponent({ props: ["x"] })`)
+  // declared beside the test. eslint-plugin-vue 10 (2026-12-03) applies its SFC style rules to
+  // those stubs, which reported ~790 warnings (require-prop-types 425, one-component-per-file 359)
+  // and pushed `pnpm lint` past its gate. They are app-code conventions, not test ones.
+  {
+    files: ["tests/**/*.ts"],
+    rules: {
+      "vue/require-prop-types": "off",
+      "vue/one-component-per-file": "off",
+      "vue/order-in-components": "off",
+      "vue/component-definition-name-casing": "off",
+    },
+  },
 ];

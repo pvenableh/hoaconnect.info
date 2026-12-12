@@ -257,7 +257,7 @@ const submit = async () => {
       },
     });
     submitted.value = true;
-  } catch (e) {
+  } catch {
     errorMsg.value =
       "Something went wrong submitting the form. Please try again, or email hello@hoaconnect.info.";
   } finally {

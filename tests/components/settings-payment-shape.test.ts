@@ -1,7 +1,8 @@
 /**
  * Organization › Payment settings in the settings shape (docs/plan-ux-rollout.md
- * W12.1, 2.9 Settings): grouped rows, each opening its sheet. Layout only: every
- * sheet's Save writes the same one payload the form always wrote.
+ * W12.1, 2.9 Settings): grouped rows, each opening its sheet. Since package 4.1
+ * the late-fee sheet saves through the collection-rules route, and the other
+ * sheets write only the fields an admin may still write.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -15,6 +16,8 @@ vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const update = vi.fn(async (_id: string, patch: Record<string, unknown>) => patch);
 vi.stubGlobal("useDirectusItems", () => ({ update }));
+const rules = vi.fn(async (_url: string, opts: { body: Record<string, unknown> }) => opts.body);
+vi.stubGlobal("$fetch", rules);
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useUnsavedWork", () => ({ guardUnsaved: () => {} }));
 
@@ -79,18 +82,24 @@ const ORG = {
   payment_grace_period_days: 15,
   convenience_fee_payer: "owner",
 };
-/** The one payload the form has always written: every field, whichever sheet saves. */
+/** What the instructions and fee sheets write. */
 const payload = (over: Record<string, unknown> = {}) => ({
   payment_instructions: "Cheques to the office",
+  convenience_fee_payer: "owner",
+  ...over,
+});
+/** What the late-fee sheet sends the route. */
+const lateRules = (over: Record<string, unknown> = {}) => ({
+  orgId: "o1",
   late_fee_enabled: true,
   late_fee_amount: 25,
   late_fee_kind: "flat",
   late_fee_repeat: "once",
   late_fee_cap: null,
   payment_grace_period_days: 15,
-  convenience_fee_payer: "owner",
   ...over,
 });
+const patched = (body: unknown) => ["/api/org/money/collection-rules", { method: "PATCH", body }] as const;
 
 const mountForm = (org: Record<string, unknown> = ORG) =>
   mount(PaymentSettingsForm, { props: { organization: { ...org } as any }, global: { stubs } });
@@ -99,7 +108,10 @@ const save = async (w: ReturnType<typeof mountForm>) => {
   await flushPromises();
 };
 
-beforeEach(() => update.mockClear());
+beforeEach(() => {
+  update.mockClear();
+  rules.mockClear();
+});
 
 describe("Payment settings in the settings shape", () => {
   it("shows the groups as rows with what is on file, and no card or page-wide Save", () => {
@@ -117,7 +129,7 @@ describe("Payment settings in the settings shape", () => {
     expect(mountForm(noFee).find("[data-testid=payment-row-fee]").exists()).toBe(false);
   });
 
-  it("Payment instructions opens its sheet and saves the same payload as before", async () => {
+  it("Payment instructions opens its sheet and saves its fields", async () => {
     const w = mountForm();
     await w.find("[data-testid=payment-row-instructions]").trigger("click");
     expect(w.find("[data-sheet='Payment instructions']").exists()).toBe(true);
@@ -127,7 +139,7 @@ describe("Payment settings in the settings shape", () => {
     expect(w.emitted("updated")).toHaveLength(1);
   });
 
-  it("Processing fee opens its sheet and saves the same payload as before", async () => {
+  it("Processing fee opens its sheet and saves its fields", async () => {
     const w = mountForm();
     await w.find("[data-testid=payment-row-fee]").trigger("click");
     expect(w.find("[data-testid=payment-settings-fee-payer]").exists()).toBe(true);
@@ -136,7 +148,7 @@ describe("Payment settings in the settings shape", () => {
     expect(update).toHaveBeenCalledWith("o1", payload({ convenience_fee_payer: "community" }));
   });
 
-  it("Late fees open their sheet, switch inside it, and save the same payload as before", async () => {
+  it("Late fees open their sheet, switch inside it, and save through the collection-rules route", async () => {
     const w = mountForm();
     await w.find("[data-testid=payment-row-late]").trigger("click");
     expect(w.find("[data-sheet='Late fees']").exists()).toBe(true);
@@ -144,14 +156,15 @@ describe("Payment settings in the settings shape", () => {
     await w.find("#lateFeeRepeat").setValue("monthly");
     expect(w.find("[data-testid=late-fee-sentence]").text()).toContain("up to $100");
     await save(w);
-    expect(update).toHaveBeenCalledWith("o1", payload({ late_fee_repeat: "monthly", late_fee_cap: 100 }));
+    expect(rules).toHaveBeenCalledWith(...patched(lateRules({ late_fee_repeat: "monthly", late_fee_cap: 100 })));
+    expect(update).not.toHaveBeenCalled();
 
-    update.mockClear();
+    rules.mockClear();
     await w.find("[data-testid=payment-row-late]").trigger("click");
     await w.find("[data-testid=late-fee-switch]").trigger("click");
     expect(w.find("#lateFeeAmount").exists()).toBe(false);
     await save(w);
-    expect(update).toHaveBeenCalledWith("o1", expect.objectContaining({ late_fee_enabled: false }));
+    expect(rules.mock.calls[0]![1].body).toMatchObject({ late_fee_enabled: false });
   });
 
   it("a cancelled edit does not ride along with another group's save", async () => {

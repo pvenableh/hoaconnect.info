@@ -115,7 +115,7 @@ const handleSelectOrg = async (orgId: string) => {
   window.location.href = "/dashboard";
 };
 
-const handleManageSubscription = (orgId: string, slug: string) => {
+const handleManageSubscription = (orgId: string, _slug: string) => {
   // Navigate to subscription management for this org
   navigateTo(`/settings/subscription?org=${orgId}`);
 };

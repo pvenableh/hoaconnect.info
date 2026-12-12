@@ -17,7 +17,7 @@
 
 import type { SendPhase, SendProgressView } from "#core/shared/email/send-progress";
 import { defaultSalutations, mergeFieldGroups as sharedMergeFieldGroups } from "#core/shared/email/merge-fields";
-import type { HoaEmail, HoaEmailRecipient, HoaMember } from "#core/types/directus";
+import type { HoaEmail, HoaEmailRecipient } from "#core/types/directus";
 
 export type EmailType = "basic" | "alert" | "newsletter" | "announcement" | "reminder" | "notice";
 

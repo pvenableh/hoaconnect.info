@@ -10,7 +10,7 @@
  * - findUnknownTags(text): tags not in the shared registry.
  * - SAMPLE_MERGE_VALUES(org): realistic sample values for preview.
  */
-import type { HoaMember, HoaOrganization } from "#core/types/directus";
+import type { HoaOrganization } from "#core/types/directus";
 import { MERGE_FIELD_BY_KEY, MERGE_FIELD_REGISTRY, MERGE_TAG_RE, findUnknownTags, type MergeFieldGroup } from "#core/shared/email/merge-fields";
 import { residencyLabel } from "#core/shared/members/residency";
 import { vehicleName, vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";

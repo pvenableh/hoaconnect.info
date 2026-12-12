@@ -2550,3 +2550,29 @@ export function buildQuickbooksBackfillDoneEntry(input: {
     payload: { invoices, payments, waiting, company: input.company },
   };
 }
+
+/**
+ *   "Late fees changed by Pat Lee: late fee $25.00 → $50.00, grace period 15 → 10 days."
+ */
+export function buildCollectionRulesChangedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  /** One short phrase per changed rule ("grace period 15 → 10 days"). */
+  readonly changes: readonly string[];
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "collection_rules_changed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("collection_rules_changed"),
+    summary: `Late fees changed by ${input.actor.name}: ${input.changes.join(", ")}.`,
+    payload: { organization_name: input.organizationName, values: input.values },
+  };
+}

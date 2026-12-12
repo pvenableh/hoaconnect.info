@@ -124,7 +124,7 @@ interface TestEmailResult {
 }
 
 export default defineEventHandler(async (event) => {
-  const session = await requireUserSession(event);
+  await requireUserSession(event);
   const body = await readBody<TestEmailBody>(event);
 
   const { organizationId, emailId, testEmails, subject, subtitle, content, emailType, contentMode = "visual", greeting, salutation, includeBoardFooter = true, attachmentIds, emailClass: requestedClass } = body;
@@ -232,7 +232,7 @@ export default defineEventHandler(async (event) => {
     }));
 
     // Process file attachments if provided
-    let emailAttachments: EmailAttachment[] = [];
+    const emailAttachments: EmailAttachment[] = [];
     if (attachmentIds && attachmentIds.length > 0) {
       console.log(`[test.post] Processing ${attachmentIds.length} file attachment(s)`);
 

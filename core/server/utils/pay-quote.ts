@@ -30,7 +30,8 @@ import {
   type AheadMonths,
   type PlanPayAheadInput,
 } from "#core/shared/billing/pay-ahead";
-import type { BillableLink } from "#core/shared/billing/engine";
+import type { BillableLink, UnitFacts } from "#core/shared/billing/engine";
+import { deskFieldsOn, DESK_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
@@ -65,8 +66,14 @@ function aheadSpecs(orgId: string, today: string) {
     schedules: {
       collection: "payment_schedules",
       filter: { organization: { _eq: orgId }, status: { _eq: "active" } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "fund"],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "fund", ...(deskFieldsOn() ? DESK_SCHEDULE_FIELDS : [])],
       limit: 200,
+    },
+    units: {
+      collection: "hoa_units",
+      filter: { organization: { _eq: orgId } },
+      fields: ["id", "unit_number", "voting_weight", ...(deskFieldsOn() ? ["dues_rate"] : [])],
+      limit: -1,
     },
     funds: {
       collection: "finance_funds",
@@ -89,7 +96,17 @@ function aheadSpecs(orgId: string, today: string) {
   };
 }
 
-/** Links as the worker reads them: archived links and inactive members left out, every unit rates 1. */
+/** The units as the split reads them (billing/split.ts). */
+function unitFacts(rows: any[]): UnitFacts[] {
+  return rows.map((u) => ({
+    unitId: String(u.id),
+    label: String(u.unit_number ?? ""),
+    duesRateCents: u.dues_rate == null ? null : cents(Number(u.dues_rate)),
+    weight: u.voting_weight == null ? null : Number(u.voting_weight),
+  }));
+}
+
+/** Links as the worker reads them: archived links and inactive members left out. */
 function billableLinks(rows: any[]): BillableLink[] {
   return rows
     .filter((l) => l.status !== "archived" && idOf(l.member_id) && idOf(l.unit_id) && (typeof l.member_id !== "object" || l.member_id?.status == null || l.member_id.status === "active"))
@@ -101,7 +118,6 @@ function billableLinks(rows: any[]): BillableLink[] {
       ownership_percentage: l.ownership_percentage == null ? null : Number(l.ownership_percentage),
       is_primary_unit: l.is_primary_unit ?? null,
       member_type: l.member_type ?? null,
-      unit_rate: 1,
     }));
 }
 
@@ -180,6 +196,7 @@ export async function readPayContext(orgId: string, memberId: string, opts: { ah
             funds: (read.funds ?? []) as any[],
             links: billableLinks((read.links ?? []) as any[]),
             charges: (read.windowCharges ?? []) as any[],
+            units: unitFacts((read.units ?? []) as any[]),
             onTheirWayKeys: aheadKeysOnTheirWay((read.pending ?? []) as any[]),
           },
         }

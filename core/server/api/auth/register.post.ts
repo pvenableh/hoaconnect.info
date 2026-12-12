@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
       status: "active" as const,
       ...DIRECTUS_EMAIL_OFF,
     };
-    const newUser = await adminClient.request(createUser(newUserPayload));
+    await adminClient.request(createUser(newUserPayload));
 
     // Auto-login after registration
     const authClient = createDirectus(config.directus.url).with(rest());

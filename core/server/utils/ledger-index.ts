@@ -32,7 +32,7 @@ import { createHash } from "node:crypto";
 // Relative, not `#core/…`, and no Nitro auto-imports: this module runs inside
 // Nitro AND inside `scripts/backfill-ledger-embeddings.ts` under plain tsx,
 // where the Nuxt alias and the auto-import graph do not exist.
-import { embed, isRagConfigured, VOYAGE_MODEL } from "./voyage";
+import { embed, isRagConfigured } from "./voyage";
 import { chargeEmbeddingRest } from "./rag-ingest";
 import { embeddableLedgerText, type AskableEntry } from "../../shared/ai/ask";
 import { normalizeVisibility } from "../../shared/ledger/visibility";

@@ -18,7 +18,7 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2026-12-04T12:00:00Z");
 const WHO: DemoIdeaWho[] = ["tenant", "owner", "board", "team", "manager", "admin"];
 const PEOPLE = Object.fromEntries(
-  WHO.map((w, i) => [w, { user: `user-${w}`, member: `member-${w}`, name: `Name ${w}`, email: `${w}@example.test` } satisfies DemoPerson])
+  WHO.map((w, _i) => [w, { user: `user-${w}`, member: `member-${w}`, name: `Name ${w}`, email: `${w}@example.test` } satisfies DemoPerson])
 ) as Record<DemoIdeaWho, DemoPerson>;
 
 const plan = () => planDemoIdeas({ orgId: ORG, orgName: "Harborview Lofts", now: NOW, people: PEOPLE });

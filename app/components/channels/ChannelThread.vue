@@ -617,13 +617,13 @@ onBeforeUnmount(() => {
         <AppButton
           v-else
           variant="outline"
-          class="h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-xs min-[360px]:pl-2 min-[360px]:pr-3 lg:hidden"
+          class="chrome-back h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-base font-medium min-[360px]:pl-2 min-[360px]:pr-3.5 lg:hidden"
           aria-label="Back to Messages"
           title="Back to Messages"
           data-thread-back
           @click="emit('back')"
         >
-          <Icon name="lucide:chevron-left" class="w-4 h-4" />
+          <Icon name="lucide:chevron-left" class="size-[18px] shrink-0" />
           <span class="hidden min-[360px]:inline">Messages</span>
         </AppButton>
 

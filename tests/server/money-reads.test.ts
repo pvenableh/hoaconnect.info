@@ -138,7 +138,7 @@ const orgFilterOf = (route: string) => batches[0]?.[route]?.filter.organization;
 
 const ROUTES = {
   charges: "#core/server/api/org/money/charges.get",
-  schedules: "#core/server/api/org/money/schedules.get",
+  schedules: "#core/server/api/org/money/schedules/index.get",
   expenses: "#core/server/api/org/expenses/index.get",
 } as const;
 

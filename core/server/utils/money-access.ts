@@ -88,6 +88,32 @@ export async function moneyAccessFrom(event: H3Event, members: readonly any[], s
   };
 }
 
+const BILL_ONLY = "Only an admin or the Treasurer can change what owners are billed.";
+
+/**
+ * money:bill (D-22: an admin or the Treasurer office) from rows a route already
+ * read. 403 otherwise, 401 without a session.
+ */
+export async function requireMoneyBillFrom(event: H3Event, members: readonly any[], seats: readonly Seat[]): Promise<{ userId: string; isAdmin: boolean }> {
+  const hats = await orgHatsFrom(event, members, seats);
+  if (!hats.isAdmin && !capabilitiesFor(hats.offices).includes("money:bill")) {
+    throw createError({ statusCode: 403, message: BILL_ONLY });
+  }
+  return { userId: hats.userId, isAdmin: hats.isAdmin };
+}
+
+/** requireMoneyBillFrom for a route with no batch of its own. */
+export async function requireMoneyBill(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+  const session = await requireUserSession(event);
+  const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
+  if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  const [admin, seat] = await Promise.all([checkAdminAccess(event, orgId), getBoardSeatActor(event, orgId)]);
+  if (!admin.isAdmin && !(seat && capabilitiesFor([seat]).includes("money:bill"))) {
+    throw createError({ statusCode: 403, message: BILL_ONLY });
+  }
+  return { userId, isAdmin: !!admin.isAdmin };
+}
+
 /** moneyAccessFrom, 403 unless the caller may read the books. 401 without a session. */
 export async function requireMoneyReadFrom(event: H3Event, members: readonly any[], seats: readonly Seat[]): Promise<MoneyAccess> {
   const access = await moneyAccessFrom(event, members, seats);

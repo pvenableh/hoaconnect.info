@@ -135,7 +135,7 @@ export const useSelectedOrg = async () => {
                   selectedOrgId.value
                 );
               }
-            } catch (error) {
+            } catch {
               // Session not available during SSR is expected - this is normal, no action needed
               // Will be initialized from localStorage on client side or auto-selected
             }

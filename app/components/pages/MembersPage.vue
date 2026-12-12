@@ -690,7 +690,7 @@ const handleDelete = async (id: string) => {
     await refreshMembers();
     await recomputeCount();
     toast.success("Member deleted");
-  } catch (error) {
+  } catch {
     toast.error("Failed to delete member");
   }
 };

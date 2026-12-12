@@ -7,7 +7,7 @@ import { emailActivitySpecs } from "#core/server/utils/email-activity-reads";
  * Returns aggregated stats for the last 7 days
  */
 export default defineEventHandler(async (event) => {
-  const session = await requireUserSession(event);
+  await requireUserSession(event);
   const query = getQuery(event);
   const organizationId = query.organizationId as string;
 

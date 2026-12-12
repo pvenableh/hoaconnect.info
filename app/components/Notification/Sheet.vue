@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Sheet, SheetDescription } from "@/components/ui/sheet";
-import type { UnifiedNotification } from "#core/app/composables/useNotifications";
 import type { HoaAnnouncement } from "#core/types/directus";
 import { notificationTargetPath } from "#core/shared/notifications/grouping";
 import { IDEA_REPORTS_ADMIN_PATH } from "#core/shared/notifications/bell";

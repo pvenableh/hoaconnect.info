@@ -416,6 +416,11 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // transactions they split already do.
   direct("finance_funds", "Funds", BOTH),
   direct("payment_allocations", "Payment allocations", BOTH),
+  // Phase 4 (docs/spec-payments-desk.md §7.2, §21): payouts to the bank, and
+  // the opening balances a community started its books from.
+  direct("stripe_payouts", "Payouts", BOTH),
+  direct("books_openings", "Opening balances", BOTH),
+  direct("opening_adjustments", "Opening balance adjustments", BOTH),
   direct("fund_transfers", "Fund transfers", BOTH),
   // Money approvals (docs/spec-money-approvals.md). Whether spending was
   // approved is owners' to see, as the ledger's `expense_approved` is; who

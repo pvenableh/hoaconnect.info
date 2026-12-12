@@ -48,13 +48,18 @@
  *      NUXT_VAPID_SUBJECT, DEMO_ALLOW_EMAIL.
  */
 
-import { createDirectus, rest, staticToken, readItems, createItem, createItems, updateItem, readUsers, deleteItem } from "@directus/sdk";
+import { createDirectus, rest, staticToken, readItems, createItem, createItems, createNotification, updateItem, updateUser, readUsers, deleteItem } from "@directus/sdk";
 import Stripe from "stripe";
 import webpush from "web-push";
 // Reused app modules — imported by RELATIVE path (the `#core` alias is Nuxt-only).
 import {
   chargesDueForPeriod,
   existingScheduleKeys,
+  scheduleGroupOf,
+  splitsByOwner,
+  type UnitFacts,
+  periodLabel,
+  periodsFor,
   scheduleLinks,
   type ScheduleChargeRow,
   lateFeesToApply,
@@ -76,6 +81,7 @@ import type { CardFunding, Quote } from "../core/shared/billing/quote";
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
+import { deskFieldsOn, DESK_SCHEDULE_FIELDS } from "../core/shared/billing/desk-fields";
 import { duesDedupeKey } from "../core/shared/billing/pay-ahead";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
 import {
@@ -131,6 +137,7 @@ const AS_OF = opt("--as-of") || localDate(TZ, new Date());
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
 // The platform default; each community's own mode wins (spec-payments-exact §7).
+const HOA_ADMIN_ROLE = process.env.NUXT_PUBLIC_DIRECTUS_ROLE_HOA_ADMIN || "38494e81-9b49-4c64-a197-fcb8097cd433";
 const STRIPE_LIVE = (process.env.BILLING_STRIPE_MODE || "").toLowerCase() === "live";
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 const FROM_EMAIL = process.env.FROM_EMAIL || "noreply@hoaconnect.info";
@@ -270,20 +277,89 @@ interface RunCounts {
 
 // ── 1. Generate ─────────────────────────────────────────────────────────────
 
-/**
- * Links for a schedule (engine.ts `scheduleLinks`: audience and legacy member).
- *
- * `unit_rate` for per_unit_rate schedules: hoa_units carries no rate field
- * yet, so every unit rates 1 (the schedule amount, per unit). Adding a unit
- * field is a schema change; the worker will read it from here once it exists.
- */
+/** Links for a schedule (engine.ts `scheduleLinks`: audience and legacy member). */
 const linksFor = (schedule: any, links: BillableLink[]): BillableLink[] => scheduleLinks(schedule, links);
 
 function existingKeysFor(charges: ChargeRow[], schedulesById: Map<string, any>): Set<string> {
-  return existingScheduleKeys(charges as ScheduleChargeRow[], (sid) => schedulesById.get(sid)?.amount_source === "ownership_pct");
+  return existingScheduleKeys(charges as ScheduleChargeRow[], (sid) => splitsByOwner(schedulesById.get(sid) ?? {}));
 }
 
-async function generate(org: OrgRow, schedules: any[], funds: any[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
+interface LeftOut {
+  reason: "no_rate" | "no_weight" | "no_owner";
+  unitIds: string[];
+  periodKey: string;
+  /** The whole period was refused, not only the named units. */
+  refused: boolean;
+}
+
+/**
+ * A unit a dues schedule could not bill: logged every run, and told to the
+ * treasurer (admins when the seat is empty) once per schedule per period,
+ * remembered in `payment_schedules.metadata.split_told`
+ * (docs/spec-payments-desk.md §3.3).
+ */
+async function tellSplitProblems(org: OrgRow, schedule: any, units: UnitFacts[], left: LeftOut[]): Promise<void> {
+  if (!left.length) return;
+  const labels = new Map(units.map((u) => [u.unitId, u.label]));
+  const told: Record<string, boolean> = { ...(metadataOf(schedule.metadata).split_told as Record<string, boolean> | undefined) };
+  const periods = periodsFor({ ...schedule, amount: Number(schedule.amount) }, AS_OF);
+  for (const l of left) {
+    const period = periods.find((p) => p.key === l.periodKey);
+    const what = period ? periodLabel(period.start, period.end) : l.periodKey;
+    const names = l.unitIds.map((u) => `Unit ${labels.get(u) || u}`).join(", ");
+    const why = l.reason === "no_rate" ? "no dues rate" : "no percentage interest";
+    const message = l.refused
+      ? `${what} "${schedule.title}" was not billed: ${names} ${l.unitIds.length === 1 ? "has" : "have"} ${why}.`
+      : `${what} "${schedule.title}" skipped ${names}: ${l.unitIds.length === 1 ? "it has" : "they have"} ${why}.`;
+    console.log(`   ${message}`);
+    // Without the column (before the apply) there is nowhere to remember the telling, so only the log says it.
+    if (!deskFieldsOn() || told[l.periodKey]) continue;
+    await tellTreasurer(org, "Dues left out", message);
+    told[l.periodKey] = true;
+    await patch("payment_schedules", schedule.id, { metadata: { ...metadataOf(schedule.metadata), split_told: told } });
+  }
+}
+
+/** A bell, push and email to the treasurer, or to the admins when the seat is empty. */
+async function tellTreasurer(org: OrgRow, subject: string, message: string): Promise<void> {
+  let ids = await treasurerUserIds(org.id);
+  if (!ids.length) {
+    const admins = await items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" }, role: { _eq: HOA_ADMIN_ROLE } }, fields: ["user"] });
+    ids = [...new Set(admins.map((m) => id(m.user)).filter((x): x is string => !!x))];
+  }
+  if (!ids.length) return console.log("   no treasurer or admin to tell");
+  if (DRY_RUN) return console.log(`   would tell ${ids.length} treasurer/admin(s): ${message}`);
+  const users = (await directus.request(readUsers({ filter: { id: { _in: ids } }, fields: ["id", "email", "notification_preferences", "email_notifications"] as never }))) as any[];
+  for (const u of users) {
+    try {
+      if (bellAllowed(u.notification_preferences, "payment")) {
+        // Directus emails every new notification row to a user still set to it; the app's switch is `_email`.
+        if (u.email_notifications) await directus.request(updateUser(u.id, { email_notifications: false } as never));
+        await directus.request(createNotification({ recipient: u.id, subject, message }));
+        await pushToUser(u.id, { title: subject, body: message });
+      }
+      if (u.email && SENDGRID_API_KEY && emailMasterOn(u.notification_preferences)) {
+        const branding = resolveEmailBranding(org as any, null, { appUrl: APP_URL });
+        const sender = resolveSender(org as any, "transactional");
+        const base = { organization: org as any, subject, content: `<p style="margin:0">${esc(message)}</p>`, emailType: "notice", directusUrl: DIRECTUS_URL } as any;
+        await sendViaSendgrid({
+          to: u.email,
+          from: { email: sender.fromAddress || FROM_EMAIL, name: sender.fromName || FROM_NAME },
+          replyTo: sender.replyTo ? { email: sender.replyTo.email } : undefined,
+          subject,
+          html: buildEmailHtml({ ...base, appUrl: APP_URL, headerText: branding.headerText, footerImage: branding.footerImage, homepageUrl: branding.homepageUrl }),
+          text: buildEmailText(base),
+          orgId: org.id,
+          sandbox: org.payments_test_mode === true,
+        });
+      }
+    } catch (e) {
+      console.warn(`   could not tell ${u.id}: ${(e as Error).message}`);
+    }
+  }
+}
+
+async function generate(org: OrgRow, schedules: any[], funds: any[], units: UnitFacts[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
   const schedulesById = new Map(schedules.map((s) => [s.id, s]));
   const existingKeys = existingKeysFor(charges, schedulesById);
   const inserted: ChargeRow[] = [];
@@ -297,7 +373,16 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
       continue;
     }
     const schedule: ScheduleLike = { ...s, amount: Number(s.amount) };
-    const drafts: ChargeDraft[] = chargesDueForPeriod(schedule, linksFor(s, links), AS_OF, { existingKeys });
+    const left: LeftOut[] = [];
+    const drafts: ChargeDraft[] = chargesDueForPeriod(schedule, linksFor(s, links), AS_OF, {
+      existingKeys,
+      units,
+      group: scheduleGroupOf(s, schedules),
+      onSkip: (refusal, periodKey, refused) => {
+        if (refusal.reason !== "no_owner") left.push({ ...refusal, periodKey, refused });
+      },
+    });
+    await tellSplitProblems(org, s, units, left);
     if (!drafts.length) continue;
 
     let newest = s.last_generated_period ?? "";
@@ -947,12 +1032,13 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const counts: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
   console.log(`\n🏘  ${org.name ?? org.slug} (${org.slug})${org.is_demo ? " [demo]" : ""}`);
 
-  const [schedules, funds, memberRows, linkRows, chargeRows, qbLeads] = await Promise.all([
+  const [schedules, funds, unitRows, memberRows, linkRows, chargeRows, qbLeads] = await Promise.all([
     items("payment_schedules", {
       filter: { organization: { _eq: org.id } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund"],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund", ...(deskFieldsOn() ? [...DESK_SCHEDULE_FIELDS, "metadata"] : [])],
     }),
     items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "kind", "status", "date_created"] }),
+    items("hoa_units", { filter: { organization: { _eq: org.id } }, fields: ["id", "unit_number", "voting_weight", ...(deskFieldsOn() ? ["dues_rate"] : [])] }),
     items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" } }, fields: ["id", "first_name", "last_name", "email", "user", "email_bounced"] }),
     items("hoa_member_units", {
       // Status is filtered here, not in the query: `_neq` never matches a NULL.
@@ -977,7 +1063,6 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
       ownership_percentage: l.ownership_percentage == null ? null : Number(l.ownership_percentage),
       is_primary_unit: l.is_primary_unit,
       member_type: l.member_type,
-      unit_rate: 1,
     }))
     .filter((l) => l.member && l.unit && members.has(l.member));
   const charges: ChargeRow[] = chargeRows.filter((c) => c.status !== "canceled").map((c) => ({ ...c, member: id(c.member)!, unit: id(c.unit), amount: c.amount == null ? null : Number(c.amount), amount_remaining: c.amount_remaining == null ? null : Number(c.amount_remaining) }));
@@ -995,7 +1080,13 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
     console.log("   QuickBooks leads this community: no charges generated, no credit applied, no late fees, no autopay, no reminders");
     return counts;
   }
-  const generated = await generate(org, schedules, funds, links, charges, counts);
+  const units: UnitFacts[] = unitRows.map((u) => ({
+    unitId: u.id,
+    label: String(u.unit_number ?? ""),
+    duesRateCents: u.dues_rate == null ? null : Math.round(Number(u.dues_rate) * 100),
+    weight: u.voting_weight == null ? null : Number(u.voting_weight),
+  }));
+  const generated = await generate(org, schedules, funds, units, links, charges, counts);
   charges.push(...generated);
   await applyHeldCredit(org, funds, charges);
   // Bank payments still clearing (`pending`, spec-payments-exact §3): their charges get no late fee and no autopay.

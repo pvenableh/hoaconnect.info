@@ -9,7 +9,6 @@ import Image from "@tiptap/extension-image";
 import { Mention } from "@tiptap/extension-mention";
 import { Plugin } from "@tiptap/pm/state";
 import { leaveEditor, passEscape } from "#core/shared/escape-passthrough";
-import type { DirectusUser } from "#core/types/directus";
 import type { PickedFile, StorageSource } from "#core/app/composables/useOrgStorage";
 import { toast } from "vue-sonner";
 import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitPhoto, isPhoto } from "#core/app/utils/photo-upload";

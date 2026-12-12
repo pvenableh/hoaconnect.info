@@ -15,7 +15,7 @@ import {
   type ReminderSender,
   type ReminderStore,
 } from "#core/server/utils/reminders";
-import { REMINDER_RULES, resolveReminderSettings, type ResolvedReminderSettings } from "#core/shared/reminders/settings";
+import { REMINDER_RULES, type ResolvedReminderSettings } from "#core/shared/reminders/settings";
 import type { ReminderSnapshot } from "#core/shared/reminders/rules";
 import type { ComposedReminder } from "#core/shared/reminders/messages";
 

@@ -13,7 +13,8 @@
  * a racing worker run makes no second charge.
  */
 import { createItem, readItems } from "@directus/sdk";
-import { chargeKey, periodLabel } from "#core/shared/billing/engine";
+import { chargeKey, periodLabel, splitsByOwner } from "#core/shared/billing/engine";
+import { deskFieldsOn } from "#core/shared/billing/desk-fields";
 import { duesDedupeKey, entryKey, payAheadFromMetadata } from "#core/shared/billing/pay-ahead";
 import { fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { operatingFundId } from "#core/server/utils/funds";
@@ -28,6 +29,8 @@ interface ScheduleRow {
   title?: string | null;
   fund?: unknown;
   amount_source?: string | null;
+  split_method?: string | null;
+  co_owner_split?: string | null;
 }
 
 interface ExistingRow {
@@ -72,14 +75,14 @@ export async function postPayAhead(
     directus.request(
       readItems("payment_schedules" as never, {
         filter: { organization: { _eq: input.orgId }, id: { _in: scheduleIds } },
-        fields: ["id", "title", "fund", "amount_source"],
+        fields: ["id", "title", "fund", "amount_source", ...(deskFieldsOn() ? ["split_method", "co_owner_split"] : [])],
         limit: -1,
       } as any),
     ) as Promise<ScheduleRow[] | null>,
     read(),
   ]);
   const byId = new Map((schedules ?? []).map((s) => [String(s.id), s]));
-  const split = (sid: string) => byId.get(sid)?.amount_source === "ownership_pct";
+  const split = (sid: string) => splitsByOwner(byId.get(sid) ?? {});
   // The worker's key of each existing month, and the row behind it.
   const found = new Map<string, ExistingRow>();
   for (const r of existing) {

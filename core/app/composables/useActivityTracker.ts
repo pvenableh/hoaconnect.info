@@ -13,7 +13,7 @@
 
 import type { RawActivityEvent, ActivityEventType } from "#core/shared/activity/events";
 
-let queue: RawActivityEvent[] = [];
+const queue: RawActivityEvent[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let sessionId: string | null = null;
 

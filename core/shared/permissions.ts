@@ -40,6 +40,7 @@ export type Capability =
   | "milestone:approve"
   | "money:read"
   | "money:enter"
+  | "money:bill"
   | "responsibilities:read"
   | "directory:read"
   | "documents:read"
@@ -137,6 +138,11 @@ export const CAPABILITY_MATRIX: Record<Capability, Actor[]> = {
   // manager with the `projects` grant enters too (resolveCapabilities).
   "money:read": ["board_president", "board_vp", "board_treasurer", "board_secretary", "board_member"],
   "money:enter": ["board_president", "board_vp", "board_treasurer", "board_secretary", "board_member"],
+
+  // Deciding what owners are billed (docs/spec-payments-desk.md §8, D-22):
+  // dues schedules, unit rates, bulk charges. An admin and the Treasurer.
+  // Every such write is a route; no Directus permission carries it.
+  "money:bill": ["board_treasurer"],
 
   // The responsibilities register (plan §3.4): every board seat reads all of it,
   // history included. Editing comes from admin or the manager grant

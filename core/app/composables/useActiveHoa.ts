@@ -36,7 +36,7 @@ export const useActiveHoa = () => {
       activeHoa.value = response || null;
 
       return activeHoa.value;
-    } catch (error) {
+    } catch {
       console.error("No HOA found for slug:", slug);
       activeHoa.value = null;
       return null;

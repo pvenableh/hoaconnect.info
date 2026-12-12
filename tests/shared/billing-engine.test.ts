@@ -165,13 +165,47 @@ describe("chargesDueForPeriod", () => {
     expect(d.map((x) => x.amount).sort()).toEqual([150.5, 150.5]);
   });
 
-  it("per_unit_rate multiplies the schedule amount by the link's unit rate", () => {
-    const d = chargesDueForPeriod(
-      schedule({ amount_source: "per_unit_rate", amount: 0.5 }),
-      [link({ unit_rate: 1200 })],
-      "2026-01-01",
-    );
-    expect(d[0].amount).toBe(600);
+  it("an old per_unit_rate row, not yet rewritten, bills the amount per unit", () => {
+    const d = chargesDueForPeriod(schedule({ amount_source: "per_unit_rate", amount: 300 }), [link()], "2026-01-01");
+    expect(d[0]!.amount).toBe(300);
+  });
+
+  const units = [
+    { unitId: "u1", label: "1", duesRateCents: 32000, weight: 60 },
+    { unitId: "u2", label: "2", duesRateCents: null, weight: 40 },
+  ];
+  const two = [link(), link({ member: "m2", unit: "u2" })];
+
+  it("unit_rate bills each unit its rate for the months in the period, and reports the one with none", () => {
+    const skipped: unknown[] = [];
+    const d = chargesDueForPeriod(schedule({ split_method: "unit_rate", amount: 0, cadence: "quarterly" }), two, "2026-01-01", {
+      units,
+      onSkip: (r, period, refused) => skipped.push([r.reason, r.unitIds, period, refused]),
+    });
+    expect(d.map((x) => [x.unit, x.amount])).toEqual([["u1", 960]]);
+    expect(skipped).toEqual([["no_rate", ["u2"], "2026-01", false]]);
+  });
+
+  it("a unit_rate group splits each unit's rate by the funds' shares, to the cent", () => {
+    const group = [
+      { scheduleId: "sch1", fundId: "op", bps: 6667 },
+      { scheduleId: "sch2", fundId: "res", bps: 3333 },
+    ];
+    const run = (id: string) =>
+      chargesDueForPeriod(schedule({ id, split_method: "unit_rate", amount: 0 }), [link()], "2026-01-01", { units, group })[0]!;
+    expect(run("sch1").amount).toBe(213.34);
+    expect(run("sch2").amount).toBe(106.66);
+    expect(run("sch1").dueDate).toBe(run("sch2").dueDate);
+  });
+
+  it("percent_interest refuses the whole period while a billed unit has no interest", () => {
+    const skipped: unknown[] = [];
+    const d = chargesDueForPeriod(schedule({ split_method: "percent_interest", amount: 1000 }), two, "2026-01-01", {
+      units: [units[0]!, { ...units[1]!, weight: null }],
+      onSkip: (r, _p, refused) => skipped.push([r.reason, r.unitIds, refused]),
+    });
+    expect(d).toEqual([]);
+    expect(skipped).toEqual([["no_weight", ["u2"], true]]);
   });
 
   it("is idempotent on re-run: existing keys and last_generated_period suppress drafts", () => {

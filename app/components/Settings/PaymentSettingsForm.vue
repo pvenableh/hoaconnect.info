@@ -326,22 +326,35 @@ const saveChanges = async () => {
   isSaving.value = true;
 
   try {
-    const updated = await updateOrganization(props.organization.id, {
-      payment_instructions: form.value.paymentInstructions,
-      late_fee_enabled: form.value.lateFeeEnabled,
-      late_fee_amount: form.value.lateFeeAmount,
-      late_fee_kind: form.value.lateFeeKind,
-      late_fee_repeat: form.value.lateFeeRepeat,
-      late_fee_cap: capOf(form.value.lateFeeCap),
-      payment_grace_period_days: form.value.gracePeriodDays,
-      ...(feeFieldExists.value ? { convenience_fee_payer: form.value.feePayer } : {}),
-    });
+    let next: HoaOrganization = props.organization;
+    // The collection rules are written only through their route (audited, and refused while QuickBooks leads).
+    if (sheet.value === "late") {
+      const rules = await $fetch<Partial<HoaOrganization>>("/api/org/money/collection-rules", {
+        method: "PATCH",
+        body: {
+          orgId: props.organization.id,
+          late_fee_enabled: form.value.lateFeeEnabled,
+          late_fee_amount: Number(form.value.lateFeeAmount) || 0,
+          late_fee_kind: form.value.lateFeeKind,
+          late_fee_repeat: form.value.lateFeeRepeat,
+          late_fee_cap: capOf(form.value.lateFeeCap),
+          payment_grace_period_days: Number(form.value.gracePeriodDays) || 0,
+        },
+      });
+      next = { ...next, ...rules };
+    } else {
+      const updated = await updateOrganization(props.organization.id, {
+        payment_instructions: form.value.paymentInstructions,
+        ...(feeFieldExists.value ? { convenience_fee_payer: form.value.feePayer } : {}),
+      });
+      next = { ...next, ...updated };
+    }
 
-    emit("updated", { ...props.organization, ...updated });
+    emit("updated", next);
     sheet.value = null;
   } catch (error: any) {
     console.error("Failed to save payment settings:", error);
-    toast.error(error.message || "Failed to save payment settings");
+    toast.error(error?.data?.message || error.message || "Failed to save payment settings");
   } finally {
     isSaving.value = false;
   }

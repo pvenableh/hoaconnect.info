@@ -1388,7 +1388,7 @@ const onCard3DLeave = (cardId: string) => {
   card.style.transform = "perspective(1000px) rotateX(0) rotateY(0) scale(1)";
 };
 
-const onPricingHover = (event: MouseEvent, index: string | number) => {
+const onPricingHover = (event: MouseEvent, _index: string | number) => {
   isHovering.value = true;
   const target = event.currentTarget as HTMLElement;
   const rect = target.getBoundingClientRect();
@@ -1398,7 +1398,7 @@ const onPricingHover = (event: MouseEvent, index: string | number) => {
   target.style.setProperty("--mouse-y", `${y}%`);
 };
 
-const onPricingLeave = (index: string | number) => {
+const onPricingLeave = (_index: string | number) => {
   isHovering.value = false;
 };
 

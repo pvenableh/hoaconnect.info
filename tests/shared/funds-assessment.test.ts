@@ -11,7 +11,7 @@ const per = (r: ReturnType<typeof planAssessment>) => r.perUnit.map((p) => p.cen
 
 describe("planAssessment", () => {
   it("equal: same share per unit, the responsible owner pays, remainder to the first unit", () => {
-    const r = planAssessment({ totalCents: 10000, method: "equal", units: [unit("u1", [["a"], ["a2"]]), unit("u2", [["b"]]), unit("u3", [["c"]])], installments: one });
+    const r = planAssessment({ totalCents: 10000, splitMethod: "equal", coOwnerSplit: "primary", units: [unit("u1", [["a"], ["a2"]]), unit("u2", [["b"]]), unit("u3", [["c"]])], installments: one });
     expect(per(r)).toEqual([3334, 3333, 3333]);
     expect(r.charges.map((c) => [c.memberId, c.amountCents])).toEqual([
       ["a", 3334],
@@ -21,15 +21,23 @@ describe("planAssessment", () => {
     expect(r.totalCents).toBe(10000);
   });
 
-  it("per_unit_rate: weighted by rate, missing rate counts as 1", () => {
-    const r = planAssessment({ totalCents: 40000, method: "per_unit_rate", units: [unit("u1", [["a"]], { rate: 3 }), unit("u2", [["b"]])], installments: one });
+  it("unit_rate: weighted by dues rate; a home with none is left out and listed", () => {
+    const r = planAssessment({
+      totalCents: 40000,
+      splitMethod: "unit_rate",
+      coOwnerSplit: "primary",
+      units: [unit("u1", [["a"]], { duesRateCents: 30000 }), unit("u2", [["b"]], { duesRateCents: 10000 }), unit("u3", [["c"]])],
+      installments: one,
+    });
     expect(per(r)).toEqual([30000, 10000]);
+    expect(r.noRateUnits).toEqual(["u3"]);
   });
 
-  it("ownership_pct: by percentage interest, owners split within the unit", () => {
+  it("percent_interest: by percentage interest; ownership splits within the unit", () => {
     const r = planAssessment({
       totalCents: 100000,
-      method: "ownership_pct",
+      splitMethod: "percent_interest",
+      coOwnerSplit: "ownership",
       units: [unit("u1", [["a", 50], ["a2", 50]], { percentageInterest: 60 }), unit("u2", [["b"]], { percentageInterest: 40 })],
       installments: one,
     });
@@ -41,15 +49,16 @@ describe("planAssessment", () => {
     ]);
   });
 
-  it("ownership_pct: a missing percentage interest falls back to equal", () => {
-    const r = planAssessment({ totalCents: 1000, method: "ownership_pct", units: [unit("u1", [["a"]], { percentageInterest: 90 }), unit("u2", [["b"]])], installments: one });
-    expect(per(r)).toEqual([500, 500]);
+  it("percent_interest: a missing percentage interest refuses the run", () => {
+    const r = planAssessment({ totalCents: 1000, splitMethod: "percent_interest", coOwnerSplit: "primary", units: [unit("u1", [["a"]], { percentageInterest: 90 }), unit("u2", [["b"]])], installments: one });
+    expect(r.refused).toEqual({ reason: "no_weight", unitIds: ["u2"] });
+    expect(r.charges).toEqual([]);
   });
 
   it("installments sum to each unit's share; cent remainders to the first installment", () => {
     const r = planAssessment({
       totalCents: 100000,
-      method: "equal",
+      splitMethod: "equal", coOwnerSplit: "primary",
       units: [unit("u1", [["a"]]), unit("u2", [["b"]]), unit("u3", [["c"]])],
       installments: [
         { dueDate: "2027-01-01", share: 1 },
@@ -71,8 +80,9 @@ describe("planAssessment", () => {
   it("total check: charges always sum to the total; unbillable units are listed, not charged", () => {
     const r = planAssessment({
       totalCents: 4000001,
-      method: "per_unit_rate",
-      units: [unit("u1", [["a"]], { rate: 1.3 }), unit("u2", [["b"]], { rate: 0.7 }), unit("u3", [["c"]], { rate: 2.11 }), unit("empty", [])],
+      splitMethod: "unit_rate",
+      coOwnerSplit: "primary",
+      units: [unit("u1", [["a"]], { duesRateCents: 130 }), unit("u2", [["b"]], { duesRateCents: 70 }), unit("u3", [["c"]], { duesRateCents: 211 }), unit("empty", [])],
       installments: [
         { dueDate: "2027-01-01", share: 0.25 },
         { dueDate: "2027-02-01", share: 0.75 },
@@ -85,12 +95,12 @@ describe("planAssessment", () => {
 
   it("tenants are not billed", () => {
     const u: AssessUnit = { unitId: "u1", links: [{ member: "t", unit: "u1", member_type: "tenant" }, { member: "o", unit: "u1" }] };
-    expect(planAssessment({ totalCents: 500, method: "equal", units: [u], installments: one }).charges.map((c) => c.memberId)).toEqual(["o"]);
+    expect(planAssessment({ totalCents: 500, splitMethod: "equal", coOwnerSplit: "primary", units: [u], installments: one }).charges.map((c) => c.memberId)).toEqual(["o"]);
   });
 
   it("refuses a bad total or no installments", () => {
-    expect(() => planAssessment({ totalCents: 0, method: "equal", units: [], installments: one })).toThrow();
-    expect(() => planAssessment({ totalCents: 10.5, method: "equal", units: [], installments: one })).toThrow();
-    expect(() => planAssessment({ totalCents: 100, method: "equal", units: [], installments: [] })).toThrow();
+    expect(() => planAssessment({ totalCents: 0, splitMethod: "equal", coOwnerSplit: "primary", units: [], installments: one })).toThrow();
+    expect(() => planAssessment({ totalCents: 10.5, splitMethod: "equal", coOwnerSplit: "primary", units: [], installments: one })).toThrow();
+    expect(() => planAssessment({ totalCents: 100, splitMethod: "equal", coOwnerSplit: "primary", units: [], installments: [] })).toThrow();
   });
 });

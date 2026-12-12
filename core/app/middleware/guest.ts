@@ -1,4 +1,4 @@
-export default defineNuxtRouteMiddleware((to, from) => {
+export default defineNuxtRouteMiddleware(() => {
   const { loggedIn } = useUserSession()
   
   // If user is logged in, redirect to dashboard

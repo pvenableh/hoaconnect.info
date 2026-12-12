@@ -322,7 +322,7 @@ export function resolveEmailFonts(settings?: BlockSetting | null): ResolvedEmail
 /**
  * Get the default greeting template for an organization
  */
-export function getDefaultGreeting(orgName: string): string {
+export function getDefaultGreeting(_orgName: string): string {
   return `Hello {{first_name}},`;
 }
 

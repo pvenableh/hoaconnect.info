@@ -7,7 +7,7 @@
  * Run with: npx tsx scripts/fix-permissions.ts
  */
 
-import { createDirectus, rest, staticToken, readItems, createItem, updateItem, deleteItems } from "@directus/sdk";
+import { createDirectus, rest, staticToken, readItems, createItem, updateItem } from "@directus/sdk";
 
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;

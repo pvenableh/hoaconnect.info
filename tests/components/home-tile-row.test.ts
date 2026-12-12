@@ -4,7 +4,6 @@
  * badge (44 × 44) is Delete's, Done is Escape's. Links are off while editing,
  * and the catalog's Add buttons are off at the cap.
  */
-/* eslint-disable vue/one-component-per-file -- test doubles for NuxtLink, the sheet and the menu */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { readFileSync } from "node:fs";
