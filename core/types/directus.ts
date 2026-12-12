@@ -225,6 +225,37 @@ export interface AiWallet {
 	date_updated?: string | null;
 }
 
+export interface AutopayAuthorization {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The owner who agreed. */
+	member?: HoaMember | string | null;
+	/** @description Who agreed, as named then. Kept if the member is deleted. */
+	member_name?: string | null;
+	/** @description The method at sign-up. */
+	payment_method?: PaymentMethod | string | null;
+	/** @description The method in words, kept after it is removed. @required */
+	method_label: string;
+	/** @description What autopay may pay. @required */
+	scope: 'dues' | 'all';
+	/** @description The most autopay may charge in a calendar month. Empty: none. */
+	ceiling?: number | null;
+	/** @description The exact words the owner agreed to. @required */
+	text: string;
+	/** @description Which wording it was. @required */
+	text_version: string;
+	/** @description When the owner agreed. @required */
+	authorized_at: string;
+	/** @description When it stopped. Empty: in force. */
+	ended_at?: string | null;
+	/** @description Why it stopped. */
+	ended_by?: 'owner' | 'method_removed' | 'staff' | 'member_left' | null;
+	/** @description Stripe's mode at sign-up, as payment_transactions. */
+	livemode?: boolean | null;
+}
+
 export interface BankAccount {
 	/** @primaryKey */
 	id: string;
@@ -1953,6 +1984,8 @@ export interface HoaMember {
 	active_in?: string | null;
 	/** @description active_in, unless the member's posting is paused (hoa_member_restrictions), else null. Written only by /api/internal/sync-admin-scope; the HOA Member policy scopes comments, reactions and reports with it. */
 	posts_in?: string | null;
+	/** @description This member's AI override: { "*" or surface: "allow" | "deny" }. Null = inherit. Written only by the app's server routes. */
+	ai_access?: Record<string, any> | null;
 	units?: HoaMemberUnit[] | string[];
 	vehicles?: HoaVehicle[] | string[];
 	pets?: HoaPet[] | string[];
@@ -2124,6 +2157,8 @@ export interface HoaOrganization {
 	returned_payment_fee?: number | null;
 	/** @description Stripe runs in test mode for this community. Platform operator only, through the ops console. */
 	payments_test_mode?: boolean;
+	/** @description Who can use each AI surface: { v, audiences, member_monthly_credits }. Null = defaults. Written only by the app's server routes. */
+	ai_access?: Record<string, any> | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
@@ -4081,6 +4116,7 @@ export interface Schema {
 	ai_notice_history: AiNoticeHistory[];
 	ai_transactions: AiTransaction[];
 	ai_wallets: AiWallet[];
+	autopay_authorizations: AutopayAuthorization[];
 	bank_accounts: BankAccount[];
 	bank_transactions: BankTransaction[];
 	billing_account_members: BillingAccountMember[];
@@ -4252,6 +4288,7 @@ export enum CollectionNames {
 	ai_notice_history = 'ai_notice_history',
 	ai_transactions = 'ai_transactions',
 	ai_wallets = 'ai_wallets',
+	autopay_authorizations = 'autopay_authorizations',
 	bank_accounts = 'bank_accounts',
 	bank_transactions = 'bank_transactions',
 	billing_account_members = 'billing_account_members',
