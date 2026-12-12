@@ -14,7 +14,8 @@
  */
 import { getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
 import { toast } from "vue-sonner";
-import { createDeferredQueue, UNDO_WINDOW_MS } from "#core/shared/undo/deferred-commit";
+import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
+import { showUndoToast } from "#core/app/utils/undo-toast";
 import type { CommentReport } from "#core/app/composables/useModeration";
 
 export type ModerationVerb = "hide" | "keep";
@@ -65,16 +66,8 @@ export function useModerationQuickActions(opts: {
         release(r.id);
       }
     });
-    toast(words, {
-      duration: UNDO_WINDOW_MS,
-      action: {
-        label: "Undo",
-        // Inside the window: nothing was written, the report comes back. Past it: already saved.
-        onClick: () => {
-          if (handle.undo()) release(r.id);
-        },
-      },
-    });
+    // Inside the window: nothing was written, the report comes back. Past it: the toast is gone, or says so.
+    showUndoToast(words, { handle, onUndone: () => release(r.id), tooLate: verb === "hide" ? "The comment was already hidden." : "The report was already kept." });
   }
 
   const hide = (r: CommentReport) => act(r, "hide", "Comment hidden");

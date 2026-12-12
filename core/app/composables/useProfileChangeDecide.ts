@@ -13,7 +13,8 @@
  * addresses, vehicles, pets and reported leases.
  */
 import { toast } from "vue-sonner";
-import { createDeferredQueue, UNDO_WINDOW_MS } from "#core/shared/undo/deferred-commit";
+import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
+import { showUndoToast } from "#core/app/utils/undo-toast";
 import { changeLine, memberName, type ChangeRequestRow } from "#core/shared/units/profile-change-summary";
 
 type DecideResult = { success: boolean; status: string; lease?: { tenant: string; tenantName: string; unitNumber: string | null } };
@@ -78,17 +79,8 @@ export function useProfileChangeDecide(opts: { orgId: MaybeRefOrGetter<string | 
         toast.error(e?.data?.message || "Couldn't approve");
       }
     });
-    toast(`Approved: ${memberName(r)}`, {
-      description: changeLine(r),
-      duration: UNDO_WINDOW_MS,
-      action: {
-        label: "Undo",
-        // Inside the window nothing was written: the row comes back as it was.
-        onClick: () => {
-          if (handle.undo()) drop(held, r.id);
-        },
-      },
-    });
+    // Inside the window nothing was written: the row comes back as it was.
+    showUndoToast(`Approved: ${memberName(r)}`, { handle, description: changeLine(r), onUndone: () => drop(held, r.id), tooLate: "The change was already approved." });
   }
 
   async function decline(r: ChangeRequestRow, note?: string): Promise<boolean> {

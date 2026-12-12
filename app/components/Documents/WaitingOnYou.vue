@@ -9,7 +9,7 @@
   request on the server. They are the only place either list lives.
 -->
 <script setup lang="ts">
-import { toast } from "vue-sonner";
+import { showUndoToast } from "#core/app/utils/undo-toast";
 import type { OwedForm } from "#core/shared/home/forms";
 import type { AckNotice } from "#core/shared/home/acknowledgments";
 
@@ -42,16 +42,13 @@ const { acknowledgeLater } = useAcknowledge(() => props.organizationId);
 function acknowledge(n: AckNotice) {
   const handle = acknowledgeLater(n.id, "button");
   done.value = new Set([...done.value, n.id]);
-  toast(`Acknowledged: ${n.title || "Notice"}`, {
-    duration: 6000,
-    action: {
-      label: "Undo",
-      onClick: () => {
-        handle.undo();
-        const next = new Set(done.value);
-        next.delete(n.id);
-        done.value = next;
-      },
+  showUndoToast(`Acknowledged: ${n.title || "Notice"}`, {
+    handle,
+    tooLate: "It was already acknowledged.",
+    onUndone: () => {
+      const next = new Set(done.value);
+      next.delete(n.id);
+      done.value = next;
     },
   });
 }

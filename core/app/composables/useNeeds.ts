@@ -216,9 +216,9 @@ export function useNeeds(sources: MaybeRefOrGetter<readonly NeedSource[]>, opts:
    * Done. An instant verb with a source commit is written after the Undo
    * window; a sheet that already committed (`committed: true`) just leaves.
    */
-  function complete(key: string, o: { committed?: boolean } = {}) {
+  function complete(key: string, o: { committed?: boolean } = {}): DeferredHandle | null {
     const item = byKey.value.get(key);
-    if (!item) return;
+    if (!item) return null;
     let handle: DeferredHandle | null = null;
     if (!o.committed) {
       const src = list.value.find((s) => (states.value[s.id]?.items ?? []).some((i) => i.key === key));
@@ -226,6 +226,7 @@ export function useNeeds(sources: MaybeRefOrGetter<readonly NeedSource[]>, opts:
     }
     done.value = new Set([...done.value, key]);
     push({ kind: "done", item, handle, undoable: !o.committed });
+    return handle;
   }
 
   /** Undo the last action: the card comes back to the top (an unwritten instant verb is cancelled). */

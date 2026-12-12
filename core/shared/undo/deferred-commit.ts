@@ -10,6 +10,13 @@ export const UNDO_WINDOW_MS = 6000;
 export interface DeferredHandle {
   /** Cancel the write if it has not gone yet. True when it was cancelled. */
   undo: () => boolean;
+  /**
+   * Call `fn` once this entry is settled: just before its write is sent (the
+   * window ran out, or a flush), when it is undone, or when a newer defer on the
+   * same key replaces it. Already settled: `fn` runs at once. The Undo toast
+   * hangs off this, so it is gone by the time the write goes (`showUndoToast`).
+   */
+  onSettled?: (fn: () => void) => void;
 }
 
 export interface DeferredQueue {
@@ -31,12 +38,28 @@ const realTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) =>
 export function createDeferredQueue(opts: { delay?: number; timers?: Timers; onError?: (key: string, e: unknown) => void } = {}): DeferredQueue {
   const delay = opts.delay ?? UNDO_WINDOW_MS;
   const timers = opts.timers ?? realTimers;
-  const held = new Map<string, { id: unknown; commit: () => Promise<unknown> | unknown }>();
+  type Entry = { id: unknown; commit: () => Promise<unknown> | unknown; settled: boolean; listeners: (() => void)[] };
+  const held = new Map<string, Entry>();
+
+  const settle = (e: Entry) => {
+    if (e.settled) return;
+    e.settled = true;
+    const fns = e.listeners.splice(0);
+    for (const fn of fns) {
+      try {
+        fn();
+      } catch {
+        /* a listener must not stop the write */
+      }
+    }
+  };
 
   const run = async (key: string) => {
     const h = held.get(key);
     if (!h) return;
     held.delete(key);
+    // The toast goes before the write does: an Undo seen is an Undo that works.
+    settle(h);
     try {
       await h.commit();
     } catch (e) {
@@ -47,16 +70,25 @@ export function createDeferredQueue(opts: { delay?: number; timers?: Timers; onE
   return {
     defer(key, commit) {
       const was = held.get(key);
-      if (was) timers.clear(was.id);
+      if (was) {
+        timers.clear(was.id);
+        settle(was);
+      }
       const id = timers.set(() => void run(key), delay);
-      held.set(key, { id, commit });
+      const entry: Entry = { id, commit, settled: false, listeners: [] };
+      held.set(key, entry);
       return {
         undo: () => {
           const h = held.get(key);
           if (!h || h.id !== id) return false;
           timers.clear(h.id);
           held.delete(key);
+          settle(h);
           return true;
+        },
+        onSettled: (fn) => {
+          if (entry.settled) fn();
+          else entry.listeners.push(fn);
         },
       };
     },

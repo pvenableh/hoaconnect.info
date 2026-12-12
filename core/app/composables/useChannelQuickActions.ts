@@ -14,7 +14,8 @@
  * already makes.
  */
 import { toast } from "vue-sonner";
-import { createDeferredQueue, UNDO_WINDOW_MS } from "#core/shared/undo/deferred-commit";
+import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
+import { showUndoToast } from "#core/app/utils/undo-toast";
 
 export interface QuickChannel {
   id: string;
@@ -59,16 +60,7 @@ export function useChannelQuickActions() {
         release(ch.id);
       }
     });
-    toast(`Marked read: ${ch.name}`, {
-      duration: UNDO_WINDOW_MS,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          handle.undo();
-          release(ch.id);
-        },
-      },
-    });
+    showUndoToast(`Marked read: ${ch.name}`, { handle, onUndone: () => release(ch.id), tooLate: "It was already marked read." });
   }
 
   function setMuted(ch: QuickChannel, muted: boolean) {
@@ -89,15 +81,10 @@ export function useChannelQuickActions() {
         releaseMute(ch.id);
       }
     });
-    toast(muted ? `Muted: ${ch.name}` : `Unmuted: ${ch.name}`, {
-      duration: UNDO_WINDOW_MS,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          handle.undo();
-          releaseMute(ch.id);
-        },
-      },
+    showUndoToast(muted ? `Muted: ${ch.name}` : `Unmuted: ${ch.name}`, {
+      handle,
+      onUndone: () => releaseMute(ch.id),
+      tooLate: muted ? "It was already muted." : "It was already unmuted.",
     });
   }
 

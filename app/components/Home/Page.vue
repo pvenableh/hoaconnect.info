@@ -17,6 +17,7 @@
  * tiles and Done, Undo in the toast.
  */
 import { toast } from "vue-sonner";
+import { showUndoToast } from "#core/app/utils/undo-toast";
 import { caughtUpLine, HAT_LABEL, hatsLine, planSuggestion, showsHatWord, type CaughtUpLine, type NeedItem } from "#core/shared/home/needs";
 import type { ApprovalRowLike } from "#core/shared/home/need-sources";
 import type { OwedForm } from "#core/shared/home/forms";
@@ -164,9 +165,14 @@ function onDo(key: string) {
     return;
   }
   if (item.verb.kind === "sheet") return openSheet(item);
-  needs.complete(key);
+  const handle = needs.complete(key);
   live.value = `${said(`Done: ${item.title}`)} Undo is available.`;
-  toast(item.title.startsWith(item.verb.label) ? item.title : `${item.verb.label}: ${item.title}`, { action: { label: "Undo", onClick: () => onUndo() }, duration: 6000 });
+  // The toast leaves when the write goes; a late Undo says so (showUndoToast).
+  showUndoToast(item.title.startsWith(item.verb.label) ? item.title : `${item.verb.label}: ${item.title}`, {
+    handle,
+    undo: () => !!onUndo(),
+    tooLate: "It was already saved.",
+  });
 }
 
 function onLater(key: string) {
@@ -181,6 +187,7 @@ function onLater(key: string) {
 function onUndo() {
   const back = needs.undo();
   live.value = back ? said(`Back: ${back.item.title}`) : "Nothing to undo.";
+  return back;
 }
 
 /* Proposal review: the admin assistant's row, in a sheet. */

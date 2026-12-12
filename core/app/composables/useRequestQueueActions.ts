@@ -14,7 +14,8 @@
  * requests and that the person does; admins pass the same gate.
  */
 import { toast } from "vue-sonner";
-import { createDeferredQueue, UNDO_WINDOW_MS } from "#core/shared/undo/deferred-commit";
+import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
+import { showUndoToast } from "#core/app/utils/undo-toast";
 
 export interface RequestAssignee {
   id: string;
@@ -74,17 +75,8 @@ export function useRequestQueueActions(opts: { orgId: MaybeRefOrGetter<string | 
         toast.error(e?.data?.message || "Couldn't close the request");
       }
     });
-    toast("Closed", {
-      description: r.title ?? undefined,
-      duration: UNDO_WINDOW_MS,
-      action: {
-        label: "Undo",
-        // Inside the window nothing was written: the row comes back as it was.
-        onClick: () => {
-          if (handle.undo()) drop(held, r.id);
-        },
-      },
-    });
+    // Inside the window nothing was written: the row comes back as it was.
+    showUndoToast("Closed", { handle, description: r.title ?? undefined, onUndone: () => drop(held, r.id), tooLate: "The request was already closed." });
   }
 
   /** Close several at once (the selection's verb, after its confirm). */

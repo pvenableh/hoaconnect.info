@@ -9,7 +9,8 @@
  * write lands (the page refreshes its list).
  */
 import { toast } from "vue-sonner";
-import { createDeferredQueue, UNDO_WINDOW_MS } from "#core/shared/undo/deferred-commit";
+import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
+import { showUndoToast } from "#core/app/utils/undo-toast";
 import { taskDone, type HomeTask } from "#core/shared/home/board-team-home";
 
 export function useTaskQuickDone(opts: { orgId: MaybeRefOrGetter<string | null | undefined>; onCommitted?: () => unknown }) {
@@ -72,21 +73,18 @@ export function useTaskQuickDone(opts: { orgId: MaybeRefOrGetter<string | null |
         release(t.id);
       }
     });
-    let toastId: string | number | undefined;
-    const undo = () => {
-      // Too late once written: the row already shows what the server has.
-      if (handle.undo()) release(t.id);
-      // Undone from the stack (⌘Z): the toast's own Undo has nothing left to do.
-      if (toastId !== undefined) toast.dismiss?.(toastId);
+    // Too late once written: the row already shows what the server has. Undone
+    // from the stack (⌘Z), the entry settles and the toast goes with it.
+    const undo = (): boolean => {
+      const ok = handle.undo();
+      if (ok) release(t.id);
       if (last?.id === t.id) last = null;
+      return ok;
     };
     handles.set(t.id, handle);
-    last = { id: t.id, undo };
+    last = { id: t.id, undo: () => void undo() };
     const title = t.title || "Task";
-    toastId = toast(done ? `Done: ${title}` : `Not done: ${title}`, {
-      duration: UNDO_WINDOW_MS,
-      action: { label: "Undo", onClick: undo },
-    });
+    showUndoToast(done ? `Done: ${title}` : `Not done: ${title}`, { handle, undo, tooLate: done ? "The task was already marked done." : "The task was already reopened." });
   }
 
   const toggle = (t: HomeTask) => setDone(t, !isDone(t));
