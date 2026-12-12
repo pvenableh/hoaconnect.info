@@ -11,7 +11,7 @@ import { useTasks, TASK_PRIORITY_META, SCHEDULE_BUCKETS } from "#core/app/compos
 const props = defineProps<{ id: string; mode?: string; flipFrom?: FlipFromPayload | null }>();
 defineEmits<{ (e: "close"): void }>();
 
-const { list, update, toggleComplete, remove } = useTasks();
+const { list, update, remove } = useTasks();
 
 // The list endpoint is the cheapest typed fetch; filter to this id client-side.
 const task = ref<TaskRow | null>(null);
@@ -42,8 +42,10 @@ async function setField(patch: Partial<TaskRow>) {
 }
 async function onToggle() {
   if (!task.value) return;
-  task.value.status = done.value ? "in_progress" : "completed";
-  await toggleComplete(task.value);
+  // Send the status shown: toggleComplete after the flip wrote the opposite.
+  const next = done.value ? "in_progress" : "completed";
+  task.value.status = next;
+  await update(props.id, { status: next });
 }
 </script>
 

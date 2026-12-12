@@ -15,7 +15,7 @@ const props = defineProps<{
   readonly?: boolean;
 }>();
 
-const { list, create, toggleComplete, buildTree } = useTasks();
+const { list, create, update, buildTree } = useTasks();
 
 // Phones (docs/plan-ux-rollout.md W11.2, 2.3): the tasks are swipe rows; a
 // swipe right, the check or the row's ⋯ marks one done with a 6 s Undo
@@ -82,9 +82,11 @@ async function addSubtask(parentId: string) {
 }
 
 async function onToggle(node: TaskNode) {
-  // optimistic
-  node.status = node.status === "completed" ? "in_progress" : "completed";
-  await toggleComplete(node as TaskRow);
+  // Optimistic, and the write sends the status shown. toggleComplete re-read
+  // the row after the flip, so a check on an open task wrote in_progress.
+  const next = node.status === "completed" ? "in_progress" : "completed";
+  node.status = next;
+  await update(node.id, { status: next });
   await load();
 }
 

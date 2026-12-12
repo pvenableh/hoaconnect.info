@@ -34,8 +34,9 @@ vi.mock("vue-sonner", () => ({
 
 const phone = ref(true);
 const fetchMock = vi.fn(async (..._a: any[]) => ({ ok: true }));
-const { toggleComplete, TASKS } = vi.hoisted(() => ({
+const { toggleComplete, update, TASKS } = vi.hoisted(() => ({
   toggleComplete: vi.fn(async () => {}),
+  update: vi.fn(async () => {}),
   TASKS: [
     { id: "t1", title: "Get three quotes", status: "in_progress", parent_task: null },
     { id: "t2", title: "Call the roofer", status: "in_progress", parent_task: "t1" },
@@ -59,7 +60,7 @@ vi.mock("#core/app/composables/useTasks", async (orig) => {
   const real: any = await orig();
   return {
     ...real,
-    useTasks: () => ({ ...real.useTasks(), list: async () => TASKS.map((t) => ({ ...t })), create: vi.fn(), toggleComplete }),
+    useTasks: () => ({ ...real.useTasks(), list: async () => TASKS.map((t) => ({ ...t })), create: vi.fn(), toggleComplete, update }),
   };
 });
 const { useTaskQuickDone } = await import("../../core/app/composables/useTaskQuickDone");
@@ -98,6 +99,7 @@ beforeEach(() => {
   toastCalls.length = 0;
   fetchMock.mockClear();
   toggleComplete.mockClear();
+  update.mockClear();
   window.matchMedia = ((q: string) => ({ matches: q.includes("max-width"), addEventListener() {}, removeEventListener() {} })) as any;
 });
 afterEach(() => vi.useRealTimers());
@@ -143,6 +145,20 @@ describe("a project's tasks at the desk", () => {
     const w = await mountList();
     expect(w.find("[data-testid=task-swipe-list]").exists()).toBe(false);
     expect(w.findAllComponents(TaskItem).length).toBeGreaterThanOrEqual(2);
+    w.unmount();
+  });
+
+  it("the check marks an open task completed, and a done one back open", async () => {
+    phone.value = false;
+    const w = await mountList();
+    const items = w.findAllComponents(TaskItem);
+    items[0]!.vm.$emit("toggle", items[0]!.props("node"));
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith("t1", { status: "completed" });
+    const done = w.findAllComponents(TaskItem).find((i) => i.props("node").id === "t3")!;
+    done.vm.$emit("toggle", done.props("node"));
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith("t3", { status: "in_progress" });
     w.unmount();
   });
 });
