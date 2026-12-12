@@ -45,6 +45,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/componen
 import type { SearchGroupResult } from "#core/shared/search";
 import type { Answer } from "#core/shared/search/intents";
 import type { Passage } from "#core/shared/search/passages";
+import type { AiPrompt } from "#core/shared/ai/prompts";
 import { MIN_QUERY, looksLikeQuestion, rankDestinations } from "#core/shared/search";
 import type { VerbId } from "#core/shared/create-verbs";
 
@@ -190,6 +191,24 @@ const matchingVerbs = computed(() =>
   props.destinations || props.searchFn ? [] : createVerbs.matching(query.value),
 );
 
+// Empty field: the caller's suggested prompts (core/shared/ai/prompts). Not in
+// the /ui-kit demo, whose sources are sample data.
+const { prompts, load: loadPrompts, run: runPrompt } = useAiPrompts();
+const showPrompts = computed(() => !query.value.trim() && canSearchRecords.value && !props.searchFn && prompts.value.length > 0);
+const pickPrompt = (p: AiPrompt) =>
+  runPrompt(p, {
+    model: canAsk.value ? "assistant" : null,
+    ask: canAsk.value
+      ? (text) => {
+          close();
+          aiAssistant.openWith(text);
+        }
+      : undefined,
+    // Stay in this box: the words go into the field and the search runs.
+    search: (q) => (query.value = q),
+    leave: close,
+  });
+
 const askText = computed(() => query.value.trim());
 const showAsk = computed(() => canAsk.value && askText.value.length >= MIN_QUERY);
 const isQuestion = computed(() => looksLikeQuestion(askText.value));
@@ -225,6 +244,9 @@ watch(isOpen, (open) => {
     seed.value = "";
     openWhenFound.value = false;
     clearResults();
+    if (canSearchRecords.value && !props.searchFn) void loadPrompts();
+    // Opened already holding a question: the field did not "change", so search it.
+    if (query.value.trim()) runSearch(query.value.trim());
   }
 });
 
@@ -238,6 +260,12 @@ const firstResultTo = computed(
 const onEnter = (e: KeyboardEvent) => {
   const list = (e.target as HTMLElement).closest('[data-slot="command"]');
   if (list?.querySelector("[data-highlighted]")) return;
+  // Empty field: the first row is the first suggested prompt.
+  if (showPrompts.value) {
+    e.preventDefault();
+    pickPrompt(prompts.value[0]!);
+    return;
+  }
   // A question goes to the assistant; so does anything that found nothing.
   if (askFirst.value || (showAsk.value && nothingFound.value)) {
     e.preventDefault();
@@ -357,6 +385,20 @@ const placeholder = computed(() =>
             :enter-to="enterFound ? topFound : undefined"
             @open="go"
           />
+
+          <CommandGroup v-if="showPrompts" heading="Try asking" data-spotlight-group="prompts">
+            <CommandItem
+              v-for="p in prompts"
+              :key="p.id"
+              :value="`prompt:${p.id}`"
+              class="gap-3 rounded-lg px-2.5 py-2"
+              data-spotlight-prompt
+              @select="pickPrompt(p)"
+            >
+              <Icon name="lucide:message-circle-question" class="size-4 shrink-0 text-muted-foreground" />
+              <span class="min-w-0 flex-1 truncate text-sm">{{ p.text }}</span>
+            </CommandItem>
+          </CommandGroup>
 
           <CommandGroup v-if="matchingDestinations.length" heading="Go to">
             <CommandItem

@@ -11,7 +11,8 @@
  * access snapshot the role gate already read.
  */
 import type { H3Event } from "h3";
-import { aiAccessFor, AI_SURFACES, type AiAccess, type AiCaller, type AiSurface } from "#core/shared/ai/access";
+import { readItems } from "@directus/sdk";
+import { aiAccessFor, AI_SURFACES, normalizePolicy, type AiAccess, type AiCaller, type AiSurface } from "#core/shared/ai/access";
 import { aiCallerFrom } from "#core/shared/ai/people";
 import { roleIdOf } from "#core/shared/ops/permissions";
 import { isCurrentBoardTerm, todayUtc, type RoleBoardTerm } from "#core/shared/roles/role-context";
@@ -60,12 +61,48 @@ export async function aiAllowedFor(event: H3Event, orgId: string): Promise<Recor
   return Object.fromEntries(AI_SURFACES.map((s) => [s, access[s].allowed])) as Record<AiSurface, boolean>;
 }
 
-/** 403 `{ ai: surface, why }` unless the session user may use `surface` in `orgId`. */
-export async function requireAiAccess(event: H3Event, surface: AiSurface, orgId: string): Promise<void> {
+/**
+ * 402 `{ error: "member_cap" }` once the session user has spent the community's
+ * per-person monthly cap (§2.10). The period is the allowance's: the calendar
+ * month, UTC. One read, and only in a community that set a cap.
+ */
+async function requireUnderMemberCap(event: H3Event, orgId: string): Promise<void> {
+  const cap = normalizePolicy((await featureOrgFor(event, orgId)).ai_access).member_monthly_credits;
+  if (cap === null) return;
+  const session = await getUserSession(event);
+  const userId = session?.user?.id;
+  if (!userId) return;
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const debits = (await getTypedDirectus().request(
+    readItems("ai_transactions" as any, {
+      filter: { organization: { _eq: orgId }, user: { _eq: userId }, type: { _eq: "debit" }, date_created: { _gte: monthStart } },
+      fields: ["credits"],
+      limit: -1,
+    } as any),
+  )) as Array<{ credits?: number | null }>;
+  if (debits.reduce((sum, d) => sum + Number(d.credits ?? 0), 0) < cap) return;
+  throw createError({ statusCode: 402, statusMessage: "Monthly limit reached", data: { error: "member_cap" } });
+}
+
+/**
+ * 403 `{ ai: surface, why }` unless the session user may use `surface` in
+ * `orgId`. A route that calls a model passes `spends`: it also gets the
+ * per-person cap.
+ */
+export async function requireAiAccess(
+  event: H3Event,
+  surface: AiSurface,
+  orgId: string,
+  opts: { spends?: boolean } = {},
+): Promise<void> {
   const id = String(orgId || "").trim();
   if (!id) throw createError({ statusCode: 400, message: "orgId is required" });
   const { allowed, why } = (await aiAccessForEvent(event, id))[surface];
-  if (allowed) return;
+  if (allowed) {
+    if (opts.spends) await requireUnderMemberCap(event, id);
+    return;
+  }
   throw createError({
     statusCode: 403,
     statusMessage: why === "feature_off" || why === "locked" ? "Feature off" : "AI not available",

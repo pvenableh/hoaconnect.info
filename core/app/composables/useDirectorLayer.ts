@@ -154,11 +154,14 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   const route = useRoute();
   const { currentContext } = useAiContext();
   const { open: openAssistant, openWith } = useAiAssistant();
-  // "Off means off": planning needs the director surface; notices and proposals
-  // need the notices one (spec 6b mapping). Every fetch below checks first.
-  const { can, load: loadAiAccess } = useAiAccess();
+  // "Off means off": planning needs the director surface and the action queue
+  // the notices one. The notices themselves are facts, not AI (useAttention).
+  // Every fetch below checks first.
+  const { can, ready: accessReady, load: loadAiAccess } = useAiAccess();
   const enabled = computed(() => can("director"));
-  const noticesOn = computed(() => can("notices"));
+  const proposalsOn = computed(() => can("notices"));
+  const attention = useAttention();
+  const noticesOn = computed(() => attention.sees());
 
   // The same synchronous source the assistant panel and the nav badge read.
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -207,6 +210,41 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
     hasEntity.value ? resolved.value.label || resolved.value.entityType || "this record" : scopeName.value
   );
 
+  // ── Suggested prompts ──────────────────────────────────────────────────────
+  // About the record on screen (built from what the page holds, no read), or
+  // the community's for this area. Both engines serve them (§2.11).
+  const aiPrompts = useAiPrompts();
+  const { currentRecord } = useAiContext();
+  const prompts = computed(() => {
+    if (!accessReady.value) return [];
+    if (!hasEntity.value) return aiPrompts.prompts.value;
+    const sameRecord = String(currentContext.value.entityId ?? "") === String(resolved.value.entityId);
+    return aiPrompts.forEntity({
+      type: resolved.value.entityType as string,
+      id: String(resolved.value.entityId),
+      label: resolved.value.label ?? undefined,
+      record: sameRecord ? currentRecord.value : undefined,
+    });
+  });
+
+  /** "assistant": the AI is here for this person. "prompts": only the questions. */
+  const mode = computed<"assistant" | "prompts" | "none">(() => {
+    if (!accessReady.value) return "none";
+    if (can("assistant") || can("director")) return "assistant";
+    return prompts.value.length ? "prompts" : "none";
+  });
+
+  async function loadPrompts() {
+    await aiPrompts.loadRole();
+    if (!hasEntity.value) await aiPrompts.load(routeScope.value);
+  }
+
+  /** Pick a prompt; returns the answer to show when the record itself holds it. */
+  function runPrompt(prompt: (typeof prompts.value)[number]): string | null {
+    const on = can("assistant");
+    return aiPrompts.run(prompt, { model: on ? "assistant" : null, ask: on ? openWith : undefined });
+  }
+
   // ── Notices ────────────────────────────────────────────────────────────────
   // Entity-scoped mounts get their own state bucket so a detail page's notices
   // never overwrite the community feed the hub and the badge share. The key is
@@ -224,7 +262,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   });
 
   async function refreshNotices() {
-    await loadAiAccess();
+    await attention.load();
     if (!orgId.value || !noticesOn.value) return;
     if (hasEntity.value) {
       if (!hasNotices.value) return;
@@ -244,7 +282,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   async function refreshEntityPending() {
     if (import.meta.server) return;
     await loadAiAccess();
-    if (!noticesOn.value) {
+    if (!proposalsOn.value) {
       entityPendingCount.value = 0;
       return;
     }
@@ -275,7 +313,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
 
   /** Load the queue this surface would expand to. */
   async function loadQueue() {
-    if (!orgId.value || !noticesOn.value) return;
+    if (!orgId.value || !proposalsOn.value) return;
     await actions.fetchActions(
       hasEntity.value && groundedType.value
         ? { status: "pending", entityType: groundedType.value, entityId: String(resolved.value.entityId) }
@@ -298,7 +336,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
    * outbound cap live. Nothing here decides whether it runs.
    */
   async function proposeFromNotice(noticeId: string): Promise<{ status: string } | null> {
-    if (!orgId.value || !noticeId || proposingId.value) return null;
+    if (!proposalsOn.value || !orgId.value || !noticeId || proposingId.value) return null;
     proposingId.value = noticeId;
     proposeError.value = null;
     try {
@@ -442,6 +480,12 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
     hydrateDismissed: noticesApi.hydrateDismissed,
     refreshNotices,
     noticesOn,
+    proposalsOn,
+    // suggested prompts
+    mode,
+    prompts,
+    loadPrompts,
+    runPrompt,
     // proposals
     actions,
     approvalsCount,

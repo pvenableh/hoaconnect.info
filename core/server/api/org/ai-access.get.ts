@@ -9,6 +9,7 @@
 import { normalizePolicy } from "#core/shared/ai/access";
 import { groupCounts } from "#core/shared/ai/people";
 import { aiOrgView, aiPeopleFrom, aiPeopleSpecs, readAsAiAdmin } from "#core/server/utils/ai-access-admin";
+import { walletSpec, walletSummaryOf } from "#core/server/utils/ai-wallet";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { featureOrgFor } from "#core/server/utils/features";
 
@@ -17,7 +18,8 @@ export default defineEventHandler(async (event) => {
   const orgId = requireOrgId(query.orgId);
   const member = String(query.member ?? "").trim();
 
-  const rows = await readAsAiAdmin(event, orgId, aiPeopleSpecs(orgId, member || undefined));
+  // The community's wallet rides along, for the line beside the per-person limit.
+  const rows = await readAsAiAdmin(event, orgId, { ...aiPeopleSpecs(orgId, member || undefined), ai_wallet: walletSpec(orgId) });
   // The community row came with the gate's batch: no second read.
   const org = await featureOrgFor(event, orgId);
   const policy = normalizePolicy(org.ai_access);
@@ -33,5 +35,6 @@ export default defineEventHandler(async (event) => {
     counts: groupCounts(people),
     overrides: people.filter((p) => Object.keys(p.override).length).map((p) => ({ id: p.id, name: p.name, override: p.override })),
     people,
+    walletCredits: rows.ai_wallet?.[0] ? walletSummaryOf(rows.ai_wallet[0]).balanceCredits : null,
   };
 });

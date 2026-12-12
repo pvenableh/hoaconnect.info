@@ -1,3 +1,4 @@
+// allow-ai-access: arithmetic over the community's rows, no model; gated by the `attention` switch (§2.12).
 /**
  * GET /api/ai/notices — what this community should be looking at.
  *
@@ -43,7 +44,9 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
-  await requireAiAccess(event, "notices", orgId);
+  // The community's switch, not the AI's: these are facts, and turning one into
+  // a proposal (propose.post.ts) is what needs the assistant.
+  await requireFeature(event, "attention", orgId);
 
   const now = new Date();
   const entityType = q.entityType ? String(q.entityType) : null;

@@ -1132,17 +1132,36 @@ export function findButtonShapes(src: string, kind: "vue" | "ts" = "vue") {
 }
 
 /**
+ * What makes a route one that calls a model: the providers' own names, and the
+ * helpers under core/server/utils that use them (tests/shared/ai-model-calls
+ * fails when a new one is not listed). Indexing on upload (ingestItem) is not
+ * here: it serves no person's AI surface.
+ */
+export const AI_MODEL_CALLS = [
+  "getLlmProvider",
+  "chargeForCompletion",
+  "chargeForEmbedding",
+  "suggestGoverningFlags",
+  "ocrSourcePage",
+  "retrieveRagContext",
+  "retrieveLedgerContext",
+] as const;
+
+/**
  * Server routes that spend on a model, or sit under `api/ai/`, without asking
  * who may (docs/plan-ai-access.md §4 P2). The model helpers are matched by name
  * because Nitro auto-imports them. One finding per file.
  */
 export function findUngatedAiRoute(src: string, file: string): { hits: { line: number; text: string }[]; allowed: number } {
   const code = blankComments(src, "ts");
-  const model = /\b(getLlmProvider|chargeForCompletion|chargeForEmbedding)\b/.exec(code);
+  const model = new RegExp(`\\b(${AI_MODEL_CALLS.join("|")})\\b`).exec(code);
   if (!model && !/(^|\/)api\/ai\//.test(file)) return { hits: [], allowed: 0 };
-  if (/\brequireAiAccess\s*\(/.test(code)) return { hits: [], allowed: 0 };
+  // A model call also needs `spends`, which is where the per-person cap is.
+  const gated = model ? /\brequireAiAccess\s*\([^;]*\bspends:\s*true/ : /\brequireAiAccess\s*\(/;
+  if (gated.test(code)) return { hits: [], allowed: 0 };
   // The marker needs its reason.
   if (/(\/\/|\/\*|\*)[^\n]*allow-ai-access:[ \t]*(?!\*\/)\S/.test(src)) return { hits: [], allowed: 1 };
   const line = model ? code.slice(0, model.index).split("\n").length : 1;
-  return { hits: [{ line, text: model ? `${model[1]} without requireAiAccess` : "api/ai route without requireAiAccess" }], allowed: 0 };
+  const text = model ? `${model[1]} without requireAiAccess(…, { spends: true })` : "api/ai route without requireAiAccess";
+  return { hits: [{ line, text }], allowed: 0 };
 }

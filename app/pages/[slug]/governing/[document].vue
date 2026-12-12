@@ -49,9 +49,9 @@ const suggest = async () => {
     suggesting.value = false;
   }
 };
-// "Off means off": the AI flag suggestions need the Draft feature.
-const { isEnabled: isFeatureEnabled } = useModules();
-const aiDraftOn = computed(() => isFeatureEnabled("ai_draft"));
+// "Off means off": the AI flag suggestions need the draft surface.
+const { can: canUseAi } = useAiAccess();
+const aiDraftOn = computed(() => canUseAi("draft"));
 const unreviewed = computed(() => (data.value?.provisions ?? []).filter((p) => p.review_state === "ocr_draft").length);
 
 const doc = computed(() => data.value?.document ?? null);

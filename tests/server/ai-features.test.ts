@@ -16,9 +16,11 @@ const FILES = walk(API).map((f) => relative(API, f).replace(/\\/g, "/"));
 
 /** The gate each route calls: the AI surface for a person's route (§3.3), else the feature key (spec 6b). */
 function expectedCall(rel: string): string {
-  const surface = (name: string) => `requireAiAccess(event, "${name}", orgId)`;
+  // Open at the end: a route that calls a model adds `{ spends: true }`.
+  const surface = (name: string) => `requireAiAccess(event, "${name}", orgId`;
   const feature = (key: string) => `requireFeature(event, "${key}", orgId)`;
   if (rel.startsWith("director/")) return surface("director");
+  if (rel === "notices/index.get.ts") return feature("attention"); // facts, not AI (§2.12)
   if (rel.startsWith("notices/") || rel.startsWith("actions/")) return surface("notices");
   if (rel === "draft.post.ts") return surface("draft");
   if (rel === "ask.post.ts") return surface("ask");
@@ -27,13 +29,15 @@ function expectedCall(rel: string): string {
 }
 
 const CRONS = ["notices/check.ts", "actions/expire-stale.ts"];
+// The fallback for people without the assistant: no AI gate, its own seat check (§3.5).
+const OPEN = ["prompts.get.ts"];
 // The role gate each non-cron route runs first (they read who is asking, then the feature).
 const ROLE_GATES = ["requireOrgComposeAccess(", "if (!allowed)", "canViewLedger(viewer)"];
 
 describe("routes under /api/ai", () => {
-  it("covers all 34 files", () => expect(FILES).toHaveLength(34));
+  it("covers all 35 files", () => expect(FILES).toHaveLength(35));
 
-  for (const rel of FILES.filter((f) => !CRONS.includes(f))) {
+  for (const rel of FILES.filter((f) => !CRONS.includes(f) && !OPEN.includes(f))) {
     it(`${rel} calls ${expectedCall(rel)} after its role gate`, () => {
       const src = readFileSync(join(API, rel), "utf8");
       const call = expectedCall(rel);
@@ -178,10 +182,10 @@ describe("crons", () => {
 describe("AI call sites outside /api/ai", () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
   const cases: Array<[string, string]> = [
-    ["core/server/api/email/ai-generate.post.ts", 'requireAiAccess(event, "draft", orgId)'],
-    ["core/server/api/landing/ai-generate.post.ts", 'requireAiAccess(event, "draft", orgId)'],
-    ["core/server/api/governing/documents/[id]/suggest-flags.post.ts", 'requireFeature(event, "ai_draft", orgId)'],
-    ["core/server/api/governing/pages/[id]/ocr.post.ts", 'requireFeature(event, "ai_draft", orgId)'],
+    ["core/server/api/email/ai-generate.post.ts", 'requireAiAccess(event, "draft", orgId'],
+    ["core/server/api/landing/ai-generate.post.ts", 'requireAiAccess(event, "draft", orgId'],
+    ["core/server/api/governing/documents/[id]/suggest-flags.post.ts", 'requireAiAccess(event, "draft", orgId'],
+    ["core/server/api/governing/pages/[id]/ocr.post.ts", 'requireAiAccess(event, "draft", orgId'],
     ["core/server/api/org/ai-spend.get.ts", 'requireFeature(event, "ai", orgId)'],
   ];
   for (const [file, call] of cases) {

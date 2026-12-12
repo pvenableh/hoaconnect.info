@@ -28,7 +28,9 @@ const { get: getOrganization } = useDirectusItems<HoaOrganization>("hoa_organiza
 const { list: listExpenses } = useExpenses();
 const { buildOrgPath } = useOrgNavigation();
 
-const tab = ref<"overview" | "charges" | "recurring" | "reports">("overview");
+// `?tab=charges` and `?tab=reports` open there (the suggested prompts link to them).
+const linkedTab = useRoute().query.tab;
+const tab = ref<"overview" | "charges" | "recurring" | "reports">(linkedTab === "charges" || linkedTab === "reports" ? linkedTab : "overview");
 const TABS = [
   { value: "overview", label: "Overview" },
   { value: "charges", label: "Charges" },

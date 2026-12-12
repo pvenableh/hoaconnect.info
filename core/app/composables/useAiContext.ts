@@ -10,6 +10,7 @@
 // user navigates away the entity hint is dropped automatically — no watchers to
 // leak, and no stale "you're viewing X" bleeding onto the next page.
 
+import type { PromptRecord } from "#core/shared/ai/prompts";
 import { deriveRouteFocus } from "#core/shared/ai/route-focus";
 
 export interface AiPageContext {
@@ -25,6 +26,9 @@ export interface AiPageContext {
    *  usually derived from the route by the focus mapper — used to key general
    *  per-section threads and to tune the assistant's framing. */
   scope?: string;
+  /** Fields of the focused record the page already holds, for its suggested
+   *  prompts (core/shared/ai/prompts). Stays in the browser. */
+  record?: PromptRecord;
 }
 
 /** What the panel sends to the chat route. */
@@ -51,12 +55,16 @@ export const useAiContext = () => {
     const base: AiResolvedContext = { route: route.fullPath, scope, focus };
     const ctx = pageContext.value;
     if (ctx && ctx._path === route.fullPath) {
-      const { _path: _drop, ...rest } = ctx;
+      const { _path: _drop, record: _record, ...rest } = ctx;
       // Page-set fields win, but keep the auto scope/focus when the page omits them.
       return { ...base, ...rest, scope: rest.scope || scope };
     }
     return base;
   });
 
-  return { pageContext, currentContext, setContext, clearContext };
+  const currentRecord = computed(() =>
+    pageContext.value?._path === route.fullPath ? pageContext.value.record : undefined,
+  );
+
+  return { pageContext, currentContext, currentRecord, setContext, clearContext };
 };

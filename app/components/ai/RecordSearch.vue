@@ -7,8 +7,13 @@
 import type { Answer } from "#core/shared/search/intents";
 import type { Passage } from "#core/shared/search/passages";
 import type { SearchGroupResult } from "#core/shared/search";
+import type { AiPrompt } from "#core/shared/ai/prompts";
 
-const props = withDefaults(defineProps<{ slug: string; initial?: string }>(), { initial: "" });
+// `prompts`: the person's suggested prompts; the fixed examples without any.
+const props = withDefaults(defineProps<{ slug: string; initial?: string; prompts?: AiPrompt[] }>(), {
+  initial: "",
+  prompts: () => [],
+});
 
 interface Found {
   answers: Answer[];
@@ -22,6 +27,12 @@ const question = ref(props.initial);
 const searching = ref(false);
 const found = ref<Found | null>(null);
 const error = ref<string | null>(null);
+const { run: runPrompt } = useAiPrompts();
+const chips = computed(() =>
+  props.prompts.length
+    ? props.prompts.map((p) => ({ key: p.id, text: p.text, pick: () => void runPrompt(p, { model: null, search }) }))
+    : EXAMPLES.map((text) => ({ key: text, text, pick: () => void search(text) })),
+);
 const canSearch = computed(() => question.value.trim().length > 1 && !searching.value);
 
 const search = async (text?: string) => {
@@ -75,13 +86,14 @@ const href = (to: string) => `/${props.slug}${to === "/" ? "" : to}`;
         <!-- allow-raw-button: an example chip, already a capsule -->
         <!-- allow-pill: an example question to run, as the Ask box offers it -->
         <button
-          v-for="ex in EXAMPLES"
-          :key="ex"
+          v-for="c in chips"
+          :key="c.key"
           type="button"
           class="px-2.5 py-1 text-[11px] rounded-full t-bg-subtle t-text-secondary hover:t-bg transition-colors"
-          @click="search(ex)"
+          data-record-prompt
+          @click="c.pick()"
         >
-          {{ ex }}
+          {{ c.text }}
         </button>
       </div>
     </div>

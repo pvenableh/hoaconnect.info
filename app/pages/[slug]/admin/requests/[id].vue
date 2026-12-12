@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { askDate } from "#core/shared/ai/ask";
 definePageMeta({
   middleware: ["admin", "subscription"],
   layout: "auth",
@@ -40,6 +41,14 @@ const isAssignee = computed(() => !!user.value?.id && assignedById.value === use
 // Anchor the AI assistant to this request/violation while the page is open, so
 // the assistant answers about THIS ticket and keeps its own thread for it.
 const { setContext, clearContext } = useAiContext();
+/** What this page already holds, for the suggested questions. */
+const requestRecord = (r: any) => ({
+  category: r.category || null,
+  status: r.status || null,
+  assignee: [r.assigned_to?.first_name, r.assigned_to?.last_name].filter(Boolean).join(" ") || (r.assigned_to ? "someone on the team" : null),
+  updated: r.date_updated ? askDate(r.date_updated) : null,
+  description: r.description || null,
+});
 watch(
   request,
   (r) => {
@@ -48,6 +57,7 @@ watch(
         entityType: (r as any).type === "violation" ? "violation" : "request",
         entityId: String(r.id),
         label: r.title || "Request",
+        record: requestRecord(r as any),
       });
     }
   },

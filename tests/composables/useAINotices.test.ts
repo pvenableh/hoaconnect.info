@@ -37,6 +37,7 @@ beforeEach(() => {
   payload = { notices: [], total: 0, generatedAt: "2026-08-24T12:00:00.000Z" };
   window.localStorage.clear();
   vi.stubGlobal("useAiAccess", () => ({ can: () => true, load: async () => {}, reload: async () => {} }));
+  vi.stubGlobal("useAttention", () => ({ sees: () => true, load: async () => {} }));
 
   vi.stubGlobal("$fetch", async (url: string, opts: any) => {
     fetches.push({ url, opts });
@@ -238,8 +239,8 @@ describe("an entity-scoped read is not evidence about anything else", () => {
 });
 
 describe("off means off", () => {
-  it("makes no request and holds nothing when ai_notices is off", async () => {
-    vi.stubGlobal("useAiAccess", () => ({ can: (s: string) => s !== "notices", load: async () => {} }));
+  it("makes no request and holds nothing when the person does not get notices", async () => {
+    vi.stubGlobal("useAttention", () => ({ sees: () => false, load: async () => {} }));
     const { refresh, notices } = (await load())(ORG);
     await refresh();
     expect(fetches).toHaveLength(0);

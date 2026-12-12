@@ -1,0 +1,252 @@
+# Plan — Finances: category spending and simple reporting in charts
+
+> Drafted 2026-12-12 against `payments-easy` at `108a5112`; simplified the same day on Peter's word
+> ("keep it simple and focused on category spending and simple financial reporting in charts").
+> Status: **proposed, nothing built.** Live HOA Connect data first (FD.0–FD.4), past years second (FD.5).
+> Run by the payments conductor under plan-payments-easy §7.
+
+---
+
+## 0. What it is
+
+One page, **Finances**, with four numbers and three charts, that answers "where did the money come
+from and where did it go?" A board member and an owner open the same page. It reads rows the app
+already has, plus one small budget table (§5a). The page itself writes nothing.
+
+## 1. The lesson from 1033
+
+The 1033 Lenox project (`~/Sites/1033/1033`, read 2026-12-12) set out to build this and became a
+finance system: about 25,000 lines across twenty-odd pages and composables and nineteen
+collections. Its own "simple" dashboard page is 916 lines and carries budget performance,
+compliance status, account health, fund-segregation monitoring and a 30-60-90 day action plan.
+
+What pulled it there, and where each of those lives now so this page never has to hold it:
+
+| 1033 put on the dashboard | Here |
+|---|---|
+| Monthly reconciliation, reconciliation notes and reports | Not built. The bank feed shows what the bank says; a person confirms matches there |
+| Statement import centre, PDF extraction, duplicate repair | The past-books worksheet, its own screen |
+| Auto-categorisation rules, vendor patterns | Not built. A person picks one category on an expense |
+| Budgets with line items, amendments, approval workflow, variance notes | One table: an amount per category per year (§5a). No line items, no amendments, no workflow |
+| Cash-flow forecast, financial health score, action plan | Never |
+| Compliance alerts, fund-segregation monitor | The books check and "Operating owes Reserve", which exist |
+| Reserve study, component schedules | Never on this page |
+| Assessment ledger, aging, delinquency | The collections desk (4.3) |
+
+**The guard.** This page shows what happened, by category and by month. It does not say whether the
+books are right, what should have happened, or what to do next. Any request that needs one of
+those is a different screen. The packages below carry a size limit so the guard is checkable.
+
+## 2. The page
+
+Phone first; the same blocks sit two across at the desk.
+
+```
+Finances                                       [ 2027 ▾ ]   [ All funds ▾ ]
+
+Money in $186,400     Money out $141,250     Net +$45,150     Budget to date $148,000 · $6,750 under
+
+1  By month            ▇ in  ▇ out        twelve pairs of bars; tap a month to show that month
+
+2  Where it went       [ By category | By vendor ]
+                       Insurance          ████████████▏    $38,400 of $40,000
+                       Landscaping        ███████  ▏       $24,100 of $30,000
+                       Utilities          ██████▏██        $21,750 of $18,000   over
+                       Repairs            █████    ▏       $19,300 of $25,000
+                       …                  (▏ = the budget to date; sorted, largest first)
+
+3  This year and last  the same categories, two bars each
+
+Where it came from     Dues $151,200 · Reserve contributions $28,800 · Assessments $4,800 · Fees $1,600
+```
+
+- **Controls: two.** A year (fiscal years with data) and a fund. The page shows the year to date;
+  tapping a month in chart 1 shows that month, and tapping it again returns to the year.
+- **By vendor** (the switch on chart 2): the ten vendors paid the most, then "Everyone else". Tap a
+  vendor to list what it was paid. Budget marks show on the category view only.
+- **Budget**: when the year has an adopted budget, each category bar carries a mark at the budget
+  for the period shown (the month, or the year to date), and the fourth number says under or over.
+  With no budget the marks and the fourth number are absent; nothing else changes.
+- **Tap a category** to list its expenses for the period: date, title, amount.
+- **Download** the page's figures as CSV. No PDF builder: the browser's print view is styled.
+- Charts use the existing `App/Chart` components and follow the dataviz standard: one colour for
+  in, one for out, direct labels, no legend to decode, readable in light and dark.
+
+## 3. Rules
+
+1. **Cash, both ways.** Income is money received, on the day received (allocations of kind `payment`
+   and `credit_applied`; credit memos and the owner's processing fee left out). Expenses are paid
+   expenses on the day paid. Transfers between funds are neither.
+2. **One pure module, one route.** `core/shared/reporting/finances.ts` on top of the existing
+   `ledger.ts`; `GET /api/org/money/finances?orgId=&year=&fund=` in one batched read. The server
+   sends figures and, for a tapped category, expense lines. It never sends payment rows.
+3. **One category list** in code (`core/shared/finance/categories.ts`), shared with the expense form
+   and the past-books worksheet.
+4. **Totals agree** with the Reports tab and the books check for the same period.
+
+## 4. Who sees what
+
+The same page for everyone who may open it.
+
+| | Owner | Board seat, admin, bookkeeper grant |
+|---|---|---|
+| The three numbers and three charts | Funds marked visible to owners | All funds |
+| Tap a category | Date, title, amount | The same, plus the vendor and a link to the expense |
+| By vendor | Only if the community turns on **Owners can see vendors** (off by default) | Yes |
+| Budget marks and the fourth number | Yes, for an adopted budget | Yes; a draft budget shows to the board tagged "Draft" |
+| Income | By type, totals only; late fees, interest and fines as one "Fees" figure | The same, with fees apart |
+| Tenants, managers without a grant | Nothing | |
+
+An expense that names an owner (a refund, a reimbursement) shows to owners as its category and
+amount with the title "Refund to an owner". Two switches in Setup › Payments: **Owners can see
+Finances**, on by default, and **Owners can see vendors**, off by default, which adds the vendor view
+and the vendor's name on each expense line for owners.
+
+## 4a. Tagging: how a dollar gets its category and vendor
+
+Today (checked 2026-12-12): anyone who may enter money (the admin and every board seat) picks one
+of six categories when recording an expense and types the vendor as free text. Once an expense is
+paid, only its notes and receipt can change. A bank row cannot be given a category at all; it can
+be linked to a recorded expense and confirmed as a vendor's.
+
+Three small changes make the charts trustworthy:
+
+1. **Re-tag after payment.** Category and vendor are labels, not money: the admin and money-entry
+   seats can change them on a paid expense. The change is written to the Community Ledger; no
+   approval round reopens.
+2. **One vendor, one name** (Peter, 2026-12-12: fix the free-text vendor). An expense's vendor is
+   always a vendor in the directory (`payment_expenses.vendor_ref`); free text is gone from the form.
+   - The field is a search over the directory. It matches a vendor's name **and its other names**:
+     typing "FPL" finds Florida Power & Light. The other names are the `payment_names` rows a vendor
+     already has for bank matching, so the name the bank uses and the name a person types lead to
+     the same vendor.
+   - A name that matches nothing offers **Add "Acme Roofing" as a Vendor**: one tap makes the
+     directory entry (name and category; the rest can wait) and selects it. Before adding, near
+     matches are shown ("Did you mean Acme Roofing LLC?").
+   - **Merge Vendors** on the directory (admin): pick the one to keep; the other's expenses, bank
+     rows and names move to it, its name becomes an other name of the kept one, and it is archived,
+     not deleted. One Community Ledger line.
+   - Expenses that already carry only typed text (test data today) are listed once under
+     **Vendors to tidy**: each distinct typed name with its count and total, and a picker to assign
+     it to a directory vendor or add it. The old text stays on the row as what was typed.
+   - The vendor view groups by the directory vendor only. Anything not yet tidied shows as one bar,
+     "No vendor yet", that opens the tidy list (board only).
+   - A vendor's usual category is offered as the default the next time.
+3. **Record as Expense from a bank row.** Much of a community's spending never passes through the
+   app: the electric bill and the insurance premium leave by automatic debit. On a money-out row in
+   the bank feed, **Record as Expense** opens the expense sheet filled from the row (date, amount,
+   the confirmed vendor) and asks for one thing, the category. It saves a paid expense linked to
+   that row, marked "Paid at the bank". This is how an admin tags a transaction. It needs no new
+   approval (§7, F7).
+
+The page says how complete it is in one line under chart 2 when it matters: "12 payments at the
+bank this year ($8,430) have no category yet", linking to those rows in the feed (board only).
+
+No rules engine, no automatic categorising, no "uncategorised" queue to work. The assistant may
+suggest a category on the sheet; a person saves it.
+
+## 5a. A simple budget
+
+**HOA Connect has no budget system today** (checked 2026-12-12). There is a budget PDF type among
+uploaded financial reports and a single planned amount on a project; nothing the app can compare
+spending against.
+
+What gets built is one table per fiscal year:
+
+```
+Budget 2027 · Operating                         Adopted Nov 18, 2026 · Budget PDF attached
+                          Year        Per month
+Money in
+  Dues                    $172,800    $14,400
+  Fees                      $1,200       $100
+Money out
+  Insurance                $40,000    Jan $20,000 · Jul $20,000
+  Landscaping              $30,000     $2,500
+  Utilities                $18,000     $1,500
+  …
+  Total out               $168,000
+```
+
+- A line is a category (the same twelve, and the income types) and a year amount. It spreads evenly
+  over twelve months unless the Treasurer types the months (insurance paid twice a year).
+- One budget per fiscal year per fund; most communities will have one, for Operating.
+- **Start from**: last year's actual spending, last year's budget, or blank.
+- States: **draft** and **adopted**. Adopting records the date and, optionally, the budget PDF
+  the board voted on (filed under Financial reports). An adopted budget can be edited by the
+  Treasurer or admin with a reason; the reason and the old figures go to the Community Ledger.
+- Owners see an adopted budget's marks on the page and can open the attached PDF.
+
+"Budget to date" is the sum of the months so far, so the comparison is fair in March and in
+November alike.
+
+Not built, by the guard in §1: line items under a category, amendments as records, an approval
+workflow for the budget, variance explanations, forecasts, reserve-study schedules, importing a
+budget from a spreadsheet (twelve numbers are quicker to type).
+
+## 5. Past years (stage two)
+
+When the board closes and shares a past year in the worksheet (plan-past-books-worksheet §2.7), it
+appears in the year picker and in chart 3, drawn muted and tagged **"From bank statements"**. Same
+categories, same cash basis, money paid ahead counted in the year it was for. Dollars not yet
+labelled show as one bar, "Not yet labelled". Tapping a past category gives the total only. A past
+year and a live year are shown side by side and never added together.
+
+The worksheet supplies one function, `pastYearFigures(year)`, in the live reader's shape. Stage two
+adds a data source and a tag. It adds no control and no chart. Past years carry no budget marks
+unless the Treasurer enters that year's budget.
+
+## 6. Records and packages
+
+One apply (`scripts/add-finance-dashboard.ts`, dry run by default):
+
+- `payment_expenses.category` grows from six choices to twelve: insurance, landscaping and grounds,
+  utilities, repairs and maintenance, management, legal and professional, administration, taxes and
+  licences, bank and processing fees, reserve projects, amenities, other. Existing keys are kept.
+- `hoa_organizations.owners_see_finances` (boolean, default true) and `owners_see_vendors` (boolean,
+  default false), route-written.
+- `payment_expenses.vendor_ref` (M2O `hoa_vendors`, SET NULL), `paid_at_bank` (boolean, default false).
+  `hoa_vendors.default_category` (same choices, null).
+- `budgets`: `organization`, `fiscal_year`, `fund`, `state` (`draft` · `adopted`), `adopted_on`,
+  `document` (M2O `hoa_financial_reports`, null), `started_from`, author fields. One per org, year and fund.
+- `budget_lines`: `budget` (CASCADE), `kind` (`income` · `expense`), `category`, `amount` (year),
+  `months` (JSON of twelve, null = even).
+  Both server-only, no Directus policy, added to the export map.
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| FD.0 | Opus | — | Spec `docs/spec-finance-dashboard.md`, three pages at most, with a mockup at 375 and 1280, light and dark: where the page sits in the nav, the exact income and expense rules against `ledger.ts`, what a QuickBooks-led or Records-level community sees | Committed | ☐ |
+| FD.1 | Sonnet | FD.0 | `categories.ts`, the schema script (dry run) with every record in this section, types, export map, the expense form's category picker | **Stop for Peter to apply**; then `pnpm snapshot:layout` | ☐ |
+| FD.1a | Sonnet | FD.1 | Tagging (§4a): re-tag a paid expense; the vendor search over names and other names, add-in-place with near matches, Merge Vendors, Vendors to tidy; a vendor's default category; **Record as Expense** on a bank money-out row | A paid expense changes category with a ledger line and no new approval round; typing "FPL" selects Florida Power & Light; two vendors merged show as one bar with the summed total; the form cannot save a vendor that is not in the directory; a bank debit becomes a categorised expense in two taps and is not counted twice when a matching expense already exists | ☐ |
+| FD.2 | Opus | FD.1 | `finances.ts` and the route, shaped by viewer, including by vendor and the budget for the period | Tests: totals equal `summarize` and books-check income; a credit memo, a processing fee and a transfer are on neither side; the owner answer holds no member, unit or vendor id; a fiscal year starting in July; budget to date in March with an uneven line; no budget gives no marks | ☐ |
+| FD.2a | Sonnet | FD.1 | The budget (§5a): pure `core/shared/finance/budget.ts` (spread, to-date, start-from), routes, and one screen in Money › Budget for the Treasurer and admin | A 2027 budget started from 2026 actuals, edited, adopted with its PDF; an edit after adopting asks for a reason; an owner cannot read a draft | ☐ |
+| FD.3 | Sonnet | FD.2, FD.2a | The page, the category list, the CSV, the Setup switch, the nav item; the old Reports tab links here | Walked as admin, a board seat, an owner and a tenant at 375 and 1280, light and dark. **Size limit: one page component and at most five child components, under 750 lines together; two controls and the category/vendor switch; three charts** | ☐ |
+| FD.4 | Opus | FD.1a, FD.2a, FD.3 | Review: suite, typecheck, `check:books`, security review of the owner answer, and the guard in §1 read against the diff | Clean | ☐ |
+| FD.5 | Sonnet | FD.4, PB.7a | Past years (§5) | A shared 2026 sits beside live 2027 in chart 3; an unshared year is absent; no new control or chart was added | ☐ |
+
+FD.0–FD.4 touch no money path and need nothing from Phase 4, so they run in the conductor's first
+free writer slot. FD.5 waits for the worksheet.
+
+## 7. Decided, open, and left out
+
+Decided (Peter, 2026-12-12: "I like this", then the additions):
+
+- Owners see Finances by default; one switch turns it off.
+- Owners see an expense's date, title and amount.
+- A fixed list of twelve categories; no per-community categories.
+- A vendor breakdown, tagging by the admin, and a live budget against actual for the month or the
+  year to date are in (§2, §4a, §5a).
+
+- **Vendors for owners is each community's choice** (F6): a switch, off by default.
+- **A bank debit recorded as an expense needs no new approval** (F7): it is marked "Paid at the
+  bank" and listed for the board.
+- **The budget comes with the page** (F8, my default until Peter says otherwise). The page needs
+  expenses recorded in the app, which a community has from the Collect level; wherever the page
+  exists, so does the budget. Whether any of it is charged for is a pricing decision outside this plan.
+
+Left out, on purpose:
+
+- What is owed, aging, committed spending, the opening balance under review, bank balances. Each has
+  its own screen already.
+- Comparing more than two years, custom date ranges, a PDF packet, Ask the HOA answers from this
+  page. Add one only when a board asks for it twice.
+- Everything listed under "Not built" in §4a and §5a.

@@ -22,6 +22,8 @@ import type { OwnerBalance } from "#core/shared/money/owner-balance";
 
 const props = withDefaults(defineProps<{ slug: string; examples?: boolean }>(), { examples: true });
 
+import type { AiPrompt } from "#core/shared/ai/prompts";
+
 interface Citation {
   kind: "ledger";
   id: string;
@@ -74,6 +76,13 @@ const placeholder = computed(() =>
   props.examples ? "e.g. What has the community spent money on?" : "Ask about the community's documents"
 );
 
+// The community's suggested prompts (core/shared/ai/prompts), ahead of the
+// Ledger examples.
+const { prompts, load: loadPrompts, run: runPrompt } = useAiPrompts();
+const orgId = useState<string | null>("selectedOrgId", () => null);
+watch(orgId, () => void loadPrompts("dashboard"), { immediate: import.meta.client });
+const pickPrompt = (p: AiPrompt) => void runPrompt(p, { model: "ask", ask: (text) => void ask(text) });
+
 const canAsk = computed(() => question.value.trim().length > 2 && !asking.value);
 
 const ask = async (text?: string) => {
@@ -108,7 +117,7 @@ const reset = () => {
 </script>
 
 <template>
-  <AiRecordSearch v-if="ready && !askOn" :slug="props.slug" :initial="outOfCredits ? question : ''" />
+  <AiRecordSearch v-if="ready && !askOn" :slug="props.slug" :initial="outOfCredits ? question : ''" :prompts="prompts" />
   <div v-else-if="askOn" class="ios-card overflow-hidden">
     <div class="p-4 sm:p-5">
       <div class="flex items-start gap-3">
@@ -137,10 +146,22 @@ const reset = () => {
         </AppButton>
       </form>
 
-      <div v-if="props.examples && !answer && !asking && !error" class="mt-2.5 flex flex-wrap gap-1.5">
+      <div v-if="!answer && !asking && !error && (prompts.length || props.examples)" class="mt-2.5 flex flex-wrap gap-1.5">
+        <!-- allow-raw-button: a suggested prompt chip, already a capsule -->
+        <!-- allow-pill: a suggested question to run -->
+        <button
+          v-for="p in prompts"
+          :key="p.id"
+          type="button"
+          class="px-2.5 py-1 text-[11px] rounded-full t-bg-subtle t-text-secondary hover:t-bg transition-colors"
+          data-ask-prompt
+          @click="pickPrompt(p)"
+        >
+          {{ p.text }}
+        </button>
         <!-- allow-raw-button: an example prompt chip, already a capsule -->
         <button
-          v-for="ex in EXAMPLES"
+          v-for="ex in props.examples ? EXAMPLES : []"
           :key="ex"
           type="button"
           class="px-2.5 py-1 text-[11px] rounded-full t-bg-subtle t-text-secondary hover:t-bg transition-colors"

@@ -52,7 +52,9 @@ beforeEach(() => {
   vi.stubGlobal("useRoute", () => ({ path: routePath, fullPath: routePath, params: {} }));
   vi.stubGlobal("useAiContext", () => ({ currentContext: computed(() => context) }));
   vi.stubGlobal("useAiAssistant", () => ({ open: vi.fn(), openWith: vi.fn() }));
-  vi.stubGlobal("useAiAccess", () => ({ can: () => true, load: async () => {}, reload: async () => {} }));
+  vi.stubGlobal("useAiAccess", () => ({ can: () => true, ready: computed(() => true), load: async () => {}, reload: async () => {} }));
+  vi.stubGlobal("useAttention", () => ({ sees: () => true, load: async () => {} }));
+  vi.stubGlobal("useAiPrompts", () => ({ prompts: ref([]), forEntity: () => [], load: async () => {}, loadRole: async () => {}, run: () => null }));
   vi.stubGlobal("useAINotices", (_org: any, opts?: any) => ({
     notices: ref([]),
     loading: ref(false),

@@ -121,6 +121,7 @@ function readStoredAttention(): AttentionPrefs {
     const out: AttentionPrefs = {};
     if (typeof raw.home === "boolean") out.home = raw.home;
     if (typeof raw.hubs === "boolean") out.hubs = raw.hubs;
+    if (typeof raw.prompts === "boolean") out.prompts = raw.prompts;
     return out;
   } catch {
     return {};

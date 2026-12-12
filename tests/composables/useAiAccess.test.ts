@@ -96,3 +96,18 @@ describe("a 403 with why", () => {
     expect(refusedSurface(null)).toBeNull();
   });
 });
+
+describe("a 402 member_cap", () => {
+  const capped = (body: unknown) => new Response(JSON.stringify(body), { status: 402 });
+
+  it("reports the cap, and leaves an empty community wallet alone", async () => {
+    const seen: string[] = [];
+    const wrapped = (res: Response) =>
+      watchAiRefusals(async () => res, () => "org-1", () => {}, (orgId) => seen.push(orgId));
+    await wrapped(capped({ error: "insufficient_credits" }))("/api/ai/chat");
+    expect(seen).toEqual([]);
+    const res = await wrapped(capped({ statusCode: 402, data: { error: "member_cap" } }))("/api/ai/chat");
+    expect(seen).toEqual(["org-1"]);
+    expect((await res.json()).data.error).toBe("member_cap");
+  });
+});
