@@ -27,8 +27,9 @@ import { findPageH1s } from "./lib/audit-matchers";
  * 2026-12-11 (UX rollout W6.3) — **21**: Moderation is on `AppPageHeader` (−1).
  * 2026-12-12 (UX rollout W9.5) — Communications › Audience is on `AppPageHeader` (−1).
  * 2026-12-12 (UX rollout W12.3) — **14**: Communications › Channels is on `AppPageHeader` (−1).
+ * 2026-12-12 (UX rollout W12.3) — **8**: Request to Join is on `AppPageHeader`; its four outcomes are empty states (−6).
  */
-const BASELINE = 14;
+const BASELINE = 8;
 
 runFileAudit({
   name: "page-h1",

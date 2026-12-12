@@ -129,29 +129,21 @@ useSeoMeta({
         </div>
 
         <!-- Organization Not Found -->
-        <div v-else-if="!organization" class="text-center py-12">
-          <Icon
-            name="lucide:building-2"
-            class="w-16 h-16 mx-auto mb-4 t-text-muted"
-          />
-          <h1 class="text-2xl font-bold mb-2">Organization Not Found</h1>
-          <p class="t-text-secondary mb-6">
-            The organization you're looking for doesn't exist.
-          </p>
-          <AppButton @click="router.push('/')" variant="outline">
-            Go Home
-          </AppButton>
-        </div>
+        <template v-else-if="!organization">
+          <AppPageHeader title="Request to Join" />
+          <AppEmptyState icon="lucide:building-2" title="Community not found" description="The community you're looking for doesn't exist.">
+            <template #actions>
+              <AppButton type="button" variant="outline" @click="router.push('/')">Go Home</AppButton>
+            </template>
+          </AppEmptyState>
+        </template>
 
         <!-- Not signed in — need an account to request access -->
         <div v-else-if="!loggedIn">
-          <div class="text-center mb-8">
-            <div v-if="organization?.logo" class="mb-4">
-              <img :src="getFileUrl(organization.logo)" :alt="organization.name" class="h-16 mx-auto object-contain" />
-            </div>
-            <h1 class="text-2xl font-bold mb-2">Request to Join</h1>
-            <p class="t-text-secondary">{{ organization.name }}</p>
+          <div v-if="organization?.logo" class="mb-4">
+            <img :src="getFileUrl(organization.logo)" :alt="organization.name" class="h-16 mx-auto object-contain" />
           </div>
+          <AppPageHeader title="Request to Join" :description="organization.name" />
           <AppCard>
             <div class="p-6 space-y-1.5">
               <CardTitle>Create an account to continue</CardTitle>
@@ -173,70 +165,53 @@ useSeoMeta({
         </div>
 
         <!-- Already a member -->
-        <div v-else-if="existingStatus?.isMember" class="text-center py-12">
-          <Icon
-            name="lucide:check-circle"
-            class="w-16 h-16 mx-auto mb-4 text-green-500"
-          />
-          <h1 class="text-2xl font-bold mb-2">You're Already a Member</h1>
-          <p class="t-text-secondary mb-6">
-            You are already a member of {{ organization.name }}.
-          </p>
-          <AppButton @click="router.push(`/${slug}/documents`)">
-            Go to Dashboard
-          </AppButton>
-        </div>
+        <template v-else-if="existingStatus?.isMember">
+          <AppPageHeader title="Request to Join" :description="organization.name" />
+          <AppEmptyState icon="lucide:check-circle" title="You're already a member" :description="`You are already a member of ${organization.name}.`">
+            <template #actions>
+              <AppButton type="button" @click="router.push(`/${slug}/documents`)">Go to Dashboard</AppButton>
+            </template>
+          </AppEmptyState>
+        </template>
 
         <!-- Already has pending request -->
-        <div v-else-if="existingStatus?.hasPendingRequest" class="text-center py-12">
-          <Icon
-            name="lucide:clock"
-            class="w-16 h-16 mx-auto mb-4 text-amber-500"
-          />
-          <h1 class="text-2xl font-bold mb-2">Request Pending</h1>
-          <p class="t-text-secondary mb-6">
-            You already have a pending request to join {{ organization.name }}.
-            An administrator will review your request.
-          </p>
-          <AppButton @click="router.push('/')" variant="outline">
-            Go Home
-          </AppButton>
-        </div>
+        <template v-else-if="existingStatus?.hasPendingRequest">
+          <AppPageHeader title="Request to Join" :description="organization.name" />
+          <AppEmptyState
+            icon="lucide:clock"
+            title="Request pending"
+            :description="`You already have a pending request to join ${organization.name}. An administrator will review it.`"
+          >
+            <template #actions>
+              <AppButton type="button" variant="outline" @click="router.push('/')">Go Home</AppButton>
+            </template>
+          </AppEmptyState>
+        </template>
 
         <!-- Success State -->
-        <div v-else-if="submitted" class="text-center py-12">
-          <Icon
-            name="lucide:mail-check"
-            class="w-16 h-16 mx-auto mb-4 text-green-500"
-          />
-          <h1 class="text-2xl font-bold mb-2">Request Submitted</h1>
-          <p class="t-text-secondary mb-6">
-            Your request to join {{ organization.name }} has been submitted.
-            An administrator will review your request and you'll be notified
-            once it's approved.
-          </p>
-          <AppButton @click="router.push('/')" variant="outline">
-            Go Home
-          </AppButton>
-        </div>
+        <template v-else-if="submitted">
+          <AppPageHeader title="Request to Join" :description="organization.name" />
+          <AppEmptyState
+            icon="lucide:mail-check"
+            title="Request submitted"
+            :description="`Your request to join ${organization.name} has been submitted. An administrator will review it, and you'll be notified once it's approved.`"
+          >
+            <template #actions>
+              <AppButton type="button" variant="outline" @click="router.push('/')">Go Home</AppButton>
+            </template>
+          </AppEmptyState>
+        </template>
 
         <!-- Request Form -->
         <div v-else>
-          <!-- Header -->
-          <div class="text-center mb-8">
-            <!-- Organization Logo -->
-            <div v-if="organization?.logo" class="mb-4">
-              <img
-                :src="getFileUrl(organization.logo)"
-                :alt="organization.name"
-                class="h-16 mx-auto object-contain"
-              />
-            </div>
-            <h1 class="text-2xl font-bold mb-2">Request to Join</h1>
-            <p class="t-text-secondary">
-              {{ organization.name }}
-            </p>
+          <div v-if="organization?.logo" class="mb-4">
+            <img
+              :src="getFileUrl(organization.logo)"
+              :alt="organization.name"
+              class="h-16 mx-auto object-contain"
+            />
           </div>
+          <AppPageHeader title="Request to Join" :description="organization.name" />
 
           <!-- Form -->
           <AppCard>
