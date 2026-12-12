@@ -219,28 +219,25 @@ async function onSubscribed() {
 
     <template v-else>
       <!-- Header -->
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p class="text-xs uppercase tracking-wide t-text-muted">Agency billing</p>
-          <h1 class="flex items-center gap-2 text-2xl font-semibold t-text">
-            {{ account.name }}
-            <span :class="['inline-block h-2.5 w-2.5 rounded-full', statusColor(account.subscription_status)]" />
-          </h1>
-          <p class="mt-1 text-sm t-text-muted capitalize">
+      <!-- allow-page-eyebrow: agency billing sits outside any community -->
+      <AppPageHeader eyebrow="Agency billing" :title="account.name">
+        <template #meta>
+          <span :class="['inline-block h-2.5 w-2.5 rounded-full', statusColor(account.subscription_status)]" />
+          <span class="type-meta capitalize">
             {{ account.subscription_status }}
             <template v-if="account.subscription_status === 'trial' && account.trial_ends_at">
               · trial ends {{ fmtDate(account.trial_ends_at) }}
             </template>
             <template v-if="account.is_free_account"> · comped</template>
-          </p>
-        </div>
-        <div class="flex items-center gap-2">
+          </span>
+        </template>
+        <template #actions>
           <span class="rounded-md t-bg-subtle px-3 py-1.5 text-sm t-text-secondary">
             <strong>{{ seatsActive }}</strong> active /
             <strong>{{ account.seats_purchased }}</strong> seats
           </span>
-        </div>
-      </div>
+        </template>
+      </AppPageHeader>
 
       <!-- Subscribe prompt (no subscription yet, not comped) -->
       <div v-if="canManage && !account.hasSubscription && !account.is_free_account" class="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4">

@@ -28,8 +28,9 @@ import { findPageH1s } from "./lib/audit-matchers";
  * 2026-12-12 (UX rollout W9.5) — Communications › Audience is on `AppPageHeader` (−1).
  * 2026-12-12 (UX rollout W12.3) — **14**: Communications › Channels is on `AppPageHeader` (−1).
  * 2026-12-12 (UX rollout W12.3) — **8**: Request to Join is on `AppPageHeader`; its four outcomes are empty states (−6).
+ * 2026-12-12 (UX rollout W12.3) — **6**: agency billing and My Organizations are on `AppPageHeader` (−2).
  */
-const BASELINE = 8;
+const BASELINE = 6;
 
 runFileAudit({
   name: "page-h1",
