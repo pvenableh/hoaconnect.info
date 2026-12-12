@@ -1,5 +1,9 @@
 # Plan: bring the new home's UX to the rest of the app
 
+> **Status: complete (2026-12-12).** Waves 0 to 12 landed on local `main` (W12.4 skipped by the owner),
+> walked at 375, 768, 1024 and 1440, and every gap the walks found is closed. The one check left is the
+> owner's own real-device test. See "Plan complete" at the end of section 7.
+
 _Drafted 2026-12-11 on local `main` at `aa891b35`, revised the same day at `6a052aba` after the owner's
 decisions (below). Plan only; nothing here is built. The follow-on that `docs/plan-home-hybrid.md`
 ("Owner decisions (2026-12-11)", last bullet) asks for. Read with `docs/ux-standards.md` (the rules and
@@ -1652,3 +1656,15 @@ Two gaps closed (2026-12-12):
 Language: `aafaf5e4` hides it until the app is translated (decided 2026-12-12). Account shows a Time
 zone row and sheet, and its Save sends only the zone, so a language on file stays. To bring it back,
 set `LANGUAGE_SETTING_SHOWN` in `core/shared/user-locale.ts`.
+
+### Plan complete (2026-12-12)
+
+Closed by the owner. Every wave has landed, and every deviation listed under "Rollout status" is
+fixed except the language, which is hidden until the app is translated by the owner's decision
+(`aafaf5e4`). Waves 9 to 12 were walked in the browser at 375, 768, 1024 and 1440.
+`settings-boxes` and `page-h1` are at 0. The full suite and `nuxt typecheck` pass, and all 29 audits
+are green.
+
+Left to the owner: the real-device test (a finger swipe with Undo, a long press, reduced motion with
+the OS setting on, a document upload, and a slowed-down CPU). Known and left as is: `baf1e3dc` doesn't
+build on its own (no history rewrite). Nothing is pushed.
