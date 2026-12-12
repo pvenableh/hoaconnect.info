@@ -16,6 +16,7 @@ import { searchProvisions } from "../governing/search";
 import { formatCitation } from "../governing/citation";
 import type { GovDocument, GovProvision } from "../governing/types";
 import { featureIsOn } from "../features/feature-state";
+import { anyFinanceOn } from "../finance/levels";
 import { coverage, excerpt, plainText, recencyLift, searchTerms } from "./terms";
 import { readsGoverning, type SearchViewer } from "./viewer";
 import { mayReadEmail } from "./index";
@@ -170,7 +171,10 @@ export function scorePassages(
     }
   }
 
-  if (visibilityFilter(viewer.ledger)) {
+  // As /api/org/ledger: with every money surface off, residents see no ledger;
+  // admins and board seats keep the permanent record.
+  const ledgerShown = viewer.ledger.isAdmin || viewer.ledger.isBoard || anyFinanceOn((org as any)?.modules);
+  if (ledgerShown && visibilityFilter(viewer.ledger)) {
     const entries = filterVisible((sources.ledger ?? []) as Array<AskableEntry & { visibility?: unknown }>, viewer.ledger);
     const question = terms.join(" ");
     const scored = entries.map((entry) => {

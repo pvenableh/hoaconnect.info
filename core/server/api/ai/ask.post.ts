@@ -79,6 +79,8 @@ import { descriptorFor } from "#core/shared/ledger/events";
 import { AI_PASSAGE_LIMITS } from "#core/shared/search/passages";
 import { recordAiActivity, type AiActivityInput } from "#core/server/utils/ai-activity";
 import { runGuidedSearch } from "#core/server/utils/guided-search";
+import { featureOrgFor } from "#core/server/utils/features";
+import { anyFinanceOn } from "#core/shared/finance/levels";
 import {
   answerCacheHash,
   answerCitations,
@@ -256,7 +258,10 @@ export default defineEventHandler(async (event) => {
             return { block: null as string | null, topScore: 0 };
           })
         : Promise.resolve({ block: null as string | null, topScore: 0 }),
-      retrieveLedgerContext({ orgId, question, viewer, userId }),
+      // As /api/org/ledger: with every money surface off, residents get no ledger.
+      viewer.isAdmin || viewer.isBoard || anyFinanceOn((await featureOrgFor(event, orgId)).modules)
+        ? retrieveLedgerContext({ orgId, question, viewer, userId })
+        : Promise.resolve({ entries: [], relevant: 0, mode: "none" as const, topScore: 0 }),
     ]);
     const ledgerBlock = buildLedgerBlock(ledger.entries);
     retrieval = { ledgerMode: ledger.mode, ledgerTop: ledger.topScore, ledgerRelevant: ledger.relevant, docTop: docs.topScore, lexicalTop, topK: ASK_TOP_K };

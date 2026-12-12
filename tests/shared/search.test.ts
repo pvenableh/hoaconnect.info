@@ -1,3 +1,4 @@
+import { FINANCE_FEATURES } from "#core/shared/finance/levels";
 import { describe, it, expect } from "vitest";
 import {
   SEARCH_GROUPS,
@@ -123,6 +124,14 @@ describe("Guided search — member-safe results", () => {
     const found = (v: typeof owner) => buildPassages("delinquency plan", { ledger }, v, {}, now).map((p) => p.id);
     expect(found(owner)).toEqual(["open"]);
     expect(found(viewer(["member", "board_member"])).length).toBeGreaterThan(1);
+  });
+
+  it("with every money surface off, residents get no ledger passage and the board keeps the record", () => {
+    const ledger = [{ id: "open", visibility: "owners", event_type: "payment_recorded", occurred_at: "2026-12-01T00:00:00Z", summary: "Delinquency plan agreed" }];
+    const off = { modules: Object.fromEntries(FINANCE_FEATURES.map((f) => [f, false])) };
+    expect(buildPassages("delinquency plan", { ledger }, owner, off, now)).toEqual([]);
+    expect(buildPassages("delinquency plan", { ledger }, viewer(["member", "board_member"]), off, now).map((p) => p.id)).toEqual(["open"]);
+    expect(buildPassages("delinquency plan", { ledger }, owner, {}, now).map((p) => p.id)).toEqual(["open"]);
   });
 
   it("unpublished documents, rules and governing text stay out", () => {
