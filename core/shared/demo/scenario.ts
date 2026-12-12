@@ -370,7 +370,19 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   await task("Photograph the lobby for the website", "completed", -3, true);
 
   // ── A project past its due date, for the team's Projects queue ──
-  await ensure("hoa_projects", "Hallway repaint", { status: "active", start_date: day(-40), due_date: day(-5), description: "Repaint the level 2 and 3 hallways." });
+  const hallway = await ensure("hoa_projects", "Hallway repaint", { status: "active", start_date: day(-40), due_date: day(-5), description: "Repaint the level 2 and 3 hallways." });
+  // Its open tasks, so the project page has rows to swipe done (with Undo).
+  // Each run reopens them: a visitor's "done" is back to open after the reset.
+  const projectTask = async (title: string, status: string, dueDays: number) => {
+    if (hallway === "DRY") return;
+    const id = await ensure("hoa_tasks", title, { status, priority: "medium", category: "project", project: hallway, due_date: day(dueDays), assigned_to: [{ directus_users_id: ids.team.user }] }, { project: { _eq: hallway } });
+    if (dry || id === "DRY") return;
+    const row = await findOne("hoa_tasks", { id: { _eq: id } }, "id,status");
+    if (row && row.status !== status)
+      await mut(`hoa_tasks: reopen ${title}`, "PATCH", `/items/hoa_tasks/${id}`, { status, date_completed: null });
+  };
+  await projectTask("Patch and sand the level 3 walls", "new", 3);
+  await projectTask("Pick the hallway paint color", "in_progress", 5);
 
   // ── Vendors with end dates across the year ──
   // Vendors are named by `name`, not `title`.

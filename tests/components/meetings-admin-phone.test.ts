@@ -3,8 +3,9 @@
  * leads with the next meeting (agenda, RSVP count, Send reminder); on a phone
  * the rest are grouped rows that open the edit sheet, and the minutes are read
  * there with "Write minutes on a computer · Copy link" (2.8). The reminder's
- * Send confirms with the recipient count and sends nothing on Cancel; someone
- * without the Communications area is told so. The desk keeps its cards.
+ * sheet counts through the remind route's dry run; its Send confirms with that
+ * count and sends nothing on Cancel; a refusal from the route is said. The desk
+ * keeps its cards. No email is sent: the route is a fake.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -15,10 +16,8 @@ import { useDeskLink } from "../../core/app/composables/useDeskLink";
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
 
 const confirmMock = vi.fn(async (_o: { title: string }) => false);
-const saveDraft = vi.fn(async (_d: any) => ({ success: true, email: { id: "e1" } }));
-const sendEmail = vi.fn(async (_d: any) => ({ success: true }));
 const phone = ref(true);
-const mayComms = ref(true);
+const mayRemind = ref(true);
 
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 const meetings = [
@@ -26,17 +25,12 @@ const meetings = [
   { id: "m-later", title: "Annual meeting", type: "annual", status: "scheduled", is_published: false, target_audience: "all", meeting_date: inDays(40), location: null, agenda: null, attendees: [] },
   { id: "m-past", title: "November board meeting", type: "board", status: "completed", is_published: true, target_audience: "all", meeting_date: inDays(-20), minutes: "Approved the budget.", attendees: [] },
 ];
-const recipients = [
-  { id: "o1", email: "o1@x.test", member_type: "owner", units: [{ member_type: "owner", is_primary_unit: true }] },
-  { id: "o2", email: "o2@x.test", member_type: "owner", units: [{ member_type: "owner", is_primary_unit: true }] },
-  { id: "t1", email: "t1@x.test", member_type: "tenant", units: [{ member_type: "tenant", is_primary_unit: true }] },
-];
 
 const fetchMock = vi.fn(async (url: string, _o?: any) => {
   if (url === "/api/org/meetings") return { meetings, members: [], boardTerms: [] };
-  if (url === "/api/org/communications/recipients") {
-    if (!mayComms.value) throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
-    return { members: recipients, ccBccThreshold: null };
+  if (url === "/api/org/meetings/m-next/remind") {
+    if (!mayRemind.value) throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
+    return { success: true, dryRun: !!_o?.body?.dryRun, sent: 2, skipped: 0, audience: "owners" };
   }
   throw new Error(`unexpected ${url}`);
 });
@@ -46,7 +40,6 @@ vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
-vi.stubGlobal("useEmailSystem", () => ({ saveDraft, sendEmail }));
 vi.stubGlobal("useNotifyEvent", () => ({ announce: vi.fn() }));
 vi.stubGlobal("useCurrentDomainAccess", () => ({ isAdminOfCurrentDomain: ref(false), canWorkArea: () => true }));
 vi.stubGlobal("useModules", () => ({ modules: ref({}) }));
@@ -114,11 +107,9 @@ async function mountPage() {
 
 beforeEach(() => {
   phone.value = true;
-  mayComms.value = true;
+  mayRemind.value = true;
   confirmMock.mockClear();
   confirmMock.mockResolvedValue(false);
-  saveDraft.mockClear();
-  sendEmail.mockClear();
   fetchMock.mockClear();
 });
 
@@ -164,39 +155,36 @@ describe("meetings on a phone", () => {
     await flushPromises();
     const sheet = w.get("[data-testid=meeting-reminder-sheet]");
     expect(sheet.get("[data-testid=meeting-reminder-to]").text()).toContain("Owners · 2 members");
-    expect((sheet.get("[data-testid=meeting-reminder-subject]").element as HTMLInputElement).value).toMatch(/^Reminder: December board meeting/);
     await sheet.trigger("submit");
     await flushPromises();
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(confirmMock.mock.calls[0]![0].title).toBe("Remind 2 members?");
-    expect(saveDraft).not.toHaveBeenCalled();
-    expect(sendEmail).not.toHaveBeenCalled();
+    const remindCalls = fetchMock.mock.calls.filter((c) => c[0] === "/api/org/meetings/m-next/remind");
+    expect(remindCalls.map((c) => c[1].body.dryRun)).toEqual([true]);
     w.unmount();
   });
 
-  it("a confirmed reminder goes to the audience's members through the composer's routes, as a private essential reminder", async () => {
+  it("a confirmed reminder asks the meeting's remind route to send; the server picks who", async () => {
     confirmMock.mockResolvedValue(true);
     const w = await mountPage();
     await w.get("[data-testid=next-meeting-remind]").trigger("click");
     await flushPromises();
     await w.get("[data-testid=meeting-reminder-sheet]").trigger("submit");
     await flushPromises();
-    expect(saveDraft).toHaveBeenCalledTimes(1);
-    const sent = sendEmail.mock.calls[0]![0];
-    expect(sent.recipientIds).toEqual(["o1", "o2"]);
-    expect(sent.recipientFilter).toBe("custom");
-    expect(sent.emailClass).toBe("essential");
-    expect(sent.emailType).toBe("reminder");
-    expect(sent.visibility).toBe("private");
+    const remindCalls = fetchMock.mock.calls.filter((c) => c[0] === "/api/org/meetings/m-next/remind");
+    expect(remindCalls.map((c) => c[1])).toEqual([
+      { method: "POST", body: { orgId: "org1", dryRun: true } },
+      { method: "POST", body: { orgId: "org1", dryRun: false } },
+    ]);
     w.unmount();
   });
 
-  it("without the Communications area the sheet says so and has no Send", async () => {
-    mayComms.value = false;
+  it("refused by the route (no Meetings area), the sheet says so and has no Send", async () => {
+    mayRemind.value = false;
     const w = await mountPage();
     await w.get("[data-testid=next-meeting-remind]").trigger("click");
     await flushPromises();
-    expect(w.get("[data-testid=meeting-reminder-blocked]").text()).toContain("needs the Communications area");
+    expect(w.get("[data-testid=meeting-reminder-blocked]").text()).toContain("needs the Meetings area");
     expect(w.find("[data-testid=meeting-reminder-send]").exists()).toBe(false);
     w.unmount();
   });

@@ -60,6 +60,8 @@
     "main [role=row]:not([role=columnheader])",
     "main ul > li",
     "main a[href*='slide=']",
+    // The home leads with its card stack (AppCardStack): the top card is the first thing to act on.
+    "main .card-stack",
   ].join(",");
   // The visually first match, not the first in document order (a sheet or hidden
   // template can come earlier in the DOM than the first card on screen).

@@ -78,7 +78,7 @@ const diffText = (d: DepositRow) => {
     <p v-else-if="data?.off" class="text-sm t-text-muted" data-testid="deposits-off">
       Bank deposits are not set up in this community yet. Payments you record are saved on their own for now.
     </p>
-    <AppEmptyState v-else-if="!data?.deposits.length" icon="lucide:landmark" title="No deposits yet" description="Open one under Receive to group cheques you take to the bank together." size="sm" />
+    <AppEmptyState v-else-if="!data?.deposits.length" icon="lucide:landmark" title="No deposits yet" description="Open one under Receive to group checks you take to the bank together." size="sm" />
     <AppGroupedList v-else as="ul" aria-label="Deposits" data-testid="deposits-list">
       <li v-for="d in data.deposits" :key="d.id" class="flex items-start gap-3 px-4 py-3" :data-deposit="d.id">
         <div class="min-w-0 flex-1 space-y-0.5">

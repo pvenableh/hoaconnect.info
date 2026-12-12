@@ -24,9 +24,10 @@ import { canSeeMap, spaceViewerOf } from "#core/shared/spaces/access";
 import { MAX_MAP_IMAGE_EDGE, refId } from "#core/shared/spaces/records";
 
 /** What a plan may weigh as sent: the browser resizes, so this is generous. */
-export const MAX_SPACE_MAP_UPLOAD_BYTES = 10 * 1024 * 1024;
+// 4 MB: one upload is one Vercel request (4.5 MB at most); the browser redraws a larger plan to fit.
+export const MAX_SPACE_MAP_UPLOAD_BYTES = 4 * 1024 * 1024;
 
-/** Store one floor plan (JPEG, PNG or WebP, ≤ 10 MB in, long edge capped at 2400 and re-encoded) as a space-map record file, as the sender's. */
+/** Store one floor plan (JPEG, PNG or WebP, ≤ 4 MB in, long edge capped at 2400 and re-encoded) as a space-map record file, as the sender's. */
 export async function storeSpaceMapImage(orgId: string, userId: string, part: UploadPart | undefined) {
   let stored: Buffer = part?.data ?? Buffer.alloc(0);
   const neutral = part ? { ...part, filename: undefined } : part;
@@ -36,7 +37,7 @@ export async function storeSpaceMapImage(orgId: string, userId: string, part: Up
     maxBytes: MAX_SPACE_MAP_UPLOAD_BYTES,
     missing: "Attach the plan.",
     wrongKind: "A plan has to be a JPEG, PNG or WebP. A PDF page is turned into an image in the browser first.",
-    tooBig: "That plan is over 10 MB. Save a smaller copy and try again.",
+    tooBig: "That plan is over 4 MB. Save a smaller copy and try again.",
     fallbackName: "space-map",
     prepare: async (bytes, type, filename) => {
       const optimized = await optimizeImageBuffer(bytes, type, filename, { maxEdge: MAX_MAP_IMAGE_EDGE });

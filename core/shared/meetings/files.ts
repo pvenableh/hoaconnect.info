@@ -100,10 +100,14 @@ export function meetingFileIds(
 
 /** A meeting holds at most this many attachments. */
 export const MAX_MEETING_ATTACHMENTS = 20;
-/** An image is capped and re-encoded before it is stored. */
-export const MAX_MEETING_IMAGE_BYTES = 8 * 1024 * 1024;
+/**
+ * An image is capped and re-encoded before it is stored. Both caps are 4 MB:
+ * one upload is one Vercel request, which tops out at 4.5 MB (the browser
+ * redraws a larger photo to fit first, fitForUpload).
+ */
+export const MAX_MEETING_IMAGE_BYTES = 4 * 1024 * 1024;
 /** A PDF: the notice, an agenda packet, a budget. */
-export const MAX_MEETING_PDF_BYTES = 20 * 1024 * 1024;
+export const MAX_MEETING_PDF_BYTES = 4 * 1024 * 1024;
 
 /** What the editor shows of an attachment. */
 export interface MeetingAttachment {

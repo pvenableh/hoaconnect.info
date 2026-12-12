@@ -16,6 +16,12 @@
  * community's colour itself is never copied in (it is read from the community
  * each time).
  *
+ * `timeZone` (IANA) is the person's own clock for dates and times (the
+ * account page's Language and time zone sheet). Absent means "my community's
+ * zone", so a person who never chose one follows their community as before;
+ * a write of `null` clears it. The language is NOT here: it lives on
+ * Directus's own `directus_users.language` (core/shared/user-locale.ts).
+ *
  * Light, Dark and Auto are NOT here: they live on `directus_users.appearance`,
  * which useAppearance has always owned.
  *
@@ -39,6 +45,7 @@ import {
   type TintSwatchId,
 } from "#core/shared/branding/accent";
 
+import { validTimeZone } from "#core/shared/email/recurrence";
 import { isTileKey, TILE_CAP, type TileKey } from "#core/shared/home/tiles";
 import { HOME_ROLE_ORDER, type HomeRole } from "#core/shared/home/roles";
 
@@ -106,6 +113,8 @@ export interface AppPrefs {
   tint?: TintPrefs;
   dock?: DockPrefs;
   attention?: AttentionPrefs;
+  /** The person's time zone (IANA). Absent: the community's. `null` only in a write, to clear it. */
+  timeZone?: string | null;
 }
 
 /** What needs you opens on the dashboard; Worth a look stays one line on the hubs. */
@@ -131,6 +140,7 @@ function compact(prefs: AppPrefs): AppPrefs {
     if (prefs.home.orgs && Object.keys(prefs.home.orgs).length) home.orgs = prefs.home.orgs;
     if (Object.keys(home).length) out.home = home;
   }
+  if (typeof prefs.timeZone === "string") out.timeZone = prefs.timeZone;
   return out;
 }
 
@@ -196,7 +206,11 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
     if (typeof input.shell.rail === "boolean") shell.rail = input.shell.rail;
     if (typeof input.shell.list === "boolean") shell.list = input.shell.list;
   }
-  return compact({ tint, dock, attention, shell, home: sanitizeHome(input.home) });
+  const out = compact({ tint, dock, attention, shell, home: sanitizeHome(input.home), timeZone: validTimeZone(input.timeZone) });
+  // A write may clear the zone; `compact` drops a null, so it is put back here
+  // for the merge to see (it never reaches the row: the merge compacts again).
+  if (input.timeZone === null) out.timeZone = null;
+  return out;
 }
 
 /** Drop what an absent key already means. */
@@ -214,7 +228,7 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   if (shell.list === DEFAULT_SHELL.list) delete shell.list;
   // `home.ambient` is kept even at the default: a stored value is a choice made on
   // some device and wins everywhere; no value means none was made (useHomeAmbient).
-  return compact({ tint, dock, attention, shell, home: prefs.home });
+  return compact({ tint, dock, attention, shell, home: prefs.home, timeZone: prefs.timeZone });
 }
 
 /**
@@ -235,5 +249,7 @@ export function mergeAppPrefs(base: unknown, patch: unknown): AppPrefs {
       ambient: b.home?.ambient ?? a.home?.ambient,
       orgs: pruneHomeOrgs({ ...a.home?.orgs, ...b.home?.orgs }),
     },
+    // A patch's zone replaces the stored one; its null clears it.
+    timeZone: b.timeZone !== undefined ? b.timeZone : a.timeZone,
   });
 }

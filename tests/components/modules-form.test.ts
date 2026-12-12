@@ -29,7 +29,7 @@ const Switch = defineComponent({
   setup: (p, { emit }) => () =>
     h("button", { type: "button", role: "switch", id: p.id, "aria-checked": String(p.modelValue), disabled: p.disabled, onClick: () => emit("update:modelValue", !p.modelValue) }),
 });
-const stubs = { AppCard: box(), CardTitle: box("h2"), CardDescription: box("p"), CardContent: box(), Label: box("label"), AppSwitch: Switch, FinanceLevelPicker: box() };
+const stubs = { AppGroupedList: box("ul"), Label: box("label"), AppSwitch: Switch, FinanceLevelPicker: box() };
 
 let features: { modules: Record<string, unknown>; locks: Record<string, unknown> };
 const mountForm = async (modules: Record<string, unknown> = {}) => {
@@ -61,6 +61,14 @@ describe("Features page", () => {
     const groupOf = (k: string) => MODULE_GROUPS.find((g) => g.modules.some((m) => m.key === k))?.label;
     expect(groupOf("projects")).toBe("Work");
     expect(groupOf("polls")).toBe("Community");
+  });
+
+  it("draws each group as a headed grouped list, not a card", async () => {
+    const w = await mountForm();
+    expect(w.find("[data-testid=modules-settings]").exists()).toBe(true);
+    for (const g of MODULE_GROUPS) expect(w.findAll("h2").map((x) => x.text())).toContain(g.label);
+    expect(w.findAll("ul").length).toBe(MODULE_GROUPS.length);
+    expect(row(w, "polls").element.closest("li")).not.toBeNull();
   });
 
   it("has no Save button", async () => {

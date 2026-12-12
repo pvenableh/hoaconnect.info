@@ -24,7 +24,10 @@ import {
   MAX_OPTION_LABEL_LENGTH,
   MAX_OPTION_SUMMARY_LENGTH,
   MIN_OPTIONS,
+  MAX_OPTION_IMAGE_BYTES,
+  MAX_OPTION_ATTACHMENT_BYTES,
 } from "#core/shared/decisions/records";
+import { FILE_TOO_BIG, PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto } from "#core/app/utils/photo-upload";
 import { MAX_DESCRIPTION_LENGTH, MAX_TITLE_LENGTH } from "#core/shared/decisions/editing";
 import {
   blankOption,
@@ -183,6 +186,8 @@ const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
 const PDF_ACCEPT = "application/pdf";
 const picker = ref<HTMLInputElement | null>(null);
 const pick = ref<{ kind: "image" | "attachment" | "cover"; key: string | null } | null>(null);
+/** Photos being redrawn to fit before they're sent. */
+const preparing = ref(false);
 const pickerAccept = computed(() => (pick.value?.kind === "attachment" ? PDF_ACCEPT : IMAGE_ACCEPT));
 function choose(kind: "image" | "attachment" | "cover", key: string | null = null) {
   pick.value = { kind, key };
@@ -194,9 +199,24 @@ async function onPicked(e: Event) {
   input.value = "";
   const target = pick.value;
   if (!target || !files.length) return;
+  const big = target.kind === "attachment" ? files.find((f) => f.size > MAX_OPTION_ATTACHMENT_BYTES) : undefined;
+  if (big) {
+    toast.error(`${big.name}: ${FILE_TOO_BIG}`);
+    return;
+  }
   await run(
     "upload",
     async () => {
+      // One upload is one Vercel request: a photo over the 4 MB cap is redrawn
+      // to fit first (fitPhoto); a PDF over 4 MB was refused above.
+      if (target.kind !== "attachment") {
+        preparing.value = true;
+        try {
+          for (const [i, f] of files.entries()) files[i] = (await fitPhoto(f, { maxBytes: MAX_OPTION_IMAGE_BYTES, types: WEB_PHOTO_TYPES })).file;
+        } finally {
+          preparing.value = false;
+        }
+      }
       if (target.kind === "cover") await polls.uploadCover(props.decisionId, files[0]!);
       else for (const f of files) await polls.uploadOptionFile(props.decisionId, target.key!, target.kind, f);
       await refreshFiles();
@@ -434,9 +454,10 @@ const subtitle = computed(() =>
           <div>
             <h2 id="decision-options-heading" class="type-section t-text">Options</h2>
             <p class="text-sm t-text-muted">
-              {{ MIN_OPTIONS }} to {{ MAX_OPTIONS }} options. Images (JPEG, PNG or WebP, up to 4 MB) and PDFs (up to 10 MB) are added once the draft is saved.
+              {{ MIN_OPTIONS }} to {{ MAX_OPTIONS }} options. Images (JPEG, PNG or WebP, up to 4 MB; a larger photo is made smaller) and PDFs (up to 4 MB) are added once the draft is saved.
               <template v-if="isDraft && options.length > 1">Drag to reorder.</template>
             </p>
+            <p v-if="preparing" class="text-sm t-text-muted" role="status" data-testid="decision-photo-preparing">{{ PREPARING_PHOTO }}</p>
           </div>
 
           <AppSortable

@@ -195,9 +195,11 @@ describe("POST /api/org/polls/:id/options/:optionId/files", () => {
     await expect(send("draft", "b", "attachment", PDF, "q.pdf")).rejects.toMatchObject({ statusCode: 400, data: { reason: "too_many_attachments" } });
   });
 
-  it("refuses an image over 4 MB", async () => {
+  it("refuses an image or a PDF over 4 MB", async () => {
     const big = Buffer.concat([JPEG, Buffer.alloc(4 * 1024 * 1024)]);
     await expect(send("draft", "a", "image", big)).rejects.toMatchObject({ statusCode: 413 });
+    const bigPdf = Buffer.concat([PDF, Buffer.alloc(4 * 1024 * 1024)]);
+    await expect(send("draft", "draft-ob", "attachment", bigPdf, "quote.pdf")).rejects.toMatchObject({ statusCode: 413 });
   });
 
   it("is locked once open, 404 for an option not on the decision, and 403 for anyone who does not run decisions", async () => {

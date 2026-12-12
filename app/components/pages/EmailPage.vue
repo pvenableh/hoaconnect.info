@@ -110,6 +110,8 @@ const emails = computed(() => (emailsData.value?.emails || []).filter((e: HoaEma
 const pagination = computed(() => emailsData.value?.pagination || { page: 1, limit: 20, total: 0, totalPages: 0 });
 // The whole community's, not the page's.
 const counts = computed(() => emailsData.value?.counts || { sent: 0, scheduled: 0, draft: 0, failed: 0 });
+// Only until the first counts arrive; a tab switch keeps the last numbers.
+const countsLoading = computed(() => !emailsData.value?.counts && (fetchStatus.value === "idle" || fetchStatus.value === "pending"));
 
 // Delete confirmation
 const showDeleteDialog = ref(false);
@@ -382,26 +384,31 @@ useSeoMeta({
             </div>
           </AppCard>
 
-          <!-- Quick Stats: the desk's; a phone leads with the tabs and rows. -->
+          <!-- Quick Stats: the desk's; a phone leads with the tabs and rows.
+               Skeletons until the list is in: a 0 there read as "nothing sent". -->
           <AppStatBand v-if="!phone" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <!-- The four buckets, so they add up; the tabs below already show the total. -->
             <AppStatCard
               label="Sent"
+              :loading="countsLoading"
               :value="counts.sent"
               icon="lucide:check-circle"
             />
             <AppStatCard
               label="Scheduled"
+              :loading="countsLoading"
               :value="counts.scheduled"
               icon="lucide:clock"
             />
             <AppStatCard
               label="Drafts"
+              :loading="countsLoading"
               :value="counts.draft"
               icon="lucide:file-edit"
             />
             <AppStatCard
               label="Failed"
+              :loading="countsLoading"
               :value="counts.failed"
               icon="lucide:alert-triangle"
             />

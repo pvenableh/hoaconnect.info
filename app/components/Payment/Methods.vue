@@ -36,7 +36,7 @@
           <span class="ml-2" data-testid="pay-total">{{ quote ? formatMoney(quote.totalCents) : "…" }}</span>
         </h5>
         <p v-if="notice" class="text-sm mt-2" role="status" data-testid="pay-notice">{{ notice }}</p>
-        <!-- The way to pay with no fee: the community's own instructions (a cheque). -->
+        <!-- The way to pay with no fee: the community's own instructions (a check). -->
         <p v-if="quote && quote.feeCents > 0 && paymentInstructions" class="text-xs t-text-secondary mt-3 whitespace-pre-line" data-testid="pay-no-fee-way">
           To pay with no fee: {{ paymentInstructions }}
         </p>

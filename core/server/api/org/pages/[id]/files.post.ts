@@ -2,7 +2,7 @@
  * POST /api/org/pages/:id/files — multipart: `orgId` (or `slug`), `file`,
  * and `use` = `cover` or `block` (docs/spec-pages.md, "Page images").
  *
- * JPEG, PNG or WebP, at most 10 MB as sent, capped and re-encoded
+ * JPEG, PNG or WebP, at most 4 MB as sent, capped and re-encoded
  * (image-optimize.ts), stored as a page record file (Records › Pages,
  * `record-page`) under a neutral name and counted toward the community's
  * storage.

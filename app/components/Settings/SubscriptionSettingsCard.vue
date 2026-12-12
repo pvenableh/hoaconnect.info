@@ -1,75 +1,39 @@
+<!--
+  Organization › Subscription in the settings shape (docs/plan-ux-rollout.md
+  W12.1, 2.9 Settings): the plan as grouped fields, add-ons as rows with their
+  switches inline (each saves as it flips, as before), billing history, the
+  payment method and cancelling as headed groups. The billing actions are the
+  same controls as before, in the same state.
+-->
 <template>
-  <div class="space-y-8">
-    <!-- Current Plan -->
-    <section class="space-y-4">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <h2 class="type-section">Current Plan</h2>
-          <p class="type-meta">Your active subscription details</p>
-        </div>
-        <AppBadge :variant="statusVariant">
-          {{ statusLabel }}
-        </AppBadge>
-      </div>
+  <div class="space-y-6 max-w-2xl" data-testid="subscription-settings">
+    <!-- Current plan -->
+    <section class="space-y-2" aria-labelledby="sub-plan">
+      <h2 id="sub-plan" class="type-meta px-4">Current plan</h2>
 
       <!-- The transition grace window, said plainly and with its date. -->
-      <div
-        v-if="grace?.active"
-        class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900"
-      >
-        <p class="font-medium">{{ grace.headline }}</p>
-        <p>{{ grace.detail }}</p>
+      <div v-if="grace?.active" class="px-4 text-sm" data-testid="subscription-grace">
+        <p class="font-medium t-text">{{ grace.headline }}</p>
+        <p class="t-text-secondary">{{ grace.detail }}</p>
       </div>
 
-      <!-- Plan Info -->
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h3 class="text-2xl font-bold">{{ planName }}</h3>
-          <p class="text-muted-foreground mt-1">
-            {{ planDescription }}
-          </p>
-        </div>
-        <div class="text-right shrink-0">
-          <p class="text-3xl font-bold">
-            {{ formattedPrice }}
-          </p>
-          <p class="text-sm text-muted-foreground">
-            per {{ billingCycle }}
-          </p>
-        </div>
-      </div>
+      <AppGroupedList as="dl">
+        <AppGroupedField label="Plan">
+          <span class="font-medium">{{ planName }}</span>
+          <span class="block type-meta">{{ planDescription }}</span>
+        </AppGroupedField>
+        <AppGroupedField label="Status">
+          <AppBadge :variant="statusVariant" data-testid="subscription-card-status">{{ statusLabel }}</AppBadge>
+        </AppGroupedField>
+        <AppGroupedField v-if="!comped" label="Price" strong :value="`${formattedPrice} per ${billingCycle}`" />
+        <AppGroupedField v-for="u in usageItems" :key="u.label" :label="u.label" :value="u.value" />
+      </AppGroupedList>
 
-      <!-- Usage -->
-      <AppSummaryStrip :items="usageItems" />
+      <p v-if="isTrialing" class="type-meta px-4" data-testid="subscription-trial">
+        Your trial ends {{ trialEndsFormatted }}. Add a payment method to continue after your trial.
+      </p>
 
-      <!-- Plan Features -->
-      <div v-if="planFeatures.length > 0">
-        <h3 class="type-card mb-3">Plan Features</h3>
-        <ul class="space-y-2">
-          <li
-            v-for="(feature, index) in planFeatures"
-            :key="index"
-            class="flex items-center gap-2"
-          >
-            <Icon name="lucide:check" class="h-4 w-4 text-green-600" />
-            <span class="text-sm">{{ feature }}</span>
-          </li>
-        </ul>
-      </div>
-
-      <!-- Trial Info -->
-      <Alert v-if="isTrialing" class="bg-blue-50 border-blue-200">
-        <Icon name="lucide:clock" class="h-4 w-4 text-blue-600" />
-        <div class="ml-2">
-          <p class="font-medium text-blue-900">Trial Period</p>
-          <p class="text-sm text-blue-700">
-            Your trial ends {{ trialEndsFormatted }}.
-            Add a payment method to continue after your trial.
-          </p>
-        </div>
-      </Alert>
-
-      <div class="flex flex-wrap justify-between gap-2">
+      <div class="flex flex-wrap justify-between gap-2 px-4">
         <AppButton variant="outline" disabled>
           <Icon name="lucide:arrow-up-circle" class="h-4 w-4 mr-2" />
           Upgrade Plan
@@ -80,17 +44,26 @@
       </div>
     </section>
 
+    <!-- Plan features -->
+    <section v-if="planFeatures.length > 0" class="space-y-2" aria-labelledby="sub-features">
+      <h2 id="sub-features" class="type-meta px-4">Plan features</h2>
+      <AppGroupedList as="ul">
+        <li v-for="(feature, index) in planFeatures" :key="index" class="subscription__row">
+          <Icon name="lucide:check" class="h-4 w-4 shrink-0 text-success" />
+          <span class="text-sm">{{ feature }}</span>
+        </li>
+      </AppGroupedList>
+    </section>
+
     <!-- Add-ons -->
-    <section class="space-y-2">
-      <div>
-        <h2 class="type-section">Add-ons</h2>
-        <p class="type-meta">Optional extras billed with your plan, monthly or yearly.</p>
-      </div>
-      <AppGroupedList>
-        <div
+    <section class="space-y-2" aria-labelledby="sub-addons">
+      <h2 id="sub-addons" class="type-meta px-4">Add-ons</h2>
+      <AppGroupedList as="ul">
+        <li
           v-for="addon in addons"
           :key="addon.key"
-          class="flex items-center justify-between gap-4 px-4 py-3"
+          class="subscription__row justify-between"
+          :data-addon-row="addon.key"
         >
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -98,34 +71,30 @@
               <AppBadge variant="secondary">{{ addon.blurb }}</AppBadge>
             </div>
             <p class="type-meta mt-0.5">{{ addon.description }}</p>
-            <p v-if="billingCycle === 'yearly'" class="text-sm font-medium mt-1">${{ addon.yearlyPrice }}/yr</p>
-            <p v-else class="text-sm font-medium mt-1">${{ addon.monthlyPrice }}/mo</p>
+            <p class="type-meta mt-0.5 tabular-nums">
+              {{ billingCycle === "yearly" ? `$${addon.yearlyPrice}/yr` : `$${addon.monthlyPrice}/mo` }}
+            </p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <Icon
-              v-if="addonBusy === addon.key"
-              name="lucide:loader-2"
-              class="h-4 w-4 animate-spin text-muted-foreground"
-            />
+            <span v-if="addonBusy === addon.key" class="spinner-ios" aria-hidden="true" />
             <AppSwitch
               :model-value="!!addonState[addon.key]"
               :disabled="addonBusy === addon.key"
+              :aria-label="addon.name"
               @update:model-value="(v: boolean) => toggleAddon(addon.key, v)"
             />
           </div>
-        </div>
+        </li>
       </AppGroupedList>
-      <p class="text-xs text-muted-foreground">
-        Add-ons require an active paid subscription. Changes are prorated on your next invoice.
+      <p class="type-meta px-4">
+        Optional extras billed with your plan. Add-ons require an active paid subscription; changes are prorated on
+        your next invoice.
       </p>
     </section>
 
-    <!-- Billing History -->
-    <section class="space-y-2">
-      <div>
-        <h2 class="type-section">Billing History</h2>
-        <p class="type-meta">View your past invoices and payments</p>
-      </div>
+    <!-- Billing history -->
+    <section class="space-y-2" aria-labelledby="sub-history">
+      <h2 id="sub-history" class="type-meta px-4">Billing history</h2>
       <AppGroupedList
         empty
         empty-icon="lucide:receipt"
@@ -134,12 +103,9 @@
       />
     </section>
 
-    <!-- Payment Method -->
-    <section class="space-y-2">
-      <div>
-        <h2 class="type-section">Payment Method</h2>
-        <p class="type-meta">Manage your payment information</p>
-      </div>
+    <!-- Payment method -->
+    <section class="space-y-2" aria-labelledby="sub-method">
+      <h2 id="sub-method" class="type-meta px-4">Payment method</h2>
       <AppGroupedList :empty="!hasPaymentMethod" empty-icon="lucide:credit-card" empty-title="No payment method on file">
         <template #empty-actions>
           <AppButton disabled>
@@ -147,9 +113,9 @@
             Add Payment Method
           </AppButton>
         </template>
-        <div class="flex items-center justify-between gap-3 px-4 py-3">
+        <div class="subscription__row justify-between">
           <div class="flex items-center gap-3">
-            <Icon name="lucide:credit-card" class="h-8 w-8" />
+            <Icon name="lucide:credit-card" class="h-6 w-6" />
             <div>
               <p class="type-card">**** **** **** {{ last4 }}</p>
               <p class="type-meta">Expires {{ expiryDate }}</p>
@@ -162,23 +128,20 @@
       </AppGroupedList>
     </section>
 
-    <!-- Danger Zone -->
-    <section class="space-y-2">
-      <div>
-        <h2 class="type-section text-destructive">Danger Zone</h2>
-        <p class="type-meta">Irreversible actions for your subscription</p>
-      </div>
-      <div class="flex items-center justify-between gap-3 border-t border-destructive/30 pt-3">
-        <div>
-          <p class="type-card">Cancel Subscription</p>
-          <p class="type-meta">
-            Cancel your subscription. You'll lose access at the end of your billing period.
-          </p>
-        </div>
-        <AppButton variant="destructive" size="sm" disabled class="shrink-0">
-          Cancel
-        </AppButton>
-      </div>
+    <!-- Cancel -->
+    <section class="space-y-2" aria-labelledby="sub-cancel">
+      <h2 id="sub-cancel" class="type-meta px-4">Cancel</h2>
+      <AppGroupedList as="ul">
+        <li class="subscription__row justify-between">
+          <div class="min-w-0">
+            <p class="type-card text-destructive">Cancel subscription</p>
+            <p class="type-meta">You'll lose access at the end of your billing period.</p>
+          </div>
+          <AppButton variant="destructive" size="sm" disabled class="shrink-0">
+            Cancel
+          </AppButton>
+        </li>
+      </AppGroupedList>
     </section>
   </div>
 </template>
@@ -189,6 +152,7 @@ import type { HoaOrganization, SubscriptionPlan } from "#core/types/directus";
 import type { StorageMeter } from "#core/app/composables/useOrgStorage";
 import { ADDON_LIST } from "#core/shared/billing/addons";
 import { describeGrace } from "#core/shared/transition/grace";
+import { resolveEntitlement } from "#core/shared/utils/entitlement";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
 
 const props = defineProps<{
@@ -252,12 +216,20 @@ const subscriptionPlan = computed(() => {
   return null;
 });
 
+// The same resolution the Settings glance uses: a parent billing account's
+// state wins, and a comped community reads as comped here too, not as a
+// "Free Plan" on trial while the glance says Comped.
+const ent = computed(() => resolveEntitlement(props.organization as any));
+const comped = computed(() => ent.value.is_free_account);
+
 // Plan info
 const planName = computed(() => {
+  if (comped.value) return "Comped";
   return subscriptionPlan.value?.name || "Free Plan";
 });
 
 const planDescription = computed(() => {
+  if (comped.value) return "No subscription charges";
   return subscriptionPlan.value?.description || "Basic HOA management features";
 });
 
@@ -308,8 +280,9 @@ const grace = computed(() => describeGrace((props.organization as any).grace_end
 const inGrace = computed(() => grace.value?.active === true);
 
 const statusLabel = computed(() => {
+  if (comped.value) return "Comped";
   if (inGrace.value) return grace.value!.badge;
-  switch (props.organization.subscription_status) {
+  switch (ent.value.subscription_status) {
     case "active":
       return "Active";
     case "trial":
@@ -324,8 +297,9 @@ const statusLabel = computed(() => {
 });
 
 const statusVariant = computed(() => {
+  if (comped.value) return "default";
   if (inGrace.value) return "secondary";
-  switch (props.organization.subscription_status) {
+  switch (ent.value.subscription_status) {
     case "active":
       return "default";
     case "trial":
@@ -338,13 +312,11 @@ const statusVariant = computed(() => {
   }
 });
 
-const isTrialing = computed(() => {
-  return props.organization.subscription_status === "trial";
-});
+const isTrialing = computed(() => !comped.value && ent.value.subscription_status === "trial");
 
 const trialEndsFormatted = computed(() => {
-  if (!props.organization.trial_ends_at) return "soon";
-  const date = new Date(props.organization.trial_ends_at);
+  if (!ent.value.trial_ends_at) return "soon";
+  const date = new Date(ent.value.trial_ends_at);
   return date.toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
@@ -369,3 +341,12 @@ const usageItems = computed(() => [
   },
 ]);
 </script>
+
+<style scoped>
+.subscription__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+}
+</style>

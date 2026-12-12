@@ -35,6 +35,9 @@ const version = ref(0);
 const changed = () => (version.value += 1);
 
 const recordOpen = ref(false);
+/** On a phone the Receive tab leads with its own Record a check; one button, not two. */
+const phone = usePhoneLayout();
+const headerRecord = computed(() => canRecord.value && !!selectedOrgId.value && !(phone.value && tab.value === "receive"));
 const reversing = ref<PaymentRow | null>(null);
 const reverseOpen = ref(false);
 const closing = ref<DepositRow | null>(null);
@@ -54,8 +57,8 @@ const startClose = (d: DepositRow) => {
     <PageContainer class="space-y-6">
       <AppPageHeader
         title="Receivables"
-        description="Record the cheques and transfers that arrive, group them into bank deposits, and see who owes what."
-        :primary="canRecord && selectedOrgId ? { label: 'Record payment', icon: 'lucide:plus', testid: 'record-payment', onSelect: () => (recordOpen = true) } : undefined"
+        description="Record the checks and transfers that arrive, group them into bank deposits, and see who owes what."
+        :primary="headerRecord ? { label: 'Record payment', icon: 'lucide:plus', testid: 'record-payment', onSelect: () => (recordOpen = true) } : undefined"
       />
 
       <AppTabLine v-model="tab" :items="TABS" label="Receivables views" />

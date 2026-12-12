@@ -229,7 +229,7 @@ export async function seedTestCommunity(ctx: SeedCtx, opts: SeedOptions): Promis
     is_free_account: true,
     subscription_status: "active",
     payments_test_mode: true,
-    payment_instructions: "Mail a cheque to Payments Test HOA, 1 Test Lane. (Test community: nothing here is real.)",
+    payment_instructions: "Mail a check to Payments Test HOA, 1 Test Lane. (Test community: nothing here is real.)",
     modules: {
       feed: true, announcements: true, meetings: true, polls: true, requests: true, moderation: true, documents: true, rules: true,
       directory: true, pets: true, vehicles: true, leases: true, payments: true, expenses: true, email: true, board: true, channels: true, responsibilities: true,

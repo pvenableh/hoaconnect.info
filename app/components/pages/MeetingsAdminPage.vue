@@ -6,6 +6,7 @@ import { meetingDecksOf } from "#core/shared/presentations/meeting-decks";
 import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
 import { newMeetingAudience } from "#core/shared/meetings/default-audience";
 import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut, type MeetingAttachment } from "#core/shared/meetings/files";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 import { formatBytes } from "#core/shared/support/attachments";
 import { nextMeeting } from "#core/shared/meetings/reminder";
 
@@ -22,8 +23,8 @@ const { isAdminOfCurrentDomain, canWorkArea } = useCurrentDomainAccess();
 // are grouped rows that open the edit sheet. The minutes are written at a
 // computer (2.8): the phone's sheet shows them read-only.
 const phone = usePhoneLayout();
-// A reminder is an email: it needs the Communications area as well.
-const mayRemind = computed(() => canWorkArea("communications"));
+// Send Reminder: whoever works Meetings (POST /api/org/meetings/:id/remind checks the same).
+const mayRemind = computed(() => canWorkArea("meetings"));
 // Who a new board meeting starts open to (Setup › Features, Meetings).
 const { modules: orgModules } = useModules();
 
@@ -133,10 +134,6 @@ const rowStatus = (m: any): { status: "ok" | "warn" | "bad" | "neutral"; label: 
 
 // ---- Send a reminder (the next meeting) ----
 const remindOpen = ref(false);
-const nextAgenda = computed(() => agendaItems(next.value?.agenda ?? "").map((a) => a.text));
-const residentMeetingsLink = computed(() =>
-  import.meta.client ? `${window.location.origin}${buildOrgPath("/meetings")}` : null,
-);
 
 // ---- Helpers ----
 const memberName = (m: any) => {
@@ -260,11 +257,20 @@ async function uploadAttachment(meetingId: string, file: File): Promise<MeetingA
   return res.attachment;
 }
 
+/** A photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
+const preparingAttachment = ref(false);
 async function onAttachmentsPicked(e: Event) {
   const input = e.target as HTMLInputElement;
   const room = MAX_MEETING_ATTACHMENTS - attachmentCount.value;
-  const files = Array.from(input.files ?? []).slice(0, Math.max(0, room));
+  const picked = Array.from(input.files ?? []).slice(0, Math.max(0, room));
   input.value = "";
+  // One upload is one Vercel request: a photo over 4 MB is redrawn to fit, a PDF over it is refused here.
+  const files: File[] = [];
+  for (const f of picked) {
+    const out = await fitForUpload(f, { types: WEB_PHOTO_TYPES, preparing: preparingAttachment });
+    if (out.error) toast.error(`${f.name}: ${out.error}`);
+    else files.push(out.file);
+  }
   if (!files.length) return;
   if (!editingId.value) {
     pendingFiles.value = [...pendingFiles.value, ...files];
@@ -985,7 +991,7 @@ const agendaList = computed<AgendaItem[]>({
           >
             <span v-if="attaching" class="spinner-ios spinner-ios--sm mr-1.5" />
             <Icon v-else name="lucide:paperclip" class="mr-1.5 h-4 w-4" aria-hidden="true" />
-            {{ attachmentsFull ? `At most ${MAX_MEETING_ATTACHMENTS} files` : "Attach files" }}
+            {{ preparingAttachment ? PREPARING_PHOTO : attachmentsFull ? `At most ${MAX_MEETING_ATTACHMENTS} files` : "Attach files" }}
           </AppButton>
           <ul v-if="formAttachments.length || pendingFiles.length" class="mt-3 space-y-1" data-testid="meeting-attachment-list">
             <li v-for="a in formAttachments" :key="a.id" class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm t-text" :data-file-id="a.id">
@@ -1044,10 +1050,6 @@ const agendaList = computed<AgendaItem[]>({
       v-model:open="remindOpen"
       :org-id="orgId"
       :meeting="next"
-      :terms="boardTerms"
-      :agenda="nextAgenda"
-      :community-name="organization?.name"
-      :link="residentMeetingsLink"
     />
   </div>
 </template>

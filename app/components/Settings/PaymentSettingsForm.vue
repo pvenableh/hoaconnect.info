@@ -1,121 +1,146 @@
+<!--
+  Organization › Payment settings in the settings shape (docs/plan-ux-rollout.md
+  W12.1, 2.9 Settings): grouped inset rows, each opening a sheet for its group.
+  Layout only: every sheet's Save writes the same payload this form always wrote
+  (docs/plan-payments-easy.md owns what is saved). Late fees keep their explicit
+  Save: the switch sits in the sheet with the terms it turns on, not inline.
+-->
 <template>
-  <div class="space-y-6">
+  <div class="space-y-6 max-w-2xl" data-testid="payment-settings">
     <!-- Stripe Connect payouts -->
     <SettingsConnectPayoutsCard
       :organization="organization"
       @refresh="emit('updated', organization)"
     />
 
-    <!-- Monthly Dues -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <CardTitle>How owners pay</CardTitle>
-        <CardDescription>
-          What owners are told when they pay by cheque or another way
-        </CardDescription>
-      </div>
-      <CardContent>
-        <form @submit.prevent="saveChanges" class="space-y-4">
-          <!-- Payment Instructions -->
-          <div class="space-y-2">
-            <Label for="paymentInstructions">Payment Instructions</Label>
-            <textarea
+    <section class="space-y-2" aria-labelledby="payment-settings-owners">
+      <h2 id="payment-settings-owners" class="type-meta px-4">How owners pay</h2>
+      <AppGroupedList as="ul">
+        <li>
+          <AppGroupedRow
+            button
+            icon="lucide:file-text"
+            title="Payment instructions"
+            :meta="instructionsSummary"
+            data-testid="payment-row-instructions"
+            @click="open('instructions')"
+          />
+        </li>
+        <li v-if="feeFieldExists">
+          <AppGroupedRow
+            button
+            icon="lucide:percent"
+            title="Processing fee"
+            :meta="feePayerSummary"
+            data-testid="payment-row-fee"
+            @click="open('fee')"
+          />
+        </li>
+      </AppGroupedList>
+      <p class="type-meta px-4">What owners are told when they pay by check or another way.</p>
+    </section>
+
+    <!-- Opening balance now lives on the Operating fund (docs/spec-funds.md Q10) -->
+    <section class="space-y-2" aria-labelledby="payment-settings-opening">
+      <h2 id="payment-settings-opening" class="type-meta px-4">Opening balance</h2>
+      <AppGroupedList as="ul">
+        <li>
+          <AppGroupedRow
+            :to="buildOrgPath('/admin/settings/funds')"
+            icon="lucide:landmark"
+            title="Funds"
+            meta="Each fund carries its own opening balance and “as of” date"
+            data-testid="payment-settings-funds-link"
+          />
+        </li>
+      </AppGroupedList>
+    </section>
+
+    <section class="space-y-2" aria-labelledby="payment-settings-late">
+      <h2 id="payment-settings-late" class="type-meta px-4">Late fees</h2>
+      <AppGroupedList as="ul">
+        <li>
+          <AppGroupedRow
+            button
+            icon="lucide:alarm-clock"
+            title="Late fees"
+            :meta="lateFeeSummary"
+            data-testid="payment-row-late"
+            @click="open('late')"
+          />
+        </li>
+      </AppGroupedList>
+    </section>
+
+    <!-- One sheet, its body by group. Each Save writes the form's one payload. -->
+    <AppBottomSheet
+      :open="sheet !== null"
+      :title="sheet ? SHEET_TITLE[sheet] : ''"
+      size="md"
+      @update:open="(v: boolean) => { if (!v) sheet = null; }"
+    >
+      <form id="payment-settings-form" class="space-y-4" @submit.prevent="saveChanges">
+        <template v-if="sheet === 'instructions'">
+          <div class="space-y-1.5">
+            <Label for="paymentInstructions">Payment instructions</Label>
+            <AppTextarea
               id="paymentInstructions"
               v-model="form.paymentInstructions"
-              rows="3"
-              class="w-full px-3 py-2 border rounded-md bg-background resize-none"
+              rows="4"
               placeholder="Add any special instructions for members when making payments..."
               :disabled="isSaving"
             />
-            <p class="text-xs text-muted-foreground">
-              Shown on the pay sheet, under "Pay another way"
-            </p>
+            <p class="type-meta">Shown on the pay sheet, under "Pay another way".</p>
           </div>
+        </template>
 
-          <!-- Who pays the online processing fee (docs/spec-payments-exact.md §2). Shown
-               once the fee fields exist on the instance: the row carries the field then. -->
-          <div v-if="feeFieldExists" class="space-y-3 pt-4 border-t" data-testid="payment-settings-fee-payer">
-            <div class="space-y-0.5">
-              <Label>Who pays the processing fee</Label>
-              <p class="text-xs text-muted-foreground">
-                Paying online by card or bank costs a processing fee. Owners can always pay by cheque with no fee.
-              </p>
-            </div>
+        <!-- Who pays the online processing fee (docs/spec-payments-exact.md §2). Shown
+             once the fee fields exist on the instance: the row carries the field then. -->
+        <template v-else-if="sheet === 'fee'">
+          <div class="space-y-3" data-testid="payment-settings-fee-payer">
+            <p class="type-meta">
+              Paying online by card or bank costs a processing fee. Owners can always pay by check with no fee.
+            </p>
             <div class="space-y-3" role="radiogroup" aria-label="Who pays the processing fee">
               <label class="flex items-start gap-3 text-sm cursor-pointer">
                 <input v-model="form.feePayer" type="radio" name="fee-payer" value="owner" class="mt-1" :disabled="isSaving" />
                 <span>
                   <span class="font-medium">The owner</span>
-                  <span class="block text-muted-foreground">The fee is added to what they pay, and they see it before they confirm.</span>
+                  <span class="block type-meta">The fee is added to what they pay, and they see it before they confirm.</span>
                 </span>
               </label>
               <label class="flex items-start gap-3 text-sm cursor-pointer">
                 <input v-model="form.feePayer" type="radio" name="fee-payer" value="community" class="mt-1" :disabled="isSaving" />
                 <span>
                   <span class="font-medium">The association</span>
-                  <span class="block text-muted-foreground">Owners pay exactly what they owe; the fee comes out of the association's payout.</span>
+                  <span class="block type-meta">Owners pay exactly what they owe; the fee comes out of the association's payout.</span>
                 </span>
               </label>
             </div>
           </div>
-        </form>
-      </CardContent>
-    </AppCard>
+        </template>
 
-    <!-- Opening balance now lives on the Operating fund (docs/spec-funds.md Q10) -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <CardTitle>Opening Balance</CardTitle>
-        <CardDescription>
-          Each fund carries its own opening balance and "as of" date, starting with the Operating fund.
-          Set them under Funds.
-        </CardDescription>
-      </div>
-      <CardContent>
-        <NuxtLink
-          :to="buildOrgPath('/admin/settings/funds')"
-          class="inline-flex items-center gap-1.5 text-sm font-medium t-text-secondary"
-          data-testid="payment-settings-funds-link"
-        >
-          Open Funds
-          <Icon name="lucide:arrow-right" class="w-4 h-4" />
-        </NuxtLink>
-      </CardContent>
-    </AppCard>
-
-    <!-- Late Fees -->
-    <AppCard>
-      <div class="p-6 space-y-1.5">
-        <CardTitle>Late Fee Settings</CardTitle>
-        <CardDescription>
-          Configure late payment penalties
-        </CardDescription>
-      </div>
-      <CardContent>
-        <div class="space-y-4">
-          <!-- Enable Late Fees -->
-          <div class="flex items-center justify-between">
+        <template v-else-if="sheet === 'late'">
+          <div class="flex items-center justify-between gap-3">
             <div class="space-y-0.5">
-              <Label>Enable Late Fees</Label>
-              <p class="text-sm text-muted-foreground">
-                Automatically apply late fees to overdue payments
-              </p>
+              <Label for="lateFeeEnabled">Enable late fees</Label>
+              <p class="type-meta">Automatically apply late fees to overdue payments</p>
             </div>
-            <AppSwitch v-model="form.lateFeeEnabled" :disabled="isSaving" />
+            <AppSwitch id="lateFeeEnabled" v-model="form.lateFeeEnabled" :disabled="isSaving" data-testid="late-fee-switch" />
           </div>
 
-          <!-- Late Fee Amount -->
           <div v-if="form.lateFeeEnabled" class="space-y-4 pt-4 border-t">
-            <div class="space-y-2">
-              <Label for="lateFeeAmount">{{ form.lateFeeKind === "percent" ? "Late Fee Percentage" : "Late Fee Amount" }}</Label>
+            <div class="space-y-1.5">
+              <Label for="lateFeeAmount">{{ form.lateFeeKind === "percent" ? "Late fee percentage" : "Late fee amount" }}</Label>
               <div class="relative">
-                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 t-text-muted">
                   {{ form.lateFeeKind === "percent" ? "%" : "$" }}
                 </span>
                 <AppInput
                   id="lateFeeAmount"
                   v-model.number="form.lateFeeAmount"
                   type="number"
+                  inputmode="decimal"
                   min="0"
                   step="0.01"
                   placeholder="0.00"
@@ -125,47 +150,46 @@
               </div>
             </div>
 
-            <div class="space-y-2">
+            <div class="space-y-1.5">
               <Label for="lateFeeKind">Fee type</Label>
-              <select id="lateFeeKind" v-model="form.lateFeeKind" class="w-full px-3 py-2 border rounded-md bg-background" :disabled="isSaving">
+              <select id="lateFeeKind" v-model="form.lateFeeKind" class="payment-settings__select" :disabled="isSaving">
                 <option value="flat">A flat amount</option>
                 <option value="percent">A percentage of what is owed</option>
               </select>
             </div>
 
-            <!-- Grace Period -->
-            <div class="space-y-2">
-              <Label for="gracePeriod">Grace Period (Days)</Label>
+            <div class="space-y-1.5">
+              <Label for="gracePeriod">Grace period (days)</Label>
               <AppInput
                 id="gracePeriod"
                 v-model.number="form.gracePeriodDays"
                 type="number"
+                inputmode="numeric"
                 min="0"
                 max="90"
                 placeholder="15"
                 :disabled="isSaving"
               />
-              <p class="text-xs text-muted-foreground">
-                Number of days after due date before late fees are applied
-              </p>
+              <p class="type-meta">Number of days after due date before late fees are applied</p>
             </div>
 
-            <div class="space-y-2">
+            <div class="space-y-1.5">
               <Label for="lateFeeRepeat">How often</Label>
-              <select id="lateFeeRepeat" v-model="form.lateFeeRepeat" class="w-full px-3 py-2 border rounded-md bg-background" :disabled="isSaving">
+              <select id="lateFeeRepeat" v-model="form.lateFeeRepeat" class="payment-settings__select" :disabled="isSaving">
                 <option value="once">Once per charge</option>
                 <option value="monthly">Each month it stays unpaid</option>
               </select>
             </div>
 
-            <div class="space-y-2">
+            <div class="space-y-1.5">
               <Label for="lateFeeCap">Most in fees per charge (optional)</Label>
               <div class="relative">
-                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 t-text-muted">$</span>
                 <AppInput
                   id="lateFeeCap"
                   v-model="form.lateFeeCap"
                   type="number"
+                  inputmode="decimal"
                   min="0"
                   step="0.01"
                   placeholder="No limit"
@@ -177,21 +201,15 @@
 
             <p class="text-sm" data-testid="late-fee-sentence">{{ feeSentence }}</p>
           </div>
-        </div>
-      </CardContent>
-    </AppCard>
-
-    <!-- Save Button -->
-    <div class="flex justify-end">
-      <AppButton @click="saveChanges" :disabled="isSaving || !hasChanges">
-        <Icon
-          v-if="isSaving"
-          name="lucide:loader-2"
-          class="mr-2 h-4 w-4 animate-spin"
-        />
-        {{ isSaving ? "Saving..." : "Save Payment Settings" }}
-      </AppButton>
-    </div>
+        </template>
+      </form>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
+        <AppButton type="submit" form="payment-settings-form" :disabled="isSaving || !hasChanges" data-testid="payment-settings-save">
+          {{ isSaving ? "Saving..." : "Save" }}
+        </AppButton>
+      </template>
+    </AppBottomSheet>
   </div>
 </template>
 
@@ -213,6 +231,14 @@ const { update: updateOrganization } = useDirectusItems<HoaOrganization>("hoa_or
 const { buildOrgPath } = useOrgNavigation();
 
 const isSaving = ref(false);
+
+type PaymentGroup = "instructions" | "fee" | "late";
+const SHEET_TITLE: Record<PaymentGroup, string> = {
+  instructions: "Payment instructions",
+  fee: "Who pays the processing fee",
+  late: "Late fees",
+};
+const sheet = ref<PaymentGroup | null>(null);
 
 // The fee field is added by scripts/add-payment-fee-fields.ts: until then the row has no such key and the card stays hidden.
 const feeFieldExists = computed(() => props.organization.convenience_fee_payer !== undefined);
@@ -248,6 +274,28 @@ const feeSentence = computed(() =>
     graceDays: Number(form.value.gracePeriodDays) || 0,
   }),
 );
+
+// The rows read what is on file; the sheet edits the form.
+const saved = computed(() => formOf(props.organization));
+const instructionsSummary = computed(() => saved.value.paymentInstructions.trim() || "None yet");
+const feePayerSummary = computed(() => (saved.value.feePayer === "community" ? "The association pays" : "The owner pays"));
+const lateFeeSummary = computed(() =>
+  saved.value.lateFeeEnabled
+    ? lateFeeSentence({
+        amount: Number(saved.value.lateFeeAmount) || 0,
+        kind: saved.value.lateFeeKind,
+        repeat: saved.value.lateFeeRepeat,
+        cap: capOf(saved.value.lateFeeCap),
+        graceDays: Number(saved.value.gracePeriodDays) || 0,
+      })
+    : "Off",
+);
+
+// A sheet opens on what is on file, so a cancelled edit never rides along with the next save.
+function open(group: PaymentGroup) {
+  form.value = formOf(props.organization);
+  sheet.value = group;
+}
 
 // Check if form has changes
 const hasChanges = computed(() => {
@@ -290,6 +338,7 @@ const saveChanges = async () => {
     });
 
     emit("updated", { ...props.organization, ...updated });
+    sheet.value = null;
   } catch (error: any) {
     console.error("Failed to save payment settings:", error);
     toast.error(error.message || "Failed to save payment settings");
@@ -298,3 +347,17 @@ const saveChanges = async () => {
   }
 };
 </script>
+
+<style scoped>
+.payment-settings__select {
+  display: flex;
+  height: 2.5rem;
+  width: 100%;
+  border-radius: var(--radius-md, 0.5rem);
+  border: 1px solid var(--theme-border-primary);
+  background: transparent;
+  padding: 0 0.75rem;
+  font: inherit;
+  color: inherit;
+}
+</style>

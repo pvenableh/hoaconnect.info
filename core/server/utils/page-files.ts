@@ -37,9 +37,10 @@ import { RECORD_FILE_MARKS, RECORD_FOLDER_KEYS } from "#core/shared/records/file
 import { pagesModuleOn } from "./page-reads";
 
 /** What an image may weigh as sent: the browser resizes, so this is generous. */
-export const MAX_PAGE_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
+// 4 MB: one upload is one Vercel request (4.5 MB at most); the browser redraws a larger photo to fit.
+export const MAX_PAGE_IMAGE_UPLOAD_BYTES = 4 * 1024 * 1024;
 
-/** Store one page image (JPEG, PNG or WebP, ≤ 10 MB in, capped and re-encoded) as a page record file, as the sender's. */
+/** Store one page image (JPEG, PNG or WebP, ≤ 4 MB in, capped and re-encoded) as a page record file, as the sender's. */
 export async function storePageImage(orgId: string, userId: string, part: UploadPart | undefined) {
   let stored: Buffer = part?.data ?? Buffer.alloc(0);
   const neutral = part ? { ...part, filename: undefined } : part;
@@ -49,7 +50,7 @@ export async function storePageImage(orgId: string, userId: string, part: Upload
     maxBytes: MAX_PAGE_IMAGE_UPLOAD_BYTES,
     missing: "Attach the image.",
     wrongKind: "An image has to be a JPEG, PNG or WebP.",
-    tooBig: "That image is over 10 MB. Save a smaller copy and try again.",
+    tooBig: "That image is over 4 MB. Save a smaller copy and try again.",
     fallbackName: "page-image",
     prepare: async (bytes, type, filename) => {
       const optimized = await optimizeImageBuffer(bytes, type, filename);

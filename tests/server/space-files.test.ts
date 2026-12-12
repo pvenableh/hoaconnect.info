@@ -134,7 +134,7 @@ describe("POST /maps/:id/image", () => {
   it("refused: a grid, a PDF, too big, a member, another community's map", async () => {
     await expect(put("map-grid")).rejects.toMatchObject({ statusCode: 409, data: { reason: "grid" } });
     await expect(put("map-side", PDF, "plan.pdf")).rejects.toMatchObject({ statusCode: 400 });
-    await expect(put("map-side", Buffer.concat([JPEG, Buffer.alloc(10 * 1024 * 1024)]))).rejects.toMatchObject({ statusCode: 413 });
+    await expect(put("map-side", Buffer.concat([JPEG, Buffer.alloc(4 * 1024 * 1024)]))).rejects.toMatchObject({ statusCode: 413 });
     await expect(put("map-foreign")).rejects.toMatchObject({ statusCode: 404 });
     state.who = WHO.owner;
     await expect(put("map-plan")).rejects.toMatchObject({ statusCode: 403 });

@@ -86,15 +86,15 @@ const running = computed(() => {
     </div>
 
     <template v-else>
-      <!-- A phone's job here: a cheque arrived. The desk has the header's Record payment. -->
+      <!-- A phone's job here: a check arrived. The desk has the header's Record payment. -->
       <AppButton v-if="canRecord" class="w-full md:hidden" data-testid="record-check" @click="emit('record')">
-        <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record a Check
+        <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record a check
       </AppButton>
 
       <section v-if="view.off" class="ios-card p-4 sm:p-6 space-y-2" aria-labelledby="rc-off-title" data-testid="deposits-off">
         <h2 id="rc-off-title" class="type-card t-text">Deposits</h2>
         <p class="text-sm t-text-muted">
-          Grouping cheques into a bank deposit is not set up in this community yet. Payments you record are saved and show here and under Payments.
+          Grouping checks into a bank deposit is not set up in this community yet. Payments you record are saved and show here and under Payments.
         </p>
       </section>
 
@@ -105,7 +105,7 @@ const running = computed(() => {
             <p v-if="deposit" class="text-sm t-text-muted tabular-nums">
               {{ deposit.count }} {{ deposit.count === 1 ? "payment" : "payments" }} · {{ centsMoney(total) }}<template v-if="deposit.reference"> · Slip {{ deposit.reference }}</template>
             </p>
-            <p v-else class="text-sm t-text-muted">Open one to group the cheques you take to the bank together.</p>
+            <p v-else class="text-sm t-text-muted">Open one to group the checks you take to the bank together.</p>
           </div>
           <div v-if="canRecord" class="flex gap-2">
             <AppButton v-if="deposit" variant="outline" size="sm" class="rounded-md" :disabled="!deposit.count" data-testid="close-deposit" @click="emit('close', deposit)">

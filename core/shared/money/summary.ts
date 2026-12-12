@@ -109,7 +109,7 @@ export function summariseMoney(input: {
     const tx = a.transaction;
     if (tx?.status && !SETTLED.has(tx.status)) return false;
     // A Stripe row of the other mode is not this community's money; a row that
-    // never said (a cheque, a mirror) follows the community.
+    // never said (a check, a mirror) follows the community.
     if (mode && tx && modeOfRow(tx, mode) !== mode) return false;
     return true;
   });

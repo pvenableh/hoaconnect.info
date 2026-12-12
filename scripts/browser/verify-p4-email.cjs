@@ -207,6 +207,8 @@ async function checkRepeat(page, mode) {
 
 async function checkBranding(page, mode) {
   await page.goto(`${BASE}/${ORG}/admin/settings/organization?tab=branding`, { waitUntil: "networkidle" });
+  // The preview lives in its own sheet since W12.1 (Branding as grouped rows).
+  await page.locator('[data-testid="branding-row-preview"]').click().catch(() => {});
   const iframe = page.locator('[data-testid="branding-email-preview"]');
   await iframe.waitFor({ timeout: 15000 }).catch(() => {});
   const src = (await iframe.getAttribute("src").catch(() => "")) || "";

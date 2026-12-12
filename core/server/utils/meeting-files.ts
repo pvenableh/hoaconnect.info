@@ -96,8 +96,8 @@ export async function storeMeetingAttachment(orgId: string, userId: string, part
     missing: "Attach a file.",
     wrongKind: "An attachment has to be a PDF, JPEG, PNG or WebP.",
     tooBig: isPdf
-      ? "That PDF is over 20 MB. Save a smaller copy and try again."
-      : "That image is over 8 MB. Save a smaller copy and try again.",
+      ? "That PDF is over 4 MB. Save a smaller copy and try again."
+      : "That image is over 4 MB. Save a smaller copy and try again.",
     fallbackName: "attachment",
     prepare: isPdf
       ? undefined

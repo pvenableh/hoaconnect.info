@@ -62,7 +62,10 @@ const color = computed(() =>
     : resolved.value.map((s) => s.color),
 );
 
-const tickFormat = (i: number) => props.data[Math.round(i)]?.label ?? "";
+// One tick per bar, at its index: asked for `numTicks` alone, d3 also ticks
+// between bars (0, 0.5, 1 for two), and a rounded half-tick repeats a label.
+const tickValues = computed(() => props.data.map((_, i) => i));
+const tickFormat = (i: number) => (Number.isInteger(i) ? props.data[i]?.label ?? "" : "");
 
 const legend = computed(() =>
   resolved.value.map((s) => ({ key: s.key, label: s.label, color: s.color })),
@@ -100,7 +103,7 @@ const rowTotal = (d: Row) =>
         :groupPadding="0.1"
         :events="groupedEvents"
       />
-      <VisAxis type="x" :tickFormat="tickFormat" :numTicks="data.length" :gridLine="false" />
+      <VisAxis type="x" :tickFormat="tickFormat" :tickValues="tickValues" :gridLine="false" />
       <VisAxis type="y" :tickFormat="(v: number) => fmt(v)" :gridLine="true" :numTicks="4" />
       <VisTooltip>
         <template #default="{ data: d }">

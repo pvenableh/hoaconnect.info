@@ -51,7 +51,8 @@ export const MAX_COST_NOTE_LENGTH = 120;
 export const MAX_OPTION_IMAGES = 6;
 export const MAX_OPTION_ATTACHMENTS = 5;
 export const MAX_OPTION_IMAGE_BYTES = 4 * 1024 * 1024;
-export const MAX_OPTION_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+// 4 MB like every upload: one request to a Vercel function carries 4.5 MB at most.
+export const MAX_OPTION_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 /** An option key (the id votes and the ledger carry). Today's keys are 2–8 characters. */
 export const MAX_OPTION_KEY_LENGTH = 64;
 

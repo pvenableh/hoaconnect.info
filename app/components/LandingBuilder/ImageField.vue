@@ -7,6 +7,7 @@
 import { toast } from "vue-sonner";
 import { useBuilderImages } from "#core/app/composables/useLandingBuilder";
 import type { PickedFile } from "#core/app/composables/useOrgStorage";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 
 const props = withDefaults(
   defineProps<{
@@ -22,15 +23,23 @@ const emit = defineEmits<{ (e: "update:modelValue", id: string | null): void }>(
 
 const { uploadImage, fileUrl, library } = useBuilderImages();
 const uploading = ref(false);
+/** A photo being redrawn to fit (fitForUpload). */
+const preparing = ref(false);
 
 const src = computed(() => (props.modelValue ? fileUrl(props.modelValue, "small") : ""));
 
 async function onUpload(e: Event) {
-  const f = (e.target as HTMLInputElement).files?.[0];
-  if (!f) return;
+  const picked = (e.target as HTMLInputElement).files?.[0];
+  if (!picked) return;
   uploading.value = true;
   try {
-    const id = await uploadImage(f, props.title);
+    // A photo over the 4 MB upload cap is redrawn to fit first.
+    const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
+    if (ready.error) {
+      toast.error(ready.error);
+      return;
+    }
+    const id = await uploadImage(ready.file, props.title);
     if (id) emit("update:modelValue", id);
   } catch {
     toast.error("Image upload failed");
@@ -73,7 +82,7 @@ function onPick(files: PickedFile[]) {
           :class="{ 'opacity-60 pointer-events-none': uploading }"
         >
           <Icon :name="uploading ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': uploading }" />
-          {{ modelValue ? "Replace" : "Upload" }}
+          {{ preparing ? PREPARING_PHOTO : modelValue ? "Replace" : "Upload" }}
         </span>
       </label>
       <StorageFilePickerButton

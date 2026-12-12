@@ -34,8 +34,13 @@ import { findBoxes } from "./lib/audit-matchers";
  * 2026-12-12 (UX rollout W12.1) — **4**: Organization › General is grouped rows
  * with a sheet per field group, Reminders' rules are headed groups on one
  * surface, and the brand mark's three stand-ins are tagged as the objects they are.
+ *
+ * 2026-12-12 (W12.1 finished) — **2**: Payment settings is grouped rows, a sheet per group.
+ *
+ * 2026-12-12 — **1**: Branding and its email sender are grouped rows; what is left
+ * is the Reminders preview.
  */
-const BASELINE = 4;
+const BASELINE = 1;
 
 const SCOPE = [
   /^app\/components\/Settings\//,

@@ -1,14 +1,16 @@
 <!--
   PaymentRemindSheet — remind households that owe (docs/plan-ux-rollout.md
   W10.1, 2.9 "Money"). A medium sheet: who it reaches (the count, and their
-  names with what each owes), the subject and the message as they will read,
-  and Send, which asks a confirm that names the household count before
-  anything goes out. Never on a swipe.
+  names with what each owes), who it leaves out and why, and Send, which asks
+  a confirm that names the household count before anything goes out. Never on
+  a swipe.
 
-  It sends a plain email to the chosen members through the composer's routes
-  (`/api/email/save`, `/api/email/send` via useEmailSystem), as the phone
-  notice does: no new sending path, and nothing about money is written. A
-  household with no member on its charges cannot be reached and is named.
+  It sends through POST /api/org/payments/remind (docs/plan-payments-easy.md
+  4.3), the automatic dues reminder's email and rules: the server decides who
+  each household's reminder reaches and leaves out a charge with a bank
+  payment on its way, a household reminded today, or one with no app account.
+  The sheet asks it first with `dryRun` (nothing sent) so the confirm's count
+  is the server's. Nothing about money is written.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -17,79 +19,92 @@ import { dollars, householdWords, remindConfirm, type Household } from "#core/sh
 const props = defineProps<{
   orgId: string | null;
   households: readonly Household[];
-  communityName?: string | null;
-  /** The resident Payments link put in the message. */
-  payLink?: string | null;
 }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ sent: [count: number] }>();
 
-const emailSystem = useEmailSystem();
 const { confirm } = useConfirm();
 
-const reachable = computed(() => props.households.filter((h) => !!h.memberId));
-const unreachable = computed(() => props.households.filter((h) => !h.memberId));
-const count = computed(() => reachable.value.length);
+interface Outcome {
+  memberId: string | null;
+  chargeIds: string[];
+  outcome: "sent" | "skipped" | "failed";
+  reason?: string;
+  reasonText?: string;
+  recipients: number;
+}
+interface RemindResult {
+  sent: number;
+  skipped: number;
+  failed: number;
+  households: Outcome[];
+}
 
-const subject = ref("");
-const message = ref("");
+const chargeIds = computed(() => [...new Set(props.households.flatMap((h) => h.chargeIds))]);
+const preview = ref<RemindResult | null>(null);
+const loading = ref(false);
 const busy = ref(false);
 const problem = ref<string | null>(null);
 
-const defaultMessage = () =>
-  [
-    `This is a friendly reminder from ${props.communityName || "your community"} that your account has a balance due.`,
-    `Open Payments to see what is owed and pay${props.payLink ? `: ${props.payLink}` : "."}`,
-    "If you have already paid, thank you, and please ignore this note.",
-  ].join("\n\n");
+const ask = (dryRun: boolean) =>
+  $fetch<RemindResult>("/api/org/payments/remind", {
+    method: "POST",
+    body: { orgId: props.orgId, chargeIds: chargeIds.value, dryRun },
+  });
+
+/** The server's outcome for a household: the one naming any of its charges. */
+const outcomeOf = (h: Household) => preview.value?.households.find((o) => o.chargeIds.some((id) => h.chargeIds.includes(id))) ?? null;
+const reachable = computed(() => props.households.filter((h) => outcomeOf(h)?.outcome === "sent"));
+const leftOut = computed(() =>
+  props.households
+    .map((h) => ({ h, why: outcomeOf(h)?.reasonText }))
+    .filter((x): x is { h: Household; why: string } => !!x.why && outcomeOf(x.h)?.outcome === "skipped"),
+);
+const count = computed(() => reachable.value.length);
+/** No count until the server has answered; "No one to remind" when it reaches nobody. */
+const title = computed(() => {
+  if (loading.value || !preview.value) return "Remind";
+  if (!count.value) return "No one to remind";
+  return count.value === 1 ? "Remind 1 household" : `Remind ${count.value} households`;
+});
+
+async function loadPreview() {
+  if (!props.orgId || !chargeIds.value.length) return;
+  loading.value = true;
+  try {
+    preview.value = await ask(true);
+  } catch (e: any) {
+    preview.value = null;
+    problem.value = e?.data?.message || "Couldn't check who this reaches";
+  } finally {
+    loading.value = false;
+  }
+}
 
 watch(
   open,
   (isOpen) => {
     if (!isOpen) return;
-    subject.value = "A reminder: your balance is due";
-    message.value = defaultMessage();
+    preview.value = null;
     problem.value = null;
+    void loadPreview();
   },
   { immediate: true },
 );
 
-const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const html = () =>
-  message.value
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p>${escape(p).replace(/\n/g, "<br>")}</p>`)
-    .join("");
-
 async function send() {
-  if (busy.value || !props.orgId) return;
-  if (!subject.value.trim()) return void (problem.value = "Add a subject");
-  if (!message.value.trim()) return void (problem.value = "Write the reminder");
-  if (!count.value) return void (problem.value = "None of these households can be reached by email");
+  if (busy.value || loading.value || !props.orgId) return;
+  if (!count.value) return void (problem.value = "None of these households can be reminded now");
   problem.value = null;
   const n = count.value;
   if (!(await confirm(remindConfirm(n)))) return;
   busy.value = true;
-  const recipientIds = [...new Set(reachable.value.map((h) => h.memberId!))];
-  const fields = {
-    organizationId: props.orgId,
-    subject: subject.value.trim(),
-    content: html(),
-    emailType: "basic" as const,
-    emailClass: "essential" as const,
-    contentMode: "visual" as const,
-    includeBoardFooter: true,
-    recipientFilter: "custom" as const,
-    recipientIds,
-  };
   try {
-    const saved = await emailSystem.saveDraft({ ...fields, status: "draft" });
-    await emailSystem.sendEmail({ ...fields, visibility: "private", emailId: saved.email.id });
-    toast.success(`Reminder sent to ${householdWords(n)}`);
+    const res = await ask(false);
+    if (!res.sent) throw new Error(res.failed ? "The reminder didn't send" : "No one was reminded");
+    toast.success(`Reminder sent to ${householdWords(res.sent)}${res.skipped ? ` · ${res.skipped} left out` : ""}`);
     open.value = false;
-    emit("sent", n);
+    emit("sent", res.sent);
   } catch (error: any) {
     toast.error(error?.data?.message || error?.message || "The reminder didn't send");
   } finally {
@@ -99,33 +114,31 @@ async function send() {
 </script>
 
 <template>
-  <AppBottomSheet v-model:open="open" :title="count === 1 ? 'Remind 1 household' : `Remind ${count} households`" :detents="['medium', 'large']">
+  <AppBottomSheet v-model:open="open" :title="title" :detents="['medium', 'large']">
     <form class="space-y-4" novalidate data-testid="remind-sheet" @submit.prevent="send">
-      <AppGroupedList as="ul" aria-label="Who it reaches" data-testid="remind-to">
+      <p v-if="loading" class="type-meta t-text-muted" data-testid="remind-loading">Checking who this reaches…</p>
+      <AppGroupedList v-else as="ul" aria-label="Who it reaches" data-testid="remind-to">
         <li v-for="h in reachable" :key="h.key">
           <AppGroupedRow :title="h.name" :meta="h.unit || undefined" :trailing="dollars(h.owed)" />
         </li>
       </AppGroupedList>
-      <p v-if="unreachable.length" class="type-meta t-text-muted" data-testid="remind-unreachable">
-        {{ householdWords(unreachable.length) }} can't be reached: no member is named on {{ unreachable.length === 1 ? "its" : "their" }} charges
-        ({{ unreachable.map((h) => h.name).join(", ") }}).
-      </p>
+      <div v-if="leftOut.length" class="space-y-1" data-testid="remind-unreachable">
+        <p class="type-meta t-text-muted">{{ householdWords(leftOut.length) }} won't get it:</p>
+        <ul class="type-meta t-text-muted">
+          <li v-for="x in leftOut" :key="x.h.key">{{ x.h.name }}: {{ x.why }}</li>
+        </ul>
+      </div>
 
-      <div class="space-y-1.5">
-        <Label for="remind-subject">Subject</Label>
-        <AppInput id="remind-subject" v-model="subject" maxlength="150" data-testid="remind-subject" />
-      </div>
-      <div class="space-y-1.5">
-        <Label for="remind-message">Message</Label>
-        <AppTextarea id="remind-message" v-model="message" rows="6" data-testid="remind-message" />
-        <p class="type-meta t-text-muted">Each household gets this by email. It doesn't say what they owe; Payments shows them.</p>
-      </div>
+      <p class="type-meta t-text-muted">
+        Each household gets the dues reminder by email and in the app: what they owe, when it was due, and a Pay button. The
+        people on the household's account get it, as with the automatic reminders.
+      </p>
 
       <p v-if="problem" role="alert" class="text-sm text-destructive" data-testid="remind-problem">{{ problem }}</p>
 
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-md" :disabled="busy || !count" data-testid="remind-send">
+        <AppButton type="submit" class="rounded-md" :disabled="busy || loading || !count" data-testid="remind-send">
           <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           Send Reminder
         </AppButton>

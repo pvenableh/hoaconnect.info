@@ -1,6 +1,6 @@
 <!--
   RecordPaymentSheet — record a payment that arrived outside the app: a
-  cheque, a transfer, cash (docs/spec-receivables.md §6, Decided 7, 8).
+  check, a transfer, cash (docs/spec-receivables.md §6, Decided 7, 8).
 
   Pick a household or a unit; its open charges come from GET receivables/open
   and the sheet proposes the apply-order split (allocatePayment, run here) that
@@ -274,7 +274,7 @@ async function save() {
           </select>
         </div>
         <div class="space-y-1.5">
-          <Label for="rp-reference">Cheque or confirmation number</Label>
+          <Label for="rp-reference">Check or confirmation number</Label>
           <AppInput id="rp-reference" v-model="reference" maxlength="80" placeholder="Optional" data-testid="rp-reference" />
         </div>
         <div class="space-y-1.5">

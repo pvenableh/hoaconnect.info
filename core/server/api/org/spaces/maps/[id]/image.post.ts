@@ -3,7 +3,7 @@
  * `file` (docs/spec-spaces.md, "Maps"): a floor plan's image.
  *
  * JPEG, PNG or WebP (a PDF page is rendered to an image in the browser
- * first), at most 10 MB as sent, its long edge capped at 2400 and re-encoded
+ * first), at most 4 MB as sent, its long edge capped at 2400 and re-encoded
  * (image-optimize.ts), stored as a space-map record file (Records › Spaces,
  * `record-space-map`) under a neutral name and counted toward the community's
  * storage. The map's `width` and `height` become the stored image's pixels.

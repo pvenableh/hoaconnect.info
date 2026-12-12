@@ -6,19 +6,12 @@
 // files stay staff-only). The size cap is 4 MB, not the 10 MB first chosen:
 // Vercel refuses a function request or response body over 4.5 MB, and both the
 // upload and the download pass through one. Photos over the cap are scaled down
-// in the browser before they're sent (SHRINK_* below).
+// in the browser before they're sent (fitPhoto, core/app/utils/photo-upload.ts).
 
 export const ATTACHMENT_MAX_BYTES = 4 * 1024 * 1024;
 export const ATTACHMENTS_PER_MESSAGE = 5;
 /** A pending upload can be attached for this long; after that, upload it again. */
 export const ATTACHMENT_CLAIM_HOURS = 24;
-
-/** The browser scales a photo over the cap to this longest side, then tries again smaller. */
-export const SHRINK_STEPS: ReadonlyArray<{ maxEdge: number; quality: number }> = [
-  { maxEdge: 2560, quality: 0.85 },
-  { maxEdge: 1920, quality: 0.75 },
-  { maxEdge: 1600, quality: 0.7 },
-];
 
 type Kind = "image" | "pdf" | "text" | "office";
 const TYPES: Readonly<Record<string, { type: string; kind: Kind }>> = {
@@ -44,9 +37,6 @@ export const ATTACHMENT_ACCEPT = Object.keys(TYPES)
 
 /** Shown inline (as an image) rather than downloaded. Raster images only: nothing that can run. */
 export const INLINE_ATTACHMENT_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
-/** The browser can redraw these smaller on a canvas. */
-export const SHRINKABLE_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export interface SupportAttachment {
   /** directus_files id */

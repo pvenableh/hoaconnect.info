@@ -1515,3 +1515,123 @@ upload; a task swiped done with Undo; the settings hub, Organization › General
 - Payment settings and the remaining Organization tabs were not reshaped (W12.1).
 - The minutes page, decision Close and the site builder's publish have no phone verb, since the page has
   none (W12.2).
+- Fixed: phone photos over 4 MB are no longer refused. `fitPhoto` (`core/app/utils/photo-upload.ts`)
+  redraws them to fit for receipts, documents, ideas, slides, decisions, the channel editor, support and
+  the profile photo (`5e936948`, `4a02adbf`, `4d15b34c`), then pet, vehicle, rich-text, landing,
+  branding (never below 1280 px; SVGs untouched), meeting, page-cover and space-plan images (`6909470b`;
+  the rich-text and landing code was swept into `baf1e3dc`). Every upload limit is now 4 MB, under
+  Vercel's 4.5 MB body (`d5b7cec9`), and documents over 4 MB are refused when picked (`5ed232fd`).
+- Fixed: Remind (W10.1) and the meeting reminder (W11.1) no longer go through the composer. They call
+  `POST /api/org/payments/remind` (money:read; per-household sent or skipped with a reason) and
+  `POST /api/org/meetings/:id/remind` (the Meetings area), which send the automatic reminders' emails,
+  rules and suppressions and write `hoa_reminder_log` (`baf1e3dc`, where the routes landed in a shared
+  commit, and `2203ca8f`).
+- Fixed: Payment settings (layout only), Branding and its email sender, SEO, Modules and Subscription
+  (the tab and `/settings/subscription`) are grouped rows with a sheet per group (`5b2dc99c`, `fa543d7d`,
+  `f568cb27`, `5ff65a24`, `9c72be8a`, `baf1e3dc`). `settings-boxes` 4 → 1 (the Reminders preview).
+- Fixed: Account's language and time zone now save and load (`6473a80f`): language in
+  `directus_users.language`, time zone in `app_prefs.timeZone`. The zone takes effect in the home's Up Next
+  and the community ledger (`32003458`). No screen picks a language yet, and server emails still use the
+  community's zone.
+- Shared-index note: helpers working in one checkout swept each other's staged files into `5b2dc99c`
+  (a home-tiles file) and `baf1e3dc` (the reminder routes and some upload work); `baf1e3dc` alone does not
+  build. Not rewritten (no amends). Parallel lanes in one checkout should commit with a pathspec.
+
+### Browser walk (2026-12-12, at the computer)
+
+Suite 10,024 tests in 638 files, `nuxt typecheck` clean, `audit:all` 29 green (before the fixes below).
+`check:phone --role` for admin, manager, owner, tenant, board and team: 35 pass, 3 fail (admin and owner
+home at 703 and 723 px, admin Settings at 785 px); after `a576eb31` admin and owner pass every route.
+
+Walked in the browser pane, nothing sent or recorded:
+- 375 admin: the notice composer to its confirm ("Send to 11 members?"); Payments' who-has-paid; a
+  household's sheet and Remind to its confirm (dry run through the new route; a household with no app
+  account is listed as left out); Receivables' Record a check sheet; the meeting reminder sheet
+  ("Everyone · 7 members"); the settings hub; Payment settings' Late fees sheet; New expense with a 36 MB
+  generated photo (redrawn to a JPEG that fits; discarded unsaved); "Design your site" at 375.
+- 1440 dark: Payments and Payment settings; Tab reaches the grouped rows with a 2 px focus outline.
+- 375 with `html.lite` forced: the home renders with no console errors.
+
+Found and fixed in this pass:
+- `cc34a786` Receivables on a phone showed Record payment and Record a check, both opening one sheet:
+  the header's goes on a phone's Receive tab.
+- `693152b7` "cheque" → "check" across the money screens (US spelling).
+- `67c2e9f1` the Remind sheet titled "Remind 0 households" while counting and when it reached no one.
+- `a576eb31` Settings: only the glance tiles worth a look on a phone; the probe counts the home's card
+  stack as its lead.
+- `34ae00eb` the site builder's live preview threw DataCloneError on every post (pre-existing, 8 days).
+
+Still not done: 768 and 1024 passes, reduced motion with the OS setting on, a task swiped done with
+Undo (the demo projects have no tasks), a real document upload, the 4× CPU-throttled walk and a
+real-finger long press.
+
+### Browser walk at 768/1024 (2026-12-12)
+
+**Demo task seeded.** `81395654`: `core/shared/demo/scenario.ts` gives Hallway repaint two open tasks
+("Patch and sand the level 3 walls", new; "Pick the hallway paint color", in progress). Each run puts them
+back to those states, so the nightly reset undoes a visitor's done. `pnpm seed:demo` ran once against the
+live demo. The first try hit a Directus 503 and skipped the scenario; the second wrote both tasks. No
+schema or permission change was needed.
+
+Walked in the browser pane at 768 × 1024 and 1024 × 768 as admin, then owner and manager homes. It ran
+against another session's dev server on :3000. Nothing was sent or recorded, and no draft was left
+behind. Every confirm was cancelled and every sheet closed with Escape. The overflow probe (elements past
+the right edge, outside scroll boxes) found nothing on any page at either width:
+- Admin home: card stack, tiles, tile edit mode and Escape to Done. Below 1024 the tab bar shows; from
+  1024 the rail pill does.
+- Payments: the desk stat band, charts, and the Overview and Charges tables. Who-has-paid, the household
+  sheet and the Remind sheet are phone-only (`v-if="phoneLayout"`), so they are not on these widths.
+- Receivables: the Record a payment dialog. Expenses: the table and New expense, which fits 768 px tall.
+- Email compose, up to "Send to 11 members?", then cancelled. Communications still shows 0 drafts.
+- Meetings and the Send a reminder sheet ("Everyone · 7 members").
+- Settings: the glance, plus Payment settings, Branding, SEO, Modules, the Subscription tab and
+  `/settings/subscription`.
+- Account: the time zone set to Pacific is still there after a reload. It was then put back to
+  Community time zone.
+- Hallway repaint › Tasks: the desk check and uncheck at both widths. At 375, a touch-pointer swipe right
+  gave "Done: Patch and sand the level 3 walls" with Undo. Undo restored the row, and no PATCH went out in
+  the 7.5 s after.
+- Owner and manager homes at both widths.
+
+Found and fixed:
+- `153ec5ff` Charts: a two-bar chart labelled its axis Outstanding | Paid | Paid (Payments › Charges).
+  `numTicks` let d3 tick at 0.5. `AppChartBars` now passes one `tickValues` entry per bar.
+- `ab75cfcd` Expenses: the table ran 934 px in a 700 px card at 768, with Amount cut at the edge. The
+  Expense column (title and vendor) now wraps.
+- `7e7aa73b` Email: the desk composer's "Send to N members" sent immediately; only the phone asked.
+  Both go through `sendConfirm` now (test added).
+- `838330d5` Tasks: the desk check on an open task wrote `in_progress`, not `completed`. `TaskList` and
+  `TaskPanel` flipped the status, then called `toggleComplete`, which read the flipped value. Both now
+  send the status they show (test added). The 768 check that showed it left the task in progress; it was
+  put back to new through the app's own route.
+
+Seen, not changed:
+- The Settings glance says Plan "Comped"; the Subscription tab says "Free Plan · Trial".
+- On Communications the stat band reads 0 until it loads, not a placeholder.
+- At 768 the compose page stacks Send and its options above Email Type and the content.
+- The Payments Charges table scrolls sideways at 768 (820 px in 700). Status and actions are past the
+  edge.
+- Two Vue `_leaveCb` transition errors came from a page load during HMR after the edits. They did not
+  come back on fresh loads.
+- The pane's "Unauthorized" chip lives in a dev overlay's shadow root next to "38 warnings". It is not
+  the app.
+
+Still unchecked: the `TaskPanel` check in the browser (unit-tested only), a real-finger swipe (the
+swipe here was synthetic touch `PointerEvent`s), reduced motion with the OS setting on, a real document
+upload, the 4× CPU-throttled walk and a real-finger long press.
+
+Leftovers closed (2026-12-12, after the walk):
+- `7e1ca537` Subscription: the tab resolves the plan through `resolveEntitlement`, as the glance does. A
+  comped community reads Comped there, with no trial line or price (test added).
+- `cc0cc4b0` Payments › Charges: "Waiver awaiting approval" moved from Actions to under the status
+  badge. At 768 the table is 700 px in its 700 px card, with Actions in view.
+- `91abf1c4` Email: the desk stat band shows skeletons until the first counts arrive. A tab switch
+  keeps the last numbers.
+- `22a30ea8` Compose: below `lg` the side column is `max-lg:contents`. The order is recipients, then the
+  email, then the Send card (`max-lg:order-3`). From 1024 the sticky side column is unchanged.
+- The `TaskPanel` check was walked at 1024. It PATCHes `status: completed`; the task was then put back
+  to `new`.
+- Full suite: 638 files, 10,027 tests pass. `nuxt typecheck` exits 0.
+
+Still unchecked: a real-finger swipe and long press, reduced motion with the OS setting on, a real
+document upload, and the 4× CPU-throttled walk.

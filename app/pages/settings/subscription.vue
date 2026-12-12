@@ -170,32 +170,39 @@ const handleManageBilling = async () => {
   <PageContainer class="[&>*]:max-w-3xl">
     <AppPageHeader title="Subscription" description="One flat price per building, set by its number of units." />
 
-    <!-- One surface: status, your band, the band ladder, help — grouped by dividers. -->
-    <section class="ios-card divide-y divide-[var(--theme-border-light)]" data-testid="subscription-surface">
+    <!-- The settings shape (docs/plan-ux-rollout.md W12.1, 2.9 Settings): status,
+         your band, the band ladder and help as headed grouped lists. The billing
+         actions (Subscribe, Manage billing, Talk to us) are the same handlers. -->
+    <div class="space-y-6" data-testid="subscription-surface">
       <!-- Status -->
-      <div class="p-6 space-y-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <span
-            class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium"
-            :class="statusChip.tone"
-            data-testid="subscription-status"
-          >
-            {{ statusChip.label }}
-          </span>
-          <PaymentStripeModeBadge />
-          <span v-if="currentSubscription.status === 'trial'" class="text-sm t-text-secondary">
-            Trial ends {{ formatDate(currentSubscription.trialEndsAt) }}
+      <section class="space-y-2" aria-labelledby="subscription-status-heading">
+        <h2 id="subscription-status-heading" class="type-meta px-4">Status</h2>
+        <AppGroupedList as="dl">
+          <AppGroupedField label="Subscription">
+            <span class="inline-flex flex-wrap items-center justify-end gap-2">
+              <span
+                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium"
+                :class="statusChip.tone"
+                data-testid="subscription-status"
+              >
+                {{ statusChip.label }}
+              </span>
+              <PaymentStripeModeBadge />
+            </span>
+          </AppGroupedField>
+          <AppGroupedField v-if="currentSubscription.status === 'trial'" label="Trial ends">
+            {{ formatDate(currentSubscription.trialEndsAt) }}
             <template v-if="trialDaysRemaining !== null">({{ trialDaysRemaining }} days left)</template>
-          </span>
-        </div>
+          </AppGroupedField>
+        </AppGroupedList>
 
-        <div v-if="currentSubscription.isFreeAccount" class="flex items-start gap-3">
+        <div v-if="currentSubscription.isFreeAccount" class="flex items-start gap-3 px-4">
           <Icon name="i-lucide-gift" class="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
           <p class="text-sm t-text-secondary">
             Your community has a free account with full access. No subscription payment is required.
           </p>
         </div>
-        <div v-else-if="grace?.active" class="flex items-start gap-3">
+        <div v-else-if="grace?.active" class="flex items-start gap-3 px-4">
           <Icon name="i-lucide-life-buoy" class="w-5 h-5 text-info flex-shrink-0 mt-0.5" />
           <div>
             <p class="font-medium t-text">{{ grace.headline }}</p>
@@ -204,7 +211,7 @@ const handleManageBilling = async () => {
         </div>
         <div
           v-else-if="currentSubscription.status === 'expired' || currentSubscription.status === 'canceled'"
-          class="flex items-start gap-3"
+          class="flex items-start gap-3 px-4"
         >
           <Icon name="i-lucide-alert-circle" class="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
           <p class="text-sm t-text-secondary">
@@ -212,31 +219,55 @@ const handleManageBilling = async () => {
           </p>
         </div>
 
-        <AppButton v-if="currentSubscription.status === 'active'" variant="outline" size="sm" @click="handleManageBilling">
-          Manage billing and payment methods
-        </AppButton>
-      </div>
+        <AppGroupedList v-if="currentSubscription.status === 'active'" as="ul">
+          <li>
+            <AppGroupedRow
+              button
+              icon="lucide:credit-card"
+              title="Manage billing and payment methods"
+              meta="Invoices, payment method and cancelling, on Stripe"
+              data-testid="subscription-manage-billing"
+              @click="handleManageBilling"
+            />
+          </li>
+        </AppGroupedList>
+      </section>
 
       <!-- Your band -->
-      <div v-if="!currentSubscription.isFreeAccount" class="p-6 space-y-4" data-testid="subscription-quote">
+      <section
+        v-if="!currentSubscription.isFreeAccount"
+        class="space-y-2"
+        aria-labelledby="subscription-band-heading"
+        data-testid="subscription-quote"
+      >
+        <h2 id="subscription-band-heading" class="type-meta px-4">Your band</h2>
         <div v-if="quotePending" class="flex justify-center py-8"><span class="spinner-ios spinner-ios--lg" /></div>
 
-        <p v-else-if="quoteError || !quote" class="text-sm t-text-secondary">
+        <p v-else-if="quoteError || !quote" class="text-sm t-text-secondary px-4">
           We couldn't load your community's pricing. Refresh, or contact support below.
         </p>
 
         <template v-else>
-          <div class="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p class="type-micro t-text-muted">Your band</p>
-              <p class="text-xl font-semibold t-text" data-testid="subscription-band">
-                {{ quote.band?.name || "No band" }}
-              </p>
-              <p class="text-sm t-text-secondary">
-                {{ quote.units }} {{ quote.units === 1 ? "unit" : "units" }} on file
-                <template v-if="quote.band"> · {{ bandRange(quote.band.minUnits, quote.band.maxUnits) }}</template>
-              </p>
-            </div>
+          <AppGroupedList as="dl">
+            <AppGroupedField label="Band">
+              <span class="font-semibold" data-testid="subscription-band">{{ quote.band?.name || "No band" }}</span>
+            </AppGroupedField>
+            <AppGroupedField label="Units on file">
+              {{ quote.units }}
+              <template v-if="quote.band"> · {{ bandRange(quote.band.minUnits, quote.band.maxUnits) }}</template>
+            </AppGroupedField>
+            <AppGroupedField v-if="activeQuote?.available" label="Price">
+              <span class="text-xl font-bold t-text tabular-nums" data-testid="subscription-price">
+                {{ formatPrice(activeQuote.periodAmount) }}
+              </span>
+              <span class="t-text-muted">/{{ interval === "annual" ? "year" : "month" }}</span>
+              <span v-if="interval === 'annual' && annualSaving" class="block text-sm text-success">
+                saves {{ annualSaving }}% over monthly
+              </span>
+            </AppGroupedField>
+          </AppGroupedList>
+
+          <div class="space-y-3 px-4">
             <AppSegmentedControl
               v-if="canSubscribe && !quote.band?.contactOnly"
               v-model="interval"
@@ -244,70 +275,69 @@ const handleManageBilling = async () => {
               size="sm"
               label="Billing interval"
             />
-          </div>
 
-          <template v-if="activeQuote?.available">
-            <div>
-              <span class="text-3xl font-bold t-text" data-testid="subscription-price">
-                {{ formatPrice(activeQuote.periodAmount) }}
-              </span>
-              <span class="t-text-muted">/{{ interval === "annual" ? "year" : "month" }}</span>
-              <span v-if="interval === 'annual' && annualSaving" class="ml-2 text-sm text-success">
-                saves {{ annualSaving }}% over monthly
-              </span>
+            <template v-if="activeQuote?.available">
+              <p v-if="activeQuote.onboardingAmount" class="text-sm t-text-secondary">
+                Plus a one-time {{ formatPrice(activeQuote.onboardingAmount) }} onboarding fee on the first invoice —
+                {{ formatPrice((activeQuote.firstInvoiceCents ?? 0) / 100) }} today.
+              </p>
+              <AppButton v-if="canSubscribe" :disabled="isProcessing" data-testid="subscription-subscribe" @click="handleSubscribe">
+                {{ currentSubscription.status === "trial" ? "Subscribe now" : "Subscribe" }}
+              </AppButton>
+            </template>
+
+            <div v-else-if="activeQuote?.reason === 'contact_only'" class="space-y-3">
+              <p class="text-sm t-text-secondary">
+                Communities this size are priced with us directly — onboarding, migration and support are tailored.
+              </p>
+              <AppButton as="a" href="mailto:support@hoaconnect.info?subject=Subscription%20pricing" variant="outline">
+                Talk to us
+              </AppButton>
             </div>
-            <p v-if="activeQuote.onboardingAmount" class="text-sm t-text-secondary">
-              Plus a one-time {{ formatPrice(activeQuote.onboardingAmount) }} onboarding fee on the first invoice —
-              {{ formatPrice((activeQuote.firstInvoiceCents ?? 0) / 100) }} today.
-            </p>
-            <AppButton v-if="canSubscribe" :disabled="isProcessing" data-testid="subscription-subscribe" @click="handleSubscribe">
-              {{ currentSubscription.status === "trial" ? "Subscribe now" : "Subscribe" }}
-            </AppButton>
-          </template>
 
-          <div v-else-if="activeQuote?.reason === 'contact_only'" class="space-y-3">
-            <p class="text-sm t-text-secondary">
-              Communities this size are priced with us directly — onboarding, migration and support are tailored.
+            <p v-else class="text-sm t-text-secondary">
+              {{ activeQuote?.message || "Self-serve checkout isn't available for this band yet." }}
+              Contact support below and we'll set it up.
             </p>
-            <AppButton as="a" href="mailto:support@hoaconnect.info?subject=Subscription%20pricing" variant="outline">
-              Talk to us
-            </AppButton>
           </div>
-
-          <p v-else class="text-sm t-text-secondary">
-            {{ activeQuote?.message || "Self-serve checkout isn't available for this band yet." }}
-            Contact support below and we'll set it up.
-          </p>
         </template>
-      </div>
+      </section>
 
       <!-- The band ladder -->
-      <div v-if="quote?.ladder?.length && !currentSubscription.isFreeAccount" class="p-6">
-        <p class="type-micro t-text-muted mb-3">All bands</p>
-        <ul class="divide-y divide-[var(--theme-border-light)]" data-testid="subscription-ladder">
-          <li
-            v-for="b in quote.ladder"
-            :key="b.slug || b.name || ''"
-            class="flex items-center justify-between gap-4 py-2.5 text-sm"
-            :class="b.current ? 't-text font-medium' : 't-text-secondary'"
-          >
-            <span>
-              {{ b.name }}
-              <span class="t-text-muted font-normal"> · {{ bandRange(b.minUnits, b.maxUnits) }}</span>
-              <span v-if="b.current" class="ml-2 text-xs text-primary">yours</span>
-            </span>
-            <span class="tabular-nums">{{ b.contactOnly ? "Contact us" : `${formatPrice(b.priceMonthly)}/mo` }}</span>
+      <section
+        v-if="quote?.ladder?.length && !currentSubscription.isFreeAccount"
+        class="space-y-2"
+        aria-labelledby="subscription-ladder-heading"
+      >
+        <h2 id="subscription-ladder-heading" class="type-meta px-4">All bands</h2>
+        <AppGroupedList as="ul" data-testid="subscription-ladder">
+          <li v-for="b in quote.ladder" :key="b.slug || b.name || ''">
+            <AppGroupedRow
+              :title="b.current ? `${b.name} · yours` : (b.name || '')"
+              :meta="bandRange(b.minUnits, b.maxUnits)"
+              :trailing="b.contactOnly ? 'Contact us' : `${formatPrice(b.priceMonthly)}/mo`"
+              :status="b.current ? 'ok' : undefined"
+              :status-label="b.current ? 'Your band' : undefined"
+            />
           </li>
-        </ul>
-      </div>
+        </AppGroupedList>
+      </section>
 
       <!-- Help -->
-      <div class="p-6">
-        <p class="font-medium t-text mb-1">Need help?</p>
-        <p class="text-sm t-text-secondary mb-3">Questions about billing, or a change to your subscription?</p>
-        <AppButton as="a" href="mailto:support@hoaconnect.info" variant="link" class="px-0">Contact support</AppButton>
-      </div>
-    </section>
+      <section class="space-y-2" aria-labelledby="subscription-help-heading">
+        <h2 id="subscription-help-heading" class="type-meta px-4">Need help?</h2>
+        <AppGroupedList as="ul">
+          <li>
+            <AppGroupedRow
+              to="mailto:support@hoaconnect.info"
+              icon="lucide:life-buoy"
+              title="Contact support"
+              meta="Questions about billing, or a change to your subscription?"
+            />
+          </li>
+        </AppGroupedList>
+      </section>
+    </div>
 
     <!-- Stripe checkout: the dialog is the card. -->
     <!-- allow-form-dialog: Stripe checkout (card in Stripe's iframe), not a record form; its fields are Stripe's, so the sheet's dirty check and ⌘↩ cannot see them. -->

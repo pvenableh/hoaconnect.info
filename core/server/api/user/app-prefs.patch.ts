@@ -3,7 +3,13 @@
  *
  * Merge a change into the signed-in user's workspace preferences
  * (`directus_users.app_prefs`). Body: `{ tint?: { on?, swatch? }, dock?: { names? }, attention?: { home?, hubs? }, shell?: { rail?, list? },
- * home?: { hinted?: true, ambient?: "waves" | "orbs" | "off", orgId?, tiles? } }`.
+ * home?: { hinted?: true, ambient?: "waves" | "orbs" | "off", orgId?, tiles? },
+ * timeZone?: string | null, language?: "en" | "es" | "fr" | "de" | null }`.
+ *
+ * `timeZone` merges into app_prefs like any other key (null clears it: the
+ * community's zone again). `language` is not app_prefs: it is Directus's own
+ * `directus_users.language`, written in Directus's code (`es-ES`) in the same
+ * update (core/shared/user-locale.ts). A language outside the four is dropped.
  *
  * ⚠️ Writes the SESSION's user and nothing else. The body is reduced to the
  * known keys (sanitizeAppPrefs) before it goes anywhere near the row, so
@@ -22,6 +28,7 @@ import { readUser, updateUser } from "@directus/sdk";
 import { isHomeAmbient, mergeAppPrefs, sanitizeAppPrefs, type AppPrefs } from "#core/shared/nav/app-prefs";
 import { homeRoles } from "#core/shared/home/roles";
 import { cleanTiles, tilesFor } from "#core/shared/home/tiles";
+import { fromDirectusLanguage, isUserLanguage, toDirectusLanguage } from "#core/shared/user-locale";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -51,17 +58,24 @@ export default defineEventHandler(async (event) => {
   }
   if (Object.keys(home).length) (patch as AppPrefs).home = home;
 
-  if (!patch.tint && !patch.dock && !patch.attention && !patch.shell && !(patch as AppPrefs).home) {
+  // undefined: leave the language alone; null: clear it; else Directus's code.
+  const rawLanguage = isRecord(body) ? body.language : undefined;
+  const language = rawLanguage === null ? null : isUserLanguage(rawLanguage) ? toDirectusLanguage(rawLanguage) : undefined;
+
+  if (!patch.tint && !patch.dock && !patch.attention && !patch.shell && !(patch as AppPrefs).home && patch.timeZone === undefined && language === undefined) {
     throw createError({ statusCode: 400, statusMessage: "Nothing to update" });
   }
 
   const admin = getTypedDirectus();
   let current: unknown;
+  let storedLanguage: unknown;
   try {
-    const row = (await admin.request(readUser(userId, { fields: ["app_prefs"] } as any))) as {
+    const row = (await admin.request(readUser(userId, { fields: ["app_prefs", "language"] } as any))) as {
       app_prefs?: unknown;
+      language?: unknown;
     } | null;
     current = row?.app_prefs;
+    storedLanguage = row?.language;
   } catch {
     // The field is not provisioned yet: say so, rather than writing a field
     // Directus would reject. The client keeps its local copy.
@@ -69,6 +83,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const prefs = mergeAppPrefs(current, patch);
-  await admin.request(updateUser(userId, { app_prefs: prefs } as Record<string, any>));
-  return { ok: true, prefs };
+  const update: Record<string, any> = { app_prefs: prefs };
+  if (language !== undefined) update.language = language;
+  await admin.request(updateUser(userId, update));
+  return { ok: true, prefs, language: fromDirectusLanguage(language !== undefined ? language : storedLanguage) };
 });

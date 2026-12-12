@@ -13,6 +13,10 @@
  * Each tile links to the tab that fixes it, so a warning is one click from
  * being dealt with.
  *
+ * On a phone only the tiles worth a look show (the sentence above them says
+ * how many): five tiles filled the first screen and pushed the settings rows
+ * below the fold (`check:phone`). CSS only, so the server's HTML hydrates.
+ *
  * THERE IS NO STORED RENEWAL DATE. Stripe holds the period end; the org row
  * carries only `billing_cycle`, `trial_ends_at` and `grace_ends_at`. So an
  * active subscription says how it is billed rather than inventing a date — a
@@ -343,7 +347,7 @@ const NuxtLinkComponent = resolveComponent("NuxtLink");
     </div>
 
     <div v-if="loading" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <div v-for="i in 5" :key="i" class="river-skeleton h-16 rounded-xl" />
+      <div v-for="i in 5" :key="i" class="river-skeleton h-16 rounded-xl" :class="i > 1 ? 'max-sm:hidden' : ''" />
     </div>
 
     <p v-else-if="unreadable" class="type-meta">
@@ -358,7 +362,7 @@ const NuxtLinkComponent = resolveComponent("NuxtLink");
         :key="tile.key"
         :to="tile.to"
         class="glance-tile"
-        :class="tile.to ? 'glance-tile--link' : ''"
+        :class="[tile.to ? 'glance-tile--link' : '', tile.tone === 'warn' || tile.tone === 'bad' ? '' : 'glance-tile--quiet']"
       >
         <span class="glance-tile__head">
           <Icon :name="tile.icon" class="w-3.5 h-3.5" />
@@ -437,4 +441,9 @@ const NuxtLinkComponent = resolveComponent("NuxtLink");
 }
 .glance-icon--good { color: var(--success); }
 .glance-icon--warn { color: var(--warning); }
+@media (max-width: 639.98px) {
+  .glance-tile--quiet {
+    display: none;
+  }
+}
 </style>

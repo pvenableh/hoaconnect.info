@@ -57,7 +57,7 @@ export function decisionFileSpecs(orgId: string, pollId: string): Record<"dec_im
 
 /**
  * Store one option image (JPEG, PNG or WebP, 4 MB at most, capped and
- * re-encoded) or one attachment (a PDF, 10 MB at most) as a decision record
+ * re-encoded) or one attachment (a PDF, 4 MB at most) as a decision record
  * file, as the sender's.
  */
 export async function storeDecisionFile(orgId: string, userId: string, part: UploadPart | undefined, kind: DecisionFileKind) {
@@ -84,7 +84,7 @@ export async function storeDecisionFile(orgId: string, userId: string, part: Upl
           maxBytes: MAX_OPTION_ATTACHMENT_BYTES,
           missing: "Attach the PDF.",
           wrongKind: "An attachment has to be a PDF.",
-          tooBig: "That PDF is over 10 MB. Save a smaller copy and try again.",
+          tooBig: "That PDF is over 4 MB. Save a smaller copy and try again.",
           fallbackName: "attachment",
         });
   const size = kind === "image" ? await imageDimensions(stored) : null;

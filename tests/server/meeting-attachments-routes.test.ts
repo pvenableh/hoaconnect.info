@@ -99,6 +99,12 @@ describe("POST /api/org/meetings/:id/attachments", () => {
     await expect(attach(M.upcoming, { name: "x.gif", data: GIF, type: "image/gif" })).rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it("refuses a PDF or an image over 4 MB (one Vercel request carries 4.5 MB)", async () => {
+    const over = Buffer.alloc(4 * 1024 * 1024);
+    await expect(attach(M.upcoming, { name: "packet.pdf", data: Buffer.concat([PDF, over]), type: "application/pdf" })).rejects.toMatchObject({ statusCode: 413, message: "That PDF is over 4 MB. Save a smaller copy and try again." });
+    await expect(attach(M.upcoming, { name: "photo.png", data: Buffer.concat([PNG, over]), type: "image/png" })).rejects.toMatchObject({ statusCode: 413, message: "That image is over 4 MB. Save a smaller copy and try again." });
+  });
+
   it("holds at most MAX_MEETING_ATTACHMENTS", async () => {
     state.db.hoa_meetings_files = Array.from({ length: MAX_MEETING_ATTACHMENTS }, (_, i) => ({ id: i + 1, hoa_meetings_id: M.upcoming, directus_files_id: uuid(3800 + i) }));
     await expect(attach(M.upcoming, image)).rejects.toMatchObject({ statusCode: 409 });

@@ -56,13 +56,13 @@ export interface DemoPaymentRow {
 /**
  * How the seed's offline payments were made (docs/spec-receivables.md §2): a
  * stable pick from the charge id, so a re-run gives the same method and the
- * same cheque number. Mostly cheques, some transfers and cash.
+ * same check number. Mostly checks, some transfers and cash.
  */
 export const DEMO_OFFLINE_METHODS = ["check", "check", "check", "ach", "cash", "money_order"] as const;
 
 export interface DemoOfflineFacts {
   method: (typeof DEMO_OFFLINE_METHODS)[number];
-  /** A cheque or money order number, or a confirmation for a transfer; none for cash. */
+  /** A check or money order number, or a confirmation for a transfer; none for cash. */
   reference: string | null;
   /** The day it was received: the day the charge was paid. */
   received_on: string;
@@ -240,7 +240,7 @@ export interface DemoDepositWrite {
   };
 }
 
-/** The cheques one closed deposit takes; the newest few wait in the open one. */
+/** The checks one closed deposit takes; the newest few wait in the open one. */
 export const DEMO_CLOSED_DEPOSIT_SIZE = 4;
 export const DEMO_OPEN_DEPOSIT_SIZE = 2;
 

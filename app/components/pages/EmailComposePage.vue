@@ -1005,7 +1005,9 @@ const recipientsSentence = computed(() => {
   return `${label} · ${countWords(recipientCount.value)}`;
 });
 const { confirm: confirmPhone } = useConfirm();
-const phoneSend = async () => {
+// Phone and desk alike: the send names its count and asks first. It can't be
+// unsent, and the desk's Send went straight out to the whole audience.
+const confirmSend = async () => {
   if (!form.subject || !form.content) {
     toast.error("Please fill in subject and content");
     return;
@@ -1150,7 +1152,7 @@ useSeoMeta({
               <AppGroupedRow title="Preview" icon="lucide:eye" button :disabled="previewLoading" @click="handlePreview" />
             </AppGroupedList>
             <div class="grid gap-2">
-              <AppButton class="w-full" :disabled="emailSystem.isSending.value || !recipientCount" data-testid="designed-send" @click="phoneSend">
+              <AppButton class="w-full" :disabled="emailSystem.isSending.value || !recipientCount" data-testid="designed-send" @click="confirmSend">
                 <Icon name="lucide:send" />
                 Send now
               </AppButton>
@@ -1563,7 +1565,10 @@ useSeoMeta({
           </div>
 
           <!-- Recipients & Actions (Right) - Sticky on md+ -->
-          <div class="order-1 lg:order-2 lg:sticky lg:top-[calc(var(--app-chrome-h,4rem)+1.5rem)] lg:self-start space-y-6">
+          <!-- Below lg the column dissolves into the grid (max-lg:contents): the
+               recipient cards lead, the content follows, and Send comes last
+               instead of sitting above the email it sends. -->
+          <div class="max-lg:contents order-1 lg:order-2 lg:sticky lg:top-[calc(var(--app-chrome-h,4rem)+1.5rem)] lg:self-start space-y-6">
             <!-- Recipients Card -->
             <AppCard>
               <div class="p-6 space-y-1.5">
@@ -1800,12 +1805,13 @@ useSeoMeta({
             </AppCard>
 
             <!-- Actions -->
-            <AppCard>
+            <AppCard class="max-lg:order-3">
               <CardContent class="pt-6 space-y-3">
                 <AppButton
                   class="w-full"
                   size="lg"
-                  @click="handleSend"
+                  data-testid="desk-send"
+                  @click="confirmSend"
                   :disabled="
                     emailSystem.isSending.value || recipientCount === 0
                   "

@@ -57,10 +57,10 @@ function post() {
   if (own.value) return;
   const win = iframe.value?.contentWindow;
   if (!win) return;
-  win.postMessage(
-    { type: "landing-preview", payload: { ...props.draft, theme: props.theme, mode: props.mode } },
-    window.location.origin
-  );
+  // A plain copy: the draft's nested blocks are reactive proxies, which
+  // postMessage can't clone (DataCloneError, and the preview never updates).
+  const payload = JSON.parse(JSON.stringify({ ...props.draft, theme: props.theme, mode: props.mode }));
+  win.postMessage({ type: "landing-preview", payload }, window.location.origin);
 }
 
 function onMessage(e: MessageEvent) {

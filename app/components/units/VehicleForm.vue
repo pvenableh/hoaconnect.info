@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 import type { VehicleRecord, UnitRecordMember } from "#core/app/composables/useUnitRecords";
 import { dateInputToTimestamp, timestampToDateInput } from "#core/shared/units/record-dates";
 
@@ -11,6 +13,8 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: "submit", payload: Record<string, any>): void; (e: "cancel"): void }>();
 
 const { upload, getUrl } = useDirectusFiles();
+/** A photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
+const preparing = ref(false);
 
 const memberId = ref<string>(props.record?.member_id?.id || props.members[0]?.id || "");
 const make = ref(props.record?.make || "");
@@ -47,8 +51,15 @@ const submitting = ref(false);
 const imageUrl = computed(() => (imageId.value ? getUrl(imageId.value, { width: 96, height: 96, fit: "cover" }) : null));
 
 const onFile = async (e: Event) => {
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file) return;
+  const picked = (e.target as HTMLInputElement).files?.[0];
+  (e.target as HTMLInputElement).value = "";
+  if (!picked) return;
+  const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
+  if (ready.error) {
+    toast.error(ready.error);
+    return;
+  }
+  const file = ready.file;
   uploading.value = true;
   try {
     const res: any = await upload(file, { title: `${make.value} ${model.value}`.trim() || "Vehicle photo" });
@@ -94,9 +105,9 @@ const submit = () => {
         <Icon v-else name="lucide:car" class="w-6 h-6 t-text-muted" />
       </div>
       <label class="text-sm t-text-secondary cursor-pointer inline-flex items-center gap-1.5 hover:t-text">
-        <Icon v-if="uploading" name="lucide:loader-2" class="w-4 h-4 animate-spin" />
+        <Icon v-if="uploading || preparing" name="lucide:loader-2" class="w-4 h-4 animate-spin" />
         <Icon v-else name="lucide:upload" class="w-4 h-4" />
-        {{ imageId ? "Replace photo" : "Add photo" }}
+        {{ preparing ? PREPARING_PHOTO : imageId ? "Replace photo" : "Add photo" }}
         <input type="file" accept="image/*" class="hidden" @change="onFile" />
       </label>
     </div>

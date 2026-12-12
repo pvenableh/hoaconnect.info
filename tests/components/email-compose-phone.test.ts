@@ -167,6 +167,18 @@ describe("EmailComposePage on a phone", () => {
     expect(quick.find("[data-testid=notice-stub]").exists()).toBe(true);
   });
 
+  it("asks the same send confirm at the desk before anything goes out", async () => {
+    phone.value = false;
+    draft = { id: "d2", subject: "Spring newsletter", content: "<mjml/>", content_mode: "mjml", status: "draft", recipient_filter: "all" };
+    const w = await mountPage({ emailId: "d2" });
+    const send = w.find("[data-testid=desk-send]");
+    expect(send.exists()).toBe(true);
+    await send.trigger("click");
+    await flushPromises();
+    expect(confirmMock.mock.calls[0]![0].title).toBe("Send to 2 members?");
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
   it("starts a new notice from ?template=", async () => {
     const w = await mountPage({ template: "t1" });
     expect(w.find("[data-testid=notice-stub]").attributes("data-subject")).toBe("Water off");

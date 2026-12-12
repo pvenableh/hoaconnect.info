@@ -1,6 +1,6 @@
 <!--
   ReversePaymentSheet — take back an offline payment, in full or in part: a
-  returned cheque, money handed back, a payment entered in error
+  returned check, money handed back, a payment entered in error
   (docs/spec-receivables.md §4, Decided 4: admins only). POST
   payments/[id]/reverse; with no lines the server comes off credit first, then
   the newest due, and the charges it paid reopen by what they took. The reverse
