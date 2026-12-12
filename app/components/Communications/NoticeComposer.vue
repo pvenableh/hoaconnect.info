@@ -1,0 +1,400 @@
+<!--
+  CommunicationsNoticeComposer — the plain notice (docs/plan-ux-rollout.md W9.1,
+  decision D8). To (an audience sheet: All members, Owners, Tenants, or chosen
+  people), Subject, Body (the editor's plain toolbar), one attachment row, and
+  Send now · Schedule · Save draft. It sends a plain, branded email through the
+  same routes as the desk composer (`/api/email/save`, `/api/email/send`); it
+  adds no sending path. Send and Schedule end in a confirm that names the
+  recipient count; a schedule in the past is refused in the sheet.
+
+  The page that mounts it (EmailComposePage) passes the members it already
+  read, so the composer makes no read of its own.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import type { HoaEmail, HoaMember, DirectusFile } from "#core/types/directus";
+import { standingFor } from "#core/shared/members/residency";
+import { isEmailClass, canBeEssential, defaultEmailClass, type EmailClass } from "#core/shared/email/email-class";
+import type { EmailType } from "#core/app/composables/useEmailSystem";
+import {
+  NOTICE_PRESETS,
+  NOTICE_PRESET_LABEL,
+  NOTICE_PROBLEM,
+  audienceSummary,
+  isNoticePreset,
+  noticeProblem,
+  noticeRecipients,
+  presetCounts,
+  scheduleConfirm,
+  scheduleTime,
+  sendConfirm,
+  type NoticeAudience,
+  type NoticeMember,
+  type NoticePreset,
+} from "#core/shared/email/notice";
+
+const props = defineProps<{
+  orgId: string | null;
+  /** The community's members with an email; null while they load. */
+  members: HoaMember[] | null;
+  /** The plain draft being edited, as `/api/email/:id` returns it. */
+  email?: HoaEmail | null;
+  emailId?: string;
+  /** A preset from the Audience page's links. */
+  audience?: NoticePreset;
+}>();
+
+const emailSystem = useEmailSystem();
+const orgStorage = useOrgStorage();
+const comms = useCommsBase();
+const { navigateToOrg } = useOrgNavigation();
+const { confirm } = useConfirm();
+
+const subject = ref("");
+const body = ref("");
+const audience = ref<NoticeAudience>(props.audience ?? "all");
+const chosen = ref<string[]>([]);
+// A plain notice is a basic, community email unless the draft said otherwise.
+const emailType = ref<EmailType>("basic");
+const emailClass = ref<EmailClass>("community");
+const attachments = ref<{ id: string; filename: string }[]>([]);
+const savedId = ref<string | undefined>(props.emailId);
+
+watch(
+  () => props.email,
+  (email) => {
+    if (!email) return;
+    const e = email as HoaEmail & Record<string, any>;
+    subject.value = e.subject || "";
+    body.value = e.content || "";
+    emailType.value = (e.email_type as EmailType) || "basic";
+    emailClass.value =
+      isEmailClass(e.email_class) && canBeEssential(emailType.value) ? e.email_class : defaultEmailClass(emailType.value);
+    if (e.recipient_filter === "custom") {
+      audience.value = "custom";
+      chosen.value = Array.isArray(e.recipient_ids) ? [...e.recipient_ids] : [];
+    } else if (isNoticePreset(e.recipient_filter)) {
+      audience.value = e.recipient_filter;
+    }
+    attachments.value = (Array.isArray(e.attachments) ? e.attachments : [])
+      .map((a: any) => a?.directus_files_id)
+      .filter((f: any) => f && typeof f === "object" && f.id)
+      .map((f: DirectusFile) => ({ id: f.id, filename: f.filename_download || f.title || "Attachment" }));
+  },
+  { immediate: true },
+);
+
+// ── Who gets it ────────────────────────────────────────────────────────────
+const loading = computed(() => props.members === null);
+const people = computed(() => props.members ?? []);
+const counted = computed<NoticeMember[]>(() =>
+  people.value.map((m) => ({ id: m.id, standing: standingFor(m as any) })),
+);
+const counts = computed(() => presetCounts(counted.value));
+const recipientIds = computed(() => noticeRecipients(counted.value, audience.value, chosen.value));
+const recipientCount = computed(() => recipientIds.value.length);
+const toSummary = computed(() => (loading.value ? "Loading members…" : audienceSummary(audience.value, recipientCount.value)));
+
+const audienceOpen = ref(false);
+const peopleQuery = ref("");
+const nameOf = (m: HoaMember) => [m.first_name, m.last_name].filter(Boolean).join(" ") || m.email || "Member";
+const matchingPeople = computed(() => {
+  const q = peopleQuery.value.trim().toLowerCase();
+  const list = [...people.value].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  if (!q) return list;
+  return list.filter((m) => `${nameOf(m)} ${m.email ?? ""}`.toLowerCase().includes(q));
+});
+const pickPreset = (preset: NoticePreset) => {
+  audience.value = preset;
+  audienceOpen.value = false;
+};
+const choosePeople = () => {
+  if (audience.value !== "custom") chosen.value = [];
+  audience.value = "custom";
+};
+const toggleChosen = (id: string) => {
+  const i = chosen.value.indexOf(id);
+  if (i > -1) chosen.value.splice(i, 1);
+  else chosen.value.push(id);
+};
+
+// ── Attachment ─────────────────────────────────────────────────────────────
+const fileInput = ref<HTMLInputElement | null>(null);
+const uploading = ref(false);
+const attach = async (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  uploading.value = true;
+  try {
+    const result = await orgStorage.upload(file, { title: file.name, source: "email" });
+    if (result && typeof result === "object" && "id" in result) {
+      const f = result as DirectusFile;
+      attachments.value.push({ id: f.id, filename: f.filename_download || file.name });
+    }
+  } catch {
+    toast.error("That file didn't upload. Try again.");
+  } finally {
+    uploading.value = false;
+    input.value = "";
+  }
+};
+const removeAttachment = (id: string) => {
+  attachments.value = attachments.value.filter((a) => a.id !== id);
+};
+
+// ── Save, schedule, send ──────────────────────────────────────────────────
+const busy = ref<null | "send" | "schedule" | "draft">(null);
+const problem = ref<string | null>(null);
+
+const targeting = () =>
+  audience.value === "custom"
+    ? { recipientFilter: "custom" as const, recipientIds: [...chosen.value] }
+    : { recipientFilter: audience.value, recipientIds: undefined };
+
+const saveFields = () => ({
+  organizationId: props.orgId!,
+  subject: subject.value.trim(),
+  content: body.value,
+  emailType: emailType.value,
+  emailClass: emailClass.value,
+  contentMode: "visual" as const,
+  includeBoardFooter: true,
+  attachmentIds: attachments.value.length ? attachments.value.map((a) => a.id) : undefined,
+  ...targeting(),
+});
+
+const check = (action: "send" | "schedule" | "draft") => {
+  const p = noticeProblem({ subject: subject.value, body: body.value, recipients: recipientCount.value }, action);
+  problem.value = p ? NOTICE_PROBLEM[p] : null;
+  if (p === "recipients") audienceOpen.value = true;
+  return !p && !!props.orgId;
+};
+
+const errorText = (error: any, fallback: string) => error?.data?.message || error?.message || fallback;
+
+async function saveDraft() {
+  if (busy.value || !check("draft")) return;
+  busy.value = "draft";
+  try {
+    const res = await emailSystem.saveDraft({ ...saveFields(), emailId: savedId.value, status: "draft" });
+    savedId.value = res.email.id;
+    toast.success("Draft saved");
+    navigateToOrg(comms.path("?tab=drafts"));
+  } catch (error: any) {
+    toast.error(errorText(error, "The draft didn't save"));
+  } finally {
+    busy.value = null;
+  }
+}
+
+async function send() {
+  if (busy.value || !check("send")) return;
+  const count = recipientCount.value;
+  if (!(await confirm(sendConfirm(count, subject.value)))) return;
+  busy.value = "send";
+  try {
+    if (!savedId.value) {
+      const saved = await emailSystem.saveDraft({ ...saveFields(), status: "draft" });
+      savedId.value = saved.email.id;
+    }
+    const result = await emailSystem.sendEmail({
+      ...saveFields(),
+      recipientIds: recipientIds.value,
+      visibility: "private",
+      emailId: savedId.value,
+    });
+    if (result.queued && result.phase !== "done") {
+      toast.success(`Sending to ${count} ${count === 1 ? "member" : "members"}`);
+      navigateToOrg(comms.path(`/${result.emailId}`));
+      return;
+    }
+    const sent = result.progress?.sent ?? result.stats.delivered;
+    const failed = result.progress?.failed ?? result.stats.failed;
+    if (failed > 0) toast.warning(`Sent with ${failed} failed. ${sent} of ${result.stats.total} accepted.`);
+    else toast.success(`Sent to ${sent} ${sent === 1 ? "member" : "members"}`);
+    navigateToOrg(comms.path());
+  } catch (error: any) {
+    toast.error(errorText(error, "The notice didn't send"));
+  } finally {
+    busy.value = null;
+  }
+}
+
+// The schedule sheet: a date and time, refused when it is not ahead of now.
+const scheduleOpen = ref(false);
+const scheduleAt = ref("");
+const scheduleError = ref<string | null>(null);
+const openSchedule = () => {
+  if (!check("schedule")) return;
+  scheduleError.value = null;
+  scheduleOpen.value = true;
+};
+async function schedule() {
+  if (busy.value) return;
+  const when = scheduleTime(scheduleAt.value, Date.now());
+  if (!when.ok) {
+    scheduleError.value = when.reason;
+    return;
+  }
+  scheduleError.value = null;
+  if (!check("schedule")) return;
+  if (!(await confirm(scheduleConfirm(recipientCount.value, when.at)))) return;
+  busy.value = "schedule";
+  try {
+    await emailSystem.saveDraft({
+      ...saveFields(),
+      emailId: savedId.value,
+      status: "scheduled",
+      scheduledAt: when.at.toISOString(),
+      recurrenceRule: "none",
+    });
+    scheduleOpen.value = false;
+    toast.success(`Scheduled for ${when.at.toLocaleString()}`);
+    navigateToOrg(comms.path("?tab=scheduled"));
+  } catch (error: any) {
+    toast.error(errorText(error, "The notice didn't schedule"));
+  } finally {
+    busy.value = null;
+  }
+}
+
+const cancel = () => navigateToOrg(comms.path());
+
+defineExpose({ send, schedule, saveDraft });
+</script>
+
+<template>
+  <div class="notice-composer space-y-4" data-testid="notice-composer">
+    <AppGroupedList>
+      <AppGroupedRow
+        title="To"
+        :meta="toSummary"
+        button
+        data-testid="notice-to"
+        @click="audienceOpen = true"
+      />
+    </AppGroupedList>
+
+    <div class="space-y-1.5">
+      <Label for="notice-subject">Subject</Label>
+      <AppInput id="notice-subject" v-model="subject" placeholder="Water off Tuesday 9–11 am" data-testid="notice-subject" />
+    </div>
+
+    <div class="space-y-1.5">
+      <Label>Notice</Label>
+      <TiptapEditor v-model="body" plain placeholder="Write the notice…" />
+    </div>
+
+    <AppGroupedList>
+      <div v-for="a in attachments" :key="a.id" class="flex items-center gap-2 pr-3" data-testid="notice-attachment">
+        <AppGroupedRow :title="a.filename" icon="lucide:paperclip" class="min-w-0 flex-1" />
+        <AppButton variant="ghost" size="icon-sm" :aria-label="`Remove ${a.filename}`" @click="removeAttachment(a.id)">
+          <Icon name="lucide:x" />
+        </AppButton>
+      </div>
+      <AppGroupedRow
+        :title="uploading ? 'Uploading…' : 'Attach a file'"
+        icon="lucide:paperclip"
+        accent
+        button
+        :disabled="uploading"
+        @click="fileInput?.click()"
+      />
+    </AppGroupedList>
+    <input ref="fileInput" type="file" class="hidden" data-testid="notice-file" @change="attach" />
+
+    <p v-if="problem" class="type-meta text-destructive" role="alert" data-testid="notice-problem">{{ problem }}</p>
+
+    <div class="notice-composer__actions">
+      <AppButton class="w-full" :disabled="!!busy || loading" data-testid="notice-send" @click="send">
+        <Icon name="lucide:send" />
+        {{ busy === "send" ? "Sending…" : "Send now" }}
+      </AppButton>
+      <div class="grid grid-cols-2 gap-2">
+        <AppButton variant="outline" :disabled="!!busy || loading" data-testid="notice-schedule" @click="openSchedule">
+          <Icon name="lucide:clock" />
+          Schedule
+        </AppButton>
+        <AppButton variant="outline" :disabled="!!busy" data-testid="notice-draft" @click="saveDraft">
+          {{ busy === "draft" ? "Saving…" : "Save draft" }}
+        </AppButton>
+      </div>
+      <AppButton variant="ghost" class="w-full" @click="cancel">Cancel</AppButton>
+    </div>
+
+    <!-- Who gets it -->
+    <AppBottomSheet v-model:open="audienceOpen" title="Send to" :dirty="false" close-button>
+      <AppGroupedList as="ul">
+        <li v-for="p in NOTICE_PRESETS" :key="p">
+          <AppGroupedRow
+            :title="NOTICE_PRESET_LABEL[p]"
+            :trailing="String(counts[p])"
+            button
+            :aria-pressed="audience === p"
+            :data-testid="`notice-preset-${p}`"
+            @click="pickPreset(p)"
+          >
+            <template #trailing>
+              <Icon v-if="audience === p" name="lucide:check" class="size-4 t-text-accent" />
+            </template>
+          </AppGroupedRow>
+        </li>
+        <li>
+          <AppGroupedRow
+            title="Choose people"
+            :trailing="audience === 'custom' ? String(chosen.length) : undefined"
+            button
+            :aria-pressed="audience === 'custom'"
+            data-testid="notice-preset-custom"
+            @click="choosePeople"
+          />
+        </li>
+      </AppGroupedList>
+      <div v-if="audience === 'custom'" class="mt-4 space-y-2">
+        <AppInput v-model="peopleQuery" type="search" placeholder="Search members" aria-label="Search members" />
+        <AppGroupedList as="ul" :empty="!matchingPeople.length" empty-title="No one matches">
+          <li v-for="m in matchingPeople" :key="m.id">
+            <AppGroupedRow
+              :title="nameOf(m)"
+              :meta="m.email || undefined"
+              button
+              :aria-pressed="chosen.includes(m.id)"
+              data-testid="notice-person"
+              @click="toggleChosen(m.id)"
+            >
+              <template #trailing>
+                <Icon v-if="chosen.includes(m.id)" name="lucide:check" class="size-4 t-text-accent" />
+              </template>
+            </AppGroupedRow>
+          </li>
+        </AppGroupedList>
+      </div>
+      <template #footer>
+        <AppButton class="w-full" @click="audienceOpen = false">Done</AppButton>
+      </template>
+    </AppBottomSheet>
+
+    <!-- When -->
+    <AppBottomSheet v-model:open="scheduleOpen" title="Schedule" :description="toSummary" :detents="['medium']">
+      <div class="space-y-1.5">
+        <Label for="notice-when">Send on</Label>
+        <DateTimeInput id="notice-when" v-model="scheduleAt" data-testid="notice-when" />
+        <p v-if="scheduleError" class="type-meta text-destructive" role="alert" data-testid="notice-schedule-error">
+          {{ scheduleError }}
+        </p>
+      </div>
+      <template #footer>
+        <AppButton variant="outline" @click="scheduleOpen = false">Cancel</AppButton>
+        <AppButton :disabled="!!busy" data-testid="notice-schedule-confirm" @click="schedule">Schedule</AppButton>
+      </template>
+    </AppBottomSheet>
+  </div>
+</template>
+
+<style scoped>
+.notice-composer__actions {
+  display: grid;
+  gap: 0.5rem;
+}
+</style>

@@ -24,12 +24,15 @@ const props = withDefaults(
     placeholder?: string;
     editable?: boolean;
     folderId?: string | null;
+    /** The phone notice's toolbar (W9.1): bold, italic, lists and a link, nothing that lays out a page. */
+    plain?: boolean;
   }>(),
   {
     modelValue: "",
     placeholder: "Start typing...",
     editable: true,
     folderId: null,
+    plain: false,
   }
 );
 
@@ -360,9 +363,31 @@ const getFileIcon = (file: DirectusFile): string => {
 
 <template>
   <div class="tiptap-editor border rounded-lg overflow-hidden bg-background">
+    <!-- The plain toolbar (the phone notice): marks, lists and a link only -->
+    <div
+      v-if="editor && plain"
+      class="tiptap-toolbar flex flex-wrap items-center gap-0.5 p-2 border-b t-bg-alt"
+      data-testid="tiptap-plain-toolbar"
+    >
+      <AppButton type="button" variant="ghost" size="sm" :class="{ 'app-btn-on': editor.isActive('bold') }" title="Bold" aria-label="Bold" @click="editor.chain().focus().toggleBold().run()">
+        <Icon name="lucide:bold" class="w-4 h-4" />
+      </AppButton>
+      <AppButton type="button" variant="ghost" size="sm" :class="{ 'app-btn-on': editor.isActive('italic') }" title="Italic" aria-label="Italic" @click="editor.chain().focus().toggleItalic().run()">
+        <Icon name="lucide:italic" class="w-4 h-4" />
+      </AppButton>
+      <AppButton type="button" variant="ghost" size="sm" :class="{ 'app-btn-on': editor.isActive('bulletList') }" title="Bullet List" aria-label="Bullet List" @click="editor.chain().focus().toggleBulletList().run()">
+        <Icon name="lucide:list" class="w-4 h-4" />
+      </AppButton>
+      <AppButton type="button" variant="ghost" size="sm" :class="{ 'app-btn-on': editor.isActive('orderedList') }" title="Numbered List" aria-label="Numbered List" @click="editor.chain().focus().toggleOrderedList().run()">
+        <Icon name="lucide:list-ordered" class="w-4 h-4" />
+      </AppButton>
+      <AppButton type="button" variant="ghost" size="sm" :class="{ 'app-btn-on': editor.isActive('link') }" title="Add Link" aria-label="Add Link" @click="openLinkDialog">
+        <Icon name="lucide:link" class="w-4 h-4" />
+      </AppButton>
+    </div>
     <!-- Toolbar -->
     <div
-      v-if="editor"
+      v-else-if="editor"
       class="tiptap-toolbar flex flex-wrap items-center gap-0.5 p-2 border-b t-bg-alt"
     >
       <!-- Text Formatting -->
