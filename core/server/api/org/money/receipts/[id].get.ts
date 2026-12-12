@@ -85,14 +85,19 @@ export default defineEventHandler(async (event) => {
   });
   const charges = new Map(((second.charges ?? []) as any[]).map((c) => [String(c.id), c]));
 
+  // Failed or canceled: no receipt, whoever asks (spec §5.3).
+  if (!RECEIPT_STATUSES.has(String(tx.status))) throw createError({ statusCode: 404, message: "No receipt: this payment did not go through." });
+  // A representative who did not make the payment sees the managed unit's
+  // lines only, never the owner's credit (as my-account.ts).
+  let managedView = false;
   if (member !== caller && md.paid_by_member_id !== caller) {
     // Their representative: every charge the payment is on must be one they manage for that owner.
     const { links } = await readItemsBatch({ links: billingLinksSpec(orgId, caller) });
     const owner = (await readManagedOwners(orgId, caller, (links ?? []) as OwnLink[])).find((o) => o.memberId === member);
     const all = !!owner && chargeIds.length > 0 && chargeIds.every((c) => charges.has(c) && !!managedChargeFor([owner], charges.get(c)));
     if (!all) throw createError({ statusCode: 403, message: "That payment is not yours." });
+    managedView = true;
   }
-  if (!RECEIPT_STATUSES.has(String(tx.status))) throw createError({ statusCode: 404, message: "No receipt: this payment did not go through." });
 
   const funds = fundContext((read.funds ?? []) as any);
   const fundName = (f: unknown) => funds.names.get(idOf(f) ?? funds.operatingId ?? "") ?? "Operating";
@@ -109,7 +114,7 @@ export default defineEventHandler(async (event) => {
   const feeCents = Math.max(0, cents(tx.convenience_fee));
   const totalCents = cents(tx.amount);
   let lines: ReceiptLine[] = allocations
-    .filter((a) => (a.kind === "payment" || a.kind === "credit") && cents(a.amount) > 0)
+    .filter((a) => (a.kind === "payment" || (a.kind === "credit" && !managedView)) && cents(a.amount) > 0)
     .map((a) => {
       const c = charges.get(idOf(a.payment_request) ?? "");
       return { unit: unitOf(c), what: a.payment_request ? (c?.title?.trim() || "Charge") : "Held as credit", fund: fundName(a.fund ?? c?.fund), cents: cents(a.amount) };
@@ -133,7 +138,7 @@ export default defineEventHandler(async (event) => {
     return (p && fullName(p)) || "Member";
   };
   const representative = typeof md.paid_by_member_id === "string" && md.paid_by_member_id !== member ? md.paid_by_member_id : null;
-  const creditCents = ((second.credit ?? []) as any[]).filter((a) => String(a.date ?? "").slice(0, 10) === date).reduce((s, a) => s + Math.max(0, cents(a.amount)), 0);
+  const creditCents = managedView ? 0 : ((second.credit ?? []) as any[]).filter((a) => String(a.date ?? "").slice(0, 10) === date).reduce((s, a) => s + Math.max(0, cents(a.amount)), 0);
   const orgRow = ((read.org ?? []) as any[])[0] ?? {};
   const net = tx.net_amount == null || tx.net_amount === "" ? totalCents : cents(tx.net_amount);
   const brand = ((second.methods ?? []) as any[])[0]?.brand ?? null;
