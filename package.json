@@ -146,6 +146,7 @@
     "create:governance": "dotenv -- tsx scripts/create-governance-collection.ts",
     "add:org-modules": "dotenv -- tsx scripts/add-org-modules-field.ts",
     "add:org-feature-locks": "dotenv -- tsx scripts/add-org-feature-locks-field.ts",
+    "add:ai-access-fields": "dotenv -- tsx scripts/add-ai-access-fields.ts",
     "add:declared-units": "dotenv -- tsx scripts/add-declared-units-field.ts",
     "add:launched-at": "dotenv -- tsx scripts/add-launched-at-field.ts",
     "add:quickbooks-lead-flag": "dotenv -- tsx scripts/add-quickbooks-lead-flag.ts",

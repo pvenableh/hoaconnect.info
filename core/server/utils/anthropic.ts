@@ -7,21 +7,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { H3Event } from "h3";
 import { VOICE_CHARTER } from "./llm/voice";
+import { COMPOSE_ACTORS } from "#core/shared/ai/access";
 
-// Actor hats allowed to spend the org wallet on AI (the composer is an
-// admin/board/PM surface — a plain member never reaches it). resolveActors is
-// auto-imported from server/utils/board-access.ts.
-const COMPOSE_ACTORS = new Set([
-  "admin",
-  "board_president",
-  "board_vp",
-  "board_treasurer",
-  "board_secretary",
-  "board_member",
-  "property_manager",
-]);
-
-/** Require the caller to be a comms-capable actor in `orgId`; returns the actor set. */
+/**
+ * Require the caller to be a comms-capable actor in `orgId`; returns the actor
+ * set. The composer is an admin/board/PM surface — a plain member never reaches
+ * it. resolveActors is auto-imported from server/utils/board-access.ts.
+ */
 export async function requireOrgComposeAccess(event: H3Event, orgId: string): Promise<string[]> {
   const actors = await resolveActors(event, orgId);
   if (!actors.some((a) => COMPOSE_ACTORS.has(a))) {

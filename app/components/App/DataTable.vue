@@ -443,6 +443,13 @@ const alignClass = (col: DataTableColumn<Row>) =>
 .data-table__scroll :deep(th) {
   color: var(--theme-text-muted);
 }
+/* The header row is not a row you can act on: no hover fill. The Table
+   primitive gives every <tr> `hover:bg-muted/50`, and inside the padded
+   `ios-card px-2` wrappers that strip stopped short of the card's rounded
+   edges, so the header looked like a misfit band. */
+.data-table__scroll :deep(thead tr:hover) {
+  background-color: transparent;
+}
 /* Grouped rows: the header of each group sticks under the chrome (the top bar
    and the section capsule, `--app-chrome-h` in theme-app.css) while its
    rows scroll past. A sticky cell sticks to its nearest scrolling ancestor,
@@ -699,6 +706,28 @@ const alignClass = (col: DataTableColumn<Row>) =>
 @media (min-width: 640px) {
   .data-table__pick {
     display: none;
+  }
+}
+</style>
+
+<style>
+/* Full-bleed rows in a padded card. Callers set the table in a card with
+   `px-2` (on a wrapper, or on the table itself) to inset the text. That
+   padding sat outside the rows, so a row's hover fill and the header band
+   stopped 8px short of the card's rounded edges. From the table breakpoint up,
+   the inset moves into the first and last cells instead: the text stays put,
+   the fill runs edge to edge, and the card's overflow clips it to the corners.
+   Unscoped because the padded element is often the caller's wrapper. */
+@media (min-width: 640px) {
+  .px-2:has(> .data-table),
+  .data-table.px-2 {
+    padding-inline: 0;
+  }
+  :is(.px-2 > .data-table, .data-table.px-2) .data-table__scroll tr > :first-child {
+    padding-left: 1rem;
+  }
+  :is(.px-2 > .data-table, .data-table.px-2) .data-table__scroll tr > :last-child {
+    padding-right: 1rem;
   }
 }
 </style>
