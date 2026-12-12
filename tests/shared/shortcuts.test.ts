@@ -74,7 +74,7 @@ describe('liveRows', () => {
 });
 
 // A list's keys at the desk (docs/plan-ux-rollout.md W5.5).
-import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
+import { LIST_KEYS, REQUEST_KEYS, stepRow } from "#core/shared/shortcuts";
 
 describe("list keys", () => {
 	const list = Object.values(LIST_KEYS) as ShortcutDef[];
@@ -112,5 +112,34 @@ describe("list keys", () => {
 		[0, 0, 1, -1],
 	] as const)("stepRow(%i of %i, %i) → %i", (current, count, dir, want) => {
 		expect(stepRow(current, count, dir)).toBe(want);
+	});
+});
+
+describe("request keys (W7.5)", () => {
+	const list = Object.values(REQUEST_KEYS) as ShortcutDef[];
+
+	it("r, a and c are bare keys that never fire while typing", () => {
+		for (const [key, id] of [["r", "request-reply"], ["a", "request-assign"], ["c", "request-close"]] as const) {
+			expect(findShortcut(ev(key), list, false)?.id).toBe(id);
+			expect(findShortcut(ev(key), list, true), `${key} in a field`).toBeUndefined();
+			expect(findShortcut(ev(key, { metaKey: true }), list, false), `⌘${key}`).toBeUndefined();
+			expect(findShortcut(ev(key.toUpperCase(), { shiftKey: true }), list, false), `⇧${key}`).toBeUndefined();
+		}
+	});
+
+	it("share no key with the list's keys or the app's chords", () => {
+		const caps = (rs: readonly ShortcutDef[]) => rs.map((r) => keyCaps(r, true).join("+"));
+		const req = caps(list);
+		for (const c of [...caps(Object.values(LIST_KEYS) as ShortcutDef[]), ...caps(rows)]) expect(req).not.toContain(c);
+	});
+
+	it("are listed in the ⌘/ sheet under Edit, while live", () => {
+		let live = true;
+		const reg = list.map((r) => ({ ...r, when: () => live }));
+		expect(groupShortcuts(liveRows(reg)).map((g) => [g.group, g.rows.map((r) => `${keyCaps(r, true).join("")} ${r.label}`)])).toEqual([
+			["Edit", ["R Reply", "A Assign…", "C Close Request"]],
+		]);
+		live = false;
+		expect(liveRows(reg)).toEqual([]);
 	});
 });

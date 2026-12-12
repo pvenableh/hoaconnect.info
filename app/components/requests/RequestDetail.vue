@@ -10,6 +10,7 @@ import {
 import { photosInHtml } from "#core/shared/html-photos";
 import { closeTargetOf } from "#core/shared/requests/managed";
 import type { RequestAssignee } from "#core/app/composables/useRequestQueueActions";
+import { REQUEST_KEYS } from "#core/shared/shortcuts";
 
 const props = withDefaults(
   defineProps<{
@@ -212,11 +213,21 @@ const thread = ref<{ focusComposer: (internal?: boolean) => void } | null>(null)
 function focusReply(internal?: boolean) {
   thread.value?.focusComposer(internal);
 }
-defineExpose({
-  focusReply,
-  openAssign: () => props.isBoard && (assignOpen.value = true),
-  closeRequest,
-});
+function openAssign() {
+  if (props.isBoard) assignOpen.value = true;
+}
+defineExpose({ focusReply, openAssign, closeRequest });
+
+// The desk's keys in a request (W7.5): r Reply, a Assign, c Close. Staff only,
+// never while typing (bare keys), and not while one of this record's sheets or the ⌘/ list is up.
+const shortcutsSheet = useShortcutsSheet();
+const keysLive = () =>
+  props.isBoard && !statusOpen.value && !assignOpen.value && !detailsOpen.value && !shortcutsSheet.isOpen.value;
+useShortcuts([
+  { ...REQUEST_KEYS.reply, when: keysLive, run: () => focusReply() },
+  { ...REQUEST_KEYS.assign, when: keysLive, run: openAssign },
+  { ...REQUEST_KEYS.close, when: () => keysLive() && canClose.value && !closing.value, run: closeRequest },
+]);
 
 // A bare "2026-12-10" parses as UTC midnight, the evening before west of Greenwich:
 // read it as local midnight so the day shown is the day stored.

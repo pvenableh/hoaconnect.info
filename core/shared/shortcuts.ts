@@ -140,3 +140,16 @@ export function stepRow(current: number, count: number, dir: 1 | -1): number {
   if (current < 0 || current >= count) return dir > 0 ? 0 : count - 1;
   return Math.min(count - 1, Math.max(0, current + dir));
 }
+
+/**
+ * A request's keys at the desk (docs/plan-ux-rollout.md W7.5): r goes to the
+ * pinned Reply, a opens the Assign sheet, c closes the request (instant, with
+ * Undo). Staff only; bare keys, so never while typing (`inFields` false).
+ * `RequestsRequestDetail` registers them while a staff request is on screen:
+ * the admin and manage request pages, and the slide-over's `RequestPanel`.
+ */
+export const REQUEST_KEYS = {
+  reply: { id: "request-reply", key: "r", label: "Reply", group: "Edit" },
+  assign: { id: "request-assign", key: "a", label: "Assign…", group: "Edit" },
+  close: { id: "request-close", key: "c", label: "Close Request", group: "Edit" },
+} as const satisfies Record<string, ShortcutDef>;

@@ -41,6 +41,16 @@ vi.stubGlobal("useId", useId);
 vi.stubGlobal("onMounted", onMounted);
 const queueActions = await import("../../core/app/composables/useRequestQueueActions");
 vi.stubGlobal("useRequestQueueActions", queueActions.useRequestQueueActions);
+// The desk keys (W7.5): the rows the record registers, run as the window listener would.
+let keyRows: { key: string; when?: () => boolean; run: (e?: any) => void }[] = [];
+vi.stubGlobal("useShortcuts", (list: typeof keyRows) => (keyRows = list));
+const shortcutsListOpen = ref(false);
+vi.stubGlobal("useShortcutsSheet", () => ({ isOpen: shortcutsListOpen }));
+const press = (key: string) => {
+  const row = keyRows.find((r) => r.key === key && (r.when?.() ?? true));
+  row?.run();
+  return !!row;
+};
 
 const RequestDetail = (await import("../../app/components/requests/RequestDetail.vue")).default;
 const CommentComposer = (await import("../../app/components/comments/CommentComposer.vue")).default;
@@ -142,6 +152,39 @@ describe("RequestDetail, staff", () => {
     expect(w.find("[data-testid=request-details-form]").exists()).toBe(true);
     (w.vm as any).focusReply(true);
     expect(focusComposer).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("RequestDetail, the desk keys (W7.5)", () => {
+  it("r goes to Reply, a opens Assign, c closes with Undo; none while a sheet is up", async () => {
+    const w = mountIt({ isBoard: true });
+    expect(keyRows.map((r) => r.key)).toEqual(["r", "a", "c"]);
+    expect(press("r")).toBe(true);
+    expect(focusComposer).toHaveBeenCalledWith(undefined);
+
+    expect(press("a")).toBe(true);
+    await nextTick();
+    expect(w.get(".assign-sheet").attributes("data-title")).toBe("Assign Leaky faucet");
+    expect(press("c")).toBe(false);
+    expect(press("r")).toBe(false);
+    (w.vm as any).$.setupState.assignOpen = false;
+    shortcutsListOpen.value = true;
+    expect(press("c")).toBe(false);
+    shortcutsListOpen.value = false;
+    await nextTick();
+
+    expect(press("c")).toBe(true);
+    await nextTick();
+    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Closed");
+    expect(press("c")).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(fetchMock).toHaveBeenCalledWith("/api/org/inquiries/r1/transition", expect.objectContaining({ body: { orgId: "org", close: true } }));
+  });
+
+  it("are not live for a resident", () => {
+    mountIt({ isSubmitter: true });
+    expect(keyRows.some((r) => r.when?.() ?? true)).toBe(false);
   });
 });
 

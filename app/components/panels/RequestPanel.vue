@@ -5,6 +5,8 @@
   inside the shared AppSlideOverShell chrome. `mode: "board"` (set by admin
   pages when opening) lights up the board affordances — actual writes are
   still enforced server/Directus-side, the flag only shapes the UI.
+  In board mode the record's desk keys come with it (W7.5, REQUEST_KEYS:
+  r Reply, a Assign, c Close), registered by RequestDetail while it is open.
 -->
 <script setup lang="ts">
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
