@@ -104,6 +104,16 @@ describe("Organization › Subscription tab", () => {
     expect(manage.attributes("disabled")).toBeDefined();
   });
 
+  it("a comped community reads Comped, as the Settings glance does, with no trial or price", async () => {
+    const comped = { ...ORG, subscription_status: "trial", is_free_account: true, subscription_plan: null };
+    const w = mount(SubscriptionSettingsCard, { props: { organization: comped as any }, global: { stubs } });
+    await flushPromises();
+    expect(w.find("[data-field=Plan]").text()).toContain("Comped");
+    expect(w.find("[data-testid=subscription-card-status]").text()).toBe("Comped");
+    expect(w.find("[data-field=Price]").exists()).toBe(false);
+    expect(w.find("[data-testid=subscription-trial]").exists()).toBe(false);
+  });
+
   it("an add-on switch saves as it flips, through the same storage call", async () => {
     const w = mount(SubscriptionSettingsCard, { props: { organization: ORG as any }, global: { stubs } });
     await flushPromises();

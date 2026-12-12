@@ -25,7 +25,7 @@
         <AppGroupedField label="Status">
           <AppBadge :variant="statusVariant" data-testid="subscription-card-status">{{ statusLabel }}</AppBadge>
         </AppGroupedField>
-        <AppGroupedField label="Price" strong :value="`${formattedPrice} per ${billingCycle}`" />
+        <AppGroupedField v-if="!comped" label="Price" strong :value="`${formattedPrice} per ${billingCycle}`" />
         <AppGroupedField v-for="u in usageItems" :key="u.label" :label="u.label" :value="u.value" />
       </AppGroupedList>
 
@@ -152,6 +152,7 @@ import type { HoaOrganization, SubscriptionPlan } from "#core/types/directus";
 import type { StorageMeter } from "#core/app/composables/useOrgStorage";
 import { ADDON_LIST } from "#core/shared/billing/addons";
 import { describeGrace } from "#core/shared/transition/grace";
+import { resolveEntitlement } from "#core/shared/utils/entitlement";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
 
 const props = defineProps<{
@@ -215,12 +216,20 @@ const subscriptionPlan = computed(() => {
   return null;
 });
 
+// The same resolution the Settings glance uses: a parent billing account's
+// state wins, and a comped community reads as comped here too, not as a
+// "Free Plan" on trial while the glance says Comped.
+const ent = computed(() => resolveEntitlement(props.organization as any));
+const comped = computed(() => ent.value.is_free_account);
+
 // Plan info
 const planName = computed(() => {
+  if (comped.value) return "Comped";
   return subscriptionPlan.value?.name || "Free Plan";
 });
 
 const planDescription = computed(() => {
+  if (comped.value) return "No subscription charges";
   return subscriptionPlan.value?.description || "Basic HOA management features";
 });
 
@@ -271,8 +280,9 @@ const grace = computed(() => describeGrace((props.organization as any).grace_end
 const inGrace = computed(() => grace.value?.active === true);
 
 const statusLabel = computed(() => {
+  if (comped.value) return "Comped";
   if (inGrace.value) return grace.value!.badge;
-  switch (props.organization.subscription_status) {
+  switch (ent.value.subscription_status) {
     case "active":
       return "Active";
     case "trial":
@@ -287,8 +297,9 @@ const statusLabel = computed(() => {
 });
 
 const statusVariant = computed(() => {
+  if (comped.value) return "default";
   if (inGrace.value) return "secondary";
-  switch (props.organization.subscription_status) {
+  switch (ent.value.subscription_status) {
     case "active":
       return "default";
     case "trial":
@@ -301,13 +312,11 @@ const statusVariant = computed(() => {
   }
 });
 
-const isTrialing = computed(() => {
-  return props.organization.subscription_status === "trial";
-});
+const isTrialing = computed(() => !comped.value && ent.value.subscription_status === "trial");
 
 const trialEndsFormatted = computed(() => {
-  if (!props.organization.trial_ends_at) return "soon";
-  const date = new Date(props.organization.trial_ends_at);
+  if (!ent.value.trial_ends_at) return "soon";
+  const date = new Date(ent.value.trial_ends_at);
   return date.toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
