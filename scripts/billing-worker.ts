@@ -853,7 +853,8 @@ async function sendYearEnd(org: OrgRow, charges: ChargeRow[], members: Map<strin
       console.log(`   would tell member ${r.member}: ${year} year-end statement`);
       continue;
     }
-    const href = APP_URL ? `${APP_URL}/api/org/money/statements/year-end.pdf?orgId=${org.id}&year=${year}` : "";
+    // Through /money-docs, which sends a signed-out reader to sign-in first (2.6).
+    const href = APP_URL ? `${APP_URL}/money-docs/year-end/${year}?org=${org.id}` : "";
     if (!(await sendOwnerNotice(org, members.get(r.member), yearEndNotice(year, href, isTestOrg(org))))) continue;
     const fresh = (await items("payment_requests", { filter: { id: { _eq: r.chargeId } }, fields: ["id", "metadata"] }))[0];
     const prior = (metadataOf(fresh?.metadata) as Record<string, unknown>).year_end_notices;

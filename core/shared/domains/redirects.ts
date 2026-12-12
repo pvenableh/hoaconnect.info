@@ -106,6 +106,28 @@ export function isFileOpenPath(path: unknown): path is string {
 }
 
 /**
+ * App route that opens an owner's receipt or year-end statement PDF from an
+ * email (2.6): `/money-docs/receipt/<transaction>?org=<id>` or
+ * `/money-docs/year-end/<year>?org=<id>`. Signed out, it goes to sign-in, which
+ * comes back here; signed in, to the API route that draws the PDF.
+ */
+export const MONEY_DOC_PATH = "/money-docs";
+const MONEY_DOC = /^\/money-docs\/(receipt\/[\w-]{1,64}|year-end\/\d{4})\?org=[\w-]{1,64}$/;
+
+/** A money-doc link and nothing else: the third `?redirect=` target sign-in follows (a full load). */
+export function isMoneyDocPath(path: unknown): path is string {
+  return typeof path === "string" && MONEY_DOC.test(path);
+}
+
+/** The API route a money-doc link opens, or null when it is not one. */
+export function moneyDocApiPath(path: string): string | null {
+  const m = isMoneyDocPath(path) ? /^\/money-docs\/(receipt|year-end)\/([\w-]+)\?org=([\w-]+)$/.exec(path) : null;
+  if (!m) return null;
+  const [, kind, id, org] = m;
+  return kind === "receipt" ? `/api/org/money/receipts/${id}.pdf?orgId=${org}` : `/api/org/money/statements/year-end.pdf?orgId=${org}&year=${id}`;
+}
+
+/**
  * `/<community>/announcements/email/<slug or id>` and nothing else (the
  * community is absent on its own domain): the other `?redirect=` target
  * sign-in follows, so a private email's link comes back to the email.

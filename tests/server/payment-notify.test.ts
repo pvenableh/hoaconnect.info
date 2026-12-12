@@ -114,7 +114,7 @@ describe("the receipt lists each bill on its own line", () => {
       "December dues: $400.00 (Operating $320.00, Reserve savings $80.00)",
       "Processing fee: $3.00",
     ]);
-    expect(sent.email.cta).toEqual({ label: "View Receipt", path: "/payments", href: "https://app.test/api/org/money/receipts/tx-1.pdf?orgId=org-1" });
+    expect(sent.email.cta).toEqual({ label: "View Receipt", path: "/payments", href: "https://app.test/money-docs/receipt/tx-1?org=org-1" });
   });
 });
 

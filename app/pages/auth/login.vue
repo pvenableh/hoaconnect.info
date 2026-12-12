@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { isEmailWebPath, isFileOpenPath } from "#core/shared/domains/redirects";
+import { isEmailWebPath, isFileOpenPath, isMoneyDocPath } from "#core/shared/domains/redirects";
 
 definePageMeta({ layout: "auth-blank" });
 
@@ -34,9 +34,10 @@ const handleSubmit = async (values: { email: string; password: string }) => {
     const loginUser = response?.user as LoginResponseUser | undefined;
     console.log('[login] Login successful for:', loginUser?.email);
 
-    // A file link brought them here (/files/:id): back to it. A full load, as
-    // it is a server route that ends in the file itself.
-    if (isFileOpenPath(route.query.redirect)) {
+    // A file link (/files/:id) or a receipt or statement link from an email
+    // (/money-docs/…) brought them here: back to it. A full load, as it is a
+    // server route that ends in the file itself.
+    if (isFileOpenPath(route.query.redirect) || isMoneyDocPath(route.query.redirect)) {
       window.location.assign(route.query.redirect);
       return;
     }

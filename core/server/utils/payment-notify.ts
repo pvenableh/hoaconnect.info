@@ -118,7 +118,7 @@ export async function notifyPaymentReceived(
     ].filter((t): t is { user: string; lead: string } => !!t.user);
     const subject = testSubject(`Payment received: ${usd(input.amount, input.currency)}`, input.testMode);
     const receipt = input.transactionId && appUrl()
-      ? `${appUrl()}/api/org/money/receipts/${input.transactionId}.pdf?orgId=${input.organizationId}`
+      ? `${appUrl()}/money-docs/receipt/${input.transactionId}?org=${input.organizationId}` // sign-in first when signed out (2.6)
       : undefined;
     for (const { user, lead } of told) {
       await notifyUsers({
