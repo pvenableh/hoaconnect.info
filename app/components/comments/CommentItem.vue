@@ -221,66 +221,58 @@ const onDelete = async () => {
       </div>
 
       <!-- Actions row -->
-      <div class="flex items-center gap-3 mt-1 pl-1">
+      <div class="flex flex-wrap items-center gap-1.5 mt-1 pl-1">
         <CommentsReactionBar
           :target-collection="'hoa_comments'"
           :target-id="comment.id"
           :can-react="canReact"
         />
-        <!-- allow-raw-button: a text link in the comment footer -->
-        <button
+        <!-- Per-comment actions are T3 (docs/button-type-case-system.md): a
+             28px glass capsule, icon and Title Case label. Below 640px they
+             drop to circles so a nested reply's row still fits at 375px. -->
+        <ActionButton
           v-if="canReply && !postingPaused"
-          type="button"
-          class="text-xs t-text-muted hover:t-text"
+          icon="lucide:reply"
+          title="Reply"
+          hide-label="sm"
+          :pressed="showReply"
           @click="showReply = !showReply"
         >
           Reply
-        </button>
-        <!-- allow-raw-button: a text link in the comment footer -->
-        <button
-          v-if="mine && !postingPaused"
-          type="button"
-          class="text-xs t-text-muted hover:t-text"
-          @click="startEdit"
-        >
+        </ActionButton>
+        <ActionButton v-if="mine && !postingPaused" icon="lucide:pencil" title="Edit" hide-label="sm" @click="startEdit">
           Edit
-        </button>
-        <!-- allow-raw-button: a text link in the comment footer -->
-        <button
-          v-if="mine"
-          type="button"
-          class="text-xs t-text-muted hover:text-red-600"
-          @click="onDelete"
-        >
+        </ActionButton>
+        <ActionButton v-if="mine" variant="destructive" icon="lucide:trash-2" title="Delete" hide-label="sm" @click="onDelete">
           Delete
-        </button>
-        <!-- allow-raw-button: a text link in the comment footer -->
-        <button
+        </ActionButton>
+        <ActionButton
           v-if="!mine && user?.id && !postingPaused"
-          type="button"
-          class="text-xs t-text-muted hover:text-red-600"
+          icon="lucide:flag"
+          title="Report"
+          hide-label="sm"
           @click="showReportDialog = true"
         >
           Report
-        </button>
-        <!-- allow-raw-button: a text link in the comment footer -->
-        <button
+        </ActionButton>
+        <ActionButton
           v-if="canModerate && !comment.is_hidden"
-          type="button"
-          class="text-xs t-text-muted hover:text-red-600 inline-flex items-center gap-0.5"
+          icon="lucide:eye-off"
+          title="Hide"
+          hide-label="sm"
           @click="hideComment(comment.id)"
         >
-          <Icon name="lucide:eye-off" class="w-3 h-3" /> Hide
-        </button>
-        <!-- allow-raw-button: a text link in the comment footer -->
-        <button
+          Hide
+        </ActionButton>
+        <ActionButton
           v-if="canModerate && comment.is_hidden"
-          type="button"
-          class="text-xs text-emerald-600 hover:text-emerald-700 inline-flex items-center gap-0.5"
+          icon="lucide:eye"
+          title="Unhide"
+          hide-label="sm"
           @click="unhideComment(comment.id)"
         >
-          <Icon name="lucide:eye" class="w-3 h-3" /> Unhide
-        </button>
+          Unhide
+        </ActionButton>
       </div>
 
       <!-- Report dialog -->

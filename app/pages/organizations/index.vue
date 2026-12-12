@@ -123,8 +123,6 @@ const handleManageSubscription = (orgId: string, slug: string) => {
 
 <template>
   <div class="min-h-screen t-bg-subtle">
-    <AppNav />
-
     <main class="max-w-6xl mx-auto px-6 py-8">
       <AppPageHeader title="My Organizations" description="Manage all organizations you belong to">
         <template #actions>
@@ -276,7 +274,8 @@ const handleManageSubscription = (orgId: string, slug: string) => {
               <AppButton
                 v-if="membership.organization?.id !== selectedOrgId"
                 @click="handleSelectOrg(membership.organization?.id)"
-                variant="outline"
+                variant="ghost"
+                class="text-blue-600 hover:bg-blue-50 hover:text-blue-600"
               >
                 Switch to this
               </AppButton>
@@ -292,6 +291,8 @@ const handleManageSubscription = (orgId: string, slug: string) => {
                     membership.organization?.slug
                   )
                 "
+                variant="ghost"
+                class="bg-green-600 text-white hover:bg-green-700 hover:text-white"
               >
                 Renew Subscription
               </AppButton>

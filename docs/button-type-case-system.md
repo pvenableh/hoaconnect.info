@@ -35,6 +35,23 @@ between its two parts. Tabs, the segmented control and status keep their own sha
 
 Any tier's icon-only form (`size="icon*"`, `circle`, T4) is a circle.
 
+`<ActionButton link>` is T3 without the pane: an inline add-row action that has always read
+as a link ("+ Add option", "+ Add milestone", a card header's "+ Add"). `variant="primary"`
+inks it in the accent, the default in muted ink that brightens on hover, `destructive` in
+red. It takes the parent's type size and weight (set `class="text-sm"` / `text-xs` at the
+call site) and keeps the capsule focus ring. Use it where a raw text button stood, not as a
+new way to draw secondary actions.
+
+Comment actions (Reply, Edit, Delete, Report, Hide, Unhide) are T3 with `hide-label="sm"`:
+a labelled capsule from 640px, an icon circle with its `title` below that, so a nested
+reply's row fits at 375px (`comments/CommentItem.vue`).
+
+**A converted raw button keeps its old look apart from the shape.** When a raw `<button>`
+becomes a tier, pick the tier that matches what it looked like: a quiet bordered button is
+`ghost` with its border, not the `outline` pane; a bare glyph is T4 (pass the old glyph size
+through `#icon`); a filled accent is the default; a coloured debug or billing button keeps its
+colour on `ghost`. Only the corners change (glass shapes P6).
+
 `<ActionButton :pressed="on">` is the toggle form of T3 — one condition on/off ("Overdue
 only"). It wears `glass-active-thumb`, the same ON material as the segmented control and the
 toggle group, so a filter row mixing them reads as one family.

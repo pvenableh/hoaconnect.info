@@ -7,6 +7,9 @@
  *   T2  <Button variant="outline">  secondary actions
  *   T3  <ActionButton>              tertiary / inline: a 28px frosted pill
  *   T4  <ActionButton size="xs">    micro: a 24px bare glyph that grows a hover circle
+ *   T3  <ActionButton link>         an inline text action ("+ Add milestone"):
+ *                                   no pane, accent (primary) or muted (default) ink,
+ *                                   the parent's type size and weight
  *
  * T3 labels are Title Case actions ("Add Unit", "Reply"). T4 has NO label —
  * pass `title`, which becomes the accessible name.
@@ -28,6 +31,13 @@ const props = withDefaults(
     title?: string;
     /** A perfect circle, icon-only — header and toolbar icon buttons. */
     circle?: boolean;
+    /**
+     * A text action with no pane: the T3 shape (a capsule focus ring) without
+     * the frosted fill. For an add-row action that has always read as a link
+     * ("+ Add option", "+ Add milestone"). It inherits the parent's font size
+     * and weight; set them on the call site (`class="text-sm"`).
+     */
+    link?: boolean;
     /** `sm` (default) is the T3 pill; `md` matches h-8 filter controls; `xs` is T4. */
     size?: "xs" | "sm" | "md";
     type?: "button" | "submit";
@@ -45,7 +55,7 @@ const props = withDefaults(
 
 defineEmits<{ click: [event: MouseEvent] }>();
 
-const isMicro = computed(() => props.size === "xs" && !props.circle);
+const isMicro = computed(() => props.size === "xs" && !props.circle && !props.link);
 
 const variantClasses = computed(() => {
   // T4 rests MUTED and only reaches full colour on hover: it sits inside
@@ -59,6 +69,18 @@ const variantClasses = computed(() => {
         return "text-muted-foreground hover:text-destructive hover:bg-destructive/10";
       default:
         return "text-muted-foreground hover:text-foreground hover:bg-muted/60";
+    }
+  }
+  // The link form: ink only. Primary is the accent (it sits on the page
+  // ground, not on a pane, so it keeps the accent's own contrast there).
+  if (props.link) {
+    switch (props.variant) {
+      case "primary":
+        return "t-text-accent hover:opacity-80";
+      case "destructive":
+        return "text-destructive hover:opacity-80";
+      default:
+        return "text-muted-foreground hover:text-foreground";
     }
   }
   // The frosted pane (glass-btn-soft) owns the resting fill and rim; these only
@@ -77,12 +99,16 @@ const variantClasses = computed(() => {
 const sizeClasses = computed(() => {
   // Shapes from the tokens (docs/plan-glass-shapes.md §3): a label makes a
   // capsule, a glyph on its own a circle.
+  if (props.link) return "gap-1 rounded-[var(--shape-pill)]";
   if (props.circle) return "size-8 p-0 justify-center shrink-0 rounded-[var(--shape-circle)]";
   if (isMicro.value) return "size-6 p-0 justify-center shrink-0 rounded-[var(--shape-circle)]";
   return props.size === "md" ? "gap-1.5 h-8 px-3 rounded-[var(--shape-pill)]" : "gap-1 h-7 px-2.5 rounded-[var(--shape-pill)]";
 });
 
-const iconClass = computed(() => (isMicro.value ? "size-3" : "size-3.5"));
+const iconClass = computed(() => {
+  if (props.link) return "size-[1.15em]";
+  return isMicro.value ? "size-3" : "size-3.5";
+});
 
 const labelClass = computed(() => {
   if (props.hideLabel === "sm") return "hidden sm:inline";
@@ -97,9 +123,10 @@ const labelClass = computed(() => {
   <button
     :type="type"
     data-slot="action-button"
-    class="inline-flex items-center whitespace-nowrap text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+    class="inline-flex items-center whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
     :class="[
-      isMicro ? null : 'glass-btn-soft',
+      link ? null : 'text-xs font-medium',
+      isMicro || link ? null : 'glass-btn-soft',
       variantClasses,
       sizeClasses,
       pressed ? 'glass-active-thumb relative text-foreground' : null,

@@ -51,6 +51,11 @@
   --shape-pill: calc(infinity * 1px);
   --shape-circle: 50%;
   --shape-float: 1.375rem;
+  /* Floating chrome (the app pill, the selection bar, toasts, Storage's drop
+     pill) sits this far from the screen's edge, and a bar that rises above
+     the app pill sits `--float-gap` above it (plan-glass-shapes P6). */
+  --float-inset: 0.75rem;
+  --float-gap: 0.5rem;
   /* The app's chip in the dock: a circle, its badge pulled in to the circle's
      edge (a 45° corner point sits ~4.7px inside a 32px chip's box). */
   --app-icon-radius: var(--shape-circle);

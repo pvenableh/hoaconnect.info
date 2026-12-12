@@ -230,9 +230,9 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             <AppButton
               v-if="showApprovals"
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              class="text-xs"
+              class="h-7 px-3 text-xs border t-border text-[var(--theme-text-secondary)] hover:bg-transparent hover:text-[var(--theme-text-primary)]"
               :aria-expanded="approvalsExpanded"
               @click="toggleApprovals"
             >
@@ -264,11 +264,12 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             <ActionButton
               v-if="!hasEntity"
               size="xs"
-              icon="i-lucide-x"
               title="Dismiss"
               class="shrink-0"
               @click="dismissBanner"
-            />
+            >
+              <template #icon><Icon name="i-lucide-x" class="size-3.5" /></template>
+            </ActionButton>
           </div>
         </div>
       </div>
@@ -431,9 +432,9 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             >
               <AppButton
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                class="text-xs"
+                class="h-7 px-3 text-xs border t-border text-[var(--theme-text-secondary)] hover:bg-transparent hover:text-[var(--theme-text-primary)]"
                 :disabled="bulkBusy"
                 @click="approveAll"
               >

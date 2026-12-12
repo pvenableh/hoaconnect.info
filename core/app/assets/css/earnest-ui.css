@@ -178,6 +178,8 @@ html[data-tint='off'] {
 .glass-active-thumb,
 [data-slot='toggle-group-item'][data-state='on'],
 [data-sonner-toast],
+.material-rail,
+.float-chrome,
 .glass-btn-soft,
 .app-btn-soft,
 .app-calendar [data-slot='calendar-prev-button'],
@@ -1497,6 +1499,30 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 }
 @media (prefers-contrast: more) {
 	.material-rail {
+		outline: 1px solid var(--theme-text-muted);
+		outline-offset: -1px;
+	}
+}
+
+/* ---- Floating chrome edge (docs/plan-glass-shapes.md decision 5, P6) ------
+   Everything that floats over the page (the app pill, the selection bars,
+   Storage's drop pill, toasts) wears ONE edge: the lit rim the buttons and
+   header circles wear (--glass-rim-shadow: a specular top line, a faint ring)
+   over the float shadow. Shape and edge only: no blur is added here, so
+   Reduce Transparency, Increase Contrast and html.lite keep their answers
+   (the outline below is the Increase Contrast edge, as on the rail). Placed
+   after .material-rail and the toast material so it wins at equal weight. */
+.material-rail,
+.float-chrome,
+.dark .float-chrome,
+html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+	box-shadow: var(--glass-rim-shadow), var(--mat-shadow-2);
+}
+html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+	border-radius: var(--shape-float);
+}
+@media (prefers-contrast: more) {
+	.float-chrome {
 		outline: 1px solid var(--theme-text-muted);
 		outline-offset: -1px;
 	}

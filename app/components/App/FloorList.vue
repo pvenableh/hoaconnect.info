@@ -23,6 +23,7 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
       <ActionButton
         v-if="collapsible"
         size="xs"
+        class="app-floors__collapse"
         title="Hide page list"
         data-floors-collapse
         @click="emit('collapse')"

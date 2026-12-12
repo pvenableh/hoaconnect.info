@@ -215,7 +215,7 @@ const chipStyle = (id: string) => {
   position: fixed;
   z-index: 40;
   left: calc(50% - var(--inspector-pad, 0px) / 2);
-  bottom: calc(0.75rem + var(--safe-bottom));
+  bottom: calc(var(--float-inset) + var(--safe-bottom));
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -230,7 +230,7 @@ const chipStyle = (id: string) => {
    goes. `visibility` lands after the slide, so the pill leaves the tab order,
    and comes back at once on the way up. Earnest's timings. */
 .app-rail--away {
-  transform: translate(-50%, calc(100% + 1.5rem + var(--safe-bottom)));
+  transform: translate(-50%, calc(100% + 2 * var(--float-inset) + var(--safe-bottom)));
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

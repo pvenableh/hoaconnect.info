@@ -176,16 +176,19 @@ useCreateIntent("channel", () => {
         <div v-if="!embedded" class="flex items-center gap-1.5 mb-3">
           <!-- The way out, first in the header: a labelled way back, not a ✕
                that reads as "dismiss this column". -->
+          <!-- A 34px glass capsule with the header circles' rim, primary ink
+               at the body size (P6). The label may shorten a long place name
+               but never below the width of "Back". -->
           <AppButton
             variant="outline"
-            class="h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-xs sm:pl-2 sm:pr-3"
+            class="messages-back h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-base font-medium sm:pl-2 sm:pr-3.5"
             :aria-label="backLabel"
             :title="backLabel"
             data-messages-close
             @click="close"
           >
-            <Icon name="lucide:chevron-left" class="w-4 h-4" />
-            <span class="hidden max-w-[10rem] truncate sm:inline md:max-w-[3.75rem]">{{ place ?? "Back" }}</span>
+            <Icon name="lucide:chevron-left" class="size-[18px] shrink-0" />
+            <span class="hidden min-w-[4ch] max-w-[8rem] truncate sm:inline">{{ place ?? "Back" }}</span>
           </AppButton>
           <h1 class="min-w-0 flex-1 text-base font-semibold truncate">Messages</h1>
           <div class="flex items-center gap-1 shrink-0">
@@ -289,6 +292,29 @@ useCreateIntent("channel", () => {
 </template>
 
 <style scoped>
+/* The way back wears the header circles' material (theme.css .header-pill):
+   the same rim, tint and accent halo on hover and focus, so it reads as
+   chrome, not as a quiet secondary button. Unlayered and doubled up so it
+   outranks .app-btn-soft. */
+.messages-back.app-btn-soft {
+  color: var(--theme-text-primary);
+  background: color-mix(in srgb, var(--theme-accent-primary) 6%, var(--theme-bg-elevated));
+  box-shadow: var(--glass-rim-shadow);
+}
+@media (hover: hover) and (pointer: fine) {
+  .messages-back.app-btn-soft:hover {
+    color: var(--theme-text-primary);
+    background: color-mix(in srgb, var(--theme-accent-primary) 13%, var(--theme-bg-elevated));
+    box-shadow:
+      0 0 0 2px var(--theme-bg-elevated),
+      0 0 0 3px var(--theme-accent-primary);
+  }
+}
+.messages-back.app-btn-soft:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--theme-bg-elevated),
+    0 0 0 3px var(--theme-accent-primary);
+}
 /* Embedded in the Communications hub: a fixed-height card rather than the
    viewport, so the page around it still scrolls. */
 .channels-workspace--embedded {

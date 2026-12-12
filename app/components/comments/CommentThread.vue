@@ -213,7 +213,7 @@ const visibleThread = computed(() => {
   .comment-thread__pinned {
     position: sticky;
     z-index: 5;
-    bottom: calc(var(--app-dock-h, 5.5rem) + 0.5rem + var(--safe-bottom));
+    bottom: calc(var(--app-dock-h, 5.5rem) + var(--float-gap) + var(--safe-bottom));
     margin-inline: -0.75rem;
     padding: 0.75rem;
     border-radius: 1rem;

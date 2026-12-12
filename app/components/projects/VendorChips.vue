@@ -95,7 +95,7 @@ async function removeVendor(v: ProjectVendor) {
   <div>
     <div class="flex items-center justify-between mb-2">
       <p class="text-sm font-semibold t-text-secondary">Vendors</p>
-      <ActionButton v-if="canWrite && !adding" icon="lucide:plus" @click="startAdd">Add</ActionButton>
+      <ActionButton v-if="canWrite && !adding" link variant="primary" class="text-xs" icon="lucide:plus" @click="startAdd">Add</ActionButton>
     </div>
 
     <div v-if="!current.length && !adding" class="text-sm t-text-muted">No vendors assigned.</div>

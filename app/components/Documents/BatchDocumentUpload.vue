@@ -481,7 +481,9 @@ const allComplete = computed(
               </option>
             </select>
             <ActionButton
+              link
               variant="primary"
+              class="text-sm font-medium"
               icon="heroicons:plus"
               :disabled="isUploading"
               @click="showNewCategoryInput = true"

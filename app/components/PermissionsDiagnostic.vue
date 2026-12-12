@@ -80,6 +80,8 @@ const roleAdminAccess = computed(() => {
       </div>
 
       <AppButton
+        variant="ghost"
+        class="bg-blue-500 text-white hover:bg-blue-600 hover:text-white"
         @click="() => refresh()"
       >
         Refresh Permissions

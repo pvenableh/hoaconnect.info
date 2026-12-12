@@ -310,6 +310,9 @@ const alignClass = (col: DataTableColumn<Row>) =>
                 </div>
               </TableHead>
             </TableRow>
+            <!-- Enter / Space open the row only when the ROW has focus: a key
+                 pressed on a control inside it (a row's ⋯ menu) is that
+                 control's, and must not bubble up and open the row too. -->
             <TableRow
               v-else
               :data-flip-id="entry.id"
@@ -320,8 +323,8 @@ const alignClass = (col: DataTableColumn<Row>) =>
               :aria-pressed="clickable ? rowSelected?.(entry.row) : undefined"
               :data-picked="rowSelected?.(entry.row) === undefined ? undefined : String(rowSelected(entry.row))"
               @click="clickable && emit('row-click', entry.row)"
-              @keydown.enter="clickable && emit('row-click', entry.row)"
-              @keydown.space.prevent="clickable && emit('row-click', entry.row)"
+              @keydown.enter.self="clickable && emit('row-click', entry.row)"
+              @keydown.space.self.prevent="clickable && emit('row-click', entry.row)"
             >
               <TableCell v-if="rowSelected?.(entry.row) !== undefined" class="data-table__pick" data-label="" aria-hidden="true">
                 <Icon :name="rowSelected?.(entry.row) ? 'lucide:circle-check' : 'lucide:circle'" class="size-5" />

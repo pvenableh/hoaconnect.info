@@ -90,7 +90,9 @@ function clearFilters() {
       <div class="col-span-2 flex flex-wrap items-center gap-2 sm:ml-auto">
         <span v-if="person" class="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm" data-testid="audit-person">
           {{ person.name }}
-          <ActionButton size="xs" icon="lucide:x" :title="`Show everyone, not only ${person.name}`" @click="person = null" />
+          <ActionButton size="xs" class="-my-0.5 -mr-1" :title="`Show everyone, not only ${person.name}`" @click="person = null">
+            <template #icon><Icon name="lucide:x" class="size-3.5" /></template>
+          </ActionButton>
         </span>
         <AppButton v-if="filtered" variant="ghost" size="sm" @click="clearFilters">Clear filters</AppButton>
         <AppButton as="a" :href="csvUrl" variant="outline" size="sm" download data-testid="audit-csv">
