@@ -3,9 +3,9 @@
 > Drafted 2026-12-12 on `main` at `d0935b9c`. Status: **not started.**
 > Builds on `docs/plan-phase6-owner-ai.md` (Ask the HOA), `core/shared/features/feature-state.ts` (org switches and operator locks) and `core/shared/search` (Spotlight).
 > Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P1 schema apply and for any decision in §2 Peter changes.
-> Models (carried over from plan-glass-shapes, change if wanted): conductor and the P7 review on Opus 5.5, every other package on Sonnet 5.5.
+> Models (carried over from plan-glass-shapes, change if wanted): conductor and the P8 review on Opus 5.5, every other package on Sonnet 5.5.
 
-**Start with:** `You are the conductor for docs/plan-ai-access.md. Read that file, then run P1 to P7 in order, each in its own nested session, on local main, never pushing.`
+**Start with:** `You are the conductor for docs/plan-ai-access.md. Read that file, then run P1 to P8 in order, each in its own nested session, on local main, never pushing.`
 
 ---
 
@@ -37,7 +37,9 @@ Recommended answers are written in. The conductor proceeds on them unless Peter 
 10. **Money (for a later call, not built here).** Widening the audience raises Ask volume and so credit purchases. P3 shows the cost before the admin commits ("Everyone: 48 people"). An optional per-person monthly credit cap is P6. Gating the `everyone` preset behind a plan band is possible later and needs no schema change.
 
 11. **Without AI, the on-page assistant strip becomes a prompts line, not a blank** (Peter, 2026-12-12). `Director/Layer.vue` hides everything that needs a model or the action queue: "Have the assistant plan…", "Draft a plan", Propose, the approvals chip, "focused on". In its place, one collapsed line, "Common questions about this {request, project, meeting, page}", that expands to the §3.5 prompts scoped to what is on screen, each run by the no-model engine. It keeps the layer's rules: one line, shut by default, the person's open or shut is remembered, and nothing renders when there are no prompts. With AI on, the same prompts sit under the existing strip and go to the assistant.
-12. **"Worth a look" notices are not AI and should survive AI being off.** `ai-notices.ts` is arithmetic over the community's rows: no model call, no credits. Today they sit under `ai_notices`, so the master switch throws away a free feature. Move the notices themselves to their own key, `attention` (on by default, outside the `ai` parent); `ai_notices` keeps only proposed actions and the daily sweep's proposals. With AI off a notice shows its fact and its Open link, never Propose. **Open call for Peter:** if "Assistant off" should mean these go too, drop this item and the strip shows prompts only.
+12. **"Worth a look" notices stay when the Assistant is off** (Peter, 2026-12-12). `ai-notices.ts` is arithmetic over the community's rows: no model call, no credits. The notices move to their own key, `attention` (on by default, outside the `ai` parent); `ai_notices` keeps only proposed actions and the daily sweep's proposals. With AI off a notice shows its fact and its Open link, never Propose.
+13. **With AI on, the algorithm goes first and the model gets only what is left** (Peter, 2026-12-12). Every question passes through the same guided search before any model call. Three outcomes: the algorithm answers it outright (no call, no credits); the algorithm supplies the facts and the model only words them (small prompt, fast tier); or the question needs reasoning and gets the full turn. The person can always tap "Ask the assistant anyway" on an algorithm answer, so nothing is taken away.
+14. **An algorithm answer inside the assistant is labelled as one.** "From your records", with its citation and no credit charge shown. It is never dressed as model prose.
 
 ## 3. The contract
 
@@ -109,9 +111,41 @@ Matching improvements in the third layer: split the query into terms (`askTerms`
 
 Each prompt is `{ id, text, engine: { intent } | { search } | { to } }`. A count the caller may not see is never read, so it can never show. This replaces `groundedChips`, which becomes three entries in the table.
 
+### 3.6 Algorithm first (the AI-on path)
+
+What a turn costs today, from `chat.post.ts` and `ask.post.ts`:
+
+| Cost | Evidence |
+|---|---|
+| Every staff turn is a model call | "When is the next meeting?" in the panel streams a completion, though the answer is one row. |
+| Any document match forces the expensive tier | `if (ragBlock) heavy = true` moves the turn to Sonnet with thinking on, whether the question is hard or a lookup. |
+| Every turn embeds the question | `retrieveRagContext` calls Voyage (charged) before anything checks whether plain term matching would have found the passage. |
+| All action tools ride every turn | `getActionTools()` is attached unless the client opts out, so each turn pays for every tool definition even when the message is a question. |
+| The org block is a fixed dump | `gatherOrgContext` sends six rows each of emails, documents, rules and meetings whatever was asked. It is cached, so it is cheap to repeat, but it is rarely the passage the question needs. |
+| History is 30 raw turns | `HISTORY_LIMIT = 30`, replayed in full, including long answers. |
+| Repeat questions are paid for each time | Owners ask the same few things ("what is the pet policy?"); Ask has no memory of an answer it already gave. |
+
+The router (`core/shared/ai/route.ts`, pure) takes the question, the guided-search result and the caller, and returns one of:
+
+| Route | When | What runs | Cost |
+|---|---|---|---|
+| `answer` | An intent matched with a complete fact, or one cited passage scores far above the rest and the question is a lookup ("what", "when", "who", "where", "how much") | Nothing. The fact card or passage is returned. | 0 credits |
+| `cached` | Same normalized question, same visibility tiers, and no source it cited has changed since | The stored answer and citations | 0 credits |
+| `compose` | Facts or passages were found, and the question asks for wording ("explain", "summarize", "why", comparisons, several sources) | Fast tier, no thinking, the found facts as the only context after the stable prefix, tight `maxTokens` | Low |
+| `reason` | Nothing above fits, the message asks for an action, or the person tapped "Ask the assistant anyway" | Today's full turn | As today |
+
+Rules that keep it honest:
+- The router can only make a turn cheaper, never wider: it reads through the same visibility filters as guided search, so a fact the caller cannot see cannot be routed to them.
+- Thresholds are constants beside `ASK_MIN_SCORE`, set from a recorded question set (below), not guessed.
+- Lexical retrieval runs first. Voyage is called only when lexical confidence is under the floor, so a question that term matching answers pays for no embedding.
+- The tier follows the route, not the mere presence of documents: `compose` stays on the fast tier; only `reason` may escalate.
+- Action tools attach only when the message reads as a request to do something (a verb table: create, draft, send, assign, update, schedule, remind…) or the conversation has already proposed an action. The choice is sticky for the conversation, because tools sit ahead of the cached prefix and flipping them would discard the cache.
+- The cached system prefix stays byte-stable (prompt and a slim org profile). Everything question-specific goes after the breakpoint.
+- History replays the last 8 turns in full and older ones clipped to their first 240 characters; algorithm answers are replayed as one line.
+
 ## 4. Packages
 
-Run in order. Each ends with its own checks and a local commit on `main`. Checks are sized to the change; the full suite and typecheck run once in P7.
+Run in order. Each ends with its own checks and a local commit on `main`. Checks are sized to the change; the full suite and typecheck run once in P8.
 
 ### P1. Policy fields and the pure resolver
 - `scripts/add-ai-access-fields.ts` in the pattern of `add-org-feature-locks-field.ts`: `hoa_organizations.ai_access` and `hoa_members.ai_access`, JSON, nullable, admin-token only (no member role may read or write either). **Conductor stops here for Peter to apply it.**
@@ -156,7 +190,17 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Tests: `tests/shared/ai-prompts.test.ts`. A prompt needing `money:read` never appears for an owner; counts the caller cannot see are not read; every prompt has a resolver that works with AI off.
 - Done when: the tests pass, and the same chips appear for the demo treasurer with AI on and off, each doing something useful.
 
-### P7. Review and full checks (Opus)
+### P7. Algorithm first when AI is on
+- `core/shared/ai/route.ts`: the router in §3.6, with `tests/shared/ai-route.test.ts` covering each route, the "anyway" override, and that an action verb always reaches `reason`.
+- A recorded question set, `tests/fixtures/ai-questions.json`: about 60 real-shaped questions across owner, treasurer, secretary, manager and admin against the demo org, each with the route it should take and the fact or citation it must contain. The thresholds are tuned against it and it runs in the suite.
+- `ask.post.ts`: run guided search first; return `answer` and `cached` routes without a model call; `compose` and `reason` as today but with lexical-first retrieval. Answer cache in `ai_answer_cache` (org, question hash, visibility tiers, cited source ids and their `date_updated`, answer, citations); a hit is valid only while every cited source is unchanged. Schema script alongside P1's; **conductor stops for the apply.**
+- `chat.post.ts`: the same router ahead of the stream. An `answer` route is pushed as one SSE `delta` plus `done` with `credits: 0` and `source: "records"`, and persisted to `ai_messages` so the thread reads naturally. Remove `if (ragBlock) heavy = true`; tier from the route. Tools by the verb table, sticky per conversation. History clipping. Slim `gatherOrgContext` to the profile, with the old sections supplied per question from guided search.
+- `AiAssistantPanel.vue` and `AskTheHoa.vue`: the "From your records" treatment and the "Ask the assistant anyway" button, which resends with `route: "reason"`.
+- Metering: each turn writes its route to the debit row (a zero-credit row for `answer` and `cached`). `/admin/ai-spend` gains one line: "Answered from your records: N of M questions".
+- Checks: the question set passes; a before and after token count for the same 60 questions through chat and Ask, printed by `scripts/measure-ai-tokens.ts` against the provider's token counter (no completions are bought to measure). **Target: at least half the set takes `answer` or `cached`, and total input tokens for the rest fall by a third.** If the set misses the target, report the numbers and stop rather than loosening thresholds.
+- Done when: the tests and the question set pass and the measurement is in the commit message.
+
+### P8. Review and full checks (Opus)
 - Read the whole diff for one thing above all: a path where a setting widens access past a role ceiling, or a search group that reads without the org filter or its visibility rule.
 - Full suite, typecheck, `pnpm audit:all`, lint. Walk the demo org as admin, treasurer, manager, owner and tenant with AI on, AI off, and wallet at zero.
 - Docs: a short section in `docs/ux-standards.md` (one prompt table, two engines), `VISION.md` Pillar C status, this file's status line.
@@ -168,11 +212,14 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 | A setting leaks the action tools to an owner | The role gate runs first and is not configurable; `aiAccessFor` returns `why: "role"` and a test pins it per surface. |
 | Member search leaks a neighbour's data | Member groups are an allowlist, each with the owning module's rule; the people groups stay staff-only; tests per residency. |
 | The fallback looks like AI and gets trusted like it | It never rephrases. Passages are quoted with citation and date, and the heading says search. |
+| The algorithm answers confidently and wrongly | It only returns stored facts and quoted passages with citations, never generated text; thresholds are pinned by the question set; "Ask the assistant anyway" is always one tap. |
+| A cached answer goes stale | The cache key includes each cited source's `date_updated`; any edit to a cited source invalidates it. |
+| Fewer tokens means fewer credits sold | Accepted: cheaper answers make a wider audience (§2.10) affordable, which is where volume comes from. The spend page shows what the records answered for free. |
 | More reads per request | Both policy fields join existing reads; guided search is one batch; P5 pins the read count. |
 | An admin denies themselves | Admins are always in the audience and the override menu is not offered on an admin row. |
 
 ## 6. Conductor notes
 
 - One nested session per package, in order. Commit locally after each package's checks pass. Never push or deploy.
-- Stop only for: the P1 schema apply, a permission change on the Directus instance, or a §2 decision Peter reverses.
+- Stop only for: the P1 and P7 schema applies, a permission change on the Directus instance, or a §2 decision Peter reverses.
 - The Directus MCP servers did not start in the drafting session. P1 uses a script with the admin token, as every earlier field addition has, so it does not depend on them.
