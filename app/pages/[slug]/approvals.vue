@@ -229,7 +229,7 @@ useShortcuts([
       <template v-else>
         <!-- Phone and tablet: one card per approval (W3.1). -->
         <div class="space-y-4 lg:hidden">
-          <article v-for="a in shown" :key="a.id" class="ios-card p-5 space-y-3">
+          <article v-for="a in shown" :key="a.id" class="ios-card p-5 space-y-3" data-record-row>
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0 space-y-1">
                 <p class="text-xs uppercase tracking-wide t-text-muted">

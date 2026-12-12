@@ -923,3 +923,83 @@ installed there; checked on two real pages instead); the 4× CPU-throttled walk;
   runs, so the first-row focus may be undone there; the toolbar Select is fine. Worth a check when the
   first titled index adopts selection.
 - Nothing blocks wave 6.
+
+### Wave 6 (2026-12-11)
+
+**Landed** (local `main`, no push): W6.1 `aacbfdcf` `/approvals` ordered by the rule (waiting on me first,
+then on others, oldest first; closed last, `orderApprovals` in `core/shared/money/approval-order.ts`);
+from 1024 px two panes, the list (`AppGroupedRow`s with kind, "Needs you" or progress, age) beside the
+open approval with its rule, who it waits on and who has decided (`FinanceApprovalBody`, shared with the
+phone card); j / k move, Enter opens the decide sheet; `Review one by one` only for a board seat (the
+list route returns `boardSeat` from the seats it already reads); W6.2 `8d08f4c9` `admin/approvals`:
+rows say who and what changed (`profile-change-summary.ts`), oldest first; phones swipe right Approve
+(late commit, 6 s Undo, `useProfileChangeDecide`) and left Decline (sheet with the reason), both in ⋯,
+a tap opens the change in a sheet, Select or a long press → `AppSelectionBar` with Approve Selected
+(confirm names the count); the desk is `AppDataTable` with a checkbox column, a bulk bar and the
+before → after panel (`AdminProfileChangeDiff`), j / k / x; W6.3 `a032fa98` `admin/moderation` as
+grouped swipe rows (`ModerationReportRow`) with a preview sheet; comments swipe Hide and Keep, instant
+with Undo (`useModerationQuickActions` in `app/components/moderation/quick-actions.ts`); the desk keeps
+its buttons; W6.4 this entry and the `check:phone` fix below. W6.3 was built by a subagent beside W6.2
+(disjoint files); the lead reviewed, walked and committed it.
+
+**Checks.** Per step: the step's tests (`approval-order`, `money-approvals`, `approvals-review`,
+`profile-approvals`, the change-request server suites, `moderation-queue`, `ideas-phone`,
+`app-swipe-row`), `audit:all` (29 green at each commit) and `check:phone` on its pages. Wave check:
+full suite 587 files / 9,604 tests pass, `nuxt typecheck` clean. `check:phone` (375, reduced motion):
+`/approvals` as admin, board and manager; `admin/approvals` and `admin/moderation` as admin: all pass
+(after the fix below). Browser at 375 as board: `/approvals` shows `Review one by one` and Decide;
+decided the $650.00 Bright Nights lobby lighting spend for real (Approve in the sheet; the card lost
+Decide, the row now reads "1 of 2 approvals"). As admin at 375: `/approvals` has no review button and
+no Decide (admin cannot decide money); `admin/approvals` approved Phone → 555-0142 for real from the
+change's sheet (POST after the window, row gone); swiped Phone → 555-0177 right by synthetic touch
+pointer events, then Undo from the toast: the row came back and no decide POST was sent in 7.5 s;
+Select from the header ⋯, two rows toggled, "2 changes selected", Approve Selected confirms "Approve
+2 changes?" (Cancel); `admin/moderation` rows and the idea's preview sheet. At 1440 by keyboard: as
+board on `/approvals` j then Enter opens the decide sheet with focus in the note, Escape closes it back
+to the row; as admin on `/approvals` j j lands on row two of the list (after a fix in W6.1: the first j
+skipped the top row); `admin/approvals` j j x selects row two and shows the bulk bar with its
+before → after beside it; `admin/moderation` Enter on a row opens the preview dialog, Escape returns
+focus to the row, Keep and Hide idea are buttons in the tab order.
+
+**Demo data changed.** As owner (via `POST /api/org/change-requests`, so reviewers got the usual
+in-app notice): three profile changes for Owen Owner: phone 555-0142, mailing address 12 Elm St ·
+Portland, OR 97201, phone 555-0177. As admin: approved phone 555-0142 (Owen Owner's phone on file is now
+555-0142; he got the "Change approved" notice). Still pending: the mailing address and phone 555-0177.
+As board: approved the $650.00 Bright Nights Co. lobby holiday lighting spend (1 of 2; it still waits
+on Ava Bennett). Nothing else was written: every Undo and Cancel above sent nothing. Demo guardrails
+send no real email.
+
+**Not checked.** Declining for real (the Decline sheet was opened, not sent); Approve Selected
+confirmed for real; a moderation Hide or Keep for real (the demo has no reported comment, only one
+reported idea, left as it was); a lease approval (it invites a tenant); a real finger swipe or long
+press (synthetic touch, as waves 2 and 3); reduced motion beyond `check:phone`'s reduce context; the 4×
+CPU-throttled walk; manager at 1440.
+
+**Baselines.** `color-literals` 495 → 489, `type-scale` 236 → 234, `page-h1` 22 → 21, `raw-buttons`
+259 → 258, `filter-pills` 4 → 3. The payments-easy merge (`59553889`, landed between W6.1 and W6.2)
+freed further counts (color-literals, page-h1, settings-boxes, pill-budget); those baselines were left
+for that work to lower.
+
+**Deviations.**
+- W6.1: the plan's "approvals test" is `tests/shared/approval-order.test.ts` plus a `boardSeat`
+  assertion in `tests/server/money-approvals.test.ts`. The two panes start at 1024 px; 768 to 1023
+  keep the cards. W6.4 fix: each phone card carries `data-record-row`; once an approval had a decision,
+  `check:phone` took the "who has decided" list item inside a card for the first row and failed.
+- W6.2: Approve Selected writes after its confirm, not after an Undo window (the confirm is the
+  guard, as for every bulk verb). The pending list's member relation also returns phone and mailing
+  address (same read) for "On file"; vehicles, pets and leases show what is asked only (their rows
+  would be extra reads). Dates sort on the client (oldest first) over the server's newest-first read.
+- W6.3: reported ideas' Hide and Keep open the existing reason and dismiss prompts (the author is told
+  the reason; there is no undismiss endpoint), so on ideas both swipes open sheets (2.3 allows it).
+  The desk's Dismiss is now Keep. The idea link moved into the preview.
+
+**For wave 7 and later.**
+- New shared pieces: `orderApprovals` / `approvalAge` (queue age "3 d"), `FinanceApprovalBody`,
+  `useProfileChangeDecide` (late approve, sheet decline, bulk), `AdminProfileChangeDiff`,
+  `ModerationReportRow`, `useModerationQuickActions`. W7.1's Close (Undo) can copy
+  `useProfileChangeDecide`'s shape; its tab-line age can use `approvalAge`.
+- A bespoke list with selection now exists (`admin/approvals`: own `selectedIds`, `useLongPress`,
+  `AppSelectionBar`, a desk bulk bar); W7.1 and W8 can follow it.
+- At 375 the Nuxt DevTools badge covers the bottom-right of a bottom sheet's footer (dev only); use
+  the keyboard or a ref when a walk needs that button.
+- Nothing blocks wave 7.
