@@ -168,7 +168,7 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Done when: the audit and tests pass.
 
 ### P3. Settings: who can use the assistant
-- `GET` and `PATCH /api/org/ai-access` (admin or account owner). The GET returns the policy, the head count per group, and overrides with names. The PATCH validates through `normalizePolicy` and writes a ledger entry (board-visible) naming who changed what.
+- `GET` and `PATCH /api/org/ai-access` (admin or account owner). The GET returns the policy, the head count per group, and overrides with names. The PATCH validates through `normalizePolicy`. It writes no ledger entry (Peter, 2026-12-12): assistant settings changes stay out of the community ledger.
 - `PATCH /api/org/members/:id/ai-access` for one override.
 - UI under Settings, Assistant, below the existing switches in `Settings/ModulesForm.vue`, as its own component `Settings/AiAccess.vue`: one row per surface with the group chips and a live "reaches N people" line; a People list with search, each person's effective access and why, and an override menu. A locked or off surface shows its state and no controls. shadcn parts are wrapped, not edited.
 - The member panel in `/admin/members` shows the person's AI access with the same override control.
