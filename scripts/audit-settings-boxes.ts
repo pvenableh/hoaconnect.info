@@ -36,8 +36,11 @@ import { findBoxes } from "./lib/audit-matchers";
  * surface, and the brand mark's three stand-ins are tagged as the objects they are.
  *
  * 2026-12-12 (W12.1 finished) — **2**: Payment settings is grouped rows, a sheet per group.
+ *
+ * 2026-12-12 — **1**: Branding and its email sender are grouped rows; what is left
+ * is the Reminders preview.
  */
-const BASELINE = 2;
+const BASELINE = 1;
 
 const SCOPE = [
   /^app\/components\/Settings\//,

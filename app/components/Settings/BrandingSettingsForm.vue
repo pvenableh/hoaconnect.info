@@ -1,14 +1,57 @@
+<!--
+  Organization › Branding in the settings shape (docs/plan-ux-rollout.md W12.1,
+  2.9 Settings): grouped inset rows, each opening a sheet for its group. Every
+  sheet's Save writes the same settings payload this form always wrote; a sheet
+  opens on what is on file, so a cancelled edit never rides along with the next.
+-->
 <template>
-  <div class="space-y-6">
-    <!-- ONE surface for the tab (docs/ux-standards.md: a settings tab is one
-         surface). Each group is a flat `.form-section` — a heading and a
-         hairline from the group above — never a card of its own. -->
-    <AppCard>
-      <CardContent>
-        <!-- Logo & Icon -->
-        <section class="form-section">
-          <h3 class="form-section__title type-card">Logo & Icon</h3>
-          <p class="form-section__hint">A logo of any shape, and a square icon for small places</p>
+  <div class="space-y-6 max-w-2xl" data-testid="branding-settings">
+    <section class="space-y-2" aria-labelledby="branding-brand">
+      <h2 id="branding-brand" class="type-meta px-4">Brand</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:image" title="Logo and icon" :meta="marksSummary" data-testid="branding-row-marks" @click="open('marks')" /></li>
+        <li>
+          <AppGroupedRow button icon="lucide:palette" title="Colors" :meta="paletteSummary" data-testid="branding-row-palette" @click="open('palette')">
+            <template #trailing>
+              <span v-if="savedSwatches.length" class="flex gap-1" aria-hidden="true">
+                <span v-for="(c, i) in savedSwatches" :key="i" class="branding__swatch" :style="{ background: c }" />
+              </span>
+            </template>
+          </AppGroupedRow>
+        </li>
+      </AppGroupedList>
+    </section>
+
+    <section class="space-y-2" aria-labelledby="branding-site">
+      <h2 id="branding-site" class="type-meta px-4">Site</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:type" title="Site content" :meta="siteSummary" data-testid="branding-row-site" @click="open('site')" /></li>
+      </AppGroupedList>
+      <p class="type-meta px-4">The title and description on your landing page, and the Home Screen name.</p>
+    </section>
+
+    <section class="space-y-2" aria-labelledby="branding-email">
+      <h2 id="branding-email" class="type-meta px-4">Email branding</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:panel-top" title="Header and layout" :meta="headerSummary" data-testid="branding-row-header" @click="open('header')" /></li>
+        <li><AppGroupedRow button icon="lucide:panel-bottom" title="Footer" :meta="footerSummary" data-testid="branding-row-footer" @click="open('footer')" /></li>
+        <li><AppGroupedRow button icon="lucide:users" title="CC and BCC cutoff" :meta="ccSummary" data-testid="branding-row-cc" @click="open('cc')" /></li>
+        <li><AppGroupedRow button icon="lucide:eye" title="Preview an email" meta="Each email type, as your community gets it" data-testid="branding-row-preview" @click="open('preview')" /></li>
+      </AppGroupedList>
+      <p class="type-meta px-4">Defaults for outgoing emails and the "view on web" page. Each send can override these.</p>
+    </section>
+
+    <!-- One sheet, its body by group. Each Save writes the form's one payload. -->
+    <AppBottomSheet
+      :open="sheet !== null"
+      :title="sheet ? SHEET_TITLE[sheet] : ''"
+      :size="sheet === 'preview' || sheet === 'marks' ? 'lg' : 'md'"
+      :confirm-discard="sheet !== 'preview'"
+      @update:open="(v: boolean) => { if (!v) sheet = null; }"
+    >
+      <form id="branding-form" class="space-y-4" @submit.prevent="saveChanges">
+        <template v-if="sheet === 'marks'">
+          <p class="type-meta">A logo of any shape, and a square icon for small places.</p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Logo Upload -->
             <div class="space-y-4">
@@ -48,6 +91,7 @@
                 </p>
               </div>
               <AppButton
+                type="button"
                 v-if="logoPreview || currentLogoUrl"
                 variant="outline"
                 size="sm"
@@ -96,6 +140,7 @@
                 </p>
               </div>
               <AppButton
+                type="button"
                 v-if="iconPreview || currentIconUrl"
                 variant="outline"
                 size="sm"
@@ -112,15 +157,12 @@
             :icon-url="iconPreview || currentIconUrl"
             :name="organization.name || 'Your community'"
           />
-        </section>
+        </template>
 
         <!-- The public site's theme (Classic / Modern / Luxury) is chosen in ONE
-             place: the landing builder's Site settings. It used to be here too, and
-             saving this form wrote a stale theme over the builder's choice. -->
-        <!-- Brand Palette -->
-        <section class="form-section">
-          <h3 class="form-section__title type-card">Brand Palette</h3>
-          <p class="form-section__hint">Your community's colors — used on your site and to brand outgoing emails</p>
+             place: the landing builder's Site settings. -->
+        <template v-else-if="sheet === 'palette'">
+          <p class="type-meta">Your community's colors, used on your site and to brand outgoing emails.</p>
           <div class="space-y-4">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div class="space-y-2">
@@ -191,6 +233,7 @@
                   : "Alert emails keep their red badge regardless of your palette, so urgent messages stay urgent." }}
               </p>
               <AppButton
+                type="button"
                 v-if="!usingPlatformPalette"
                 variant="outline"
                 size="sm"
@@ -201,263 +244,258 @@
               </AppButton>
             </div>
           </div>
-        </section>
+        </template>
 
-        <!-- Site Title & Description -->
-        <section class="form-section">
-          <h3 class="form-section__title type-card">Site Content</h3>
-          <p class="form-section__hint">Title and description shown on your landing page</p>
-          <div class="space-y-4">
-            <!-- Title -->
-            <div class="space-y-2">
-              <Label for="title">Site Title</Label>
-              <AppInput
-                id="title"
-                v-model="form.title"
-                placeholder="Welcome to Our Community"
-                :disabled="isSaving"
-              />
-            </div>
-
-            <!-- App name: the Home Screen label -->
-            <div class="space-y-2">
-              <Label for="app-name">App Name</Label>
-              <AppInput
-                id="app-name"
-                v-model="form.appName"
-                :placeholder="organization?.name || 'Your community'"
-                maxlength="40"
-                :disabled="isSaving"
-              />
-              <p class="form-section__hint">
-                The name under the icon when someone adds your site to their Home Screen. Keep it short; about 12
-                characters show. Blank uses your organization name.
-              </p>
-            </div>
-
-            <!-- Description -->
-            <div class="space-y-2">
-              <Label for="description">Site Description</Label>
-              <textarea
-                id="description"
-                v-model="form.description"
-                rows="3"
-                class="w-full px-3 py-2 border rounded-md bg-background resize-none"
-                placeholder="A brief description of your HOA community..."
-                :disabled="isSaving"
-              />
-            </div>
+        <template v-else-if="sheet === 'site'">
+          <!-- Title -->
+          <div class="space-y-2">
+            <Label for="title">Site Title</Label>
+            <AppInput
+              id="title"
+              v-model="form.title"
+              placeholder="Welcome to Our Community"
+              :disabled="isSaving"
+            />
           </div>
-        </section>
 
-        <!-- Email Branding -->
-        <section class="form-section">
-          <h3 class="form-section__title type-card">Email Branding</h3>
-          <p class="form-section__hint">Defaults for outgoing emails &amp; the "view on web" page. Each send can override these.</p>
-          <div class="space-y-4">
-            <!-- Header line -->
-            <div class="space-y-2">
-              <Label for="header_text">Header line</Label>
-              <AppInput
-                id="header_text"
-                v-model="form.headerText"
-                placeholder="Official Communication of {name}"
-                :disabled="isSaving"
-              />
-              <p class="text-xs text-muted-foreground">
-                Shown under the logo. Use <code>{name}</code> or <code>{legal_name}</code> as placeholders.
-              </p>
+          <!-- App name: the Home Screen label -->
+          <div class="space-y-2">
+            <Label for="app-name">App Name</Label>
+            <AppInput
+              id="app-name"
+              v-model="form.appName"
+              :placeholder="organization?.name || 'Your community'"
+              maxlength="40"
+              :disabled="isSaving"
+            />
+            <p class="type-meta">
+              The name under the icon when someone adds your site to their Home Screen. Keep it short; about 12
+              characters show. Blank uses your organization name.
+            </p>
+          </div>
+
+          <!-- Description -->
+          <div class="space-y-2">
+            <Label for="description">Site Description</Label>
+            <textarea
+              id="description"
+              v-model="form.description"
+              rows="3"
+              class="w-full px-3 py-2 border rounded-md bg-background resize-none"
+              placeholder="A brief description of your HOA community..."
+              :disabled="isSaving"
+            />
+          </div>
+        </template>
+
+        <template v-else-if="sheet === 'header'">
+          <!-- Header line -->
+          <div class="space-y-2">
+            <Label for="header_text">Header line</Label>
+            <AppInput
+              id="header_text"
+              v-model="form.headerText"
+              placeholder="Official Communication of {name}"
+              :disabled="isSaving"
+            />
+            <p class="text-xs text-muted-foreground">
+              Shown under the logo. Use <code>{name}</code> or <code>{legal_name}</code> as placeholders.
+            </p>
+          </div>
+
+          <!-- Email layout -->
+          <div class="space-y-2">
+            <Label>Email layout</Label>
+            <AppSegmentedControl
+              v-model="form.emailLayout"
+              :items="emailLayoutItems"
+              size="sm"
+              label="Email layout"
+            />
+            <p class="text-xs text-muted-foreground">
+              Themed: your brand colors in header and footer bands. Classic: a plain white page with
+              your logo centered, thin rules between sections, and a quiet footer, like a letter.
+            </p>
+          </div>
+        </template>
+
+        <template v-else-if="sheet === 'footer'">
+          <!-- Homepage URL -->
+          <div class="space-y-2">
+            <Label for="homepage_url">Footer homepage link</Label>
+            <AppInput
+              id="homepage_url"
+              v-model="form.homepageUrl"
+              placeholder="https://yourbuilding.com"
+              :disabled="isSaving"
+            />
+            <p class="text-xs text-muted-foreground">
+              Optional. Falls back to your external site, then your resident portal.
+            </p>
+          </div>
+
+          <!-- Footer text -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <Label for="email_footer_text">Footer text</Label>
+              <span class="text-xs text-muted-foreground tabular-nums">
+                {{ form.emailFooterText.length }}/{{ FOOTER_TEXT_MAX }}
+              </span>
             </div>
+            <AppTextarea
+              id="email_footer_text"
+              v-model="form.emailFooterText"
+              rows="3"
+              :maxlength="FOOTER_TEXT_MAX"
+              placeholder="Questions? Reply to this email or visit https://yourbuilding.com/help"
+              :disabled="isSaving"
+            />
+            <p class="text-xs text-muted-foreground">
+              Shown in every email's footer, above the unsubscribe line. Links are clickable.
+            </p>
+          </div>
 
-            <!-- CC/BCC threshold -->
-            <div class="space-y-2">
-              <Label for="cc_bcc_threshold">CC/BCC visibility cutoff</Label>
-              <AppInput
-                id="cc_bcc_threshold"
-                v-model.number="form.ccBccThreshold"
-                type="number"
-                min="1"
-                class="w-32"
-                :disabled="isSaving"
+          <!-- Footer building photo -->
+          <div class="space-y-2">
+            <Label>Footer building photo</Label>
+            <div
+              class="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
+              @click="triggerFooterUpload"
+              @drop.prevent="handleFooterDrop"
+              @dragover.prevent
+            >
+              <input
+                ref="footerInput"
+                type="file"
+                accept="image/*"
+                class="hidden"
+                @change="handleFooterChange"
               />
-              <p class="text-xs text-muted-foreground">
-                At or below this many recipients, CC/BCC are attached to each email so everyone
-                sees the copy (e.g. a violation notice). Above it, CC/BCC contacts each get one copy.
-              </p>
-            </div>
-
-            <!-- Email layout -->
-            <div class="space-y-2">
-              <Label>Email layout</Label>
-              <AppSegmentedControl
-                v-model="form.emailLayout"
-                :items="emailLayoutItems"
-                size="sm"
-                label="Email layout"
-              />
-              <p class="text-xs text-muted-foreground">
-                Themed: your brand colors in header and footer bands. Classic: a plain white page with
-                your logo centered, thin rules between sections, and a quiet footer, like a letter.
-              </p>
-            </div>
-
-            <!-- Homepage URL -->
-            <div class="space-y-2">
-              <Label for="homepage_url">Footer homepage link</Label>
-              <AppInput
-                id="homepage_url"
-                v-model="form.homepageUrl"
-                placeholder="https://yourbuilding.com"
-                :disabled="isSaving"
-              />
-              <p class="text-xs text-muted-foreground">
-                Optional. Falls back to your external site, then your resident portal.
-              </p>
-            </div>
-
-            <!-- Footer text -->
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <Label for="email_footer_text">Footer text</Label>
-                <span class="text-xs text-muted-foreground tabular-nums">
-                  {{ form.emailFooterText.length }}/{{ FOOTER_TEXT_MAX }}
-                </span>
+              <div v-if="footerPreview || currentFooterImageUrl" class="mb-4">
+                <img
+                  :src="footerPreview || currentFooterImageUrl"
+                  alt="Footer building photo preview"
+                  class="max-h-40 w-full mx-auto object-cover rounded"
+                />
               </div>
-              <AppTextarea
-                id="email_footer_text"
-                v-model="form.emailFooterText"
-                rows="3"
-                :maxlength="FOOTER_TEXT_MAX"
-                placeholder="Questions? Reply to this email or visit https://yourbuilding.com/help"
-                :disabled="isSaving"
-              />
+              <div v-else>
+                <Icon name="lucide:building" class="h-12 w-12 mx-auto text-muted-foreground" />
+              </div>
+              <p class="text-sm text-muted-foreground mt-2">
+                {{ footerPreview ? "Click to change" : "Click or drag to upload" }}
+              </p>
               <p class="text-xs text-muted-foreground">
-                Shown in every email's footer, above the unsubscribe line. Links are clickable.
+                Shown full-width at the bottom of emails. Recommended: 1200px wide.
               </p>
             </div>
+            <AppButton
+              type="button"
+              v-if="footerPreview || currentFooterImageUrl"
+              variant="outline"
+              size="sm"
+              @click="removeFooterImage"
+              :disabled="isSaving"
+            >
+              <Icon name="lucide:trash-2" class="h-4 w-4 mr-1" />
+              Remove Photo
+            </AppButton>
+          </div>
+        </template>
 
-            <!-- Footer building photo -->
-            <div class="space-y-2">
-              <Label>Footer building photo</Label>
+        <template v-else-if="sheet === 'cc'">
+          <!-- CC/BCC threshold -->
+          <div class="space-y-2">
+            <Label for="cc_bcc_threshold">CC/BCC visibility cutoff</Label>
+            <AppInput
+              id="cc_bcc_threshold"
+              v-model.number="form.ccBccThreshold"
+              type="number"
+              min="1"
+              class="w-32"
+              :disabled="isSaving"
+            />
+            <p class="text-xs text-muted-foreground">
+              At or below this many recipients, CC/BCC are attached to each email so everyone
+              sees the copy (e.g. a violation notice). Above it, CC/BCC contacts each get one copy.
+            </p>
+          </div>
+        </template>
+
+        <!-- Not a field group: a look, so its sheet has Done and nothing to discard. -->
+        <template v-else-if="sheet === 'preview'">
+          <!-- Live email preview -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-4">
+              <Label for="emailPreviewType">Email preview</Label>
+              <select
+                id="emailPreviewType"
+                v-model="previewType"
+                class="px-3 py-1.5 border rounded-md bg-background text-sm"
+              >
+                <option value="notice">Notice</option>
+                <option value="announcement">Announcement</option>
+                <option value="newsletter">Newsletter</option>
+                <option value="reminder">Reminder</option>
+                <option value="alert">Alert</option>
+                <option value="basic">Basic</option>
+                <option value="notification">Notification</option>
+                <option value="invitation">Member invitation</option>
+                <option value="welcome">Welcome (new HOA Admin)</option>
+                <option value="invitation-accepted">Invitation accepted</option>
+                <optgroup label="Reminders">
+                  <option value="reminder-dues">Dues reminder</option>
+                  <option value="reminder-meeting">Meeting reminder</option>
+                  <option value="reminder-violation">Violation reminder</option>
+                  <option value="reminder-poll">Poll reminder</option>
+                </optgroup>
+              </select>
+            </div>
+            <div v-if="previewType === 'notification'" class="flex items-center justify-between gap-4">
+              <Label for="emailPreviewCategory" class="text-xs text-muted-foreground">Notification about</Label>
+              <select
+                id="emailPreviewCategory"
+                v-model="previewCategory"
+                class="px-3 py-1.5 border rounded-md bg-background text-sm"
+              >
+                <option v-for="c in NOTIFICATION_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
+              </select>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              How this email type will look for your community — including unsaved palette changes.
+            </p>
+            <!-- allow-color-literal: the email's own canvas. Mail clients show it on
+                 white in every theme, so the frame must not turn dark around it. -->
+            <div class="relative rounded-lg border overflow-hidden bg-white">
               <div
-                class="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
-                @click="triggerFooterUpload"
-                @drop.prevent="handleFooterDrop"
-                @dragover.prevent
+                v-if="previewLoading"
+                class="absolute inset-0 flex items-center justify-center text-muted-foreground pointer-events-none"
               >
-                <input
-                  ref="footerInput"
-                  type="file"
-                  accept="image/*"
-                  class="hidden"
-                  @change="handleFooterChange"
-                />
-                <div v-if="footerPreview || currentFooterImageUrl" class="mb-4">
-                  <img
-                    :src="footerPreview || currentFooterImageUrl"
-                    alt="Footer building photo preview"
-                    class="max-h-40 w-full mx-auto object-cover rounded"
-                  />
-                </div>
-                <div v-else>
-                  <Icon name="lucide:building" class="h-12 w-12 mx-auto text-muted-foreground" />
-                </div>
-                <p class="text-sm text-muted-foreground mt-2">
-                  {{ footerPreview ? "Click to change" : "Click or drag to upload" }}
-                </p>
-                <p class="text-xs text-muted-foreground">
-                  Shown full-width at the bottom of emails. Recommended: 1200px wide.
-                </p>
+                <Icon name="lucide:loader-2" class="h-6 w-6 animate-spin" />
               </div>
-              <AppButton
-                v-if="footerPreview || currentFooterImageUrl"
-                variant="outline"
-                size="sm"
-                @click="removeFooterImage"
-                :disabled="isSaving"
-              >
-                <Icon name="lucide:trash-2" class="h-4 w-4 mr-1" />
-                Remove Photo
-              </AppButton>
-            </div>
-
-            <!-- Live email preview -->
-            <div class="space-y-2 pt-2 border-t">
-              <div class="flex items-center justify-between gap-4 pt-2">
-                <Label for="emailPreviewType">Email preview</Label>
-                <select
-                  id="emailPreviewType"
-                  v-model="previewType"
-                  class="px-3 py-1.5 border rounded-md bg-background text-sm"
-                >
-                  <option value="notice">Notice</option>
-                  <option value="announcement">Announcement</option>
-                  <option value="newsletter">Newsletter</option>
-                  <option value="reminder">Reminder</option>
-                  <option value="alert">Alert</option>
-                  <option value="basic">Basic</option>
-                  <option value="notification">Notification</option>
-                  <option value="invitation">Member invitation</option>
-                  <option value="welcome">Welcome (new HOA Admin)</option>
-                  <option value="invitation-accepted">Invitation accepted</option>
-                  <optgroup label="Reminders">
-                    <option value="reminder-dues">Dues reminder</option>
-                    <option value="reminder-meeting">Meeting reminder</option>
-                    <option value="reminder-violation">Violation reminder</option>
-                    <option value="reminder-poll">Poll reminder</option>
-                  </optgroup>
-                </select>
-              </div>
-              <div v-if="previewType === 'notification'" class="flex items-center justify-between gap-4">
-                <Label for="emailPreviewCategory" class="text-xs text-muted-foreground">Notification about</Label>
-                <select
-                  id="emailPreviewCategory"
-                  v-model="previewCategory"
-                  class="px-3 py-1.5 border rounded-md bg-background text-sm"
-                >
-                  <option v-for="c in NOTIFICATION_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
-                </select>
-              </div>
-              <p class="text-xs text-muted-foreground">
-                How this email type will look for your community — including unsaved palette changes.
-              </p>
-              <!-- allow-color-literal: the email's own canvas. Mail clients show it on
-                   white in every theme, so the frame must not turn dark around it. -->
-              <div class="relative rounded-lg border overflow-hidden bg-white">
-                <div
-                  v-if="previewLoading"
-                  class="absolute inset-0 flex items-center justify-center text-muted-foreground pointer-events-none"
-                >
-                  <Icon name="lucide:loader-2" class="h-6 w-6 animate-spin" />
-                </div>
-                <iframe
-                  v-if="previewSrc"
-                  :src="previewSrc"
-                  sandbox=""
-                  title="Email preview"
-                  data-testid="branding-email-preview"
-                  class="w-full h-[560px]"
-                  :class="{ 'opacity-60': previewLoading }"
-                  @load="previewLoading = false"
-                />
-              </div>
+              <iframe
+                v-if="previewSrc"
+                :src="previewSrc"
+                sandbox=""
+                title="Email preview"
+                data-testid="branding-email-preview"
+                class="w-full h-[560px]"
+                :class="{ 'opacity-60': previewLoading }"
+                @load="previewLoading = false"
+              />
             </div>
           </div>
-        </section>
-      </CardContent>
-    </AppCard>
-
-    <!-- Save Button -->
-    <div class="flex justify-end">
-      <AppButton @click="saveChanges" :disabled="isSaving">
-        <Icon
-          v-if="isSaving"
-          name="lucide:loader-2"
-          class="mr-2 h-4 w-4 animate-spin"
-        />
-        {{ isSaving ? "Saving..." : "Save Branding" }}
-      </AppButton>
-    </div>
+        </template>
+      </form>
+      <template #footer>
+        <AppButton v-if="sheet === 'preview'" type="button" @click="sheet = null">Done</AppButton>
+        <template v-else>
+          <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
+          <AppButton type="submit" form="branding-form" :disabled="isSaving" data-testid="branding-save">
+            {{ isSaving ? "Saving..." : "Save" }}
+          </AppButton>
+        </template>
+      </template>
+    </AppBottomSheet>
   </div>
 </template>
 
@@ -630,33 +668,94 @@ const refreshPreviewDebounced = useDebounceFn(refreshPreview, 400);
 watch([previewType, previewCategory, effectivePalette, () => form.value.headerText], () => refreshPreviewDebounced(), { deep: true });
 onMounted(refreshPreview);
 
+// The form as the settings row holds it (the defaults where nothing is saved).
+const formOf = (settings: BlockSetting | null) => {
+  const colors = settings?.colors?.[0];
+  return {
+    primaryColor: colors?.primary || "#2563eb",
+    secondaryColor: colors?.secondary || "#64748b",
+    accentColor: colors?.accent || "#f59e0b",
+    headingFont: settings?.heading_font || "sans-serif",
+    bodyFont: settings?.body_font || "sans-serif",
+    title: settings?.title || "",
+    appName: settings?.app_name || "",
+    description: settings?.description || "",
+    headerText: settings?.header_text || "",
+    homepageUrl: settings?.homepage_url || "",
+    emailFooterText: settings?.email_footer_text || "",
+    emailLayout: settings?.email_layout === "classic" ? "classic" : "themed",
+    ccBccThreshold: settings?.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
+  };
+};
+
 // Watch for prop changes
 watch(
   () => props.settings,
   (newSettings) => {
     if (newSettings) {
-      const colors = newSettings.colors?.[0];
-      form.value = {
-        primaryColor: colors?.primary || "#2563eb",
-        secondaryColor: colors?.secondary || "#64748b",
-        accentColor: colors?.accent || "#f59e0b",
-        headingFont: newSettings.heading_font || "sans-serif",
-        bodyFont: newSettings.body_font || "sans-serif",
-        title: newSettings.title || "",
-        appName: newSettings.app_name || "",
-        description: newSettings.description || "",
-        headerText: newSettings.header_text || "",
-        homepageUrl: newSettings.homepage_url || "",
-        emailFooterText: newSettings.email_footer_text || "",
-        emailLayout: newSettings.email_layout === "classic" ? "classic" : "themed",
-        ccBccThreshold: newSettings.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
-      };
+      form.value = formOf(newSettings);
       paletteDirty.value = false;
       paletteCleared.value = false;
     }
   },
   { deep: true }
 );
+
+// ---- The settings shape: a row per group, a sheet per row (W12.1) ----
+type BrandingGroup = "marks" | "palette" | "site" | "header" | "footer" | "cc" | "preview";
+const SHEET_TITLE: Record<BrandingGroup, string> = {
+  marks: "Logo and icon",
+  palette: "Colors",
+  site: "Site content",
+  header: "Email header and layout",
+  footer: "Email footer",
+  cc: "CC and BCC cutoff",
+  preview: "Email preview",
+};
+const sheet = ref<BrandingGroup | null>(null);
+
+/** A sheet opens on what is on file, so a cancelled edit never rides along with the next save. */
+function open(group: BrandingGroup) {
+  form.value = formOf(props.settings);
+  paletteDirty.value = false;
+  paletteCleared.value = false;
+  logoFile.value = iconFile.value = footerFile.value = null;
+  logoPreview.value = iconPreview.value = footerPreview.value = null;
+  removedLogo.value = removedIcon.value = removedFooter.value = false;
+  sheet.value = group;
+}
+
+// The rows read what is on file.
+const saved = computed(() => formOf(props.settings));
+const marksSummary = computed(() => {
+  const logo = !!getFileId(props.settings?.logo);
+  const icon = !!getFileId(props.settings?.icon);
+  if (logo && icon) return "Logo and square icon";
+  if (logo) return "Logo · no square icon";
+  if (icon) return "Square icon · no logo";
+  return "No logo or icon";
+});
+const savedSwatches = computed(() => {
+  const c = props.settings?.colors?.[0];
+  return c ? [c.primary, c.secondary, c.accent].filter((v): v is string => !!v) : [];
+});
+const paletteSummary = computed(() => (hadPalette.value ? "Your palette" : "The platform's default colors"));
+const siteSummary = computed(() => saved.value.title.trim() || "No site title");
+const headerSummary = computed(() =>
+  [saved.value.headerText.trim() || "No header line", saved.value.emailLayout === "classic" ? "Classic" : "Themed"].join(" · "),
+);
+const footerSummary = computed(() => {
+  const parts = [
+    saved.value.emailFooterText.trim() ? "Footer text" : "",
+    saved.value.homepageUrl.trim() ? "Homepage link" : "",
+    getFileId(props.settings?.footer_image) ? "Building photo" : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "The default footer";
+});
+const ccSummary = computed(() => {
+  const n = Number(saved.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD;
+  return `Copies shown to everyone up to ${n} ${n === 1 ? "recipient" : "recipients"}`;
+});
 
 // File upload handlers
 const triggerLogoUpload = () => {
@@ -846,6 +945,7 @@ const saveChanges = async () => {
     paletteCleared.value = false;
 
     emit("updated", updatedSettings);
+    sheet.value = null;
     refreshPreviewDebounced();
   } catch (error: any) {
     console.error("Failed to save branding:", error);
@@ -855,3 +955,12 @@ const saveChanges = async () => {
   }
 };
 </script>
+
+<style scoped>
+.branding__swatch {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 0.5px var(--theme-border-primary);
+}
+</style>
