@@ -70,7 +70,7 @@ export function scheduleDrafts(input: ScheduleDraftsInput): ScheduleDrafts {
   const s = input.schedule;
   // A closed fund, or one that is not this community's, takes no new charges.
   const target = scheduleFundFor(input.orgId, input.funds as any[], s.fund);
-  if (!target.ok) return { ok: false, reason: target.reason };
+  if (target.ok === false) return { ok: false, reason: target.reason };
   const schedule: ScheduleLike = { ...s, amount: Number(s.amount) };
   return {
     ok: true,

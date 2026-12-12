@@ -396,7 +396,7 @@ const alignClass = (col: DataTableColumn<Row>) =>
     </div>
 
     <div v-if="!loading && moreCount > 0" class="data-table__more">
-      <AppButton variant="ghost" class="w-full" data-testid="data-table-show-more" @click="phonePages++">
+      <AppButton type="button" variant="ghost" class="w-full" data-testid="data-table-show-more" @click="phonePages++">
         Show {{ moreCount }} more
       </AppButton>
     </div>

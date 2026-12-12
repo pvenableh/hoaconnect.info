@@ -20,7 +20,8 @@
  * home's line posts (the worker stamps the charge `posted_notice_held` and
  * tells it once the credit is on, never before).
  */
-import { responsibleLink, type BillableLink } from "../billing/split";
+import { responsibleLink } from "../billing/split";
+import type { BillableLink } from "../billing/engine";
 import { longDay, usd, type AdjustmentRecord } from "./opening";
 
 // ── Shapes ─────────────────────────────────────────────────────────────────
