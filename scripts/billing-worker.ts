@@ -53,14 +53,11 @@ import Stripe from "stripe";
 import webpush from "web-push";
 // Reused app modules — imported by RELATIVE path (the `#core` alias is Nuxt-only).
 import {
-  chargesDueForPeriod,
   existingScheduleKeys,
-  scheduleGroupOf,
   splitsByOwner,
   type UnitFacts,
   periodLabel,
   periodsFor,
-  scheduleLinks,
   type ScheduleChargeRow,
   lateFeesToApply,
   planAutopay,
@@ -68,7 +65,6 @@ import {
   type AutopayAttempt,
   type AutopayNotice,
   type AutopayNoticeRecord,
-  type ScheduleLike,
   type BillableLink,
   type ChargeLike,
   type ChargeDraft,
@@ -80,7 +76,8 @@ import { LATE_FEE_DEFAULTS, lateFeePolicyOf } from "../core/shared/billing/late-
 import type { CardFunding, Quote } from "../core/shared/billing/quote";
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
-import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
+import { lateFeeFundFor } from "../core/shared/billing/schedule-fund";
+import { billableLinksOf, scheduleDrafts, unitFactsOf } from "../core/shared/billing/dues-plan";
 import { DESK_SCHEDULE_FIELDS } from "../core/shared/billing/desk-fields";
 import { duesDedupeKey } from "../core/shared/billing/pay-ahead";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
@@ -289,9 +286,6 @@ interface RunCounts {
 
 // ── 1. Generate ─────────────────────────────────────────────────────────────
 
-/** Links for a schedule (engine.ts `scheduleLinks`: audience and legacy member). */
-const linksFor = (schedule: any, links: BillableLink[]): BillableLink[] => scheduleLinks(schedule, links);
-
 function existingKeysFor(charges: ChargeRow[], schedulesById: Map<string, any>): Set<string> {
   return existingScheduleKeys(charges as ScheduleChargeRow[], (sid) => splitsByOwner(schedulesById.get(sid) ?? {}));
 }
@@ -377,22 +371,26 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], units: Unit
 
   for (const s of schedules) {
     if (s.status !== "active") continue;
-    // A closed fund, or one that is not this community's, takes no new charges.
-    const target = scheduleFundFor(org.id, funds, s.fund);
-    if (!target.ok) {
-      console.log(`   schedule "${s.title}" skipped: ${target.reason}`);
-      continue;
-    }
-    const schedule: ScheduleLike = { ...s, amount: Number(s.amount) };
     const left: LeftOut[] = [];
-    const drafts: ChargeDraft[] = chargesDueForPeriod(schedule, linksFor(s, links), AS_OF, {
-      existingKeys,
+    // The dues wizard's preview makes its charges with this same call (core/shared/billing/dues-plan.ts).
+    const target = scheduleDrafts({
+      orgId: org.id,
+      schedule: s,
+      schedules,
+      funds,
       units,
-      group: scheduleGroupOf(s, schedules),
+      links,
+      asOf: AS_OF,
+      existingKeys,
       onSkip: (refusal, periodKey, refused) => {
         if (refusal.reason !== "no_owner") left.push({ ...refusal, periodKey, refused });
       },
     });
+    if (!target.ok) {
+      console.log(`   schedule "${s.title}" skipped: ${target.reason}`);
+      continue;
+    }
+    const drafts: ChargeDraft[] = target.drafts;
     await tellSplitProblems(org, s, units, left);
     if (!drafts.length) continue;
 
@@ -1213,18 +1211,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   ]);
 
   const members = new Map<string, MemberRow>(memberRows.map((m) => [m.id, { ...m, user: id(m.user) }]));
-  const links: BillableLink[] = linkRows
-    .filter((l) => l.status !== "archived")
-    .map((l) => ({
-      member: id(l.member_id)!,
-      unit: id(l.unit_id)!,
-      start_date: l.start_date,
-      end_date: l.end_date,
-      ownership_percentage: l.ownership_percentage == null ? null : Number(l.ownership_percentage),
-      is_primary_unit: l.is_primary_unit,
-      member_type: l.member_type,
-    }))
-    .filter((l) => l.member && l.unit && members.has(l.member));
+  const links: BillableLink[] = billableLinksOf(linkRows, members);
   const charges: ChargeRow[] = chargeRows.filter((c) => c.status !== "canceled").map((c) => ({ ...c, member: id(c.member)!, unit: id(c.unit), amount: c.amount == null ? null : Number(c.amount), amount_remaining: c.amount_remaining == null ? null : Number(c.amount_remaining) }));
   console.log(`   schedules=${schedules.filter((s) => s.status === "active").length}/${schedules.length} members=${members.size} links=${links.length} charges=${charges.length}`);
 
@@ -1240,12 +1227,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
     console.log("   QuickBooks leads this community: no charges generated, no credit applied, no late fees, no autopay, no reminders");
     return counts;
   }
-  const units: UnitFacts[] = unitRows.map((u) => ({
-    unitId: u.id,
-    label: String(u.unit_number ?? ""),
-    duesRateCents: u.dues_rate == null ? null : Math.round(Number(u.dues_rate) * 100),
-    weight: u.voting_weight == null ? null : Number(u.voting_weight),
-  }));
+  const units: UnitFacts[] = unitFactsOf(unitRows);
   const generated = await generate(org, schedules, funds, units, links, charges, counts);
   charges.push(...generated);
   const credited = await applyHeldCredit(org, funds, charges);

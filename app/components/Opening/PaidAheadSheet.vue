@@ -160,7 +160,7 @@ async function ask() {
               <AppInput v-model="r.home" :aria-label="'Home'" placeholder="12" list="paid-ahead-homes" autocomplete="off" />
               <div class="flex items-center gap-1"><span class="t-text-muted text-sm">$</span><AppInput v-model="r.amount" aria-label="Amount" inputmode="decimal" placeholder="420.00" /></div>
               <AppInput v-model="r.note" aria-label="Note" placeholder="Paid Dec 3" class="col-span-2 sm:col-span-1 order-last sm:order-none" />
-              <AppButton type="button" variant="ghost" size="icon-sm" aria-label="Remove this line" @click="removeRow(r)">
+              <AppButton type="button" variant="ghost" size="icon-sm" class="t-text-muted" aria-label="Remove this line" @click="removeRow(r)">
                 <Icon name="lucide:x" class="w-4 h-4" />
               </AppButton>
             </div>

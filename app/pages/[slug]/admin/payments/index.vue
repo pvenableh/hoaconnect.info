@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { navEntry } from "#core/shared/nav/registry";
-import type { HoaMember, HoaOrganization, PaymentRequest, PaymentSchedule } from "#core/types/directus";
+import type { HoaMember, HoaOrganization, PaymentRequest } from "#core/types/directus";
+import type { DuesGroup, ScheduleListRow } from "#core/shared/billing/schedule-group";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
-import { toast } from "vue-sonner";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import type { ChargeRow } from "#core/app/composables/useMoneyReads";
 import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 
 // nav-gate: admins, and every board seat (money:read).
-// New charges, recurring charges and Mark paid are admin-only on the server,
-// so `canWrite` hides them. Nobody cancels a charge directly: Ask to waive
+// New charges and Mark paid are admin-only on the server, so `canWrite` hides
+// them. Dues (recurring charges) are an admin's or the Treasurer's (money:bill,
+// `canBill`), set up in DuesWizard. Nobody cancels a charge directly: Ask to waive
 // (money:enter: admins and every board seat) sends it to the board for
 // approval, like spending (docs/spec-money-approvals.md). Corrections
 // (docs/spec-charge-corrections.md): Edit and Withdraw are an admin's
@@ -19,6 +20,9 @@ definePageMeta({
   layout: "auth",
 });
 const { isAdminOfCurrentDomain: canWrite } = useCurrentDomainAccess();
+const { can, load: loadCapabilities } = useCapabilities();
+onMounted(() => void loadCapabilities().catch(() => {}));
+const canBill = computed(() => canWrite.value || can("money:bill"));
 
 const { selectedOrgId } = await useSelectedOrg();
 // Reads and writes go through the server (money:read to read; schedule writes money:bill).
@@ -30,7 +34,9 @@ const { buildOrgPath } = useOrgNavigation();
 
 // `?tab=charges` and `?tab=reports` open there (the suggested prompts link to them).
 const linkedTab = useRoute().query.tab;
-const tab = ref<"collections" | "charges" | "recurring" | "reports">(linkedTab === "charges" || linkedTab === "reports" ? linkedTab : "collections");
+const tab = ref<"collections" | "charges" | "recurring" | "reports">(
+  linkedTab === "charges" || linkedTab === "recurring" || linkedTab === "reports" ? linkedTab : "collections",
+);
 const TABS = [
   { value: "collections", label: "Collections" },
   { value: "charges", label: "Charges" },
@@ -47,15 +53,15 @@ const sheet = ref<{ open: boolean; mode: ChargeSheetMode; charge: ChargeRow | nu
 const openSheet = (mode: ChargeSheetMode, charge: ChargeRow) => (sheet.value = { open: true, mode, charge });
 const requests = computed(() => charges.rows);
 
-const { data: scheduleRead, refresh: refreshSchedules } = await useAsyncData(
+const { data: scheduleRead, refresh: refreshSchedules, status: scheduleStatus } = await useAsyncData(
   `admin-schedules-${selectedOrgId.value}`,
   async () => {
-    if (!selectedOrgId.value) return { schedules: [] as PaymentSchedule[], quickbooksLeads: false };
+    if (!selectedOrgId.value) return { schedules: [], quickbooksLeads: false };
     return money.readSchedules(selectedOrgId.value, { limit: 200 });
   },
   { watch: [selectedOrgId], server: false }
 );
-const schedules = computed(() => scheduleRead.value?.schedules ?? []);
+const schedules = computed(() => (scheduleRead.value?.schedules ?? []) as unknown as ScheduleListRow[]);
 // While QuickBooks leads (docs/spec-quickbooks.md Decided 6) charges and
 // recurring charges are made there: no schedule editing here, and the
 // billing worker generates nothing for this community meanwhile.
@@ -225,26 +231,30 @@ const openNew = () => {
 // "+ New → New Charge" and Spotlight land here with ?new=charge.
 useCreateIntent("charge", openNew);
 
-const onSaved = async (kind: "charge" | "schedule") => {
+const onSaved = async () => {
   showNew.value = false;
-  if (kind === "schedule") {
-    await refreshSchedules();
-    tab.value = "recurring";
-  } else {
-    await Promise.all([charges.refresh(), refreshSummary()]);
-    deskVersion.value += 1;
-  }
+  await Promise.all([charges.refresh(), refreshSummary()]);
+  deskVersion.value += 1;
 };
 
-// --- Row actions --------------------------------------------------------
-const setScheduleStatus = async (s: PaymentSchedule, status: PaymentSchedule["status"]) => {
-  if (quickbooksLeads.value) return;
-  try {
-    await $fetch(`/api/org/money/schedules/${s.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, status } });
-    await refreshSchedules();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to update schedule");
-  }
+// --- Dues (docs/spec-payments-desk.md §4) -------------------------------
+const wizard = ref<{ open: boolean; edit: DuesGroup | null; oneHome: boolean; memberId: string | null }>({ open: false, edit: null, oneHome: false, memberId: null });
+const openWizard = (opts: { edit?: DuesGroup; oneHome?: boolean; memberId?: string } = {}) => {
+  wizard.value = { open: true, edit: opts.edit ?? null, oneHome: !!opts.oneHome, memberId: opts.memberId || null };
+};
+// "+ New → Set Up Dues" and Spotlight land here with ?new=dues.
+useCreateIntent("dues", () => {
+  tab.value = "recurring";
+  openWizard();
+});
+// New charge's Recurring switch: the same wizard, one home.
+const onRecurring = (memberId: string) => {
+  showNew.value = false;
+  openWizard({ oneHome: true, memberId });
+};
+const onDuesSaved = async () => {
+  await refreshSchedules();
+  tab.value = "recurring";
 };
 
 // --- Formatting ---------------------------------------------------------
@@ -292,27 +302,6 @@ const phoneLayout = usePhoneLayout();
 /** Bumped after a write, so the desk reads again. */
 const deskVersion = ref(0);
 const onRecorded = () => Promise.all([charges.refresh(), refreshSummary()]);
-
-// A schedule bills one member, or homes by its audience: the demo's dues read
-// "—" in the Member column when they bill every home.
-const scheduleWho = (r: any) => {
-  if (r.member) return memberName(r.member);
-  const units = r.audience?.units;
-  if (Array.isArray(units)) return units.length === 1 ? "1 home" : `${units.length} homes`;
-  return "Every home";
-};
-const scheduleColumns = [
-  { key: "member", label: "Member", sortable: true, value: scheduleWho },
-  { key: "title", label: "Title", sortable: true },
-  { key: "frequency", label: "Frequency", hideOnMobile: true },
-  { key: "next_due", label: "Next", sortable: true, hideOnMobile: true },
-  { key: "amount", label: "Amount", align: "right" as const, sortable: true, class: "tabular-nums" },
-  { key: "status", label: "Status", hideOnMobile: true },
-  { key: "actions", label: "Actions", align: "right" as const },
-];
-// On a phone the status shows, so a paused one never reads as live. A schedule
-// has no record of its own, so Pause, Resume and Cancel stay on its row.
-const schedulePhone = { primary: "title", trailing: "amount", status: "status", meta: ["member", "actions"] };
 
 // Summary chart on the Charges tab: one bar per status filter. Tapping a bar
 // filters the table to that status; tapping it again, or Clear filter, lifts it.
@@ -566,69 +555,16 @@ const TYPE_FILTERS = [
         <p v-if="quickbooksLeads" role="status" class="rounded-xl border p-3 text-sm t-text-muted" data-testid="schedules-quickbooks-leads">
           QuickBooks leads this community's invoices, so recurring charges are made and changed in QuickBooks. Nothing here bills while it does.
         </p>
-        <div class="ios-card overflow-hidden px-2 pb-2">
-          <AppDataTable
-            :columns="scheduleColumns"
-            :phone="schedulePhone"
-            :rows="schedules || []"
-            empty-title="No recurring charges"
-            empty-description="Set a charge to repeat and it will bill on its own from here."
-            empty-icon="lucide:repeat"
-          >
-            <template #cell-member="{ value }">
-              <span class="t-text">{{ value }}</span>
-            </template>
-            <template #cell-title="{ value }">
-              <span class="t-text">{{ value }}</span>
-            </template>
-            <template #cell-frequency="{ value }">
-              <span class="t-text-muted capitalize">{{ value }}</span>
-            </template>
-            <template #cell-next_due="{ value }">
-              <span class="t-text-muted">{{ fdate(value as string) }}</span>
-            </template>
-            <template #cell-amount="{ value }">
-              <span class="font-medium t-text">{{ currency(value as number) }}</span>
-            </template>
-            <template #cell-status="{ value }">
-              <span class="t-text-muted capitalize">{{ value }}</span>
-            </template>
-            <template #cell-actions="{ row }">
-              <div v-if="canWrite && !quickbooksLeads" class="flex items-center justify-end gap-2">
-                <AppButton
-                  v-if="row.status === 'active'"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Pause"
-                  title="Pause"
-                  @click="setScheduleStatus(row, 'paused')"
-                >
-                  <Icon name="lucide:pause" />
-                </AppButton>
-                <AppButton
-                  v-else-if="row.status === 'paused'"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Resume"
-                  title="Resume"
-                  @click="setScheduleStatus(row, 'active')"
-                >
-                  <Icon name="lucide:play" />
-                </AppButton>
-                <AppButton
-                  v-if="row.status !== 'canceled'"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Cancel"
-                  title="Cancel"
-                  @click="setScheduleStatus(row, 'canceled')"
-                >
-                  <Icon name="lucide:x" />
-                </AppButton>
-              </div>
-            </template>
-          </AppDataTable>
-        </div>
+        <DuesRecurringList
+          :org-id="selectedOrgId"
+          :schedules="schedules"
+          :can-bill="canBill"
+          :quickbooks-leads="quickbooksLeads"
+          :loading="scheduleStatus === 'idle' || scheduleStatus === 'pending'"
+          @setup="openWizard()"
+          @edit="(g: DuesGroup) => openWizard({ edit: g })"
+          @changed="refreshSchedules()"
+        />
       </template>
 
       <!-- Reports tab -->
@@ -740,7 +676,17 @@ const TYPE_FILTERS = [
     <PaymentChargeCorrectionSheet v-model:open="sheet.open" :mode="sheet.mode" :charge="sheet.charge" :org-id="selectedOrgId" />
 
     <AppBottomSheet v-if="canWrite" v-model:open="showNew" title="New charge" size="lg">
-      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" @saved="onSaved" @cancel="showNew = false" />
+      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" @saved="onSaved" @recurring="onRecurring" @cancel="showNew = false" />
     </AppBottomSheet>
+
+    <DuesWizard
+      v-if="canBill"
+      v-model:open="wizard.open"
+      :org-id="selectedOrgId"
+      :edit="wizard.edit"
+      :one-home="wizard.oneHome"
+      :member-id="wizard.memberId"
+      @saved="onDuesSaved"
+    />
   </div>
 </template>

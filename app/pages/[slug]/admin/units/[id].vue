@@ -405,6 +405,9 @@ const headerDescription = computed(() => {
           </AppGroupedList>
         </section>
 
+        <!-- The home's monthly dues (dues by unit rate): money:read only -->
+        <DuesUnitRate v-if="canMoney" :org-id="selectedOrgId" :unit-id="unitId" />
+
         <!-- Open requests, oldest past their SLA first -->
         <section class="space-y-2" aria-label="Open requests" data-testid="unit-requests">
           <h2 class="type-meta px-4">Open requests</h2>
