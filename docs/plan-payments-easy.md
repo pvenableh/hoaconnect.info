@@ -349,6 +349,7 @@ page and the pay sheet in the spec.
 | 2.3 | Sonnet | 2.2, 1.5 | **Autopay card** on the payments page and offered once after a successful payment: method, scope, ceiling, next run with its amount; off in one tap. Signing up and every run write to the owner's history | Sign up, run through the worker in test mode, turn off | ☐ |
 | 2.4 | Sonnet | 2.0 | **My account**: a running ledger on screen (charge, payment, credit, fee waived, balance), filters for unit, fund and year; statement for any year; a server-made receipt PDF per payment; a year-end statement | Ledger's closing balance equals the statement's and the books check's | ☐ |
 | 2.5 | Sonnet | 2.0 | Notices by email and push, in the community's branding: a charge was posted (with a Pay button), payment received (with the split), on its way, failed, autopay in three days. Each can be turned off by the owner except failure | Each arrives in the test inbox; wording follows button-type-case-system | ☐ |
+| 2.7 | Sonnet | 2.4 | **Three balance lines** (§13 F). The owner's balance reads as: what is posted, payments on their way, and money received but not yet applied. While QuickBooks leads, the first line says "as of" the last sync. Ask the HOA answers a balance question from the same route, with the same three lines and the same date | The page, the statement and an Ask the HOA answer give the same three numbers | ☐ |
 | 2.6 | Opus | all | Review; browser walk as owner, multi-unit owner, representative and tenant, light and dark, 375px and 1280px; route-specific checks | Clean | ☐ |
 
 ### Phase 3 — Pay from a letter or an email, no account
@@ -359,6 +360,7 @@ page and the pay sheet in the spec.
 | 3.1 | Opus | 3.0 | Token module (pure, tested) and `GET/POST /api/pay/[token]`: reads the bill through the quote, creates the intent for that household only. Refuses demo, Records level, QuickBooks-led and switched-off communities | Tampered, expired and revoked tokens refused; no member data beyond unit label and lines | ☐ |
 | 3.2 | Sonnet | 3.1 | Public page `/pay/[token]`: the bill, Pay, receipt by email, then "Create your account to turn on autopay" | Paid from a fresh browser with no session | ☐ |
 | 3.3 | Sonnet | 3.1 | The link in every charge and reminder email; a QR code and the short link on the statement PDF and the launch letter (Phase 5) | Scanned from a printed statement at phone width | ☐ |
+| 3.5 | Opus | 3.1 | **Webhook guards** (§13 G). Every Stripe event id is recorded and a second delivery is a no-op before any handler runs; an event from a connected account is refused unless `event.account` is the account of the community named in its metadata (every owner payment is a direct charge since Decided 10, so every dues event carries one) | Replay test per event type; a mismatched account is refused and logged | ☐ |
 | 3.4 | Opus | all | Review, including the security review skill over the diff | Clean | ☐ |
 
 ### Phase 4 — The treasurer's and manager's desk
@@ -374,6 +376,10 @@ schedule fields as the spec finds needed (one script).
 | 4.3 | Sonnet | 4.0 | **Collections desk** replacing the Overview: this month billed, collected, rate; who is late in three stages (reminded, past grace, 60 days); per household: Send Reminder Now, Record Payment, Statement; select several to send statements or reminders in bulk | Numbers equal the books check; a bulk send of three statements arrives | ☐ |
 | 4.4 | Sonnet | 4.0 | Charges: bulk charge (pick homes, or all), a fine from a violation request as a charge, Issue a Credit (through approvals), Refund an online payment (Q8, through approvals, by line) | Each writes allocations the books check accepts | ☐ |
 | 4.5 | Sonnet | 4.0 | **Bank row to payment.** A deposit row with a confirmed name gets "Record as Payment": the record sheet opens with the household, amount, date and method filled and the split proposed. Stripe payouts are stored and matched to bank rows, each showing the payments and funds inside it | A sample-bank cheque row becomes a payment in two taps; a payout row lists its payments | ☐ |
+| 4.7 | Sonnet | 4.1 | **The unit is the account** (§13 D). Every charge and every payment carries its unit (manual charges and `payment_transactions` do not today). On a sale the seller's link ends and their history is kept as it was; what is unpaid stays visible on the unit for the board. Whether the buyer owes it is the board's call, not the app's | A unit sold mid-month keeps the seller's rows unchanged; aging by unit equals aging by household in total | ☐ |
+| 4.8 | Sonnet | 4.5 | **Unidentified money and the clearing check** (§13 B, C). A deposit nobody can name is recorded as received with no household and no allocation, listed under "Needs a name", and assigned later through the record sheet. Books check rule: for every Stripe payout, payments in it, less Stripe's fees, the application fee, refunds and returns, equal the payout to the cent (direct charges, Decided 10) | An unnamed check is recorded, then assigned; a payout that does not add up is named by the check | ☐ |
+| 4.9 | Opus | 4.0 | **Late fees, interest and the order payments apply, by the governing documents** (§13 E, Decided 12). (a) Late-fee rule "the greater of a flat amount or a percent of each late installment". (b) **Interest, an option per community**, off by default: an annual rate, simple, on unpaid assessment amounts only (never on interest, late fees or costs), from the due date until paid; posted by the worker as its own `interest` lines and brought up to the day in every quote, so a payoff figure is exact. (c) A `collection_cost` charge type for collection costs and attorney's fees, entered by staff. (d) A new apply order, **interest, then late fees, then collection costs, then assessments**, alongside the three that exist; the pay sheet's "Pay a different amount" and the record sheet both say what a payment will cover in that order. (e) A state preset: choosing "Florida condominium" sets the greater of $25 or 5%, 18% a year unless the declaration says otherwise, and the order in (d); every value stays editable and the screen says to check the declaration. (f) A "Fees and interest that will post" list on the collections desk the day before, with Skip per row. The 4.0 spec reads § 718.116(3) and § 720.3085 from the statute itself before any number is hard-coded into a preset | Engine tests: greater-of; interest over a partial payment and a rate change; a $100 payment against interest, a late fee and principal lands in that order; the list matches what the worker posts; books check accepts interest and cost lines | ☐ |
+| 4.10 | Opus | 4.5, 4.8 | **Bookkeeper's pack** (§13 A). A monthly download for the outside bookkeeper, for QuickBooks Online, QuickBooks Desktop or anything else: one row per allocation (payout, settled date, how it was paid, unit, fund, assessment, class name, gross, fee, net, reference), a payout summary that returns to zero, and a separate list of what is not settled (on its way, failed, disputed, unidentified). Fund-to-class names are set once in Setup. A `bookkeeper` grant lets an outside firm download the pack and post reports, and nothing else. Hidden while QuickBooks leads | A payment split across Operating and an assessment exports two gross lines and one fee line; the summary ends at $0.00; the grant cannot record, waive or see bank controls | ☐ |
 | 4.6 | Opus | all | Review; browser walk as admin, treasurer seat, manager with and without the `billing` grant | Clean | ☐ |
 
 ### Phase 5 — Switching and launch (PayHOA's rollout, done better)
@@ -622,6 +628,34 @@ tap count in the Shipped section. Targets:
    destination charges are revised in 2.2a (Opus). spec-payments-owner D-2 to
    D-17 are adopted as recommended.
 
+11. **Open: restricted funds in one payment** (§13 H). Recommendation: keep
+    one bill and one Pay; Phase 6's routed payouts put each fund's money in its
+    own account. If the law for a community's state requires that reserve or
+    assessment money never passes through the same balance as operating money,
+    a per-community switch makes the one Pay tap two payments, one per account.
+    Package 6.0 checks the rule for Florida from the statute before 6.1 starts.
+    Not yet answered by Peter.
+
+12. **Interest on late amounts: an option per community** (Peter, 2026-12-12),
+    off by default. Built in 4.9. From Peter's research on Fla. Stat.
+    § 718.116(3) (the 4.0 spec confirms each point from the statute's text
+    before a preset is built):
+    - Condominium associations charge interest from the due date until paid,
+      at the declaration's rate, or 18% a year if it gives none.
+    - Interest is simple: on unpaid assessment amounts, not on earlier
+      interest or late fees, unless the declaration says otherwise.
+    - The administrative late fee needs the declaration or bylaws to allow it
+      and is capped at the greater of $25 or 5% of each late installment.
+    - **A payment must be applied to interest first, then late fees, then
+      collection costs and attorney's fees, then the assessment**, whatever the
+      owner writes on the check.
+
+    What this changes: the app's default order today puts assessments before
+    fees, the reverse of that rule, so a Florida condominium needs the new
+    order in 4.9 before it collects late money through the app. Homeowners'
+    associations fall under a different chapter (720); the spec checks it
+    separately.
+
 ## 11. Kickoff prompt for the conductor
 
 Open a new session in this repo, set its model to Opus, then paste (this runs
@@ -781,3 +815,76 @@ Key used: `STRIPE_SECRET_KEY_TEST` (checked `sk_test_` before every run; `/balan
 - Docs ([Register domains](https://docs.stripe.com/payments/payment-methods/pmd-registration), [Account capabilities](https://docs.stripe.com/connect/account-capabilities)): **direct charges** → register on each connected account (API with `Stripe-Account`, not the Dashboard); **destination charges / separate charges and transfers** → register on the platform account; the domain must be registered for whichever account runs the charge. Works for both. Direct and `on_behalf_of` charges also need the wallet capability on the connected account. Our app (destination charges, no `on_behalf_of`) needs only the **platform** registration of each domain it serves wallets on (the main domain and each community subdomain/custom domain, each separately).
 
 **Verdict on Option A: YES, feasible in test mode** — manual payouts with `destination` to a chosen bank account worked on an account with four USD external accounts, fed by direct and destination charges. Build it with the platform adding accounts by API and our own ledger deciding the per-account amounts (Stripe cannot itemise a manual payout); confirm the Express-dashboard path for adding a second account and onboard one real Express test account before 6.2.
+
+---
+
+## 13. Reviewed: the QuickBooks Bridge plan (2026-12-12)
+
+Source: `~/Projects/HOA Connect/# Plan: QuickBooks Bridge, Explicit Paym.md`.
+It was written without sight of this codebase: it names collections that do not
+exist (`payment_attempts`, `occupancies`, `close_snapshots`) and says there is
+no `pnpm typecheck`. Its ideas are judged here on their merits.
+
+### What the conductor does with this section
+
+The Phase 2 and Phase 4 specs were written before these packages existed.
+Before any build package starts:
+
+1. **4.0b (Opus):** amend `docs/spec-payments-desk.md` for 4.7 to 4.10, and
+   fold every field they need into `scripts/add-desk-fields.ts` so Phase 4
+   still has **one** schema apply: the unit on `payment_transactions` and on
+   manual charges; a payment with no household (unidentified); the interest
+   rate and switch; the `interest` and `collection_cost` charge types; the new
+   apply order as an `allocation_order` choice; fund class names for the pack;
+   the `bookkeeper` grant.
+2. **2.0b (Opus):** amend `docs/spec-payments-owner.md` for 2.7, and so that
+   the pay sheet's "what this covers" text follows the community's apply order.
+3. 3.5 joins the Phase 3 spec when 3.0 is written.
+
+### Adopted
+
+| | Idea | Where it went |
+|---|---|---|
+| A | A CSV posting pack for the outside bookkeeper, one row per allocation, fees apart, payouts returning to zero. Works for QuickBooks Online and Desktop with no Intuit approval | 4.10 |
+| B | Payout clearing returns to $0.00 | 4.8, as a books-check rule |
+| C | Unidentified deposits stay unmatched with no allocation | 4.8 |
+| D | Unit-first accounts that survive a sale; history frozen, never rewritten | 4.7 |
+| E | Late fee as "greater of flat or percent"; preview before posting | 4.9; interest is Decided 12 |
+| F | Balance shown as posted, since, and pending; AI answers from the same source | 2.7 |
+| G | Stripe event-id dedupe and an `event.account` check | 3.5 |
+| H | No commingling of restricted funds | Open decision 11; Phase 6 is the answer |
+| — | A firm role with export rights and no money rights | 4.10's `bookkeeper` grant |
+
+### Already built
+
+- Gross credit with the fee apart (Phase 1, `convenience_fee`).
+- ACH on its way shown apart from settled, and never charged a late fee or
+  reminded while it clears (1.4, 1.9).
+- One charge origin per community: the QuickBooks lead lock.
+- Rails in one model (`method`: online, check, ach, cash, money order, wire).
+- Late fees off by default, settings per community, waivers as their own
+  approved records.
+- No Stripe Billing for dues; bank shown first; no percentage platform fee
+  (Decided 2).
+- Raw-body signature check and a test/live mode check on the webhook.
+
+### Not adopted, and why
+
+- **QuickBooks as the only ledger for every community.** Self-managed boards
+  have no bookkeeper; for them the app's own rows are the record. Where
+  QuickBooks leads, the mirror already defers to it.
+- **Never apply a payment oldest-first.** Owners pay round amounts. The quote
+  shows exactly what a payment will cover before it is made, staff can edit
+  every line, and the order is a community setting. Refusing to apply would
+  leave money unposted.
+- **Block paying two funds in one checkout by default.** It contradicts one
+  bill, one Pay. See open decision 11.
+- **No Intuit connection until firms have closed months from the CSV.** The
+  read-only mirror is already built; the pack (4.10) now comes first for any
+  community without it, which is the same order the document wants.
+- **Month close with frozen snapshots.** Worth having later so a published
+  statement never changes, but it is a period-lock feature of its own and not
+  needed for the pack. Not in this plan.
+- Its collection names and its nine-collection data contract: the existing
+  collections already carry these facts.
+
