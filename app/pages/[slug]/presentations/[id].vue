@@ -168,6 +168,7 @@ const kindIcon = (kind: string) => (isSlideKind(kind) ? SLIDE_KINDS[kind].icon :
 
 <template>
   <main ref="stage" class="viewer" :class="{ 'viewer--full': isFullscreen }">
+    <!-- allow-page-h1: the full-screen presenter (layout: false) names the deck for screen readers only -->
     <h1 class="sr-only">{{ title }}</h1>
 
     <div v-if="loading" class="viewer__state">
