@@ -1518,3 +1518,6 @@ upload; a task swiped done with Undo; the settings hub, Organization › General
 - Fixed: phone photos over 4 MB are no longer refused. `fitPhoto` (`core/app/utils/photo-upload.ts`)
   redraws them to fit for receipts, documents, ideas, slides, decisions, the channel editor, support and
   the profile photo (`5e936948`, `4a02adbf`, `4d15b34c`).
+- Fixed: Payment settings (layout only), Branding and its email sender, SEO, Modules and Subscription
+  (the tab and `/settings/subscription`) are grouped rows with a sheet per group (`5b2dc99c`, `fa543d7d`,
+  `f568cb27`, `5ff65a24`, `9c72be8a`, `baf1e3dc`). `settings-boxes` 4 → 1 (the Reminders preview).
