@@ -59,6 +59,9 @@ export const homeTilesCacheKey = (orgId: string, userId: string) => `home-tiles:
 // back to "is there a window" (false on the server either way).
 const onClient = () => import.meta.client ?? typeof window !== "undefined";
 
+/** The read in flight (or done), for a caller that must wait for the account's answer. */
+let accountRead: Promise<void> = Promise.resolve();
+
 /**
  * The account's app_prefs, read once per session and shared. `null` until it
  * arrives, and stays `null` when the field is unavailable or the read fails
@@ -70,6 +73,8 @@ export function useAccountAppPrefs() {
   const settled = useState<boolean>("app-prefs:settled", () => false);
   /** Whose prefs these are, when a caller said. */
   const owner = useState<string | null>("app-prefs:owner", () => null);
+  /** The person's language (directus_users.language, the app's short code), from the same read. */
+  const language = useState<string | null>("app-prefs:language", () => null);
 
   /**
    * Read once per person. A caller that knows who is signed in passes them: a
@@ -84,6 +89,7 @@ export function useAccountAppPrefs() {
       // person's: adopt it rather than read twice.
       if (owner.value !== null) {
         prefs.value = null;
+        language.value = null;
         settled.value = false;
         pulled.value = false;
       }
@@ -92,10 +98,13 @@ export function useAccountAppPrefs() {
     if (pulled.value) return;
     pulled.value = true;
     const asked = owner.value;
-    $fetch<{ available?: boolean; prefs?: AppPrefs }>("/api/user/app-prefs")
+    accountRead = $fetch<{ available?: boolean; prefs?: AppPrefs; language?: string | null }>("/api/user/app-prefs")
       .then((res) => {
         if (owner.value !== asked) return;
-        if (res?.available) prefs.value = res.prefs ?? {};
+        if (res?.available) {
+          prefs.value = res.prefs ?? {};
+          language.value = res.language ?? null;
+        }
       })
       .catch(() => {
         // Signed out, offline, or the route is unavailable: the caches stand.
@@ -105,7 +114,10 @@ export function useAccountAppPrefs() {
       });
   }
 
-  return { prefs, settled, load };
+  /** Resolves once the current read has answered (at once when there is none). Never rejects. */
+  const ready = () => accountRead;
+
+  return { prefs, language, settled, load, ready };
 }
 
 function readCache(orgId: string, userId: string | null | undefined): SavedLayout | null {
