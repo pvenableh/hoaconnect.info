@@ -34,6 +34,8 @@
  * siblings. Same reason `<DirectorTrustBar>` is wrapped in the nav.
  */
 
+import { promptNoun, type AiPrompt } from "#core/shared/ai/prompts";
+
 const props = withDefaults(
   defineProps<{
     /** Pin to a record. Omit to follow the page's own AI context. */
@@ -69,6 +71,11 @@ const director = useDirectorLayer(scope);
 const {
   enabled,
   noticesOn,
+  proposalsOn,
+  resolved,
+  prompts,
+  loadPrompts,
+  runPrompt,
   hasEntity,
   scopeName,
   subjectName,
@@ -160,6 +167,24 @@ async function approveAll() {
 const bulkEligible = computed(() => pendingRows.value.filter((a) => !a.outbound).length);
 const outboundHeld = computed(() => pendingRows.value.filter((a) => a.outbound).length);
 
+// ── Common questions ─────────────────────────────────────────────────────────
+// One line, shut by default, remembered like the attention line. With the AI
+// on they go to the assistant; otherwise each runs its own resolver.
+const promptsId = useId();
+const promptsOpen = attentionOpen("prompts");
+const togglePrompts = () => setAttentionOpen("prompts", !promptsOpen.value);
+const noun = computed(() => promptNoun(resolved.value.entityType));
+/** The record's own answer to the picked question, shown under the chips. */
+const answered = ref<{ id: string; question: string; answer: string } | null>(null);
+function pickPrompt(p: AiPrompt) {
+  const fact = runPrompt(p);
+  answered.value = fact === null ? null : { id: p.id, question: p.text, answer: fact };
+}
+watch(
+  () => resolved.value.entityId,
+  () => (answered.value = null),
+);
+
 // ── Dismissible scope banner ─────────────────────────────────────────────────
 // Only the scope-mode invitation is dismissible. An entity heading is workspace
 // chrome — it says what the surface below is about — and hiding it would leave
@@ -183,6 +208,7 @@ onMounted(async () => {
   }
   hydrateDismissed();
   await Promise.all([
+    loadPrompts(),
     props.showNotices ? refreshNotices() : Promise.resolve(),
     actions.refreshPendingCount(),
     director.refreshEntityPending(),
@@ -201,9 +227,10 @@ watch(
 
 // The heading is the invitation to plan; notices and approvals are their own surface.
 const showHeading = computed(() => enabled.value && props.heading && (hasEntity.value || !bannerDismissed.value));
-const showApprovals = computed(() => noticesOn.value && props.showProposals && approvalsCount.value > 0);
+const showApprovals = computed(() => proposalsOn.value && props.showProposals && approvalsCount.value > 0);
 const showNoticeBlock = computed(() => noticesOn.value && props.showNotices && notices.value.length > 0);
-const showAny = computed(() => showHeading.value || showApprovals.value || showNoticeBlock.value);
+const showPrompts = computed(() => prompts.value.length > 0);
+const showAny = computed(() => showHeading.value || showApprovals.value || showNoticeBlock.value || showPrompts.value);
 </script>
 
 <template>
@@ -361,12 +388,12 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
                 </p>
                 <p v-if="n.description" class="text-xs t-text-muted truncate">{{ n.description }}</p>
               </div>
-              <div v-if="(n.actionLabel && n.actionRoute) || n.proposedAction" class="director-line__row-actions">
+              <div v-if="(n.actionLabel && n.actionRoute) || (proposalsOn && n.proposedAction)" class="director-line__row-actions">
                 <ActionButton v-if="n.actionLabel && n.actionRoute" icon="lucide:arrow-right" @click="openNotice(n)">
                   {{ n.actionLabel }}
                 </ActionButton>
                 <ActionButton
-                  v-if="n.proposedAction"
+                  v-if="proposalsOn && n.proposedAction"
                   :icon="proposingId === n.id ? 'lucide:loader-2' : 'lucide:wand-2'"
                   :loading="proposingId === n.id"
                   :disabled="proposingId === n.id"
@@ -390,6 +417,49 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
               {{ noticesExpanded ? "Show fewer" : `Show ${hiddenNoticeCount} more` }}
             </AppButton>
           </div>
+        </div>
+      </div>
+
+      <div v-if="showPrompts" class="director-line ios-card" :class="{ 'director-line--open': promptsOpen }" data-prompts-line>
+        <div class="director-line__bar">
+          <!-- allow-raw-button: the whole disclosure line, already a capsule -->
+          <button
+            type="button"
+            class="director-line__toggle"
+            :aria-expanded="promptsOpen"
+            :aria-controls="promptsId"
+            data-prompts-toggle
+            @click="togglePrompts"
+          >
+            <Icon name="i-lucide-message-circle-question" class="w-4 h-4 t-text-secondary shrink-0" aria-hidden="true" />
+            <span class="text-sm font-semibold t-text truncate">Common questions about this {{ noun }}</span>
+          </button>
+          <div class="director-line__actions">
+            <ActionButton
+              size="xs"
+              :icon="promptsOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+              :title="promptsOpen ? 'Hide questions' : 'Show questions'"
+              :aria-expanded="promptsOpen"
+              :aria-controls="promptsId"
+              @click="togglePrompts"
+            />
+          </div>
+        </div>
+        <div v-if="promptsOpen" :id="promptsId" class="director-line__body space-y-2 pb-1">
+          <div class="flex flex-wrap gap-1.5">
+            <ActionButton
+              v-for="p in prompts"
+              :key="p.id"
+              :pressed="answered?.id === p.id"
+              data-director-prompt
+              @click="pickPrompt(p)"
+            >
+              {{ p.text }}
+            </ActionButton>
+          </div>
+          <p v-if="answered" class="text-sm t-text-secondary" aria-live="polite" data-prompt-answer>
+            <span class="sr-only">{{ answered.question }} </span>{{ answered.answer }}
+          </p>
         </div>
       </div>
 

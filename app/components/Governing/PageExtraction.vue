@@ -25,6 +25,8 @@ const { getAuthUrl } = useDirectusFiles();
 const { storePage, readPage, proposeProvisions } = useGoverningDocs(toRef(props, "orgId"));
 const { open } = useGoverningPageRender();
 const { isPreviewingMember } = useViewAs();
+// Reading a scan is a model call: the draft surface's (the route refuses otherwise).
+const { can: canUseAi } = useAiAccess();
 const manages = computed(() => !!props.canManage && !isPreviewingMember.value);
 
 const rows = computed(() =>
@@ -160,12 +162,12 @@ const propose = async () => {
             <AppButton v-if="row.missing > 0" variant="outline" size="sm" :disabled="!!job" @click="prepare(row)">
               <Icon name="lucide:images" class="w-4 h-4 mr-1.5" /> {{ row.stored ? "Continue Preparing" : "Prepare Pages" }}
             </AppButton>
-            <AppButton v-if="row.unread.length" variant="outline" size="sm" :disabled="!!job" @click="read(row)">
+            <AppButton v-if="canUseAi('draft') && row.unread.length" variant="outline" size="sm" :disabled="!!job" @click="read(row)">
               <Icon name="lucide:scan-text" class="w-4 h-4 mr-1.5" /> Read {{ row.unread.length }} Scanned {{ row.unread.length === 1 ? "Page" : "Pages" }}
             </AppButton>
           </div>
         </div>
-        <p v-if="row.unread.length && !job" class="type-meta t-text-muted">
+        <p v-if="canUseAi('draft') && row.unread.length && !job" class="type-meta t-text-muted">
           Reading a scanned page uses the community's AI credits, one page at a time. The result is a draft to check against the page image.
         </p>
         <p v-if="lastRead?.source === row.source.id && !job" class="type-meta t-text-secondary" data-testid="governing-extraction-credits">

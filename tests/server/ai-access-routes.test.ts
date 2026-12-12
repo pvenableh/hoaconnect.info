@@ -40,6 +40,14 @@ let orgs: Record<string, Row>;
 let memberships: Row[];
 let orgReads: string[];
 let snapshotReads: number;
+let debits: Row[];
+let debitReads: Row[];
+let governingCalls: number;
+
+vi.mock("#core/server/utils/governing-access", () => ({ requireGoverningManage: async () => {} }));
+vi.mock("#core/server/utils/org-context", () => ({ requireOrgId: async (e: any) => e.__query.orgId }));
+vi.mock("#core/server/utils/governing-suggest", () => ({ suggestGoverningFlags: async () => (governingCalls += 1) }));
+vi.mock("#core/server/utils/governing-pages", () => ({ ocrSourcePage: async () => (governingCalls += 1) }));
 
 const owner = (org: string, extra: Row = {}): Row => ({
   id: `m-${org}`,
@@ -60,6 +68,9 @@ beforeEach(() => {
   modelAsked = 0;
   orgReads = [];
   snapshotReads = 0;
+  debits = [];
+  debitReads = [];
+  governingCalls = 0;
   orgs = { [A]: { modules: {}, feature_locks: null, ai_access: null }, [B]: { modules: {}, feature_locks: null, ai_access: null } };
   memberships = [owner(A)];
 
@@ -78,6 +89,10 @@ beforeEach(() => {
         return orgs[op.id];
       }
       if (op.collection === "hoa_organizations") return [{ name: "Sunrise" }];
+      if (op.collection === "ai_transactions") {
+        debitReads.push(op.query);
+        return debits;
+      }
       return [];
     },
   }));
@@ -87,7 +102,11 @@ beforeEach(() => {
     return Object.fromEntries(
       Object.entries(specs).map(([key, spec]) => [
         key,
-        spec.collection === "hoa_members" ? memberships.filter((m) => m.organization === spec.filter.organization?._eq) : [],
+        spec.collection === "hoa_members"
+          ? memberships.filter((m) => m.organization === spec.filter.organization?._eq)
+          : spec.collection === "hoa_organizations"
+            ? [orgs[spec.filter.id?._eq]].filter(Boolean)
+            : [],
       ]),
     );
   });
@@ -106,6 +125,7 @@ async function loadGates() {
   vi.stubGlobal("requireOrgComposeAccess", (await import("#core/server/utils/anthropic")).requireOrgComposeAccess);
   const access = await import("#core/server/utils/ai-access");
   vi.stubGlobal("requireAiAccess", access.requireAiAccess);
+  vi.stubGlobal("requireFeature", (await import("#core/server/utils/features")).requireFeature);
   vi.stubGlobal("requireAuthenticatedUser", async () => ({ userId: ME }));
   vi.stubGlobal("accessSnapshot", (await import("#core/server/utils/access-snapshot")).accessSnapshot);
   vi.stubGlobal("activeBoardMemberFrom", (await import("#core/server/utils/access-snapshot")).activeBoardMemberFrom);
@@ -248,6 +268,118 @@ describe("a null policy and the Director", () => {
       memberships = [row];
       const { requireAiAccess } = await loadGates();
       await expect(requireAiAccess(get(), "director", A)).rejects.toMatchObject({ data: { why: "role" } });
+    }
+  });
+});
+
+describe("the per-person monthly cap", () => {
+  const capped = (cap: number | null) => {
+    orgs[A]!.ai_access = { v: 1, member_monthly_credits: cap };
+  };
+
+  it("answers 402 once the caller's debits reach it, before any model call", async () => {
+    capped(100);
+    debits = [{ credits: 60 }, { credits: 40 }];
+    await loadGates();
+    await expect((await ask())(ev({ orgId: A, question: "What are the dues?" }))).rejects.toMatchObject({
+      statusCode: 402,
+      data: { error: "member_cap" },
+    });
+    expect(modelAsked).toBe(0);
+    // This person's, in this community, this month.
+    expect(debitReads[0]!.filter).toMatchObject({ organization: { _eq: A }, user: { _eq: ME }, type: { _eq: "debit" } });
+    expect(debitReads[0]!.filter.date_created._gte).toMatch(/-01T00:00:00\.000Z$/);
+  });
+
+  it("lets through someone under it, and what spends nothing", async () => {
+    capped(100);
+    debits = [{ credits: 99 }];
+    const { requireAiAccess } = await loadGates();
+    await expect(requireAiAccess(ev(), "ask", A, { spends: true })).resolves.toBeUndefined();
+    debits = [{ credits: 500 }];
+    await expect(requireAiAccess(ev(), "ask", A)).resolves.toBeUndefined();
+  });
+
+  it("reads nothing where no cap is set", async () => {
+    capped(null);
+    const { requireAiAccess } = await loadGates();
+    await requireAiAccess(ev(), "ask", A, { spends: true });
+    expect(debitReads).toEqual([]);
+  });
+});
+
+/** §2.12: the notices are arithmetic, so they stay when the assistant is off. */
+describe("notices without the AI", () => {
+  const get = () => ({ context: {}, __query: { orgId: A } }) as any;
+  const list = async () => (await import("#core/server/api/ai/notices/index.get")).default as any;
+  const propose = async () => (await import("#core/server/api/ai/notices/propose.post")).default as any;
+  const gates = async () => {
+    await loadGates();
+    vi.stubGlobal("isActiveBoardMember", async () => true);
+  };
+
+  it("with `ai` off and `attention` on the list answers and Propose is refused", async () => {
+    memberships = [boardMember(A)];
+    orgs[A]!.modules = { ai: false, attention: true };
+    await gates();
+    await expect((await list())(get())).resolves.toMatchObject({ notices: [] });
+    await expect((await propose())(ev({ orgId: A, noticeId: "n1" }))).rejects.toMatchObject({
+      statusCode: 403,
+      data: { ai: "notices", why: "feature_off" },
+    });
+  });
+
+  it("`attention` off hides the list", async () => {
+    memberships = [boardMember(A)];
+    orgs[A]!.modules = { attention: false };
+    await gates();
+    await expect((await list())(get())).rejects.toMatchObject({ statusCode: 403, data: { feature: "attention" } });
+  });
+});
+
+/** The governing routes that call a model are the draft surface's (P6 carry-over). */
+describe("governing model routes", () => {
+  const routes = {
+    "suggest-flags": async () => (await import("#core/server/api/governing/documents/[id]/suggest-flags.post")).default as any,
+    ocr: async () => (await import("#core/server/api/governing/pages/[id]/ocr.post")).default as any,
+  };
+
+  it.each(Object.keys(routes) as Array<keyof typeof routes>)("%s refuses someone outside the draft audience", async (name) => {
+    memberships = [boardMember(A)];
+    orgs[A]!.ai_access = { v: 1, audiences: { draft: [] } };
+    await loadGates();
+    vi.stubGlobal("getRouterParam", () => "x");
+    await expect((await routes[name]())({ context: {}, __query: { orgId: A } } as any)).rejects.toMatchObject({
+      statusCode: 403,
+      data: { ai: "draft", why: "not_in_audience" },
+    });
+    expect(governingCalls).toBe(0);
+
+    orgs[A]!.ai_access = null;
+    await (await routes[name]())({ context: {}, __query: { orgId: A } } as any);
+    expect(governingCalls).toBe(1);
+  });
+});
+
+describe("GET /api/ai/prompts", () => {
+  it("answers an owner with the AI off, reading no staff count", async () => {
+    orgs[A]!.modules = { ai: false };
+    await loadGates();
+    const read: string[] = [];
+    const real = (globalThis as any).readItemsBatch;
+    vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+      read.push(...Object.values(specs).map((s: any) => s.collection));
+      return real(specs);
+    });
+    const access = await import("#core/server/utils/access-snapshot");
+    vi.stubGlobal("batchWithAccessSnapshot", access.batchWithAccessSnapshot);
+    vi.stubGlobal("getHelperAreas", async () => []);
+    vi.stubGlobal("isRagConfigured", () => true);
+    const handler = (await import("#core/server/api/ai/prompts.get")).default as any;
+    const res = await handler({ context: {}, __query: { orgId: A } });
+    expect(res.prompts.map((p: any) => p.id)).toContain("my_balance");
+    for (const collection of ["payment_requests", "hoa_requests", "hoa_member_change_requests", "ai_doc_chunks"]) {
+      expect(read).not.toContain(collection);
     }
   });
 });

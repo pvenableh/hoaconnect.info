@@ -41,6 +41,7 @@ vi.mock("#core/server/utils/llm/provider", () => ({
 }));
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
 vi.stubGlobal("requireFeature", async () => {}); // feature on
+vi.stubGlobal("requireAiAccess", async () => {}); // may use it; the gate is ai-access-routes.test.ts
 vi.stubGlobal("createError", (e: any) => Object.assign(new Error(e.message), e));
 
 const adminAuth = await import("#core/server/utils/admin-auth");

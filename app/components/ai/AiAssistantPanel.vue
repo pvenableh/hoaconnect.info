@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { MAX_PROMPTS, type AiPrompt } from "#core/shared/ai/prompts";
 
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
 // the Channels panel). Read-only: it answers org-aware questions and drafts
@@ -18,7 +19,7 @@ const orgId = computed(() => selectedOrgId.value);
 
 const chat = useAiChat(orgId);
 const { summary, refresh: refreshCredits, buyPack } = useAiCredits(orgId);
-const { currentContext } = useAiContext();
+const { currentContext, currentRecord } = useAiContext();
 const { setRagAvailable } = useAiAwareness();
 const aiActions = useAiActions(orgId);
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
@@ -54,31 +55,24 @@ const TIERS = [
   { value: "standard", label: "Deep", hint: "Careful analysis of docs & rules" },
 ] as const;
 
-// Starter prompts, grounded in this org's real content (a real indexed document,
-// a governing rule, the latest announcement) — fetched on open. The chips double
-// as the capability hint: clicking one lands on actual data, teaching that the
-// assistant reads the association's documents. Falls back to a static set.
-const FALLBACK_SUGGESTIONS = [
-  "What's the latest announcement?",
-  "When is the next board meeting?",
-  "Draft a notice about upcoming maintenance",
-];
-const suggestions = ref<string[]>([...FALLBACK_SUGGESTIONS]);
+// Starter prompts (core/shared/ai/prompts): about the record on screen first,
+// then the community's. One the assistant cannot answer (a stored figure, a
+// page) runs its own resolver instead of spending credits on "I don't know".
+const { prompts, load: loadPrompts, forEntity, run: runPrompt, loadRole } = useAiPrompts();
+const suggestions = computed(() => {
+  const c = currentContext.value;
+  const entity = c.entityType ? { type: c.entityType, id: c.entityId, label: c.label, record: currentRecord.value } : null;
+  return [...forEntity(entity), ...prompts.value].slice(0, MAX_PROMPTS);
+});
+const pickSuggestion = (p: AiPrompt) => {
+  const fact = runPrompt(p, { model: "assistant", ask, leave: close });
+  // A record's own fact with no model to word it: the assistant has the record too.
+  if (fact !== null) ask(p.text);
+};
 
 async function loadSuggestions() {
-  if (!orgId.value) return;
-  try {
-    const res = await $fetch<{ suggestions: string[] }>("/api/ai/suggestions", {
-      query: {
-        orgId: orgId.value,
-        entityType: currentContext.value.entityType,
-        entityId: currentContext.value.entityId,
-      },
-    });
-    if (res?.suggestions?.length) suggestions.value = res.suggestions;
-  } catch {
-    /* keep the fallback set */
-  }
+  await loadRole();
+  await loadPrompts();
 }
 
 // Split assistant text into plain + citation segments so [Title §section] tokens
@@ -420,11 +414,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     <!-- allow-raw-button: a suggested prompt chip, already a capsule -->
                     <button
                       v-for="s in suggestions"
-                      :key="s"
+                      :key="s.id"
                       class="glass-btn-soft rounded-full px-3 py-1.5 text-sm t-text-secondary"
-                      @click="ask(s)"
+                      data-assistant-prompt
+                      @click="pickSuggestion(s)"
                     >
-                      {{ s }}
+                      {{ s.text }}
                     </button>
                   </div>
                 </div>

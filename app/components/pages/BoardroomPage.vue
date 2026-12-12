@@ -44,6 +44,9 @@ const orgId = computed(() => selectedOrgId.value || "");
 const { buildOrgPath } = useOrgNavigation();
 const { user } = useDirectusAuth();
 const layer = useDirectorLayer();
+// A seat outside the `director` audience reaches this page from the Board nav:
+// say why it is empty rather than showing a heading and nothing else.
+const { ready: aiReady } = useAiAccess();
 const room = useBoardroomSession(orgId);
 const minutes = useBoardroomMinutes(orgId);
 
@@ -231,6 +234,14 @@ watch(
     <p v-if="room.error.value" class="text-xs text-red-600 dark:text-red-400">
       {{ room.error.value }}
     </p>
+
+    <AppEmptyState
+      v-if="aiReady && !layer.enabled.value"
+      icon="lucide:gavel"
+      title="The Director isn't on for you"
+      description="Agendas, plans and minutes drafted by the assistant are limited to the people your community chose. An administrator can change who under Setup, Features."
+      data-boardroom-off
+    />
 
     <template v-for="part in parts" :key="part">
       <BoardroomLiveSessions v-if="part === 'live'" :sessions="otherLive" :busy="room.busy.value" @join="joinLive" />

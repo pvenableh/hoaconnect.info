@@ -16,7 +16,7 @@ export type FeatureKey =
   | "documents" | "files" | "rules" | "governing" | "directory" | "vendors" | "pets"
   | "vehicles" | "leases" | "payments" | "expenses" | "funds" | "financial_reports"
   | "email" | "board" | "channels" | "responsibilities" | "spaces" | "pages" | "security"
-  | "ai" | "ai_ask" | "ai_draft" | "ai_notices" | "ai_director";
+  | "attention" | "ai" | "ai_ask" | "ai_draft" | "ai_notices" | "ai_director";
 
 export interface FeatureLock {
   reason: string;

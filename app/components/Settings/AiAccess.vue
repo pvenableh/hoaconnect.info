@@ -36,6 +36,7 @@ interface View {
   policy: AiPolicy;
   counts: Record<AiGroup, number>;
   people: AiPerson[];
+  walletCredits: number | null;
 }
 const view = ref<View | null>(null);
 const failed = ref(false);
@@ -88,6 +89,36 @@ function toggle(surface: AiSurface, group: AiGroup) {
   queue = queue.then(() =>
     $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, audiences: { [surface]: next } } }).catch(async (e: any) => {
       toast.error(e?.data?.message || "Could not save who can use it");
+      await load();
+    }),
+  );
+}
+
+// ── Per-person monthly limit ────────────────────────────────────────────────
+const capInput = ref("");
+watch(
+  () => view.value?.policy.member_monthly_credits,
+  (cap) => (capInput.value = cap == null ? "" : String(cap)),
+  { immediate: true },
+);
+const walletLine = computed(() =>
+  view.value?.walletCredits == null ? "" : `The community has ${view.value.walletCredits.toLocaleString("en-US")} credits.`,
+);
+function saveCap() {
+  const current = view.value;
+  if (!current) return;
+  const text = String(capInput.value ?? "").trim();
+  const cap = text === "" ? null : Number(text);
+  if (cap !== null && (!Number.isInteger(cap) || cap < 0)) {
+    toast.error("Enter a whole number of credits, or leave it empty for no limit.");
+    return;
+  }
+  if (cap === current.policy.member_monthly_credits) return;
+  view.value = { ...current, policy: { ...current.policy, member_monthly_credits: cap } };
+  const orgId = props.orgId;
+  queue = queue.then(() =>
+    $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, member_monthly_credits: cap } }).catch(async (e: any) => {
+      toast.error(e?.data?.message || "Could not save the limit");
       await load();
     }),
   );
@@ -154,6 +185,19 @@ function onSaved(person: AiPerson) {
         </li>
       </AppGroupedList>
       <p class="type-meta px-4">Admins always have access. No choice here gives anyone more than their role allows.</p>
+    </section>
+
+    <section v-if="view" class="space-y-2" aria-labelledby="ai-access-limit">
+      <div class="px-4">
+        <h2 id="ai-access-limit" class="type-meta">Monthly limit per person</h2>
+      </div>
+      <form class="flex items-center gap-2" data-testid="ai-access-cap" @submit.prevent="saveCap">
+        <AppInput v-model="capInput" type="number" min="0" step="1" inputmode="numeric" placeholder="No limit" aria-label="Credits one person may use each month" class="max-w-48" />
+        <AppButton type="submit" variant="outline">Save</AppButton>
+      </form>
+      <p class="type-meta px-4">
+        Credits one person can use in a month. After that they get search instead. {{ walletLine }}
+      </p>
     </section>
 
     <section v-if="view" class="space-y-2" aria-labelledby="ai-access-people">

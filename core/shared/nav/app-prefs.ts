@@ -65,6 +65,8 @@ export interface DockPrefs {
 export interface AttentionPrefs {
   home?: boolean;
   hubs?: boolean;
+  /** The "Common questions about this…" line. */
+  prompts?: boolean;
 }
 
 /**
@@ -118,7 +120,7 @@ export interface AppPrefs {
 }
 
 /** What needs you opens on the dashboard; Worth a look stays one line on the hubs. */
-export const DEFAULT_ATTENTION_OPEN: Required<AttentionPrefs> = { home: true, hubs: false };
+export const DEFAULT_ATTENTION_OPEN: Required<AttentionPrefs> = { home: true, hubs: false, prompts: false };
 
 /** Names under the dock's icons: on unless a person turns them off (D1, operate-first Session 6). */
 export const DEFAULT_DOCK_NAMES = true;
@@ -200,6 +202,7 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
   if (isRecord(input.attention)) {
     if (typeof input.attention.home === "boolean") attention.home = input.attention.home;
     if (typeof input.attention.hubs === "boolean") attention.hubs = input.attention.hubs;
+    if (typeof input.attention.prompts === "boolean") attention.prompts = input.attention.prompts;
   }
   const shell: ShellPrefs = {};
   if (isRecord(input.shell)) {
@@ -223,6 +226,7 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   const attention: AttentionPrefs = { ...prefs.attention };
   if (attention.home === DEFAULT_ATTENTION_OPEN.home) delete attention.home;
   if (attention.hubs === DEFAULT_ATTENTION_OPEN.hubs) delete attention.hubs;
+  if (attention.prompts === DEFAULT_ATTENTION_OPEN.prompts) delete attention.prompts;
   const shell: ShellPrefs = { ...prefs.shell };
   if (shell.rail === DEFAULT_SHELL.rail) delete shell.rail;
   if (shell.list === DEFAULT_SHELL.list) delete shell.list;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { askDate } from "#core/shared/ai/ask";
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { projectOpensOnTimeline } from "#core/shared/projects/timeline";
@@ -64,7 +65,19 @@ const { setContext, clearContext } = useAiContext();
 watch(
   project,
   (p) => {
-    if (p) setContext({ entityType: "project", entityId: String(p.id), label: p.title || "Project" });
+    if (!p) return;
+    const tasks = (p as any).tasks as Array<{ title?: string | null; status?: string | null }> | undefined;
+    setContext({
+      entityType: "project",
+      entityId: String(p.id),
+      label: p.title || "Project",
+      // What this page already holds, for the suggested questions.
+      record: {
+        status: (p.status as string) || null,
+        due: p.due_date ? askDate(p.due_date) : null,
+        openTasks: tasks?.filter((t) => t.status !== "completed" && t.status !== "done").map((t) => t.title || "Untitled task"),
+      },
+    });
   },
   { immediate: true }
 );

@@ -11,6 +11,15 @@ export function refusedSurface(body: unknown): AiSurface | null {
   return data?.why && AI_SURFACES.includes(data.ai as AiSurface) ? (data.ai as AiSurface) : null;
 }
 
+/** A 402 body saying this person has used their monthly AI allowance. */
+export function isMemberCap(body: unknown): boolean {
+  const b = body as { error?: unknown; data?: { error?: unknown } } | null;
+  return b?.data?.error === "member_cap" || b?.error === "member_cap";
+}
+
+/** The surfaces a model call spends from: all off once the cap is reached. */
+export const SPENDING_SURFACES: readonly AiSurface[] = ["ask", "assistant", "draft", "director"];
+
 /**
  * `fetch`, reporting every refusal before the caller sees the response, so the
  * surface is already off when the caller's own error handling runs. `orgOf` is
@@ -21,6 +30,7 @@ export function watchAiRefusals(
   fetchImpl: typeof fetch,
   orgOf: () => string | null,
   onRefused: (orgId: string, surface: AiSurface) => void,
+  onCapped?: (orgId: string) => void,
 ): typeof fetch {
   return async (...args: Parameters<typeof fetch>) => {
     const orgId = orgOf();
@@ -30,6 +40,7 @@ export function watchAiRefusals(
       const surface = refusedSurface(await res.clone().json().catch(() => null));
       if (surface) onRefused(orgId, surface);
     }
+    if (res.status === 402 && orgId && isMemberCap(await res.clone().json().catch(() => null))) onCapped?.(orgId);
     return res;
   };
 }

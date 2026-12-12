@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { askDate } from "#core/shared/ai/ask";
 import { toast } from "vue-sonner";
 import { agendaItems, agendaText, type AgendaItem } from "#core/shared/meetings/agenda-order";
 import { meetingInputsToTimestamp, meetingTimestampToInputs } from "#core/shared/meetings/date-fields";
@@ -401,7 +402,16 @@ const { setContext: setAiFocus, clearContext: clearAiFocus } = useAiContext();
 watch(showModal, (open) => {
   if (open) void loadDecks();
   if (open && editingId.value) {
-    setAiFocus({ entityType: "meeting", entityId: editingId.value, label: form.title || "Meeting" });
+    setAiFocus({
+      entityType: "meeting",
+      entityId: editingId.value,
+      label: form.title || "Meeting",
+      record: {
+        when: form.meeting_date_date ? `${askDate(form.meeting_date_date)}${form.meeting_date_time ? ` at ${form.meeting_date_time}` : ""}` : null,
+        location: form.location || null,
+        agenda: form.agenda || null,
+      },
+    });
   } else {
     clearAiFocus();
   }

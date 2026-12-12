@@ -29,6 +29,7 @@ export type ModuleKey =
   | "spaces"
   | "pages"
   | "security"
+  | "attention"
   | "ai"
   | "ai_ask"
   | "ai_draft"
@@ -115,6 +116,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     description: "Admin and board tools, not member-facing.",
     modules: [
       { key: "channels", label: "Channels", description: "Internal chat for admins and board, with per-channel member invites." },
+      { key: "attention", label: "Worth a look", description: "Notices worked out from your records, like overdue items and stale requests. No AI and no credits." },
     ],
   },
   {

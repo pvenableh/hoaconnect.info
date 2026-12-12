@@ -645,8 +645,14 @@ describe("findUngatedAiRoute", () => {
     expect(findUngatedAiRoute("// requireAiAccess(event)\ngetLlmProvider();", route).hits).toHaveLength(1);
   });
 
+  it("wants `spends` on a gated route that calls a model, by any helper's name", () => {
+    expect(findUngatedAiRoute('await requireAiAccess(event, "ask", id); getLlmProvider();', route).hits).toHaveLength(1);
+    expect(findUngatedAiRoute("return ocrSourcePage(event, orgId, id);", elsewhere).hits).toHaveLength(1);
+  });
+
   it("passes a gated route, a reasoned marker and an unrelated route", () => {
-    expect(findUngatedAiRoute('await requireAiAccess(event, "ask", id); getLlmProvider();', route).hits).toHaveLength(0);
+    expect(findUngatedAiRoute('await requireAiAccess(event, "ask", id, { spends: true }); getLlmProvider();', route).hits).toHaveLength(0);
+    expect(findUngatedAiRoute('await requireAiAccess(event, "ask", id);', route).hits).toHaveLength(0);
     expect(findUngatedAiRoute("// allow-ai-access: a cron\nexport default 1;", route)).toEqual({ hits: [], allowed: 1 });
     expect(findUngatedAiRoute("// allow-ai-access:\nexport default 1;", route).hits).toHaveLength(1);
     expect(findUngatedAiRoute("export default 1;", elsewhere).hits).toHaveLength(0);

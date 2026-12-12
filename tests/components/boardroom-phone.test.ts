@@ -19,6 +19,7 @@ const planThis = vi.fn(async () => ({ planId: "p1" }));
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useAiAccess", () => ({ can: () => true, ready: ref(true) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ id: "u1" }) }));
 vi.stubGlobal("useDirectorLayer", () => ({

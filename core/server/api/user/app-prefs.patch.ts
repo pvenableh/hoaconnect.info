@@ -2,7 +2,7 @@
  * PATCH /api/user/app-prefs
  *
  * Merge a change into the signed-in user's workspace preferences
- * (`directus_users.app_prefs`). Body: `{ tint?: { on?, swatch? }, dock?: { names? }, attention?: { home?, hubs? }, shell?: { rail?, list? },
+ * (`directus_users.app_prefs`). Body: `{ tint?: { on?, swatch? }, dock?: { names? }, attention?: { home?, hubs?, prompts? }, shell?: { rail?, list? },
  * home?: { hinted?: true, ambient?: "waves" | "orbs" | "off", orgId?, tiles? },
  * timeZone?: string | null, language?: "en" | "es" | "fr" | "de" | null }`.
  *
