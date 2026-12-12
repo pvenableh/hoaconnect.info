@@ -39,8 +39,11 @@ import { findBoxes } from "./lib/audit-matchers";
  *
  * 2026-12-12 — **1**: Branding and its email sender are grouped rows; what is left
  * is the Reminders preview.
+ *
+ * 2026-12-12 — **0**: Reminders is grouped rows, a sheet per row, the preview
+ * and the next-24-hours check in sheets of their own.
  */
-const BASELINE = 1;
+const BASELINE = 0;
 
 const SCOPE = [
   /^app\/components\/Settings\//,
