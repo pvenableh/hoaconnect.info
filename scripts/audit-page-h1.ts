@@ -24,8 +24,9 @@ import { findPageH1s } from "./lib/audit-matchers";
  * 2026-11-28 (Apple platform session 6) — measured **40**.
  * 2026-12-11 (UX rollout W1.7) — **27**: a document's page is on `AppPageHeader`.
  * 2026-12-11 (UX rollout W2.4) — **24**: the three support pages are on `AppPageHeader`.
+ * 2026-12-11 (UX rollout W6.3) — **21**: Moderation is on `AppPageHeader` (−1).
  */
-const BASELINE = 22;
+const BASELINE = 21;
 
 runFileAudit({
   name: "page-h1",

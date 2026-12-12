@@ -51,8 +51,9 @@ const PUBLIC_SURFACE =
  * headings and link hovers stop being `text-white` on the light page.
  * 2026-12-11 (UX rollout W1.3) — **507**: the requests list's urgent tag is `text-destructive`.
  * 2026-12-11 (UX rollout W6.2) — **494**: the lease document link on profile approvals is `t-text-accent`.
+ * 2026-12-11 (UX rollout W6.3) — **489**: moderation rows drop five literal colours (−5 from W6.2's 494).
  */
-const BASELINE = 494;
+const BASELINE = 489;
 
 runFileAudit({
   name: "color-literals",

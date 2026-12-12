@@ -1,12 +1,27 @@
+<!--
+  ModerationQueue — "Reported comments" on the Moderation page
+  (docs/plan-ux-rollout.md 2.9 Queues, W6.3). A grouped list, open reports
+  first; a row opens the report's preview in a sheet (a centred dialog at the
+  desk). Hide and Keep are instant with a 6 s Undo and written after it
+  (./quick-actions.ts): on phones a swipe (Keep right, Hide left), at every
+  width the row's ⋯ and the sheet's buttons, and from 768 px the row's own
+  buttons as before.
+-->
 <script setup lang="ts">
 import type { CommentReport } from "#core/app/composables/useModeration";
+import type { SwipeAction } from "#core/app/composables/useSwipeRow";
+import { approvalAge } from "#core/shared/money/approval-order";
+import { useModerationQuickActions } from "./quick-actions";
 
 const { listReports, dismiss, actionHide } = useModeration();
 
 const reports = ref<CommentReport[]>([]);
 const loading = ref(true);
 const filter = ref<"open" | "all">("open");
-const busyId = ref<string | null>(null);
+const filterItems = [
+  { value: "open", label: "Open" },
+  { value: "all", label: "All" },
+];
 
 const REASON_LABELS: Record<string, string> = {
   vulgar: "Vulgar / offensive",
@@ -15,14 +30,8 @@ const REASON_LABELS: Record<string, string> = {
   off_topic: "Off-topic",
   other: "Other",
 };
-
 const STATUS_TONE: Record<string, "warn" | "info" | "neutral" | "good"> = { open: "warn", reviewed: "info", dismissed: "neutral", actioned: "good" };
-const STATUS_STYLE: Record<string, string> = {
-  open: "bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200",
-  reviewed: "bg-blue-50 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200",
-  dismissed: "t-bg-subtle t-text-muted",
-  actioned: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200",
-};
+const STATUS_WORDS: Record<string, string> = { open: "Open", reviewed: "Reviewed", dismissed: "Kept", actioned: "Acted on" };
 
 const load = async () => {
   loading.value = true;
@@ -39,6 +48,9 @@ const load = async () => {
 watch(filter, load);
 onMounted(load);
 
+const quick = useModerationQuickActions({ hide: (r) => actionHide(r), keep: (r) => dismiss(r), onCommitted: load });
+const shown = computed(() => quick.view(reports.value, filter.value));
+
 const stripHtml = (html?: string | null) => (html ? html.replace(/<[^>]*>/g, "").trim() : "");
 
 // Other people by the community's name for them, not their login's
@@ -49,116 +61,126 @@ const reporterName = (r: CommentReport) => {
   if (!p || typeof p === "string") return "A member";
   return nameOf(p as any, "A member");
 };
-
 const authorName = (r: CommentReport) => {
   const c = typeof r.comment === "object" ? r.comment : null;
   const a = c?.user_created;
   if (!a || typeof a === "string") return "Unknown";
   return nameOf(a as any, "Unknown");
 };
-
-const commentBody = (r: CommentReport) =>
-  typeof r.comment === "object" ? stripHtml(r.comment?.body) : "";
-
-const isHidden = (r: CommentReport) =>
-  typeof r.comment === "object" ? !!r.comment?.is_hidden : false;
-
-const onDismiss = async (r: CommentReport) => {
-  busyId.value = r.id;
-  try {
-    await dismiss(r);
-    await load();
-  } finally {
-    busyId.value = null;
-  }
-};
-
-const onHide = async (r: CommentReport) => {
-  busyId.value = r.id;
-  try {
-    await actionHide(r);
-    await load();
-  } finally {
-    busyId.value = null;
-  }
-};
+const commentBody = (r: CommentReport) => (typeof r.comment === "object" ? stripHtml(r.comment?.body) : "");
+const isHidden = (r: CommentReport) => (typeof r.comment === "object" ? !!r.comment?.is_hidden : false);
+const reasonLabel = (r: CommentReport) => REASON_LABELS[r.reason] || r.reason;
 
 const formatDate = (s?: string | null) =>
   s ? new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+
+const rowTitle = (r: CommentReport) => commentBody(r) || "(no text)";
+const rowMeta = (r: CommentReport) => [reasonLabel(r), authorName(r), approvalAge(r.date_created)].filter(Boolean).join(" · ");
+const rowStatus = (r: CommentReport) => {
+  if (r.status !== "open") return STATUS_WORDS[r.status] ?? r.status;
+  return isHidden(r) ? "Comment hidden" : undefined;
+};
+
+// The verbs. An open report whose comment is already hidden (another report
+// hid it) has only "Mark handled", which closes it as kept.
+const onHide = (r: CommentReport) => quick.hide(r);
+const onKeep = (r: CommentReport) => (isHidden(r) ? quick.keep(r, "Report marked handled") : quick.keep(r));
+
+const leading = (r: CommentReport): SwipeAction[] =>
+  r.status === "open"
+    ? [{ label: isHidden(r) ? "Mark handled" : "Keep", icon: "lucide:check", tone: "neutral", run: () => onKeep(r) }]
+    : [];
+const trailing = (r: CommentReport): SwipeAction[] =>
+  r.status === "open" && !isHidden(r) ? [{ label: "Hide", icon: "lucide:eye-off", tone: "danger", run: () => onHide(r) }] : [];
+const buttons = (r: CommentReport) => {
+  if (r.status !== "open") return [];
+  if (isHidden(r)) return [{ label: "Mark handled", variant: "outline" as const, run: () => onKeep(r), testid: "moderation-keep" }];
+  return [
+    { label: "Keep", variant: "ghost" as const, run: () => onKeep(r), testid: "moderation-keep" },
+    { label: "Hide comment", variant: "destructive" as const, run: () => onHide(r), testid: "moderation-hide" },
+  ];
+};
+
+// The preview sheet.
+const previewId = ref<string | null>(null);
+const previewing = computed(() => (previewId.value ? shown.value.find((r) => r.id === previewId.value) ?? null : null));
+const closePreview = () => (previewId.value = null);
+const sheetVerb = (verb: "hide" | "keep") => {
+  const r = previewing.value;
+  if (!r) return;
+  closePreview();
+  if (verb === "hide") onHide(r);
+  else onKeep(r);
+};
 </script>
 
 <template>
   <div class="space-y-4">
-    <!-- Filter -->
-    <div class="flex gap-1.5">
-      <button
-        v-for="opt in [{ key: 'open', label: 'Open' }, { key: 'all', label: 'All' }]"
-        :key="opt.key"
-        @click="filter = opt.key as 'open' | 'all'"
-        class="filter-pill"
-        :class="{ 'filter-pill--active': filter === opt.key }"
-      >{{ opt.label }}</button>
+    <AppTabLine v-model="filter" :items="filterItems" label="Which reports" />
+
+    <div v-if="loading" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading reported comments" /></div>
+
+    <div v-else-if="!shown.length" class="ios-card">
+      <AppEmptyState
+        icon="lucide:shield-check"
+        :title="filter === 'open' ? 'No open reports' : 'No reports'"
+        :description="filter === 'open' ? 'All clear. When a member reports a comment, it waits here for you.' : 'Reports on comments, open and resolved, show here.'"
+        size="sm"
+      />
     </div>
 
-    <div v-if="loading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
+    <AppSwipeList v-else class="ios-card overflow-hidden divide-y" data-testid="moderation-comments-list">
+      <ModerationReportRow
+        v-for="r in shown"
+        :key="r.id"
+        :title="rowTitle(r)"
+        :meta="rowMeta(r)"
+        :status="rowStatus(r)"
+        :quote="r.details ? `Reported by ${reporterName(r)}: “${r.details}”` : `Reported by ${reporterName(r)}`"
+        :leading="leading(r)"
+        :trailing="trailing(r)"
+        :buttons="buttons(r)"
+        :data-report="r.id"
+        @preview="previewId = r.id"
+      />
+    </AppSwipeList>
 
-    <div v-else-if="!reports.length" class="py-20 text-center">
-      <div class="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-3">
-        <Icon name="lucide:shield-check" class="w-7 h-7 text-emerald-500" />
+    <AppBottomSheet
+      :open="!!previewing"
+      title="Reported comment"
+      :description="previewing ? `${reasonLabel(previewing)} · ${formatDate(previewing.date_created)}` : undefined"
+      :confirm-discard="false"
+      size="md"
+      @update:open="(v: boolean) => { if (!v) closePreview(); }"
+    >
+      <div v-if="previewing" class="space-y-4" data-testid="moderation-preview">
+        <div class="flex flex-wrap items-center gap-2">
+          <AppStatusDot :tone="STATUS_TONE[previewing.status] || 'neutral'" :label="STATUS_WORDS[previewing.status] ?? previewing.status" />
+          <span v-if="isHidden(previewing)" class="type-meta inline-flex items-center gap-1">
+            <Icon name="lucide:eye-off" class="size-3" aria-hidden="true" />Comment hidden
+          </span>
+        </div>
+        <div class="rounded-xl t-bg-subtle p-3">
+          <p class="type-meta mb-1">Comment by <span class="t-text-secondary">{{ authorName(previewing) }}</span></p>
+          <p class="text-sm t-text whitespace-pre-line break-words">{{ commentBody(previewing) || "(no text)" }}</p>
+        </div>
+        <div class="space-y-1">
+          <p class="type-meta">Reported by <span class="t-text-secondary">{{ reporterName(previewing) }}</span></p>
+          <p v-if="previewing.details" class="text-sm t-text-secondary whitespace-pre-line">“{{ previewing.details }}”</p>
+          <p v-if="previewing.resolution_note" class="type-meta">Note: {{ previewing.resolution_note }}</p>
+        </div>
       </div>
-      <p class="t-text-muted">
-        {{ filter === "open" ? "No open reports — all clear." : "No reports." }}
-      </p>
-    </div>
-
-    <div v-else class="space-y-3">
-      <div v-for="r in reports" :key="r.id" class="ios-card p-5">
-        <div class="flex items-center gap-2 mb-2 flex-wrap">
-          <span class="inline-flex items-center gap-1 text-xs font-medium text-destructive">
-            <Icon name="lucide:flag" class="w-3 h-3" />
-            {{ REASON_LABELS[r.reason] || r.reason }}
-          </span>
-          <AppStatusDot :tone="STATUS_TONE[r.status] || 'neutral'" :label="r.status" class="capitalize" />
-          <span v-if="isHidden(r)" class="inline-flex items-center gap-1 text-[11px] t-text-muted">
-            <Icon name="lucide:eye-off" class="w-3 h-3" /> comment hidden
-          </span>
-          <span class="text-xs t-text-muted ml-auto">{{ formatDate(r.date_created) }}</span>
-        </div>
-
-        <p class="text-sm t-text-muted">
-          Reported by <span class="font-medium t-text-secondary">{{ reporterName(r) }}</span>
-        </p>
-        <p v-if="r.details" class="text-sm t-text-secondary mt-1 italic">"{{ r.details }}"</p>
-
-        <!-- Reported comment preview -->
-        <div class="mt-3 p-3 rounded-xl t-bg-subtle ring-1 ring-[var(--theme-border-light)]">
-          <p class="text-xs t-text-muted mb-1">
-            Comment by <span class="font-medium t-text-secondary">{{ authorName(r) }}</span>
-          </p>
-          <p class="text-sm t-text-secondary line-clamp-4">{{ commentBody(r) || "(no text)" }}</p>
-        </div>
-
-        <!-- Actions -->
-        <div v-if="r.status === 'open'" class="flex justify-end gap-2 mt-3">
-          <AppButton variant="ghost" size="sm" class="rounded-md" :disabled="busyId === r.id" @click="onDismiss(r)">
-            Dismiss
+      <template #footer>
+        <template v-if="previewing?.status === 'open'">
+          <AppButton variant="outline" data-testid="moderation-preview-keep" @click="sheetVerb('keep')">
+            {{ isHidden(previewing) ? "Mark handled" : "Keep" }}
           </AppButton>
-          <AppButton
-            v-if="!isHidden(r)"
-            variant="destructive"
-            size="sm"
-            class="rounded-md"
-            :disabled="busyId === r.id"
-            @click="onHide(r)"
-          >
-            <Icon v-if="busyId === r.id" name="lucide:loader-2" class="w-3.5 h-3.5 mr-1 animate-spin" />
+          <AppButton v-if="!isHidden(previewing)" variant="destructive" data-testid="moderation-preview-hide" @click="sheetVerb('hide')">
             Hide comment
           </AppButton>
-          <AppButton v-else variant="outline" size="sm" class="rounded-md" :disabled="busyId === r.id" @click="onDismiss(r)">
-            Mark handled
-          </AppButton>
-        </div>
-      </div>
-    </div>
+        </template>
+        <AppButton v-else variant="outline" @click="closePreview">Close</AppButton>
+      </template>
+    </AppBottomSheet>
   </div>
 </template>

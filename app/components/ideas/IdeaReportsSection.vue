@@ -15,7 +15,9 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { IdeaReport } from "#core/app/composables/useIdeas";
+import type { SwipeAction } from "#core/app/composables/useSwipeRow";
 import { MAX_HIDDEN_REASON_LENGTH, MAX_RESOLUTION_NOTE_LENGTH } from "#core/shared/ideas/records";
+import { approvalAge } from "#core/shared/money/approval-order";
 
 const props = withDefaults(defineProps<{ variant?: "moderation" | "board" }>(), { variant: "moderation" });
 const emit = defineEmits<{ changed: [] }>();
@@ -100,6 +102,35 @@ async function onHide(r: IdeaReport) {
     busyId.value = null;
   }
 }
+
+// The Moderation page's rows (docs/plan-ux-rollout.md W6.3): the row opens a
+// preview sheet; Keep (dismiss) and Hide each open their own sheet first (a
+// note; the reason the author is told), so on phones the swipes open those
+// sheets rather than acting at once, and the ⋯ and the desk's buttons do the same.
+const rowMeta = (r: IdeaReport) => [r.reasonLabel, r.reporter?.name || "A member", approvalAge(r.createdAt)].filter(Boolean).join(" · ");
+const rowStatus = (r: IdeaReport) => {
+  if (r.status !== "open") return STATUS_WORDS[r.status] ?? r.status;
+  return r.idea?.isHidden ? "Idea hidden" : undefined;
+};
+const canKeep = (r: IdeaReport) => r.status === "open" && r.canDismiss;
+const canHide = (r: IdeaReport) => r.status === "open" && !!r.idea && !r.idea.isHidden;
+const leading = (r: IdeaReport): SwipeAction[] =>
+  canKeep(r) ? [{ label: "Keep", icon: "lucide:check", tone: "neutral", opensSheet: true, run: () => onDismiss(r) }] : [];
+const trailing = (r: IdeaReport): SwipeAction[] =>
+  canHide(r) ? [{ label: "Hide", icon: "lucide:eye-off", tone: "danger", opensSheet: true, run: () => onHide(r) }] : [];
+const buttons = (r: IdeaReport) => [
+  ...(canKeep(r) ? [{ label: "Keep", variant: "ghost" as const, run: () => void onDismiss(r), testid: "idea-report-keep" }] : []),
+  ...(canHide(r) ? [{ label: "Hide idea", variant: "destructive" as const, run: () => void onHide(r), testid: "idea-report-hide" }] : []),
+];
+
+const previewId = ref<string | null>(null);
+const previewing = computed(() => (previewId.value ? reports.value.find((r) => r.id === previewId.value) ?? null : null));
+function sheetVerb(verb: "hide" | "keep") {
+  const r = previewing.value;
+  if (!r) return;
+  previewId.value = null;
+  void (verb === "hide" ? onHide(r) : onDismiss(r));
+}
 </script>
 
 <template>
@@ -155,35 +186,63 @@ async function onHide(r: IdeaReport) {
       />
     </div>
 
-    <div v-else class="space-y-3">
-      <article v-for="r in reports" :key="r.id" class="ios-card p-4 sm:p-5 space-y-2" :data-idea-report="r.id">
+    <AppSwipeList v-else class="ios-card overflow-hidden divide-y" data-testid="moderation-ideas-list">
+      <ModerationReportRow
+        v-for="r in reports"
+        :key="r.id"
+        :title="r.idea?.title || 'An idea since deleted'"
+        :meta="rowMeta(r)"
+        :status="rowStatus(r)"
+        :quote="r.details || undefined"
+        :leading="leading(r)"
+        :trailing="trailing(r)"
+        :buttons="buttons(r)"
+        :data-idea-report="r.id"
+        @preview="previewId = r.id"
+      />
+    </AppSwipeList>
+
+    <AppBottomSheet
+      :open="!!previewing"
+      title="Reported idea"
+      :description="previewing ? `${previewing.reasonLabel} · ${when(previewing.createdAt)}` : undefined"
+      :confirm-discard="false"
+      size="md"
+      @update:open="(v: boolean) => { if (!v) previewId = null; }"
+    >
+      <div v-if="previewing" class="space-y-4" data-testid="idea-report-preview">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-destructive/15 text-destructive">
-            <Icon name="lucide:flag" class="size-3" aria-hidden="true" />{{ r.reasonLabel }}
-          </span>
-          <span class="text-xs t-text-muted">{{ STATUS_WORDS[r.status] ?? r.status }}</span>
-          <span v-if="r.idea?.isHidden" class="inline-flex items-center gap-1 text-xs t-text-muted">
+          <span class="type-meta">{{ STATUS_WORDS[previewing.status] ?? previewing.status }}</span>
+          <span v-if="previewing.idea?.isHidden" class="type-meta inline-flex items-center gap-1">
             <Icon name="lucide:eye-off" class="size-3" aria-hidden="true" />Idea hidden
           </span>
-          <span class="text-xs t-text-muted ml-auto">{{ when(r.createdAt) }}</span>
         </div>
-        <p class="text-sm t-text">
-          <NuxtLink v-if="r.idea" :to="buildOrgPath(`/ideas/${r.idea.id}`)" class="font-medium hover:underline">{{ r.idea.title }}</NuxtLink>
-          <span v-else class="t-text-muted">An idea since deleted</span>
-        </p>
-        <p class="text-sm t-text-muted">
-          Reported by <span class="t-text-secondary">{{ r.reporter?.name || "A member" }}</span>
-        </p>
-        <p v-if="r.details" class="text-sm t-text-secondary whitespace-pre-line">{{ r.details }}</p>
-        <p v-if="r.resolution" class="text-xs t-text-muted">
-          {{ r.status === "dismissed" ? "Dismissed" : "Acted on" }}<template v-if="r.resolution.by"> by {{ r.resolution.by.name }}</template
-          ><template v-if="r.resolution.at"> · {{ when(r.resolution.at) }}</template><template v-if="r.resolution.note">: {{ r.resolution.note }}</template>
-        </p>
-        <div v-if="r.status === 'open'" class="flex justify-end gap-2 pt-1">
-          <AppButton v-if="r.canDismiss" variant="ghost" size="sm" :disabled="busyId === r.id" @click="onDismiss(r)">Dismiss</AppButton>
-          <AppButton v-if="r.idea && !r.idea.isHidden" variant="destructive" size="sm" :disabled="busyId === r.id" @click="onHide(r)">Hide idea</AppButton>
+        <div class="rounded-xl t-bg-subtle p-3">
+          <p class="type-card t-text break-words">{{ previewing.idea?.title || "An idea since deleted" }}</p>
+          <NuxtLink v-if="previewing.idea" :to="buildOrgPath(`/ideas/${previewing.idea.id}`)" class="type-meta t-text-accent hover:underline">Open the idea</NuxtLink>
         </div>
-      </article>
-    </div>
+        <div class="space-y-1">
+          <p class="type-meta">Reported by <span class="t-text-secondary">{{ previewing.reporter?.name || "A member" }}</span></p>
+          <p v-if="previewing.details" class="text-sm t-text-secondary whitespace-pre-line">{{ previewing.details }}</p>
+          <p v-if="previewing.resolution" class="type-meta">
+            {{ previewing.status === "dismissed" ? "Dismissed" : "Acted on" }}<template v-if="previewing.resolution.by"> by {{ previewing.resolution.by.name }}</template
+            ><template v-if="previewing.resolution.at"> · {{ when(previewing.resolution.at) }}</template><template v-if="previewing.resolution.note">: {{ previewing.resolution.note }}</template>
+          </p>
+        </div>
+      </div>
+      <template #footer>
+        <template v-if="previewing?.status === 'open' && (previewing.canDismiss || (previewing.idea && !previewing.idea.isHidden))">
+          <AppButton v-if="previewing.canDismiss" variant="outline" :disabled="busyId === previewing.id" data-testid="idea-preview-keep" @click="sheetVerb('keep')">Keep</AppButton>
+          <AppButton
+            v-if="previewing.idea && !previewing.idea.isHidden"
+            variant="destructive"
+            :disabled="busyId === previewing.id"
+            data-testid="idea-preview-hide"
+            @click="sheetVerb('hide')"
+          >Hide idea</AppButton>
+        </template>
+        <AppButton v-else variant="outline" @click="previewId = null">Close</AppButton>
+      </template>
+    </AppBottomSheet>
   </section>
 </template>
