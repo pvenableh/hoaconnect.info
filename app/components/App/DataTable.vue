@@ -709,3 +709,25 @@ const alignClass = (col: DataTableColumn<Row>) =>
   }
 }
 </style>
+
+<style>
+/* Full-bleed rows in a padded card. Callers set the table in a card with
+   `px-2` (on a wrapper, or on the table itself) to inset the text. That
+   padding sat outside the rows, so a row's hover fill and the header band
+   stopped 8px short of the card's rounded edges. From the table breakpoint up,
+   the inset moves into the first and last cells instead: the text stays put,
+   the fill runs edge to edge, and the card's overflow clips it to the corners.
+   Unscoped because the padded element is often the caller's wrapper. */
+@media (min-width: 640px) {
+  .px-2:has(> .data-table),
+  .data-table.px-2 {
+    padding-inline: 0;
+  }
+  :is(.px-2 > .data-table, .data-table.px-2) .data-table__scroll tr > :first-child {
+    padding-left: 1rem;
+  }
+  :is(.px-2 > .data-table, .data-table.px-2) .data-table__scroll tr > :last-child {
+    padding-right: 1rem;
+  }
+}
+</style>
