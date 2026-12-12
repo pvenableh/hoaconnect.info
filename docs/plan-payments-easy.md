@@ -354,6 +354,7 @@ Phase 2 status (the spec's §13 build order replaces the table above):
 | Package | Status |
 |---|---|
 | 2.1 | ☑ `5fdc342b`, `cb0d0e03`. Walked as the test owner at 375 and 1280, light and dark; a $630 test-card payment booked three lines. Handed on: the in-app "payment received" notice lists the bills in one sentence, not a line each (2.5, `payment-notify.ts`); `charge_ids` metadata passes Stripe's 500-character limit above about 13 charges (2.2a); Stripe Link's "Bank $5 back" tab shows under Card (2.2b); the page re-reads at 1.5, 5 and 12 seconds after paying instead of waiting for the booking (2.6 reviews) |
+| 2.2a | ☑ `88a20daf`, `8322dc1d` (Opus). Owner payments are direct charges on the connected account (D-1), booked through `planPayment` (D-60); `stripe_fee` is Stripe's cost alone, one test row restated; `charge_ids` split across metadata keys. Walked: card $550, bank $253 (application fee $0.98), saved card $125 through the route; books check 9/9. Handed on: the save switch (2.2b); `autopay-pass` still writes `charge_ids` as one key (2.3); wallet domains are not registered when a community verifies a custom domain, and the quote's `applicationFeeCents` still reports the old platform share (2.6). Walks need `stripe listen --api-key` with the platform test key, since the CLI's login is another account |
 
 ### Phase 3 — Pay from a letter or an email, no account
 
