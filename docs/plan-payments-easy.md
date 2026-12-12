@@ -841,6 +841,12 @@ Before any build package starts:
    the pay sheet's "what this covers" text follows the community's apply order.
 3. 3.5 joins the Phase 3 spec when 3.0 is written.
 
+Status (conductor, 2026-12-12): 4.0b ☑ `a92932d0` (desk D-36 to D-52, build
+order 4.1, 4.3, 4.2, 4.4a, 4.4b, 4.5a, 4.5b, 4.7, 4.9a, 4.9b, 4.8, 4.10, 4.6;
+still one schema apply). 2.0b ☑ `1de70170` (owner D-60 to D-66, 2.7 after 2.4),
+reconciled with 4.0b in `6f5b5e08`. D-41 (the statutes against Decided 12)
+waits for Peter.
+
 ### Adopted
 
 | | Idea | Where it went |
