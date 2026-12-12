@@ -117,7 +117,7 @@ const createViolation = async () => {
         @refresh="refresh"
       >
         <template v-if="canCreateViolation" #empty-actions>
-          <AppButton class="rounded-md" @click="openNew">New violation</AppButton>
+          <AppButton @click="openNew">New violation</AppButton>
         </template>
       </RequestsRequestQueue>
     </PageContainer>
@@ -155,8 +155,8 @@ const createViolation = async () => {
           </div>
         </form>
         <template #footer>
-          <AppButton type="button" variant="outline" class="rounded-md" @click="showNew = false">Cancel</AppButton>
-          <AppButton type="submit" form="new-violation-form" class="rounded-md" :disabled="creating">
+          <AppButton type="button" variant="outline" @click="showNew = false">Cancel</AppButton>
+          <AppButton type="submit" form="new-violation-form" :disabled="creating">
             {{ creating ? "Creating…" : "Create violation" }}
           </AppButton>
         </template>

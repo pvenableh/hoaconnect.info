@@ -290,6 +290,7 @@ const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") =
           <NuxtLink :to="buildOrgPath('/admin/units')" class="text-primary underline"
             >add units first</NuxtLink
           >.
+          <!-- allow-raw-button: a link inside the alert's sentence -->
           <button
             type="button"
             class="underline underline-offset-2 ml-1"

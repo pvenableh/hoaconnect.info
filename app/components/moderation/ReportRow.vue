@@ -30,6 +30,7 @@ const emit = defineEmits<{ preview: [] }>();
   <AppSwipeRow as="li" :label="props.title" :leading="leading" :trailing="trailing" data-testid="moderation-row">
     <div class="flex min-h-[3.25rem] items-center gap-3 py-1 pl-1.5 pr-1">
       <!-- allow-raw-button: the row itself opens the report's preview sheet -->
+      <!-- allow-shape: a full-row tap target, not a button shape -->
       <button
         type="button"
         class="min-w-0 flex-1 rounded-lg px-2.5 py-2 text-left ios-press"

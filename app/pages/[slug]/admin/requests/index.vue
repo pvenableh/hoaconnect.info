@@ -97,7 +97,7 @@ watch(
         @refresh="refresh"
       >
         <template #empty-actions>
-          <AppButton class="rounded-md" @click="showNew = true">New Request</AppButton>
+          <AppButton @click="showNew = true">New Request</AppButton>
         </template>
       </RequestsRequestQueue>
     </PageContainer>

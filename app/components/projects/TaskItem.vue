@@ -42,6 +42,7 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
 <template>
   <div :style="{ marginLeft: `${node.depth * 1.25}rem` }">
     <div class="group flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:t-bg-subtle transition-colors">
+      <!-- allow-raw-button: a round check-off circle, not a labelled action -->
       <button
         type="button"
         class="shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors"
@@ -57,6 +58,7 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
 
       <span v-if="!done" class="shrink-0 w-1.5 h-1.5 rounded-full" :style="{ backgroundColor: toneColor[priorityTone] }" />
 
+      <!-- allow-raw-button: the row's title opens the task -->
       <button type="button" class="flex-1 text-left min-w-0" @click="emit('open', node, $event)">
         <span class="text-sm t-text truncate" :class="done ? 'line-through t-text-muted' : ''">{{ node.title }}</span>
       </button>
@@ -74,15 +76,15 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
         </span>
       </div>
 
-      <button
+      <ActionButton
         v-if="node.depth < 2"
-        type="button"
-        class="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:t-bg-subtle"
-        aria-label="Add subtask"
+        size="xs"
+        class="opacity-0 group-hover:opacity-100 transition-all"
+        title="Add subtask"
         @click.stop="emit('add-subtask', node.id)"
       >
-        <Icon name="lucide:plus" class="w-3.5 h-3.5 t-text-muted" />
-      </button>
+        <template #icon><Icon name="lucide:plus" class="w-3.5 h-3.5" /></template>
+      </ActionButton>
     </div>
 
     <!-- Recurse into children -->

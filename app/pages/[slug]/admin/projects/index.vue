@@ -188,6 +188,7 @@ useHead({ bodyAttrs: { class: "" } });
         />
 
         <div v-else class="ios-card divide-y divide-[var(--theme-border-light)]">
+          <!-- allow-raw-button: a whole list row that opens the project -->
           <button
             v-for="p in filtered"
             :key="p.id"

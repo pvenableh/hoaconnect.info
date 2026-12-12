@@ -87,6 +87,7 @@ const submit = async () => {
     <div>
       <label class="block text-sm font-medium t-text-secondary mb-2">Type</label>
       <div class="flex flex-wrap gap-2">
+        <!-- allow-raw-button: a single-choice type picker, not an action -->
         <button
           v-for="t in types"
           :key="t.type"
@@ -172,8 +173,8 @@ const submit = async () => {
 
     <!-- Actions -->
     <div class="flex justify-end gap-2 pt-2">
-      <AppButton type="button" variant="ghost" class="rounded-md" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton type="submit" class="rounded-md" :disabled="!canSubmit || isSubmitting">
+      <AppButton type="button" variant="ghost" @click="emit('cancel')">Cancel</AppButton>
+      <AppButton type="submit" :disabled="!canSubmit || isSubmitting">
         <Icon v-if="isSubmitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         Submit request
       </AppButton>
