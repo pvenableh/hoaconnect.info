@@ -225,6 +225,8 @@ useCreateIntent("channel", () => {
           <div v-if="searching && !searchResults.length" class="px-3 py-2 text-xs t-text-muted">Searching…</div>
           <!-- allow-bare-empty: a search's no-match line inside the roster, not a page's empty state -->
           <p v-else-if="!searchResults.length" class="px-3 py-2 text-xs t-text-muted">No messages found.</p>
+          <!-- allow-shape: a message search result row -->
+          <!-- allow-raw-button: a message search result row -->
           <button
             v-for="r in searchResults"
             :key="r.id"

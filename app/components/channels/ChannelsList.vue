@@ -428,6 +428,8 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
               :key="channel.id"
               class="channel-row group"
             >
+              <!-- allow-shape: a channel row in the roster -->
+              <!-- allow-raw-button: a channel row in the roster -->
               <button
                 class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
                 :class="[
@@ -462,6 +464,8 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
               <span class="truncate">{{ row.name }}</span>
             </div>
             <div v-else-if="row.ch" class="channel-row group">
+              <!-- allow-shape: a channel row in the roster -->
+              <!-- allow-raw-button: a channel row in the roster -->
               <button
                 class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
                 :class="[
@@ -478,6 +482,7 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
                 <span v-if="unreadFor(row.ch)" class="channel-badge ml-auto">{{ unreadLabel(row.ch) }}</span>
                 <span v-else-if="row.ch.is_default" class="ml-auto type-meta t-text-muted">default</span>
               </button>
+              <!-- allow-raw-button: a hover action inside a channel row -->
               <button
                 v-if="props.isAdmin"
                 class="channel-row__action"
@@ -506,6 +511,8 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
                 <span class="truncate">{{ row.name }}</span>
               </div>
               <div v-else-if="row.ch" class="channel-row group">
+                <!-- allow-shape: a channel row in the roster -->
+                <!-- allow-raw-button: a channel row in the roster -->
                 <button
                   class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
                   :class="[
@@ -521,6 +528,7 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
                   </span>
                   <span v-if="unreadFor(row.ch)" class="channel-badge ml-auto">{{ unreadLabel(row.ch) }}</span>
                 </button>
+                <!-- allow-raw-button: a hover action inside a channel row -->
                 <button
                   v-if="props.isAdmin"
                   class="channel-row__action"
@@ -542,6 +550,8 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
           </div>
           <div class="space-y-0.5">
             <div v-for="channel in directChannels" :key="channel.id" class="channel-row group">
+              <!-- allow-shape: a channel row in the roster -->
+              <!-- allow-raw-button: a channel row in the roster -->
               <button
                 class="w-full flex items-center gap-2 px-3 py-1.5 text-left rounded-md transition-colors"
                 :class="[
@@ -596,6 +606,7 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
 
       <!-- Archived (collapsible) -->
       <div class="pt-1">
+        <!-- allow-raw-button: the Archived disclosure heading -->
         <button
           class="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium t-text-muted uppercase hover:t-text"
           @click="showArchived = !showArchived"
@@ -608,6 +619,8 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
           <span v-if="archivedLoaded && archived.length" class="ml-1 normal-case">({{ archived.length }})</span>
         </button>
         <div v-if="showArchived" class="space-y-0.5">
+          <!-- allow-shape: a channel row in the roster -->
+          <!-- allow-raw-button: a channel row in the roster -->
           <button
             v-for="channel in archived"
             :key="channel.id"

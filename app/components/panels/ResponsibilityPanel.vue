@@ -161,7 +161,7 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
     <template v-if="canAct && !phonePage" #actions>
       <DropdownMenu v-if="openHolders.length > 1">
         <DropdownMenuTrigger as-child>
-          <AppButton size="sm" class="rounded-md">
+          <AppButton size="sm">
             <Icon name="lucide:repeat" class="w-4 h-4 mr-1.5" />
             Hand Over
             <Icon name="lucide:chevron-down" class="w-3.5 h-3.5 ml-1" />
@@ -173,11 +173,11 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
           </DropdownMenuItem>
         </AppDropdownMenuContent>
       </DropdownMenu>
-      <AppButton v-else-if="openHolders.length === 1" size="sm" class="rounded-md" @click="startHandOver(openHolders[0]!)">
+      <AppButton v-else-if="openHolders.length === 1" size="sm" @click="startHandOver(openHolders[0]!)">
         <Icon name="lucide:repeat" class="w-4 h-4 mr-1.5" />
         Hand Over
       </AppButton>
-      <AppButton v-else size="sm" class="rounded-md" @click="startAssign">
+      <AppButton v-else size="sm" @click="startAssign">
         <Icon name="lucide:user-plus" class="w-4 h-4 mr-1.5" />
         Assign
       </AppButton>
@@ -208,7 +208,7 @@ const termSpan = (t: { from: string | null; to: string | null }) =>
       </DropdownMenu>
     </template>
     <template v-else-if="viewer.canEdit && job && retired && !phonePage" #actions>
-      <AppButton size="sm" variant="outline" class="rounded-md" @click="editing = true">Edit Job</AppButton>
+      <AppButton size="sm" variant="outline" @click="editing = true">Edit Job</AppButton>
     </template>
 
     <div v-if="!job && resource.pending" class="py-16 flex justify-center">

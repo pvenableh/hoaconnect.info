@@ -349,6 +349,7 @@ const jobClasses = (j: MapJob) => ({
   flex-direction: column;
   gap: 2px;
 }
+/* allow-shape: a holder row in the map rail, not a button face */
 .rmap-holder {
   display: flex;
   align-items: center;

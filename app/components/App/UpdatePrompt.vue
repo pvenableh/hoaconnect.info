@@ -46,21 +46,10 @@ const show = computed(() => updateAvailable.value && !dismissed.value);
           <p class="app-update-prompt__sub">Refresh to get the latest — v{{ version }}</p>
         </div>
         <div class="app-update-prompt__actions">
-          <button
-            type="button"
-            class="app-update-prompt__btn app-update-prompt__btn--primary"
-            @click="reloadForUpdate()"
-          >
-            Refresh
-          </button>
-          <button
-            type="button"
-            class="app-update-prompt__btn app-update-prompt__btn--ghost"
-            aria-label="Dismiss"
-            @click="dismissed = true"
-          >
+          <AppButton type="button" size="sm" @click="reloadForUpdate()">Refresh</AppButton>
+          <AppButton type="button" variant="ghost" size="sm" aria-label="Dismiss" @click="dismissed = true">
             Later
-          </button>
+          </AppButton>
         </div>
       </div>
     </Transition>
@@ -121,38 +110,6 @@ const show = computed(() => updateAvailable.value && !dismissed.value);
   flex-shrink: 0;
 }
 
-.app-update-prompt__btn {
-  border-radius: 9999px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  padding: 0.4375rem 0.875rem;
-  transition: transform var(--motion-fast, 160ms) var(--spring, ease),
-    background-color var(--motion-fast, 160ms) ease, opacity var(--motion-fast, 160ms) ease;
-}
-
-.app-update-prompt__btn:active {
-  transform: scale(0.96);
-}
-
-.app-update-prompt__btn--primary {
-  color: #fff;
-  background: var(--theme-accent-primary);
-}
-
-.app-update-prompt__btn--primary:hover {
-  background: var(--theme-accent-hover, var(--theme-accent-primary));
-}
-
-.app-update-prompt__btn--ghost {
-  color: var(--theme-text-secondary);
-  background: transparent;
-}
-
-.app-update-prompt__btn--ghost:hover {
-  color: var(--theme-text-primary);
-  background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
-}
-
 /* Spring up from below; the slide-over stack uses the same --spring curve. */
 .update-prompt-enter-active {
   transition: transform 420ms var(--spring),
@@ -176,9 +133,6 @@ const show = computed(() => updateAvailable.value && !dismissed.value);
   .update-prompt-enter-from,
   .update-prompt-leave-to {
     transform: translateX(-50%);
-  }
-  .app-update-prompt__btn:active {
-    transform: none;
   }
 }
 </style>

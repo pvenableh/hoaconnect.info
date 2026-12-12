@@ -124,6 +124,7 @@ const reset = () => {
       </form>
 
       <div v-if="props.examples && !answer && !asking && !error" class="mt-2.5 flex flex-wrap gap-1.5">
+        <!-- allow-raw-button: an example prompt chip, already a capsule -->
         <button
           v-for="ex in EXAMPLES"
           :key="ex"
@@ -165,6 +166,7 @@ const reset = () => {
         Nothing in the community's records matched this question.
       </p>
 
+      <!-- allow-raw-button: a text link under the answer -->
       <button type="button" class="text-xs underline t-text-muted" @click="reset">
         Ask something else
       </button>

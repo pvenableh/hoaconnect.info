@@ -284,7 +284,7 @@ const relationshipsOf = (r: GoverningSearchResult) => [...new Set(r.flags.map((f
         <ReuseFilters />
       </div>
       <template #footer>
-        <AppButton type="button" class="rounded-md" @click="showFilter = false">Show Results</AppButton>
+        <AppButton type="button" @click="showFilter = false">Show Results</AppButton>
       </template>
     </AppBottomSheet>
   </div>

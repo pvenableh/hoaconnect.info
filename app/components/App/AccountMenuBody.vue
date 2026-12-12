@@ -267,7 +267,7 @@ function openAssistant() {
   margin-block: -0.5rem;
   font-weight: 500;
   color: var(--theme-link-color);
-  border-radius: 0.375rem;
+  border-radius: var(--shape-pill);
 }
 .account-menu__link:hover {
   color: var(--theme-link-hover);
@@ -289,6 +289,7 @@ function openAssistant() {
   letter-spacing: 0;
 }
 
+/* allow-shape: a notification row in the menu, not a button face */
 .account-menu__note {
   display: flex;
   align-items: flex-start;
@@ -331,6 +332,7 @@ function openAssistant() {
   color: var(--theme-text-muted);
 }
 
+/* allow-shape: a full-width menu row */
 .account-menu__row {
   display: flex;
   align-items: center;

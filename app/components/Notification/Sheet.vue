@@ -404,14 +404,10 @@ const formatFullDate = (dateString: string | null | undefined): string => {
 
           <!-- Shared deep-link action (every type with a resolvable target) -->
           <div v-if="targetPath" class="mt-6 pt-6 border-t t-border-divider">
-            <button
-              @click="goToTarget"
-              class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white transition-opacity hover:opacity-90"
-              style="background: var(--theme-accent-primary)"
-            >
-              {{ ctaLabel }}
-              <Icon name="lucide:arrow-right" class="w-4 h-4" />
-            </button>
+            <AppButton @click="goToTarget">
+                {{ ctaLabel }}
+                <Icon name="lucide:arrow-right" class="w-4 h-4" />
+              </AppButton>
           </div>
         </div>
 

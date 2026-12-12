@@ -106,6 +106,7 @@ const showBody = ref(false);
             </div>
           </dl>
           <div v-if="bodyText" class="mt-1.5">
+            <!-- allow-raw-button: a text link under the action summary -->
             <button type="button" class="text-xs text-primary hover:underline" @click="showBody = !showBody">
               {{ showBody ? "Hide" : "Show" }} content
             </button>

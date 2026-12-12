@@ -196,8 +196,8 @@ const onDeleteTeam = async (t: Team) => {
             <p class="type-meta t-text-muted">A label for the requests this team looks after. It gives no access.</p>
           </div>
           <div class="flex justify-end gap-2">
-            <AppButton type="button" variant="outline" class="rounded-md" @click="showNew = false">Cancel</AppButton>
-            <AppButton type="submit" class="rounded-md" :disabled="!newName.trim() || busy">Create Team</AppButton>
+            <AppButton type="button" variant="outline" @click="showNew = false">Cancel</AppButton>
+            <AppButton type="submit" :disabled="!newName.trim() || busy">Create Team</AppButton>
           </div>
         </form>
       </AppBottomSheet>
@@ -218,7 +218,7 @@ const onDeleteTeam = async (t: Team) => {
             <option v-for="d in DOMAINS" :key="d" :value="d">{{ DOMAIN_LABELS[d] }}</option>
           </select>
         </div>
-        <AppButton class="rounded-md" :disabled="!newName.trim() || busy" @click="createTeam">
+        <AppButton :disabled="!newName.trim() || busy" @click="createTeam">
           <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Create
         </AppButton>
       </div>
@@ -262,9 +262,14 @@ const onDeleteTeam = async (t: Team) => {
               </span>
             </p>
           </div>
-          <button type="button" class="t-text-muted hover:text-red-600" :disabled="busy" @click="onDeleteTeam(t)">
-            <Icon name="lucide:trash-2" class="w-4 h-4" />
-          </button>
+          <ActionButton
+            size="xs"
+            variant="destructive"
+            icon="lucide:trash-2"
+            title="Delete team"
+            :disabled="busy"
+            @click="onDeleteTeam(t)"
+            />
         </div>
 
         <!-- Members -->
@@ -274,9 +279,14 @@ const onDeleteTeam = async (t: Team) => {
               {{ rowName(r) }}
               <span v-if="r.role === 'lead'" class="ml-1 text-[10px] font-medium text-amber-600 uppercase">Lead</span>
             </span>
-            <button type="button" class="t-text-muted hover:text-red-600" :disabled="busy" @click="onRemoveMember(r)">
-              <Icon name="lucide:x" class="w-4 h-4" />
-            </button>
+            <ActionButton
+              size="xs"
+              variant="destructive"
+              icon="lucide:x"
+              title="Remove from team"
+              :disabled="busy"
+              @click="onRemoveMember(r)"
+            />
           </li>
         </ul>
         <p v-else class="text-sm t-text-muted italic mt-3">No members yet.</p>
@@ -287,7 +297,7 @@ const onDeleteTeam = async (t: Team) => {
             <option value="">Add a member…</option>
             <option v-for="m in availableFor(t.id)" :key="m.id" :value="orgMemberUserId(m)">{{ personName(m) }}</option>
           </select>
-          <AppButton variant="outline" size="sm" class="rounded-md" :disabled="!pickUser[t.id] || busy" @click="onAddMember(t)">
+          <AppButton variant="outline" size="sm" :disabled="!pickUser[t.id] || busy" @click="onAddMember(t)">
             Add
           </AppButton>
         </div>

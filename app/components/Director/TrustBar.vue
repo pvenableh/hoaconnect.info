@@ -150,6 +150,7 @@ function reviewPending() {
 
 <template>
   <div ref="rootEl" class="relative shrink-0">
+    <!-- allow-raw-button: a tier dial ring, already a circle -->
     <button
       type="button"
       class="trustbar__trigger ios-press"
@@ -187,6 +188,7 @@ function reviewPending() {
           {{ nudge.reason }}
         </p>
 
+        <!-- allow-raw-button: a full-width notice row in the popover -->
         <button
           v-if="pendingCount > 0"
           type="button"
@@ -220,6 +222,7 @@ function reviewPending() {
                 {{ a.title || a.action_type }}
               </span>
               <span class="text-[10px] t-text-muted shrink-0">{{ timeAgo(a.date_created) }}</span>
+              <!-- allow-raw-button: a text link inside a dense activity row -->
               <button
                 v-if="canUndo(a)"
                 type="button"
@@ -300,6 +303,7 @@ function reviewPending() {
   gap: 12px;
 }
 
+/* allow-shape: a full-width notice row in the popover */
 .trustbar__pending {
   display: flex;
   align-items: center;

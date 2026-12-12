@@ -789,6 +789,7 @@ const getFileIcon = (file: DirectusFile): string => {
             class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-1"
           >
             <!-- Folders — allow-raw-button: a folder tile in the picker grid -->
+            <!-- allow-shape: a folder tile in the picker grid -->
             <button
               v-for="folder in browseFolders"
               :key="folder.id"
@@ -803,6 +804,7 @@ const getFileIcon = (file: DirectusFile): string => {
             </button>
 
             <!-- Files — allow-raw-button: a file tile in the picker grid -->
+            <!-- allow-shape: a file tile in the picker grid -->
             <button
               v-for="file in filteredFiles"
               :key="file.id"

@@ -480,15 +480,14 @@ const allComplete = computed(
                 {{ cat.name }}
               </option>
             </select>
-            <button
-              type="button"
-              @click="showNewCategoryInput = true"
-              class="text-sm text-primary hover:underline font-medium flex items-center gap-1"
+            <ActionButton
+              variant="primary"
+              icon="heroicons:plus"
               :disabled="isUploading"
+              @click="showNewCategoryInput = true"
             >
-              <Icon name="heroicons:plus" class="h-4 w-4" />
               Create New Category
-            </button>
+            </ActionButton>
           </div>
           <!-- New category input mode -->
           <div v-else class="space-y-2">
@@ -501,23 +500,23 @@ const allComplete = computed(
               @keydown.enter.prevent="handleCreateCategory"
             />
             <div class="flex gap-2">
-              <button
+              <AppButton
+                class="flex-1"
                 type="button"
                 @click="handleCreateCategory"
                 :disabled="creatingCategory || !newCategoryName.trim()"
-                class="flex-1 px-3 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm font-medium"
               >
                 <Icon v-if="creatingCategory" name="heroicons:arrow-path" class="h-4 w-4 animate-spin inline mr-1" />
                 {{ creatingCategory ? 'Creating...' : 'Create Category' }}
-              </button>
-              <button
+              </AppButton>
+              <AppButton
+                variant="outline"
                 type="button"
                 @click="showNewCategoryInput = false; newCategoryName = ''"
                 :disabled="creatingCategory"
-                class="px-3 py-2 t-bg-subtle border t-border rounded-lg hover:t-bg-alt transition-colors t-text-secondary text-sm font-medium"
               >
                 Cancel
-              </button>
+              </AppButton>
             </div>
           </div>
         </div>
@@ -650,16 +649,18 @@ const allComplete = computed(
           </div>
 
           <!-- Remove Button -->
-          <button
+          <AppButton
+            variant="ghost"
+            size="icon-sm"
+            class="t-text-muted hover:text-destructive hover:bg-destructive/15"
             v-if="queuedFile.status === 'pending' || queuedFile.status === 'error'"
             type="button"
             :aria-label="`Remove ${queuedFile.title}`"
             @click.stop="removeFromQueue(queuedFile.id)"
-            class="p-1.5 rounded-lg t-text-muted hover:text-destructive hover:bg-destructive/15 transition-colors"
             :disabled="isUploading"
           >
             <Icon name="heroicons:x-mark" class="h-5 w-5" />
-          </button>
+          </AppButton>
         </div>
       </div>
 

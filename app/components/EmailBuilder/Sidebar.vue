@@ -55,6 +55,8 @@ const filtered = computed(() => {
           <Icon :name="CATEGORY_ICON[cat] || 'lucide:box'" class="w-3.5 h-3.5" />
           {{ cat }}
         </p>
+        <!-- allow-shape: a block card in the palette -->
+        <!-- allow-raw-button: a block card in the palette -->
         <button
           v-for="b in blocks"
           :key="b.id"

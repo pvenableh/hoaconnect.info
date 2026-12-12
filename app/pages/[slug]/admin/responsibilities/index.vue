@@ -280,12 +280,12 @@ const emptyDescription = computed(() =>
           <span v-if="!asOfIsToday" class="type-meta text-warning">As of {{ registerDay(asOf) }}</span>
         </template>
         <template v-if="!phoneLayout" #actions>
-          <AppButton v-if="viewer.canEdit" variant="outline" class="rounded-md max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" @click="applyFlorida">
+          <AppButton v-if="viewer.canEdit" variant="outline" class="max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" @click="applyFlorida">
             <Icon name="lucide:list-plus" class="w-4 h-4 mr-1.5" />
             <span class="max-sm:hidden">Start from the Florida condominium list</span>
             <span class="sm:hidden">Florida list</span>
           </AppButton>
-          <AppButton variant="outline" class="rounded-md" as-child>
+          <AppButton variant="outline" as-child>
             <a :href="pdfHref" target="_blank" rel="noopener">
               <Icon name="lucide:file-down" class="w-4 h-4 mr-1.5" />
               Export PDF
@@ -297,7 +297,7 @@ const emptyDescription = computed(() =>
             :rows="register.rows"
             :set-visibility="reg.setVisibility"
           />
-          <AppButton v-if="viewer.canEdit" class="rounded-md" @click="creating = true">
+          <AppButton v-if="viewer.canEdit" @click="creating = true">
             <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
             New job
           </AppButton>
@@ -316,7 +316,7 @@ const emptyDescription = computed(() =>
 
       <AppEmptyState v-if="shown === 'grid' && emptyFocus" :title="emptyFocus.title" :description="emptyFocus.description" icon="lucide:filter-x" size="sm">
         <template #actions>
-          <AppButton variant="outline" size="sm" class="rounded-md" @click="showAll">Show All</AppButton>
+          <AppButton variant="outline" size="sm" @click="showAll">Show All</AppButton>
         </template>
       </AppEmptyState>
 
@@ -331,7 +331,7 @@ const emptyDescription = computed(() =>
           :key="o.value"
           variant="outline"
           size="sm"
-          class="rounded-md cursor-grab"
+          class="cursor-grab"
           draggable="true"
           @dragstart="startHolderDrag($event, o)"
         >
@@ -379,7 +379,7 @@ const emptyDescription = computed(() =>
               <span class="text-xs t-text-muted">{{ s.label }}</span>
             </AppButton>
           </AppStatBand>
-          <AppButton v-if="isFiltered" variant="outline" size="sm" class="rounded-md" @click="clear()">
+          <AppButton v-if="isFiltered" variant="outline" size="sm" @click="clear()">
             Clear filter
           </AppButton>
         </template>
@@ -485,7 +485,7 @@ const emptyDescription = computed(() =>
         <p v-else-if="register.pending && !register.total" class="type-meta t-text-muted">Loading…</p>
         <AppEmptyState v-else-if="!register.total" title="No jobs yet" :description="emptyDescription" icon="lucide:list-checks">
           <template v-if="viewer.canEdit" #actions>
-            <AppButton class="rounded-md" @click="creating = true">
+            <AppButton @click="creating = true">
               <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" />
               New job
             </AppButton>
@@ -493,7 +493,7 @@ const emptyDescription = computed(() =>
         </AppEmptyState>
         <AppEmptyState v-else-if="emptyFocus" :title="emptyFocus.title" :description="emptyFocus.description" icon="lucide:filter-x" size="sm">
           <template #actions>
-            <AppButton variant="outline" size="sm" class="rounded-md" @click="showAll">Show All</AppButton>
+            <AppButton variant="outline" size="sm" @click="showAll">Show All</AppButton>
           </template>
         </AppEmptyState>
         <ResponsibilitiesMap

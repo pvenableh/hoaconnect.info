@@ -227,10 +227,12 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
-            <button
+            <AppButton
               v-if="showApprovals"
               type="button"
-              class="inline-flex items-center gap-1.5 rounded-md border t-border px-3 py-1.5 text-xs font-medium t-text-secondary hover:t-text transition-colors ios-press"
+              variant="outline"
+              size="sm"
+              class="text-xs"
               :aria-expanded="approvalsExpanded"
               @click="toggleApprovals"
             >
@@ -240,14 +242,14 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
                 :name="approvalsExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
                 class="w-3 h-3"
               />
-            </button>
+            </AppButton>
 
             <!-- Drafting is a real model call now (P6), so the button says so
                  while it runs. Its steps land in the approvals chip beside it. -->
             <AppButton
               variant="outline"
               size="sm"
-              class="rounded-md shrink-0"
+              class="shrink-0"
               :disabled="planning"
               @click="planThis()"
             >
@@ -259,16 +261,14 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
               {{ planning ? "Drafting…" : "Draft a plan" }}
             </AppButton>
 
-            <button
+            <ActionButton
               v-if="!hasEntity"
-              type="button"
-              class="p-1 rounded-md t-text-muted hover:t-text transition-colors shrink-0"
+              size="xs"
+              icon="i-lucide-x"
               title="Dismiss"
-              aria-label="Dismiss"
+              class="shrink-0"
               @click="dismissBanner"
-            >
-              <Icon name="i-lucide-x" class="w-3.5 h-3.5" />
-            </button>
+            />
           </div>
         </div>
       </div>
@@ -291,6 +291,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
         data-attention-line
       >
         <div class="director-line__bar">
+          <!-- allow-raw-button: the whole disclosure line, already a capsule -->
           <button
             type="button"
             class="director-line__toggle"
@@ -390,6 +391,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
 
       <!-- Approvals: a chip on its own row when there is no heading to carry it. -->
       <div v-if="showApprovals" class="space-y-2">
+        <!-- allow-raw-button: a full-width disclosure card -->
         <button
           v-if="!showHeading && !showNoticeBlock"
           type="button"
@@ -427,9 +429,11 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
               v-if="bulkEligible > 1"
               class="flex items-center gap-2 flex-wrap pt-1"
             >
-              <button
+              <AppButton
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-md border t-border px-3 py-1.5 text-xs font-medium t-text-secondary hover:t-text transition-colors disabled:opacity-50 ios-press"
+                variant="outline"
+                size="sm"
+                class="text-xs"
                 :disabled="bulkBusy"
                 @click="approveAll"
               >
@@ -439,7 +443,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
                   :class="bulkBusy ? 'animate-spin' : ''"
                 />
                 Approve the {{ bulkEligible }} internal ones
-              </button>
+              </AppButton>
               <span v-if="outboundHeld" class="text-[11px] t-text-muted">
                 {{ outboundHeld }} that {{ outboundHeld === 1 ? "reaches" : "reach" }} residents
                 {{ outboundHeld === 1 ? "stays" : "stay" }} one at a time.

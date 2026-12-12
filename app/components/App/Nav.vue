@@ -583,7 +583,7 @@ const userAvatarUrl = computed(() => {
   background: transparent;
   border: 0;
   padding: 0 0.25rem;
-  border-radius: 0.375rem;
+  border-radius: var(--shape-pill);
   cursor: default;
   transition:
     color var(--motion-base, 240ms) ease,

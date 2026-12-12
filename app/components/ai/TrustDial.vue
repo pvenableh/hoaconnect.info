@@ -32,6 +32,7 @@ async function choose(next: number) {
     </div>
 
     <div class="flex items-center gap-1 rounded-full t-bg-subtle p-1">
+      <!-- allow-raw-button: an autonomy tier switch segment -->
       <button
         v-for="t in tiers"
         :key="t.tier"

@@ -37,6 +37,7 @@ const pills = computed(() =>
           Focused on {{ label || entityType }}
         </p>
       </div>
+      <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
       <button
         type="button"
         class="header-pill"
@@ -47,11 +48,13 @@ const pills = computed(() =>
       </button>
     </div>
     <div class="flex flex-wrap gap-2">
+      <!-- allow-raw-button: a suggested prompt chip -->
+      <!-- allow-pill: a prompt chip is a button, not a status pill -->
       <button
         v-for="p in pills"
         :key="p"
         type="button"
-        class="rounded-md border t-border px-3 py-1.5 text-xs t-text-secondary hover:t-bg transition-colors"
+        class="rounded-full border t-border px-3 py-1.5 text-xs t-text-secondary hover:t-bg transition-colors"
         @click="openWith(p)"
       >
         {{ p }}

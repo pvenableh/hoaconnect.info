@@ -129,13 +129,12 @@ const submit = async () => {
       >
         <Icon name="lucide:paperclip" class="w-3 h-3" />
         Attachment
-        <button
-          type="button"
-          class="t-text-muted hover:t-text"
+        <ActionButton
+          size="xs"
+          icon="lucide:x"
+          title="Remove attachment"
           @click="attachments = attachments.filter((a) => a !== id)"
-        >
-          <Icon name="lucide:x" class="w-3 h-3" />
-        </button>
+        />
       </span>
     </div>
 

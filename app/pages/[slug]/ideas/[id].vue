@@ -206,6 +206,7 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
 
           <!-- Photos: tap one to see them large, one at a time -->
           <div v-if="images.length" class="idea-photos grid gap-2" :class="images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
+            <!-- allow-shape: a photo thumbnail -->
             <AppButton
               v-for="(img, i) in images"
               :key="img.id"

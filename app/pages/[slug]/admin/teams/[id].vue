@@ -215,21 +215,20 @@ const projectMeta = (p: ProjectRow) => ((p.status as string) || "planning").repl
                 <AppButton
                   size="sm"
                   variant="outline"
-                  class="rounded-md text-xs"
+                  class="text-xs"
                   :disabled="busy"
                   @click="onToggleLead(r)"
                 >
                   {{ r.role === "lead" ? "Remove lead" : "Make lead" }}
                 </AppButton>
-                <button
-                  type="button"
-                  class="t-text-tertiary hover:text-red-600"
-                  :disabled="busy"
+                <ActionButton
+                  size="xs"
+                  variant="destructive"
+                  icon="lucide:x"
                   title="Remove from team"
+                  :disabled="busy"
                   @click="onRemove(r)"
-                >
-                  <Icon name="lucide:x" class="w-4 h-4" />
-                </button>
+            />
               </div>
             </li>
           </ul>

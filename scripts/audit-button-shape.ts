@@ -23,8 +23,9 @@ import { findButtonShapes } from "./lib/audit-matchers";
  * 2026-12-12 (glass shapes P1) — measured **267**, after the button
  * family became capsules. P5 sweeps them by folder; P7 takes the money folders.
  * 2026-12-12 (glass shapes P5a) — **223**: Homes and Work swept.
+ * 2026-12-12 (glass shapes P5b) — **131**: Community and shell swept.
  */
-const BASELINE = 223;
+const BASELINE = 131;
 
 runFileAudit({
   name: "button-shape",

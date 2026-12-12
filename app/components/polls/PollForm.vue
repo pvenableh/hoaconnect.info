@@ -76,19 +76,17 @@ const submit = async () => {
       <div class="space-y-2">
         <div v-for="(opt, idx) in options" :key="opt.id" class="flex items-center gap-2">
           <AppInput v-model="opt.label" :placeholder="`Option ${idx + 1}`" class="flex-1" />
-          <button
-            type="button"
-            class="t-text-muted hover:text-red-600 disabled:opacity-30"
+          <ActionButton
+            size="xs"
+            variant="destructive"
+            icon="lucide:x"
+            title="Remove option"
             :disabled="options.length <= 2"
             @click="removeOption(idx)"
-          >
-            <Icon name="lucide:x" class="w-4 h-4" />
-          </button>
+          />
         </div>
       </div>
-      <button type="button" class="mt-2 text-sm t-text-muted hover:t-text inline-flex items-center gap-1" @click="addOption">
-        <Icon name="lucide:plus" class="w-4 h-4" /> Add option
-      </button>
+      <ActionButton class="mt-2" icon="lucide:plus" @click="addOption">Add option</ActionButton>
     </div>
 
     <div class="grid grid-cols-2 gap-4">
@@ -119,8 +117,8 @@ const submit = async () => {
     </div>
 
     <div class="flex justify-end gap-2 pt-1">
-      <AppButton variant="ghost" class="rounded-md" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton class="rounded-md" :disabled="!canSubmit || submitting" @click="submit">
+      <AppButton variant="ghost" @click="emit('cancel')">Cancel</AppButton>
+      <AppButton :disabled="!canSubmit || submitting" @click="submit">
         <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         Publish poll
       </AppButton>

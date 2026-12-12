@@ -43,6 +43,7 @@ function hostName(s: BoardroomSession): string | null {
       Live now
     </h2>
     <div class="grid gap-2 sm:grid-cols-2">
+      <!-- allow-raw-button: a whole session card is the control -->
       <button
         v-for="s in sessions"
         :key="s.id"

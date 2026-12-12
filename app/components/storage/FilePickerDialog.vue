@@ -232,17 +232,23 @@ function thumbUrl(f: StorageFile, size = 160) {
 
       <!-- tabs -->
       <div class="flex items-center gap-1 rounded-lg bg-muted p-1 text-sm">
+        <!-- allow-shape: a segment of the source switch -->
+        <!-- allow-raw-button: a segment of the source switch -->
         <button
           v-if="access?.canBrowseLibrary"
           class="flex-1 rounded-md px-3 py-1.5 font-medium transition"
           :class="tab === 'library' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'"
           @click="tab = 'library'"
         >Library</button>
+        <!-- allow-shape: a segment of the source switch -->
+        <!-- allow-raw-button: a segment of the source switch -->
         <button
           class="flex-1 rounded-md px-3 py-1.5 font-medium transition"
           :class="tab === 'mine' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'"
           @click="tab = 'mine'"
         >My uploads</button>
+        <!-- allow-shape: a segment of the source switch -->
+        <!-- allow-raw-button: a segment of the source switch -->
         <button
           class="flex-1 rounded-md px-3 py-1.5 font-medium transition"
           :class="tab === 'upload' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'"
@@ -259,6 +265,8 @@ function thumbUrl(f: StorageFile, size = 160) {
         <nav v-if="tab === 'library' && breadcrumb.length" class="flex items-center gap-1 text-xs text-muted-foreground">
           <template v-for="(c, i) in breadcrumb" :key="c.id">
             <Icon v-if="i > 0" name="lucide:chevron-right" class="h-3 w-3 opacity-50" />
+            <!-- allow-shape: a breadcrumb segment, styled as a link -->
+            <!-- allow-raw-button: a breadcrumb segment, styled as a link -->
             <button class="rounded px-1 py-0.5 hover:bg-muted hover:text-foreground" @click="goCrumb(c.id)">{{ i === 0 ? "Files" : c.name }}</button>
           </template>
         </nav>
@@ -300,6 +308,8 @@ function thumbUrl(f: StorageFile, size = 160) {
           </div>
           <div v-else class="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3 md:grid-cols-4">
             <!-- folders (library only) -->
+            <!-- allow-shape: a folder tile in the picker grid -->
+            <!-- allow-raw-button: a folder tile in the picker grid -->
             <button
               v-for="folder in folders"
               :key="'f-' + folder.id"
@@ -310,6 +320,8 @@ function thumbUrl(f: StorageFile, size = 160) {
               <span class="line-clamp-2 text-xs font-medium">{{ folder.name }}</span>
             </button>
             <!-- files -->
+            <!-- allow-shape: a file tile in the picker grid -->
+            <!-- allow-raw-button: a file tile in the picker grid -->
             <button
               v-for="file in visibleFiles"
               :key="file.id"

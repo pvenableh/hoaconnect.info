@@ -20,17 +20,15 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
   <nav class="app-floors" :aria-label="`${title} pages`" data-app-floors @keydown="onListKeydown">
     <div class="app-floors__head">
       <h2 class="app-floors__title">{{ title }}</h2>
-      <button
+      <ActionButton
         v-if="collapsible"
-        type="button"
-        class="app-floors__collapse"
-        aria-label="Hide page list"
+        size="xs"
         title="Hide page list"
         data-floors-collapse
         @click="emit('collapse')"
-      >
-        <Icon name="lucide:panel-left-close" class="size-4" aria-hidden="true" />
-      </button>
+        >
+          <template #icon><Icon name="lucide:panel-left-close" class="size-4" aria-hidden="true" /></template>
+        </ActionButton>
     </div>
     <div v-for="group in groups" :key="group.id" :data-floor-group="group.id || undefined">
       <h3 v-if="group.label" class="app-floors__group">{{ group.label }}</h3>
@@ -75,14 +73,6 @@ const emit = defineEmits<{ select: [id: string]; collapse: [] }>();
 .app-floors__title {
   font-size: 0.9375rem;
   font-weight: 600;
-}
-.app-floors__collapse {
-  padding: 0.25rem;
-  border-radius: 0.375rem;
-  color: var(--muted-foreground);
-}
-.app-floors__collapse:hover {
-  color: var(--foreground);
 }
 .app-floors__group {
   margin: 0.75rem 0.5rem 0.25rem;

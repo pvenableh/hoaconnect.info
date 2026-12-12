@@ -215,6 +215,7 @@ async function save() {
               <Icon name="lucide:x" class="size-3.5" />
             </AppButton>
           </div>
+          <!-- allow-shape: a photo tile in the thumbnail row -->
           <AppButton v-if="room > 0" type="button" variant="outline" class="idea-form__thumb rounded-lg flex-col gap-1" data-testid="idea-add-photo" @click="picker?.click()">
             <Icon name="lucide:image-plus" class="size-5" />
             <span class="text-xs">Add</span>
