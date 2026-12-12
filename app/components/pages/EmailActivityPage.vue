@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { HoaEmailActivity, HoaEmail } from "#core/types/directus";
+import type { DataTableSort } from "~/components/App/DataTable.vue";
 
 const { navigateToOrg } = useOrgNavigation();
 const { canWorkArea } = useCurrentDomainAccess();
@@ -209,15 +210,72 @@ function getMemberName(activity: HoaEmailActivity): string {
   return activity.email || "Unknown";
 }
 
-// The event and who it happened to are the identity of a row; the rest is
-// detail that folds away on a phone.
+// The desk keeps every column. A phone row (the W5.3 contract, plan 2.9
+// "Tables") is who it happened to and when, then the event as a status dot and
+// which email; the clicked URL stays on the desk.
 const activityColumns = [
   { key: "event", label: "Event", sortable: true },
   { key: "recipient", label: "Recipient", sortable: true, value: (a: HoaEmailActivity) => getMemberName(a) },
-  { key: "subject", label: "Email", hideOnMobile: true, value: (a: HoaEmailActivity) => getEmailSubject(a) },
-  { key: "clicked_url", label: "Clicked URL", hideOnMobile: true },
-  { key: "date_created", label: "Time", sortable: true, hideOnMobile: true },
+  { key: "subject", label: "Email", value: (a: HoaEmailActivity) => getEmailSubject(a) },
+  { key: "clicked_url", label: "Clicked URL" },
+  { key: "date_created", label: "Time", sortable: true },
 ];
+const activityPhone = { primary: "recipient", trailing: "date_created", status: "event", meta: ["subject"] };
+const PHONE_PAGE = 25;
+
+// The event as a status dot on a phone: delivery outcomes are semantic.
+function eventTone(event?: string): "neutral" | "good" | "warn" | "bad" | "info" {
+  const tones: Record<string, "good" | "warn" | "bad" | "info"> = {
+    delivered: "good",
+    group_resubscribe: "good",
+    open: "info",
+    click: "info",
+    deferred: "warn",
+    dropped: "warn",
+    bounce: "bad",
+    spam_report: "bad",
+  };
+  return tones[event || ""] || "neutral";
+}
+function eventLabel(event?: string): string {
+  return eventOptions.find((o) => o.value === event)?.label
+    ?? (event ? event.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Event");
+}
+
+// Phones: one Filter button opening a sheet (event, email and sort), applied
+// filters as chips under the search (W5.2). The desk keeps its inline row.
+const { isCompact } = useWidthClass();
+const filtersOpen = ref(false);
+const sort = ref<DataTableSort | null>(null);
+const sortItems = [
+  { value: "none", label: "Newest first" },
+  { value: "date_created:asc", label: "Oldest first" },
+  { value: "recipient:asc", label: "Recipient, A to Z" },
+  { value: "event:asc", label: "Event, A to Z" },
+];
+const sortValue = computed({
+  get: () => (sort.value ? `${sort.value.key}:${sort.value.dir}` : "none"),
+  set: (v: string) => {
+    const [key, dir] = v.split(":");
+    sort.value = key && key !== "none" ? { key, dir: dir === "desc" ? "desc" : "asc" } : null;
+  },
+});
+const filterChips = computed(() => {
+  const chips: { key: string; label: string }[] = [];
+  if (eventFilter.value !== "all") chips.push({ key: "event", label: eventLabel(eventFilter.value) });
+  if (emailFilter.value !== "all") {
+    chips.push({ key: "email", label: emailOptions.value.find((o) => o.value === emailFilter.value)?.label ?? "One email" });
+  }
+  return chips;
+});
+function removeChip(key: string) {
+  if (key === "event") eventFilter.value = "all";
+  if (key === "email") emailFilter.value = "all";
+}
+function clearFilters() {
+  eventFilter.value = "all";
+  emailFilter.value = "all";
+}
 
 function getEmailSubject(activity: HoaEmailActivity): string {
   if (typeof activity.email_recipient === "object" && activity.email_recipient) {
@@ -356,9 +414,58 @@ useSeoMeta({
             />
           </AppStatBand>
 
-          <!-- Filters (behind one row on a phone) -->
-          <AppPhoneFold label="Filters">
-          <div class="flex flex-col sm:flex-row gap-4 mb-6">
+          <!-- Filters: a sheet on a phone (W5.2), the inline row at the desk -->
+          <div v-if="isCompact" class="mb-4 space-y-3" data-testid="activity-phone-filters">
+            <div class="flex flex-wrap items-start gap-2">
+              <AppInput
+                v-model="searchQuery"
+                type="search"
+                placeholder="Search by email or name..."
+                class="flex-1 min-w-0"
+              >
+                <template #leading>
+                  <Icon name="lucide:search" class="w-4 h-4 t-text-muted" />
+                </template>
+              </AppInput>
+              <AppFilterSheet
+                v-model:open="filtersOpen"
+                v-model:sort="sortValue"
+                title="Filter activity"
+                :chips="filterChips"
+                :sort-items="sortItems"
+                @remove="removeChip"
+                @clear="clearFilters"
+              >
+                <div class="flex flex-col gap-1.5">
+                  <Label for="activity-filter-event" class="type-label t-text-muted">Event</Label>
+                  <Select v-model="eventFilter">
+                    <AppSelectTrigger id="activity-filter-event" class="w-full rounded-md" data-testid="activity-filter-event">
+                      <SelectValue placeholder="Filter by event" />
+                    </AppSelectTrigger>
+                    <AppSelectContent>
+                      <SelectItem v-for="option in eventOptions" :key="option.value" :value="option.value">
+                        {{ option.label }}
+                      </SelectItem>
+                    </AppSelectContent>
+                  </Select>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <Label for="activity-filter-email" class="type-label t-text-muted">Email</Label>
+                  <Select v-model="emailFilter">
+                    <AppSelectTrigger id="activity-filter-email" class="w-full rounded-md" data-testid="activity-filter-email">
+                      <SelectValue placeholder="Filter by email" />
+                    </AppSelectTrigger>
+                    <AppSelectContent>
+                      <SelectItem v-for="option in emailOptions" :key="option.value" :value="option.value">
+                        {{ option.label }}
+                      </SelectItem>
+                    </AppSelectContent>
+                  </Select>
+                </div>
+              </AppFilterSheet>
+            </div>
+          </div>
+          <div v-else class="flex flex-col sm:flex-row gap-4 mb-6">
             <AppInput
               v-model="searchQuery"
               placeholder="Search by email or name..."
@@ -397,20 +504,23 @@ useSeoMeta({
               </AppSelectContent>
             </Select>
           </div>
-          </AppPhoneFold>
 
           <!-- Activity Table with Infinite Scroll -->
           <AppCard>
             <CardContent class="p-0">
+              <!-- A phone scrolls the page, not a box inside it: "Show more", then Load More. -->
               <div
                 ref="scrollContainer"
-                class="max-h-[60vh] overflow-y-auto"
+                class="sm:max-h-[60vh] sm:overflow-y-auto"
                 @scroll="handleScroll"
               >
                 <AppDataTable
+                  v-model:sort="sort"
                   class="px-2 pb-2"
                   :columns="activityColumns"
                   :rows="filteredActivities"
+                  :phone="activityPhone"
+                  :phone-page-size="PHONE_PAGE"
                   :loading="loading"
                   :filtered="eventFilter !== 'all' || emailFilter !== 'all' || !!searchQuery"
                   sticky-header
@@ -419,7 +529,8 @@ useSeoMeta({
                   empty-icon="lucide:inbox"
                 >
                   <template #cell-event="{ row }">
-                    <div class="flex items-center gap-2">
+                    <AppStatusDot v-if="isCompact" :tone="eventTone(row.event)" :label="eventLabel(row.event)" />
+                    <div v-else class="flex items-center gap-2">
                       <Icon
                         :name="getEventIcon(row.event)"
                         :class="getEventColorClass(row.event)"
@@ -434,8 +545,8 @@ useSeoMeta({
                     </div>
                   </template>
                   <template #cell-recipient="{ row }">
-                    <p class="font-medium text-sm">{{ getMemberName(row) }}</p>
-                    <p class="text-xs t-text-muted">{{ row.email }}</p>
+                    <p class="font-medium text-sm" :class="{ truncate: isCompact }">{{ getMemberName(row) }}</p>
+                    <p v-if="!isCompact" class="text-xs t-text-muted">{{ row.email }}</p>
                   </template>
                   <template #cell-clicked_url="{ value }">
                     <a

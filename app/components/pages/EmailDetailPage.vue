@@ -11,6 +11,13 @@ import type { HoaEmailsFile } from "#core/types/directus";
 import { recipientChip } from "#core/shared/email/send-progress";
 import { planUnknownResend } from "#core/shared/email/resend-unknown";
 import { canRemoveEmail, planFailedRetry, summarizeFailures } from "#core/shared/email/failed-sends";
+import {
+  emailFactsSentence,
+  groupRecipients,
+  openedAddresses,
+  recipientDot,
+  type RecipientGroupKey,
+} from "#core/shared/email/detail-summary";
 
 const props = defineProps<{
   emailId: string;
@@ -213,7 +220,11 @@ const handleEdit = () => {
 
 // "Resend to these N unknown" (core/shared/email/resend-unknown.ts): only for a
 // finished send, only rows SendGrid has said nothing about for an hour, and it
-// makes a draft to review, never a send.
+// makes a draft to review, never a send. The plan (W9.4) calls this "Resend to
+// unopened", but the route serves only the unknown set: open tracking is read
+// per event, not per recipient row, so an "unopened" draft would need a new
+// route. On phones and desk alike the button opens a sheet saying who it
+// reaches, and the sheet ends in a confirm naming the count.
 const { confirm } = useConfirm();
 const resendPlan = computed(() => {
   const e = email.value as any;
@@ -225,13 +236,31 @@ const resendReadyAt = computed(() => {
   const at = resendPlan.value?.readyAt;
   return at ? new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : null;
 });
+// Who the draft would reach: the unknown rows whose member is in the plan.
+const resendPeople = computed(() => {
+  const ids = new Set(resendPlan.value?.memberIds ?? []);
+  const seen = new Set<string>();
+  const out: { id: string; name: string; email: string }[] = [];
+  for (const row of ((email.value as any)?.recipients ?? []) as any[]) {
+    if (row.status !== "unknown") continue;
+    const id = typeof row.member === "string" ? row.member : row.member?.id;
+    if (!id || !ids.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: row.recipient_name || row.recipient_email || "Member", email: row.recipient_email || "" });
+  }
+  return out;
+});
+const peopleLabel = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+const resendSheetOpen = ref(false);
 const resending = ref(false);
 const handleResendUnknown = async () => {
   const n = resendPlan.value?.memberIds.length ?? 0;
   if (!n || resending.value) return;
-  const people = n === 1 ? "1 person" : `${n} people`;
+  const people = peopleLabel(n);
+  // The sheet steps aside for the confirm, so two dialogs never trap focus at once.
+  resendSheetOpen.value = false;
   const ok = await confirm({
-    title: `Make a draft for the ${people} SendGrid never reported on?`,
+    title: `Make a resend draft for ${people}?`,
     body: "Some of them may already have this email, so they could get it twice. Nothing is sent now: you review the draft and send it yourself.",
     confirmLabel: "Make Draft",
   });
@@ -247,6 +276,35 @@ const handleResendUnknown = async () => {
     resending.value = false;
   }
 };
+
+// Phone-first (W9.4): a facts sentence leads, then the recipients grouped by
+// what happened to them. The desk keeps its stats strip and recipient table.
+const isPhone = usePhoneLayout();
+const recipientRows = computed(() => ((email.value as any)?.recipients ?? []) as any[]);
+const openedSet = computed(() => openedAddresses(recentActivity.value));
+const factsSentence = computed(() =>
+  email.value
+    ? emailFactsSentence(email.value as any, recipientRows.value, {
+        uniqueOpens: activityStats.value?.uniqueOpens ?? null,
+        bounces: activityStats.value?.bounces ?? null,
+      })
+    : "",
+);
+const recipientGroups = computed(() => groupRecipients(recipientRows.value, openedSet.value, !!activityStats.value));
+// Opens are matched to people from the latest events the activity route
+// returns; when more people opened than those events name, say so.
+const unmatchedOpens = computed(() => {
+  const total = activityStats.value?.uniqueOpens ?? 0;
+  const matched = recipientGroups.value.find((g) => g.key === "opened")?.rows.length ?? 0;
+  return Math.max(0, total - matched);
+});
+const GROUP_PREVIEW = 5;
+const expandedGroups = ref(new Set<RecipientGroupKey>());
+const showAllIn = (key: RecipientGroupKey) => {
+  expandedGroups.value = new Set([...expandedGroups.value, key]);
+};
+const groupRowsShown = (g: { key: RecipientGroupKey; rows: any[] }) =>
+  expandedGroups.value.has(g.key) ? g.rows : g.rows.slice(0, GROUP_PREVIEW);
 
 // Why a send failed, and "Retry the N that failed" (core/shared/email/
 // failed-sends.ts). Like the unknown resend it makes a draft to review, never a
@@ -462,7 +520,9 @@ const deliveryItems = computed(() => {
                       </span>
                     </div>
                     <CardTitle class="text-xl">{{ email.subject }}</CardTitle>
-                    <CardDescription class="text-xs">
+                    <!-- The facts sentence leads (W9.4): sent when, to how many, opened, bounced. -->
+                    <AppFactsLine data-testid="email-facts">{{ factsSentence }}</AppFactsLine>
+                    <CardDescription v-if="!isPhone" class="text-xs">
                       <!-- Once sent, when it went; before that, when it was written. -->
                       <template v-if="email.sent_at">Sent {{ formatDate(email.sent_at) }}</template>
                       <template v-else>{{ formatDate(email.date_created) }}</template>
@@ -494,7 +554,7 @@ const deliveryItems = computed(() => {
 
             <!-- Delivery Stats -->
             <AppSummaryStrip
-              v-if="email.status === 'sent' || email.status === 'failed'"
+              v-if="!isPhone && (email.status === 'sent' || email.status === 'failed')"
               :items="deliveryItems"
             />
 
@@ -541,6 +601,76 @@ const deliveryItems = computed(() => {
                 </p>
               </CardContent>
             </AppCard>
+
+            <!-- Resend to the unknown (after an hour with no SendGrid event) -->
+            <AppCard v-if="resendPlan" data-testid="detail-resend-unknown">
+              <CardContent class="py-4 flex flex-wrap items-center gap-3">
+                <div class="min-w-0 flex-1 text-sm">
+                  <p class="font-medium">
+                    {{ resendPlan.memberIds.length + resendPlan.waiting }} unknown
+                  </p>
+                  <p class="t-text-secondary">
+                    <template v-if="resendPlan.memberIds.length">
+                      SendGrid hasn't reported on {{ resendPlan.memberIds.length === 1 ? "this person" : "these people" }} in over an hour, so the email most likely didn't reach them.
+                    </template>
+                    <template v-if="resendPlan.waiting">
+                      {{ resendPlan.waiting }} {{ resendPlan.waiting === 1 ? "is" : "are" }} still within the hour SendGrid gets to report, until {{ resendReadyAt }}.
+                    </template>
+                  </p>
+                </div>
+                <AppButton
+                  v-if="resendPlan.memberIds.length"
+                  size="sm"
+                  variant="outline"
+                  class="rounded-md"
+                  :disabled="resending"
+                  data-testid="detail-resend-open"
+                  @click="resendSheetOpen = true"
+                >
+                  <Icon name="lucide:mail-plus" class="w-4 h-4 mr-1.5" />
+                  Resend to {{ resendPlan.memberIds.length }} unknown
+                </AppButton>
+              </CardContent>
+            </AppCard>
+
+            <!-- Recipients grouped by what happened (phones, W9.4); the desk keeps its table below. -->
+            <section v-if="isPhone && recipientGroups.length" class="space-y-4" data-testid="recipient-groups" aria-label="Recipients">
+              <div
+                v-for="group in recipientGroups"
+                :key="group.key"
+                class="space-y-2"
+                :data-testid="`recipient-group-${group.key}`"
+              >
+                <h2 class="type-section px-1">
+                  {{ group.label }} <span class="t-text-muted tabular-nums" data-testid="recipient-group-count">· {{ group.rows.length }}</span>
+                </h2>
+                <AppGroupedList>
+                  <AppGroupedRow
+                    v-for="row in groupRowsShown(group)"
+                    :key="row.id"
+                    :title="row.recipient_name || row.recipient_email || 'Recipient'"
+                    :meta="row.recipient_name ? row.recipient_email : undefined"
+                    :status="recipientDot(row).tone"
+                    :status-label="recipientDot(row).label"
+                    :trailing="recipientDot(row).label"
+                    data-testid="recipient-group-row"
+                  />
+                </AppGroupedList>
+                <AppButton
+                  v-if="group.rows.length > GROUP_PREVIEW && !expandedGroups.has(group.key)"
+                  variant="ghost"
+                  size="sm"
+                  class="w-full"
+                  :data-testid="`recipient-group-show-all-${group.key}`"
+                  @click="showAllIn(group.key)"
+                >
+                  Show all {{ group.rows.length }}
+                </AppButton>
+              </div>
+              <p v-if="unmatchedOpens" class="type-meta t-text-muted px-1" data-testid="recipient-opens-note">
+                {{ unmatchedOpens }} more {{ unmatchedOpens === 1 ? "person" : "people" }} opened; their opens are older than the latest events shown here.
+              </p>
+            </section>
 
             <!-- Email Content Preview -->
             <AppCard>
@@ -603,38 +733,8 @@ const deliveryItems = computed(() => {
               </CardContent>
             </AppCard>
 
-            <!-- Resend to the unknown (after an hour with no SendGrid event) -->
-            <AppCard v-if="resendPlan" data-testid="detail-resend-unknown">
-              <CardContent class="py-4 flex flex-wrap items-center gap-3">
-                <div class="min-w-0 flex-1 text-sm">
-                  <p class="font-medium">
-                    {{ resendPlan.memberIds.length + resendPlan.waiting }} unknown
-                  </p>
-                  <p class="t-text-secondary">
-                    <template v-if="resendPlan.memberIds.length">
-                      SendGrid hasn't reported on {{ resendPlan.memberIds.length === 1 ? "this person" : "these people" }} in over an hour, so the email most likely didn't reach them.
-                    </template>
-                    <template v-if="resendPlan.waiting">
-                      {{ resendPlan.waiting }} {{ resendPlan.waiting === 1 ? "is" : "are" }} still within the hour SendGrid gets to report, until {{ resendReadyAt }}.
-                    </template>
-                  </p>
-                </div>
-                <AppButton
-                  v-if="resendPlan.memberIds.length"
-                  size="sm"
-                  variant="outline"
-                  class="rounded-md"
-                  :disabled="resending"
-                  @click="handleResendUnknown"
-                >
-                  <Icon name="lucide:mail-plus" class="w-4 h-4 mr-1.5" />
-                  Resend to {{ resendPlan.memberIds.length }}
-                </AppButton>
-              </CardContent>
-            </AppCard>
-
-            <!-- Recipients List -->
-            <AppCard v-if="email.recipients && email.recipients.length > 0">
+            <!-- Recipients List (the desk) -->
+            <AppCard v-if="!isPhone && email.recipients && email.recipients.length > 0">
               <div class="p-6py-3">
                 <CardTitle class="text-sm font-medium">
                   Recipients ({{ email.recipients.length }})
@@ -899,6 +999,37 @@ const deliveryItems = computed(() => {
             </AppCard>
           </div>
         </div>
+
+        <!-- Resend to the unknown: who it reaches, then a confirm naming the count (a centred dialog at the desk). -->
+        <AppBottomSheet
+          v-model:open="resendSheetOpen"
+          title="Resend to the unknown"
+          :description="`A new draft of this email, addressed to the ${peopleLabel(resendPeople.length)} SendGrid never reported on.`"
+          :detents="['medium', 'large']"
+          :confirm-discard="false"
+          size="sm"
+        >
+          <div class="space-y-3" data-testid="resend-sheet">
+            <AppGroupedList>
+              <AppGroupedRow
+                v-for="person in resendPeople"
+                :key="person.id"
+                :title="person.name"
+                :meta="person.email && person.email !== person.name ? person.email : undefined"
+                data-testid="resend-sheet-person"
+              />
+            </AppGroupedList>
+            <p class="type-meta t-text-secondary">
+              Some of them may already have this email, so they could get it twice. Nothing is sent now: you review the draft and send it yourself.
+            </p>
+          </div>
+          <template #footer>
+            <AppButton variant="outline" data-testid="resend-sheet-cancel" @click="resendSheetOpen = false">Cancel</AppButton>
+            <AppButton :disabled="resending || !resendPeople.length" data-testid="resend-sheet-confirm" @click="handleResendUnknown">
+              Make Draft for {{ peopleLabel(resendPeople.length) }}
+            </AppButton>
+          </template>
+        </AppBottomSheet>
 
         <!-- Delete Confirmation Dialog -->
         <Dialog v-model:open="showDeleteDialog">
