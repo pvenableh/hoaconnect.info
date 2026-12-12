@@ -181,7 +181,7 @@ useCreateIntent("channel", () => {
                but never below the width of "Back". -->
           <AppButton
             variant="outline"
-            class="messages-back h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-base font-medium sm:pl-2 sm:pr-3.5"
+            class="chrome-back h-[34px] min-w-[34px] shrink-0 gap-1 px-0 text-base font-medium sm:pl-2 sm:pr-3.5"
             :aria-label="backLabel"
             :title="backLabel"
             data-messages-close
@@ -292,29 +292,6 @@ useCreateIntent("channel", () => {
 </template>
 
 <style scoped>
-/* The way back wears the header circles' material (theme.css .header-pill):
-   the same rim, tint and accent halo on hover and focus, so it reads as
-   chrome, not as a quiet secondary button. Unlayered and doubled up so it
-   outranks .app-btn-soft. */
-.messages-back.app-btn-soft {
-  color: var(--theme-text-primary);
-  background: color-mix(in srgb, var(--theme-accent-primary) 6%, var(--theme-bg-elevated));
-  box-shadow: var(--glass-rim-shadow);
-}
-@media (hover: hover) and (pointer: fine) {
-  .messages-back.app-btn-soft:hover {
-    color: var(--theme-text-primary);
-    background: color-mix(in srgb, var(--theme-accent-primary) 13%, var(--theme-bg-elevated));
-    box-shadow:
-      0 0 0 2px var(--theme-bg-elevated),
-      0 0 0 3px var(--theme-accent-primary);
-  }
-}
-.messages-back.app-btn-soft:focus-visible {
-  box-shadow:
-    0 0 0 2px var(--theme-bg-elevated),
-    0 0 0 3px var(--theme-accent-primary);
-}
 /* Embedded in the Communications hub: a fixed-height card rather than the
    viewport, so the page around it still scrolls. */
 .channels-workspace--embedded {
