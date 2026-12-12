@@ -155,7 +155,21 @@ function withinCeiling(surface: AiSurface, who: AiCaller): boolean {
   }
 }
 
-function inGroup(group: AiGroup, who: AiCaller): boolean {
+/** What the person's role can hold, whatever the community sets or switches. */
+export function surfacesForRole(who: AiCaller): AiSurface[] {
+  return AI_SURFACES.filter((surface) => withinCeiling(surface, who));
+}
+
+/**
+ * The groups worth offering for a surface: those whose people can hold it at
+ * all. An owner group on a staff surface would reach nobody new.
+ */
+export function groupsForSurface(surface: AiSurface): AiGroup[] {
+  if (surface === "ask") return [...AI_GROUPS];
+  return surface === "director" ? ["officers", "board"] : ["officers", "board", "management"];
+}
+
+export function inAiGroup(group: AiGroup, who: AiCaller): boolean {
   switch (group) {
     case "everyone":
       return who.context.active;
@@ -190,7 +204,7 @@ export function aiAccessFor(org: AiOrg | null | undefined, who: AiCaller, overri
     if (isAdmin(who)) return "on";
     if (own["*"] === "deny" || own[surface] === "deny") return "denied";
     if (own["*"] === "allow" || own[surface] === "allow") return "on";
-    return audiences[surface].some((g) => inGroup(g, who)) ? "on" : "not_in_audience";
+    return audiences[surface].some((g) => inAiGroup(g, who)) ? "on" : "not_in_audience";
   };
 
   return Object.fromEntries(

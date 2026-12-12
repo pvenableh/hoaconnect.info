@@ -12,6 +12,7 @@
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import FinanceLevelPicker from "~/components/Finance/LevelPicker.vue";
+import SettingsAiAccess from "~/components/Settings/AiAccess.vue";
 import { featureState } from "#core/shared/features/feature-state";
 import { financeLevelOf, isFinanceFeature, levelIncludes, levelLabel } from "#core/shared/finance/levels";
 
@@ -148,6 +149,14 @@ async function toggle(key: string, enabled: boolean) {
         </li>
       </AppGroupedList>
       <p class="type-meta px-4">{{ group.description }}</p>
+      <!-- Who may use each AI surface (docs/plan-ai-access.md §4 P3). -->
+      <SettingsAiAccess
+        v-if="group.label === 'Assistant'"
+        class="pt-4"
+        :org-id="organization.id"
+        :modules="modules"
+        :locks="locks"
+      />
     </section>
   </div>
 </template>

@@ -1,0 +1,191 @@
+<!--
+  SettingsAiAccess — Setup › Features, under the Assistant switches
+  (docs/plan-ai-access.md §4 P3). Who may use each AI surface: a row per
+  surface with group chips and a live "reaches N people", then the people, each
+  with what they can use and why, and an override.
+
+  A chip saves at once. A locked or off surface shows its state and no
+  controls. The counts are the server's resolver run here over the same people,
+  so they follow a change at once. Renders nothing for anyone the route
+  refuses (not an admin or the billing account owner).
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import MembersAiAccessLines from "~/components/Members/AiAccessLines.vue";
+import MembersAiAccessSheet from "~/components/Members/AiAccessSheet.vue";
+import {
+  AI_SURFACES,
+  AI_SURFACE_FEATURE,
+  groupsForSurface,
+  type AiGroup,
+  type AiOrg,
+  type AiPolicy,
+  type AiSurface,
+} from "#core/shared/ai/access";
+import { AI_GROUP_LABELS, AI_SURFACE_LABELS, reachOf, type AiPerson } from "#core/shared/ai/people";
+import { featureState } from "#core/shared/features/feature-state";
+
+const props = defineProps<{
+  orgId: string;
+  /** The community's switches and operator locks, as the switches above show them. */
+  modules: Record<string, unknown>;
+  locks: Record<string, { reason: string }>;
+}>();
+
+interface View {
+  policy: AiPolicy;
+  counts: Record<AiGroup, number>;
+  people: AiPerson[];
+}
+const view = ref<View | null>(null);
+const failed = ref(false);
+const refused = ref(false);
+
+async function load() {
+  failed.value = false;
+  try {
+    view.value = await $fetch<View>("/api/org/ai-access", { query: { orgId: props.orgId } });
+  } catch (e: any) {
+    if (e?.statusCode === 403) refused.value = true;
+    else failed.value = true;
+  }
+}
+onMounted(load);
+watch(() => props.orgId, () => {
+  view.value = null;
+  refused.value = false;
+  load();
+});
+
+const org = computed<AiOrg>(() => ({ modules: props.modules, feature_locks: props.locks, ai_access: view.value?.policy }));
+
+const surfaces = computed(() =>
+  AI_SURFACES.map((key) => {
+    const state = featureState(org.value, AI_SURFACE_FEATURE[key]);
+    let off = "";
+    if (state.state === "locked") off = `Locked by HOA Connect: ${state.reason || "Not available for this community."}`;
+    else if (state.state === "off") off = state.via ? "Off while the Assistant is off." : "Off. Turn its switch on above to choose who.";
+    return { key, ...AI_SURFACE_LABELS[key], off };
+  }),
+);
+
+const chosen = (surface: AiSurface, group: AiGroup) => !!view.value?.policy.audiences[surface].includes(group);
+const reaches = (surface: AiSurface) => {
+  const n = view.value ? reachOf(surface, org.value, view.value.people) : 0;
+  return `Reaches ${n} ${n === 1 ? "person" : "people"}`;
+};
+
+// Saves go one after another: each PATCH merges onto what is stored, so two at
+// once could drop one surface's change.
+let queue: Promise<unknown> = Promise.resolve();
+function toggle(surface: AiSurface, group: AiGroup) {
+  const current = view.value;
+  if (!current) return;
+  const offered = groupsForSurface(surface);
+  const next = offered.filter((g) => (g === group ? !chosen(surface, group) : chosen(surface, g)));
+  view.value = { ...current, policy: { ...current.policy, audiences: { ...current.policy.audiences, [surface]: next } } };
+  const orgId = props.orgId;
+  queue = queue.then(() =>
+    $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, audiences: { [surface]: next } } }).catch(async (e: any) => {
+      toast.error(e?.data?.message || "Could not save who can use it");
+      await load();
+    }),
+  );
+}
+
+// ── People ─────────────────────────────────────────────────────────────────
+const PAGE = 8;
+const search = ref("");
+const showAll = ref(false);
+const matches = computed(() => {
+  const q = search.value.trim().toLowerCase();
+  const people = view.value?.people ?? [];
+  return q ? people.filter((p) => `${p.name} ${p.detail}`.toLowerCase().includes(q)) : people;
+});
+const shown = computed(() => (showAll.value || search.value.trim() ? matches.value : matches.value.slice(0, PAGE)));
+
+const editing = ref<AiPerson | null>(null);
+const sheetOpen = ref(false);
+function edit(person: AiPerson) {
+  editing.value = person;
+  sheetOpen.value = true;
+}
+function onSaved(person: AiPerson) {
+  if (!view.value) return;
+  view.value = { ...view.value, people: view.value.people.map((p) => (p.id === person.id ? person : p)) };
+  editing.value = person;
+}
+</script>
+
+<template>
+  <div v-if="!refused" class="space-y-6" data-testid="ai-access">
+    <section class="space-y-2" aria-labelledby="ai-access-who">
+      <div class="px-4">
+        <h2 id="ai-access-who" class="type-meta">Who can use the assistant</h2>
+      </div>
+      <p v-if="failed" class="type-meta px-4">
+        Couldn't load who can use the assistant.
+        <AppButton variant="link" size="sm" class="h-auto p-0" @click="load">Try again</AppButton>
+      </p>
+      <p v-else-if="!view" class="type-meta px-4">Loading…</p>
+      <AppGroupedList v-else as="ul">
+        <li v-for="s in surfaces" :key="s.key" class="ai-access__row space-y-2" :data-surface="s.key">
+          <div class="space-y-0.5">
+            <p class="type-card">{{ s.label }}</p>
+            <p class="type-meta">{{ s.description }}</p>
+          </div>
+          <p v-if="s.off" class="type-meta" data-surface-state>{{ s.off }}</p>
+          <template v-else>
+            <div class="flex flex-wrap gap-1.5" role="group" :aria-label="`Who can use ${s.label}`">
+              <ActionButton
+                v-for="g in groupsForSurface(s.key)"
+                :key="g"
+                size="md"
+                :pressed="chosen(s.key, g)"
+                :icon="chosen(s.key, g) ? 'lucide:check' : undefined"
+                :data-group="g"
+                @click="toggle(s.key, g)"
+              >
+                {{ AI_GROUP_LABELS[g] }} {{ view.counts[g] }}
+              </ActionButton>
+            </div>
+            <p class="type-meta" aria-live="polite" data-reach>{{ reaches(s.key) }}</p>
+          </template>
+        </li>
+      </AppGroupedList>
+      <p class="type-meta px-4">Admins always have access. No choice here gives anyone more than their role allows.</p>
+    </section>
+
+    <section v-if="view" class="space-y-2" aria-labelledby="ai-access-people">
+      <div class="px-4">
+        <h2 id="ai-access-people" class="type-meta">People</h2>
+      </div>
+      <AppInput v-model="search" type="search" placeholder="Search people" aria-label="Search people" data-testid="ai-access-search" />
+      <AppGroupedList as="ul" :empty="!matches.length" empty-icon="lucide:users" empty-title="No one found">
+        <li v-for="p in shown" :key="p.id" class="ai-access__row flex items-start justify-between gap-3" :data-person="p.id">
+          <div class="min-w-0 space-y-0.5">
+            <p class="type-card">{{ p.name }}</p>
+            <p v-if="p.detail || Object.keys(p.override).length" class="type-meta">
+              {{ [p.detail, Object.keys(p.override).length && !p.admin ? "Has an override" : ""].filter(Boolean).join(" · ") }}
+            </p>
+            <MembersAiAccessLines :org="org" :person="p" />
+          </div>
+          <ActionButton v-if="!p.admin" :title="`Change access for ${p.name}`" hide-label="always" icon="lucide:ellipsis" circle data-person-change @click="edit(p)">
+            Change
+          </ActionButton>
+        </li>
+      </AppGroupedList>
+      <AppButton v-if="!search.trim() && matches.length > PAGE" variant="link" size="sm" class="px-4" @click="showAll = !showAll">
+        {{ showAll ? "Show fewer" : `Show all ${matches.length}` }}
+      </AppButton>
+    </section>
+
+    <MembersAiAccessSheet v-model:open="sheetOpen" :org-id="orgId" :org="org" :person="editing" @saved="onSaved" />
+  </div>
+</template>
+
+<style scoped>
+.ai-access__row {
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+}
+</style>
