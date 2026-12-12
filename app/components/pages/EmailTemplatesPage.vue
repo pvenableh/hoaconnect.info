@@ -65,6 +65,41 @@ const doDelete = async () => {
   }
 };
 
+// Phones (plan W9.5, §2.8): pick a template and use it. Delete (and any
+// template editing) stays at a computer; the phone shows one line with
+// Copy link instead.
+const phone = usePhoneLayout();
+const picked = ref<HoaEmailTemplate | null>(null);
+
+const typeLabel = (type?: string | null) => {
+  const t = type || "basic";
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const updatedLabel = (tpl: HoaEmailTemplate) => {
+  if (!tpl.date_updated) return null;
+  const d = new Date(tpl.date_updated);
+  if (Number.isNaN(d.getTime())) return null;
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return `Updated ${d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" })}`;
+};
+const rowMeta = (tpl: HoaEmailTemplate) =>
+  [typeLabel(tpl.email_type), isOwned(tpl) ? null : "Global", updatedLabel(tpl)].filter(Boolean).join(" · ");
+
+// The compose route takes `?template=<id>` and starts a new email from it
+// (W9.2): a plain template opens the phone notice, a designed one its send view.
+const useTemplate = (tpl: HoaEmailTemplate) =>
+  navigateToOrg(comms.path(`/compose?template=${encodeURIComponent(tpl.id)}`));
+
+async function copyPageLink() {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description: "Open it on a computer to edit templates." });
+  } catch {
+    toast("Edit templates on a computer", { description: url });
+  }
+}
+
 useSeoMeta({ title: "Email Templates" });
 </script>
 
@@ -103,6 +138,28 @@ useSeoMeta({ title: "Email Templates" });
         </AppEmptyState>
       </div>
 
+      <!-- Phone: pick a template, use it. Editing is desk-only (§2.8). -->
+      <template v-else-if="phone">
+        <AppGroupedList as="ul" data-testid="template-rows">
+          <li v-for="tpl in templates" :key="tpl.id">
+            <AppGroupedRow
+              button
+              data-testid="template-row"
+              :title="tpl.name"
+              :meta="rowMeta(tpl)"
+              @click="picked = tpl"
+            />
+          </li>
+        </AppGroupedList>
+        <div class="flex items-center justify-between gap-3 px-1" data-testid="templates-desk-only">
+          <p class="type-meta">Edit templates on a computer</p>
+          <AppButton size="sm" variant="outline" class="rounded-md shrink-0" @click="copyPageLink">
+            <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
+            Copy link
+          </AppButton>
+        </div>
+      </template>
+
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div v-for="tpl in templates" :key="tpl.id" class="ios-card p-4 flex flex-col">
           <div class="flex items-center gap-2 mb-1">
@@ -118,7 +175,7 @@ useSeoMeta({ title: "Email Templates" });
           <p v-if="tpl.subject" class="text-xs t-text-muted mt-1 truncate">Subject: {{ tpl.subject }}</p>
 
           <div class="flex gap-2 mt-auto pt-3">
-            <AppButton size="sm" variant="outline" class="rounded-md flex-1" @click="navigateToOrg(comms.path('/compose'))">
+            <AppButton size="sm" variant="outline" class="rounded-md flex-1" data-testid="template-use" @click="useTemplate(tpl)">
               <Icon name="lucide:pencil" class="w-3.5 h-3.5 mr-1.5" />
               Use
             </AppButton>
@@ -127,6 +184,8 @@ useSeoMeta({ title: "Email Templates" });
               size="sm"
               variant="ghost"
               class="rounded-md w-9 h-9 p-0"
+              aria-label="Delete template"
+              data-testid="template-delete"
               @click="confirmDelete(tpl)"
             >
               <Icon name="lucide:trash-2" class="w-4 h-4 text-destructive" />
@@ -135,6 +194,24 @@ useSeoMeta({ title: "Email Templates" });
         </div>
       </div>
     </PageContainer>
+
+    <!-- Phone: a picked template, and the one verb -->
+    <AppBottomSheet
+      :open="!!picked"
+      :title="picked?.name"
+      :description="picked ? rowMeta(picked) : undefined"
+      @update:open="(v: boolean) => { if (!v) picked = null }"
+    >
+      <div v-if="picked" class="space-y-1" data-testid="template-sheet">
+        <p v-if="picked.subject" class="text-sm t-text">Subject: {{ picked.subject }}</p>
+        <p v-if="picked.description" class="text-sm t-text-muted">{{ picked.description }}</p>
+      </div>
+      <template #footer>
+        <AppButton v-if="picked" class="w-full rounded-md" data-testid="template-sheet-use" @click="useTemplate(picked)">
+          Use this template
+        </AppButton>
+      </template>
+    </AppBottomSheet>
 
     <!-- Delete confirm -->
     <Dialog :open="!!toDelete" @update:open="(v) => { if (!v) toDelete = null }">

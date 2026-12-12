@@ -67,8 +67,19 @@ const groups = computed(() => [
   },
 ]);
 
-const composeTo = (audience: "all" | "owners" | "tenants") =>
-  navigateTo(buildOrgPath(`/admin/communications/compose?audience=${audience}`));
+const composePath = (audience: "all" | "owners" | "tenants") =>
+  buildOrgPath(`/admin/communications/compose?audience=${audience}`);
+const composeTo = (audience: "all" | "owners" | "tenants") => navigateTo(composePath(audience));
+
+// Phones (plan W9.5): the groups as rows, each a "Send a notice to …" link; the
+// reach summary as a facts line. There is no segment editing to keep at the desk.
+const phone = usePhoneLayout();
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const reachFacts = computed(() => [
+  { value: all.value.length, noun: all.value.length === 1 ? "member" : "members" },
+  { value: withEmail.value, noun: "reachable by email" },
+  { value: withLogin.value, noun: withLogin.value === 1 ? "has a portal login" : "have a portal login" },
+]);
 </script>
 
 <template>
@@ -76,15 +87,34 @@ const composeTo = (audience: "all" | "owners" | "tenants") =>
     <PageContainer>
       <CommunicationsTabs />
 
-      <div class="mb-8">
-        <p class="text-xs uppercase tracking-widest t-text-tertiary mb-1.5">Communications · Audience</p>
-        <h1 class="text-3xl font-semibold tracking-tight t-text">Audience</h1>
-        <p class="t-text-secondary mt-1">
-          Who receives your emails. Send to a whole group in one tap.
-        </p>
-      </div>
+      <AppPageHeader
+        :back-to="buildOrgPath('/admin/communications')"
+        back-label="Communications"
+        title="Audience"
+        description="Who receives your emails. Send to a whole group in one tap."
+        :facts="phone && !pending ? reachFacts : undefined"
+      />
 
       <WidgetRowSkeleton v-if="pending" :rows="3" avatar-shape="square" />
+
+      <!-- Phone: the groups as rows, each a link into the composer -->
+      <template v-else-if="phone">
+        <AppGroupedList as="ul" data-testid="audience-rows">
+          <li v-for="g in groups" :key="g.key">
+            <AppGroupedRow
+              data-testid="audience-row"
+              :icon="g.icon"
+              :title="`Send a notice to ${g.key === 'all' ? 'all members' : g.label.toLowerCase()}`"
+              :meta="g.description"
+              :trailing="plural(g.count, 'member', 'members')"
+              :to="g.count > 0 ? composePath(g.key) : undefined"
+            />
+          </li>
+        </AppGroupedList>
+        <p class="type-meta mt-4 px-1">
+          Need a specific list? Use <strong>Select specific recipients</strong> in the composer.
+        </p>
+      </template>
 
       <template v-else>
         <!-- Reach summary -->
