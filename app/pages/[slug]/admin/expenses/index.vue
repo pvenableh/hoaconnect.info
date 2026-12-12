@@ -267,8 +267,10 @@ const approvalLine = (row: ExpenseRow): string | null => {
 
 const asRow = (r: unknown) => r as ExpenseRow;
 
+// The title and vendor wrap: kept on one line they took 445px, and from 768px
+// up the table ran past its card with Amount cut at the edge.
 const expenseColumns = [
-  { key: "title", label: "Expense", sortable: true },
+  { key: "title", label: "Expense", sortable: true, class: "whitespace-normal min-w-48" },
   { key: "category", label: "Category", sortable: true },
   { key: "expense_date", label: "Date", sortable: true },
   { key: "amount", label: "Amount", align: "right" as const, sortable: true, class: "tabular-nums" },
