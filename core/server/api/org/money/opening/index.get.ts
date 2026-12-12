@@ -15,6 +15,8 @@ import {
 } from "#core/shared/money/opening";
 import { booksOpen, householdName, readOpening, requireOpeningRead } from "#core/server/utils/opening";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
+import { paidAheadBatchOf, paidAheadHomes, paidAheadPhrase, paidAheadSummary, batchTotal } from "#core/shared/money/paid-ahead";
+import { paidAheadSpecs } from "#core/server/utils/paid-ahead";
 
 export default defineEventHandler(async (event) => {
   const orgId = String(getQuery(event).orgId ?? "");
@@ -29,6 +31,7 @@ export default defineEventHandler(async (event) => {
     expenses: { collection: "payment_expenses", filter: { ...org, status: { _eq: "paid" } }, fields: ["id", "status", "paid_date", "expense_date"], limit: -1 },
     transfers: { collection: "fund_transfers", filter: { ...org, status: { _eq: "done" } }, fields: ["id", "status", "date"], limit: -1 },
     bankAccounts: { collection: "bank_accounts", filter: org, fields: ["id", "name", "mask"], limit: -1 },
+    ...paidAheadSpecs(orgId),
     links: {
       collection: "hoa_member_units",
       filter: { unit_id: { organization: { _eq: orgId } } },
@@ -68,6 +71,48 @@ export default defineEventHandler(async (event) => {
     units.set(String(l.member_id), list);
   }
 
+  // Paid ahead before the start (PB.A): each list is one approval; its lines stay out of the single adjustments.
+  const batchOf = new Map<string, ReturnType<typeof paidAheadBatchOf>>();
+  for (const a of approvals.values()) {
+    const b = paidAheadBatchOf(a.lines);
+    if (b) batchOf.set(a.id, b);
+  }
+  const unitLabel = new Map((read.homeUnits ?? []).map((u: any) => [String(u.id), u.unit_number ? `Unit ${u.unit_number}` : "A home"]));
+  const paidAheadLists = [...batchOf.entries()]
+    .map(([approvalId, batch]) => {
+      const approval = approvals.get(approvalId)!;
+      const own = decisions.get(approvalId) ?? [];
+      const view = readViewOf(approval, seats, own);
+      const lines = adjustments.filter((a) => a.approvalId === approvalId);
+      const status = lines.some((l) => l.status === "proposed") ? "proposed" : (lines[0]?.status ?? "proposed");
+      return {
+        approvalId,
+        status,
+        hold: batch!.hold,
+        count: batch!.items.length,
+        totalCents: batchTotal(batch!),
+        phrase: paidAheadPhrase(batch!.items.length, batchTotal(batch!), startDate),
+        requestedBy: approval.requested_by ? (names.get(approval.requested_by) ?? "Someone") : null,
+        mine: approval.requested_by === access.userId,
+        dateCreated: approval.date_created,
+        postedAt: lines.find((l) => l.postedAt)?.postedAt ?? null,
+        documentId: lines[0]?.documentId ?? null,
+        approval: { id: approvalId, state: view.state, progress: progressLabel(view), approvedBy: own.filter((d) => d.decision === "approve").map((d) => (d.decided_by ? (names.get(d.decided_by) ?? "A board member") : "A former board member")) },
+        lines: lines.map((l) => ({
+          id: l.id,
+          unitId: l.unitId,
+          home: l.unitId ? (unitLabel.get(l.unitId) ?? "A home") : "A home",
+          household: householdName(ctx.members, l.memberId),
+          cents: -l.amountCents,
+          reason: l.reason,
+          status: l.status,
+        })),
+      };
+    })
+    .sort((x, y) => String(y.dateCreated ?? "").localeCompare(String(x.dateCreated ?? "")));
+  const postedLists = paidAheadLists.filter((l) => l.status === "posted");
+  const households = new Map(ctx.members.map((m: any) => [String(m.id), householdName(ctx.members, String(m.id))]));
+
   return {
     state: !opening ? "none" : open ? "open" : "draft",
     canWrite: access.canWrite && !ctx.lead && !ctx.org?.is_demo,
@@ -102,7 +147,13 @@ export default defineEventHandler(async (event) => {
         }
       : null,
     adjustedSince: adjustedSince(adjustments).map((a) => ({ ...a, fund: a.fundId ? (fundName.get(a.fundId) ?? "Fund") : null })),
-    adjustments: adjustments.map((a) => {
+    paidAhead: {
+      lists: paidAheadLists,
+      summary: startDate && postedLists.length ? paidAheadSummary(startDate, postedLists.reduce((s, l) => s + l.count, 0), postedLists.reduce((s, l) => s + l.totalCents, 0)) : null,
+      defaultDocumentId: opening?.fileIds[0] ?? null,
+      homes: access.canWrite && startDate ? paidAheadHomes(read.homeLinks ?? [], read.homeUnits ?? [], households, startDate) : [],
+    },
+    adjustments: adjustments.filter((a) => !(a.approvalId && batchOf.has(a.approvalId))).map((a) => {
       const approval = a.approvalId ? approvals.get(a.approvalId) : null;
       const own = approval ? (decisions.get(approval.id) ?? []) : [];
       const view = approval ? readViewOf(approval, seats, own) : null;

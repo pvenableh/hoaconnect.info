@@ -74,7 +74,7 @@ export default defineEventHandler(async (event) => {
   // An opening adjustment (4.11): posting writes fund openings and owner
   // charges, so it is refused while QuickBooks leads, and a withdrawn one
   // closes with nothing to decide.
-  const opening = approval.kind === "opening" ? await openingSubjectOf(orgId, approval.opening_adjustment) : null;
+  const opening = approval.kind === "opening" ? await openingSubjectOf(orgId, approval.opening_adjustment, approval.lines) : null;
   if (approval.kind === "opening") {
     await requireNoAccountingLead(orgId);
     if (!opening || opening.status !== "proposed") {

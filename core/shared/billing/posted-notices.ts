@@ -27,6 +27,8 @@ export interface PostedCharge {
   /** The charge a late fee or interest was added to. */
   source_id?: string | null;
   metadata?: unknown;
+  /** Held credit this run applied to it (the billing worker; PB.A's paid-ahead credits among them). */
+  credit_cents?: number | null;
 }
 
 /** A saved method autopay runs with. */
@@ -46,11 +48,16 @@ export interface PostedNotice {
   key: string;
   memberId: string;
   chargeIds: string[];
+  /** Left to pay: the bill less any credit applied to it. */
   totalCents: number;
+  /** The bill before credit. */
+  billCents: number;
+  /** Held credit applied to it this run. */
+  coveredCents: number;
   /** "December dues" */
   title: string;
   dueDate: string | null;
-  /** "New bill: December dues, $400.00 due Dec 1" */
+  /** "New bill: December dues, $400.00 due Dec 1"; with credit, the bill's whole amount. */
   subject: string;
   lines: Array<{ label: string; amountCents: number }>;
   /** "Operating $320.00, Reserve savings $80.00" */
@@ -157,12 +164,17 @@ export function chargePostedNotices(
       ),
       g.dueDate,
     );
+    const covered = (c: PostedCharge) => Math.max(0, Math.round(Number(c.credit_cents ?? 0)));
+    // A bill credit partly covered reads at its whole amount, then the credit and what is left (PB.A).
     const lines = g.charges.map((c) => ({
       label: c.request_type === "monthly_dues" ? fundNames[idOf(c.fund) ?? ""] || c.title || "Dues" : c.title || "Charge",
-      amountCents: remainingCents(c),
+      amountCents: remainingCents(c) + covered(c),
     }));
-    const totalCents = lines.reduce((s, l) => s + l.amountCents, 0);
+    const coveredCents = g.charges.reduce((s, c) => s + covered(c), 0);
+    const billCents = lines.reduce((s, l) => s + l.amountCents, 0);
+    const totalCents = billCents - coveredCents;
     const lineText = lines.map((l) => `${l.label} ${usdCents(l.amountCents)}`).join(", ");
+    const creditText = coveredCents > 0 ? `Covered by your credit: ${usdCents(coveredCents)}. Left to pay: ${usdCents(totalCents)}.` : null;
     const day = g.dueDate ? noticeDay(g.dueDate, today) : null;
     const autopayNote = day && autopayTakes(known.get(g.memberId)!.autopay, g.charges, totalCents, g.dueDate, today) ? `Autopay will pay this on ${day}.` : null;
     return {
@@ -170,12 +182,14 @@ export function chargePostedNotices(
       memberId: g.memberId,
       chargeIds: g.charges.map((c) => c.id),
       totalCents,
+      billCents,
+      coveredCents,
       title,
       dueDate: g.dueDate,
-      subject: `New bill: ${title}, ${usdCents(totalCents)}${day ? ` due ${day}` : ""}`,
+      subject: `New bill: ${title}, ${usdCents(billCents)}${day ? ` due ${day}` : ""}`,
       lines,
       lineText,
-      message: [`${lineText}.`, day ? `Due ${day}.` : "", autopayNote ?? ""].filter(Boolean).join(" "),
+      message: [`${lineText}.`, creditText ?? "", day ? `Due ${day}.` : "", autopayNote ?? ""].filter(Boolean).join(" "),
       autopayNote,
       cta: { label: `Pay ${usdCents(totalCents)}`, path: "/payments" },
     };
