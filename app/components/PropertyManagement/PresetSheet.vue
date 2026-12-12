@@ -21,6 +21,7 @@ watch(open, (o) => {
   <AppBottomSheet v-model:open="open" title="Set all at once" :description="`What ${name} can do.`" :detents="['large']" :confirm-discard="false">
     <form id="manager-preset-form" class="space-y-2 py-2" data-testid="manager-preset-sheet" @submit.prevent="choice && emit('apply', choice)">
       <!-- allow-raw-button: a radio card (one of the presets), a choice rather than an action -->
+        <!-- allow-shape: a radio card, not a button shape -->
       <button
         v-for="p in GRANT_PRESETS"
         :key="p.key"

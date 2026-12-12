@@ -66,6 +66,7 @@ const getStorageLimit = (plan: any) => {
     <!-- Billing Cycle Toggle -->
     <div class="flex justify-center">
       <div class="inline-flex rounded-full t-border border p-1">
+        <!-- allow-raw-button: a segment of the billing-cycle control -->
         <button
           @click="toggleBillingCycle('monthly')"
           class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors"
@@ -77,6 +78,7 @@ const getStorageLimit = (plan: any) => {
         >
           Monthly
         </button>
+        <!-- allow-raw-button: a segment of the billing-cycle control -->
         <button
           @click="toggleBillingCycle('yearly')"
           class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors relative"
@@ -106,6 +108,7 @@ const getStorageLimit = (plan: any) => {
 
     <!-- Plans Grid -->
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- allow-raw-button: a plan card -->
       <button
         v-for="plan in plans"
         :key="plan.id"

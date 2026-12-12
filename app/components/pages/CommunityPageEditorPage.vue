@@ -399,7 +399,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
           >
             <Icon name="lucide:send" class="w-4 h-4 mr-1.5" /> Publish
           </AppButton>
-          <AppButton size="sm" class="rounded-md" :disabled="saving || !dirty" data-testid="page-save" @click="save">
+          <AppButton size="sm" :disabled="saving || !dirty" data-testid="page-save" @click="save">
             <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             <Icon v-else name="lucide:check" class="w-4 h-4 mr-1.5" />
             Save
@@ -552,6 +552,8 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
             Live sections show member data, so a public page can't hold them. Make the page for members to add one.
           </p>
           <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- allow-raw-button: a block tile in the add-a-block grid -->
+            <!-- allow-shape: a block tile in the add-a-block grid -->
             <button
               v-for="t in LIVE_TYPES"
               :key="t"

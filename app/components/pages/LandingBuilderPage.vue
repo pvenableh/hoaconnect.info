@@ -412,6 +412,8 @@ useSeoMeta({ title: "Design your site" });
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs t-text-muted">Preview as</span>
             <div class="inline-flex rounded-lg border t-border p-0.5">
+              <!-- allow-raw-button: a segment of the preview-theme control -->
+              <!-- allow-shape: a segment of the preview-theme control -->
               <button
                 v-for="t in (['classic', 'modern'] as const)"
                 :key="t"

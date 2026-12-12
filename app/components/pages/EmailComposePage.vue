@@ -1231,6 +1231,8 @@ useSeoMeta({
               </div>
               <CardContent>
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <!-- allow-raw-button: a choice tile (email type) -->
+                  <!-- allow-shape: a choice tile (email type) -->
                   <button
                     v-for="option in emailSystem.emailTypeOptions"
                     :key="option.value"
@@ -1293,6 +1295,8 @@ useSeoMeta({
                   </div>
                   <!-- Editor mode toggle: visual rich text · block builder · raw MJML -->
                   <div class="inline-flex rounded-lg border t-border p-0.5">
+                    <!-- allow-raw-button: a segment of the content-mode control -->
+                    <!-- allow-shape: a segment of the content-mode control -->
                     <button
                       type="button"
                       @click="form.contentMode = 'visual'"
@@ -1306,6 +1310,8 @@ useSeoMeta({
                       <Icon name="lucide:type" class="w-3.5 h-3.5 mr-1 inline" />
                       Visual
                     </button>
+                    <!-- allow-raw-button: a segment of the content-mode control -->
+                    <!-- allow-shape: a segment of the content-mode control -->
                     <button
                       type="button"
                       @click="form.contentMode = 'builder'"
@@ -1319,6 +1325,8 @@ useSeoMeta({
                       <Icon name="lucide:layout-template" class="w-3.5 h-3.5 mr-1 inline" />
                       Builder
                     </button>
+                    <!-- allow-raw-button: a segment of the content-mode control -->
+                    <!-- allow-shape: a segment of the content-mode control -->
                     <button
                       type="button"
                       @click="form.contentMode = 'mjml'"
@@ -1585,6 +1593,8 @@ useSeoMeta({
                 <div class="space-y-2">
                   <Label class="text-sm font-medium">Filter Recipients</Label>
                   <div class="grid grid-cols-3 gap-2">
+                    <!-- allow-raw-button: a choice tile (recipient filter) -->
+                    <!-- allow-shape: a choice tile (recipient filter) -->
                     <button
                       v-for="option in recipientFilterOptions"
                       :key="option.value"
@@ -1744,6 +1754,8 @@ useSeoMeta({
 
                     <!-- Group quick-toggles -->
                     <div class="grid grid-cols-2 gap-2">
+                      <!-- allow-raw-button: a choice tile (copy group) -->
+                      <!-- allow-shape: a choice tile (copy group) -->
                       <button
                         type="button"
                         @click="toggleGroup(field, CC_TOKEN_BOARD)"
@@ -1755,6 +1767,8 @@ useSeoMeta({
                         <Icon name="lucide:users" class="w-4 h-4 mx-auto mb-1" />
                         Board
                       </button>
+                      <!-- allow-raw-button: a choice tile (copy group) -->
+                      <!-- allow-shape: a choice tile (copy group) -->
                       <button
                         type="button"
                         @click="toggleGroup(field, CC_TOKEN_PROPERTY_MANAGER)"
@@ -1776,7 +1790,9 @@ useSeoMeta({
                         class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs bg-primary/10 text-primary"
                       >
                         {{ ccTokenLabel(entry) }}
-                        <button type="button" @click="removeEntry(field, entry)" class="hover:opacity-70">
+                        <!-- allow-raw-button: the remove mark inside a recipient chip -->
+                        <!-- allow-pill: a button, made a capsule -->
+                        <button type="button" @click="removeEntry(field, entry)" class="rounded-full hover:opacity-70" :aria-label="`Remove ${ccTokenLabel(entry)}`">
                           <Icon name="lucide:x" class="w-3 h-3" />
                         </button>
                       </span>
@@ -1910,6 +1926,7 @@ useSeoMeta({
             <!-- Test Email -->
             <AppCard>
               <div class="p-6pb-3">
+                <!-- allow-raw-button: a full-width row that expands the test-send section -->
                 <button
                   type="button"
                   class="flex items-center justify-between w-full text-left"
@@ -2002,6 +2019,8 @@ useSeoMeta({
                 description="Build an email you expect to send again, then choose “Save as template” — it will be waiting here next time."
               />
               <div v-else class="space-y-2">
+                <!-- allow-raw-button: a template card in a list -->
+                <!-- allow-shape: a template card in a list -->
                 <button
                   v-for="tpl in availableTemplates"
                   :key="tpl.id"
@@ -2142,6 +2161,7 @@ useSeoMeta({
             <!-- Breadcrumb Navigation -->
             <div class="flex items-center gap-1 text-sm border-b pb-2">
               <template v-for="(folder, index) in attachmentFolderPath" :key="folder.id">
+                <!-- allow-raw-button: a breadcrumb text link -->
                 <button
                   type="button"
                   class="hover:text-primary hover:underline"
@@ -2196,6 +2216,8 @@ useSeoMeta({
                 class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-1"
               >
                 <!-- Folders -->
+                <!-- allow-raw-button: a folder tile -->
+                <!-- allow-shape: a folder tile -->
                 <button
                   v-for="folder in attachmentFolders"
                   :key="folder.id"
@@ -2213,6 +2235,8 @@ useSeoMeta({
                 </button>
 
                 <!-- Files -->
+                <!-- allow-raw-button: a file tile -->
+                <!-- allow-shape: a file tile -->
                 <button
                   v-for="file in filteredAttachmentFiles"
                   :key="file.id"

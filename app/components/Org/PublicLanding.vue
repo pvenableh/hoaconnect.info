@@ -55,6 +55,7 @@
 
       <!-- Top bar: admin edit (left) · drawer + avatar (right) -->
       <div class="absolute top-0 inset-x-0 z-40 flex items-center justify-between px-4 sm:px-6 py-4">
+        <!-- allow-raw-button: public landing site: carries the community's theme -->
         <button
           v-if="isAdminOfCurrentDomain"
           type="button"
@@ -103,6 +104,7 @@
 
         <!-- Admin nudge: a transparent PNG logo elevates the hero. Only the
              org's admin sees it, only when no hero logo is set yet. -->
+        <!-- allow-raw-button: public landing site: carries the community's theme -->
         <button
           v-if="isAdminOfCurrentDomain && !organization?.hero?.foreground_image && !organization?.logo"
           type="button"
@@ -167,6 +169,7 @@
                 Request access
               </NuxtLink>
               <span class="opacity-40">·</span>
+              <!-- allow-raw-button: public landing site: carries the community's theme -->
               <button
                 v-if="inquiryEnabled"
                 type="button"

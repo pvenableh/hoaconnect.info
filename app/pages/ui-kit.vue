@@ -1460,6 +1460,7 @@ const materials = [
       <section>
         <h2 class="type-section">Grouped rows</h2>
         <div class="ios-group mt-3">
+          <!-- allow-raw-button: a settings row in a grouped list -->
           <button
             v-for="row in settingsRows"
             :key="row.label"

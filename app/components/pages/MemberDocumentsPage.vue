@@ -277,6 +277,7 @@ const documentsLoading = computed(
           </div>
           <AppGroupedList as="ul">
             <li v-for="doc in group.documents" :key="doc.id">
+              <!-- allow-raw-button: a document row -->
               <button
                 type="button"
                 class="doc-row ios-press"

@@ -39,6 +39,7 @@
         </p>
 
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <!-- allow-raw-button: public landing site: carries the community's theme -->
           <button v-if="inquiryEnabled" type="button" class="landing-btn" @click="$emit('inquire', 'general')">
             Send an inquiry
           </button>

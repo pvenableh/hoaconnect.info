@@ -556,11 +556,11 @@ watch(orgId, () => {
                 <CardDescription>Attorney, accountant, management, elevator, landscaping, and more.</CardDescription>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <AppButton variant="outline" class="rounded-md" @click="showArchived = !showArchived">
+                <AppButton variant="outline" @click="showArchived = !showArchived">
                   <Icon :name="showArchived ? 'lucide:list' : 'lucide:archive'" class="h-4 w-4 mr-1.5" />
                   {{ showArchived ? "Active" : "Archive" }}
                 </AppButton>
-                <AppButton class="rounded-md" @click="openNew">
+                <AppButton @click="openNew">
                   <Icon name="lucide:plus" class="h-4 w-4 mr-1.5" />Add vendor
                 </AppButton>
               </div>
@@ -585,13 +585,13 @@ watch(orgId, () => {
                       <span v-if="v.company && v.name">{{ v.name }} · </span>{{ v.email || "no email" }}<span v-if="v.phone"> · {{ v.phone }}</span>
                     </div>
                   </div>
-                  <AppButton variant="ghost" size="sm" class="rounded-md" @click="openEdit(v)" title="Edit">
+                  <AppButton variant="ghost" size="icon-sm" @click="openEdit(v)" title="Edit" aria-label="Edit">
                     <Icon name="lucide:pencil" class="h-4 w-4" />
                   </AppButton>
-                  <AppButton variant="ghost" size="sm" class="rounded-md" @click="archiveVendor(v)" :title="v.status === 'archived' ? 'Restore' : 'Archive'">
+                  <AppButton variant="ghost" size="icon-sm" @click="archiveVendor(v)" :title="v.status === 'archived' ? 'Restore' : 'Archive'" :aria-label="v.status === 'archived' ? 'Restore' : 'Archive'">
                     <Icon :name="v.status === 'archived' ? 'lucide:archive-restore' : 'lucide:archive'" class="h-4 w-4" />
                   </AppButton>
-                  <AppButton variant="ghost" size="sm" class="rounded-md text-destructive" @click="deleteVendor(v)" title="Delete">
+                  <AppButton variant="ghost" size="icon-sm" class="text-destructive" @click="deleteVendor(v)" title="Delete" aria-label="Delete">
                     <Icon name="lucide:trash-2" class="h-4 w-4" />
                   </AppButton>
                 </div>
@@ -650,7 +650,7 @@ watch(orgId, () => {
                 <CardTitle>Property managers</CardTitle>
                 <CardDescription>Management staff who can log in. Grant only the actions each manager needs.</CardDescription>
               </div>
-              <AppButton class="rounded-md shrink-0" @click="inviteOpen = true">
+              <AppButton class="shrink-0" @click="inviteOpen = true">
                 <Icon name="lucide:user-plus" class="h-4 w-4 mr-1.5" />Invite manager
               </AppButton>
             </div>
@@ -681,7 +681,7 @@ watch(orgId, () => {
                       :key="p.key"
                       variant="outline"
                       size="sm"
-                      class="rounded-md text-xs h-7"
+                      class="text-xs h-7"
                       :disabled="savingGrants[m.id]"
                       :title="p.description"
                       @click="applyPreset(m, p.key)"
@@ -776,7 +776,7 @@ watch(orgId, () => {
                 <p class="text-xs t-text-muted mt-3">Routes to active vendors in the <strong>Management</strong> category whose role matches.</p>
 
                 <div class="flex justify-end pt-4">
-                  <AppButton class="rounded-md" :disabled="savingRouting" @click="saveRouting">
+                  <AppButton :disabled="savingRouting" @click="saveRouting">
                     {{ savingRouting ? "Saving…" : "Save routing" }}
                   </AppButton>
                 </div>
@@ -910,8 +910,8 @@ watch(orgId, () => {
           </div>
         </form>
         <template #footer>
-          <AppButton type="button" variant="outline" class="rounded-md" @click="dialogOpen = false">Cancel</AppButton>
-          <AppButton type="submit" form="vendor-form" class="rounded-md" :disabled="savingVendor">
+          <AppButton type="button" variant="outline" @click="dialogOpen = false">Cancel</AppButton>
+          <AppButton type="submit" form="vendor-form" :disabled="savingVendor">
             {{ savingVendor ? "Saving…" : "Save vendor" }}
           </AppButton>
         </template>
@@ -958,6 +958,8 @@ watch(orgId, () => {
           <div class="space-y-2">
             <Label>What should they be able to do?</Label>
             <div class="space-y-2">
+              <!-- allow-raw-button: a radio card (one of the presets), a choice rather than an action -->
+              <!-- allow-shape: a radio card (one of the presets), a choice rather than an action -->
               <button
                 v-for="p in GRANT_PRESETS"
                 :key="p.key"
@@ -982,8 +984,8 @@ watch(orgId, () => {
           </div>
         </form>
         <template #footer>
-          <AppButton type="button" variant="outline" class="rounded-md" @click="inviteOpen = false">Cancel</AppButton>
-          <AppButton type="submit" form="invite-property-manager-form" class="rounded-md" :disabled="inviting">
+          <AppButton type="button" variant="outline" @click="inviteOpen = false">Cancel</AppButton>
+          <AppButton type="submit" form="invite-property-manager-form" :disabled="inviting">
             {{ inviting ? "Sending…" : "Send invitation" }}
           </AppButton>
         </template>

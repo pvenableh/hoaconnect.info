@@ -188,7 +188,6 @@ useSeoMeta({ title: "Public site" });
             rel="noopener"
             variant="outline"
             size="sm"
-            class="rounded-md"
           >
             <Icon name="lucide:external-link" class="w-4 h-4 mr-1.5" />
             View site
@@ -219,7 +218,7 @@ useSeoMeta({ title: "Public site" });
               </p>
             </div>
           </div>
-          <AppButton class="rounded-md" @click="navigateToOrg('/admin/settings/site')">
+          <AppButton @click="navigateToOrg('/admin/settings/site')">
             <Icon name="lucide:paintbrush" class="w-4 h-4 mr-1.5" />
             Open builder
           </AppButton>
@@ -236,6 +235,8 @@ useSeoMeta({ title: "Public site" });
           </div>
 
           <div class="inline-flex rounded-lg border t-border p-0.5">
+            <!-- allow-raw-button: a segment of the built-in/external control -->
+            <!-- allow-shape: a segment of the built-in/external control -->
             <button
               type="button"
               @click="externalMode = false"
@@ -243,6 +244,8 @@ useSeoMeta({ title: "Public site" });
             >
               Built-in
             </button>
+            <!-- allow-raw-button: a segment of the built-in/external control -->
+            <!-- allow-shape: a segment of the built-in/external control -->
             <button
               type="button"
               @click="externalMode = true"
@@ -274,10 +277,11 @@ useSeoMeta({ title: "Public site" });
           </div>
           <p v-else class="text-xs t-text-muted">
             The built-in editorial landing is shown at your HOA Connect address.
+            <!-- allow-raw-button: a text link inside a sentence -->
             <button type="button" class="t-link" @click="navigateToOrg('/admin/settings/site')">Design it →</button>
           </p>
 
-          <AppButton class="rounded-md" :disabled="savingExternal" @click="saveExternalUrl">
+          <AppButton :disabled="savingExternal" @click="saveExternalUrl">
             <Icon v-if="savingExternal" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
             <Icon v-else name="lucide:check" class="w-4 h-4 mr-2" />
             Save landing setting
@@ -300,7 +304,7 @@ useSeoMeta({ title: "Public site" });
               (<span class="font-mono">portal.yourbuilding.com</span>). You'll add a couple of DNS records next.
             </p>
           </div>
-          <AppButton class="rounded-md" :disabled="connecting || !domainInput.trim()" @click="connect">
+          <AppButton :disabled="connecting || !domainInput.trim()" @click="connect">
             <Icon v-if="connecting" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
             <Icon v-else name="lucide:globe" class="w-4 h-4 mr-2" />
             Connect domain
@@ -370,7 +374,7 @@ useSeoMeta({ title: "Public site" });
               </div>
 
               <div class="flex items-center gap-3 pt-1">
-                <AppButton class="rounded-md" :disabled="verifying" @click="verify">
+                <AppButton :disabled="verifying" @click="verify">
                   <Icon v-if="verifying" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
                   <Icon v-else name="lucide:badge-check" class="w-4 h-4 mr-2" />
                   {{ isVerified ? "Re-check" : "Verify domain" }}

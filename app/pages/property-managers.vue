@@ -18,12 +18,14 @@
           HOA Connect
         </NuxtLink>
         <div class="flex items-center gap-6">
+          <!-- allow-raw-button: public marketing page with its own theme styles -->
           <button
             @click="scrollToPlans"
             class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
           >
             Pricing
           </button>
+          <!-- allow-raw-button: public marketing page with its own theme styles -->
           <button
             @click="scrollToEarlyAccess"
             class="text-sm t-text-accent hover:opacity-80 transition-opacity hidden sm:block"
@@ -565,9 +567,11 @@
                   </li>
                 </ul>
 
+                <!-- allow-raw-button: public marketing page with its own theme styles -->
+                <!-- allow-pill: a button, made a capsule -->
                 <button
                   @click="contactSales(tier.name)"
-                  class="w-full py-3 text-sm font-medium transition"
+                  class="w-full py-3 text-sm font-medium transition rounded-full!"
                   :class="[
                     tier.featured
                       ? 't-btn'
@@ -733,9 +737,11 @@
         <div
           class="cta-buttons flex flex-col sm:flex-row gap-4 justify-center opacity-0"
         >
+          <!-- allow-raw-button: public marketing page with its own theme styles -->
+          <!-- allow-pill: a button, made a capsule -->
           <button
             @click="contactSales('Demo')"
-            class="t-btn px-8 py-4 text-lg font-semibold transition shadow-lg"
+            class="t-btn px-8 py-4 text-lg font-semibold transition shadow-lg rounded-full!"
           >
             Schedule a Demo
           </button>

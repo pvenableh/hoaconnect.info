@@ -115,7 +115,9 @@ useHead({ title: "Milestone approval" });
         <p v-if="submitError" class="text-sm text-red-600 mt-3 text-center">{{ submitError }}</p>
 
         <div class="mt-5 flex gap-2">
+          <!-- allow-raw-button: standalone approval page with its own light/dark styles, already capsules -->
           <button type="button" class="btn btn--ghost" :disabled="submitting" @click="decide('rejected')">Send back</button>
+          <!-- allow-raw-button: standalone approval page with its own light/dark styles, already capsules -->
           <button type="button" class="btn btn--primary" :disabled="submitting" @click="decide('approved')">
             {{ submitting ? "Saving…" : "Approve" }}
           </button>

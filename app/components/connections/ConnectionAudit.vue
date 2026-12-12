@@ -90,9 +90,7 @@ function clearFilters() {
       <div class="col-span-2 flex flex-wrap items-center gap-2 sm:ml-auto">
         <span v-if="person" class="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm" data-testid="audit-person">
           {{ person.name }}
-          <button type="button" class="t-text-muted hover:t-text" :aria-label="`Show everyone, not only ${person.name}`" @click="person = null">
-            <Icon name="lucide:x" class="size-3.5" />
-          </button>
+          <ActionButton size="xs" icon="lucide:x" :title="`Show everyone, not only ${person.name}`" @click="person = null" />
         </span>
         <AppButton v-if="filtered" variant="ghost" size="sm" @click="clearFilters">Clear filters</AppButton>
         <AppButton as="a" :href="csvUrl" variant="outline" size="sm" download data-testid="audit-csv">
@@ -122,6 +120,7 @@ function clearFilters() {
         <li v-for="v in views" :key="v.id" class="px-4 py-3 grid gap-0.5 sm:grid-cols-[11rem_1fr_auto] sm:items-center sm:gap-4" :data-audit-kind="v.kind">
           <span class="text-xs t-text-muted tabular-nums">{{ when(v.at) }}</span>
           <span class="min-w-0 text-sm">
+            <!-- allow-raw-button: a name that filters the list, a text link -->
             <button
               v-if="v.user"
               type="button"

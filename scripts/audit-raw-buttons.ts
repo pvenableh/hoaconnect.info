@@ -68,8 +68,10 @@ const PRIMITIVES = [
  * rows, chips and chart marks that are not actions are tagged.
  * 2026-12-12 (glass shapes P5b) — **133**: Community and shell actions are
  * `AppButton` / `ActionButton`s; rows, chips, switches and text links are tagged.
+ * 2026-12-12 (glass shapes P5c) — **36**: Setup, account, operator and page bodies
+ * swept; what is left is money (P7), LandingBuilder and Marketing (P6).
  */
-const BASELINE = 133;
+const BASELINE = 36;
 
 runFileAudit({
   name: "raw-buttons",

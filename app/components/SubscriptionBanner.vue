@@ -228,14 +228,17 @@ const handleDismiss = () => {
         >
           {{ bannerMessage.action }}
         </NuxtLink>
-        <button
+        <AppButton
           v-if="bannerType !== 'error'"
           @click="handleDismiss"
-          :class="['p-1 rounded hover:bg-black/5 transition', bannerStyles.text]"
+          variant="ghost"
+          size="icon-xs"
+          :class="['hover:bg-black/5', bannerStyles.text]"
           title="Dismiss"
+          aria-label="Dismiss"
         >
-          <Icon name="i-lucide-x" class="w-4 h-4" />
-        </button>
+          <Icon name="i-lucide-x" class="size-4" />
+        </AppButton>
       </div>
     </div>
   </div>

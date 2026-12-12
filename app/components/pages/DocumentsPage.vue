@@ -823,10 +823,12 @@ const handleBatchUploadComplete = async () => {
                   <div class="flex gap-2 flex-wrap">
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="All Categories"
                           @click="category = 'all'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             category === 'all'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',
@@ -840,10 +842,12 @@ const handleBatchUploadComplete = async () => {
 
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="Bylaws"
                           @click="category = 'bylaws'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             category === 'bylaws'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',
@@ -857,10 +861,12 @@ const handleBatchUploadComplete = async () => {
 
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="Financials"
                           @click="category = 'financials'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             category === 'financials'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',
@@ -874,10 +880,12 @@ const handleBatchUploadComplete = async () => {
 
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="Meeting Minutes"
                           @click="category = 'meeting_minutes'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             category === 'meeting_minutes'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',
@@ -891,10 +899,12 @@ const handleBatchUploadComplete = async () => {
 
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="Notices"
                           @click="category = 'notices'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             category === 'notices'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',
@@ -914,10 +924,12 @@ const handleBatchUploadComplete = async () => {
                   <div class="flex gap-2 flex-wrap">
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="Published"
                           @click="status = 'published'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             status === 'published'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',
@@ -931,10 +943,12 @@ const handleBatchUploadComplete = async () => {
 
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="Draft"
                           @click="status = 'draft'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             status === 'draft'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',
@@ -948,10 +962,12 @@ const handleBatchUploadComplete = async () => {
 
                     <Tooltip>
                       <TooltipTrigger as-child>
+                        <!-- allow-raw-button: an icon filter chip (toggle), not an action -->
                         <button
+                          aria-label="Archived"
                           @click="status = 'archived'"
                           :class="[
-                            'w-12 h-12 rounded-xl border-2 transition-all flex items-center justify-center',
+                            'w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center',
                             status === 'archived'
                               ? 't-bg-accent t-border-accent text-white'
                               : 't-bg-elevated t-border hover:t-border-accent',

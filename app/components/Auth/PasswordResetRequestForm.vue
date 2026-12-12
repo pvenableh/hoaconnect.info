@@ -110,6 +110,7 @@ watch(
               {{ isLoading ? "Sending..." : "Send reset link" }}
             </AppButton>
 
+            <!-- allow-raw-button: a text link -->
             <button
               type="button"
               class="inline-flex items-center justify-center gap-1 text-sm t-text-muted hover:t-text transition-colors"
