@@ -378,7 +378,9 @@ could never pay on the sheet. 2.2a moves the owner's dues payments to
   `event.account`; booking, fees (`stripe_fee` from the connected account's
   balance transaction, already done for autopay at `webhook.post.ts:872-880`),
   pending, failure, return and dispute handling must accept either source.
-  Replay tests for each with `account` set.
+  Replay tests for each with `account` set. Also `charge.refunded` with
+  `account` (a dashboard refund of an owner payment arrives there under D-1;
+  added from spec-payments-desk §16 item 1).
 - Books check rule 8 already caps `platform_fee` by `max(convenience_fee,
   absorbed_fee, stripe_fee)`; no change. Phase 6 routing reads the connected
   balance, which both kinds feed (R2 item 2).
