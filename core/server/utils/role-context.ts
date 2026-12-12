@@ -10,6 +10,7 @@
 import type { H3Event } from "h3";
 import { accessSnapshot, batchWithAccessSnapshot } from "./access-snapshot";
 import type { BatchSpec } from "./directus-graphql";
+import { seedFeatureOrg } from "./features";
 import { readItem, readItems } from "@directus/sdk";
 import { capabilitiesFor, type Actor, type Capability } from "#core/shared/permissions";
 import { roleIdOf } from "#core/shared/ops/permissions";
@@ -37,7 +38,7 @@ export function serverRoleIds(): RoleIds {
 const STATUS_RANK: Record<string, number> = { active: 0, pending: 1, inactive: 2, archived: 3 };
 
 /** One row per person per org is the rule; if there are more, the live one wins. */
-function pickMembership(rows: RoleMembership[]): RoleMembership | null {
+export function pickMembership(rows: RoleMembership[]): RoleMembership | null {
   if (!rows.length) return null;
   return [...rows].sort((a, b) => (STATUS_RANK[a.status ?? ""] ?? 9) - (STATUS_RANK[b.status ?? ""] ?? 9))[0] ?? null;
 }
@@ -78,7 +79,7 @@ export async function getRoleContext(event: H3Event, orgId: string): Promise<Res
 /** The membership fields resolveRoleContext reads (the `*` read's, named, plus residency). */
 export const ROLE_MEMBERSHIP_FIELDS = [
   "id", "organization", "status", "role", "manager_permissions", "is_manager", "manager_title", "manager_areas",
-  "member_type", ...RESIDENCY_UNIT_FIELDS,
+  "member_type", "ai_access", ...RESIDENCY_UNIT_FIELDS,
 ] as const;
 
 type RoleKey = "rc_members" | "rc_terms" | "rc_org" | "rc_seats";
@@ -112,7 +113,7 @@ export function roleContextSpecs(userId: string, orgId: string, today = new Date
       sort: ["sort"],
       limit: -1,
     },
-    rc_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["billing_account.id", "billing_account.owner"], limit: 1 },
+    rc_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["billing_account.id", "billing_account.owner", "modules", "feature_locks", "ai_access"], limit: 1 },
     rc_seats: {
       collection: "billing_account_members",
       filter: { user: { _eq: userId } },
@@ -231,6 +232,8 @@ export async function getRoleContextWith<K extends string>(
       return null;
     }
   );
+  // The community's AI and feature settings came with rc_org: no second read for a gate on them.
+  if (read?.rc_org?.[0]) seedFeatureOrg(event, orgId, read.rc_org[0]);
   const inputs = (read && roleInputsFrom(read)) || (await readRoleInputsOneByOne(userId, orgId));
   const rows = read ? (Object.fromEntries(Object.keys(extra).map((k) => [k, read[k as K] ?? []])) as Record<K, any[]>) : await readExtra();
 

@@ -1,7 +1,8 @@
 /**
  * "Off means off" on the server (docs/spec-calm-shell.md 6b to 6d): every route
- * under core/server/api/ai calls requireFeature with its key, after its role
- * gate; requireFeature answers 403 "Feature off" with the state; the two crons
+ * under core/server/api/ai checks its switch after its role gate, through
+ * requireAiAccess (a person's surface, docs/plan-ai-access.md §3.3) or
+ * requireFeature; requireFeature answers 403 "Feature off" with the state; the two crons
  * skip an org whose Notices feature is off.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -13,13 +14,16 @@ const walk = (d: string): string[] =>
   readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
 const FILES = walk(API).map((f) => relative(API, f).replace(/\\/g, "/"));
 
-/** The key each route is gated by (spec 6b mapping). */
-function expectedKey(rel: string): string {
-  if (rel.startsWith("director/")) return "ai_director";
-  if (rel.startsWith("notices/") || rel.startsWith("actions/") || rel === "suggestions.get.ts") return "ai_notices";
-  if (rel === "draft.post.ts") return "ai_draft";
-  if (rel === "autonomy.get.ts" || rel === "autonomy.post.ts" || rel.startsWith("credits")) return "ai";
-  return "ai_ask"; // ask, chat, conversations/**, messages
+/** The gate each route calls: the AI surface for a person's route (§3.3), else the feature key (spec 6b). */
+function expectedCall(rel: string): string {
+  const surface = (name: string) => `requireAiAccess(event, "${name}", orgId)`;
+  const feature = (key: string) => `requireFeature(event, "${key}", orgId)`;
+  if (rel.startsWith("director/")) return surface("director");
+  if (rel.startsWith("notices/") || rel.startsWith("actions/")) return surface("notices");
+  if (rel === "draft.post.ts") return surface("draft");
+  if (rel === "ask.post.ts") return surface("ask");
+  if (rel === "autonomy.get.ts" || rel === "autonomy.post.ts" || rel.startsWith("credits")) return feature("ai");
+  return surface("assistant"); // chat, conversations/**, messages, suggestions
 }
 
 const CRONS = ["notices/check.ts", "actions/expire-stale.ts"];
@@ -30,13 +34,13 @@ describe("routes under /api/ai", () => {
   it("covers all 34 files", () => expect(FILES).toHaveLength(34));
 
   for (const rel of FILES.filter((f) => !CRONS.includes(f))) {
-    it(`${rel} requires ${expectedKey(rel)} after its role gate`, () => {
+    it(`${rel} calls ${expectedCall(rel)} after its role gate`, () => {
       const src = readFileSync(join(API, rel), "utf8");
-      const call = `requireFeature(event, "${expectedKey(rel)}", orgId)`;
-      expect(src, "requireFeature line").toContain(call);
+      const call = expectedCall(rel);
+      expect(src, "gate line").toContain(call);
       const at = src.indexOf(call);
       const gate = Math.max(...ROLE_GATES.map((g) => src.lastIndexOf(g, at)));
-      expect(gate, "a role gate comes before the feature check").toBeGreaterThan(-1);
+      expect(gate, "a role gate comes before the AI check").toBeGreaterThan(-1);
     });
   }
 
@@ -174,13 +178,13 @@ describe("crons", () => {
 describe("AI call sites outside /api/ai", () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
   const cases: Array<[string, string]> = [
-    ["core/server/api/email/ai-generate.post.ts", "ai_draft"],
-    ["core/server/api/landing/ai-generate.post.ts", "ai_draft"],
-    ["core/server/api/governing/documents/[id]/suggest-flags.post.ts", "ai_draft"],
-    ["core/server/api/governing/pages/[id]/ocr.post.ts", "ai_draft"],
-    ["core/server/api/org/ai-spend.get.ts", "ai"],
+    ["core/server/api/email/ai-generate.post.ts", 'requireAiAccess(event, "draft", orgId)'],
+    ["core/server/api/landing/ai-generate.post.ts", 'requireAiAccess(event, "draft", orgId)'],
+    ["core/server/api/governing/documents/[id]/suggest-flags.post.ts", 'requireFeature(event, "ai_draft", orgId)'],
+    ["core/server/api/governing/pages/[id]/ocr.post.ts", 'requireFeature(event, "ai_draft", orgId)'],
+    ["core/server/api/org/ai-spend.get.ts", 'requireFeature(event, "ai", orgId)'],
   ];
-  for (const [file, key] of cases) {
-    it(`${file} requires ${key}`, () => expect(read(file)).toContain(`requireFeature(event, "${key}", orgId)`));
+  for (const [file, call] of cases) {
+    it(`${file} calls ${call}`, () => expect(read(file)).toContain(call));
   }
 });

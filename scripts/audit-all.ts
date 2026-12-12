@@ -54,6 +54,8 @@ export const AUDITS = [
   "raw-switches",
   // A hover must not hide a link behind a first tap on iOS (check:phone --deep session).
   "hover-reveal",
+  // A route that calls a model asks who may use it (docs/plan-ai-access.md P2).
+  "ai-access",
 ] as const;
 
 const verbose = process.argv.includes("--list");

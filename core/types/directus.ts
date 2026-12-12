@@ -1987,6 +1987,8 @@ export interface HoaMember {
 	active_in?: string | null;
 	/** @description active_in, unless the member's posting is paused (hoa_member_restrictions), else null. Written only by /api/internal/sync-admin-scope; the HOA Member policy scopes comments, reactions and reports with it. */
 	posts_in?: string | null;
+	/** @description This member's AI override: { "*" or surface: "allow" | "deny" }. Null = inherit. Written only by the app's server routes. */
+	ai_access?: Record<string, any> | null;
 	units?: HoaMemberUnit[] | string[];
 	vehicles?: HoaVehicle[] | string[];
 	pets?: HoaPet[] | string[];
@@ -2158,6 +2160,8 @@ export interface HoaOrganization {
 	returned_payment_fee?: number | null;
 	/** @description Stripe runs in test mode for this community. Platform operator only, through the ops console. */
 	payments_test_mode?: boolean;
+	/** @description Who can use each AI surface: { v, audiences, member_monthly_credits }. Null = defaults. Written only by the app's server routes. */
+	ai_access?: Record<string, any> | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];

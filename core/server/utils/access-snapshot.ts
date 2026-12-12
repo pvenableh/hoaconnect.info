@@ -8,7 +8,8 @@
  * (~40ms of CPU each). They now answer from one readItemsBatch request:
  *
  *   mine          the caller's memberships in the org, any status, with their
- *                 published board terms (sorted as getBoardPosition sorts)
+ *                 published board terms (sorted as getBoardPosition sorts) and
+ *                 what requireAiAccess needs (hat, residency, `ai_access`)
  *   teams         the caller's team rows in the org, with each team
  *   restrictions  live restrictions on the caller's memberships in the org
  *   areaGrants    the org's area grants that have not ended (helperAreasFor
@@ -26,6 +27,7 @@ import { boardTitleToActor } from "#core/shared/permissions";
 import { isCurrentBoardTerm, todayUtc } from "#core/shared/roles/role-context";
 import { helperAreasFor, refId, type AreaGrantRow, type HelperAreaKey } from "#core/shared/roles/area-grants";
 import { restrictedMemberIds } from "#core/shared/members/restrictions";
+import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import type { BatchSpec } from "./directus-graphql";
 
 /** The caller's memberships in the org: enough for admin, membership, office, seat and manager grants. */
@@ -71,6 +73,7 @@ export function accessSnapshotSpecs(
         "id", "status", "role", "manager_permissions",
         "board_member_terms.title", "board_member_terms.status", "board_member_terms.term_start",
         "board_member_terms.term_end", "board_member_terms.sort",
+        "is_manager", "member_type", "ai_access", ...RESIDENCY_UNIT_FIELDS,
       ],
       deep: { board_member_terms: { _filter: { status: { _eq: "published" } }, _sort: ["sort"], _limit: -1 } },
       sort: ["id"],

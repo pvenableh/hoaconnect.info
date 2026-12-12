@@ -15,13 +15,14 @@ import { featureState, type FeatureKey } from "#core/shared/features/feature-sta
 export interface FeatureOrg {
   modules?: unknown;
   feature_locks?: unknown;
+  ai_access?: unknown;
 }
 
-// The org's switches and the operator's locks, in one read. A failed read
+// The org's switches, the operator's locks and the AI audience, in one read. A failed read
 // rejects: with a lock in play, "could not read" must never mean "no locks".
 export async function loadFeatureOrg(orgId: string): Promise<FeatureOrg> {
   return ((await getTypedDirectus().request(
-    readItem("hoa_organizations", orgId, { fields: ["modules", "feature_locks"] } as any),
+    readItem("hoa_organizations", orgId, { fields: ["modules", "feature_locks", "ai_access"] } as any),
   )) || {}) as FeatureOrg;
 }
 

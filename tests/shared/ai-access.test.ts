@@ -60,9 +60,9 @@ const ALL_ALLOW = { "*": "allow", ...Object.fromEntries(AI_SURFACES.map((s) => [
 /** §3.3: ceiling and default audience per surface. A null policy is today's behaviour. */
 const TABLE: Record<keyof typeof PEOPLE, AiSurface[]> = {
   admin: ["ask", "assistant", "draft", "notices", "director"],
-  president: ["ask", "assistant", "draft"],
-  director: ["ask", "assistant", "draft"],
-  manager: ["ask", "assistant", "draft"],
+  president: ["ask", "assistant", "draft", "notices", "director"],
+  director: ["ask", "assistant", "draft", "notices", "director"],
+  manager: ["ask", "assistant", "draft", "notices"],
   owner: ["ask"],
   tenant: ["ask"],
   teamLead: ["ask"],
@@ -78,8 +78,8 @@ describe("the defaults (§3.3)", () => {
       ask: ["everyone"],
       assistant: ["board", "management"],
       draft: ["board", "management"],
-      notices: [],
-      director: [],
+      notices: ["board", "management"],
+      director: ["board"],
     });
   });
 
@@ -103,8 +103,8 @@ describe("role ceiling", () => {
 describe("audiences", () => {
   it("narrows inside the ceiling", () => {
     const o = org({ assistant: ["officers"], ask: ["owners"] });
-    expect(allowed(PEOPLE.president, o)).toEqual(["ask", "assistant", "draft"]);
-    expect(allowed(PEOPLE.director, o)).toEqual(["ask", "draft"]);
+    expect(allowed(PEOPLE.president, o)).toEqual(["ask", "assistant", "draft", "notices", "director"]);
+    expect(allowed(PEOPLE.director, o)).toEqual(["ask", "draft", "notices", "director"]);
     expect(allowed(PEOPLE.tenant, o)).toEqual([]);
     expect(aiAccessFor(o, PEOPLE.tenant).ask).toEqual({ allowed: false, why: "not_in_audience" });
   });
@@ -134,24 +134,30 @@ describe("audiences", () => {
 
 describe("member overrides", () => {
   it("deny beats every group, for one surface or all", () => {
-    expect(allowed(PEOPLE.president, WIDE_OPEN, { draft: "deny" })).toEqual(["ask", "assistant"]);
+    expect(allowed(PEOPLE.president, WIDE_OPEN, { draft: "deny" })).toEqual(["ask", "assistant", "notices", "director"]);
     expect(allowed(PEOPLE.president, WIDE_OPEN, { "*": "deny" })).toEqual([]);
     expect(aiAccessFor(WIDE_OPEN, PEOPLE.owner, { "*": "deny" }).ask).toEqual({ allowed: false, why: "denied" });
   });
 
   it("deny wins over an allow on the other key", () => {
     expect(allowed(PEOPLE.president, WIDE_OPEN, { "*": "deny", ask: "allow" })).toEqual([]);
-    expect(allowed(PEOPLE.president, WIDE_OPEN, { "*": "allow", ask: "deny" })).toEqual(["assistant", "draft"]);
+    expect(allowed(PEOPLE.president, WIDE_OPEN, { "*": "allow", ask: "deny" })).toEqual(["assistant", "draft", "notices", "director"]);
   });
 
   it("allow adds someone the groups missed", () => {
     expect(allowed(PEOPLE.tenant, NOBODY, { ask: "allow" })).toEqual(["ask"]);
-    expect(allowed(PEOPLE.director, NOBODY, { "*": "allow" })).toEqual(["ask", "assistant", "draft"]);
+    expect(allowed(PEOPLE.director, NOBODY, { "*": "allow" })).toEqual(["ask", "assistant", "draft", "notices", "director"]);
   });
 
-  // §3.2 puts the deny ahead of the admin step.
-  it("applies a stored deny to an admin too", () => {
-    expect(allowed(PEOPLE.admin, org(), { director: "deny" })).toEqual(["ask", "assistant", "draft", "notices"]);
+  it("never applies to an admin", () => {
+    expect(allowed(PEOPLE.admin, org(), { "*": "deny", director: "deny" })).toEqual([...AI_SURFACES]);
+  });
+
+  it("stops mattering once a denied member becomes admin", () => {
+    const deny = { "*": "deny" };
+    expect(allowed(PEOPLE.owner, org(), deny)).toEqual([]);
+    const promoted = caller(["admin", "member"], { residency: "owner" });
+    expect(allowed(promoted, org(), deny)).toEqual([...AI_SURFACES]);
   });
 });
 

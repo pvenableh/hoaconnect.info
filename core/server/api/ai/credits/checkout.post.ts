@@ -6,6 +6,7 @@
 import { packById } from "#core/shared/ai/credits";
 import { STRIPE_APP } from "#core/shared/billing/stripe-app";
 
+// allow-ai-access: the community's wallet, no model call; the role gate and requireFeature("ai") cover it.
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const body = await readBody(event);

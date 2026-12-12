@@ -25,6 +25,7 @@ import {
   findUnresolvedComponents,
   overlayRegion,
   parseComponentNames,
+  findUngatedAiRoute,
 } from "../../scripts/lib/audit-matchers";
 import {
   blockBodies,
@@ -631,5 +632,23 @@ describe("findButtonShapes", () => {
     expect(findButtonShapes(`const c = cn(appButtonVariants(), "rounded-md");`, "ts").hits).toHaveLength(1);
     const tagged = findButtonShapes(sfc(`<!-- allow-shape: a calendar cell -->\n<button class="rounded-md">a</button>`));
     expect([tagged.hits.length, tagged.allowed]).toEqual([0, 1]);
+  });
+});
+
+describe("findUngatedAiRoute", () => {
+  const route = "core/server/api/ai/x.post.ts";
+  const elsewhere = "core/server/api/email/x.post.ts";
+
+  it("flags a model call or an api/ai route with no gate", () => {
+    expect(findUngatedAiRoute("await chargeForEmbedding({});", elsewhere).hits).toHaveLength(1);
+    expect(findUngatedAiRoute("export default 1;", route).hits).toHaveLength(1);
+    expect(findUngatedAiRoute("// requireAiAccess(event)\ngetLlmProvider();", route).hits).toHaveLength(1);
+  });
+
+  it("passes a gated route, a reasoned marker and an unrelated route", () => {
+    expect(findUngatedAiRoute('await requireAiAccess(event, "ask", id); getLlmProvider();', route).hits).toHaveLength(0);
+    expect(findUngatedAiRoute("// allow-ai-access: a cron\nexport default 1;", route)).toEqual({ hits: [], allowed: 1 });
+    expect(findUngatedAiRoute("// allow-ai-access:\nexport default 1;", route).hits).toHaveLength(1);
+    expect(findUngatedAiRoute("export default 1;", elsewhere).hits).toHaveLength(0);
   });
 });

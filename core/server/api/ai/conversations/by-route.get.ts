@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
 
   await requireOrgComposeAccess(event, orgId);
 
-  await requireFeature(event, "ai_ask", orgId);
+  await requireAiAccess(event, "assistant", orgId);
 
   try {
     const rows = await getTypedDirectus().request(
