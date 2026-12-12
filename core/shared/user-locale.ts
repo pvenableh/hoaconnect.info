@@ -20,6 +20,14 @@
 import { validTimeZone } from "#core/shared/email/recurrence";
 import { US_TIME_ZONES } from "#core/shared/org-timezone";
 
+/**
+ * Whether Account offers a language. Off until the app is translated: a
+ * choice that changes nothing reads as broken. The stored language, the
+ * app-prefs route and the mapping below stay, so turning this on is the only
+ * change a translation needs here.
+ */
+export const LANGUAGE_SETTING_SHOWN = false;
+
 export const USER_LANGUAGES = [
   { value: "en", label: "English", directus: "en-US" },
   { value: "es", label: "Spanish", directus: "es-ES" },
