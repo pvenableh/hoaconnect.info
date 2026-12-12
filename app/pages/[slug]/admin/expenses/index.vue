@@ -482,7 +482,7 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
             <!-- On a phone: the camera, straight to a photo of the receipt. The
                  same upload as the file below (POST /api/org/expenses/receipt,
                  or /[id]/receipt once saved): a photo of 4 MB at most. -->
-            <AppButton as="label" variant="outline" class="md:hidden w-full min-h-[44px] cursor-pointer">
+            <AppButton as="label" type="button" variant="outline" class="md:hidden w-full min-h-[44px] cursor-pointer">
               <Icon name="lucide:camera" class="size-4" />
               Take a photo
               <input

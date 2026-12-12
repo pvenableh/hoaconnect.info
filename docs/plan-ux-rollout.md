@@ -1258,3 +1258,83 @@ someone else's work.
   (`core/shared/email/notice.ts`); W10.1's "Remind selected" confirm can follow the same shape.
 - An Unschedule that lands within its 6 s window of the send time may still go out.
 - Nothing in the code blocks wave 10. The wave 9 browser walk is still owed.
+
+### Wave 10 (2026-12-12)
+
+**Commits.** `1b24f794` W10.1 · `055b4bdc` W10.2 · `8362b682` W10.3 · `d991ec40` W10.5 · `d673bee2` W10.4 ·
+this commit W10.6. W10.4 and W10.5 were built by subagents in parallel (one writer per file) beside W10.3,
+then reviewed and committed here; W10.5 finished first, so it landed before W10.4.
+
+**What landed.**
+- W10.1: admin Payments on a phone leads with `PaymentWhoPaid`: one facts sentence ("1 of 3 households
+  paid · $650.00 outstanding") and the households that owe, the longest late first (household, unit,
+  "12 days late", amount, status dot). A household opens a sheet with its open charges, Record a Payment
+  (`ReceivablesRecordPaymentSheet` on that household) and Remind. Select or a long press → `AppSelectionBar`
+  with Remind Selected, which opens `PaymentRemindSheet`; its Send confirms "Remind 3 households?". The
+  stat band is desk only; the activity, charges and recurring tables are on the W5.3 `phone` contract.
+  Rules in `core/shared/money/who-paid.ts` (pure, sums only the summary's own `remaining`).
+- W10.2: the charge record (`ChargePanel`) shows its fields as grouped rows and, for a charge billed to
+  several households (same title and due day), "2 of 4 households paid" with the unpaid first and the paid
+  collapsed to three (`chargeRun`, from the Charges resource rows it already holds). Edit, Ask to Waive,
+  Move and Withdraw moved into the shell's `more`, so on a phone they sit in the ⋯ beside the pinned
+  Mark Paid; each opens `ChargeCorrectionSheet` or the withdraw prompt as before.
+- W10.3: Receive leads with a full-width Record a Check on a phone (opens the page's Record a payment
+  sheet), then the open deposit and Close Deposit (its sheet), its payments as grouped rows with the
+  running total. Payments and Deposits are grouped lists with their actions in ⋯. Aging is one row a
+  household on a phone (owed, oldest late bucket, oldest due); the desk keeps the bucket table.
+- W10.4: expenses on the phone contract with a ⋯ built only from the server's `row.actions`
+  (`ExpensesRowMore`), the record in a sheet (`ExpensesRecordSheet`); New expense is an `AppBottomSheet` at
+  every width with a "Take a photo" input (`accept="image/*" capture="environment"`) through the existing
+  receipt route.
+- W10.5: Reports read-only on a phone with "Set up reports on a computer · Copy link" (2.8); AI spend
+  with a facts line, stat cards in `AppPhoneFold`, its table on the phone contract with "Show more";
+  the ledger's filter and Load older go full width.
+
+**Checks.**
+- Per step: the step's tests (`who-paid`, `admin-payments-phone`, `money-summary-route`,
+  `charge-record-phone`, `panel-registry`, `slide-over-phone-route`, `receivables-phone`,
+  `expenses-phone` and the expense receipt and write suites, `money-read-phone` and the reports and
+  AI spend route suites) and `audit:all` (29 green at each commit).
+- Wave check: the first full run found one failure from this wave, `sheet-form-buttons`: the expense
+  sheet's camera control (`AppButton as="label"`) had no `type`. Fixed here. Rerun: 613 files, 9,791
+  tests pass. `nuxt typecheck` is clean.
+
+**Not checked: the browser walk.** As in wave 9, starting the dev server in the browser pane needs the
+owner's approval on the computer, and none came while they were on Remote Control (three tries). So
+the board persona at 375 checking who paid and opening Record a check on Receivables (to stop at the
+final Record Payment), the 1440 desk by keyboard, reduced motion, `check:phone` on the five pages and
+the 4× CPU-throttled `admin/payments` walk were all not done. Every flow is covered only by component
+tests. The demo has no treasurer login; the board persona holds `money:enter`, so it can record
+(Remind is admin only). Nothing in the demo data changed and no email was sent.
+
+**Baselines.** None moved by this wave. The audit's counts below their ratchets (`color-literals`
+483/485, `settings-boxes` 10/12, `page-h1` 18/19, `pill-budget` 106/108) predate it.
+
+**Deviations.**
+- W10.1: there is no "send a reminder now" route (it belongs to payments-easy Phase 4.3, held). Remind
+  sends a plain, essential-class email to the chosen members through the composer's save and send routes
+  (`useEmailSystem`), as the phone notice does; the message names no amount (Payments shows it). A
+  household whose charges name no member is listed as unreachable. The money summary's `chargeRows`
+  gained `memberId` (`member.id` on the same read): a projection, no money logic. Remind is admin only
+  (it sends email); Record is admin, board seat (`money:enter`) or billing.
+- W10.1: on a phone the recurring table keeps Pause, Resume and Cancel on the row (meta: member and
+  actions), since a schedule has no record to move them to; its next due date shows at the desk only.
+- W10.2: the plan's `charges/[id].vue` is a one-line `AppResourceRecordPage`; the work is in
+  `ChargePanel`. `ChargeCorrectionSheet` needed no change (its submit is the confirm).
+- W10.3: Statements was already a read-and-download form; unchanged.
+- W10.4: the inline form became a sheet at every width (a centred sheet at the desk); "Add expense" is
+  now "New expense". The rows switch at 640 px (`useWidthClass`), the table's own breakpoint, with no
+  whole-layout branch. Neither client nor server resizes images, so a phone photo over 4 MB gets the
+  existing "over 4 MB" toast.
+- W10.5: a missing statement's Upload copies the link on a phone (`MissingRecords` was outside the step's
+  files, so its button still shows); the desk-only line shows only to report writers.
+- Record a payment's explicit confirm is the sheet's own Record Payment button; no second dialog was
+  added.
+
+**For wave 11 and later.**
+- Still owed when the owner is at the computer: the wave 9 and wave 10 browser walks and `check:phone`.
+- Phone receipt photos over 4 MB are refused; a client resize (or a higher limit) is a follow-up for
+  W11.4's camera upload too.
+- New shared pieces: `PaymentWhoPaid`, `PaymentRemindSheet`, `whoPaid` / `chargeRun` / `remindConfirm` /
+  `dollars` (`core/shared/money/who-paid.ts`), `ExpensesRowMore` (`expenseVerbs`), `ExpensesRecordSheet`.
+- Nothing in the code blocks wave 11.
