@@ -121,12 +121,29 @@ const tabs: { key: Tab; label: string; icon: string }[] = [
 ];
 
 const leadCount = computed(() => members.value.filter((m) => m.role === "lead").length);
+const summary = computed(() =>
+  team.value
+    ? `${DOMAIN_LABELS[(team.value.domain as keyof typeof DOMAIN_LABELS) || "none"]} · ${members.value.length} member${members.value.length === 1 ? "" : "s"} · ${leadCount.value} lead${leadCount.value === 1 ? "" : "s"}`
+    : undefined,
+);
+
+// Phones (docs/plan-ux-rollout.md W11.2): the roster, projects and tasks as
+// grouped rows; a member's Make lead and Remove sit in their row's ⋯; tasks
+// swipe done with a 6 s Undo (useTaskQuickDone). The desk keeps its rows.
+const phone = usePhoneLayout();
+const quick = useTaskQuickDone({
+  orgId: selectedOrgId,
+  onCommitted: async () => {
+    tasks.value = ((await listTasks({ team: teamIdParam.value })) as TaskRow[]) || [];
+  },
+});
+const projectMeta = (p: ProjectRow) => ((p.status as string) || "planning").replace("_", " ");
 </script>
 
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <BackLink :to="buildOrgPath('/admin/teams')" label="Teams" />
+      <BackLink v-if="!team" :to="buildOrgPath('/admin/teams')" label="Teams" />
 
       <div v-if="loading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
@@ -135,25 +152,12 @@ const leadCount = computed(() => members.value.filter((m) => m.role === "lead").
       </div>
 
       <template v-else>
-        <!-- Header -->
-        <div class="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <p class="text-xs uppercase tracking-widest t-text-tertiary mb-1">Team</p>
-            <h1 class="text-3xl font-semibold tracking-tight t-text flex items-center gap-2">
-              <span
-                v-if="team.color"
-                class="inline-block w-3 h-3 rounded-full"
-                :style="{ backgroundColor: team.color }"
-              />
-              {{ team.name }}
-            </h1>
-            <p class="text-sm t-text-muted mt-1">
-              {{ DOMAIN_LABELS[(team.domain as keyof typeof DOMAIN_LABELS) || "none"] }}
-              · {{ members.length }} member{{ members.length === 1 ? "" : "s" }}
-              · {{ leadCount }} lead{{ leadCount === 1 ? "" : "s" }}
-            </p>
-          </div>
-        </div>
+        <AppPageHeader
+          :title="team.name"
+          :description="summary"
+          :back-to="buildOrgPath('/admin/teams')"
+          back-label="Teams"
+        />
 
         <!-- Tabs -->
         <AppTabLine
@@ -164,12 +168,37 @@ const leadCount = computed(() => members.value.filter((m) => m.role === "lead").
         />
 
         <!-- Roster -->
-        <div v-show="tab === 'roster'" class="ios-card p-5">
+        <div v-show="tab === 'roster'" :class="phone ? 'space-y-3' : 'ios-card p-5'">
           <p class="text-sm t-text-muted mb-3">
             Leads can manage this team's projects and approve its milestones.
             Everyone on the team works the areas it helps with, below, while they are on it.
           </p>
-          <ul v-if="members.length" class="space-y-1.5">
+          <AppGroupedList v-if="phone && members.length" as="ul" data-testid="team-roster-rows">
+            <li v-for="r in members" :key="r.id">
+              <AppGroupedRow :title="rowName(r)" :meta="r.role === 'lead' ? 'Lead' : 'Member'" data-testid="team-roster-row">
+                <template #trailing>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger as-child>
+                      <AppButton variant="ghost" size="icon-sm" :disabled="busy" :aria-label="`More for ${rowName(r)}`">
+                        <Icon name="lucide:ellipsis" />
+                      </AppButton>
+                    </DropdownMenuTrigger>
+                    <AppDropdownMenuContent align="end" class="min-w-48">
+                      <DropdownMenuItem class="min-h-[44px] cursor-pointer gap-2" @select="onToggleLead(r)">
+                        <Icon name="lucide:star" class="size-4" />
+                        {{ r.role === "lead" ? "Remove lead" : "Make lead" }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem class="min-h-[44px] cursor-pointer gap-2 text-destructive focus:text-destructive" @select="onRemove(r)">
+                        <Icon name="lucide:user-minus" class="size-4" />
+                        Remove from team
+                      </DropdownMenuItem>
+                    </AppDropdownMenuContent>
+                  </DropdownMenu>
+                </template>
+              </AppGroupedRow>
+            </li>
+          </AppGroupedList>
+          <ul v-else-if="members.length" class="space-y-1.5">
             <li
               v-for="r in members"
               :key="r.id"
@@ -215,7 +244,12 @@ const leadCount = computed(() => members.value.filter((m) => m.role === "lead").
 
         <!-- Projects -->
         <div v-show="tab === 'projects'" class="space-y-3">
-          <div v-if="projects.length" class="grid gap-3 sm:grid-cols-2">
+          <AppGroupedList v-if="phone && projects.length" as="ul" data-testid="team-project-rows">
+            <li v-for="p in projects" :key="p.id">
+              <AppGroupedRow :to="buildOrgPath(`/admin/projects/${p.id}`)" :title="p.title || 'Project'" :meta="projectMeta(p)" />
+            </li>
+          </AppGroupedList>
+          <div v-else-if="projects.length" class="grid gap-3 sm:grid-cols-2">
             <ProjectsProjectCard
               v-for="p in projects"
               :key="p.id"
@@ -253,8 +287,17 @@ const leadCount = computed(() => members.value.filter((m) => m.role === "lead").
         </div>
 
         <!-- Tasks -->
-        <div v-show="tab === 'tasks'" class="ios-card p-5">
-          <ul v-if="tasks.length" class="divide-y divide-[var(--theme-border-light)]">
+        <div v-show="tab === 'tasks'" :class="phone && tasks.length ? '' : 'ios-card p-5'">
+          <AppSwipeList v-if="phone && tasks.length" class="ios-card overflow-hidden divide-y" data-testid="team-task-swipe-list">
+            <TasksTaskRow
+              v-for="t in quick.view(tasks as any[])"
+              :key="t.id"
+              :task="t"
+              :done="quick.isDone(t)"
+              @toggle="quick.toggle(t)"
+            />
+          </AppSwipeList>
+          <ul v-else-if="tasks.length" class="divide-y divide-[var(--theme-border-light)]">
             <li
               v-for="t in tasks"
               :key="t.id"

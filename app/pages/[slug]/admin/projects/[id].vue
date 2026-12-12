@@ -2,6 +2,7 @@
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { projectOpensOnTimeline } from "#core/shared/projects/timeline";
+import { toast } from "vue-sonner";
 
 const { confirm } = useConfirm();
 
@@ -23,6 +24,10 @@ const tab = ref<"overview" | "tasks" | "timeline" | "files" | "discussion">("ove
 // yanks them back to the default.
 const tabPicked = ref(false);
 const editing = ref(false);
+// Phones (docs/plan-ux-rollout.md W11.2): the record reads as a page with its
+// verbs in the header's ⋯; tasks swipe done (TaskList); the timeline (drag to
+// reschedule, dependencies) stays at the desk with a Copy link line.
+const phone = usePhoneLayout();
 
 const { data: project, status, refresh } = await useAsyncData(
   `admin-project-${projectId.value}`,
@@ -43,13 +48,25 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
  * Overview, and the tab is one click away either way.
  */
 watch(
-  project,
-  (p) => {
-    if (!p || tabPicked.value) return;
+  [project, phone],
+  ([p, onPhone]) => {
+    if (!p) return;
+    if (onPhone && tab.value === "timeline") tab.value = "overview";
+    if (tabPicked.value || onPhone) return;
     tab.value = projectOpensOnTimeline(p as any) ? "timeline" : "overview";
   },
   { immediate: true }
 );
+const hasSchedule = computed(() => !!project.value && projectOpensOnTimeline(project.value as any));
+async function copyTimelineLink() {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description: "Open it on a computer to work the timeline." });
+  } catch {
+    toast("Work the timeline on a computer", { description: url });
+  }
+}
 
 // Anchor the AI assistant to this project while the page is open, so it answers
 // about THIS project and keeps its own thread for it.
@@ -135,7 +152,7 @@ type ProjectTab = "overview" | "tasks" | "timeline" | "files" | "discussion";
 const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>(() => [
   { key: "overview", label: "Overview", icon: "lucide:layout-panel-left" },
   { key: "tasks", label: "Tasks", icon: "lucide:check-circle" },
-  { key: "timeline", label: "Timeline", icon: "lucide:milestone" },
+  ...(phone.value ? [] : [{ key: "timeline" as const, label: "Timeline", icon: "lucide:milestone" }]),
   { key: "files", label: "Files", icon: "lucide:paperclip" },
   ...(isEnabled("channels")
     ? [{ key: "discussion" as const, label: "Discussion", icon: "lucide:messages-square" }]
@@ -146,19 +163,28 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <BackLink :to="buildOrgPath('/admin/projects')" label="All projects" />
-
+      <BackLink v-if="!project" :to="buildOrgPath('/admin/projects')" label="All projects" />
       <div v-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 
       <template v-else-if="project">
+        <AppPageHeader
+          :title="project.title || 'Project'"
+          :back-to="buildOrgPath('/admin/projects')"
+          back-label="All projects"
+          :more="
+            phone
+              ? [
+                  { label: 'Edit', icon: 'lucide:pencil', onSelect: () => (editing = true), testid: 'project-edit-phone' },
+                  { label: 'Delete', icon: 'lucide:trash-2', danger: true, onSelect: onDelete },
+                ]
+              : undefined
+          "
+        />
+
         <!-- Identity strip -->
         <div class="ios-card p-6">
           <div class="flex items-start justify-between gap-4 flex-wrap">
             <div class="min-w-0">
-              <div class="flex items-center gap-2.5 mb-1">
-                <span class="w-3 h-3 rounded-full shrink-0" :style="{ backgroundColor: project.color || 'var(--theme-accent-primary)' }" />
-                <h1 class="text-2xl font-semibold tracking-tight t-text truncate">{{ project.title }}</h1>
-              </div>
               <div class="flex items-center gap-2 flex-wrap text-sm t-text-muted">
                 <span v-if="teamName" class="inline-flex items-center gap-1">
                   <Icon name="lucide:users" class="w-3.5 h-3.5" />{{ teamName }}
@@ -174,6 +200,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
+              <span class="w-3 h-3 rounded-full shrink-0" :style="{ backgroundColor: project.color || 'var(--theme-accent-primary)' }" aria-hidden="true" />
               <select
                 :value="project.status"
                 class="t-input rounded-md px-3 py-1.5 text-sm font-medium"
@@ -183,12 +210,14 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
                   {{ PROJECT_STATUS_META[s]?.label }}
                 </option>
               </select>
-              <AppButton variant="outline" size="icon" class="rounded-full" aria-label="Edit" @click="editing = true">
-                <Icon name="lucide:pencil" class="w-4 h-4" />
-              </AppButton>
-              <AppButton variant="outline" size="icon" class="rounded-full text-red-600" aria-label="Delete" @click="onDelete">
-                <Icon name="lucide:trash-2" class="w-4 h-4" />
-              </AppButton>
+              <template v-if="!phone">
+                <AppButton variant="outline" size="icon" class="rounded-full" aria-label="Edit" @click="editing = true">
+                  <Icon name="lucide:pencil" class="w-4 h-4" />
+                </AppButton>
+                <AppButton variant="outline" size="icon" class="rounded-full text-red-600" aria-label="Delete" @click="onDelete">
+                  <Icon name="lucide:trash-2" class="w-4 h-4" />
+                </AppButton>
+              </template>
             </div>
           </div>
 
@@ -200,11 +229,10 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           </p>
         </div>
 
-        <!-- Edit form -->
-        <div v-if="editing" class="ios-card p-6 max-w-2xl">
-          <h2 class="font-semibold t-text mb-4">Edit project</h2>
+        <!-- Edit: a sheet at every width (2.2) -->
+        <AppBottomSheet v-model:open="editing" title="Edit project" size="lg">
           <ProjectsProjectForm :project="project" @saved="onEdited" @cancel="editing = false" />
-        </div>
+        </AppBottomSheet>
 
         <!-- Tabs -->
         <AppTabLine
@@ -216,6 +244,13 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
 
         <!-- Overview -->
         <div v-if="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div v-if="phone && hasSchedule" class="flex items-center justify-between gap-3 px-1" data-testid="project-timeline-desk-only">
+            <p class="type-meta">Work the timeline on a computer</p>
+            <AppButton size="sm" variant="outline" class="rounded-md shrink-0" @click="copyTimelineLink">
+              <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
+              Copy link
+            </AppButton>
+          </div>
           <div class="ios-card p-5">
             <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Budget</p>
             <p class="text-2xl font-semibold t-text">{{ money(project.budget_amount) }}</p>
@@ -284,12 +319,12 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
         </div>
 
         <!-- Tasks -->
-        <div v-else-if="tab === 'tasks'" class="ios-card p-4">
+        <div v-else-if="tab === 'tasks'" :class="phone ? '' : 'ios-card p-4'">
           <ProjectsTaskList :project="projectId" />
         </div>
 
         <!-- Timeline — subway-map Gantt with dependency scheduling + approvals -->
-        <div v-else-if="tab === 'timeline'">
+        <div v-else-if="tab === 'timeline' && !phone">
           <ProjectsProjectGantt :project-id="projectId" :can-write="true" @changed="refresh" />
         </div>
 

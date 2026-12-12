@@ -17,6 +17,14 @@ const props = defineProps<{
 
 const { list, create, toggleComplete, buildTree } = useTasks();
 
+// Phones (docs/plan-ux-rollout.md W11.2, 2.3): the tasks are swipe rows; a
+// swipe right, the check or the row's ⋯ marks one done with a 6 s Undo
+// (useTaskQuickDone: the write waits out the window, so Undo writes nothing).
+// The desk keeps its rows, the inline subtask add and the immediate check.
+const phone = usePhoneLayout();
+const orgId = useState<string | null>("selectedOrgId", () => null);
+const quick = useTaskQuickDone({ orgId, onCommitted: () => load() });
+
 const tasks = ref<TaskRow[]>([]);
 const loading = ref(true);
 const newTitle = ref("");
@@ -30,6 +38,13 @@ const scope = computed(() => ({
 }));
 
 const tree = computed<TaskNode[]>(() => buildTree(tasks.value));
+/** The tree in reading order, each node with its depth, for the phone's flat list. */
+const flat = computed<TaskNode[]>(() => {
+  const out: TaskNode[] = [];
+  const walk = (nodes: TaskNode[]) => nodes.forEach((n) => (out.push(n), walk(n.children ?? [])));
+  walk(tree.value);
+  return out;
+});
 
 async function load() {
   loading.value = true;
@@ -105,7 +120,18 @@ watch(
     <template v-else>
       <p v-if="!tree.length" class="text-sm t-text-muted py-3 px-2">No tasks yet.</p>
 
-      <template v-for="node in tree" :key="node.id">
+      <AppSwipeList v-if="phone && !readonly && tree.length" class="ios-card overflow-hidden divide-y" data-testid="task-swipe-list">
+        <TasksTaskRow
+          v-for="node in flat"
+          :key="node.id"
+          :task="node as any"
+          :done="quick.isDone(node as any)"
+          :depth="node.depth"
+          @toggle="quick.toggle(node as any)"
+        />
+      </AppSwipeList>
+
+      <template v-for="node in phone && !readonly ? [] : tree" :key="node.id">
         <ProjectsTaskItem
           :node="node"
           @toggle="onToggle"

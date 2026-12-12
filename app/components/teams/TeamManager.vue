@@ -33,6 +33,23 @@ const busy = ref(false);
 
 const DOMAINS = Object.keys(DOMAIN_LABELS) as TeamDomain[];
 
+// Phones (docs/plan-ux-rollout.md W11.2): teams as grouped rows that open the
+// team page; "New team" opens a sheet. The desk keeps its cards with the domain
+// picker and the add-member row on each.
+const phone = usePhoneLayout();
+const showNew = ref(false);
+const teamMeta = (t: Team) => {
+  const n = membersOf(t.id).length;
+  const areas = committeeAreas(t.id);
+  return [
+    t.domain && t.domain !== "none" ? DOMAIN_LABELS[t.domain as TeamDomain] : null,
+    `${n} ${n === 1 ? "member" : "members"}`,
+    areas.length ? `Helps · ${areas.join(", ")}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
 // New team form
 const newName = ref("");
 const newDomain = ref<TeamDomain>("none");
@@ -99,6 +116,7 @@ const createTeam = async () => {
     await addTeam(newName.value.trim(), newDomain.value);
     newName.value = "";
     newDomain.value = "none";
+    showNew.value = false;
     await load();
   } finally {
     busy.value = false;
@@ -153,6 +171,39 @@ const onDeleteTeam = async (t: Team) => {
 
 <template>
   <div class="space-y-6">
+    <!-- Phone: the teams as rows, and New team in a sheet -->
+    <template v-if="phone">
+      <div v-if="loading" class="py-12 flex justify-center"><div class="spinner-ios" /></div>
+      <AppGroupedList v-else as="ul" data-testid="team-rows">
+        <li>
+          <AppGroupedRow button accent icon="lucide:plus" title="New team" data-testid="team-new-phone" @click="showNew = true" />
+        </li>
+        <li v-for="t in teams" :key="t.id">
+          <AppGroupedRow :to="buildOrgPath(`/admin/teams/${t.id}`)" :title="t.name" :meta="teamMeta(t)" data-testid="team-row" />
+        </li>
+      </AppGroupedList>
+      <AppBottomSheet v-model:open="showNew" title="New team" :detents="['medium']">
+        <form class="space-y-4" data-testid="team-new-sheet" @submit.prevent="createTeam">
+          <div class="space-y-1.5">
+            <Label for="team-new-name">Name</Label>
+            <AppInput id="team-new-name" v-model="newName" placeholder="e.g. Violations Committee" />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="team-new-domain">Domain (optional)</Label>
+            <select id="team-new-domain" v-model="newDomain" class="w-full px-3 py-2 border rounded-md bg-background text-sm">
+              <option v-for="d in DOMAINS" :key="d" :value="d">{{ DOMAIN_LABELS[d] }}</option>
+            </select>
+            <p class="type-meta t-text-muted">A label for the requests this team looks after. It gives no access.</p>
+          </div>
+          <div class="flex justify-end gap-2">
+            <AppButton type="button" variant="outline" class="rounded-md" @click="showNew = false">Cancel</AppButton>
+            <AppButton type="submit" class="rounded-md" :disabled="!newName.trim() || busy">Create Team</AppButton>
+          </div>
+        </form>
+      </AppBottomSheet>
+    </template>
+
+    <template v-else>
     <!-- Create team -->
     <div class="ios-card p-5">
       <h3 class="font-semibold t-text mb-3">Create a team</h3>
@@ -242,5 +293,6 @@ const onDeleteTeam = async (t: Team) => {
         </div>
       </div>
     </div>
+    </template>
   </div>
 </template>

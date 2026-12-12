@@ -10,7 +10,12 @@
 import type { SwipeAction } from "#core/app/composables/useSwipeRow";
 import { taskDueLabel, type HomeTask } from "#core/shared/home/board-team-home";
 
-const props = defineProps<{ task: HomeTask; done: boolean }>();
+const props = defineProps<{
+  task: HomeTask;
+  done: boolean;
+  /** A subtask's depth in a project's task tree (W11.2): indents the row. */
+  depth?: number;
+}>();
 const emit = defineEmits<{ toggle: [] }>();
 const { buildOrgPath } = useOrgNavigation();
 const taskPanel = useAppSlideOver("task");
@@ -30,7 +35,7 @@ const leading = computed<SwipeAction[]>(() => [
 
 <template>
   <AppSwipeRow as="li" :label="title" :leading="leading" data-testid="task-row">
-    <div class="flex min-h-[3.25rem] items-center gap-1 py-1 pl-1.5 pr-1">
+    <div class="flex min-h-[3.25rem] items-center gap-1 py-1 pl-1.5 pr-1" :style="depth ? { paddingLeft: `${0.375 + depth * 1.25}rem` } : undefined">
       <!-- allow-raw-button: a round check-off circle, not a labelled action -->
       <button
         type="button"

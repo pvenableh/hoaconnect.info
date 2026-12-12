@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ProjectRow } from "#core/app/composables/useProjects";
-import { useProjects } from "#core/app/composables/useProjects";
+import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { listOpensOnTimeline } from "#core/shared/projects/timeline";
 
 // nav-gate: admins, and a manager with the Projects area (the server's
@@ -24,6 +24,24 @@ const VIEWS = [
   { value: "timeline", label: "Timeline", icon: "lucide:gantt-chart" },
 ];
 const showNew = ref(false);
+// Phones (docs/plan-ux-rollout.md W11.2): projects as grouped rows; the board
+// (drag between columns) and the timeline stay at the desk.
+const phone = usePhoneLayout();
+const PHONE_TONE: Record<string, "ok" | "warn" | "bad" | "neutral"> = {
+  active: "ok",
+  on_hold: "warn",
+  planning: "neutral",
+  completed: "neutral",
+  archived: "neutral",
+};
+const statusWord = (p: ProjectRow) => PROJECT_STATUS_META[(p.status as string) || "planning"]?.label ?? "Planning";
+const rowMeta = (p: ProjectRow) =>
+  [
+    statusWord(p),
+    p.due_date ? `Due ${new Date(p.due_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 // "+ New → New Project" and Spotlight land here with ?new=project.
 useCreateIntent("project", () => {
   showNew.value = true;
@@ -81,26 +99,25 @@ useHead({ bodyAttrs: { class: "" } });
     <PageContainer class="space-y-6">
       <AppPageHeader
         title="Projects"
-        :primary="{ label: 'New project', icon: 'lucide:plus', onSelect: () => (showNew = !showNew) }"
+        :primary="{ label: 'New project', icon: 'lucide:plus', onSelect: () => (showNew = true) }"
       />
 
-
-      <!-- New project inline -->
-      <div v-if="showNew" class="ios-card p-6 max-w-2xl">
-        <h2 class="font-semibold t-text mb-4">New project</h2>
+      <!-- New project: a sheet at every width (2.2) -->
+      <AppBottomSheet v-model:open="showNew" title="New project" size="lg">
         <ProjectsProjectForm @saved="onSaved" @cancel="showNew = false" />
-      </div>
+      </AppBottomSheet>
 
       <!-- View switch + filters -->
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <AppTabLine
+          v-if="!phone"
           :model-value="view"
           :items="VIEWS"
           label="Show projects as"
           @update:model-value="(v: string) => { view = v as 'board' | 'list' | 'timeline'; viewPicked = true; }"
         />
 
-        <Select v-if="view !== 'timeline'" v-model="statusFilter">
+        <Select v-if="phone || view !== 'timeline'" v-model="statusFilter">
           <AppSelectTrigger class="w-36 rounded-md" aria-label="Which projects">
             <SelectValue />
           </AppSelectTrigger>
@@ -113,7 +130,7 @@ useHead({ bodyAttrs: { class: "" } });
       </div>
 
       <!-- Org-wide timeline fetches all projects itself -->
-      <ProjectsOrgTimeline v-if="view === 'timeline'" @open="navigateToOrg(`/admin/projects/${$event}`)" />
+      <ProjectsOrgTimeline v-if="!phone && view === 'timeline'" @open="navigateToOrg(`/admin/projects/${$event}`)" />
 
       <div v-else-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 
@@ -148,6 +165,20 @@ useHead({ bodyAttrs: { class: "" } });
             size="sm"
           />
         </div>
+
+        <!-- Phone: grouped rows, each opens the project page -->
+        <AppGroupedList v-else-if="phone" as="ul" data-testid="project-rows">
+          <li v-for="p in filtered" :key="p.id">
+            <AppGroupedRow
+              :to="buildOrgPath(`/admin/projects/${p.id}`)"
+              :title="p.title || 'Project'"
+              :meta="rowMeta(p)"
+              :status="PHONE_TONE[(p.status as string) || 'planning'] ?? 'neutral'"
+              :status-label="statusWord(p)"
+              data-testid="project-row"
+            />
+          </li>
+        </AppGroupedList>
 
         <ProjectsProjectBoard
           v-else-if="view === 'board'"
