@@ -265,11 +265,12 @@ const onDeleteTeam = async (t: Team) => {
           <ActionButton
             size="xs"
             variant="destructive"
-            icon="lucide:trash-2"
             title="Delete team"
             :disabled="busy"
             @click="onDeleteTeam(t)"
-            />
+          >
+            <template #icon><Icon name="lucide:trash-2" class="size-4" /></template>
+          </ActionButton>
         </div>
 
         <!-- Members -->
@@ -282,11 +283,12 @@ const onDeleteTeam = async (t: Team) => {
             <ActionButton
               size="xs"
               variant="destructive"
-              icon="lucide:x"
               title="Remove from team"
               :disabled="busy"
               @click="onRemoveMember(r)"
-            />
+            >
+              <template #icon><Icon name="lucide:x" class="size-4" /></template>
+            </ActionButton>
           </li>
         </ul>
         <p v-else class="text-sm t-text-muted italic mt-3">No members yet.</p>

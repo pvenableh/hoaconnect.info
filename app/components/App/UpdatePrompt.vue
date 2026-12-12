@@ -46,8 +46,15 @@ const show = computed(() => updateAvailable.value && !dismissed.value);
           <p class="app-update-prompt__sub">Refresh to get the latest — v{{ version }}</p>
         </div>
         <div class="app-update-prompt__actions">
-          <AppButton type="button" size="sm" @click="reloadForUpdate()">Refresh</AppButton>
-          <AppButton type="button" variant="ghost" size="sm" aria-label="Dismiss" @click="dismissed = true">
+          <AppButton type="button" size="sm" class="text-[0.8125rem] font-semibold" @click="reloadForUpdate()">Refresh</AppButton>
+          <AppButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="text-[0.8125rem] font-semibold text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]"
+            aria-label="Dismiss"
+            @click="dismissed = true"
+          >
             Later
           </AppButton>
         </div>

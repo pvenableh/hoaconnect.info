@@ -79,14 +79,15 @@ const submit = async () => {
           <ActionButton
             size="xs"
             variant="destructive"
-            icon="lucide:x"
             title="Remove option"
             :disabled="options.length <= 2"
             @click="removeOption(idx)"
-          />
+          >
+            <template #icon><Icon name="lucide:x" class="size-4" /></template>
+          </ActionButton>
         </div>
       </div>
-      <ActionButton class="mt-2" icon="lucide:plus" @click="addOption">Add option</ActionButton>
+      <ActionButton link class="mt-2 text-sm" icon="lucide:plus" @click="addOption">Add option</ActionButton>
     </div>
 
     <div class="grid grid-cols-2 gap-4">

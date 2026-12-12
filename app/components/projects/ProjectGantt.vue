@@ -676,7 +676,7 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
             <AppButton type="button" size="sm" :disabled="!addForm.title.trim()" @click="addEvent">Add</AppButton>
           </div>
         </div>
-        <ActionButton v-else icon="lucide:plus" @click="showAdd = true">Add milestone</ActionButton>
+        <ActionButton v-else link variant="primary" class="text-sm px-1" icon="lucide:plus" @click="showAdd = true">Add milestone</ActionButton>
       </div>
     </template>
 

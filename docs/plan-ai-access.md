@@ -3,7 +3,7 @@
 > Drafted 2026-12-12 on `main` at `d0935b9c`. Status: **not started.**
 > Builds on `docs/plan-phase6-owner-ai.md` (Ask the HOA), `core/shared/features/feature-state.ts` (org switches and operator locks) and `core/shared/search` (Spotlight).
 > Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P1 schema apply and for any decision in §2 Peter changes.
-> Models (carried over from plan-glass-shapes, change if wanted): conductor and the P9 review on Opus 5.5, every other package on Sonnet 5.5.
+> Models: conductor, P7 and the P9 review on Opus 5.5; P1 to P6 and P8 on Sonnet 5.5. No Fable.
 
 **Start with:** `You are the conductor for docs/plan-ai-access.md. Read that file, then run P1 to P9 in order, each in its own nested session, on local main, never pushing.`
 
@@ -46,6 +46,7 @@ Recommended answers are written in. The conductor proceeds on them unless Peter 
 18. **Every turn has a subject.** A short topic assigned by the same term and synonym table as guided search, with no model call: Dues and payments, Rules and governing documents, Pets, Parking and vehicles, Rentals and leases, Maintenance and requests, Meetings and minutes, Board and elections, Projects, Vendors, Members and units, Communications, Other. The report groups, filters and counts by it, and "Other" is the list that shows which subjects to add.
 19. **Stored with less than was typed.** Email addresses and phone numbers are masked in the stored copy. Text is kept 12 months, then dropped; the numbers stay. Each time content is opened, who and when is recorded.
 20. **None of it reaches a community** (Peter, 2026-12-12). `ai_activity` and `ai_activity_views` are operator data: never written to the community ledger, the feed, notifications, a community admin page or the community data export, and no community role can read them. The view record is seen only in the operator console.
+21. **Settings changes leave a trail for the operator only** (Peter, 2026-12-12). Every change to a community's assistant settings is recorded: who, when, what changed (before and after). That covers the feature switches, the audience per surface, a member override, the opt-out and the per-person cap. It is shown only in the operator console under the same `ai.content` permission, and follows §2.20: nothing in the community sees it.
 
 ## 3. The contract
 
@@ -168,7 +169,7 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Done when: the audit and tests pass.
 
 ### P3. Settings: who can use the assistant
-- `GET` and `PATCH /api/org/ai-access` (admin or account owner). The GET returns the policy, the head count per group, and overrides with names. The PATCH validates through `normalizePolicy`. It writes no ledger entry (Peter, 2026-12-12): assistant settings changes stay out of the community ledger.
+- `GET` and `PATCH /api/org/ai-access` (admin or account owner). The GET returns the policy, the head count per group, and overrides with names. The PATCH validates through `normalizePolicy`. It writes no ledger entry (Peter, 2026-12-12): assistant settings changes stay out of the community ledger. The operator-only trail is added in P8.
 - `PATCH /api/org/members/:id/ai-access` for one override.
 - UI under Settings, Assistant, below the existing switches in `Settings/ModulesForm.vue`, as its own component `Settings/AiAccess.vue`: one row per surface with the group chips and a live "reaches N people" line; a People list with search, each person's effective access and why, and an override menu. A locked or off surface shows its state and no controls. shadcn parts are wrapped, not edited.
 - The member panel in `/admin/members` shows the person's AI access with the same override control.
@@ -196,7 +197,7 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Tests: `tests/shared/ai-prompts.test.ts`. A prompt needing `money:read` never appears for an owner; counts the caller cannot see are not read; every prompt has a resolver that works with AI off.
 - Done when: the tests pass, and the same chips appear for the demo treasurer with AI on and off, each doing something useful.
 
-### P7. Algorithm first when AI is on
+### P7. Algorithm first when AI is on (Opus)
 - `core/shared/ai/route.ts`: the router in §3.6, with `tests/shared/ai-route.test.ts` covering each route, the "anyway" override, and that an action verb always reaches `reason`.
 - A recorded question set, `tests/fixtures/ai-questions.json`: about 60 real-shaped questions across owner, treasurer, secretary, manager and admin against the demo org, each with the route it should take and the fact or citation it must contain. The thresholds are tuned against it and it runs in the suite.
 - `ask.post.ts`: run guided search first; return `answer` and `cached` routes without a model call; `compose` and `reason` as today but with lexical-first retrieval. Answer cache in `ai_answer_cache` (org, question hash, visibility tiers, cited source ids and their `date_updated`, answer, citations); a hit is valid only while every cited source is unchanged. Schema script alongside P1's; **conductor stops for the apply.**
@@ -208,6 +209,7 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 
 ### P8. Activity history in the operator console
 - `scripts/add-ai-activity.ts`: collection `ai_activity` (organization, user, surface, route, subject, question, answer, citations, entity type, conversation, transaction, credits, input and output tokens, model, date_created) and `ai_activity_views` (viewer, activity, date_created). Admin token only: no community role, admin included, reads either. `hoa_organizations.ai_improve_opt_in` (default true). **Conductor stops for the apply.**
+- Settings trail (§2.21): collection `ai_settings_changes` (organization, actor, kind, subject member, before, after, date_created) in the same script, admin token only. `recordAiSettingsChange()` is called from `PATCH /api/org/ai-access`, `PATCH /api/org/members/:id/ai-access` and the modules save when an `ai*` or `attention` key changes; best-effort, never failing the save. `GET /api/ops/ai-settings-changes` behind `ai.content`. `/ops/ai` gains a Settings changes list, filtered by community, and each community's page in the console shows its own.
 - `core/shared/ops/permissions.ts`: add `ai.content` to `OpsPermission`, granted to `app_admin` only; extend its tests.
 - `core/server/utils/ai-activity.ts`: `recordAiActivity()`, called once per turn from `ask`, `chat`, `draft`, `email/ai-generate`, `landing/ai-generate` and `director/plan`, including zero-credit `answer` and `cached` routes from P7. Masks emails and phone numbers; stores no text when the community opted out. Best-effort and after the response: a failed write never fails or slows a turn. The acting person goes in `user` (the app token's own stamp is not the author).
 - `GET /api/ops/ai-activity` (`requireOpsPermission(event, "ai.content")`): across communities, filtered by community, person, subject, surface, route and date; paged; one batched read. `GET /api/ops/ai-activity/:id` returns the content and writes the view row. CSV export.
@@ -216,8 +218,8 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Community side: no notice at any AI input (§2.17); the opt-out switch in `Settings/AiAccess.vue`. `/admin/ai-spend` adds "answered from your records" per person and nothing else.
 - A daily sweep (beside `ai-action-expiry`) nulls `question`, `answer` and `citations` after 12 months.
 - The P2 ratchet (`audit:ai-access`) also requires `recordAiActivity` on any route that calls a model.
-- Keep both collections out of the community data export (`docs/data-export-cron.md`) and write no ledger entry for a turn or a view.
-- Tests: `tests/server/ai-activity.test.ts`. No ledger row is written for a turn or a view, and the data export omits both collections; A community admin and Platform Support get 403; an opted-out community stores numbers and no text; masking; opening content writes a view row; a turn succeeds when the activity write fails; the sweep clears text and keeps numbers.
+- Keep all three collections out of the community data export (`docs/data-export-cron.md`) and write no ledger entry for a turn or a view.
+- Tests: `tests/server/ai-activity.test.ts`. A settings change writes one trail row with before and after, and a community admin gets 403 on the trail. No ledger row is written for a turn, a view or a settings change, and the data export omits all three collections; A community admin and Platform Support get 403; an opted-out community stores numbers and no text; masking; opening content writes a view row; a turn succeeds when the activity write fails; the sweep clears text and keeps numbers.
 - Done when: the tests pass, and as App Admin `/ops/ai` shows a demo owner's Ask and a demo treasurer's chat with content, while the demo community admin's spend page shows no content.
 
 ### P9. Review and full checks (Opus)

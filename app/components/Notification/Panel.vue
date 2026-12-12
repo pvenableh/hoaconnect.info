@@ -192,7 +192,7 @@ const getTypeLabel = (type: string) => {
         <AppButton
           variant="ghost"
           size="icon-sm"
-          class="size-6 t-text-muted"
+          class="size-6 t-text-muted hover:t-text"
           v-if="hasArchive"
           @click="togglePrefs"
           :aria-label="showPrefs ? 'Close notification settings' : 'Notification settings'"

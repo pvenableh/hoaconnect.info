@@ -11,7 +11,7 @@
  *   pnpm audit:raw-buttons --list    # every finding
  *   pnpm audit:raw-buttons --check   # the gate — exits 1 above the baseline
  */
-import { runFileAudit, isVendoredUi, trackedFiles } from "./lib/audit-kit";
+import { runFileAudit, isVendoredUi, isPublicTheme, trackedFiles } from "./lib/audit-kit";
 import { findRawButtons } from "./lib/audit-matchers";
 
 /**
@@ -70,8 +70,11 @@ const PRIMITIVES = [
  * `AppButton` / `ActionButton`s; rows, chips, switches and text links are tagged.
  * 2026-12-12 (glass shapes P5c) — **36**: Setup, account, operator and page bodies
  * swept; what is left is money (P7), LandingBuilder and Marketing (P6).
+ * 2026-12-12 (glass shapes P6) — **8**: the public-theme folders (LandingBuilder,
+ * Marketing, PageBlocks) are out of scope by path (plan §7); every finding left
+ * is in the money folders, for P7.
  */
-const BASELINE = 36;
+const BASELINE = 8;
 
 runFileAudit({
   name: "raw-buttons",
@@ -79,7 +82,8 @@ runFileAudit({
   baseline: BASELINE,
   globs: ["app/**/*.vue", "core/app/**/*.vue"],
   scan: (src) => findRawButtons(src),
-  exclude: (f) => isVendoredUi(f) || PRIMITIVES.includes(f),
+  // Public sites keep their own theme: plan-glass-shapes §7 (P6).
+  exclude: (f) => isVendoredUi(f) || isPublicTheme(f) || PRIMITIVES.includes(f),
   fix: [
     "Use `<AppButton>` (primary / outline / ghost) `<ActionButton>` (inline T3/T4) — docs/button-type-case-system.md.",
     "Tag a deliberate raw button `allow-raw-button: <why>` (a calendar cell, a drag handle).",

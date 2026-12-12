@@ -56,6 +56,15 @@ export const VENDORED_UI = "app/components/ui/";
 export const isVendoredUi = (file: string) => file.startsWith(VENDORED_UI);
 
 /**
+ * Each community's public site and the marketing site, drawn in their own
+ * theme (`core/app/assets/css/landing.css`), not the workspace's glass tiers.
+ * docs/plan-glass-shapes.md §7 puts them outside that plan, so the button
+ * shape and raw-button ratchets skip them by path.
+ */
+export const PUBLIC_THEME = ["app/components/LandingBuilder/", "app/components/Marketing/", "app/components/PageBlocks/"];
+export const isPublicTheme = (file: string) => PUBLIC_THEME.some((dir) => file.startsWith(dir));
+
+/**
  * Blank comment bodies with spaces (newlines kept) so a finding's line number
  * stays exact and prose ABOUT a problem never lands in the count.
  *   vue → `<!-- -->` in the template; `/* *\/` and `//` inside <script>;

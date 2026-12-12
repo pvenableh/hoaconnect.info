@@ -73,7 +73,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 </script>
 
 <template>
-  <div class="app-selection-bar" role="toolbar" :aria-label="`${noun.other} selected`" data-testid="selection-bar">
+  <div class="app-selection-bar float-chrome" role="toolbar" :aria-label="`${noun.other} selected`" data-testid="selection-bar">
     <span class="app-selection-bar__count type-meta tabular-nums" aria-live="polite" data-testid="selection-bar-count">
       {{ live }}
     </span>
@@ -103,23 +103,26 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 .app-selection-bar {
   position: fixed;
   z-index: 45;
-  left: 0.75rem;
-  right: 0.75rem;
-  bottom: calc(var(--app-dock-h, 5.5rem) + 0.5rem + var(--safe-bottom, 0px));
+  left: var(--float-inset);
+  right: var(--float-inset);
+  bottom: calc(var(--app-dock-h, 5.5rem) + var(--float-gap) + var(--safe-bottom, 0px));
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-height: 3.25rem;
-  padding: 0.375rem 0.375rem 0.375rem 1rem;
-  border-radius: 1rem;
+  /* One row, so a capsule; the 44px buttons inside are capsules 6px in,
+     which keeps the corners concentric. The edge is .float-chrome's. */
+  padding: 0.375rem 0.375rem 0.375rem 1.25rem;
+  border-radius: var(--shape-pill);
   background: var(--theme-bg-elevated);
-  box-shadow: var(--card-shadow);
   color: var(--theme-text-primary);
 }
 .app-selection-bar__count {
   flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .app-selection-bar__verbs {
   display: flex;

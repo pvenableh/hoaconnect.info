@@ -14,7 +14,7 @@
  *   pnpm audit:button-shape --top     # worst files
  *   pnpm audit:button-shape --check   # the gate — exits 1 above the baseline
  */
-import { runFileAudit, isVendoredUi } from "./lib/audit-kit";
+import { runFileAudit, isVendoredUi, isPublicTheme } from "./lib/audit-kit";
 import { findButtonShapes } from "./lib/audit-matchers";
 
 /**
@@ -26,8 +26,11 @@ import { findButtonShapes } from "./lib/audit-matchers";
  * 2026-12-12 (glass shapes P5b) — **131**: Community and shell swept.
  * 2026-12-12 (glass shapes P5c) — **51**: Setup, account, operator and page bodies
  * swept; what is left is money (P7) and LandingBuilder (P6).
+ * 2026-12-12 (glass shapes P6) — **37**: the public-theme folders (LandingBuilder,
+ * Marketing, PageBlocks) are out of scope by path (plan §7); every finding left
+ * is in the money folders, for P7.
  */
-const BASELINE = 51;
+const BASELINE = 37;
 
 runFileAudit({
   name: "button-shape",
@@ -35,7 +38,8 @@ runFileAudit({
   baseline: BASELINE,
   globs: ["app/**/*.vue", "app/**/*.ts", "core/app/**/*.vue", "core/app/**/*.ts"],
   scan: (src, file) => findButtonShapes(src, file.endsWith(".ts") ? "ts" : "vue"),
-  exclude: isVendoredUi,
+  // Public sites keep their own theme: plan-glass-shapes §7 (P6).
+  exclude: (f) => isVendoredUi(f) || isPublicTheme(f),
   fix: [
     "Drop the override: `<AppButton>` is already a capsule, `size=\"icon*\"` a circle (docs/plan-glass-shapes.md §3).",
     "A raw button takes `rounded-full`. Tag a deliberate rectangle `allow-shape: <why>` (a full-width row, a calendar cell).",

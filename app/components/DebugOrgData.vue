@@ -121,7 +121,7 @@ onMounted(() => {
         <pre class="mt-2 p-2 bg-white rounded">{{ debugData.error }}</pre>
       </div>
 
-      <AppButton @click="checkData">
+      <AppButton variant="ghost" class="h-10 text-base bg-blue-500 text-white hover:bg-blue-600 hover:text-white" @click="checkData">
         Refresh Debug Data
       </AppButton>
     </div>

@@ -1,6 +1,6 @@
 # Plan: Glass shapes. One header at every width, pill buttons, round rail icons
 
-> Drafted 2026-12-12 on `main` at `ae36a2b7`. Status: **not started.**
+> Drafted 2026-12-12 on `main` at `ae36a2b7`. Status: **P1–P6 shipped 2026-12-12** on local `main` (not pushed; see Shipped). **P7 held** until `payments-easy` merges.
 > Reference: `~/Sites/earnest/earnest` (read only). Its header is `app/layouts/apps.vue` (`.apps-shell__chrome`), its rail `app/components/App/Rail.vue`, its buttons `app/lib/button-variants.ts`, its shape tokens `app/assets/css/main.css:150-170`.
 > Run by a **conductor session** that hands each package to a nested session, one at a time. See §6 before starting.
 > Models: conductor and the P6 review on Opus 5.5, every other package on Sonnet 5.5. No Fable.
@@ -108,6 +108,25 @@ Driven by `pnpm audit:button-shape --list --top` and `pnpm audit:raw-buttons --l
 
 ### P7. Money, after payments-easy merges (held)
 Not started by this conductor. Once `payments-easy` is on `main`: run the P5 recipe over `app/components/{Payment,Finance,Receivables,Funds,Bank,BillingAccount,Expenses,QuickBooks}`, `app/pages/[slug]/payments/**` and the admin Money pages, then bring `audit:button-shape` to 0.
+- What is left after P6 is money only: `audit:button-shape` 37 and `audit:raw-buttons` 8, all in those folders and `pages/billing/[accountId].vue`. Bring both to 0.
+- `app/components/Funds/AssessmentWizard.vue` uses the stock `<Button>` in five places; the audits do not catch it. Make them `<AppButton>`.
+- Apply P6's rule to every raw button you convert: keep its old look apart from the shape (`docs/button-type-case-system.md`, "A converted raw button keeps its old look").
+
+## Shipped
+
+- **P1 `1dfe9901`**: shape tokens (`--shape-pill`, `--shape-circle`, `--shape-float`); every `AppButton` a capsule, icon sizes circles; `SplitButton` one capsule; `audit:button-shape` ratchet; the kit's Shapes section.
+- **P2 `27f3da97`**: one 56px header at every width with a true centre; `+`, search glyph and avatar as 34px circles on the right.
+- **P3 `691327be`**: rail chips are circles with the circle badge inset.
+- **P4 `67955f71`**: the floating app pill at every width with Messages in its own slot and its own badge; the tab bar, header Messages button and slide-over are gone; a labelled way back from Messages.
+- **P5a `d0935b9c`**, **P5b `0a622eea`**, **P5c `94fb669e`**: call sites swept by folder (Homes and Work; Community and shell; Setup, account, operator and page bodies).
+- **P6 `2af84a38`**: converted buttons keep their old look apart from the corner (`<ActionButton link>` added for add-row text actions); comment actions are T3 `ActionButton`s (circles below 640px); Messages' back control is a 34px chrome capsule; floating chrome shares one rim and `--float-inset` / `--float-gap`; the two button audits skip the public-theme folders (§7) and sit at 37 and 8, money only; a row's ⋯ in a data table no longer opens the row from the keyboard; `/organizations` draws one header.
+
+Owner-facing changes worth knowing:
+- Every action button is a pill and every icon-only button a circle; colours and weights are what they were.
+- Messages is one tap from anywhere, at every width, with its own unread count. Its way back says where it goes ("‹ Members") and Esc does the same.
+- Comments show Reply / Edit / Delete / Report as small labelled pills (icons on a phone).
+- The app pill, the selection bar, Storage's bulk bar and toasts float the same distance from the edge with the same lit edge.
+- Keyboard: pressing Enter on a row's ⋯ in Storage's list opens the menu, not the folder.
 
 ## 5. Working beside the payments conductor
 

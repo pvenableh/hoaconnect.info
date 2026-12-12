@@ -126,7 +126,7 @@ function openRoute() {
           <AppButton
             variant="ghost"
             size="icon-sm"
-            class="size-7 t-text-muted"
+            class="size-7 t-text-muted hover:t-text"
             type="button"
             :title="`Dismiss “${item.title}”`"
             :aria-label="`Dismiss ${item.title}`"
@@ -147,7 +147,7 @@ function openRoute() {
           <AppButton
             variant="ghost"
             size="icon-sm"
-            class="size-7 t-text-muted"
+            class="size-7 t-text-muted hover:t-text"
             type="button"
             :title="item.routeLabel || 'Open'"
             :aria-label="item.routeLabel || 'Open'"

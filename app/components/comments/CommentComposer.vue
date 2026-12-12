@@ -131,6 +131,7 @@ const submit = async () => {
         Attachment
         <ActionButton
           size="xs"
+          class="-my-1"
           icon="lucide:x"
           title="Remove attachment"
           @click="attachments = attachments.filter((a) => a !== id)"

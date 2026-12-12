@@ -812,7 +812,7 @@ const backdropStyle = computed(() => ({
 .sheet__grabber {
   width: 40px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--shape-pill);
   background: color-mix(in srgb, var(--theme-text-muted) 50%, transparent);
   transition: background var(--motion-fast, 160ms) ease;
 }

@@ -224,11 +224,12 @@ const projectMeta = (p: ProjectRow) => ((p.status as string) || "planning").repl
                 <ActionButton
                   size="xs"
                   variant="destructive"
-                  icon="lucide:x"
                   title="Remove from team"
                   :disabled="busy"
                   @click="onRemove(r)"
-            />
+                >
+                  <template #icon><Icon name="lucide:x" class="size-4" /></template>
+                </ActionButton>
               </div>
             </li>
           </ul>
