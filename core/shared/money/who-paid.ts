@@ -131,3 +131,35 @@ export function remindConfirm(count: number) {
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 /** "$1,234.50", as the money pages show dollars (chargeCurrency's format). */
 export const dollars = (v?: number | null) => USD.format(v || 0);
+
+/** One household's charge in a billing run (the same title and due day). */
+export interface RunCharge {
+  id: string;
+  title?: string | null;
+  due_date?: string | null;
+  status?: string | null;
+  amount?: number | null;
+  amount_remaining?: number | null;
+  withdrawn_at?: string | null;
+}
+
+/**
+ * Who paid and who has not, for the billing a charge belongs to (W10.2): the
+ * charges with its title and due day, the withdrawn and canceled left out.
+ * Paid is the charge's own status; what remains is its own `amount_remaining`.
+ * Null when the charge was billed to one household only.
+ */
+export function chargeRun<T extends RunCharge>(rows: readonly T[], charge: RunCharge): { paid: T[]; unpaid: T[] } | null {
+  const day = (d?: string | null) => (d ? String(d).slice(0, 10) : "");
+  const title = (charge.title ?? "").trim();
+  if (!title) return null;
+  const run = rows.filter(
+    (r) => (r.title ?? "").trim() === title && day(r.due_date) === day(charge.due_date) && !r.withdrawn_at && r.status !== "canceled",
+  );
+  if (run.length < 2) return null;
+  const left = (r: T) => Number(r.amount_remaining ?? r.amount ?? 0);
+  return {
+    paid: run.filter((r) => r.status === "paid"),
+    unpaid: run.filter((r) => r.status !== "paid").sort((a, b) => left(b) - left(a)),
+  };
+}

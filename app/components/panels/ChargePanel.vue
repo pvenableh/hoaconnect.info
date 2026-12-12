@@ -17,7 +17,8 @@
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 import { formatCalendarDay } from "#core/shared/calendar-day";
-import type { RecordVerb } from "~/components/App/header-types";
+import type { HeaderMoreItem, RecordVerb } from "~/components/App/header-types";
+import { chargeRun } from "#core/shared/money/who-paid";
 
 const props = defineProps<{
   id: string;
@@ -50,6 +51,29 @@ const verb = computed<RecordVerb | null>(() =>
       }
     : null,
 );
+// The corrections (Edit, Ask to Waive, Move, Withdraw) in the record's ⋯: the
+// header's at the desk, beside the pinned verb on a phone (W10.2). Each opens
+// its sheet (ChargeCorrectionSheet) or the withdraw prompt, which confirm.
+const more = computed<HeaderMoreItem[]>(() => {
+  const c = charge.value;
+  if (!c || !open.value) return [];
+  const busy = waivingId.value === c.id;
+  const items: HeaderMoreItem[] = [];
+  if (canEditCharge(c, canCorrect.value)) items.push({ label: "Edit Charge", icon: "lucide:pencil", testid: "charge-edit", onSelect: () => openSheet("edit") });
+  if (!busy && canAskToWaive(c, canEnter.value)) items.push({ label: "Ask to Waive", icon: "lucide:hand-coins", testid: "charge-waive", onSelect: () => openSheet("waive") });
+  if (!busy && canMoveCharge(c, canEnter.value)) items.push({ label: "Move to Another Household", icon: "lucide:arrow-right-left", testid: "charge-move", onSelect: () => openSheet("move") });
+  if (!busy && canWithdrawCharge(c, canCorrect.value)) items.push({ label: "Withdraw Charge", icon: "lucide:undo-2", danger: true, testid: "charge-withdraw", onSelect: () => withdraw(c) });
+  return items;
+});
+
+// Who paid and who has not, for the billing this charge is part of (the same
+// title and due day), from the rows the Charges resource already holds.
+const { buildOrgPath } = useOrgNavigation();
+const run = computed(() => (charge.value ? chargeRun(resource.rows as any[], charge.value as any) : null));
+const showAllPaid = ref(false);
+const paidShown = computed(() => (showAllPaid.value ? run.value?.paid ?? [] : (run.value?.paid ?? []).slice(0, 3)));
+const unitWord = (r: any) => (typeof r?.unit === "object" && r.unit?.unit_number ? `Unit ${r.unit.unit_number}` : undefined);
+
 const recordPrefill = computed(() => {
   const m = charge.value?.member as { id?: string } | string | null | undefined;
   return { memberId: typeof m === "string" ? m : (m?.id ?? null), chargeId: props.id };
@@ -92,35 +116,9 @@ const timeline = computed(() => {
     :subtitle="charge ? chargeMemberName(charge.member) : null"
     :page="page"
     :verb="verb"
+    :more="more"
     @close="$emit('close')"
   >
-    <template v-if="charge && open && hasChargeMenu(charge, canEnter, canCorrect)" #actions>
-      <DropdownMenu v-if="hasChargeMenu(charge, canEnter, canCorrect)">
-        <DropdownMenuTrigger as-child>
-          <AppButton variant="ghost" size="icon-sm" aria-label="More actions">
-            <Icon name="lucide:more-horizontal" />
-          </AppButton>
-        </DropdownMenuTrigger>
-        <AppDropdownMenuContent align="end">
-          <DropdownMenuItem v-if="canEditCharge(charge, canCorrect)" @click="openSheet('edit')">
-            <Icon name="lucide:pencil" class="w-4 h-4 mr-2" />
-            Edit Charge
-          </DropdownMenuItem>
-          <DropdownMenuItem v-if="canAskToWaive(charge, canEnter)" :disabled="waivingId === charge.id" @click="openSheet('waive')">
-            <Icon name="lucide:hand-coins" class="w-4 h-4 mr-2" />
-            Ask to Waive
-          </DropdownMenuItem>
-          <DropdownMenuItem v-if="canMoveCharge(charge, canEnter)" :disabled="waivingId === charge.id" @click="openSheet('move')">
-            <Icon name="lucide:arrow-right-left" class="w-4 h-4 mr-2" />
-            Move to Another Household
-          </DropdownMenuItem>
-          <DropdownMenuItem v-if="canWithdrawCharge(charge, canCorrect)" :disabled="waivingId === charge.id" class="text-destructive" @click="withdraw(charge)">
-            <Icon name="lucide:undo-2" class="w-4 h-4 mr-2" />
-            Withdraw Charge
-          </DropdownMenuItem>
-        </AppDropdownMenuContent>
-      </DropdownMenu>
-    </template>
 
     <div v-if="!charge && resource.pending" class="py-16 flex justify-center">
       <div class="spinner-ios" />
@@ -156,12 +154,37 @@ const timeline = computed(() => {
 
       <section class="space-y-2">
         <h3 class="type-card">Details</h3>
-        <dl class="charge-panel__facts">
-          <div v-for="f in facts" :key="f.label" class="charge-panel__fact">
-            <dt class="type-meta t-text-muted">{{ f.label }}</dt>
-            <dd class="t-text tabular-nums">{{ f.value }}</dd>
-          </div>
-        </dl>
+        <AppGroupedList as="dl" data-testid="charge-facts">
+          <AppGroupedField v-for="f in facts" :key="f.label" :label="f.label" :value="f.value" />
+        </AppGroupedList>
+      </section>
+
+      <!-- Who has paid this billing, and who has not yet (W10.2). -->
+      <section v-if="run" class="space-y-2" data-testid="charge-run">
+        <h3 class="type-card">Who has paid</h3>
+        <p class="type-meta t-text-muted tabular-nums" data-testid="charge-run-facts">
+          {{ run.paid.length }} of {{ run.paid.length + run.unpaid.length }} households paid
+        </p>
+        <AppGroupedList v-if="run.unpaid.length" as="ul" aria-label="Not paid yet" data-testid="charge-run-unpaid">
+          <li v-for="r in run.unpaid" :key="r.id">
+            <AppGroupedRow
+              :title="chargeMemberName(r.member)"
+              :meta="unitWord(r)"
+              :trailing="chargeCurrency(r.amount_remaining ?? r.amount)"
+              :status="chargeStatusTone(r) === 'bad' ? 'bad' : 'warn'"
+              :status-label="chargeStatusLabel(r)"
+              :to="r.id === charge.id ? undefined : buildOrgPath(`/admin/payments/charges/${r.id}`)"
+            />
+          </li>
+        </AppGroupedList>
+        <AppGroupedList v-if="run.paid.length" as="ul" aria-label="Paid" data-testid="charge-run-paid">
+          <li v-for="r in paidShown" :key="r.id">
+            <AppGroupedRow :title="chargeMemberName(r.member)" :meta="unitWord(r)" trailing="Paid" status="ok" status-label="Paid" />
+          </li>
+        </AppGroupedList>
+        <AppButton v-if="run.paid.length > 3 && !showAllPaid" variant="ghost" size="sm" data-testid="charge-run-all" @click="showAllPaid = true">
+          Show all {{ run.paid.length }} paid
+        </AppButton>
       </section>
 
       <section class="space-y-2">
@@ -192,16 +215,6 @@ const timeline = computed(() => {
   padding: 0.875rem 1rem;
   border-radius: 14px;
   background: color-mix(in srgb, var(--theme-bg-secondary) 70%, transparent);
-}
-.charge-panel__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem 1.5rem;
-}
-.charge-panel__fact {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
 }
 .charge-panel__timeline {
   list-style: none;
