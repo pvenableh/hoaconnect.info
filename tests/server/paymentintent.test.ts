@@ -13,10 +13,14 @@ import type { H3Event } from "h3";
 import { stubStripeModeGlobals } from "./support/stripe-mode-globals";
 import { resetAccountingLeadCache } from "#core/server/utils/quickbooks";
 
-const { paymentIntentsCreate, paymentIntentsRetrieve, paymentIntentsUpdate, stripeKeys } = vi.hoisted(() => ({
+const { paymentIntentsCreate, paymentIntentsRetrieve, paymentIntentsUpdate, paymentMethodsRetrieve, customersSearch, customersCreate, customersRetrieve, stripeKeys } = vi.hoisted(() => ({
   paymentIntentsCreate: vi.fn(),
   paymentIntentsRetrieve: vi.fn(),
   paymentIntentsUpdate: vi.fn(),
+  paymentMethodsRetrieve: vi.fn(),
+  customersSearch: vi.fn(),
+  customersCreate: vi.fn(),
+  customersRetrieve: vi.fn(),
   stripeKeys: [] as string[],
 }));
 
@@ -25,6 +29,8 @@ vi.mock("stripe", () => {
   function MockStripe(this: any, key: string) {
     stripeKeys.push(key);
     this.paymentIntents = { create: paymentIntentsCreate, retrieve: paymentIntentsRetrieve, update: paymentIntentsUpdate };
+    this.paymentMethods = { retrieve: paymentMethodsRetrieve };
+    this.customers = { search: customersSearch, create: customersCreate, retrieve: customersRetrieve };
   }
   (MockStripe as any).errors = { StripeError };
   return { default: MockStripe };
@@ -39,6 +45,8 @@ vi.mock("@directus/sdk", () => ({
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
 
 const handler = (await import("#core/server/api/stripe/paymentintent.post")).default as (event: H3Event) => Promise<any>;
+const { directChargeApplicationFeeCents } = await import("#core/shared/billing/quote");
+const { chargeIdsFromMetadata } = await import("#core/shared/billing/charge-detail");
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OTHER_ORG = "44444444-4444-4444-8444-444444444444";
@@ -48,6 +56,7 @@ const DUES = "33333333-3333-4333-8333-333333333333";
 const ROOF = "34343434-3434-4343-8343-343434343434";
 const MIRRORED = "77777777-7777-4777-8777-777777777777";
 const THEIRS = "66666666-6666-4666-8666-666666666666";
+const SAVED = "99999999-9999-4999-8999-999999999999";
 const event = {} as H3Event;
 
 type Row = Record<string, any>;
@@ -60,6 +69,10 @@ let body: Record<string, any>;
 let directusRequest: ReturnType<typeof vi.fn>;
 let readItemsBatch: ReturnType<typeof vi.fn>;
 let requireModule: ReturnType<typeof vi.fn>;
+let methodRows: Row[];
+let pmType: string;
+let pmFunding: string;
+let pmCustomer: string | null;
 
 const created = (i = 0) => paymentIntentsCreate.mock.calls[i]![0] as Record<string, any>;
 const opts = (i = 0) => paymentIntentsCreate.mock.calls[i]![1] as { idempotencyKey?: string } | undefined;
@@ -106,9 +119,41 @@ beforeEach(() => {
     if (specs.household) out.household = [{ unit_id: { id: "u-201", unit_number: "201" }, member_type: "owner", is_primary_unit: true, member_id: { id: OWNER } }];
     return out;
   });
-  directusRequest = vi.fn(async (op: any) => (op?.collection === "hoa_members" ? { first_name: "Sandra", last_name: "Reyes" } : null));
+  methodRows = [];
+  pmType = "card";
+  pmFunding = "credit";
+  pmCustomer = "cus_known";
+  directusRequest = vi.fn(async (op: any) => {
+    if (op?.collection === "hoa_members") return { id: op.id, first_name: "Sandra", last_name: "Reyes", email: "sandra@example.com" };
+    if (op?.collection === "payment_methods") {
+      const f = op.query?.filter ?? {};
+      return methodRows.filter(
+        (r) =>
+          (!f.id || r.id === f.id._eq) &&
+          (!f.member || r.member === f.member._eq) &&
+          (!f.organization || r.organization === f.organization._eq) &&
+          (!f.status || r.status === f.status._eq),
+      );
+    }
+    return null;
+  });
+  paymentMethodsRetrieve.mockImplementation(async (id: string) => ({
+    id,
+    type: pmType,
+    customer: pmCustomer,
+    ...(pmType === "card" ? { card: { funding: pmFunding, brand: "visa", last4: "4242" } } : { us_bank_account: { bank_name: "STRIPE TEST BANK", last4: "6789" } }),
+  }));
+  customersSearch.mockResolvedValue({ data: [] });
+  customersCreate.mockResolvedValue({ id: "cus_new" });
+  customersRetrieve.mockImplementation(async (id: string) => ({ id }));
   requireModule = vi.fn(async () => undefined);
-  paymentIntentsCreate.mockImplementation(async (p: any) => ({ id: "pi_1", client_secret: "pi_1_secret", amount: p.amount, currency: "usd" }));
+  paymentIntentsCreate.mockImplementation(async (p: any) => ({
+    id: "pi_1",
+    client_secret: "pi_1_secret",
+    amount: p.amount,
+    currency: "usd",
+    status: p.confirm ? "succeeded" : "requires_payment_method",
+  }));
 
   vi.stubGlobal("useRuntimeConfig", () => ({
     stripeSecretKeyTest: "sk_test_x",
@@ -120,6 +165,9 @@ beforeEach(() => {
   stubStripeModeGlobals();
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("readBody", async () => body);
+  vi.stubGlobal("getRequestIP", () => "203.0.113.9");
+  vi.stubGlobal("getHeader", (_e: unknown, name: string) => (name === "user-agent" ? "test-agent" : undefined));
+  vi.stubGlobal("getRequestURL", () => new URL("https://app.example.com/pay"));
   vi.stubGlobal("isDemoOrg", async () => false);
   vi.stubGlobal("requireModule", requireModule);
   vi.stubGlobal("readItemsBatch", readItemsBatch);
@@ -216,39 +264,125 @@ describe("the server prices dues", () => {
   });
 });
 
-describe("the platform's share (rule 7)", () => {
-  it("bank under $375: application fee is the owner's $3.00; STRIPE_CONNECT_FEE_PERCENT is not read", async () => {
+describe("a direct charge on the community's connected account (D-1)", () => {
+  it("is made on the connected account, with no transfer_data", async () => {
+    const res = await handler(event);
+    expect(opts()).toMatchObject({ stripeAccount: "acct_org" });
+    expect(created().transfer_data).toBeUndefined();
+    expect(created().metadata).toMatchObject({ connect_account_id: "acct_org", charge_type: "direct" });
+    expect(res.connectAccountId).toBe("acct_org");
+  });
+
+  it("bank: the application fee is the owner's $3.00 less Stripe's cost; STRIPE_CONNECT_FEE_PERCENT is not read", async () => {
     await handler(event);
-    expect(created().transfer_data).toEqual({ destination: "acct_org" });
-    expect(created().application_fee_amount).toBe(300);
+    // 0.8% of $253.00 = $2.02 is Stripe's, billed to the community's account.
+    expect(created().application_fee_amount).toBe(300 - 202);
+    expect(created().application_fee_amount).toBe(directChargeApplicationFeeCents({ feeCents: 300, stripeCostEstimateCents: 202 }));
     expect(created().metadata.platform_fee_percent).toBeUndefined();
   });
 
-  it("card: the application fee covers Stripe's cost", async () => {
+  it("card: the owner's 3% does not pass Stripe's cost, so the platform takes nothing", async () => {
     body.method = "card";
     await handler(event);
-    expect(created().application_fee_amount).toBe(777); // 2.9% of 25750 + 30
+    expect(created().amount).toBe(25750);
+    expect(created().application_fee_amount).toBeUndefined();
   });
 
-  it("community absorbs: the application fee is Stripe's cost, taken from the association's transfer", async () => {
+  it("community absorbs: no application fee; the community's account pays Stripe", async () => {
     vi.stubEnv("PAYMENT_FEE_FIELDS", "1");
     try {
       org.convenience_fee_payer = "community";
       await handler(event);
       expect(created().amount).toBe(25000);
-      expect(created().application_fee_amount).toBe(200);
+      expect(created().application_fee_amount).toBeUndefined();
       expect(created().metadata).toMatchObject({ fee_payer: "community", absorbed_fee_cents: "200" });
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  it("falls back to a platform charge when the org has no active connected account", async () => {
+  it("no active connected account is 409 not_collecting: no platform-charge fallback (D-2)", async () => {
     org.connect_charges_enabled = false;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "not_collecting" } });
+    org.connect_charges_enabled = true;
+    org.stripe_connect_account_id = null;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "not_collecting" } });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
+  it("past 13 charges the ids run on in charge_ids_2…, each under Stripe's 500 characters", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => `${String(i).padStart(8, "0")}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`);
+    rows = many.map((id, i) => ({ id, member: MEMBER, title: `Dues ${i}`, status: "active", source: "manual", amount: "10.00", amount_paid: "0", due_date: "2026-12-01", request_type: "dues", date_created: "2026-11-01", fund: "op" }));
+    body.chargeIds = many;
     await handler(event);
-    expect(created().transfer_data).toBeUndefined();
-    expect(created().application_fee_amount).toBeUndefined();
-    expect(created().amount).toBe(25300);
+    const md = created().metadata as Record<string, string>;
+    for (const v of Object.values(md)) expect(v.length).toBeLessThanOrEqual(500);
+    expect(md.charge_ids_2).toBeTruthy();
+    expect(chargeIdsFromMetadata(md)).toEqual(many);
+  });
+});
+
+describe("saving the method (\"Use this next time\", §3.2)", () => {
+  it("save on: the payer's connected customer and setup_future_usage off_session", async () => {
+    body.saveMethod = true;
+    const res = await handler(event);
+    expect(customersSearch).toHaveBeenCalledWith(expect.objectContaining({ query: expect.stringContaining(MEMBER) }), { stripeAccount: "acct_org" });
+    expect(created()).toMatchObject({ customer: "cus_new", setup_future_usage: "off_session" });
+    expect(res.status).toBe("requires_payment_method");
+  });
+
+  it("save off: no customer, nothing saved", async () => {
+    await handler(event);
+    expect(created().customer).toBeUndefined();
+    expect(created().setup_future_usage).toBeUndefined();
+    expect(customersCreate).not.toHaveBeenCalled();
+  });
+
+  it("the customer the member's saved row remembers is reused, never a second one", async () => {
+    methodRows = [{ id: "pmrow-1", member: MEMBER, organization: ORG, stripe_customer_id: "cus_known", stripe_payment_method_id: "pm_old", status: "active" }];
+    body.saveMethod = true;
+    await handler(event);
+    expect(created().customer).toBe("cus_known");
+    expect(customersSearch).not.toHaveBeenCalled();
+    expect(customersCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("paying with a saved method (§3.3)", () => {
+  beforeEach(() => {
+    methodRows = [{ id: SAVED, member: MEMBER, organization: ORG, stripe_customer_id: "cus_known", stripe_payment_method_id: "pm_saved", status: "active" }];
+  });
+
+  it("a saved card is priced by its real funding and confirmed on the server", async () => {
+    pmFunding = "debit";
+    body = { email: "resident@example.com", organizationId: ORG, chargeIds: [DUES], savedMethodId: SAVED };
+    const res = await handler(event);
+    expect(paymentMethodsRetrieve).toHaveBeenCalledWith("pm_saved", undefined, { stripeAccount: "acct_org" });
+    expect(created()).toMatchObject({ amount: 25000, customer: "cus_known", payment_method: "pm_saved", confirm: true, payment_method_types: ["card"] });
+    expect(created().mandate_data).toBeUndefined();
+    expect(res.status).toBe("succeeded");
+  });
+
+  it("a saved bank account carries the owner's online mandate acceptance", async () => {
+    pmType = "us_bank_account";
+    body = { email: "resident@example.com", organizationId: ORG, chargeIds: [DUES], savedMethodId: SAVED, method: "card" };
+    await handler(event);
+    expect(created()).toMatchObject({ amount: 25300, payment_method_types: ["us_bank_account"], confirm: true });
+    expect(created().mandate_data.customer_acceptance).toMatchObject({ type: "online", online: { ip_address: "203.0.113.9", user_agent: "test-agent" } });
+    expect(created().payment_method_options).toBeUndefined();
+  });
+
+  it("another member's saved method is 404 and nothing reaches Stripe", async () => {
+    methodRows = [{ id: SAVED, member: OWNER, organization: ORG, stripe_customer_id: "cus_owner", stripe_payment_method_id: "pm_owner", status: "active" }];
+    body = { email: "resident@example.com", organizationId: ORG, chargeIds: [DUES], savedMethodId: SAVED };
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404, data: { reason: "saved_method_missing" } });
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
+  it("a method that left its customer on Stripe is 404", async () => {
+    pmCustomer = "cus_someone_else";
+    body = { email: "resident@example.com", organizationId: ORG, chargeIds: [DUES], savedMethodId: SAVED };
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 });
   });
 });
 

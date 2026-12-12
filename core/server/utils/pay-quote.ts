@@ -16,6 +16,7 @@ import { feeSettingsOf, type FeeSettings } from "#core/shared/billing/fee-settin
 import { QUOTE_VERSION, QuoteError, quote, type PayMethod, type QuoteCharge, type QuoteInput, type Quote, type CardFunding } from "#core/shared/billing/quote";
 import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
+import { chargeIdsMetadata } from "#core/shared/billing/charge-detail";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
@@ -173,10 +174,14 @@ export function payIdempotencyKey(input: {
   return `pay:${input.orgId}:${input.memberId}:${hash}:${bucket}`;
 }
 
-/** Intent metadata the webhook books from (§1.3). Stripe metadata values are strings. */
+/**
+ * Intent metadata the webhook books from (§1.3). Stripe metadata values are
+ * strings of at most 500 characters: the charge ids spread over
+ * `charge_ids`, `charge_ids_2`… (charge-detail.ts `chargeIdsMetadata`).
+ */
 export function quoteMetadata(q: Quote, fee: FeeSettings, chargeIds: string[]): Record<string, string> {
   return {
-    charge_ids: [...new Set(chargeIds.map(String))].join(","),
+    ...chargeIdsMetadata(chargeIds),
     subtotal_cents: String(q.subtotalCents),
     convenience_fee_cents: String(q.feeCents),
     absorbed_fee_cents: String(q.absorbedFeeCents),

@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it("handles a pending payment: it books nothing and rule 1 skips it", () => {
@@ -178,5 +178,37 @@ describe("booksReadSpecs", () => {
   it("reads the fee and mode fields", () => {
     expect(booksReadSpecs("o").transactions.fields).toEqual(expect.arrayContaining(["convenience_fee", "platform_fee", "stripe_fee", "livemode"]));
     expect(booksReadSpecs("o").org.fields).toContain("payments_test_mode");
+  });
+});
+
+// Rule 9 (spec-payments-owner §3.3): a card fee charged on a debit card is refunded within 7 days.
+describe("rule 9: a card fee on a debit card", () => {
+  const NOW = new Date("2026-12-20T00:00:00Z");
+  const withDebitFee = (over: Record<string, unknown>) => {
+    const rows = clean();
+    rows.transactions[0] = { ...rows.transactions[0]!, metadata: { fee_on_debit: "1" }, date_created: "2026-12-01T00:00:00Z", ...over };
+    return rows;
+  };
+  const rule9 = (rows: BooksRows) => checkBooks(rows, { mode: "test", now: NOW }).rules.find((r) => r.rule === 9)!;
+
+  it("fails when the fee is still kept after 7 days", () => {
+    const r = rule9(withDebitFee({}));
+    expect(r.ok).toBe(false);
+    expect(r.checked).toBe(1);
+    expect(ids(r.failures)).toEqual(["t1"]);
+    expect(r.failures[0]!.message).toContain("$7.75 card fee on a debit card is not refunded after 19 days");
+  });
+  it("passes inside the 7 days", () => {
+    expect(rule9(withDebitFee({ date_created: "2026-12-15T00:00:00Z" })).ok).toBe(true);
+  });
+  it("passes once at least the fee has been refunded", () => {
+    expect(rule9(withDebitFee({ net_amount: "250.00" })).ok).toBe(true);
+  });
+  it("reads metadata stored as a string, and skips rows without the mark", () => {
+    expect(rule9(withDebitFee({ metadata: JSON.stringify({ fee_on_debit: "1" }) })).ok).toBe(false);
+    expect(rule9(clean()).checked).toBe(0);
+  });
+  it("reads the metadata and date the rule needs", () => {
+    expect(booksReadSpecs("org").transactions.fields).toEqual(expect.arrayContaining(["metadata", "date_created"]));
   });
 });

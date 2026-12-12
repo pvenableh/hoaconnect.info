@@ -53,6 +53,7 @@ interface Intent {
   clientSecret: string;
   livemode: boolean;
   method: PayMethod;
+  connectAccountId: string | null;
 }
 
 const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
@@ -129,6 +130,7 @@ const cardPercentBps = ref(0);
 const paymentInstructions = ref<string | null>(null);
 const otherOpen = ref(false);
 const intent = ref<Intent | null>(null);
+const saveMethod = ref(true);
 const busy = ref(true);
 const error = ref<string | null>(null);
 /** The server's refusal of the typed amount, shown under the field. */
@@ -161,19 +163,20 @@ const showChanged = (next: Quote) => {
 
 async function syncIntent(m: PayMethod, tries = 0): Promise<void> {
   try {
-    const res = await $fetch<{ id: string; clientSecret: string; livemode?: boolean; quote?: Quote }>("/api/stripe/paymentintent", {
+    const res = await $fetch<{ id: string; clientSecret: string; livemode?: boolean; connectAccountId?: string; quote?: Quote }>("/api/stripe/paymentintent", {
       method: "POST",
       body: {
         ...baseBody(),
         method: m,
         email: props.email,
         quoteTotalCents: quote.value!.totalCents,
-        routeDuesToConnect: true,
+        // "Use this next time", on by default (spec §3.2); 2.2b puts it behind its switch.
+        saveMethod: saveMethod.value,
         description: description(),
         ...(intent.value ? { paymentIntentId: intent.value.id } : {}),
       },
     });
-    intent.value = { id: res.id, clientSecret: res.clientSecret, livemode: res.livemode !== false, method: m };
+    intent.value = { id: res.id, clientSecret: res.clientSecret, livemode: res.livemode !== false, method: m, connectAccountId: res.connectAccountId ?? null };
     if (res.quote) quote.value = res.quote;
   } catch (err: any) {
     const data = err?.data?.data;
@@ -436,6 +439,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         :email="email"
         :client-secret="intent.clientSecret"
         :livemode="intent.livemode"
+        :stripe-account="intent.connectAccountId"
         in-place
         external-submit
         :return-url="returnUrl"

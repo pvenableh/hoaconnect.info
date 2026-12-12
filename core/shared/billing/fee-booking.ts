@@ -69,3 +69,17 @@ export function splitRefundForFee(input: {
 export function feeNote(feeCents: number, usd: (dollars: number) => string): string {
   return feeCents > 0 ? ` (includes a ${usd(feeCents / 100)} processing fee)` : "";
 }
+
+/**
+ * Stripe's own cost on a balance transaction, in cents: its `fee_details` of
+ * type `stripe_fee` and `tax` (spec-payments-owner §3.1; spec-payments-desk
+ * D-40). Not the whole `fee`: on a direct charge that includes the platform's
+ * `application_fee`, which is not Stripe's cost. A balance transaction with no
+ * `fee_details` falls back to `fee`.
+ */
+export function stripeCostOf(bt: { fee?: number | null; fee_details?: ReadonlyArray<{ type?: string | null; amount?: number | null }> | null }): number {
+  if (!Array.isArray(bt.fee_details)) return Math.max(0, Math.round(Number(bt.fee) || 0));
+  return bt.fee_details
+    .filter((d) => d.type === "stripe_fee" || d.type === "tax")
+    .reduce((s, d) => s + Math.round(Number(d.amount) || 0), 0);
+}

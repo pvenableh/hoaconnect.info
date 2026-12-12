@@ -87,7 +87,8 @@ describe("POST /api/org/money/quote", () => {
     funding = "debit";
     body.paymentMethodId = "pm_1";
     const res = await handler(event);
-    expect(pmRetrieve).toHaveBeenCalledWith("pm_1");
+    // Read where the sheet made it: the community's connected account (D-1).
+    expect(pmRetrieve).toHaveBeenCalledWith("pm_1", undefined, { stripeAccount: "acct_org" });
     expect(res.cardFunding).toBe("debit");
     expect(res.quote).toMatchObject({ feeCents: 0, totalCents: 25000, feeReason: "card_not_surchargeable" });
   });
@@ -97,7 +98,8 @@ describe("POST /api/org/money/quote", () => {
     body.paymentMethodId = "pm_1";
     body.paymentIntentId = "pi_1";
     const res = await handler(event);
-    expect(piUpdate).toHaveBeenCalledWith("pi_1", expect.objectContaining({ amount: 25000, application_fee_amount: 755 }));
+    // A direct charge: the platform keeps the owner's fee less Stripe's cost, here nothing.
+    expect(piUpdate).toHaveBeenCalledWith("pi_1", expect.objectContaining({ amount: 25000, application_fee_amount: 0 }), { stripeAccount: "acct_org" });
     expect(piUpdate.mock.calls[0]![1].metadata).toMatchObject({ convenience_fee_cents: "0", card_funding: "debit" });
     expect(res.intentAmountCents).toBe(25000);
   });

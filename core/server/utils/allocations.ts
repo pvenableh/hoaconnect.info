@@ -15,6 +15,7 @@ import {
   DEFAULT_APPLY_ORDER,
   allocatePayment,
   asApplyOrder,
+  planPayment,
   reverseAllocations,
   type AllocCharge,
   type AllocKind,
@@ -30,6 +31,7 @@ import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { allocationDedupeKey, fundsDedupeKeysOn, isRecordNotUnique, onUnlessOff } from "#core/shared/funds/dedupe";
 import { requestStatusAfter } from "#core/shared/billing/refund";
 import { excessShare, settleCharge } from "#core/shared/funds/settle";
+import { unappliedCredit } from "#core/shared/funds/balances";
 import { BACKFILL_TX_FIELDS, backfillDate, chargeIdsOf, isAllocationBooking, type BackfillTx } from "#core/shared/funds/backfill";
 import { backfillOne, type BackfillOutcome } from "#core/shared/funds/backfill-run";
 
@@ -72,6 +74,55 @@ export async function readChargesForAllocation(directus: Client, orgId: string, 
     } as any),
   )) ?? []) as AllocChargeRow[];
   return rows.filter((r) => unique.includes(String(r.id)));
+}
+
+/** Charges an online payment can still pay (as pay-quote.ts reads them for the quote). */
+export const OPEN_CHARGE_STATUSES = ["active", "overdue", "partially_paid"];
+
+/**
+ * What an online payment is booked against (docs/spec-payments-owner.md
+ * §2.8.2, D-60): the member's open charges and held credit, read as the
+ * quote read them, so `planPayment` here makes the quote's lines. The charges
+ * the payment names are read too, open or not, through the org filter.
+ */
+export interface OnlineBooking {
+  heldCreditCents: number;
+  /** The member's open charges plus the ones the payment names (ALLOC_CHARGE_FIELDS). */
+  allCharges: AllocChargeRow[];
+}
+
+export async function readOnlineBooking(directus: Client, orgId: string, memberId: string | null, chargeIds: string[]): Promise<OnlineBooking> {
+  const ids = [...new Set(chargeIds.filter(Boolean))];
+  if (!orgId || !memberId) {
+    return { heldCreditCents: 0, allCharges: await readChargesForAllocation(directus, orgId, ids) };
+  }
+  const [charges, credit] = await Promise.all([
+    directus.request(
+      readItems("payment_requests" as never, {
+        filter: {
+          _and: [
+            { organization: { _eq: orgId } },
+            {
+              _or: [
+                { _and: [{ member: { _eq: memberId } }, { status: { _in: OPEN_CHARGE_STATUSES } }] },
+                ...(ids.length ? [{ id: { _in: ids } }] : []),
+              ],
+            },
+          ],
+        },
+        fields: ALLOC_CHARGE_FIELDS,
+        limit: -1,
+      } as any),
+    ) as Promise<AllocChargeRow[] | null>,
+    directus.request(
+      readItems("payment_allocations" as never, {
+        filter: { organization: { _eq: orgId }, member: { _eq: memberId }, payment_request: { _null: true } },
+        fields: ["member", "payment_request", "amount"],
+        limit: -1,
+      } as any),
+    ) as Promise<any[] | null>,
+  ]);
+  return { heldCreditCents: unappliedCredit((credit ?? []) as any[]).get(memberId) ?? 0, allCharges: charges ?? [] };
 }
 
 /**
@@ -291,6 +342,13 @@ export async function allocateTransaction(
     /** The split, when the caller already made it: written as given. */
     lines?: AllocLine[];
     /**
+     * An online payment (D-60): split with `planPayment` over the member's
+     * open charges after held credit, as the quote split it, so the booked
+     * lines are the preview's. Offline payments keep `allocatePayment` on
+     * what each charge owes (the recorder sees the split before saving).
+     */
+    online?: OnlineBooking;
+    /**
      * Two deliveries may book this same transaction at once (a pending bank
      * payment flipped to succeeded: no unique insert stands in front of it).
      * The rows always carry their keys, whatever FUNDS_DEDUPE_KEYS says (the
@@ -316,6 +374,19 @@ export async function allocateTransaction(
     lines = input.lines;
     creditCents = lines.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
     fundId = lines.find((l) => l.kind === "credit")?.fundId ?? (await operatingFundId(input.orgId, directus));
+  } else if (input.online) {
+    const [opId, order] = await Promise.all([operatingFundId(input.orgId, directus), input.order ?? readAllocationOrder(directus, input.orgId)]);
+    const all = input.online.allCharges.filter((c) => !c.organization || idOf(c.organization) === input.orgId);
+    const named = new Set(input.chargeIds.map(String));
+    fundId = opId;
+    ({ lines, creditCents } = planPayment({
+      charges: all.map(toAllocCharge),
+      chargeIds: [...named],
+      amountCents: input.amountCents,
+      heldCreditCents: input.online.heldCreditCents,
+      order,
+      operatingFundId: fundId,
+    }));
   } else {
     const [read, opId, order] = await Promise.all([
       input.charges ?? readChargesForAllocation(directus, input.orgId, input.chargeIds),
@@ -629,6 +700,13 @@ export async function completeBooking(
     order?: ApplyOrder;
     /** The allocations' date (YYYY-MM-DD) when finishing: the record route's day received. */
     date?: string;
+    /**
+     * An online payment finished on a resend: booked as the first delivery
+     * would have (D-60), on the dues part only (`amountCents`, the owner's
+     * fee is never allocated).
+     */
+    online?: OnlineBooking;
+    amountCents?: number;
   },
 ): Promise<
   | { mode: "none" | "already" | "backfilled" }
@@ -660,9 +738,10 @@ export async function completeBooking(
       transactionId: input.transactionId,
       memberId: idOf(tx.member),
       date: input.date ?? backfillDate(tx),
-      amountCents: cents(tx.amount),
+      amountCents: input.amountCents ?? cents(tx.amount),
       chargeIds: input.charges ? input.charges.map((c) => String(c.id)) : chargeIdsOf(tx),
       ...(input.charges ? { charges: input.charges } : {}),
+      ...(input.online && !input.lines ? { online: input.online } : {}),
       ...(input.order ? { order: input.order } : {}),
       ...(input.lines ? { lines: input.lines } : {}),
     });

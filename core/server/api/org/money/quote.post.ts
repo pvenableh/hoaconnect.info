@@ -21,13 +21,21 @@
  */
 import { z } from "zod";
 import { readPayContext, payingMemberFor, priceOrRefuse, quoteMetadata } from "#core/server/utils/pay-quote";
-import type { CardFunding } from "#core/shared/billing/quote";
+import { directChargeApplicationFeeCents, type CardFunding } from "#core/shared/billing/quote";
+import { chargeIdsFromMetadata } from "#core/shared/billing/charge-detail";
+import { readSavedMethod } from "#core/server/utils/connected-customer";
 
 const bodySchema = z.object({
   organizationId: z.string().uuid(),
   chargeIds: z.array(z.string().uuid()).min(1).max(100),
   method: z.enum(["us_bank_account", "card"]).optional(),
-  options: z.array(z.object({ method: z.enum(["us_bank_account", "card"]) })).min(1).max(6).optional(),
+  // Each option is a method, or one of the payer's saved methods (spec-payments-owner §3.3):
+  // priced with that method's real type and card funding, read from Stripe.
+  options: z
+    .array(z.object({ method: z.enum(["us_bank_account", "card"]).optional(), savedMethodId: z.string().uuid().optional() }).refine((o) => !!o.method || !!o.savedMethodId))
+    .min(1)
+    .max(6)
+    .optional(),
   sheetId: z.string().uuid().optional(),
   amountCents: z.number().int().positive().nullish(),
   memberId: z.string().uuid().optional(),
@@ -51,11 +59,31 @@ export default defineEventHandler(async (event) => {
   const ctx = await readPayContext(orgId, memberId);
   if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payments are disabled in the demo." });
 
+  // Owner payments are direct charges on the community's account (D-1): a
+  // payment method or intent the sheet made lives there.
+  const connected = ctx.connectAccountId ? { stripeAccount: ctx.connectAccountId } : undefined;
+
   if (body.options) {
-    const quotes = body.options.map(({ method }) => ({
-      method,
-      quote: priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method }),
-    }));
+    const needsStripe = body.options.some((o) => o.savedMethodId);
+    if (needsStripe && !connected) {
+      throw createError({ statusCode: 409, message: "Your community is not set up to take payments online yet.", data: { reason: "not_collecting" } });
+    }
+    const stripe = needsStripe ? (await getStripeFor(orgId)).stripe : null;
+    const quotes = [];
+    for (const o of body.options) {
+      if (o.savedMethodId) {
+        // The saved method is the payer's own (a representative pays with theirs).
+        const saved = await readSavedMethod(stripe!, getTypedDirectus(), { orgId, payerId: membership.memberId!, savedMethodId: o.savedMethodId, connected: connected! });
+        quotes.push({
+          method: saved.type,
+          savedMethodId: o.savedMethodId,
+          cardFunding: saved.funding,
+          quote: priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method: saved.type, cardFunding: saved.funding }),
+        });
+      } else {
+        quotes.push({ method: o.method!, quote: priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method: o.method! }) });
+      }
+    }
     return { quotes, cardPercentBps: ctx.fee.cardPercentBps, paymentInstructions: ctx.paymentInstructions ?? null };
   }
   const method = body.method!;
@@ -65,7 +93,7 @@ export default defineEventHandler(async (event) => {
   // the intent were made with that mode's publishable key.
   const stripe = method === "card" && body.paymentMethodId ? (await getStripeFor(orgId)).stripe : null;
   if (stripe && body.paymentMethodId) {
-    const pm = await stripe.paymentMethods.retrieve(body.paymentMethodId);
+    const pm = await stripe.paymentMethods.retrieve(body.paymentMethodId, undefined, connected);
     const f = pm.card?.funding as CardFunding | undefined;
     cardFunding = f && FUNDINGS.includes(f) ? f : "unknown";
   }
@@ -75,9 +103,9 @@ export default defineEventHandler(async (event) => {
   // Re-price the sheet's intent to the card it is about to confirm with.
   let intentAmountCents: number | null = null;
   if (stripe && body.paymentIntentId) {
-    const pi = await stripe.paymentIntents.retrieve(body.paymentIntentId);
+    const pi = await stripe.paymentIntents.retrieve(body.paymentIntentId, undefined, connected);
     const md = (pi.metadata ?? {}) as Record<string, string>;
-    const same = new Set(String(md.charge_ids ?? "").split(",").filter(Boolean));
+    const same = new Set(chargeIdsFromMetadata(md));
     const mine =
       md.organization_id === orgId &&
       md.member_id === memberId &&
@@ -85,11 +113,12 @@ export default defineEventHandler(async (event) => {
       body.chargeIds.every((id) => same.has(id));
     if (!mine) throw createError({ statusCode: 404, message: "No such payment of yours." });
     if (pi.amount !== q.totalCents && REPRICEABLE.has(pi.status)) {
-      const updated = await stripe.paymentIntents.update(pi.id, {
-        amount: q.totalCents,
-        ...(pi.transfer_data?.destination ? { application_fee_amount: q.applicationFeeCents } : {}),
-        metadata: { ...quoteMetadata(q, ctx.fee, body.chargeIds), card_funding: cardFunding },
-      });
+      // A direct charge's fee, as paymentintent.post.ts sets it.
+      const updated = await stripe.paymentIntents.update(
+        pi.id,
+        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...quoteMetadata(q, ctx.fee, body.chargeIds), card_funding: cardFunding } },
+        connected,
+      );
       intentAmountCents = updated.amount;
     } else {
       intentAmountCents = pi.amount;

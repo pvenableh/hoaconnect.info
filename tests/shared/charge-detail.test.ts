@@ -19,6 +19,10 @@ import {
   paymentsFromAllocations,
   splitChargeAndFees,
   waiverNote,
+  STRIPE_METADATA_VALUE_MAX,
+  bookedMetadata,
+  chargeIdsFromMetadata,
+  chargeIdsMetadata,
 } from "#core/shared/billing/charge-detail";
 
 const card = {
@@ -276,5 +280,24 @@ describe("waiverNote", () => {
   it("says nothing for a declined one, or another charge's", () => {
     expect(waiverNote({ id: "c", status: "overdue" }, [a({ state: "rejected" })])).toBeNull();
     expect(waiverNote({ id: "c", status: "overdue" }, [a({ charge: "other", state: "pending" })])).toBeNull();
+  });
+});
+
+// Stripe caps a metadata value at 500 characters (found in 2.1).
+describe("charge ids across Stripe metadata keys", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `${String(i).padStart(8, "0")}-cccc-4ccc-8ccc-cccccccccccc`);
+  it("one key while it fits (13 ids), then charge_ids_2…, each at most 500 characters", () => {
+    expect(Object.keys(chargeIdsMetadata(ids(13)))).toEqual(["charge_ids"]);
+    const md = chargeIdsMetadata(ids(100));
+    expect(Object.keys(md)).toEqual(["charge_ids", "charge_ids_2", "charge_ids_3", "charge_ids_4", "charge_ids_5", "charge_ids_6", "charge_ids_7", "charge_ids_8"]);
+    for (const v of Object.values(md)) expect(v.length).toBeLessThanOrEqual(STRIPE_METADATA_VALUE_MAX);
+  });
+  it("reads them back in order, each once, past key 9", () => {
+    expect(chargeIdsFromMetadata(chargeIdsMetadata(ids(100)))).toEqual(ids(100));
+    expect(chargeIdsFromMetadata({ charge_ids_10: "j", charge_ids: "a,b", charge_ids_2: "b,c", other: "x" })).toEqual(["a", "b", "c", "j"]);
+    expect(chargeIdsFromMetadata({ charge_ids: "" })).toEqual([]);
+  });
+  it("the transaction row keeps one joined charge_ids", () => {
+    expect(bookedMetadata({ organization_id: "o", ...chargeIdsMetadata(ids(20)) })).toEqual({ organization_id: "o", charge_ids: ids(20).join(",") });
   });
 });

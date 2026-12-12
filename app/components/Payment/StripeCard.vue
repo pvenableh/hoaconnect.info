@@ -137,6 +137,12 @@ const props = defineProps({
     type: Boolean as PropType<boolean | null>,
     default: null,
   },
+  // A direct charge on the community's connected account (D-1): Stripe.js
+  // confirms it as that account.
+  stripeAccount: {
+    type: String as PropType<string | null>,
+    default: null,
+  },
   // The pay sheet pins its own Pay button to the sheet's foot
   // (form="payment-form") and follows `state` for when it may be pressed.
   externalSubmit: {
@@ -393,7 +399,7 @@ onMounted(async () => {
     }
 
     console.log("Initializing Stripe...");
-    stripe = await loadStripe(publicKey);
+    stripe = await loadStripe(publicKey, props.stripeAccount ? { stripeAccount: props.stripeAccount } : undefined);
     if (!stripe) {
       throw new Error("Failed to load Stripe");
     }

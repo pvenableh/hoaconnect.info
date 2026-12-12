@@ -60,6 +60,9 @@ export interface BooksTransaction {
   stripe_fee?: unknown;
   livemode?: boolean | null;
   stripe_payment_intent_id?: string | null;
+  /** Carries `fee_on_debit` (rule 9). */
+  metadata?: unknown;
+  date_created?: string | null;
 }
 
 export interface BooksAllocation {
@@ -139,6 +142,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 6, title: "Pending payments have booked nothing" },
   { rule: 7, title: "No test payments in a live community" },
   { rule: 8, title: "The platform's fee holds no dues money" },
+  { rule: 9, title: "No card fee on a debit card left unrefunded past 7 days" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -154,6 +158,19 @@ const member = (id: string): BooksRowRef => ({ collection: "hoa_members", id });
  * `refunded` reads `net_amount` (what Stripe left, written by the refund and
  * reversal paths); a refunded row without one holds nothing.
  */
+const metadataOf = (raw: unknown): Record<string, unknown> => {
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw === "string") {
+    try {
+      const v = JSON.parse(raw);
+      return v && typeof v === "object" ? v : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+};
+
 export function heldByPayment(t: BooksTransaction): { grossCents: number; refundedCents: number; feeKeptCents: number; allocExpectedCents: number } {
   const gross = cents(t.amount);
   const hasNet = t.net_amount != null && t.net_amount !== "";
@@ -169,6 +186,8 @@ export function checkBooks(
   opts: {
     /** The community's Stripe mode (stripe-mode.ts `modeOfOrg`). */
     mode: "live" | "test";
+    /** Rule 9's clock; now by default. */
+    now?: Date;
   },
 ): BooksCheck {
   const byTx = new Map<string, BooksAllocation[]>();
@@ -387,6 +406,26 @@ export function checkBooks(
     push(8, checked, failures);
   }
 
+  // 9. A card fee charged on a debit or prepaid card (the webhook marks it
+  // `fee_on_debit`, spec-payments-owner §3.3) is refunded by a person within
+  // 7 days. Refunded = at least the fee has left the payment (net_amount).
+  {
+    const failures: BooksFailure[] = [];
+    let checked = 0;
+    const now = (opts.now ?? new Date()).getTime();
+    for (const t of rows.transactions) {
+      if (t.status !== "succeeded" || metadataOf(t.metadata).fee_on_debit !== "1") continue;
+      checked++;
+      const fee = cents(t.convenience_fee);
+      const { refundedCents } = heldByPayment(t);
+      const age = now - (Date.parse(t.date_created ?? "") || now);
+      if (refundedCents < fee && age > 7 * 86_400_000) {
+        failures.push({ message: `${txLabel(t)}: a ${usd(fee)} card fee on a debit card is not refunded after ${Math.floor(age / 86_400_000)} days`, rows: [tx(t.id)] });
+      }
+    }
+    push(9, checked, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
 }
 
@@ -417,7 +456,7 @@ export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "trans
       collection: "payment_transactions",
       fields: [
         "id", "status", "member", "amount", "net_amount", "stripe_payment_intent_id",
-        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode",
+        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode", "metadata", "date_created",
       ],
       filter: org,
       limit: -1,
