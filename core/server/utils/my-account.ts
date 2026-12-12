@@ -17,7 +17,6 @@ import { chargeIdsOfTransaction } from "#core/shared/billing/pending-payments";
 import { fullName } from "#core/shared/members/display-name";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
-import { autopayAuthorizationsOn } from "#core/server/utils/autopay-authorization";
 import { isStripeLiveMode } from "#core/server/utils/stripe";
 import type { ReadSpec } from "#core/server/utils/directus-graphql";
 
@@ -107,9 +106,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     // Removed methods too: an old payment keeps its bank's name.
     specs.methods = { collection: "payment_methods", filter: mine, fields: ["stripe_payment_method_id", "brand"], limit: 200 };
     specs.managing = billingLinksSpec(orgId, memberId);
-    if (autopayAuthorizationsOn()) {
-      specs.records = { collection: "autopay_authorizations", filter: mine, fields: ["method_label", "authorized_at", "ended_at"], sort: ["authorized_at"], limit: 200 };
-    }
+    specs.records = { collection: "autopay_authorizations", filter: mine, fields: ["method_label", "authorized_at", "ended_at"], sort: ["authorized_at"], limit: 200 };
   }
   const read = (await readItemsBatch(specs)) as Record<string, any[]>;
   if (!owners) owners = read.managing?.length ? await readManagedOwners(orgId, memberId, read.managing as OwnLink[]) : [];
