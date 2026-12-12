@@ -285,6 +285,40 @@ describe("rule 20: the opening holds", () => {
   });
 });
 
+describe("rule 20: a paid-ahead list (PB.A)", () => {
+  // Two homes paid ahead, one approval for both; each posted as a credit memo.
+  function batch(): BooksRows {
+    const rows = opened();
+    const items = [
+      { adjustmentId: "pa1", memberId: "ann", unitId: "u1", cents: 42000 },
+      { adjustmentId: "pa2", memberId: "ben", unitId: "u2", cents: 40000 },
+    ];
+    rows.opening!.adjustments.push(
+      { id: "pa1", kind: "owner", amount: "-420.00", fees_amount: "0", member: "ann", status: "posted", document: "f1", approval: "ap2", posted_at: "2026-01-02T00:00:00Z" },
+      { id: "pa2", kind: "owner", amount: "-400.00", fees_amount: "0", member: "ben", status: "posted", document: "f1", approval: "ap2", posted_at: "2026-01-02T00:00:00Z" },
+    );
+    rows.opening!.approvals.push({ id: "ap2", state: "approved", amount: "-820.00", opening_adjustment: "pa1", lines: { paidAhead: true, hold: true, items } });
+    rows.transactions.push(
+      { id: "tpa1", member: "ann", amount: "420.00", status: "succeeded", method: "credit_memo", stripe_payment_intent_id: "opening_pa1" } as any,
+      { id: "tpa2", member: "ben", amount: "400.00", status: "succeeded", method: "credit_memo", stripe_payment_intent_id: "opening_pa2" } as any,
+    );
+    return rows;
+  }
+
+  it("traces each line to its item of the one approval", () => {
+    expect(failureOf(batch(), 20)).toEqual([]);
+  });
+
+  it("catches a line whose item is missing, or items that do not add up to the approval", () => {
+    const rows = batch();
+    (rows.opening!.approvals[1]!.lines as any).items.pop();
+    expect(ids(failureOf(rows, 20))).toContain("pa2");
+    const other = batch();
+    other.opening!.approvals[1]!.amount = "-800.00";
+    expect(ids(failureOf(other, 20))).toEqual(expect.arrayContaining(["pa1", "pa2"]));
+  });
+});
+
 describe("rule 20: funds made before the books opened", () => {
   it("opens a fund made after the start date but before opening day on the start, like the rest", () => {
     const rows = opened();

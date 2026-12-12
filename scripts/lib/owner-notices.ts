@@ -4,7 +4,8 @@
  * and the treasurer's word when an autopay notice cannot be emailed. The worker
  * has no Nuxt, so it cannot use `notifyUsers`; sending is passed in.
  */
-import { chargePostedNotices, type PostedAutopay, type PostedCharge } from "../../core/shared/billing/posted-notices";
+import { chargePostedNotices, postedNoticeDue, type PostedAutopay, type PostedCharge } from "../../core/shared/billing/posted-notices";
+import { isHeldCharge } from "../../core/shared/money/paid-ahead";
 import {
   allMuted,
   bellAllowed,
@@ -45,14 +46,28 @@ export interface PostedPassDeps {
   send(memberId: string, notice: OwnerNotice): Promise<boolean>;
   /** Stamp `metadata.posted_notice_at` on the charges. */
   stamp(chargeIds: string[]): Promise<void>;
+  /** Stamp `metadata.posted_notice_held` on charges whose home is held (PB.A). */
+  hold?(chargeIds: string[]): Promise<void>;
   log(line: string): void;
 }
 
-/** One "new bill" notice per bill among the charges this run created (not a re-read). */
+const metaOf = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+/**
+ * One "new bill" notice per bill among the charges this run created (not a
+ * re-read). A charge of a held home (PB.A: "Hold January notices until
+ * paid-ahead credits are posted") is not told: it is stamped
+ * `posted_notice_held`, and told by the first run after its home's credit
+ * posts, with the credit applied, so a notice is never sent and corrected.
+ */
 export async function runPostedNotices(
   input: {
     /** The charges this run posted: the schedule pass's and the late-fee pass's. */
     charges: PostedCharge[];
+    /** Every charge of the community: the ones held earlier are told from here once released. */
+    earlier?: PostedCharge[];
+    /** Held homes, `member|unit` (paid-ahead.ts `heldHomes`). */
+    held?: ReadonlySet<string>;
     methods: Array<PostedAutopay & { member: string; status?: string | null }>;
     memberIds: string[];
     fundNames: Record<string, string>;
@@ -63,8 +78,20 @@ export async function runPostedNotices(
   deps: PostedPassDeps,
 ): Promise<number> {
   const autopay = new Map(input.methods.map((m) => [m.member, m]));
+  const held = input.held ?? new Set<string>();
+  const fresh = new Set(input.charges.map((c) => c.id));
+  const holding = input.charges.filter((c) => isHeldCharge(c, held));
+  const released = (input.earlier ?? []).filter((c) => {
+    const meta = metaOf(c.metadata);
+    return !fresh.has(c.id) && !!meta.posted_notice_held && !meta.posted_notice_at && !isHeldCharge(c, held);
+  });
+  const toHold = holding.filter((c) => postedNoticeDue(c) && !metaOf(c.metadata).posted_notice_held).map((c) => c.id);
+  if (toHold.length) {
+    if (input.dryRun) deps.log(`   would hold ${toHold.length} new-bill notice(s): paid-ahead credits not posted yet`);
+    else if (deps.hold) await deps.hold(toHold);
+  }
   const notices = chargePostedNotices(
-    input.charges,
+    [...input.charges.filter((c) => !isHeldCharge(c, held)), ...released],
     input.memberIds.map((id) => ({ id, autopay: autopay.get(id) ?? null })),
     input.today,
     input.fundNames,
@@ -72,7 +99,7 @@ export async function runPostedNotices(
   let told = 0;
   for (const n of notices) {
     if (input.dryRun) {
-      deps.log(`   would tell member ${n.memberId}: ${n.subject}`);
+      deps.log(`   would tell member ${n.memberId}: ${n.subject} · ${n.message}`);
       continue;
     }
     const sent = await deps.send(n.memberId, {

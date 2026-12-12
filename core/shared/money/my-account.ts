@@ -263,7 +263,7 @@ export function ledgerRows(lines: readonly AccountLine[]): LedgerRow[] {
   }));
 }
 
-/** Money paid in the period, cash basis: what came in, less what went back. Credit applied is not paid twice. */
+/** Money paid in the period, cash basis: what came in, less what went back. Credit applied is not paid twice, and a credit memo is not paid at all. */
 export function paidSummary(lines: readonly StatementLine[], kindOf: (chargeId: string) => string) {
   const byFund = new Map<string, number>();
   let heldCents = 0;
@@ -272,7 +272,7 @@ export function paidSummary(lines: readonly StatementLine[], kindOf: (chargeId: 
   let collectionCents = 0;
   for (const l of lines) {
     if (l.kind === "fee") feeCents += l.feeCents ?? 0;
-    if (!["payment", "credit", "refund"].includes(l.kind) || l.status === "on_its_way") continue;
+    if (!["payment", "credit", "refund"].includes(l.kind) || l.status === "on_its_way" || l.creditMemo) continue;
     const paid = -l.amountCents;
     if (!l.chargeId) {
       heldCents += paid;

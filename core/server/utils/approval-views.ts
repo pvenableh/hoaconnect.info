@@ -14,6 +14,7 @@ import { readItems } from "@directus/sdk";
 import { openLateFeesTotal, type LateFeeFacts } from "#core/shared/money/charge-corrections";
 import { namesByUser } from "#core/shared/members/display-name";
 import { adjustmentOf, openingPhraseOf } from "#core/shared/money/opening";
+import { batchTotal, paidAheadBatchOf, paidAheadPhrase } from "#core/shared/money/paid-ahead";
 
 const person = (id: string, names: Map<string, string>, seats: readonly Seat[]) => {
   const { label } = officeLabelOf(seats, id);
@@ -280,12 +281,15 @@ export async function describeApprovals(
         ? (() => {
             const adj = adjustmentOf(o);
             const household = o.member && typeof o.member === "object" ? chargeHousehold(o.member) : null;
+            // A paid-ahead batch (PB.A) is one approval for the whole list.
+            const batch = paidAheadBatchOf(a.lines);
             return {
               type: "opening" as const,
               id: adj.id,
               kind: adj.kind,
-              phrase: openingPhraseOf(adj, { fund: o.fund?.name ?? null, household }),
-              amount: (adj.amountCents + adj.feesCents) / 100,
+              phrase: batch ? paidAheadPhrase(batch.items.length, batchTotal(batch), null) : openingPhraseOf(adj, { fund: o.fund?.name ?? null, household }),
+              amount: batch ? -batchTotal(batch) / 100 : (adj.amountCents + adj.feesCents) / 100,
+              ...(batch ? { homes: batch.items.length } : {}),
               reason: adj.reason,
               documentId: adj.documentId,
               status: adj.status,

@@ -27,6 +27,7 @@ import { delinquencyAging, entriesSinceFundOpenings, expenseEntriesFromExpenses,
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
 import { adjustmentOf, fundOpeningNow, openingOf, statementTotalNow, underReview, usd as usdLong } from "./opening";
+import { paidAheadBatchOf } from "./paid-ahead";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -122,7 +123,7 @@ export interface BooksOpeningRows {
   startDate: string | null;
   record: Record<string, unknown> | null;
   adjustments: Array<Record<string, unknown>>;
-  approvals: Array<{ id: string; state?: string | null; amount?: unknown; opening_adjustment?: Ref }>;
+  approvals: Array<{ id: string; state?: string | null; amount?: unknown; opening_adjustment?: Ref; lines?: unknown }>;
 }
 
 // ── Results ────────────────────────────────────────────────────────────────
@@ -556,11 +557,21 @@ function openingRule(rows: BooksRows): { checked: number; failures: BooksFailure
   }
 
   // (e) every posted adjustment has an approved `opening` approval of the same amount, and a document.
-  const approvalOf = new Map(o.approvals.map((a) => [idOf(a.opening_adjustment) ?? "", a]));
+  // A paid-ahead list (PB.A) is one approval for many lines: each line traces to its item, and the items add up to the approval.
+  const approvalOf = new Map<string, { state?: string | null; cents: number }>();
+  for (const ap of o.approvals) {
+    const batch = paidAheadBatchOf(ap.lines);
+    if (!batch) {
+      approvalOf.set(idOf(ap.opening_adjustment) ?? "", { state: ap.state, cents: cents(ap.amount) });
+      continue;
+    }
+    const sum = -batch.items.reduce((s, i) => s + i.cents, 0);
+    for (const i of batch.items) approvalOf.set(i.adjustmentId, { state: sum === cents(ap.amount) ? ap.state : "mismatched", cents: -i.cents });
+  }
   for (const a of posted) {
     const ap = approvalOf.get(a.id);
     const amount = a.amountCents + (a.kind === "owner" ? a.feesCents : 0);
-    if (!ap || ap.state !== "approved" || cents(ap.amount) !== amount) {
+    if (!ap || ap.state !== "approved" || ap.cents !== amount) {
       failures.push({ message: `An opening adjustment of ${usdLong(amount)} was posted without an approved board approval of that amount`, rows: [adjRef(a.id)] });
     }
     if (!a.documentId) failures.push({ message: `An opening adjustment of ${usdLong(amount)} was posted with no document`, rows: [adjRef(a.id)] });
@@ -692,6 +703,6 @@ export function booksReadSpecs(
       filter: org,
       limit: -1,
     },
-    openingApprovals: { collection: "money_approvals", fields: ["id", "state", "amount", "opening_adjustment"], filter: { ...org, kind: { _eq: "opening" } }, limit: -1 },
+    openingApprovals: { collection: "money_approvals", fields: ["id", "state", "amount", "opening_adjustment", "lines"], filter: { ...org, kind: { _eq: "opening" } }, limit: -1 },
   };
 }
