@@ -78,7 +78,7 @@ describe("what's due", () => {
     due_date: due, fundName: "Operating", unit: { id: unit, label: `Unit ${unit}` }, credit_covers: 0, payable: true, ...over,
   });
 
-  async function page() {
+  async function page(funds: Record<string, unknown> = { funds: [] }) {
     const statement = {
       charges: [
         row("dues", "400.00", day(-12), "4B", { credit_covers: 40 }),
@@ -100,7 +100,7 @@ describe("what's due", () => {
     vi.stubGlobal("useStatementPdf", () => ({ download: async () => {}, busy: ref(false) }));
     vi.stubGlobal("useRoute", () => ({ path: "/demo/payments", query: {}, params: {} }));
     vi.stubGlobal("useAsyncData", async (key: string) => ({
-      data: computed(() => (key.startsWith("member-payments") ? statement : key.startsWith("member-funds") ? { funds: [] } : [])),
+      data: computed(() => (key.startsWith("member-payments") ? statement : key.startsWith("member-funds") ? funds : [])),
       status: ref("success"),
       refresh: () => {},
     }));
@@ -124,7 +124,7 @@ describe("what's due", () => {
         components: {
           AppPageHeader, HomePaySheet, AppGroupedList: stub, PageContainer: stub, PaymentTestModeBand: stub, AppEmptyState: stub,
           AppStatusDot: defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", p.label) }),
-          PaymentHistoryMonths: stub, AppDataTable: stub, PaymentSavedMethodsSheet: stub,
+          PaymentHistoryMonths: stub, AppDataTable: stub, PaymentSavedMethodsSheet: stub, BankOwnerBalances: stub,
         },
         stubs: { NuxtLink: stub, Icon: stub },
       },
@@ -143,5 +143,14 @@ describe("what's due", () => {
     expect(w.find(".sheet").attributes()).toMatchObject({ "data-open": "true", "data-focus": "" });
     await w.findAll("[data-testid=payments-bill]")[1]!.trigger("click");
     expect(w.find(".sheet").attributes("data-focus")).toBe("roof");
+  });
+
+  it("says the opening under review under the funds, only while there is a sentence (D-78)", async () => {
+    const fund = { id: "op", name: "Operating", kind: "operating", balance: 100, status: "active" };
+    const sentence = "$2,500.00 of the association's opening cash is not yet assigned to a fund while the accountant confirms past years.";
+    const w = await page({ funds: [fund], underReviewSentence: sentence });
+    expect(w.find("[data-testid=funds-under-review]").text()).toBe(sentence);
+    const none = await page({ funds: [fund], underReviewSentence: null });
+    expect(none.find("[data-testid=funds-under-review]").exists()).toBe(false);
   });
 });

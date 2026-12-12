@@ -39,7 +39,8 @@ export type VerbId =
   | "project"
   | "poll"
   | "expense"
-  | "charge";
+  | "charge"
+  | "dues";
 
 export interface CreateVerb {
   id: VerbId;
@@ -67,6 +68,7 @@ export const CREATE_VERBS: readonly CreateVerb[] = [
   { id: "poll", label: "New Decision", icon: "lucide:vote", module: "polls", to: "/polls?new=poll", aliases: ["poll", "vote", "survey", "ballot", "decision"] },
   { id: "expense", label: "Log Expense", icon: "lucide:receipt", module: "expenses", to: "/admin/expenses?new=expense", aliases: ["bill", "invoice", "spend", "cost"] },
   { id: "charge", label: "New Charge", icon: "lucide:wallet", module: "payments", to: "/admin/payments?new=charge", aliases: ["dues", "assessment", "fee", "payment", "record payment"] },
+  { id: "dues", label: "Set Up Dues", icon: "lucide:repeat", module: "payments", to: "/admin/payments?new=dues", aliases: ["recurring", "monthly", "dues"] },
 ];
 
 const BY_ID = new Map(CREATE_VERBS.map((v) => [v.id, v]));

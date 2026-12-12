@@ -69,8 +69,10 @@ export interface ApprovalRow {
   amount: number | null;
   /** A move's change: { member, unit, from_member, from_unit }. */
   proposed: Record<string, string | null> | null;
-  /** An opening approval's adjustment (4.11, docs/spec-payments-desk.md §21.4). */
+  /** An opening approval's adjustment (4.11, docs/spec-payments-desk.md §21.4); a paid-ahead batch's first line. */
   opening_adjustment: string | null;
+  /** Refund lines; a paid-ahead batch (PB.A, core/shared/money/paid-ahead.ts `paidAheadBatchOf`). */
+  lines?: unknown;
 }
 
 export interface DecisionRow {
@@ -85,7 +87,7 @@ export interface DecisionRow {
 
 export const APPROVAL_FIELDS = [
   "id", "organization", "kind", "expense", "charge", "transfer", "round", "state", "mode", "needed",
-  "requested_by", "excluded", "reason", "date_created", "decided_at", "amount", "proposed", "opening_adjustment",
+  "requested_by", "excluded", "reason", "date_created", "decided_at", "amount", "proposed", "opening_adjustment", "lines",
 ] as const;
 export const DECISION_FIELDS = ["id", "approval", "decided_by", "office", "decision", "note", "date_created"] as const;
 export const EXPENSE_SUBJECT_FIELDS = [
@@ -121,6 +123,7 @@ export function normaliseApproval(row: any): ApprovalRow {
     amount: row.amount == null || row.amount === "" ? null : Number(row.amount),
     proposed: row.proposed && typeof row.proposed === "object" ? (row.proposed as Record<string, string | null>) : null,
     opening_adjustment: idOf(row.opening_adjustment),
+    lines: row.lines ?? null,
   };
 }
 
@@ -474,6 +477,8 @@ export async function openApproval(input: {
   proposed?: Record<string, string | null> | null;
   /** An opening approval's adjustment. */
   openingAdjustment?: string | null;
+  /** A paid-ahead batch's lines (PB.A). */
+  lines?: unknown;
   seats: readonly Seat[];
 }): Promise<{ approval: ApprovalRow; view: RuleView }> {
   const excluded = [...new Set([input.requestedBy, ...input.excluded].filter(Boolean))];
@@ -495,6 +500,7 @@ export async function openApproval(input: {
       amount: input.amount ?? null,
       proposed: input.proposed ?? null,
       ...(input.openingAdjustment ? { opening_adjustment: input.openingAdjustment } : {}),
+      ...(input.lines ? { lines: input.lines } : {}),
     } as any)
   );
   return { approval: normaliseApproval(row), view };

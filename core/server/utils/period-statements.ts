@@ -1,0 +1,78 @@
+/**
+ * The desk's statements (docs/spec-payments-desk.md §5.5, D-26): for each
+ * household asked for, the same ledger My account shows for the period, drawn
+ * as a PDF document. Members of the community only.
+ */
+import { statementOfAccount } from "#core/shared/money/my-account";
+import { buildPeriodStatementDoc } from "#core/shared/reporting/statement-pdf";
+import { statementPeriod, type StatementPeriod } from "#core/shared/money/statement-period";
+import { formatCalendarDay } from "#core/shared/calendar-day";
+import { fullName } from "#core/shared/members/display-name";
+import { accountOf, readAccount } from "./my-account";
+
+export interface StatementHousehold {
+  memberId: string;
+  name: string;
+  firstName: string | null;
+  email: string | null;
+}
+
+const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const fdate = (d?: string | null) => formatCalendarDay(d ?? null);
+
+/** `from` and `to` checked against the community's start date, and the asked members that are its own. */
+export async function statementRequest(orgId: string, memberIds: string[], from: unknown, to: unknown) {
+  const read = await readItemsBatch({
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "books_start_date"], limit: 1 },
+    people: {
+      collection: "hoa_members",
+      filter: { organization: { _eq: orgId }, id: { _in: memberIds } },
+      fields: ["id", "first_name", "last_name", "email", "user.email"],
+      limit: -1,
+    },
+  });
+  const period = statementPeriod(from, to, (read.org?.[0] as { books_start_date?: string | null } | undefined)?.books_start_date);
+  if ("error" in period) throw createError({ statusCode: 422, message: period.error });
+  const byId = new Map(((read.people ?? []) as any[]).map((p) => [String(p.id), p]));
+  const households: StatementHousehold[] = memberIds.flatMap((id) => {
+    const p = byId.get(id);
+    return p ? [{ memberId: id, name: fullName(p) || "Household", firstName: p.first_name ?? null, email: p.email || p.user?.email || null }] : [];
+  });
+  return { period, households, unknown: memberIds.length - households.length };
+}
+
+export async function periodStatementDoc(orgId: string, memberId: string, period: StatementPeriod, today: string) {
+  const data = await readAccount(orgId, memberId, null);
+  const account = accountOf(data, { from: period.from, to: period.to }, today);
+  return buildPeriodStatementDoc({
+    orgName: data.org.name,
+    subject: data.subject,
+    statement: statementOfAccount(account),
+    fundNames: data.fundNames,
+    currency: (v) => USD.format(v || 0),
+    fdate,
+    periodLabel: `${fdate(account.from)} – ${fdate(account.to)}`,
+    to: account.to,
+    generatedAt: new Date().toISOString(),
+    testMode: data.org.testMode,
+    past: account.to < today,
+    note: period.note,
+  });
+}
+
+/** `items` through `run`, a few at a time: each household is its own read. */
+export async function inGroups<T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(run))));
+  return out;
+}
+
+export const uniqueIds = (v: unknown, max: number): string[] => {
+  const list = typeof v === "string" ? v.split(",") : v;
+  if (!Array.isArray(list) || !list.length || list.some((x) => typeof x !== "string" || !x.trim())) {
+    throw createError({ statusCode: 400, message: "Pick at least one household." });
+  }
+  const ids = [...new Set(list.map((x: string) => x.trim()))];
+  if (ids.length > max) throw createError({ statusCode: 400, message: `At most ${max} households at once.` });
+  return ids;
+};

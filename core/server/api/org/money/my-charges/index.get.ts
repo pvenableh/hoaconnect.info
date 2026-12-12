@@ -55,7 +55,7 @@ import { allocRowOf, statementChargeOf } from "#core/shared/money/statement-rows
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining",
   "due_date", "paid_at", "reminder_sent_at", "organization", "member", "fund.id", "fund.name", "date_created",
-  "source_id", "unit.id", "unit.unit_number", "period_start",
+  "source_id", "unit.id", "unit.unit_number", "period_start", "metadata",
 ];
 
 const OPEN = new Set(["active", "overdue", "partially_paid"]);
@@ -141,8 +141,11 @@ export default defineEventHandler(async (event) => {
   };
   const view = (c: any, covers: Map<string, number>, onTheirWay: Set<string>, unit: { id: string; label: string } | null, owner?: ChargeForOwner) => {
     const fund = c.fund && typeof c.fund === "object" ? c.fund : null;
+    // The metadata stays on the server; only a brought-forward balance's part is said.
+    const { metadata, ...row } = c;
     return {
-      ...c,
+      ...row,
+      ...(c.request_type === "balance_forward" ? { balance_part: metadata?.part === "fees" ? "fees" : "assessments" } : {}),
       unit,
       fund: fund?.id ?? op?.id ?? null,
       fundName: chargeFundName(c, op) ?? "Operating",

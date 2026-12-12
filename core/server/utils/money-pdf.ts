@@ -12,7 +12,9 @@ const INK: [number, number, number] = [17, 24, 39];
 const MUTED: [number, number, number] = [107, 114, 128];
 const RULE: [number, number, number] = [229, 231, 235];
 
-export async function renderMoneyPdf(doc: MoneyPdfDoc): Promise<Buffer> {
+/** Several docs make one PDF: each starts a new page and numbers its own pages. */
+export async function renderMoneyPdf(input: MoneyPdfDoc | MoneyPdfDoc[]): Promise<Buffer> {
+  const docs = Array.isArray(input) ? input : [input];
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter", compress: true });
   const pageW = pdf.internal.pageSize.getWidth();
@@ -20,6 +22,8 @@ export async function renderMoneyPdf(doc: MoneyPdfDoc): Promise<Buffer> {
   const margin = 48;
   const width = pageW - margin * 2;
   let y = margin;
+  // Where each doc's pages begin, and its footer.
+  const groups: Array<{ first: number; footer: string }> = [];
 
   const text = (value: string, size: number, color: typeof INK, bold = false, gap = 6) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(...color);
@@ -32,67 +36,76 @@ export async function renderMoneyPdf(doc: MoneyPdfDoc): Promise<Buffer> {
     y += rows.length * (size + 3) + gap;
   };
 
-  if (doc.notice) text(doc.notice, 10, INK, true);
-  text(doc.title, 18, INK, true, 2);
-  text(doc.subtitle, 10, MUTED, false, 8);
+  for (const [index, doc] of docs.entries()) {
+    if (index) pdf.addPage();
+    y = margin;
+    groups.push({ first: pdf.getNumberOfPages(), footer: doc.footer });
 
-  if (doc.kpis.length) {
-    const colW = width / doc.kpis.length;
-    doc.kpis.forEach((k, i) => {
-      pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTED);
-      pdf.text(k.label.toUpperCase(), margin + i * colW, y);
-      pdf.setFont("helvetica", "bold").setFontSize(13).setTextColor(...INK);
-      pdf.text(k.value, margin + i * colW, y + 16);
-    });
-    y += 34;
-  }
-  pdf.setDrawColor(...RULE).line(margin, y, pageW - margin, y);
-  y += 22;
+    if (doc.notice) text(doc.notice, 10, INK, true);
+    text(doc.title, 18, INK, true, 2);
+    text(doc.subtitle, 10, MUTED, false, 8);
 
-  for (const t of doc.tables) {
-    // A section with nothing to say and no words for that is left out.
-    if (!t.body.length && !t.emptyText) continue;
-    if (y > pageH - 120) {
-      pdf.addPage();
-      y = margin;
+    if (doc.kpis.length) {
+      const colW = width / doc.kpis.length;
+      doc.kpis.forEach((k, i) => {
+        pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTED);
+        pdf.text(k.label.toUpperCase(), margin + i * colW, y);
+        pdf.setFont("helvetica", "bold").setFontSize(13).setTextColor(...INK);
+        pdf.text(k.value, margin + i * colW, y + 16);
+      });
+      y += 34;
     }
-    if (t.title) text(t.title, 12, INK, true, 0);
-    if (!t.body.length) {
-      text(t.emptyText, 10, MUTED, false, 16);
-      continue;
-    }
-    const columnStyles: Record<number, { halign: "right" }> = {};
-    for (const c of t.numeric) columnStyles[c] = { halign: "right" };
-    autoTable(pdf, {
-      startY: y - 6,
-      margin: { left: margin, right: margin, bottom: 48 },
-      head: t.head.length ? [t.head] : undefined,
-      body: t.body,
-      foot: t.foot ? [t.foot] : undefined,
-      theme: "plain",
-      styles: { font: "helvetica", fontSize: 9, cellPadding: 4, textColor: INK, overflow: "linebreak", valign: "top" },
-      headStyles: { fontStyle: "bold", textColor: MUTED, lineWidth: { bottom: 0.5 }, lineColor: RULE },
-      bodyStyles: { lineWidth: { bottom: 0.25 }, lineColor: RULE },
-      footStyles: { fontStyle: "bold", lineWidth: { top: 0.5 }, lineColor: RULE },
-      columnStyles,
-      // Money columns: the head and foot line up with their figures.
-      didParseCell: (d) => {
-        if (t.numeric.includes(d.column.index)) d.cell.styles.halign = "right";
-      },
-      showFoot: "lastPage",
-    });
-    y = ((pdf as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 30;
-  }
+    pdf.setDrawColor(...RULE).line(margin, y, pageW - margin, y);
+    y += 22;
 
-  for (const note of doc.notes ?? []) text(note, 10, INK);
+    for (const t of doc.tables) {
+      // A section with nothing to say and no words for that is left out.
+      if (!t.body.length && !t.emptyText) continue;
+      if (y > pageH - 120) {
+        pdf.addPage();
+        y = margin;
+      }
+      if (t.title) text(t.title, 12, INK, true, 0);
+      if (!t.body.length) {
+        text(t.emptyText, 10, MUTED, false, 16);
+        continue;
+      }
+      const columnStyles: Record<number, { halign: "right" }> = {};
+      for (const c of t.numeric) columnStyles[c] = { halign: "right" };
+      autoTable(pdf, {
+        startY: y - 6,
+        margin: { left: margin, right: margin, bottom: 48 },
+        head: t.head.length ? [t.head] : undefined,
+        body: t.body,
+        foot: t.foot ? [t.foot] : undefined,
+        theme: "plain",
+        styles: { font: "helvetica", fontSize: 9, cellPadding: 4, textColor: INK, overflow: "linebreak", valign: "top" },
+        headStyles: { fontStyle: "bold", textColor: MUTED, lineWidth: { bottom: 0.5 }, lineColor: RULE },
+        bodyStyles: { lineWidth: { bottom: 0.25 }, lineColor: RULE },
+        footStyles: { fontStyle: "bold", lineWidth: { top: 0.5 }, lineColor: RULE },
+        columnStyles,
+        // Money columns: the head and foot line up with their figures.
+        didParseCell: (d) => {
+          if (t.numeric.includes(d.column.index)) d.cell.styles.halign = "right";
+        },
+        showFoot: "lastPage",
+      });
+      y = ((pdf as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 30;
+    }
+
+    for (const note of doc.notes ?? []) text(note, 10, INK);
+  }
 
   const pages = pdf.getNumberOfPages();
-  for (let p = 1; p <= pages; p += 1) {
-    pdf.setPage(p);
-    pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTED);
-    pdf.text(doc.footer, margin, pageH - 24);
-    pdf.text(`Page ${p} of ${pages}`, pageW - margin, pageH - 24, { align: "right" });
-  }
+  groups.forEach((group, i) => {
+    const last = (groups[i + 1]?.first ?? pages + 1) - 1;
+    for (let p = group.first; p <= last; p += 1) {
+      pdf.setPage(p);
+      pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTED);
+      pdf.text(group.footer, margin, pageH - 24);
+      pdf.text(`Page ${p - group.first + 1} of ${last - group.first + 1}`, pageW - margin, pageH - 24, { align: "right" });
+    }
+  });
   return Buffer.from(pdf.output("arraybuffer"));
 }
 

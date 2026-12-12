@@ -97,6 +97,7 @@ const lateRules = (over: Record<string, unknown> = {}) => ({
   late_fee_repeat: "once",
   late_fee_cap: null,
   payment_grace_period_days: 15,
+  returned_payment_fee: null,
   ...over,
 });
 const patched = (body: unknown) => ["/api/org/money/collection-rules", { method: "PATCH", body }] as const;

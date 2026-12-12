@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Receivables (docs/spec-receivables.md §6): the workspace for what is owed and
- * what came in. Tabs: Receive (the open deposit and its payments), Payments,
+ * what came in. A manager's page leads with Who Owes, the collections desk
+ * (docs/spec-payments-desk.md §5.7). Tabs: Receive (the open deposit and its payments), Payments,
  * Deposits, Aging, Statements. One page for the Money hub's Receivables pill
  * (`/admin/receivables`: admins and board seats) and a manager's
  * (`/manage/receivables`: the `billing` grant). Every route re-checks who may
@@ -19,16 +20,20 @@ const orgName = computed(() => (currentOrg.value?.organization as { name?: strin
 const canReverse = computed(() => isAdminOfCurrentDomain.value);
 const canRecord = computed(() => isAdminOfCurrentDomain.value || can("money:enter") || canWorkArea("billing"));
 
-type Tab = "receive" | "payments" | "deposits" | "aging" | "statements";
+// A manager has no Payments page, so their Receivables leads with the desk.
+const route = useRoute();
+const managing = !!route.path?.includes("/manage/");
+
+type Tab = "who-owes" | "receive" | "payments" | "deposits" | "aging" | "statements";
 const TABS = [
+  ...(managing ? [{ value: "who-owes", label: "Who Owes" }] : []),
   { value: "receive", label: "Receive" },
   { value: "payments", label: "Payments" },
   { value: "deposits", label: "Deposits" },
   { value: "aging", label: "Aging" },
   { value: "statements", label: "Statements" },
 ];
-const route = useRoute();
-const tab = ref<Tab>(TABS.some((t) => t.value === route.query.tab) ? (route.query.tab as Tab) : "receive");
+const tab = ref<Tab>(TABS.some((t) => t.value === route.query.tab) ? (route.query.tab as Tab) : (TABS[0]!.value as Tab));
 
 /** Bumped after a write so every tab reads again. */
 const version = ref(0);
@@ -64,7 +69,11 @@ const startClose = (d: DepositRow) => {
       <AppTabLine v-model="tab" :items="TABS" label="Receivables views" />
 
       <template v-if="selectedOrgId">
-        <ReceivablesReceiveTab v-if="tab === 'receive'" :org-id="selectedOrgId" :can-record="canRecord" :version="version" @record="recordOpen = true" @close="startClose" @changed="changed" />
+        <template v-if="tab === 'who-owes'">
+          <PaymentTestModeBand :org-id="selectedOrgId" />
+          <PaymentCollectionsDesk :org-id="selectedOrgId" :version="version" :charge-links="false" @changed="changed" />
+        </template>
+        <ReceivablesReceiveTab v-else-if="tab === 'receive'" :org-id="selectedOrgId" :can-record="canRecord" :version="version" @record="recordOpen = true" @close="startClose" @changed="changed" />
         <ReceivablesPaymentsTab
           v-else-if="tab === 'payments'"
           :org-id="selectedOrgId"

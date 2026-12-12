@@ -15,6 +15,8 @@ export interface BillCharge {
   id: string;
   title: string;
   requestType: string | null;
+  /** A balance brought forward: which part of the old balance it is (D-76). */
+  balancePart?: "assessments" | "fees" | null;
   fundId: string | null;
   fundName: string;
   /** After the home-unit rule (§2.2). */
@@ -113,6 +115,8 @@ export function billTitle(lines: BillCharge[], dueDate: string | null): string {
 /** Dues lines by their fund, a late fee by what it is late on, the rest by title. */
 function lineLabel(c: BillCharge, parent: BillCharge | undefined): string {
   if (c.requestType === DUES) return c.fundName;
+  // The bill's title already says it was brought forward; the reason is on the charge's page.
+  if (c.requestType === "balance_forward") return c.balancePart === "fees" ? "Fees and interest brought forward" : "Assessments brought forward";
   const kind = chargeKindOf(c.requestType);
   if (parent && (kind === "late_fee" || kind === "interest")) {
     const on = parent.requestType === DUES ? duesTitle(parent.dueDate) : parent.title;
@@ -267,6 +271,7 @@ export interface MyChargeRow {
   title?: string | null;
   status?: string | null;
   request_type?: string | null;
+  balance_part?: "assessments" | "fees" | null;
   source?: string | null;
   source_id?: string | null;
   amount?: unknown;
@@ -303,6 +308,7 @@ export function billChargeOf(r: MyChargeRow): BillCharge {
     id: String(r.id),
     title: String(r.title ?? ""),
     requestType: r.request_type ?? null,
+    balancePart: r.balance_part ?? null,
     fundId: typeof r.fund === "string" ? r.fund : null,
     fundName: r.fundName || "Operating",
     unitId: r.unit?.id ?? null,

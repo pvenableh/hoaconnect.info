@@ -201,6 +201,25 @@
 
             <p class="text-sm" data-testid="late-fee-sentence">{{ feeSentence }}</p>
           </div>
+
+          <div class="space-y-1.5 pt-4 border-t">
+            <Label for="returnedPaymentFee">Returned payment fee (optional)</Label>
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 t-text-muted">$</span>
+              <AppInput
+                id="returnedPaymentFee"
+                v-model="form.returnedFee"
+                type="number"
+                inputmode="decimal"
+                min="0"
+                step="0.01"
+                placeholder="No fee"
+                class="pl-7"
+                :disabled="isSaving"
+              />
+            </div>
+            <p class="type-meta">Billed once when a bank payment comes back unpaid. You can waive it.</p>
+          </div>
         </template>
       </form>
       <template #footer>
@@ -255,6 +274,7 @@ const formOf = (org: HoaOrganization) => {
     lateFeeRepeat: late.repeat,
     lateFeeCap: late.cap == null ? "" : String(late.cap),
     gracePeriodDays: late.graceDays,
+    returnedFee: org.returned_payment_fee == null ? "" : String(Number(org.returned_payment_fee)),
     feePayer: feePayerOf(org),
   };
 };
@@ -339,6 +359,7 @@ const saveChanges = async () => {
           late_fee_repeat: form.value.lateFeeRepeat,
           late_fee_cap: capOf(form.value.lateFeeCap),
           payment_grace_period_days: Number(form.value.gracePeriodDays) || 0,
+          returned_payment_fee: capOf(form.value.returnedFee),
         },
       });
       next = { ...next, ...rules };

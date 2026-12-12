@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { navEntry } from "#core/shared/nav/registry";
-import type { HoaMember, HoaOrganization, PaymentRequest, PaymentSchedule } from "#core/types/directus";
+import type { HoaMember, HoaOrganization, PaymentRequest } from "#core/types/directus";
+import type { DuesGroup, ScheduleListRow } from "#core/shared/billing/schedule-group";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
-import { toast } from "vue-sonner";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import type { ChargeRow } from "#core/app/composables/useMoneyReads";
 import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 
 // nav-gate: admins, and every board seat (money:read).
-// New charges, recurring charges and Mark paid are admin-only on the server,
-// so `canWrite` hides them. Nobody cancels a charge directly: Ask to waive
+// New charges and Mark paid are admin-only on the server, so `canWrite` hides
+// them. Dues (recurring charges) are an admin's or the Treasurer's (money:bill,
+// `canBill`), set up in DuesWizard. Nobody cancels a charge directly: Ask to waive
 // (money:enter: admins and every board seat) sends it to the board for
 // approval, like spending (docs/spec-money-approvals.md). Corrections
 // (docs/spec-charge-corrections.md): Edit and Withdraw are an admin's
@@ -19,6 +20,9 @@ definePageMeta({
   layout: "auth",
 });
 const { isAdminOfCurrentDomain: canWrite } = useCurrentDomainAccess();
+const { can, load: loadCapabilities } = useCapabilities();
+onMounted(() => void loadCapabilities().catch(() => {}));
+const canBill = computed(() => canWrite.value || can("money:bill"));
 
 const { selectedOrgId } = await useSelectedOrg();
 // Reads and writes go through the server (money:read to read; schedule writes money:bill).
@@ -30,9 +34,11 @@ const { buildOrgPath } = useOrgNavigation();
 
 // `?tab=charges` and `?tab=reports` open there (the suggested prompts link to them).
 const linkedTab = useRoute().query.tab;
-const tab = ref<"overview" | "charges" | "recurring" | "reports">(linkedTab === "charges" || linkedTab === "reports" ? linkedTab : "overview");
+const tab = ref<"collections" | "charges" | "recurring" | "reports">(
+  linkedTab === "charges" || linkedTab === "recurring" || linkedTab === "reports" ? linkedTab : "collections",
+);
 const TABS = [
-  { value: "overview", label: "Overview" },
+  { value: "collections", label: "Collections" },
   { value: "charges", label: "Charges" },
   { value: "recurring", label: "Recurring" },
   { value: "reports", label: "Reports" },
@@ -47,15 +53,15 @@ const sheet = ref<{ open: boolean; mode: ChargeSheetMode; charge: ChargeRow | nu
 const openSheet = (mode: ChargeSheetMode, charge: ChargeRow) => (sheet.value = { open: true, mode, charge });
 const requests = computed(() => charges.rows);
 
-const { data: scheduleRead, refresh: refreshSchedules } = await useAsyncData(
+const { data: scheduleRead, refresh: refreshSchedules, status: scheduleStatus } = await useAsyncData(
   `admin-schedules-${selectedOrgId.value}`,
   async () => {
-    if (!selectedOrgId.value) return { schedules: [] as PaymentSchedule[], quickbooksLeads: false };
+    if (!selectedOrgId.value) return { schedules: [], quickbooksLeads: false };
     return money.readSchedules(selectedOrgId.value, { limit: 200 });
   },
   { watch: [selectedOrgId], server: false }
 );
-const schedules = computed(() => scheduleRead.value?.schedules ?? []);
+const schedules = computed(() => (scheduleRead.value?.schedules ?? []) as unknown as ScheduleListRow[]);
 // While QuickBooks leads (docs/spec-quickbooks.md Decided 6) charges and
 // recurring charges are made there: no schedule editing here, and the
 // billing worker generates nothing for this community meanwhile.
@@ -153,30 +159,44 @@ const figureRows = computed(() => {
   return (shownFigure.value === "rate" ? sm.rate.chargeIds : sm.billed.ids).map((id: string) => charge(id, (c) => c.amount)).filter(Boolean);
 });
 
-// --- Stats --------------------------------------------------------------
-const totalOutstanding = computed(() =>
-  requests.value
-    .filter((r) => isOpenCharge(r))
-    .reduce((s, r) => s + (r.amount_remaining ?? r.amount ?? 0), 0)
+// --- Reports: income vs expenses for a fiscal year (spec-payments-desk §5.6) ----
+// Income is the server's, from allocations; expenses are the ones the page
+// already has, cut to the same days.
+const yearAsked = ref("current");
+const { data: yearMoney } = await useAsyncData(
+  `admin-payments-year-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value || tab.value !== "reports") return null;
+    return await $fetch<any>("/api/org/money/summary", { query: { orgId: selectedOrgId.value, year: yearAsked.value } }).catch(() => null);
+  },
+  { watch: [selectedOrgId, yearAsked, tab], server: false }
 );
-const totalCollected = computed(() =>
-  requests.value.reduce((s, r) => s + (r.amount_paid ?? 0), 0)
-);
-
-// --- Financials overview ------------------------------------------------
-const totalExpenses = computed(() =>
-  (expenses.value || []).reduce((s, e) => s + (e.amount || 0), 0)
-);
-// Until the first charges arrive the totals are unknown, not zero: a phone on a
-// slow connection read "Outstanding $0.00" for a second, then $5,760. A later
-// refresh keeps the figures it has rather than blanking them.
-const firstLoad = computed(() => charges.pending && !requests.value.length);
-const net = computed(() => totalCollected.value - totalExpenses.value);
+const yearOptions = computed(() => {
+  const current = yearMoney.value?.current as number | undefined;
+  return current ? [current, current - 1, current - 2, current - 3].map((y) => ({ value: String(y), label: String(y) })) : [];
+});
+const yearShown = computed({
+  get: () => String(yearMoney.value?.year ?? ""),
+  set: (v: string) => (yearAsked.value = v),
+});
+const yearIncome = computed(() => (yearMoney.value?.income as number | undefined) ?? 0);
+const yearExpenses = computed(() => {
+  const y = yearMoney.value;
+  if (!y || y.beforeStart) return 0;
+  return (expenses.value || []).reduce((s, e) => {
+    const day = calendarDayOf(e.expense_date) || String(e.date_created ?? "").slice(0, 10);
+    return day >= y.start && day <= y.end ? s + (e.amount || 0) : s;
+  }, 0);
+});
+const net = computed(() => yearIncome.value - yearExpenses.value);
 const netWords = computed(() => (net.value > 0 ? "more in than out" : net.value < 0 ? "more out than in" : "between in and out"));
 // Bar widths relative to the larger of income/expenses.
-const maxFlow = computed(() => Math.max(totalCollected.value, totalExpenses.value, 1));
-const incomePct = computed(() => (totalCollected.value / maxFlow.value) * 100);
-const expensePct = computed(() => (totalExpenses.value / maxFlow.value) * 100);
+const maxFlow = computed(() => Math.max(yearIncome.value, yearExpenses.value, 1));
+const incomePct = computed(() => (Math.max(0, yearIncome.value) / maxFlow.value) * 100);
+const expensePct = computed(() => (yearExpenses.value / maxFlow.value) * 100);
+
+// Until the first charges arrive the activity is unknown, not empty.
+const firstLoad = computed(() => charges.pending && !requests.value.length);
 
 // Recent activity: the payments that came in (succeeded, "On its way" while
 // pending, failed), from the server's transactions, merged with expenses by
@@ -211,25 +231,30 @@ const openNew = () => {
 // "+ New → New Charge" and Spotlight land here with ?new=charge.
 useCreateIntent("charge", openNew);
 
-const onSaved = async (kind: "charge" | "schedule") => {
+const onSaved = async () => {
   showNew.value = false;
-  if (kind === "schedule") {
-    await refreshSchedules();
-    tab.value = "recurring";
-  } else {
-    await Promise.all([charges.refresh(), refreshSummary()]);
-  }
+  await Promise.all([charges.refresh(), refreshSummary()]);
+  deskVersion.value += 1;
 };
 
-// --- Row actions --------------------------------------------------------
-const setScheduleStatus = async (s: PaymentSchedule, status: PaymentSchedule["status"]) => {
-  if (quickbooksLeads.value) return;
-  try {
-    await $fetch(`/api/org/money/schedules/${s.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, status } });
-    await refreshSchedules();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to update schedule");
-  }
+// --- Dues (docs/spec-payments-desk.md §4) -------------------------------
+const wizard = ref<{ open: boolean; edit: DuesGroup | null; oneHome: boolean; memberId: string | null }>({ open: false, edit: null, oneHome: false, memberId: null });
+const openWizard = (opts: { edit?: DuesGroup; oneHome?: boolean; memberId?: string } = {}) => {
+  wizard.value = { open: true, edit: opts.edit ?? null, oneHome: !!opts.oneHome, memberId: opts.memberId || null };
+};
+// "+ New → Set Up Dues" and Spotlight land here with ?new=dues.
+useCreateIntent("dues", () => {
+  tab.value = "recurring";
+  openWizard();
+});
+// New charge's Recurring switch: the same wizard, one home.
+const onRecurring = (memberId: string) => {
+  showNew.value = false;
+  openWizard({ oneHome: true, memberId });
+};
+const onDuesSaved = async () => {
+  await refreshSchedules();
+  tab.value = "recurring";
 };
 
 // --- Formatting ---------------------------------------------------------
@@ -272,37 +297,17 @@ const chargeColumns = [
 // charge's record, which a row opens on a phone. The desk keeps every column.
 const chargePhone = { primary: "member", trailing: "amount", status: "status", meta: ["title", "due_date"] };
 
-// The phone leads with who has paid (W10.1); the stat band stays at the desk.
+// The phone leads with the collections desk (W10.1); the stat band stays at the desk.
 const phoneLayout = usePhoneLayout();
-const canRecord = computed(() => canWrite.value || !!unref(canEnter));
+/** Bumped after a write, so the desk reads again. */
+const deskVersion = ref(0);
 const onRecorded = () => Promise.all([charges.refresh(), refreshSummary()]);
-
-// A schedule bills one member, or homes by its audience: the demo's dues read
-// "—" in the Member column when they bill every home.
-const scheduleWho = (r: any) => {
-  if (r.member) return memberName(r.member);
-  const units = r.audience?.units;
-  if (Array.isArray(units)) return units.length === 1 ? "1 home" : `${units.length} homes`;
-  return "Every home";
-};
-const scheduleColumns = [
-  { key: "member", label: "Member", sortable: true, value: scheduleWho },
-  { key: "title", label: "Title", sortable: true },
-  { key: "frequency", label: "Frequency", hideOnMobile: true },
-  { key: "next_due", label: "Next", sortable: true, hideOnMobile: true },
-  { key: "amount", label: "Amount", align: "right" as const, sortable: true, class: "tabular-nums" },
-  { key: "status", label: "Status", hideOnMobile: true },
-  { key: "actions", label: "Actions", align: "right" as const },
-];
-// On a phone the status shows, so a paused one never reads as live. A schedule
-// has no record of its own, so Pause, Resume and Cancel stay on its row.
-const schedulePhone = { primary: "title", trailing: "amount", status: "status", meta: ["member", "actions"] };
 
 // Summary chart on the Charges tab: one bar per status filter. Tapping a bar
 // filters the table to that status; tapping it again, or Clear filter, lifts it.
 const statusBars = computed(() => [
-  { label: "Outstanding", status: "outstanding", amount: totalOutstanding.value },
-  { label: "Paid", status: "paid", amount: totalCollected.value },
+  { label: "Outstanding", status: "outstanding", amount: summary.value?.outstanding?.amount ?? 0 },
+  { label: `Collected in ${monthName.value}`, status: "paid", amount: summary.value?.collected?.amount ?? 0 },
 ]);
 const statusSeries = [{ key: "amount", label: "Amount" }];
 
@@ -339,18 +344,8 @@ const TYPE_FILTERS = [
         :start-date="summary.opening.startDate"
       />
 
-      <!-- Phone: who has paid this period, the unpaid first (W10.1). -->
-      <PaymentWhoPaid
-        v-if="phoneLayout"
-        :org-id="selectedOrgId"
-        :summary="summary"
-        :can-remind="true"
-        :can-record="canRecord"
-        @recorded="onRecorded"
-      />
-
       <!-- Stats: this month, in the community's time zone. Each figure opens its rows. The desk's. -->
-      <AppStatBand v-else class="grid grid-cols-2 gap-4">
+      <AppStatBand v-if="!phoneLayout" class="grid grid-cols-2 gap-4">
         <!-- allow-raw-button: a stat tile is a card that opens its rows, not a labelled action -->
         <button type="button" class="ios-card p-5 text-left" data-testid="figure-outstanding" @click="openFigure = 'outstanding'">
           <p class="text-xs uppercase tracking-wide t-text-muted">Outstanding</p>
@@ -420,6 +415,7 @@ const TYPE_FILTERS = [
         identically as a total and are completely different communities.
       -->
       <AdminMoneyGlance
+        v-if="!phoneLayout || tab === 'reports'"
         :charges="(requests as any[])"
         :expenses="(expenses as any[]) || []"
         :loading="charges.pending"
@@ -431,87 +427,14 @@ const TYPE_FILTERS = [
         <AppTabLine v-model="tab" :items="TABS" label="Finances views" />
       </div>
 
-      <!-- Overview tab -->
-      <template v-if="tab === 'overview'">
-        <AppPhoneFold label="Income vs expenses">
-        <div class="ios-card p-6 space-y-5">
-          <div class="flex items-baseline justify-between">
-            <h2 class="font-semibold t-text">Income vs expenses</h2>
-            <span class="text-sm t-text-muted">all time</span>
-          </div>
-
-          <div v-if="firstLoad" class="river-skeleton h-28 w-full" />
-          <template v-else>
-          <!-- The card leads with what the Collected tile can't say: the
-               difference. The bars below are its working, not a second total. -->
-          <p class="tabular-nums t-text-muted" data-testid="money-net">
-            <span class="text-xl font-bold" :class="net >= 0 ? 'text-emerald-600' : 'text-red-600'">{{ currency(Math.abs(net)) }}</span> {{ netWords }}
-          </p>
-          <div class="space-y-3">
-            <div>
-              <div class="flex justify-between text-sm mb-1">
-                <span class="t-text-muted">Income (collected)</span>
-                <span class="font-medium tabular-nums text-emerald-600">{{ currency(totalCollected) }}</span>
-              </div>
-              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
-                <div class="bg-emerald-500 h-2.5 rounded-full transition-all" :style="{ width: `${incomePct}%` }" />
-              </div>
-            </div>
-            <div>
-              <div class="flex justify-between text-sm mb-1">
-                <span class="t-text-muted">Expenses</span>
-                <span class="font-medium tabular-nums text-red-600">{{ currency(totalExpenses) }}</span>
-              </div>
-              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
-                <div class="bg-red-500 h-2.5 rounded-full transition-all" :style="{ width: `${expensePct}%` }" />
-              </div>
-            </div>
-          </div>
-
-          </template>
-        </div>
-        </AppPhoneFold>
-
-        <div class="ios-card overflow-hidden">
-          <div class="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
-            <h3 class="font-semibold t-text">Recent activity</h3>
-          </div>
-          <AppDataTable
-            class="px-2 pb-2"
-            :columns="activityColumns"
-            :rows="recentActivity"
-            :phone="activityPhone"
-            :loading="firstLoad"
-            empty-title="No activity yet"
-            empty-description="Money in and out will appear here as it happens."
-            empty-icon="lucide:arrow-left-right"
-          >
-            <template #cell-label="{ row }">
-              <span class="inline-flex items-start gap-2">
-                <span
-                  class="mt-0.5 inline-flex shrink-0 items-center justify-center w-5 h-5 rounded-full"
-                  :class="row.kind === 'in' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
-                  role="img"
-                  :aria-label="row.kind === 'in' ? 'Money in' : 'Money out'"
-                >
-                  <Icon :name="row.kind === 'in' ? 'lucide:arrow-down-left' : 'lucide:arrow-up-right'" class="w-3 h-3" />
-                </span>
-                <span class="t-text">{{ row.label }}</span>
-                <span v-if="row.state === 'pending'" class="text-xs t-text-muted">On its way</span>
-                <span v-else-if="row.state === 'failed'" class="text-xs text-destructive">Didn't go through</span>
-              </span>
-            </template>
-            <template #cell-date="{ value }">
-              <span class="t-text-muted">{{ fdate(value as string) }}</span>
-            </template>
-            <template #cell-amount="{ row }">
-              <span class="font-medium" :class="[row.kind === 'in' ? 'text-success' : 'text-destructive', row.state === 'failed' ? 'line-through opacity-60' : '']">
-                {{ row.kind === 'in' ? '+' : '−' }}{{ currency(row.amount) }}
-              </span>
-            </template>
-          </AppDataTable>
-        </div>
-      </template>
+      <!-- Collections: who has paid, and who is late (spec-payments-desk §5). -->
+      <PaymentCollectionsDesk
+        v-if="tab === 'collections'"
+        :org-id="selectedOrgId"
+        :version="deskVersion"
+        @changed="onRecorded"
+        @set-up-dues="tab = 'recurring'"
+      />
 
       <!-- Charges tab: the resource index (plan §2.3). -->
       <AppResourceIndex
@@ -632,69 +555,16 @@ const TYPE_FILTERS = [
         <p v-if="quickbooksLeads" role="status" class="rounded-xl border p-3 text-sm t-text-muted" data-testid="schedules-quickbooks-leads">
           QuickBooks leads this community's invoices, so recurring charges are made and changed in QuickBooks. Nothing here bills while it does.
         </p>
-        <div class="ios-card overflow-hidden px-2 pb-2">
-          <AppDataTable
-            :columns="scheduleColumns"
-            :phone="schedulePhone"
-            :rows="schedules || []"
-            empty-title="No recurring charges"
-            empty-description="Set a charge to repeat and it will bill on its own from here."
-            empty-icon="lucide:repeat"
-          >
-            <template #cell-member="{ value }">
-              <span class="t-text">{{ value }}</span>
-            </template>
-            <template #cell-title="{ value }">
-              <span class="t-text">{{ value }}</span>
-            </template>
-            <template #cell-frequency="{ value }">
-              <span class="t-text-muted capitalize">{{ value }}</span>
-            </template>
-            <template #cell-next_due="{ value }">
-              <span class="t-text-muted">{{ fdate(value as string) }}</span>
-            </template>
-            <template #cell-amount="{ value }">
-              <span class="font-medium t-text">{{ currency(value as number) }}</span>
-            </template>
-            <template #cell-status="{ value }">
-              <span class="t-text-muted capitalize">{{ value }}</span>
-            </template>
-            <template #cell-actions="{ row }">
-              <div v-if="canWrite && !quickbooksLeads" class="flex items-center justify-end gap-2">
-                <AppButton
-                  v-if="row.status === 'active'"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Pause"
-                  title="Pause"
-                  @click="setScheduleStatus(row, 'paused')"
-                >
-                  <Icon name="lucide:pause" />
-                </AppButton>
-                <AppButton
-                  v-else-if="row.status === 'paused'"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Resume"
-                  title="Resume"
-                  @click="setScheduleStatus(row, 'active')"
-                >
-                  <Icon name="lucide:play" />
-                </AppButton>
-                <AppButton
-                  v-if="row.status !== 'canceled'"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Cancel"
-                  title="Cancel"
-                  @click="setScheduleStatus(row, 'canceled')"
-                >
-                  <Icon name="lucide:x" />
-                </AppButton>
-              </div>
-            </template>
-          </AppDataTable>
-        </div>
+        <DuesRecurringList
+          :org-id="selectedOrgId"
+          :schedules="schedules"
+          :can-bill="canBill"
+          :quickbooks-leads="quickbooksLeads"
+          :loading="scheduleStatus === 'idle' || scheduleStatus === 'pending'"
+          @setup="openWizard()"
+          @edit="(g: DuesGroup) => openWizard({ edit: g })"
+          @changed="refreshSchedules()"
+        />
       </template>
 
       <!-- Reports tab -->
@@ -702,19 +572,121 @@ const TYPE_FILTERS = [
         <PaymentBooksCheck :org-id="selectedOrgId" class="mb-4" />
         <OpeningReportLine v-if="fundData?.opening" :opening="fundData.opening" class="mb-4" />
         <PaymentFinancialsReport
+          class="mb-4"
           :requests="requests"
           :expenses="expenses || []"
           :members="members || []"
           :organization="orgBalance || null"
           :fund-data="fundData || null"
         />
+        <AppPhoneFold label="Income vs expenses">
+        <div class="ios-card p-6 space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-semibold t-text">Income vs expenses</h2>
+            <div class="flex items-center gap-2">
+              <span class="text-sm t-text-muted">fiscal year</span>
+              <Select v-if="yearOptions.length" v-model="yearShown">
+                <AppSelectTrigger class="w-28 rounded-md" aria-label="Fiscal year">
+                  <SelectValue />
+                </AppSelectTrigger>
+                <AppSelectContent>
+                  <SelectItem v-for="opt in yearOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</SelectItem>
+                </AppSelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div v-if="!yearMoney" class="river-skeleton h-28 w-full" />
+          <p v-else-if="yearMoney.beforeStart" class="t-text-muted" data-testid="money-before-start">
+            Your books in HOA Connect start {{ fdate(yearMoney.booksStart) }}.
+          </p>
+          <template v-else>
+          <!-- The card leads with what the Collected tile can't say: the
+               difference. The bars below are its working, not a second total. -->
+          <p class="tabular-nums t-text-muted" data-testid="money-net">
+            <span class="text-xl font-bold" :class="net >= 0 ? 'text-emerald-600' : 'text-red-600'">{{ currency(Math.abs(net)) }}</span> {{ netWords }}
+          </p>
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="t-text-muted">Income (collected)</span>
+                <span class="font-medium tabular-nums text-emerald-600">{{ currency(yearIncome) }}</span>
+              </div>
+              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
+                <div class="bg-emerald-500 h-2.5 rounded-full transition-all" :style="{ width: `${incomePct}%` }" />
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="t-text-muted">Expenses</span>
+                <span class="font-medium tabular-nums text-red-600">{{ currency(yearExpenses) }}</span>
+              </div>
+              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
+                <div class="bg-red-500 h-2.5 rounded-full transition-all" :style="{ width: `${expensePct}%` }" />
+              </div>
+            </div>
+          </div>
+
+          </template>
+        </div>
+        </AppPhoneFold>
+
+        <div class="ios-card overflow-hidden">
+          <div class="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <h3 class="font-semibold t-text">Recent activity</h3>
+          </div>
+          <AppDataTable
+            class="px-2 pb-2"
+            :columns="activityColumns"
+            :rows="recentActivity"
+            :phone="activityPhone"
+            :loading="firstLoad"
+            empty-title="No activity yet"
+            empty-description="Money in and out will appear here as it happens."
+            empty-icon="lucide:arrow-left-right"
+          >
+            <template #cell-label="{ row }">
+              <span class="inline-flex items-start gap-2">
+                <span
+                  class="mt-0.5 inline-flex shrink-0 items-center justify-center w-5 h-5 rounded-full"
+                  :class="row.kind === 'in' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
+                  role="img"
+                  :aria-label="row.kind === 'in' ? 'Money in' : 'Money out'"
+                >
+                  <Icon :name="row.kind === 'in' ? 'lucide:arrow-down-left' : 'lucide:arrow-up-right'" class="w-3 h-3" />
+                </span>
+                <span class="t-text">{{ row.label }}</span>
+                <span v-if="row.state === 'pending'" class="text-xs t-text-muted">On its way</span>
+                <span v-else-if="row.state === 'failed'" class="text-xs text-destructive">Didn't go through</span>
+              </span>
+            </template>
+            <template #cell-date="{ value }">
+              <span class="t-text-muted">{{ fdate(value as string) }}</span>
+            </template>
+            <template #cell-amount="{ row }">
+              <span class="font-medium" :class="[row.kind === 'in' ? 'text-success' : 'text-destructive', row.state === 'failed' ? 'line-through opacity-60' : '']">
+                {{ row.kind === 'in' ? '+' : '−' }}{{ currency(row.amount) }}
+              </span>
+            </template>
+          </AppDataTable>
+        </div>
       </template>
     </PageContainer>
 
     <PaymentChargeCorrectionSheet v-model:open="sheet.open" :mode="sheet.mode" :charge="sheet.charge" :org-id="selectedOrgId" />
 
     <AppBottomSheet v-if="canWrite" v-model:open="showNew" title="New charge" size="lg">
-      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" @saved="onSaved" @cancel="showNew = false" />
+      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" @saved="onSaved" @recurring="onRecurring" @cancel="showNew = false" />
     </AppBottomSheet>
+
+    <DuesWizard
+      v-if="canBill"
+      v-model:open="wizard.open"
+      :org-id="selectedOrgId"
+      :edit="wizard.edit"
+      :one-home="wizard.oneHome"
+      :member-id="wizard.memberId"
+      @saved="onDuesSaved"
+    />
   </div>
 </template>

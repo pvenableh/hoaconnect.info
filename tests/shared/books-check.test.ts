@@ -58,7 +58,16 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 20]);
+  });
+
+  it("rule 13: a charge aging counts and the desk does not is named", () => {
+    const rows = clean();
+    // No remaining written: aging works it out from paid, the summary reads nothing owed.
+    rows.charges.push({ id: "c13", status: "active", member: "ann", fund: "op", amount: "40.00", amount_paid: "0.00", amount_remaining: null, due_date: "2026-12-01" });
+    const found = checkBooks(rows, { mode: "live", now: new Date("2026-12-12T12:00:00Z") }).rules.find((x) => x.rule === 13)!;
+    expect(found.ok).toBe(false);
+    expect(found.failures[0]!.message).toMatch(/aging says/);
   });
 
   it("handles a pending payment: it books nothing and rule 1 skips it", () => {
@@ -282,6 +291,40 @@ describe("rule 20: the opening holds", () => {
     const rows = opened();
     rows.charges.push({ id: "c10", title: "Balance brought forward", status: "active", member: "ann", fund: "op", amount: "10.00", amount_paid: "0.00", amount_remaining: "10.00", due_date: "2026-02-01", request_type: "balance_forward", source_id: "nope" } as any);
     expect(ids(failureOf(rows, 20))).toContain("c10");
+  });
+});
+
+describe("rule 20: a paid-ahead list (PB.A)", () => {
+  // Two homes paid ahead, one approval for both; each posted as a credit memo.
+  function batch(): BooksRows {
+    const rows = opened();
+    const items = [
+      { adjustmentId: "pa1", memberId: "ann", unitId: "u1", cents: 42000 },
+      { adjustmentId: "pa2", memberId: "ben", unitId: "u2", cents: 40000 },
+    ];
+    rows.opening!.adjustments.push(
+      { id: "pa1", kind: "owner", amount: "-420.00", fees_amount: "0", member: "ann", status: "posted", document: "f1", approval: "ap2", posted_at: "2026-01-02T00:00:00Z" },
+      { id: "pa2", kind: "owner", amount: "-400.00", fees_amount: "0", member: "ben", status: "posted", document: "f1", approval: "ap2", posted_at: "2026-01-02T00:00:00Z" },
+    );
+    rows.opening!.approvals.push({ id: "ap2", state: "approved", amount: "-820.00", opening_adjustment: "pa1", lines: { paidAhead: true, hold: true, items } });
+    rows.transactions.push(
+      { id: "tpa1", member: "ann", amount: "420.00", status: "succeeded", method: "credit_memo", stripe_payment_intent_id: "opening_pa1" } as any,
+      { id: "tpa2", member: "ben", amount: "400.00", status: "succeeded", method: "credit_memo", stripe_payment_intent_id: "opening_pa2" } as any,
+    );
+    return rows;
+  }
+
+  it("traces each line to its item of the one approval", () => {
+    expect(failureOf(batch(), 20)).toEqual([]);
+  });
+
+  it("catches a line whose item is missing, or items that do not add up to the approval", () => {
+    const rows = batch();
+    (rows.opening!.approvals[1]!.lines as any).items.pop();
+    expect(ids(failureOf(rows, 20))).toContain("pa2");
+    const other = batch();
+    other.opening!.approvals[1]!.amount = "-800.00";
+    expect(ids(failureOf(other, 20))).toEqual(expect.arrayContaining(["pa1", "pa2"]));
   });
 });
 

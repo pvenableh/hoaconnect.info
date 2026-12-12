@@ -57,6 +57,13 @@ describe("PATCH /api/org/money/collection-rules", () => {
     expect(audit[0].summary).toBe("Late fees changed by Ada Min: late fees off → on, grace period 15 days → 10 days.");
   });
 
+  it("sets the returned payment fee in dollars, and empty turns it off", async () => {
+    await expect(call({ returned_payment_fee: 35 })).resolves.toMatchObject({ returned_payment_fee: 35 });
+    expect(writes()[0]!.data).toEqual({ returned_payment_fee: 35 });
+    expect(audit[0].summary).toContain("returned payment fee none → $35.00");
+    await expect(call({ returned_payment_fee: null })).resolves.toMatchObject({ returned_payment_fee: null });
+  });
+
   it("writes and records nothing when nothing changed", async () => {
     await call({ late_fee_amount: 25 });
     expect(writes()).toHaveLength(0);

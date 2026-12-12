@@ -132,6 +132,7 @@ export default defineEventHandler(async (event) => {
       amountPaid: c.amount_paid,
       paidAt: c.paid_at ?? null,
       requestType: c.request_type ?? null,
+      description: c.description ?? null,
       source: c.source ?? null,
       sourceId: c.source_id ?? null,
     }));
