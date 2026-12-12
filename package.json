@@ -147,6 +147,7 @@
     "add:org-feature-locks": "dotenv -- tsx scripts/add-org-feature-locks-field.ts",
     "add:ai-access-fields": "dotenv -- tsx scripts/add-ai-access-fields.ts",
     "add:ai-answer-cache": "dotenv -- tsx scripts/add-ai-answer-cache.ts",
+    "add:ai-activity": "dotenv -- tsx scripts/add-ai-activity.ts",
     "record:ai-question-set": "dotenv -- tsx scripts/record-ai-question-set.ts",
     "measure:ai-tokens": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/measure-ai-tokens.ts",
     "add:declared-units": "dotenv -- tsx scripts/add-declared-units-field.ts",
