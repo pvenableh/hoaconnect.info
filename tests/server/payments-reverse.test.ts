@@ -1,6 +1,6 @@
 /**
  * POST /api/org/payments/[id]/reverse (docs/spec-receivables.md §4, build
- * step 6): an admin takes back an offline payment — a returned cheque, a
+ * step 6): an admin takes back an offline payment — a returned check, a
  * refund, an entry in error — credit first and newest due first, or by the
  * charges they pick. The charges move back by the same lines, the
  * transaction's allocations always sum to its net, and a replayed key
@@ -114,7 +114,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("a returned cheque", () => {
+describe("a returned check", () => {
   it("reopens its charges by the same lines, and the allocations sum to the net", async () => {
     // $900: March and the roof (due Mar 1), then $100 of April.
     const id = await record();
@@ -152,7 +152,7 @@ describe("a returned cheque", () => {
     ]);
   });
 
-  it("with the schema applied, the sentence names the cheque", async () => {
+  it("with the schema applied, the sentence names the check", async () => {
     vi.stubEnv("RECEIVABLES_FIELDS", "1");
     const id = await record();
     await reverse(id);
@@ -295,7 +295,7 @@ describe("who reverses", () => {
 describe("a payment recorded before payments were split across charges (review findings 2 and 5)", () => {
   const LEGACY = uuid(950);
   beforeEach(() => {
-    // A cheque recorded by the old route: March shows it paid, no allocation rows.
+    // A check recorded by the old route: March shows it paid, no allocation rows.
     Object.assign(charge(C.march), { status: "paid", amount_paid: 300, amount_remaining: 0, paid_at: "2026-03-02T00:00:00Z" });
     state.db.payment_transactions!.push({
       id: LEGACY, organization: ORG, member: ID.memberBob, amount: 300, status: "succeeded", payment_request: C.march,
@@ -303,7 +303,7 @@ describe("a payment recorded before payments were split across charges (review f
     });
   });
 
-  it("is reversed like any other: its rows are backfilled, the cheque reopens March", async () => {
+  it("is reversed like any other: its rows are backfilled, the check reopens March", async () => {
     const out = await reverse(LEGACY, { amount: 300 });
     expect(out).toMatchObject({ reversed: true, net: 0, status: "refunded" });
     expect(charge(C.march)).toMatchObject({ amount_paid: 0, amount_remaining: 300, paid_at: null });

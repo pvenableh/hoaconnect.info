@@ -209,7 +209,7 @@ Fixtures go in `tests/fixtures/plaid/`. They are written by hand from Plaid's do
 - `tests/shared/bank-plaid-map.test.ts`: sign flip, trims, pending to posted keeps the match, removed, a replayed page writes nothing.
 - `tests/shared/bank-pairing.test.ts`: equal and opposite rows, same account refused, window edge, ties, pending excluded, one row in one pair only.
 - `tests/shared/bank-deposit-match.test.ts`: bank total over payment total, no bank total, wrong account, window, open deposit excluded, ties.
-- `tests/shared/bank-holdings.test.ts`: **no mapped accounts equals `dueToFunds`** (table-driven over the funds test cases); a reserve account holding reserve money owes nothing; a cheque deposited to reserve for operating; an expense paid from reserve; a bank-pair transfer; hidden accounts; opening dates.
+- `tests/shared/bank-holdings.test.ts`: **no mapped accounts equals `dueToFunds`** (table-driven over the funds test cases); a reserve account holding reserve money owes nothing; a check deposited to reserve for operating; an expense paid from reserve; a bank-pair transfer; hidden accounts; opening dates.
 - `tests/shared/bank-balances.test.ts`, `tests/shared/bank-access.test.ts`.
 - `tests/server/plaid-adapter.test.ts`: every fixture, error mapping (no body leaks), timeout, sandbox vs production base URL, 503 without keys.
 - `tests/server/bank-sync.test.ts` (demo adapter and Plaid fixtures):

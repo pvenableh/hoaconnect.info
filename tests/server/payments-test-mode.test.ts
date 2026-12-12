@@ -142,8 +142,8 @@ describe("POST /api/ops/communities/:id/payments-mode", () => {
     expect(h.updates).toEqual([]);
   });
 
-  it("a row with no livemode (a cheque, a mirror) in a live community is real money: it blocks test mode", async () => {
-    h.txns = [{ id: "cheque", livemode: null }];
+  it("a row with no livemode (a check, a mirror) in a live community is real money: it blocks test mode", async () => {
+    h.txns = [{ id: "check", livemode: null }];
     await expect(route(event)).rejects.toMatchObject({ statusCode: 409, data: { reason: "has_live_payments" } });
     expect(h.updates).toEqual([]);
   });
@@ -151,7 +151,7 @@ describe("POST /api/ops/communities/:id/payments-mode", () => {
   it("a row with no livemode in a test community doesn't block taking it live", async () => {
     h.org = { ...h.org!, payments_test_mode: true };
     h.body = { testMode: false };
-    h.txns = [{ id: "cheque", livemode: null }];
+    h.txns = [{ id: "check", livemode: null }];
     await expect(route(event)).resolves.toMatchObject({ result: { testMode: false } });
   });
 

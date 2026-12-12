@@ -3482,7 +3482,7 @@ export interface PaymentTransaction {
 	payment_request?: PaymentRequest | string | null;
 	/** @description Null reads online (Stripe rows, old rows); the webhook leaves it null. */
 	method?: 'online' | 'check' | 'ach' | 'cash' | 'money_order' | 'wire' | 'other' | 'credit_memo' | null;
-	/** @description Cheque or confirmation number, as written by the recorder. */
+	/** @description Check or confirmation number, as written by the recorder. */
 	reference?: string | null;
 	/** @description Offline payments: the day it was received. Allocations are dated by it. */
 	received_on?: string | null;

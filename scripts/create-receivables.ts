@@ -217,7 +217,7 @@ async function extendTransactions(): Promise<void> {
   await createField(c, "reference", {
     type: "string",
     schema: { is_nullable: true, max_length: MAX_REFERENCE_LENGTH },
-    meta: { interface: "input", width: "half", note: "Cheque or confirmation number, as written by the recorder." },
+    meta: { interface: "input", width: "half", note: "Check or confirmation number, as written by the recorder." },
   });
   await createField(c, "received_on", {
     type: "date",

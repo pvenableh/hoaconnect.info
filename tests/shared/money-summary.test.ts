@@ -84,7 +84,7 @@ describe("summariseMoney", () => {
     expect(summariseMoney({ ...base, mode: null, charges, allocations: rows }).collected.amount).toBe(100);
   });
 
-  it("a row with no livemode (a cheque recorded by hand) counts in either mode", () => {
+  it("a row with no livemode (a check recorded by hand) counts in either mode", () => {
     const rows = [alloc("payment", 40, "2026-12-04", "c1", { status: "succeeded", livemode: null })];
     const charges = [charge("c1", "2026-12-01", 100)];
     expect(summariseMoney({ ...base, mode: "live", charges, allocations: rows }).collected.amount).toBe(40);

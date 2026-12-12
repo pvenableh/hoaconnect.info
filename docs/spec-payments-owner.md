@@ -287,7 +287,7 @@ due" (or "Covered by your credit"). Content, top to bottom:
    −$40.00" (only when credit is used), "Bank fee $3.00" (or "Card fee",
    "Card fee covered by your community"), **"Total $653.00"**. Then "Other
    ways to pay" (a row that expands the community's `payment_instructions`:
-   "To pay with no fee: mail a cheque to …"), shown only when a fee applies
+   "To pay with no fee: mail a check to …"), shown only when a fee applies
    and instructions exist.
 6. The Stripe Element for the chosen method (as today, one intent per sheet).
 7. Primary, pinned to the sheet's foot above the safe area: **"Pay
@@ -853,7 +853,7 @@ with "Use this next time"):
   pre-selected.
 - ACH is the cheapest **online** choice, not a free one: §10 item 2 puts $3.00
   on a bank payment. "Lowest fee" marks it; the free way is "Other ways to
-  pay" (the community's cheque instructions). (D-5)
+  pay" (the community's check instructions). (D-5)
 
 With a saved method selected there is no Element on screen: the sheet is the
 bills, the method row and **Pay $653.00** — the plan §9 target of two taps
@@ -1178,7 +1178,7 @@ jsPDF (lazy import, the look of `register-pdf.ts`, letter portrait). Content:
 the community's name and address; "Receipt"; receipt number (`R-` + the first
 8 of the transaction id, upper case); date paid; paid by (and "for Jane
 Smith" when a representative paid); method ("Visa ending 4242", "Chase bank
-account ending 6789", "Cheque 1042"); a table of lines (unit when ≥ 2, what,
+account ending 6789", "Check 1042"); a table of lines (unit when ≥ 2, what,
 fund, amount); "Processing fee $3.00" as its own line; total; "Covered by
 your credit $40.00" when credit was applied the same day; the
 `TEST_MODE_NOTICE` band in test mode. Linked from: the pay sheet's done state
@@ -1216,7 +1216,7 @@ leave the closing alone).
   only the managed unit; filters recompute opening and running balance; one
   batch.
 - `tests/shared/receipt-pdf.test.ts` (new): the doc model for card, bank,
-  cheque, representative, credit applied, test mode.
+  check, representative, credit applied, test mode.
 - `tests/server/receipt-route.test.ts` (new): another member's transaction
   403; failed 404; returns a PDF buffer (`%PDF-`).
 - `tests/shared/books-check.test.ts`: rule 10 with a seeded mismatch.
@@ -1623,7 +1623,7 @@ the owner the notice the law requires." Stamped as `metadata.notice_blocked_told
 
 Figures (today is Dec 13): December dues $400.00 (Operating $320.00,
 Reserve savings $80.00) due Dec 1, 12 days late; Roof assessment $250.00 due
-today; January dues upcoming; $40.00 credit held (a cheque that overpaid).
+today; January dues upcoming; $40.00 credit held (a check that overpaid).
 Bank fee $3.00; card 3%.
 
 ### 8.1 The payments page
@@ -1731,7 +1731,7 @@ lists, "FOR JANE SMITH · UNIT 4B".
 │ Bank fee                        $3.00 │
 │ Total                         $613.00 │
 │ Other ways to pay                   › │  expands: "To pay with no fee:
-│                                       │   mail a cheque to …"
+│                                       │   mail a check to …"
 │ ┌───────────────────────────────────┐ │
 │ │          Pay $613.00              │ │  pinned to the foot
 │ └───────────────────────────────────┘ │
@@ -1882,7 +1882,7 @@ lists, "FOR JANE SMITH · UNIT 4B".
 │ └───────────────────────────────────┘ │
 │ NOVEMBER                              │
 │ ┌───────────────────────────────────┐ │
-│ │ Cheque 1042 · credit     −$40.00  │ │
+│ │ Check 1042 · credit     −$40.00  │ │
 │ │ Nov 20                    −$40.00 │ │
 │ ├───────────────────────────────────┤ │
 │ │ Autopay turned on · Chase ••6789  │ │  information line, no amount
@@ -1954,7 +1954,7 @@ Numbered D-1 onward; spec-payments-exact's D-A to D-G stand.
 | D-2 | A community with no active connected account | Refuse online pay (409 "not set up to take payments online yet"); no platform-charge fallback, which would put dues in the platform's balance |
 | D-3 | Ticks per bill or per line; upcoming bills | Per bill (a bill is the unit of "what I owe on Dec 1"); partial payment is "Pay a different amount". Upcoming bills listed unticked and tickable |
 | D-4 | A representative paying for an owner and for themselves | One payer per payment, a "Paying for" row in the sheet. A payment books to one member; mixing would need a split payment |
-| D-5 | "ACH as the no-fee choice" (plan) vs §10 item 2 ($3.00 bank fee) | Bank is labelled "Lowest fee"; "No fee" appears only when the community absorbs. The free way is "Other ways to pay" (the community's cheque instructions) |
+| D-5 | "ACH as the no-fee choice" (plan) vs §10 item 2 ($3.00 bank fee) | Bank is labelled "Lowest fee"; "No fee" appears only when the community absorbs. The free way is "Other ways to pay" (the community's check instructions) |
 | D-6 | Wallets | Express Checkout Element above the methods when available, priced as card and re-priced by funding (D-A). Walk Google Pay in Chrome test mode; Apple Pay by domain status only |
 | D-7 | Where the autopay authorization history lives | New collection `autopay_authorizations` (§4.7), one schema script in 2.3, **stop for Peter to apply**. Reg E 1005.13 retention; today a re-authorization overwrites the only copy. If declined, 2.3 builds on `payment_methods` alone |
 | D-8 | Who may turn on autopay | The member for their own charges (owners, and tenants who are billed); never a representative for an owner |

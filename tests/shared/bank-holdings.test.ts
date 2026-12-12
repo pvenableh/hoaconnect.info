@@ -166,7 +166,7 @@ describe("dueBetweenFunds — mapped accounts", () => {
     ).toEqual([{ from: "op", to: "res", amountCents: 50000 }]);
   });
 
-  it("a cheque for Operating deposited to reserve savings: Reserve owes Operating", () => {
+  it("a check for Operating deposited to reserve savings: Reserve owes Operating", () => {
     expect(
       dueBetweenFunds({ operatingFundId: "op", accounts, allocations: [{ fund: "op", kind: "payment", amount: "250.25", account: "sav" }], transfers: [] }),
     ).toEqual([{ from: "res", to: "op", amountCents: 25025 }]);

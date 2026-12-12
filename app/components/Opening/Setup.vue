@@ -3,7 +3,7 @@
   docs/spec-payments-desk.md §21.2, D-70, D-71, D-74). The desk's sheet: the
   start date (the first of a month; the fiscal year's first day suggested), one
   line per bank account from the statement for the day before (ending balance,
-  less cheques not yet cleared, plus deposits not yet credited), the statement
+  less checks not yet cleared, plus deposits not yet credited), the statement
   attached, then each fund's opening cash as far as the board can say today.
   Whatever is left is the line, "Opening balance under review", and it updates
   as the figures are typed. Save keeps a draft; Open the Books saves, then opens
@@ -156,7 +156,7 @@ async function openBooks() {
           <AppInput :id="`op-end-${i}`" v-model="l.ending" inputmode="decimal" placeholder="0.00" data-testid="opening-ending" />
         </div>
         <div class="sm:col-span-2 space-y-1.5">
-          <Label :for="`op-unc-${i}`">Cheques not yet cleared</Label>
+          <Label :for="`op-unc-${i}`">Checks not yet cleared</Label>
           <AppInput :id="`op-unc-${i}`" v-model="l.uncleared" inputmode="decimal" placeholder="0.00" />
         </div>
         <div class="sm:col-span-2 space-y-1.5">

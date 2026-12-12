@@ -38,7 +38,7 @@ describe("buildReceiptDoc", () => {
     expect(doc.notice).toBeNull();
   });
 
-  it("names a bank and a cheque as they are, and says a pending one is on its way", () => {
+  it("names a bank and a check as they are, and says a pending one is on its way", () => {
     expect(detail(rows({ method: "Chase ••6789" }), "Method")).toBe("Chase ••6789");
     expect(detail(rows({ method: "Check 1042", feeCents: 0 }), "Method")).toBe("Check 1042");
     const pending = rows({ pending: true });

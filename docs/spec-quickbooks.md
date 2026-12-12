@@ -55,7 +55,7 @@ One link not `frozen` per organization (route-checked).
 
 **`quickbooks_sync_runs`** (append-only log): `organization`, `link` (SET NULL), `trigger` (connect · cron · webhook · manual · transition), `started_at`, `finished_at`, `outcome` (ok · partial · rate_limited · failed), `calls` (integer), `counts` (JSON: created, updated, voided, held, unmapped), `error` (≤ 300). Kept one year; the connections sweep gains the task.
 
-**Mirror fields on existing collections**: `payment_requests.source` gains `quickbooks`, `source_id` holds the QuickBooks invoice id, new `qbo_realm` (≤ 32); `payment_transactions` gains `qbo_realm`, and its required `stripe_payment_intent_id` is `qbo_<realm>_<Entity>_<id>` (the replay key, as `offline_<clientKey>` is for cheques). `method` gains `credit_memo` (Q5). No change to `payment_allocations`; mirrored payments write `payment`/`credit` rows through `allocateExplicit`, a deleted or re-applied payment writes `refund` rows with `refund_ref = qbo:<realm>:<id>:v<SyncToken>`.
+**Mirror fields on existing collections**: `payment_requests.source` gains `quickbooks`, `source_id` holds the QuickBooks invoice id, new `qbo_realm` (≤ 32); `payment_transactions` gains `qbo_realm`, and its required `stripe_payment_intent_id` is `qbo_<realm>_<Entity>_<id>` (the replay key, as `offline_<clientKey>` is for checks). `method` gains `credit_memo` (Q5). No change to `payment_allocations`; mirrored payments write `payment`/`credit` rows through `allocateExplicit`, a deleted or re-applied payment writes `refund` rows with `refund_ref = qbo:<realm>:<id>:v<SyncToken>`.
 
 **Seeds.** None in the script. The demo adapter's sample company (§5) is the only seed; it is not put on the public demo community (Q8).
 

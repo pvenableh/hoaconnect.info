@@ -226,7 +226,7 @@ export function suggestedStart(today: string, fiscalStartMonth: number | null | 
 
 // ── The opening ────────────────────────────────────────────────────────────
 
-/** One statement line's cash: ending − cheques not yet cleared + deposits not yet credited. */
+/** One statement line's cash: ending − checks not yet cleared + deposits not yet credited. */
 export const lineCash = (l: StatementLine): number => l.endingCents - l.unclearedCents + l.inTransitCents;
 
 export const statementTotal = (lines: readonly StatementLine[]): number => lines.reduce((s, l) => s + lineCash(l), 0);

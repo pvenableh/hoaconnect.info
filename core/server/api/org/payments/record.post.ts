@@ -1,7 +1,7 @@
 /**
  * POST /api/org/payments/record
  *
- * Record a payment that arrived outside the app — a cheque, a bank transfer,
+ * Record a payment that arrived outside the app — a check, a bank transfer,
  * cash at a meeting — and put it in the community's permanent record
  * (docs/spec-receivables.md §4, build step 5).
  *

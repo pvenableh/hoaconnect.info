@@ -629,7 +629,7 @@ Q8: admin only, through money approvals, full or by line.
 **Ask.** On a payment (Receivables › Payments row, the activity row, the
 transaction's receipt view), ⋯ **Refund…** for admins on succeeded online
 payments (`stripe_payment_intent_id` starting `pi_`), not disputed, within
-Stripe's window (card: 180 days; bank: 180 days, else "Refund it by cheque").
+Stripe's window (card: 180 days; bank: 180 days, else "Refund it by check").
 The sheet lists the payment's lines (its allocations: "December dues ·
 Operating $320.00") each with a tick and an amount (≤ what the line still
 holds), plus the fee line ("Card fee $19.50"), a reason, and the total.
@@ -693,8 +693,8 @@ A bank row that is an inflow, posted, unmatched, with a **confirmed unit**
 phone list in §9). It opens `ReceivablesRecordPaymentSheet` filled: household
 = the unit's billing owner (the responsible owner, or the household that owes
 on that unit), amount = the row's, received on = the row's date, method
-"Cheque" when the bank's wording says so (`CHECK`, `CHK`, `DEPOSIT ITEM`), else
-"Bank transfer", reference = the cheque number parsed from the name if any,
+"Check" when the bank's wording says so (`CHECK`, `CHK`, `DEPOSIT ITEM`), else
+"Bank transfer", reference = the check number parsed from the name if any,
 and the split proposed (`allocatePayment` preview in apply order; editable as
 today). **Record Payment** = the second tap.
 
@@ -764,7 +764,7 @@ $1,027.60 · Reserve savings $256.90"), so "each showing the payments and funds
 inside it" holds. Receivables gains a **Payouts** tab (list: arrival, amount,
 account, status, matched dot).
 
-**Done when (plan):** on the test community, a sample-bank cheque row with a
+**Done when (plan):** on the test community, a sample-bank check row with a
 confirmed unit becomes a payment in two taps (Record as Payment, Record
 Payment), and a test payout (from test card payments, `pm_card_bypassPending`
 so funds are available) is stored, lists its payments, and matches a seeded
@@ -849,7 +849,7 @@ named; the bank feed stays on it with one new away-from-desk verb (D-31).
 | Money on a home (unit record section, 4.7) | Grouped rows by who each charge is billed to; Ask to Move from the row's sheet | Same, plus aging-by-home table in Receivables › Aging (a By Home / By Household switch) | No |
 | End Ownership sheet (4.7) | Whole flow (date, what stays owed) | Same, dialog | No |
 | Needs a name (4.8) | Grouped rows (amount, received, reference) → Assign (the record sheet) | Table in Receivables › Payments, filter "Needs a name" | No |
-| Record as Unidentified on a bank row (4.8) | Not in the bank feed's slot, which keeps confirmed rows only; on a phone an unnamed cheque is recorded from the record sheet ("Not known yet") | Bank row ⋯ | Bank feed stays **Yes** |
+| Record as Unidentified on a bank row (4.8) | Not in the bank feed's slot, which keeps confirmed rows only; on a phone an unnamed check is recorded from the record sheet ("Not known yet") | Bank row ⋯ | Bank feed stays **Yes** |
 | Payout clearing (rule 17, 4.8) | On the payout record: "Adds up" or the gap, one line | Same, plus the books panel | No |
 | Collection rules (Payment settings, 4.9) | All fields; the preset sheet | Same | No |
 | Fees and interest that will post (4.9) | A section on the Collections desk: grouped rows, Skip per row (`useConfirm`) | Table, Skip per row | No |
@@ -903,7 +903,7 @@ the Board", "Refund…", "Retry Refund", "Record as Payment", "Confirm Match",
 in your books", "Settled", "Not settled". 4.0c adds "Start date", "Opening
 cash", "Opening balance under review", "Open the Books", "Opening
 adjustment", "Ask for an Adjustment", "Bring Forward a Balance", "Balance
-brought forward", "Bank statement", "Accountant's document", "Cheques not yet
+brought forward", "Bank statement", "Accountant's document", "Checks not yet
 cleared", "Deposits not yet credited", "Download the Opening File". Never "AR", "allocation", "ledger
 entry", "suspense" or "clearing" on a screen a manager reads aloud to an owner
 (the household sheet, statements, notices); "clearing" and "suspense" appear
@@ -997,11 +997,11 @@ who may do what.
 | Id | Question | Recommendation | Flag |
 |---|---|---|---|
 | D-70 | What a start date is | `hoa_organizations.books_start_date`: the first day of the community's books here. Opening the books sets **every** active fund's `opening_balance_date` to it, so the rule that already exists (rows dated before a fund's opening date are inside its opening) becomes one date for the community. Must be the first day of a month; the sheet suggests the first day of the fiscal year (`fiscal_year_start_month`), so January 1 for Peter's community. Null keeps today's behaviour | **Schema**, **money path** (every balance and report cuts at it) |
-| D-71 | How opening cash is entered | From the bank statement for the day before, **one line per account**: ending balance, less cheques not yet cleared, plus deposits not yet credited (both optional, default 0), the statement attached (PDF or photo, at least one file to open). A linked account's row is labelled from `bank_accounts` and shows, as a hint only, the feed's walk-back figure for that day (`balanceTrend`); the statement is the figure. Then **opening cash per fund**, as much as the board can say today; whatever is left is the line | **Schema** |
+| D-71 | How opening cash is entered | From the bank statement for the day before, **one line per account**: ending balance, less checks not yet cleared, plus deposits not yet credited (both optional, default 0), the statement attached (PDF or photo, at least one file to open). A linked account's row is labelled from `bank_accounts` and shows, as a hint only, the feed's walk-back figure for that day (`balanceTrend`); the statement is the figure. Then **opening cash per fund**, as much as the board can say today; whatever is left is the line | **Schema** |
 | D-72 | Where the line lives | **Not a fund.** `books_openings.under_review_opening`, less posted adjustments. A fund would appear in every picker (charges, expenses, schedules, transfers, owners' fund list, the pack) and could be spent from. The fund side stays in `finance_funds.opening_balance`: opening the books writes each fund's entered figure there, and a posted adjustment adds to it in the same step, so `fundBalances`, the Reports tab, rule 4 and `dueBetweenFunds` need no new input. The entered figures stay in `fund_lines` for the record. Fund openings are written by routes only: the apply removes HOA Admin's direct write, and `PATCH /api/org/funds/[id]` refuses `opening_*` once the books are open | **Schema**, **permission apply**, **money path** |
 | D-73 | Opening adjustments | An `opening_adjustments` row through a `money_approvals` row of kind `opening`: asked by admin or the Treasurer office (`money:bill`), decided by the approval rule (board seats; never the requester), the accountant's document required. Kinds: `fund` (from the line into a fund, or back), `statement` (correct a mistyped statement figure; only the line moves). **Always dated the start date**; posting writes only `finance_funds.opening_balance` and the adjustment row, never a row dated after the start. A posted adjustment is never edited: a wrong one is corrected by another | **Schema**, **money path**, **Who** |
 | D-74 | Who opens the books | Admin or the Treasurer office, **without an approval**: the figures are the bank's, and anything the board cannot yet place goes to the line instead of being guessed. Once open, the start date, the statement lines and the entered fund lines are fixed; every change is an adjustment (D-73). Undoing an opening is a support task (an ops script for a test community), not a screen | **Who** |
-| D-75 | Rows already dated before the start | Allowed and inside the opening, as the fund rule already reads them (a December cheque for January dues is in the December 31 statement). **Open charges due before the start refuse the opening** (409, counted and listed): owners start at zero for the past, and a real old balance comes in as a balance brought forward. Bank feed rows dated before the start leave the unmatched count and Ready to Record, and show "Before your start date" | **Money path** |
+| D-75 | Rows already dated before the start | Allowed and inside the opening, as the fund rule already reads them (a December check for January dues is in the December 31 statement). **Open charges due before the start refuse the opening** (409, counted and listed): owners start at zero for the past, and a real old balance comes in as a balance brought forward. Bank feed rows dated before the start leave the unmatched count and Ready to Record, and show "Before your start date" | **Money path** |
 | D-76 | Old owner balances | An `owner` adjustment, through the same approval, for one household and home: **assessments owed** and **late fees, interest and costs owed** apart, the reason and the accountant's document. Posting makes one `balance_forward` charge per non-zero part (`source: opening`, title "Balance brought forward", the reason under it, due **the day it is posted**, Operating unless the sheet names a fund, the home's `unit`). It earns no late fee ever (it is not an installment, and old fees are already in the second part); with interest on (4.9), the **assessments part only** earns interest from the day after it is posted. Dues-only autopay never pays it. An old **credit** (the owner paid ahead) posts as a credit memo held as credit (`opening_<adjustmentId>`), never counted as money in, because the money is already in the opening cash | **Schema**, **money path**. **Decided (Peter, 2026-12-12): yes, as recommended** (no late fee on a brought-forward balance) |
 | D-77 | How reports and statements read before the start | Reports and the board's figures: a period that ends before the start shows no figures, only "Your books in HOA Connect start Jan 1, 2027."; a period that spans it starts on it. Owner statements and My account: a period that starts before is read from the start date with the line "Your account in HOA Connect starts Jan 1, 2027."; no year-end statement for a year before the start year | — |
 | D-78 | Who sees the line | The Money hub, Payments › Reports, the funds report, the Reports CSV and the opening record show it with its amount until it is zero. Owners' fund view shows one sentence while it is not zero: "$12,400.00 of the association's opening cash is not yet assigned to a fund while the accountant confirms past years." (owners are entitled to the association's financial records, and an unexplained difference in the fund totals would otherwise look like an error) | **Decided (Peter, 2026-12-12): yes, as recommended** (owners see the amount) |
@@ -1100,7 +1100,7 @@ the last line before a payment is priced or recorded), `bookkeeper-access.ts`
 | 4.8 | `tests/shared/unidentified.test.ts` (new): record → no allocations; assign → allocations in apply order dated `received_on`; second assign 409. `tests/server/payments-assign.test.ts` (new): who may (admin, `money:enter`, billing manager 200; no-billing manager, bookkeeper 403); replay of `clientKey`; QuickBooks 409. `tests/server/bank-record-unidentified.test.ts` (new): closed one-payment deposit, row matched, `unidentified` set. `tests/shared/payout-clearing.test.ts` (new): a direct charge $403.00 with Stripe's fee $3.00 and application fee $0.00 clears; with an application fee, clears only when `stripe_fee` excludes it (D-40, the bug case named); a partial refund with `refund_application_fee` in a later payout; an ACH return; a dispute; a gap of −$0.80 named. `tests/server/stripe-webhook-replay.test.ts`: `stripe_fee` from `fee_details` (direct: stripe only; destination: unchanged). Books rules 16 and 17 |
 | 4.9a | `tests/shared/billing-interest.test.ts` (new): Actual/365 simple on one charge; **interest over a partial payment** (base drops on the payment's date); **a rate change** mid-month (two segments, one line, rounded once); no interest on `interest`, `late_fee`, `collection_cost`, `fine`, `other`; paid within grace → none; clearing bank payment → none; to-the-day line then the month's line never overlap. `tests/shared/billing-engine.test.ts`: **greater-of** ($25 vs 5% of $400 → $25; of $1,000 → $50; cap honoured); late fees skip `interest` and `collection_cost`. `tests/shared/funds-allocate.test.ts`: **a $100 payment against $6.58 interest, a $25 late fee and $400 dues lands $6.58, $25.00, $68.42 in that order** under `interest_first`; the three old orders unchanged. `tests/shared/collection-rules.test.ts` (new): each preset's values; `coverageLines` words. `tests/server/collection-rules-route.test.ts`: new fields; history appended once per change; rate > 18 → 422. `tests/server/will-post.test.ts` (new): **the list equals what a worker dry run for tomorrow posts** (fixture); Skip stamps the parent and the worker then skips it. `tests/server/record-payment.test.ts` and the quote tests: interest to the day posted once, then priced. Books rule 18; **rules 1–3 accept interest and collection-cost lines** |
 | 4.9b | `tests/components/payment-settings.test.ts`: greater-of fields, interest switch and rate, "Apply payments to", preset sheet fills every value and all stay editable, the "check your declaration" line; `settings-boxes` still 4. `tests/components/collections-desk.test.ts`: the will-post section and Skip by role. `tests/components/charge-form.test.ts`: Collection costs type for `money:bill` only |
-| 4.10 | `tests/shared/bookkeeper-pack.test.ts` (new): **a payment split across Operating and an assessment gives two income rows and one fee row**; a payout's settlement row ends at $0.00; an absorbed fee gives a negative fee row; a refund in a later payout; an unidentified cheque in postings and not-settled, then reclass rows the month it is assigned; credit memos absent; class names used, blank → fund name; CSV escaping (commas, quotes, leading `=`/`+`/`-`/`@` neutralised). `tests/server/bookkeeper-pack-route.test.ts` (new): admin, seats (`money:read`), bookkeeper 200; billing manager, plain manager 403; QuickBooks leads 409; one batch read. `tests/server/bookkeeper-grant.test.ts` (new): **with only `bookkeeper`, every record, remind, bill, waive, credit, refund, assign, match, skip and bank route answers 403**, and financial-reports post answers 200. Books rule 19 |
+| 4.10 | `tests/shared/bookkeeper-pack.test.ts` (new): **a payment split across Operating and an assessment gives two income rows and one fee row**; a payout's settlement row ends at $0.00; an absorbed fee gives a negative fee row; a refund in a later payout; an unidentified check in postings and not-settled, then reclass rows the month it is assigned; credit memos absent; class names used, blank → fund name; CSV escaping (commas, quotes, leading `=`/`+`/`-`/`@` neutralised). `tests/server/bookkeeper-pack-route.test.ts` (new): admin, seats (`money:read`), bookkeeper 200; billing manager, plain manager 403; QuickBooks leads 409; one batch read. `tests/server/bookkeeper-grant.test.ts` (new): **with only `bookkeeper`, every record, remind, bill, waive, credit, refund, assign, match, skip and bank route answers 403**, and financial-reports post answers 200. Books rule 19 |
 | 4.11 | `tests/shared/money-opening.test.ts` (new): `openingPlan` — statement total = Σ (ending − uncleared + in transit); the line = total − Σ fund lines, negative allowed; a start date not on the 1st refused; open charges due before the start refuse and are listed; rows dated before the start counted as inside. `adjustmentRefusal` — a `fund` adjustment larger than the line (or than the fund, going back) refused; no document refused; a second waiting one on the same fund refused. `broughtForwardCharges` — two parts make two charges due on the posting day, one part makes one, a negative makes a credit memo, never a late fee. `tests/shared/funds-balances.test.ts`: a $40,000 Reserve opening on Jan 1, a December allocation is inside it, a January one is not; `isCreditMemo` exclusions (moved from 4.4a). `tests/shared/billing-engine.test.ts`: `lateFeesToApply` skips `balance_forward`. `tests/server/money-opening-route.test.ts` (new): admin and Treasurer save and open, other seat and billing manager 403, bookkeeper reads 200 and writes 403; open writes every fund's `opening_balance`/`opening_balance_date` and `books_start_date` in one step and only once (replay); no statement 422; QuickBooks 409; one batch read. `tests/server/opening-adjustments-route.test.ts` (new): ask opens an `opening` approval; requester cannot decide; approve posts once (decide replayed, settle cron); posting changes the fund's `opening_balance` and **no row dated on or after the start** (a test reads every allocation, expense, transfer and charge before and after); reject and withdraw post nothing; an `owner` adjustment makes the charges or the credit memo with the reason. `tests/server/funds-patch.test.ts`: `opening_*` 409 once open and while QuickBooks leads; other fields still 200. `tests/server/my-account-route.test.ts` and the statement tests: a period from before the start reads from it, with the line; a `balance_forward` line shows its reason. `tests/components/opening-setup.test.ts` (new): the line updates as fund figures are typed; Open the Books disabled without a file; the phone shows the `AppDeskOnly` read view with Ask for an Adjustment. `tests/components/money-hub.test.ts`: the warning row while the line is not zero, gone at zero. Books rule 20 with seeded bad rows (a fund opening edited directly; an adjustment with no approval; an open charge due before the start) |
 | 4.6 | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role admin,manager,board` at 375/768/1024/1440, light and dark; the security review skill over 4.4a's, 4.5a's, 4.8's and 4.10's routes, and over the `bookkeeper` grant |
 
@@ -1130,7 +1130,7 @@ users on the test community (plan §7 rule 10); 1.11's seed gains a manager
 | 11 | 4.9b | Sonnet | §19.7, §19.8 | `PaymentSettingsForm.vue`, `Payment/CollectionRulesPresetSheet.vue` (new), `CollectionsDesk.vue` (will-post section), `ChargeForm.vue` (Collection costs), `bills.ts`/owner labels for `interest` and `collection_cost` if 2.1 has landed | §19.9's screen done-when |
 | 12 | 4.8 | Sonnet | §18 | `record-offline.ts` (unidentified), `record.post.ts`, assign route and bank record-unidentified route (new), `unidentified.ts`, `payout-clearing.ts` (new), `RecordPaymentSheet.vue` (Not known yet; Assign mode), `Receivables` Payments filter, `admin/bank.vue` row ⋯, payout record (clearing line), `books-check.ts` (rules 16, 17), and **`webhook.post.ts` `stripeFeeOf` + `scripts/restate-stripe-fees.ts` only if 2.2a did not do D-40** | After 4.5a/4.5b and 4.9a (record-offline). §18.5's done-when |
 | 13 | 4.10 | **Opus** | §20 | `bookkeeper-pack.ts` (new), pack routes (new), `bookkeeper-access.ts` (new), `grants.ts` (`bookkeeper`, preset), `financial-reports.ts` (`readsBooks`/`writes` for the grant), nav registry (`manage/bookkeeping`, Reports tab entry), `manage/bookkeeping.vue` (new), `Payment/BookkeeperPack.vue` (new), fund record (class name row), `funds/[id].patch.ts`, `books-check.ts` (rule 19) | After 4.5, 4.7, 4.8 and 4.9a (the pack reads payouts, units, unidentified rows and interest lines). §20.6's done-when |
-| 14 | 4.6 | Opus | all | Review of every Phase 4 path | Browser walk as admin, Treasurer seat, a board member, manager with and without `billing`, at 375 and 1280, light and dark; plan §9 tap counts recorded (split dues: one sheet, 5 steps, preview before save; a cheque seen at the bank: 2 taps; who has not paid: 0 taps); findings fixed or listed in the plan |
+| 14 | 4.6 | Opus | all | Review of every Phase 4 path | Browser walk as admin, Treasurer seat, a board member, manager with and without `billing`, at 375 and 1280, light and dark; plan §9 tap counts recorded (split dues: one sheet, 5 steps, preview before save; a check seen at the bank: 2 taps; who has not paid: 0 taps); findings fixed or listed in the plan |
 
 Order notes: 4.3 runs during the apply stop (plan §7 rule 2: keep running what
 does not depend on it). **4.11 is the first package once the apply is done**
@@ -1149,7 +1149,7 @@ renderer (D-26); plan §6 already runs Phase 2 first. 4.5a and 4.4a both touch
 both touch `CollectionsDesk.vue` and `PaymentSettingsForm.vue`: 4.9b comes
 after 4.3. 4.10 is last before the review because it reads everything the
 others write. 4.6's walk adds: a sale on a test unit (End Ownership, the
-seller's charge stays, Ask to Move), an unnamed cheque recorded then
+seller's charge stays, Ask to Move), an unnamed check recorded then
 assigned, a payout that clears, the Florida condominium preset with
 interest on and a partial payment, and the pack downloaded as a seeded
 `bookkeeper` user who then gets 403 on Record Payment. 1.11's seed gains that
@@ -1441,7 +1441,7 @@ gapCents, rows }`), used by rule 17 and the payout record.
 
 ### 18.5 Done when (plan)
 
-On the test community: a cheque recorded with **Not known yet** shows under
+On the test community: a check recorded with **Not known yet** shows under
 Needs a name with no allocation and `check:books` green; it is assigned to a
 household and its lines land in apply order dated the day received. A test
 payout from test card payments (direct charges) adds up; a seeded payout row
@@ -1514,7 +1514,7 @@ written from Peter's research; each point is checked here.
 | Interest is simple | § 720.3085(3): simple, compound forbidden. § 718.116(3): silent | Simple only, for both |
 | …"on unpaid assessment amounts, not on earlier interest or late fees, unless the declaration says otherwise" | Neither statute says this, in either direction | Interest on `monthly_dues` and `assessment` only, as the cautious reading; the "unless" is dropped (the app has no compound or fee-bearing option) |
 | Late fee needs the declaration or bylaws; greater of $25 or 5% of each late installment | Same, both chapters; the percent is of the **installment** | `greater_of` on the charge's `amount`, not what is left owing |
-| Apply interest, late fees, costs and attorney's fees, then the assessment, whatever the cheque says | Same, both chapters | `interest_first` |
+| Apply interest, late fees, costs and attorney's fees, then the assessment, whatever the check says | Same, both chapters | `interest_first` |
 | "Homeowners' associations … the spec checks it separately" | § 720.3085 matches on every point above | A Florida HOA preset with the same values |
 
 The app does not read a declaration. The presets say so and every value
@@ -1715,7 +1715,7 @@ Setup link opens the funds list with that column shown at the desk.
 | `charge` | the charge title ("December dues", "Roof assessment, 2 of 4", "Interest on …") |
 | `charge_type` | `monthly_dues`, `assessment`, `late_fee`, `interest`, `collection_cost`, `fine`, `other`, `credit` (held overpayment) |
 | `gross`, `fee`, `net` | dollars, 2 places; `net = gross − fee` |
-| `reference` | cheque number, `pi_…`, `re_…` |
+| `reference` | check number, `pi_…`, `re_…` |
 | `payment_id` | our transaction id, so rows of one payment group |
 
 - `income`: one per allocation of a settled payment (gross = the
@@ -1810,7 +1810,7 @@ board can say today**. What it cannot yet split or explain stays in one line,
 
 ```
 Bank statements, Dec 31, 2026                       $152,400.00
-  Operating checking ••6789   $58,210.00 − $1,410.00 cheques not yet cleared
+  Operating checking ••6789   $58,210.00 − $1,410.00 checks not yet cleared
   Reserve savings ••4411      $95,600.00
 Opening cash, Jan 1, 2027
   Operating                                          $40,000.00
@@ -2052,7 +2052,7 @@ used" and passes.
   statement names the year.
 - **Bank feed**: rows dated before the start show "Before your start date",
   are left out of the unmatched count and Ready to Record, and can still be
-  matched to an expense or deposit dated before the start (the cheques not
+  matched to an expense or deposit dated before the start (the checks not
   yet cleared clear in January this way).
 
 ### 21.8 Tests
@@ -2062,7 +2062,7 @@ See §14 (4.11 row) and rule 20.
 ### 21.9 Done when (plan)
 
 On the test community, with fixtures shaped like the example in §21.1: the
-opening saved and opened with two statement lines (one with cheques not yet
+opening saved and opened with two statement lines (one with checks not yet
 cleared) and a statement file; **opening cash by fund plus the line equals
 the statements' total**; a $8,000.00 adjustment to Reserve savings asked by
 the Treasurer seat and approved by two board seats moves money from the line

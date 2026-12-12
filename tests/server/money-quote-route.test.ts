@@ -63,7 +63,7 @@ beforeEach(() => {
     allocations: [],
     pending,
     operating: [{ id: "op" }],
-    org: [{ id: ORG, allocation_order: null, state: "OR", stripe_connect_account_id: "acct_org", connect_charges_enabled: true, payment_instructions: "  Cheque to the HOA, PO Box 1.  " }],
+    org: [{ id: ORG, allocation_order: null, state: "OR", stripe_connect_account_id: "acct_org", connect_charges_enabled: true, payment_instructions: "  Check to the HOA, PO Box 1.  " }],
     // Pay ahead's rows (§2.9.3), read in the same batch only when asked for.
     ...(specs.schedules
       ? {
@@ -127,7 +127,7 @@ describe("POST /api/org/money/quote", () => {
 
   it("carries the community's payment instructions: the no-fee way to pay", async () => {
     const res = await handler(event);
-    expect(res.paymentInstructions).toBe("Cheque to the HOA, PO Box 1.");
+    expect(res.paymentInstructions).toBe("Check to the HOA, PO Box 1.");
   });
 
   it("a debit card (read from Stripe) carries no fee", async () => {
@@ -191,7 +191,7 @@ describe("POST /api/org/money/quote", () => {
       ["card", 25750],
     ]);
     expect(res.cardPercentBps).toBe(300);
-    expect(res.paymentInstructions).toBe("Cheque to the HOA, PO Box 1.");
+    expect(res.paymentInstructions).toBe("Check to the HOA, PO Box 1.");
     expect(read).toHaveBeenCalledTimes(1);
     delete body.options;
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
