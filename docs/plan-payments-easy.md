@@ -366,7 +366,7 @@ Phase 2 status (the spec's §13 build order replaces the table above):
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| 3.0 | Opus | Phase 2, Q4 | Spec `docs/spec-pay-link.md`: token shape (signed, per household, expiring, revocable), what the page may show, rate limits, what is logged | Committed | ☐ |
+| 3.0 | Opus | Phase 2, Q4 | Spec `docs/spec-pay-link.md`: token shape (signed, per household, expiring, revocable), what the page may show, rate limits, what is logged | Committed | ☑ `ef6af24a`: `docs/spec-pay-link.md`, D-100 to D-122; its §12 build order replaces 3.1–3.4 (3.1 Opus, 3.5 Opus, 3.2, 3.3, 3.4). Schema stop in 3.1 (`scripts/add-pay-link-fields.ts`: `pay_links`, `stripe_webhook_events`). Operator steps for Peter in its §10: `PAY_LINK_SECRET`, a Vercel Firewall rule on `/api/pay/*` and `/p/*`, Radar defaults on the test account |
 | 3.1 | Opus | 3.0 | Token module (pure, tested) and `GET/POST /api/pay/[token]`: reads the bill through the quote, creates the intent for that household only. Refuses demo, Records level, QuickBooks-led and switched-off communities | Tampered, expired and revoked tokens refused; no member data beyond unit label and lines | ☐ |
 | 3.2 | Sonnet | 3.1 | Public page `/pay/[token]`: the bill, Pay, receipt by email, then "Create your account to turn on autopay" | Paid from a fresh browser with no session | ☐ |
 | 3.3 | Sonnet | 3.1 | The link in every charge and reminder email; a QR code and the short link on the statement PDF and the launch letter (Phase 5) | Scanned from a printed statement at phone width | ☐ |
