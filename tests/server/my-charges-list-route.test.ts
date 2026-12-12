@@ -41,6 +41,7 @@ beforeEach(() => {
     finance_funds: [{ id: "f-op", organization: LENOX, kind: "operating", name: "Operating" }],
     hoa_organizations: [{ id: LENOX, allocation_order: "due_date_then_type" }],
     payment_transactions: [],
+    payment_methods: [],
     payment_requests: [
       charge({ id: "c-dues" }),
       charge({ id: "c-roof", request_type: "assessment", fund: { id: "f-roof", name: "Roof Assessment" } }),
@@ -147,6 +148,35 @@ describe("a resident's own charges", () => {
     expect(after.charges.find((c: any) => c.id === "c-dues")).toMatchObject({ payable: true, counted: true });
   });
 
+  // docs/spec-payments-owner.md §2.2: what the owner's bills need, in the same batch.
+  it("places each charge on its unit (none = the home unit), lists the units, the order and autopay", async () => {
+    TABLES.hoa_member_units = [
+      { member_id: OWEN, unit_id: { id: "u-12", unit_number: "12" }, is_primary_unit: false, end_date: null },
+      { member_id: OWEN, unit_id: { id: "u-4b", unit_number: "4B" }, is_primary_unit: true, end_date: null },
+      { member_id: OWEN, unit_id: { id: "u-old", unit_number: "9" }, is_primary_unit: false, end_date: "2020-01-01" },
+    ];
+    TABLES.payment_requests[1]!.unit = { id: "u-12", unit_number: "12" };
+    const batches: string[][] = [];
+    const read = (globalThis as any).readItemsBatch;
+    vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+      batches.push(Object.keys(specs));
+      return read(specs);
+    });
+    let out = await call();
+    expect(out.units).toEqual([
+      { id: "u-4b", label: "Unit 4B", home: true },
+      { id: "u-12", label: "Unit 12", home: false },
+    ]);
+    const by = Object.fromEntries(out.charges.map((c: any) => [c.id, c.unit]));
+    expect(by).toEqual({ "c-dues": { id: "u-4b", label: "Unit 4B" }, "c-roof": { id: "u-12", label: "Unit 12" } });
+    expect(out).toMatchObject({ apply_order: "due_date_then_type", autopay: { on: false } });
+    expect(batches).toHaveLength(1);
+
+    TABLES.payment_methods = [{ id: "pm", organization: LENOX, member: "m-owen", is_autopay: true, status: "active" }];
+    out = await call();
+    expect(out.autopay).toEqual({ on: true });
+  });
+
   describe("managing a unit's billing for its owner", () => {
     const OLGA = { id: "m-olga", user: "u-olga", organization: LENOX, first_name: "Olga", last_name: "Ames", member_type: "owner" };
     const TESS = { id: "m-tess", user: "u-tess", organization: LENOX, first_name: "Tess", last_name: "Roe", member_type: "tenant" };
@@ -180,7 +210,8 @@ describe("a resident's own charges", () => {
       const out = await call();
       expect(managed(out)).toEqual(["c-201", "c-home"]);
       expect(out.charges.map((c: any) => c.id)).toHaveLength(4);
-      expect(out.charges.find((c: any) => c.id === "c-201").for_owner).toEqual({ name: "Olga Ames", unit: "201" });
+      expect(out.charges.find((c: any) => c.id === "c-201").for_owner).toEqual({ name: "Olga Ames", unit: "201", memberId: "m-olga" });
+      expect(out.charges.find((c: any) => c.id === "c-home").unit).toEqual({ id: "u-201", label: "Unit 201" });
     });
 
     it("nets the owner's credit as it will be applied (305 first), and returns only the caller's own credit", async () => {

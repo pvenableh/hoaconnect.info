@@ -51,6 +51,9 @@ const paymentIntentSchema = z.object({
 	// destination charge. Set ONLY by the resident dues flow — SaaS
 	// subscription billing must never set this.
 	routeDuesToConnect: z.boolean().optional(),
+	// Made when the pay sheet opens (docs/spec-payments-owner.md §2.6): part of
+	// the idempotency key, so a reopened sheet never gets back a paid intent.
+	sheetId: z.string().uuid().optional(),
 });
 
 type PaymentIntentBody = z.infer<typeof paymentIntentSchema>;
@@ -145,7 +148,7 @@ export default defineEventHandler(async (event) => {
 		// Create the payment intent
 		const paymentIntent =
 			validatedData.paymentIntentId
-				? await updateDuesIntent(stripe, validatedData.paymentIntentId, baseOptions, chargeIds)
+				? await updateDuesIntent(stripe, validatedData.paymentIntentId, baseOptions, chargeIds, validatedData.sheetId)
 				: await stripe.paymentIntents.create(baseOptions, idempotencyKey ? { idempotencyKey } : undefined);
 
 		// Log successful creation
@@ -225,13 +228,15 @@ export default defineEventHandler(async (event) => {
 
 /**
  * The sheet's own intent, repriced for a new method (spec §1.3: one intent per
- * sheet). It must be this member's, for these charges, and still unconfirmed.
+ * sheet). It must be this member's, for these charges or made by the same sheet
+ * (the owner changed the ticks), and still unconfirmed.
  */
 async function updateDuesIntent(
 	stripe: Stripe,
 	intentId: string,
 	o: Stripe.PaymentIntentCreateParams,
 	chargeIds: string[],
+	sheetId?: string,
 ): Promise<Stripe.PaymentIntent> {
 	const pi = await stripe.paymentIntents.retrieve(intentId);
 	const md = (pi.metadata ?? {}) as Record<string, string>;
@@ -239,8 +244,8 @@ async function updateDuesIntent(
 	const mine =
 		md.organization_id === o.metadata?.organization_id &&
 		md.member_id === o.metadata?.member_id &&
-		same.size === new Set(chargeIds).size &&
-		chargeIds.every((id) => same.has(id));
+		((!!sheetId && md.sheet_id === sheetId) ||
+			(same.size === new Set(chargeIds).size && chargeIds.every((id) => same.has(id))));
 	if (!mine) throw createError({ statusCode: 404, message: 'No such payment of yours.' });
 	if (pi.status !== 'requires_payment_method' && pi.status !== 'requires_confirmation') {
 		throw createError({
@@ -347,6 +352,7 @@ async function duesOptions(
 			// reads charge_ids.
 			payment_request_id: chargeIds.length === 1 ? chargeIds[0]! : '',
 			...quoteMetadata(q, ctx.fee, chargeIds),
+			...(data.sheetId ? { sheet_id: data.sheetId } : {}),
 			...(await paidByKeys(memberId, callerId!)),
 			// Client metadata is NOT spread here: the webhook books from these
 			// keys (kind, org_id, credits, charge_ids…), so they are the server's.
@@ -372,7 +378,7 @@ async function duesOptions(
 		chargeIds,
 		amountCents: q.totalCents,
 		method,
-		extra: JSON.stringify([data.saveCard === true, data.email ?? '', data.description ?? '']),
+		extra: JSON.stringify([data.saveCard === true, data.email ?? '', data.description ?? '', data.sheetId ?? '']),
 	});
 	return { options, quote: q, idempotencyKey };
 }

@@ -273,6 +273,33 @@ describe("one intent per payment", () => {
   });
 });
 
+// docs/spec-payments-owner.md §2.6: the sheet's nonce.
+describe("the sheet's id", () => {
+  const SHEET = "77777777-7777-4777-8777-777777777777";
+  it("is part of the key, so another sheet never gets back this one's intent", async () => {
+    body.sheetId = SHEET;
+    await handler(event);
+    await handler(event);
+    body.sheetId = "88888888-8888-4888-8888-888888888888";
+    await handler(event);
+    expect(opts(1)?.idempotencyKey).toBe(opts(0)?.idempotencyKey);
+    expect(opts(2)?.idempotencyKey).not.toBe(opts(0)?.idempotencyKey);
+    expect(created(0).metadata.sheet_id).toBe(SHEET);
+  });
+
+  it("lets the same sheet change which charges its intent pays; another sheet cannot", async () => {
+    paymentIntentsRetrieve.mockResolvedValue({ id: "pi_1", status: "requires_payment_method", metadata: { organization_id: ORG, member_id: MEMBER, charge_ids: DUES, sheet_id: SHEET } });
+    paymentIntentsUpdate.mockImplementation(async (id: string, p: any) => ({ id, client_secret: "s", amount: p.amount, currency: "usd" }));
+    body.paymentIntentId = "pi_1";
+    body.chargeIds = [DUES, ROOF];
+    body.sheetId = SHEET;
+    await handler(event);
+    expect(paymentIntentsUpdate.mock.calls[0]![1].metadata.charge_ids).toBe(`${DUES},${ROOF}`);
+    body.sheetId = "88888888-8888-4888-8888-888888888888";
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
 describe("refusals", () => {
   it("a tampered total is 409 quote_changed with the server's quote, and no intent", async () => {
     body.quoteTotalCents = 100;

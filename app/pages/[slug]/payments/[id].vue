@@ -278,7 +278,7 @@ const paymentMeta = (p: DetailPayment) =>
         </section>
       </template>
 
-      <HomePaySheet :charge-id="payingId" @close="payingId = null" @paid="handlePaid" />
+      <HomePaySheet :open="!!payingId" :focus-charge-id="payingId" @close="payingId = null" @paid="handlePaid" />
     </PageContainer>
   </div>
 </template>

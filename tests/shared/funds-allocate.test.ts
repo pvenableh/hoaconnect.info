@@ -1,11 +1,17 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  APPLY_ORDERS,
   allocateExplicit,
   allocatePayment,
   applyCredit,
+  asApplyOrder,
+  chargeKindOf,
   chargeUpdates,
   creditCoverage,
   heldCreditByTransaction,
+  planPayment,
   planCreditApplications,
   reverseAllocations,
   type AllocCharge,
@@ -367,5 +373,37 @@ describe("allocateExplicit", () => {
     expect(run(1000, [{ chargeId: "jan", cents: -5 }]).errors[0]).toMatch(/more than zero/);
     expect(run(1000, [{ chargeId: "jan", cents: 10.5 }]).errors[0]).toMatch(/more than zero/);
     expect(run(0, []).errors).toEqual(["The amount must be more than zero."]);
+  });
+});
+
+describe("planPayment", () => {
+  const charges = [ch("jan", 10000, "2026-01-01"), ch("feb", 10000, "2026-02-01"), ch("late", 2500, "2026-01-01", { requestType: "late_fee" })];
+
+  it.each(APPLY_ORDERS)("is allocatePayment over the ticked charges netted by held credit (%s)", (order) => {
+    const covers = creditCoverage(4000, charges, order);
+    const netted = charges.map((c) => ({ ...c, remainingCents: c.remainingCents - (covers.get(c.id) ?? 0) }));
+    const planned = planPayment({ charges, chargeIds: ["jan", "late"], amountCents: 7000, heldCreditCents: 4000, order, operatingFundId: OP });
+    expect(planned.lines).toEqual(allocatePayment({ amountCents: 7000, charges: netted.filter((c) => c.id !== "feb"), order, operatingFundId: OP }).lines);
+  });
+});
+
+describe("the one list of orders", () => {
+  it("reads an unknown order as the default", () => {
+    expect(asApplyOrder("fees_last")).toBe("fees_last");
+    expect(asApplyOrder("nonsense")).toBe("due_date_then_type");
+  });
+  it("knows each kind of charge", () => {
+    expect(["late_fee", "interest", "collection_cost", "assessment", null].map(chargeKindOf)).toEqual(["late_fee", "interest", "collection_cost", "charge", "charge"]);
+  });
+  it("is declared in no other file (D-66)", () => {
+    const root = join(__dirname, "../..");
+    const found = ["core/shared", "core/server", "scripts"].flatMap((dir) =>
+      readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
+        .filter((f) => f.endsWith(".ts"))
+        .map((f) => join(dir, f))
+        .filter((f) => /\[\s*"due_date_then_type",\s*"due_date_only"/.test(readFileSync(join(root, f), "utf8"))),
+    );
+    // The schema script creates the Directus field's choices; it is not a reader.
+    expect(found.filter((f) => !/scripts\/add-/.test(f))).toEqual(["core/shared/funds/allocate.ts"]);
   });
 });

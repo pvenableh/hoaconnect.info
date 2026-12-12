@@ -14,6 +14,7 @@ import { operatingFundId } from "#core/server/utils/funds";
 import {
   DEFAULT_APPLY_ORDER,
   allocatePayment,
+  asApplyOrder,
   reverseAllocations,
   type AllocCharge,
   type AllocKind,
@@ -22,6 +23,9 @@ import {
   type ApplyOrder,
   type StoredAlloc,
 } from "#core/shared/funds/allocate";
+
+// Moved to the pure module (D-66); re-exported for the routes that import it from here.
+export { asApplyOrder };
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { allocationDedupeKey, fundsDedupeKeysOn, isRecordNotUnique, onUnlessOff } from "#core/shared/funds/dedupe";
 import { requestStatusAfter } from "#core/shared/billing/refund";
@@ -70,8 +74,6 @@ export async function readChargesForAllocation(directus: Client, orgId: string, 
   return rows.filter((r) => unique.includes(String(r.id)));
 }
 
-const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
-
 /**
  * The community's apply order (`hoa_organizations.allocation_order`, Q2), the
  * default when unset, unknown or unreadable: a failed read never stops money
@@ -87,9 +89,6 @@ export async function readAllocationOrder(directus: Client, orgId: string): Prom
     return DEFAULT_APPLY_ORDER;
   }
 }
-
-export const asApplyOrder = (v: unknown): ApplyOrder =>
-  APPLY_ORDERS.includes(v as ApplyOrder) ? (v as ApplyOrder) : DEFAULT_APPLY_ORDER;
 
 /** What the allocator reads from a charge. A canceled charge owes nothing. */
 export function toAllocCharge(c: AllocChargeRow): AllocCharge {

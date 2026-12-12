@@ -75,11 +75,10 @@ import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/bill
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
 import {
-  DEFAULT_APPLY_ORDER,
+  asApplyOrder,
   chargeUpdates,
   heldCreditByTransaction,
   planCreditApplications,
-  type ApplyOrder,
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
 import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
@@ -351,7 +350,6 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
 
 // ── 1b. Credit ──────────────────────────────────────────────────────────────
 
-const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
 const OPEN = new Set(["active", "overdue", "partially_paid"]);
 
 /**
@@ -375,7 +373,7 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
 
   const open = charges.filter((c) => OPEN.has(String(c.status)) && c.member && !String(c.id).startsWith("dry:"));
   const byId = new Map(open.map((c) => [String(c.id), c as any]));
-  const order = APPLY_ORDERS.includes(org.allocation_order as ApplyOrder) ? (org.allocation_order as ApplyOrder) : DEFAULT_APPLY_ORDER;
+  const order = asApplyOrder(org.allocation_order);
   const plans = planCreditApplications(
     credits,
     open.map((c: any) => ({
@@ -591,7 +589,7 @@ async function priceRun(org: OrgRow, m: AutopayMethodRow, charges: ChargeRow[], 
       cardFunding: funding,
       communityState: org.state ?? null,
       fee: feeSettingsOf(org),
-      order: APPLY_ORDERS.includes(org.allocation_order as ApplyOrder) ? (org.allocation_order as ApplyOrder) : DEFAULT_APPLY_ORDER,
+      order: asApplyOrder(org.allocation_order),
       operatingFundId,
     });
   } catch (e) {

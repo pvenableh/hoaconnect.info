@@ -57,6 +57,7 @@
 
       <div class="mt-6 space-y-4">
         <AppButton
+          v-if="!externalSubmit"
           type="submit"
           class="w-full"
           :disabled="!isElementReady || isSubmitting"
@@ -136,6 +137,12 @@ const props = defineProps({
     type: Boolean as PropType<boolean | null>,
     default: null,
   },
+  // The pay sheet pins its own Pay button to the sheet's foot
+  // (form="payment-form") and follows `state` for when it may be pressed.
+  externalSubmit: {
+    type: Boolean,
+    default: false,
+  },
   // Card only: called with the payment method before the card is confirmed so
   // the sheet can re-price a debit or prepaid card (D-A). Returns the intent's
   // total in cents.
@@ -148,6 +155,7 @@ const props = defineProps({
 const emit = defineEmits<{
   success: [paymentIntentId: string, status: string];
   error: [error: Error];
+  state: [state: { ready: boolean; submitting: boolean }];
 }>();
 
 const config = useRuntimeConfig();
@@ -162,6 +170,12 @@ const testMode = ref(props.livemode === false);
 
 let stripe: Stripe | null = null;
 let elements: StripeElements | null = null;
+
+watch(
+  [isElementReady, isSubmitting],
+  ([ready, submitting]) => emit("state", { ready, submitting }),
+  { immediate: true },
+);
 
 // Computed
 const submitButtonText = computed(() => {

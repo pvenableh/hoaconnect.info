@@ -5,7 +5,11 @@
  * in cents (core/shared/billing/quote.ts).
  *
  * Body `{ organizationId, chargeIds, method, amountCents?, memberId?,
- * paymentMethodId?, paymentIntentId? }`. Same guards, in the same order, as
+ * paymentMethodId?, paymentIntentId?, sheetId? }`. With `options: [{ method }]`
+ * (at most 6) instead of `method`, the answer is `{ quotes: [{ method, quote }],
+ * cardPercentBps, paymentInstructions }`, all priced from the one batched read
+ * (the sheet shows each method's fee). `sheetId` keys the intent, not the price.
+ * Same guards, in the same order, as
  * `stripe/paymentintent.post.ts`: membership (an owner's representative pays
  * for the owner through `memberId`), `requireModule('payments')`, not
  * QuickBooks-led (inside the one batched read), not the demo.
@@ -22,7 +26,9 @@ import type { CardFunding } from "#core/shared/billing/quote";
 const bodySchema = z.object({
   organizationId: z.string().uuid(),
   chargeIds: z.array(z.string().uuid()).min(1).max(100),
-  method: z.enum(["us_bank_account", "card"]),
+  method: z.enum(["us_bank_account", "card"]).optional(),
+  options: z.array(z.object({ method: z.enum(["us_bank_account", "card"]) })).min(1).max(6).optional(),
+  sheetId: z.string().uuid().optional(),
   amountCents: z.number().int().positive().nullish(),
   memberId: z.string().uuid().optional(),
   paymentMethodId: z.string().regex(/^pm_[A-Za-z0-9_]+$/).optional(),
@@ -36,6 +42,7 @@ export default defineEventHandler(async (event) => {
   const parsed = bodySchema.safeParse(await readBody(event));
   if (!parsed.success) throw createError({ statusCode: 400, message: "Validation failed", data: parsed.error.errors });
   const body = parsed.data;
+  if (!body.method && !body.options) throw createError({ statusCode: 400, message: "Validation failed" });
   const orgId = body.organizationId;
 
   const membership = (await requireMembership(event, orgId)) as { memberId?: string | null };
@@ -44,17 +51,26 @@ export default defineEventHandler(async (event) => {
   const ctx = await readPayContext(orgId, memberId);
   if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payments are disabled in the demo." });
 
+  if (body.options) {
+    const quotes = body.options.map(({ method }) => ({
+      method,
+      quote: priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method }),
+    }));
+    return { quotes, cardPercentBps: ctx.fee.cardPercentBps, paymentInstructions: ctx.paymentInstructions ?? null };
+  }
+  const method = body.method!;
+
   let cardFunding: CardFunding = "unknown";
   // The community's own Stripe mode (spec-payments-exact §7): the method and
   // the intent were made with that mode's publishable key.
-  const stripe = body.method === "card" && body.paymentMethodId ? (await getStripeFor(orgId)).stripe : null;
+  const stripe = method === "card" && body.paymentMethodId ? (await getStripeFor(orgId)).stripe : null;
   if (stripe && body.paymentMethodId) {
     const pm = await stripe.paymentMethods.retrieve(body.paymentMethodId);
     const f = pm.card?.funding as CardFunding | undefined;
     cardFunding = f && FUNDINGS.includes(f) ? f : "unknown";
   }
 
-  const q = priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method: body.method, cardFunding });
+  const q = priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method, cardFunding });
 
   // Re-price the sheet's intent to the card it is about to confirm with.
   let intentAmountCents: number | null = null;

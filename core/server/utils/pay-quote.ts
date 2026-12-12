@@ -9,13 +9,12 @@
  */
 import { createHash } from "node:crypto";
 import { unappliedCredit } from "#core/shared/funds/balances";
-import { asApplyOrder } from "#core/server/utils/allocations";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { ownerOfManagedCharge } from "#core/server/utils/managed-billing";
 import { cents } from "#core/shared/money/charge-corrections";
 import { feeSettingsOf, type FeeSettings } from "#core/shared/billing/fee-settings";
 import { QUOTE_VERSION, QuoteError, quote, type PayMethod, type QuoteCharge, type QuoteInput, type Quote, type CardFunding } from "#core/shared/billing/quote";
-import type { ApplyOrder } from "#core/shared/funds/allocate";
+import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
@@ -141,12 +140,13 @@ export function priceOrRefuse(ctx: PayContext, req: { chargeIds: string[]; amoun
     fee: ctx.fee,
     order: ctx.order,
     operatingFundId: ctx.operatingFundId,
+    unpayableIds: ctx.onTheirWay,
   };
   try {
     return quote(input);
   } catch (e) {
     if (!(e instanceof QuoteError)) throw e;
-    const statusCode = e.code === "foreign_charge" ? 404 : e.code === "quickbooks_charge" ? 409 : 400;
+    const statusCode = e.code === "foreign_charge" ? 404 : e.code === "quickbooks_charge" ? 409 : e.code === "pinned_missing" ? 422 : 400;
     const reason = e.code === "quickbooks_charge" ? "quickbooks_mirrored" : e.code;
     throw createError({ statusCode, statusMessage: e.message, message: e.message, data: { reason, chargeId: e.chargeId } });
   }

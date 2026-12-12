@@ -130,6 +130,24 @@ describe("POST /api/org/money/quote", () => {
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it("options: two methods priced from one batched read", async () => {
+    const read = vi.fn((globalThis as any).readItemsBatch);
+    vi.stubGlobal("readItemsBatch", read);
+    delete body.method;
+    body.options = [{ method: "us_bank_account" }, { method: "card" }];
+    body.sheetId = "77777777-7777-4777-8777-777777777777";
+    const res = await handler(event);
+    expect(res.quotes.map((q: any) => [q.method, q.quote.totalCents])).toEqual([
+      ["us_bank_account", 25300],
+      ["card", 25750],
+    ]);
+    expect(res.cardPercentBps).toBe(300);
+    expect(res.paymentInstructions).toBe("Cheque to the HOA, PO Box 1.");
+    expect(read).toHaveBeenCalledTimes(1);
+    delete body.options;
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it("refuses a bad body and the demo", async () => {
     body.method = "cash";
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });

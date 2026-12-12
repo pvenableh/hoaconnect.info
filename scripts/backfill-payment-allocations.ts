@@ -30,7 +30,7 @@ import { createDirectus, createItems, readItems, rest, staticToken } from "@dire
 // Relative imports: the `#core` alias is Nuxt-only.
 import { backfillOne } from "../core/shared/funds/backfill-run";
 import { BACKFILL_TX_FIELDS, refundedCentsOf, type BackfillTx } from "../core/shared/funds/backfill";
-import { DEFAULT_APPLY_ORDER, type ApplyOrder } from "../core/shared/funds/allocate";
+import { asApplyOrder } from "../core/shared/funds/allocate";
 import { operatingFundOf, type FundRow } from "../core/shared/funds/balances";
 import { cents } from "../core/shared/money/charge-corrections";
 
@@ -49,7 +49,6 @@ const ONLY_ORG = (() => {
 })();
 
 const directus = createDirectus(DIRECTUS_URL).with(staticToken(DIRECTUS_STATIC_TOKEN)).with(rest());
-const ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
@@ -151,7 +150,7 @@ async function main() {
         counts.fund = "created";
       }
     }
-    const order = ORDERS.includes(org?.allocation_order) ? (org!.allocation_order as ApplyOrder) : DEFAULT_APPLY_ORDER;
+    const order = asApplyOrder(org?.allocation_order);
     const claimed = new Map<string, number>();
 
     for (const tx of list) {

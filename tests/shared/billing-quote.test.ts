@@ -1,5 +1,6 @@
 // The server's price for an online payment (docs/spec-payments-exact.md §1.1, §1.4).
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { ORDER_RULES } from "#core/shared/funds/allocate";
 import {
   QuoteError,
   cardCostOnTotalCents,
@@ -69,7 +70,7 @@ describe("Stripe cost estimate", () => {
 describe("what is paid", () => {
   it("one charge in full, bank: $3.00 flat on top", () => {
     const q = quote(base());
-    expect(q.lines).toEqual([{ chargeId: "dues", fundId: "op", title: "Charge dues", cents: 25000 }]);
+    expect(q.lines).toEqual([{ chargeId: "dues", fundId: "op", title: "Charge dues", cents: 25000, kind: "charge", owesCents: 25000 }]);
     expect(q).toMatchObject({ subtotalCents: 25000, feeCents: 300, totalCents: 25300, feeReason: "owner_pays", creditUsedCents: 0 });
   });
 
@@ -248,6 +249,41 @@ describe("fee settings", () => {
       payer: "community",
       bankFlatCents: 250,
       cardPercentBps: 300,
+    });
+  });
+});
+
+// docs/spec-payments-owner.md §2.8: the lines are planPayment's, what the booking pays.
+describe("lines from planPayment", () => {
+  it("each line says its kind and what its charge owes after credit", () => {
+    const q = quote(base({ chargeIds: ["dues", "late", "roof"], amountCents: 50000 }));
+    expect(q.lines.map((l) => [l.chargeId, l.cents, l.kind, l.owesCents])).toEqual([
+      ["roof", 40000, "charge", 40000],
+      ["dues", 10000, "charge", 25000],
+    ]);
+  });
+
+  it.each(["due_date_then_type", "due_date_only", "fees_last"] as const)("held credit and a partial amount under %s: A $60, B $40", (order) => {
+    const a = charge("a", 10000, { dueDate: "2026-11-01" });
+    const b = charge("b", 10000, { dueDate: "2026-12-01" });
+    const q = quote(base({ charges: [a, b], chargeIds: ["a", "b"], heldCreditCents: 4000, amountCents: 10000, order }));
+    expect(q.lines.map((l) => [l.chargeId, l.cents, l.owesCents])).toEqual([
+      ["a", 6000, 6000],
+      ["b", 4000, 10000],
+    ]);
+  });
+
+  describe("an order that pins fees (test only, D-61)", () => {
+    beforeEach(() => {
+      ORDER_RULES.fees_last.pinned = ["late_fee"];
+    });
+    afterEach(() => {
+      ORDER_RULES.fees_last.pinned = [];
+    });
+    it("refuses ids that leave an open pinned line out, unless it is on its way", () => {
+      expect(code(() => quote(base({ order: "fees_last" })))).toBe("pinned_missing");
+      expect(code(() => quote(base({ order: "fees_last", chargeIds: ["dues", "late"] })))).toBeUndefined();
+      expect(code(() => quote(base({ order: "fees_last", unpayableIds: new Set(["late"]) })))).toBeUndefined();
     });
   });
 });
