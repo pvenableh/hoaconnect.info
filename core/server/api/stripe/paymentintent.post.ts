@@ -376,7 +376,7 @@ async function paidByKeys(memberId: string, callerId: string): Promise<Record<st
  * account (spec-payments-owner §3.1, D-1): no `transfer_data`, and
  * `application_fee_amount` is `directChargeApplicationFeeCents` (the owner's
  * fee less Stripe's cost, which the community's account pays). The quote's
- * `applicationFeeCents` stays the destination-charge figure.
+ * `applicationFeeCents` is the same figure.
  */
 async function duesOptions(
 	event: H3Event,

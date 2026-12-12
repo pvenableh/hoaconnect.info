@@ -166,7 +166,7 @@ describe("the fee", () => {
     expect(q.feeCents).toBeLessThan(15000);
     expect(q.feeCents).toBe(estimateStripeCostCents("card", q.totalCents));
     // The platform keeps nothing; the association gets all the dues.
-    expect(q.applicationFeeCents).toBe(q.feeCents);
+    expect(q.applicationFeeCents).toBe(0);
     expect(q.associationNetCents).toBe(500_000);
   });
 
@@ -174,23 +174,23 @@ describe("the fee", () => {
     const q = quote(base({ method: "card" }));
     // fee 750, cost on 25750 = 747 + 30 = 777
     expect(q.stripeCostEstimateCents).toBe(777);
-    expect(q.applicationFeeCents).toBe(777);
+    expect(q.applicationFeeCents).toBe(0);
     expect(q.absorbedFeeCents).toBe(27);
     expect(q.associationNetCents).toBe(25000 - 27);
   });
 
   it("bank: the platform keeps the fee less Stripe's cost; over $375 the association covers the gap", () => {
     const small = quote(base());
-    expect(small).toMatchObject({ stripeCostEstimateCents: 202, applicationFeeCents: 300, absorbedFeeCents: 0, associationNetCents: 25000 });
+    expect(small).toMatchObject({ stripeCostEstimateCents: 202, applicationFeeCents: 98, absorbedFeeCents: 0, associationNetCents: 25000 });
     const big = quote(base({ charges: [charge("big", 100_000)], chargeIds: ["big"] }));
-    expect(big).toMatchObject({ feeCents: 300, stripeCostEstimateCents: 500, applicationFeeCents: 500, absorbedFeeCents: 200, associationNetCents: 99_800 });
+    expect(big).toMatchObject({ feeCents: 300, stripeCostEstimateCents: 500, applicationFeeCents: 0, absorbedFeeCents: 200, associationNetCents: 99_800 });
   });
 
   it("community absorbs: no fee; the association bears Stripe's cost", () => {
     const q = quote(base({ fee: { ...DEFAULT_FEE_SETTINGS, payer: "community" }, method: "card" }));
     expect(q).toMatchObject({ feeCents: 0, totalCents: 25000, feeReason: "community_pays" });
     expect(q.absorbedFeeCents).toBe(estimateStripeCostCents("card", 25000));
-    expect(q.applicationFeeCents).toBe(q.absorbedFeeCents);
+    expect(q.applicationFeeCents).toBe(0);
     expect(q.associationNetCents).toBe(25000 - q.absorbedFeeCents);
   });
 

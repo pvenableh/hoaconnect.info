@@ -745,8 +745,8 @@ could never pay on the sheet. 2.2a moves the owner's dues payments to
   `{ stripeAccount: org.stripe_connect_account_id }`, no `transfer_data`,
   `application_fee_amount = directChargeApplicationFeeCents(quote)` (the same
   association net and platform share as today: spec-payments-exact §1.4).
-  The metadata is unchanged. The quote's `applicationFeeCents` stays the
-  destination-charge figure; the route uses the direct one.
+  The metadata is unchanged. The quote's `applicationFeeCents` is the
+  direct figure too (2.6).
 - No active connected account (`stripe_connect_account_id` empty or
   `connect_charges_enabled` false) → **409 `not_collecting`**, "Your
   community is not set up to take payments online yet." No platform-charge

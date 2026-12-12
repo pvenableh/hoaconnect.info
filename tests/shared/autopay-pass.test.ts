@@ -13,7 +13,7 @@ const ORG = { id: "org-1", name: "Oak Court", slug: "oak", is_demo: false, strip
 const method = { id: "pm-row", member: "m1", is_autopay: true, status: "active", type: "us_bank_account", autopay_authorized_at: "2026-01-01T00:00:00Z", stripe_customer_id: "cus_1", stripe_payment_method_id: "pm_1", last4: "6789", brand: "STRIPE TEST BANK" };
 const charge = { id: "c1", member: "m1", status: "active", amount: 300, amount_remaining: 300, due_date: "2026-05-01", request_type: "monthly_dues" };
 const prior: AutopayAttempt = { member: "m1", date: "2026-04-01", status: "succeeded", amountCents: 30000, charges: ["c0"], authorizedAt: method.autopay_authorized_at };
-const q = { totalCents: 30300, subtotalCents: 30000, feeCents: 300, absorbedFeeCents: 0, applicationFeeCents: 300, stripeCostEstimateCents: 240, feeReason: "owner_pays" } as unknown as Quote;
+const q = { totalCents: 30300, subtotalCents: 30000, feeCents: 300, absorbedFeeCents: 0, applicationFeeCents: 60, stripeCostEstimateCents: 240, feeReason: "owner_pays" } as unknown as Quote;
 
 function setup(over: Partial<AutopayPassInput> = {}, intent: { status?: string; throws?: boolean } = {}) {
   const sent: any[] = [];

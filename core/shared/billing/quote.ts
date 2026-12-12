@@ -82,7 +82,11 @@ export interface Quote {
   /** subtotal + fee: the only amount Stripe is asked for. */
   totalCents: number;
   stripeCostEstimateCents: number;
-  /** The destination charge's `application_fee_amount` (rule 7). */
+  /**
+   * The intent's `application_fee_amount`: every owner payment is a direct
+   * charge on the connected account (D-1), so the platform keeps what is left
+   * of the owner's fee after Stripe's cost (`directChargeApplicationFeeCents`).
+   */
   applicationFeeCents: number;
   /** What reaches the association before payout. */
   associationNetCents: number;
@@ -211,8 +215,8 @@ export function quote(input: QuoteInput): Quote {
     throw new QuoteError("below_minimum", `The least you can pay online is $${(STRIPE_MIN_CHARGE_CENTS / 100).toFixed(2)}.`);
   }
   const stripeCostEstimateCents = estimateStripeCostCents(input.method, totalCents);
-  const applicationFeeCents = Math.max(feeCents, stripeCostEstimateCents);
-  const absorbedFeeCents = applicationFeeCents - feeCents;
+  const applicationFeeCents = directChargeApplicationFeeCents({ feeCents, stripeCostEstimateCents });
+  const absorbedFeeCents = Math.max(0, stripeCostEstimateCents - feeCents);
 
   return {
     lines,
