@@ -1,11 +1,14 @@
 /** Ask the HOA draws the asker's balance with the same lines as their pages (docs/spec-payments-owner.md §5A.5). */
 import { describe, it, expect, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { computed, ref, defineComponent, h } from "vue";
+import { computed, ref, watch, defineComponent, h } from "vue";
 
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("useAiAccess", () => ({ can: () => true, ready: ref(true), load: async () => {} }));
+vi.stubGlobal("watch", watch);
+vi.stubGlobal("useState", (_k: string, init: () => unknown) => ref(init()));
+vi.stubGlobal("useAiPrompts", () => ({ prompts: ref([]), load: async () => {}, run: async () => {} })); // main's suggested prompts (af9dc70d)
 const balance = { everCharged: true, leftCents: 20700 };
 vi.stubGlobal("$fetch", vi.fn(async () => ({ answer: "You have $207.00 left to pay.", grounded: true, credits: 0, balance, citations: [{ kind: "account", label: "My account", href: "/oak/payments/account" }] })));
 const AskTheHoa = (await import("../../app/components/ai/AskTheHoa.vue")).default;
