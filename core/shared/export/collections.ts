@@ -164,6 +164,8 @@ export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
   support_requests:
     "Conversations with HOA Connect's support desk, which also hold staff-only internal notes. The platform's helpdesk, not the community's records.",
   support_messages: "The messages in support_requests, internal notes included. Same reason.",
+  ai_answer_cache:
+    "Server-side memo of answers the assistant gave from the community's own records, keyed by a question hash. Operator data, admin token only; every fact in it is already exported from its source collection.",
   hoa_email_send_leases:
     "The send queue's per-email mutex — a row exists only while a run is preparing or sending, and means nothing outside this install. The send itself travels as hoa_emails and its recipient rows.",
 };

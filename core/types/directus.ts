@@ -50,6 +50,27 @@ export interface AiAction {
 	session_id?: string | null;
 }
 
+export interface AiAnswerCache {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Which surface gave the answer. */
+	surface?: 'ask' | 'assistant';
+	/** @description sha256 of organization|surface|tiers|normalized question. Unique: one row per key. */
+	question_hash?: string;
+	/** @description The caller's visibility tiers, sorted and joined. */
+	tiers?: string;
+	/** @description [{ collection, id, date_updated }] for each cited source. A hit is valid only while every one is unchanged. */
+	sources?: Record<string, any> | null;
+	/** @description The answer as it was returned. */
+	answer?: string | null;
+	/** @description The citations as they were returned. */
+	citations?: Record<string, any> | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
 export interface AiContextSnapshot {
 	/** @primaryKey */
 	id: string;
@@ -200,6 +221,8 @@ export interface AiTransaction {
 	/** @description Acting user (for debits). */
 	user?: DirectusUser | string | null;
 	date_created?: string | null;
+	/** @description How the turn was answered (debits only). answer and cached cost 0 credits. */
+	route?: 'answer' | 'cached' | 'compose' | 'reason' | null;
 }
 
 export interface AiWallet {
@@ -331,6 +354,7 @@ export interface BankTransaction {
 	party_by?: DirectusUser | string | null;
 	/** @description When the unit or vendor was confirmed. */
 	party_at?: string | null;
+	/** @description The Stripe payout on this line. */
 	payout?: StripePayout | string | null;
 }
 
@@ -451,6 +475,34 @@ export interface BlockSetting {
 	email_layout?: 'themed' | 'classic' | null;
 }
 
+export interface BooksOpening {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description Draft until opened. */
+	state?: 'draft' | 'open';
+	/** @description [{ bankAccountId, label, mask, endingCents, unclearedCents, inTransitCents }] */
+	statement_lines?: Record<string, any> | null;
+	/** @description Σ (ending − uncleared + in transit). */
+	statement_total?: number | null;
+	/** @description [{ fundId, cents }]: each fund's opening cash as entered. */
+	fund_lines?: Record<string, any> | null;
+	/** @description The under-review line as opened: total less the fund lines. */
+	under_review_opening?: number | null;
+	/** @description File ids of the statements. */
+	files?: Record<string, any> | null;
+	/** @description A note. */
+	note?: string | null;
+	/** @description When it was opened. */
+	opened_at?: string | null;
+	/** @description Who opened it. */
+	opened_by?: DirectusUser | string | null;
+	/** @description Who started it. */
+	created_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
 export interface Coupon {
 	/** @primaryKey */
 	id: string;
@@ -532,7 +584,7 @@ export interface FinanceFund {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
-	/** @description Class name in your books (bookkeeper's pack). */
+	/** @description Class name in your books */
 	accounting_class?: string | null;
 }
 
@@ -2162,17 +2214,21 @@ export interface HoaOrganization {
 	payments_test_mode?: boolean;
 	/** @description Who can use each AI surface: { v, audiences, member_monthly_credits }. Null = defaults. Written only by the app's server routes. */
 	ai_access?: Record<string, any> | null;
+	/** @description The percent part of “greater of”. */
+	late_fee_percent?: number | null;
+	/** @description Charge interest on late balances. */
+	interest_enabled?: boolean;
+	/** @description Percent a year, simple. */
+	interest_rate?: number | null;
+	/** @description [{ from: "YYYY-MM-DD", rate }] */
+	interest_rate_history?: Record<string, any> | null;
+	/** @description The preset last applied. */
+	collection_rules_preset?: 'fl_condo' | 'fl_hoa' | null;
+	/** @description First day of this community's books in HOA Connect */
+	books_start_date?: string | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
-	late_fee_percent?: number | null;
-	interest_enabled?: boolean | null;
-	/** @description Percent a year, simple. */
-	interest_rate?: number | null;
-	interest_rate_history?: Array<{ from: string; rate: number }> | null;
-	collection_rules_preset?: 'fl_condo' | 'fl_hoa' | null;
-	/** @description First day of this community's books in HOA Connect. */
-	books_start_date?: string | null;
 }
 
 export interface HoaPage {
@@ -2929,10 +2985,10 @@ export interface HoaUnit {
 	voting_weight?: number | null;
 	/** @description Mailbox number for this unit. */
 	mailbox?: string | null;
+	/** @description Monthly dues for this unit */
+	dues_rate?: number | null;
 	members?: HoaMemberUnit[] | string[];
 	leases?: HoaLease[] | string[];
-	/** @description Monthly dues for this unit (split_method unit_rate). Written only by the unit-rates route. */
-	dues_rate?: number | null;
 }
 
 export interface HoaVehicle {
@@ -3057,13 +3113,56 @@ export interface MoneyApproval {
 	proposed?: Record<string, any> | null;
 	/** @description The fund transfer, for transfer. */
 	transfer?: FundTransfer | string | null;
+	/** @description For a credit. */
 	member?: HoaMember | string | null;
+	/** @description For a refund. */
 	transaction?: PaymentTransaction | string | null;
 	/** @description Refund lines. */
-	lines?: unknown[] | null;
+	lines?: Record<string, any> | null;
+	/** @description When it was carried out. */
 	executed_at?: string | null;
-	execution?: { stripeRefundId?: string; transactionId?: string; error?: string; attempts?: number } | null;
+	/** @description { stripeRefundId?, transactionId?, error?, attempts } */
+	execution?: Record<string, any> | null;
+	/** @description For an opening adjustment. */
 	opening_adjustment?: OpeningAdjustment | string | null;
+}
+
+export interface OpeningAdjustment {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description What it changes. @required */
+	kind: 'fund' | 'statement' | 'owner';
+	/** @description For fund and owner. */
+	fund?: FinanceFund | string | null;
+	/** @description Signed: + into the fund, the change to the total, or what the owner owes. */
+	amount?: number;
+	/** @description Of an old owner balance, the late fees, interest or costs. */
+	fees_amount?: number | null;
+	/** @description For owner. */
+	member?: HoaMember | string | null;
+	/** @description For owner. */
+	unit?: HoaUnit | string | null;
+	/** @description The year the CPA confirmed. */
+	year?: number | null;
+	/** @description Why. @required */
+	reason: string;
+	/** @description The CPA's letter, schedule or workpaper. */
+	document?: DirectusFile | string | null;
+	/** @description Where it is. */
+	status?: 'proposed' | 'posted' | 'rejected' | 'withdrawn';
+	/** @description The board's approval. */
+	approval?: MoneyApproval | string | null;
+	/** @description Who proposed it. */
+	requested_by?: DirectusUser | string | null;
+	/** @description When it was posted. */
+	posted_at?: string | null;
+	/** @description { chargeIds?, transactionId? } */
+	posted_rows?: Record<string, any> | null;
+	/** @description Replay key. */
+	client_key?: string | null;
+	date_created?: string | null;
 }
 
 export interface OpsAuditLog {
@@ -3378,79 +3477,18 @@ export interface PaymentSchedule {
 	last_generated_period?: string | null;
 	/** @description Null reads as the organization's operating fund. */
 	fund?: FinanceFund | string | null;
+	/** @description How much each unit owes. */
 	split_method?: 'equal' | 'unit_rate' | 'percent_interest' | null;
-	co_owner_split?: 'primary' | 'ownership' | null;
-	/** @description The dues wizard's set of per-fund schedules. */
+	/** @description Who in the unit pays it. */
+	co_owner_split?: 'primary' | 'ownership';
+	/** @description The wizard's set of per-fund schedules. */
 	schedule_group?: string | null;
-	/** @description A unit_rate group's share of each unit's rate, in basis points. */
+	/** @description A unit-rate group's share for this fund, in basis points. */
 	fund_share_bps?: number | null;
+	/** @description Who made it. */
 	created_by?: DirectusUser | string | null;
-	/** @description The worker's split_told marks. */
+	/** @description split_told: the periods the Treasurer was told a unit was skipped. */
 	metadata?: Record<string, any> | null;
-}
-
-export interface StripePayout {
-	/** @primaryKey */
-	id: string;
-	organization?: HoaOrganization | string | null;
-	stripe_payout_id: string;
-	stripe_account?: string | null;
-	amount?: number | null;
-	status?: 'pending' | 'in_transit' | 'paid' | 'failed' | 'canceled' | null;
-	arrival_date?: string | null;
-	automatic?: boolean | null;
-	destination_last4?: string | null;
-	bank_account?: BankAccount | string | null;
-	gross?: number | null;
-	fees?: number | null;
-	refunds?: number | null;
-	other?: number | null;
-	/** @description Non-payment items: [{ type, amount, ref }]. */
-	items?: Array<{ type: string; amount: number; ref: string }> | null;
-	items_read_at?: string | null;
-	failure_message?: string | null;
-	livemode?: boolean | null;
-	bank_transaction?: BankTransaction | string | null;
-	date_created?: string | null;
-}
-
-export interface BooksOpening {
-	/** @primaryKey */
-	id: string;
-	organization?: HoaOrganization | string | null;
-	state?: 'draft' | 'open' | null;
-	statement_lines?: Array<{ bankAccountId: string | null; label: string; mask: string | null; endingCents: number; unclearedCents: number; inTransitCents: number }> | null;
-	statement_total?: number | null;
-	fund_lines?: Array<{ fundId: string; cents: number }> | null;
-	under_review_opening?: number | null;
-	files?: string[] | null;
-	note?: string | null;
-	opened_at?: string | null;
-	opened_by?: DirectusUser | string | null;
-	created_by?: DirectusUser | string | null;
-	date_created?: string | null;
-}
-
-export interface OpeningAdjustment {
-	/** @primaryKey */
-	id: string;
-	organization?: HoaOrganization | string | null;
-	kind?: 'fund' | 'statement' | 'owner' | null;
-	fund?: FinanceFund | string | null;
-	amount?: number | null;
-	fees_amount?: number | null;
-	member?: HoaMember | string | null;
-	unit?: HoaUnit | string | null;
-	year?: number | null;
-	reason?: string | null;
-	document?: DirectusFile | string | null;
-	status?: 'proposed' | 'posted' | 'rejected' | 'withdrawn' | null;
-	approval?: MoneyApproval | string | null;
-	requested_by?: DirectusUser | string | null;
-	posted_at?: string | null;
-	posted_rows?: { chargeIds?: string[]; transactionId?: string } | null;
-	client_key?: string | null;
-	date_created?: string | null;
 }
 
 export interface PaymentTransaction {
@@ -3510,12 +3548,15 @@ export interface PaymentTransaction {
 	livemode?: boolean | null;
 	/** @description Fee given back by refunds. */
 	fee_refunded?: number | null;
+	/** @description The Stripe payout it arrived in. */
 	payout?: StripePayout | string | null;
-	/** @description The home a payment is for; null = several homes, or not known. */
+	/** @description The home it is for; empty when several, or not known. */
 	unit?: HoaUnit | string | null;
 	/** @description Received, nobody named yet. */
-	unidentified?: boolean | null;
+	unidentified?: boolean;
+	/** @description When a payer was named. */
 	assigned_at?: string | null;
+	/** @description Who named them. */
 	assigned_by?: DirectusUser | string | null;
 }
 
@@ -3641,6 +3682,48 @@ export interface QuickbooksSyncRun {
 	counts?: Record<string, any> | null;
 	/** @description Our sentence, never Intuit's body. */
 	error?: string | null;
+	date_created?: string | null;
+}
+
+export interface StripePayout {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description po_… */
+	stripe_payout_id?: string;
+	/** @description The connected account. */
+	stripe_account?: string | null;
+	/** @description What reached the bank. */
+	amount?: number | null;
+	/** @description Stripe's status. */
+	status?: 'pending' | 'in_transit' | 'paid' | 'failed' | 'canceled' | null;
+	/** @description When Stripe expects it to arrive. */
+	arrival_date?: string | null;
+	/** @description Made by Stripe's schedule. */
+	automatic?: boolean;
+	/** @description Last 4 of the receiving account. */
+	destination_last4?: string | null;
+	/** @description The community's account that received it. */
+	bank_account?: BankAccount | string | null;
+	/** @description Charges in the payout. */
+	gross?: number | null;
+	/** @description Stripe fees. */
+	fees?: number | null;
+	/** @description Refunds. */
+	refunds?: number | null;
+	/** @description Anything else. */
+	other?: number | null;
+	/** @description The balance transactions in it. */
+	items?: Record<string, any> | null;
+	/** @description When the items were read from Stripe. */
+	items_read_at?: string | null;
+	/** @description Why it failed. */
+	failure_message?: string | null;
+	/** @description Live Stripe, not test. */
+	livemode?: boolean;
+	/** @description The bank line it matched. */
+	bank_transaction?: BankTransaction | string | null;
 	date_created?: string | null;
 }
 
@@ -4210,6 +4293,7 @@ export interface DirectusExtension {
 
 export interface Schema {
 	ai_actions: AiAction[];
+	ai_answer_cache: AiAnswerCache[];
 	ai_context_snapshots: AiContextSnapshot[];
 	ai_conversations: AiConversation[];
 	ai_doc_chunks: AiDocChunk[];
@@ -4225,6 +4309,7 @@ export interface Schema {
 	billing_accounts: BillingAccount[];
 	block_hero: BlockHero[];
 	block_settings: BlockSetting[];
+	books_openings: BooksOpening[];
 	coupons: Coupon[];
 	coupons_subscription_plans: CouponsSubscriptionPlan[];
 	coupon_usage: CouponUsage[];
@@ -4331,6 +4416,7 @@ export interface Schema {
 	hoa_vendors: HoaVendor[];
 	money_approval_decisions: MoneyApprovalDecision[];
 	money_approvals: MoneyApproval[];
+	opening_adjustments: OpeningAdjustment[];
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
 	org_audit_log: OrgAuditLog[];
@@ -4342,14 +4428,12 @@ export interface Schema {
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
-	books_openings: BooksOpening[];
-	opening_adjustments: OpeningAdjustment[];
-	stripe_payouts: StripePayout[];
 	push_subscriptions: PushSubscription[];
 	quickbooks_customer_map: QuickbooksCustomerMap[];
 	quickbooks_fund_map: QuickbooksFundMap[];
 	quickbooks_links: QuickbooksLink[];
 	quickbooks_sync_runs: QuickbooksSyncRun[];
+	stripe_payouts: StripePayout[];
 	subscription_plans: SubscriptionPlan[];
 	support_messages: SupportMessage[];
 	support_requests: SupportRequest[];
@@ -4385,6 +4469,7 @@ export interface Schema {
 
 export enum CollectionNames {
 	ai_actions = 'ai_actions',
+	ai_answer_cache = 'ai_answer_cache',
 	ai_context_snapshots = 'ai_context_snapshots',
 	ai_conversations = 'ai_conversations',
 	ai_doc_chunks = 'ai_doc_chunks',
@@ -4400,6 +4485,7 @@ export enum CollectionNames {
 	billing_accounts = 'billing_accounts',
 	block_hero = 'block_hero',
 	block_settings = 'block_settings',
+	books_openings = 'books_openings',
 	coupons = 'coupons',
 	coupons_subscription_plans = 'coupons_subscription_plans',
 	coupon_usage = 'coupon_usage',
@@ -4506,6 +4592,7 @@ export enum CollectionNames {
 	hoa_vendors = 'hoa_vendors',
 	money_approval_decisions = 'money_approval_decisions',
 	money_approvals = 'money_approvals',
+	opening_adjustments = 'opening_adjustments',
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',
 	org_audit_log = 'org_audit_log',
@@ -4517,14 +4604,12 @@ export enum CollectionNames {
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
-	books_openings = 'books_openings',
-	opening_adjustments = 'opening_adjustments',
-	stripe_payouts = 'stripe_payouts',
 	push_subscriptions = 'push_subscriptions',
 	quickbooks_customer_map = 'quickbooks_customer_map',
 	quickbooks_fund_map = 'quickbooks_fund_map',
 	quickbooks_links = 'quickbooks_links',
 	quickbooks_sync_runs = 'quickbooks_sync_runs',
+	stripe_payouts = 'stripe_payouts',
 	subscription_plans = 'subscription_plans',
 	support_messages = 'support_messages',
 	support_requests = 'support_requests',
