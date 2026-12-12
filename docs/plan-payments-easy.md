@@ -343,7 +343,7 @@ page and the pay sheet in the spec.
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| 2.0 | Opus | Phase 1 | Spec and mockup | Committed | ☐ |
+| 2.0 | Opus | Phase 1 | Spec and mockup | Committed | ☑ `987de94a`. The spec's §13 build order replaces 2.1–2.6 below (2.2 split into 2.2a on Opus and 2.2b; schema stop in 2.3). Building waits for W12.5 |
 | 2.1 | Sonnet | 2.0 | **One bill, one Pay.** The pay sheet lists what is due, grouped as bills with a line per fund, everything due ticked; "Pay $X" follows the ticks; "Pay a different amount" applies oldest first and says what it will cover. Multi-unit owners see a unit heading per group | An owner with dues, a reserve line and an assessment pays all three in one payment and the receipt shows three lines | ☐ |
 | 2.2 | Sonnet | 2.1 | Saved methods (bank first), "Use this next time" on by default; Apple Pay and Google Pay where R2 allows; ACH shown as the no-fee choice | Second payment takes two taps | ☐ |
 | 2.3 | Sonnet | 2.2, 1.5 | **Autopay card** on the payments page and offered once after a successful payment: method, scope, ceiling, next run with its amount; off in one tap. Signing up and every run write to the owner's history | Sign up, run through the worker in test mode, turn off | ☐ |
