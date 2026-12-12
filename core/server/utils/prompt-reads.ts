@@ -93,6 +93,8 @@ export function roleSpecs(
           { meeting_date: { _lt: now.toISOString() } },
           { meeting_date: { _gte: new Date(now.getTime() - 365 * DAY).toISOString() } },
           { _or: [{ minutes: { _null: true } }, { minutes: { _empty: true } }] },
+          // A secretary who does not work the meetings area counts only what they can open.
+          ...(role.hats.admin || role.areas.meetings.canWork ? [] : [{ is_published: { _eq: true } }]),
         ],
       },
       fields: ["id"],

@@ -166,6 +166,13 @@ describe("the reads behind the counts", () => {
     expect(specsFor(manager)).toEqual(["pr_changes", "pr_chunks", "pr_requests"]);
   });
 
+  it("counts only published meetings for a secretary outside the meetings area; the admin counts all", () => {
+    const unminuted = ([role, caps]: ReturnType<typeof who>) =>
+      JSON.stringify(roleSpecs("org", role, promptReads(role, caps), new Date("2026-12-12"), true).pr_unminuted!.filter);
+    expect(unminuted(secretary)).toContain('"is_published":{"_eq":true}');
+    expect(unminuted(admin)).not.toContain("is_published");
+  });
+
   it("limits a violations-only manager to violation requests, and every read to the community", () => {
     const [role, caps] = manager;
     const specs = roleSpecs("org", role, promptReads(role, caps), new Date(), true);
