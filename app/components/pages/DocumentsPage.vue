@@ -1,5 +1,20 @@
 <script setup lang="ts">
+/**
+ * Documents (admin/documents).
+ *
+ * The desk keeps everything: the category view, the folder tree with drag and
+ * drop, Select and batch edit, New folder, batch upload, and the categories
+ * manager. On a phone (docs/plan-ux-rollout.md W11.4, 2.8 "Storage
+ * organisation") the page is for browsing, uploading one file and sharing:
+ * categories and folders drill down as grouped rows, a document's row opens
+ * its page and its ⋯ has Open, Share (copy the document page's link),
+ * Download and Delete (confirmed). Upload is one file in a sheet. Organising
+ * (categories, folders, moving, batch edit) is one line, "Organise files on a
+ * computer", with Copy link. The phone reads nothing the desk does not.
+ */
 import { toast } from "vue-sonner";
+import { useStorageFormat } from "#core/app/composables/useStorageFormat";
+import { phoneFileMeta } from "~/components/storage/PhoneFileRow.vue";
 
 const { confirm } = useConfirm();
 
@@ -45,9 +60,14 @@ const status = ref<"published" | "draft" | "archived">("published");
 const showCreateFolderDialog = ref(false);
 const showCategoryManager = ref(false);
 const showBatchUploadDialog = ref(false);
+const phone = usePhoneLayout();
+// Phone: upload ONE file in a sheet (the desk's batch upload is a desk tool).
+const showPhoneUpload = ref(false);
+const phoneUploadForm = ref<{ loading: boolean } | null>(null);
 // "+ New → Upload Document" and Spotlight land here with ?new=document.
 useCreateIntent("document", () => {
-  showBatchUploadDialog.value = true;
+  if (phone.value) showPhoneUpload.value = true;
+  else showBatchUploadDialog.value = true;
 });
 // Linkable, replace-not-push — the same tab contract as every other page.
 const activeTab = useTabQuery({
@@ -514,6 +534,111 @@ watch(
   { immediate: true }
 );
 
+// ---- the phone: drill-down rows, share, upload one ----
+const { formatFileSize, fileKind, iconForKind } = useStorageFormat();
+
+/** The open folder on a phone; null is the org's root folder. */
+const phoneFolderId = ref<string | null>(null);
+const phoneFolder = computed(() => phoneFolderId.value ?? orgFolder.value);
+/** The open category on a phone (`uncategorized` for none); null is the list of categories. */
+const phoneCategoryId = ref<string | null>(null);
+
+const docFolder = (doc: any) => doc.file?.folder?.id || doc.file?.folder || null;
+const phoneSubfolders = computed(() =>
+  allFolders.value
+    .filter((f) => f.parent === phoneFolder.value)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+);
+const phoneFolderDocs = computed(() =>
+  (documents.value || []).filter((d: any) => docFolder(d) === phoneFolder.value),
+);
+/** Root first, then each folder down to the open one: the phone's way back up. */
+const phoneTrail = computed(() => {
+  const trail: { id: string | null; name: string }[] = [];
+  let id = phoneFolderId.value;
+  for (let guard = 0; id && id !== orgFolder.value && guard < 50; guard++) {
+    const f = allFolders.value.find((x) => x.id === id);
+    if (!f) break;
+    trail.unshift({ id: f.id, name: f.name });
+    id = f.parent;
+  }
+  return [{ id: null, name: organization.value?.name || "Documents" }, ...trail];
+});
+const folderDocCount = (folderId: string) =>
+  (documents.value || []).filter((d: any) => docFolder(d) === folderId).length;
+
+const categoryKey = (doc: any) => doc.document_category?.id || "uncategorized";
+const phoneCategories = computed(() => {
+  const groups = new Map<string, { id: string; name: string; count: number }>();
+  for (const doc of documents.value || []) {
+    const id = categoryKey(doc);
+    const g = groups.get(id) ?? { id, name: doc.document_category?.name || "Uncategorized", count: 0 };
+    g.count++;
+    groups.set(id, g);
+  }
+  return [...groups.values()].sort((a, b) =>
+    a.id === "uncategorized" ? 1 : b.id === "uncategorized" ? -1 : a.name.localeCompare(b.name),
+  );
+});
+const phoneCategory = computed(() => phoneCategories.value.find((c) => c.id === phoneCategoryId.value) ?? null);
+const phoneCategoryDocs = computed(() =>
+  (documents.value || []).filter((d: any) => categoryKey(d) === phoneCategoryId.value),
+);
+
+const countLabel = (n: number) => `${n} document${n === 1 ? "" : "s"}`;
+const docTo = (doc: any) => buildOrgPath(`/documents/${doc.id}`);
+const docIcon = (doc: any) => iconForKind(fileKind(doc.file?.type, doc.file?.filename_download));
+const docMeta = (doc: any) =>
+  phoneFileMeta(
+    fileKind(doc.file?.type, doc.file?.filename_download),
+    formatFileSize(doc.file?.filesize),
+    doc.date_published || doc.date_updated || doc.date_created,
+  );
+
+// Share = the document's own page, which members open by signing in. No new
+// public link: the file itself stays behind the community's sign-in.
+async function shareDocument(doc: any) {
+  const url = `${window.location.origin}${docTo(doc)}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description: "Members open it after signing in." });
+  } catch {
+    toast("Share this link", { description: url });
+  }
+}
+
+async function copyPageLink() {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description: "Open it on a computer to organise files." });
+  } catch {
+    toast("Organise files on a computer", { description: url });
+  }
+}
+
+// Phone filter: status only (the categories tab is the category filter).
+const STATUS_ITEMS = [
+  { value: "published", label: "Published" },
+  { value: "draft", label: "Drafts" },
+  { value: "archived", label: "Archived" },
+];
+const phoneFilterOpen = ref(false);
+const statusModel = computed({
+  get: () => status.value as string,
+  set: (v: string) => (status.value = v as typeof status.value),
+});
+const phoneChips = computed(() =>
+  status.value === "published"
+    ? []
+    : [{ key: "status", label: STATUS_ITEMS.find((i) => i.value === status.value)!.label }],
+);
+
+const handlePhoneUploadDone = async () => {
+  showPhoneUpload.value = false;
+  await refresh();
+};
+
 // Handle batch upload completion
 const handleBatchUploadComplete = async () => {
   showBatchUploadDialog.value = false;
@@ -530,7 +655,12 @@ const handleBatchUploadComplete = async () => {
         description="Community documents, bylaws, and records."
       >
         <template #actions>
+          <AppButton v-if="phone" data-testid="documents-phone-upload" @click="showPhoneUpload = true">
+            <Icon name="lucide:upload" />
+            Upload
+          </AppButton>
           <AppButton
+            v-else
             variant="outline"
             :aria-pressed="showCategoryManager"
             :class="{ 'app-btn-on': showCategoryManager }"
@@ -543,11 +673,111 @@ const handleBatchUploadComplete = async () => {
       </AppPageHeader>
 
       <!-- Category Manager (collapsible) -->
-      <DocumentsCategoryManager v-if="showCategoryManager" />
+      <DocumentsCategoryManager v-if="showCategoryManager && !phone" />
 
       <AppTabLine v-model="activeTab" :items="tabItems" label="Document views" />
 
-      <AppTabPanels :value="activeTab" :items="tabItems">
+      <!-- The phone: browse by category or folder, upload one, share (§2.8). -->
+      <div v-if="phone" class="space-y-4" data-testid="documents-phone">
+        <AppFilterSheet
+          v-model:open="phoneFilterOpen"
+          :chips="phoneChips"
+          @remove="status = 'published'"
+          @clear="status = 'published'"
+        >
+          <AppSegmentedControl v-model="statusModel" :items="STATUS_ITEMS" label="Status" fill />
+        </AppFilterSheet>
+
+        <!-- Categories: the list of categories, then one category's documents. -->
+        <template v-if="activeTab === 'categories'">
+          <AppGroupedList
+            v-if="!phoneCategoryId"
+            as="ul"
+            :empty="!phoneCategories.length"
+            empty-icon="lucide:file-text"
+            empty-title="No documents here"
+            empty-description="Upload a file, or change the status filter."
+          >
+            <li v-for="cat in phoneCategories" :key="cat.id">
+              <AppGroupedRow
+                button
+                :title="cat.name"
+                :trailing="String(cat.count)"
+                data-testid="documents-phone-category"
+                @click="phoneCategoryId = cat.id"
+              />
+            </li>
+          </AppGroupedList>
+          <template v-else>
+            <AppButton variant="ghost" size="sm" data-testid="documents-phone-up" @click="phoneCategoryId = null">
+              <Icon name="lucide:chevron-left" />
+              Categories
+            </AppButton>
+            <h2 class="type-card px-1">{{ phoneCategory?.name ?? "Uncategorized" }}</h2>
+            <AppGroupedList as="ul" :empty="!phoneCategoryDocs.length" empty-icon="lucide:file-text" empty-title="No documents here">
+              <li v-for="doc in phoneCategoryDocs" :key="doc.id">
+                <StoragePhoneFileRow :title="doc.title" :meta="docMeta(doc)" :icon="docIcon(doc)" :to="docTo(doc)">
+                  <DropdownMenuItem as-child><NuxtLink :to="docTo(doc)"><Icon name="lucide:eye" class="mr-2 h-4 w-4" />Open</NuxtLink></DropdownMenuItem>
+                  <DropdownMenuItem data-testid="documents-phone-share" @select="shareDocument(doc)"><Icon name="lucide:link" class="mr-2 h-4 w-4" />Share link</DropdownMenuItem>
+                  <DropdownMenuItem v-if="doc.file?.id" @select="downloadDocument(doc)"><Icon name="lucide:download" class="mr-2 h-4 w-4" />Download</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem class="text-destructive" @select="handleDelete(doc.id)"><Icon name="lucide:trash-2" class="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                </StoragePhoneFileRow>
+              </li>
+            </AppGroupedList>
+          </template>
+        </template>
+
+        <!-- Folders: the open folder's subfolders, then its documents. -->
+        <template v-else>
+          <nav v-if="phoneTrail.length > 1" class="flex flex-wrap items-center gap-1" aria-label="Folders" data-testid="documents-phone-trail">
+            <template v-for="(crumb, i) in phoneTrail" :key="crumb.id ?? 'root'">
+              <Icon v-if="i > 0" name="lucide:chevron-right" class="h-3.5 w-3.5 t-text-muted" />
+              <AppButton variant="ghost" size="sm" :disabled="i === phoneTrail.length - 1" @click="phoneFolderId = crumb.id">
+                {{ crumb.name }}
+              </AppButton>
+            </template>
+          </nav>
+          <AppGroupedList
+            as="ul"
+            :empty="!phoneSubfolders.length && !phoneFolderDocs.length"
+            empty-icon="lucide:folder-open"
+            empty-title="This folder is empty"
+            empty-description="Upload a file, or change the status filter."
+          >
+            <li v-for="folder in phoneSubfolders" :key="folder.id">
+              <AppGroupedRow
+                button
+                icon="lucide:folder"
+                :title="folder.name"
+                :trailing="String(folderDocCount(folder.id))"
+                data-testid="documents-phone-folder"
+                @click="phoneFolderId = folder.id"
+              />
+            </li>
+            <li v-for="doc in phoneFolderDocs" :key="doc.id">
+              <StoragePhoneFileRow :title="doc.title" :meta="docMeta(doc)" :icon="docIcon(doc)" :to="docTo(doc)">
+                <DropdownMenuItem as-child><NuxtLink :to="docTo(doc)"><Icon name="lucide:eye" class="mr-2 h-4 w-4" />Open</NuxtLink></DropdownMenuItem>
+                <DropdownMenuItem data-testid="documents-phone-share" @select="shareDocument(doc)"><Icon name="lucide:link" class="mr-2 h-4 w-4" />Share link</DropdownMenuItem>
+                <DropdownMenuItem v-if="doc.file?.id" @select="downloadDocument(doc)"><Icon name="lucide:download" class="mr-2 h-4 w-4" />Download</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem class="text-destructive" @select="handleDelete(doc.id)"><Icon name="lucide:trash-2" class="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+              </StoragePhoneFileRow>
+            </li>
+          </AppGroupedList>
+        </template>
+
+        <!-- Categories, folders, moving and batch edit are desk tools (§2.8). -->
+        <div class="flex items-center justify-between gap-3 px-1" data-testid="documents-desk-only">
+          <p class="type-meta">Organise files on a computer</p>
+          <AppButton size="sm" variant="outline" class="rounded-md shrink-0" data-testid="documents-copy-link" @click="copyPageLink">
+            <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
+            Copy link
+          </AppButton>
+        </div>
+      </div>
+
+      <AppTabPanels v-else :value="activeTab" :items="tabItems">
         <!-- Document Categories Tab -->
         <div v-if="activeTab === 'categories'">
           <DocumentsDocumentCategoryView />
@@ -872,6 +1102,29 @@ const handleBatchUploadComplete = async () => {
         @complete="handleBatchUploadComplete"
         @close="showBatchUploadDialog = false"
       />
+    </AppBottomSheet>
+
+    <!-- Phone: upload one file -->
+    <AppBottomSheet
+      v-model:open="showPhoneUpload"
+      title="Upload a document"
+      description="It is saved as a draft unless you publish it."
+      size="lg"
+    >
+      <DocumentsUploadOneForm
+        v-if="showPhoneUpload"
+        ref="phoneUploadForm"
+        form-id="documents-upload-one"
+        hide-submit
+        :initial-folder="activeTab === 'files' ? phoneFolder : null"
+        @done="handlePhoneUploadDone"
+      />
+      <template #footer>
+        <AppButton type="button" variant="outline" @click="showPhoneUpload = false">Cancel</AppButton>
+        <AppButton type="submit" form="documents-upload-one" :disabled="!!phoneUploadForm?.loading" data-testid="documents-upload-submit">
+          {{ phoneUploadForm?.loading ? "Uploading…" : "Upload" }}
+        </AppButton>
+      </template>
     </AppBottomSheet>
 
     <!-- Batch Edit Dialog -->

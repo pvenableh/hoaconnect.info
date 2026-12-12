@@ -9,9 +9,17 @@
  *
  * All data flows through useOrgStorage → the org-scoped, permission-checked
  * /api/org/storage/* routes (never the raw global file routes).
+ *
+ * On a phone (docs/plan-ux-rollout.md W11.4, 2.8 "Storage organisation") the
+ * manager is for browsing, uploading one file and sharing: folders drill down
+ * as grouped rows, a file's row opens its preview and its ⋯ has Open,
+ * Download, Copy link, Rename and Delete (confirmed). Upload takes one file.
+ * Selection, bulk delete, Move, New folder, Sharing and Optimize stay at the
+ * desk, behind one line "Organise files on a computer" with Copy link.
  */
 import { toast } from "vue-sonner";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
+import { phoneFileMeta } from "~/components/storage/PhoneFileRow.vue";
 import type {
   StorageAccess,
   StorageFile,
@@ -22,6 +30,10 @@ import type {
 
 
 const storage = useOrgStorage();
+const phone = usePhoneLayout();
+const { confirm } = useConfirm();
+/** A phone picks one file: documents and photos. */
+const PHONE_ACCEPT = "image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt";
 const { formatFileSize, fileKind, isImage, iconForKind, colorForKind, fileLabel } =
   useStorageFormat();
 
@@ -466,6 +478,46 @@ function openListRow(row: { kind: "folder" | "file"; folder: StorageFolder | nul
   else if (row.file) openFile(row.file);
 }
 
+// ---- the phone ----
+function fileMeta(f: StorageFile) {
+  return phoneFileMeta(
+    fileKind(f.type, f.filename_download),
+    formatFileSize(f.filesize),
+    f.modified_on || f.uploaded_on,
+  );
+}
+// Delete on a phone: the shared confirm, then the same delete as the desk.
+async function confirmPhoneDelete(f: StorageFile) {
+  const ok = await confirm({
+    title: "Delete this file?",
+    body: `“${fileLabel(f)}” will be permanently deleted. This cannot be undone.`,
+    confirmLabel: "Delete",
+    destructive: true,
+  });
+  if (!ok) return;
+  busy.value = true;
+  try {
+    await storage.deleteFile(f.id);
+    if (previewFile.value?.id === f.id) previewFile.value = null;
+    await reload();
+    loadMeter();
+    toast.success("Deleted");
+  } catch (e: any) {
+    toast.error(e?.data?.statusMessage || "Delete failed");
+  } finally {
+    busy.value = false;
+  }
+}
+async function copyPageLink() {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description: "Open it on a computer to organise files." });
+  } catch {
+    toast("Organise files on a computer", { description: url });
+  }
+}
+
 // ---- on-demand folder size ----
 // value: undefined = not loaded, null = loading, number = bytes
 const folderSizes = ref<Record<string, number | null>>({});
@@ -490,6 +542,10 @@ async function loadFolderSize(id: string) {
       description="Your organization's shared storage."
     >
       <template #actions>
+        <AppButton v-if="phone && canManage" data-testid="storage-phone-upload" @click="pickFiles">
+          <Icon name="lucide:upload" /> Upload
+        </AppButton>
+        <template v-if="!phone">
         <div class="relative">
           <Icon name="lucide:search" class="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <AppInput v-model="search" placeholder="Search this folder" class="h-9 w-44 pl-8 sm:w-56" />
@@ -507,7 +563,17 @@ async function loadFolderSize(id: string) {
         <AppButton v-if="canManage" size="sm" class="h-9" @click="pickFiles">
           <Icon name="lucide:upload" class="mr-1.5 h-4 w-4" /> Upload
         </AppButton>
-        <input ref="uploadInput" type="file" multiple class="hidden" @change="onFilesChosen" />
+        </template>
+        <!-- One file at a time on a phone; the desk picks many. -->
+        <input
+          ref="uploadInput"
+          type="file"
+          :multiple="!phone"
+          :accept="phone ? PHONE_ACCEPT : undefined"
+          class="hidden"
+          data-testid="storage-upload-input"
+          @change="onFilesChosen"
+        />
       </template>
     </AppPageHeader>
 
@@ -554,8 +620,64 @@ async function loadFolderSize(id: string) {
       </p>
     </div>
 
+    <!-- The phone: folders and files as rows (§2.8: browse, upload one, share). -->
+    <div v-if="phone" class="space-y-4" data-testid="storage-phone">
+      <div class="relative">
+        <Icon name="lucide:search" class="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <AppInput v-model="search" placeholder="Search this folder" class="h-11 w-full pl-8" aria-label="Search this folder" />
+      </div>
+      <div v-if="loading" class="grid place-items-center py-16 text-muted-foreground">
+        <Icon name="lucide:loader-2" class="h-8 w-8 animate-spin" />
+      </div>
+      <AppGroupedList
+        v-else
+        as="ul"
+        :empty="!folders.length && !files.length"
+        empty-icon="lucide:folder-open"
+        :empty-title="search ? 'No matches' : 'This folder is empty'"
+        :empty-description="search ? 'Nothing in this folder matches that.' : canManage ? 'Upload a file to keep it here.' : 'Nothing has been put here yet.'"
+      >
+        <li v-for="folder in folders" :key="'pf-' + folder.id">
+          <AppGroupedRow
+            button
+            icon="lucide:folder"
+            :title="folder.name"
+            data-testid="storage-phone-folder"
+            @click="openFolder(folder)"
+          />
+        </li>
+        <li v-for="file in files" :key="'pfi-' + file.id">
+          <StoragePhoneFileRow
+            :title="fileLabel(file)"
+            :meta="fileMeta(file)"
+            :icon="iconForKind(fileKind(file.type, file.filename_download))"
+            @open="openFile(file)"
+          >
+            <DropdownMenuItem @select="openFile(file)"><Icon name="lucide:eye" class="mr-2 h-4 w-4" />Open</DropdownMenuItem>
+            <DropdownMenuItem as-child><a :href="downloadUrl(file)" target="_blank" rel="noopener"><Icon name="lucide:download" class="mr-2 h-4 w-4" />Download</a></DropdownMenuItem>
+            <DropdownMenuItem data-testid="storage-phone-share" @select="copyLink(file)"><Icon name="lucide:link" class="mr-2 h-4 w-4" />Copy link</DropdownMenuItem>
+            <template v-if="canManage">
+              <DropdownMenuItem @select="startRename('file', file.id, fileLabel(file))"><Icon name="lucide:pencil" class="mr-2 h-4 w-4" />Rename</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem class="text-destructive" data-testid="storage-phone-delete" @select="confirmPhoneDelete(file)"><Icon name="lucide:trash-2" class="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+            </template>
+          </StoragePhoneFileRow>
+        </li>
+      </AppGroupedList>
+
+      <!-- Folders, moving, selection, sharing and optimizing are desk tools (§2.8). -->
+      <div v-if="canManage" class="flex items-center justify-between gap-3 px-1" data-testid="storage-desk-only">
+        <p class="type-meta">Organise files on a computer</p>
+        <AppButton size="sm" variant="outline" class="rounded-md shrink-0" data-testid="storage-copy-link" @click="copyPageLink">
+          <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
+          Copy link
+        </AppButton>
+      </div>
+    </div>
+
     <!-- Main panel -->
     <div
+      v-else
       class="ios-card relative min-h-[60vh] p-4 transition"
       :class="dragOver ? 'ring-2 ring-primary/60' : ''"
       @dragover.prevent="canManage && (dragOver = true)"
@@ -772,7 +894,7 @@ async function loadFolderSize(id: string) {
     <!-- bulk action bar · allow-glass-chrome: it floats over the list -->
     <Transition name="fade">
       <div
-        v-if="selected.size"
+        v-if="selected.size && !phone"
         class="glass-surface glass-surface--strong fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-lg"
       >
         <span class="text-sm font-medium">{{ selected.size }} selected</span>
