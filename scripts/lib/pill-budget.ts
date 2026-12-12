@@ -26,6 +26,13 @@ const INTERACTIVE = new Set([
   "button", "a", "input", "select", "textarea", "label", "summary",
   "NuxtLink", "NuxtLinkLocale", "RouterLink", "UButton", "ULink", "Button", "AppButton", "ActionButton",
 ]);
+/**
+ * Buttons are capsules on purpose (docs/plan-glass-shapes.md §2.2), so an
+ * action's shape is not a finding. Navigation, status and filter pills still
+ * are, including a raw `<button class="rounded-full">`.
+ */
+const BUTTONS = new Set(["AppButton", "ActionButton"]);
+const BUTTON_VARIANTS = /\bappButtonVariants\(/;
 /** Shape is a circle, not a pill. */
 const AVATAR = /Avatar|\bavatar\b/;
 /** Never counted and never entered: the calm-shell primitives draw no pills (P2a). */
@@ -84,6 +91,7 @@ const TAG = /<(\/?)([A-Za-z][\w.:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g;
 /** Pill by tag name and attributes alone (no component lookup). */
 export function isPillTag(tag: string, attrs: string): boolean {
   if (AVATAR.test(tag) || AVATAR.test(attrs)) return false;
+  if (BUTTONS.has(tag) || BUTTON_VARIANTS.test(attrs)) return false;
   if (RADIUS_OVERRIDE.test(attrs) && !PILL_TAGS.has(tag)) return false;
   const icon = /aria-label/.test(attrs) && (/\bsize-\d|\bh-\d+\s+w-\d+|\bw-\d+\s+h-\d+|size="icon/.test(attrs));
   if (icon) return false;

@@ -52,6 +52,8 @@ Setup stays out of the five (bottom of the rail for an admin), as the dock alrea
 
 Shape carries meaning. Each rule gets an audit so it holds.
 
+> Superseded (2026-12-12) for button shape only: actions are capsules and icon-only buttons circles, not 8px, under [plan-glass-shapes.md](plan-glass-shapes.md) §3. Navigation, views, filters and status are as written here.
+
 | Thing | Rule | Today |
 |---|---|---|
 | Navigation | Text list or tab bar. Never a pill. | Pill strip, pill dock |

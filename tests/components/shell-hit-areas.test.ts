@@ -59,16 +59,24 @@ describe("shell hit areas", () => {
     expect(linkStyle).not.toMatch(/scale\(/);
   });
 
-  it("the desktop header's controls share Earnest's 34px box and keep the target minimum", () => {
+  it("the header's controls share Earnest's 34px box at every width and keep the target minimum", () => {
     const nav = readFileSync("app/components/App/Nav.vue", "utf8");
     expect(nav).toMatch(/--chrome-btn:\s*34px/);
     expect(nav).toMatch(/--chrome-face:\s*28px/);
     expect(nav).toMatch(/min-height:\s*calc\(56px \+ var\(--safe-top\)\)/);
-    // Search: a header pill (whose ::after reaches --target-min), sized to the
-    // box from 1024px, carrying the shortcut.
+    // Centred at every width: equal side tracks, the centre capped between them.
+    expect(nav).toMatch(/grid-template-columns:\s*1fr auto 1fr/);
+    expect(nav).not.toMatch(/sm:py-4/);
+    // Search: one button at every width, a header pill (whose ::after reaches
+    // --target-min) sized to the box, with the shortcut in its tooltip only.
+    expect(nav.match(/@click="spotlight\.open\(\)"/g)).toHaveLength(1);
     expect(nav).toMatch(/class="[^"]*header-pill[^"]*app-nav__search/);
-    expect(nav).toMatch(/\.header-pill\.app-nav__search\s*\{[^}]*width:\s*var\(--chrome-btn\)/);
+    expect(nav).toMatch(/\.header-pill\.app-nav__search,\s*\.header-pill\.app-nav__msg\s*\{[^}]*width:\s*var\(--chrome-btn\)/);
     expect(nav).toMatch(/aria-keyshortcuts="Meta\+K/);
+    expect(nav).not.toMatch(/header-pill--wide/);
+    // Messages: one button, below 1024px only.
+    expect(nav.match(/@click="channelsPanel\.open\(\)"/g)).toHaveLength(1);
+    expect(nav).toMatch(/class="[^"]*lg:hidden[^"]*app-nav__msg/);
 
     const create = readFileSync("app/components/App/CreateMenu.vue", "utf8");
     expect(create).toMatch(/\.header-pill\.create-menu\s*\{[^}]*width:\s*var\(--chrome-btn/);
@@ -83,5 +91,6 @@ describe("shell hit areas", () => {
     expect(org).toMatch(/class="org-switch app-hit/);
     expect(org).toMatch(/\.org-switch\s*\{[^}]*height:\s*var\(--chrome-btn/);
     expect(org).toMatch(/\.org-switch__face\s*\{[^}]*var\(--chrome-face/);
+    for (const src of [create, account, org]) expect(src).not.toMatch(/@media \(min-width: 1024px\)/);
   });
 });

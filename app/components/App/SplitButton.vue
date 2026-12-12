@@ -70,9 +70,11 @@ const btnSize = computed(() => (props.size === "sm" ? "sm" : "default"));
   display: inline-flex;
   align-items: stretch;
 }
-/* 8px radius, not a pill; the seam is a hairline between the two parts. */
+/* One capsule (docs/plan-glass-shapes.md §3): each end is capped, the two
+   parts meet square, and a hairline marks the seam. The seam is a border, not
+   an inset shadow, so the chevron keeps its lit rim and its focus ring. */
 .split-button :deep(button) {
-  border-radius: 8px;
+  border-radius: var(--shape-pill);
 }
 .split-button:not(.split-button--single) :deep(.split-button__main) {
   border-top-right-radius: 0;
@@ -81,7 +83,8 @@ const btnSize = computed(() => (props.size === "sm" ? "sm" : "default"));
 .split-button :deep(.split-button__chevron) {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  padding-inline: 0.5rem;
-  box-shadow: inset 1px 0 0 color-mix(in srgb, currentColor 25%, transparent);
+  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  /* A touch more on the capped side, so the chevron sits optically centred. */
+  padding-inline: 0.5rem 0.625rem;
 }
 </style>

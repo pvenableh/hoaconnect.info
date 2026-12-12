@@ -13,15 +13,27 @@ An _action_ makes the app do something (create, save, send, invite). A _meta-lab
 classifies part of the UI (a section, a column, a field, a status). _Prose_ is a link that
 reads as part of a sentence.
 
+## Shapes
+
+A labelled button is a **capsule** and an icon-only button a **circle**, whatever its tier
+(`docs/plan-glass-shapes.md` §3; this replaces the calm shell's 8px corner, for actions only).
+The tokens are `--shape-pill`, `--shape-circle` and `--shape-float` in
+`core/app/assets/css/variables.css`. `<AppButton>` and `<ActionButton>` draw the shape
+themselves, so a call site adds no radius of its own (`audit:button-shape`; a deliberate
+rectangle is tagged `allow-shape: <why>`). `AppSplitButton` is one capsule with a hairline
+between its two parts. Tabs, the segmented control and status keep their own shapes.
+
 ## The four tiers
 
 | Tier | Component | Material | Use |
 |---|---|---|---|
-| **T1** primary | `<AppButton>` | `glass-btn-primary` (filled accent) | The one thing this view is for. **One filled button per view.** |
-| **T1** destructive | `<AppButton variant="destructive">` | `glass-btn-destructive` | The confirm in a destructive dialog. Never a resting button on a page. |
-| **T2** secondary | `<AppButton variant="outline">` / `variant="secondary"` | `glass-btn-soft` / `--tinted` | Cancel, Export, Add Member beside a primary. |
-| **T3** tertiary | `<ActionButton>` | 28px `glass-btn-soft` pill | Inline actions inside a card or row: Reply, Add File, New Task. |
-| **T4** micro | `<ActionButton size="xs" title="…">` | no pane — a 24px glyph that grows a hover circle | A banner dismiss ×, a chip's remove ×, a row-hover edit/delete. No label; `title` is the accessible name. |
+| **T1** primary | `<AppButton>` | capsule, `glass-btn-primary` (filled accent) | The one thing this view is for. **One filled button per view.** |
+| **T1** destructive | `<AppButton variant="destructive">` | capsule, `glass-btn-destructive` | The confirm in a destructive dialog. Never a resting button on a page. |
+| **T2** secondary | `<AppButton variant="outline">` / `variant="secondary"` | capsule, `glass-btn-soft` / `--tinted` | Cancel, Export, Add Member beside a primary. |
+| **T3** tertiary | `<ActionButton>` | 28px `glass-btn-soft` capsule | Inline actions inside a card or row: Reply, Add File, New Task. |
+| **T4** micro | `<ActionButton size="xs" title="…">` | no pane: a 24px glyph that grows a hover circle | A banner dismiss ×, a chip's remove ×, a row-hover edit/delete. No label; `title` is the accessible name. |
+
+Any tier's icon-only form (`size="icon*"`, `circle`, T4) is a circle.
 
 `<ActionButton :pressed="on">` is the toggle form of T3 — one condition on/off ("Overdue
 only"). It wears `glass-active-thumb`, the same ON material as the segmented control and the

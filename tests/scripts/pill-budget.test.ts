@@ -18,6 +18,10 @@ describe("isPillTag", () => {
     ["AppAvatar", 'class="rounded-full"', false],
     ["button", 'class="rounded-full rounded-md"', false], // an explicit radius wins
     ["button", 'class="rounded-lg"', false],
+    // Buttons are capsules on purpose (docs/plan-glass-shapes.md): never a finding.
+    ["AppButton", 'class="rounded-full"', false],
+    ["ActionButton", 'class="rounded-full px-3"', false],
+    ["NuxtLink", ':class="appButtonVariants()" data-x="rounded-full"', false],
   ])("%s %s → %s", (tag, attrs, want) => {
     expect(isPillTag(tag, attrs)).toBe(want);
   });
@@ -56,6 +60,6 @@ describe("scanSource", () => {
     expect(ownPillUseCounts("AppSegmentedControl", "")).toBe(true);
     expect(ownPillUseCounts("AppSegmentedControl", 'size="icon" aria-label="Close"')).toBe(false);
     expect(ownPillUseCounts("AppSegmentedControl", 'class="rounded-md"')).toBe(false);
-    expect(ownPillUseCounts("AppButton", "")).toBe(false); // 8px since P4d
+    expect(ownPillUseCounts("AppButton", "")).toBe(false); // a button, not a pill (plan-glass-shapes)
   });
 });

@@ -19,6 +19,7 @@ import {
   routeOfPageFile,
   findNativeDialogs,
   findRawButtons,
+  findButtonShapes,
   findRawDateInputs,
   findRawTypeSizes,
   findUnresolvedComponents,
@@ -595,5 +596,40 @@ describe("hover-reveal", () => {
   });
   it("does not honour allow-hover-reveal without a reason", () => {
     expect(findHoverReveals(`/* allow-hover-reveal: */\n.a:hover .tip { opacity: 1; }`).hits).toHaveLength(1);
+  });
+});
+
+describe("findButtonShapes", () => {
+  const sfc = (template: string, style = "") => `<template>\n${template}\n</template>\n<style scoped>\n${style}\n</style>\n`;
+  const count = (src: string) => findButtonShapes(src).hits.length;
+
+  it.each([
+    [`<AppButton class="rounded-md">a</AppButton>`, 1],
+    [`<ActionButton class="sm:rounded-t-lg">a</ActionButton>`, 1],
+    [`<button class="rounded">a</button>`, 1],
+    [`<button class="rounded-[10px]">a</button>`, 1],
+    [`<button style="border-radius: 8px">a</button>`, 1],
+    [`<NuxtLink :class="cn(appButtonVariants(), 'rounded-xl')">a</NuxtLink>`, 1],
+    [`<AppButton\n  variant="outline"\n  class="rounded-2xl"\n>a</AppButton>`, 1],
+    [`<button class="rounded-full">a</button>`, 0],
+    [`<button class="rounded-l-none rounded-[999px]">a</button>`, 0],
+    [`<button class="rounded-[var(--shape-pill)]">a</button>`, 0],
+    [`<div class="rounded-md">a</div>`, 0],
+    [`<!-- <button class="rounded-md"> -->`, 0],
+  ])("%s → %d", (template, want) => {
+    expect(count(sfc(template))).toBe(want);
+  });
+
+  it("reads the SFC's own rules for a button or a class one carries", () => {
+    expect(count(sfc(`<button class="row">a</button>`, `.row { border-radius: 8px; }`))).toBe(1);
+    expect(count(sfc(`<div />`, `.x :deep(button) { border-top-left-radius: 0.5rem; }`))).toBe(1);
+    expect(count(sfc(`<button class="row">a</button>`, `.row { border-radius: var(--shape-pill) 0 0 var(--shape-pill); }`))).toBe(0);
+    expect(count(sfc(`<button class="row">a</button>`, `.row { border-radius: 50%; }\n.card { border-radius: 8px; }`))).toBe(0);
+  });
+
+  it("finds a class list built in script, and honours allow-shape", () => {
+    expect(findButtonShapes(`const c = cn(appButtonVariants(), "rounded-md");`, "ts").hits).toHaveLength(1);
+    const tagged = findButtonShapes(sfc(`<!-- allow-shape: a calendar cell -->\n<button class="rounded-md">a</button>`));
+    expect([tagged.hits.length, tagged.allowed]).toEqual([0, 1]);
   });
 });

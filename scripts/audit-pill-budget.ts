@@ -1,6 +1,8 @@
 #!/usr/bin/env npx tsx
 /**
  * Pill-budget audit — pill-shaped controls (calm shell, spec-calm-shell §5).
+ * Buttons are exempt since docs/plan-glass-shapes.md: they are meant to be
+ * capsules.
  *
  * The calm shell gives navigation, actions, views, filters and status each a
  * shape of its own; a pill is for none of them. This counts every pill site in
@@ -55,8 +57,12 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * 2026-12-11 (W5.2) — 108: ResourceIndex's phone Filters toggle is an 8px button
  * (its filters moved into AppFilterSheet; the chips are tagged allow-pill).
  * 2026-12-12 (UX rollout W12.5) — 106: the count the tree had reached by the end of the UX rollout (W12.5).
+ * 2026-12-12 (docs/plan-glass-shapes.md P1) — RE-BASED to 74. Buttons are
+ * capsules on purpose now, so AppButton, ActionButton and appButtonVariants()
+ * sites stopped counting (their shape is `audit:button-shape`'s job). Navigation,
+ * status, filter and raw-button pills still count.
  */
-const BASELINE = 106;
+const BASELINE = 74;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");
@@ -108,7 +114,7 @@ if (calibrate) {
     note: `${files.length} files scanned · ${(sites as unknown as { allowed: number }).allowed} tagged allow-pill`,
     fix: [
       "Navigation is a text list or tab line (AppTabLine), status a dot and a word (AppStatusDot), views a tab line,",
-      "the one primary action a filled 8px button (AppSplitButton for two forms), the rest behind ⋯ (PageHeader `more`).",
+      "the one primary action a filled button (AppSplitButton for two forms), the rest behind ⋯ (PageHeader `more`).",
       "Tag a deliberate pill `allow-pill: <why>` — docs/spec-calm-shell.md §3.",
     ],
   });

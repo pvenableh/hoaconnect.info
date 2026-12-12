@@ -4,6 +4,7 @@
  * built from.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { mount } from "@vue/test-utils";
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, Teleport, watch } from "vue";
 import TabBar from "../../app/components/App/TabBar.vue";
@@ -61,6 +62,19 @@ describe("AppRail", () => {
     expect(today.findAll(".sr-only").map((s) => s.text())).toEqual(["Today", ", 120 waiting"]);
     expect(today.find(".app-rail__badge").text()).toBe("99+");
     expect(wrapper.find('[data-rail-app="money"] .app-rail__badge').exists()).toBe(false);
+  });
+
+  // Vitest drops scoped CSS, so the shape contract is read from the source.
+  it("draws the chip, its ring and its badge from the circle tokens", () => {
+    const rail = readFileSync("app/components/App/Rail.vue", "utf8");
+    const tokens = readFileSync("core/app/assets/css/variables.css", "utf8");
+    const rule = (selector: string) => rail.split(`\n${selector} {`)[1]!.split("\n}")[0]!;
+    expect(rule(".app-rail__item")).toContain("border-radius: var(--app-icon-radius);");
+    expect(rule(".app-rail__chip")).toContain("border-radius: var(--app-icon-radius);");
+    expect(rule(".app-rail__badge")).toContain("top: var(--app-badge-inset);");
+    expect(rule(".app-rail__badge")).toContain("right: var(--app-badge-inset);");
+    expect(tokens).toContain("--app-icon-radius: var(--shape-circle);");
+    expect(tokens).toContain("--app-badge-inset: -4px;");
   });
 
   it("moves with Left, Right, Home and End", async () => {

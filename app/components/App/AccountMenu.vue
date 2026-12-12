@@ -2,7 +2,7 @@
   AppAccountMenu — the avatar in the header, and the one badge for what waits
   in its menu: unread notifications and the assistant's actions waiting for
   review (each only where this person sees that surface). Messages has its own
-  button and badge beside it (App/Nav.vue, Session 18).
+  button and badge (App/Nav.vue, Session 18).
 
   It opens App/AccountMenuBody.vue: as a popover under the avatar from sm up,
   and as a bottom sheet on a phone, where the menu is long and the thumb is at
@@ -98,13 +98,15 @@ const bodyProps = computed(() => ({ ...props }));
 </template>
 
 <style scoped>
+/* Earnest's chrome geometry (App/Nav.vue): a --chrome-btn ring box around a
+   --chrome-face avatar. The ::after keeps the hit area at --target-min (44px
+   to a finger). */
 .account-trigger {
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: -0.375rem -0.375rem -0.375rem 0;
+  width: var(--chrome-btn, 34px);
+  height: var(--chrome-btn, 34px);
   border-radius: 999px;
   scale: 1;
   transition: scale var(--motion-fast, 160ms) var(--spring);
@@ -112,11 +114,22 @@ const bodyProps = computed(() => ({ ...props }));
 .account-trigger:active {
   scale: 0.92;
 }
+.account-trigger::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--target-min, 44px));
+  height: max(100%, var(--target-min, 44px));
+  transform: translate(-50%, -50%);
+}
 
 /* The header pill's ring: faint at rest, the accent on hover, focus and open. */
 .account-trigger__ring {
   display: grid;
   place-items: center;
+  width: 100%;
+  height: 100%;
   border-radius: 999px;
   box-shadow: var(--glass-rim-shadow);
   transition: box-shadow 180ms ease;
@@ -124,12 +137,14 @@ const bodyProps = computed(() => ({ ...props }));
 .account-trigger:hover .account-trigger__ring,
 .account-trigger:focus-visible .account-trigger__ring,
 .account-trigger.is-active .account-trigger__ring {
-  box-shadow:
-    0 0 0 2px var(--theme-bg-elevated),
-    0 0 0 3px var(--theme-accent-primary);
+  box-shadow: inset 0 0 0 2px var(--theme-accent-primary);
 }
 .account-trigger:focus-visible {
   outline: none;
+}
+.account-trigger__face {
+  width: var(--chrome-face, 28px);
+  height: var(--chrome-face, 28px);
 }
 .account-trigger__fallback {
   background: var(--theme-accent-primary);
@@ -138,8 +153,8 @@ const bodyProps = computed(() => ({ ...props }));
 }
 .account-trigger__badge {
   position: absolute;
-  top: 0.125rem;
-  right: 0;
+  top: -0.25rem;
+  right: -0.375rem;
   min-width: 1.125rem;
   height: 1.125rem;
   padding: 0 0.3125rem;
@@ -163,42 +178,6 @@ const bodyProps = computed(() => ({ ...props }));
   }
   .account-trigger__badge {
     animation: none;
-  }
-}
-/* From 1024px, Earnest's chrome geometry (App/Nav.vue): a --chrome-btn ring
-   box around a --chrome-face avatar, no bleed into the bar's gutter. The
-   ::after keeps the hit area at --target-min (44px to a finger). */
-@media (min-width: 1024px) {
-  .account-trigger {
-    width: var(--chrome-btn, 34px);
-    height: var(--chrome-btn, 34px);
-    margin: 0;
-  }
-  .account-trigger::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: max(100%, var(--target-min, 44px));
-    height: max(100%, var(--target-min, 44px));
-    transform: translate(-50%, -50%);
-  }
-  .account-trigger__ring {
-    width: 100%;
-    height: 100%;
-  }
-  .account-trigger__face {
-    width: var(--chrome-face, 28px);
-    height: var(--chrome-face, 28px);
-  }
-  .account-trigger:hover .account-trigger__ring,
-  .account-trigger:focus-visible .account-trigger__ring,
-  .account-trigger.is-active .account-trigger__ring {
-    box-shadow: inset 0 0 0 2px var(--theme-accent-primary);
-  }
-  .account-trigger__badge {
-    top: -0.25rem;
-    right: -0.375rem;
   }
 }
 </style>

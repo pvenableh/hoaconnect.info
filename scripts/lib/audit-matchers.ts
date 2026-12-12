@@ -1048,3 +1048,85 @@ export function findStaticEyebrows(src: string) {
   }
   return { hits, allowed };
 }
+
+/* ────────────────────────────── button-shape ───────────────────────────── */
+
+/**
+ * A button given a rectangle's corner (docs/plan-glass-shapes.md §3: buttons
+ * are capsules, icon-only buttons circles). Looks at `<AppButton>`,
+ * `<ActionButton>`, `<button>` and anything wearing `appButtonVariants()`: the
+ * radius utilities and literal radii on the tag, the line that builds a class
+ * list from `appButtonVariants()` in script, and the SFC's own style rules that
+ * name a button (or a class one of those tags carries).
+ */
+export const BUTTON_SHAPE_MARKER = "allow-shape";
+/** `rounded`, `rounded-md`, `sm:rounded-t-lg`, `rounded-[10px]`; never `-full` / `-none`. */
+const RADIUS_CLASS =
+  /(?<![\w-])rounded(?:-(?:t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?(?:-(?:xs|sm|md|lg|xl|2xl|3xl|\[\d{1,2}(?:\.\d+)?(?:px|rem|em)\]))?(?![\w-])/;
+const RADIUS_DECL =
+  /(?:border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius|borderRadius)\s*:\s*["'`]?([^;"'`}\]]+)/g;
+const BUTTON_TAG = /^(?:AppButton|ActionButton|button)$/;
+const ANY_TAG = /<([A-Za-z][\w.:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)\/?>/g;
+
+/** A length that squares a corner: not zero, not a token, not the 999px pill. */
+function literalRadius(value: string): boolean {
+  const bare = value.replace(/(?:var|calc)\((?:[^()]|\([^()]*\))*\)/g, " ");
+  return [...bare.matchAll(/(?<![\w.-])(\d*\.?\d+)(?:px|rem|em)\b/g)].some((m) => Number(m[1]) > 0 && Number(m[1]) < 99);
+}
+
+const squares = (line: string) =>
+  RADIUS_CLASS.test(line) || [...line.matchAll(RADIUS_DECL)].some((m) => literalRadius(m[1]!));
+
+export function findButtonShapes(src: string, kind: "vue" | "ts" = "vue") {
+  const raw = src.split("\n");
+  const code = blankComments(src, kind);
+  const lines = code.split("\n");
+  /** line (0-based) → the line its tag or rule starts on, for the marker lookup. */
+  const found = new Map<number, number>();
+  const hit = (i: number, from = i) => void (found.has(i) || found.set(i, from));
+  const classes = new Set<string>();
+
+  if (kind === "vue") {
+    const tpl = blankComments(templateOnly(src), "vue");
+    for (const m of tpl.matchAll(ANY_TAG)) {
+      const [whole, name, attrs] = m as unknown as string[];
+      if (!BUTTON_TAG.test(name!) && !/\bappButtonVariants\(/.test(attrs!)) continue;
+      for (const c of attrs!.matchAll(/(?<![:\w-])class="([^"]*)"/g)) for (const n of c[1]!.split(/\s+/)) if (n) classes.add(n);
+      const first = lineAt(tpl, m.index!) - 1;
+      whole!.split("\n").forEach((l, i) => {
+        if (squares(l)) hit(first + i, first);
+      });
+    }
+  }
+
+  // Script (and .ts): the line that builds a class list from appButtonVariants().
+  const inTemplate = kind === "vue" ? templateOnly(src).split("\n") : [];
+  lines.forEach((line, i) => {
+    if (inTemplate[i]?.trim()) return;
+    if (/\bappButtonVariants\(/.test(line) && squares(line)) hit(i);
+  });
+
+  if (kind === "vue") {
+    const names = [...classes].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const target = new RegExp(`(?<![.#\\w-])button(?![\\w-])${names.length ? `|\\.(?:${names.join("|")})(?![\\w-])` : ""}`);
+    for (const block of styleBlocks(src)) {
+      const body = blankComments(block.body, "css");
+      for (const rule of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!target.test(rule[1]!)) continue;
+        const bodyAt = rule.index! + rule[1]!.length + 1;
+        const from = block.startLine - 1 + lineAt(body, rule.index! + rule[1]!.search(/\S/)) - 1;
+        for (const d of rule[2]!.matchAll(RADIUS_DECL)) {
+          if (literalRadius(d[1]!)) hit(block.startLine - 1 + lineAt(body, bodyAt + d.index!) - 1, from);
+        }
+      }
+    }
+  }
+
+  const hits: Hit[] = [];
+  let allowed = 0;
+  for (const [i, from] of [...found].sort((a, b) => a[0] - b[0])) {
+    if (hasMarker(raw, i, BUTTON_SHAPE_MARKER, 2) || hasMarker(raw, from, BUTTON_SHAPE_MARKER, 2)) allowed += 1;
+    else hits.push({ line: i + 1, text: trim(raw[i] ?? "") });
+  }
+  return { hits, allowed };
+}
