@@ -10,14 +10,20 @@
  * scope, 409 for a move the workflow does not allow.
  * Returns the request and the note's id, which the page announces as it
  * announces any comment (`announce` false when the submitter hears otherwise).
+ *
+ * { orgId, close: true } instead of `to`: the queue's Close (planClose), straight
+ * to the workflow's closed state from wherever it stands (docs/plan-ux-rollout.md
+ * W7.1). 409 when it is already closed.
  */
 import { z } from "zod";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { readAreaRequest, writeAreaRequest } from "#core/server/utils/area-requests";
-import { planTransition } from "#core/shared/requests/managed";
+import { planClose, planTransition } from "#core/shared/requests/managed";
 import { createAs } from "#core/server/utils/create-as";
 
-const Body = z.object({ orgId: z.string().optional(), to: z.string().trim().min(1, "to is required") });
+const Body = z
+  .object({ orgId: z.string().optional(), to: z.string().trim().min(1).optional(), close: z.literal(true).optional() })
+  .refine((b) => !!b.to !== !!b.close, { message: "to is required" });
 
 export default defineEventHandler(async (event) => {
   const raw = await readBody(event).catch(() => null);
@@ -29,7 +35,9 @@ export default defineEventHandler(async (event) => {
 
   const { request } = await readAreaRequest(event, orgId, id);
   const session = await requireUserSession(event);
-  const plan = planTransition(request, parsed.data.to, String(session.user?.id ?? "") || null, new Date());
+  const plan = parsed.data.close
+    ? planClose(request, new Date())
+    : planTransition(request, parsed.data.to!, String(session.user?.id ?? "") || null, new Date());
   if (plan.ok === false) throw createError({ statusCode: 409, message: plan.reason });
 
   const updated = await writeAreaRequest(orgId, id, plan.patch);

@@ -195,6 +195,64 @@ describe("inquiries routes", () => {
     expect(state.db.hoa_comments).toHaveLength(0);
   });
 
+  describe("the queue's Close and Assign (W7.1)", () => {
+    let assign: (e: any) => Promise<any>;
+    let assignees: (e: any) => Promise<any>;
+    beforeAll(async () => {
+      vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusRoleHoaAdmin: "role-admin", directusRolePropertyManager: "role-pm" } }));
+      assign = (await import("#core/server/api/org/inquiries/[id]/assign.post")).default as any;
+      assignees = (await import("#core/server/api/org/inquiries/assignees.get")).default as any;
+    });
+    beforeEach(() => {
+      state.db.hoa_members!.find((m) => m.id === ID.memberAdmin)!.role = "role-admin";
+    });
+
+    it("refuse without a session, an orgId or the inquiries area, and write nothing", async () => {
+      await refusals((o) => assignees(ev(o)), { query: { orgId: ORG } }, "inquiries");
+      await refusals((o) => assign(ev(o)), { body: { orgId: ORG, userId: ID.userAdmin }, params: { id: REQ } }, "inquiries");
+      await refusals((o) => transition(ev(o)), { body: { orgId: ORG, close: true }, params: { id: REQ } }, "inquiries");
+      expect(state.db.hoa_requests![0].status).toBe("open");
+      expect(state.db.hoa_requests![0].assigned_to).toBeUndefined();
+    });
+
+    it("lists the admins, managers and seated board of this community, once each", async () => {
+      state.who = helper("inquiries");
+      const { people } = await assignees(ev({ query: { orgId: ORG } }));
+      expect(people).toEqual([
+        { id: ID.userAdmin, name: "Ada Min", role: "Admin" },
+        { id: ID.userAnn, name: "Ann Lee", role: "Board" },
+      ]);
+    });
+
+    it("assigns to someone on the list with an internal note, unassigns, and refuses anyone else", async () => {
+      state.who = helper("inquiries");
+      const res = await assign(ev({ body: { orgId: ORG, userId: ID.userAnn }, params: { id: REQ } }));
+      expect(state.db.hoa_requests![0].assigned_to).toBe(ID.userAnn);
+      expect(res.assignee).toMatchObject({ name: "Ann Lee" });
+      expect(state.db.hoa_comments!.at(-1)).toMatchObject({ target_id: REQ, is_internal: true, user_created: state.who.userId });
+      expect(state.db.hoa_comments!.at(-1)!.body).toContain("Ann Lee");
+      await assign(ev({ body: { orgId: ORG, userId: null }, params: { id: REQ } }));
+      expect(state.db.hoa_requests![0].assigned_to).toBeNull();
+      // Bob's board term ended; Oz is another community's.
+      await expect(assign(ev({ body: { orgId: ORG, userId: ID.userBob }, params: { id: REQ } }))).rejects.toMatchObject({ statusCode: 422 });
+      await expect(assign(ev({ body: { orgId: ORG, userId: uuid(9) }, params: { id: REQ } }))).rejects.toMatchObject({ statusCode: 422 });
+      await expect(assign(ev({ body: { orgId: ORG, userId: ID.userAnn }, params: { id: REQ_OTHER } }))).rejects.toMatchObject({ statusCode: 404 });
+      expect(state.db.hoa_requests![0].assigned_to).toBeNull();
+    });
+
+    it("Close goes straight to the closed state from open, with the note; twice is a 409", async () => {
+      state.who = helper("inquiries");
+      const res = await transition(ev({ body: { orgId: ORG, close: true }, params: { id: REQ } }));
+      const row = state.db.hoa_requests![0];
+      expect(row.status).toBe("closed");
+      expect(row.metadata).toMatchObject({ workflow_state: "closed", location: "3B" });
+      expect(res.label).toBe("Closed");
+      expect(state.db.hoa_comments!.at(-1)!.body).toContain("Closed");
+      await expect(transition(ev({ body: { orgId: ORG, close: true }, params: { id: REQ } }))).rejects.toMatchObject({ statusCode: 409 });
+      await expect(transition(ev({ body: { orgId: ORG, close: true, to: "assigned" }, params: { id: REQ } }))).rejects.toMatchObject({ statusCode: 400 });
+    });
+  });
+
   describe("internal notes", () => {
     const seedNotes = () => {
       state.db.hoa_comments = [

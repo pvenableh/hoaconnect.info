@@ -5,13 +5,14 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, ref } from "vue";
 import { requestStateTone } from "#core/app/config/requestWorkflows";
 import RequestList from "../../app/components/requests/RequestList.vue";
 
 vi.stubGlobal("useAppSlideOver", () => ({ open: vi.fn() }));
 vi.stubGlobal("useMemberNames", () => ({ nameOf: (p: { first_name?: string }) => p.first_name ?? "" }));
 vi.stubGlobal("flipPayloadFrom", () => undefined);
+vi.stubGlobal("useMediaQuery", () => ref(false));
 
 const NuxtLink = defineComponent({ props: ["to"], setup: (p, { slots, attrs }) => () => h("a", { href: p.to, ...attrs }, slots.default?.()) });
 const AppGroupedList = defineComponent({ props: ["as"], setup: (p, { slots, attrs }) => () => h(p.as ?? "div", { class: "grouped-list", ...attrs }, slots.default?.()) });

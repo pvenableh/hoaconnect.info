@@ -83,6 +83,46 @@ export function planTransition(request: ManagedRequest, to: string, actorUserId:
 }
 
 /**
+ * The state a staff Close lands on (docs/plan-ux-rollout.md W7.1, 2.3): the
+ * workflow's state whose status is `closed`, else its terminal state (a
+ * violation ends Resolved). Null when the request is already there.
+ */
+export function closeTargetOf(request: Pick<ManagedRequest, "type" | "metadata">): string | null {
+  const wf = getWorkflow(request.type);
+  const target = wf.states.find((s) => s.status === "closed") ?? wf.states.find((s) => s.terminal) ?? null;
+  if (!target || currentStateOf(request as ManagedRequest) === target.value) return null;
+  return target.value;
+}
+
+/**
+ * Close a request from the queue: straight to `closeTargetOf`, from any state.
+ * Staff only (the queue's swipe and selection, the inquiries route's `close`);
+ * the workflow's one-step moves are unchanged. Reopening is a workflow move
+ * from Resolved, and the queue's Undo is a late commit, so a Close inside the
+ * window writes nothing.
+ */
+export function planClose(request: ManagedRequest, now: Date): TransitionPlan {
+  const to = closeTargetOf(request);
+  if (!to) return { ok: false, reason: "This request is already closed." };
+  const meta = getStateMeta(request.type, to);
+  const statusChanged = meta.status !== request.status;
+  return {
+    ok: true,
+    label: "Closed",
+    patch: {
+      status: meta.status,
+      metadata: {
+        ...(request.metadata || {}),
+        workflow_state: to,
+        ...(statusChanged ? { status_changed_at: now.toISOString() } : {}),
+      },
+    },
+    comment: `<p><em>Closed — status set to <strong>${escapeHtml(meta.label)}</strong></em></p>`,
+    tellsSubmitter: statusChanged && isResidentStatusChange(request.type, meta.status),
+  };
+}
+
+/**
  * The request's metadata with `edits` applied to its workflow's detail
  * fields only: workflow_state, status_changed_at and any key the workflow
  * does not list are kept as they are, whatever the body says.
