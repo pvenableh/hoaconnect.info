@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
         organization: { _eq: orgId },
         _or: [{ due_date: window }, { status: { _nin: ["paid", "canceled"] } }],
       },
-      fields: ["id", "title", "status", "due_date", "amount", "amount_remaining", "fund", "member.first_name", "member.last_name", "unit.unit_number"],
+      fields: ["id", "title", "status", "due_date", "amount", "amount_remaining", "fund", "member.id", "member.first_name", "member.last_name", "unit.unit_number"],
       limit: -1,
     },
   });
@@ -98,6 +98,8 @@ export default defineEventHandler(async (event) => {
       title: c.title ?? "Charge",
       who: [c.member?.first_name, c.member?.last_name].filter(Boolean).join(" ") || "—",
       unit: c.unit?.unit_number ? `Unit ${c.unit.unit_number}` : "",
+      // Who the charge bills, so the phone's who-has-paid list can remind them (W10.1).
+      memberId: idOf(c.member),
       due: calendarDayOf(c.due_date),
       amount: c.amount,
       remaining: c.amount_remaining,

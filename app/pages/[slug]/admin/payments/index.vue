@@ -248,7 +248,8 @@ const activityColumns = [
   { key: "date", label: "Date", class: "whitespace-nowrap" },
   { key: "amount", label: "Amount", align: "right" as const, class: "tabular-nums" },
 ];
-const activityStack = { primary: "label", end: "amount", meta: ["member", "date"], bare: ["member", "date"] };
+// The phone contract (W5.3): what happened and the signed amount, then who and when.
+const activityPhone = { primary: "label", trailing: "amount", meta: ["member", "date"] };
 
 /** "Unit 4B" when the charge names its home, so two charges with one title read apart. */
 const unitOf = (r: any): string => {
@@ -265,15 +266,16 @@ const chargeColumns = [
   { key: "actions", label: "Actions", align: "right" as const },
 ];
 
-// On a phone a charge is two lines (what and its status, then who, how much,
-// when and its actions) instead of a labelled card of five: 159 px a charge at
-// 375. The desktop table keeps its columns.
-const { isCompact: phone } = useWidthClass();
-const chargeStack = computed(() =>
-  phone.value
-    ? { primary: "title", end: "status", meta: ["member", "amount", "due_date", "actions"], bare: ["member", "amount", "due_date", "actions"] }
-    : undefined,
-);
+// On a phone (the W5.3 contract) a charge is the household and what it owes,
+// then its status, what it is and when it is due. Its actions live in the
+// charge's record, which a row opens on a phone. The desk keeps every column.
+const chargePhone = { primary: "member", trailing: "amount", status: "status", meta: ["title", "due_date"] };
+
+// The phone leads with who has paid (W10.1); the stat band stays at the desk.
+const phoneLayout = usePhoneLayout();
+const canRecord = computed(() => canWrite.value || !!unref(canEnter));
+const onRecorded = () => Promise.all([charges.refresh(), refreshSummary()]);
+const payLink = computed(() => (import.meta.client ? `${window.location.origin}${buildOrgPath("/payments")}` : null));
 
 // A schedule bills one member, or homes by its audience: the demo's dues read
 // "—" in the Member column when they bill every home.
@@ -292,12 +294,9 @@ const scheduleColumns = [
   { key: "status", label: "Status", hideOnMobile: true },
   { key: "actions", label: "Actions", align: "right" as const },
 ];
-// On a phone the card hid a schedule's status, so a paused one read as live.
-const scheduleStack = computed(() =>
-  phone.value
-    ? { primary: "title", end: "status", meta: ["member", "amount", "frequency", "next_due", "actions"], bare: ["member", "amount", "frequency", "next_due", "actions"] }
-    : undefined,
-);
+// On a phone the status shows, so a paused one never reads as live. A schedule
+// has no record of its own, so Pause, Resume and Cancel stay on its row.
+const schedulePhone = { primary: "title", trailing: "amount", status: "status", meta: ["member", "actions"] };
 
 // Summary chart on the Charges tab: one bar per status filter. Tapping a bar
 // filters the table to that status; tapping it again, or Clear filter, lifts it.
@@ -330,8 +329,20 @@ const TYPE_FILTERS = [
       <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->
       <PaymentTestModeBand :org-id="selectedOrgId" />
 
-      <!-- Stats: this month, in the community's time zone. Each figure opens its rows. -->
-      <AppStatBand class="grid grid-cols-2 gap-4">
+      <!-- Phone: who has paid this period, the unpaid first (W10.1). -->
+      <PaymentWhoPaid
+        v-if="phoneLayout"
+        :org-id="selectedOrgId"
+        :summary="summary"
+        :can-remind="canWrite"
+        :can-record="canRecord"
+        :community-name="orgBalance?.name"
+        :pay-link="payLink"
+        @recorded="onRecorded"
+      />
+
+      <!-- Stats: this month, in the community's time zone. Each figure opens its rows. The desk's. -->
+      <AppStatBand v-else class="grid grid-cols-2 gap-4">
         <!-- allow-raw-button: a stat tile is a card that opens its rows, not a labelled action -->
         <button type="button" class="ios-card p-5 text-left" data-testid="figure-outstanding" @click="openFigure = 'outstanding'">
           <p class="text-xs uppercase tracking-wide t-text-muted">Outstanding</p>
@@ -461,7 +472,7 @@ const TYPE_FILTERS = [
             class="px-2 pb-2"
             :columns="activityColumns"
             :rows="recentActivity"
-            :stack="activityStack"
+            :phone="activityPhone"
             :loading="firstLoad"
             empty-title="No activity yet"
             empty-description="Money in and out will appear here as it happens."
@@ -499,7 +510,7 @@ const TYPE_FILTERS = [
         v-else-if="tab === 'charges'"
         :resource="charges"
         :columns="chargeColumns"
-        :stack="chargeStack"
+        :phone="chargePhone"
         :filter-labels="{ type: (v: string) => TYPE_FILTERS.find((o) => o.value === v)?.label }"
         :noun="{ one: 'charge', other: 'charges' }"
         :can-create="canWrite"
@@ -614,7 +625,7 @@ const TYPE_FILTERS = [
         <div class="ios-card overflow-hidden px-2 pb-2">
           <AppDataTable
             :columns="scheduleColumns"
-            :stack="scheduleStack"
+            :phone="schedulePhone"
             :rows="schedules || []"
             empty-title="No recurring charges"
             empty-description="Set a charge to repeat and it will bill on its own from here."
