@@ -3,6 +3,7 @@ import { toast } from "vue-sonner";
 import { useDropZone } from "@vueuse/core";
 import type { HoaDocumentCategory } from "#core/types/directus";
 import { failureReason } from "#core/shared/failure-reason";
+import { FILE_TOO_BIG, PHOTO_UPLOAD_MAX_BYTES } from "#core/app/utils/photo-upload";
 
 interface QueuedFile {
   id: string;
@@ -84,7 +85,13 @@ const generateTitle = (filename: string): string => {
 /**
  * Add files to the upload queue
  */
-const addFilesToQueue = (files: File[]) => {
+const addFilesToQueue = (picked: File[]) => {
+  // One upload is one Vercel request (4.5 MB): a file over 4 MB is refused here, not at the host.
+  const tooBig = picked.filter((f) => f.size > PHOTO_UPLOAD_MAX_BYTES);
+  for (const f of tooBig.slice(0, 3)) toast.error(`${f.name}: ${FILE_TOO_BIG}`);
+  if (tooBig.length > 3) toast.error(`${tooBig.length - 3} more files are over 4 MB.`);
+  const files = picked.filter((f) => f.size <= PHOTO_UPLOAD_MAX_BYTES);
+  if (!files.length) return;
   const newFiles: QueuedFile[] = files.map((file) => ({
     id: crypto.randomUUID(),
     file,
@@ -442,7 +449,7 @@ const allComplete = computed(
           </p>
         </div>
 
-        <p class="text-xs t-text-muted">PDF, Word, Excel files accepted</p>
+        <p class="text-xs t-text-muted">PDF, Word, Excel files accepted, 4 MB each</p>
       </div>
 
       <input

@@ -10,12 +10,13 @@
  * On a phone the file is a native file input (no drop zone) whose `accept`
  * also takes images, so a photo of a paper notice can be uploaded as it is.
  * The upload passes a Vercel function (4.5 MB a request), so a photo over
- * 4 MB, or a HEIC, is redrawn as a JPEG that fits first (fitPhoto).
+ * 4 MB, or a HEIC, is redrawn as a JPEG that fits first, and any other file
+ * over 4 MB is refused before it is sent (fitForUpload).
  */
 import { toast } from "vue-sonner";
 import { useDropZone } from "@vueuse/core";
 import type { HoaDocumentCategory } from "#core/types/directus";
-import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto, isPhoto, needsFit } from "#core/app/utils/photo-upload";
+import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 
 const props = defineProps<{
   /** The folder to upload into; the org's root folder when empty. */
@@ -133,23 +134,17 @@ const dropZoneRef = ref<HTMLElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 const PHOTO_FIT = { maxBytes: PHOTO_UPLOAD_MAX_BYTES, types: WEB_PHOTO_TYPES };
-/** A photo being redrawn to fit (fitPhoto). */
+/** A photo being redrawn to fit (fitForUpload). */
 const preparing = ref(false);
 
 async function takeFile(picked: File) {
-  let file = picked;
-  if (needsFit(picked, PHOTO_FIT)) {
-    preparing.value = true;
-    try {
-      file = (await fitPhoto(picked, PHOTO_FIT)).file;
-    } finally {
-      preparing.value = false;
-    }
-    if (isPhoto(file) && file.size > PHOTO_UPLOAD_MAX_BYTES) {
-      toast.error("That photo is over 4 MB. Save a smaller copy and try again.");
-      return;
-    }
+  // A photo over 4 MB is redrawn to fit; any other file over it is refused here.
+  const out = await fitForUpload(picked, { ...PHOTO_FIT, preparing });
+  if (out.error) {
+    toast.error(out.error);
+    return;
   }
+  const file = out.file;
   form.file = file;
   if (!form.title) form.title = picked.name.replace(/\.[^/.]+$/, "");
   toast.success(`File "${file.name}" ready to upload`);
@@ -368,7 +363,7 @@ const handleSubmit = async () => {
           </div>
 
           <p class="text-xs t-text-muted mt-2">
-            Accepted: PDF, Word, Excel
+            Accepted: PDF, Word, Excel, 4 MB each
           </p>
         </div>
 
