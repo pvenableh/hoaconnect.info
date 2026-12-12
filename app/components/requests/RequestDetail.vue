@@ -404,7 +404,6 @@ const doPromote = async () => {
           :key="t.to"
           size="sm"
           variant="outline"
-          class="rounded-md"
           :disabled="transitioning"
           @click="doTransition(t.to, t.label)"
         >
@@ -422,7 +421,6 @@ const doPromote = async () => {
           <AppButton
             size="sm"
             variant="outline"
-            class="rounded-md"
             data-testid="toggle-discussion"
             :aria-expanded="showDiscussion"
             @click="showDiscussion = !showDiscussion"
@@ -431,7 +429,7 @@ const doPromote = async () => {
             {{ showDiscussion ? "Hide discussion" : "Discussion" }}
           </AppButton>
           <NuxtLink :to="buildOrgPath(`/admin/channels/${linkedChannel.slug}`)">
-            <AppButton size="sm" variant="ghost" class="rounded-md t-text-muted" title="Open in Channels">
+            <AppButton size="icon-sm" variant="ghost" class="t-text-muted" title="Open in Channels">
               <Icon name="lucide:external-link" class="w-3.5 h-3.5" />
               <span class="sr-only">Open in Channels</span>
             </AppButton>
@@ -441,7 +439,6 @@ const doPromote = async () => {
           v-else
           size="sm"
           variant="outline"
-          class="rounded-md"
           :disabled="spawningChannel"
           data-testid="start-channel"
           @click="showSpawnDialog = true"
@@ -453,7 +450,6 @@ const doPromote = async () => {
         <AppButton
           size="sm"
           variant="outline"
-          class="rounded-md"
           :disabled="spawningTask"
           @click="spawnTask"
         >
@@ -488,7 +484,7 @@ const doPromote = async () => {
         class="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t t-border"
       >
         <NuxtLink v-if="linkedProject" :to="buildOrgPath(`/admin/projects/${linkedProject.id}`)">
-          <AppButton size="sm" variant="outline" class="rounded-md">
+          <AppButton size="sm" variant="outline">
             <Icon name="lucide:kanban-square" class="w-3.5 h-3.5 mr-1" />
             {{ linkedProject.title || "View project" }}
           </AppButton>
@@ -497,7 +493,6 @@ const doPromote = async () => {
           v-else
           size="sm"
           variant="outline"
-          class="rounded-md"
           :disabled="promoting"
           @click="doPromote"
         >

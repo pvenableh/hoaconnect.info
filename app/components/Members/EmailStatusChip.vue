@@ -57,6 +57,7 @@ async function onClear(what: "bounced" | "opt_out") {
 
 <template>
   <span v-if="status && (status.bounced || status.optedOut)" class="inline-flex flex-wrap items-center gap-1" data-email-status>
+    <!-- allow-raw-button: a status chip that clears on click -->
     <button
       v-if="status.bounced"
       type="button"
@@ -68,6 +69,7 @@ async function onClear(what: "bounced" | "opt_out") {
       <Icon name="lucide:mail-x" class="w-3 h-3" />
       Bounced
     </button>
+    <!-- allow-raw-button: a status chip that clears on click -->
     <button
       v-if="status.optedOut"
       type="button"
@@ -88,7 +90,7 @@ async function onClear(what: "bounced" | "opt_out") {
   align-items: center;
   gap: 0.25rem;
   padding: 0.0625rem 0.5rem;
-  border-radius: 6px; /* calm shell: a status chip is not a pill */
+  border-radius: 6px; /* allow-shape: a status chip that clears on click; status is not a capsule */
   font-size: 0.6875rem;
   font-weight: 500;
   line-height: 1.25rem;

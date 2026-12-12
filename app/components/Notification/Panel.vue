@@ -181,6 +181,7 @@ const getTypeLabel = (type: string) => {
         <h3 class="font-semibold t-text">Notifications</h3>
       </div>
       <div class="flex items-center gap-3">
+        <!-- allow-raw-button: a text link in the panel header -->
         <button
           v-if="getUnseenCount > 0 && view === 'inbox'"
           @click="handleMarkAllAsRead"
@@ -188,15 +189,17 @@ const getTypeLabel = (type: string) => {
         >
           Mark all as read
         </button>
-        <button
+        <AppButton
+          variant="ghost"
+          size="icon-sm"
+          class="size-6 t-text-muted"
           v-if="hasArchive"
           @click="togglePrefs"
-          class="t-text-muted hover:t-text transition-colors"
           :aria-label="showPrefs ? 'Close notification settings' : 'Notification settings'"
           :aria-pressed="showPrefs"
         >
           <Icon :name="showPrefs ? 'lucide:x' : 'lucide:settings-2'" class="w-4 h-4" />
-        </button>
+        </AppButton>
       </div>
     </div>
 
@@ -230,11 +233,13 @@ const getTypeLabel = (type: string) => {
          a real, cross-device list rather than whatever this browser
          remembered. -->
     <div v-if="hasArchive" class="flex gap-1 px-3 pt-2">
+      <!-- allow-raw-button: an Unread / Earlier view switch -->
+      <!-- allow-pill: a view switch is a button, not a status pill -->
       <button
         v-for="mode in (['inbox', 'archive'] as const)"
         :key="mode"
         @click="view = mode"
-        class="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
+        class="px-3 py-1.5 text-xs font-medium rounded-full transition-colors"
         :class="view === mode ? 't-bg-subtle t-text' : 't-text-muted hover:t-text'"
       >
         {{ mode === 'inbox' ? 'Unread' : 'Earlier' }}
@@ -246,6 +251,7 @@ const getTypeLabel = (type: string) => {
 
     <!-- Filter Chips (horizontally scrollable) -->
     <div class="flex gap-1.5 overflow-x-auto px-3 py-2 border-b t-border-divider no-scrollbar">
+      <!-- allow-raw-button: a filter chip -->
       <button
         v-for="tab in tabs"
         :key="tab.key"
@@ -294,6 +300,7 @@ const getTypeLabel = (type: string) => {
             {{ group.label }}
           </p>
           <div class="divide-y t-border-divider">
+            <!-- allow-raw-button: a whole notification row -->
             <button
               v-for="(notification, ii) in group.items"
               :key="notification.id"
@@ -368,6 +375,7 @@ const getTypeLabel = (type: string) => {
         </section>
 
         <div v-if="view === 'archive' && archivedHasMore" class="px-4 py-3 text-center">
+          <!-- allow-raw-button: a text link at the foot of the list -->
           <button
             class="text-xs t-text-secondary hover:t-text transition-colors disabled:opacity-50"
             :disabled="isLoadingArchived"

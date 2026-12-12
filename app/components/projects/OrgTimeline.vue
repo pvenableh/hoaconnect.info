@@ -155,6 +155,7 @@ watch([lanes, pending], async () => {
         <!-- Labels -->
         <div class="shrink-0 border-r border-[var(--theme-border-light)]" :style="{ width: LABEL_W + 'px' }">
           <div class="h-7 border-b border-[var(--theme-border-light)]" />
+          <!-- allow-raw-button: a whole-row label that opens the project -->
           <button
             v-for="l in lanes"
             :key="l.p.id"
@@ -204,6 +205,7 @@ watch([lanes, pending], async () => {
                   @click="emit('open', l.p.id)"
                 />
                 <!-- stations -->
+                <!-- allow-raw-button: a timeline station, the chart's data mark -->
                 <button
                   v-for="s in l.stations"
                   :key="s.id"

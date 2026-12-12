@@ -107,7 +107,6 @@ function openRoute() {
           <AppButton
             v-if="aiNoticesOn && item.notice?.proposedAction"
             size="sm"
-            class="rounded-md"
             :disabled="proposingId === item.notice.id"
             :title="item.notice.proposedAction.title"
             @click="emit('propose', item.notice.id)"
@@ -120,38 +119,42 @@ function openRoute() {
             Propose
           </AppButton>
           <NuxtLink v-else-if="item.route" :to="buildOrgPath(item.route)">
-            <AppButton variant="outline" size="sm" class="rounded-md">
+            <AppButton variant="outline" size="sm">
               {{ item.routeLabel || "Open" }}
             </AppButton>
           </NuxtLink>
-          <button
+          <AppButton
+            variant="ghost"
+            size="icon-sm"
+            class="size-7 t-text-muted"
             type="button"
-            class="p-1.5 rounded-md t-text-muted hover:t-text transition-colors"
             :title="`Dismiss “${item.title}”`"
             :aria-label="`Dismiss ${item.title}`"
             @click="emit('dismiss', item.notice!.id)"
           >
             <Icon name="i-lucide-x" class="w-3.5 h-3.5" />
-          </button>
+          </AppButton>
         </template>
 
         <template v-else-if="item.kind === 'channel'">
-          <AppButton variant="outline" size="sm" class="rounded-md" @click="openRoute">
+          <AppButton variant="outline" size="sm" @click="openRoute">
             {{ item.routeLabel || "Open" }}
           </AppButton>
         </template>
 
         <!-- Know rows ask nothing: a quiet open, and that is all. -->
         <template v-else-if="item.route">
-          <button
+          <AppButton
+            variant="ghost"
+            size="icon-sm"
+            class="size-7 t-text-muted"
             type="button"
-            class="p-1.5 rounded-md t-text-muted hover:t-text transition-colors"
             :title="item.routeLabel || 'Open'"
             :aria-label="item.routeLabel || 'Open'"
             @click="openRoute"
           >
             <Icon name="i-lucide-arrow-right" class="w-4 h-4" />
-          </button>
+          </AppButton>
         </template>
       </div>
     </div>

@@ -256,16 +256,18 @@ watch(isOpen, (open) => {
               class="text-xs font-medium px-2 py-0.5 rounded-md t-bg-subtle t-text-muted capitalize"
               >{{ m.role || "member" }}</span
             >
-            <button
+            <AppButton
+              variant="ghost"
+              size="icon"
+              class="size-11 md:size-8 t-bg-subtle hover:opacity-80 disabled:opacity-40"
               v-if="canManage"
-              class="inline-flex items-center justify-center size-11 md:size-8 rounded-md t-bg-subtle hover:opacity-80 disabled:opacity-40"
               :disabled="busyUser === (m.user?.id || m.id)"
               title="Remove from channel"
               :aria-label="`Remove ${displayName(m.user)} from channel`"
               @click="removeMember(m)"
             >
               <Icon name="lucide:x" class="w-4 h-4" />
-            </button>
+            </AppButton>
           </div>
         </div>
         <p v-if="!loading && !members.length" class="text-sm t-text-muted py-4 text-center">
@@ -277,6 +279,8 @@ watch(isOpen, (open) => {
       <div v-if="canManage" class="border-t t-border pt-3 space-y-2">
         <AppInput v-model="query" placeholder="Search members to add…" />
         <div class="space-y-1 md:max-h-48 md:overflow-y-auto">
+          <!-- allow-shape: a member row in the invite picker -->
+          <!-- allow-raw-button: a member row in the invite picker -->
           <button
             v-for="om in invitable"
             :key="om.id"

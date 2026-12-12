@@ -95,14 +95,7 @@ async function removeVendor(v: ProjectVendor) {
   <div>
     <div class="flex items-center justify-between mb-2">
       <p class="text-sm font-semibold t-text-secondary">Vendors</p>
-      <button
-        v-if="canWrite && !adding"
-        type="button"
-        class="text-xs t-text-accent hover:opacity-80 inline-flex items-center gap-1"
-        @click="startAdd"
-      >
-        <Icon name="lucide:plus" class="w-3.5 h-3.5" />Add
-      </button>
+      <ActionButton v-if="canWrite && !adding" icon="lucide:plus" @click="startAdd">Add</ActionButton>
     </div>
 
     <div v-if="!current.length && !adding" class="text-sm t-text-muted">No vendors assigned.</div>
@@ -116,16 +109,15 @@ async function removeVendor(v: ProjectVendor) {
         <Icon name="lucide:storefront" class="w-3.5 h-3.5 t-text-muted" />
         <span class="t-text">{{ vendorName(v) }}</span>
         <span v-if="v.role" class="text-xs t-text-muted">· {{ v.role }}</span>
-        <button
+        <ActionButton
           v-if="canWrite"
-          type="button"
-          class="p-0.5 rounded-md hover:t-bg-elevated"
+          size="xs"
+          class="-my-0.5"
           :disabled="saving"
-          aria-label="Remove vendor"
+          title="Remove vendor"
+          icon="lucide:x"
           @click="removeVendor(v)"
-        >
-          <Icon name="lucide:x" class="w-3 h-3 t-text-muted" />
-        </button>
+        />
       </span>
     </div>
 
@@ -136,8 +128,8 @@ async function removeVendor(v: ProjectVendor) {
         <option v-for="d in available" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
       <input v-model="pickRole" type="text" placeholder="Role (optional)" class="t-input rounded-lg px-2.5 py-1.5 text-sm" />
-      <AppButton size="sm" class="rounded-md" :disabled="!pickVendor || saving" @click="addVendor">Add</AppButton>
-      <AppButton size="sm" variant="ghost" class="rounded-md" @click="adding = false">Cancel</AppButton>
+      <AppButton size="sm" :disabled="!pickVendor || saving" @click="addVendor">Add</AppButton>
+      <AppButton size="sm" variant="ghost" @click="adding = false">Cancel</AppButton>
       <NuxtLink
         v-if="!available.length && directory.length === 0"
         :to="buildOrgPath('/vendors')"

@@ -386,7 +386,7 @@ const markName = (m: CanvasMark) => m.title || m.label || "Space";
 .space-map__cell {
   height: 2.75rem;
   min-width: 2.75rem;
-  border-radius: 0.5rem;
+  border-radius: 0.5rem; /* allow-shape: a plan grid cell, like a calendar cell */
   display: flex;
   align-items: center;
   justify-content: center;

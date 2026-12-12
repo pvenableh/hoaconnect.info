@@ -51,49 +51,64 @@ function onVarUpdate(key: string, value: any) {
       <span class="text-sm font-medium t-text truncate flex-1">{{ canvasBlock.block.name }}</span>
 
       <div class="flex items-center gap-0.5 shrink-0">
-        <button
+        <AppButton
+          variant="ghost"
+          size="icon-sm"
+          class="size-7 hover:t-bg-subtle disabled:opacity-30 t-text-secondary"
           type="button"
-          class="p-1.5 rounded-md hover:t-bg-subtle disabled:opacity-30 t-text-secondary"
           :disabled="isFirst"
           title="Move up"
+          aria-label="Move up"
           @click="emit('move', { id: canvasBlock.instanceId, direction: 'up' })"
         >
           <Icon name="lucide:chevron-up" class="w-4 h-4" />
-        </button>
-        <button
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="icon-sm"
+          class="size-7 hover:t-bg-subtle disabled:opacity-30 t-text-secondary"
           type="button"
-          class="p-1.5 rounded-md hover:t-bg-subtle disabled:opacity-30 t-text-secondary"
           :disabled="isLast"
           title="Move down"
+          aria-label="Move down"
           @click="emit('move', { id: canvasBlock.instanceId, direction: 'down' })"
         >
           <Icon name="lucide:chevron-down" class="w-4 h-4" />
-        </button>
-        <button
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="icon-sm"
+          class="size-7 hover:t-bg-subtle t-text-secondary"
           type="button"
-          class="p-1.5 rounded-md hover:t-bg-subtle t-text-secondary"
           title="Duplicate"
+          aria-label="Duplicate"
           @click="emit('duplicate', canvasBlock.instanceId)"
         >
           <Icon name="lucide:copy" class="w-4 h-4" />
-        </button>
-        <button
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="icon-sm"
+          class="size-7 hover:t-bg-subtle"
           type="button"
-          class="p-1.5 rounded-md hover:t-bg-subtle"
           :class="editing ? 'text-primary' : 't-text-secondary'"
           title="Edit content"
+          aria-label="Edit content"
           @click="editing = !editing"
         >
           <Icon name="lucide:pencil" class="w-4 h-4" />
-        </button>
-        <button
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="icon-sm"
+          class="size-7 hover:bg-red-50 hover:text-red-600 t-text-secondary dark:hover:bg-red-500/10"
           type="button"
-          class="p-1.5 rounded-md hover:bg-red-50 hover:text-red-600 t-text-secondary dark:hover:bg-red-500/10"
           title="Remove"
+          aria-label="Remove"
           @click="emit('remove', canvasBlock.instanceId)"
         >
           <Icon name="lucide:trash-2" class="w-4 h-4" />
-        </button>
+        </AppButton>
       </div>
     </div>
 

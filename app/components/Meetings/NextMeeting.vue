@@ -70,7 +70,7 @@ const remindable = computed(() => props.remind && canRemind(props.meeting));
       </p>
 
       <div v-if="remindable" class="flex flex-col gap-2 sm:flex-row">
-        <AppButton variant="outline" class="rounded-md w-full sm:w-auto" data-testid="next-meeting-remind" @click="emit('remind')">
+        <AppButton variant="outline" class="w-full sm:w-auto" data-testid="next-meeting-remind" @click="emit('remind')">
           <Icon name="lucide:bell-ring" class="size-4 mr-1.5" aria-hidden="true" />
           Send Reminder
         </AppButton>

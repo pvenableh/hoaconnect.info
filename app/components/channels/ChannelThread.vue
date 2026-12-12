@@ -684,14 +684,16 @@ onBeforeUnmount(() => {
 
         <!-- In-channel search -->
         <div v-if="currentChannel" class="relative">
-          <button
-            class="inline-flex items-center justify-center size-11 md:size-9 rounded-md t-bg-subtle hover:opacity-80"
+          <AppButton
+            variant="ghost"
+            size="icon"
+            class="size-11 md:size-9 t-bg-subtle hover:opacity-80"
             title="Search this channel"
             aria-label="Search this channel"
             @click="toggleSearch"
           >
             <Icon name="lucide:search" class="w-4 h-4" />
-          </button>
+          </AppButton>
           <!-- allow-glass-chrome: a popover over the thread -->
           <div
             v-if="showSearch"
@@ -701,6 +703,8 @@ onBeforeUnmount(() => {
             <div class="mt-2 max-h-72 overflow-y-auto">
               <div v-if="searching" class="py-4 flex justify-center"><div class="spinner-ios" /></div>
               <template v-else-if="searchResults.length">
+                <!-- allow-shape: a search result row -->
+                <!-- allow-raw-button: a search result row -->
                 <button
                   v-for="r in searchResults"
                   :key="r.id"
@@ -733,16 +737,18 @@ onBeforeUnmount(() => {
           <span v-if="here.length > 4" class="pl-3 text-xs t-text-muted">+{{ here.length - 4 }}</span>
         </div>
 
-        <button
+        <AppButton
+          variant="ghost"
+          size="icon"
+          class="size-11 md:size-9 t-bg-subtle hover:opacity-80"
           v-if="currentChannel"
-          class="inline-flex items-center justify-center size-11 md:size-9 rounded-md t-bg-subtle hover:opacity-80"
           title="Channel members"
           aria-label="Channel members"
           data-testid="channel-members-open"
           @click="showMembers = true"
         >
           <Icon name="lucide:users" class="w-4 h-4" />
-        </button>
+        </AppButton>
 
         <DropdownMenu v-if="currentChannel && canManageMembers">
           <DropdownMenuTrigger
@@ -886,6 +892,7 @@ onBeforeUnmount(() => {
             <!-- Pending attachments -->
             <div v-if="messageAttachments.length" class="mt-2" data-testid="channel-composer-attachments">
               <ChannelsChannelAttachments :ids="messageAttachments" />
+              <!-- allow-raw-button: a text link under the pending attachments -->
               <button
                 class="mt-1 text-xs t-text-muted hover:t-text"
                 @click="messageAttachments = []"

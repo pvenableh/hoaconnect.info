@@ -31,15 +31,16 @@ async function onInstall() {
     role="region"
     aria-label="Install HOA Connect"
   >
-    <button
-      type="button"
-      class="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full t-text-secondary hover:t-bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <AppButton
+      variant="ghost"
+      size="icon-sm"
+      class="absolute right-3 top-3 t-text-secondary"
       aria-label="Dismiss"
       data-testid="install-card-dismiss"
       @click="dismiss"
     >
       <Icon name="i-lucide-x" class="h-4 w-4" />
-    </button>
+    </AppButton>
 
     <div class="flex items-start gap-4 pr-8">
       <span class="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl t-bg-subtle">

@@ -118,11 +118,10 @@ async function send() {
       <p v-if="problem" role="alert" class="text-sm text-destructive" data-testid="meeting-reminder-problem">{{ problem }}</p>
 
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
+        <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
         <AppButton
           v-if="!blocked"
           type="submit"
-          class="rounded-md"
           :disabled="busy || loading || !count"
           data-testid="meeting-reminder-send"
         >

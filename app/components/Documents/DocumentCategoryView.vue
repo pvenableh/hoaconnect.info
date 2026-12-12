@@ -420,6 +420,7 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
                 </p>
               </div>
             </div>
+            <!-- allow-raw-button: a text link in the category header -->
             <button
               v-if="documentsByCategory.uncategorized?.length > 0"
               @click="selectAllInCategory('uncategorized')"
@@ -486,13 +487,9 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
               </div>
 
               <!-- Actions -->
-              <button
-                @click.stop="downloadDocument(doc)"
-                class="p-1 rounded hover:t-bg-subtle transition-colors"
-                title="Download"
-              >
-                <Icon name="heroicons:arrow-down-tray" class="h-4 w-4 t-text-muted" />
-              </button>
+              <ActionButton size="xs" title="Download" @click.stop="downloadDocument(doc)">
+                <template #icon><Icon name="heroicons:arrow-down-tray" class="h-4 w-4" /></template>
+              </ActionButton>
             </div>
           </div>
 
@@ -531,6 +528,7 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
                 </p>
               </div>
             </div>
+            <!-- allow-raw-button: a text link in the category header -->
             <button
               v-if="documentsByCategory[category.id]?.length > 0"
               @click="selectAllInCategory(category.id)"
@@ -597,13 +595,9 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
               </div>
 
               <!-- Actions -->
-              <button
-                @click.stop="downloadDocument(doc)"
-                class="p-1 rounded hover:t-bg-subtle transition-colors"
-                title="Download"
-              >
-                <Icon name="heroicons:arrow-down-tray" class="h-4 w-4 t-text-muted" />
-              </button>
+              <ActionButton size="xs" title="Download" @click.stop="downloadDocument(doc)">
+                <template #icon><Icon name="heroicons:arrow-down-tray" class="h-4 w-4" /></template>
+              </ActionButton>
             </div>
           </div>
 

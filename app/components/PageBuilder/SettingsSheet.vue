@@ -166,6 +166,8 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
       <div class="grid gap-1.5">
         <Label>Who sees it</Label>
         <div class="grid gap-1.5" role="radiogroup" aria-label="Who sees it">
+          <!-- allow-shape: a choice card in a radio group -->
+          <!-- allow-raw-button: a choice card in a radio group -->
           <button
             v-for="v in PAGE_VISIBILITIES"
             :key="v"
@@ -208,6 +210,8 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
       <div class="grid gap-1.5">
         <Label>Where it's offered</Label>
         <div class="grid gap-1.5" role="radiogroup" aria-label="Where it's offered">
+          <!-- allow-shape: a choice card in a radio group -->
+          <!-- allow-raw-button: a choice card in a radio group -->
           <button
             v-for="s in PAGE_NAV_SLOTS"
             :key="s"
@@ -237,11 +241,12 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
           <AppInput id="page-icon" v-model="d.navIcon" placeholder="file-text" />
         </div>
         <div class="flex flex-wrap gap-1.5">
+          <!-- allow-raw-button: an icon picker swatch, already a circle -->
           <button
             v-for="ic in ICONS"
             :key="ic"
             type="button"
-            class="size-8 rounded-md border flex items-center justify-center transition-colors"
+            class="size-8 rounded-full border flex items-center justify-center transition-colors"
             :class="d.navIcon === ic ? 't-border-accent t-text-accent' : 't-border t-text-muted hover:t-bg-subtle'"
             :title="ic"
             :aria-label="`Icon ${ic}`"

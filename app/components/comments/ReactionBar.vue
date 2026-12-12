@@ -35,6 +35,7 @@ const onToggle = async (emoji: string) => {
 <template>
   <div class="flex flex-wrap items-center gap-1.5">
     <!-- Existing reaction chips -->
+    <!-- allow-raw-button: a reaction chip, already a capsule -->
     <button
       v-for="r in aggregated"
       :key="r.emoji"
@@ -54,6 +55,7 @@ const onToggle = async (emoji: string) => {
 
     <!-- Add reaction -->
     <div v-if="mayReact" class="relative">
+      <!-- allow-raw-button: the add-reaction chip, already a circle -->
       <button
         type="button"
         @click="showPicker = !showPicker"
@@ -67,6 +69,7 @@ const onToggle = async (emoji: string) => {
         v-if="showPicker"
         class="absolute bottom-full left-0 mb-1 z-20 flex items-center gap-1 p-1.5 rounded-full t-bg-elevated shadow-lg ring-1 ring-[var(--theme-border-primary)]"
       >
+        <!-- allow-raw-button: an emoji choice in the picker, already a circle -->
         <button
           v-for="emoji in QUICK_EMOJI"
           :key="emoji"

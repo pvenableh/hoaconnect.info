@@ -304,10 +304,10 @@ const fmtDate = (v?: string | null) =>
         <p v-else class="type-body t-text-muted py-2">No additional text for this entry.</p>
       </div>
       <template v-if="canManage && openRule" #footer>
-        <AppButton type="button" variant="ghost" class="rounded-md text-destructive" @click="deleteFromSheet(openRule)">
+        <AppButton type="button" variant="ghost" class="text-destructive" @click="deleteFromSheet(openRule)">
           <Icon name="lucide:trash-2" class="w-4 h-4 mr-1.5" /> Delete
         </AppButton>
-        <AppButton type="button" variant="outline" class="rounded-md" @click="editFromSheet(openRule)">
+        <AppButton type="button" variant="outline" @click="editFromSheet(openRule)">
           <Icon name="lucide:pencil" class="w-4 h-4 mr-1.5" /> Edit
         </AppButton>
       </template>
@@ -379,8 +379,8 @@ const fmtDate = (v?: string | null) =>
           </div>
         </form>
         <template #footer>
-          <AppButton type="button" variant="ghost" class="rounded-md" @click="showEditor = false">Cancel</AppButton>
-          <AppButton type="submit" form="rule-editor-form" class="rounded-md" :disabled="saving">
+          <AppButton type="button" variant="ghost" @click="showEditor = false">Cancel</AppButton>
+          <AppButton type="submit" form="rule-editor-form" :disabled="saving">
             <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
             {{ form.id ? "Save" : "Publish" }}
           </AppButton>

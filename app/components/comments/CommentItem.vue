@@ -227,6 +227,7 @@ const onDelete = async () => {
           :target-id="comment.id"
           :can-react="canReact"
         />
+        <!-- allow-raw-button: a text link in the comment footer -->
         <button
           v-if="canReply && !postingPaused"
           type="button"
@@ -235,6 +236,7 @@ const onDelete = async () => {
         >
           Reply
         </button>
+        <!-- allow-raw-button: a text link in the comment footer -->
         <button
           v-if="mine && !postingPaused"
           type="button"
@@ -243,6 +245,7 @@ const onDelete = async () => {
         >
           Edit
         </button>
+        <!-- allow-raw-button: a text link in the comment footer -->
         <button
           v-if="mine"
           type="button"
@@ -251,6 +254,7 @@ const onDelete = async () => {
         >
           Delete
         </button>
+        <!-- allow-raw-button: a text link in the comment footer -->
         <button
           v-if="!mine && user?.id && !postingPaused"
           type="button"
@@ -259,6 +263,7 @@ const onDelete = async () => {
         >
           Report
         </button>
+        <!-- allow-raw-button: a text link in the comment footer -->
         <button
           v-if="canModerate && !comment.is_hidden"
           type="button"
@@ -267,6 +272,7 @@ const onDelete = async () => {
         >
           <Icon name="lucide:eye-off" class="w-3 h-3" /> Hide
         </button>
+        <!-- allow-raw-button: a text link in the comment footer -->
         <button
           v-if="canModerate && comment.is_hidden"
           type="button"

@@ -137,6 +137,7 @@ const notVotingNote = computed(() => {
         </h3>
         <p v-if="current.description" class="text-sm t-text-secondary mt-1">{{ current.description }}</p>
       </div>
+      <!-- allow-raw-button: a text link beside the poll title -->
       <button
         v-if="canManage && (!isClosed || !isBallot)"
         type="button"
@@ -159,6 +160,8 @@ const notVotingNote = computed(() => {
 
     <!-- Options -->
     <div class="mt-4 space-y-2">
+      <!-- allow-shape: a poll option row with its result fill -->
+      <!-- allow-raw-button: a poll option row with its result fill -->
       <button
         v-for="opt in current.options"
         :key="opt.key"

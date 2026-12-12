@@ -54,6 +54,7 @@ async function onToggle() {
     <div v-if="loading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
     <div v-else-if="task" class="space-y-5">
+      <!-- allow-raw-button: a full-width check row for the task -->
       <button
         type="button"
         class="flex items-center gap-3 w-full text-left"

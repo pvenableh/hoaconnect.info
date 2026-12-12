@@ -179,7 +179,6 @@ const setStatus = async (id: string, status: string) => {
               v-if="!isHandled(lead)"
               size="sm"
               variant="outline"
-              class="rounded-md"
               :disabled="busy === lead.id"
               data-testid="lead-desk-handled"
               @click="setStatus(lead.id, 'resolved')"
@@ -191,7 +190,6 @@ const setStatus = async (id: string, status: string) => {
               v-else
               size="sm"
               variant="ghost"
-              class="rounded-md"
               :disabled="busy === lead.id"
               @click="setStatus(lead.id, 'open')"
             >

@@ -50,13 +50,15 @@ const topicModel = computed({
     <h2 class="t-overline mb-3">On the agenda</h2>
 
     <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Session subject">
+      <!-- allow-raw-button: a single-choice subject chip, not an action -->
+      <!-- allow-pill: a choice chip is a button, not a status pill -->
       <button
         v-for="s in SUBJECTS"
         :key="s.value || 'all'"
         type="button"
         role="radio"
         :aria-checked="subject === s.value"
-        class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ios-press transition-colors"
+        class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ios-press transition-colors"
         :class="
           subject === s.value
             ? 't-bg-accent text-primary-foreground'
@@ -91,6 +93,7 @@ const topicModel = computed({
       <span v-if="cached">
         This briefing was already written, so reopening it cost nothing.
       </span>
+      <!-- allow-raw-button: a text link inside the sentence about the cached briefing -->
       <button
         type="button"
         class="inline-flex items-center gap-1 underline underline-offset-2 hover:t-text disabled:opacity-50"

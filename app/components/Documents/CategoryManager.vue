@@ -348,6 +348,7 @@ async function createAllPredefinedCategories() {
       </div>
 
       <AppGroupedList>
+        <!-- allow-raw-button: a grouped-list row -->
         <button
           v-for="template in availablePredefinedCategories"
           :key="template.slug"
@@ -401,6 +402,8 @@ async function createAllPredefinedCategories() {
         <div class="grid gap-2">
           <Label>Icon</Label>
           <div class="flex flex-wrap gap-2">
+            <!-- allow-shape: an icon picker tile -->
+            <!-- allow-raw-button: an icon picker tile -->
             <button
               v-for="icon in availableIcons"
               :key="icon.name"

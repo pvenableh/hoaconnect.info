@@ -168,7 +168,7 @@ const day = (d: string) => {
         size="sm"
       >
         <template #actions>
-          <AppButton variant="outline" size="sm" class="rounded-md" @click="showAll">Show All</AppButton>
+          <AppButton variant="outline" size="sm" @click="showAll">Show All</AppButton>
         </template>
       </AppEmptyState>
 

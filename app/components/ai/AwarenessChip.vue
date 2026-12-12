@@ -17,6 +17,7 @@ const focusLabel = computed(() => {
 
 <template>
   <div v-if="knowledge.length" class="border-b t-border shrink-0">
+    <!-- allow-raw-button: a full-width disclosure row -->
     <button
       type="button"
       class="w-full flex items-center gap-2 px-4 py-2 t-bg-subtle hover:t-bg text-left transition-colors"
@@ -32,6 +33,8 @@ const focusLabel = computed(() => {
 
     <Transition name="ai-fade">
       <div v-if="open" class="px-3 pb-2.5 pt-1 space-y-1 t-bg-subtle">
+        <!-- allow-shape: a source toggle row -->
+        <!-- allow-raw-button: a source toggle row -->
         <button
           v-for="k in knowledge"
           :key="k.key"

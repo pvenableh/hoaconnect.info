@@ -247,6 +247,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             <!-- Header -->
             <div class="flex items-center justify-between px-4 h-14 border-b t-border shrink-0">
               <div class="flex items-center gap-2 min-w-0">
+                <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
                   v-if="view !== 'chat'"
                   class="header-pill"
@@ -260,6 +261,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               </div>
               <div class="flex items-center gap-1.5">
                 <!-- Wallet meter -->
+                <!-- allow-raw-button: a credit balance chip, already a capsule -->
                 <button
                   v-if="summary && summary.aiConfigured"
                   type="button"
@@ -271,9 +273,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   <Icon name="i-lucide-sparkles" class="w-3.5 h-3.5" />
                   {{ formatCredits(summary.balanceCredits) }}
                 </button>
+                <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button class="header-pill" title="New chat" @click="newChat">
                   <Icon name="lucide:plus" class="w-4 h-4" />
                 </button>
+                <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
                   class="header-pill relative"
                   title="Review AI actions"
@@ -287,9 +291,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     {{ aiActions.pendingCount.value > 9 ? "9+" : aiActions.pendingCount.value }}
                   </span>
                 </button>
+                <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button class="header-pill" title="History" @click="view = view === 'list' ? 'chat' : 'list'">
                   <Icon name="lucide:history" class="w-4 h-4" />
                 </button>
+                <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button class="header-pill" title="Close" @click="close">
                   <Icon name="lucide:x" class="w-4 h-4" />
                 </button>
@@ -316,6 +322,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
             <!-- Conversation list -->
             <div v-else-if="view === 'list'" key="list" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
+              <!-- allow-shape: the new-conversation row at the head of the list -->
+              <!-- allow-raw-button: the new-conversation row at the head of the list -->
               <button
                 class="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-sm t-text hover:t-bg-subtle"
                 @click="newChat"
@@ -326,6 +334,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               <div v-if="!chat.conversations.value.length" class="px-3 py-6 text-center text-sm t-text-muted">
                 No past conversations yet.
               </div>
+              <!-- allow-shape: a conversation row -->
+              <!-- allow-raw-button: a conversation row -->
               <button
                 v-for="c in chat.conversations.value"
                 :key="c.id"
@@ -392,6 +402,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     <p class="text-sm t-text-muted">Ask about your association — announcements, documents, rules, meetings — or have me draft something.</p>
                   </div>
                   <div class="flex flex-col gap-2 w-full max-w-xs">
+                    <!-- allow-raw-button: a suggested prompt chip, already a capsule -->
                     <button
                       v-for="s in suggestions"
                       :key="s"
@@ -446,6 +457,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               <!-- Composer -->
               <div class="border-t t-border p-3 pb-4 shrink-0 space-y-2 w-full max-w-3xl mx-auto">
                 <div class="flex items-center gap-1 rounded-full t-bg-subtle p-1 w-fit">
+                  <!-- allow-raw-button: a model tier switch segment -->
                   <button
                     v-for="t in TIERS"
                     :key="t.value"
