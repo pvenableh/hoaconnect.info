@@ -118,7 +118,10 @@ const reset = () => {
 </script>
 
 <template>
-  <AiRecordSearch v-if="ready && !askOn" :slug="props.slug" :initial="outOfCredits ? question : ''" :prompts="prompts" />
+  <!-- The question asked carries over whatever turned Ask off mid-question: an
+       empty wallet, or the monthly limit (whose 402 the refusal plugin acts on
+       before this component's catch runs). -->
+  <AiRecordSearch v-if="ready && !askOn" :slug="props.slug" :initial="question" :prompts="prompts" />
   <div v-else-if="askOn" class="ios-card overflow-hidden">
     <div class="p-4 sm:p-5">
       <div class="flex items-start gap-3">
