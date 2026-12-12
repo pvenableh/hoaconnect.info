@@ -88,7 +88,7 @@ const running = computed(() => {
     <template v-else>
       <!-- A phone's job here: a cheque arrived. The desk has the header's Record payment. -->
       <AppButton v-if="canRecord" class="w-full md:hidden" data-testid="record-check" @click="emit('record')">
-        <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record a Check
+        <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record a check
       </AppButton>
 
       <section v-if="view.off" class="ios-card p-4 sm:p-6 space-y-2" aria-labelledby="rc-off-title" data-testid="deposits-off">

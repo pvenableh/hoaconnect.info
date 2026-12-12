@@ -49,7 +49,7 @@ async function more() {
 }
 
 async function editReference(p: PaymentRow) {
-  const next = await prompt({ title: "Edit the reference", label: "Cheque or confirmation number", defaultValue: p.reference ?? "", confirmLabel: "Save" });
+  const next = await prompt({ title: "Edit the reference", label: "Check or confirmation number", defaultValue: p.reference ?? "", confirmLabel: "Save" });
   if (next == null || next === (p.reference ?? "")) return;
   try {
     await $fetch(`/api/org/payments/${encodeURIComponent(p.id)}`, { method: "PATCH", body: { orgId: props.orgId, reference: next } });

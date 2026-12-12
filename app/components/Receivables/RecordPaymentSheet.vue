@@ -274,7 +274,7 @@ async function save() {
           </select>
         </div>
         <div class="space-y-1.5">
-          <Label for="rp-reference">Cheque or confirmation number</Label>
+          <Label for="rp-reference">Check or confirmation number</Label>
           <AppInput id="rp-reference" v-model="reference" maxlength="80" placeholder="Optional" data-testid="rp-reference" />
         </div>
         <div class="space-y-1.5">
