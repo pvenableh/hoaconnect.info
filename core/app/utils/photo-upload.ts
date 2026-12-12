@@ -38,6 +38,8 @@ export interface PhotoFitOptions {
   maxBytes?: number;
   /** The types the route takes. A photo of another type is redrawn even when small. Default: any. */
   types?: readonly string[];
+  /** Never draw the longest side below this (a logo stays sharp); fail instead. Default: every step. */
+  minEdge?: number;
 }
 
 export interface PhotoFit {
@@ -115,6 +117,7 @@ export async function fitPhoto(file: File, opts: PhotoFitOptions = {}): Promise<
   if (!image) return { file, status: "failed" };
   try {
     for (const step of PHOTO_FIT_STEPS) {
+      if (opts.minEdge && step.maxEdge < opts.minEdge && Math.max(image.width, image.height) > step.maxEdge) break;
       const blob = await draw(image, step.maxEdge, step.quality).catch(() => null);
       if (!blob) return { file, status: "failed" };
       if (blob.size <= max) {
@@ -126,4 +129,32 @@ export async function fitPhoto(file: File, opts: PhotoFitOptions = {}): Promise<
   } finally {
     image.close();
   }
+}
+
+/** The refusals, when a file still doesn't fit. */
+export const PHOTO_TOO_BIG = "That photo is over 4 MB. Save a smaller copy and try again.";
+export const FILE_TOO_BIG = "That file is over 4 MB. Save a smaller copy and try again.";
+
+/**
+ * fitPhoto, then the size check every upload shares: the file to send, or the
+ * message to show when it is still over the cap (a photo that couldn't be
+ * made to fit, or any other file over it). `preparing` is true while a photo
+ * is redrawn, for the "Preparing photo…" line.
+ */
+export async function fitForUpload(
+  file: File,
+  opts: PhotoFitOptions & { preparing?: { value: boolean } } = {},
+): Promise<{ file: File; error?: undefined } | { file?: undefined; error: string }> {
+  const max = opts.maxBytes ?? PHOTO_UPLOAD_MAX_BYTES;
+  let ready = file;
+  if (needsFit(file, opts)) {
+    if (opts.preparing) opts.preparing.value = true;
+    try {
+      ready = (await fitPhoto(file, opts)).file;
+    } finally {
+      if (opts.preparing) opts.preparing.value = false;
+    }
+  }
+  if (ready.size > max) return { error: isPhoto(file) ? PHOTO_TOO_BIG : FILE_TOO_BIG };
+  return { file: ready };
 }

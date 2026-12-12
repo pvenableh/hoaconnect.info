@@ -19,7 +19,11 @@ vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warnin
 const updateSettings = vi.fn(async (_id: string, patch: Record<string, unknown>) => ({ id: "s1", ...patch }));
 const createSettings = vi.fn();
 vi.stubGlobal("useDirectusItems", () => ({ update: updateSettings, create: createSettings }));
-vi.stubGlobal("useDirectusFiles", () => ({ upload: vi.fn() }));
+const uploadMock = vi.fn(async (_f: File, _m?: unknown) => ({ id: "f-new" }));
+vi.stubGlobal("useDirectusFiles", () => ({ upload: uploadMock }));
+// The canvas work is the helper's own (photo-upload.test.ts); here only what the form does with its answer.
+const fitForUploadMock = vi.fn();
+vi.mock("#core/app/utils/photo-upload", async (orig) => ({ ...(await orig<object>()), fitForUpload: (...a: unknown[]) => fitForUploadMock(...a) }));
 vi.stubGlobal("useRuntimeConfig", () => ({ public: { directus: { url: "https://cms" }, fromEmail: "noreply@hoaconnect.info" } }));
 vi.stubGlobal("useDebounceFn", (fn: () => void) => fn);
 const fetchMock = vi.fn();
@@ -90,6 +94,8 @@ const submit = async (w: ReturnType<typeof mount>, form = "form") => {
 
 beforeEach(() => {
   updateSettings.mockClear();
+  uploadMock.mockClear();
+  fitForUploadMock.mockReset();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (url: string) =>
     url === "/api/email/sender/status"
@@ -204,5 +210,35 @@ describe("Email sender in the settings shape", () => {
       method: "POST",
       body: { organizationId: "o1", domain: "elm.example" },
     });
+  });
+
+  it("a logo over 4 MB is redrawn to fit, never below 1280 px, and the smaller one is uploaded", async () => {
+    const big = new File(["x"], "logo.png", { type: "image/png" });
+    const small = new File(["y"], "logo.jpg", { type: "image/jpeg" });
+    fitForUploadMock.mockResolvedValue({ file: small });
+    const w = mountBranding();
+    await w.find("[data-testid=branding-row-marks]").trigger("click");
+    const input = w.find("input[type=file]");
+    Object.defineProperty(input.element, "files", { value: [big] });
+    await input.trigger("change");
+    await flushPromises();
+    expect(fitForUploadMock).toHaveBeenCalledWith(big, expect.objectContaining({ minEdge: 1280 }));
+    await submit(w);
+    expect(uploadMock).toHaveBeenCalledWith(small, expect.objectContaining({ title: "Elm HOA Logo" }));
+    expect(updateSettings).toHaveBeenCalledWith("s1", payload({ logo: "f-new" }));
+  });
+
+  it("a logo that still can't fit is refused with the 4 MB message and nothing is uploaded", async () => {
+    const { toast } = await import("vue-sonner");
+    fitForUploadMock.mockResolvedValue({ error: "That photo is over 4 MB. Save a smaller copy and try again." });
+    const w = mountBranding();
+    await w.find("[data-testid=branding-row-marks]").trigger("click");
+    const input = w.find("input[type=file]");
+    Object.defineProperty(input.element, "files", { value: [new File(["x"], "huge.png", { type: "image/png" })] });
+    await input.trigger("change");
+    await flushPromises();
+    expect(toast.error).toHaveBeenCalledWith("That photo is over 4 MB. Save a smaller copy and try again.");
+    await submit(w);
+    expect(uploadMock).not.toHaveBeenCalled();
   });
 });

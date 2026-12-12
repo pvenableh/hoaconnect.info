@@ -58,7 +58,7 @@ const removeImage = (i: number) => g.value.images.splice(i, 1);
           <label class="inline-flex">
             <input type="file" accept="image/*" class="hidden" @change="onUpload" />
             <span class="inline-flex items-center gap-1.5 rounded-md border t-border px-2.5 h-8 text-xs font-medium cursor-pointer hover:t-bg-subtle">
-              <Icon name="lucide:upload" class="w-3.5 h-3.5" /> Upload
+              <Icon :name="preparing ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': preparing }" /> {{ preparing ? PREPARING_PHOTO : "Upload" }}
             </span>
           </label>
           <StorageFilePickerButton accept="image" source="image" label="Library" icon="lucide:folder-open" variant="outline" size="sm" :multiple="true" @select="onPick" />

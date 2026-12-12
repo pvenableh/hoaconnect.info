@@ -2,7 +2,7 @@
 // is redrawn smaller; everything else comes back as it was. The canvas and
 // createImageBitmap are mocked: happy-dom has neither.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fitPhoto, isPhoto, needsFit, PHOTO_UPLOAD_MAX_BYTES } from "#core/app/utils/photo-upload";
+import { FILE_TOO_BIG, PHOTO_TOO_BIG, fitForUpload, fitPhoto, isPhoto, needsFit, PHOTO_UPLOAD_MAX_BYTES } from "#core/app/utils/photo-upload";
 
 const MB = 1024 * 1024;
 
@@ -118,5 +118,40 @@ describe("fitPhoto", () => {
     const out = await fitPhoto(fakeFile("a.heic", "image/heic", 900 * 1024), { maxBytes: 1 * MB, types: ["image/jpeg", "image/png"] });
     expect(out.status).toBe("resized");
     expect(out.file.type).toBe("image/jpeg");
+  });
+
+  it("stops at minEdge rather than draw a logo smaller", async () => {
+    blobSizes = [5 * MB, 4.5 * MB, 4.2 * MB, 3 * MB];
+    const f = fakeFile("logo.png", "image/png", 6 * MB);
+    const out = await fitPhoto(f, { minEdge: 2048 });
+    expect(out).toEqual({ file: f, status: "failed" });
+    expect(drawn.map((d) => Math.max(d.width, d.height))).toEqual([2560, 2048]);
+  });
+});
+
+describe("fitForUpload", () => {
+  it("sends a small file as it is, and refuses a large non-photo with the file message", async () => {
+    const small = fakeFile("a.pdf", "application/pdf", 1 * MB);
+    expect(await fitForUpload(small)).toEqual({ file: small });
+    expect(await fitForUpload(fakeFile("b.pdf", "application/pdf", 5 * MB))).toEqual({ error: FILE_TOO_BIG });
+    expect(createImageBitmapMock).not.toHaveBeenCalled();
+  });
+
+  it("redraws a large photo, flagging preparing while it runs; refuses one that can't fit", async () => {
+    const preparing = { value: false };
+    let seen = false;
+    blobSizes = [3 * MB];
+    createImageBitmapMock.mockImplementationOnce(async () => ((seen = preparing.value), bitmap));
+    const big = fakeFile("a.jpg", "image/jpeg", 8 * MB);
+    const out = await fitForUpload(big, { preparing });
+    expect(seen).toBe(true);
+    expect(preparing.value).toBe(false);
+    expect(out.file).toBeInstanceOf(File);
+    expect(out.file).not.toBe(big);
+    expect(drawn).toHaveLength(1);
+
+    drawn = [];
+    blobSizes = [9 * MB, 9 * MB, 9 * MB, 9 * MB];
+    expect(await fitForUpload(fakeFile("b.jpg", "image/jpeg", 30 * MB))).toEqual({ error: PHOTO_TOO_BIG });
   });
 });

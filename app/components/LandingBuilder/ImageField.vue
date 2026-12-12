@@ -82,7 +82,7 @@ function onPick(files: PickedFile[]) {
           :class="{ 'opacity-60 pointer-events-none': uploading }"
         >
           <Icon :name="uploading ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': uploading }" />
-          {{ modelValue ? "Replace" : "Upload" }}
+          {{ preparing ? PREPARING_PHOTO : modelValue ? "Replace" : "Upload" }}
         </span>
       </label>
       <StorageFilePickerButton

@@ -50,6 +50,7 @@
       @update:open="(v: boolean) => { if (!v) sheet = null; }"
     >
       <form id="branding-form" class="space-y-4" @submit.prevent="saveChanges">
+        <p v-if="preparingImage" class="text-sm t-text-muted" role="status" data-testid="branding-preparing">{{ PREPARING_PHOTO }}</p>
         <template v-if="sheet === 'marks'">
           <p class="type-meta">A logo of any shape, and a square icon for small places.</p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -510,6 +511,7 @@ const emailLayoutItems = [
 ];
 import { NOTIFICATION_CATEGORIES } from "#core/shared/notifications/preferences";
 import { toast } from "vue-sonner";
+import { PREPARING_PHOTO, fitForUpload } from "#core/app/utils/photo-upload";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -758,6 +760,17 @@ const ccSummary = computed(() => {
 });
 
 // File upload handlers
+// Every image here goes up through one Vercel request (4.5 MB): a photo over
+// 4 MB is redrawn to fit first (fitPhoto), never below 1280 px on its longest
+// side so a logo stays sharp. An SVG or GIF is left as it is.
+const preparingImage = ref(false);
+async function brandImage(file: File | undefined): Promise<File | null> {
+  if (!file || !file.type.startsWith("image/")) return null;
+  const out = await fitForUpload(file, { minEdge: 1280, preparing: preparingImage });
+  if (out.error) toast.error(out.error);
+  return out.file ?? null;
+}
+
 const triggerLogoUpload = () => {
   logoInput.value?.click();
 };
@@ -766,9 +779,9 @@ const triggerIconUpload = () => {
   iconInput.value?.click();
 };
 
-const handleLogoChange = (event: Event) => {
+const handleLogoChange = async (event: Event) => {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const file = await brandImage(input.files?.[0]);
   if (file) {
     logoFile.value = file;
     logoPreview.value = URL.createObjectURL(file);
@@ -776,9 +789,9 @@ const handleLogoChange = (event: Event) => {
   }
 };
 
-const handleIconChange = (event: Event) => {
+const handleIconChange = async (event: Event) => {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const file = await brandImage(input.files?.[0]);
   if (file) {
     iconFile.value = file;
     iconPreview.value = URL.createObjectURL(file);
@@ -786,18 +799,18 @@ const handleIconChange = (event: Event) => {
   }
 };
 
-const handleLogoDrop = (event: DragEvent) => {
-  const file = event.dataTransfer?.files?.[0];
-  if (file && file.type.startsWith("image/")) {
+const handleLogoDrop = async (event: DragEvent) => {
+  const file = await brandImage(event.dataTransfer?.files?.[0]);
+  if (file) {
     logoFile.value = file;
     logoPreview.value = URL.createObjectURL(file);
     removedLogo.value = false;
   }
 };
 
-const handleIconDrop = (event: DragEvent) => {
-  const file = event.dataTransfer?.files?.[0];
-  if (file && file.type.startsWith("image/")) {
+const handleIconDrop = async (event: DragEvent) => {
+  const file = await brandImage(event.dataTransfer?.files?.[0]);
+  if (file) {
     iconFile.value = file;
     iconPreview.value = URL.createObjectURL(file);
     removedIcon.value = false;
@@ -822,9 +835,9 @@ const triggerFooterUpload = () => {
   footerInput.value?.click();
 };
 
-const handleFooterChange = (event: Event) => {
+const handleFooterChange = async (event: Event) => {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const file = await brandImage(input.files?.[0]);
   if (file) {
     footerFile.value = file;
     footerPreview.value = URL.createObjectURL(file);
@@ -832,9 +845,9 @@ const handleFooterChange = (event: Event) => {
   }
 };
 
-const handleFooterDrop = (event: DragEvent) => {
-  const file = event.dataTransfer?.files?.[0];
-  if (file && file.type.startsWith("image/")) {
+const handleFooterDrop = async (event: DragEvent) => {
+  const file = await brandImage(event.dataTransfer?.files?.[0]);
+  if (file) {
     footerFile.value = file;
     footerPreview.value = URL.createObjectURL(file);
     removedFooter.value = false;
@@ -850,6 +863,7 @@ const removeFooterImage = () => {
 
 // Save changes
 const saveChanges = async () => {
+  if (preparingImage.value) return;
   isSaving.value = true;
 
   try {
