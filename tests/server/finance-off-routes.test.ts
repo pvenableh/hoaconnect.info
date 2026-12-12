@@ -15,8 +15,18 @@ const files = (dir: string): string[] =>
 
 const ROUTES = [...files("org/money"), ...files("org/expenses"), ...files("org/funds"), "stripe/connect/setup-intent.post.ts"];
 
+/** The opening routes' shared guards (core/server/utils/opening.ts): role, then the module. */
+const OPENING_GUARDS = ["requireOpeningRead", "requireOpeningWrite"];
+const CHECKS = new RegExp(`await (${["requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS].join("|")})\\(`);
+
 describe("money routes check the finance setting", () => {
   it.each(ROUTES)("%s", (file) => {
-    expect(readFileSync(join(API, file), "utf8")).toMatch(/await (requireModule|requireAnyModule|receivablesViewer)\(/);
+    expect(readFileSync(join(API, file), "utf8")).toMatch(CHECKS);
+  });
+
+  it.each(OPENING_GUARDS)("%s asks the module check itself", (name) => {
+    const source = readFileSync(resolve(process.cwd(), "core/server/utils/opening.ts"), "utf8");
+    const body = source.slice(source.indexOf(`export async function ${name}(`)).split("\n}\n")[0];
+    expect(body).toMatch(/await requireAnyModule\(/);
   });
 });
