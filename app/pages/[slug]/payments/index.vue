@@ -7,6 +7,7 @@ import { chargeIdsOf, type StoredPayment } from "#core/shared/billing/charge-det
 import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
 import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 import { allBills, localDay, payerBooks, tickedOwesCents, type Bill, type BillState, type MyChargesResponse } from "#core/shared/billing/bills";
+import { savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
 import type { Fact, HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 
 definePageMeta({
@@ -92,6 +93,24 @@ const { data: transactions } = await useAsyncData(
   },
   { watch: [selectedOrgId, memberId], server: false }
 );
+
+// The caller's saved ways to pay (spec §3.5): a section on the right at the
+// desk, behind the header's ⋯ on a phone. Empty while QuickBooks leads.
+const { data: methodsData, refresh: refreshMethods } = await useAsyncData(
+  `member-methods-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value || !memberId.value) return { methods: [] as MyMethod[] };
+    return await $fetch<{ methods: MyMethod[] }>("/api/org/money/my-methods", { query: { orgId: selectedOrgId.value } }).catch(() => ({ methods: [] as MyMethod[] }));
+  },
+  { watch: [selectedOrgId, memberId], server: false }
+);
+const methods = computed(() => methodsData.value?.methods ?? []);
+const methodsOpen = ref(false);
+const isPhone = usePhoneLayout();
+const hasAside = computed(() => communityFunds.value.length > 0 || methods.value.length > 0);
+const onMethodRemoved = (id: string) => {
+  methodsData.value = { methods: methods.value.filter((m) => m.id !== id) };
+};
 
 // What's due: bills by unit (docs/spec-payments-owner.md §2.1), the caller's
 // own first, then each owner whose billing they manage.
@@ -212,14 +231,18 @@ const headerPay = computed<SplitItem | undefined>(() => {
     : undefined;
 });
 // The statement moved behind the header's ⋯ (calm shell: one filled action).
-const headerMore = computed<HeaderMoreItem[]>(() =>
-  isEnabled("receivables") && memberId.value
+const headerMore = computed<HeaderMoreItem[]>(() => [
+  ...(isEnabled("receivables") && memberId.value
     ? [{ label: statementBusy.value ? "Making statement…" : "Download statement", icon: "lucide:file-down", testid: "payments-statement", onSelect: () => { if (!statementBusy.value) void saveStatement(); } }]
-    : []
-);
+    : []),
+  ...(isPhone.value && methods.value.length
+    ? [{ label: "Saved payment methods", icon: "lucide:wallet-cards", testid: "payments-methods", onSelect: () => { methodsOpen.value = true; } }]
+    : []),
+]);
 // Stripe confirms async via webhook, which books one line at a time: one early
 // read can show a paid charge as still due, so read again after it has finished.
-const handlePaymentSuccess = () => [1500, 5000, 12000].forEach((ms) => setTimeout(() => refresh(), ms));
+// The same webhook saves the method, so the list is read again with them.
+const handlePaymentSuccess = () => [1500, 5000, 12000].forEach((ms) => setTimeout(() => { refresh(); refreshMethods(); }, ms));
 
 // Back from a Stripe redirect (3DS, a bank sign-in): say how it went, then clear
 // Stripe's query so a reload does not say it again.
@@ -278,7 +301,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
       </div>
 
       <!-- Desk: what's due and the history on the left, the rest on the right. -->
-      <div v-else :class="communityFunds.length ? 'space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 lg:space-y-0' : ''">
+      <div v-else :class="hasAside ? 'space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 lg:space-y-0' : ''">
         <div class="min-w-0 space-y-6">
         <AppEmptyState
           v-if="!requests?.length"
@@ -367,8 +390,23 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
         </section>
         </div>
 
+      <div v-if="hasAside" class="space-y-6 lg:sticky lg:top-20">
+      <!-- A phone reaches these through the header's ⋯. -->
+      <section v-if="methods.length" class="hidden space-y-3 md:block" data-testid="saved-methods">
+        <h2 class="type-section">Saved payment methods</h2>
+        <AppGroupedList>
+          <AppGroupedRow
+            button
+            :title="methods.length === 1 ? savedMethodName(methods[0]!) : `${methods.length} saved methods`"
+            meta="See or remove them"
+            data-testid="saved-methods-manage"
+            @click="methodsOpen = true"
+          />
+        </AppGroupedList>
+      </section>
+
       <!-- Community funds the board has opened to owners (docs/spec-funds.md Q1) -->
-      <section v-if="communityFunds.length" class="space-y-3 lg:sticky lg:top-20" data-testid="community-funds">
+      <section v-if="communityFunds.length" class="space-y-3" data-testid="community-funds">
         <h2 class="type-section">Community funds</h2>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <div v-for="f in communityFunds" :key="f.id" class="ios-card p-5 space-y-2" :data-fund="f.id">
@@ -388,6 +426,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
         <BankOwnerBalances v-if="selectedOrgId" :org-id="selectedOrgId" />
       </section>
       </div>
+      </div>
 
       <HomePaySheet
         :open="!!paying"
@@ -396,6 +435,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
         @close="paying = null"
         @paid="handlePaymentSuccess"
       />
+      <PaymentSavedMethodsSheet :open="methodsOpen" :org-id="selectedOrgId" :methods="methods" @close="methodsOpen = false" @removed="onMethodRemoved" />
     </PageContainer>
   </div>
 </template>

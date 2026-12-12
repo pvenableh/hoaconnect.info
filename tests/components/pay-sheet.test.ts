@@ -2,7 +2,10 @@
  * The pay sheet (docs/spec-payments-owner.md §2.4, §2.7): ticks drive "Pay $X"
  * from the quote, "Pay a different amount" says what it covers, bills that
  * cannot be paid are not offered, a changed quote is said, a representative
- * picks who they pay for. The routes are fakes priced by the real `quote()`.
+ * picks who they pay for. "Pay with" (§3.5, §3.6, §3.7): saved methods bank
+ * first with a fee each, paid with no Stripe fields; "Use this next time" on by
+ * default; a hand-typed bank; the dark Element. The routes are fakes priced by
+ * the real `quote()`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -21,6 +24,7 @@ vi.stubGlobal("useDirectusAuth", () => ({ user: { value: { email: "owner@example
 vi.stubGlobal("useRoute", () => ({ params: { slug: "demo" } }));
 vi.stubGlobal("useActiveHoa", () => ({ activeHoa: { value: { slug: "demo" } } }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("stripePublicKeyFor", () => "pk_test_x");
 
 const DAY = (offset: number) => {
   const d = new Date();
@@ -35,27 +39,49 @@ const row = (id: string, amount: string, due: string, over: Record<string, any> 
 let charges: any[];
 let order: ApplyOrder;
 let intentError: any;
+let methods: any[];
+/** What Stripe would know of each saved method. */
+let fundings: Record<string, "credit" | "debit">;
+let intentStatus: string;
+const handleNextAction = vi.fn(async () => ({ paymentIntent: { status: "succeeded" } }));
+const confirmPayment = vi.fn();
+const elementsMade: any[] = [];
+const elementsUpdate = vi.fn();
+const elementCreate = vi.fn(() => ({ on: (e: string, cb: () => void) => e === "ready" && cb(), mount: () => {}, destroy: () => {} }));
+vi.mock("@stripe/stripe-js", () => ({
+  loadStripe: async () => ({
+    handleNextAction,
+    confirmPayment,
+    elements: (o: any) => (elementsMade.push(o), { create: elementCreate, update: elementsUpdate, getElement: () => null }),
+  }),
+}));
 const quoteCharges = (): QuoteCharge[] =>
   charges.filter((c) => !c.for_owner).map((c) => ({
     id: c.id, fundId: null, remainingCents: Math.round(Number(c.amount_remaining) * 100), dueDate: c.due_date,
     requestType: c.request_type, createdAt: null, title: c.title, source: null,
   }));
-const priced = (body: any, method: "us_bank_account" | "card") =>
-  quote({ charges: quoteCharges(), chargeIds: body.chargeIds, amountCents: body.amountCents, heldCreditCents: 0, method, fee: DEFAULT_FEE_SETTINGS, order });
+const priced = (body: any, method: "us_bank_account" | "card", cardFunding?: "credit" | "debit") =>
+  quote({ charges: quoteCharges(), chargeIds: body.chargeIds, amountCents: body.amountCents, heldCreditCents: 0, method, cardFunding, fee: DEFAULT_FEE_SETTINGS, order });
 
 const fetchMock = vi.fn(async (url: string, o: any = {}) => {
   if (url === "/api/org/money/my-charges") {
     return { charges, credit: 0, quickbooks_leads: false, demo: false, units: [{ id: "u1", label: "Unit 1", home: true }], apply_order: order };
   }
+  if (url === "/api/org/money/my-methods") return { methods };
   if (url === "/api/org/money/quote") {
-    return { quotes: o.body.options.map((x: any) => ({ method: x.method, quote: priced(o.body, x.method) })), cardPercentBps: 300, paymentInstructions: null };
+    const quotes = o.body.options.map((x: any) => {
+      if (!x.savedMethodId) return { method: x.method, quote: priced(o.body, x.method) };
+      const m = methods.find((s) => s.id === x.savedMethodId)!;
+      return { method: m.type, savedMethodId: m.id, cardFunding: fundings[m.id], quote: priced(o.body, m.type, fundings[m.id]) };
+    });
+    return { quotes, cardPercentBps: 300, paymentInstructions: null };
   }
   if (intentError) {
     const e = intentError;
     intentError = null;
     throw e;
   }
-  return { id: "pi_1", clientSecret: "s", livemode: false, quote: priced(o.body, o.body.method) };
+  return { id: "pi_1", clientSecret: "s", status: intentStatus, livemode: false, connectAccountId: "acct_1", quote: priced(o.body, o.body.method) };
 });
 vi.stubGlobal("$fetch", fetchMock);
 
@@ -73,7 +99,7 @@ const AppInput = defineComponent({
 // Stripe's fields are Stripe's: ready as soon as mounted.
 const PaymentStripeCard = defineComponent({
   props: ["amount", "paymentType"],
-  emits: ["state", "success", "error"],
+  emits: ["state", "success", "error", "verify"],
   setup: (_, { emit }) => {
     watch(() => true, () => emit("state", { ready: true, submitting: false }), { immediate: true });
     return () => h("form", { id: "payment-form" });
@@ -83,6 +109,12 @@ const PaymentStripeCard = defineComponent({
 const { default: Methods } = await import("../../app/components/Payment/Methods.vue");
 const { default: PaySheet } = await import("../../app/components/Home/PaySheet.vue");
 
+const AppSwitch = defineComponent({
+  props: ["modelValue"],
+  emits: ["update:modelValue"],
+  setup: (p, { emit }) => () => h("button", { type: "button", role: "switch", "aria-checked": String(p.modelValue), onClick: () => emit("update:modelValue", !p.modelValue) }),
+});
+
 const settle = async () => {
   for (let i = 0; i < 4; i++) await flushPromises();
 };
@@ -90,7 +122,7 @@ async function open(props: Record<string, unknown> = {}) {
   const w = mount(PaySheet, {
     props: { open: true, ...props },
     global: {
-      components: { AppBottomSheet, AppInput, AppGroupedList, AppGroupedField, AppGroupedRow, AppButton: pass("button"), AppEmptyState: pass(), PaymentMethods: Methods, PaymentStripeCard, PaymentTestModeBand: pass() },
+      components: { AppSwitch, AppBottomSheet, AppInput, AppGroupedList, AppGroupedField, AppGroupedRow, AppButton: pass("button"), AppEmptyState: pass(), PaymentMethods: Methods, PaymentStripeCard, PaymentTestModeBand: pass(), PaymentWalletButtons: pass() },
       stubs: { NuxtLink: pass("a"), Icon: pass("i") },
     },
   });
@@ -105,6 +137,12 @@ beforeEach(() => {
   useState("selectedOrgId").value = "org1";
   order = "due_date_then_type";
   intentError = null;
+  methods = [];
+  fundings = {};
+  intentStatus = "succeeded";
+  handleNextAction.mockClear();
+  elementsMade.length = 0;
+  elementsUpdate.mockClear();
   charges = [row("dues", "400.00", DAY(-12)), row("roof", "250.00", DAY(0), { title: "Roof assessment", request_type: "assessment" }), row("jan", "400.00", DAY(30))];
   fetchMock.mockClear();
 });
@@ -212,5 +250,111 @@ describe("a representative", () => {
     await settle();
     const sent = fetchMock.mock.calls.find((c) => c[0] === "/api/org/money/quote")![1].body;
     expect(sent).toMatchObject({ memberId: "m-jane", chargeIds: ["hers"] });
+  });
+});
+
+const intentCalls = () => fetchMock.mock.calls.filter((c) => c[0] === "/api/stripe/paymentintent").map((c) => c[1].body);
+const saved = (id: string, type: "card" | "us_bank_account", brand: string, last4: string) => ({ id, type, brand, last4, isAutopay: false, lastUsedAt: DAY(-1) });
+/** The sheet's Pay is a submit of `#payment-form`; the fake sheet does not wire it. */
+const pressPay = async (w: any) => {
+  await w.find("form#payment-form").trigger("submit");
+  await settle();
+};
+
+describe("saved methods", () => {
+  beforeEach(() => {
+    // The route answers the last used first.
+    methods = [saved("visa", "card", "visa", "4242"), saved("chase", "us_bank_account", "Chase", "6789")];
+  });
+
+  it("lists bank first, a fee on each row, the last used chosen, no Stripe fields", async () => {
+    const w = await open();
+    const rows = w.findAll("[data-testid=pay-method-saved]");
+    expect(rows.map((r) => r.text())).toEqual(["Chase ••6789Bank · $3.00 fee · Lowest fee", "Visa ••4242Card · 3% fee ($19.50)"]);
+    expect(rows[1]!.attributes("aria-checked")).toBe("true");
+    expect(w.text()).toContain("Add a bank account");
+    expect(w.findComponent(PaymentStripeCard).exists()).toBe(false);
+    expect(w.find("[data-testid=pay-save]").exists()).toBe(false);
+    expect(payButton(w).text()).toBe("Pay $669.50");
+    expect(payButton(w).attributes("disabled")).toBeUndefined();
+    expect(intentCalls()).toHaveLength(0);
+  });
+
+  it("Pay is the second tap: the server confirms the saved method", async () => {
+    const w = await open();
+    await w.findAll("[data-testid=pay-method-saved]")[0]!.trigger("click");
+    await settle();
+    await pressPay(w);
+    expect(intentCalls()).toEqual([expect.objectContaining({ savedMethodId: "chase", method: "us_bank_account", quoteTotalCents: 65300 })]);
+    expect(w.find("[data-testid=pay-done]").exists()).toBe(true);
+    expect(w.emitted("paid")).toBeTruthy();
+  });
+
+  it("3D Secure goes through handleNextAction", async () => {
+    intentStatus = "requires_action";
+    const w = await open();
+    await pressPay(w);
+    expect(handleNextAction).toHaveBeenCalledWith({ clientSecret: "s" });
+    expect(w.find("[data-testid=pay-done]").exists()).toBe(true);
+  });
+
+  it("a refused payment says why, and the next try is a new attempt", async () => {
+    const w = await open();
+    intentError = { statusCode: 402, data: { message: "Your card was declined." } };
+    await pressPay(w);
+    expect(w.find("[data-testid=pay-error]").text()).toBe("Your card was declined.");
+    await pressPay(w);
+    const [first, second] = intentCalls();
+    expect(second.sheetId).not.toBe(first.sheetId);
+    expect(w.find("[data-testid=pay-done]").exists()).toBe(true);
+  });
+
+  it("a debit card says it has no fee", async () => {
+    fundings.visa = "debit";
+    const w = await open();
+    expect(w.findAll("[data-testid=pay-method-saved]")[1]!.text()).toContain("Card · No fee on this card");
+  });
+});
+
+describe("a new method", () => {
+  it("\"Use this next time\" is on, and switching it off says so to the server", async () => {
+    const w = await open();
+    expect(w.find("[data-testid=pay-method-us_bank_account]").attributes("aria-checked")).toBe("true");
+    expect(w.find("[data-testid=pay-save] [role=switch]").attributes("aria-checked")).toBe("true");
+    expect(intentCalls()[0].saveMethod).toBe(true);
+    await w.find("[data-testid=pay-save] [role=switch]").trigger("click");
+    await settle();
+    expect(intentCalls().at(-1)).toMatchObject({ saveMethod: false, paymentIntentId: "pi_1" });
+  });
+
+  it("a bank typed by hand: what happens next, the verification page, no Pay", async () => {
+    const w = await open();
+    w.findComponent(PaymentStripeCard).vm.$emit("verify", "https://payments.stripe.com/verify/x");
+    await settle();
+    expect(w.find("[data-testid=pay-verify]").text()).toContain("Check your bank in 1–2 business days for a small deposit from Stripe. We'll email you a link to finish.");
+    expect(w.find("[data-testid=pay-verify-link]").attributes("href")).toBe("https://payments.stripe.com/verify/x");
+    expect(w.find("[data-testid=pay-verify-link]").text()).toBe("Open Verification Page");
+    expect(payButton(w).exists()).toBe(false);
+    expect(w.emitted("paid")).toBeFalsy();
+  });
+});
+
+describe("the Stripe Element follows the theme (§3.7), with no Link", () => {
+  it("dark passes night, a flip updates the Element, Link is off", async () => {
+    vi.stubGlobal("useRuntimeConfig", () => ({ public: { stripePublicKey: "pk_test_x", stripePublicKeyTest: "pk_test_x" } }));
+    document.documentElement.classList.add("dark");
+    const { default: StripeCard } = await import("../../app/components/Payment/StripeCard.vue");
+    const w = mount(StripeCard, {
+      attachTo: document.body,
+      props: { paymentType: "card", email: "o@example.com", amount: 100, clientSecret: "s", livemode: false, externalSubmit: true },
+      global: { components: { PaymentTestFills: pass(), AppButton: pass("button") }, stubs: { Icon: pass("i") } },
+    });
+    await settle();
+    expect(elementsMade[0].appearance.theme).toBe("night");
+    expect(elementCreate).toHaveBeenCalledWith("payment", { wallets: { applePay: "never", googlePay: "never", link: "never" } });
+    document.documentElement.classList.remove("dark");
+    await settle();
+    expect(elementsUpdate.mock.calls.at(-1)![0].appearance.theme).toBe("stripe");
+    w.unmount();
   });
 });

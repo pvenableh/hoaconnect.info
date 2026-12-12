@@ -286,10 +286,13 @@ async function updateDuesIntent(
 			(same.size === new Set(chargeIds).size && chargeIds.every((id) => same.has(id))));
 	if (!mine) throw createError({ statusCode: 404, message: 'No such payment of yours.' });
 	if (pi.status !== 'requires_payment_method' && pi.status !== 'requires_confirmation') throw notUpdatable();
-	// Saving (or not) changes the customer: a different intent.
+	// "Use this next time" is changed on the same intent, so what the owner typed
+	// into Stripe's fields stays. A customer can be added but not taken off:
+	// switched off, it stays and `setup_future_usage` is cleared, so nothing is
+	// saved. Another customer is a different intent.
 	const wantCustomer = (o.customer as string | undefined) ?? null;
 	const hasCustomer = typeof pi.customer === 'string' ? pi.customer : (pi.customer?.id ?? null);
-	if (wantCustomer !== hasCustomer) throw notUpdatable();
+	if (wantCustomer && hasCustomer && wantCustomer !== hasCustomer) throw notUpdatable();
 	return stripe.paymentIntents.update(
 		intentId,
 		{
@@ -297,7 +300,8 @@ async function updateDuesIntent(
 			...(o.description ? { description: o.description } : {}),
 			payment_method_types: o.payment_method_types,
 			...(o.payment_method_options ? { payment_method_options: o.payment_method_options } : {}),
-			...(o.setup_future_usage ? { setup_future_usage: o.setup_future_usage } : {}),
+			...(wantCustomer && !hasCustomer ? { customer: wantCustomer } : {}),
+			...(o.setup_future_usage ? { setup_future_usage: o.setup_future_usage } : pi.setup_future_usage ? { setup_future_usage: '' } : {}),
 			metadata: { ...clearedKeys(md, o.metadata as Record<string, string>), ...(o.metadata as Record<string, string>) },
 			application_fee_amount: o.application_fee_amount ?? 0,
 		},
