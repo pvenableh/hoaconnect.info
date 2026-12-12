@@ -399,3 +399,23 @@ export function buildAskSystemPrompt(input: {
     ...input.blocks,
   ].join("\n");
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * The asker's own balance (spec-payments-owner §5A.5, D-64)
+ * ────────────────────────────────────────────────────────────────────────── */
+
+const ASKER = /\b(my|i|me|we|our)\b/i;
+const MONEY = /\b(balance|owe[ds]?|owing|due|pay|paid|payments?|account|credit|dues)\b/i;
+
+/**
+ * "How much do I owe?" — a question about the asker's own money, which is
+ * answered from their records and never by the model.
+ */
+export function isOwnBalanceQuestion(question: string): boolean {
+  return ASKER.test(question) && MONEY.test(question);
+}
+
+/** It asks something else too: the balance is answered, the rest is asked again. */
+export function asksMoreThanBalance(question: string): boolean {
+  return (question.match(/\?/g) ?? []).length > 1 || /\balso\b/i.test(question);
+}

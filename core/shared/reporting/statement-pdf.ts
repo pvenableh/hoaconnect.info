@@ -5,6 +5,7 @@
 // fund appears, then a summary of what is owed and the credit held.
 
 import { fromCents } from "../money/charge-corrections";
+import { balanceLineLabels, type OwnerBalance } from "../money/owner-balance";
 import type { Statement, StatementLine } from "../receivables/statement";
 import { reportSlug, type ReportDoc, type ReportTable } from "./report-pdf";
 import { TEST_MODE_NOTICE } from "../billing/stripe-mode";
@@ -26,6 +27,10 @@ export interface StatementDocInput {
   generatedAt?: string | null;
   /** The community runs Stripe in test mode (spec-payments-exact §7): the page says so. */
   testMode?: boolean;
+  /** The three balance lines (§5A): an owner's statement up to today. */
+  balance?: OwnerBalance | null;
+  /** A period that ended before today: the balance is that day's, and is said so. */
+  past?: boolean;
 }
 
 const KIND_LABEL: Record<StatementLine["kind"], string> = {
@@ -43,6 +48,9 @@ const typeOf = (l: StatementLine) => (l.status === "on_its_way" ? "On its way" :
 export function buildStatementDoc(i: StatementDocInput): ReportDoc {
   const s = i.statement;
   const money = (c: number) => i.currency(fromCents(c));
+  // Money held beyond what is owed reads as credit, never as a minus.
+  const balanceOf = (c: number) => (c < 0 ? `${money(-c)} credit` : money(c));
+  const balanceLabel = i.past && i.to ? `Balance on ${i.fdate(i.to)}` : "Balance";
   const fundName = (id: string) => i.fundNames.get(id) ?? id;
   const owedCents = s.byFund.reduce((t, f) => t + f.owedCents, 0);
 
@@ -50,11 +58,11 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
     { label: "Opening balance", value: money(s.opening) },
     { label: "Owed", value: money(owedCents) },
     { label: "Credit", value: money(s.creditCents) },
-    { label: "Balance", value: money(s.closing) },
+    { label: balanceLabel, value: balanceOf(s.closing) },
   ];
 
   // A fee line leaves the balance alone: its Amount cell is blank in Activity (the label names the fee) and shows the fee in the fees table.
-  const row = (l: StatementLine, balanceCents: number, showFee = false) => [i.fdate(l.date), typeOf(l), l.label, l.status === "on_its_way" ? "" : l.kind === "fee" ? (showFee ? money(l.feeCents ?? 0) : "") : money(l.amountCents), money(balanceCents)];
+  const row = (l: StatementLine, balanceCents: number, showFee = false) => [i.fdate(l.date), typeOf(l), l.label, l.status === "on_its_way" ? "" : l.kind === "fee" ? (showFee ? money(l.feeCents ?? 0) : "") : money(l.amountCents), balanceOf(balanceCents)];
   const head = ["Date", "Type", "Description", "Amount", "Balance"];
   const tables: ReportTable[] = [];
 
@@ -62,7 +70,7 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
     for (const f of s.byFund) {
       let bal = f.openingCents;
       const body = [
-        ...(f.openingCents ? [["", "", "Opening balance", "", money(f.openingCents)]] : []),
+        ...(f.openingCents ? [["", "", "Opening balance", "", balanceOf(f.openingCents)]] : []),
         ...s.lines
           .filter((l) => l.chargeId != null && l.fundId === f.fundId)
           .map((l) => row(l, (bal += l.amountCents))),
@@ -113,8 +121,8 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
     tables.push({
       title: "Activity",
       head,
-      body: [["", "", "Opening balance", "", money(s.opening)], ...s.lines.map((l) => row(l, l.balanceCents))],
-      foot: ["Balance", "", "", "", money(s.closing)],
+      body: [["", "", "Opening balance", "", balanceOf(s.opening)], ...s.lines.map((l) => row(l, l.balanceCents))],
+      foot: [balanceLabel, "", "", "", balanceOf(s.closing)],
       numeric: [3, 4],
       emptyText: "No activity in this period.",
     });
@@ -127,10 +135,28 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
       ...s.byFund.map((f) => [fundName(f.fundId), money(f.openingCents), money(f.chargedCents), money(f.paidCents), money(f.owedCents)]),
       ...(s.creditCents ? [["Credit held", "", "", "", money(-s.creditCents)]] : []),
     ],
-    foot: ["Balance", "", "", "", money(s.closing)],
+    foot: [balanceLabel, "", "", "", balanceOf(s.closing)],
     numeric: [1, 2, 3, 4],
     emptyText: "Nothing owed.",
   });
+
+  // The same three lines, in the same words, as the owner's screens.
+  if (i.balance) {
+    const words = balanceLineLabels(i.balance);
+    const [left, ...rest] = [...words.lines].reverse();
+    tables.push({
+      title: "Your balance",
+      head: ["", "Amount"],
+      // jsPDF's built-in font has no U+2212 minus or em dash.
+      body: [
+        ...rest.reverse().map((l) => [l.label, l.value.replace("−", "-").replace("—", "-")]),
+        ...words.notes.map((n) => [n.text, ""]),
+      ],
+      foot: [left!.label, left!.value.replace("—", "-")],
+      numeric: [1],
+      emptyText: "",
+    });
+  }
 
   const day = (i.to || i.generatedAt || "").slice(0, 10);
   const subtitle = [i.subject, i.periodLabel, i.generatedAt ? `generated ${i.fdate(i.generatedAt)}` : null].filter(Boolean).join(" · ");

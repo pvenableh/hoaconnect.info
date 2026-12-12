@@ -9,6 +9,7 @@
 import { groupByMonth } from "#core/shared/month-groups";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { ledgerRows, type LedgerRow, type MyAccount } from "#core/shared/money/my-account";
+import { balanceWords } from "#core/shared/money/owner-balance";
 
 export interface AccountFilters {
   year: number;
@@ -82,7 +83,7 @@ const amount = (r: Row): string => {
 };
 const amountClass = (r: Row) =>
   r.kind === "fee" || r.creditCents || r.status === "on_its_way" ? "t-text-muted" : r.amountCents < 0 ? "text-success" : "t-text";
-const balance = (r: Row) => (information(r) ? "" : usd(r.balanceCents));
+const balance = (r: Row) => (information(r) ? "" : balanceWords(r.balanceCents));
 const meta = (r: Row) =>
   [
     day(r.date),
@@ -247,8 +248,8 @@ const openingLabel = computed(() =>
       </template>
 
       <AppGroupedList as="dl" data-testid="account-totals">
-        <AppGroupedField :label="openingLabel" :value="usd(account.openingCents)" data-testid="account-opening" />
-        <AppGroupedField label="Balance" :value="usd(account.closingCents)" strong data-testid="account-closing" />
+        <AppGroupedField :label="openingLabel" :value="balanceWords(account.openingCents)" data-testid="account-opening" />
+        <AppGroupedField label="Balance" :value="balanceWords(account.closingCents)" strong data-testid="account-closing" />
       </AppGroupedList>
     </template>
   </div>

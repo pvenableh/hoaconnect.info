@@ -31,6 +31,8 @@
  * `unit: { id, label }` (a charge with none sits on the home unit), the
  * caller's current `units`, `apply_order` and `autopay.on`, all in the one batch.
  *
+ * `balance` is the three balance lines (§5A), from the same rows.
+ *
  * A charge with a bank payment still clearing (a `pending` transaction naming
  * it, spec-payments-exact §3) carries `on_its_way: true`: the page says "On its
  * way" and offers no second payment. Read in the same batch.
@@ -46,6 +48,9 @@ import { forOwner, managedChargeFor, type ChargeForOwner, type OwnLink } from "#
 import type { ReadSpec } from "#core/server/utils/directus-graphql";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
+import { ownerBalanceFromRows } from "#core/shared/money/owner-balance";
+import type { PendingTx } from "#core/shared/money/my-account";
+import { allocRowOf, statementChargeOf } from "#core/shared/money/statement-rows";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining",
@@ -67,7 +72,7 @@ export default defineEventHandler(async (event) => {
   const { memberId } = (await requireMembership(event, orgId)) as { memberId?: string | null };
   await requireModule(event, orgId, "payments");
 
-  const { read, lead } = await readBatchWithLead(readItemsBatch, {
+  const { read, lead, link } = await readBatchWithLead(readItemsBatch, {
     charges: {
       collection: "payment_requests",
       filter: { _and: [{ organization: { _eq: orgId } }, { member: { user: { _eq: String(userId) } } }, { status: { _neq: "draft" } }] },
@@ -84,8 +89,8 @@ export default defineEventHandler(async (event) => {
     allocations: {
       collection: "payment_allocations",
       filter: { organization: { _eq: orgId }, member: memberId ? { _eq: memberId } : { user: { _eq: String(userId) } } },
-      fields: ["member", "payment_request", "amount", "refund_ref"],
-      limit: 2000,
+      fields: ["member", "payment_request", "amount", "refund_ref", "kind", "date", "fund"],
+      limit: -1,
     },
     org: {
       collection: "hoa_organizations",
@@ -109,7 +114,7 @@ export default defineEventHandler(async (event) => {
       limit: 1,
     },
     ...((memberId ? { managing: billingLinksSpec(orgId, memberId) } : {}) as { managing: ReadSpec }),
-  }, orgId);
+  }, orgId, ["cdc_since", "status"]);
   const { charges, operating, allocations, org, pending } = read;
   const managing = (read.managing ?? []) as OwnLink[];
 
@@ -152,7 +157,20 @@ export default defineEventHandler(async (event) => {
   const own = (charges ?? []) as any[];
   const credit = memberId ? creditOf(String(memberId), (allocations ?? []) as any[]) : 0;
   const covers = coversOf(credit, own);
+  // The three balance lines (§5A), from these same rows: the caller's own household only.
+  const now = new Date().toISOString();
+  const balance = ownerBalanceFromRows(
+    {
+      charges: own.map((c) => statementChargeOf(c, String(memberId ?? ""))),
+      allocations: ((allocations ?? []) as any[]).map(allocRowOf),
+      pending: (pending ?? []) as PendingTx[],
+      quickbooks: lead ? (link ?? {}) : null,
+      operatingFundId: op?.id ?? "",
+    },
+    { today: now.slice(0, 10), now },
+  );
   return {
+    balance,
     charges: [...own.map((c) => view(c, covers, chargesOnTheirWay((pending ?? []) as any[]), ownUnit(c))), ...(memberId && managing.length ? await managedCharges(String(memberId)) : [])],
     credit,
     quickbooks_leads: lead,
@@ -167,7 +185,7 @@ export default defineEventHandler(async (event) => {
     return {
       collection: "payment_transactions",
       filter: { organization: { _eq: orgId }, member, status: { _eq: "pending" } },
-      fields: [...PENDING_TX_FIELDS],
+      fields: [...PENDING_TX_FIELDS, "id", "amount", "convenience_fee"],
       limit: 200,
     };
   }

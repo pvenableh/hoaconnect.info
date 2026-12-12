@@ -10,6 +10,9 @@
  * credit applied to a charge shows both sides, and `creditCents` repeats what
  * is held at the end of the period.
  *
+ * A charge is on the statement from the day it posts, not the day it is due, so
+ * money paid on it early never reads as a negative balance (`chargeDay`).
+ *
  * A charge's own `amountPaid` is the books' word on what it got. Where it is
  * more than the allocation rows on that charge add up to (a payment from
  * before payments were split into allocation rows, or a seed that wrote none),
@@ -151,8 +154,12 @@ const CLOSED = new Set(["canceled", "draft"]);
 const day = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : "");
 const KIND_ORDER: Record<StatementLineKind, number> = { charge: 0, waived: 1, payment: 2, credit_applied: 3, credit: 4, refund: 5, fee: 6 };
 
-/** The day a charge lands on the statement: its due date, else the day it was made. */
-export const chargeDay = (c: StatementCharge): string => day(c.dueDate) || day(c.createdAt);
+/**
+ * The day a charge lands on the statement: the day it posted. One entered after
+ * it was due (an old or imported charge) keeps its due day, and one paid before
+ * either (a copied invoice) lands on the day of that payment.
+ */
+export const chargeDay = (c: StatementCharge, firstPaid?: string): string => [day(c.createdAt), day(c.dueDate), day(firstPaid)].filter(Boolean).sort()[0] ?? "";
 
 function paidBy(a: AllocRow): string {
   if (!isOfflineMethod(a.method)) return "Payment";
@@ -208,6 +215,12 @@ export function buildStatement(input: {
   type Raw = Omit<StatementLine, "balanceCents"> & { fundOwed: boolean; seq: number; chargeIds?: string[] };
   const raw: Raw[] = [];
   let seq = 0;
+  const firstPaid = new Map<string, string>();
+  for (const a of input.allocations) {
+    const d = day(a.date);
+    if (a.chargeId && d && cents(a.amount) > 0 && d < (firstPaid.get(a.chargeId) ?? "9999")) firstPaid.set(a.chargeId, d);
+  }
+  const dayOf = (c: StatementCharge) => chargeDay(c, firstPaid.get(c.id) ?? (c.paidAt || undefined));
   for (const c of charges) {
     const current = cents(c.amount);
     const cuts = waivedOn.get(c.id) ?? [];
@@ -215,13 +228,13 @@ export function buildStatement(input: {
     // A full one canceled the charge and left `amount` as it was.
     const amountCents = current + cuts.filter((w) => !w.full).reduce((s, w) => s + cents(w.amount), 0);
     if (amountCents !== 0) {
-      raw.push({ date: chargeDay(c), kind: "charge", label: chargeLabel(c), fundId: c.fundId ?? op, amountCents, chargeId: c.id, chargeKind: chargeKindOf(c.requestType), fundOwed: true, seq: seq++ });
+      raw.push({ date: dayOf(c), kind: "charge", label: chargeLabel(c), fundId: c.fundId ?? op, amountCents, chargeId: c.id, chargeKind: chargeKindOf(c.requestType), fundOwed: true, seq: seq++ });
     }
     for (const w of cuts) {
       const cut = w.full ? current : cents(w.amount);
       if (cut === 0) continue;
-      // Never before the charge it takes off, so a charge waived before it is due does not show a credit.
-      const date = day(w.date) > chargeDay(c) ? day(w.date) : chargeDay(c);
+      // Never before the charge it takes off.
+      const date = day(w.date) > dayOf(c) ? day(w.date) : dayOf(c);
       raw.push({ date, kind: "waived", label: `${chargeLabel(c)} waived`, fundId: c.fundId ?? op, amountCents: -cut, chargeId: c.id, fundOwed: true, seq: seq++ });
     }
   }
@@ -234,7 +247,7 @@ export function buildStatement(input: {
     if (CLOSED.has(String(c.status ?? ""))) continue;
     const unrecorded = cents(c.amountPaid) - (allocated.get(c.id) ?? 0);
     if (unrecorded <= 0) continue;
-    raw.push({ date: day(c.paidAt) || chargeDay(c), kind: "payment", label: `Paid toward ${titleOf(c)}`, fundId: c.fundId ?? op, amountCents: -unrecorded, chargeId: c.id, fundOwed: true, seq: seq++ });
+    raw.push({ date: day(c.paidAt) || dayOf(c), kind: "payment", label: `Paid toward ${titleOf(c)}`, fundId: c.fundId ?? op, amountCents: -unrecorded, chargeId: c.id, fundOwed: true, seq: seq++ });
   }
   for (const a of input.allocations) {
     const amount = cents(a.amount);

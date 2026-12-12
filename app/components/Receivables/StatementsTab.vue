@@ -40,7 +40,7 @@ async function save() {
       <h2 id="st-title" class="type-card t-text">Account statement</h2>
       <p class="text-sm t-text-muted">What was charged, paid and is still owed for one unit or household, with credit shown on its own lines.</p>
       <p class="text-xs t-text-muted" data-testid="st-aging-note">
-        Its closing balance can differ from Aging on the same day: Aging also counts charges not due yet and leaves held credit out, while the statement stops at its end date and takes credit off.
+        Its closing balance can differ from Aging on the same day: Aging leaves held credit out, while the statement takes it off.
       </p>
     </div>
     <form class="space-y-4" novalidate @submit.prevent="save">
