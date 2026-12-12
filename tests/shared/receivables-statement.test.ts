@@ -144,3 +144,75 @@ describe("buildStatement and a charge's own amount paid", () => {
     expect(s.closing).toBe(10000);
   });
 });
+
+describe("waivers, payments on their way and returns (spec-payments-owner §5.6)", () => {
+  const base = { from: "2026-01-01", to: "2026-12-31", operatingFundId: OP };
+  const fee: StatementCharge = { id: "f", title: "Late fee", amount: "25.00", dueDate: "2026-12-06", requestType: "late_fee" };
+
+  it("shows a partial waiver as the charge at its first amount and a Waived line; the closing is unchanged", () => {
+    const cut = { ...fee, amount: "15.00" };
+    const without = buildStatement({ ...base, charges: [cut], allocations: [] });
+    const s = buildStatement({ ...base, charges: [cut], allocations: [], waivers: [{ chargeId: "f", amount: "10.00", date: "2026-12-10" }] });
+    expect(s.lines.map((l) => [l.kind, l.label, l.amountCents])).toEqual([["charge", "Late fee", 2500], ["waived", "Late fee waived", -1000]]);
+    expect(s.closing).toBe(without.closing);
+    expect(s.byFund[0]).toMatchObject({ chargedCents: 1500, paidCents: 0, owedCents: 1500 });
+  });
+
+  it("shows a fully waived charge, canceled, and takes it all off", () => {
+    const gone = { ...fee, status: "canceled" };
+    const s = buildStatement({ ...base, charges: [gone], allocations: [], waivers: [{ chargeId: "f", amount: "25.00", date: "2026-12-10", full: true }] });
+    expect(s.lines.map((l) => l.amountCents)).toEqual([2500, -2500]);
+    expect(s.closing).toBe(buildStatement({ ...base, charges: [gone], allocations: [] }).closing);
+  });
+
+  it("leaves the closing alone when a charge is waived after a part payment", () => {
+    const paid: AllocRow = { kind: "payment", chargeId: "f", fundId: OP, amount: "10.00", date: "2026-12-07" };
+    const partly = { ...fee, amount: "20.00", amountPaid: "10.00" };
+    expect(buildStatement({ ...base, charges: [partly], allocations: [paid], waivers: [{ chargeId: "f", amount: "5.00", date: "2026-12-10" }] }).closing).toBe(
+      buildStatement({ ...base, charges: [partly], allocations: [paid] }).closing,
+    );
+    const gone = { ...fee, status: "canceled", amountPaid: "10.00" };
+    expect(buildStatement({ ...base, charges: [gone], allocations: [paid], waivers: [{ chargeId: "f", amount: "25.00", date: "2026-12-10", full: true }] }).closing).toBe(
+      buildStatement({ ...base, charges: [gone], allocations: [paid] }).closing,
+    );
+  });
+
+  it("never takes a waiver off before its charge is due", () => {
+    const later = { ...fee, amount: "0.00", dueDate: "2027-02-01" };
+    const s = buildStatement({ ...base, charges: [later], allocations: [], waivers: [{ chargeId: "f", amount: "25.00", date: "2026-12-10" }] });
+    expect(s.closing).toBe(0);
+  });
+
+  it("shows a payment on its way without moving the balance", () => {
+    const s = buildStatement({ ...base, charges: [fee], allocations: [], pending: [{ transactionId: "t", date: "2026-12-08", amount: "25.00", chargeIds: ["f"] }] });
+    expect(s.lines[1]).toMatchObject({ status: "on_its_way", amountCents: 0, pendingCents: 2500, balanceCents: 2500 });
+    expect(s.closing).toBe(2500);
+  });
+
+  it("marks a returned bank payment and puts the money back", () => {
+    const s = buildStatement({
+      ...base,
+      charges: [fee],
+      allocations: [
+        { kind: "payment", chargeId: "f", fundId: OP, amount: "25.00", date: "2026-12-07", transactionId: "t" },
+        { kind: "refund", chargeId: "f", fundId: OP, amount: "-25.00", date: "2026-12-09", transactionId: "t", refundRef: "fail:pi_1" },
+      ],
+    });
+    expect(s.lines.at(-1)).toMatchObject({ kind: "refund", status: "returned", amountCents: 2500 });
+    expect(s.closing).toBe(2500);
+  });
+
+  it("names interest after the charge it accrued on, and costs by their title; both are charges", () => {
+    const s = buildStatement({
+      ...base,
+      charges: [
+        { id: "d", title: "December dues", amount: "100.00", dueDate: "2026-12-01" },
+        { id: "i", title: "Interest", amount: "1.50", dueDate: "2026-12-31", requestType: "interest", source: "interest", sourceId: "d" },
+        { id: "c", title: "Attorney's fees", amount: "50.00", dueDate: "2026-12-31", requestType: "collection_cost" },
+      ],
+      allocations: [],
+    });
+    expect(s.lines.map((l) => [l.label, l.chargeKind])).toEqual([["December dues", "charge"], ["Interest · December dues", "interest"], ["Attorney's fees", "collection_cost"]]);
+    expect(s.closing).toBe(15150);
+  });
+});

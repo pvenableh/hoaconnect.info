@@ -17,7 +17,7 @@
  * paid, so the statement closes on what aging says is owed.
  */
 import { cents } from "../money/charge-corrections";
-import type { AllocKind } from "../funds/allocate";
+import { chargeKindOf, type AllocKind, type ChargeKind } from "../funds/allocate";
 import { METHOD_LABELS, isOfflineMethod } from "./record";
 
 /** A charge on the statement. Canceled and draft charges are left out. */
@@ -38,6 +38,30 @@ export interface StatementCharge {
   amountPaid?: unknown;
   /** When it was paid in full, if it was. */
   paidAt?: string | null;
+  requestType?: string | null;
+  /** `interest` lines name the charge they accrued on: `source: interest`, `sourceId` the parent (spec-payments-owner §5.7). */
+  source?: string | null;
+  sourceId?: string | null;
+}
+
+/** An approved waiver on one of these charges (spec-payments-owner §5.1, D-15). */
+export interface StatementWaiver {
+  chargeId: string;
+  /** Dollars given up, as stored. */
+  amount: unknown;
+  /** The day it was decided. */
+  date: string;
+  /** It canceled the charge: the charge shows, then is taken off again. */
+  full?: boolean;
+}
+
+/** A bank payment still clearing (D-D): it shows, and moves nothing. */
+export interface StatementPending {
+  transactionId: string;
+  date: string;
+  /** Dollars, without the processing fee. */
+  amount: unknown;
+  chargeIds: string[];
 }
 
 /** A `payment_allocations` row on the statement. */
@@ -53,6 +77,8 @@ export interface AllocRow {
   /** The transaction's method and reference, for the line's label. */
   method?: string | null;
   reference?: string | null;
+  /** A refund row's `refund_ref`: `fail:…` is a returned bank payment. */
+  refundRef?: string | null;
 }
 
 /**
@@ -70,7 +96,7 @@ export interface StatementFee {
   reference?: string | null;
 }
 
-export type StatementLineKind = "charge" | "payment" | "credit" | "credit_applied" | "refund" | "fee";
+export type StatementLineKind = "charge" | "payment" | "credit" | "credit_applied" | "refund" | "fee" | "waived";
 
 export interface StatementLine {
   date: string;
@@ -83,6 +109,22 @@ export interface StatementLine {
   chargeId: string | null;
   /** A `fee` line only: the fee, in cents. `amountCents` is 0 so the balance does not move. */
   feeCents?: number;
+  /** A payment on its way only: what is coming, in cents. `amountCents` is 0. */
+  pendingCents?: number;
+  status?: "on_its_way" | "returned";
+  /** Charge lines only. */
+  chargeKind?: ChargeKind;
+  transactionId?: string | null;
+}
+
+/** What a filter may look at to keep a line (spec-payments-owner §5.1). */
+export interface StatementKeep {
+  chargeId: string | null;
+  fundId: string;
+  kind: StatementLineKind;
+  transactionId: string | null;
+  /** A pending line: the charges it pays. */
+  chargeIds?: string[];
 }
 
 export interface StatementFund {
@@ -107,7 +149,7 @@ export interface Statement {
 
 const CLOSED = new Set(["canceled", "draft"]);
 const day = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : "");
-const KIND_ORDER: Record<StatementLineKind, number> = { charge: 0, payment: 1, credit_applied: 2, credit: 3, refund: 4, fee: 5 };
+const KIND_ORDER: Record<StatementLineKind, number> = { charge: 0, waived: 1, payment: 2, credit_applied: 3, credit: 4, refund: 5, fee: 6 };
 
 /** The day a charge lands on the statement: its due date, else the day it was made. */
 export const chargeDay = (c: StatementCharge): string => day(c.dueDate) || day(c.createdAt);
@@ -130,6 +172,10 @@ export function buildStatement(input: {
   allocations: AllocRow[];
   /** Processing fees paid with online payments; empty or absent when there are none. */
   fees?: StatementFee[];
+  waivers?: StatementWaiver[];
+  pending?: StatementPending[];
+  /** Lines to leave out: the opening, running and closing balances are of what stays. */
+  keep?: (line: StatementKeep) => boolean;
   from: string;
   to: string;
   operatingFundId: string;
@@ -137,22 +183,47 @@ export function buildStatement(input: {
   const from = day(input.from);
   const to = day(input.to);
   const op = input.operatingFundId;
-  const charges = input.charges.filter((c) => !CLOSED.has(String(c.status ?? "")));
+  const waivedOn = new Map<string, StatementWaiver[]>();
+  for (const w of input.waivers ?? []) waivedOn.set(w.chargeId, [...(waivedOn.get(w.chargeId) ?? []), w]);
+  // Open charges, and canceled ones a waiver canceled.
+  const charges = input.charges.filter((c) => !CLOSED.has(String(c.status ?? "")) || (c.status === "canceled" && waivedOn.get(c.id)?.some((w) => w.full)));
   const byId = new Map(charges.map((c) => [c.id, c]));
+  const anyById = new Map(input.charges.map((c) => [c.id, c]));
   // A unit billed to more than one member names the member on each charge.
   const members = new Set(charges.map((c) => c.memberId ?? "").filter(Boolean));
   const titleOf = (c: StatementCharge | undefined) => {
     const t = c?.title?.trim() || "Charge";
     return members.size > 1 && c?.memberName ? `${t} (${c.memberName})` : t;
   };
+  const chargeLabel = (c: StatementCharge) => {
+    const kind = chargeKindOf(c.requestType);
+    if (kind === "interest") {
+      const parent = c.source === "interest" && c.sourceId ? anyById.get(c.sourceId) : undefined;
+      return parent ? `Interest · ${titleOf(parent)}` : "Interest";
+    }
+    if (kind === "collection_cost" && !c.title?.trim()) return "Collection costs";
+    return titleOf(c);
+  };
 
-  type Raw = { date: string; kind: StatementLineKind; label: string; fundId: string; amountCents: number; chargeId: string | null; fundOwed: boolean; seq: number; feeCents?: number };
+  type Raw = Omit<StatementLine, "balanceCents"> & { fundOwed: boolean; seq: number; chargeIds?: string[] };
   const raw: Raw[] = [];
   let seq = 0;
   for (const c of charges) {
-    const amountCents = cents(c.amount);
-    if (amountCents === 0) continue;
-    raw.push({ date: chargeDay(c), kind: "charge", label: titleOf(c), fundId: c.fundId ?? op, amountCents, chargeId: c.id, fundOwed: true, seq: seq++ });
+    const current = cents(c.amount);
+    const cuts = waivedOn.get(c.id) ?? [];
+    // A partial waiver lowered `amount`: the charge shows what it first was.
+    // A full one canceled the charge and left `amount` as it was.
+    const amountCents = current + cuts.filter((w) => !w.full).reduce((s, w) => s + cents(w.amount), 0);
+    if (amountCents !== 0) {
+      raw.push({ date: chargeDay(c), kind: "charge", label: chargeLabel(c), fundId: c.fundId ?? op, amountCents, chargeId: c.id, chargeKind: chargeKindOf(c.requestType), fundOwed: true, seq: seq++ });
+    }
+    for (const w of cuts) {
+      const cut = w.full ? current : cents(w.amount);
+      if (cut === 0) continue;
+      // Never before the charge it takes off, so a charge waived before it is due does not show a credit.
+      const date = day(w.date) > chargeDay(c) ? day(w.date) : chargeDay(c);
+      raw.push({ date, kind: "waived", label: `${chargeLabel(c)} waived`, fundId: c.fundId ?? op, amountCents: -cut, chargeId: c.id, fundOwed: true, seq: seq++ });
+    }
   }
   // What the allocation rows put on each charge, refunds taken off, whatever their date.
   const allocated = new Map<string, number>();
@@ -160,6 +231,7 @@ export function buildStatement(input: {
     if (a.chargeId) allocated.set(a.chargeId, (allocated.get(a.chargeId) ?? 0) + cents(a.amount));
   }
   for (const c of charges) {
+    if (CLOSED.has(String(c.status ?? ""))) continue;
     const unrecorded = cents(c.amountPaid) - (allocated.get(c.id) ?? 0);
     if (unrecorded <= 0) continue;
     raw.push({ date: day(c.paidAt) || chargeDay(c), kind: "payment", label: `Paid toward ${titleOf(c)}`, fundId: c.fundId ?? op, amountCents: -unrecorded, chargeId: c.id, fundOwed: true, seq: seq++ });
@@ -179,14 +251,22 @@ export function buildStatement(input: {
     } else if (kind === "credit") label = `${paidBy(a)}: held as credit`;
     else if (kind === "credit_applied") label = "Credit used";
     else label = "Credit refunded";
-    raw.push({ date: day(a.date), kind, label, fundId, amountCents: -amount, chargeId: a.chargeId ?? null, fundOwed: !!a.chargeId, seq: seq++ });
+    const returned = kind === "refund" && String(a.refundRef ?? "").startsWith("fail:");
+    raw.push({ date: day(a.date), kind, label, fundId, amountCents: -amount, chargeId: a.chargeId ?? null, transactionId: a.transactionId ?? null, ...(returned ? { status: "returned" as const } : {}), fundOwed: !!a.chargeId, seq: seq++ });
+  }
+  for (const p of input.pending ?? []) {
+    const pendingCents = cents(p.amount);
+    const first = p.chargeIds.map((id) => anyById.get(id)).find(Boolean);
+    raw.push({ date: day(p.date), kind: "payment", label: `Payment of $${(pendingCents / 100).toFixed(2)} on its way`, fundId: first?.fundId ?? op, amountCents: 0, chargeId: null, transactionId: p.transactionId, pendingCents, status: "on_its_way", chargeIds: p.chargeIds, fundOwed: false, seq: seq++ });
   }
   for (const f of input.fees ?? []) {
     const feeCents = cents(f.amount);
     if (feeCents <= 0) continue;
-    raw.push({ date: day(f.date), kind: "fee", label: `Processing fee $${(feeCents / 100).toFixed(2)}, paid with the payment (not a charge)`, fundId: op, amountCents: 0, chargeId: null, fundOwed: false, seq: seq++, feeCents });
+    raw.push({ date: day(f.date), kind: "fee", label: `Processing fee $${(feeCents / 100).toFixed(2)}, paid with the payment (not a charge)`, fundId: op, amountCents: 0, chargeId: null, transactionId: f.transactionId, fundOwed: false, seq: seq++, feeCents });
   }
-  raw.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || x.seq - y.seq));
+  // One payment's rows stay together on a day.
+  const tx = (r: Raw) => r.transactionId ?? "";
+  raw.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || tx(x).localeCompare(tx(y)) || x.seq - y.seq));
 
   const funds = new Map<string, StatementFund>();
   const fund = (id: string) => {
@@ -201,6 +281,7 @@ export function buildStatement(input: {
   const lines: StatementLine[] = [];
   for (const r of raw) {
     if (to && r.date > to) continue;
+    if (input.keep && !input.keep({ chargeId: r.chargeId, fundId: r.fundId, kind: r.kind, transactionId: r.transactionId ?? null, ...(r.chargeIds ? { chargeIds: r.chargeIds } : {}) })) continue;
     if (!r.fundOwed) creditCents -= r.amountCents;
     if (r.date < from) {
       opening += r.amountCents;
@@ -211,10 +292,12 @@ export function buildStatement(input: {
     balance += r.amountCents;
     if (r.fundOwed) {
       const f = fund(r.fundId);
-      if (r.kind === "charge") f.chargedCents += r.amountCents;
+      // A waiver takes off what was charged; it is not money paid.
+      if (r.kind === "charge" || r.kind === "waived") f.chargedCents += r.amountCents;
       else f.paidCents -= r.amountCents;
     }
-    lines.push({ date: r.date, kind: r.kind, label: r.label, fundId: r.fundId, amountCents: r.amountCents, balanceCents: balance, chargeId: r.chargeId, ...(r.feeCents ? { feeCents: r.feeCents } : {}) });
+    const { fundOwed: _owed, seq: _seq, chargeIds: _ids, ...line } = r;
+    lines.push({ ...line, balanceCents: balance });
   }
 
   const byFund = [...funds.values()]

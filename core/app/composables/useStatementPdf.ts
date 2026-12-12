@@ -5,6 +5,7 @@
 // The route decides who may ask: an owner gets their own household, a caller
 // with receivables read any unit or household.
 import { buildStatementDoc } from "../../shared/reporting/statement-pdf";
+import { statementOfAccount, type MyAccount } from "../../shared/money/my-account";
 import type { Statement } from "../../shared/receivables/statement";
 import { formatCalendarDay } from "../../shared/calendar-day";
 
@@ -24,6 +25,15 @@ export interface StatementQuery {
   to?: string;
 }
 
+/** A statement of the caller's own account, filtered as My account is. */
+export interface MyStatementQuery {
+  from?: string;
+  to?: string;
+  unitId?: string;
+  fundId?: string;
+  payer?: string;
+}
+
 export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?: Ref<string | null | undefined>) {
   const { busy: drawing, downloadReportPdf } = useReportPdf();
   const reading = ref(false);
@@ -32,29 +42,52 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
   const currency = (v?: number | null) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
   const fdate = (d?: string | null) => formatCalendarDay(d ?? null);
 
-  /** Read and save; throws the route's refusal so the caller can say it. */
-  async function download(q: StatementQuery = {}): Promise<void> {
+  async function draw(res: StatementResponse): Promise<void> {
+    const doc = buildStatementDoc({
+      orgName: orgName?.value ?? null,
+      subject: res.subject.name,
+      statement: res.statement,
+      fundNames: new Map(Object.entries(res.fundNames ?? {})),
+      currency,
+      fdate,
+      periodLabel: `${fdate(res.from)} – ${fdate(res.to)}`,
+      to: res.to,
+      generatedAt: new Date().toISOString(),
+      testMode: res.testMode === true,
+    });
+    await downloadReportPdf(doc);
+  }
+
+  /** The owner's own statement, from My account's lines (waivers and pending payments included). */
+  async function downloadMine(q: MyStatementQuery = {}): Promise<void> {
     if (!orgId.value || busy.value) return;
     reading.value = true;
     try {
-      const res = await $fetch<StatementResponse>("/api/org/receivables/statement", { query: { orgId: orgId.value, ...q } });
-      const doc = buildStatementDoc({
-        orgName: orgName?.value ?? null,
-        subject: res.subject.name,
-        statement: res.statement,
-        fundNames: new Map(Object.entries(res.fundNames ?? {})),
-        currency,
-        fdate,
-        periodLabel: `${fdate(res.from)} – ${fdate(res.to)}`,
-        to: res.to,
-        generatedAt: new Date().toISOString(),
-        testMode: res.testMode === true,
+      const a = await $fetch<MyAccount>("/api/org/money/my-account", { query: { orgId: orgId.value, ...q } });
+      const narrowed = [q.unitId && a.units.find((u) => u.id === q.unitId)?.label, q.fundId && a.funds.find((f) => f.id === q.fundId)?.name].filter(Boolean);
+      await draw({
+        subject: { kind: "member", id: "", name: [a.subject, ...narrowed].join(" · ") },
+        from: a.from,
+        to: a.to,
+        fundNames: a.fundNames,
+        statement: statementOfAccount(a),
+        testMode: a.testMode,
       });
-      await downloadReportPdf(doc);
     } finally {
       reading.value = false;
     }
   }
 
-  return { download, busy };
+  /** Read and save; throws the route's refusal so the caller can say it. */
+  async function download(q: StatementQuery = {}): Promise<void> {
+    if (!orgId.value || busy.value) return;
+    reading.value = true;
+    try {
+      await draw(await $fetch<StatementResponse>("/api/org/receivables/statement", { query: { orgId: orgId.value, ...q } }));
+    } finally {
+      reading.value = false;
+    }
+  }
+
+  return { download, downloadMine, busy };
 }

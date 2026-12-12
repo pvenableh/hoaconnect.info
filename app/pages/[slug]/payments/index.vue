@@ -21,16 +21,15 @@ const { buildOrgPath } = useOrgNavigation();
 // Each charge opens its own page: what it is for, its payments, its receipt.
 const chargePath = (id: string | number) => buildOrgPath(`/payments/${id}`);
 const { list: listTransactions } = useDirectusItems<PaymentTransaction>("payment_transactions");
+const receiptHref = (id: string | number) => `/api/org/money/receipts/${encodeURIComponent(String(id))}.pdf?orgId=${encodeURIComponent(selectedOrgId.value ?? "")}`;
 
 // The member's hoa_members id (payment_requests.member is a hoa_members M2O).
 const memberId = computed(() => currentOrg.value?.id ?? null);
 
-// Their own account statement as a PDF (docs/spec-receivables.md §6, Decided 9):
-// the route gives an owner only their own charges and credit. Receivables is a
-// Collect feature, so the button follows the module.
-const { isEnabled } = useModules();
+// Their own account statement as a PDF: this year, from My account's lines
+// (docs/spec-payments-owner.md §5.4).
 const orgName = computed(() => (currentOrg.value?.organization as { name?: string } | undefined)?.name ?? null);
-const { download: downloadStatement, busy: statementBusy } = useStatementPdf(selectedOrgId, orgName);
+const { downloadMine: downloadStatement, busy: statementBusy } = useStatementPdf(selectedOrgId, orgName);
 async function saveStatement() {
   try {
     await downloadStatement();
@@ -111,7 +110,7 @@ const autopay = ref<{ open: () => void; reload: () => Promise<void> } | null>(nu
 const autopayChanged = useState<number>("autopay-changed", () => 0);
 watch(autopayChanged, () => refreshMethods());
 const isPhone = usePhoneLayout();
-const hasAside = computed(() => communityFunds.value.length > 0 || methods.value.length > 0);
+const hasAside = computed(() => requests.value.length > 0 || communityFunds.value.length > 0 || methods.value.length > 0);
 const onMethodRemoved = (id: string) => {
   methodsData.value = { methods: methods.value.filter((m) => m.id !== id) };
 };
@@ -183,7 +182,7 @@ const history = computed(() => [
     description: tx.description || "Payment",
     date: tx.date_created,
     amount: num(tx.amount),
-    receiptUrl: tx.receipt_url || null,
+    receiptHref: receiptHref(tx.id),
     chargeId: typeof tx.payment_request === "object" ? tx.payment_request?.id ?? null : tx.payment_request ?? null,
   })),
   ...paid.value.filter((r) => !covered.value.has(String(r.id))).map((r) => ({
@@ -191,7 +190,7 @@ const history = computed(() => [
     description: r.for_owner ? `${r.title} · ${forOwnerWords(r.for_owner)}` : r.title,
     date: r.paid_at,
     amount: num(r.amount),
-    receiptUrl: null,
+    receiptHref: null,
     chargeId: r.id,
   })),
 ].sort((a, b) => (Date.parse(b.date ?? "") || 0) - (Date.parse(a.date ?? "") || 0)));
@@ -200,12 +199,13 @@ const historyColumns = [
   { key: "description", label: "Description" },
   { key: "date", label: "Date" },
   { key: "amount", label: "Amount", align: "right" as const, class: "tabular-nums" },
-  { key: "receiptUrl", label: "Receipt", align: "right" as const },
+  { key: "receiptHref", label: "Receipt", align: "right" as const },
 ];
 // One payment, two lines: what and how much, then when (and a receipt link if
 // Stripe issued one). As a labelled card per cell it took four rows a payment
 // on a phone, each with "Receipt —" for every payment made offline.
-const historyStack = { primary: "description", end: "amount", meta: ["date", "receiptUrl"], bare: ["date", "receiptUrl"] };
+// A transaction's receipt is drawn by the server (spec-payments-owner §5.3).
+const historyStack = { primary: "description", end: "amount", meta: ["date", "receiptHref"], bare: ["date", "receiptHref"] };
 
 // --- Pay flow -----------------------------------------------------------
 // The same pay sheet Home opens. The header pays everything that is due; a bill
@@ -236,7 +236,7 @@ const headerPay = computed<SplitItem | undefined>(() => {
 });
 // The statement moved behind the header's ⋯ (calm shell: one filled action).
 const headerMore = computed<HeaderMoreItem[]>(() => [
-  ...(isEnabled("receivables") && memberId.value
+  ...(requests.value.length && memberId.value
     ? [{ label: statementBusy.value ? "Making statement…" : "Download statement", icon: "lucide:file-down", testid: "payments-statement", onSelect: () => { if (!statementBusy.value) void saveStatement(); } }]
     : []),
   ...(isPhone.value && methods.value.length
@@ -380,7 +380,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
               <template #cell-amount="{ value }">
                 <span class="font-medium t-text">{{ currency(value as number) }}</span>
               </template>
-              <template #cell-receiptUrl="{ value }">
+              <template #cell-receiptHref="{ value }">
                 <a
                   v-if="value"
                   :href="value as string"
@@ -389,7 +389,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
                   @click.stop
                   class="inline-flex items-center gap-1 t-text-accent underline-offset-2 hover:underline"
                 >
-                  Receipt <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
+                  View Receipt <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
                 </a>
               </template>
             </AppDataTable>
@@ -398,6 +398,10 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
         </div>
 
       <div v-if="hasAside" class="space-y-6 lg:sticky lg:top-20">
+      <!-- The running ledger, statements and receipts (spec-payments-owner §5). -->
+      <AppGroupedList v-if="requests.length">
+        <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Balance, statements and receipts" data-testid="payments-my-account" />
+      </AppGroupedList>
       <!-- A phone reaches these through the header's ⋯. -->
       <section v-if="methods.length" class="hidden space-y-3 md:block" data-testid="saved-methods">
         <h2 class="type-section">Saved payment methods</h2>

@@ -31,6 +31,7 @@ export default defineEventHandler(async (event) => {
     funds: read.funds as any[],
     expenses: read.expenses as any[],
     transfers: read.transfers as any[],
+    waivers: read.waivers as any[],
     members: read.people as any[],
   };
   const org = (read.org?.[0] ?? null) as { payments_test_mode?: boolean | null } | null;
