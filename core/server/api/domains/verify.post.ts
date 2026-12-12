@@ -6,6 +6,8 @@ import { readItem, updateItem } from "@directus/sdk";
 import { resolveTxt } from "node:dns/promises";
 import { verificationRecordName } from "../../utils/domains";
 import { invalidateHostCache } from "../../utils/host-resolver";
+import { getStripeFor } from "../../utils/stripe";
+import { registerWalletDomains, walletHost } from "../../utils/wallet-domains";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -22,9 +24,9 @@ export default defineEventHandler(async (event) => {
   const directus = getTypedDirectus();
   const org = (await directus.request(
     readItem("hoa_organizations", organizationId, {
-      fields: ["id", "custom_domain", "domain_config", "domain_verified"],
+      fields: ["id", "custom_domain", "domain_config", "domain_verified", "stripe_connect_account_id", "connect_charges_enabled"],
     })
-  )) as { custom_domain?: string | null; domain_config?: any; domain_verified?: boolean };
+  )) as { custom_domain?: string | null; domain_config?: any; domain_verified?: boolean; stripe_connect_account_id?: string | null; connect_charges_enabled?: boolean | null };
 
   const domain = org?.custom_domain;
   const cfg = (org?.domain_config || {}) as any;
@@ -66,6 +68,20 @@ export default defineEventHandler(async (event) => {
   // The domain starts serving now. Clear this instance's cached miss so the
   // owner's very next request resolves (other instances catch up within the TTL).
   invalidateHostCache(domain);
+
+  // Apple Pay and Google Pay on the community's own domain (spec-payments-owner
+  // §3.4): its pay sheet is served there now, so the host is registered on the
+  // community's connected account. Best-effort: `scripts/register-wallet-domains.ts`
+  // repeats it, and the domain is verified either way.
+  const host = walletHost(domain);
+  if (host && org.stripe_connect_account_id && org.connect_charges_enabled) {
+    try {
+      const { stripe } = await getStripeFor(organizationId);
+      await registerWalletDomains(stripe, org.stripe_connect_account_id, [host]);
+    } catch (err) {
+      console.warn(`Wallet domain ${host} not registered on ${org.stripe_connect_account_id}:`, (err as Error).message);
+    }
+  }
 
   return { verified: true, domain };
 });

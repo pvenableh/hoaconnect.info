@@ -5,7 +5,8 @@
  * with `Stripe-Account`). Idempotent: lists what the account has and creates
  * only the missing hosts.
  *
- * Called when `account.updated` first reports `charges_enabled`, and by
+ * Called when `account.updated` first reports `charges_enabled`, when a
+ * community verifies its custom domain (`domains/verify`), and by
  * `scripts/register-wallet-domains.ts` for accounts that already collect.
  */
 import type Stripe from "stripe";
