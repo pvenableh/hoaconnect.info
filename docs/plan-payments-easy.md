@@ -393,6 +393,13 @@ schedule fields as the spec finds needed (one script).
 | 4.11 | Opus | 4.1 | **Start date and an opening balance under review** (Peter, 2026-12-12, for a community whose past books are being rebuilt by a CPA). A community sets a start date (January 1). Each fund's opening cash is entered from the bank statement for the day before, with the statement attached; what cannot yet be split between funds, or explained, sits in one **"Opening balance under review"** line, so the books balance from day one and the open question shows in one place on the Money hub and every report until it is zero. Owners start at zero for the past. As the CPA confirms a year, corrections post as dated **opening adjustments** (through money approvals, with the CPA's document attached), moving money from the line to a fund; a confirmed old owner balance posts as "Balance brought forward" with its reason, and earns a late fee or interest only from the day it is posted. Activity after the start date is never rewritten. Fields go into 4.1's one schema apply (4.0c amends the spec) | Opening cash by fund plus the line equals the bank statement; an adjustment moves money from the line to a fund and the books check stays green; a brought-forward balance earns no back-dated fee | ☐ |
 | 4.6 | Opus | all | Review; browser walk as admin, treasurer seat, manager with and without the `billing` grant | Clean | ☐ |
 
+
+Phase 4 status (the desk spec's build order replaces the table above):
+
+| Package | Status |
+|---|---|
+| 4.1 | ◐ `77c4071d`, built; **waits for Peter's apply** of `scripts/add-desk-fields.ts` (dry run: 124 changes, three new collections `stripe_payouts`, `books_openings`, `opening_adjustments`, fields for 4.7–4.11, permission changes). Reads gated on `DESK_FIELDS=1`. After the apply: set `DESK_FIELDS=1` for app and worker (then remove the gate), `pnpm snapshot:layout`, `pnpm generate:types`, live 403 checks. Applying removes HOA Admin's direct schedule and late-fee writes, which the deployed app uses until this code ships. Open gap: create rules on `hoa_units` and `hoa_organizations` still accept the restricted fields |
+
 ### Phase 5 — Switching and launch (PayHOA's rollout, done better)
 
 | Id | Model | Depends | Package | Done when | Status |
