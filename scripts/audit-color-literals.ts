@@ -52,8 +52,9 @@ const PUBLIC_SURFACE =
  * 2026-12-11 (UX rollout W1.3) — **507**: the requests list's urgent tag is `text-destructive`.
  * 2026-12-11 (UX rollout W6.2) — **494**: the lease document link on profile approvals is `t-text-accent`.
  * 2026-12-11 (UX rollout W6.3) — **489**: moderation rows drop five literal colours (−5 from W6.2's 494).
+ * 2026-12-11 (UX rollout W7.2/W7.3) — **488**: the request's old Edit details card (`text-amber-600`) is gone.
  */
-const BASELINE = 489;
+const BASELINE = 488;
 
 runFileAudit({
   name: "color-literals",

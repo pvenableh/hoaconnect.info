@@ -5,10 +5,15 @@
  * violation requests), so a helper or committee holding it sees what a manager
  * sees (docs/spec-delegation.md). Creating a violation is gated server-side
  * (/api/hoa/requests/manager-create checks the "violations" area), and so is its
- * member picker (/api/org/violations/members). Reuses the shared request list
- * components.
+ * member picker (/api/org/violations/members).
+ *
+ * The list is the staff queue admins have (RequestsRequestQueue,
+ * docs/plan-ux-rollout.md W7.3): Open · Mine · Waiting, swipe Assign and Close,
+ * selection, the Filter sheet on phones. Rows open the inquiry's page; Assign
+ * and Close go through the inquiries routes, so a helper holding the area works
+ * them as a manager does.
  */
-import { requestTypeList, getWorkflow, getStateMeta } from "#core/app/config/requestWorkflows";
+import { getWorkflow, getStateMeta } from "#core/app/config/requestWorkflows";
 import { toast } from "vue-sonner";
 
 definePageMeta({
@@ -23,13 +28,6 @@ const { list } = useInquiries();
 const { managerCan } = useCurrentDomainAccess();
 
 const basePath = computed(() => buildOrgPath("/manage/inquiries"));
-const typeFilter = ref<string>("all");
-const statusFilter = ref<string>("open");
-const STATUS_FILTERS = [
-  { value: "open", label: "Open" },
-  { value: "resolved", label: "Resolved" },
-  { value: "all", label: "All" },
-];
 
 const { data: requests, status, refresh } = await useAsyncData(
   `manage-inquiries-${selectedOrgId.value}`,
@@ -40,13 +38,7 @@ const { data: requests, status, refresh } = await useAsyncData(
 // both show the skeleton, so hydration matches and the list can replace it.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 
-const filtered = computed(() => {
-  let rows = requests.value || [];
-  if (typeFilter.value !== "all") rows = rows.filter((r) => r.type === typeFilter.value);
-  if (statusFilter.value === "open") rows = rows.filter((r) => r.status !== "closed" && r.status !== "resolved");
-  else if (statusFilter.value === "resolved") rows = rows.filter((r) => r.status === "resolved" || r.status === "closed");
-  return rows;
-});
+const queueRef = ref<{ selectItem: any[] } | null>(null);
 
 // ── Violation creation (gated) ──
 const canCreateViolation = computed(() => managerCan("violations"));
@@ -113,32 +105,21 @@ const createViolation = async () => {
       <AppPageHeader
         title="Inquiries"
         :primary="canCreateViolation ? { label: 'New violation', icon: 'lucide:plus', onSelect: openNew } : undefined"
+        :more="queueRef?.selectItem?.length ? queueRef.selectItem : undefined"
       />
 
-      <!-- Filters: one segmented control for where it stands, a select for the type (plan §2.3). -->
-      <div class="flex flex-wrap items-center gap-2">
-        <AppTabLine v-model="statusFilter" :items="STATUS_FILTERS" label="Which inquiries" />
-        <Select v-model="typeFilter">
-          <AppSelectTrigger class="w-48 rounded-md" aria-label="Type">
-            <SelectValue />
-          </AppSelectTrigger>
-          <AppSelectContent>
-            <SelectItem value="all">All types</SelectItem>
-            <SelectItem v-for="t in requestTypeList" :key="t.type" :value="t.type">{{ t.label }}</SelectItem>
-          </AppSelectContent>
-        </Select>
-      </div>
-
-      <RequestsRequestList
-        :requests="filtered"
-        :base-path="basePath"
+      <RequestsRequestQueue
+        ref="queueRef"
+        :requests="requests"
         :loading="pending"
-        :filtered="!!requests?.length"
+        :base-path="basePath"
+        :org-id="selectedOrgId"
+        @refresh="refresh"
       >
         <template v-if="canCreateViolation" #empty-actions>
           <AppButton class="rounded-md" @click="openNew">New violation</AppButton>
         </template>
-      </RequestsRequestList>
+      </RequestsRequestQueue>
     </PageContainer>
 
     <AppBottomSheet

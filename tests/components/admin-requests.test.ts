@@ -198,13 +198,15 @@ describe("RequestList as the staff queue", () => {
   });
 });
 
-describe("admin/requests", () => {
-  const src = readFileSync(join(__dirname, "../../app/pages/[slug]/admin/requests/index.vue"), "utf8");
-  it("shows the board and its drag-to-person strip at 1024 px and up only", () => {
+describe("the shared queue (RequestsRequestQueue)", () => {
+  const src = readFileSync(join(__dirname, "../../app/components/requests/RequestQueue.vue"), "utf8");
+  const page = readFileSync(join(__dirname, "../../app/pages/[slug]/admin/requests/index.vue"), "utf8");
+  it("shows the board and its drag-to-person strip at 1024 px and up only, on admin/requests", () => {
     expect(src).toMatch(/const wide = useMediaQuery\("\(min-width: 1024px\)"\)/);
-    expect(src).toMatch(/const showBoard = computed\(\(\) => wide\.value && view\.value === "board"\)/);
-    expect(src).toMatch(/<div class="ml-auto hidden lg:block">\s+<AppTabLine\s+v-model="view"/);
+    expect(src).toMatch(/const showBoard = computed\(\(\) => props\.board && wide\.value && view\.value === "board"\)/);
+    expect(src).toMatch(/<div v-if="board" class="hidden lg:block">\s+<AppTabLine\s+v-model="view"/);
     expect(src).toMatch(/<RequestsRequestBoard\s+v-if="showBoard/);
+    expect(page).toMatch(/<RequestsRequestQueue[^>]*\bpanel\s+board\b/);
   });
   it("confirms a bulk Close with the count", () => {
     expect(src).toContain("title: `Close ${n === 1 ? \"1 request\" : `${n} requests`}?`");
