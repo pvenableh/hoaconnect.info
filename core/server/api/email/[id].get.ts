@@ -39,6 +39,15 @@ export default defineEventHandler(async (event) => {
           "greeting",
           "salutation",
           "include_board_footer",
+          // What the composer needs to reopen it as it was saved: without
+          // content_mode a designed (MJML) draft reopened as a plain one, and a
+          // save from it (an Unschedule) wrote it back as plain.
+          "content_mode",
+          "header_text",
+          "footer_image",
+          "cc",
+          "bcc",
+          "recurrence_rule",
           {
             attachments: [
               "id",

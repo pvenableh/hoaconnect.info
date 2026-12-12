@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { navEntry } from "#core/shared/nav/registry";
 import { emailListDate } from "#core/shared/email/list-order";
+import { emailPhoneMeta, emailStatusDot, unschedulePayload } from "#core/shared/email/list-phone";
+import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
+import { showUndoToast } from "#core/app/utils/undo-toast";
+import type { SwipeAction } from "#core/app/composables/useSwipeRow";
+import type { HeaderMoreItem, SplitItem } from "@/components/App/header-types";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "vue-sonner";
 import {
   Dialog,
@@ -12,7 +18,7 @@ import {
 import type { HoaEmail } from "#core/types/directus";
 import type { EmailListResponse } from "#core/app/composables/useEmailSystem";
 
-const { navigateToOrg } = useOrgNavigation();
+const { navigateToOrg, buildOrgPath } = useOrgNavigation();
 const comms = useCommsBase();
 const emailSystem = useEmailSystem();
 
@@ -20,6 +26,14 @@ const emailSystem = useEmailSystem();
 const activeTab = useTabQuery({
   values: ["all", "sent", "scheduled", "drafts"],
   fallback: "all",
+});
+// Below 768 px, after mount (usePhoneLayout), so the server's desk HTML hydrates.
+const phone = usePhoneLayout();
+// Phones lead with Sent · Scheduled · Drafts: "all" (the desk's default and
+// old links) reads as Sent there; a query naming one of the three is kept.
+const shownTab = computed<string>({
+  get: () => (phone.value && activeTab.value === "all" ? "sent" : activeTab.value),
+  set: (v) => (activeTab.value = v as typeof activeTab.value),
 });
 
 // Awaited so the org is loaded during SSR.
@@ -39,12 +53,13 @@ const tabItems = [
   { value: "scheduled", label: "Scheduled", icon: "lucide:clock" },
   { value: "drafts", label: "Drafts", icon: "lucide:file-pen" },
 ];
+const phoneTabItems = tabItems.filter((t) => t.value !== "all");
 
 // Columns: subject identifies the email and stays on a phone; the rest is
 // context that drops away rather than pushing the table sideways.
 // Get status filter based on tab
 const statusFilter = computed(() => {
-  switch (activeTab.value) {
+  switch (shownTab.value) {
     case "sent":
       return "sent";
     case "scheduled":
@@ -84,12 +99,14 @@ const {
     }
   },
   {
-    watch: [orgId, activeTab, currentPage],
+    watch: [orgId, shownTab, currentPage],
     server: false,
   }
 );
 
-const emails = computed(() => emailsData.value?.emails || []);
+// Deleted or unscheduled inside the Undo window (or written, until the refresh lands): off the list.
+const held = ref(new Set<string>());
+const emails = computed(() => (emailsData.value?.emails || []).filter((e: HoaEmail) => !held.value.has(e.id)));
 const pagination = computed(() => emailsData.value?.pagination || { page: 1, limit: 20, total: 0, totalPages: 0 });
 // The whole community's, not the page's.
 const counts = computed(() => emailsData.value?.counts || { sent: 0, scheduled: 0, draft: 0, failed: 0 });
@@ -124,10 +141,120 @@ const confirmDelete = (id: string) => {
   showDeleteDialog.value = true;
 };
 
+// Phone swipes (plan 2.3): a draft's Delete and a scheduled email's Unschedule
+// are instant with a 6 s Undo. The row leaves at once; the write waits out the
+// window (createDeferredQueue), so Undo makes no call, and the toast and the
+// write share one deadline (showUndoToast). What is waiting is written when the
+// page hides or the list unmounts. Nothing that sends is on a swipe.
+const queue = createDeferredQueue({ onError: (k) => console.warn("[email] deferred write failed", k) });
+let leaving = false;
+const hide = (id: string) => (held.value = new Set(held.value).add(id));
+const unhide = (id: string) => {
+  const next = new Set(held.value);
+  next.delete(id);
+  held.value = next;
+};
+
+async function settleWrite(id: string, write: () => Promise<unknown>, failed: string) {
+  try {
+    await write();
+    await refreshEmails();
+  } catch (error: any) {
+    toast.error(error?.data?.message || failed);
+  } finally {
+    unhide(id);
+  }
+}
+
+function deleteDraftLater(row: HoaEmail) {
+  if (held.value.has(row.id)) return;
+  hide(row.id);
+  const handle = queue.defer(`delete:${row.id}`, () =>
+    settleWrite(
+      row.id,
+      () => $fetch(`/api/email/${row.id}`, { method: "DELETE", ...(leaving ? { keepalive: true } : {}) }),
+      "Couldn't delete the draft",
+    ),
+  );
+  showUndoToast("Draft deleted", {
+    handle,
+    description: row.subject || undefined,
+    onUndone: () => unhide(row.id),
+    tooLate: "The draft was already deleted.",
+  });
+}
+
+/** Back to drafts: the email as saved, its content kept, `scheduled_at` cleared (save.post.ts). */
+async function unscheduleNow(id: string) {
+  const keep = leaving ? { keepalive: true } : {};
+  const read = await $fetch<{ email: Record<string, any> }>(`/api/email/${id}`, keep);
+  if (read.email?.status !== "scheduled") return;
+  await $fetch("/api/email/save", { method: "POST", body: unschedulePayload(read.email, orgId.value!), ...keep });
+}
+
+function unscheduleLater(row: HoaEmail) {
+  if (held.value.has(row.id) || !orgId.value) return;
+  hide(row.id);
+  const handle = queue.defer(`unschedule:${row.id}`, () =>
+    settleWrite(row.id, () => unscheduleNow(row.id), "Couldn't unschedule the email"),
+  );
+  showUndoToast("Moved to drafts", {
+    handle,
+    description: row.subject || undefined,
+    onUndone: () => unhide(row.id),
+    tooLate: "It was already moved to drafts.",
+  });
+}
+
+function swipeActions(row: HoaEmail): SwipeAction[] {
+  if (row.status === "draft") {
+    return [{ label: "Delete", icon: "lucide:trash-2", tone: "danger", run: () => deleteDraftLater(row) }];
+  }
+  if (row.status === "scheduled") {
+    return [{ label: "Unschedule", icon: "lucide:calendar-x", tone: "neutral", run: () => unscheduleLater(row) }];
+  }
+  return [];
+}
+
+const flush = () => {
+  leaving = true;
+  return queue.flush().finally(() => (leaving = false));
+};
+if (import.meta.client) {
+  const onHide = () => void flush();
+  const onVis = () => document.visibilityState === "hidden" && void flush();
+  onMounted(() => {
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVis);
+  });
+  onBeforeUnmount(() => {
+    window.removeEventListener("pagehide", onHide);
+    document.removeEventListener("visibilitychange", onVis);
+    void flush();
+  });
+}
+
 // Navigation
 const goToCompose = () => {
   navigateToOrg(comms.path("/compose"));
 };
+
+// Phones: "New notice" opens the compose route (a plain notice composer below
+// 768 px). The desk: Compose, with Quick notice beside it.
+const composeItems = computed<SplitItem[]>(() =>
+  phone.value
+    ? [{ label: "New notice", icon: "lucide:plus", onSelect: goToCompose, testid: "email-new-notice" }]
+    : [
+        { label: "Compose", icon: "lucide:plus", onSelect: goToCompose, testid: "email-compose" },
+        {
+          label: "Quick notice",
+          icon: "lucide:megaphone",
+          description: "A plain notice: to, subject, body",
+          onSelect: () => navigateToOrg(comms.path("/compose?mode=notice")),
+          testid: "email-quick-notice",
+        },
+      ],
+);
 
 const goToActivity = () => {
   navigateToOrg(comms.path("/activity"));
@@ -140,6 +267,16 @@ const goToTemplates = () => {
 const goToEmail = (id: string) => {
   navigateToOrg(comms.path(`/${id}`));
 };
+
+// Phones keep Templates and Activity behind the header's ⋯.
+const phoneMore = computed<HeaderMoreItem[] | undefined>(() =>
+  phone.value
+    ? [
+        ...(!comms.managed.value ? [{ label: "Templates", icon: "lucide:layout-template", onSelect: goToTemplates }] : []),
+        { label: "Activity", icon: "lucide:activity", onSelect: goToActivity },
+      ]
+    : undefined,
+);
 
 const goToPage = (page: number) => {
   currentPage.value = page;
@@ -199,20 +336,20 @@ useSeoMeta({
           :eyebrow="comms.managed.value ? 'Communications' : navEntry('community')?.label"
           title="Email"
           description="Alerts, newsletters, reminders, and notices for your members."
+          :more="phoneMore"
         >
           <template #actions>
-            <AppButton v-if="!comms.managed.value" variant="outline" @click="goToTemplates">
-              <Icon name="lucide:layout-template" />
-              Templates
-            </AppButton>
-            <AppButton variant="outline" @click="goToActivity">
-              <Icon name="lucide:activity" />
-              Activity
-            </AppButton>
-            <AppButton @click="goToCompose">
-              <Icon name="lucide:plus" />
-              Compose
-            </AppButton>
+            <template v-if="!phone">
+              <AppButton v-if="!comms.managed.value" variant="outline" @click="goToTemplates">
+                <Icon name="lucide:layout-template" />
+                Templates
+              </AppButton>
+              <AppButton variant="outline" @click="goToActivity">
+                <Icon name="lucide:activity" />
+                Activity
+              </AppButton>
+            </template>
+            <AppSplitButton :items="composeItems" />
           </template>
         </AppPageHeader>
 
@@ -245,8 +382,8 @@ useSeoMeta({
             </div>
           </AppCard>
 
-          <!-- Quick Stats -->
-          <AppStatBand class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <!-- Quick Stats: the desk's; a phone leads with the tabs and rows. -->
+          <AppStatBand v-if="!phone" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <!-- The four buckets, so they add up; the tabs below already show the total. -->
             <AppStatCard
               label="Sent"
@@ -270,12 +407,51 @@ useSeoMeta({
             />
           </AppStatBand>
 
-          <AppTabLine v-model="activeTab" :items="tabItems" label="Email views" />
+          <AppTabLine v-if="phone" v-model="shownTab" :items="phoneTabItems" label="Email views" />
+          <AppTabLine v-else v-model="activeTab" :items="tabItems" label="Email views" />
 
           <!-- Emails List: one grouped list, the row opens the email -->
           <div class="space-y-4">
               <!-- Loading — content-shaped skeleton -->
               <WidgetRowSkeleton v-if="fetchStatus === 'idle' || fetchStatus === 'pending'" :rows="6" :avatar="false" />
+
+              <!-- Phones: grouped rows with a status dot; drafts swipe Delete and
+                   scheduled emails swipe Unschedule, both also in the row's ⋯. -->
+              <AppSwipeList
+                v-else-if="phone && emails.length"
+                as="ul"
+                class="ios-card overflow-hidden divide-y"
+                data-testid="email-phone-list"
+              >
+                <AppSwipeRow
+                  v-for="row in emails"
+                  :key="row.id"
+                  as="li"
+                  :label="row.subject || 'Email'"
+                  :trailing="swipeActions(row)"
+                  :data-email-id="row.id"
+                  data-testid="email-phone-row"
+                >
+                  <AppGroupedRow
+                    :to="buildOrgPath(comms.path(`/${row.id}`))"
+                    :title="row.subject || '(No subject)'"
+                    :meta="emailPhoneMeta(row)"
+                    :status="emailStatusDot(row.status).tone"
+                    :status-label="emailStatusDot(row.status).label"
+                    data-record-row
+                  />
+                  <template v-if="row.status === 'failed'" #menu>
+                    <DropdownMenuItem
+                      class="min-h-[44px] cursor-pointer gap-2 text-destructive focus:text-destructive"
+                      data-testid="email-remove-failed"
+                      @select="confirmDelete(row.id)"
+                    >
+                      <Icon name="lucide:trash-2" class="size-4" />
+                      Remove
+                    </DropdownMenuItem>
+                  </template>
+                </AppSwipeRow>
+              </AppSwipeList>
 
               <AppGroupedList v-else-if="emails.length">
                 <div v-for="row in emails" :key="row.id" data-record-row class="flex items-center gap-2 pr-3">
@@ -323,7 +499,7 @@ useSeoMeta({
               <!-- First run is only the "all" tab; the other tabs being empty just
                    means nothing has reached that state yet. -->
               <AppEmptyState
-                v-else-if="activeTab === 'all'"
+                v-else-if="shownTab === 'all'"
                 icon="lucide:mail"
                 title="Email your community"
                 description="Write your first email to reach everyone in the community."
@@ -344,7 +520,7 @@ useSeoMeta({
               <AppEmptyState
                 v-else
                 icon="lucide:mail"
-                :title="`Nothing in ${activeTab}`"
+                :title="`Nothing in ${shownTab}`"
                 description="Emails appear here once they reach this state."
               >
                 <AppButton @click="goToCompose">
