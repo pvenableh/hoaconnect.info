@@ -88,7 +88,7 @@ beforeEach(() => {
 
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
 
-  vi.stubGlobal("requireFeature", async () => {}); // feature on; "off means off" lives in ai-features.test.ts
+  vi.stubGlobal("requireAiAccess", async () => {}); // may use it; the gate itself is ai-access-routes.test.ts
   vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
   vi.stubGlobal("readBody", async (e: any) => e?.__body ?? {});
   vi.stubGlobal("getRouterParam", (e: any, k: string) => e?.__params?.[k]);

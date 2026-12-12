@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const spec = conversationListSpec(orgId, userId);
   const batched = await batchWithAccessSnapshot(event, orgId, { cv_rows: spec }).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
-  await requireFeature(event, "ai_ask", orgId);
+  await requireAiAccess(event, "assistant", orgId);
 
   const rows = (batched
     ? batched.cv_rows

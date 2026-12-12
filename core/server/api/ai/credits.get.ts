@@ -6,6 +6,7 @@ import { CREDIT_PACKS } from "#core/shared/ai/credits";
 import { shouldResetAllowance } from "#core/shared/ai/allowance";
 import { walletSpec, walletSummaryOf } from "#core/server/utils/ai-wallet";
 
+// allow-ai-access: the community's wallet, no model call; the role gate and requireFeature("ai") cover it.
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const orgId = String(getQuery(event).orgId || "").trim();

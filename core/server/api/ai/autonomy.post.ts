@@ -4,6 +4,7 @@
 
 import { setOrgAutonomyTier } from "#core/server/utils/ai-autonomy";
 
+// allow-ai-access: a community setting, no model call; the role gate and requireFeature("ai") cover it.
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const body = await readBody(event);

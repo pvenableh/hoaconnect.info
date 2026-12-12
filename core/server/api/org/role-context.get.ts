@@ -8,6 +8,9 @@
  * excepted), so this cannot be used to learn anything about another community.
  * Drives UI only — routes still enforce on their own.
  *
+ * `ai`: which AI surfaces the caller may use, as the AI routes enforce it. The
+ * community's settings ride in the role context's own batch.
+ *
  * `billed`: has a tenant ever been charged here? A tenant's dock offers
  * Payments only then (registry `navEntriesFor`); an owner always pays dues, so
  * the read is made for a tenant alone and is null for everyone else.
@@ -19,6 +22,7 @@
  * layouts learn them without a request of their own.
  */
 import { readItems } from "@directus/sdk";
+import { aiAllowedFor } from "#core/server/utils/ai-access";
 import { pageViewerOf } from "#core/shared/pages/access";
 import { memberPageNav, pageNavSpec } from "#core/server/utils/page-reads";
 
@@ -31,11 +35,12 @@ export default defineEventHandler(async (event) => {
   if (!allowed) throw createError({ statusCode: 403, message: "Not a member of this community" });
   const nav = memberPageNav(rows.pages ?? [], pageViewerOf(context));
 
-  const [{ actors, capabilities }, billed] = await Promise.all([
+  const [{ actors, capabilities }, ai, billed] = await Promise.all([
     resolveCapabilities(event, orgId),
+    aiAllowedFor(event, orgId),
     context.residency === "tenant" && context.membershipId ? tenantBilled(orgId, context.membershipId) : Promise.resolve(null),
   ]);
-  return { context, actors, capabilities, billed, pages: { listed: nav.pages.length, pinned: nav.pinned } };
+  return { context, actors, capabilities, ai, billed, pages: { listed: nav.pages.length, pinned: nav.pinned } };
 });
 
 /** Any charge on the caller's own membership that is not a draft or withdrawn. Unknown on failure. */

@@ -42,8 +42,8 @@ export const AI_DEFAULT_AUDIENCES: Readonly<Record<AiSurface, readonly AiGroup[]
   ask: ["everyone"],
   assistant: ["board", "management"],
   draft: ["board", "management"],
-  notices: [],
-  director: [],
+  notices: ["board", "management"],
+  director: ["board"],
 };
 
 /**
@@ -140,15 +140,18 @@ function withinCeiling(surface: AiSurface, who: AiCaller): boolean {
   // inactive or archived row has no AI, admin hat or not.
   const live = who.context.active || (!who.context.membershipId && isAdmin(who));
   if (!live) return false;
+  // `notices` and `director` are wider than the §3.3 table: board and managers
+  // work the action queue today, and seated board members use the Director
+  // (§2.5 wins). Each route's own role gate still applies on top.
   switch (surface) {
     case "ask":
       return true;
     case "assistant":
     case "draft":
-      return isAdmin(who) || who.actors.some((a) => COMPOSE_ACTORS.has(a));
     case "notices":
+      return isAdmin(who) || who.actors.some((a) => COMPOSE_ACTORS.has(a));
     case "director":
-      return isAdmin(who);
+      return isAdmin(who) || who.context.hats.board;
   }
 }
 
@@ -170,9 +173,9 @@ function inGroup(group: AiGroup, who: AiCaller): boolean {
 }
 
 /**
- * Each surface for one person in one community, in the §3.2 order: feature off
- * or locked, role ceiling, member deny, admin, member allow, audience. A deny
- * on `*` or on the surface wins over an allow on the other.
+ * Each surface for one person in one community, in order: feature off or
+ * locked, role ceiling, admin, member deny, member allow, audience. A deny on
+ * `*` or on the surface wins over an allow on the other.
  */
 export function aiAccessFor(org: AiOrg | null | undefined, who: AiCaller, override?: unknown): Record<AiSurface, AiAccess> {
   const { audiences } = normalizePolicy(org?.ai_access);
@@ -183,8 +186,9 @@ export function aiAccessFor(org: AiOrg | null | undefined, who: AiCaller, overri
     if (feature === "locked") return "locked";
     if (feature === "off") return "feature_off";
     if (!withinCeiling(surface, who)) return "role";
-    if (own["*"] === "deny" || own[surface] === "deny") return "denied";
+    // Admins are always in (§2.3, §5): a stored deny from before they were one does not apply.
     if (isAdmin(who)) return "on";
+    if (own["*"] === "deny" || own[surface] === "deny") return "denied";
     if (own["*"] === "allow" || own[surface] === "allow") return "on";
     return audiences[surface].some((g) => inGroup(g, who)) ? "on" : "not_in_audience";
   };

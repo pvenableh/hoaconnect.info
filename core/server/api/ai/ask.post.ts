@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  await requireFeature(event, "ai_ask", orgId);
+  await requireAiAccess(event, "ask", orgId);
 
   const organizationName = orgs?.[0]?.name ?? "your association";
 

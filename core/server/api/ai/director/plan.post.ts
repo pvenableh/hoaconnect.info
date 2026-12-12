@@ -154,7 +154,7 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
-  await requireFeature(event, "ai_director", orgId);
+  await requireAiAccess(event, "director", orgId);
 
   const subject = String(body.subject || "").trim();
   const entityType = String(body.entityType || "").trim();

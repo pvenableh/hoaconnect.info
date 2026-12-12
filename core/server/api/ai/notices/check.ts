@@ -75,6 +75,7 @@ export function noticeHash(notice: AINotice, period: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
+// allow-ai-access: a cron acts for the community, not a person (docs/plan-ai-access.md §3.3).
 // Records each real run in ops_job_heartbeats (the console's health page); dry runs aren't.
 export default cronJobHandler(
   "ai-notices",

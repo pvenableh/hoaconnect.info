@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
   // one below, as before.
   const batched = await batchWithAccessSnapshot(event, orgId, trustSpecs(orgId, String(userId))).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
-  await requireFeature(event, "ai_notices", orgId);
+  await requireAiAccess(event, "notices", orgId);
 
   if (batched) {
     const tier = clampAutonomyTier(batched.tr_org[0]?.ai_autonomy_tier ?? DEFAULT_AUTONOMY_TIER);

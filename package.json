@@ -47,6 +47,7 @@
     "audit:pill-budget": "tsx scripts/audit-pill-budget.ts",
     "audit:button-shape": "tsx scripts/audit-button-shape.ts",
     "audit:hover-reveal": "tsx scripts/audit-hover-reveal.ts",
+    "audit:ai-access": "tsx scripts/audit-ai-access.ts",
     "generate:types": "dotenv -- sh -c 'directus-sdk-typegen -u $DIRECTUS_URL -t $DIRECTUS_STATIC_TOKEN -o ./core/types/directus.ts'",
     "release:minor": "node scripts/bump-version.mjs minor",
     "release:major": "node scripts/bump-version.mjs major",
