@@ -87,7 +87,7 @@ export function buildPassages(
       const passage: Passage = {
         kind: "provision",
         id: p.id,
-        title: p.heading || d.title,
+        title: p.heading || d.title || "Document",
         text: excerpt(p.text, terms),
         citation: formatCitation(p, d),
         date: (d as Row).recorded_on ?? null,
