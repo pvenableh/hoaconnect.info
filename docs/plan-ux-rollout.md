@@ -1515,3 +1515,6 @@ upload; a task swiped done with Undo; the settings hub, Organization › General
 - Payment settings and the remaining Organization tabs were not reshaped (W12.1).
 - The minutes page, decision Close and the site builder's publish have no phone verb, since the page has
   none (W12.2).
+- Fixed: phone photos over 4 MB are no longer refused. `fitPhoto` (`core/app/utils/photo-upload.ts`)
+  redraws them to fit for receipts, documents, ideas, slides, decisions, the channel editor, support and
+  the profile photo (`5e936948`, `4a02adbf`, `4d15b34c`).
