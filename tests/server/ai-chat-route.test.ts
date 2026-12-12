@@ -695,6 +695,23 @@ describe("POST /api/ai/chat — algorithm first", () => {
     expect(second.events.find((e) => e.type === "delta").text).toBe("Two payments: e1 and e2.");
   });
 
+  it("neither stores nor serves a cached answer while a record is in focus", async () => {
+    searchFound = { answers: [], passages: [passage("e1", 11.3), passage("e2", 11.2)] };
+    rows.ai_answer_cache.push({
+      id: "cache-1",
+      organization: HOME,
+      question_hash: "ignored-by-this-stub",
+      sources: [{ collection: "org_audit_log", id: "e1", updated: "2026-12-01T00:00:00Z" }, { collection: "org_audit_log", id: "e2", updated: "2026-12-01T00:00:00Z" }],
+      answer: "Composed for someone else's record.",
+      citations: [],
+    });
+    turns = [{ text: "About this vendor." }];
+    const { events } = await chat({ message: "Summarize the utility payments", context: { entityType: "vendor", entityId: "v-1", label: "Acme" } });
+    expect(events.at(-1)).not.toMatchObject({ route: "cached" });
+    expect(llmCalls).toHaveLength(1);
+    expect(created("ai_answer_cache")).toEqual([]);
+  });
+
   it("does not serve a stored answer once a cited source has changed", async () => {
     searchFound = { answers: [], passages: [passage("e1", 11.3), passage("e2", 11.2)] };
     rows.ai_answer_cache.push({

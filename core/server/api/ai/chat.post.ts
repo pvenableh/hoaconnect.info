@@ -143,8 +143,10 @@ export default defineEventHandler(async (event) => {
   };
   let decision = routeQuestion(routeInput);
   // A stored answer stands alone, so only a conversation's first turn, with
-  // nothing but passages behind it, reads or writes the cache.
-  const cacheable = !stored.length && !found.answers.length && found.passages.length > 0;
+  // nothing but passages behind it, reads or writes the cache. Not with a
+  // record in focus: its dossier rides the prompt, and the next colleague to
+  // ask may not be able to open that record.
+  const cacheable = !stored.length && !found.answers.length && found.passages.length > 0 && !context?.entityType;
   const tiers = viewerTiers(found.viewer);
   const hash = answerCacheHash(orgId, "assistant", tiers, message);
   const cachedRow = decision.route === "compose" && cacheable ? await readAnswerCache(orgId, hash) : null;
