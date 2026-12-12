@@ -29,19 +29,17 @@ const newChannel = () => router.replace({ query: { ...route.query, new: "channel
     <PageContainer>
       <CommunicationsTabs />
 
-      <div class="mb-8 flex justify-between items-start gap-4">
-        <div>
-          <p class="text-xs uppercase tracking-widest t-text-tertiary mb-1.5">Communications · Channels</p>
-          <h1 class="text-3xl font-semibold tracking-tight t-text">Channels</h1>
-          <p class="t-text-secondary mt-1">
-            Ongoing group conversations for {{ orgName }} — board, committees, and community threads.
-          </p>
-        </div>
-        <AppButton v-if="isAdmin && channelsEnabled" size="lg" @click="newChannel">
-          <Icon name="lucide:plus" class="w-5 h-5 mr-2" />
-          New channel
-        </AppButton>
-      </div>
+      <AppPageHeader
+        title="Channels"
+        :description="`Ongoing group conversations for ${orgName}: board, committees, and community threads.`"
+      >
+        <template v-if="isAdmin && channelsEnabled" #actions>
+          <AppButton type="button" @click="newChannel">
+            <Icon name="lucide:plus" />
+            New channel
+          </AppButton>
+        </template>
+      </AppPageHeader>
 
       <!-- Module disabled -->
       <div v-if="!channelsEnabled" class="ios-card p-12 text-center">
