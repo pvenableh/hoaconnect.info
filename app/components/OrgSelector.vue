@@ -229,7 +229,7 @@ const goToAgency = async (accountId: string) => {
     <!-- Default trigger: org avatar (logo / initials) with subscription dot. -->
     <DropdownMenuTrigger
       v-else
-      class="org-switch app-hit group flex items-center gap-2 rounded-full pl-0.5 pr-2 py-0.5 hover:t-bg-subtle transition-colors focus:outline-none"
+      class="org-switch app-hit group grid place-items-center shrink-0 rounded-full hover:t-bg-subtle transition-colors focus:outline-none"
       :title="currentOrg?.organization?.name || 'Organization'"
       aria-label="Switch organization"
     >
@@ -252,10 +252,6 @@ const goToAgency = async (accountId: string) => {
           ]"
         />
       </span>
-      <Icon
-        name="i-lucide-chevrons-up-down"
-        class="w-3.5 h-3.5 t-text-muted shrink-0"
-      />
     </DropdownMenuTrigger>
 
     <AppDropdownMenuContent align="start" class="w-72">
@@ -395,29 +391,17 @@ const goToAgency = async (accountId: string) => {
 </template>
 
 <style scoped>
-/* Below 1024px the switcher takes the header pills' focus ring (theme.css
-   .header-pill:focus-visible): a gap in the bar's ground, then the accent. */
-.org-switch:focus-visible {
-  box-shadow:
-    0 0 0 2px var(--theme-bg-elevated),
-    0 0 0 3px var(--theme-accent-primary);
+/* Earnest's chrome geometry (App/Nav.vue): a --chrome-btn circle around a
+   --chrome-face mark, level with "+", search and the avatar. */
+.org-switch {
+  width: var(--chrome-btn, 34px);
+  height: var(--chrome-btn, 34px);
 }
-
-/* From 1024px, Earnest's chrome geometry (App/Nav.vue): the switcher's face is
-   --chrome-face inside a --chrome-btn tall pill, level with "+", search and
-   the avatar. */
-@media (min-width: 1024px) {
-  .org-switch {
-    height: var(--chrome-btn, 34px);
-    padding-block: calc((var(--chrome-btn, 34px) - var(--chrome-face, 28px)) / 2);
-    padding-left: calc((var(--chrome-btn, 34px) - var(--chrome-face, 28px)) / 2);
-  }
-  .org-switch__face {
-    width: var(--chrome-face, 28px);
-    height: var(--chrome-face, 28px);
-  }
-  .org-switch:focus-visible {
-    box-shadow: 0 0 0 2px var(--theme-accent-primary);
-  }
+.org-switch__face {
+  width: var(--chrome-face, 28px);
+  height: var(--chrome-face, 28px);
+}
+.org-switch:focus-visible {
+  box-shadow: 0 0 0 2px var(--theme-accent-primary);
 }
 </style>

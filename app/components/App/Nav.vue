@@ -296,11 +296,69 @@ const userAvatarUrl = computed(() => {
     aria-label="Header"
     data-app-nav
   >
-    <div class="app-nav__inner w-full max-w-7xl mx-auto py-2.5 sm:py-4 lg:py-0">
-      <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
-        <!-- The centre: the community's name (or logo), and under it the page
-             (hub › page from sm). One column that truncates inside its cell,
-             so neither line can run under the switcher or the buttons. -->
+    <div class="app-nav__inner w-full max-w-7xl mx-auto">
+      <!-- `1fr auto 1fr` at every width (Earnest's .apps-shell__chrome). The
+           centre is capped to what the wider side leaves (--nav-side), so it
+           truncates without ever moving off the bar's midpoint. -->
+      <div
+        class="app-nav__grid"
+        :class="{
+          'app-nav__grid--off': !!user && !isOnOrgPage,
+          'app-nav__grid--guest': !user,
+          'app-nav__grid--marketing': isMainMarketingDomain,
+        }"
+      >
+        <!-- Left: the community's round mark, at every width (a phone has no
+             other way to switch). Off a community page it shows on a phone
+             only: the desktop's left cell carries the marketing links there.
+             Messages sits beside it below 1024px until the app bar takes it
+             (docs/plan-glass-shapes.md P4): a fourth control on the right
+             would leave a phone no room for a centred name. -->
+        <div
+          v-if="user"
+          class="col-start-1 row-start-1 justify-self-start flex items-center gap-2"
+          :class="{ 'md:hidden': isMainMarketingDomain }"
+        >
+          <OrgSelector />
+
+          <!-- Messages: its own door and its own badge (unread messages).
+               Opens the Channels slide-over. At 1024px and up it is a rail app
+               with its own page (plan-earnest-shell-parity P3), so the door
+               hides there. Client-only: the unread count and channel access
+               are client state. -->
+          <ClientOnly>
+            <button
+              v-if="showChat"
+              type="button"
+              class="inline-grid lg:hidden place-items-center header-pill app-nav__msg"
+              :class="{ 'is-active': channelsPanel.isOpen.value }"
+              :aria-label="messagesLabel"
+              :aria-expanded="channelsPanel.isOpen.value"
+              data-messages-trigger
+              @click="channelsPanel.open()"
+            >
+              <Icon name="i-lucide-messages-square" class="size-5" />
+              <span v-if="messagesBadge" class="app-nav__badge text-[0.625rem]" aria-hidden="true">{{ messagesBadge }}</span>
+            </button>
+          </ClientOnly>
+        </div>
+
+        <!-- Marketing Nav Links - Show on main marketing domain (even if logged in) -->
+        <div v-if="isMainMarketingDomain" class="col-start-1 row-start-1 justify-self-start hidden md:flex gap-6">
+          <a
+            v-for="item in marketingNavItems"
+            :key="item.path"
+            :href="item.path"
+            class="t-text-secondary hover:t-text transition uppercase text-xs tracking-wider"
+          >
+            {{ item.label }}
+          </a>
+        </div>
+
+        <!-- The centre: the community's name (or logo), which hands over to the
+             page title once the large title is under the bar. From sm the page
+             line (hub › page) sits under the name; on a phone the two share one
+             line and roll. -->
         <div
           class="app-nav__centre col-start-2 row-start-1 justify-self-center"
           :class="{ 'app-nav__centre--title': showChromeTitle, 'app-nav__centre--two': showOrgBranding && pageLabel }"
@@ -315,12 +373,12 @@ const userAvatarUrl = computed(() => {
           <template v-if="showOrgBranding && orgLogoUrl">
             <!-- object-contain + a height bound: square logos render at the
                  height, wide ones up to the width cap, without distortion.
-                 Smaller with the page line under it. -->
+                 Smaller where the page line shares the bar. -->
             <img
               :src="orgLogoUrl"
               :alt="orgName || 'Organization logo'"
               class="w-auto max-w-full object-contain"
-              :class="pageLabel ? 'h-6 sm:h-8 sm:max-w-[220px]' : 'h-9 sm:h-12 max-w-[9rem] sm:max-w-[280px]'"
+              :class="pageLabel ? 'h-8 sm:max-w-[220px]' : 'h-9 sm:h-12 max-w-[9rem] sm:max-w-[280px]'"
             />
           </template>
           <!-- Show org name when on org page or logged in but no logo -->
@@ -354,35 +412,11 @@ const userAvatarUrl = computed(() => {
         </button>
         </div>
 
-        <!-- Org switcher — the community's round mark, top-left, at every
-             width (a phone has no other way to switch). Off a community page
-             it shows on a phone only: the desktop's left cell carries the
-             marketing links there. -->
-        <div
-          v-if="user"
-          class="col-start-1 row-start-1 justify-self-start flex items-center gap-2"
-          :class="{ 'md:hidden': isMainMarketingDomain }"
-        >
-          <OrgSelector />
-        </div>
-
-        <!-- Marketing Nav Links - Show on main marketing domain (even if logged in) -->
-        <div v-if="isMainMarketingDomain" class="col-start-1 row-start-1 justify-self-start hidden md:flex gap-6">
-          <a
-            v-for="item in marketingNavItems"
-            :key="item.path"
-            :href="item.path"
-            class="t-text-secondary hover:t-text transition uppercase text-xs tracking-wider"
-          >
-            {{ item.label }}
-          </a>
-        </div>
-
-        <!-- User Menu (Authenticated): + New, Search, and the avatar, which
-             carries notifications, messages and the assistant in one menu with
-             one badge (plan §2.4, "One account menu"). -->
-        <div v-if="user" class="col-start-3 row-start-1 justify-self-end flex items-center gap-0 sm:gap-2">
-          <!-- "+ New": the create verbs this viewer may run here (useCreateVerbs).
+        <!-- Right: +, Search and the avatar, three circles on one gap. The
+             avatar carries notifications and the assistant in one menu with one
+             badge (plan §2.4, "One account menu"). -->
+        <div v-if="user" class="col-start-3 row-start-1 justify-self-end flex items-center gap-2">
+          <!-- "+": the create verbs this viewer may run here (useCreateVerbs).
                Renders nothing for members. -->
           <ClientOnly>
             <div v-if="isOnOrgPage" class="flex">
@@ -391,75 +425,29 @@ const userAvatarUrl = computed(() => {
           </ClientOnly>
 
           <!-- Spotlight (⌘K) — search records, jump anywhere in the workspace, or
-               (for the assistant's audience) ask it a question. From 1024px
-               it is Earnest's search: the glyph alone in a --chrome-btn box,
-               the shortcut in its tooltip. Between sm and lg, a labelled
-               field-like pill with the shortcut in it; a plain glyph on a phone. -->
+               (for the assistant's audience) ask it a question. It only opens a
+               dialog, so it is a glyph at every width, never a field; the
+               shortcut is in its tooltip where there is a pointer to show it. -->
           <TooltipProvider v-if="isOnOrgPage" :delay-duration="300">
             <Tooltip>
               <TooltipTrigger as-child>
                 <button
                   type="button"
-                  class="hidden sm:inline-flex items-center gap-2 header-pill header-pill--wide app-nav__search"
+                  class="inline-grid place-items-center header-pill app-nav__search"
                   :aria-label="showAsk ? 'Search or ask the assistant' : 'Search'"
                   aria-keyshortcuts="Meta+K Control+K"
                   data-spotlight-trigger
                   @click="spotlight.open()"
                 >
-                  <Icon name="i-lucide-search" class="w-4 h-4 lg:w-5 lg:h-5 shrink-0" />
-                  <span class="text-sm lg:hidden">{{ showAsk ? "Search or ask" : "Search" }}</span>
-                  <kbd class="app-nav__kbd text-xs lg:hidden">{{ spotlightShortcut }}</kbd>
+                  <Icon name="i-lucide-search" class="size-5" />
                 </button>
               </TooltipTrigger>
-              <AppTooltipContent side="bottom" :side-offset="6" class="app-nav__search-tip z-[70] max-lg:hidden">
+              <AppTooltipContent side="bottom" :side-offset="6" class="app-nav__search-tip z-[70]">
                 {{ showAsk ? "Search or ask" : "Search" }}
-                <kbd class="app-nav__kbd app-nav__kbd--tip text-xs">{{ spotlightShortcut }}</kbd>
+                <kbd class="app-nav__kbd text-xs [@media(pointer:coarse)]:hidden">{{ spotlightShortcut }}</kbd>
               </AppTooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <button
-            v-if="isOnOrgPage"
-            type="button"
-            class="inline-grid place-items-center sm:hidden app-nav__icon-btn"
-            :aria-label="showAsk ? 'Search or ask the assistant' : 'Search'"
-            @click="spotlight.open()"
-          >
-            <Icon name="i-lucide-search" class="w-5 h-5" />
-          </button>
-
-          <!-- Messages below 1024px: its own door and its own badge (unread
-               messages), between Search and the avatar (asked 2026-11-19,
-               Session 18; option A). Opens the Channels slide-over. A round
-               pill from sm, a 44px glyph on a phone. At 1024px and up Messages
-               is a rail app with its own page (plan-earnest-shell-parity P3),
-               so the door hides there. Client-only: the unread count and
-               channel access are client state. -->
-          <ClientOnly>
-            <template v-if="showChat">
-              <button
-                type="button"
-                class="hidden sm:inline-grid lg:hidden place-items-center header-pill app-nav__msg"
-                :class="{ 'is-active': channelsPanel.isOpen.value }"
-                :aria-label="messagesLabel"
-                :aria-expanded="channelsPanel.isOpen.value"
-                data-messages-trigger
-                @click="channelsPanel.open()"
-              >
-                <Icon name="i-lucide-messages-square" class="w-4 h-4" />
-                <span v-if="messagesBadge" class="app-nav__badge text-[0.625rem]" aria-hidden="true">{{ messagesBadge }}</span>
-              </button>
-              <button
-                type="button"
-                class="inline-grid place-items-center sm:hidden app-nav__icon-btn app-nav__msg"
-                :aria-label="messagesLabel"
-                :aria-expanded="channelsPanel.isOpen.value"
-                @click="channelsPanel.open()"
-              >
-                <Icon name="i-lucide-messages-square" class="w-5 h-5" />
-                <span v-if="messagesBadge" class="app-nav__badge text-[0.625rem]" aria-hidden="true">{{ messagesBadge }}</span>
-              </button>
-            </template>
-          </ClientOnly>
 
           <ClientOnly>
             <AppAccountMenu
@@ -479,7 +467,7 @@ const userAvatarUrl = computed(() => {
         </div>
 
         <!-- Public User Menu -->
-        <div v-else class="col-start-3 row-start-1 justify-self-end flex items-center gap-4">
+        <div v-else class="col-start-3 row-start-1 justify-self-end flex items-center gap-3 sm:gap-4">
           <NuxtLink
             to="/auth/login"
             class="t-text-secondary hover:t-text uppercase text-xs tracking-wider"
@@ -498,7 +486,7 @@ const userAvatarUrl = computed(() => {
       </div>
 
       <!-- Mobile Nav (Marketing) - Show on main marketing domain (even if logged in) -->
-      <div v-if="isMainMarketingDomain" class="md:hidden flex gap-4 mt-4">
+      <div v-if="isMainMarketingDomain" class="md:hidden flex gap-4 pb-1">
         <a
           v-for="item in marketingNavItems"
           :key="item.path"
@@ -514,33 +502,33 @@ const userAvatarUrl = computed(() => {
 </template>
 
 <style scoped>
-/* The bar runs edge to edge under the status bar and a side notch; its
-   content keeps the 1rem / 1.5rem gutter inside the safe area.
-   `--chrome-btn` / `--chrome-face` are Earnest's chrome contract: the org
-   switcher, "+", search and the avatar share a 34px box with a 28px face
-   inside it (OrgSelector, App/CreateMenu, App/AccountMenu read them, from
-   1024px). */
+/* Earnest's chrome at every width: a 56px band under the status bar, running
+   edge to edge under a side notch, its content inside a 0.75 / 1 / 1.5rem
+   gutter (useChromeHeight measures it into --app-nav-h).
+   `--chrome-btn` / `--chrome-face` are the chrome contract: the org switcher,
+   Messages, "+", search and the avatar share a 34px box with a 28px face
+   inside it (OrgSelector, App/CreateMenu, App/AccountMenu read them). */
 .app-nav {
   --chrome-btn: 34px;
   --chrome-face: 28px;
+  min-height: calc(56px + var(--safe-top));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding-top: var(--safe-top);
-  padding-left: calc(1rem + var(--safe-left));
-  padding-right: calc(1rem + var(--safe-right) + var(--inspector-pad, 0px));
+  padding-left: calc(0.75rem + var(--safe-left));
+  padding-right: calc(0.75rem + var(--safe-right) + var(--inspector-pad, 0px));
 }
 @media (min-width: 640px) {
   .app-nav {
-    padding-left: calc(1.5rem + var(--safe-left));
-    padding-right: calc(1.5rem + var(--safe-right) + var(--inspector-pad, 0px));
+    padding-left: calc(1rem + var(--safe-left));
+    padding-right: calc(1rem + var(--safe-right) + var(--inspector-pad, 0px));
   }
 }
-/* From 1024px, Earnest's chrome: a fixed 56px band under the status bar,
-   whatever sits in it (useChromeHeight still measures it into --app-nav-h). */
 @media (min-width: 1024px) {
   .app-nav {
-    min-height: calc(56px + var(--safe-top));
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    padding-left: calc(1.5rem + var(--safe-left));
+    padding-right: calc(1.5rem + var(--safe-right) + var(--inspector-pad, 0px));
   }
 }
 /* A docked inspector (≥1280, App/SlideOverStack.vue) sets --inspector-pad on
@@ -548,6 +536,56 @@ const userAvatarUrl = computed(() => {
 @media (prefers-reduced-motion: no-preference) {
   .app-nav {
     transition: padding-right 400ms var(--spring);
+  }
+}
+
+/* The grid, and the room each side needs (--nav-side, the wider of the two):
+   two controls, or three where "+" shows. The centre is capped at what is left
+   once both sides are given that room, which keeps the side tracks equal. */
+.app-nav__inner {
+  container-type: inline-size;
+}
+.app-nav__grid {
+  --nav-gap: 0.25rem;
+  --nav-side: calc(2 * var(--chrome-btn) + 0.5rem);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: var(--nav-gap);
+}
+.app-nav__grid:has([data-create-menu]) {
+  --nav-side: calc(3 * var(--chrome-btn) + 1rem);
+}
+.app-nav__grid--off {
+  --nav-side: var(--chrome-btn);
+}
+.app-nav__grid--guest {
+  --nav-side: 3.5rem;
+}
+@media (min-width: 640px) {
+  .app-nav__grid {
+    --nav-gap: 1rem;
+  }
+}
+/* Marketing links take the left cell from md. */
+@media (min-width: 768px) {
+  .app-nav__grid--off.app-nav__grid--marketing {
+    --nav-side: 10rem;
+  }
+  .app-nav__grid--guest.app-nav__grid--marketing {
+    --nav-side: 13rem;
+  }
+}
+/* A visitor's phone has Login and Get Started on the right and nothing on the
+   left: no room to centre a brand between them. */
+@media (max-width: 767.98px) {
+  .app-nav__grid--guest.app-nav__grid--marketing {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .app-nav__grid--guest.app-nav__grid--marketing .app-nav__centre {
+    grid-column: 1 / 3;
+    justify-self: start;
+    max-width: 100%;
   }
 }
 
@@ -562,20 +600,15 @@ const userAvatarUrl = computed(() => {
   border-bottom-color: var(--theme-border-primary);
 }
 
-/* The centre: the name over the page line, one column as wide as its cell
-   allows and never wider, so long names and titles truncate inside it. */
+/* The centre: the name over the page line, one column that truncates inside
+   its cap, so neither line can run under the controls. */
 .app-nav__centre {
   display: flex;
   flex-direction: column;
   align-items: center;
   min-width: 0;
-  max-width: 100%;
+  max-width: min(36rem, calc(100cqw - 2 * var(--nav-side) - 2 * var(--nav-gap)));
   line-height: 1.25;
-}
-@media (min-width: 640px) {
-  .app-nav__centre {
-    max-width: min(36rem, 46vw);
-  }
 }
 .app-nav__org {
   letter-spacing: 0.12em;
@@ -602,6 +635,7 @@ const userAvatarUrl = computed(() => {
   transition:
     color var(--motion-base, 240ms) ease,
     opacity var(--motion-base, 240ms) ease,
+    translate var(--motion-base, 240ms) ease,
     visibility var(--motion-base, 240ms);
 }
 .app-nav__crumb {
@@ -612,14 +646,41 @@ const userAvatarUrl = computed(() => {
   color: var(--theme-text-primary);
   cursor: pointer;
 }
-/* On a phone the bar shows no crumb, so before the large title has scrolled
-   under it the label would only repeat that title, a few points above it. It
-   fades in as the title collapses, as an iOS large title hands over. Desktop
-   keeps it: there it carries the hub crumb ("Today › …") for wayfinding. */
+/* A phone has one line. The name holds it until the large title has scrolled
+   under the bar, then rolls up and out as the title rolls in (iOS's large title
+   hand-over). From sm the page line stays under the name, carrying the hub
+   crumb ("Today › …") for wayfinding. */
 @media (max-width: 639.98px) {
-  .app-nav__page--waiting {
+  .app-nav__centre {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-items: center;
+  }
+  .app-nav__centre > * {
+    grid-area: 1 / 1;
+  }
+  .app-nav__brand {
+    transition:
+      opacity var(--motion-base, 240ms) ease,
+      translate var(--motion-base, 240ms) ease,
+      visibility var(--motion-base, 240ms);
+  }
+  .app-nav__page {
+    font-weight: 600;
     opacity: 0;
     visibility: hidden;
+    translate: 0 0.5rem;
+  }
+  .app-nav__centre--title .app-nav__page {
+    opacity: 1;
+    visibility: visible;
+    translate: 0 0;
+  }
+  .app-nav__centre--title .app-nav__brand {
+    opacity: 0;
+    visibility: hidden;
+    translate: 0 -0.5rem;
   }
 }
 .app-nav__page:focus-visible {
@@ -627,19 +688,39 @@ const userAvatarUrl = computed(() => {
   outline-offset: 1px;
 }
 @media (prefers-reduced-motion: reduce) {
+  .app-nav__brand,
   .app-nav__page {
     transition: none;
+    translate: 0 0;
+  }
+  .app-nav__centre--title .app-nav__brand {
+    translate: 0 0;
   }
 }
 
-/* Search: a field-like pill with the shortcut in it, from sm. */
-.app-nav__search {
-  min-width: 12rem;
-  padding-inline: 0.75rem 0.375rem;
-  justify-content: flex-start;
+/* Search and Messages are Earnest's chrome glyphs: no fill, no rim, in the
+   shared --chrome-btn box, so they stay quieter than the avatar. The header
+   pill's ::after keeps the --target-min hit area (44px to a finger). */
+.header-pill.app-nav__search,
+.header-pill.app-nav__msg {
+  width: var(--chrome-btn);
+  height: var(--chrome-btn);
+  background: transparent;
+  box-shadow: none;
+}
+.header-pill.app-nav__search:hover,
+.header-pill.app-nav__msg:hover {
+  color: var(--theme-text-primary);
+  background: transparent;
+  box-shadow: none;
+}
+.header-pill.app-nav__search:focus-visible,
+.header-pill.app-nav__msg:focus-visible,
+.header-pill.app-nav__msg.is-active {
+  box-shadow: 0 0 0 2px var(--theme-accent-primary);
 }
 .app-nav__kbd {
-  margin-left: auto;
+  margin-left: 0.5rem;
   padding: 0.0625rem 0.375rem;
   border-radius: 0.375rem;
   background: var(--theme-bg-secondary);
@@ -647,73 +728,8 @@ const userAvatarUrl = computed(() => {
   font-family: inherit;
   font-weight: 600;
 }
-/* From 1024px search is Earnest's: no fill, no rim, just the glyph in the
-   shared --chrome-btn box, so the utility stays quieter than the controls
-   that carry state. The header pill's ::after keeps the --target-min hit area. */
-@media (min-width: 1024px) {
-  .header-pill.app-nav__search {
-    width: var(--chrome-btn);
-    height: var(--chrome-btn);
-    min-width: 0;
-    padding: 0;
-    justify-content: center;
-    background: transparent;
-    box-shadow: none;
-  }
-  .header-pill.app-nav__search:hover,
-  .header-pill.app-nav__search[data-state="delayed-open"],
-  .header-pill.app-nav__search[data-state="instant-open"] {
-    color: var(--theme-text-primary);
-    background: transparent;
-    box-shadow: none;
-  }
-  .header-pill.app-nav__search:focus-visible {
-    box-shadow: 0 0 0 2px var(--theme-accent-primary);
-  }
-}
-.app-nav__kbd--tip {
-  margin-left: 0.5rem;
-}
-/* The phone's search glyph: a 44px target, no pill. */
-/* (Display comes from the Tailwind classes, so `sm:hidden` keeps working.) */
-.app-nav__icon-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  color: var(--theme-text-secondary);
-}
-@media (hover: hover) and (pointer: fine) {
-  .app-nav__icon-btn:hover {
-    color: var(--theme-text-primary);
-  }
-}
-.app-nav__icon-btn:focus-visible {
-  outline: 2px solid var(--theme-accent-primary);
-  outline-offset: -4px;
-}
-
-/* A finger at tablet width and up still gets 44px from the two pills. */
-@media (pointer: coarse) {
-  .app-nav__search,
-  .app-nav__msg {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  .app-nav__search {
-    min-width: 12rem;
-  }
-}
-@media (pointer: coarse) and (min-width: 1024px) {
-  .header-pill.app-nav__search {
-    min-width: 0;
-    min-height: 0;
-  }
-}
 
 /* Messages: the badge sits on the glyph's corner, like the avatar's. */
-.app-nav__msg {
-  position: relative;
-}
 .app-nav__badge {
   position: absolute;
   top: -0.25rem;
@@ -731,11 +747,6 @@ const userAvatarUrl = computed(() => {
   box-shadow: 0 0 0 2px var(--theme-bg-elevated);
   pointer-events: none;
   animation: badge-pop var(--motion-base, 240ms) var(--spring) both;
-}
-/* On a phone the glyph is in a 44px target: tuck the badge onto the glyph. */
-.app-nav__icon-btn .app-nav__badge {
-  top: 0.25rem;
-  right: 0.125rem;
 }
 @media (prefers-reduced-motion: reduce) {
   .app-nav__badge {
