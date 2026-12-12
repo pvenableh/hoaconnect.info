@@ -51,11 +51,8 @@ export function amountSourceOf(method: SplitMethod, coOwner: CoOwnerSplit): "fix
   return coOwner === "ownership" ? "ownership_pct" : "fixed";
 }
 
-/**
- * One row per fund line. `deskFields` false: the Phase 4 columns don't exist
- * yet, so only today's are written (one fund, `equal`).
- */
-export function scheduleRows(input: GroupInput, ctx: { orgId: string; userId: string; groupId: string; deskFields: boolean }): Array<Record<string, unknown>> {
+/** One row per fund line. */
+export function scheduleRows(input: GroupInput, ctx: { orgId: string; userId: string; groupId: string }): Array<Record<string, unknown>> {
   const who = input.who;
   return input.funds.map((line) => ({
     organization: ctx.orgId,
@@ -72,14 +69,10 @@ export function scheduleRows(input: GroupInput, ctx: { orgId: string; userId: st
     member: "member" in who ? who.member : null,
     audience: "member" in who ? null : who,
     amount_source: amountSourceOf(input.split_method, input.co_owner_split),
-    ...(ctx.deskFields
-      ? {
-          split_method: input.split_method,
-          co_owner_split: input.co_owner_split,
-          schedule_group: ctx.groupId,
-          fund_share_bps: input.split_method === "unit_rate" ? (line.bps ?? 10_000) : null,
-          created_by: ctx.userId,
-        }
-      : {}),
+    split_method: input.split_method,
+    co_owner_split: input.co_owner_split,
+    schedule_group: ctx.groupId,
+    fund_share_bps: input.split_method === "unit_rate" ? (line.bps ?? 10_000) : null,
+    created_by: ctx.userId,
   }));
 }

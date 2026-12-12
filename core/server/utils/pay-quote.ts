@@ -31,7 +31,7 @@ import {
   type PlanPayAheadInput,
 } from "#core/shared/billing/pay-ahead";
 import type { BillableLink, UnitFacts } from "#core/shared/billing/engine";
-import { deskFieldsOn, DESK_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
+import { DESK_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
@@ -66,13 +66,13 @@ function aheadSpecs(orgId: string, today: string) {
     schedules: {
       collection: "payment_schedules",
       filter: { organization: { _eq: orgId }, status: { _eq: "active" } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "fund", ...(deskFieldsOn() ? DESK_SCHEDULE_FIELDS : [])],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "fund", ...DESK_SCHEDULE_FIELDS],
       limit: 200,
     },
     units: {
       collection: "hoa_units",
       filter: { organization: { _eq: orgId } },
-      fields: ["id", "unit_number", "voting_weight", ...(deskFieldsOn() ? ["dues_rate"] : [])],
+      fields: ["id", "unit_number", "voting_weight", "dues_rate"],
       limit: -1,
     },
     funds: {

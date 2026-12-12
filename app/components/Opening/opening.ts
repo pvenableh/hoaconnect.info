@@ -1,0 +1,80 @@
+/**
+ * The opening record as GET /api/org/money/opening answers it (package 4.11,
+ * docs/spec-payments-desk.md §21), and the screen's small helpers.
+ */
+import type { StatementLine } from "#core/shared/money/opening";
+
+export interface OpeningFundRow { id: string; name: string; kind: string | null; status: string; enteredCents: number; openingNowCents: number }
+export interface OpeningAdjustmentRow {
+  id: string;
+  kind: "fund" | "statement" | "owner";
+  status: "proposed" | "posted" | "rejected" | "withdrawn";
+  fundId: string | null;
+  fund: string | null;
+  amountCents: number;
+  feesCents: number;
+  memberId: string | null;
+  household: string | null;
+  year: number | null;
+  reason: string;
+  documentId: string | null;
+  postedAt: string | null;
+  dateCreated: string | null;
+  requestedBy: string | null;
+  mine: boolean;
+  phrase: string;
+  approval: { id: string; state: string; progress: string; approvedBy: string[] } | null;
+}
+export interface OpeningAnswer {
+  state: "none" | "draft" | "open";
+  canWrite: boolean;
+  quickbooksLeads: boolean;
+  today: string;
+  startDate: string | null;
+  suggestedStart: string;
+  note: string | null;
+  openedAt: string | null;
+  openedBy: string | null;
+  statementLines: StatementLine[];
+  statementTotalCents: number;
+  files: Array<{ id: string; label: string }>;
+  funds: OpeningFundRow[];
+  underReviewOpenedCents: number;
+  underReviewCents: number;
+  availableCents: number;
+  negativeLine: string | null;
+  plan: { refusals: Array<{ reason: string; ids: string[]; words: string }>; inside: { payments: number; expenses: number; transfers: number }; insideWords: string | null; firstOfMonth: boolean } | null;
+  adjustedSince: Array<{ id: string; fundId: string | null; fund: string | null; cents: number; postedAt: string | null }>;
+  adjustments: OpeningAdjustmentRow[];
+  bankAccounts: Array<{ id: string; name: string; mask: string | null }>;
+  households: Array<{ id: string; name: string | null; units: Array<{ id: string; label: string }> }>;
+}
+
+export { usd as centsUsd, longDay } from "#core/shared/money/opening";
+
+/** "1,234.50" or "$1,234.50" → cents; null when it is not a number. */
+export function toCents(v: string | number | null | undefined): number | null {
+  if (v == null || v === "") return null;
+  const n = Number(String(v).replace(/[$,\s]/g, ""));
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+
+/** Cents → "1234.50" for an input. */
+export const toField = (c: number): string => (c / 100).toFixed(2);
+
+export const fileUrl = (orgId: string, id: string) => `/api/org/money/opening/files/${encodeURIComponent(id)}?orgId=${encodeURIComponent(orgId)}`;
+
+/** Upload one statement or document; answers its file id. */
+export async function uploadOpeningFile(orgId: string, file: File): Promise<string> {
+  const form = new FormData();
+  form.append("orgId", orgId);
+  form.append("file", file, file.name);
+  const r = await $fetch<{ fileId: string }>("/api/org/money/opening/files", { method: "POST", body: form });
+  return r.fileId;
+}
+
+export const errorText = (e: unknown): string =>
+  ((e as { data?: { message?: string } })?.data?.message || (e as { message?: string })?.message || "That didn't work. Try again.");
+
+export const STATUS_TONE: Record<string, "neutral" | "good" | "warn" | "bad" | "info"> = { proposed: "warn", posted: "good", rejected: "bad", withdrawn: "neutral" };
+export const STATUS_LABEL: Record<string, string> = { proposed: "Waiting for the board", posted: "Posted", rejected: "Rejected", withdrawn: "Withdrawn" };

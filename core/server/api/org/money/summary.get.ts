@@ -16,6 +16,8 @@ import { activityOf, summariseMoney } from "#core/shared/money/summary";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { calendarDayOf } from "#core/shared/calendar-day";
+import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
+import { readBatchWithLead } from "#core/server/utils/quickbooks";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -31,8 +33,10 @@ export default defineEventHandler(async (event) => {
   const last = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth() + 1, 2));
   const window = { _between: [first.toISOString().slice(0, 10), last.toISOString().slice(0, 10)] };
 
-  const read = await readItemsBatch({
+  const { read, lead } = await readBatchWithLead(readItemsBatch, {
     members: orgMembersSpec(orgId),
+    // The opening under review (docs/spec-payments-desk.md §21.6).
+    ...openingLineSpecs(orgId),
     org: {
       collection: "hoa_organizations",
       filter: { id: { _eq: orgId } },
@@ -47,7 +51,7 @@ export default defineEventHandler(async (event) => {
         kind: { _in: ["payment", "credit_applied", "refund"] },
         _or: [{ date: window }, { payment_request: { due_date: window } }],
       },
-      fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", "transaction.livemode"],
+      fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", "transaction.livemode", "transaction.method"],
       limit: -1,
     },
     // The feed: payment transactions, not paid charges. Filtered by mode below, once the community's mode is known.
@@ -67,7 +71,7 @@ export default defineEventHandler(async (event) => {
       fields: ["id", "title", "status", "due_date", "amount", "amount_remaining", "fund", "member.id", "member.first_name", "member.last_name", "unit.unit_number"],
       limit: -1,
     },
-  });
+  }, orgId);
   await requireMoneyReadFrom(event, read.members, seatsOfMembers(read.members, orgId));
   await requireModule(event, orgId, "payments");
 
@@ -105,5 +109,8 @@ export default defineEventHandler(async (event) => {
       remaining: c.amount_remaining,
     }));
 
-  return { ...summary, lines, chargeRows, activity: activityOf(numericMoney(read.transactions ?? [], ["amount"]), mode) };
+  // While the line is not zero the hub shows it (§21.6); never while QuickBooks leads (D-79).
+  const line = openingLineFrom(read as any, { lead });
+  const opening = line ? { startDate: line.startDate, underReviewCents: line.underReviewCents, adjustedSince: line.adjustedSince } : null;
+  return { ...summary, lines, chargeRows, opening, activity: activityOf(numericMoney(read.transactions ?? [], ["amount"]), mode) };
 });

@@ -25,6 +25,8 @@ import { dueToFunds, fundBalances, operatingFundOf, type FundRow } from "#core/s
 import { dueBetweenFunds, type HoldingAccount } from "#core/shared/bank/holdings";
 import { featureOn } from "#core/shared/finance/levels";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
+import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
+import { ownerLineSentence } from "#core/shared/money/opening";
 
 const refOf = (v: unknown): string | null =>
   v == null ? null : typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : String(v) || null;
@@ -100,7 +102,7 @@ async function bankHoldings(orgId: string): Promise<{
 
 export default defineEventHandler(async (event) => {
   const orgId = await fundsOrgId(event, getQuery(event).orgId);
-  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId) } });
+  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId), ...openingLineSpecs(orgId) } });
   const gate = rememberOrgGate(event, orgId, read);
   const viewer = await fundsViewerFrom(event, read.members!, orgId);
   await requireAnyModule(event, orgId, ["payments", "expenses", "funds"]);
@@ -119,8 +121,11 @@ export default defineEventHandler(async (event) => {
   );
 
   if (viewer.view === "owner") {
+    // While the opening under review is not zero, one sentence says so (D-78); never an owner's figure.
+    const line = openingLineFrom(read as any);
     return {
       ...out,
+      underReviewSentence: line ? ownerLineSentence(line.underReviewCents) : null,
       funds: funds
         .filter((f) => f.owner_visible)
         .map((f) => {

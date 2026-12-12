@@ -5,7 +5,7 @@
  * refused before any write, one batched read, and a replayed clientKey makes
  * nothing twice.
  */
-import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { ID, ORG, OTHER, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
@@ -58,7 +58,6 @@ const create = (group: Record<string, unknown> = {}, clientKey = KEY, orgId = OR
 const change = (id: string, body: Record<string, unknown>) => patch({ ...ev({ body: { orgId: ORG, ...body } }), __params: { id } });
 const writes = () => fake.calls.filter((c) => !c.op.startsWith("read"));
 const rows = () => state.db.payment_schedules!;
-const desk = (on: boolean) => (on ? (process.env.DESK_FIELDS = "1") : delete process.env.DESK_FIELDS);
 const lead = () => state.db.quickbooks_links!.push({ id: "q-1", organization: ORG, mode: "quickbooks_leads", status: "connected" });
 
 beforeAll(async () => {
@@ -89,11 +88,8 @@ beforeEach(() => {
   state.db = db();
   state.who = PERSONAS.admin;
   batches = 0;
-  desk(true);
   fake.reset();
 });
-
-afterAll(() => desk(false));
 
 describe("POST /api/org/money/schedules", () => {
   it("is for admins and the Treasurer: 401 signed out, 403 for a resident and another community", async () => {
@@ -164,15 +160,6 @@ describe("POST /api/org/money/schedules", () => {
     expect(rows().map((r) => [r.amount, r.fund_share_bps, r.amount_source])).toEqual([[0, 8000, "per_unit_rate"], [0, 2000, "per_unit_rate"]]);
   });
 
-  it("with the schema gate off, makes only today's schedule and writes no new field", async () => {
-    desk(false);
-    await expect(create({ funds: [{ fundId: F.op, amount: 1 }, { fundId: F.res, amount: 1 }] })).rejects.toMatchObject({ statusCode: 409, data: { reason: "desk_fields" } });
-    await expect(create({ split_method: "percent_interest" })).rejects.toMatchObject({ statusCode: 409 });
-    expect(writes()).toHaveLength(0);
-    await create();
-    for (const field of ["split_method", "co_owner_split", "schedule_group", "fund_share_bps", "created_by"]) expect(rows()[0]).not.toHaveProperty(field);
-    expect(rows()[0]).toMatchObject({ amount: 320, amount_source: "fixed", cadence: "monthly", user_created: ID.userAdmin });
-  });
 });
 
 describe("PATCH /api/org/money/schedules/[id]", () => {

@@ -8,7 +8,6 @@ import { z } from "zod";
 import { planAssessment } from "#core/shared/funds/assessment";
 import type { BillableLink } from "#core/shared/billing/engine";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
-import { deskFieldsOn } from "#core/shared/billing/desk-fields";
 
 const id = z.string().uuid("That isn't a valid id.");
 
@@ -66,7 +65,7 @@ function assessmentSpecs(orgId: string, extra: Record<string, any>) {
     units: {
       collection: "hoa_units",
       filter: org,
-      fields: ["id", "unit_number", "voting_weight", "status", ...(deskFieldsOn() ? ["dues_rate"] : [])],
+      fields: ["id", "unit_number", "voting_weight", "status", "dues_rate"],
       limit: -1,
     },
     links: {
@@ -124,7 +123,7 @@ export function buildPlan(rows: Record<string, any[]>, input: PlanInput) {
       unitId: u.id,
       label: String(u.unit_number ?? ""),
       links: links.filter((l) => l.unit === u.id),
-      duesRateCents: !deskFieldsOn() ? 100 : u.dues_rate == null ? null : Math.round(Number(u.dues_rate) * 100),
+      duesRateCents: u.dues_rate == null ? null : Math.round(Number(u.dues_rate) * 100),
       percentageInterest: u.voting_weight == null ? null : Number(u.voting_weight),
     })),
     installments: input.installments.map((i) => ({ dueDate: i.dueDate, share: i.share })),

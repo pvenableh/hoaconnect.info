@@ -9,7 +9,6 @@
  */
 import { updateItem, updateItems } from "@directus/sdk";
 import { z } from "zod";
-import { deskFieldsOn } from "#core/shared/billing/desk-fields";
 import { splitOf } from "#core/shared/billing/split";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 
@@ -37,7 +36,6 @@ export default defineEventHandler(async (event) => {
   if (status === undefined && title === undefined && end_date === undefined && amount === undefined && !fund_share_bps) {
     throw refuse(400, "Nothing to change.");
   }
-  const desk = deskFieldsOn();
 
   const { read, lead } = await readBatchWithLead(
     readItemsBatch,
@@ -46,7 +44,7 @@ export default defineEventHandler(async (event) => {
       schedules: {
         collection: "payment_schedules",
         filter: { organization: { _eq: orgId } },
-        fields: ["id", "status", "amount_source", ...(desk ? ["split_method", "schedule_group"] : [])],
+        fields: ["id", "status", "amount_source", "split_method", "schedule_group"],
         limit: -1,
       },
     },

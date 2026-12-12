@@ -10,6 +10,8 @@
  * - A null fund reads as the org's operating fund.
  * - Rows dated before a fund's `opening_balance_date` are inside the opening
  *   balance and skipped; rows after `asOf` are skipped.
+ * - Allocations under a credit memo are not money in (`isCreditMemo`, D-28):
+ *   a reader that asks for `transaction.method` gets them left out.
  */
 import { cents, fromCents } from "../money/charge-corrections";
 import { dueBetweenFunds } from "../bank/holdings";
@@ -30,6 +32,8 @@ export interface FundRow {
 }
 
 export interface AllocRow {
+  /** The transaction the row sits under: an id, or `{ id, method }` when the reader asked for its method. */
+  transaction?: string | { id?: string | null; method?: string | null; stripe_payment_intent_id?: string | null } | null;
   fund?: Ref;
   member?: Ref;
   payment_request?: Ref;
@@ -53,6 +57,20 @@ export interface TransferRow {
   status?: string | null;
   date?: string | null;
 }
+
+/**
+ * A credit memo is not money in (D-28, spec-payments-desk §6.3; built by 4.11
+ * for an old credit brought forward, §21.5, and used by 4.4a for its credits):
+ * the cash behind it is already in the books (the opening, or an earlier
+ * payment). Collected money, fund income and Reports income leave out every
+ * allocation under one. QuickBooks-mirrored credit memos are left out too.
+ */
+export function isCreditMemo(tx: { method?: string | null } | string | null | undefined): boolean {
+  return !!tx && typeof tx === "object" && tx.method === "credit_memo";
+}
+
+/** An allocation row under a credit memo (its `transaction` read with `method`). */
+export const underCreditMemo = (a: { transaction?: unknown }): boolean => isCreditMemo(a.transaction as never);
 
 /** One fund's balance, in dollars. `progress` is balance ÷ target, 0–1, or null without a target. */
 export interface FundBalance {
@@ -114,6 +132,7 @@ export function fundBalances(input: {
   };
 
   for (const a of input.allocations) {
+    if (underCreditMemo(a)) continue;
     const id = counts(a.fund, a.date);
     if (id) acc.get(id)!.in += cents(a.amount);
   }

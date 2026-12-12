@@ -14,7 +14,6 @@
  */
 import { createItem, readItems } from "@directus/sdk";
 import { chargeKey, periodLabel, splitsByOwner } from "#core/shared/billing/engine";
-import { deskFieldsOn } from "#core/shared/billing/desk-fields";
 import { duesDedupeKey, entryKey, payAheadFromMetadata } from "#core/shared/billing/pay-ahead";
 import { fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { operatingFundId } from "#core/server/utils/funds";
@@ -75,7 +74,7 @@ export async function postPayAhead(
     directus.request(
       readItems("payment_schedules" as never, {
         filter: { organization: { _eq: input.orgId }, id: { _in: scheduleIds } },
-        fields: ["id", "title", "fund", "amount_source", ...(deskFieldsOn() ? ["split_method", "co_owner_split"] : [])],
+        fields: ["id", "title", "fund", "amount_source", "split_method", "co_owner_split"],
         limit: -1,
       } as any),
     ) as Promise<ScheduleRow[] | null>,

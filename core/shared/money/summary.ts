@@ -19,6 +19,7 @@
 import { modeOfRow } from "#core/shared/billing/stripe-mode";
 import { calendarDayOf } from "../calendar-day";
 import { cents, fromCents } from "./charge-corrections";
+import { isCreditMemo } from "../funds/balances";
 
 export interface SummaryAllocation {
   id: string;
@@ -27,7 +28,7 @@ export interface SummaryAllocation {
   date?: string | null;
   payment_request?: string | null;
   /** The transaction this row sits under: its status and mode. Absent = not asked. */
-  transaction?: { status?: string | null; livemode?: boolean | null } | null;
+  transaction?: { status?: string | null; livemode?: boolean | null; method?: string | null } | null;
 }
 
 export interface SummaryCharge {
@@ -108,6 +109,8 @@ export function summariseMoney(input: {
     if (a.kind === "credit_applied" && !a.payment_request) return false;
     const tx = a.transaction;
     if (tx?.status && !SETTLED.has(tx.status)) return false;
+    // A credit memo is not money collected (D-28).
+    if (isCreditMemo(tx)) return false;
     // A Stripe row of the other mode is not this community's money; a row that
     // never said (a check, a mirror) follows the community.
     if (mode && tx && modeOfRow(tx, mode) !== mode) return false;

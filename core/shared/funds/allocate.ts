@@ -28,7 +28,13 @@ export function asApplyOrder(v: unknown): ApplyOrder {
 /** What a charge is, as far as the apply order and the owner's screen care. */
 export type ChargeKind = "interest" | "late_fee" | "collection_cost" | "charge";
 
-export function chargeKindOf(requestType: string | null | undefined): ChargeKind {
+/**
+ * A balance brought forward (D-76) ranks by its part: the fees part
+ * (`metadata.part = "fees"`) with late fees, the assessments part with
+ * charges.
+ */
+export function chargeKindOf(requestType: string | null | undefined, part?: string | null): ChargeKind {
+  if (requestType === "balance_forward") return part === "fees" ? "late_fee" : "charge";
   return requestType === "late_fee" || requestType === "interest" || requestType === "collection_cost" ? requestType : "charge";
 }
 
@@ -55,6 +61,8 @@ export interface AllocCharge {
   remainingCents: number;
   dueDate: string | null;
   requestType?: string | null;
+  /** A balance brought forward's part (`metadata.part`): "fees" ranks with late fees. */
+  part?: string | null;
   createdAt?: string | null;
 }
 
@@ -79,7 +87,7 @@ export interface StoredAlloc {
   createdAt?: string | null;
 }
 
-const isFee = (t: string | null | undefined) => chargeKindOf(t) === "late_fee";
+const isFee = (o: { requestType?: string | null; part?: string | null }) => chargeKindOf(o.requestType, o.part) === "late_fee";
 const day = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : null);
 
 /** Null due dates sort last: a charge with no date is the newest. */
@@ -92,7 +100,7 @@ function byDue(a: string | null | undefined, b: string | null | undefined): numb
   return da < db ? -1 : 1;
 }
 
-type Orderable = { id?: string | null; chargeId?: string | null; dueDate?: string | null; requestType?: string | null; createdAt?: string | null };
+type Orderable = { id?: string | null; chargeId?: string | null; dueDate?: string | null; requestType?: string | null; part?: string | null; createdAt?: string | null };
 
 function tieBreak(a: Orderable, b: Orderable): number {
   const ca = a.createdAt ?? "";
@@ -107,15 +115,15 @@ function tieBreak(a: Orderable, b: Orderable): number {
 export function applyOrderCompare(order: ApplyOrder): (a: Orderable, b: Orderable) => number {
   return (a, b) => {
     if (order === "fees_last") {
-      const fa = isFee(a.requestType) ? 1 : 0;
-      const fb = isFee(b.requestType) ? 1 : 0;
+      const fa = isFee(a) ? 1 : 0;
+      const fb = isFee(b) ? 1 : 0;
       if (fa !== fb) return fa - fb;
     }
     const d = byDue(a.dueDate, b.dueDate);
     if (d !== 0) return d;
     if (order === "due_date_then_type") {
-      const fa = isFee(a.requestType) ? 1 : 0;
-      const fb = isFee(b.requestType) ? 1 : 0;
+      const fa = isFee(a) ? 1 : 0;
+      const fb = isFee(b) ? 1 : 0;
       if (fa !== fb) return fa - fb;
     }
     return tieBreak(a, b);

@@ -357,6 +357,24 @@ const CATALOGUE = [
     note: "The late fee or grace period the community charges by was changed.",
   },
   {
+    key: "books_opened",
+    label: "Books opened",
+    icon: "book-open",
+    category: "money",
+    // Board-only: it names the bank accounts and the association's cash.
+    defaultVisibility: "board",
+    note: "The community started its books in HOA Connect on a start date, with opening cash from the bank statements and any amount not yet placed in a fund under review (docs/spec-payments-desk.md §21).",
+  },
+  {
+    key: "opening_adjusted",
+    label: "Opening adjusted",
+    icon: "book-open-check",
+    category: "money",
+    // Board-only: an old owner balance names a household.
+    defaultVisibility: "board",
+    note: "An approved opening adjustment moved money from the opening under review into a fund, corrected a bank statement figure, or brought an old owner balance forward, dated the start date.",
+  },
+  {
     key: "fund_opened",
     label: "Fund opened",
     icon: "piggy-bank",

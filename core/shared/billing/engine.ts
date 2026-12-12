@@ -125,7 +125,7 @@ export interface ChargeLike {
   id: string;
   member: string;
   unit?: string | null;
-  request_type: "monthly_dues" | "assessment" | "late_fee" | "other";
+  request_type: "monthly_dues" | "assessment" | "late_fee" | "other" | "balance_forward";
   status?: "draft" | "active" | "paid" | "partially_paid" | "overdue" | "canceled" | null;
   amount?: number | null;
   amount_remaining?: number | null;
@@ -573,7 +573,9 @@ export function lateFeesToApply(
 
   const out: LateFeeDraft[] = [];
   for (const c of charges) {
-    if (c.request_type === "late_fee" || !isOpen(c) || !c.due_date || clearing.has(c.id)) continue;
+    // A balance brought forward never earns a late fee (D-76): it is not an
+    // installment, and its old fees are already its own fees part.
+    if (c.request_type === "late_fee" || c.request_type === "balance_forward" || !isOpen(c) || !c.due_date || clearing.has(c.id)) continue;
     const late = addDays(c.due_date.slice(0, 10), grace) < today;
     if (!late) continue;
     if (feePeriods.get(c.id)?.has(period)) continue;

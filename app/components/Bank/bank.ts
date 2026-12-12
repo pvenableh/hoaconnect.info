@@ -62,6 +62,8 @@ export interface AccountsAnswer {
   connections?: BankConnection[];
   accounts: Array<BankAccount | OwnerBankAccount>;
   fundVsBank?: FundVsBankRow[];
+  /** The opening under review (4.11): part of the bank balance not yet in a fund. */
+  openingUnderReview?: { startDate: string; amount: number } | null;
 }
 
 export interface BankRow {

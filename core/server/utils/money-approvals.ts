@@ -45,7 +45,7 @@ import { ledgerActorFor } from "./member-names";
 import { orgName } from "./org-name";
 import type { H3Event } from "h3";
 
-export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer";
+export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening";
 export type StoredState = "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
 
 export interface ApprovalRow {
@@ -69,6 +69,8 @@ export interface ApprovalRow {
   amount: number | null;
   /** A move's change: { member, unit, from_member, from_unit }. */
   proposed: Record<string, string | null> | null;
+  /** An opening approval's adjustment (4.11, docs/spec-payments-desk.md §21.4). */
+  opening_adjustment: string | null;
 }
 
 export interface DecisionRow {
@@ -83,7 +85,7 @@ export interface DecisionRow {
 
 export const APPROVAL_FIELDS = [
   "id", "organization", "kind", "expense", "charge", "transfer", "round", "state", "mode", "needed",
-  "requested_by", "excluded", "reason", "date_created", "decided_at", "amount", "proposed",
+  "requested_by", "excluded", "reason", "date_created", "decided_at", "amount", "proposed", "opening_adjustment",
 ] as const;
 export const DECISION_FIELDS = ["id", "approval", "decided_by", "office", "decision", "note", "date_created"] as const;
 export const EXPENSE_SUBJECT_FIELDS = [
@@ -118,6 +120,7 @@ export function normaliseApproval(row: any): ApprovalRow {
     decided_at: row.decided_at ?? null,
     amount: row.amount == null || row.amount === "" ? null : Number(row.amount),
     proposed: row.proposed && typeof row.proposed === "object" ? (row.proposed as Record<string, string | null>) : null,
+    opening_adjustment: idOf(row.opening_adjustment),
   };
 }
 
@@ -469,6 +472,8 @@ export async function openApproval(input: {
   amount?: number | null;
   /** A move's change. */
   proposed?: Record<string, string | null> | null;
+  /** An opening approval's adjustment. */
+  openingAdjustment?: string | null;
   seats: readonly Seat[];
 }): Promise<{ approval: ApprovalRow; view: RuleView }> {
   const excluded = [...new Set([input.requestedBy, ...input.excluded].filter(Boolean))];
@@ -489,6 +494,7 @@ export async function openApproval(input: {
       reason: input.reason ?? null,
       amount: input.amount ?? null,
       proposed: input.proposed ?? null,
+      ...(input.openingAdjustment ? { opening_adjustment: input.openingAdjustment } : {}),
     } as any)
   );
   return { approval: normaliseApproval(row), view };
@@ -529,14 +535,21 @@ export async function notifyApprovers(input: {
   charge?: ChargeSubject | null;
   /** A transfer's subject. */
   transfer?: TransferSubject | null;
+  /** An opening adjustment's phrase (opening.ts `openingPhraseOf`). */
+  opening?: { phrase: string } | null;
   origin?: string | null;
 }): Promise<void> {
   if (input.view.state !== "pending" || !input.view.waitingOn.length) return;
   const kind = input.approval.kind;
-  if (kind === "transfer" ? !input.transfer : kind === "waive" || kind === "move" ? !input.charge : !input.expense) return;
-  const what = kind === "transfer" ? transferPhrase(input.transfer!) : kind === "waive" ? waiverPhrase(input.charge!) : kind === "move" ? movePhrase(input.charge!) : expensePhrase(input.expense!);
+  if (kind === "opening" ? !input.opening : kind === "transfer" ? !input.transfer : kind === "waive" || kind === "move" ? !input.charge : !input.expense) return;
+  const what =
+    kind === "opening"
+      ? input.opening!.phrase
+      : kind === "transfer" ? transferPhrase(input.transfer!) : kind === "waive" ? waiverPhrase(input.charge!) : kind === "move" ? movePhrase(input.charge!) : expensePhrase(input.expense!);
   const lead =
-    kind === "transfer"
+    kind === "opening"
+      ? `${what}: this opening adjustment needs your approval.`
+      : kind === "transfer"
       ? `Moving ${what} between funds needs your approval.`
       : kind === "waive"
       ? `Waiving ${what} needs your approval.`
@@ -551,7 +564,9 @@ export async function notifyApprovers(input: {
     recipientUserIds: [...input.view.waitingOn],
     category: "payment",
     subject:
-      kind === "transfer"
+      kind === "opening"
+        ? "An opening adjustment needs your approval"
+        : kind === "transfer"
         ? "A fund transfer needs your approval"
         : kind === "waive"
         ? "Waiving a charge needs your approval"
@@ -609,6 +624,7 @@ export async function settleApproval(input: {
     return { state: view.state, ledger: null };
   }
 
+  if (approval.kind === "opening") return (await import("./opening-post")).settleOpening(input);
   if (approval.kind === "waive") return settleWaiver(input);
   if (approval.kind === "move") return settleMove(input);
   if (approval.kind === "transfer") return settleTransfer(input);
