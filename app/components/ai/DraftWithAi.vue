@@ -16,13 +16,15 @@ const content = defineModel<string>("content", { default: "" });
 
 const orgIdRef = toRef(props, "orgId");
 const { summary, refresh, streamDraft, buyPack } = useAiCredits(orgIdRef);
-const { isEnabled } = useModules();
-// "Off means off": hidden unless the Draft feature (and so the Assistant) is on.
-const draftOn = computed(() => isEnabled("ai_draft"));
+const { can } = useAiAccess();
+// "Off means off": hidden unless this person may draft with AI here.
+const draftOn = computed(() => can("draft"));
 const route = useRoute();
 
-onMounted(refresh);
-watch(orgIdRef, refresh);
+// The wallet is read only for someone who can spend from it.
+const refreshIfOn = () => (draftOn.value ? refresh() : undefined);
+onMounted(refreshIfOn);
+watch([orgIdRef, draftOn], refreshIfOn);
 
 // ── Draft prompt dialog ──
 const showPrompt = ref(false);
@@ -53,6 +55,8 @@ async function generate() {
     instruction.value = "";
     toast.success(credits > 0 ? `Draft ready — used ~${formatCredits(credits)} credits` : "Draft ready");
   } catch (err: any) {
+    // Refused for this person: the control has already gone, so say nothing.
+    if (!draftOn.value) return;
     if (err?.status === 402) {
       toast.error("You're out of AI credits — top up to keep drafting");
       showPrompt.value = false;

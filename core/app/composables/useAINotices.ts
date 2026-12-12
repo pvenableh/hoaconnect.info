@@ -70,7 +70,7 @@ export function useAINotices(
   opts?: { stateKey?: string }
 ) {
   const orgId = computed(() => toValue(organizationId) || "");
-  const { isEnabled } = useModules();
+  const { can, load: loadAiAccess } = useAiAccess();
 
   // Shared state by default — the org-wide feed is one feed, and the badge, the
   // hub banner and the panel should all see the same list. An entity-scoped
@@ -99,7 +99,8 @@ export function useAINotices(
   const actionableCount = computed(() => counts.value.urgent + counts.value.high);
 
   async function refresh(opts?: { entityType?: string; entityId?: string }): Promise<void> {
-    if (!orgId.value || !isEnabled("ai_notices")) {
+    await loadAiAccess();
+    if (!orgId.value || !can("notices")) {
       all.value = [];
       return;
     }

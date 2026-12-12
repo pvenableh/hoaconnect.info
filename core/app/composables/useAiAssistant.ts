@@ -15,11 +15,12 @@ const pendingPrompt = ref<string | null>(null);
 const requestedView = ref<"actions" | null>(null);
 
 export const useAiAssistant = () => {
-  // "Off means off": the panel opens for chat only with ai_ask, and for its review
-  // queue only with ai_notices; with neither on, nothing can open it.
-  const { isEnabled } = useModules();
-  const askOn = computed(() => isEnabled("ai_ask"));
-  const reviewOn = computed(() => isEnabled("ai_notices"));
+  // "Off means off": the panel opens for chat only for someone who may use the
+  // assistant here, and for its review queue only with notices; with neither,
+  // nothing can open it.
+  const { can } = useAiAccess();
+  const askOn = computed(() => can("assistant"));
+  const reviewOn = computed(() => can("notices"));
   const available = computed(() => askOn.value || reviewOn.value);
   const open = (conversationId?: string | null) => {
     if (!askOn.value) return;

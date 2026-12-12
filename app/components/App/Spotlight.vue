@@ -8,10 +8,12 @@ import { isHub, navEntry, visiblePills, type NavEntry } from "#core/shared/nav/r
  *   - DESTINATIONS, instantly and client-side: this person's dock entries and
  *     the pills under them, from the nav registry (useNavContext), gated the
  *     same way the dock and sub-nav are.
- *   - RECORDS, debounced, from `GET /api/search` — members, units, vendors,
- *     documents, meetings, requests, projects, channels. Org-scoped and
- *     capability-filtered on the server (core/shared/search). Staff only; for a
- *     member the box is destination search, and says so.
+ *   - ANSWERS, PASSAGES and RECORDS, debounced, from `GET /api/search`: a
+ *     stored fact for a question that names one, cited quotes from the
+ *     community's records, and the matching rows. Org-scoped and filtered on the
+ *     server by each module's own rule (core/shared/search); the people groups
+ *     are staff's. No model, no credits. A typed question puts answers and
+ *     passages first; without the assistant, Enter opens the top one.
  *
  * Keyboard: ↑/↓ move, Enter opens, Esc closes — the Listbox under Command
  * owns all three. Results are grouped by kind.
@@ -41,6 +43,8 @@ import { ListboxFilter } from "reka-ui";
 import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { SearchGroupResult } from "#core/shared/search";
+import type { Answer } from "#core/shared/search/intents";
+import type { Passage } from "#core/shared/search/passages";
 import { MIN_QUERY, looksLikeQuestion, rankDestinations } from "#core/shared/search";
 import type { VerbId } from "#core/shared/create-verbs";
 
@@ -71,19 +75,13 @@ const access = useCurrentDomainAccess();
 const { isPreviewingMember } = useViewAs();
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
 const aiAssistant = useAiAssistant();
+const { can: canUseAi } = useAiAccess();
 
 const isOnOrgPage = computed(() => !!route.params.slug);
-// Record search is offered to the same hats the assistant is: the server
-// re-checks per group, this only decides whether to ask.
+// Anyone with a seat searches; the server decides what each person finds. Not
+// while previewing the member view, which would show the previewer's own rows.
 const canSearchRecords = computed(
-  () =>
-    !!props.searchFn ||
-    (!isPreviewingMember.value &&
-      isOnOrgPage.value &&
-      !!selectedOrgId.value &&
-      (access.isAdminOfCurrentDomain.value ||
-        access.isBoardMemberOfCurrentDomain.value ||
-        access.isPropertyManagerOfCurrentDomain.value)),
+  () => !!props.searchFn || (!isPreviewingMember.value && isOnOrgPage.value && !!selectedOrgId.value),
 );
 
 // The assistant's audience (the Nav's showAssistant): staff on a community page,
@@ -91,7 +89,7 @@ const canSearchRecords = computed(
 const canAsk = computed(
   () =>
     !props.searchFn &&
-    isEnabled("ai_ask") &&
+    canUseAi("assistant") &&
     !props.destinations &&
     !isPreviewingMember.value &&
     isOnOrgPage.value &&
@@ -128,36 +126,57 @@ const allDestinations = computed<Destination[]>(() => {
 
 const query = ref("");
 const recordGroups = ref<SearchGroupResult[]>([]);
+const answers = ref<Answer[]>([]);
+const passages = ref<Passage[]>([]);
+/** The query the results on screen belong to. */
+const resultsFor = ref("");
+/** Enter was pressed on a question before its results arrived. */
+const openWhenFound = ref(false);
 const searching = ref(false);
 let searchSeq = 0;
+
+const clearResults = () => {
+  recordGroups.value = [];
+  answers.value = [];
+  passages.value = [];
+  resultsFor.value = "";
+};
 
 const runSearch = useDebounceFn(async (q: string) => {
   const seq = ++searchSeq;
   if (q.length < MIN_QUERY || !canSearchRecords.value) {
-    recordGroups.value = [];
+    clearResults();
     searching.value = false;
     return;
   }
   searching.value = true;
   try {
-    const groups = props.searchFn
-      ? await props.searchFn(q)
-      : (
-          await $fetch<{ groups: SearchGroupResult[] }>("/api/search", {
-            query: { q, orgId: selectedOrgId.value },
-          })
-        ).groups;
+    const found = props.searchFn
+      ? { groups: await props.searchFn(q), answers: [] as Answer[], passages: [] as Passage[] }
+      : await $fetch<{ groups: SearchGroupResult[]; answers?: Answer[]; passages?: Passage[] }>("/api/search", {
+          query: { q, orgId: selectedOrgId.value },
+        });
     // A slower response for an older query must not overwrite a newer one.
     if (seq !== searchSeq) return;
-    recordGroups.value = (groups || []).filter((g) => !g.module || isEnabled(g.module));
+    recordGroups.value = (found.groups || []).filter((g) => !g.module || isEnabled(g.module));
+    answers.value = found.answers ?? [];
+    passages.value = found.passages ?? [];
+    resultsFor.value = q;
+    if (openWhenFound.value && topFound.value) go(topFound.value);
   } catch {
-    if (seq === searchSeq) recordGroups.value = [];
+    if (seq === searchSeq) clearResults();
   } finally {
-    if (seq === searchSeq) searching.value = false;
+    if (seq === searchSeq) {
+      searching.value = false;
+      openWhenFound.value = false;
+    }
   }
 }, 200);
 
-watch(query, (q) => runSearch(q.trim()));
+watch(query, (q) => {
+  openWhenFound.value = false;
+  runSearch(q.trim());
+});
 
 const matchingDestinations = computed(() => {
   const q = query.value.trim().toLowerCase();
@@ -173,7 +192,14 @@ const matchingVerbs = computed(() =>
 
 const askText = computed(() => query.value.trim());
 const showAsk = computed(() => canAsk.value && askText.value.length >= MIN_QUERY);
-const askFirst = computed(() => showAsk.value && looksLikeQuestion(askText.value));
+const isQuestion = computed(() => looksLikeQuestion(askText.value));
+const askFirst = computed(() => showAsk.value && isQuestion.value);
+// The top answer, else the top passage.
+const topFound = computed(() => answers.value[0]?.to ?? passages.value[0]?.to);
+// A question reads its answers first; a name or a section reads "Go to" first.
+const foundFirst = computed(() => isQuestion.value);
+// Without the assistant, Enter on a question opens what was found.
+const enterFound = computed(() => !canAsk.value && isQuestion.value);
 const ask = () => {
   if (!showAsk.value) return;
   const text = askText.value;
@@ -187,6 +213,8 @@ const nothingFound = computed(
     !searching.value &&
     !matchingDestinations.value.length &&
     !matchingVerbs.value.length &&
+    !answers.value.length &&
+    !passages.value.length &&
     !recordGroups.value.some((g) => g.items.length),
 );
 
@@ -195,7 +223,8 @@ watch(isOpen, (open) => {
     // ⌘N opens on "new " (useSpotlight().openWith); every other way opens empty.
     query.value = seed.value;
     seed.value = "";
-    recordGroups.value = [];
+    openWhenFound.value = false;
+    clearResults();
   }
 });
 
@@ -204,7 +233,7 @@ watch(isOpen, (open) => {
 // highlighted until an arrow key or the pointer moves — so without this the
 // most natural ⌘K → type → Enter did nothing.
 const firstResultTo = computed(
-  () => matchingDestinations.value[0]?.to ?? recordGroups.value.find((g) => g.items.length)?.items[0]?.to,
+  () => matchingDestinations.value[0]?.to ?? topFound.value ?? recordGroups.value.find((g) => g.items.length)?.items[0]?.to,
 );
 const onEnter = (e: KeyboardEvent) => {
   const list = (e.target as HTMLElement).closest('[data-slot="command"]');
@@ -215,7 +244,20 @@ const onEnter = (e: KeyboardEvent) => {
     ask();
     return;
   }
-  // Groups render Go to → Create → records, and Enter takes the first row.
+  if (enterFound.value && canSearchRecords.value) {
+    // Typed and hit return before the search answered: open it when it does.
+    if (resultsFor.value !== askText.value) {
+      e.preventDefault();
+      openWhenFound.value = true;
+      return;
+    }
+    if (topFound.value) {
+      e.preventDefault();
+      go(topFound.value);
+      return;
+    }
+  }
+  // Groups render Go to → Create → found → records, and Enter takes the first row.
   const firstVerb = !matchingDestinations.value.length ? matchingVerbs.value[0] : undefined;
   if (firstVerb) {
     e.preventDefault();
@@ -261,7 +303,7 @@ const placeholder = computed(() =>
   canAsk.value
     ? "Search, go to, or ask the assistant…"
     : canSearchRecords.value
-      ? "Search members, units, documents, or go to…"
+      ? "Search your community or ask a question…"
       : "Go to…",
 );
 </script>
@@ -308,6 +350,14 @@ const placeholder = computed(() =>
               <kbd v-if="askFirst" class="type-micro rounded-md px-1.5 py-0.5 glass-field">↵</kbd>
             </CommandItem>
           </CommandGroup>
+          <AppSpotlightFound
+            v-if="foundFirst"
+            :answers="answers"
+            :passages="passages"
+            :enter-to="enterFound ? topFound : undefined"
+            @open="go"
+          />
+
           <CommandGroup v-if="matchingDestinations.length" heading="Go to">
             <CommandItem
               v-for="d in matchingDestinations"
@@ -351,6 +401,8 @@ const placeholder = computed(() =>
               <span class="min-w-0 flex-1 truncate text-sm font-medium">Message {{ hit.name }}</span>
             </CommandItem>
           </CommandGroup>
+
+          <AppSpotlightFound v-if="!foundFirst" :answers="answers" :passages="passages" @open="go" />
 
           <CommandGroup v-for="g in recordGroups" :key="g.key" :heading="g.label" :data-spotlight-group="g.key">
             <CommandItem

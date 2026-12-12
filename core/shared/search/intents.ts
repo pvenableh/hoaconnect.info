@@ -1,0 +1,411 @@
+/**
+ * Quick answers: a typed question that names a stored fact gets the fact
+ * (docs/plan-ai-access.md §3.4). No model call, no credits. Every answer is
+ * built from the community's own rows, already narrowed by the owning module's
+ * rule, and links to the page that holds them.
+ *
+ * Each intent: its patterns, the module it needs, the reads it needs (`FactKey`,
+ * loaded by GET /api/search only when the question matches), and a formatter
+ * that returns null when there is nothing true to say.
+ *
+ * Pure: no Directus, no H3, no clock (callers pass `now`).
+ */
+import { askDate } from "../ai/ask";
+import { creditByMember, OPEN_CHARGE_STATUSES } from "../money/member-balance";
+import { countsInBalance, creditRowsFor } from "../quickbooks/owner-view";
+import { dueSplit } from "../home/glances";
+import { meetingVisibleTo } from "../meetings/audience";
+import { featureIsOn } from "../features/feature-state";
+import type { SearchViewer } from "./viewer";
+import { plainText } from "./terms";
+
+type Row = Record<string, any>;
+
+export type FactKey = "meetings" | "charges" | "allocations" | "terms" | "managers" | "requests" | "announcements";
+
+/** The rows an answer may be built from. A read that did not run is absent. */
+export type SearchFacts = Partial<Record<FactKey, Row[]>> & { org?: Row | null };
+
+export interface Answer {
+  intent: IntentId;
+  title: string;
+  text: string;
+  /** Org-relative path. */
+  to: string;
+  date?: string;
+}
+
+export type IntentId =
+  | "next_meeting"
+  | "latest_minutes"
+  | "my_balance"
+  | "next_due_date"
+  | "monthly_dues"
+  | "where_to_pay"
+  | "late_fee"
+  | "office_holder"
+  | "board_members"
+  | "manager_contact"
+  | "community_address"
+  | "file_request"
+  | "my_requests"
+  | "latest_announcement"
+  | "update_profile"
+  | "find_documents";
+
+interface AnswerContext {
+  facts: SearchFacts;
+  viewer: SearchViewer;
+  q: string;
+  now: Date;
+}
+
+export interface QuickIntent {
+  id: IntentId;
+  /** A question this intent answers; prompts may send it as typed. */
+  example: string;
+  patterns: RegExp[];
+  /** The org module that must be on. */
+  module?: string;
+  /** "member": only an active member has this fact (their own rows). */
+  requires?: "member";
+  reads: FactKey[];
+  answer: (ctx: AnswerContext) => Omit<Answer, "intent"> | null;
+}
+
+const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const orgOf = (facts: SearchFacts): Row => facts.org ?? {};
+const fullName = (r: Row | null | undefined) => [r?.first_name, r?.last_name].filter(Boolean).join(" ");
+
+/**
+ * A stored meeting time as written. A value with no offset is already the
+ * community's wall clock; one with an offset is shown in the community's zone.
+ */
+export function meetingWhen(value: string | null | undefined, timeZone?: string | null): string {
+  const v = String(value ?? "");
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/.test(v);
+  const at = new Date(zoned ? v : `${v.length === 10 ? `${v}T00:00:00` : v}Z`);
+  if (!Number.isFinite(at.getTime())) return "a date to be announced";
+  const hasTime = v.length > 10 && !/T00:00(:00)?/.test(v);
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    ...(hasTime ? { hour: "numeric", minute: "2-digit" } : {}),
+    timeZone: zoned ? timeZone || "UTC" : "UTC",
+  };
+  try {
+    return new Intl.DateTimeFormat("en-US", options).format(at);
+  } catch {
+    return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(at);
+  }
+}
+
+const visibleMeetingRows = ({ facts, viewer }: AnswerContext) =>
+  (facts.meetings ?? []).filter((m) => m.is_published === true && meetingVisibleTo(m, viewer.meeting));
+
+const meetingsPath = (viewer: SearchViewer) => (viewer.admin ? "/admin/meetings" : viewer.meeting.works ? "/manage/meetings" : "/meetings");
+
+/** The caller's open charges that count, and what is owed after their unapplied credit. */
+function standing({ facts, now }: AnswerContext) {
+  const leads = orgOf(facts).quickbooks_lead === true;
+  const open = (facts.charges ?? [])
+    .filter((c) => (OPEN_CHARGE_STATUSES as readonly string[]).includes(String(c.status)) && countsInBalance(leads, c))
+    .sort((a, b) => String(a.due_date ?? "9999").localeCompare(String(b.due_date ?? "9999")));
+  // Due now and billed ahead, split as Home and Payments split them.
+  const { dueNow, upcoming } = dueSplit(open as any, now.getTime());
+  const credit =
+    creditByMember(creditRowsFor(leads, (facts.allocations ?? []) as any[]).map((a: Row) => ({ ...a, member: "me" })) as any).get("me") ?? 0;
+  const cents = (n: number) => Math.round(n * 100) / 100;
+  return { open, credit, owedNow: Math.max(0, cents(dueNow - credit)), later: cents(upcoming - Math.max(0, credit - dueNow)) };
+}
+
+const chargeLine = (c: Row) =>
+  `${c.title || "Charge"} ${money(Number(c.amount_remaining ?? 0))}${c.due_date ? `, due ${askDate(c.due_date)}` : ""}`;
+
+const OFFICES: Array<{ title: string; label: string; re: RegExp }> = [
+  { title: "vice_president", label: "Vice President", re: /vice[\s-]?president|\bvp\b/i },
+  { title: "president", label: "President", re: /president/i },
+  { title: "treasurer", label: "Treasurer", re: /treasurer/i },
+  { title: "secretary", label: "Secretary", re: /secretary/i },
+];
+const holderName = (t: Row) => fullName(typeof t.hoa_member === "object" ? t.hoa_member : null) || t.holder_name || null;
+const officeLabel = (title: unknown) =>
+  OFFICES.find((o) => o.title === title)?.label ?? (title === "director" ? "Director" : "Board member");
+
+export const INTENTS: QuickIntent[] = [
+  {
+    id: "next_meeting",
+    example: "When is the next meeting?",
+    patterns: [/\b(next|upcoming)\b.*\bmeeting\b/i, /\bwhen\b.*\bmeeting\b(?!.*\bminutes\b)/i],
+    module: "meetings",
+    reads: ["meetings"],
+    answer: (ctx) => {
+      const type = /\b(annual|special|board)\b/i.exec(ctx.q)?.[1]?.toLowerCase();
+      const from = ctx.now.getTime() - 12 * 3_600_000;
+      const upcoming = visibleMeetingRows(ctx)
+        .filter((m) => m.status !== "canceled" && m.status !== "completed" && Date.parse(m.meeting_date ?? "") >= from)
+        .sort((a, b) => Date.parse(a.meeting_date) - Date.parse(b.meeting_date));
+      const m = upcoming.find((x) => x.type === type) ?? upcoming[0];
+      const to = meetingsPath(ctx.viewer);
+      if (!m) return { title: "Next meeting", text: "No upcoming meeting is posted.", to };
+      const when = meetingWhen(m.meeting_date, orgOf(ctx.facts).timezone);
+      return { title: m.title || "Next meeting", text: [when, m.location].filter(Boolean).join(" · "), to, date: m.meeting_date };
+    },
+  },
+  {
+    id: "latest_minutes",
+    example: "Where are the latest minutes?",
+    patterns: [/\b(latest|last|recent|where|read)\b.*\bminutes\b/i, /\bminutes\b.*\b(last|latest)\b/i],
+    module: "meetings",
+    reads: ["meetings"],
+    answer: (ctx) => {
+      const m = visibleMeetingRows(ctx)
+        .filter((x) => plainText(x.minutes))
+        .sort((a, b) => Date.parse(b.meeting_date ?? "") - Date.parse(a.meeting_date ?? ""))[0];
+      if (!m) return null;
+      return {
+        title: `Minutes: ${m.title || "Meeting"}`,
+        text: `Posted for the meeting on ${askDate(m.meeting_date)}.`,
+        to: meetingsPath(ctx.viewer),
+        date: m.meeting_date,
+      };
+    },
+  },
+  {
+    id: "my_balance",
+    example: "What do I owe?",
+    patterns: [
+      /\b(what|how much)\b.*\bdo i (still )?owe\b/i,
+      /\bdo i owe\b|\bi owe\b/i,
+      /\bmy (current )?(balance|account|bill)\b/i,
+      /\bam i (late|behind|past due|paid up)\b/i,
+    ],
+    module: "payments",
+    requires: "member",
+    reads: ["charges", "allocations"],
+    answer: (ctx) => {
+      const { open, credit, owedNow, later } = standing(ctx);
+      const next = open[0] ? ` Next: ${chargeLine(open[0])}.` : "";
+      const ahead = later > 0 ? ` ${money(later)} more is billed and due later.` : "";
+      const text = owedNow > 0
+        ? `You owe ${money(owedNow)} now.${ahead}${next}`
+        : later > 0
+          ? `Nothing is due now.${ahead}${next}`
+          : credit > 0 && !open.length
+            ? `You hold a credit of ${money(credit)}.`
+            : "Nothing is owed on your account.";
+      return { title: "Your balance", text, to: "/payments" };
+    },
+  },
+  {
+    id: "next_due_date",
+    example: "When are my dues due?",
+    patterns: [
+      /\bwhen\b.*\b(dues|assessment|payment|fees?)\b.*\bdue\b/i,
+      /\bwhen\b.*\b(do|must) i pay\b/i,
+      /\b(next|upcoming)\b.*\b(payment|dues|due date)\b/i,
+    ],
+    module: "payments",
+    requires: "member",
+    reads: ["charges", "allocations"],
+    answer: (ctx) => {
+      const { open } = standing(ctx);
+      return {
+        title: "Your next payment",
+        text: open[0] ? `${chargeLine(open[0])}.` : "There is no open charge on your account.",
+        to: "/payments",
+        ...(open[0]?.due_date ? { date: open[0].due_date } : {}),
+      };
+    },
+  },
+  {
+    id: "monthly_dues",
+    example: "How much are the monthly dues?",
+    patterns: [/\bhow much\b.*\b(dues|assessments?|monthly fees?|hoa fees?)\b/i, /\bwhat (are|is) (the |our )?(monthly )?(dues|hoa fee)\b/i],
+    module: "payments",
+    reads: [],
+    answer: ({ facts }) => {
+      const dues = Number(orgOf(facts).default_monthly_dues ?? 0);
+      return dues > 0
+        ? { title: "Monthly dues", text: `The community's standard monthly dues are ${money(dues)}. Your own charges are under Payments.`, to: "/payments" }
+        : null;
+    },
+  },
+  {
+    id: "where_to_pay",
+    example: "Where do I pay my dues?",
+    patterns: [/\b(where|how)\b.*\bpay\b(?!.*\blate\b)/i],
+    module: "payments",
+    reads: [],
+    answer: ({ facts }) => ({
+      title: "How to pay",
+      text: plainText(orgOf(facts).payment_instructions) || "Your charges and the ways to pay them are under Payments.",
+      to: "/payments",
+    }),
+  },
+  {
+    id: "late_fee",
+    example: "What is the late fee?",
+    patterns: [/\blate (fee|charge|penalty)\b/i, /\bif i pay late\b/i, /\bgrace period\b/i],
+    module: "payments",
+    reads: [],
+    answer: ({ facts }) => {
+      const org = orgOf(facts);
+      const amount = Number(org.late_fee_amount ?? 0);
+      if (org.late_fee_enabled !== true || !(amount > 0)) return null;
+      const fee = org.late_fee_kind === "percent" ? `${amount}% of the charge` : money(amount);
+      const grace = Number(org.payment_grace_period_days ?? 0);
+      return { title: "Late fee", text: `The late fee is ${fee}${grace > 0 ? `, after a ${grace}-day grace period` : ""}.`, to: "/payments" };
+    },
+  },
+  {
+    id: "office_holder",
+    example: "Who is the board president?",
+    patterns: [/\bwho\b.*\b(president|vp|treasurer|secretary)\b/i],
+    module: "board",
+    reads: ["terms"],
+    answer: ({ facts, q }) => {
+      const office = OFFICES.find((o) => o.re.test(q));
+      if (!office) return null;
+      const names = (facts.terms ?? []).filter((t) => t.title === office.title).map(holderName).filter(Boolean);
+      return names.length ? { title: office.label, text: names.join(", "), to: "/board" } : null;
+    },
+  },
+  {
+    id: "board_members",
+    example: "Who is on the board?",
+    patterns: [/\bwho\b.*\b(on|is|are)\b.*\bboard\b(?!\s+meeting)/i, /\bboard (members|of directors)\b/i],
+    module: "board",
+    reads: ["terms"],
+    answer: ({ facts, q }) => {
+      // One office asked for is the office_holder answer alone.
+      if (OFFICES.some((o) => o.re.test(q))) return null;
+      const list = (facts.terms ?? []).flatMap((t) => (holderName(t) ? [`${holderName(t)} (${officeLabel(t.title)})`] : []));
+      return list.length ? { title: "The board", text: list.join(", "), to: "/board" } : null;
+    },
+  },
+  {
+    id: "manager_contact",
+    example: "Who do I contact about a problem?",
+    patterns: [
+      /\b(property manager|management company|the manager)\b/i,
+      /\bwho (do|can|should) i (contact|call|email|talk to)\b/i,
+      /\bcontact (the )?(office|hoa|association|management)\b/i,
+    ],
+    reads: ["managers"],
+    answer: ({ facts }) => {
+      const org = orgOf(facts);
+      const people = (facts.managers ?? [])
+        .flatMap((m) => (fullName(m) ? [m.manager_title ? `${fullName(m)}, ${m.manager_title}` : fullName(m)] : []));
+      const reach = [org.phone, org.email].filter(Boolean);
+      const text = [...people, ...reach].join(" · ");
+      return text ? { title: people.length ? "Property manager" : "Contact the community", text, to: "/requests" } : null;
+    },
+  },
+  {
+    id: "community_address",
+    example: "What is the community's address?",
+    patterns: [/\b(address)\b.*\b(community|association|hoa|building|office)\b/i, /\b(community|association|hoa|office)('s)? (mailing )?address\b/i],
+    reads: [],
+    answer: ({ facts }) => {
+      const org = orgOf(facts);
+      const address = [org.street_address, org.city, [org.state, org.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      return address ? { title: "Address", text: address, to: "/" } : null;
+    },
+  },
+  {
+    id: "file_request",
+    example: "How do I file a maintenance request?",
+    patterns: [
+      /\b(how|where)\b.*\b(file|submit|make|report|put in|open)\b.*\b(request|repair|maintenance|violation|issue|problem|complaint)\b/i,
+      /\b(report|request) (a |an )?(leak|repair|violation|problem|issue|maintenance)\b/i,
+    ],
+    module: "requests",
+    reads: [],
+    answer: () => ({
+      title: "File a request",
+      text: "Open Requests and choose New request. You can follow its status there.",
+      to: "/requests?ask=1",
+    }),
+  },
+  {
+    id: "my_requests",
+    example: "What is the status of my requests?",
+    patterns: [/\bmy (open )?(requests?|tickets?|work orders?)\b/i, /\bstatus of my\b.*\b(request|repair|ticket)\b/i],
+    module: "requests",
+    requires: "member",
+    reads: ["requests"],
+    answer: ({ facts, viewer }) => {
+      const mine = (facts.requests ?? []).filter((r) => String(r.submitted_by?.id ?? r.submitted_by) === viewer.userId);
+      const open = mine.filter((r) => !["resolved", "closed", "completed", "rejected", "canceled"].includes(String(r.status)));
+      const text = open.length
+        ? `${open.length} open. Latest: ${open[0]!.title || "Request"} (${String(open[0]!.status ?? "").replace(/_/g, " ")}).`
+        : "You have no open requests.";
+      return { title: "Your requests", text, to: "/requests" };
+    },
+  },
+  {
+    id: "latest_announcement",
+    example: "What was the latest announcement?",
+    patterns: [/\b(latest|last|recent|newest)\b.*\b(announcement|newsletter|notice|news)\b/i, /\bany news\b/i],
+    module: "email",
+    reads: ["announcements"],
+    answer: ({ facts }) => {
+      const a = facts.announcements?.[0];
+      return a
+        ? {
+            title: a.subject || "Announcement",
+            text: `Sent ${askDate(a.sent_at)}.`,
+            to: `/announcements/email/${encodeURIComponent(String(a.web_slug || a.id))}`,
+            date: a.sent_at,
+          }
+        : null;
+    },
+  },
+  {
+    id: "update_profile",
+    example: "How do I register my vehicle?",
+    patterns: [
+      /\b(update|change|add|edit|register)\b.*\bmy\b.*\b(phone|email|address|vehicle|car|pet|dog|cat|contact)\b/i,
+      /\bregister (a |an )?(pet|dog|cat|vehicle|car)\b/i,
+    ],
+    requires: "member",
+    reads: [],
+    answer: () => ({
+      title: "Your household",
+      text: "Your contact details, vehicles and pets are on your profile. Changes go to the office to approve.",
+      to: "/profile",
+    }),
+  },
+  {
+    id: "find_documents",
+    example: "Where are the governing documents?",
+    patterns: [/\bwhere\b.*\b(documents?|by-?laws|cc&?rs|declaration|governing)\b/i],
+    module: "documents",
+    reads: [],
+    answer: () => ({ title: "Documents", text: "Published community documents are in Documents.", to: "/documents" }),
+  },
+];
+
+/** The intents a question names, in table order; at most two. */
+export function matchIntents(q: string): QuickIntent[] {
+  const text = q.trim();
+  return INTENTS.filter((i) => i.patterns.some((p) => p.test(text))).slice(0, 2);
+}
+
+/** Those of `matched` this caller and community may be answered. */
+export function allowedIntents(matched: readonly QuickIntent[], viewer: SearchViewer, org: Row | null | undefined): QuickIntent[] {
+  if (!viewer.active && !viewer.admin) return [];
+  return matched.filter((i) => (!i.module || featureIsOn(org, i.module)) && (i.requires !== "member" || viewer.active));
+}
+
+export function resolveAnswers(q: string, facts: SearchFacts, viewer: SearchViewer, now = new Date()): Answer[] {
+  return allowedIntents(matchIntents(q), viewer, facts.org).flatMap((intent) => {
+    // A read the intent needs did not come back: say nothing rather than "none".
+    if (intent.reads.some((k) => !facts[k])) return [];
+    const answer = intent.answer({ facts, viewer, q: q.trim(), now });
+    return answer ? [{ intent: intent.id, ...answer }] : [];
+  });
+}

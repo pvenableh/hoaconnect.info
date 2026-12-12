@@ -28,7 +28,7 @@ export function resetAccountingLeadCache(): void {
 
 const LEAD_KEY = "__quickbooks_lead";
 
-function leadFilter(orgId: string) {
+export function leadFilter(orgId: string) {
   return { organization: { _eq: orgId }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } };
 }
 

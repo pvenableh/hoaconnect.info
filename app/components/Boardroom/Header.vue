@@ -9,14 +9,16 @@
  */
 import type { BoardroomAttendee, BoardroomActivity } from "#core/app/composables/useBoardroomSession";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  /** False for someone the community keeps off the Director: no new meeting. */
+  canConvene?: boolean;
   live?: boolean;
   isHost?: boolean;
   attendees?: BoardroomAttendee[];
   lastActivity?: BoardroomActivity | null;
   busy?: boolean;
   title?: string | null;
-}>();
+}>(), { canConvene: true });
 
 const emit = defineEmits<{
   (e: "convene"): void;
@@ -107,11 +109,11 @@ const activityLine = computed(() => {
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        <AppButton v-if="!live" :disabled="busy" @click="emit('convene')">
+        <AppButton v-if="!live && canConvene" :disabled="busy" @click="emit('convene')">
           <Icon name="i-lucide-users-round" class="w-4 h-4" />
           Convene the board
         </AppButton>
-        <template v-else>
+        <template v-else-if="live">
           <AppButton v-if="!isHost" variant="outline" :disabled="busy" @click="emit('leave')">
             <Icon name="i-lucide-log-out" class="w-4 h-4" />
             Leave

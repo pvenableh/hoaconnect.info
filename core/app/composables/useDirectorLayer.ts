@@ -154,11 +154,11 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   const route = useRoute();
   const { currentContext } = useAiContext();
   const { open: openAssistant, openWith } = useAiAssistant();
-  // "Off means off": the Director layer needs ai_director; its notices and
-  // proposals need ai_notices (spec 6b mapping). Every fetch below checks first.
-  const { isEnabled } = useModules();
-  const enabled = computed(() => isEnabled("ai_director"));
-  const noticesOn = computed(() => isEnabled("ai_notices"));
+  // "Off means off": planning needs the director surface; notices and proposals
+  // need the notices one (spec 6b mapping). Every fetch below checks first.
+  const { can, load: loadAiAccess } = useAiAccess();
+  const enabled = computed(() => can("director"));
+  const noticesOn = computed(() => can("notices"));
 
   // The same synchronous source the assistant panel and the nav badge read.
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -224,6 +224,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   });
 
   async function refreshNotices() {
+    await loadAiAccess();
     if (!orgId.value || !noticesOn.value) return;
     if (hasEntity.value) {
       if (!hasNotices.value) return;
@@ -242,6 +243,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
 
   async function refreshEntityPending() {
     if (import.meta.server) return;
+    await loadAiAccess();
     if (!noticesOn.value) {
       entityPendingCount.value = 0;
       return;
@@ -371,6 +373,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
    * reaches this endpoint, from the pill and from the room alike.
    */
   async function planThis(opts?: DirectorPlanRequest): Promise<DirectorPlan | null> {
+    // No wait on the access map: every control that calls this renders from it.
     if (!enabled.value) return null;
     if (!orgId.value || planning.value) return null;
     planning.value = true;
@@ -410,6 +413,8 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
       await Promise.all([afterDecision(), loadQueue()]);
       return res;
     } catch (e: any) {
+      // Refused for this person: the controls have gone, so there is nothing to explain.
+      if (!enabled.value) return null;
       planError.value =
         e?.data?.message || e?.statusMessage || e?.message || "Could not draft a plan.";
       return null;
@@ -436,6 +441,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
     dismissNotice: noticesApi.dismiss,
     hydrateDismissed: noticesApi.hydrateDismissed,
     refreshNotices,
+    noticesOn,
     // proposals
     actions,
     approvalsCount,

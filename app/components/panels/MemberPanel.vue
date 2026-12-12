@@ -215,6 +215,9 @@ const more = computed<HeaderMoreItem[]>(() => {
         </AppButton>
       </section>
 
+      <!-- Who may use the assistant: admin or account owner only (the route refuses anyone else). -->
+      <MembersAiAccess v-if="selectedOrgId" :key="id" :org-id="selectedOrgId" :member="id" />
+
       <section v-if="record.terms.length" class="member-record__group" aria-labelledby="member-board">
         <h2 id="member-board" class="type-section">Board</h2>
         <AppGroupedList as="ul">

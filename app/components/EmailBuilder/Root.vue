@@ -26,9 +26,9 @@ watch(
 );
 
 const showWizard = ref(false);
-// "Off means off": no AI button or wizard without the Draft feature.
-const { isEnabled } = useModules();
-const aiDraftOn = computed(() => isEnabled("ai_draft"));
+// "Off means off": no AI button or wizard for someone who can't draft with AI.
+const { can } = useAiAccess();
+const aiDraftOn = computed(() => can("draft"));
 function onAiApply(payload: { subject: string; previewText: string; sections: any[] }) {
   builder.populateFromAI(payload.sections);
   if (payload.subject) emit("update:subject", payload.subject);

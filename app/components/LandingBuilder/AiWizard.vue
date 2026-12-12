@@ -21,7 +21,11 @@ const open = defineModel<boolean>("open", { default: false });
 
 const orgIdRef = toRef(props, "orgId");
 const { summary, refresh } = useAiCredits(orgIdRef);
-onMounted(refresh);
+const { can, load } = useAiAccess();
+onMounted(async () => {
+  await load();
+  if (can("draft")) await refresh();
+});
 
 const brief = ref("");
 const generating = ref(false);
@@ -50,6 +54,8 @@ async function generate() {
     toast.success(res.credits > 0 ? `Draft ready — used ~${formatCredits(res.credits)} credits` : "Draft ready");
     await refresh();
   } catch (err: any) {
+    // Refused for this person: the wizard is closing with its button.
+    if (!can("draft")) return;
     if (err?.status === 402 || err?.data?.error === "insufficient_credits") {
       toast.error("You're out of AI credits — top up to keep drafting");
     } else if (err?.status === 503) {

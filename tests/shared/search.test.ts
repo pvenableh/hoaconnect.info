@@ -7,18 +7,31 @@ import {
   MAX_QUERY,
   looksLikeQuestion,
   rankDestinations,
+  groupHits,
 } from "#core/shared/search";
+import { searchViewerFrom } from "#core/shared/search/viewer";
+import { buildPassages } from "#core/shared/search/passages";
+import { resolveAnswers } from "#core/shared/search/intents";
 
-const keys = (actors: any[]) => searchGroupsFor(actors).map((g) => g.key);
+const viewer = (actors: any[], extra: Partial<Parameters<typeof searchViewerFrom>[0]> = {}) =>
+  searchViewerFrom({ userId: "u1", actors, ...extra });
+const keys = (actors: any[]) => searchGroupsFor(viewer(actors)).map((g) => g.key);
+const MEMBER_GROUPS = ["documents", "meetings", "my-requests", "charges", "rules", "announcements"];
+const group = (key: string) => SEARCH_GROUPS.find((g) => g.key === key)!;
 
 describe("Spotlight search — who may search what", () => {
-  it("a plain member searches no records (destinations only, client-side)", () => {
-    expect(keys(["member"])).toEqual([]);
-    expect(keys(["member", "team_lead"])).toEqual([]);
+  it("a plain member searches the member-safe groups and never people, homes, vendors or channels", () => {
+    expect(keys(["member"])).toEqual(MEMBER_GROUPS);
+    expect(keys(["member", "team_lead"])).toEqual(MEMBER_GROUPS);
+    for (const k of ["members", "units", "vendors", "channels"]) expect(keys(["member"])).not.toContain(k);
   });
 
-  it("an admin searches every group", () => {
-    expect(keys(["admin"])).toEqual(SEARCH_GROUPS.map((g) => g.key));
+  it("someone with no seat searches nothing", () => {
+    expect(keys([])).toEqual([]);
+  });
+
+  it("an admin searches every group (their own requests are inside all requests)", () => {
+    expect(keys(["admin", "member"])).toEqual(SEARCH_GROUPS.map((g) => g.key).filter((k) => k !== "my-requests"));
   });
 
   it("a board member gets the directory and records but not admin-only channels or requests", () => {
@@ -48,16 +61,100 @@ describe("Spotlight search — query and filter", () => {
 
   it("every group's filter is scoped to the org — the one guard on the admin-token query", () => {
     for (const g of SEARCH_GROUPS) {
-      const f = buildSearchFilter(g, "org-1", "dana");
+      const f = buildSearchFilter(g, "org-1", "dana", "u1");
       expect(f._and[0]).toEqual({ organization: { _eq: "org-1" } });
-      expect(f._and[1]._or.length).toBe(g.searchFields.length);
+      expect(f._and.at(-1)!._or.length).toBe(g.searchFields.length);
     }
+  });
+
+  it("a member's own-row groups cannot be queried without the caller", () => {
+    expect(() => buildSearchFilter(group("charges"), "org-1", "dues")).toThrow();
+    expect(buildSearchFilter(group("charges"), "org-1", "dues", "u1")._and).toContainEqual({ member: { user: { _eq: "u1" } } });
+    expect(buildSearchFilter(group("my-requests"), "org-1", "leak", "u1")._and).toContainEqual({ submitted_by: { _eq: "u1" } });
+  });
+
+  it("every word must hit, each in any of the group's fields", () => {
+    const f = buildSearchFilter(group("vendors"), "org-1", "acme elevator");
+    expect(f._and).toHaveLength(3);
   });
 
   it("member hits deep-link to the members page with the member to open", () => {
     const members = SEARCH_GROUPS.find((g) => g.key === "members")!;
     const hit = members.toHit({ id: 7, first_name: "Dana", last_name: "Whitfield", email: "d@x.org", member_type: "owner" });
     expect(hit).toEqual({ id: "7", name: "Dana Whitfield", description: "d@x.org · owner", to: "/admin/members?member=7" });
+  });
+});
+
+describe("Guided search — member-safe results", () => {
+  const meeting = (audience: string, published = true) => ({
+    id: audience,
+    title: `${audience} meeting`,
+    is_published: published,
+    target_audience: audience,
+    status: "scheduled",
+    meeting_date: "2027-01-15T18:00:00",
+    location: "Lounge",
+  });
+  const now = new Date("2026-12-12T12:00:00Z");
+  const tenant = viewer(["member"], { residency: "tenant" });
+  const owner = viewer(["member"], { residency: "owner" });
+
+  it("a tenant never sees an owners-only meeting, as a record or as an answer", () => {
+    const rows = [meeting("owners"), meeting("all"), meeting("board_members"), meeting("tenants", false)];
+    expect(groupHits(group("meetings"), rows, tenant, "meeting", now).map((h) => h.id)).toEqual(["all"]);
+    expect(groupHits(group("meetings"), rows, owner, "meeting", now).map((h) => h.id).sort()).toEqual(["all", "owners"]);
+    const [answer] = resolveAnswers("when is the next meeting?", { org: {}, meetings: [meeting("owners")] }, tenant, now);
+    expect(answer?.text).toBe("No upcoming meeting is posted.");
+  });
+
+  it("a member meeting hit opens the member page", () => {
+    expect(groupHits(group("meetings"), [meeting("all")], tenant, "meeting", now)[0]?.to).toBe("/meetings");
+  });
+
+  it("an owner never sees a board-only ledger entry", () => {
+    const entry = (id: string, visibility: string) => ({
+      id,
+      visibility,
+      event_type: "payment_recorded",
+      occurred_at: "2026-12-01T00:00:00Z",
+      summary: `Delinquency plan agreed (${id})`,
+    });
+    const ledger = [entry("open", "owners"), entry("secret", "board"), entry("odd", "something-new")];
+    const found = (v: typeof owner) => buildPassages("delinquency plan", { ledger }, v, {}, now).map((p) => p.id);
+    expect(found(owner)).toEqual(["open"]);
+    expect(found(viewer(["member", "board_member"])).length).toBeGreaterThan(1);
+  });
+
+  it("unpublished documents, rules and governing text stay out", () => {
+    const sources = {
+      documents: [{ id: "d1", title: "Parking map", status: "draft" }],
+      rules: [{ id: "r1", title: "Parking", status: "draft", content: "Parking rules" }],
+      govDocuments: [{ id: "g1", title: "Declaration", status: "draft" }],
+      provisions: [{ id: "p1", document: "g1", heading: "Parking", text: "No parking", review_state: "verified" }],
+    };
+    expect(buildPassages("parking", sources, viewer(["member", "board_member"]), {}, now)).toEqual([]);
+    expect(groupHits(group("documents"), sources.documents, owner, "parking", now)).toEqual([]);
+  });
+
+  it("an email written to other people is not found", () => {
+    const rows = [
+      { id: "mine", subject: "Parking notice", visibility: "private" },
+      { id: "theirs", subject: "Parking fine", visibility: "private" },
+      { id: "public", subject: "Parking news", visibility: "public", recipient_filter: "all" },
+    ];
+    const v = viewer(["member"], { sentToMe: ["mine"] });
+    expect(groupHits(group("announcements"), rows, v, "parking", now).map((h) => h.id).sort()).toEqual(["mine", "public"]);
+  });
+
+  it("quotes a passage as stored, with its citation and date", () => {
+    const rules = [{ id: "r1", title: "Pets", status: "published", section_number: "4", content: "<p>Two animals per unit are allowed.</p>", effective_date: "2026-03-01" }];
+    const [p] = buildPassages("what do the rules say about pets?", { rules }, owner, {}, now);
+    expect(p).toMatchObject({ kind: "rule", text: "Two animals per unit are allowed.", citation: "Rules §4 · 1 Mar 2026", to: "/rules" });
+  });
+
+  it("a switched-off module contributes nothing", () => {
+    const rules = [{ id: "r1", title: "Pets", status: "published", content: "Pets" }];
+    expect(buildPassages("pets", { rules }, owner, { modules: { rules: false } }, now)).toEqual([]);
   });
 });
 

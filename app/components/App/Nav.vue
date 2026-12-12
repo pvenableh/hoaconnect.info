@@ -102,8 +102,6 @@ const {
 const membershipHats = useMembershipHats();
 onMounted(() => membershipHats.load());
 
-// Per-org module toggles (gate optional member-facing nav links).
-const { isEnabled: isModuleEnabled } = useModules();
 
 // The assistant opens from the avatar's menu (App/AccountMenu.vue, plan §2.4
 // "One account menu"), and its waiting actions feed the avatar's badge.
@@ -149,12 +147,14 @@ watch(() => route.params.slug, refreshChannelAccess);
 const { isPreviewingMember } = useViewAs();
 
 // AI assistant launcher visibility: staff (admin / board / PM) on an org page,
-// not while previewing the member view. The panel itself further hides when AI
-// isn't configured for the environment.
+// not while previewing the member view, and someone the community lets use the
+// assistant or its review queue. The panel itself further hides when AI isn't
+// configured for the environment.
+const { can: canUseAi, load: loadAiAccess } = useAiAccess();
 const showAssistant = computed(
   () =>
     !!user.value &&
-    (isModuleEnabled("ai_ask") || isModuleEnabled("ai_notices")) &&
+    (canUseAi("assistant") || canUseAi("notices")) &&
     isOnOrgPage.value &&
     !isPreviewingMember.value &&
     (isAdminOfCurrentDomain.value ||
@@ -164,12 +164,14 @@ const showAssistant = computed(
 
 // "Search or ask" wording: only with the Ask feature on (spec 6a); with only
 // Notices on the avatar menu still lists the review queue, but search says "Search".
-const showAsk = computed(() => showAssistant.value && isModuleEnabled("ai_ask"));
+const showAsk = computed(() => showAssistant.value && canUseAi("assistant"));
 
 // Keep the AI-review badge fresh for staff who can act on them.
 const selectedOrgIdForAi = useState<string | null>("selectedOrgId", () => null);
 async function refreshAiPending() {
-  if (!showAssistant.value || !isModuleEnabled("ai_notices") || !selectedOrgIdForAi.value) return;
+  await loadAiAccess();
+  if (!canUseAi("notices")) aiPendingCount.value = 0;
+  if (!showAssistant.value || !canUseAi("notices") || !selectedOrgIdForAi.value) return;
   try {
     const r = await $fetch<{ count: number }>("/api/ai/actions/pending-count", {
       query: { orgId: selectedOrgIdForAi.value },
@@ -180,7 +182,7 @@ async function refreshAiPending() {
   }
 }
 onMounted(refreshAiPending);
-watch([showAssistant, selectedOrgIdForAi], refreshAiPending);
+watch([showAssistant, selectedOrgIdForAi, () => canUseAi("notices")], refreshAiPending);
 
 // Determine the appropriate user status badge for current context
 const contextAwareStatusBadge = computed(() => {

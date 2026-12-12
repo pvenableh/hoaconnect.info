@@ -1319,6 +1319,9 @@ useSeoMeta({
             <!-- Areas this member works as a helper: admin only (the route refuses anyone else). -->
             <DelegationHelperAreaSwitches v-if="editingId && orgId" :org-id="orgId" :member="editingId" @changed="refreshHelpers()" />
 
+            <!-- Who may use the assistant: admin or account owner only (the route refuses anyone else). -->
+            <MembersAiAccess v-if="editingId && orgId" :key="editingId" class="border-t t-border pt-4" :org-id="orgId" :member="editingId" />
+
             <!-- Pause this member's posting: admin only (the route refuses anyone else). -->
             <RestrictionsPostingPause v-if="editingId && orgId" :org-id="orgId" :member="editingId" @changed="refreshPaused()" />
           </div>

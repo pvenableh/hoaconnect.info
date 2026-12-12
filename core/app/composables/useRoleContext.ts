@@ -6,6 +6,8 @@
  *
  * Enforcement still lives server-side — this only decides what chrome to show.
  */
+import { effectScope } from "vue";
+import type { AiSurface } from "#core/shared/ai/access";
 import type { Actor, Capability } from "#core/shared/permissions";
 import type { PinnedPage } from "#core/shared/nav/page-entries";
 import {
@@ -27,6 +29,8 @@ interface RoleContextState {
    * list holds for this caller, and their pinned pages. Null until loaded.
    */
   pages: { listed: number; pinned: PinnedPage[] } | null;
+  /** The AI surfaces this person may use (useAiAccess). Null until loaded. */
+  ai: Record<AiSurface, boolean> | null;
   loaded: boolean;
 }
 
@@ -48,6 +52,7 @@ export const useRoleContext = () => {
     capabilities: [],
     billed: null,
     pages: null,
+    ai: null,
     loaded: false,
   }));
 
@@ -59,6 +64,7 @@ export const useRoleContext = () => {
         capabilities: Capability[];
         billed?: boolean | null;
         pages?: { listed: number; pinned: PinnedPage[] } | null;
+        ai?: Record<AiSurface, boolean>;
       }>(
         "/api/org/role-context",
         { query: { orgId } }
@@ -70,11 +76,12 @@ export const useRoleContext = () => {
         capabilities: res.capabilities || [],
         billed: res.billed ?? null,
         pages: res.pages ?? null,
+        ai: res.ai ?? null,
         loaded: true,
       };
     } catch (e) {
       console.error("[useRoleContext] load failed:", e);
-      state.value = { orgId, context: null, actors: [], capabilities: [], billed: null, pages: null, loaded: true };
+      state.value = { orgId, context: null, actors: [], capabilities: [], billed: null, pages: null, ai: null, loaded: true };
     }
   };
 
@@ -93,10 +100,17 @@ export const useRoleContext = () => {
   /** True once the context for the current org is loaded. */
   const ready = computed(() => state.value.loaded && state.value.orgId === selectedOrgId.value);
 
-  // Refetch when the active org changes.
+  /** A route answered 403 with `why`: that surface is off until the next load. */
+  const refuseAi = (orgId: string, surface: AiSurface) => {
+    if (state.value.orgId !== orgId || !state.value.ai?.[surface]) return;
+    state.value = { ...state.value, ai: { ...state.value.ai, [surface]: false } };
+  };
+
+  // Refetch when the active org changes. Detached: the watcher must outlive
+  // whichever component happened to ask first.
   if (import.meta.client && !watching) {
     watching = true;
-    watch(selectedOrgId, () => void load(true));
+    effectScope(true).run(() => watch(selectedOrgId, () => void load(true)));
   }
 
   return {
@@ -105,6 +119,8 @@ export const useRoleContext = () => {
     capabilities: computed(() => state.value.capabilities),
     billed: computed(() => state.value.billed),
     pages: computed(() => state.value.pages),
+    ai: computed(() => state.value.ai),
+    refuseAi,
     ready,
     load,
   };

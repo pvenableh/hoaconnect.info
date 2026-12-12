@@ -12,9 +12,9 @@
  */
 import type { H3Event } from "h3";
 import { aiAccessFor, AI_SURFACES, type AiAccess, type AiCaller, type AiSurface } from "#core/shared/ai/access";
-import { boardTitleToActor, type Actor } from "#core/shared/permissions";
+import { aiCallerFrom } from "#core/shared/ai/people";
 import { roleIdOf } from "#core/shared/ops/permissions";
-import { isCurrentBoardTerm, resolveRoleContext, todayUtc, type RoleBoardTerm } from "#core/shared/roles/role-context";
+import { isCurrentBoardTerm, todayUtc, type RoleBoardTerm } from "#core/shared/roles/role-context";
 import { accessSnapshot } from "./access-snapshot";
 import { featureOrgFor } from "./features";
 import { pickMembership, readRoleInputsOneByOne, serverRoleIds } from "./role-context";
@@ -38,24 +38,14 @@ async function aiCallerFor(event: H3Event, orgId: string): Promise<{ who: AiCall
     }
   }
 
-  const context = resolveRoleContext(membership, terms, null, {
+  const who = aiCallerFrom(membership, terms, {
     userId,
     globalRoleId: roleIdOf(session?.user?.role),
     roles,
     orgId,
   });
 
-  // The hats the AI ceilings and groups ask about, as resolveActors derives them.
-  const actors: Actor[] = [];
-  if (context.hats.admin) actors.push("admin");
-  if (context.active) {
-    actors.push("member");
-    const office = boardTitleToActor((terms[0]?.title ?? null) as any);
-    if (office) actors.push(office);
-    if (roles.propertyManager && roleIdOf(membership?.role) === roles.propertyManager) actors.push("property_manager");
-  }
-
-  return { who: { context, actors }, override: membership?.ai_access };
+  return { who, override: membership?.ai_access };
 }
 
 /** Every surface for the session user in `orgId`, with why. */

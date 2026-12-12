@@ -375,7 +375,7 @@ export function useStackItems(
 
   // Off means off: a community without these features is not asked for them
   // (each route would refuse with a 403). `useAINotices` checks for itself.
-  const { isEnabled } = useModules();
+  const { can, load: loadAiAccess } = useAiAccess();
 
   const actionsApi = useAiActions(orgIdRef);
   const noticesApi = useAINotices(orgId, { stateKey: "stacks-home" });
@@ -432,7 +432,8 @@ export function useStackItems(
    */
   async function loadHeadlines(): Promise<void> {
     if (!orgId.value) return;
-    if (!isEnabled("ai_director")) {
+    await loadAiAccess();
+    if (!can("director")) {
       headlines.value = [];
       briefingSavedAt.value = null;
       return;
@@ -451,7 +452,8 @@ export function useStackItems(
   }
 
   async function loadActions(): Promise<void> {
-    if (!isEnabled("ai_notices")) {
+    await loadAiAccess();
+    if (!can("notices")) {
       actionsApi.actions.value = [];
       return;
     }

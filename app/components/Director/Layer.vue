@@ -67,6 +67,8 @@ const scope = computed(() => ({
 
 const director = useDirectorLayer(scope);
 const {
+  enabled,
+  noticesOn,
   hasEntity,
   scopeName,
   subjectName,
@@ -197,9 +199,10 @@ watch(
   }
 );
 
-const showHeading = computed(() => props.heading && (hasEntity.value || !bannerDismissed.value));
-const showApprovals = computed(() => props.showProposals && approvalsCount.value > 0);
-const showNoticeBlock = computed(() => props.showNotices && notices.value.length > 0);
+// The heading is the invitation to plan; notices and approvals are their own surface.
+const showHeading = computed(() => enabled.value && props.heading && (hasEntity.value || !bannerDismissed.value));
+const showApprovals = computed(() => noticesOn.value && props.showProposals && approvalsCount.value > 0);
+const showNoticeBlock = computed(() => noticesOn.value && props.showNotices && notices.value.length > 0);
 const showAny = computed(() => showHeading.value || showApprovals.value || showNoticeBlock.value);
 </script>
 

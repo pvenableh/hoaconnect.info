@@ -13,8 +13,11 @@ vi.stubGlobal("computed", computed);
 vi.stubGlobal("watch", watch);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("MODULE_GROUPS", MODULE_GROUPS);
+const reloadAccess = vi.fn(async () => {});
+vi.stubGlobal("useAiAccess", () => ({ reload: reloadAccess }));
 const toastError = vi.fn();
 vi.mock("vue-sonner", () => ({ toast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn() } }));
+vi.mock("~/components/Settings/AiAccess.vue", () => ({ default: { name: "SettingsAiAccess", render: () => null } }));
 vi.mock("~/components/Finance/LevelPicker.vue", () => ({ default: { name: "FinanceLevelPicker", render: () => null } }));
 
 const fetchMock = vi.fn();

@@ -12,6 +12,7 @@
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import FinanceLevelPicker from "~/components/Finance/LevelPicker.vue";
+import SettingsAiAccess from "~/components/Settings/AiAccess.vue";
 import { featureState } from "#core/shared/features/feature-state";
 import { financeLevelOf, isFinanceFeature, levelIncludes, levelLabel } from "#core/shared/finance/levels";
 
@@ -65,6 +66,8 @@ const onLevelChanged = (next: Record<string, unknown>) => {
   emit("updated", { ...props.organization, modules: next } as HoaOrganization);
 };
 
+const { reload: reloadAiAccess } = useAiAccess();
+
 async function toggle(key: string, enabled: boolean) {
   if (busy.value[key] || isLocked(key)) return;
   const before = modules.value[key];
@@ -83,6 +86,8 @@ async function toggle(key: string, enabled: boolean) {
     );
     modules.value = { ...r.modules, ...pending };
     emit("updated", { ...props.organization, modules: r.modules } as HoaOrganization);
+    // Turning an assistant switch on changes who may use what.
+    if (key.startsWith("ai")) void reloadAiAccess();
   } catch (e: any) {
     modules.value = { ...modules.value, [key]: before };
     if (e?.data?.data?.state === "locked" || e?.statusCode === 403) await loadLocks();
@@ -148,6 +153,14 @@ async function toggle(key: string, enabled: boolean) {
         </li>
       </AppGroupedList>
       <p class="type-meta px-4">{{ group.description }}</p>
+      <!-- Who may use each AI surface (docs/plan-ai-access.md §4 P3). -->
+      <SettingsAiAccess
+        v-if="group.label === 'Assistant'"
+        class="pt-4"
+        :org-id="organization.id"
+        :modules="modules"
+        :locks="locks"
+      />
     </section>
   </div>
 </template>
