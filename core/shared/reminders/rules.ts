@@ -356,6 +356,23 @@ export interface UnreachableReminder {
 }
 type Unreachable = (u: UnreachableReminder) => void;
 
+/**
+ * Who a charge's dues reminder goes to: the billed member, the unit's owners
+ * (and a representative who manages its billing, already in `residents`), and
+ * its tenants only with the rule's `tenants` on. The tick and "Send Reminder
+ * Now" (remind-now.ts) both ask this.
+ */
+export function duesRecipients(c: Pick<ChargeInput, "billedUserId" | "residents">, tenants: boolean): Map<string, ReminderAudience> {
+  const people = new Map<string, ReminderAudience>();
+  if (c.billedUserId) people.set(c.billedUserId, "billed");
+  for (const r of c.residents) {
+    if (!r.userId || people.has(r.userId)) continue;
+    if (r.residency === "tenant" && !tenants) continue;
+    people.set(r.userId, r.residency === "tenant" ? "tenant" : "owner");
+  }
+  return people;
+}
+
 function dues(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit, unreachable: Unreachable) {
   const cfg = snap.settings.rules.dues;
   const grace = Math.max(0, Math.floor(snap.org.graceDays || 0));
@@ -372,13 +389,7 @@ function dues(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit, unreacha
     // The billing worker sent this one already (before this rule was on).
     if (c.sentStages.includes(WORKER_STAGE[stage])) continue;
 
-    const people = new Map<string, ReminderAudience>();
-    if (c.billedUserId) people.set(c.billedUserId, "billed");
-    for (const r of c.residents) {
-      if (!r.userId || people.has(r.userId)) continue;
-      if (r.residency === "tenant" && !cfg.tenants) continue;
-      people.set(r.userId, r.residency === "tenant" ? "tenant" : "owner");
-    }
+    const people = duesRecipients(c, cfg.tenants);
     // A member without an app account: the billing worker emails them (scripts/billing-worker.ts).
     if (!people.size) unreachable({ rule: "dues", stage, entity: { collection: "payment_requests", id: c.id } });
     const line: ReminderLine = { label: c.label, amount: formatMoney(c.amountRemaining), due: formatDay(due) };

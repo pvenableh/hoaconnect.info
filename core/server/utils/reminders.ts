@@ -198,7 +198,7 @@ const logRow = (orgId: string, r: Reminder): ReminderLogRow => ({
  * of these keys) one insert per row, so the keys still free are claimed and
  * the taken ones are lost.
  */
-async function claimGroup(
+export async function claimGroup(
   store: ReminderStore,
   orgId: string,
   group: Reminder[]
@@ -542,6 +542,128 @@ export function pollResultSentence(options: unknown, votes: Array<{ option_id?: 
   return `${leaders[0]!.label} — ${top} of ${total} votes`;
 }
 
+/** An open charge as the dues rules read it, with its household. */
+export type DuesCharge = ChargeInput & { memberId: string | null; unitId: string | null };
+
+export interface LoadedDues {
+  /** Open charges with something remaining that match the filter, pending payments not yet taken out. */
+  charges: DuesCharge[];
+  /** While QuickBooks leads (docs/spec-quickbooks.md Decided 12) no dues reminder goes out. */
+  quickbooksLeads: boolean;
+  /** Charge ids with a bank payment on its way (spec-payments-exact §3): no reminder. */
+  onTheirWay: Set<string>;
+}
+
+/**
+ * The dues reminders' read, for the tick (a due-date window) and for "Send
+ * Reminder Now" (named members or charges): the community's open charges with
+ * something remaining that also match `filter`, each with who its reminder
+ * may reach (the billed member's user, the unit's current residents, and a
+ * representative who manages an owner's billing), plus the two suppressions
+ * the caller applies: QuickBooks leading, and payments on their way.
+ */
+export async function loadDuesCharges(
+  directus: DirectusLike,
+  org: { id: string },
+  asOf: Date,
+  filter: Record<string, unknown>
+): Promise<LoadedDues> {
+  const read = async <T = any>(collection: string, query: Record<string, unknown>): Promise<T[]> =>
+    ((await directus.request(readItems(collection, { limit: -1, ...query }))) as T[]) ?? [];
+  // QuickBooks invoices and reminds while it leads, and a charge the app made
+  // before connecting carries no new notice. Before the schema the collection
+  // answers 403, which means no link.
+  const leads = read<any>("quickbooks_links", {
+    filter: { organization: { _eq: org.id }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } },
+    fields: ["id"],
+    limit: 1,
+  }).then(
+    (links) => links.length > 0,
+    (e) => {
+      const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
+      if (err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403) return false;
+      throw e;
+    }
+  );
+  const pending = read<any>("payment_transactions", {
+    filter: { organization: { _eq: org.id }, status: { _eq: "pending" } },
+    fields: [...PENDING_TX_FIELDS],
+  });
+  const [rows, quickbooksLeads, pendingTxs] = await Promise.all([
+    read<any>("payment_requests", {
+      filter: {
+        organization: { _eq: org.id },
+        status: { _in: ["active", "partially_paid", "overdue"] },
+        amount_remaining: { _gt: 0 },
+        ...filter,
+      },
+      fields: ["id", "title", "request_type", "status", "amount_remaining", "due_date", "metadata", "unit", "member.id", "member.user"],
+    }),
+    leads,
+    pending,
+  ]);
+  const onTheirWay = chargesOnTheirWay(pendingTxs);
+  if (quickbooksLeads) return { charges: rows.map((r) => duesCharge(r, new Map(), new Set(), new Map())), quickbooksLeads, onTheirWay };
+  // Only the units of charges that can be reminded are read.
+  const units = [...new Set(rows.filter((r) => !onTheirWay.has(String(r.id))).map((r) => idOf(r.unit)).filter(Boolean) as string[])];
+  const residents = new Map<string, ChargeInput["residents"]>();
+  // `unit|member` of each current owner, and who manages the unit's billing for them.
+  const owns = new Set<string>();
+  const managers = new Map<string, ChargeInput["residents"]>();
+  if (units.length) {
+    const links = await read<any>("hoa_member_units", {
+      filter: { unit_id: { _in: units } },
+      fields: ["unit_id", "member_type", "can_manage_billing", "is_primary_unit", "end_date", "status", "member_id.id", "member_id.user", "member_id.member_type", "member_id.status"],
+    });
+    for (const l of links) {
+      if (l.status === "archived" || l.member_id?.status !== "active") continue;
+      const userId = idOf(l.member_id?.user);
+      const unit = idOf(l.unit_id);
+      if (!unit) continue;
+      // residencyFor on this one link: an ended link resolves to the member's own type.
+      if (l.end_date && Date.parse(l.end_date) < asOf.getTime()) continue;
+      // Dues are the owner's: a representative is asked for them only with billing on (core/shared/billing/managed.ts).
+      if (l.member_type === "representative") {
+        if (userId && l.can_manage_billing === true) managers.set(unit, [...(managers.get(unit) ?? []), { userId, residency: "owner" }]);
+        continue;
+      }
+      const residency = residencyFor(
+        { member_type: l.member_id?.member_type, units: [{ member_type: l.member_type, is_primary_unit: l.is_primary_unit, end_date: l.end_date }] } as any,
+        { asOf }
+      );
+      if (residency === "owner") owns.add(`${unit}|${idOf(l.member_id)}`);
+      if (userId) residents.set(unit, [...(residents.get(unit) ?? []), { userId, residency }]);
+    }
+  }
+  return { charges: rows.map((r) => duesCharge(r, residents, owns, managers)), quickbooksLeads, onTheirWay };
+}
+
+function duesCharge(
+  r: any,
+  residents: Map<string, ChargeInput["residents"]>,
+  owns: Set<string>,
+  managers: Map<string, ChargeInput["residents"]>
+): DuesCharge {
+  const meta = r.metadata && typeof r.metadata === "object" ? r.metadata : {};
+  const sent = meta.reminders && typeof meta.reminders === "object" ? meta.reminders : {};
+  const unit = idOf(r.unit);
+  return {
+    id: String(r.id),
+    label: String(r.title || CHARGE_LABELS[r.request_type] || "Charge"),
+    status: r.status ?? null,
+    amountRemaining: Number(r.amount_remaining) || 0,
+    dueDate: r.due_date ?? null,
+    billedUserId: idOf(r.member?.user),
+    residents: [
+      ...(residents.get(unit ?? "") ?? []),
+      ...(owns.has(`${unit}|${idOf(r.member)}`) ? (managers.get(unit ?? "") ?? []) : []),
+    ],
+    sentStages: Object.keys(sent).filter((k) => !!sent[k]),
+    memberId: idOf(r.member),
+    unitId: unit,
+  };
+}
+
 /**
  * `provisioned: false` (before `pnpm create:reminder-log`) is for the dry run
  * only: it reads without `timezone` and `settings.reminders` (Directus 403s a
@@ -601,89 +723,16 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
       if (want.has("dues")) {
         tasks.push(
           (async () => {
-            // While QuickBooks leads (docs/spec-quickbooks.md Decided 12) no dues
-            // reminder goes out: QuickBooks invoices and reminds, and a charge the
-            // app made before connecting carries no new notice. Before the schema
-            // the collection answers 403, which means no link.
-            const leads = read<any>("quickbooks_links", {
-              filter: { organization: { _eq: org.id }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } },
-              fields: ["id"],
-              limit: 1,
-            }).then(
-              (links) => links.length > 0,
-              (e) => {
-                const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
-                if (err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403) return false;
-                throw e;
-              }
-            );
-            // A charge with a bank payment on its way gets no reminder (spec-payments-exact §3).
-            const pending = read<any>("payment_transactions", {
-              filter: { organization: { _eq: org.id }, status: { _eq: "pending" } },
-              fields: [...PENDING_TX_FIELDS],
-            });
-            const [allRows, quickbooksLeads, pendingTxs] = await Promise.all([read<any>("payment_requests", {
-              filter: {
-                organization: { _eq: org.id },
-                status: { _in: ["active", "partially_paid", "overdue"] },
-                amount_remaining: { _gt: 0 },
-                due_date: {
-                  _gte: isoDay(asOf, tz, -(org.graceDays + OVERDUE_SPAN_DAYS + 1)),
-                  _lte: isoDay(asOf, tz, settings.rules.dues.days + 1),
-                },
+            const loaded = await loadDuesCharges(directus, org, asOf, {
+              due_date: {
+                _gte: isoDay(asOf, tz, -(org.graceDays + OVERDUE_SPAN_DAYS + 1)),
+                _lte: isoDay(asOf, tz, settings.rules.dues.days + 1),
               },
-              fields: ["id", "title", "request_type", "status", "amount_remaining", "due_date", "metadata", "unit", "member.id", "member.user"],
-            }), leads, pending]);
-            if (quickbooksLeads) return;
-            const onTheirWay = chargesOnTheirWay(pendingTxs);
-            const rows = allRows.filter((r) => !onTheirWay.has(String(r.id)));
-            const units = [...new Set(rows.map((r) => idOf(r.unit)).filter(Boolean) as string[])];
-            const residents = new Map<string, ChargeInput["residents"]>();
-            // `unit|member` of each current owner, and who manages the unit's billing for them.
-            const owns = new Set<string>();
-            const managers = new Map<string, ChargeInput["residents"]>();
-            if (units.length) {
-              const links = await read<any>("hoa_member_units", {
-                filter: { unit_id: { _in: units } },
-                fields: ["unit_id", "member_type", "can_manage_billing", "is_primary_unit", "end_date", "status", "member_id.id", "member_id.user", "member_id.member_type", "member_id.status"],
-              });
-              for (const l of links) {
-                if (l.status === "archived" || l.member_id?.status !== "active") continue;
-                const userId = idOf(l.member_id?.user);
-                const unit = idOf(l.unit_id);
-                if (!unit) continue;
-                // residencyFor on this one link: an ended link resolves to the member's own type.
-                if (l.end_date && Date.parse(l.end_date) < asOf.getTime()) continue;
-                // Dues are the owner's: a representative is asked for them only with billing on (core/shared/billing/managed.ts).
-                if (l.member_type === "representative") {
-                  if (userId && l.can_manage_billing === true) managers.set(unit, [...(managers.get(unit) ?? []), { userId, residency: "owner" }]);
-                  continue;
-                }
-                const residency = residencyFor(
-                  { member_type: l.member_id?.member_type, units: [{ member_type: l.member_type, is_primary_unit: l.is_primary_unit, end_date: l.end_date }] } as any,
-                  { asOf }
-                );
-                if (residency === "owner") owns.add(`${unit}|${idOf(l.member_id)}`);
-                if (userId) residents.set(unit, [...(residents.get(unit) ?? []), { userId, residency }]);
-              }
-            }
-            snap.charges = rows.map((r) => {
-              const meta = r.metadata && typeof r.metadata === "object" ? r.metadata : {};
-              const sent = meta.reminders && typeof meta.reminders === "object" ? meta.reminders : {};
-              return {
-                id: String(r.id),
-                label: String(r.title || CHARGE_LABELS[r.request_type] || "Charge"),
-                status: r.status ?? null,
-                amountRemaining: Number(r.amount_remaining) || 0,
-                dueDate: r.due_date ?? null,
-                billedUserId: idOf(r.member?.user),
-                residents: [
-                  ...(residents.get(idOf(r.unit) ?? "") ?? []),
-                  ...(owns.has(`${idOf(r.unit)}|${idOf(r.member)}`) ? (managers.get(idOf(r.unit) ?? "") ?? []) : []),
-                ],
-                sentStages: Object.keys(sent).filter((k) => !!sent[k]),
-              } satisfies ChargeInput;
             });
+            if (loaded.quickbooksLeads) return;
+            snap.charges = loaded.charges
+              .filter((c) => !loaded.onTheirWay.has(c.id))
+              .map(({ memberId: _m, unitId: _u, ...c }) => c satisfies ChargeInput);
           })()
         );
       }

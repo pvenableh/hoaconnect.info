@@ -3,16 +3,25 @@
 // landing.gallery). Hand-picked images (upload/library) or a live storage folder.
 import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
 import type { PickedFile } from "#core/app/composables/useOrgStorage";
+import { toast } from "vue-sonner";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 
 const { landing, builder, uploadImage, fileUrl } = useLandingBuilderContext();
 const g = computed(() => builder.ensureGallery());
 
+/** A photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
+const preparing = ref(false);
 async function onUpload(e: Event) {
-  const f = (e.target as HTMLInputElement).files?.[0];
-  if (!f) return;
-  const id = await uploadImage(f, "Gallery image");
-  if (id) g.value.images.push(id);
+  const picked = (e.target as HTMLInputElement).files?.[0];
   (e.target as HTMLInputElement).value = "";
+  if (!picked) return;
+  const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
+  if (ready.error) {
+    toast.error(ready.error);
+    return;
+  }
+  const id = await uploadImage(ready.file, "Gallery image");
+  if (id) g.value.images.push(id);
 }
 function onPick(files: PickedFile[]) {
   for (const f of files) if (f?.id) g.value.images.push(f.id);

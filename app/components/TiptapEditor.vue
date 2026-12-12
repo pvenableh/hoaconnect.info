@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { PREPARING_PHOTO, fitForUpload } from "#core/app/utils/photo-upload";
 import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { useEditor, EditorContent } from "@tiptap/vue-3";
 import StarterKit from "@tiptap/starter-kit";
@@ -181,6 +182,8 @@ const openLinkDialog = () => {
 // File upload state
 const fileInput = ref<HTMLInputElement | null>(null);
 const isUploading = ref(false);
+/** A photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
+const preparingPhoto = ref(false);
 
 const triggerFileUpload = () => {
   fileInput.value?.click();
@@ -188,12 +191,12 @@ const triggerFileUpload = () => {
 
 const handleFileUpload = async (event: Event) => {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const picked = input.files?.[0];
 
-  if (!file || !editor.value) return;
+  if (!picked || !editor.value) return;
 
   // Validate file type (images only for now)
-  if (!file.type.startsWith("image/")) {
+  if (!picked.type.startsWith("image/")) {
     toast.error("Please select an image file");
     return;
   }
@@ -201,6 +204,14 @@ const handleFileUpload = async (event: Event) => {
   isUploading.value = true;
 
   try {
+    // One upload is one Vercel request (4.5 MB): a photo over 4 MB, or a
+    // HEIC, is redrawn as a JPEG that fits first.
+    const ready = await fitForUpload(picked, { types: ["image/jpeg", "image/png", "image/webp", "image/gif"], preparing: preparingPhoto });
+    if (ready.error) {
+      toast.error(ready.error);
+      return;
+    }
+    const file = ready.file;
     // Upload to Directus with organization folder
     const result = await filesComposable.upload(file, {
       title: file.name,
@@ -577,7 +588,7 @@ const getFileIcon = (file: DirectusFile): string => {
           size="sm"
           :disabled="isUploading"
           @click="triggerFileUpload"
-          title="Upload Image"
+          :title="preparingPhoto ? PREPARING_PHOTO : 'Upload Image'"
         >
           <Icon
             v-if="isUploading"
