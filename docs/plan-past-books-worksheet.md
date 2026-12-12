@@ -1,0 +1,411 @@
+# Plan — Past books worksheet (upload old bank statements, label them, keep them out of the books)
+
+> Drafted 2026-12-12 against `payments-easy` at `108a5112`. Status: **proposed, nothing built.**
+> Joins [plan-payments-easy.md](../../hoaconnect-payments-easy/docs/plan-payments-easy.md) as a new
+> phase, run by the same conductor under its §7 rules.
+> Builds on spec-payments-desk §21 (package 4.11, start date and opening balance under review),
+> §7 (4.5, bank row to payment), §18 (4.8, unidentified money) and spec-bank-accounts §12 (names on payments).
+
+---
+
+## 0. Is it worth building?
+
+**Yes, as a worksheet beside the books. No, as a draft mode inside them.**
+
+Why yes:
+
+- Most of it exists. `bank_transactions` already stores bank rows, already carries a confirmed
+  `unit` or `vendor`, and rows dated before the start date are already set aside ("Before your
+  start date"). Plaid's first pull is 730 days, so a linked account already holds 2026.
+- It gives 4.11 its missing half. 4.11 opens the books on January 1 with one line,
+  "Opening balance under review", and waits for an accountant's document to shrink it. The
+  worksheet is how a board (or its accountant, working in the app) produces that evidence.
+- Every unit confirmed on a 2026 row teaches the app that payer's bank name, so the 2027 feed
+  suggests the right home from the first day.
+- PayHOA's rollout imports balances somebody else worked out. Working them out is the hard part
+  of switching, and nobody sells it. It is also a natural paid item (§7).
+
+Why not a draft mode in the real books:
+
+- `payment_allocations` has no status: every row counts in fund balances, the books check and the
+  export. `money/summary` does not exclude draft charges. A draft flag on real payments and charges
+  would have to be honoured by about twenty readers (balances, aging, statements, Ask the HOA,
+  notices, autopay, late fees, the bookkeeper's pack), and one miss shows an owner a wrong balance
+  or sends a notice for a 2026 bill.
+- 4.11 already says how the past enters the books: an **opening adjustment** for a fund and a
+  **Balance brought forward** for a home, each approved by the board. The worksheet feeds those two
+  doors and adds no third one.
+
+What it cannot do, and the screens must say so:
+
+- Bank statements show what was **paid**, never what was **owed**. A home's old balance needs the
+  expected dues as well (§2.4), and what it owed on the first day of the year.
+- One deposit line can hold fourteen cheques. Splitting it needs the deposit slip or the cheque images.
+- It is a cash record from statements, not reviewed books. It helps the accountant; it does not replace one.
+
+---
+
+## 1. Rules
+
+1. **Nothing in the worksheet is money in the books.** No `payment_transactions`, `payment_requests`,
+   `payment_allocations` or `payment_expenses` row is written from a label. No notice, late fee,
+   interest, autopay run, balance or statement reads it. The one owner screen that does is Earlier
+   history (§2.7), which shows a shared year as reference and adds to no total.
+2. **Only dates before `books_start_date`.** From the start date on, the feed, Record as Payment (4.5)
+   and Needs a name (4.8) are the tools. A community with no start date sets a draft one first.
+3. **The bank is the proof.** Each uploaded statement carries its opening and closing balance; the rows
+   must add up to the cent or the statement is not accepted. December's closing balance is the figure
+   4.11's opening asks for.
+4. **The past reaches the books only through 4.11's approvals**, each with the worksheet's figures
+   frozen at the moment of asking and attached as the document.
+5. Plan §3 and §7 hold: cents inside, pure logic in `core/shared/`, routes under `core/server/api/org/`,
+   role check then module then the QuickBooks lead lock, new collections server-only with no Directus
+   policy and added to the export map.
+
+---
+
+## 2. What gets built
+
+### 2.1 Getting the rows in
+
+| Source | How | Notes |
+|---|---|---|
+| A linked bank (Plaid) | Nothing to upload: rows back to 730 days are already in `bank_transactions` | The worksheet just opens on them |
+| CSV from the bank's website | Upload, map columns once per account (date, description, amount or debit/credit, balance), preview, import | Pure parser, shared with 5.1's import where it can be |
+| OFX / QFX ("Quicken" download) | Upload, no mapping | Carries the bank's own row ids and the ledger balance: the cleanest source |
+| PDF statement | Read by the AI assistant into rows, then held to rule 3; anything that does not add up is shown beside the page for a person to fix | Last package, behind decision W4 |
+
+An account that is not linked is a `bank_accounts` row with no connection, named by the person
+(name, last four, fund). Uploaded rows are `bank_transactions` rows with `source: upload` and a link
+to their import. A row that an import and the feed both hold (same account, date, amount and position
+among equals) is kept once and reported as "already here".
+
+The statement file itself is kept as a `hoa_financial_reports` row of type `bank_statement`
+(board audience, draft), so the statements end up filed where the board already looks.
+
+### 2.2 Labelling
+
+One screen, Money › Bank › **Past Years**, a year at a time, built on the existing feed table.
+
+- A label is one or more **lines** on a bank row that add up to the row: what it is (owner payment, with the months it is for;
+  paid ahead for after the start; expense, move between our own accounts, interest earned, other income, bank fee, refund to an owner,
+  not ours), the **home**, the **fund**, the **category**, a vendor, a note.
+- Categories are the one shared list in code (`core/shared/finance/categories.ts`, made in
+  [plan-finance-dashboard.md](plan-finance-dashboard.md) FD.1): its expense categories, plus dues,
+  assessment, late fee, interest earned, other income. No chart of accounts (plan §0 stands). A
+  shared past year then appears on the Finances dashboard beside live years (that plan's §5).
+- **Split** turns one deposit into several lines, one per cheque.
+- Suggestions, never applied without a person: the payer's remembered bank name (exists), "you labelled
+  this payee this way last time", an amount equal to a home's dues, the existing transfer pairing.
+- Bulk: select rows, label them together; "Label all 11 like this".
+- Progress per month and account: rows labelled, dollars labelled, and the add-up proof.
+
+### 2.2a Splitting mixed money by fund, and the AI review (Peter, 2026-12-12)
+
+The case: owners paid by Zelle into one account, one payment often covering dues, the reserve
+contribution and an assessment, or several months at once. The money was never separated.
+
+**The split is arithmetic, done by code.** Once a row has its home, `proposeFundSplit` (pure) reads
+the past rates (§2.4) and proposes the lines: "$480.00 from Unit 4B on Mar 3 = $400.00 Operating
++ $80.00 Reserve savings (March)". A payment of two months, a short payment and an overpayment each
+have a stated rule (oldest month first, in the community's apply order; what is left over is a line
+"Not explained yet"). The person confirms or edits. The year's result per fund is the figure the
+segregation needs: "Reserve savings should hold $23,040.00 of what was collected in 2026; $9,600.00
+was moved there. Operating owes Reserve savings $13,440.00", which becomes an opening adjustment
+and a real transfer at the bank.
+
+**The AI assistant reviews; it never labels on its own and never does the sums.** "Review with the
+Assistant" on a month, a filter or a selection sends those rows and answers with suggestions, each
+with its reason, shown as "Suggested by the assistant" until a person confirms:
+
+- the home, where the whole-name matcher finds nothing: a nickname, a spouse, an LLC, a memo that
+  says "4B jan feb", a payer who appears on the owner list under another spelling;
+- what a row is, from its wording: a vendor, a bank fee, interest, a move between the community's
+  own accounts, an owner refund;
+- months covered, from the memo and the amount, handed to `proposeFundSplit` for the cents;
+- things to look at: a home with eleven payments in a twelve-month year, a payment twice in one
+  week, a round amount matching no rule, a payer who matches two homes.
+
+It also answers questions over the worksheet ("which homes paid nothing in August?", "list every
+Zelle payment with no home yet") from the same rows.
+
+Guards: account numbers and Zelle reference numbers are stripped before anything is sent; only the
+rows asked about, the unit list with owner names and the past rates go; the request runs under
+main's AI-access policy and the token plan; every suggestion and who confirmed it is kept on the
+line (`suggested_from: assistant`, with the reason). Lines the assistant suggested that a person
+has not confirmed count as unlabelled everywhere.
+
+### 2.3 Year summary
+
+Per account and month: opening, money in, money out, closing, and whether it adds up. Per fund and
+category: the year's totals, each opening its rows (plan rule 5). Headed **"From bank statements. Not
+reviewed."** Download as PDF and as a CSV of every labelled line for the accountant (joins 4.10's pack
+as `past-<year>.csv`).
+
+### 2.4 What each home owed
+
+**Past dues were different amounts (Peter, 2026-12-12), so what was owed is a dated history, not
+one rule per year.** Setup for the worksheet holds **past rates**: each is "from this month, these
+homes owe this much, split this way between funds".
+
+| From | Who | Amount | Where it goes |
+|---|---|---|---|
+| Jan 2025 | Every home | $380.00 a month | $380.00 Operating |
+| Jan 2026 | Every home | $400.00 a month | $320.00 Operating, $80.00 Reserve savings |
+| Jul 2026 | Units 3A, 3B, 4A (larger) | $460.00 a month | $368.00 Operating, $92.00 Reserve savings |
+| Mar 2026 | Every home, once | $1,200.00 roof assessment, due Mar 15 | Roof assessment |
+
+A rate runs until a later one for the same homes replaces it. Who: every home, a group, one home.
+Amount: the same for all, a per-home amount, or by percent interest (4.2's three methods and its
+pure plan, read for a past period). Frequency: monthly, quarterly, yearly, or once. A home can be
+overridden for a month (a waiver, a sale mid-month). The rates are worksheet records only: they
+never become `payment_schedules` and the billing worker never reads them.
+
+From the rates the app works out, per home and per month, what was owed and to which fund. That
+one table drives three things: the fund split of each payment (§2.2a, by the rate in force for the
+month the payment covers, not the month it arrived), the "an amount equal to this home's dues"
+suggestion, and the grid.
+
+The grid, one row per home: owed on the first day of the year (typed, 0 by default; the earlier
+year's closing difference when that year has a worksheet), owed for the year from the rates,
+**paid** (from the labels), and the difference, with the months behind each figure. Posts nothing.
+
+Where the rates are not known for certain, the summary can suggest them from the payments
+themselves ("31 of 36 homes paid $400.00 in each month from January; 5 paid $460.00 from July") for
+a person to confirm against the minutes or the budget. A rate entered this way is marked "taken
+from payments, not from a record" until someone attaches the budget or resolution that set it.
+
+### 2.4a Money paid ahead, and a rate that changed (Peter, 2026-12-12)
+
+Many owners pay early: December's deposits are largely January's dues. So every owner-payment line
+carries **the months it is for**, separate from the day it arrived, and the fund split and the grid
+read the months, never the arrival date.
+
+**How the months are proposed** (a person confirms; the assistant may suggest from a memo):
+
+1. Months the home still owes, oldest first, at each month's own rate.
+2. When nothing is owed, the next months not yet paid.
+3. An amount that equals **next** month's rate and not this month's (a December payment of $420.00
+   when December is $400.00 and January is $420.00) is proposed for next month even if this month
+   is open, and the row says why.
+4. "For January" typed by a person, or read from the memo, overrides 1–3.
+
+**When the rate changed between paying and the month paid for.** The month is always owed at its
+own rate; the payment is whatever arrived.
+
+| Paid in December for January | January's rate | Result |
+|---|---|---|
+| $400.00 (the old rate) | $420.00 | January is $20.00 short. It shows on the grid as owed for January, not as a December problem |
+| $420.00 (the new rate) | $420.00 | January paid in full; December unaffected |
+| $1,200.00 for the quarter, rate rises in February | $400.00, then $420.00, $420.00 | January paid, February paid, March $40.00 short |
+| $420.00, January's rate later found to be $400.00 | $400.00 | $20.00 over: carried to February, or shown as credit at year end |
+
+The fund split follows the same months: $420.00 for January splits by January's fund lines, so a
+reserve contribution that began in January is counted for the December payment that paid January.
+
+**Across the start date** (the case that touches the live books). Money that arrived before the start
+date for months on or after it is a line of kind **paid ahead**. It is not income of the past year
+and it is not moved to any fund by an adjustment: the cash is already in the opening bank balance,
+and the summary shows it on its own row, "Paid ahead for 2027: $14,280.00, 34 homes".
+
+It goes live as 4.11's credit (§21.5, "They paid ahead"): a credit on the home, approved by the
+board, held in Operating like any credit, and applied by the billing worker to January's real
+charges in the community's apply order. January's charge is made by the live schedule at the live
+rate, so a rate change needs no special rule: $400.00 of credit against a $420.00 January bill leaves
+$20.00 to pay, and the owner's notice says "Covered by your credit: $400.00. Left to pay: $20.00."
+A credit larger than January carries to February. Because the credit is applied to real charges,
+each fund receives its share then, exactly as for a live payment.
+
+**Timing.** These credits should be on the homes before the first live dues run, or owners who
+paid in December receive a January bill. Package PB.A does only this and needs only 4.11, so it runs
+ahead of the rest. If it is not ready, the first run's new-bill notices for those homes are held
+(PB.A's fallback switch: "Hold January notices until paid-ahead credits are posted"), never sent and
+corrected afterwards.
+
+### 2.5 Into the books
+
+- **Ask for an Adjustment** from a fund's total: opens 4.11's sheet filled in ("Move $8,000.00 from
+  under review to Reserve savings, 2026"), with the frozen summary attached.
+- **Bring Forward Balances** from the grid: pick the homes with a difference, review, send to the board
+  as one batch (5.2's batch, built on 4.11's `broughtForwardCharges`). Owners get 4.11's notice only
+  when the board approves.
+- **Post Paid-Ahead Credits**: every paid-ahead line for months after the start, one credit per home,
+  one batch to the board (§2.4a).
+- A year can be **closed**: labels become read-only and the summary stops changing. Reopening is an
+  admin action with a reason, written to the Community Ledger.
+
+### 2.6 What goes live, and what stays a record
+
+There is no switch that turns the worksheet's rows into live payments and charges. A past year goes
+live as **its results**, each through a board approval, and the rows stay behind them as the
+evidence.
+
+| From the worksheet | Becomes, live | How |
+|---|---|---|
+| A fund's share of past cash | The fund's opening balance | Opening adjustment (4.11) |
+| What a home still owed | "Balance brought forward" on the owner's account | Batch, board approval |
+| What a home paid ahead | A credit applied to its first live bills | Batch, board approval (§2.4a) |
+| "Operating owes Reserve savings $13,440.00" | A transfer between funds, confirmed by the bank feed | The existing transfer approval |
+| The payer's bank name for each home | Suggestions on the live feed | At once, on confirming a row |
+| The statements | Filed under Financial reports | At once, board audience |
+| The year itself | A read-only **past year on record**: the summary for the board, and each home's history on its unit page ("Before Jan 1, 2027, from bank statements") | Closing the year |
+
+Why the rows are not converted: a live payment has to pay a live charge, and making both for every
+home and month of a past year would post income a second time (the cash is already in the opening),
+reopen late fees and interest on old months, and put a year no accountant reviewed into every
+owner's statement as if it were billed here. The results above carry the same information into the
+books once, with the board's name on it.
+
+### 2.7 Earlier history for owners (Peter, 2026-12-12)
+
+The live account stays HOA Connect's own: the balance, the ledger, statements, receipts and the
+year-end statement count only what was billed and paid here, plus any brought-forward balance or
+credit. Past years are shown to owners **beside** it, as a reference that can never change a balance.
+
+**Publishing.** A closed year has **Share with Owners** (admin or Treasurer; the board's choice per
+year, off by default; it can be taken back). Before it is shared, the Treasurer can open any home's
+page exactly as its owner will see it.
+
+**What an owner sees.** On My account, under the live ledger, a section **Earlier history**, one
+year at a time:
+
+```
+2026 · From the association's bank statements. For reference; not part of your balance.
+            Owed        Paid       Paid on
+January     $400.00     $400.00    Dec 28, 2025 (Zelle)
+February    $400.00     $400.00    Feb 2
+March       $400.00     $0.00
+Roof        $1,200.00   $1,200.00  Mar 14
+…
+Year        $6,000.00   $5,600.00   Short by $400.00
+```
+
+Where a balance was brought forward, the year's foot links to it: "$400.00 was added to your
+account on Jan 15, 2027 as Balance brought forward", so the reference and the live line agree and
+the owner can see where the live figure came from. A year the board did not bring forward says
+"No balance was carried into your account from this year."
+
+**What an owner never sees:** another home; the bank's wording or the payer's name on a row (date,
+amount, method and months only: the payer may be a spouse, a tenant or a previous owner); anything
+dated outside their own ownership of the home, so a buyer does not read the seller's payments; rows
+not yet confirmed by a person; the worksheet, the fund split or the community summary. Tenants see
+nothing. Ask the HOA may answer from a shared year for that owner only, and says "from the
+association's earlier records" each time.
+
+**"Something Looks Wrong."** One action per year for the owner: a note, and optionally a photo of a
+cheque or a bank confirmation. It reaches the Treasurer as an item on that home in the worksheet
+and never changes a figure by itself. This is also the cheapest check the board has: sharing a year
+**before** bringing balances forward lets every owner confirm their own months first (the
+recommended order, and the sheet says so).
+
+**History with no bank statements.** A community that has a ledger from its old system instead
+(PayHOA's export, a spreadsheet) can load it as reference history: one row per home, date,
+description, charged, paid. It shows to owners in the same section, headed "From the association's
+earlier records", and feeds nothing else: no fund figures, no adjustment, no brought-forward
+proposal. Mixing the two sources in one year for one home is refused.
+
+**After sharing**, a change to a shared year (reopen, relabel) is listed on the year for the board,
+and an owner whose figures changed sees "Updated Mar 4" on that year, not a notice.
+
+---
+
+## 3. Records (one script, one apply)
+
+`scripts/add-past-books.ts`, dry run by default.
+
+| Collection | Fields |
+|---|---|
+| `bank_transactions` (add) | `source` (`plaid` · `upload`, default `plaid`), `statement_import` (M2O), `running_balance` (decimal, null) |
+| `bank_statement_imports` (new) | `organization`, `account`, `format` (`csv` · `ofx` · `pdf`), `period_start`, `period_end`, `opening_balance`, `closing_balance`, `row_count`, `adds_up` (boolean), `gap` (decimal), `file`, `report` (M2O `hoa_financial_reports`), `column_map` (JSON), `state` (`draft` · `imported` · `removed`), `client_key`, author fields |
+| `bank_row_lines` (new) | `organization`, `row` (M2O `bank_transactions`, CASCADE), `amount`, `kind`, `unit`, `member` (null), `fund`, `category`, `for_months` (JSON: month and cents, null), `months_by` (`rule` · `person` · `assistant`), `vendor`, `note`, `suggested_from`, `confirmed_by`, `confirmed_at` |
+| `past_years` (new) | `organization`, `year`, `state` (`working` · `closed`), `opening_owed` (JSON: per home, owed on the first day), `overrides` (JSON: per home and month), `closed_at/by`, `reopened_reason` |
+| `past_years` (add to the row above) | `shared_at`, `shared_by`, `unshared_at`, `source` (`statements` · `reference_ledger`) |
+| `past_reference_rows` (new) | `organization`, `year`, `unit`, `date`, `description`, `charged`, `paid`, `import` — reference history loaded without bank statements |
+| `past_year_notes` (new) | `organization`, `year`, `unit`, `member`, `note`, `file`, `state` (`open` · `answered`), `answer`, `answered_by/at` — an owner's "Something Looks Wrong" |
+| `past_rates` (new) | `organization`, `from_month`, `scope` (`all` · `group` · `unit`), `units` (JSON ids), `method` (`equal` · `unit_rate` · `percent_interest`), `amount`, `unit_amounts` (JSON, null), `frequency` (`monthly` · `quarterly` · `yearly` · `once`), `due_date` (once only), `title`, `fund_lines` (JSON: fund and cents or share), `basis` (`record` · `from_payments`), `document` (file, null), author fields |
+| `opening_adjustments` (add) | `past_year` (M2O), `worksheet_snapshot` (JSON: the figures as asked) |
+
+All new collections join `SERVER_ONLY_COLLECTIONS` and the export map (full tier). Run
+`pnpm snapshot:layout` after the apply.
+
+---
+
+## 4. Who
+
+| Action | Who |
+|---|---|
+| See the worksheet and summary | admin, `money:read` seats, the `bookkeeper` grant (4.10) |
+| Upload or remove a statement; add an unlinked account | admin, Treasurer (`money:bill`) |
+| Label, split, ignore | admin, `money:enter` seats, and the `bookkeeper` grant (decision W2) |
+| Edit past rates and the per-home grid; close or reopen a year | admin, Treasurer |
+| Ask for an adjustment or bring balances forward | as 4.11 (admin, Treasurer); the board decides, never the requester |
+| Share a closed year with owners, or take it back | admin, Treasurer |
+| Owners | Their own home's shared years only (§2.7), and Something Looks Wrong. Never the worksheet |
+| Tenants, managers without a grant | Nothing |
+
+Gate: `requireAnyModule(payments, funds)`, not `bank_feed`, so a community with no Plaid link can
+still upload (decision W3). Refused while QuickBooks leads and on demo communities (read only there).
+
+---
+
+## 5. Packages
+
+Same status marks and conductor rules as plan-payments-easy §5 and §7.
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| PB.0 | Opus | 4.11, 4.5a | Spec `docs/spec-past-books.md` from the code as it is then: the dedupe rule against feed rows, the line model beside `bank_transactions.unit`, every reader of `bank_transactions` checked for uploaded rows, the fixed category list, screens at 375 and 1280 | Committed; any new design call put to Peter in one message | ☐ |
+| PB.1 | Sonnet | PB.0 | Schema script (dry run), hand-written types, export map, `SERVER_ONLY_COLLECTIONS` | **Stop for Peter to apply** | ☐ |
+| PB.2 | Opus | PB.1 | Pure `core/shared/bank/statement-import.ts`: CSV (mapped columns, debit/credit or signed, quoted cells, US dates), OFX/QFX, the add-up proof, the dedupe against existing rows. Routes: preview, import, remove an import (only while none of its rows is labelled or matched) | A year of CSV and a year of OFX fixtures import, add up, and a second upload of the same file adds nothing; a file with a missing row is refused with the gap named | ☐ |
+| PB.3 | Sonnet | PB.2 | Upload sheet (file, account, column map remembered per account, preview with the proof), unlinked accounts in Setup › Bank, the statement filed under Financial reports | Walked on the test community with a real bank's CSV export, phone and desk | ☐ |
+| PB.4 | Opus | PB.1 | Pure `core/shared/bank/row-lines.ts` (lines sum to the row, kinds and what each requires, suggestions) and the label routes: set, split, bulk, ignore, clear. Confirming a home still remembers the payer's name through the existing route | Tests: a split that does not add up is refused; a bulk label of 11 rows is one request; a closed year refuses | ☐ |
+| PB.5 | Sonnet | PB.3, PB.4 | Past Years screen: year picker, month and account progress, the row table with inline label, split and bulk, filters (unlabelled, by home, by fund) | 200 rows labelled on the test community without leaving the page; keyboard-only labelling works at the desk | ☐ |
+| PB.6 | Sonnet | PB.5 | Year summary (per account and month, per fund and category), its PDF and CSV, the per-home grid (owed from the past rates, paid, difference) | The summary's closing balance equals the December statement; every total opens its rows | ☐ |
+| PB.A | Opus | 4.11 | **Paid ahead before the start** (§2.4a), ahead of the rest and without the worksheet: a paste-in list or grid (home, amount, note), one batch to the board, each approved line posted as 4.11's credit and applied by the worker to the first live charges; the switch that holds new-bill notices for listed homes until the batch posts. No schema beyond 4.11's unless PB.0 finds one. PB.7 later fills the same batch from paid-ahead lines | 34 homes credited in one approval; the January run leaves $0.00 on a home that paid the live rate and $20.00 on one that paid the old rate; no new-bill notice goes to a held home before its credit posts; books check green | ☐ |
+| PB.7 | Opus | PB.6, 4.11 | Into the books: Ask for an Adjustment and Bring Forward Balances (batch) from the worksheet with the frozen snapshot; Post Paid-Ahead Credits from the lines; close and reopen a year, and the read-only past year on record (§2.6). Books check rule 21: lines sum to their rows, every imported statement adds up, no allocation or charge points at a worksheet row, a posted adjustment's snapshot equals its amount | An approved $8,000.00 adjustment moves the line under review; five homes brought forward in one batch read the same as 4.11's single ones; books check green | ☐ |
+| PB.7a | Opus | PB.7 | **Earlier history for owners** (§2.7): Share with Owners per closed year, the owner's view on My account built from one pure reader (`core/shared/money/earlier-history.ts`: own home, own ownership dates, confirmed lines only, no bank wording), preview as an owner, the link to a brought-forward line, Something Looks Wrong, the reference-ledger CSV import, Ask the HOA reading a shared year. No balance, statement, notice or books-check reader touches it | An owner of a home bought in June sees June onward only; a two-home owner sees each home apart; the live balance, statement PDF and books check are byte-for-byte unchanged by sharing; an unshared year returns nothing to the owner's route; a note with a photo reaches the Treasurer | ☐ |
+| PB.6a | Opus | PB.6 | Pure `proposeFundSplit` (§2.2a) from the past rates: one month, several months, short, over, a mid-year rate change, and the months a payment is for (§2.4a rules 1–4); "Split by fund" on a row and in bulk; the per-fund "should hold / was moved / owes" figures on the summary. Reads what was owed from `core/shared/bank/past-rates.ts` (pure: rates in force per home and month, replaced by a later rate, overrides, a payment split by the rate of the month it covers) and the Past Rates sheet with "suggest from payments" | Tests for each case to the cent; a payment made in January for December is split at December's rate; a rate change in July changes only July onward; 40 Zelle rows for ten homes split in one bulk step and the fund totals equal the grid's | ☐ |
+| PB.8 | Opus | PB.2 | PDF statements read by the AI assistant, under main's AI-access gate, held to the add-up proof, with a page-beside-rows fix screen | A 12-page statement PDF imports with the proof green, or names the rows in doubt; nothing imports unproved | ☐ |
+| PB.8a | Opus | PB.5, PB.6a | **Review with the Assistant** (§2.2a): suggestions with reasons for home, kind and months covered; the look-at list; questions over the worksheet. Stripping of account and reference numbers is a pure, tested step before the call | On a fixture year: a nickname and an LLC payer are suggested to the right homes with reasons; nothing is labelled until confirmed; the sent payload holds no account or reference number; an org with the assistant off sees no button | ☐ |
+| PB.9 | Opus | all | Review: full suite, typecheck, `check:books`, walks as admin, Treasurer, a board seat, the bookkeeper grant, and an owner (who must find nothing) | Clean | ☐ |
+
+Order: **PB.A runs straight after 4.11**, before the first live dues run. PB.0 can be written beside any writer. PB.1 to PB.7 run after Phase 4's review (4.6). PB.8 can
+wait for a later release without holding the rest. None of it blocks a January 1 start: 4.11 opens the
+books with the line under review, and the worksheet shrinks it afterwards.
+
+---
+
+## 6. Decided
+
+Peter, 2026-12-12: "go with your recommendations".
+
+| # | Decision |
+|---|---|
+| W1 | A worksheet summary counts as the document 4.11 requires. The approval says "from bank statements, not reviewed by an accountant" unless an accountant's document is attached |
+| W2 | An outside bookkeeper (4.10's grant) may label rows: label only, no upload, no asking the board |
+| W3 | Upload works without a Plaid link, from the Collect level |
+| W4 | The AI assistant may read PDF statements and review rows, as a per-community switch the admin turns on. The switch says owner names, amounts and memos go to the AI provider; account and reference numbers are stripped. CSV and OFX import work without it |
+| W5 | Any year before the start date, one worksheet per year; the oldest year's "owed on the first day" is typed by hand |
+| W6 | A rate may be entered "taken from payments" when no record is found; the summary and anything sent to the board say so, and the board accepts it by approving |
+
+| W7 | Owners may see their own home's past years as **Earlier history** (§2.7): reference only, never in a balance; shared per year by the board, off by default; limited to the owner's own home and ownership dates. Peter, 2026-12-12 ("it would be nice to let organizations enter historical data for owners as a reference") |
+
+## 7. Income
+
+Per-payment fees do not fund the platform (plan §10.2), so this is a candidate for what does:
+
+- **Catch-up year**: a one-time charge per community per past year unlocked, or included in a paid
+  onboarding package. It is priced against an accountant's hours, not against software.
+- **Statement reading**: PDF reading metered through the AI token plan that already exists.
+- **Done for you**: the operator, or a partner bookkeeper holding the `bookkeeper` grant, labels the
+  year as a service. The grant and the worksheet are the whole tooling it needs.
+- As a sales line against PayHOA: "Bring your bank statements. Leave with opening balances the board
+  has approved."
+
+## 8. Left out on purpose
+
+- Draft payments, charges or expenses in the real collections (§0).
+- Recreating 2026 month by month as real charges and payments per owner. It would be a second set of
+  books that no accountant checked.
+- A chart of accounts, coding rules beyond "same as last time", month close. Still out of scope.
+- Rows on or after the start date. The feed and the desk own those.
