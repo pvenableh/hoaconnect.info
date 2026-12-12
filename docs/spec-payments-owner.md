@@ -16,9 +16,9 @@
 > QuickBooks Bridge plan: §2.8 (what a payment covers follows the community's
 > apply order, including 4.9's new order), §5.7 (interest and collection-cost
 > lines on the owner's screens), §5A (package 2.7, the three balance lines),
-> decisions D-50 to D-56, and 2.7 in §13. Names taken from the plan's 4.9 row
+> decisions D-60 to D-66, and 2.7 in §13. Names taken from the plan's 4.9 row
 > and assumed where it gives none (§14). spec-payments-desk's own amendment
-> (4.0b) numbers its decisions from D-36; this spec's start at D-50.
+> (4.0b) numbers its decisions D-36 to D-52; this spec's 2.0b decisions are D-60 to D-66 (renumbered by the conductor from D-50 to D-56 to avoid the clash).
 
 ---
 
@@ -387,7 +387,7 @@ export type ChargeKind = "interest" | "late_fee" | "collection_cost" | "charge";
 export function chargeKindOf(requestType: string | null | undefined): ChargeKind;
 //   "late_fee" → late_fee; "interest" → interest; "collection_cost" → collection_cost; anything else → charge
 export interface OrderRules {
-  /** Lines of these kinds are always part of a payment and cannot be unticked (D-51). */
+  /** Lines of these kinds are always part of a payment and cannot be unticked (D-61). */
   pinned: readonly ChargeKind[];
 }
 export const ORDER_RULES: Record<ApplyOrder, OrderRules>;      // all three today: { pinned: [] }
@@ -395,18 +395,18 @@ export const ORDER_RULES: Record<ApplyOrder, OrderRules>;      // all three toda
 
 `allocations.ts`, `billing-worker.ts` and `backfill-payment-allocations.ts`
 import `APPLY_ORDERS` and `asApplyOrder` instead of their copies, so 4.9 adds
-its order in **one** place (D-56). `applyOrderCompare` keeps its behaviour;
+its order in **one** place (D-66). `applyOrderCompare` keeps its behaviour;
 its fee test reads `chargeKindOf` (today only `late_fee` is a fee, so nothing
 moves). `chargeKindOf` already knows `interest` and `collection_cost`; before
 4.0b's apply they never occur.
 
-#### 2.8.2 One planner for the preview and the booking (D-50)
+#### 2.8.2 One planner for the preview and the booking (D-60)
 
 ```ts
 /** What a payment of `amountCents` pays, in the community's order, after held credit. */
 export function planPayment(input: {
   charges: AllocCharge[];        // all of the member's open charges (credit spreads over them)
-  chargeIds: string[];           // the ticked ones, plus any pinned (D-51)
+  chargeIds: string[];           // the ticked ones, plus any pinned (D-61)
   amountCents: number;           // the subtotal: ≤ what the ticked charges owe after credit
   heldCreditCents: number;
   order: ApplyOrder;
@@ -483,12 +483,12 @@ and 4.9's record sheet may call it for the desk (4.0b decides).
 | | Phase 2 (2.1, 2.2a) | 4.9 |
 |---|---|---|
 | Orders | The three that exist; one exported list | Adds its order to `APPLY_ORDERS` and `ORDER_RULES` with `pinned: ["interest", "late_fee", "collection_cost"]`; its rank in `applyOrderCompare` (interest 0, late fee 1, collection cost 2, everything else 3; then due date) |
-| Pinned lines | Built and tested with a test-only order; no real order pins | Turned on by its order (D-51) |
+| Pinned lines | Built and tested with a test-only order; no real order pins | Turned on by its order (D-61) |
 | Sentence | `coversSentence` with all four kinds and the order note | No change: its tests add the 4.9 example above |
 | Interest | `chargeKindOf` knows it; display rules in §5.7 | Posts it, brings it up to the day in the quote (§5.7.2) |
 | Booking | `planPayment` in quote (2.1) and webhook (2.2a) | Nothing new: its order flows through the same call |
 
-#### 2.8.5 Pinned lines in the sheet (D-51)
+#### 2.8.5 Pinned lines in the sheet (D-61)
 
 When `ORDER_RULES[order].pinned` is not empty, the bills in the sheet change
 shape: open lines of a pinned kind leave the bill of the charge they are on
@@ -551,6 +551,10 @@ could never pay on the sheet. 2.2a moves the owner's dues payments to
   Replay tests for each with `account` set. Also `charge.refunded` with
   `account` (a dashboard refund of an owner payment arrives there under D-1;
   added from spec-payments-desk §16 item 1).
+- `stripe_fee` stores Stripe's cost alone: sum the balance transaction's
+  `fee_details` of type `stripe_fee` (and `tax`), not its whole `fee`, which on
+  a direct charge includes the application fee. A one-off script restates the
+  existing test rows (spec-payments-desk D-40; 2.2a owns it, else 4.8 first).
 - Books check rule 8 already caps `platform_fee` by `max(convenience_fee,
   absorbed_fee, stripe_fee)`; no change. Phase 6 routing reads the connected
   balance, which both kinds feed (R2 item 2).
@@ -1014,7 +1018,7 @@ leave the closing alone).
   and 10, the receipt PDF of the 2.1 payment shows three lines and the fee,
   and the year-end statement for the prior year downloads.
 
-### 5.7 Interest and collection-cost lines on the owner's screens (2.0b, D-55)
+### 5.7 Interest and collection-cost lines on the owner's screens (2.0b, D-65)
 
 From 4.9 a community may charge interest (plan Decided 12): the worker posts
 it as its own charges, `request_type: interest`, and staff enter collection
@@ -1072,7 +1076,7 @@ The owner's side needs only this from it (4.9 decides how):
 
 ---
 
-## 5A. Three balance lines (package 2.7, D-52 to D-54)
+## 5A. Three balance lines (package 2.7, D-62 to D-64)
 
 Plan §13 F. The owner's balance is three lines, not one number: **what is
 posted**, **payments on their way**, and **money received but not yet
@@ -1118,7 +1122,7 @@ Rules:
    due later is in it, and a payment made early on it is not read as credit
    (the statement's closing is net of held credit; adding it back gives what
    the charges still owe). So the posted line and the statement cannot drift
-   (D-52). `notYetDueCents` says how much of it falls due after today.
+   (D-62). `notYetDueCents` says how much of it falls due after today.
 2. **On its way** = Σ over `pending` of `amountCents − feeCents` (the
    transaction's `amount` less its `convenience_fee`): the part that will
    pay charges. A pending payment moves nothing until it succeeds (D-D).
@@ -1132,7 +1136,7 @@ Rules:
    `at = cdc_since`, `day` its community-calendar day, `stale` when it is more
    than 48 hours before `now`; a live link with no `cdc_since` yet (backfill)
    is `quickbooks_loading` and the posted line reads "Loading from
-   QuickBooks" with no figure (D-53). `last_run_at` is never used: it is
+   QuickBooks" with no figure (D-63). `last_run_at` is never used: it is
    stamped after failed runs too.
 6. Whole cents throughout; every input already passed `cents()`.
 
@@ -1221,7 +1225,7 @@ with "as of" wording identical to the component (one `balanceLineLabels(b)`
 in `owner-balance.ts` gives both the labels and the amounts, so screen and
 PDF cannot word them differently).
 
-### 5A.5 Ask the HOA answers from the same source (D-54)
+### 5A.5 Ask the HOA answers from the same source (D-64)
 
 - Pure `isOwnBalanceQuestion(question)` in `core/shared/ai/ask.ts`: true when
   the question names the asker ("my", "I", "me", "we", "our") **and** a money
@@ -1760,13 +1764,13 @@ Added by 2.0b (2026-12-12). **Money path** and **Schema** mark what the plan's
 
 | Id | Question | Recommendation | Flag |
 |---|---|---|---|
-| D-50 | The quote fills charges with its own loop on credit-netted amounts; the webhook books with `allocatePayment` on full amounts, so with held credit the receipt can differ from the preview (§0) | One planner, `planPayment` (credit netted, then `allocatePayment`), for the quote (2.1) **and** the webhook's online booking (2.2a). Offline recording keeps its editable split | **Money path** (webhook split changes when a member holds credit): built in 2.2a on Opus. No schema |
-| D-51 | Under 4.9's order, may an owner untick a bill to send a payment past interest and fees? | No. An order may **pin** kinds (`ORDER_RULES`); pinned open lines are always in the payment, shown first as "Interest and fees", and the server refuses ids that leave one out (`pinned_missing`). Built dormant in 2.1 (no order pins); 4.9's order turns it on. Plan Decided 12 | **Money path** (which charges a payment reaches; quote and intent refuse). No schema |
-| D-52 | What the three balance lines mean | Posted = every open posted charge's remaining (statement closing + held credit; due-later charges included and said); on its way = pending payments less their fee; received, not yet applied = held credit; left to pay = posted − both, floored at 0. One reader (`readOwnerBalance`) for page, My account, statement and Ask the HOA | No money moves; no schema |
-| D-53 | Which date "as of" uses while QuickBooks leads | `quickbooks_links.cdc_since` (moved only by a successful change read), never `last_run_at` (stamped after failures). Older than 48 h → a warning line; a live link with no `cdc_since` → "Loading from QuickBooks" | No schema (the field exists) |
-| D-54 | How Ask the HOA answers "what do I owe?" | Detected by `isOwnBalanceQuestion`; answered **without the model** from `readOwnerBalance` for the asker's own household: a fixed sentence plus the same lines component; no credits charged, answers at zero credits; staff, non-billed members and communities without payments fall through to today's path | No schema; changes Ask the HOA's no-model path |
-| D-55 | Interest and collection costs on owner screens | Lines in their charge's bill (or the pinned group), labelled "Interest on December dues" / their title; quote-time accrual shown as "Interest through today"; a worker run that posts only interest sends no notice; year-end totals for interest and costs paid. Assumed: 4.9 posts the accrual as a charge when the intent is made (§5.7.2) | Display only in Phase 2; 4.9 owns the money path |
-| D-56 | The list of apply orders is copied in three files | One exported `APPLY_ORDERS` and `asApplyOrder` in `allocate.ts` (2.1), so 4.9 adds its order once | Refactor; no behaviour change |
+| D-60 | The quote fills charges with its own loop on credit-netted amounts; the webhook books with `allocatePayment` on full amounts, so with held credit the receipt can differ from the preview (§0) | One planner, `planPayment` (credit netted, then `allocatePayment`), for the quote (2.1) **and** the webhook's online booking (2.2a). Offline recording keeps its editable split | **Money path** (webhook split changes when a member holds credit): built in 2.2a on Opus. No schema |
+| D-61 | Under 4.9's order, may an owner untick a bill to send a payment past interest and fees? | No. An order may **pin** kinds (`ORDER_RULES`); pinned open lines are always in the payment, shown first as "Interest and fees", and the server refuses ids that leave one out (`pinned_missing`). Built dormant in 2.1 (no order pins); 4.9's order turns it on. Plan Decided 12 | **Money path** (which charges a payment reaches; quote and intent refuse). No schema |
+| D-62 | What the three balance lines mean | Posted = every open posted charge's remaining (statement closing + held credit; due-later charges included and said); on its way = pending payments less their fee; received, not yet applied = held credit; left to pay = posted − both, floored at 0. One reader (`readOwnerBalance`) for page, My account, statement and Ask the HOA | No money moves; no schema |
+| D-63 | Which date "as of" uses while QuickBooks leads | `quickbooks_links.cdc_since` (moved only by a successful change read), never `last_run_at` (stamped after failures). Older than 48 h → a warning line; a live link with no `cdc_since` → "Loading from QuickBooks" | No schema (the field exists) |
+| D-64 | How Ask the HOA answers "what do I owe?" | Detected by `isOwnBalanceQuestion`; answered **without the model** from `readOwnerBalance` for the asker's own household: a fixed sentence plus the same lines component; no credits charged, answers at zero credits; staff, non-billed members and communities without payments fall through to today's path | No schema; changes Ask the HOA's no-model path |
+| D-65 | Interest and collection costs on owner screens | Lines in their charge's bill (or the pinned group), labelled "Interest on December dues" / their title; quote-time accrual shown as "Interest through today"; a worker run that posts only interest sends no notice; year-end totals for interest and costs paid. Assumed: 4.9 posts the accrual as a charge when the intent is made (§5.7.2) | Display only in Phase 2; 4.9 owns the money path |
+| D-66 | The list of apply orders is copied in three files | One exported `APPLY_ORDERS` and `asApplyOrder` in `allocate.ts` (2.1), so 4.9 adds its order once | Refactor; no behaviour change |
 
 No 2.0b decision needs a schema apply. Phase 2's single schema stop stays
 2.3's `scripts/add-autopay-authorizations.ts`, unchanged. The fields 4.9 needs
@@ -1791,9 +1795,9 @@ value, the interest switch and rate) are Phase 4's, in 4.0b's
 | `GET /api/org/money/statements/year-end.pdf` | 2.4 | new |
 | `GET /api/org/money/my-balance` | 2.7 | new (§5A.2) |
 | `my-charges`, `my-account`, `receivables/statement` | 2.7 | + `balance` from `readOwnerBalance` |
-| `POST /api/ai/ask` | 2.7 | own-balance questions answered from `readOwnerBalance`, no model (D-54) |
+| `POST /api/ai/ask` | 2.7 | own-balance questions answered from `readOwnerBalance`, no model (D-64) |
 | `POST /api/org/money/quote`, `paymentintent` | 2.1 | lines from `planPayment`, `QuoteLine.kind`/`owesCents`; 422 `pinned_missing` (dormant until 4.9) |
-| `webhook.post.ts` | 2.2a, 2.5 | connected-account events for on-session payments; save method; `fee_on_debit`; online payments booked with `planPayment` (D-50); on-its-way and failed notices |
+| `webhook.post.ts` | 2.2a, 2.5 | connected-account events for on-session payments; save method; `fee_on_debit`; online payments booked with `planPayment` (D-60); on-its-way and failed notices |
 | `scripts/billing-worker.ts` | 2.3, 2.5 | total-based notice compare; posted notices; blocked-notice staff alert |
 
 New pure modules: `core/shared/billing/bills.ts` and `covers.ts` (2.1),
@@ -1844,7 +1848,7 @@ as the seeded test users on the test community with real test payments
 | # | Id | Model | Spec | Files in scope | Tests | Done when |
 |---|---|---|---|---|---|---|
 | 1 | 2.1 | Sonnet | §2 (with §2.8) | `core/shared/billing/bills.ts`, `covers.ts` (new); `funds/allocate.ts` (`APPLY_ORDERS`, `chargeKindOf`, `ORDER_RULES`, `planPayment`), `allocations.ts`, `billing-worker.ts` and `backfill-payment-allocations.ts` (import the one list); `quote.ts`; `my-charges/index.get.ts`; `quote.post.ts`, `pay-quote.ts`, `paymentintent.post.ts` (`options`, `sheetId`, one payer); `Home/PaySheet.vue`; `Payment/Methods.vue` (bills, amount, method rows; tabs go); `payments/index.vue`, `payments/[id].vue`, `Home/Page.vue` (props) | §2.7 | One test payment pays dues (two funds) and an assessment; the transaction's allocations and the receipt notice show three lines; `check:books` green; walked at 375 and 1280 |
-| 2 | 2.2a | **Opus** | §3.1–3.4, 3.6 (server); §2.8.2 booking | `allocations.ts` (`allocateTransaction` `online` input, D-50), `paymentintent.post.ts` (direct charge, saved method, save), `quote.post.ts` (`savedMethodId`), `connected-customer.ts`, `wallet-domains.ts` (new), `scripts/register-wallet-domains.ts` (new), `setup-intent.post.ts`, `webhook.post.ts`, `my-methods` routes (new), `books-check.ts` (rule 9) | §3.8 server rows | Replay suite green with `account`; a card and a bank test payment book as direct charges; `check:books` green on the test community; wallet domains registered on its test account (script dry run shown, then applied: test mode only) |
+| 2 | 2.2a | **Opus** | §3.1–3.4, 3.6 (server); §2.8.2 booking | `allocations.ts` (`allocateTransaction` `online` input, D-60), `paymentintent.post.ts` (direct charge, saved method, save), `quote.post.ts` (`savedMethodId`), `connected-customer.ts`, `wallet-domains.ts` (new), `scripts/register-wallet-domains.ts` (new), `setup-intent.post.ts`, `webhook.post.ts`, `my-methods` routes (new), `books-check.ts` (rule 9) | §3.8 server rows | Replay suite green with `account`; a card and a bank test payment book as direct charges; `check:books` green on the test community; wallet domains registered on its test account (script dry run shown, then applied: test mode only) |
 | 3 | 2.2b | Sonnet | §3.5–3.7 (screen) | `Payment/Methods.vue`, `Payment/StripeCard.vue` (Express Checkout, `stripeAccount`, appearance, `handleNextAction`, microdeposits), `Payment/SavedMethodsSheet.vue` (new), `payments/index.vue` (right column, ⋯) | §3.8 component rows | Second payment in two taps by saved bank and saved card; Google Pay in Chrome test mode; light and dark Element |
 | 4 | 2.3 | Sonnet | §4 | `autopay.ts`, `autopay-authorization.ts`, `scripts/add-autopay-authorizations.ts` (new, **dry run only**), types, `export/collections.ts`, autopay routes (new), `core/server/utils/autopay-authorization.ts` (new), `Payment/AutopayCard.vue`, `Payment/AutopaySheet.vue` (new), `Methods.vue` (offer), `scripts/lib/autopay-pass.ts` (total compare) | §4.8 | **Stop for Peter to apply the script.** Then: sign up from the offer, a worker run in test mode, turn off; emails in the test inbox |
 | 5 | 2.4 | Sonnet | §5 | `my-account` route, `receipts/[id].pdf`, `statements/year-end.pdf` (new), `receipt-pdf.ts`, `money-pdf.ts` (new), `statement.ts` (`waivers`, `pending`), `statement-pdf.ts` (`waived`), `books-check.ts` (rule 10), `payments/account.vue` (new), `useStatementPdf`, history rows (View Receipt) | §5.6 | My account closing = statement PDF = books rules 3 and 10 for the two-unit test owner; receipt and year-end PDFs open |
@@ -1859,7 +1863,7 @@ name the card). 2.3's apply stop does not block 2.4 or 2.5. **2.7 needs 2.4**
 (My account, the statement's lines, `money-pdf.ts`) and comes before 2.5
 (one writer at a time; 2.5's `posted-notices.ts` interest rule, §5.7.3, is
 2.5's, and 2.7 touches no notice file). 2.6 reviews 2.7 too and adds an Ask
-the HOA balance question to its walk. 2.2a's `planPayment` booking (D-50)
+the HOA balance question to its walk. 2.2a's `planPayment` booking (D-60)
 must land before 2.6's "preview equals booking" check.
 
 ## 14. Names assumed from 4.9 (2.0b)
@@ -1873,12 +1877,12 @@ The 2.x worker re-reads spec-payments-desk first and renames to match.
 | Interest charge type | `request_type: interest` | Plan 4.9 (b), §13 item 1 |
 | Collection cost charge type | `request_type: collection_cost` | Plan 4.9 (c), §13 item 1 |
 | The apply-order field | `hoa_organizations.allocation_order` | Existing field; plan §13 item 1 |
-| 4.9's order value | **`interest_first`** (assumed) | The row names the order, not the value |
-| Interest switch and rate | **`interest_enabled`** boolean and **`interest_rate`** decimal, percent a year (assumed) | Plan §13 item 1 "the interest rate and switch" |
-| The charge an interest line accrues on | **`metadata.accrues_on`** charge id (assumed) | Not named |
+| 4.9's order value | `interest_first` (confirmed by desk spec D-44) | The row names the order, not the value |
+| Interest switch and rate | `interest_enabled` boolean and `interest_rate` decimal, percent a year (confirmed by desk spec §19, with `interest_rate_history`) | Plan §13 item 1 "the interest rate and switch" |
+| The charge an interest line accrues on | `source: interest` with `source_id` = the parent charge (settled by desk spec 4.0b §19; replaces the assumed `source_id` (with `source: interest`)) | Desk spec §19 |
 | Accrual posted when the intent is made | assumed (§5.7.2) | Plan 4.9 (b) "brought up to the day in every quote" |
 
-Handed to 4.9 / 4.0b from this amendment: (1) whether dues-only autopay
+Answered by desk spec 4.0b (conductor, 2026-12-12): (1) yes, dues-only autopay includes interest whose parent is `monthly_dues` (desk §19), so the authorization text gains the word in 4.9; (2) under `interest_first`, fines and other charges come after assessments, oldest first (desk D-44). Handed to 4.9 / 4.0b from this amendment: (1) whether dues-only autopay
 ("Monthly dues and their late fees") also pays interest on those dues; if so,
 `autopayAuthorizationText` gains the word and its `text_version` moves;
 (2) the rank of `fine` under 4.9's order (the statute names interest, late
