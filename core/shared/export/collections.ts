@@ -166,6 +166,12 @@ export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
   support_messages: "The messages in support_requests, internal notes included. Same reason.",
   ai_answer_cache:
     "Server-side memo of answers the assistant gave from the community's own records, keyed by a question hash. Operator data, admin token only; every fact in it is already exported from its source collection.",
+  ai_activity:
+    "HOA Connect's record of assistant turns, kept to run and improve the service. Operator data, admin token only; never part of a community's records.",
+  ai_activity_views:
+    "Who at HOA Connect opened the text of an assistant turn. Operator data, admin token only.",
+  ai_settings_changes:
+    "HOA Connect's trail of changes to a community's assistant settings. Operator data, admin token only; the settings themselves travel with the organization.",
   hoa_email_send_leases:
     "The send queue's per-email mutex — a row exists only while a run is preparing or sending, and means nothing outside this install. The send itself travels as hoa_emails and its recipient rows.",
 };
