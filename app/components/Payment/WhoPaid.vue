@@ -1,153 +1,51 @@
 <!--
-  PaymentWhoPaid — the phone's lead on admin Payments (docs/plan-ux-rollout.md
-  W10.1, 2.9 "Money"): who has paid this period. One facts sentence ("31 of 40
-  households paid · $3,465 outstanding"), then the households that still owe,
-  the longest late first (household, what it owes, days late).
-
-  A row opens the household: its open charges, Record a payment
-  (`ReceivablesRecordPaymentSheet`, on that household) and Remind
-  (`PaymentRemindSheet`). Select (or a long press) chooses several for
-  `Remind Selected`, which opens the same sheet; its Send confirms with the
-  household count. No money verb is on a swipe: these rows have no swipe.
-
-  It reads nothing: the rows are the money summary's (`chargeRows`), which
-  the page already loads, and it computes no money (core/shared/money/who-paid.ts).
+  PaymentWhoPaid — the collections desk's phone list (docs/spec-payments-desk.md
+  §5.3, grown from docs/plan-ux-rollout.md W10.1): one stage's households as
+  grouped rows (name, amount, a status dot and one line). A row opens the
+  household; Select, or a long press, chooses several. The desk itself
+  (`PaymentCollectionsDesk`) owns the sheets and the selection bar. No money
+  verb is on a swipe: these rows have no swipe.
 -->
 <script setup lang="ts">
-import { formatCalendarDay } from "#core/shared/calendar-day";
 import { useLongPress } from "#core/app/composables/useLongPress";
-import { dollars, lateWords, paidSentence, whoPaid, type Household, type WhoPaidCharge } from "#core/shared/money/who-paid";
-import type { SelectionAction } from "~/components/App/selection";
+import { dollars } from "#core/shared/money/who-paid";
+import type { DeskHousehold } from "#core/shared/money/desk";
 
 const props = defineProps<{
-  orgId: string | null;
-  /** GET /api/org/money/summary, or null while it loads. */
-  summary: any | null;
-  /** May send a reminder (whoever sees admin Payments: money:read, as the remind route checks). */
-  canRemind: boolean;
-  /** May record a payment (an admin, a board seat, a manager with billing). */
-  canRecord: boolean;
+  households: readonly DeskHousehold[];
+  /** One line under a name: units, how late, the last reminder. */
+  metaOf: (h: DeskHousehold) => string;
+  selecting: boolean;
+  selected: ReadonlySet<string>;
+  /** May choose several (whoever can remind or send statements). */
+  canSelect: boolean;
+  emptyText: string;
 }>();
-const emit = defineEmits<{ recorded: [] }>();
+const emit = defineEmits<{ open: [h: DeskHousehold]; toggle: [h: DeskHousehold]; enter: [h?: DeskHousehold] }>();
 
-const { buildOrgPath } = useOrgNavigation();
-
-const today = () => new Date().toLocaleDateString("en-CA");
-const shortDay = (d: string) => formatCalendarDay(d, { month: "short", day: "numeric" });
-
-const rows = computed<WhoPaidCharge[]>(() => (props.summary?.chargeRows ?? []) as WhoPaidCharge[]);
-const state = computed(() =>
-  props.summary
-    ? whoPaid({
-        chargeRows: rows.value,
-        billedIds: props.summary.billed?.ids ?? [],
-        outstandingIds: props.summary.outstanding?.ids ?? [],
-        today: today(),
-      })
-    : null,
-);
-const unpaid = computed(() => state.value?.unpaid ?? []);
-const facts = computed(() => {
-  if (!props.summary) return "";
-  const owed = `${dollars(props.summary.outstanding?.amount ?? 0)} outstanding`;
-  const paid = state.value ? paidSentence(state.value) : null;
-  return paid ? `${paid} · ${owed}` : owed;
-});
-const metaOf = (h: Household) => [h.unit, lateWords(h, today(), shortDay)].filter(Boolean).join(" · ");
-const statusOf = (h: Household) => (h.daysLate > 0 ? "bad" : "warn");
-
-// ── One household ─────────────────────────────────────────────────────────
-const shownKey = ref<string | null>(null);
-const sheetOpen = ref(false);
-const shown = computed(() => unpaid.value.find((h) => h.key === shownKey.value) ?? null);
-const shownCharges = computed(() => {
-  const ids = new Set(shown.value?.chargeIds ?? []);
-  return rows.value.filter((c) => ids.has(c.id));
-});
-function openHousehold(h: Household) {
-  shownKey.value = h.key;
-  sheetOpen.value = true;
-}
-
-// ── Remind and Record (each its own sheet, opened once the household sheet has closed) ──
-const remindOpen = ref(false);
-const remindFor = ref<Household[]>([]);
-const recordOpen = ref(false);
-const recordFor = ref<string | null>(null);
-function remind(list: Household[]) {
-  remindFor.value = list;
-  sheetOpen.value = false;
-  nextTick(() => (remindOpen.value = true));
-}
-function record(h: Household) {
-  recordFor.value = h.memberId;
-  sheetOpen.value = false;
-  nextTick(() => (recordOpen.value = true));
-}
-
-// ── Selection: Remind Selected ────────────────────────────────────────────
-const selecting = ref(false);
-const selected = ref(new Set<string>());
-const selectedRows = computed(() => unpaid.value.filter((h) => selected.value.has(h.key)));
-const isSelected = (h: Household) => selected.value.has(h.key);
-function toggle(h: Household) {
-  const next = new Set(selected.value);
-  if (next.has(h.key)) next.delete(h.key);
-  else next.add(h.key);
-  selected.value = next;
-}
-function enterSelection(h?: Household) {
-  selecting.value = true;
-  selected.value = new Set(h ? [h.key] : []);
-}
-function leaveSelection() {
-  selecting.value = false;
-  selected.value = new Set();
-}
-const noun = { one: "household", other: "households" };
-// The bar's verb opens the Remind sheet: its Send is the confirm, with the count.
-const bulkActions = computed<SelectionAction[]>(() =>
-  props.canRemind
-    ? [{ label: "Remind Selected", icon: "lucide:bell", testid: "remind-selected", run: () => selectedRows.value.length && remind(selectedRows.value) }]
-    : [],
-);
-function onSent() {
-  if (selecting.value) leaveSelection();
-}
+const statusOf = (h: DeskHousehold) => (h.stage === "current" ? "neutral" : h.stage === "reminded" ? "warn" : "bad");
+const isSelected = (h: DeskHousehold) => props.selected.has(h.key);
 const press = useLongPress(
   (el) => {
-    const h = unpaid.value.find((x) => x.key === el.getAttribute("data-household"));
-    if (h) enterSelection(h);
+    const h = props.households.find((x) => x.key === el.getAttribute("data-household"));
+    if (h) emit("enter", h);
   },
-  { match: (t) => t.closest("[data-household]"), enabled: () => props.canRemind && !selecting.value },
+  { match: (t) => t.closest("[data-household]"), enabled: () => props.canSelect && !props.selecting },
 );
-function onRowTap(h: Household) {
-  if (selecting.value) toggle(h);
-  else openHousehold(h);
+function onTap(h: DeskHousehold) {
+  if (props.selecting) emit("toggle", h);
+  else emit("open", h);
 }
 </script>
 
 <template>
-  <section class="space-y-3" aria-labelledby="who-paid-title" data-testid="who-paid">
-    <h2 id="who-paid-title" class="sr-only">Who has paid</h2>
-    <div v-if="!summary" class="river-skeleton h-6 w-64" />
-    <p v-else class="type-body t-text tabular-nums" data-testid="who-paid-facts">{{ facts }}</p>
-
-    <div v-if="summary" class="flex items-center justify-between gap-2">
-      <h3 class="type-section t-text">Unpaid <span class="t-text-muted tabular-nums">{{ unpaid.length }}</span></h3>
-      <AppButton
-        v-if="canRemind && unpaid.length && !selecting"
-        variant="ghost"
-        size="sm"
-        data-testid="who-paid-select"
-        @click="enterSelection()"
-      >
-        Select
-      </AppButton>
+  <section class="space-y-2" data-testid="who-paid">
+    <div v-if="canSelect && households.length && !selecting" class="flex justify-end">
+      <AppButton variant="ghost" size="sm" data-testid="who-paid-select" @click="emit('enter')">Select</AppButton>
     </div>
-
+    <p v-if="!households.length" class="type-body t-text-muted" data-testid="who-paid-none">{{ emptyText }}</p>
     <div
-      v-if="summary"
+      v-else
       @pointerdown="press.onPointerdown"
       @pointermove="press.onPointermove"
       @pointerup="press.onPointerup"
@@ -155,29 +53,21 @@ function onRowTap(h: Household) {
       @click.capture="press.onClickCapture"
       @contextmenu="press.onContextmenu"
     >
-      <AppGroupedList
-        as="ul"
-        aria-label="Households that owe"
-        :empty="!unpaid.length"
-        empty-title="Everyone is paid up"
-        empty-description="Households that owe appear here, the longest late first."
-        empty-icon="lucide:check-check"
-        data-testid="who-paid-list"
-      >
-        <li v-for="h in unpaid" :key="h.key" :data-household="h.key">
+      <AppGroupedList as="ul" aria-label="Households that owe" data-testid="who-paid-list">
+        <li v-for="h in households" :key="h.key" :data-household="h.key">
           <AppGroupedRow
             button
             :title="h.name"
             :meta="metaOf(h)"
-            :trailing="dollars(h.owed)"
+            :trailing="selecting ? undefined : dollars(h.owedCents / 100)"
             :status="statusOf(h)"
-            :status-label="h.daysLate > 0 ? 'Late' : 'Not yet late'"
+            :status-label="h.stage === 'current' ? 'Not late' : 'Late'"
             :aria-pressed="selecting ? isSelected(h) : undefined"
             data-testid="who-paid-row"
-            @click="onRowTap(h)"
+            @click="onTap(h)"
           >
             <template v-if="selecting" #trailing>
-              <span class="tabular-nums t-text-muted">{{ dollars(h.owed) }}</span>
+              <span class="tabular-nums t-text-muted">{{ dollars(h.owedCents / 100) }}</span>
               <Icon :name="isSelected(h) ? 'lucide:circle-check' : 'lucide:circle'" class="size-5 shrink-0" :class="isSelected(h) ? 't-text-accent' : 't-text-muted'" />
             </template>
           </AppGroupedRow>
@@ -185,60 +75,5 @@ function onRowTap(h: Household) {
       </AppGroupedList>
       <div v-if="selecting" class="h-20" aria-hidden="true" />
     </div>
-
-    <AppSelectionBar
-      v-if="selecting"
-      :count="selectedRows.length"
-      :noun="noun"
-      :actions="bulkActions"
-      :more="
-        selectedRows.length < unpaid.length
-          ? [{ label: 'Select All', icon: 'lucide:list-checks', onSelect: () => (selected = new Set(unpaid.map((h) => h.key))) }]
-          : [{ label: 'Deselect All', icon: 'lucide:list-x', onSelect: () => (selected = new Set()) }]
-      "
-      @done="leaveSelection"
-    />
-
-    <!-- One household: what it owes, and the two verbs. -->
-    <AppBottomSheet v-model:open="sheetOpen" :title="shown?.name ?? 'Household'" :detents="['medium', 'large']" :confirm-discard="false">
-      <div v-if="shown" class="space-y-4" data-testid="household-sheet">
-        <p class="type-body t-text tabular-nums">
-          Owes {{ dollars(shown.owed) }}<template v-if="metaOf(shown)"> · {{ metaOf(shown) }}</template>
-        </p>
-        <AppGroupedList as="ul" aria-label="Open charges">
-          <li v-for="c in shownCharges" :key="c.id">
-            <AppGroupedRow
-              :title="c.title"
-              :meta="c.due ? `Due ${shortDay(c.due)}` : undefined"
-              :trailing="dollars(c.remaining ?? c.amount)"
-              :to="buildOrgPath(`/admin/payments/charges/${c.id}`)"
-            />
-          </li>
-        </AppGroupedList>
-        <div class="flex flex-col gap-2">
-          <AppButton v-if="canRecord && shown.memberId" class="w-full" data-testid="household-record" @click="record(shown)">
-            <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record a Payment
-          </AppButton>
-          <AppButton v-if="canRemind" variant="outline" class="w-full" data-testid="household-remind" @click="remind([shown])">
-            <Icon name="lucide:bell" class="w-4 h-4 mr-1.5" /> Remind
-          </AppButton>
-        </div>
-      </div>
-    </AppBottomSheet>
-
-    <PaymentRemindSheet
-      v-if="canRemind"
-      v-model:open="remindOpen"
-      :org-id="orgId"
-      :households="remindFor"
-      @sent="onSent"
-    />
-    <ReceivablesRecordPaymentSheet
-      v-if="canRecord && orgId"
-      v-model:open="recordOpen"
-      :org-id="orgId"
-      :prefill="{ memberId: recordFor }"
-      @recorded="emit('recorded')"
-    />
   </section>
 </template>

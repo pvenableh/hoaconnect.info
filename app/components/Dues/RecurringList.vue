@@ -1,0 +1,202 @@
+<!--
+  DuesRecurringList — the Money hub's Recurring tab (docs/spec-payments-desk.md
+  §4.5). One row per dues group (the wizard's set of per-fund schedules): who,
+  what a home owes each period, the funds, the next due date and its state. A
+  row's ⋯ at the desk, and the sheet a row opens: Edit, Pause or
+  Resume, End on a Date, Cancel. No money verb is on a swipe.
+
+  Status, title and end date apply to the whole group
+  (PATCH /api/org/money/schedules/[id]).
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { formatCalendarDay } from "#core/shared/calendar-day";
+import { cadenceWords } from "#core/shared/billing/dues-form";
+import { groupSchedules, type DuesGroup, type ScheduleListRow } from "#core/shared/billing/schedule-group";
+import { usd } from "#core/shared/money/opening";
+
+const props = defineProps<{
+  orgId: string | null;
+  schedules: ScheduleListRow[];
+  /** money:bill: an admin or the Treasurer. */
+  canBill: boolean;
+  quickbooksLeads?: boolean;
+  loading?: boolean;
+}>();
+const emit = defineEmits<{ setup: []; edit: [group: DuesGroup]; changed: [] }>();
+
+const { confirm } = useConfirm();
+
+const memberName = (m: unknown) => {
+  const p = (m ?? {}) as { first_name?: string | null; last_name?: string | null };
+  return [p.first_name, p.last_name].filter(Boolean).join(" ") || "One owner";
+};
+const groups = computed(() => groupSchedules(props.schedules, memberName));
+const canAct = computed(() => props.canBill && !props.quickbooksLeads);
+
+const amountWords = (g: DuesGroup) =>
+  g.amountCents == null
+    ? "Each home's own amount"
+    : g.method === "percent_interest"
+      ? `${usd(g.amountCents)} shared ${cadenceWords(g.cadence).per}`
+      : `${usd(g.amountCents)} ${cadenceWords(g.cadence).per}`;
+const STATE = { active: "Active", paused: "Paused", canceled: "Cancelled", completed: "Ended" } as const;
+const TONE = { active: "good", paused: "warn", canceled: "neutral", completed: "neutral" } as const;
+const day = (d?: string | null) => (d ? formatCalendarDay(d) : "—");
+
+const rows = computed(() =>
+  groups.value.map((g) => ({
+    id: g.id,
+    group: g,
+    title: g.title,
+    who: g.who,
+    funds: g.funds.join(" · "),
+    amount: amountWords(g),
+    next: g.nextDue ?? "",
+    status: STATE[g.status],
+  })),
+);
+const columns = computed(() => [
+  { key: "title", label: "Title", sortable: true },
+  { key: "who", label: "Who", sortable: true },
+  { key: "funds", label: "Funds", hideOnMobile: true },
+  { key: "next", label: "Next", sortable: true, hideOnMobile: true },
+  { key: "amount", label: "Amount", align: "right" as const, class: "tabular-nums" },
+  { key: "status", label: "Status" },
+  ...(canAct.value ? [{ key: "actions", label: "Actions", align: "right" as const, hideOnMobile: true }] : []),
+]);
+const PHONE = { primary: "title", trailing: "amount", status: "status", meta: ["who", "funds"] };
+
+// ── Verbs ──────────────────────────────────────────────────────────────────
+const record = ref<DuesGroup | null>(null);
+const recordOpen = ref(false);
+const ending = ref<DuesGroup | null>(null);
+const endOpen = ref(false);
+const endDate = ref("");
+const busy = ref(false);
+
+function open(row: Record<string, any>) {
+  record.value = row.group as DuesGroup;
+  recordOpen.value = true;
+}
+
+async function patch(group: DuesGroup, body: Record<string, unknown>) {
+  busy.value = true;
+  try {
+    await $fetch(`/api/org/money/schedules/${group.rows[0]!.id}`, { method: "PATCH", body: { orgId: props.orgId, ...body } });
+    recordOpen.value = false;
+    endOpen.value = false;
+    emit("changed");
+  } catch (e: any) {
+    toast.error(e?.data?.message || e?.message || "Failed to update the dues");
+  } finally {
+    busy.value = false;
+  }
+}
+
+function edit(group: DuesGroup) {
+  recordOpen.value = false;
+  emit("edit", group);
+}
+
+function askEnd(group: DuesGroup) {
+  recordOpen.value = false;
+  ending.value = group;
+  endDate.value = String(group.rows[0]?.end_date ?? "").slice(0, 10);
+  endOpen.value = true;
+}
+
+async function cancel(group: DuesGroup) {
+  recordOpen.value = false;
+  const ok = await confirm({
+    title: `Cancel ${group.title}?`,
+    body: "Bills already posted stay.",
+    confirmLabel: "Cancel Dues",
+    cancelLabel: "Keep",
+    destructive: true,
+  });
+  if (ok) await patch(group, { status: "canceled" });
+}
+
+const verbsOf = (g: DuesGroup) => [
+  ...(g.status === "canceled" ? [] : [{ key: "edit", label: "Edit", icon: "lucide:pencil", run: () => edit(g) }]),
+  ...(g.status === "active" ? [{ key: "pause", label: "Pause", icon: "lucide:pause", run: () => patch(g, { status: "paused" }) }] : []),
+  ...(g.status === "paused" ? [{ key: "resume", label: "Resume", icon: "lucide:play", run: () => patch(g, { status: "active" }) }] : []),
+  ...(g.status === "canceled"
+    ? []
+    : [
+        { key: "end", label: "End on a Date", icon: "lucide:calendar-x", run: () => askEnd(g) },
+        { key: "cancel", label: "Cancel Dues", icon: "lucide:x", run: () => cancel(g), danger: true },
+      ]),
+];
+</script>
+
+<template>
+  <div class="space-y-3">
+    <div v-if="canAct && rows.length" class="flex justify-end">
+      <AppButton data-testid="set-up-dues" @click="emit('setup')">
+        <Icon name="lucide:repeat" class="mr-1.5 h-4 w-4" />Set Up Dues
+      </AppButton>
+    </div>
+    <div class="ios-card overflow-hidden px-2 pb-2">
+      <div v-if="!loading && !rows.length" class="py-2">
+        <AppEmptyState
+          icon="lucide:repeat"
+          title="No recurring charges"
+          description="Set up dues once and every home is billed on time."
+        />
+        <div v-if="canAct" class="flex justify-center pb-4">
+          <AppButton data-testid="set-up-dues" @click="emit('setup')">Set Up Dues</AppButton>
+        </div>
+      </div>
+      <AppDataTable v-else :columns="columns" :rows="rows" :phone="PHONE" :loading="loading" @row-click="open">
+        <template #cell-next="{ row }"><span class="t-text-muted">{{ day(row.next) }}</span></template>
+        <template #cell-status="{ row }"><AppStatusDot :tone="TONE[row.group.status as keyof typeof TONE]" :label="row.status" /></template>
+        <template #cell-actions="{ row }">
+          <div class="flex justify-end" @click.stop @keydown.stop>
+            <DropdownMenu v-if="verbsOf(row.group).length">
+              <DropdownMenuTrigger as-child>
+                <AppButton variant="ghost" size="icon-sm" aria-label="More actions" title="More actions">
+                  <Icon name="lucide:more-horizontal" />
+                </AppButton>
+              </DropdownMenuTrigger>
+              <AppDropdownMenuContent align="end">
+                <DropdownMenuItem v-for="v in verbsOf(row.group)" :key="v.key" :disabled="busy" :class="'danger' in v ? 'text-destructive' : ''" @click="v.run()">
+                  <Icon :name="v.icon" class="mr-2 h-4 w-4" />{{ v.label }}
+                </DropdownMenuItem>
+              </AppDropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </template>
+      </AppDataTable>
+    </div>
+
+    <AppBottomSheet v-model:open="recordOpen" :title="record?.title ?? 'Dues'" :confirm-discard="false" close-button>
+      <div v-if="record" class="space-y-4" data-testid="dues-record">
+        <AppGroupedList as="dl">
+          <AppGroupedField label="Who" :value="record.who" />
+          <AppGroupedField label="Amount" :value="amountWords(record)" strong />
+          <AppGroupedField label="Funds" :value="record.funds.join(' · ')" />
+          <AppGroupedField label="Next due" :value="day(record.nextDue)" />
+          <AppGroupedField label="Status" :value="STATE[record.status]" />
+        </AppGroupedList>
+        <div v-if="canAct" class="grid gap-2">
+          <AppButton v-for="v in verbsOf(record)" :key="v.key" variant="outline" :disabled="busy" :class="'danger' in v ? 'text-destructive' : ''" :data-testid="`dues-${v.key}`" @click="v.run()">
+            {{ v.label }}
+          </AppButton>
+        </div>
+      </div>
+    </AppBottomSheet>
+
+    <AppBottomSheet v-model:open="endOpen" title="End on a date" size="sm">
+      <form class="space-y-4" novalidate @submit.prevent="ending && endDate && patch(ending, { end_date: endDate })">
+        <p class="text-sm t-text-muted">No bills post for periods that start after this date.</p>
+        <DateInput v-model="endDate" aria-label="End date" />
+        <div class="flex justify-end gap-2">
+          <AppButton type="button" variant="outline" @click="endOpen = false">Cancel</AppButton>
+          <AppButton type="submit" :disabled="!endDate || busy">Save</AppButton>
+        </div>
+      </form>
+    </AppBottomSheet>
+  </div>
+</template>

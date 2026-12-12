@@ -13,6 +13,7 @@
 import type { H3Event } from "h3";
 import { capabilitiesFor } from "#core/shared/permissions";
 import { adjustedSince, adjustmentOf, openingOf, openingPhraseOf, underReview, type AdjustmentRecord, type OpeningFund, type OpeningRecord } from "#core/shared/money/opening";
+import { batchTotal, paidAheadBatchOf, paidAheadPhrase } from "#core/shared/money/paid-ahead";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
 import { orgHatsFrom, requireMoneyBillFrom } from "./money-access";
 import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
@@ -131,8 +132,20 @@ export async function storeOpeningFile(orgId: string, userId: string, part: Para
 }
 
 /** An opening approval's subject for the decide route and its notices: the adjustment's phrase. */
-export async function openingSubjectOf(orgId: string, adjustmentId: string | null): Promise<{ id: string; status: string; phrase: string; amount: number } | null> {
+export async function openingSubjectOf(orgId: string, adjustmentId: string | null, lines?: unknown): Promise<{ id: string; status: string; phrase: string; amount: number } | null> {
   if (!adjustmentId) return null;
+  // A paid-ahead batch (PB.A) reads as the whole list: "Post paid-ahead credits for 34 homes, …".
+  const batch = paidAheadBatchOf(lines);
+  if (batch) {
+    const read = await readItemsBatch({
+      org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "books_start_date"], limit: 1 },
+      adjustment: { collection: "opening_adjustments", filter: { id: { _eq: adjustmentId }, organization: { _eq: orgId } }, fields: ["id", "status"], limit: 1 },
+    });
+    const row = read.adjustment?.[0];
+    if (!row) return null;
+    const start = read.org?.[0]?.books_start_date ? String(read.org[0].books_start_date).slice(0, 10) : null;
+    return { id: String(row.id), status: String(row.status), phrase: paidAheadPhrase(batch.items.length, batchTotal(batch), start), amount: -batchTotal(batch) / 100 };
+  }
   const read = await readItemsBatch({
     adjustment: { collection: "opening_adjustments", filter: { id: { _eq: adjustmentId }, organization: { _eq: orgId } }, fields: [...ADJUSTMENT_FIELDS], limit: 1 },
     funds: { collection: "finance_funds", filter: { organization: { _eq: orgId } }, fields: ["id", "name"], limit: -1 },

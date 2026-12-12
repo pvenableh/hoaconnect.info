@@ -18,6 +18,9 @@ const FIELDS = [
   "id", "title", "status", "amount", "frequency", "cadence", "start_date", "end_date",
   "last_generated_period", "total_payments_generated", "audience",
   "member.id", "member.first_name", "member.last_name",
+  // The dues wizard's groups (core/shared/billing/schedule-group.ts `groupSchedules`).
+  "amount_source", "split_method", "co_owner_split", "schedule_group", "fund_share_bps",
+  "generate_days_ahead", "date_created", "fund.id", "fund.name",
 ];
 
 export default defineEventHandler(async (event) => {
@@ -35,6 +38,7 @@ export default defineEventHandler(async (event) => {
         limit: moneyLimit(event, 200),
       },
       members: orgMembersSpec(orgId),
+      units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { organization: { _eq: orgId } }, limit: -1 },
     },
     orgId
   );
@@ -42,6 +46,11 @@ export default defineEventHandler(async (event) => {
   await requireModule(event, orgId, "payments");
   // `next_due` from the engine: the worker records progress in
   // last_generated_period and never moves next_payment_date off the start date.
-  const schedules = numericMoney(read.schedules, ["amount"]).map((s: any) => ({ ...s, next_due: nextDueDate(s) }));
+  const units = new Map(((read.units ?? []) as any[]).map((u) => [String(u.id), String(u.unit_number ?? "")]));
+  const schedules = numericMoney(read.schedules, ["amount"]).map((s: any) => {
+    // One home reads by its number ("Unit 4B"), not as a count.
+    const only = Array.isArray(s.audience?.units) && s.audience.units.length === 1 ? units.get(String(s.audience.units[0])) : null;
+    return { ...s, next_due: nextDueDate(s), ...(only ? { home_label: `Unit ${only}` } : {}) };
+  });
   return { schedules, quickbooks_leads: lead };
 });

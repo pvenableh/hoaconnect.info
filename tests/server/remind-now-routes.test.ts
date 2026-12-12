@@ -2,7 +2,6 @@
  * "Send Reminder Now" routes (docs/plan-payments-easy.md 4.3) end to end on an
  * in-memory Directus with `hoa_reminder_log.reminder_key` UNIQUE:
  *
- *   POST /api/org/payments/remind        money:read; per-household outcome
  *   POST /api/org/meetings/:id/remind    the Meetings area; the count sent
  *
  * The gate, the dry run (nothing written or sent), the log claim before the
@@ -46,7 +45,6 @@ vi.mock("#core/server/utils/notification-events", () => ({ orgAudienceUserIds: a
 const ORG = "11111111-1111-4111-8111-111111111111";
 let db: MemoryDirectus;
 let body: any;
-let moneyDenied: boolean;
 let param: string;
 
 beforeAll(() => {
@@ -55,11 +53,6 @@ beforeAll(() => {
   vi.stubGlobal("getRouterParam", () => param);
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.statusMessage || o.message), o));
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "admin" } }));
-  vi.stubGlobal("requireMoneyRead", async (_e: unknown, orgId: string) => {
-    if (!orgId) throw Object.assign(new Error("orgId is required"), { statusCode: 400 });
-    if (moneyDenied) throw Object.assign(new Error("Board or admin access required"), { statusCode: 403 });
-    return orgId;
-  });
   vi.stubGlobal("getTypedDirectus", () => db);
 });
 
@@ -71,7 +64,6 @@ beforeEach(() => {
   h.sendFails = false;
   h.audience = ["u1", "u2"];
   h.meetingsDenied = false;
-  moneyDenied = false;
   param = "mt1";
   db = new MemoryDirectus({ hoa_reminder_log: ["reminder_key"] });
   db.seed("hoa_organizations", [
@@ -90,96 +82,8 @@ beforeEach(() => {
   ]);
 });
 
-const duesRoute = async () => ((await import("#core/server/api/org/payments/remind.post")).default as (e: unknown) => Promise<any>)({});
 const meetingRoute = async () => ((await import("#core/server/api/org/meetings/[id]/remind.post")).default as (e: unknown) => Promise<any>)({});
 const writes = () => db.ops.filter((o) => o.op !== "readItems" && o.op !== "readFields");
-
-describe("POST /api/org/payments/remind", () => {
-  it("is for whoever sees admin Payments (money:read): 403 otherwise, and asks for a household or charge", async () => {
-    moneyDenied = true;
-    body = { orgId: ORG, chargeIds: ["c1"] };
-    await expect(duesRoute()).rejects.toMatchObject({ statusCode: 403 });
-    moneyDenied = false;
-    body = { orgId: ORG };
-    await expect(duesRoute()).rejects.toMatchObject({ statusCode: 400 });
-    body = { orgId: ORG, chargeIds: "c1" };
-    await expect(duesRoute()).rejects.toMatchObject({ statusCode: 400 });
-    expect(h.sends).toEqual([]);
-  });
-
-  it("a dry run says who would get it and why the rest won't, and writes and sends nothing", async () => {
-    body = { orgId: ORG, chargeIds: ["c1", "c3", "c4"], memberIds: ["m2"], dryRun: true };
-    const r = await duesRoute();
-    expect(r).toMatchObject({ success: true, dryRun: true, sent: 2, skipped: 2, failed: 0 });
-    const by = Object.fromEntries(r.households.map((x: any) => [x.memberId ?? x.chargeIds.join(","), x]));
-    expect(by.m1).toMatchObject({ outcome: "sent", chargeIds: ["c1"], recipients: 1 });
-    expect(by.m2).toMatchObject({ outcome: "sent", chargeIds: ["c2"] });
-    expect(by.m4).toMatchObject({ outcome: "skipped", reason: "no_account" });
-    expect(by.c3).toMatchObject({ outcome: "skipped", reason: "nothing_owed" });
-    expect(writes()).toEqual([]);
-    expect(h.sends).toEqual([]);
-  });
-
-  it("claims a log row per reminder before sending the dues reminder email, and writes nothing to the charges", async () => {
-    body = { orgId: ORG, chargeIds: ["c1", "c2"] };
-    const r = await duesRoute();
-    expect(r).toMatchObject({ sent: 2, skipped: 0 });
-    expect(h.sends.map((s) => s.c.recipients.join(",")).sort()).toEqual(["u1", "u2"]);
-    expect(h.sends[0]!.c.template).toBe("reminder-dues");
-    const log = db.all("hoa_reminder_log");
-    expect(log.map((l) => l.reminder_key).sort()).toEqual(["dues:c1:overdue@now.20261212:u1", "dues:c2:overdue@now.20261212:u2"]);
-    expect(log.every((l) => l.organization === ORG && l.rule === "dues" && l.result === "sent")).toBe(true);
-    expect(writes().some((o) => o.collection === "payment_requests")).toBe(false);
-  });
-
-  it("a second ask the same day sends nothing: the household was reminded today", async () => {
-    body = { orgId: ORG, chargeIds: ["c1"] };
-    await duesRoute();
-    h.sends = [];
-    const r = await duesRoute();
-    expect(r).toMatchObject({ sent: 0, skipped: 1 });
-    expect(r.households[0]).toMatchObject({ memberId: "m1", outcome: "skipped", reason: "reminded_today" });
-    expect(h.sends).toEqual([]);
-  });
-
-  it("counts the tick's reminders from today too", async () => {
-    db.seed("hoa_reminder_log", [
-      { organization: ORG, rule: "dues", entity_id: "c1", recipient: "u1", result: "sent", reminder_key: "dues:c1:overdue@20261201:u1", date_created: "2026-12-12T14:00:00.000Z" },
-      // Yesterday's does not count.
-      { organization: ORG, rule: "dues", entity_id: "c2", recipient: "u2", result: "sent", reminder_key: "dues:c2:due@20261201:u2", date_created: "2026-12-11T14:00:00.000Z" },
-    ]);
-    body = { orgId: ORG, chargeIds: ["c1", "c2"], dryRun: true };
-    const r = await duesRoute();
-    expect(r.households.find((x: any) => x.memberId === "m1")).toMatchObject({ outcome: "skipped", reason: "reminded_today" });
-    expect(r.households.find((x: any) => x.memberId === "m2")).toMatchObject({ outcome: "sent" });
-  });
-
-  it("leaves out a charge with a bank payment on its way, and everyone while QuickBooks leads", async () => {
-    db.seed("payment_transactions", [{ id: "t1", organization: ORG, status: "pending", payment_request: "c1", metadata: {} }]);
-    body = { orgId: ORG, chargeIds: ["c1", "c2"], dryRun: true };
-    let r = await duesRoute();
-    expect(r.households.find((x: any) => x.memberId === "m1")).toMatchObject({ outcome: "skipped", reason: "on_its_way" });
-    db.seed("quickbooks_links", [{ id: "q1", organization: ORG, mode: "quickbooks_leads", status: "live" }]);
-    r = await duesRoute();
-    expect(r.households.every((x: any) => x.reason === "quickbooks")).toBe(true);
-  });
-
-  it("a failed send is the household's outcome, and its log rows say failed", async () => {
-    h.sendFails = true;
-    body = { orgId: ORG, chargeIds: ["c1"] };
-    const r = await duesRoute();
-    expect(r).toMatchObject({ sent: 0, failed: 1 });
-    expect(db.all("hoa_reminder_log")[0]).toMatchObject({ result: "failed" });
-  });
-
-  it("before the log exists it still sends, and writes nothing", async () => {
-    h.schema = false;
-    body = { orgId: ORG, chargeIds: ["c1"] };
-    const r = await duesRoute();
-    expect(r).toMatchObject({ sent: 1 });
-    expect(writes()).toEqual([]);
-  });
-});
 
 describe("POST /api/org/meetings/:id/remind", () => {
   it("needs the Meetings area", async () => {

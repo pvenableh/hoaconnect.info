@@ -170,6 +170,12 @@ export function buildStatementDoc(i: StatementDocInput): ReportDoc {
   };
 }
 
+/** A household's statement for a chosen period, as emailed or downloaded from the desk (§5.5). */
+export function buildPeriodStatementDoc(i: StatementDocInput & { note?: string | null }): ReportDoc & { notes?: string[] } {
+  const doc = buildStatementDoc(i);
+  return i.note ? { ...doc, notes: [i.note] } : doc;
+}
+
 /** What `paidSummary` (core/shared/money/my-account.ts) answers. */
 export interface YearPaid {
   byFund: Map<string, number>;

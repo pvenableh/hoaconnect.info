@@ -8,6 +8,7 @@
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
+import { paidAheadBatchOf } from "#core/shared/money/paid-ahead";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required") }).strict();
 
@@ -16,10 +17,16 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId } = parsed.data;
-  const ctx = await readOpening(orgId);
+  const ctx = await readOpening(orgId, {
+    batches: { collection: "money_approvals", filter: { organization: { _eq: orgId }, kind: { _eq: "opening" } }, fields: ["id", "lines"], limit: -1 },
+  });
   const who = await requireOpeningWrite(event, ctx);
   const adj = ctx.adjustments.find((a) => a.id === String(getRouterParam(event, "id") || ""));
   if (!adj) throw createError({ statusCode: 404, message: "No such adjustment in this community." });
+  // A line of a paid-ahead list goes with its list (PB.A).
+  if (adj.approvalId && paidAheadBatchOf((ctx.read.batches ?? []).find((r: any) => String(r.id) === adj.approvalId)?.lines)) {
+    refuseOpening(409, "This credit is one line of a paid-ahead list. Withdraw the list.", "batch_line");
+  }
   if (adj.status !== "proposed") refuseOpening(409, adj.status === "posted" ? "A posted adjustment stays. Ask for another in the other direction." : "This adjustment is already closed.", "closed");
   if (!who.isAdmin && adj.requestedBy !== who.userId) throw createError({ statusCode: 403, message: "Only whoever asked, or an admin, can withdraw it." });
   const now = new Date().toISOString();

@@ -1,11 +1,12 @@
 /**
- * Admin Payments on a phone (docs/plan-ux-rollout.md W10.1): the phone leads
- * with who has paid (a facts sentence, then the unpaid households, the longest
- * late first). A household opens a sheet with Record a payment and Remind;
- * Select → Remind Selected opens the Remind sheet, which asks the remind route
+ * Admin Payments on a phone (docs/plan-ux-rollout.md W10.1, grown into the
+ * collections desk, docs/spec-payments-desk.md §5): the phone leads with who
+ * has paid (a facts sentence, the month's figures, then who is late in three
+ * stages). A household opens a sheet with Record Payment, Send Reminder Now and
+ * Statement; Select → Remind opens the sheet, which asks the reminders route
  * for a dry run (who it reaches, who is left out and why); its Send confirms
  * with the household count and sends nothing on Cancel. No money verb is on a
- * swipe. No email is sent: the route is a fake.
+ * swipe. No email is sent: the routes are fakes.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -16,19 +17,56 @@ import { resolve } from "node:path";
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const confirmMock = vi.fn(async (_o: { title: string }) => true);
-// The remind route: a charge whose household names no member reaches no one.
-const MEMBER_OF: Record<string, string | null> = { c1: "m1", c2: "m2", c3: null, c4: "m4" };
-const fetchMock = vi.fn(async (url: string, o: { body: { chargeIds: string[]; dryRun?: boolean } }) => {
-  if (url !== "/api/org/payments/remind") throw new Error(`unexpected ${url}`);
-  const households = o.body.chargeIds.map((id) =>
-    MEMBER_OF[id]
-      ? { memberId: MEMBER_OF[id], chargeIds: [id], outcome: "sent", recipients: 1 }
-      : { memberId: null, chargeIds: [id], outcome: "skipped", reason: "no_account", reasonText: "No one in the household has an app account", recipients: 0 },
+vi.mock("#core/app/composables/useShortcuts", () => ({ useShortcuts: () => {} }));
+vi.mock("#core/app/composables/usePhoneLayout", async () => {
+  const { ref } = await import("vue");
+  return { usePhoneLayout: () => ref(true) };
+});
+
+const home = (key: string, memberId: string | null, name: string, stage: string, daysLate: number, owedCents: number, over: Record<string, unknown> = {}) => ({
+  key, memberId, name, unitLabels: memberId ? [`Unit ${key}`] : [], owedCents, oldestDue: "2026-12-01", daysLate, stage,
+  lastReminder: null, onItsWayCents: 0, heldCents: 0, autopay: false, email: null, chargeIds: [`c-${key}`], ...over,
+});
+const HOUSEHOLDS = [
+  home("m4", "m4", "Dee Older", "past_grace", 40, 12000),
+  home("m2", "m2", "Ben Late", "past_grace", 20, 30000),
+  home("x3", null, "Cy Nomember", "past_grace", 18, 23000),
+  home("m5", "m5", "Eve Waiting", "current", 0, 10000, { heldCents: 10000 }),
+];
+const deskOf = (access: Record<string, boolean> = {}, over: Record<string, unknown> = {}) => ({
+  month: { key: "2026-12", start: "2026-12-01", end: "2026-12-31" },
+  figures: { billedCents: 90000, collectedCents: 30000, ratePercent: 33, rateCollectedCents: 30000, outstandingCents: 75000, byFund: [] },
+  ids: { billed: [], collected: [], rate: [], outstanding: [] },
+  stages: [
+    { stage: "reminded", households: 0, cents: 0 },
+    { stage: "past_grace", households: 3, cents: 65000 },
+    { stage: "sixty", households: 0, cents: 0 },
+  ],
+  households: HOUSEHOLDS,
+  paid: { billed: 3, paid: 1 },
+  lines: [],
+  chargeRows: HOUSEHOLDS.map((h) => ({ id: h.chargeIds[0], title: `Dues ${h.key}`, who: h.name, unit: "", memberId: h.memberId, due: h.oldestDue, amount: h.owedCents / 100, remaining: h.owedCents / 100 })),
+  graceDays: 15,
+  booksStart: null,
+  quickbooksLeads: false,
+  access: { canRecord: true, canRemind: true, canStatements: true, canBill: true, ...access },
+  ...over,
+});
+
+let desk = deskOf();
+const fetchMock = vi.fn(async (url: string, o?: any) => {
+  if (url === "/api/org/money/desk") return desk;
+  if (url !== "/api/org/money/reminders") throw new Error(`unexpected ${url}`);
+  const households = (o.body.memberIds as string[]).map((id) =>
+    id === "m5"
+      ? { memberId: id, chargeIds: [], outcome: "skipped", reason: "paid_ahead", reasonText: "Paid ahead: their credit has not posted yet", owedCents: 0 }
+      : { memberId: id, chargeIds: [`c-${id}`], outcome: "sent", owedCents: HOUSEHOLDS.find((h) => h.memberId === id)!.owedCents },
   );
   const sent = households.filter((x) => x.outcome === "sent").length;
-  return { success: true, dryRun: !!o.body.dryRun, sent, skipped: households.length - sent, failed: 0, households };
+  return { success: true, dryRun: !!o.body.dryRun, sent, failed: 0, households };
 });
-const sends = () => fetchMock.mock.calls.filter((c) => !c[1].body.dryRun);
+const posts = () => fetchMock.mock.calls.filter((c) => c[0] === "/api/org/money/reminders");
+const sends = () => posts().filter((c) => !c[1].body.dryRun);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
@@ -36,6 +74,7 @@ vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
 vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 
+const { default: CollectionsDesk } = await import("../../app/components/Payment/CollectionsDesk.vue");
 const { default: WhoPaid } = await import("../../app/components/Payment/WhoPaid.vue");
 const { default: RemindSheet } = await import("../../app/components/Payment/RemindSheet.vue");
 const { default: AppGroupedRow } = await import("../../app/components/App/GroupedRow.vue");
@@ -73,125 +112,137 @@ const RecordSheet = defineComponent({
   setup: (p) => () => (p.open ? h("div", { "data-testid": "record-sheet", "data-member": p.prefill?.memberId }) : null),
 });
 
-const today = new Date().toLocaleDateString("en-CA");
-const daysAgo = (n: number) => {
-  const d = new Date(`${today}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
-};
-const charge = (id: string, memberId: string | null, who: string, due: string, amount: number, remaining: number) => ({
-  id, title: `Dues ${id}`, who, unit: memberId ? `Unit ${id}` : "", memberId, due, amount, remaining,
+const AppTabLine = defineComponent({
+  props: ["modelValue", "items", "label"],
+  emits: ["update:modelValue"],
+  setup: (p, { emit }) => () =>
+    h("nav", (p.items as any[]).map((t) => h("button", { "data-testid": `tab-${t.value}`, onClick: () => emit("update:modelValue", t.value) }, `${t.label} ${t.count}`))),
 });
-const summary = {
-  billed: { ids: ["c1", "c2", "c3"] },
-  outstanding: { amount: 650, ids: ["c2", "c3", "c4"] },
-  chargeRows: [
-    charge("c1", "m1", "Ava Paid", daysAgo(2), 300, 0),
-    charge("c2", "m2", "Ben Late", daysAgo(10), 300, 300),
-    charge("c3", null, "Cy Nomember", daysAgo(2), 300, 230),
-    charge("c4", "m4", "Dee Older", daysAgo(40), 120, 120),
-  ],
-};
 
 const components = {
-  AppGroupedList, AppGroupedRow, AppButton, AppBottomSheet, AppSelectionBar, AppInput: field, AppTextarea: field,
-  Label: pass("label"), Icon: pass("i"), PaymentRemindSheet: RemindSheet, ReceivablesRecordPaymentSheet: RecordSheet,
+  AppGroupedList, AppGroupedRow, AppButton, AppBottomSheet, AppSelectionBar, AppTabLine, AppInput: field, AppTextarea: field,
+  AppEmptyState: pass(), Label: pass("label"), Icon: pass("i"), Dialog: pass(), DialogContent: pass(), DialogHeader: pass(),
+  DialogTitle: pass(), DialogDescription: pass(),
+  PaymentWhoPaid: WhoPaid, PaymentRemindSheet: RemindSheet, PaymentDeskStatementSheet: pass(), ReceivablesRecordPaymentSheet: RecordSheet,
 };
 
-function mountList(props: Record<string, unknown> = {}) {
-  return mount(WhoPaid, {
-    props: { orgId: "org1", summary, canRemind: true, canRecord: true, ...props },
+async function mountDesk() {
+  const w = mount(CollectionsDesk, {
+    props: { orgId: "org1" },
     attachTo: document.body,
-    global: { components, stubs: { NuxtLink: pass("a") } },
+    global: { components, stubs: { NuxtLink: pass("a"), Dialog: true } },
   });
+  await flushPromises();
+  return w;
 }
+const rowsOf = (w: Awaited<ReturnType<typeof mountDesk>>) => w.findAll("[data-testid=who-paid-row]");
 
 beforeEach(() => {
   confirmMock.mockReset().mockResolvedValue(true);
   fetchMock.mockClear();
+  desk = deskOf();
 });
 
-describe("who has paid, on a phone", () => {
-  it("leads with the facts sentence, then the unpaid, the longest late first", () => {
-    const w = mountList();
-    expect(w.find("[data-testid=who-paid-facts]").text()).toBe("1 of 3 households paid · $650.00 outstanding");
-    const rows = w.findAll("[data-testid=who-paid-row]");
-    expect(rows.map((r) => r.text().split("\n")[0])).toHaveLength(3);
-    expect(rows[0]!.text()).toContain("Dee Older");
-    expect(rows[0]!.text()).toContain("40 days late");
-    expect(rows[0]!.text()).toContain("$120.00");
-    expect(rows[1]!.text()).toContain("Ben Late");
+describe("the collections desk, on a phone", () => {
+  it("leads with the facts sentence and the month's figures, then the stage someone is in", async () => {
+    const w = await mountDesk();
+    expect(w.find("[data-testid=who-paid-facts]").text()).toBe("1 of 3 households paid · $750.00 outstanding");
+    expect(w.find("[data-testid=desk-billed]").text()).toContain("$900.00");
+    expect(w.find("[data-testid=desk-collected]").text()).toContain("$300.00");
+    expect(w.find("[data-testid=desk-rate]").text()).toContain("33%");
+    expect(w.find("[data-testid=tab-past_grace]").text()).toContain("3");
+    expect(rowsOf(w).map((r) => r.text())).toHaveLength(3);
+    expect(rowsOf(w)[0]!.text()).toContain("Dee Older");
+    expect(rowsOf(w)[0]!.text()).toContain("40 days late");
+    expect(rowsOf(w)[0]!.text()).toContain("$120.00");
   });
 
-  it("puts no money verb on a swipe: the list has no swipe rows", () => {
+  it("shows a home whose paid-ahead credit waits as not late", async () => {
+    const w = await mountDesk();
+    await w.find("[data-testid=tab-current]").trigger("click");
+    expect(rowsOf(w)).toHaveLength(1);
+    expect(rowsOf(w)[0]!.text()).toContain("Paid ahead, not posted yet");
+    expect(rowsOf(w)[0]!.text()).not.toContain("days late");
+  });
+
+  it("says when the books start instead of showing figures for a month before them", async () => {
+    desk = deskOf({}, { booksStart: "2027-01-01" });
+    const w = await mountDesk();
+    expect(w.find("[data-testid=desk-books-start]").text()).toContain("Your books in HOA Connect start");
+    expect(w.find("[data-testid=desk-figures]").exists()).toBe(false);
+  });
+
+  it("puts no money verb on a swipe: the desk has no swipe rows", () => {
     const src = (f: string) => readFileSync(resolve(__dirname, "../..", f), "utf8");
-    for (const f of ["app/components/Payment/WhoPaid.vue", "app/components/Payment/RemindSheet.vue", "app/pages/[slug]/admin/payments/index.vue"]) {
+    for (const f of ["CollectionsDesk", "WhoPaid", "RemindSheet", "DeskStatementSheet"].map((n) => `app/components/Payment/${n}.vue`).concat("app/pages/[slug]/admin/payments/index.vue")) {
       expect(src(f)).not.toMatch(/<AppSwipeRow|AppSwipeList|useSwipeRow/);
     }
   });
 
-  it("a household opens a sheet with Record a payment (on that household) and Remind", async () => {
-    const w = mountList();
-    await w.findAll("[data-testid=who-paid-row]")[1]!.trigger("click");
+  it("a household opens a sheet with its three verbs; Record Payment is on that household", async () => {
+    const w = await mountDesk();
+    await rowsOf(w)[1]!.trigger("click");
     expect(w.find("[data-testid=household-sheet]").text()).toContain("Owes $300.00");
+    expect(w.find("[data-testid=household-remind]").exists()).toBe(true);
+    expect(w.find("[data-testid=household-statement]").exists()).toBe(true);
     await w.find("[data-testid=household-record]").trigger("click");
     await flushPromises();
     expect(w.find("[data-testid=record-sheet]").attributes("data-member")).toBe("m2");
   });
 
-  it("hides Remind and Select from someone who may only record", async () => {
-    const w = mountList({ canRemind: false });
+  it("shows only the verbs the server allows", async () => {
+    desk = deskOf({ canRemind: false, canStatements: false });
+    const w = await mountDesk();
     expect(w.find("[data-testid=who-paid-select]").exists()).toBe(false);
-    await w.findAll("[data-testid=who-paid-row]")[0]!.trigger("click");
+    await rowsOf(w)[0]!.trigger("click");
+    expect(w.find("[data-testid=household-record]").exists()).toBe(true);
     expect(w.find("[data-testid=household-remind]").exists()).toBe(false);
+    expect(w.find("[data-testid=household-statement]").exists()).toBe(false);
   });
 
-  it("Remind Selected opens the sheet; Send confirms with the household count and writes nothing on Cancel", async () => {
-    confirmMock.mockResolvedValue(false);
-    const w = mountList();
+  const chooseTwo = async (w: Awaited<ReturnType<typeof mountDesk>>) => {
     await w.find("[data-testid=who-paid-select]").trigger("click");
-    const rows = w.findAll("[data-testid=who-paid-row]");
-    await rows[0]!.trigger("click");
-    await rows[1]!.trigger("click");
+    await rowsOf(w)[0]!.trigger("click");
+    await rowsOf(w)[1]!.trigger("click");
+  };
+
+  it("Remind opens the sheet; Send confirms with the household count and writes nothing on Cancel", async () => {
+    confirmMock.mockResolvedValue(false);
+    const w = await mountDesk();
+    await chooseTwo(w);
     expect(w.find("[data-testid=bar-count]").text()).toBe("2");
     await w.find("[data-testid=remind-selected]").trigger("click");
     await flushPromises();
-    expect(w.find("[data-testid=remind-sheet]").exists()).toBe(true);
     await w.find("[data-testid=remind-sheet]").trigger("submit");
     await flushPromises();
-    expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(confirmMock.mock.calls[0]![0].title).toBe("Remind 2 households?");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![1].body.dryRun).toBe(true);
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]![1].body.dryRun).toBe(true);
     expect(sends()).toEqual([]);
   });
 
-  it("on yes, asks the remind route to send for the chosen households' charges", async () => {
-    const w = mountList();
-    await w.find("[data-testid=who-paid-select]").trigger("click");
-    const rows = w.findAll("[data-testid=who-paid-row]");
-    await rows[0]!.trigger("click");
-    await rows[1]!.trigger("click");
+  it("on yes, sends to the chosen households with the note", async () => {
+    const w = await mountDesk();
+    await chooseTwo(w);
     await w.find("[data-testid=remind-selected]").trigger("click");
     await flushPromises();
+    await w.find("[data-testid=remind-note]").setValue(" Gate code changes Friday ");
     await w.find("[data-testid=remind-sheet]").trigger("submit");
     await flushPromises();
     expect(sends()).toHaveLength(1);
-    const sent = sends()[0]![1].body as any;
-    expect(sent.orgId).toBe("org1");
-    expect(sent.chargeIds.sort()).toEqual(["c2", "c4"]);
-    expect(sent.dryRun).toBe(false);
+    const body = sends()[0]![1].body;
+    expect(body.orgId).toBe("org1");
+    expect([...body.memberIds].sort()).toEqual(["m2", "m4"]);
+    expect(body.note).toBe("Gate code changes Friday");
   });
 
-  it("names a household the server leaves out, with why, and counts only those it reaches", async () => {
-    const w = mountList();
-    await w.find("[data-testid=who-paid-select]").trigger("click");
-    for (const r of w.findAll("[data-testid=who-paid-row]")) await r.trigger("click");
-    await w.find("[data-testid=remind-selected]").trigger("click");
+  it("names a household the server leaves out, with why", async () => {
+    const w = await mountDesk();
+    await w.find("[data-testid=tab-current]").trigger("click");
+    await rowsOf(w)[0]!.trigger("click");
+    await w.find("[data-testid=household-remind]").trigger("click");
     await flushPromises();
-    expect(w.find("[data-testid=remind-unreachable]").text()).toContain("Cy Nomember: No one in the household has an app account");
-    await w.find("[data-testid=remind-sheet]").trigger("submit");
-    await flushPromises();
-    expect(confirmMock.mock.calls[0]![0].title).toBe("Remind 2 households?");
+    expect(w.find("[data-testid=remind-unreachable]").text()).toContain("Eve Waiting: Paid ahead: their credit has not posted yet");
+    expect((w.find("[data-testid=remind-send]").element as HTMLButtonElement).disabled).toBe(true);
   });
 });

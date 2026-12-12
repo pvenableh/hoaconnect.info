@@ -7,7 +7,7 @@ import {
   resolveEmailFonts,
   type EmailType,
 } from "./email-templates-mjml";
-import { resolveSender, sendOrganizationEmail } from "./sendgrid";
+import { resolveSender, sendOrganizationEmail, type EmailAttachment } from "./sendgrid";
 import { emailComplianceSchema } from "./email-compliance";
 import { scopeRecipientsToOrg } from "./org-members";
 import {
@@ -60,6 +60,10 @@ export interface BrandedTransactionalOptions {
   emailType?: EmailType;
   /** The header badge's text, in place of the type's own ("Notice"). */
   badgeLabel?: string;
+  /** People with no account, by address (a member who only has an email). */
+  recipientAddresses?: Array<{ email: string; first_name?: string | null }>;
+  /** Files sent with every copy. */
+  attachments?: EmailAttachment[];
   /** A user id to skip (e.g. the actor who triggered the event). */
   excludeUserId?: string | null;
   /**
@@ -141,7 +145,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
   const asked = [...new Set((opts.recipientUserIds || []).filter(Boolean))].filter(
     (id) => id !== opts.excludeUserId
   );
-  if (!asked.length) return 0;
+  const addresses = (opts.recipientAddresses || []).filter((a) => a.email);
+  if (!asked.length && !addresses.length) return 0;
 
   // Tenancy gate, same as `notifyUsers` and for a sharper reason: this channel
   // leaves the building. Everything below renders THIS org's branding — its
@@ -149,8 +154,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
   // another community produces a real, on-brand email from a community the
   // recipient has nothing to do with. A stray bell row is noise in an app; this
   // is a message in someone's inbox that cannot be taken back.
-  const recipients = await scopeRecipientsToOrg(opts.organizationId, asked, "transactional-email");
-  if (!recipients.length) return 0;
+  const recipients = asked.length ? await scopeRecipientsToOrg(opts.organizationId, asked, "transactional-email") : [];
+  if (!recipients.length && !addresses.length) return 0;
 
   const config = useRuntimeConfig();
   const appUrl = (config.public.appUrl as string) || "";
@@ -184,7 +189,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
     notification_preferences?: Record<string, unknown> | null;
   }> = [];
   try {
-    users = (await admin.request(
+    if (recipients.length) users = (await admin.request(
       readUsers({
         filter: { id: { _in: recipients } },
         fields: ["id", "email", "first_name", "notification_preferences"],
@@ -195,6 +200,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
     console.warn("[transactional-email] failed to load recipients", e);
     return 0;
   }
+
+  users = [...users, ...addresses.map((a) => ({ id: a.email, email: a.email, first_name: a.first_name ?? null }))];
 
   // Bounced addresses (Phase 3a's flag) get nothing — not even an essential
   // notice: SendGrid would drop it and count it against the sender. The opt-out
@@ -293,6 +300,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         text,
         ...sender,
         ...withReplyTo(opts.replyToFor?.(u.id)),
+        ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
         organizationId: opts.organizationId,
       });
       sent++;

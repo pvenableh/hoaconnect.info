@@ -12,10 +12,10 @@
  * side, because the zone is only known once the community has been read;
  * summariseMoney (core/shared/money/summary.ts) cuts the exact month.
  */
-import { activityOf, summariseMoney } from "#core/shared/money/summary";
+import { activityOf, collectedCents, figureRows, summariseMoney } from "#core/shared/money/summary";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
-import { calendarDayOf } from "#core/shared/calendar-day";
+import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 
@@ -26,6 +26,10 @@ export default defineEventHandler(async (event) => {
   const orgId = String(getQuery(event).orgId ?? "");
   if (!orgId) await requireMoneyRead(event); // 401, then 400
   await requireUserSession(event);
+
+  // `?year=` (or `?year=current`): Reports' income for a fiscal year (spec-payments-desk §5.6).
+  const yearParam = String(getQuery(event).year ?? "");
+  if (yearParam) return yearIncome(event, orgId, yearParam);
 
   // A day either side of this month in any zone: the zone itself is read in this same batch.
   const nowUtc = new Date();
@@ -88,29 +92,60 @@ export default defineEventHandler(async (event) => {
     mode,
   });
 
-  const behind = new Set(summary.collected.ids);
-  const lines = allocations
-    .filter((a: any) => behind.has(String(a.id)))
-    .map((a: any) => ({ id: String(a.id), kind: a.kind, amount: a.amount, date: calendarDayOf(a.date), charge: a.payment_request }));
-
-  // What each figure's charge rows say, so the screen opens them without the Charges tab's page limit.
-  const wanted = new Set([...summary.billed.ids, ...summary.outstanding.ids, ...lines.map((l: any) => l.charge).filter(Boolean)]);
-  const chargeRows = charges
-    .filter((c: any) => wanted.has(String(c.id)))
-    .map((c: any) => ({
-      id: String(c.id),
-      title: c.title ?? "Charge",
-      who: [c.member?.first_name, c.member?.last_name].filter(Boolean).join(" ") || "—",
-      unit: c.unit?.unit_number ? `Unit ${c.unit.unit_number}` : "",
-      // Who the charge bills, so the phone's who-has-paid list can remind them (W10.1).
-      memberId: idOf(c.member),
-      due: calendarDayOf(c.due_date),
-      amount: c.amount,
-      remaining: c.amount_remaining,
-    }));
+  // What each figure's rows say, so the screen opens them without the Charges tab's page limit.
+  const { lines, chargeRows } = figureRows(summary, allocations, charges);
 
   // While the line is not zero the hub shows it (§21.6); never while QuickBooks leads (D-79).
   const line = openingLineFrom(read as any, { lead });
   const opening = line ? { startDate: line.startDate, underReviewCents: line.underReviewCents, adjustedSince: line.adjustedSince } : null;
   return { ...summary, lines, chargeRows, opening, activity: activityOf(numericMoney(read.transactions ?? [], ["amount"]), mode) };
 });
+
+/**
+ * A fiscal year's income from allocations: the same rows Collected counts.
+ * `booksStart` cuts a year that spans the community's start date; a year that
+ * ends before it has no figures (D-77).
+ */
+async function yearIncome(event: any, orgId: string, asked: string) {
+  if (asked !== "current" && !/^\d{4}$/.test(asked)) throw createError({ statusCode: 400, message: "year must be a year." });
+  const read = await readItemsBatch({
+    members: orgMembersSpec(orgId),
+    org: {
+      collection: "hoa_organizations",
+      filter: { id: { _eq: orgId } },
+      fields: ["id", "timezone", "payments_test_mode", "fiscal_year_start_month", "books_start_date"],
+      limit: 1,
+    },
+  });
+  await requireMoneyReadFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
+  await requireModule(event, orgId, "payments");
+
+  const org = (read.org?.[0] ?? {}) as Record<string, any>;
+  const today = localIsoDate(orgTimeZone(org), new Date());
+  const startMonth = Number(org.fiscal_year_start_month) || 1;
+  const current = fiscalYearOf(today, startMonth);
+  const year = asked === "current" ? current : Number(asked);
+  const range = fiscalYearRange(year, startMonth);
+  const booksStart = org.books_start_date ? String(org.books_start_date).slice(0, 10) : null;
+  const beforeStart = !!booksStart && range.end < booksStart;
+  const from = booksStart && booksStart > range.start ? booksStart : range.start;
+
+  let income = 0;
+  if (!beforeStart) {
+    const { allocations } = await readItemsBatch({
+      allocations: {
+        collection: "payment_allocations",
+        filter: {
+          organization: { _eq: orgId },
+          kind: { _in: ["payment", "credit_applied", "refund"] },
+          date: { _between: [from, range.end] },
+        },
+        fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", "transaction.livemode", "transaction.method"],
+        limit: -1,
+      },
+    });
+    const rows = numericMoney(allocations, ["amount"]).map((a: any) => ({ ...a, payment_request: idOf(a.payment_request) }));
+    income = collectedCents(rows as any, modeOfOrg(org, isStripeLiveMode()), from, range.end) / 100;
+  }
+  return { year, current, start: from, end: range.end, booksStart, beforeStart, income };
+}

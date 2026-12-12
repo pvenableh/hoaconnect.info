@@ -20,6 +20,8 @@
  * paid, so the statement closes on what aging says is owed.
  */
 import { cents } from "../money/charge-corrections";
+import { broughtForwardLabel } from "../money/balance-forward";
+import { isCreditMemo } from "../funds/balances";
 import { chargeKindOf, type AllocKind, type ChargeKind } from "../funds/allocate";
 import { METHOD_LABELS, isOfflineMethod } from "./record";
 
@@ -42,6 +44,8 @@ export interface StatementCharge {
   /** When it was paid in full, if it was. */
   paidAt?: string | null;
   requestType?: string | null;
+  /** The reason, shown on a balance brought forward. */
+  description?: string | null;
   /** `interest` lines name the charge they accrued on: `source: interest`, `sourceId` the parent (spec-payments-owner §5.7). */
   source?: string | null;
   sourceId?: string | null;
@@ -118,6 +122,8 @@ export interface StatementLine {
   /** Charge lines only. */
   chargeKind?: ChargeKind;
   transactionId?: string | null;
+  /** Money lines only: a credit memo moved the balance and nobody paid it (D-28). */
+  creditMemo?: true;
 }
 
 /** What a filter may look at to keep a line (spec-payments-owner §5.1). */
@@ -162,6 +168,7 @@ const KIND_ORDER: Record<StatementLineKind, number> = { charge: 0, waived: 1, pa
 export const chargeDay = (c: StatementCharge, firstPaid?: string): string => [day(c.createdAt), day(c.dueDate), day(firstPaid)].filter(Boolean).sort()[0] ?? "";
 
 function paidBy(a: AllocRow): string {
+  if (isCreditMemo(a)) return "Credit memo";
   if (!isOfflineMethod(a.method)) return "Payment";
   const ref = a.reference?.trim();
   return `${METHOD_LABELS[a.method]}${ref ? ` ${ref}` : ""}`;
@@ -209,6 +216,7 @@ export function buildStatement(input: {
       return parent ? `Interest · ${titleOf(parent)}` : "Interest";
     }
     if (kind === "collection_cost" && !c.title?.trim()) return "Collection costs";
+    if (c.requestType === "balance_forward") return broughtForwardLabel(titleOf(c), c.description);
     return titleOf(c);
   };
 
@@ -265,7 +273,7 @@ export function buildStatement(input: {
     else if (kind === "credit_applied") label = "Credit used";
     else label = "Credit refunded";
     const returned = kind === "refund" && String(a.refundRef ?? "").startsWith("fail:");
-    raw.push({ date: day(a.date), kind, label, fundId, amountCents: -amount, chargeId: a.chargeId ?? null, transactionId: a.transactionId ?? null, ...(returned ? { status: "returned" as const } : {}), fundOwed: !!a.chargeId, seq: seq++ });
+    raw.push({ date: day(a.date), kind, label, fundId, amountCents: -amount, chargeId: a.chargeId ?? null, transactionId: a.transactionId ?? null, ...(returned ? { status: "returned" as const } : {}), ...(isCreditMemo(a) ? { creditMemo: true as const } : {}), fundOwed: !!a.chargeId, seq: seq++ });
   }
   for (const p of input.pending ?? []) {
     const pendingCents = cents(p.amount);

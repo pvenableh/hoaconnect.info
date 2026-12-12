@@ -80,7 +80,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     charges: {
       collection: "payment_requests",
       filter: { _and: [org, { member: { _eq: subject } }, { status: { _neq: "draft" } }] },
-      fields: ["id", "title", "status", "request_type", "source", "source_id", "amount", "amount_paid", "due_date", "date_created", "paid_at", "member", "unit.id", "unit.unit_number", "fund.id"],
+      fields: ["id", "title", "description", "status", "request_type", "source", "source_id", "amount", "amount_paid", "due_date", "date_created", "paid_at", "member", "unit.id", "unit.unit_number", "fund.id"],
       sort: ["due_date", "date_created"],
       limit: -1,
     },
@@ -152,6 +152,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     amountPaid: c.amount_paid,
     paidAt: c.paid_at ?? null,
     requestType: c.request_type ?? null,
+    description: c.description ?? null,
     source: c.source ?? null,
     sourceId: c.source_id ?? null,
   }));

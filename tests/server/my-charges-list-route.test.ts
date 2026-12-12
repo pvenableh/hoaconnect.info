@@ -95,6 +95,14 @@ describe("a resident's own charges", () => {
     expect(by["c-roof"]).toMatchObject({ fundName: "Roof Assessment", fund: "f-roof" });
   });
 
+  it("says which part of an old balance a brought-forward charge is, and keeps the metadata", async () => {
+    TABLES.payment_requests[0] = charge({ id: "c-dues", request_type: "balance_forward", metadata: { part: "fees", year: 2025 } });
+    const by = Object.fromEntries((await call()).charges.map((c: any) => [c.id, c]));
+    expect(by["c-dues"].balance_part).toBe("fees");
+    expect(by["c-dues"]).not.toHaveProperty("metadata");
+    expect(by["c-roof"]).not.toHaveProperty("balance_part");
+  });
+
   it("returns the credit they hold, from their own allocations only", async () => {
     expect((await call()).credit).toBe(25);
   });

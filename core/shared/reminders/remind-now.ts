@@ -8,6 +8,7 @@
  *   with no member, the charge's unit). It is reminded of its open charges
  *   with something remaining, minus
  *     - a charge with a bank payment on its way (spec-payments-exact §3),
+ *     - a charge whose home's paid-ahead credit has not posted (PB.A),
  *     - everything while QuickBooks leads (spec-quickbooks Decided 12),
  *     - anyone already reminded of that charge today (a hand reminder or the
  *       tick's, read from `hoa_reminder_log` on the community's clock).
@@ -50,11 +51,12 @@ import type { ResolvedReminderSettings } from "./settings";
 const ALL: Reminder["channels"] = ["bell", "push", "email"];
 
 /** Why a household (or a meeting) got no reminder. */
-export type RemindSkipReason = "nothing_owed" | "on_its_way" | "quickbooks" | "no_account" | "reminded_today";
+export type RemindSkipReason = "nothing_owed" | "on_its_way" | "paid_ahead" | "quickbooks" | "no_account" | "reminded_today";
 
 export const REMIND_SKIP_WORDS: Record<RemindSkipReason, string> = {
   nothing_owed: "Nothing is owed",
   on_its_way: "A bank payment is on its way",
+  paid_ahead: "Paid ahead: their credit has not posted yet",
   quickbooks: "QuickBooks sends this community's reminders",
   no_account: "No one in the household has an app account",
   reminded_today: "Already reminded today",
@@ -88,6 +90,8 @@ export interface DuesRemindInput {
   charges: readonly RemindCharge[];
   /** Charge ids that have a pending (bank) payment. */
   onTheirWay: ReadonlySet<string>;
+  /** Charge ids whose home's paid-ahead credit is waiting to post (PB.A): no notice goes. */
+  held?: ReadonlySet<string>;
   quickbooksLeads: boolean;
   /** `loggedPair(chargeId, userId)` of every dues reminder logged today. */
   remindedToday: ReadonlySet<string>;
@@ -156,9 +160,14 @@ export function planDuesRemindNow(input: DuesRemindInput): HouseholdPlan[] {
       skip("quickbooks");
       continue;
     }
-    const open = owed.filter((c) => !input.onTheirWay.has(c.id));
-    if (!open.length) {
+    const clearing = owed.filter((c) => !input.onTheirWay.has(c.id));
+    if (!clearing.length) {
       skip("on_its_way");
+      continue;
+    }
+    const open = clearing.filter((c) => !input.held?.has(c.id));
+    if (!open.length) {
+      skip("paid_ahead");
       continue;
     }
 

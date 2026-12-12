@@ -3,6 +3,7 @@
  * docs/spec-payments-desk.md §21), and the screen's small helpers.
  */
 import type { StatementLine } from "#core/shared/money/opening";
+import type { PaidAheadHome } from "#core/shared/money/paid-ahead";
 
 export interface OpeningFundRow { id: string; name: string; kind: string | null; status: string; enteredCents: number; openingNowCents: number }
 export interface OpeningAdjustmentRow {
@@ -25,6 +26,22 @@ export interface OpeningAdjustmentRow {
   phrase: string;
   approval: { id: string; state: string; progress: string; approvedBy: string[] } | null;
 }
+/** A paid-ahead list (PB.A): one approval for many homes. */
+export interface PaidAheadListRow {
+  approvalId: string;
+  status: "proposed" | "posted" | "rejected" | "withdrawn";
+  hold: boolean;
+  count: number;
+  totalCents: number;
+  phrase: string;
+  requestedBy: string | null;
+  mine: boolean;
+  dateCreated: string | null;
+  postedAt: string | null;
+  documentId: string | null;
+  approval: { id: string; state: string; progress: string; approvedBy: string[] };
+  lines: Array<{ id: string; unitId: string | null; home: string; household: string | null; cents: number; reason: string; status: string }>;
+}
 export interface OpeningAnswer {
   state: "none" | "draft" | "open";
   canWrite: boolean;
@@ -46,6 +63,12 @@ export interface OpeningAnswer {
   plan: { refusals: Array<{ reason: string; ids: string[]; words: string }>; inside: { payments: number; expenses: number; transfers: number }; insideWords: string | null; firstOfMonth: boolean } | null;
   adjustedSince: Array<{ id: string; fundId: string | null; fund: string | null; cents: number; postedAt: string | null }>;
   adjustments: OpeningAdjustmentRow[];
+  paidAhead: {
+    lists: PaidAheadListRow[];
+    summary: string | null;
+    defaultDocumentId: string | null;
+    homes: PaidAheadHome[];
+  };
   bankAccounts: Array<{ id: string; name: string; mask: string | null }>;
   households: Array<{ id: string; name: string | null; units: Array<{ id: string; label: string }> }>;
 }
