@@ -14,6 +14,7 @@ import {
   type SearchGroupKey,
 } from "#core/shared/search";
 import { matchIntents, type FactKey } from "#core/shared/search/intents";
+import { OPEN_CHARGE_STATUSES } from "#core/shared/money/member-balance";
 import { searchTerms } from "#core/shared/search/terms";
 import type { ReadSpec } from "./directus-graphql";
 import { leadFilter } from "./quickbooks";
@@ -23,7 +24,7 @@ const LEDGER_WINDOW = 200;
 
 export const groupKey = (key: SearchGroupKey) => `g_${key.replace(/-/g, "_")}`;
 
-const EMAIL_FIELDS = ["id", "subject", "content", "sent_at", "web_slug", "visibility", "recipient_filter"];
+const EMAIL_FIELDS = ["id", "subject", "content", "sent_at", "web_slug", "visibility", "recipient_filter", "date_updated"];
 const LEDGER_FIELDS = ["id", "event_type", "occurred_at", "actor_name", "visibility", "summary", "payload"];
 
 export function searchSpecs(orgId: string, userId: string, q: string, now = new Date()): Record<string, ReadSpec> {
@@ -67,7 +68,7 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
   specs.p_provisions = {
     collection: "hoa_governing_provisions",
     filter: scoped(anyTermFilter(["heading", "text", "citation"], terms)),
-    fields: ["id", "document", "sort", "citation", "heading", "text", "or_page_start", "review_state"],
+    fields: ["id", "document", "sort", "citation", "heading", "text", "or_page_start", "review_state", "date_updated"],
     limit: 80,
   };
   specs.p_rules = {
@@ -89,7 +90,7 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
   specs.p_documents = {
     collection: "hoa_documents",
     filter: scoped({ status: { _eq: "published" } }, anyTermFilter(["title"], terms)),
-    fields: ["id", "title", "status", "date_published"],
+    fields: ["id", "title", "status", "date_published", "date_updated"],
     limit: 40,
   };
   specs.p_emails = {
@@ -155,10 +156,25 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
       sort: ["-sent_at"],
       limit: 20,
     },
+    // Staff facts: read when the question names them, used only for a caller
+    // the intent allows (allowedIntents), never returned otherwise.
+    pastDue: {
+      collection: "payment_requests",
+      filter: scoped({ status: { _in: [...OPEN_CHARGE_STATUSES] } }, { due_date: { _lt: today } }, { amount_remaining: { _gt: 0 } }),
+      fields: ["id", "status", "due_date", "amount_remaining", "source", "unit.id", "unit.unit_number", "member.id", "member.first_name", "member.last_name"],
+      limit: 2000,
+    },
+    openRequests: {
+      collection: "hoa_requests",
+      filter: scoped({ status: { _in: ["open", "in_progress", "waiting"] } }),
+      fields: ["id", "title", "status", "type"],
+      sort: ["-date_created"],
+      limit: 200,
+    },
   };
   for (const intent of matchIntents(q)) for (const key of intent.reads) specs[`f_${key}`] = facts[key];
   // What counts in a balance while QuickBooks leads rides along with the charges.
-  if (specs.f_charges) specs.f_lead = { collection: "quickbooks_links", fields: ["id"], filter: leadFilter(orgId), limit: 1 };
+  if (specs.f_charges || specs.f_pastDue) specs.f_lead = { collection: "quickbooks_links", fields: ["id"], filter: leadFilter(orgId), limit: 1 };
 
   return specs;
 }

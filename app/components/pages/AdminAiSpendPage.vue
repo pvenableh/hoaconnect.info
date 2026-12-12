@@ -22,6 +22,8 @@ interface SpendResponse {
   totals: { credits: number; calls: number };
   byFeature: Record<string, number>;
   users: SpendUser[];
+  /** Questions to Ask and the assistant since P7, and how many the records answered free. */
+  records?: { answered: number; questions: number };
 }
 
 // The window is a segmented control, so its value is a string like every other
@@ -145,6 +147,11 @@ const phoneFacts = computed(() => {
         />
       </div>
       </AppPhoneFold>
+
+      <p v-if="!loading && data?.records?.questions" class="type-meta" data-records-answered>
+        Answered from your records: {{ fmtCredits(data.records.answered) }} of {{ fmtCredits(data.records.questions) }}
+        {{ data.records.questions === 1 ? "question" : "questions" }}, with no credits used.
+      </p>
 
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div class="spinner-ios" />

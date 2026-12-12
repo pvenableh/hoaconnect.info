@@ -36,6 +36,23 @@ export interface Passage {
   to: string;
 }
 
+/** A passage with what the router and the answer cache need (§3.6). Server-side only. */
+export interface ScoredPassage extends Passage {
+  score: number;
+  /** The collection the passage was read from. */
+  collection: string;
+  /** The row's last change: a cached answer citing it is stale once this moves. */
+  updated: string | null;
+}
+
+const COLLECTION: Record<PassageKind, string> = {
+  provision: "hoa_governing_provisions",
+  rule: "hoa_governance",
+  ledger: "org_audit_log",
+  document: "hoa_documents",
+  announcement: "hoa_emails",
+};
+
 export interface PassageSources {
   govDocuments?: Row[];
   provisions?: Row[];
@@ -50,6 +67,18 @@ export const PASSAGE_MIN_COVERAGE = 0.6;
 export const MAX_PASSAGES = 5;
 const MAX_PER_KIND = 2;
 
+export interface PassageLimits {
+  perKind: number;
+  max: number;
+}
+
+/**
+ * What the AI routes read (P7): a model wording an answer needs every matching
+ * entry, not the two a person scans ("which documents were published?" named
+ * two of three at the search page's cap).
+ */
+export const AI_PASSAGE_LIMITS: PassageLimits = { perKind: 5, max: 8 };
+
 const dated = (label: string, date: string | null | undefined) => (date ? `${label} · ${askDate(date)}` : label);
 
 export function buildPassages(
@@ -59,15 +88,34 @@ export function buildPassages(
   org: Row | null | undefined,
   now = new Date(),
 ): Passage[] {
+  return scorePassages(q, sources, viewer, org, now).map(
+    ({ score: _score, collection: _collection, updated: _updated, ...p }) => p,
+  );
+}
+
+/**
+ * The passages with their scores, best first: coverage of the question's words
+ * ×10, the heading's coverage ×3, a weight per kind, and a recency lift. A typed
+ * citation scores 100.
+ */
+export function scorePassages(
+  q: string,
+  sources: PassageSources,
+  viewer: SearchViewer,
+  org: Row | null | undefined,
+  now = new Date(),
+  limits: PassageLimits = { perKind: MAX_PER_KIND, max: MAX_PASSAGES },
+): ScoredPassage[] {
   if (!viewer.active && !viewer.admin) return [];
   const terms = searchTerms(q);
   if (!terms.length) return [];
-  const found: Array<Passage & { score: number }> = [];
+  const found: Array<Passage & { score: number; updated: string | null }> = [];
+  const changed = (r: Row, fallback: string | null) => r.date_updated ?? r.date_created ?? fallback;
 
-  const add = (p: Passage, heading: string, body: string, weight: number) => {
+  const add = (p: Passage, heading: string, body: string, weight: number, updated: string | null) => {
     const cov = coverage(`${heading} ${body}`, terms);
     if (cov < PASSAGE_MIN_COVERAGE) return;
-    found.push({ ...p, score: cov * 10 + coverage(heading, terms) * 3 + weight + recencyLift(p.date, now) });
+    found.push({ ...p, updated, score: cov * 10 + coverage(heading, terms) * 3 + weight + recencyLift(p.date, now) });
   };
 
   if (featureIsOn(org, "governing") && readsGoverning(viewer) && sources.govDocuments && sources.provisions) {
@@ -93,8 +141,9 @@ export function buildPassages(
         date: (d as Row).recorded_on ?? null,
         to: `/governing/provisions/${encodeURIComponent(p.id)}`,
       };
-      if (cited.has(p.id)) found.push({ ...passage, score: 100 });
-      else add(passage, heading, p.text ?? "", 1.5);
+      const updated = changed(p as Row, null);
+      if (cited.has(p.id)) found.push({ ...passage, updated, score: 100 });
+      else add(passage, heading, p.text ?? "", 1.5, updated);
     }
   }
 
@@ -116,6 +165,7 @@ export function buildPassages(
         heading,
         plainText(`${r.summary ?? ""} ${r.content ?? ""}`),
         1.5,
+        changed(r, date),
       );
     }
   }
@@ -130,7 +180,7 @@ export function buildPassages(
       return { entry, score: held >= PASSAGE_MIN_COVERAGE ? Math.max(held, scoreLedgerLexical(text, question)) : 0 };
     });
     // No recency floor: a passage is shown only for what it says.
-    const picked = selectLedgerContext(scored, { topK: MAX_PER_KIND, minScore: PASSAGE_MIN_COVERAGE, recencyFloor: 0 });
+    const picked = selectLedgerContext(scored, { topK: limits.perKind, minScore: PASSAGE_MIN_COVERAGE, recencyFloor: 0 });
     for (const e of picked) {
       found.push({
         kind: "ledger",
@@ -140,6 +190,8 @@ export function buildPassages(
         citation: ledgerCitation(e),
         date: e.occurred_at,
         to: `/ledger#entry-${e.id}`,
+        // Ledger entries are append-only: the entry is its own version.
+        updated: e.occurred_at,
         score: (scored.find((s) => s.entry.id === e.id)?.score ?? 0) * 10 + 0.5 + recencyLift(e.occurred_at, now),
       });
     }
@@ -161,6 +213,7 @@ export function buildPassages(
         d.title ?? "",
         "",
         0.25,
+        changed(d, d.date_published ?? null),
       );
     }
   }
@@ -181,6 +234,7 @@ export function buildPassages(
         a.subject ?? "",
         plainText(a.content),
         0.5,
+        changed(a, a.sent_at ?? null),
       );
     }
   }
@@ -191,8 +245,8 @@ export function buildPassages(
     .filter((p) => {
       const n = perKind.get(p.kind) ?? 0;
       perKind.set(p.kind, n + 1);
-      return n < MAX_PER_KIND;
+      return n < limits.perKind;
     })
-    .slice(0, MAX_PASSAGES)
-    .map(({ score: _score, ...p }) => p);
+    .slice(0, limits.max)
+    .map((p) => ({ ...p, collection: COLLECTION[p.kind] }));
 }

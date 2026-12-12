@@ -222,6 +222,23 @@ export const ASK_TOP_K = 8;
 export const ASK_MIN_SCORE = 0.37;
 export const ASK_RECENCY_FLOOR = 3;
 
+/*
+ * Algorithm-first routing (docs/plan-ai-access.md §3.6), on guided search's
+ * passage scores (core/shared/search/passages.ts: coverage ×10, heading ×3, a
+ * weight per kind, a recency lift under 1). Set from the recorded question set,
+ * tests/fixtures/ai-questions.json, not guessed; tests/shared/ai-questions.test.ts
+ * pins them. Lowering a number here to pass that set is the failure the set
+ * exists to catch.
+ */
+/** A passage this strong, with nothing close behind it, answers a lookup by itself. */
+export const ROUTE_ANSWER_SCORE = 11;
+/** "Nothing close": the runner-up trails the top passage by at least this much. */
+export const ROUTE_ANSWER_MARGIN = 1.5;
+/** The weakest passage worth wording: below it, the question gets the full turn. */
+export const ROUTE_COMPOSE_SCORE = 7;
+/** Lexical confidence under this lets the full turn pay for an embedding search. */
+export const ROUTE_LEXICAL_FLOOR = 8;
+
 /**
  * How many candidates are relevant on their own merits.
  *

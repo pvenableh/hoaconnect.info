@@ -8,6 +8,22 @@ vi.mock("#core/server/utils/my-account", () => ({
   readAccount: async () => data.current,
   balanceOfAccount: () => data.current.balance,
 }));
+// Guided search runs first since main's P7 (its own tests: ai-questions, search): nothing found here.
+vi.mock("#core/server/utils/guided-search", async () => {
+  const { searchViewerFrom } = await import("#core/shared/search/viewer");
+  return {
+    runGuidedSearch: async (_e: any, _orgId: string, userId: string, q: string) => ({
+      q,
+      viewer: searchViewerFrom({ userId, actors: ["member"] }),
+      actors: ["member"],
+      org: null,
+      answers: [],
+      passages: [],
+      groups: [],
+      extra: { org_name: [{ name: "Oak Court" }] },
+    }),
+  };
+});
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
 const handler = (await import("#core/server/api/ai/ask.post")).default as (e: any) => Promise<any>;
 

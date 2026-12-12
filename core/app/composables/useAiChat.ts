@@ -4,6 +4,7 @@
 // and the persisted history. Mirrors useAiCredits.streamDraft for the SSE loop.
 
 import type { ModelTier } from "#core/shared/ai/credits";
+import { isRecordsModel, type AiRoute, type RecordsCitation } from "#core/shared/ai/route";
 
 export interface ChatMessage {
   id?: string;
@@ -11,6 +12,10 @@ export interface ChatMessage {
   content: string;
   /** True while the assistant turn is still streaming. */
   pending?: boolean;
+  /** "records": answered from the community's records with no model call (P7). */
+  source?: "records" | "model";
+  route?: AiRoute;
+  citations?: RecordsCitation[];
 }
 
 export interface ConversationSummary {
@@ -87,13 +92,14 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
     try {
       const res = await $fetch<{
         conversation: ConversationSummary;
-        messages: { id: string; role: "user" | "assistant"; content?: string | null }[];
+        messages: { id: string; role: "user" | "assistant"; content?: string | null; model?: string | null }[];
       }>("/api/ai/messages", { query: { orgId: orgId.value, conversationId: id } });
       conversationId.value = res.conversation.id;
       messages.value = (res.messages || []).map((m) => ({
         id: m.id,
         role: m.role,
         content: String(m.content ?? ""),
+        ...(m.role === "assistant" && isRecordsModel(m.model) ? { source: "records" as const } : {}),
       }));
     } catch {
       // Unknown/foreign conversation — start fresh rather than error.
@@ -105,13 +111,18 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
    * Send a turn and stream the reply. Resolves with credits charged + new
    * balance, or throws with `.status` (402 = out of credits, 503 = AI not
    * configured) so the panel can react (e.g. open the buy-credits dialog).
+   * `route: "reason"` is "Ask the assistant anyway" on a records answer: the
+   * same question again, to the model, without a second question bubble.
    */
-  async function send(text: string): Promise<{ credits: number; balanceCredits: number; actions: any[] }> {
+  async function send(
+    text: string,
+    opts: { route?: "reason" } = {},
+  ): Promise<{ credits: number; balanceCredits: number | null; actions: any[] }> {
     if (!orgId.value) throw new Error("No organization selected");
     const trimmed = text.trim();
     if (!trimmed) return { credits: 0, balanceCredits: 0, actions: [] };
 
-    messages.value.push({ role: "user", content: trimmed });
+    if (!opts.route) messages.value.push({ role: "user", content: trimmed });
     const assistant = reactive<ChatMessage>({ role: "assistant", content: "", pending: true });
     messages.value.push(assistant);
     isStreaming.value = true;
@@ -128,6 +139,7 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
           context: currentContext.value,
           // Sources the user toggled OFF in the awareness chip (default none).
           excludedContext: excludedKeys.value,
+          ...(opts.route ? { route: opts.route } : {}),
         }),
       });
 
@@ -148,7 +160,7 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
       const decoder = new TextDecoder();
       let buffer = "";
       const proposedActions: any[] = [];
-      let result = { credits: 0, balanceCredits: 0, actions: proposedActions };
+      let result: { credits: number; balanceCredits: number | null; actions: any[] } = { credits: 0, balanceCredits: 0, actions: proposedActions };
 
       while (true) {
         const { value, done } = await reader.read();
@@ -175,7 +187,10 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
             // The assistant proposed a HITL action mid-turn (a pending row).
             if (msg.action) proposedActions.push(msg.action);
           } else if (msg.type === "done") {
-            result = { credits: msg.credits, balanceCredits: msg.balanceCredits, actions: proposedActions };
+            result = { credits: msg.credits, balanceCredits: msg.balanceCredits ?? null, actions: proposedActions };
+            if (msg.source === "records") assistant.source = "records";
+            if (msg.route) assistant.route = msg.route;
+            if (Array.isArray(msg.citations)) assistant.citations = msg.citations;
           } else if (msg.type === "error") {
             throw new Error(msg.message || "Chat failed");
           }

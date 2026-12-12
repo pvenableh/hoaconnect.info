@@ -10,6 +10,7 @@
 // getTypedDirectus (admin client) is auto-imported from server/utils/directus.ts.
 
 import { createItem, readItems, updateItem } from "@directus/sdk";
+import type { AiRoute } from "#core/shared/ai/route";
 import { creditsForUsage, creditsForEmbedding, marginForAccount, type TokenUsage } from "#core/shared/ai/credits";
 import { shouldResetAllowance, nextResetISO } from "#core/shared/ai/allowance";
 import type { AiWallet } from "#core/types/directus";
@@ -195,6 +196,8 @@ export async function chargeForCompletion(opts: {
   usage: TokenUsage;
   model: string;
   feature: AiFeature;
+  /** How the turn was answered (core/shared/ai/route.ts), on ask and chat turns. */
+  route?: AiRoute | null;
 }): Promise<{ credits: number; balanceCredits: number }> {
   const { orgId, userId, usage, model, feature } = opts;
   // Free/comped ("Hue") accounts meter AI at cost (1× margin); everyone else retail.
@@ -234,10 +237,38 @@ export async function chargeForCompletion(opts: {
       cache_read_tokens: usage.cache_read_input_tokens ?? 0,
       cache_write_tokens: usage.cache_creation_input_tokens ?? 0,
       user: userId ?? null,
+      route: opts.route ?? null,
     } as any)
   );
 
   return { credits, balanceCredits: newBalance };
+}
+
+/**
+ * A turn the records answered (route "answer" or "cached", P7): a zero-credit
+ * debit row, so the spend page can count questions answered for free beside
+ * the ones that were paid for. No wallet read or write. The acting person is
+ * set explicitly: the app token's own stamp is not the author.
+ */
+export async function recordFreeTurn(opts: {
+  orgId: string;
+  userId?: string | null;
+  feature: AiFeature;
+  route: AiRoute;
+}): Promise<void> {
+  await getTypedDirectus().request(
+    createItem("ai_transactions", {
+      organization: opts.orgId,
+      type: "debit",
+      credits: 0,
+      feature: opts.feature,
+      model: null,
+      input_tokens: 0,
+      output_tokens: 0,
+      user: opts.userId ?? null,
+      route: opts.route,
+    } as any)
+  );
 }
 
 /**

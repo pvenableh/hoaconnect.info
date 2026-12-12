@@ -55,6 +55,7 @@ export default defineEventHandler(async (event) => {
           "credits",
           "feature",
           "model",
+          "route",
           "date_created",
           { user: ["id", "first_name", "last_name", "email"] },
         ],

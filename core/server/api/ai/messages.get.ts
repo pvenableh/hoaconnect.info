@@ -35,11 +35,12 @@ export default defineEventHandler(async (event) => {
   const messages = (await directus.request(
     readItems("ai_messages", {
       filter: { conversation: { _eq: conversationId } },
-      fields: ["id", "role", "content", "date_created"],
+      // `model` says whether a turn was a records answer ("records" / "cache").
+      fields: ["id", "role", "content", "model", "date_created"],
       sort: ["date_created"],
       limit: 200,
     })
-  )) as { id: string; role: "user" | "assistant"; content?: string | null; date_created?: string | null }[];
+  )) as { id: string; role: "user" | "assistant"; content?: string | null; model?: string | null; date_created?: string | null }[];
 
   return { conversation: convo[0], messages };
 });

@@ -15,6 +15,7 @@ export const SYNONYMS: readonly (readonly string[])[] = [
   ["pet", "pets", "animal", "animals", "dog", "dogs"],
   ["rental", "rentals", "rent", "renting", "lease", "leasing", "tenant", "tenants"],
   ["parking", "park", "vehicle", "vehicles", "car", "cars"],
+  ["payment", "payments", "paid", "pay", "bill", "bills", "invoice", "invoices"],
 ];
 
 /** Words that shape a question and name nothing to find. */
@@ -22,7 +23,9 @@ const FILLER = new Set(
   (
     "about am allowed any anyone association community could find get give have hoa know last latest me much many " +
     "need new next our please policy recent rule rules say said says see should show tell there upcoming unit want would " +
-    "allow if not no"
+    "allow if not no " +
+    // Words that ask for wording or a time frame, not for a record (P7's question set).
+    "compare decided describe explain happen happened lately recently summarise summarize summary"
   ).split(" "),
 );
 

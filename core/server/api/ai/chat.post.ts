@@ -2,23 +2,64 @@
 // org-scoped, and metered: real token usage is debited from the org wallet on
 // completion, and the call is refused up front when the wallet is empty.
 // Conversations + turns persist to ai_conversations / ai_messages so the panel
-// can resume. Read-only at launch — the assistant answers and drafts; it never
-// takes actions. Streams Server-Sent Events:
-//   { type: "meta", conversationId }   — sent first so the client can resume
-//   { type: "delta", text }            — incremental model output
-//   { type: "done", credits, balanceCredits }
+// can resume. The assistant answers and drafts; actions it proposes are inert
+// until a person approves them. Streams Server-Sent Events:
+//   { type: "meta", conversationId, route }  — sent first so the client can resume
+//   { type: "delta", text }                  — incremental model output
+//   { type: "action", action }               — a proposal card
+//   { type: "done", credits, balanceCredits, route, source, citations? }
 //   { type: "error", message }
+//
+// Algorithm first (P7, docs/plan-ai-access.md §3.6). Guided search runs before
+// the stream, in one request with the access snapshot, the conversation check
+// and its history; the router (core/shared/ai/route.ts) picks the route:
+//   answer / cached  pushed as one delta and done, credits 0, source "records",
+//                    persisted with model "records" / "cache". No model call,
+//                    and no wallet needed.
+//   compose          the fast tier, no thinking, the found records as the only
+//                    question-specific context.
+//   reason           the full turn. The tier follows the route (a document match
+//                    no longer escalates it); Voyage is called only when the
+//                    lexical match is weak.
+// `route: "reason"` in the body is "Ask the assistant anyway".
 
-import { createItem, readItem, readItems, updateItem } from "@directus/sdk";
+import { createItem, updateItem } from "@directus/sdk";
+import { ROUTE_LEXICAL_FLOOR } from "#core/shared/ai/ask";
 import { MODEL_TIERS, type ModelTier } from "#core/shared/ai/credits";
+import {
+  CACHED_MODEL,
+  RECORDS_MODEL,
+  cacheEntryValid,
+  clipHistory,
+  overrideFrom,
+  recordsAnswer,
+  routeQuestion,
+  toolsForTurn,
+  type RecordsCitation,
+  type StoredTurn,
+} from "#core/shared/ai/route";
+import { AI_PASSAGE_LIMITS } from "#core/shared/search/passages";
 import { getLlmProvider } from "#core/server/utils/llm/provider";
 import { getActionTools } from "#core/server/utils/llm/tools";
 import { proposeAction } from "#core/server/utils/ai-actions";
 import { getOrgAutonomyTier } from "#core/server/utils/ai-autonomy";
+import { runGuidedSearch } from "#core/server/utils/guided-search";
+import {
+  answerCacheHash,
+  answerCitations,
+  passageCitations,
+  readAnswerCache,
+  recordsBlock,
+  sourcesOf,
+  storeAnswerCache,
+  viewerTiers,
+} from "#core/server/utils/ai-routing";
 import type { SystemBlock } from "#core/server/utils/llm/types";
 
-/** Newest-to-oldest history we replay to the model (keeps the prompt bounded). */
+/** Newest-to-oldest turns read back; clipHistory decides what each costs. */
 const HISTORY_LIMIT = 30;
+/** Wording found records is short work. */
+const COMPOSE_MAX_TOKENS = 600;
 
 /** A human label for the system prompt, derived from the caller's actor hats. */
 function actorLabelFor(actors: string[]): string {
@@ -52,87 +93,101 @@ export default defineEventHandler(async (event) => {
   const actors = await requireOrgComposeAccess(event, orgId);
   await requireAiAccess(event, "assistant", orgId, { spends: true });
 
-  // Refuse at zero balance (friendly, not a hard error the UI can't read).
-  const summary = await getWalletSummary(orgId);
-  if (summary.balanceCredits <= 0) {
-    setResponseStatus(event, 402);
-    return { error: "insufficient_credits", balanceCredits: 0 };
+  // ── Guided search, with this turn's own reads in the same request ─────────
+  const found = await runGuidedSearch(event, orgId, String(userId ?? ""), message, {
+    groups: false,
+    limits: AI_PASSAGE_LIMITS,
+    extra: {
+      org_name: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name"], limit: 1 },
+      // An unknown or foreign id finds nothing, and the turn starts a fresh
+      // conversation rather than leaking across tenants.
+      ...(conversationIdIn
+        ? {
+            conversation: {
+              collection: "ai_conversations",
+              filter: { id: { _eq: conversationIdIn }, organization: { _eq: orgId } },
+              fields: ["id"],
+              limit: 1,
+            },
+            history: {
+              collection: "ai_messages",
+              filter: { conversation: { _eq: conversationIdIn }, organization: { _eq: orgId } },
+              fields: ["role", "content", "model"],
+              sort: ["-date_created"],
+              limit: HISTORY_LIMIT,
+            },
+          }
+        : {}),
+    },
+  });
+  const orgName: string | null = found.extra.org_name?.[0]?.name ?? null;
+  let conversationId: string | null = found.extra.conversation?.[0]?.id ?? null;
+  const stored: StoredTurn[] = conversationId
+    ? (found.extra.history ?? [])
+        .slice()
+        .reverse()
+        .filter((r: any) => r.content)
+        .map((r: any) => ({ role: r.role, content: String(r.content), model: r.model ?? null }))
+    : [];
+
+  // ── Route ────────────────────────────────────────────────────────────────
+  const focused = !!context?.entityType && allow("entity");
+  const routeInput = {
+    question: message,
+    answers: found.answers,
+    passages: found.passages,
+    override: overrideFrom(body?.route),
+    focused,
+  };
+  let decision = routeQuestion(routeInput);
+  // A stored answer stands alone, so only a conversation's first turn, with
+  // nothing but passages behind it, reads or writes the cache.
+  const cacheable = !stored.length && !found.answers.length && found.passages.length > 0;
+  const tiers = viewerTiers(found.viewer);
+  const hash = answerCacheHash(orgId, "assistant", tiers, message);
+  const cachedRow = decision.route === "compose" && cacheable ? await readAnswerCache(orgId, hash) : null;
+  if (cachedRow && cacheEntryValid(cachedRow.sources, sourcesOf(found.passages))) {
+    decision = routeQuestion({ ...routeInput, cacheHit: true });
+  }
+  const free = decision.route === "answer" || (decision.route === "cached" && !!cachedRow);
+
+  // Refuse at zero balance (friendly, not a hard error the UI can't read). A
+  // records answer costs nothing, so it is served whatever the balance.
+  let balanceCredits: number | null = null;
+  if (!free) {
+    const summary = await getWalletSummary(orgId);
+    if (summary.balanceCredits <= 0) {
+      setResponseStatus(event, 402);
+      return { error: "insufficient_credits", balanceCredits: 0 };
+    }
+    balanceCredits = summary.balanceCredits;
   }
 
   // AI must be configured before we open a stream (getLlmProvider throws 503
-  // when the key is missing — same gate as the old getAnthropic() call).
-  const llm = getLlmProvider();
+  // when the key is missing). Not needed for a records answer.
+  const llm = free ? null : getLlmProvider();
 
-  // Adaptive model: default fast (Haiku). A client tier override always wins;
-  // otherwise we escalate to standard (Sonnet) when the turn is "heavy" — either
-  // the client asked, or doc/bylaw RAG (below) surfaced relevant governing-doc
-  // passages worth the deeper reasoning.
+  // Tier from the route: compose is fast with no thinking; only reason may
+  // escalate, when the client asks (heavy / tier) or the question wants a
+  // judgment. A document match alone no longer moves a turn to Sonnet.
   const requestedTier = ["fast", "standard", "max"].includes(body?.tier) ? (body.tier as ModelTier) : null;
-  let heavy = body?.heavy === true;
-
-  // Doc/bylaw RAG: embed the question, score it against the org's indexed chunks,
-  // and keep the matched passages to inject below (escalating to Sonnet). No-op
-  // unless VOYAGE_API_KEY is set; a retrieval failure degrades to a plain answer.
-  let ragBlock: string | null = null;
-  if (isRagConfigured() && allow("documents")) {
-    try {
-      // Cap RAG so a slow embed/retrieval can never wedge the turn — degrade to a
-      // plain answer after RAG_BUDGET_MS. (Voyage also self-aborts at 6s.)
-      const RAG_BUDGET_MS = 4500;
-      const rag = await Promise.race([
-        // Compose access is admin / board / manager: all of them read both tiers.
-        retrieveRagContext(orgId, message, userId, ["owners", "board"]),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), RAG_BUDGET_MS)),
-      ]);
-      ragBlock = rag?.block ?? null;
-      if (ragBlock) heavy = true;
-    } catch (err: any) {
-      console.warn("RAG retrieval failed (continuing without):", err?.message || err);
-    }
-  }
-
-  const tier: ModelTier = requestedTier ?? (heavy ? "standard" : "fast");
-  const model = MODEL_TIERS[tier] ?? MODEL_TIERS.fast;
+  const tier: ModelTier =
+    decision.route === "compose"
+      ? "fast"
+      : (requestedTier ?? (body?.heavy === true || decision.why === "judgment" ? "standard" : "fast"));
+  const model = free ? (decision.route === "answer" ? RECORDS_MODEL : CACHED_MODEL) : (MODEL_TIERS[tier] ?? MODEL_TIERS.fast);
   const isFast = model === MODEL_TIERS.fast;
 
-  // HITL actions: the assistant may PROPOSE actions (create a task, update a
-  // request, draft an email…) unless the client opts out. Proposals are inert
-  // until approved; the org's trust dial decides whether low-risk internal ones
-  // auto-run. Outbound proposals never auto-run.
-  const actionsEnabled = body?.allowActions !== false;
+  // HITL actions: tools ride only when the message asks for an action, and
+  // then for the rest of the conversation (they sit ahead of the cached prefix:
+  // flipping them back off would discard it). The client may opt out.
+  const earlierAsks = stored.filter((t) => t.role === "user").map((t) => t.content);
+  const actionsEnabled = !free && body?.allowActions !== false && toolsForTurn(message, earlierAsks);
   const autonomyTier = actionsEnabled ? await getOrgAutonomyTier(orgId) : 0;
   const actionTools = actionsEnabled ? getActionTools() : [];
 
   const directus = getTypedDirectus();
 
-  // Resolve org name for the system prompt (best-effort).
-  let orgName: string | null = null;
-  try {
-    const org = (await directus.request(
-      readItem("hoa_organizations", orgId, { fields: ["name"] })
-    )) as { name?: string };
-    orgName = org?.name ?? null;
-  } catch {
-    /* non-fatal */
-  }
-
-  // Resolve / create the conversation (org-scoped). An unknown or foreign id is
-  // treated as a fresh conversation rather than leaking across tenants.
-  let conversationId: string | null = null;
-  if (conversationIdIn) {
-    try {
-      const rows = (await directus.request(
-        readItems("ai_conversations", {
-          filter: { id: { _eq: conversationIdIn }, organization: { _eq: orgId } },
-          fields: ["id"],
-          limit: 1,
-        })
-      )) as { id: string }[];
-      if (rows?.[0]) conversationId = rows[0].id;
-    } catch {
-      /* fall through to create */
-    }
-  }
   if (!conversationId) {
     const title = message.length > 60 ? `${message.slice(0, 60)}…` : message;
     // Scope the new thread to what the user was looking at, so it can later be
@@ -159,24 +214,91 @@ export default defineEventHandler(async (event) => {
     conversationId = created.id;
   }
 
-  // Prior turns (oldest→newest) for replay.
-  let history: { role: "user" | "assistant"; content: string }[] = [];
-  try {
-    const rows = (await directus.request(
-      readItems("ai_messages", {
-        filter: { conversation: { _eq: conversationId } },
-        fields: ["role", "content"],
-        sort: ["-date_created"],
-        limit: HISTORY_LIMIT,
-      })
-    )) as { role: "user" | "assistant"; content?: string | null }[];
-    history = rows
-      .reverse()
-      .filter((r) => r.content)
-      .map((r) => ({ role: r.role, content: String(r.content) }));
-  } catch {
-    /* new/empty conversation */
+  // Persist the user turn up front so it survives a mid-stream failure.
+  await directus.request(
+    createItem("ai_messages", {
+      organization: orgId,
+      conversation: conversationId,
+      role: "user",
+      content: message,
+    } as any)
+  );
+
+  // Every push runs in the background: h3 holds the first write until send()
+  // has handed the stream to the response.
+  const sse = createEventStream(event);
+  const meta = JSON.stringify({ type: "meta", conversationId, route: decision.route });
+
+  // ── answer / cached: one delta and done, no model ─────────────────────────
+  if (free) {
+    const out =
+      decision.route === "answer"
+        ? recordsAnswer(decision.why, found.answers, found.passages)
+        : { text: cachedRow?.answer ?? "", citations: (cachedRow?.citations ?? []) as RecordsCitation[] };
+    // In the background like a model turn: h3's stream cannot close before
+    // send() hands it to the response.
+    (async () => {
+      try {
+        await sse.push(meta);
+        await sse.push(JSON.stringify({ type: "delta", text: out.text }));
+        await directus.request(
+          createItem("ai_messages", {
+            organization: orgId,
+            conversation: conversationId,
+            role: "assistant",
+            content: out.text,
+            model,
+            input_tokens: 0,
+            output_tokens: 0,
+          } as any)
+        );
+        await recordFreeTurn({ orgId, userId, feature: "chat", route: decision.route });
+        await sse.push(
+          JSON.stringify({
+            type: "done",
+            credits: 0,
+            balanceCredits,
+            route: decision.route,
+            source: "records",
+            citations: out.citations,
+          })
+        );
+      } catch (err: any) {
+        console.error("AI chat (records) failed:", err?.message || err);
+        await sse.push(JSON.stringify({ type: "error", message: "That didn't work. Try again in a moment." }));
+      } finally {
+        await sse.close();
+      }
+    })();
+    return sse.send();
   }
+
+  // ── compose / reason: the model ──────────────────────────────────────────
+  // Lexical first: a strong term match is the passage block as it is; only a
+  // weak one pays for an embedding search (Voyage), and only on reason.
+  const lexicalTop = found.passages.reduce((m, p) => Math.max(m, p.score), 0);
+  // Switching "documents" off keeps the community's records out of the prompt too.
+  const recordsSection = allow("documents") ? recordsBlock(found.answers, found.passages) : null;
+  let ragBlock: string | null = null;
+  if (decision.route === "reason" && lexicalTop < ROUTE_LEXICAL_FLOOR && isRagConfigured() && allow("documents")) {
+    try {
+      // Cap RAG so a slow embed/retrieval can never wedge the turn — degrade to a
+      // plain answer after RAG_BUDGET_MS. (Voyage also self-aborts at 6s.)
+      const RAG_BUDGET_MS = 4500;
+      const rag = await Promise.race([
+        // Compose access is admin / board / manager: all of them read both tiers.
+        retrieveRagContext(orgId, message, userId, ["owners", "board"]),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), RAG_BUDGET_MS)),
+      ]);
+      ragBlock = rag?.block ?? null;
+    } catch (err: any) {
+      console.warn("RAG retrieval failed (continuing without):", err?.message || err);
+    }
+  }
+  const citations: RecordsCitation[] = [...answerCitations(found.answers), ...passageCitations(found.passages)];
+
+  // History: the last turns whole, older ones clipped, records answers one line.
+  const history = clipHistory(stored);
 
   // Compose the user turn, appending a compact page-context hint when present.
   // The entity-specific hint is dropped when the user excluded "entity"; a plain
@@ -190,9 +312,9 @@ export default defineEventHandler(async (event) => {
     userText += `\n\n[The user is currently viewing: ${where}${ent}${sum}]`;
   }
 
-  // System = stable chat prompt + cacheable org-context block (breakpoint on the
-  // last block caches both across the conversation's turns; 5-min TTL). The org
-  // block is skipped when the user toggled "organization" off.
+  // System = stable chat prompt + the community's profile, cached (the
+  // breakpoint on the profile caches both across the conversation's turns).
+  // Everything about THIS question follows the breakpoint, uncached.
   const systemInput: SystemBlock[] = [
     { text: chatSystemPrompt({ orgName, actorLabel: actorLabelFor(actors), canPropose: actionsEnabled }) },
   ];
@@ -200,8 +322,7 @@ export default defineEventHandler(async (event) => {
     const orgContext = await getOrgContextCached(orgId);
     systemInput.push({ text: orgContext, cache: true });
   }
-  // Trailing, query-specific RAG passages — placed AFTER the cached prefix so the
-  // org-context cache breakpoint still applies; this block itself is not cached.
+  if (recordsSection) systemInput.push({ text: recordsSection });
   if (ragBlock) systemInput.push({ text: ragBlock });
 
   // Entity focus dossier — when the user is looking at a specific record (member,
@@ -223,19 +344,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const messages = [...history, { role: "user" as const, content: userText }];
-
-  // Persist the user turn up front so it survives a mid-stream failure.
-  await directus.request(
-    createItem("ai_messages", {
-      organization: orgId,
-      conversation: conversationId,
-      role: "user",
-      content: message,
-    } as any)
-  );
-
-  const sse = createEventStream(event);
-  await sse.push(JSON.stringify({ type: "meta", conversationId }));
+  const maxTokens = decision.route === "compose" ? COMPOSE_MAX_TOKENS : 1500;
 
   // Stream in the background; return the SSE response immediately.
   (async () => {
@@ -251,9 +360,9 @@ export default defineEventHandler(async (event) => {
 
     // Stream one turn, forwarding text deltas to the client; returns finalMessage.
     const streamTurn = async (turnMessages: any[]) => {
-      const stream = llm.stream({
+      const stream = llm!.stream({
         model,
-        maxTokens: 1500,
+        maxTokens,
         system: systemInput,
         messages: turnMessages,
         thinking: !isFast,
@@ -270,6 +379,7 @@ export default defineEventHandler(async (event) => {
     };
 
     try {
+      await sse.push(meta);
       // Round 1 — the model may answer, or call tools (stop_reason "tool_use").
       const final1 = await streamTurn(messages);
       addUsage(final1.usage);
@@ -346,9 +456,30 @@ export default defineEventHandler(async (event) => {
         usage: usageAcc,
         model,
         feature: "chat",
+        route: decision.route,
       });
+      if (decision.route === "compose" && cacheable && full.trim()) {
+        await storeAnswerCache({
+          orgId,
+          surface: "assistant",
+          tiers,
+          hash,
+          existingId: cachedRow?.id,
+          sources: sourcesOf(found.passages),
+          answer: full.trim(),
+          citations,
+        });
+      }
       await sse.push(
-        JSON.stringify({ type: "done", credits: charge.credits, balanceCredits: charge.balanceCredits, stop: finalStop })
+        JSON.stringify({
+          type: "done",
+          credits: charge.credits,
+          balanceCredits: charge.balanceCredits,
+          stop: finalStop,
+          route: decision.route,
+          source: "model",
+          ...(decision.route === "compose" ? { citations } : {}),
+        })
       );
     } catch (err: any) {
       console.error("AI chat failed:", err?.message || err);
