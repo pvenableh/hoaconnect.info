@@ -601,7 +601,11 @@ every key but `charge_ids*`).
   entry's cents, the schedule's fund, `metadata.paid_ahead` = the intent id),
   and returns the payer's charge ids. The booking then runs as today with
   `chargeIds` = the ticked ids **plus** those (planPayment, D-60): the new
-  charges are paid in full and the receipt lists them.
+  charges are paid in full and the receipt lists them. The months are posted
+  before the transaction row is written, and their ids join its
+  `metadata.charge_ids` (`withChargeIds`), so the payment history and a
+  charge's page find the payment that paid each month (found in the live walk:
+  without them each month listed as a second, offline-paid row).
 - An **abandoned** sheet (no confirm), a **declined card** and a **bank
   payment that fails while clearing** never reach `succeeded`: nothing is
   posted, nothing is removed.

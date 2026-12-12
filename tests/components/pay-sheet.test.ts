@@ -25,6 +25,9 @@ vi.stubGlobal("useRoute", () => ({ params: { slug: "demo" } }));
 vi.stubGlobal("useActiveHoa", () => ({ activeHoa: { value: { slug: "demo" } } }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("stripePublicKeyFor", () => "pk_test_x");
+// useSelectedOrg's memberships, which the sheet reads for the community's name.
+const memberships = ref<any[]>([{ organization: { id: "org1", name: "Maple Court HOA" } }]);
+vi.stubGlobal("useNuxtData", () => ({ data: memberships }));
 
 const DAY = (offset: number) => {
   const d = new Date();
@@ -170,7 +173,8 @@ describe("ticks drive the total", () => {
   it("ticks what is due, not what is coming up, and says the quote's total", async () => {
     const w = await open();
     expect(w.findAll("[data-testid=pay-bill]").map((b) => b.attributes("aria-checked"))).toEqual(["true", "true", "false"]);
-    expect(w.find(".desc").text()).toBe("2 bills · $650.00 due");
+    // The community's name first, then what is due.
+    expect(w.find(".desc").text()).toBe("Maple Court HOA · 2 bills · $650.00 due");
     expect(payButton(w).text()).toBe("Pay $653.00");
     expect(payButton(w).attributes("disabled")).toBeUndefined();
     expect(w.text()).toContain("$3.00 fee · Lowest fee");

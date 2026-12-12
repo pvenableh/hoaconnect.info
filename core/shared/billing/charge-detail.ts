@@ -162,6 +162,17 @@ export function bookedMetadata(md: Record<string, string> | null | undefined): R
   return out;
 }
 
+/**
+ * A booked metadata object with more charges in its `charge_ids`: the months a
+ * pay-ahead payment made as it cleared (spec-payments-owner §2.9.2), so every
+ * reader of `charge_ids` finds the payment that paid them.
+ */
+export function withChargeIds(md: Record<string, string>, extra: readonly string[]): Record<string, string> {
+  if (!extra.length) return md;
+  const ids = [...new Set([...parseChargeIds(md.charge_ids), ...extra.map(String)])];
+  return { ...md, charge_ids: ids.join(",") };
+}
+
 /** A JSON field, tolerating a string. */
 function metadataOf(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === "object") return raw as Record<string, unknown>;
