@@ -106,7 +106,7 @@ const calls: Record<string, () => Promise<any>> = {
   "payments/[id] edit": () => handlers.edit!(ev({ params: { id: T }, body: { orgId: ORG, notes: "x" } })),
   "assessment publish": () =>
     handlers.publish!(
-      ev({ body: { orgId: ORG, key: uuid(960), purpose: "Roof", totalAmount: 1000, method: "equal", installments: [{ dueDate: "2027-01-01", share: 1 }], fund: { name: "Roof fund" } } })
+      ev({ body: { orgId: ORG, key: uuid(960), purpose: "Roof", totalAmount: 1000, split_method: "equal", co_owner_split: "primary", installments: [{ dueDate: "2027-01-01", share: 1 }], fund: { name: "Roof fund" } } })
     ),
 };
 const refused = { statusCode: 409, data: { reason: "quickbooks_leads" } };

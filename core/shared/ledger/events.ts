@@ -348,6 +348,15 @@ const CATALOGUE = [
     note: "The billing worker generated dues, applied late fees, ran autopay and sent reminders.",
   },
   {
+    key: "collection_rules_changed",
+    label: "Collection rules changed",
+    icon: "alarm-clock",
+    category: "money",
+    // Owners are billed by these, so the change is part of their record.
+    defaultVisibility: "owners",
+    note: "The late fee or grace period the community charges by was changed.",
+  },
+  {
     key: "fund_opened",
     label: "Fund opened",
     icon: "piggy-bank",

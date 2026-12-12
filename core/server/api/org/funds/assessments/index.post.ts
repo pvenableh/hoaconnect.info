@@ -1,7 +1,7 @@
 /**
  * POST /api/org/funds/assessments — publish a special assessment
  * (docs/spec-funds.md §4, Q8). Admins only. Body: { orgId, key, purpose,
- * totalAmount, method, installments, fund: { id } | { name, project? } }.
+ * totalAmount, split_method, co_owner_split?, installments, fund: { id } | { name, project? } }.
  *
  * The fund is an open `special_assessment` fund of the community, or a new one
  * (kind special_assessment, target = the total). Anything else is refused with

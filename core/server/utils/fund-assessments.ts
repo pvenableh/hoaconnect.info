@@ -8,6 +8,7 @@ import { z } from "zod";
 import { planAssessment } from "#core/shared/funds/assessment";
 import type { BillableLink } from "#core/shared/billing/engine";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { deskFieldsOn } from "#core/shared/billing/desk-fields";
 
 const id = z.string().uuid("That isn't a valid id.");
 
@@ -15,7 +16,8 @@ const planFields = {
   orgId: z.string().min(1, "orgId is required"),
   purpose: z.string().trim().min(1, "Say what the assessment is for.").max(200, "Keep the purpose to 200 characters."),
   totalAmount: z.number({ message: "Use a number." }).finite().positive("Use a total over zero.").max(100_000_000),
-  method: z.enum(["equal", "per_unit_rate", "ownership_pct"], { message: "Pick a split method." }),
+  split_method: z.enum(["equal", "unit_rate", "percent_interest"], { message: "Pick a split method." }),
+  co_owner_split: z.enum(["primary", "ownership"], { message: "Say who pays when a home has two owners." }).default("primary"),
   installments: z
     .array(
       z
@@ -52,7 +54,7 @@ export const publishAssessmentBody = z
   .refine((b) => wholeCents(b.totalAmount), { message: centsMessage, path: ["totalAmount"] });
 
 export type PublishAssessmentBody = z.infer<typeof publishAssessmentBody>;
-type PlanInput = Pick<PublishAssessmentBody, "totalAmount" | "method" | "installments">;
+type PlanInput = Pick<PublishAssessmentBody, "totalAmount" | "split_method" | "co_owner_split" | "installments">;
 
 const idOf = (v: unknown): string | null => (v == null ? null : typeof v === "object" ? String((v as any).id ?? "") || null : String(v));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -61,7 +63,12 @@ const today = () => new Date().toISOString().slice(0, 10);
 function assessmentSpecs(orgId: string, extra: Record<string, any>) {
   const org = { organization: { _eq: orgId } };
   return {
-    units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number", "voting_weight", "status"], limit: -1 },
+    units: {
+      collection: "hoa_units",
+      filter: org,
+      fields: ["id", "unit_number", "voting_weight", "status", ...(deskFieldsOn() ? ["dues_rate"] : [])],
+      limit: -1,
+    },
     links: {
       collection: "hoa_member_units",
       filter: { unit_id: { organization: { _eq: orgId } } },
@@ -87,9 +94,10 @@ export async function readAssessmentRowsWithLead(orgId: string, extra: Record<st
 /**
  * The plan, from the rows read. Units that are not active, links that are
  * archived or ended, and members that are not active in the community are left
- * out. Under ownership_pct a unit weighs by its `voting_weight` (the
- * percentage interest the declaration states); per_unit_rate weighs equally,
- * as units carry no rate field yet (the billing worker does the same).
+ * out. `percent_interest` weighs a unit by its `voting_weight` (the percentage
+ * interest the declaration states) and refuses with 422 naming the units that
+ * lack one. `unit_rate` weighs by `dues_rate`; until that field exists every
+ * unit weighs the same, as before (the billing worker does the same).
  */
 export function buildPlan(rows: Record<string, any[]>, input: PlanInput) {
   const members = new Map(rows.members!.map((m) => [m.id as string, m]));
@@ -110,17 +118,27 @@ export function buildPlan(rows: Record<string, any[]>, input: PlanInput) {
 
   const plan = planAssessment({
     totalCents: assessmentCents(input.totalAmount),
-    method: input.method,
+    splitMethod: input.split_method,
+    coOwnerSplit: input.co_owner_split,
     units: units.map((u) => ({
       unitId: u.id,
+      label: String(u.unit_number ?? ""),
       links: links.filter((l) => l.unit === u.id),
-      rate: null,
+      duesRateCents: !deskFieldsOn() ? 100 : u.dues_rate == null ? null : Math.round(Number(u.dues_rate) * 100),
       percentageInterest: u.voting_weight == null ? null : Number(u.voting_weight),
     })),
     installments: input.installments.map((i) => ({ dueDate: i.dueDate, share: i.share })),
   });
 
   const unitNumber = new Map(units.map((u) => [u.id as string, String(u.unit_number ?? "")]));
+  if (plan.refused) {
+    const names = plan.refused.unitIds.map((id) => unitNumber.get(id) || id).join(", ");
+    throw createError({
+      statusCode: 422,
+      message: `Add a percentage interest to every home first. Missing: Unit ${names}.`,
+      data: { reason: plan.refused.reason, units: names },
+    });
+  }
   const memberName = (mid: string) => {
     const m = members.get(mid);
     return [m?.first_name, m?.last_name].filter(Boolean).join(" ") || "Member";
@@ -131,6 +149,7 @@ export function buildPlan(rows: Record<string, any[]>, input: PlanInput) {
     charges: plan.charges.map((c) => ({ ...c, unitNumber: unitNumber.get(c.unitId) ?? "", memberName: memberName(c.memberId) })),
     perUnit: plan.perUnit.map((p) => ({ ...p, unitNumber: unitNumber.get(p.unitId) ?? "" })),
     unbilledUnits: plan.unbilledUnits.map((unitId) => ({ unitId, unitNumber: unitNumber.get(unitId) ?? "" })),
+    noRateUnits: plan.noRateUnits.map((unitId) => ({ unitId, unitNumber: unitNumber.get(unitId) ?? "" })),
     installments: input.installments.map((i) => ({ dueDate: i.dueDate, share: i.share })),
   };
 }

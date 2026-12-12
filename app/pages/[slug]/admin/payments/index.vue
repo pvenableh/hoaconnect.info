@@ -21,8 +21,7 @@ definePageMeta({
 const { isAdminOfCurrentDomain: canWrite } = useCurrentDomainAccess();
 
 const { selectedOrgId } = await useSelectedOrg();
-// Reads come from the server (admin or money:read); writes stay admin-only.
-const { update: updateSchedule } = useDirectusItems<PaymentSchedule>("payment_schedules");
+// Reads and writes go through the server (money:read to read; schedule writes money:bill).
 const money = useMoneyReads();
 const { list: listMembers } = useDirectusItems<HoaMember>("hoa_members");
 const { get: getOrganization } = useDirectusItems<HoaOrganization>("hoa_organizations");
@@ -224,10 +223,10 @@ const onSaved = async (kind: "charge" | "schedule") => {
 const setScheduleStatus = async (s: PaymentSchedule, status: PaymentSchedule["status"]) => {
   if (quickbooksLeads.value) return;
   try {
-    await updateSchedule(s.id, { status } as Partial<PaymentSchedule>);
+    await $fetch(`/api/org/money/schedules/${s.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, status } });
     await refreshSchedules();
   } catch (e: any) {
-    toast.error(e?.message || "Failed to update schedule");
+    toast.error(e?.data?.message || e?.message || "Failed to update schedule");
   }
 };
 

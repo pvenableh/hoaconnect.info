@@ -238,6 +238,10 @@ export const REMOVED_ADMIN_RULES: readonly { collection: string; action: string 
   // none of that was recorded. Teams themselves keep their writes.
   ...CREATE_AND_UPDATE("hoa_team_members"),
   { collection: "hoa_team_members", action: "delete" },
+  // Schedules (package 4.1, docs/spec-payments-desk.md §3.4): made, paused and
+  // changed through /api/org/money/schedules, which holds the QuickBooks lock.
+  ...CREATE_AND_UPDATE("payment_schedules"),
+  { collection: "payment_schedules", action: "delete" },
 ];
 
 export const isRemovedAdminRule = (collection: string, action: string) =>

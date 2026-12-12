@@ -123,7 +123,7 @@ beforeEach(() => {
   counter = 100;
 });
 
-const PLAN = { purpose: "Roof replacement", totalAmount: 1000.01, method: "equal", installments: [{ dueDate: "2027-01-15" }] };
+const PLAN = { purpose: "Roof replacement", totalAmount: 1000.01, split_method: "equal", co_owner_split: "primary", installments: [{ dueDate: "2027-01-15" }] };
 const prev = (extra: Record<string, unknown> = {}) => preview(ev({ body: { orgId: ORG, ...PLAN, ...extra } }));
 const pub = (extra: Record<string, unknown> = {}) => publish(ev({ body: { orgId: ORG, ...PLAN, key: KEY, fund: { name: "Roof" }, ...extra } }));
 const status = async (p: Promise<any>) => p.then(() => 200, (e) => e.statusCode ?? 500);
@@ -132,14 +132,14 @@ const lineOf = (c: any) => [c.unit ?? c.unitId, c.member ?? c.memberId, c.due_da
 
 describe("preview equals publish", () => {
   it.each([
-    ["equal", PLAN.installments],
-    ["ownership_pct", [{ dueDate: "2027-01-15", share: 1 }, { dueDate: "2027-02-15", share: 2 }]],
-    ["per_unit_rate", [{ dueDate: "2027-03-01" }, { dueDate: "2027-04-01" }, { dueDate: "2027-05-01" }]],
-  ])("%s: the same lines and the same cents", async (method, installments) => {
-    const p = await prev({ method, installments });
+    ["equal", "primary", PLAN.installments],
+    ["percent_interest", "ownership", [{ dueDate: "2027-01-15", share: 1 }, { dueDate: "2027-02-15", share: 2 }]],
+    ["unit_rate", "primary", [{ dueDate: "2027-03-01" }, { dueDate: "2027-04-01" }, { dueDate: "2027-05-01" }]],
+  ])("%s / %s: the same lines and the same cents", async (split_method, co_owner_split, installments) => {
+    const p = await prev({ split_method, co_owner_split, installments });
     const before = state.writes.length;
     expect(before).toBe(0); // the preview wrote nothing
-    const r = await pub({ method, installments });
+    const r = await pub({ split_method, co_owner_split, installments });
     expect(written().map(lineOf)).toEqual(p.plan.charges.map(lineOf));
     expect(r.created).toBe(p.plan.charges.length);
     expect(written().reduce((s, c) => s + Math.round(c.amount * 100), 0)).toBe(p.plan.totalCents);
@@ -148,11 +148,30 @@ describe("preview equals publish", () => {
   });
 
   it("bills owners only, splits a shared unit by ownership, and lists the unit with no owner as unbilled", async () => {
-    const p = await prev({ method: "ownership_pct" });
+    const p = await prev({ split_method: "percent_interest", co_owner_split: "ownership" });
     expect(p.plan.unbilledUnits.map((u: any) => u.unitNumber).sort()).toEqual(["103", "104"]);
     const u1 = p.plan.charges.filter((c: any) => c.unitId === "u1");
     expect(u1.map((c: any) => c.memberId)).toEqual(["m-ann", "m-bob"]);
     expect(u1.reduce((s: number, c: any) => s + c.amountCents, 0)).toBe(p.plan.perUnit.find((x: any) => x.unitId === "u1").cents);
+  });
+
+  it("refuses a percentage interest split while a billed home has none, naming it", async () => {
+    state.db.hoa_units[0].voting_weight = null;
+    await expect(prev({ split_method: "percent_interest" })).rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining("Unit 101") });
+    await expect(pub({ split_method: "percent_interest" })).rejects.toMatchObject({ statusCode: 422 });
+    expect(state.writes).toEqual([]);
+  });
+
+  it("weighs by dues rate once the field is there, leaving out and listing a home with none", async () => {
+    vi.stubEnv("DESK_FIELDS", "1");
+    try {
+      state.db.hoa_units[0].dues_rate = "300.00";
+      const p = await prev({ split_method: "unit_rate" });
+      expect(p.plan.perUnit.map((u: any) => [u.unitNumber, u.cents])).toEqual([["101", 100001]]);
+      expect(p.plan.noRateUnits.map((u: any) => u.unitNumber)).toEqual(["102"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("is admin-only in both routes", async () => {
@@ -243,7 +262,7 @@ describe("publish", () => {
 
 describe("the ledger entry", () => {
   it("is for owners and names no household, unit or member", async () => {
-    await pub({ method: "ownership_pct", installments: [{ dueDate: "2027-01-15" }] });
+    await pub({ split_method: "percent_interest", co_owner_split: "ownership", installments: [{ dueDate: "2027-01-15" }] });
     expect(state.ledger).toHaveLength(1);
     const entry = state.ledger[0];
     expect(entry).toMatchObject({ event_type: "special_assessment_published", visibility: "owners", organization: ORG });
@@ -258,7 +277,7 @@ describe("the ledger entry", () => {
     expect(state.ledger[0].summary).toContain("$500.01 per unit");
     state.db = seed();
     state.ledger = [];
-    await pub({ method: "ownership_pct", key: U(901), fund: { name: "Roof 2" } });
+    await pub({ split_method: "percent_interest", co_owner_split: "ownership", key: U(901), fund: { name: "Roof 2" } });
     expect(state.ledger[0].summary).toMatch(/\$[\d,.]+ to \$[\d,.]+ per unit/);
     state.db = seed();
     state.failLedger = true;

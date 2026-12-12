@@ -76,6 +76,7 @@ export const STORAGE_TREE: StorageNode[] = [
       { key: "records/pages", name: "Pages" },
       { key: "records/meetings", name: "Meetings" },
       { key: "records/financial-reports", name: "Financial reports" },
+      { key: "records/opening", name: "Opening balances" },
     ],
   },
 ];

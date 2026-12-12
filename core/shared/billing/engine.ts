@@ -1,5 +1,15 @@
 import { planAutopay, type AutopayHistory, type AutopayRun } from "./autopay";
 import { LATE_FEE_DEFAULTS } from "./late-fee-defaults";
+import {
+  fundShares,
+  ownerShares,
+  splitOf,
+  unitAmounts,
+  type SplitRefusal,
+  type SplitUnit,
+} from "./split";
+
+export { responsibleLink } from "./split";
 
 /**
  * Billing engine — pure. No Directus, no clock, no Stripe.
@@ -32,7 +42,13 @@ export interface ScheduleLike {
   amount: number;
   frequency: "monthly" | "quarterly" | "annually";
   cadence?: Cadence | null;
+  /** The old name for the split (split.ts `LEGACY`); read only while `split_method` is absent. */
   amount_source?: AmountSource | null;
+  split_method?: string | null;
+  co_owner_split?: string | null;
+  /** The wizard's set of per-fund schedules; a `unit_rate` group divides each unit's rate by `fund_share_bps`. */
+  schedule_group?: string | null;
+  fund_share_bps?: number | null;
   audience?: Record<string, any> | null;
   generate_days_ahead?: number | null;
   start_date: string;
@@ -84,9 +100,25 @@ export interface ChargeDraft {
   source_id: string;
 }
 
+/** A unit as the split reads it (the links come from the `links` argument). */
+export type UnitFacts = Omit<SplitUnit, "links">;
+
+/** One schedule of a group, in the group's order. */
+export interface GroupShare {
+  scheduleId: string;
+  fundId: string | null;
+  bps: number;
+}
+
 export interface ChargesOpts {
   /** Keys of charges that already exist; drafts with these keys are dropped. */
   existingKeys?: Set<string> | Iterable<string>;
+  /** The community's units: names, dues rates and percentage interest. */
+  units?: readonly UnitFacts[];
+  /** The schedule's group (`scheduleGroupOf`); absent or one entry: no fund division. */
+  group?: readonly GroupShare[];
+  /** A unit left out (`unit_rate` with no rate) or a whole period refused (`percent_interest` with no weight). */
+  onSkip?: (refusal: SplitRefusal, periodKey: string, refused: boolean) => void;
 }
 
 export interface ChargeLike {
@@ -380,19 +412,6 @@ function prorationFor(l: BillableLink, p: Period): { fraction: number; prorated:
   return { fraction: covered / total, prorated: true };
 }
 
-/** Under fixed / per_unit_rate the unit's primary-unit owner pays; else the earliest owner. */
-export function responsibleLink(links: BillableLink[]): BillableLink {
-  return [...links].sort((a, b) => {
-    const pa = a.is_primary_unit ? 0 : 1;
-    const pb = b.is_primary_unit ? 0 : 1;
-    if (pa !== pb) return pa - pb;
-    const sa = a.start_date ?? "";
-    const sb = b.start_date ?? "";
-    if (sa !== sb) return sa < sb ? -1 : 1;
-    return a.member < b.member ? -1 : a.member > b.member ? 1 : 0;
-  })[0]!;
-}
-
 /**
  * Split `totalCents` across links by ownership percentage. Equal shares when
  * any percentage is missing. Rounding remainder goes to the first link so the
@@ -408,6 +427,27 @@ export function splitCents(totalCents: number, links: BillableLink[]): number[] 
   return shares;
 }
 
+/**
+ * The group a schedule belongs to, as the split reads it: every sibling,
+ * paused ones included (their cut is still theirs), in id order. Undefined for
+ * a schedule with no group.
+ */
+export function scheduleGroupOf(
+  schedule: { schedule_group?: string | null },
+  all: ReadonlyArray<{ id: string; schedule_group?: string | null; fund?: unknown; fund_share_bps?: number | null }>,
+): GroupShare[] | undefined {
+  if (!schedule.schedule_group) return undefined;
+  return all
+    .filter((s) => s.schedule_group === schedule.schedule_group)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((s) => ({ scheduleId: s.id, fundId: idOfRef(s.fund), bps: Number(s.fund_share_bps ?? 0) }));
+}
+
+/** Whether a schedule makes one charge per co-owner (its charge keys then carry the member). */
+export function splitsByOwner(schedule: Parameters<typeof splitOf>[0]): boolean {
+  return splitOf(schedule).coOwner === "ownership";
+}
+
 export function chargesDueForPeriod(
   schedule: ScheduleLike,
   links: BillableLink[],
@@ -416,8 +456,13 @@ export function chargesDueForPeriod(
 ): ChargeDraft[] {
   if (schedule.status && schedule.status !== "active") return [];
   const existing = opts.existingKeys instanceof Set ? opts.existingKeys : new Set(opts.existingKeys ?? []);
-  const source = schedule.amount_source ?? "fixed";
+  const split = splitOf(schedule);
+  // A row not yet rewritten billed `per_unit_rate` as the amount per unit (no unit carried a rate).
+  const method = split.legacy && split.method === "unit_rate" ? "equal" : split.method;
   const baseCents = cents(Number(schedule.amount) || 0);
+  const months = CADENCE_MONTHS[cadenceOf(schedule)];
+  const facts = new Map((opts.units ?? []).map((u) => [u.unitId, u]));
+  const shareAt = opts.group?.findIndex((g) => g.scheduleId === schedule.id) ?? -1;
   const out: ChargeDraft[] = [];
 
   const byUnit = new Map<string, BillableLink[]>();
@@ -434,6 +479,8 @@ export function chargesDueForPeriod(
       const key = chargeKey(schedule.id, l.unit, p.key, member);
       if (existing.has(key)) return null;
       const { fraction, prorated } = prorationFor(l, p);
+      const amount = Math.round(amountCents * fraction);
+      if (amount <= 0) return null;
       return {
         key,
         schedule: schedule.id,
@@ -443,7 +490,7 @@ export function chargesDueForPeriod(
         period_start: p.start,
         period_end: p.end,
         due_date: p.due,
-        amount: fromCents(Math.round(amountCents * fraction)),
+        amount: fromCents(amount),
         prorated,
         title,
         request_type: "monthly_dues",
@@ -452,23 +499,31 @@ export function chargesDueForPeriod(
       };
     };
 
-    for (const [, unitLinks] of byUnit) {
-      const active = unitLinks.filter((l) => activeIn(l, p));
-      if (active.length === 0) continue;
+    const active: SplitUnit[] = [];
+    for (const [unitId, unitLinks] of byUnit) {
+      const now = unitLinks.filter((l) => activeIn(l, p));
+      if (!now.length) continue;
+      const u = facts.get(unitId);
+      active.push({ unitId, label: u?.label ?? unitId, duesRateCents: u?.duesRateCents ?? null, weight: u?.weight ?? null, links: now });
+    }
+    if (!active.length) continue;
 
-      if (source === "ownership_pct") {
-        const shares = splitCents(baseCents, active);
-        active.forEach((l, i) => {
-          const d = draft(l, shares[i]!, l.member);
-          if (d) out.push(d);
-        });
-        continue;
+    const result = unitAmounts(method, baseCents, active, months);
+    if ("refused" in result) {
+      opts.onSkip?.(result.refused, p.key, true);
+      continue;
+    }
+    for (const refusal of result.skipped) opts.onSkip?.(refusal, p.key, false);
+
+    for (const u of active) {
+      let unitCents = result.amounts.get(u.unitId);
+      if (unitCents == null) continue;
+      if (method === "unit_rate" && shareAt >= 0 && opts.group!.length > 1) unitCents = fundShares(unitCents, opts.group!)[shareAt]!;
+      for (const share of ownerShares(unitCents, u.links, split.coOwner)) {
+        const link = u.links.find((l) => l.member === share.memberId)!;
+        const d = draft(link, share.cents, split.coOwner === "ownership" ? share.memberId : undefined);
+        if (d) out.push(d);
       }
-
-      const l = responsibleLink(active);
-      const rate = source === "per_unit_rate" ? Number(l.unit_rate ?? 1) : 1;
-      const d = draft(l, Math.round(baseCents * rate));
-      if (d) out.push(d);
     }
   }
 

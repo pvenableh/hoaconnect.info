@@ -1,0 +1,49 @@
+/**
+ * Fields the HOA Admin policy may not write on rules that stay (package 4.1,
+ * docs/spec-payments-desk.md §3.1): each is written only by a route, on the
+ * app's token, after its own checks. `add` is a field the rule must have.
+ *
+ * Read by the 4.1 script (scripts/lib/desk-fields.ts) and by
+ * scripts/setup-directus-permissions.ts, so a re-run does not reopen them.
+ *
+ * Pure: no Directus.
+ */
+export const ADMIN_SHUT_FIELDS: Readonly<
+  Record<string, Partial<Record<"create" | "update", { shut: readonly string[]; add?: readonly string[] }>>>
+> = {
+  // Dues rates: the dues wizard's route (§4.4).
+  hoa_units: { update: { shut: ["dues_rate"] } },
+  // Collection rules: PATCH /api/org/money/collection-rules (D-47). The start
+  // date: PUT /api/org/money/opening (D-72).
+  hoa_organizations: {
+    update: {
+      add: ["returned_payment_fee"],
+      shut: [
+        "late_fee_enabled",
+        "late_fee_amount",
+        "late_fee_kind",
+        "late_fee_repeat",
+        "late_fee_cap",
+        "payment_grace_period_days",
+        "allocation_order",
+        "late_fee_percent",
+        "interest_enabled",
+        "interest_rate",
+        "interest_rate_history",
+        "collection_rules_preset",
+        "books_start_date",
+      ],
+    },
+  },
+  // Opening balances and the accounting class: routes (D-50, D-72).
+  finance_funds: {
+    create: { shut: ["opening_balance", "opening_balance_date", "accounting_class"] },
+    update: { shut: ["opening_balance", "opening_balance_date", "accounting_class"] },
+  },
+  // Naming a payer, the home, the payout, a refunded fee: routes.
+  payment_transactions: {
+    create: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout"] },
+    update: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout"] },
+  },
+  bank_transactions: { create: { shut: ["payout"] }, update: { shut: ["payout"] } },
+};

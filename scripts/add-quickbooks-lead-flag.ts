@@ -97,7 +97,9 @@ async function main(): Promise<void> {
 
   // 3. The permissions: the HOA Admin policy's payment_schedules update and delete.
   const perms: any[] = (await json(await directusFetch(`/permissions?filter[collection][_eq]=payment_schedules&filter[policy][name][_eq]=HOA Admin&filter[action][_in]=update,delete&fields=id,action,permissions&limit=-1`), "list permissions")).data ?? [];
-  if (perms.length !== 2) throw new Error(`Expected the HOA Admin update and delete permissions, found ${perms.length}`);
+  // None once package 4.1 is applied: schedules are written only by routes.
+  if (perms.length && perms.length !== 2) throw new Error(`Expected the HOA Admin update and delete permissions, found ${perms.length}`);
+  if (!perms.length) console.log("   ⏭️  the HOA Admin policy writes no schedules (package 4.1)");
   for (const p of perms) {
     if (JSON.stringify(p.permissions) === JSON.stringify(NEW_FILTER)) {
       console.log(`   ⏭️  permission ${p.id} (${p.action}) already filters on ${FIELD}`);

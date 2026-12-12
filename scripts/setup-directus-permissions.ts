@@ -28,6 +28,7 @@ import { readRestrictedNow } from "./lib/restricted-members";
 import { MEMBER_MEETING_COLLECTIONS, narrowCommentRule, narrowMemberCommentRule } from "./lib/meeting-audience-perms";
 import { DIRECTORY_FIELDS, MEMBER_REMOVED_SYSTEM_READS, MY_HOUSEHOLD_ROWS, MY_UNIT_ROWS, OWN_MEMBER_ROWS, OWN_RECORD_POLICY, PUBLISHED_DOCUMENTS } from "./lib/member-privacy-perms";
 import { ADMIN_FILE_FIELDS, PLACEMENT_FIELDS, adminWritableFields, fieldsWithout } from "../core/shared/roles/admin-file-fields";
+import { ADMIN_SHUT_FIELDS } from "../core/shared/roles/admin-shut-fields";
 
 // ============================================================================
 // Configuration
@@ -872,6 +873,14 @@ async function directusApi<T>(
   return data.data as T;
 }
 
+/** Every field the collection has now. */
+async function liveFields(collection: string): Promise<string[]> {
+  const rows = await directusApi<{ field: string }[]>(`/fields/${collection}`);
+  const live = (rows ?? []).map((r) => r.field);
+  if (!live.length) throw new Error(`No fields read for ${collection}: refusing to write an empty field list`);
+  return live;
+}
+
 /**
  * The field list for the HOA Admin create and update on a collection with
  * file fields the policy may not write (core/shared/roles/admin-file-fields.ts):
@@ -1650,6 +1659,16 @@ async function setupCollectionPermissions(
   if (roleName === "HOA Admin" && ADMIN_FILE_FIELDS[config.collection]) {
     for (const p of desiredPermissions) {
       if (p.action === "create" || p.action === "update") p.fields = await adminWriteFields(config.collection);
+    }
+  }
+
+  // Fields only a route writes (core/shared/roles/admin-shut-fields.ts).
+  if (roleName === "HOA Admin" && ADMIN_SHUT_FIELDS[config.collection]) {
+    for (const p of desiredPermissions) {
+      const rule = p.action === "create" || p.action === "update" ? ADMIN_SHUT_FIELDS[config.collection]![p.action] : undefined;
+      if (!rule) continue;
+      const fields = Array.isArray(p.fields) && !p.fields.includes("*") ? p.fields : await liveFields(config.collection);
+      p.fields = fieldsWithout([...fields, ...(rule.add ?? [])], rule.shut);
     }
   }
 

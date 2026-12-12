@@ -8,10 +8,8 @@
  *
  * `quickbooks_leads` (read inside the same batch, readBatchWithLead): while
  * QuickBooks leads the community (docs/spec-quickbooks.md Decided 6), the page
- * offers no schedule editing and says why. Schedules are still written from
- * the browser to Directus, so this is not the lock; the billing worker
- * generates nothing while QuickBooks leads, so a schedule that slips through
- * bills nobody until the link is frozen.
+ * offers no schedule editing and says why. The lock itself is on the write
+ * routes (POST here, PATCH [id]).
  */
 import { nextDueDate } from "#core/shared/billing/engine";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";

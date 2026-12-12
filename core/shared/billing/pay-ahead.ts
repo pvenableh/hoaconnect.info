@@ -10,7 +10,7 @@
  * webhook only when the payment succeeds (core/server/utils/pay-ahead.ts);
  * until then they travel in the payment's metadata (`ahead_*`).
  */
-import { chargeKey, chargesDueForPeriod, existingScheduleKeys, scheduleLinks, type BillableLink, type ScheduleChargeRow, type ScheduleLike } from "./engine";
+import { chargeKey, chargesDueForPeriod, existingScheduleKeys, scheduleGroupOf, scheduleLinks, splitsByOwner, type BillableLink, type ScheduleChargeRow, type ScheduleLike, type UnitFacts } from "./engine";
 import { scheduleFundFor } from "./schedule-fund";
 import { STRIPE_METADATA_VALUE_MAX } from "./charge-detail";
 import type { QuoteCharge } from "./quote";
@@ -82,6 +82,8 @@ export interface PlanPayAheadInput {
   links: BillableLink[];
   /** The community's schedule charges with a period in the window (any member): what exists. */
   charges: ScheduleChargeRow[];
+  /** The community's units, for a split by dues rate or percentage interest (engine.ts). */
+  units?: readonly UnitFacts[];
   /** Months already in a pay-ahead payment that is clearing (`aheadKeysOnTheirWay`). */
   onTheirWayKeys?: ReadonlySet<string>;
 }
@@ -90,7 +92,7 @@ export interface PlanPayAheadInput {
 export function planPayAhead(input: PlanPayAheadInput): AheadCharge[] {
   if (!isAheadMonths(input.months)) return [];
   const win = aheadWindow(input.today, input.months);
-  const split = new Set(input.schedules.filter((s) => s.amount_source === "ownership_pct").map((s) => s.id));
+  const split = new Set(input.schedules.filter((s) => splitsByOwner(s)).map((s) => s.id));
   const existingKeys = existingScheduleKeys(input.charges, (sid) => split.has(sid));
   const out: AheadCharge[] = [];
   for (const s of input.schedules) {
@@ -98,7 +100,8 @@ export function planPayAhead(input: PlanPayAheadInput): AheadCharge[] {
     const target = scheduleFundFor(input.orgId, input.funds, s.fund);
     if (!target.ok) continue;
     const schedule: ScheduleLike = { ...s, amount: Number(s.amount), generate_days_ahead: 0 };
-    for (const d of chargesDueForPeriod(schedule, scheduleLinks(s, input.links), win.end, { existingKeys })) {
+    const opts = { existingKeys, units: input.units, group: scheduleGroupOf(s, input.schedules) };
+    for (const d of chargesDueForPeriod(schedule, scheduleLinks(s, input.links), win.end, opts)) {
       if (d.member !== input.memberId || d.period_start < win.start || d.period_start > win.end) continue;
       const matchKey = aheadMatchKey(s.id, d.unit, d.period_start, d.member);
       if (input.onTheirWayKeys?.has(matchKey)) continue;

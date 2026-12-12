@@ -1,31 +1,35 @@
 /**
- * Planning a special assessment (docs/spec-funds.md §5). Pure, in cents. The
- * preview route returns this as is and the publish route writes exactly these
- * charges, so preview always equals publish.
+ * Planning a special assessment (docs/spec-funds.md §5,
+ * docs/spec-payments-desk.md §2). Pure, in cents. The preview route returns
+ * this as is and the publish route writes exactly these charges, so preview
+ * always equals publish. Both splits are billing/split.ts's, as dues are.
  *
  * - `equal`: the same share per unit.
- * - `per_unit_rate`: shares weighted by the unit's rate (missing = 1).
- * - `ownership_pct`: shares weighted by each unit's percentage interest; if
- *   any unit lacks one, every unit gets an equal share. Within a unit the
- *   owners split it by their ownership percentage, as dues do.
- *   Under the other two methods the unit's responsible owner pays it all.
+ * - `unit_rate`: the total weighted by each unit's dues rate; a unit with none
+ *   is left out and listed (`noRateUnits`).
+ * - `percent_interest`: weighted by each unit's percentage interest; if any
+ *   billed unit lacks one the plan refuses (`refused`), because every other
+ *   share would be wrong.
+ * - Within a unit: the responsible owner pays (`primary`), or the current
+ *   owners split it by ownership percentage (`ownership`).
  * - Each member's share is split across installments by `share` (weights);
- *   rounding remainders go to the first unit, owner and installment, so every
- *   level sums to the cent.
+ *   rounding remainders go to the first installment, so every level sums to
+ *   the cent.
  * Units with no owner link cannot be billed: they are left out of the split
  * and listed in `unbilledUnits`.
  */
-import { responsibleLink, splitCents, type BillableLink } from "../billing/engine";
-
-export type AssessMethod = "equal" | "per_unit_rate" | "ownership_pct";
+import { splitCents, type BillableLink } from "../billing/engine";
+import { byUnitLabel, ownerShares, unitAmounts, weightedShares, type CoOwnerSplit, type SplitMethod, type SplitRefusal } from "../billing/split";
 
 export interface AssessUnit {
   unitId: string;
+  /** The unit number: rounding ties go to the first in natural order. */
+  label?: string | null;
   /** The unit's member links; only owners are billed. */
   links: BillableLink[];
-  /** `per_unit_rate` weight. Missing means 1. */
-  rate?: number | null;
-  /** `ownership_pct` weight: the unit's percentage interest. */
+  /** `unit_rate` weight: the unit's dues rate. */
+  duesRateCents?: number | null;
+  /** `percent_interest` weight: the unit's percentage interest. */
   percentageInterest?: number | null;
 }
 
@@ -52,7 +56,8 @@ const owners = (links: BillableLink[]) => links.filter((l) => (l.member_type ?? 
 
 export function planAssessment(input: {
   totalCents: number;
-  method: AssessMethod;
+  splitMethod: SplitMethod;
+  coOwnerSplit: CoOwnerSplit;
   units: AssessUnit[];
   installments: Array<{ dueDate: string; share: number }>;
 }): {
@@ -60,38 +65,48 @@ export function planAssessment(input: {
   perUnit: Array<{ unitId: string; cents: number }>;
   totalCents: number;
   unbilledUnits: string[];
+  noRateUnits: string[];
+  refused: SplitRefusal | null;
 } {
   if (!Number.isInteger(input.totalCents) || input.totalCents <= 0) throw new Error("totalCents must be a positive whole number of cents");
   if (input.installments.length === 0) throw new Error("at least one installment is needed");
   if (input.installments.some((i) => !(i.share > 0))) throw new Error("every installment share must be positive");
 
-  const billable = input.units.filter((u) => owners(u.links).length > 0);
   const unbilledUnits = input.units.filter((u) => owners(u.links).length === 0).map((u) => u.unitId);
-  if (billable.length === 0) return { charges: [], perUnit: [], totalCents: 0, unbilledUnits };
+  let billable = input.units.filter((u) => owners(u.links).length > 0);
+  let noRateUnits: string[] = [];
+  if (input.splitMethod === "unit_rate") {
+    noRateUnits = billable.filter((u) => !(u.duesRateCents != null && u.duesRateCents > 0)).map((u) => u.unitId);
+    billable = billable.filter((u) => !noRateUnits.includes(u.unitId));
+  }
+  const nothing = { charges: [], perUnit: [], totalCents: 0, unbilledUnits, noRateUnits, refused: null };
+  if (billable.length === 0) return nothing;
 
-  const weights =
-    input.method === "equal"
-      ? billable.map(() => 1)
-      : input.method === "per_unit_rate"
-        ? billable.map((u) => (u.rate != null && u.rate > 0 ? u.rate : 1))
-        : billable.map((u) => u.percentageInterest ?? null);
-  const unitShares = byWeights(input.totalCents, weights);
+  const asSplit = billable.map((u) => ({
+    unitId: u.unitId,
+    label: String(u.label ?? u.unitId),
+    duesRateCents: u.duesRateCents ?? null,
+    weight: u.percentageInterest ?? null,
+    links: u.links,
+  }));
+  let shareOf: Map<string, number>;
+  if (input.splitMethod === "percent_interest") {
+    const result = unitAmounts("percent_interest", input.totalCents, asSplit, 1);
+    if ("refused" in result) return { ...nothing, refused: result.refused };
+    shareOf = result.amounts;
+  } else {
+    const sorted = [...asSplit].sort(byUnitLabel);
+    const shares = weightedShares(input.totalCents, sorted.map((u) => (input.splitMethod === "unit_rate" ? u.duesRateCents! : 1)));
+    shareOf = new Map(sorted.map((u, i) => [u.unitId, shares[i]!]));
+  }
+
   const installmentWeights = input.installments.map((i) => i.share);
-
   const charges: AssessChargeDraft[] = [];
   const perUnit: Array<{ unitId: string; cents: number }> = [];
-  billable.forEach((u, i) => {
-    const unitCents = unitShares[i]!;
+  for (const u of billable) {
+    const unitCents = shareOf.get(u.unitId)!;
     perUnit.push({ unitId: u.unitId, cents: unitCents });
-    const ownerLinks = owners(u.links);
-    const members =
-      input.method === "ownership_pct"
-        ? (() => {
-            const shares = splitCents(unitCents, ownerLinks);
-            return ownerLinks.map((l, k) => ({ memberId: l.member, cents: shares[k]! }));
-          })()
-        : [{ memberId: responsibleLink(ownerLinks).member, cents: unitCents }];
-    for (const m of members) {
+    for (const m of ownerShares(unitCents, u.links, input.coOwnerSplit)) {
       const parts = byWeights(m.cents, installmentWeights);
       parts.forEach((amountCents, k) => {
         if (amountCents <= 0) return;
@@ -105,7 +120,7 @@ export function planAssessment(input: {
         });
       });
     }
-  });
+  }
 
-  return { charges, perUnit, totalCents: charges.reduce((s, c) => s + c.amountCents, 0), unbilledUnits };
+  return { charges, perUnit, totalCents: charges.reduce((s, c) => s + c.amountCents, 0), unbilledUnits, noRateUnits, refused: null };
 }

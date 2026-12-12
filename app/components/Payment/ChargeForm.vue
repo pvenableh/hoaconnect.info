@@ -4,17 +4,16 @@
   schedule that bills on its own. Admin-only: the page mounts it only for
   `canWrite`, and Directus refuses the write to anyone else.
 
-  A one-off charge goes through POST /api/org/money/charges, which checks the
-  fund on the server (docs/spec-funds.md Q7); a schedule stays on the SDK with
-  its fund, and the billing worker refuses a closed one. A late fee always
-  lands in Operating, so it shows no fund.
+  A one-off charge goes through POST /api/org/money/charges and a schedule
+  through POST /api/org/money/schedules; both check the fund on the server
+  (docs/spec-funds.md Q7). A late fee always lands in Operating, so it shows no
+  fund.
 
   Edit is not offered for charges yet; when it is, it opens this form filled in.
 
   While QuickBooks leads (`quickbooksLeads`; docs/spec-quickbooks.md Decided 6)
-  the form makes nothing: the server refuses a one-off charge (409
-  `quickbooks_leads`), and a schedule, which goes straight to Directus, is not
-  offered at all. One plain line says why.
+  the form makes nothing: the server refuses both (409 `quickbooks_leads`) and
+  one plain line says why.
 -->
 <script setup lang="ts">
 import type { PaymentRequest, PaymentSchedule, HoaMember } from "#core/types/directus";
@@ -28,8 +27,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ saved: [kind: "charge" | "schedule"]; cancel: [] }>();
-
-const { create: createSchedule } = useDirectusItems<PaymentSchedule>("payment_schedules");
 
 const recurring = ref(false);
 const saving = ref(false);
@@ -45,6 +42,9 @@ const blank = () => ({
   fund: "",
 });
 const form = ref(blank());
+// One key per schedule being written: a double submit or a retry makes it once.
+const clientKey = ref(crypto.randomUUID());
+const CADENCE = { monthly: "monthly", quarterly: "quarterly", annually: "annual" } as const;
 
 const reset = () => {
   form.value = blank();
@@ -74,17 +74,23 @@ const save = async () => {
   saving.value = true;
   try {
     if (recurring.value) {
-      await createSchedule({
-        organization: props.orgId,
-        member: form.value.memberId,
-        title: form.value.title.trim(),
-        amount: form.value.amount,
-        frequency: form.value.frequency,
-        start_date: form.value.start_date,
-        next_payment_date: form.value.start_date,
-        fund: form.value.fund || null,
-        status: "active",
-      } as Partial<PaymentSchedule>);
+      await $fetch("/api/org/money/schedules", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          clientKey: clientKey.value,
+          group: {
+            title: form.value.title.trim(),
+            who: { member: form.value.memberId },
+            split_method: "equal",
+            co_owner_split: "primary",
+            cadence: CADENCE[form.value.frequency],
+            start_date: form.value.start_date,
+            funds: [{ fundId: form.value.fund || null, amount: form.value.amount }],
+          },
+        },
+      });
+      clientKey.value = crypto.randomUUID();
       toast.success("Recurring charge created");
       emit("saved", "schedule");
     } else {
