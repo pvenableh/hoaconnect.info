@@ -1619,3 +1619,19 @@ Seen, not changed:
 Still unchecked: the `TaskPanel` check in the browser (unit-tested only), a real-finger swipe (the
 swipe here was synthetic touch `PointerEvent`s), reduced motion with the OS setting on, a real document
 upload, the 4× CPU-throttled walk and a real-finger long press.
+
+Leftovers closed (2026-12-12, after the walk):
+- `7e1ca537` Subscription: the tab resolves the plan through `resolveEntitlement`, as the glance does. A
+  comped community reads Comped there, with no trial line or price (test added).
+- `cc0cc4b0` Payments › Charges: "Waiver awaiting approval" moved from Actions to under the status
+  badge. At 768 the table is 700 px in its 700 px card, with Actions in view.
+- `91abf1c4` Email: the desk stat band shows skeletons until the first counts arrive. A tab switch
+  keeps the last numbers.
+- `22a30ea8` Compose: below `lg` the side column is `max-lg:contents`. The order is recipients, then the
+  email, then the Send card (`max-lg:order-3`). From 1024 the sticky side column is unchanged.
+- The `TaskPanel` check was walked at 1024. It PATCHes `status: completed`; the task was then put back
+  to `new`.
+- Full suite: 638 files, 10,027 tests pass. `nuxt typecheck` exits 0.
+
+Still unchecked: a real-finger swipe and long press, reduced motion with the OS setting on, a real
+document upload, and the 4× CPU-throttled walk.
