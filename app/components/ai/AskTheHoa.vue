@@ -156,7 +156,7 @@ const reset = () => {
       <p class="text-sm t-text whitespace-pre-line">{{ answer.answer }}</p>
 
       <PaymentBalanceLines v-if="answer.balance?.everCharged && account" :balance="answer.balance" :href="account.href" compact />
-      <NuxtLink v-if="account" :to="account.href" class="inline-flex items-center gap-1.5 text-xs t-text-accent underline-offset-2 hover:underline" data-testid="ask-account">
+      <NuxtLink v-if="account" :to="account.href" class="flex w-fit items-center gap-1.5 text-xs t-text-accent underline-offset-2 hover:underline" data-testid="ask-account">
         <Icon name="i-lucide-link" class="w-3 h-3 shrink-0" />
         {{ account.label }}
       </NuxtLink>
