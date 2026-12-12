@@ -16,6 +16,7 @@ import { planAutopay, type AutopayHistory, type AutopayNotice, type AutopayRun, 
 import { chargeIdsMetadata } from "../../core/shared/billing/charge-detail";
 import type { ChargeLike, MethodLike } from "../../core/shared/billing/engine";
 import { feeSettingsOf } from "../../core/shared/billing/fee-settings";
+import { noticeDay } from "../../core/shared/billing/posted-notices";
 import { QUOTE_VERSION, directChargeApplicationFeeCents, type Quote } from "../../core/shared/billing/quote";
 
 export interface AutopayMethod extends MethodLike {
@@ -61,6 +62,8 @@ export interface AutopayPassDeps {
   send(n: AutopayNotice, member: AutopayMember | undefined, m: AutopayMethod, q: Quote | null): Promise<boolean>;
   /** Record a sent notice on its charges. */
   stamp(n: AutopayNotice): Promise<void>;
+  /** A 10-day or 3-day notice could not be emailed, so its run waits (§6.5). */
+  blocked?(n: AutopayNotice): Promise<void>;
   /** The community's Stripe client for its mode; null when that mode's key is not set. */
   stripe(): { createIntent(params: IntentParams, opts: IntentOpts): Promise<{ id: string; status: string }> } | null;
   log(line: string): void;
@@ -84,8 +87,6 @@ export interface AutopayPassInput {
 }
 
 const money = (n: number) => `$${n.toFixed(2)}`;
-const fmtDate = (d: string) =>
-  new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const addDays = (iso: string, n: number): string => {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
@@ -95,35 +96,71 @@ const addDays = (iso: string, n: number): string => {
 export const methodLabel = (m: AutopayMethod): string =>
   `${m.type === "us_bank_account" ? `${m.brand || "bank account"} account` : m.brand || "card"} ending ${m.last4 ?? "????"}`;
 
-/** Subject and first paragraph of a notice. `who` is the owner's name (the treasurer's copy). */
-export function noticeCopy(n: AutopayNotice, who: string, label: string, q: Quote | null, orgName: string, retryAfterDays = 3): { subject: string; lead: string } {
-  const amount = q ? money(q.totalCents / 100) : money(n.amountCents / 100);
+/** What a notice's words need beyond the plan: today, the limit, and the last amount charged. */
+export interface NoticeContext {
+  today?: string;
+  ceiling?: number | null;
+  lastCents?: number | null;
+}
+
+/** "The amount went up $20.00 since the last autopay charge." (the 10-day notice says what changed). */
+function changedWords(nowCents: number, lastCents: number | null | undefined): string {
+  if (lastCents == null) return "This is your first autopay charge.";
+  const diff = nowCents - lastCents;
+  return diff === 0 ? "" : `The amount went ${diff > 0 ? "up" : "down"} ${money(Math.abs(diff) / 100)} since the last autopay charge.`;
+}
+
+/** Subject, first paragraph and button of a notice. `who` is the owner's name (the treasurer's copy). */
+export function noticeCopy(
+  n: AutopayNotice,
+  who: string,
+  label: string,
+  q: Quote | null,
+  orgName: string,
+  retryAfterDays = 3,
+  ctx: NoticeContext = {},
+): { subject: string; lead: string; button: string } {
+  const cents = q ? q.totalCents : n.amountCents;
+  const amount = money(cents / 100);
   const fee = q && q.feeCents > 0 ? ` (${money(q.subtotalCents / 100)} plus a ${money(q.feeCents / 100)} payment fee)` : "";
+  const today = ctx.today ?? n.runOn;
+  const day = (d: string) => noticeDay(d, today);
   switch (n.kind) {
     case "ten_day":
       return {
-        subject: `Autopay: ${amount} will be charged on ${fmtDate(n.runOn)}`,
-        lead: `On ${fmtDate(n.runOn)}, ${orgName} will charge ${amount}${fee} to your ${label} for autopay. This is a notice of the amount and date. You can turn autopay off before then from your Payments page.`,
+        subject: `Autopay will charge ${amount} on ${day(n.runOn)}`,
+        lead: [
+          `On ${day(n.runOn)}, ${orgName} will charge ${amount}${fee} to your ${label} for autopay.`,
+          changedWords(cents, ctx.lastCents),
+          "This is a notice of the amount and date. You can turn autopay off before then from your Payments page.",
+        ].filter(Boolean).join(" "),
+        button: "See Autopay",
       };
     case "three_day":
       return {
-        subject: `Reminder: autopay charges ${amount} on ${fmtDate(n.runOn)}`,
-        lead: `A reminder: on ${fmtDate(n.runOn)}, ${orgName} will charge ${amount}${fee} to your ${label} for autopay.`,
+        subject: `Autopay charges ${amount} ${addDays(today, 3) === n.runOn ? "in 3 days" : `on ${day(n.runOn)}`}`,
+        lead: `A reminder: on ${day(n.runOn)}, ${orgName} will charge ${amount}${fee} to your ${label} for autopay.`,
+        button: "See Autopay",
       };
     case "failed_retry":
       return {
-        subject: `Autopay payment of ${money(n.amountCents / 100)} didn't go through`,
-        lead: `${who}'s autopay charge of ${money(n.amountCents / 100)} to your ${label} didn't go through. We'll try once more on ${fmtDate(addDays(n.runOn, retryAfterDays))}. To pay another way before then, open your Payments page.`,
+        subject: `Autopay could not charge ${money(n.amountCents / 100)}`,
+        lead: `${who}'s autopay charge of ${money(n.amountCents / 100)} to your ${label} didn't go through. We'll try once more on ${day(addDays(n.runOn, retryAfterDays))}. To pay another way before then, open your Payments page.`,
+        button: "Pay Now",
       };
-    case "over_ceiling":
+    case "over_ceiling": {
+      const limit = ctx.ceiling && ctx.ceiling > 0 ? `${money(ctx.ceiling)} limit` : "limit";
       return {
-        subject: `Autopay did not charge ${money(n.amountCents / 100)}: over your limit`,
+        subject: `Autopay did not charge ${money(n.amountCents / 100)}: over your ${limit}`,
         lead: `${who} has ${money(n.amountCents / 100)} due, which would take this month's autopay over the limit. Nothing was charged. The charges stay open until they are paid.`,
+        button: "Pay Now",
       };
+    }
     case "failed_stop":
       return {
-        subject: "Autopay stopped after a failed payment",
+        subject: `Autopay could not charge ${money(n.amountCents / 100)}`,
         lead: `${who}'s autopay charge of ${money(n.amountCents / 100)} failed, and so did the retry. Autopay will not try these charges again; they stay open until they are paid.`,
+        button: "Pay Now",
       };
   }
 }
@@ -190,6 +227,7 @@ export async function runAutopayPass(input: AutopayPassInput, deps: AutopayPassD
       continue;
     }
     if (await deps.send(n, members.get(n.member), m, q)) await deps.stamp(n);
+    else if (n.kind === "ten_day" || n.kind === "three_day") await deps.blocked?.(n);
   }
   if (!runs.length) {
     deps.log(`   autopay: nothing to charge today (${methods.length} method(s), ${notices.length} notice(s))`);

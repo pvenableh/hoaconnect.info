@@ -14,7 +14,10 @@ import {
   emailAllowed,
   emailMasterOn,
   allMuted,
+  paymentNoticeAllowed,
+  paymentNoticeMandatory,
   type NotificationCategory,
+  type PaymentNoticeKind,
 } from "#core/shared/notifications/preferences";
 import { orgMailingAddress, recipientCompliance } from "#core/shared/email/unsubscribe";
 import type { PartialVars } from "./email-partials";
@@ -39,6 +42,8 @@ interface BrandedCta {
   label: string;
   /** Org-relative portal path, e.g. "/admin/projects" — absolutised per send. */
   path: string;
+  /** An absolute address outside the portal (a receipt PDF, Stripe's page), used instead of `path`. */
+  href?: string;
 }
 
 export interface BrandedTransactionalOptions {
@@ -71,6 +76,8 @@ export interface BrandedTransactionalOptions {
    * nothing.
    */
   essential?: boolean;
+  /** A payment notice: its own switch applies, or none when it is always sent (preferences.ts). */
+  notice?: PaymentNoticeKind | null;
   /**
    * A content partial in place of the notification body (the reminder-*.mjml
    * templates). Its vars gain `ctaHref` and `ctaLabel` from `cta`. `bodyHtml`
@@ -99,8 +106,8 @@ export function transactionalContent(
   ctx: { appUrl: string; slug: string; settings: BlockSetting | null }
 ): string {
   const ctaHtml =
-    opts.cta && ctx.appUrl && ctx.slug
-      ? `<p style="margin:24px 0 4px"><a href="${escapeHtml(`${ctx.appUrl}/${ctx.slug}${opts.cta.path}`)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:9999px;font-weight:600;font-size:15px">${escapeHtml(opts.cta.label)}</a></p>`
+    opts.cta && (opts.cta.href || (ctx.appUrl && ctx.slug))
+      ? `<p style="margin:24px 0 4px"><a href="${escapeHtml(opts.cta.href || `${ctx.appUrl}/${ctx.slug}${opts.cta.path}`)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:9999px;font-weight:600;font-size:15px">${escapeHtml(opts.cta.label)}</a></p>`
       : "";
   // The lead line is this email's heading in every sense but the tag, so it
   // takes the theme's heading face. Without this the classic and luxury display
@@ -122,7 +129,7 @@ export function partialWithCta(
   return {
     ...partial,
     vars: {
-      ctaHref: cta && ctx.appUrl && ctx.slug ? escapeHtml(`${ctx.appUrl}/${ctx.slug}${cta.path}`) : "",
+      ctaHref: cta && (cta.href || (ctx.appUrl && ctx.slug)) ? escapeHtml(cta.href || `${ctx.appUrl}/${ctx.slug}${cta.path}`) : "",
       ctaLabel: escapeHtml(cta?.label ?? ""),
       ...partial.vars,
     },
@@ -243,11 +250,14 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
     // Respect the member's notification preferences: the app's master email
     // switch (`_email`, not Directus's `email_notifications`) + per-category opt-out.
     const prefs = (u.notification_preferences as any) || null;
-    const allowed = opts.essential
-      ? emailMasterOn(prefs)
-      : opts.category
-        ? emailAllowed(prefs, opts.category)
-        : emailMasterOn(prefs) && !allMuted(prefs);
+    const allowed = paymentNoticeMandatory(opts.notice)
+      ? true
+      : (!opts.notice || paymentNoticeAllowed(prefs, opts.notice, "email")) &&
+        (opts.essential
+          ? emailMasterOn(prefs)
+          : opts.category
+            ? emailAllowed(prefs, opts.category)
+            : emailMasterOn(prefs) && !allMuted(prefs));
     if (!allowed) continue;
     try {
       const recipientFirstName = u.first_name || undefined;

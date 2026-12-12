@@ -129,6 +129,55 @@ export function bellAllowed(
   return prefs?.[`${category}_bell`] !== false;
 }
 
+// ── Payment notices (docs/spec-payments-owner.md §6, D-12) ───────────────────
+
+/**
+ * The owner's notices about money. An `optional` one has its own switch (a key
+ * in the same JSON blob, missing = on) that stops its email and push. The rest
+ * are always sent: the law or the signed authorization requires them, or money
+ * is at stake.
+ */
+export const PAYMENT_NOTICES = [
+  { key: "payment_posted", label: "New bills", optional: true },
+  { key: "payment_received", label: "Payments received", optional: true },
+  { key: "payment_on_its_way", label: "Bank payments on their way", optional: true },
+  { key: "payment_failed", label: "Failed payments", optional: false },
+  { key: "autopay_ten_day", label: "Autopay amount changes", optional: false },
+  { key: "autopay_three_day", label: "Autopay reminders", optional: false },
+  { key: "autopay_failed", label: "Failed autopay", optional: false },
+  { key: "autopay_over_ceiling", label: "Autopay over your limit", optional: false },
+  { key: "autopay_changed", label: "Autopay turned on or off", optional: false },
+  { key: "payment_verify_bank", label: "Bank account verification", optional: false },
+  { key: "statement_year_end", label: "Year-end statement", optional: true },
+] as const;
+
+export type PaymentNoticeKind = (typeof PAYMENT_NOTICES)[number]["key"];
+export type OptionalPaymentNotice = Extract<(typeof PAYMENT_NOTICES)[number], { optional: true }>["key"];
+export const OPTIONAL_PAYMENT_NOTICES = PAYMENT_NOTICES.filter((n) => n.optional);
+
+export function paymentNoticeOptional(kind: PaymentNoticeKind): boolean {
+  return PAYMENT_NOTICES.some((n) => n.key === kind && n.optional);
+}
+
+/**
+ * May this notice go by this channel, as far as its own switch goes? The bell
+ * row is always written (the bell is the record; `payment_bell` still mutes it).
+ * The category and master switches are checked separately.
+ */
+export function paymentNoticeAllowed(
+  prefs: NotificationPreferences | null | undefined,
+  kind: PaymentNoticeKind,
+  channel: "email" | "push" | "bell"
+): boolean {
+  if (channel === "bell" || !paymentNoticeOptional(kind)) return true;
+  return prefs?.[kind] !== false;
+}
+
+/** An always-sent notice: its email skips the mutes and the master switch too. */
+export function paymentNoticeMandatory(kind: PaymentNoticeKind | null | undefined): boolean {
+  return !!kind && !paymentNoticeOptional(kind);
+}
+
 // ── Digest ───────────────────────────────────────────────────────────────────
 
 export function digestEnabled(prefs?: NotificationPreferences | null): boolean {
@@ -192,6 +241,10 @@ export function sanitizePreferences(input: unknown): NotificationPreferences {
     if (typeof src[cat] === "boolean") out[cat] = src[cat] as boolean;
     const bell = `${cat}_bell`;
     if (typeof src[bell] === "boolean") out[bell] = src[bell] as boolean;
+  }
+
+  for (const n of OPTIONAL_PAYMENT_NOTICES) {
+    if (typeof src[n.key] === "boolean") out[n.key] = src[n.key] as boolean;
   }
 
   if (typeof src.digest_enabled === "boolean") out.digest_enabled = src.digest_enabled;

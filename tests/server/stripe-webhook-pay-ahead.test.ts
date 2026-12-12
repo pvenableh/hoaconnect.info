@@ -136,6 +136,7 @@ beforeEach(() => {
   vi.stubGlobal("closeWaiversOfPaidCharge", vi.fn(async () => 0));
   vi.stubGlobal("notifyPaymentReceived", vi.fn(async () => true));
   vi.stubGlobal("notifyPaymentReturned", vi.fn(async () => true));
+  vi.stubGlobal("notifyPaymentOnItsWay", vi.fn(async () => true));
   vi.stubGlobal("notifyPaymentDisputed", vi.fn(async () => true));
   vi.stubGlobal("writeAuditEntry", async (entry: any) => (await db.request({ op: "createItem", collection: "org_audit_log", data: entry })).id);
 });
