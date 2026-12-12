@@ -3,7 +3,7 @@
 > Drafted 2026-12-12 on `main` at `d0935b9c`. Status: **not started.**
 > Builds on `docs/plan-phase6-owner-ai.md` (Ask the HOA), `core/shared/features/feature-state.ts` (org switches and operator locks) and `core/shared/search` (Spotlight).
 > Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P1 schema apply and for any decision in §2 Peter changes.
-> Models (carried over from plan-glass-shapes, change if wanted): conductor and the P9 review on Opus 5.5, every other package on Sonnet 5.5.
+> Models: conductor, P7 and the P9 review on Opus 5.5; P1 to P6 and P8 on Sonnet 5.5. No Fable.
 
 **Start with:** `You are the conductor for docs/plan-ai-access.md. Read that file, then run P1 to P9 in order, each in its own nested session, on local main, never pushing.`
 
@@ -197,7 +197,7 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Tests: `tests/shared/ai-prompts.test.ts`. A prompt needing `money:read` never appears for an owner; counts the caller cannot see are not read; every prompt has a resolver that works with AI off.
 - Done when: the tests pass, and the same chips appear for the demo treasurer with AI on and off, each doing something useful.
 
-### P7. Algorithm first when AI is on
+### P7. Algorithm first when AI is on (Opus)
 - `core/shared/ai/route.ts`: the router in §3.6, with `tests/shared/ai-route.test.ts` covering each route, the "anyway" override, and that an action verb always reaches `reason`.
 - A recorded question set, `tests/fixtures/ai-questions.json`: about 60 real-shaped questions across owner, treasurer, secretary, manager and admin against the demo org, each with the route it should take and the fact or citation it must contain. The thresholds are tuned against it and it runs in the suite.
 - `ask.post.ts`: run guided search first; return `answer` and `cached` routes without a model call; `compose` and `reason` as today but with lexical-first retrieval. Answer cache in `ai_answer_cache` (org, question hash, visibility tiers, cited source ids and their `date_updated`, answer, citations); a hit is valid only while every cited source is unchanged. Schema script alongside P1's; **conductor stops for the apply.**
