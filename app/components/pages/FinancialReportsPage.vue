@@ -7,6 +7,11 @@
  * publish, withdraw, delete-a-draft and the required-postings checklist (never
  * enforced). Reads GET /api/org/financial-reports; each action is a route that
  * decides the role again.
+ *
+ * On a phone (below 768 px) the reports are read-only (docs/plan-ux-rollout.md
+ * 2.8): every report still opens, but posting, publishing, withdrawing and
+ * deleting stay at the desk, behind one line "Set up reports on a computer"
+ * with Copy link. No phone editor is built.
  */
 import { toast } from "vue-sonner";
 import ReportRow, { type ReportItem } from "~/components/Finance/ReportRow.vue";
@@ -32,8 +37,12 @@ const { data, status, error, refresh } = await useAsyncData(
   () => (selectedOrgId.value ? $fetch<BooksResponse>("/api/org/financial-reports", { query: { orgId: selectedOrgId.value } }) : Promise.resolve(EMPTY)),
   { server: false, watch: [selectedOrgId], default: () => EMPTY }
 );
+// The whole read-only branch follows the width after mount, so hydration stays clean.
+const phone = usePhoneLayout();
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const canWrite = computed(() => !!data.value?.viewer.canWrite);
+/** Report setup (post, publish, withdraw, delete) is a desk tool. */
+const canEdit = computed(() => canWrite.value && !phone.value);
 const checklist = computed(() => data.value?.checklist ?? null);
 
 const year = ref("all");
@@ -44,11 +53,23 @@ watch(yearItems, (items) => {
 const groups = computed(() => (data.value?.groups ?? []).filter((g) => year.value === "all" || String(g.fiscalYear) === year.value));
 const total = computed(() => (data.value?.groups ?? []).reduce((n, g) => n + g.reports.length, 0));
 
+async function copyPageLink(description = "Open it on a computer to set up reports.") {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description });
+  } catch {
+    toast("Set up reports on a computer", { description: url });
+  }
+}
+
 const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
 
 const uploadOpen = ref(false);
 const prefill = ref<{ start: string; end: string } | null>(null);
 function uploadFor(period: { start: string; end: string }) {
+  // A missing statement is uploaded at the desk: a phone copies the link instead.
+  if (phone.value) return copyPageLink("Open it on a computer to upload the statement.");
   prefill.value = period;
   uploadOpen.value = true;
 }
@@ -117,7 +138,7 @@ async function remove(r: ReportItem) {
         title="Reports"
         description="Budgets, statements, reserve studies and audits, filed by fiscal year. Owners read what you publish for them; drafts and board-only reports stay with the board."
       >
-        <template v-if="canWrite" #actions>
+        <template v-if="canEdit" #actions>
           <AppButton size="sm" data-testid="new-report" @click="uploadOpen = true">
             <Icon name="lucide:upload" class="w-4 h-4 mr-1.5" /> Post a report
           </AppButton>
@@ -152,10 +173,10 @@ async function remove(r: ReportItem) {
           <AppEmptyState
             icon="lucide:file-chart-column"
             title="No reports yet"
-            :description="canWrite ? 'Post your budget, year-end statements or reserve study as a PDF. You choose whether every member or only the board reads it.' : 'Nothing has been posted yet.'"
+            :description="canEdit ? 'Post your budget, year-end statements or reserve study as a PDF. You choose whether every member or only the board reads it.' : 'Nothing has been posted yet.'"
             size="sm"
           >
-            <template v-if="canWrite" #actions>
+            <template v-if="canEdit" #actions>
               <AppButton data-testid="empty-new-report" @click="uploadOpen = true">Post a Report</AppButton>
             </template>
           </AppEmptyState>
@@ -168,7 +189,7 @@ async function remove(r: ReportItem) {
             <ul class="divide-y rounded-xl border" :data-year="g.fiscalYear">
               <template v-for="r in g.reports" :key="r.id">
                 <ReportRow :report="r" books>
-                  <template v-if="canWrite && r.status !== 'withdrawn'" #actions>
+                  <template v-if="canEdit && r.status !== 'withdrawn'" #actions>
                     <DropdownMenu>
                       <DropdownMenuTrigger as-child>
                         <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${r.title}`" :data-more="r.id">
@@ -196,7 +217,16 @@ async function remove(r: ReportItem) {
         </template>
       </template>
 
-      <ReportUploadSheet v-if="selectedOrgId && canWrite" v-model:open="uploadOpen" :org-id="selectedOrgId" :prefill="prefill" @saved="refresh()" />
+      <!-- Phone: the reports read-only; setting them up is a desk tool (§2.8). -->
+      <div v-if="phone && canWrite && !error" class="flex items-center justify-between gap-3 px-1" data-testid="reports-desk-only">
+        <p class="type-meta">Set up reports on a computer</p>
+        <AppButton size="sm" variant="outline" class="rounded-md shrink-0" data-testid="reports-copy-link" @click="copyPageLink()">
+          <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
+          Copy link
+        </AppButton>
+      </div>
+
+      <ReportUploadSheet v-if="selectedOrgId && canEdit" v-model:open="uploadOpen" :org-id="selectedOrgId" :prefill="prefill" @saved="refresh()" />
     </PageContainer>
   </div>
 </template>

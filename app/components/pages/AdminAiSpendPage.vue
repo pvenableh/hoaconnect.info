@@ -88,13 +88,26 @@ const features = computed(() => {
     .sort((a, b) => b.credits - a.credits);
 });
 
-// Name stays on the phone; the rest is context you only need on a wide screen.
 const userColumns = [
   { key: "person", label: "Person", sortable: true, value: (r: any) => r.name },
-  { key: "calls", label: "Calls", align: "right" as const, sortable: true, hideOnMobile: true },
+  { key: "calls", label: "Calls", align: "right" as const, sortable: true },
   { key: "credits", label: "Credits", align: "right" as const, sortable: true },
-  { key: "cost", label: "\u2248 Cost", align: "right" as const, hideOnMobile: true, value: (r: any) => r.credits },
+  { key: "cost", label: "\u2248 Cost", align: "right" as const, value: (r: any) => r.credits },
 ];
+// The phone row (docs/plan-ux-rollout.md 2.9 "Tables"): the person and the cost,
+// then credits and calls on the meta line. The desk keeps every column.
+const userPhone = { primary: "person", trailing: "cost", meta: ["credits", "calls"] };
+
+// A phone leads with what was spent and what is left; the stat cards fold.
+const phone = usePhoneLayout();
+const phoneFacts = computed(() => {
+  const d = data.value;
+  if (!d) return undefined;
+  return [
+    { value: fmtUsd(d.totals.credits), noun: `spent in ${d.days} days` },
+    { value: fmtCredits(d.wallet.balanceCredits), noun: "credits left" },
+  ];
+});
 </script>
 
 <template>
@@ -102,6 +115,7 @@ const userColumns = [
     <AppPageHeader
       title="AI spend"
       description="How the assistant and AI features are using the organization's shared credit wallet."
+      :facts="phone && !loading ? phoneFacts : undefined"
     >
       <template #actions>
         <AppSegmentedControl v-model="range" :items="RANGES" size="sm" label="Time range" />
@@ -117,7 +131,8 @@ const userColumns = [
     </div>
 
     <template v-else>
-      <!-- Stat cards -->
+      <!-- Stat cards: the desk's; a phone folds them under the facts sentence. -->
+      <AppPhoneFold label="Summary">
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <AppStatCard
           v-for="s in stats"
@@ -129,6 +144,7 @@ const userColumns = [
           :loading="loading"
         />
       </div>
+      </AppPhoneFold>
 
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div class="spinner-ios" />
@@ -141,7 +157,7 @@ const userColumns = [
           <ul class="space-y-2">
             <li v-for="f in features" :key="f.key" class="flex items-center justify-between text-sm">
               <span class="t-text-secondary">{{ f.label }}</span>
-              <span class="t-text font-medium">{{ fmtCredits(f.credits) }} <span class="t-text-muted">credits</span></span>
+              <span class="t-text font-medium tabular-nums">{{ fmtCredits(f.credits) }} <span class="t-text-muted">credits</span></span>
             </li>
           </ul>
         </div>
@@ -157,19 +173,24 @@ const userColumns = [
             :columns="userColumns"
             :rows="data.users"
             :row-key="(r: any) => r.userId || r.name"
+            :phone="userPhone"
+            :phone-page-size="25"
             empty-title="No AI usage yet"
             empty-description="Nobody has spent credits in this period."
             empty-icon="lucide:sparkles"
           >
             <template #cell-person="{ row }">
               <div class="t-text">{{ row.name }}</div>
-              <div v-if="row.email" class="type-micro t-text-muted normal-case tracking-normal">{{ row.email }}</div>
+              <div v-if="row.email" class="hidden sm:block type-micro t-text-muted normal-case tracking-normal">{{ row.email }}</div>
             </template>
-            <template #cell-calls="{ value }">{{ fmtCredits(value as number) }}</template>
+            <!-- The unit words show only on the phone row's meta line (below 640 px); the desk has headers. -->
+            <template #cell-calls="{ value }">
+              <span class="tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> calls</span></span>
+            </template>
             <template #cell-credits="{ value }">
-              <span class="t-text font-medium">{{ fmtCredits(value as number) }}</span>
+              <span class="t-text font-medium tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> credits</span></span>
             </template>
-            <template #cell-cost="{ value }">{{ fmtUsd(value as number) }}</template>
+            <template #cell-cost="{ value }"><span class="tabular-nums">{{ fmtUsd(value as number) }}</span></template>
           </AppDataTable>
         </div>
       </template>

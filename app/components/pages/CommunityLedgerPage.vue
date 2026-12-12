@@ -175,7 +175,7 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
       <!-- Plan §2.3: a further filter is one Select, not a pill row. Shown only
            when the community has entries in more than one category. -->
       <Select v-if="availableCategories.length > 1" v-model="categoryFilter">
-        <AppSelectTrigger class="w-48 rounded-md" aria-label="Category">
+        <AppSelectTrigger class="w-full sm:w-48 rounded-md" aria-label="Category">
           <SelectValue />
         </AppSelectTrigger>
         <AppSelectContent>
@@ -197,7 +197,9 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
         />
       </div>
 
-      <div v-else class="space-y-8">
+      <!-- A phone reads the same months and rows (W3.3, W10.5): no table, no amounts
+           column; the older entries load a page at a time below, a full-width tap target. -->
+      <div v-else class="space-y-8" data-testid="ledger-months">
         <section v-for="month in months" :key="month.key" class="space-y-2">
           <h2 class="type-meta sticky top-[var(--app-chrome-h,0px)] t-bg px-4 py-2 z-10">
             {{ month.label }}
@@ -263,7 +265,7 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
         </section>
 
         <div v-if="hasMore" class="text-center">
-          <AppButton variant="outline" class="min-h-11" :disabled="loadingMore" @click="load(true)">
+          <AppButton variant="outline" class="min-h-11 w-full sm:w-auto" data-testid="ledger-more" :disabled="loadingMore" @click="load(true)">
             {{ loadingMore ? "Loading…" : `Load older entries (${total - entries.length} more)` }}
           </AppButton>
         </div>
