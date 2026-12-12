@@ -5,6 +5,7 @@
 -->
 <script setup lang="ts">
 import type { MyAccount } from "#core/shared/money/my-account";
+import { usd } from "#core/shared/money/owner-balance";
 import type { AccountFilters } from "~/components/Payment/AccountLedger.vue";
 import type { Fact, HeaderMoreItem } from "~/components/App/header-types";
 
@@ -53,8 +54,9 @@ const statementOpen = ref(false);
 const facts = computed<Fact[]>(() => {
   const a = account.value;
   if (!a) return [];
-  const usd = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(c / 100);
-  return [{ value: usd(a.closingCents), noun: "balance" }, ...(a.creditCents > 0 ? [{ value: usd(a.creditCents), noun: "credit" }] : [])];
+  const b = a.balance;
+  if (!b?.everCharged || b.asOf.source === "quickbooks_loading") return [];
+  return [{ value: usd(b.leftCents), noun: "left to pay" }, ...(b.onItsWayCents > 0 ? [{ value: usd(b.onItsWayCents), noun: "on its way" }] : [])];
 });
 const more = computed<HeaderMoreItem[]>(() => [
   { label: "Statement for a Period…", icon: "lucide:file-down", testid: "account-statement", onSelect: () => { statementOpen.value = true; } },
@@ -69,7 +71,10 @@ const more = computed<HeaderMoreItem[]>(() => [
     <PageContainer class="space-y-6">
       <AppPageHeader title="My account" :back-to="buildOrgPath('/payments')" back-label="Payments" :facts="facts" :more="more" />
       <PaymentTestModeBand :org-id="selectedOrgId" />
+      <!-- The whole account as of today, whatever the ledger below is filtered to (§5A.3). -->
+      <PaymentBalanceLines v-if="account?.balance?.everCharged" :balance="account.balance" href="#account-ledger" />
       <PaymentAccountLedger
+        id="account-ledger"
         v-model:filters="filters"
         :account="account ?? null"
         :loading="loading"

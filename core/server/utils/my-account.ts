@@ -10,7 +10,7 @@
 import { asApplyOrder, chargeKindOf } from "#core/shared/funds/allocate";
 import { accountStatement, methodWords, withAutopayLines, type AccountLine, type AccountTx, type AutopayRecordRow, type MyAccount, type PendingTx, type WaiverApproval } from "#core/shared/money/my-account";
 import type { AllocRow, StatementCharge, StatementFee, StatementKeep } from "#core/shared/receivables/statement";
-import { isCurrentLink } from "#core/shared/members/residency";
+import { isCurrentLink, normalizeResidency } from "#core/shared/members/residency";
 import { forOwnerWords, managedChargeFor, type ManagedOwner, type OwnLink } from "#core/shared/billing/managed";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { chargeIdsOfTransaction } from "#core/shared/billing/pending-payments";
@@ -19,6 +19,8 @@ import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isStripeLiveMode } from "#core/server/utils/stripe";
 import type { ReadSpec } from "#core/server/utils/directus-graphql";
+import { ownerBalanceFromRows, quickbooksView, type LeadLink } from "#core/shared/money/owner-balance";
+import { readBatchWithLead } from "#core/server/utils/quickbooks";
 
 const idOf = (v: unknown): string | null =>
   v == null ? null : typeof v === "object" ? ((v as { id?: unknown }).id == null ? null : String((v as { id: unknown }).id)) : String(v) || null;
@@ -44,6 +46,10 @@ export interface AccountData {
   records: AutopayRecordRow[];
   fundNames: Map<string, string>;
   operatingFundId: string;
+  /** Set while QuickBooks leads: `charges` and `allocations` are then what counts there. */
+  quickbooks: LeadLink | null;
+  /** The caller reading their own account is an owner. */
+  isOwner: boolean;
   org: { name: string | null; testMode: boolean; applyOrder: string };
 }
 
@@ -64,7 +70,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
   const specs: Record<string, ReadSpec> = {
     org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name", "allocation_order", "payments_test_mode"], limit: 1 },
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "status", "date_created"], sort: ["sort", "name"], limit: -1 },
-    person: { collection: "hoa_members", filter: { id: { _eq: subject }, ...org }, fields: ["id", "first_name", "last_name"], limit: 1 },
+    person: { collection: "hoa_members", filter: { id: { _eq: subject }, ...org }, fields: ["id", "first_name", "last_name", "member_type"], limit: 1 },
     links: {
       collection: "hoa_member_units",
       filter: { member_id: { id: { _eq: subject } } },
@@ -108,7 +114,9 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     specs.managing = billingLinksSpec(orgId, memberId);
     specs.records = { collection: "autopay_authorizations", filter: mine, fields: ["method_label", "authorized_at", "ended_at"], sort: ["authorized_at"], limit: 200 };
   }
-  const read = (await readItemsBatch(specs)) as Record<string, any[]>;
+  const batch = await readBatchWithLead(readItemsBatch, specs, orgId, ["cdc_since", "status"]);
+  const read = batch.read as Record<string, any[]>;
+  const quickbooks: LeadLink | null = batch.lead ? (batch.link ?? {}) : null;
   if (!owners) owners = read.managing?.length ? await readManagedOwners(orgId, memberId, read.managing as OwnLink[]) : [];
 
   const funds = fundContext((read.funds ?? []) as any);
@@ -148,13 +156,18 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     sourceId: c.source_id ?? null,
   }));
   const ids = new Set(charges.map((c) => c.id));
+  const counted = new Set(quickbooksView(!!quickbooks, charges, []).charges.map((c) => c.id));
 
   const brands = new Map(((read.methods ?? []) as any[]).map((m) => [String(m.stripe_payment_method_id), m.brand as string | null]));
   const allRows = (read.allocations ?? []) as any[];
   // A representative sees a payment's fee only when the whole payment was for the managed unit.
   const reaches = new Set<string>();
   for (const a of allRows) if (owner && idOf(a.payment_request) && !ids.has(idOf(a.payment_request)!)) reaches.add(idOf(a.transaction) ?? "");
-  const kept = owner ? allRows.filter((a) => ids.has(idOf(a.payment_request) ?? "")) : allRows;
+  const household = owner ? allRows.filter((a) => ids.has(idOf(a.payment_request) ?? "")) : allRows;
+  // While QuickBooks leads, only what was put on the mirrored charges, and its own unapplied payments.
+  const kept = quickbooks
+    ? household.filter((a) => (idOf(a.payment_request) ? counted.has(idOf(a.payment_request)!) : String(a.refund_ref ?? "").startsWith("qbo:")))
+    : household;
 
   const methodOfTx = new Map<string, string>();
   const fees: StatementFee[] = [];
@@ -180,8 +193,9 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     };
   });
 
-  const person = (read.person?.[0] ?? null) as { first_name?: string | null; last_name?: string | null } | null;
-  const pending = ((read.pending ?? []) as PendingTx[]).filter((t) => {
+  const person = (read.person?.[0] ?? null) as { first_name?: string | null; last_name?: string | null; member_type?: string | null } | null;
+  // Nothing is paid online while QuickBooks leads.
+  const pending = (quickbooks ? [] : ((read.pending ?? []) as PendingTx[])).filter((t) => {
     const paying = chargeIdsOfTransaction(t);
     return !owner || (paying.length > 0 && paying.every((id) => ids.has(id)));
   });
@@ -189,7 +203,9 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     subject: owner ? owner.name : (person && fullName(person)) || "Your account",
     payers: owners.map((o) => ({ id: o.memberId, label: forOwnerWords({ name: o.name, unit: o.units[0]?.number ?? null }) })),
     payer: managedPayer,
-    charges,
+    charges: charges.filter((c) => counted.has(c.id)),
+    quickbooks,
+    isOwner: !managedPayer && normalizeResidency(person?.member_type) === "owner",
     unitOfCharge,
     units,
     allocations,
@@ -212,7 +228,11 @@ export interface AccountQuery {
   fundId?: string | null;
 }
 
-export function accountOf(data: AccountData, q: AccountQuery, today: string): MyAccount {
+/** The three balance lines (§5A): the whole account as of now, whatever the ledger is filtered to. */
+export const balanceOfAccount = (data: AccountData, today: string, now: string = new Date().toISOString()) =>
+  ownerBalanceFromRows(data, { today, now });
+
+export function accountOf(data: AccountData, q: AccountQuery, today: string, now?: string): MyAccount {
   const thisYear = Number(today.slice(0, 4));
   const year = q.year ?? Number((q.from ?? today).slice(0, 4));
   const from = q.from ?? `${year}-01-01`;
@@ -259,6 +279,7 @@ export function accountOf(data: AccountData, q: AccountQuery, today: string): My
     operatingFundId: data.operatingFundId,
     fundNames: Object.fromEntries(data.fundNames),
     testMode: data.org.testMode,
+    balance: balanceOfAccount(data, today, now),
   };
 }
 

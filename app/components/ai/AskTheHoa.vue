@@ -18,6 +18,8 @@
 // `examples`: the suggested questions are all about Ledger entries, so a viewer
 // whose Ledger is empty (a tenant, a new community) would spend a credit to be
 // told the records don't say. The page turns them off then.
+import type { OwnerBalance } from "#core/shared/money/owner-balance";
+
 const props = withDefaults(defineProps<{ slug: string; examples?: boolean }>(), { examples: true });
 
 interface Citation {
@@ -27,16 +29,25 @@ interface Citation {
   title: string;
   occurredAt: string;
 }
+/** The asker's own balance, answered without the model (spec-payments-owner §5A.5). */
+interface AccountCitation {
+  kind: "account";
+  label: string;
+  href: string;
+}
 
 interface AskResponse {
   answer: string;
   grounded: boolean;
-  citations: Citation[];
+  citations: Array<Citation | AccountCitation>;
   credits: number;
-  balanceCredits: number;
+  balanceCredits?: number;
+  balance?: OwnerBalance;
 }
 
 const { isEnabled } = useModules();
+const account = computed(() => answer.value?.citations.find((c): c is AccountCitation => c.kind === "account"));
+const ledgerCitations = computed(() => (answer.value?.citations ?? []).filter((c): c is Citation => c.kind === "ledger"));
 const askOn = computed(() => isEnabled("ai_ask"));
 const question = ref("");
 const asking = ref(false);
@@ -144,10 +155,16 @@ const reset = () => {
     <div v-else-if="answer" class="border-t t-border px-4 sm:px-5 py-4 space-y-3">
       <p class="text-sm t-text whitespace-pre-line">{{ answer.answer }}</p>
 
-      <div v-if="answer.citations.length" class="space-y-1.5">
+      <PaymentBalanceLines v-if="answer.balance?.everCharged && account" :balance="answer.balance" :href="account.href" compact />
+      <NuxtLink v-if="account" :to="account.href" class="inline-flex items-center gap-1.5 text-xs t-text-accent underline-offset-2 hover:underline" data-testid="ask-account">
+        <Icon name="i-lucide-link" class="w-3 h-3 shrink-0" />
+        {{ account.label }}
+      </NuxtLink>
+
+      <div v-if="ledgerCitations.length" class="space-y-1.5">
         <p class="text-[11px] uppercase tracking-ultra-wide t-text-muted">From the ledger</p>
         <ul class="space-y-1">
-          <li v-for="c in answer.citations" :key="c.id">
+          <li v-for="c in ledgerCitations" :key="c.id">
             <NuxtLink
               :to="`/${props.slug}/ledger#entry-${c.id}`"
               class="text-xs t-text-secondary hover:t-text inline-flex items-center gap-1.5"

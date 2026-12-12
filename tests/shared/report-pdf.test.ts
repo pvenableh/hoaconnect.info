@@ -139,13 +139,13 @@ describe("buildStatementDoc", () => {
       ["", "", "Opening balance", "", "$0.00"],
       ["2026-12-01", "Charge", "December dues", "$100.00", "$100.00"],
       ["2026-12-02", "Payment", "Check 1042 toward December dues", "-$100.00", "$0.00"],
-      ["2026-12-02", "Credit", "Check 1042: held as credit", "-$20.00", "-$20.00"],
+      ["2026-12-02", "Credit", "Check 1042: held as credit", "-$20.00", "$20.00 credit"],
     ]);
     expect(doc.kpis).toEqual([
       { label: "Opening balance", value: "$0.00" },
       { label: "Owed", value: "$0.00" },
       { label: "Credit", value: "$20.00" },
-      { label: "Balance", value: "-$20.00" },
+      { label: "Balance", value: "$20.00 credit" },
     ]);
     expect(doc.tables[1]!.body.at(-1)).toEqual(["Credit held", "", "", "", "-$20.00"]);
   });

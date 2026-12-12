@@ -8,6 +8,7 @@
 import { cents } from "./charge-corrections";
 import { isOfflineMethod, METHOD_LABELS } from "../receivables/record";
 import { savedMethodName } from "../billing/saved-methods";
+import type { OwnerBalance } from "./owner-balance";
 import { chargeIdsOfTransaction, type PendingTxLike } from "../billing/pending-payments";
 import {
   buildStatement,
@@ -154,6 +155,8 @@ export interface MyAccount {
   operatingFundId: string;
   fundNames: Record<string, string>;
   testMode: boolean;
+  /** The three balance lines (§5A): the whole account, unfiltered. */
+  balance: OwnerBalance;
 }
 
 /** Autopay turning on and off, as information lines that move nothing. */

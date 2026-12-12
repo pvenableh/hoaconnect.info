@@ -7,6 +7,7 @@
 import { buildStatementDoc } from "../../shared/reporting/statement-pdf";
 import { statementOfAccount, type MyAccount } from "../../shared/money/my-account";
 import type { Statement } from "../../shared/receivables/statement";
+import type { OwnerBalance } from "../../shared/money/owner-balance";
 import { formatCalendarDay } from "../../shared/calendar-day";
 
 interface StatementResponse {
@@ -16,6 +17,7 @@ interface StatementResponse {
   fundNames: Record<string, string>;
   statement: Statement;
   testMode?: boolean;
+  balance?: OwnerBalance;
 }
 
 export interface StatementQuery {
@@ -54,6 +56,8 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
       to: res.to,
       generatedAt: new Date().toISOString(),
       testMode: res.testMode === true,
+      balance: res.balance ?? null,
+      past: res.to < new Date().toISOString().slice(0, 10),
     });
     await downloadReportPdf(doc);
   }
@@ -72,6 +76,8 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
         fundNames: a.fundNames,
         statement: statementOfAccount(a),
         testMode: a.testMode,
+        // The balance lines are the whole account: not under a filtered or a past statement.
+        ...(!q.unitId && !q.fundId && a.to >= new Date().toISOString().slice(0, 10) ? { balance: a.balance } : {}),
       });
     } finally {
       reading.value = false;

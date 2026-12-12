@@ -381,6 +381,15 @@ describe("GET receivables/statement", () => {
     expect(r.statement.creditCents).toBe(2000);
   });
 
+  it("an owner's statement up to today carries the balance lines; a past period and a staff read do not", async () => {
+    as("owner");
+    const r = await call("statement", {});
+    expect(r.balance.postedCents).toBe(r.statement.closing + r.statement.creditCents);
+    expect((await call("statement", { from: "2020-01-01", to: "2020-12-31" })).balance).toBeUndefined();
+    as("admin");
+    expect((await call("statement", { memberId: "m-owner2" })).balance).toBeUndefined();
+  });
+
   it("a manager without billing gets their own statement only; staff need a subject; other communities' ids are 404", async () => {
     as("plain");
     expect((await call("statement", span)).statement.lines).toEqual([]);
@@ -401,17 +410,15 @@ describe("statement and aging agree", () => {
       amount: "120.00", amount_paid: "120.00", amount_remaining: "0.00", due_date: "2026-03-01", paid_at: "2026-03-04T12:00:00.000Z",
       date_created: "2026-02-01T00:00:00.000Z", status: "paid",
     });
-    // c4 is due after the end date: aging counts it (current), the statement does not.
+    // c4 is posted but due after the end date: the statement counts it from the day it posted, as aging does.
     const r = await call("statement", { memberId: "m-board", from: "2026-01-01", to: "2026-12-04" });
     const paid = r.statement.lines.find((l: any) => l.chargeId === "c7" && l.kind === "payment");
     expect(paid).toMatchObject({ date: "2026-03-04", amountCents: -12000, label: "Paid toward Charge c7" });
-    expect(r.statement.closing).toBe(0);
+    expect(r.statement.closing).toBe(6000);
     const aging = await call("aging", { asOf: "2026-12-04" });
     const row = aging.funds[0].report.rows.find((x: any) => x.memberName === "board Person");
     expect(row.outstanding).toBe(60);
     expect(row.current).toBe(60);
-    const through = await call("statement", { memberId: "m-board", from: "2026-01-01", to: "2026-12-31" });
-    expect(through.statement.closing).toBe(6000);
   });
 });
 

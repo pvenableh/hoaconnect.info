@@ -53,18 +53,20 @@ export async function accountingLead(orgId: string): Promise<boolean> {
  * A route's own batch with the link read inside it: one request, no extra
  * serial read. `batch` is the route's `readItemsBatch`. If the collection is
  * missing, the batch runs again without it and the miss is remembered.
- * `read` is the route's rows, without the link.
+ * `read` is the route's rows, without the link. With `linkFields`, the leading
+ * link's row is returned too (null when QuickBooks does not lead).
  */
 export async function readBatchWithLead<K extends string>(
   batch: (specs: Record<string, any>) => Promise<Record<string, any[]>>,
   specs: Record<K, any>,
-  orgId: string
-): Promise<{ read: Record<K, any[]>; lead: boolean }> {
+  orgId: string,
+  linkFields?: readonly string[]
+): Promise<{ read: Record<K, any[]>; lead: boolean; link?: Record<string, any> | null }> {
   if (!orgId || Date.now() < missingUntil) return { read: (await batch(specs)) as Record<K, any[]>, lead: false };
-  const withLink = { ...specs, [LEAD_KEY]: { collection: "quickbooks_links", fields: ["id"], filter: leadFilter(orgId), limit: 1 } };
+  const withLink = { ...specs, [LEAD_KEY]: { collection: "quickbooks_links", fields: ["id", ...(linkFields ?? [])], filter: leadFilter(orgId), limit: 1 } };
   try {
     const { [LEAD_KEY]: link, ...read } = (await batch(withLink)) as Record<string, any[]>;
-    return { read: read as Record<K, any[]>, lead: hasRow(link) };
+    return { read: read as Record<K, any[]>, lead: hasRow(link), ...(linkFields ? { link: (link?.[0] as Record<string, any>) ?? null } : {}) };
   } catch (e) {
     if (!schemaMissing(e)) throw e;
     missingUntil = Date.now() + MISSING_FOR_MS;

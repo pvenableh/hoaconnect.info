@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMediaQuery } from "@vueuse/core";
 import { toast } from "vue-sonner";
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
@@ -8,6 +9,7 @@ import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed
 import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 import { allBills, localDay, payerBooks, tickedOwesCents, type Bill, type BillState, type MyChargesResponse } from "#core/shared/billing/bills";
 import { savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
+import type { OwnerBalance } from "#core/shared/money/owner-balance";
 import type { Fact, HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 
 definePageMeta({
@@ -48,8 +50,8 @@ async function saveStatement() {
 // QuickBooks copies only), and the credit is QuickBooks' unapplied payments.
 // `on_its_way`: a bank payment on it is still clearing (spec-payments-exact §3): no second payment.
 type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean; on_its_way?: boolean; for_owner?: ChargeForOwner };
-type Statement = Omit<MyChargesResponse, "charges"> & { charges: OwnCharge[] };
-const { data: statement, status, refresh } = await useAsyncData(
+type Statement = Omit<MyChargesResponse, "charges"> & { charges: OwnCharge[]; balance?: OwnerBalance };
+const { data: statement, status, error: statementError, refresh } = await useAsyncData(
   `member-payments-${selectedOrgId.value}`,
   async () => {
     if (!selectedOrgId.value || !memberId.value) return { charges: [] as OwnCharge[], credit: 0, quickbooks_leads: false } as Statement;
@@ -58,6 +60,12 @@ const { data: statement, status, refresh } = await useAsyncData(
   { watch: [selectedOrgId, memberId], server: false }
 );
 const requests = computed(() => statement.value?.charges ?? []);
+// The three balance lines (§5A), from the same read: at the desk on the right, else after what's due.
+const balance = computed(() => statement.value?.balance ?? null);
+const wideQuery = useMediaQuery("(min-width: 1024px)");
+const mounted = ref(false);
+onMounted(() => (mounted.value = true));
+const wide = computed(() => mounted.value && wideQuery.value);
 const quickbooksLeads = computed(() => statement.value?.quickbooks_leads === true);
 // Community funds the board has opened to owners: balance and progress to target.
 interface CommunityFund { id: string; name: string; kind: string; purpose: string | null; balance: number; target: number | null; progress: number | null }
@@ -308,7 +316,17 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
       <div v-else :class="hasAside ? 'space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 lg:space-y-0' : ''">
         <div class="min-w-0 space-y-6">
         <AppEmptyState
-          v-if="!requests?.length"
+          v-if="statementError"
+          icon="lucide:circle-alert"
+          title="Your balance could not be loaded."
+          data-testid="payments-error"
+        >
+          <template #actions>
+            <AppButton variant="outline" @click="refresh()">Try Again</AppButton>
+          </template>
+        </AppEmptyState>
+        <AppEmptyState
+          v-else-if="!requests?.length"
           icon="lucide:circle-check"
           title="You're all caught up"
           description="You have no charges from your community right now."
@@ -348,6 +366,14 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
 
         <!-- Autopay (spec-payments-owner §4.3): nothing for those who cannot have it. -->
         <PaymentAutopayCard ref="autopay" :org-id="selectedOrgId" @changed="refreshMethods()" />
+
+        <!-- Your balance (§5A): three lines, and My account under them. -->
+        <section v-if="balance && requests.length && !wide" class="space-y-3" data-testid="your-balance">
+          <h2 v-if="balance.everCharged" class="type-section">Your balance</h2>
+          <PaymentBalanceLines :balance="balance" :href="buildOrgPath('/payments/account')" compact>
+            <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Statements and receipts" data-testid="payments-my-account" />
+          </PaymentBalanceLines>
+        </section>
 
         <!-- Payment history (transactions with receipts) -->
         <section v-if="history.length" class="space-y-3">
@@ -398,10 +424,13 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
         </div>
 
       <div v-if="hasAside" class="space-y-6 lg:sticky lg:top-20">
-      <!-- The running ledger, statements and receipts (spec-payments-owner §5). -->
-      <AppGroupedList v-if="requests.length">
-        <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Balance, statements and receipts" data-testid="payments-my-account" />
-      </AppGroupedList>
+      <!-- Your balance (§5A): three lines, and My account under them. -->
+      <section v-if="balance && requests.length && wide" class="space-y-3" data-testid="your-balance">
+        <h2 v-if="balance.everCharged" class="type-section">Your balance</h2>
+        <PaymentBalanceLines :balance="balance" :href="buildOrgPath('/payments/account')" compact>
+          <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Statements and receipts" data-testid="payments-my-account" />
+        </PaymentBalanceLines>
+      </section>
       <!-- A phone reaches these through the header's ⋯. -->
       <section v-if="methods.length" class="hidden space-y-3 md:block" data-testid="saved-methods">
         <h2 class="type-section">Saved payment methods</h2>

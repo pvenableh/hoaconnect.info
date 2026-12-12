@@ -17,6 +17,8 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  asksMoreThanBalance,
+  isOwnBalanceQuestion,
   ASK_MIN_SCORE,
   ASK_REFUSAL,
   askDate,
@@ -343,5 +345,14 @@ describe("relevance is counted before the recency floor", () => {
   it("uses the same default floor the selection does", () => {
     expect(relevantCount([{ entry: expense, score: ASK_MIN_SCORE }])).toBe(1);
     expect(relevantCount([{ entry: expense, score: ASK_MIN_SCORE - 0.001 }])).toBe(0);
+  });
+});
+
+describe("the asker's own balance", () => {
+  it("is a question about their own money", () => {
+    for (const q of ["When is my payment due?", "How much do I owe?", "Did my payment go through?"]) expect(isOwnBalanceQuestion(q), q).toBe(true);
+    for (const q of ["What is the late fee?", "How are dues set?", "Can I have a dog?"]) expect(isOwnBalanceQuestion(q), q).toBe(false);
+    expect(asksMoreThanBalance("How much do I owe? Also, is the pool open?")).toBe(true);
+    expect(asksMoreThanBalance("How much do I owe?")).toBe(false);
   });
 });
