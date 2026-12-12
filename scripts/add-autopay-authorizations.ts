@@ -17,8 +17,7 @@
  * Run with: pnpm add:autopay-authorizations           (dry run: reports only)
  *           pnpm add:autopay-authorizations --apply   (writes the schema)
  * Requires: DIRECTUS_URL, DIRECTUS_STATIC_TOKEN (admin token). Then
- * `pnpm generate:types`, set AUTOPAY_AUTHORIZATIONS=1 (the app neither reads
- * nor writes the collection until then). Idempotent: what exists is skipped.
+ * `pnpm generate:types`. Idempotent: what exists is skipped.
  */
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -161,7 +160,7 @@ async function main(): Promise<void> {
     schema: { is_nullable: true },
     meta: { interface: "boolean", width: "half", readonly: true, note: "Stripe's mode at sign-up, as payment_transactions." },
   });
-  console.log(`\n✅ Done.${APPLY ? " Next: pnpm generate:types, then set AUTOPAY_AUTHORIZATIONS=1" : ""}`);
+  console.log(`\n✅ Done.${APPLY ? " Next: pnpm generate:types" : ""}`);
 }
 
 main().catch((e) => {

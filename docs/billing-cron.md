@@ -58,8 +58,8 @@ Saving a method: `POST /api/stripe/connect/setup-intent` with
 `{ organizationId, setupIntentId }` reads the confirmed intent back and upserts
 the `payment_methods` row. Autopay is turned on separately, by
 `POST /api/org/money/autopay` with that method's id: it stores the written
-authorization (and, with `AUTOPAY_AUTHORIZATIONS=1`, its record in
-`autopay_authorizations`). Demo orgs cannot save methods and are never charged.
+authorization and keeps a record of each agreement in
+`autopay_authorizations`. Demo orgs cannot save methods and are never charged.
 
 Failures (declines, `authentication_required`) are logged and counted; the
 member's method is left as is and the charges stay open for the next run. The

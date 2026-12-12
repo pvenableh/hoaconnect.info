@@ -225,6 +225,37 @@ export interface AiWallet {
 	date_updated?: string | null;
 }
 
+export interface AutopayAuthorization {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The owner who agreed. */
+	member?: HoaMember | string | null;
+	/** @description Who agreed, as named then. Kept if the member is deleted. */
+	member_name?: string | null;
+	/** @description The method at sign-up. */
+	payment_method?: PaymentMethod | string | null;
+	/** @description The method in words, kept after it is removed. @required */
+	method_label: string;
+	/** @description What autopay may pay. @required */
+	scope: 'dues' | 'all';
+	/** @description The most autopay may charge in a calendar month. Empty: none. */
+	ceiling?: number | null;
+	/** @description The exact words the owner agreed to. @required */
+	text: string;
+	/** @description Which wording it was. @required */
+	text_version: string;
+	/** @description When the owner agreed. @required */
+	authorized_at: string;
+	/** @description When it stopped. Empty: in force. */
+	ended_at?: string | null;
+	/** @description Why it stopped. */
+	ended_by?: 'owner' | 'method_removed' | 'staff' | 'member_left' | null;
+	/** @description Stripe's mode at sign-up, as payment_transactions. */
+	livemode?: boolean | null;
+}
+
 export interface BankAccount {
 	/** @primaryKey */
 	id: string;
@@ -3173,37 +3204,6 @@ export interface PaymentExpense {
 	fund?: FinanceFund | string | null;
 }
 
-export interface AutopayAuthorization {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The owner who agreed. */
-	member?: HoaMember | string | null;
-	/** @description Who agreed, as named then. Kept if the member is deleted. */
-	member_name?: string | null;
-	/** @description The method at sign-up. */
-	payment_method?: PaymentMethod | string | null;
-	/** @description The method in words, kept after it is removed. @required */
-	method_label: string;
-	/** @description What autopay may pay. @required */
-	scope: 'dues' | 'all';
-	/** @description The most autopay may charge in a calendar month. Empty: none. */
-	ceiling?: number | null;
-	/** @description The exact words the owner agreed to. @required */
-	text: string;
-	/** @description Which wording it was. @required */
-	text_version: string;
-	/** @description When the owner agreed. @required */
-	authorized_at: string;
-	/** @description When it stopped. Empty: in force. */
-	ended_at?: string | null;
-	/** @description Why it stopped. */
-	ended_by?: 'owner' | 'method_removed' | 'staff' | 'member_left' | null;
-	/** @description Stripe's mode at sign-up, as payment_transactions. */
-	livemode?: boolean | null;
-}
-
 export interface PaymentMethod {
 	/** @primaryKey */
 	id: string;
@@ -4112,6 +4112,7 @@ export interface Schema {
 	ai_notice_history: AiNoticeHistory[];
 	ai_transactions: AiTransaction[];
 	ai_wallets: AiWallet[];
+	autopay_authorizations: AutopayAuthorization[];
 	bank_accounts: BankAccount[];
 	bank_transactions: BankTransaction[];
 	billing_account_members: BillingAccountMember[];
@@ -4230,7 +4231,6 @@ export interface Schema {
 	payment_allocations: PaymentAllocation[];
 	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
-	autopay_authorizations: AutopayAuthorization[];
 	payment_methods: PaymentMethod[];
 	payment_names: PaymentName[];
 	payment_requests: PaymentRequest[];
@@ -4284,6 +4284,7 @@ export enum CollectionNames {
 	ai_notice_history = 'ai_notice_history',
 	ai_transactions = 'ai_transactions',
 	ai_wallets = 'ai_wallets',
+	autopay_authorizations = 'autopay_authorizations',
 	bank_accounts = 'bank_accounts',
 	bank_transactions = 'bank_transactions',
 	billing_account_members = 'billing_account_members',
@@ -4402,7 +4403,6 @@ export enum CollectionNames {
 	payment_allocations = 'payment_allocations',
 	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
-	autopay_authorizations = 'autopay_authorizations',
 	payment_methods = 'payment_methods',
 	payment_names = 'payment_names',
 	payment_requests = 'payment_requests',

@@ -1,7 +1,7 @@
 // GET, POST and DELETE /api/org/money/autopay (docs/spec-payments-owner.md §4.2,
 // §4.8): who may, turning it on with a saved method (the method fields, one
 // record, the email), never with another member's, and off again.
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
 import { resetAccountingLeadCache } from "#core/server/utils/quickbooks";
 
@@ -38,7 +38,6 @@ let batches: number;
 beforeEach(() => {
   vi.clearAllMocks();
   resetAccountingLeadCache();
-  process.env.AUTOPAY_AUTHORIZATIONS = "1";
   lead = false;
   batches = 0;
   writes = [];
@@ -80,7 +79,6 @@ beforeEach(() => {
     mode: "test",
   }));
 });
-afterEach(() => delete process.env.AUTOPAY_AUTHORIZATIONS);
 
 describe("GET autopay", () => {
   it("is off and offered to a member billed this year, with their methods", async () => {
@@ -117,11 +115,6 @@ describe("POST autopay", () => {
     expect(method.data).toMatchObject({ is_autopay: true, autopay_scope: "dues", autopay_ceiling: 500, autopay_authorization_text: record!.data.text });
     expect(notifyUsers).toHaveBeenCalledTimes(1);
     expect((notifyUsers.mock.calls[0] as any)[0]).toMatchObject({ essential: true, recipientUserIds: ["u1"] });
-  });
-  it("before the collection exists, turns on without naming it", async () => {
-    delete process.env.AUTOPAY_AUTHORIZATIONS;
-    await post(event);
-    expect(writes.map((w) => w.collection)).toEqual(["payment_methods"]);
   });
   it("another member's method is 404 and nothing is written", async () => {
     body.methodId = THEIRS;

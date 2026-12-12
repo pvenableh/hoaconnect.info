@@ -3,10 +3,6 @@
  * 1005.10(b), 1005.13; docs/spec-payments-owner.md §4): the record of each
  * agreement in `autopay_authorizations`, the owner's copy by email, and the
  * notice that autopay is off.
- *
- * The collection waits for `scripts/add-autopay-authorizations.ts --apply`
- * (AUTOPAY_AUTHORIZATIONS=1): until then nothing reads or writes it and the
- * only copy is the one on `payment_methods`.
  */
 import { createItem, readItems, updateItem } from "@directus/sdk";
 import { notifyUsers } from "#core/server/utils/notify";
@@ -16,11 +12,8 @@ import type { AutopayScope } from "#core/shared/billing/autopay";
 type Client = { request: (cmd: any) => Promise<any> };
 export type AutopayEndedBy = "owner" | "method_removed" | "staff" | "member_left";
 
-export const autopayAuthorizationsOn = (env: Record<string, string | undefined> = process.env): boolean => env.AUTOPAY_AUTHORIZATIONS === "1";
-
 /** Close the member's open agreements. */
 export async function endAuthorizations(directus: Client, orgId: string, memberId: string, endedAt: string, endedBy: AutopayEndedBy = "owner"): Promise<void> {
-  if (!autopayAuthorizationsOn()) return;
   const open = ((await directus.request(
     readItems("autopay_authorizations" as never, {
       filter: { organization: { _eq: orgId }, member: { _eq: memberId }, ended_at: { _null: true } },
@@ -50,7 +43,6 @@ export async function recordAuthorization(
     livemode: boolean;
   },
 ): Promise<void> {
-  if (!autopayAuthorizationsOn()) return;
   await endAuthorizations(directus, a.organization, a.member, a.authorizedAt);
   await directus.request(
     createItem("autopay_authorizations" as never, {
