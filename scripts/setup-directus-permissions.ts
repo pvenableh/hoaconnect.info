@@ -29,6 +29,7 @@ import { MEMBER_MEETING_COLLECTIONS, narrowCommentRule, narrowMemberCommentRule 
 import { DIRECTORY_FIELDS, MEMBER_REMOVED_SYSTEM_READS, MY_HOUSEHOLD_ROWS, MY_UNIT_ROWS, OWN_MEMBER_ROWS, OWN_RECORD_POLICY, PUBLISHED_DOCUMENTS } from "./lib/member-privacy-perms";
 import { ADMIN_FILE_FIELDS, PLACEMENT_FIELDS, adminWritableFields, fieldsWithout } from "../core/shared/roles/admin-file-fields";
 import { ADMIN_SHUT_FIELDS } from "../core/shared/roles/admin-shut-fields";
+import { aiShutFields } from "../core/shared/roles/ai-token-fields";
 
 // ============================================================================
 // Configuration
@@ -1670,6 +1671,15 @@ async function setupCollectionPermissions(
       const fields = Array.isArray(p.fields) && !p.fields.includes("*") ? p.fields : await liveFields(config.collection);
       p.fields = fieldsWithout([...fields, ...(rule.add ?? [])], rule.shut);
     }
+  }
+
+  // AI settings only the app's token touches (core/shared/roles/ai-token-fields.ts),
+  // for every role: a `["*"]` row is expanded without them.
+  for (const p of desiredPermissions) {
+    const shut = aiShutFields(config.collection, roleName, p.action);
+    if (!shut.length) continue;
+    const fields = Array.isArray(p.fields) && !p.fields.includes("*") ? p.fields : await liveFields(config.collection);
+    p.fields = fieldsWithout(fields, shut);
   }
 
   for (const permission of desiredPermissions) {
