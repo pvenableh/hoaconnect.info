@@ -1649,5 +1649,6 @@ Two gaps closed (2026-12-12):
   9 → 10 → 9), the preview and the dry run.
 - Full suite: 639 files, 10,035 tests pass. `nuxt typecheck` exits 0.
 
-Still open: the saved language isn't applied anywhere, because the app isn't translated. That needs a
-decision first.
+Language: `aafaf5e4` hides it until the app is translated (decided 2026-12-12). Account shows a Time
+zone row and sheet, and its Save sends only the zone, so a language on file stays. To bring it back,
+set `LANGUAGE_SETTING_SHOWN` in `core/shared/user-locale.ts`.
