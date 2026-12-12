@@ -44,6 +44,8 @@ export const AUDITS = [
   "form-dialogs",
   "filter-pills",
   "pill-budget",
+  // Buttons are capsules, icon buttons circles (docs/plan-glass-shapes.md §3).
+  "button-shape",
   // Motion reads the house curves (docs/plan-apple-platform-direction.md, session 3).
   "easing",
   // Glass is for chrome, not content (session 10).

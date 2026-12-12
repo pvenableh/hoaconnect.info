@@ -464,6 +464,8 @@ defineProps<{ facts: Fact[] }>();   // "13 people" "in 6 units" "2 need follow-u
 
 ### AppSplitButton (replaces pairs of "Add" and "Invite" buttons)
 
+> Superseded (2026-12-12): not 8px. The split button is one capsule with a hairline between its parts, [plan-glass-shapes.md](plan-glass-shapes.md) §3.
+
 Built on `ui/button` (via `AppButton`, filled, 8px radius) and `ui/dropdown-menu` (`DropdownMenu`, `AppDropdownMenuContent`). The main part runs the first item; the chevron opens the others.
 
 ```ts
@@ -499,6 +501,8 @@ defineEmits<{ "update:tabs": [value: string] }>();
 Replaces: `SegmentedControl` (page-level), `SubNav` strip (P4), `StatBand`/`StatCard`/`SummaryStrip` (non-Money), `Badge` (status use), `HeaderMore` phone-only variant, and hand-placed `#actions` button groups.
 
 ## 5. The `pill-budget` audit
+
+> Superseded in part (2026-12-12): buttons are capsules on purpose and no longer count as pills, and no button is 8px, [plan-glass-shapes.md](plan-glass-shapes.md) §3 and P1.
 
 Script: `scripts/audit-pill-budget.ts`, resolver in `scripts/lib/pill-budget.ts`. A ratchet through `finish()` and `runFileAudit`-style output, exactly like the other audits (`--check`, `--list`, `--top`, `--json`, plus `--pages [app]`).
 

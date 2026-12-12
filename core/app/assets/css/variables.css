@@ -44,6 +44,14 @@
   --font-signature: 'Gaegu', cursive;
   --border-radius-button: 30px;
 
+  /* ── Shapes (docs/plan-glass-shapes.md §3) ────────────────────────────────
+     Buttons are capsules, icon-only controls are circles. `float` is for
+     floating chrome taller than one row (one row tall is a capsule). Inner
+     corners stay concentric: the outer radius minus the padding between. */
+  --shape-pill: calc(infinity * 1px);
+  --shape-circle: 50%;
+  --shape-float: 1.375rem;
+
   /* ── Motion scale ─────────────────────────────────────────────────────────
      The shared duration/easing vocabulary for native-like motion. Surfaces
      read these instead of hardcoding ms values so the whole app accelerates

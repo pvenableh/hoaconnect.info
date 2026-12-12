@@ -131,7 +131,7 @@ const literal = (value: string) => value.replace(/[\u00A0\u202F]/g, " ");
         <!-- allow-raw-button: the field's own calendar glyph, inside the glass field -->
         <button
           type="button"
-          class="grid size-8 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none"
+          class="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none"
           :disabled="disabled"
           aria-label="Open calendar"
         >

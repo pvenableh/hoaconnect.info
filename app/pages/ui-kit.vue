@@ -62,6 +62,21 @@ const kitSplit = [
   { label: "Invite by email", icon: "lucide:mail" },
   { label: "Import a list", icon: "lucide:upload" },
 ];
+// Shapes (docs/plan-glass-shapes.md §3): every tier and size of AppButton.
+const kitShapeVariants = [
+  { variant: "default", label: "Primary" },
+  { variant: "destructive", label: "Destructive" },
+  { variant: "outline", label: "Outline" },
+  { variant: "secondary", label: "Secondary" },
+  { variant: "ghost", label: "Ghost" },
+] as const;
+const kitShapeSizes = [
+  { size: "xs", label: "Extra small" },
+  { size: "sm", label: "Small" },
+  { size: "default", label: "Default" },
+  { size: "lg", label: "Large" },
+] as const;
+const kitIconSizes = ["icon-xs", "icon-sm", "icon", "icon-lg"] as const;
 const kitMore = [
   { label: "Export", icon: "lucide:download" },
   { label: "Delete all", icon: "lucide:trash-2", danger: true },
@@ -599,7 +614,7 @@ const materials = [
       <!-- ── Buttons ──────────────────────────────────────────────────── -->
       <section>
         <h2 class="type-section">Buttons</h2>
-        <p class="type-body">Pill by default. One primary action per view.</p>
+        <p class="type-body">Capsules by default. One primary action per view.</p>
         <div class="ios-card p-5 mt-3 space-y-4">
           <div class="flex flex-wrap items-center gap-2">
             <AppButton>Primary</AppButton>
@@ -636,6 +651,46 @@ const materials = [
             <AppBadge variant="secondary">Draft</AppBadge>
             <AppBadge variant="outline">Suggested by AI</AppBadge>
             <AppBadge variant="destructive">Bounced</AppBadge>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Shapes ───────────────────────────────────────────────────── -->
+      <section data-kit="shapes">
+        <h2 class="type-section">Shapes</h2>
+        <p class="type-body">
+          A labelled button is a capsule, an icon-only button a circle, at every
+          tier and size. Call sites add no radius of their own. The header's Dark
+          button shows them on the dark ground.
+        </p>
+        <div class="ios-card p-5 mt-3 space-y-3">
+          <div v-for="v in kitShapeVariants" :key="v.variant" class="flex flex-wrap items-center gap-2">
+            <p class="type-meta w-full">{{ v.label }}</p>
+            <AppButton v-for="s in kitShapeSizes" :key="s.size" :variant="v.variant" :size="s.size">
+              {{ s.label }}
+            </AppButton>
+            <AppButton
+              v-for="s in kitIconSizes"
+              :key="s"
+              :variant="v.variant"
+              :size="s"
+              :aria-label="`Add (${s})`"
+            >
+              <Icon name="lucide:plus" />
+            </AppButton>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="type-meta w-full">Split button and ⋯</p>
+            <AppSplitButton :items="kitSplit" />
+            <AppSplitButton :items="kitSplit" size="sm" />
+            <AppHeaderMore :items="kitMore" all-widths />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="type-meta w-full">ActionButton</p>
+            <ActionButton icon="lucide:plus">Small</ActionButton>
+            <ActionButton icon="lucide:plus" size="md">Medium</ActionButton>
+            <ActionButton icon="lucide:settings" circle title="Settings" />
+            <ActionButton icon="lucide:x" size="xs" title="Dismiss" />
           </div>
         </div>
       </section>

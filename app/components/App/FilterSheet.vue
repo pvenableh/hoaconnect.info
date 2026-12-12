@@ -88,13 +88,11 @@ function clearAll() {
     </AppBottomSheet>
   </div>
   <div v-if="chips.length" class="app-filter-sheet__chips" role="group" aria-label="Applied filters">
-    <!-- allow-pill: selected-filter chip (removes its filter), docs/plan-ux-rollout.md W5.2 -->
     <AppButton
       v-for="c in chips"
       :key="c.key"
       variant="secondary"
       size="sm"
-      class="rounded-full"
       :aria-label="`Remove filter: ${c.label}`"
       :data-testid="`filter-chip-${c.key}`"
       @click="emit('remove', c.key)"

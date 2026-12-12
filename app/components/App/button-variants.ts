@@ -3,7 +3,9 @@
  * (app/components/ui/button, left as shipped so it can be re-pulled).
  *
  * The project changes, per variant:
- * - every size has the 8px `rounded-md` corner (plan-calm-shell §3: not a pill);
+ * - every size is a capsule, and the square `icon*` sizes are therefore circles
+ *   (docs/plan-glass-shapes.md §3). `rounded-full` also replaces the
+ *   `rounded-md` that the stock `xs` / `sm` / `lg` / `icon-xs` sizes set;
  * - default / destructive wear the lit-edge glass (`glass-btn-primary` /
  *   `-destructive`, earnest-ui.css), which only adds a background-image and a
  *   box-shadow the stock variants do not set, so a class is enough;
@@ -44,7 +46,7 @@ const variantClasses: Record<Variant, string> = {
 };
 
 export function appButtonClasses(opts: { variant?: ButtonVariants["variant"] } = {}) {
-  return cn("rounded-md app-hit", variantClasses[opts.variant ?? "default"]);
+  return cn("rounded-full app-hit", variantClasses[opts.variant ?? "default"]);
 }
 
 export function appButtonVariants(opts: { variant?: ButtonVariants["variant"]; size?: ButtonVariants["size"] } = {}) {

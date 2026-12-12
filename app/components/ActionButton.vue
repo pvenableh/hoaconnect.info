@@ -75,9 +75,11 @@ const variantClasses = computed(() => {
 });
 
 const sizeClasses = computed(() => {
-  if (props.circle) return "size-8 p-0 justify-center";
-  if (isMicro.value) return "size-6 p-0 justify-center shrink-0";
-  return props.size === "md" ? "gap-1.5 h-8 px-3" : "gap-1 h-7 px-2.5";
+  // Shapes from the tokens (docs/plan-glass-shapes.md §3): a label makes a
+  // capsule, a glyph on its own a circle.
+  if (props.circle) return "size-8 p-0 justify-center shrink-0 rounded-[var(--shape-circle)]";
+  if (isMicro.value) return "size-6 p-0 justify-center shrink-0 rounded-[var(--shape-circle)]";
+  return props.size === "md" ? "gap-1.5 h-8 px-3 rounded-[var(--shape-pill)]" : "gap-1 h-7 px-2.5 rounded-[var(--shape-pill)]";
 });
 
 const iconClass = computed(() => (isMicro.value ? "size-3" : "size-3.5"));
@@ -95,7 +97,7 @@ const labelClass = computed(() => {
   <button
     :type="type"
     data-slot="action-button"
-    class="inline-flex items-center whitespace-nowrap rounded-full text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+    class="inline-flex items-center whitespace-nowrap text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
     :class="[
       isMicro ? null : 'glass-btn-soft',
       variantClasses,
