@@ -99,7 +99,12 @@ export function billTitle(lines: BillCharge[], dueDate: string | null): string {
   const main = primary.length ? primary : lines;
   const dues = main.filter((l) => l.requestType === DUES);
   const others = main.filter((l) => l.requestType !== DUES);
-  const names = [...(dues.length ? [duesTitle(dueDate)] : []), ...others.map((l) => l.title)];
+  const all = [...(dues.length ? [duesTitle(dueDate)] : []), ...others.map((l) => l.title)];
+  // A name another one already starts with says nothing new: "Balance brought
+  // forward" beside "Balance brought forward, fees and interest" reads once.
+  const names = all.filter(
+    (n, i) => all.indexOf(n) === i && !all.some((m) => m !== n && m.toLowerCase().startsWith(n.toLowerCase())),
+  );
   if (names.length === 1) return names[0]!;
   if (names.length === 2) return `${names[0]} and ${lowerFirst(names[1]!)}`;
   return `${main.length} charges`;
