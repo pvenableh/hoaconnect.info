@@ -83,6 +83,7 @@ const fetchMock = vi.fn(async (url: string, o: any = {}) => {
     return { charges, credit: 0, quickbooks_leads: false, demo: false, units: [{ id: "u1", label: "Unit 1", home: true }], apply_order: order };
   }
   if (url === "/api/org/money/my-methods") return { methods };
+  if (url === "/api/org/money/booked") return { transactionId: "tx_1", status: "succeeded" };
   if (url === "/api/org/money/quote") {
     const payAhead = aheadOn && (o.body.aheadOffer || o.body.aheadMonths) ? { payAhead: aheadAnswer(o.body) } : {};
     if (!o.body.chargeIds.length && !o.body.aheadMonths) return { quotes: [], ...payAhead };
@@ -306,7 +307,13 @@ describe("saved methods", () => {
     await pressPay(w);
     expect(intentCalls()).toEqual([expect.objectContaining({ savedMethodId: "chase", method: "us_bank_account", quoteTotalCents: 65300 })]);
     expect(w.find("[data-testid=pay-done]").exists()).toBe(true);
-    expect(w.emitted("paid")).toBeTruthy();
+    // The page reads again once the webhook has booked it (2.6), and the
+    // done step links the receipt.
+    expect(w.emitted("paid")).toBeFalsy();
+    await vi.waitFor(() => expect(w.emitted("paid")).toBeTruthy(), { timeout: 3000 });
+    expect(fetchMock.mock.calls.find((c) => c[0] === "/api/org/money/booked")![1]).toMatchObject({ query: { intent: "pi_1" } });
+    await settle();
+    expect(w.find("[data-testid=pay-done-receipt]").attributes("href")).toMatch(/^\/api\/org\/money\/receipts\/tx_1\.pdf\?orgId=/);
   });
 
   it("3D Secure goes through handleNextAction", async () => {

@@ -116,7 +116,6 @@ function choosePayer(key: string) {
 }
 function onPaid() {
   paid.value = true;
-  emit("paid");
 }
 
 // Where Stripe sends the browser back to when a method needs a redirect: an
@@ -192,6 +191,7 @@ const returnUrl = computed(() => {
           :saved="saved"
           @foot="(f: PayFoot | null) => (foot = f)"
           @success="onPaid"
+          @booked="emit('paid')"
           @done="emit('close')"
           @leave="emit('close')"
         />

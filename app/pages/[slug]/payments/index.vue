@@ -10,6 +10,7 @@ import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 import { allBills, localDay, payerBooks, tickedOwesCents, type Bill, type BillState, type MyChargesResponse } from "#core/shared/billing/bills";
 import { savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
 import type { OwnerBalance } from "#core/shared/money/owner-balance";
+import { waitForBooking } from "#core/app/composables/usePaymentBooked";
 import type { Fact, HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 
 definePageMeta({
@@ -251,10 +252,9 @@ const headerMore = computed<HeaderMoreItem[]>(() => [
     ? [{ label: "Saved payment methods", icon: "lucide:wallet-cards", testid: "payments-methods", onSelect: () => { methodsOpen.value = true; } }]
     : []),
 ]);
-// Stripe confirms async via webhook, which books one line at a time: one early
-// read can show a paid charge as still due, so read again after it has finished.
-// The same webhook saves the method, so the list is read again with them.
-const handlePaymentSuccess = () => [1500, 5000, 12000].forEach((ms) => setTimeout(() => { refresh(); refreshMethods(); void autopay.value?.reload(); }, ms));
+// The sheet says `paid` once the webhook has booked the payment (2.6), so one
+// read shows it. The same webhook saves the method, so the list is read with them.
+const handlePaymentSuccess = () => { refresh(); refreshMethods(); void autopay.value?.reload(); };
 
 // Back from a Stripe redirect (3DS, a bank sign-in): say how it went, then clear
 // Stripe's query so a reload does not say it again.
@@ -264,8 +264,10 @@ onMounted(async () => {
   if (!status && !returned.query.payment_success) return;
   if (status === "failed") toast.error("The payment did not go through. Nothing was charged.");
   else toast.success(status === "processing" ? "Your payment is being processed." : "Payment received.");
-  handlePaymentSuccess();
+  const intent = typeof returned.query.payment_intent === "string" ? returned.query.payment_intent : null;
   await navigateTo({ path: returned.path }, { replace: true });
+  if (status !== "failed" && intent && selectedOrgId.value) await waitForBooking(selectedOrgId.value, intent);
+  handlePaymentSuccess();
 });
 
 // --- Formatting ---------------------------------------------------------

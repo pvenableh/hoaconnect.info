@@ -108,7 +108,8 @@ const title = computed(() => charge.value?.title || "Charge");
 // --- Pay: Home's pay sheet, the same one Pay opens ----------------------
 const payingId = ref<string | null>(null);
 // Stripe confirms by webhook; read again shortly after to pick up the status.
-const handlePaid = () => setTimeout(() => refresh(), 1500);
+// The sheet says `paid` once the webhook has booked it (2.6).
+const handlePaid = () => refresh();
 
 const printReceipt = () => window.print();
 

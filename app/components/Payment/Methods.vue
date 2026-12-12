@@ -22,6 +22,7 @@ import { bankFirst, savedMethodName, type MyMethod } from "#core/shared/billing/
 import type { ApplyOrder } from "#core/shared/funds/allocate";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { aheadSpan, isAheadId, PAY_AHEAD_MONTHS } from "#core/shared/billing/pay-ahead";
+import { receiptUrl, waitForBooking } from "#core/app/composables/usePaymentBooked";
 
 const props = defineProps<{
   email: string;
@@ -47,6 +48,8 @@ export interface PayFoot {
 
 const emit = defineEmits<{
   success: [paymentIntentId: string];
+  /** The webhook has booked it (or ~30 s passed): read the bills once now. */
+  booked: [transactionId: string | null];
   error: [error: Error];
   done: [];
   /** The sheet's pinned button; null once paid. */
@@ -475,9 +478,19 @@ const doneLines = computed(() => {
   ];
 });
 
+// Stripe confirms before the webhook books: wait for the booking (2.6), then the
+// done step links the receipt and the page reads its bills once.
+const receiptId = ref<string | null>(null);
+const waiting = { cancelled: false };
+onBeforeUnmount(() => { waiting.cancelled = true; });
 function handleSuccess(paymentIntentId: string, status: string, q: Quote = quote.value!, paidWith: PayMethod = method.value) {
   done.value = { status, quote: q, method: paidWith, sentence: covers(q, true).sentence, savedId: chosenSaved.value?.id ?? null, aheadWords: aheadWords.value };
   emit("success", paymentIntentId);
+  void waitForBooking(props.organizationId, paymentIntentId, { signal: waiting }).then((id) => {
+    if (waiting.cancelled) return;
+    receiptId.value = id;
+    emit("booked", id);
+  });
 }
 
 const foot = computed<PayFoot | null>(() => {
@@ -510,6 +523,8 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         <AppGroupedField v-if="done.quote.feeCents > 0" :label="feeName(done.method)" :value="money(done.quote.feeCents)" />
       </AppGroupedList>
       <!-- Offered once, to the owner paying their own bills (spec §4.5). -->
+      <!-- The receipt once the payment is booked (spec §2.4, §5.3). -->
+      <AppButton v-if="receiptId" type="button" variant="outline" as="a" :href="receiptUrl(organizationId, receiptId)" target="_blank" rel="noopener" class="w-full" data-testid="pay-done-receipt">View Receipt</AppButton>
       <PaymentAutopayOffer v-if="!memberId" :org-id="organizationId" :paid-with="done.savedId" :method="done.method" />
       <AppButton type="button" class="w-full" @click="emit('done')">Done</AppButton>
     </div>
