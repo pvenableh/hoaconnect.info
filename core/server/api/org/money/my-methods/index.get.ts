@@ -10,15 +10,7 @@
  * the QuickBooks lead link inside it.
  */
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
-
-export interface MyMethod {
-  id: string;
-  type: "card" | "us_bank_account";
-  last4: string | null;
-  brand: string | null;
-  isAutopay: boolean;
-  lastUsedAt: string | null;
-}
+import type { MyMethod } from "#core/shared/billing/saved-methods";
 
 export default defineEventHandler(async (event) => {
   const orgId = String(getQuery(event).orgId || "");

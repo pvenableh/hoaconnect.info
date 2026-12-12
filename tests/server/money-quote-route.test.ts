@@ -9,6 +9,8 @@ vi.mock("@directus/sdk", () => ({
   updateItem: () => ({}),
 }));
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
+const readSavedMethod = vi.fn();
+vi.mock("#core/server/utils/connected-customer", () => ({ readSavedMethod: (...a: unknown[]) => readSavedMethod(...a) }));
 
 const handler = (await import("#core/server/api/org/money/quote.post")).default as (event: H3Event) => Promise<any>;
 
@@ -148,6 +150,22 @@ describe("POST /api/org/money/quote", () => {
     expect(read).toHaveBeenCalledTimes(1);
     delete body.options;
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("options: a saved method that is gone is left out; the wallets get the account and mode", async () => {
+    const GONE = "88888888-8888-4888-8888-888888888888";
+    const HERE = "99999999-9999-4999-8999-999999999999";
+    vi.stubGlobal("getTypedDirectus", () => ({}));
+    readSavedMethod.mockImplementation(async (_s: unknown, _d: unknown, i: { savedMethodId: string }) => {
+      if (i.savedMethodId === GONE) throw Object.assign(new Error("gone"), { data: { reason: "saved_method_missing" } });
+      return { type: "card", funding: "debit" };
+    });
+    delete body.method;
+    body.options = [{ method: "card" }, { savedMethodId: GONE }, { savedMethodId: HERE }];
+    const res = await handler(event);
+    expect(res.quotes.map((q: any) => q.savedMethodId ?? q.method)).toEqual(["card", HERE]);
+    expect(res.quotes[1].cardFunding).toBe("debit");
+    expect(res).toMatchObject({ connectAccountId: "acct_org", livemode: false });
   });
 
   it("refuses a bad body and the demo", async () => {

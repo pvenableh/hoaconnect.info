@@ -96,6 +96,7 @@ describe("what's due", () => {
     vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
     vi.stubGlobal("useDirectusItems", () => ({ list: async () => [] }));
     vi.stubGlobal("useModules", () => ({ isEnabled: () => false }));
+    vi.stubGlobal("usePhoneLayout", () => ref(false));
     vi.stubGlobal("useStatementPdf", () => ({ download: async () => {}, busy: ref(false) }));
     vi.stubGlobal("useRoute", () => ({ path: "/demo/payments", query: {}, params: {} }));
     vi.stubGlobal("useAsyncData", async (key: string) => ({
@@ -123,7 +124,7 @@ describe("what's due", () => {
         components: {
           AppPageHeader, HomePaySheet, AppGroupedList: stub, PageContainer: stub, PaymentTestModeBand: stub, AppEmptyState: stub,
           AppStatusDot: defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", p.label) }),
-          PaymentHistoryMonths: stub, AppDataTable: stub,
+          PaymentHistoryMonths: stub, AppDataTable: stub, PaymentSavedMethodsSheet: stub,
         },
         stubs: { NuxtLink: stub, Icon: stub },
       },

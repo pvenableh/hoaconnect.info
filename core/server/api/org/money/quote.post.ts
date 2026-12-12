@@ -6,8 +6,10 @@
  *
  * Body `{ organizationId, chargeIds, method, amountCents?, memberId?,
  * paymentMethodId?, paymentIntentId?, sheetId? }`. With `options: [{ method }]`
- * (at most 6) instead of `method`, the answer is `{ quotes: [{ method, quote }],
- * cardPercentBps, paymentInstructions }`, all priced from the one batched read
+ * (at most 7) instead of `method`, the answer is `{ quotes: [{ method, quote }],
+ * cardPercentBps, paymentInstructions, connectAccountId, livemode }` (the last
+ * two load Stripe.js for the wallet buttons; a saved method that is gone is
+ * left out), all priced from the one batched read
  * (the sheet shows each method's fee). `sheetId` keys the intent, not the price.
  * Same guards, in the same order, as
  * `stripe/paymentintent.post.ts`: membership (an owner's representative pays
@@ -34,7 +36,8 @@ const bodySchema = z.object({
   options: z
     .array(z.object({ method: z.enum(["us_bank_account", "card"]).optional(), savedMethodId: z.string().uuid().optional() }).refine((o) => !!o.method || !!o.savedMethodId))
     .min(1)
-    .max(6)
+    // The two kinds plus at most five saved methods (§3.2).
+    .max(7)
     .optional(),
   sheetId: z.string().uuid().optional(),
   amountCents: z.number().int().positive().nullish(),
@@ -73,7 +76,14 @@ export default defineEventHandler(async (event) => {
     for (const o of body.options) {
       if (o.savedMethodId) {
         // The saved method is the payer's own (a representative pays with theirs).
-        const saved = await readSavedMethod(stripe!, getTypedDirectus(), { orgId, payerId: membership.memberId!, savedMethodId: o.savedMethodId, connected: connected! });
+        let saved;
+        try {
+          saved = await readSavedMethod(stripe!, getTypedDirectus(), { orgId, payerId: membership.memberId!, savedMethodId: o.savedMethodId, connected: connected! });
+        } catch (err: any) {
+          // One stale method does not stop the sheet: it is not offered.
+          if (err?.data?.reason === "saved_method_missing") continue;
+          throw err;
+        }
         quotes.push({
           method: saved.type,
           savedMethodId: o.savedMethodId,
@@ -84,7 +94,13 @@ export default defineEventHandler(async (event) => {
         quotes.push({ method: o.method!, quote: priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method: o.method! }) });
       }
     }
-    return { quotes, cardPercentBps: ctx.fee.cardPercentBps, paymentInstructions: ctx.paymentInstructions ?? null };
+    return {
+      quotes,
+      cardPercentBps: ctx.fee.cardPercentBps,
+      paymentInstructions: ctx.paymentInstructions ?? null,
+      connectAccountId: ctx.connectChargesEnabled ? ctx.connectAccountId : null,
+      livemode: ctx.connectAccountId && ctx.connectChargesEnabled ? (await getStripeFor(orgId)).mode === "live" : false,
+    };
   }
   const method = body.method!;
 

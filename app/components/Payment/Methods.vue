@@ -5,11 +5,17 @@
  * The server prices everything: the quote gives the lines, the fee and the
  * total, and one intent per sheet is updated as the owner changes their mind.
  * The pinned "Pay $X" is the sheet's (`foot`); it submits `#payment-form`.
+ *
+ * "Pay with" (§3.5): saved methods (bank first), the wallet buttons, then a new
+ * bank or card with Stripe's fields and "Use this next time". A saved method
+ * has no fields: its intent is made and confirmed when Pay is pressed.
  */
+import { loadStripe } from "@stripe/stripe-js";
 import { allBills, tickedChargeIds, tickedOwesCents, type Bill, type BillBook } from "#core/shared/billing/bills";
 import { coversSentence } from "#core/shared/billing/covers";
 import { STRIPE_MIN_CHARGE_CENTS } from "#core/shared/billing/fee-settings";
-import type { Quote } from "#core/shared/billing/quote";
+import type { CardFunding, Quote } from "#core/shared/billing/quote";
+import { bankFirst, savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
 import type { ApplyOrder } from "#core/shared/funds/allocate";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 
@@ -26,6 +32,8 @@ const props = defineProps<{
   today: string;
   /** Made when the sheet opened: a reopened sheet never reuses a paid intent. */
   sheetId: string;
+  /** The caller's saved methods, the last used first (`my-methods`). */
+  saved?: MyMethod[];
 }>();
 
 export interface PayFoot {
@@ -45,8 +53,8 @@ const emit = defineEmits<{
 
 type PayMethod = "us_bank_account" | "card";
 const METHODS: Array<{ method: PayMethod; label: string }> = [
-  { method: "us_bank_account", label: "Bank account" },
-  { method: "card", label: "Card" },
+  { method: "us_bank_account", label: "Add a bank account" },
+  { method: "card", label: "Add a card" },
 ];
 interface Intent {
   id: string;
@@ -54,6 +62,7 @@ interface Intent {
   livemode: boolean;
   method: PayMethod;
   connectAccountId: string | null;
+  save: boolean;
 }
 
 const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
@@ -123,8 +132,18 @@ const amountError = computed(() => {
 });
 
 // --- The quote and the one intent -----------------------------------------
-const method = ref<PayMethod>("us_bank_account");
-const quotes = ref<Partial<Record<PayMethod, Quote>>>({});
+// What is chosen: a new method ("us_bank_account" | "card") or a saved one's id.
+// The last used method is chosen when there is one (§3.5).
+const choice = ref<string>(props.saved?.[0]?.id ?? "us_bank_account");
+/** Saved methods the server no longer finds. */
+const gone = ref(new Set<string>());
+const savedMethods = computed(() => bankFirst((props.saved ?? []).slice(0, 5)).filter((m) => !gone.value.has(m.id)));
+const chosenSaved = computed(() => savedMethods.value.find((m) => m.id === choice.value) ?? null);
+const method = computed<PayMethod>(() => chosenSaved.value?.type ?? (choice.value === "card" ? "card" : "us_bank_account"));
+const quotes = ref<Record<string, Quote>>({});
+const fundings = ref<Record<string, CardFunding>>({});
+/** The connected account and mode the wallet buttons load Stripe.js with. */
+const connect = ref<{ accountId: string; livemode: boolean } | null>(null);
 const quote = ref<Quote | null>(null);
 const cardPercentBps = ref(0);
 const paymentInstructions = ref<string | null>(null);
@@ -137,7 +156,10 @@ const error = ref<string | null>(null);
 const refused = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const element = ref({ ready: false, submitting: false });
-const done = ref<{ status: string; quote: Quote; sentence: string } | null>(null);
+const card = ref<{ refresh?: () => unknown } | null>(null);
+const done = ref<{ status: string; quote: Quote; method: PayMethod; sentence: string } | null>(null);
+/** A bank entered by hand: Stripe's page to finish verifying it (§3.6). */
+const verifyUrl = ref<string | null>(null);
 
 const reasonOf = (err: any): string =>
   (typeof err?.data?.message === "string" && err.data.message) ||
@@ -162,6 +184,8 @@ const showChanged = (next: Quote) => {
 };
 
 async function syncIntent(m: PayMethod, tries = 0): Promise<void> {
+  const save = saveMethod.value;
+  const before = intent.value;
   try {
     const res = await $fetch<{ id: string; clientSecret: string; livemode?: boolean; connectAccountId?: string; quote?: Quote }>("/api/stripe/paymentintent", {
       method: "POST",
@@ -170,14 +194,16 @@ async function syncIntent(m: PayMethod, tries = 0): Promise<void> {
         method: m,
         email: props.email,
         quoteTotalCents: quote.value!.totalCents,
-        // "Use this next time", on by default (spec §3.2); 2.2b puts it behind its switch.
-        saveMethod: saveMethod.value,
+        // "Use this next time", on by default (spec §3.2).
+        saveMethod: save,
         description: description(),
         ...(intent.value ? { paymentIntentId: intent.value.id } : {}),
       },
     });
-    intent.value = { id: res.id, clientSecret: res.clientSecret, livemode: res.livemode !== false, method: m, connectAccountId: res.connectAccountId ?? null };
+    intent.value = { id: res.id, clientSecret: res.clientSecret, livemode: res.livemode !== false, method: m, connectAccountId: res.connectAccountId ?? null, save };
     if (res.quote) quote.value = res.quote;
+    // The same fields, now saving or not: they read the intent again.
+    if (before && before.id === res.id && before.save !== save) await card.value?.refresh?.();
   } catch (err: any) {
     const data = err?.data?.data;
     if (tries < 2 && err?.statusCode === 409 && data?.reason === "quote_changed" && data.quote) {
@@ -216,18 +242,33 @@ function reprice(wait = 0) {
 }
 
 async function run(mine: number) {
-  const m = method.value;
+  const key = choice.value;
   try {
-    const res = await $fetch<{ quotes: Array<{ method: PayMethod; quote: Quote }>; cardPercentBps?: number; paymentInstructions?: string | null }>(
-      "/api/org/money/quote",
-      { method: "POST", body: { ...baseBody(), options: METHODS.map((o) => ({ method: o.method })) } },
-    );
+    const res = await $fetch<{
+      quotes: Array<{ method: PayMethod; savedMethodId?: string; cardFunding?: CardFunding; quote: Quote }>;
+      cardPercentBps?: number;
+      paymentInstructions?: string | null;
+      connectAccountId?: string | null;
+      livemode?: boolean;
+    }>("/api/org/money/quote", {
+      method: "POST",
+      body: { ...baseBody(), options: [...METHODS.map((o) => ({ method: o.method })), ...savedMethods.value.map((m) => ({ savedMethodId: m.id }))] },
+    });
     if (mine !== latest) return;
-    quotes.value = Object.fromEntries(res.quotes.map((q) => [q.method, q.quote]));
+    quotes.value = Object.fromEntries(res.quotes.map((q) => [q.savedMethodId ?? q.method, q.quote]));
+    fundings.value = Object.fromEntries(res.quotes.filter((q) => q.savedMethodId).map((q) => [q.savedMethodId!, q.cardFunding ?? "unknown"]));
     cardPercentBps.value = res.cardPercentBps ?? 0;
     paymentInstructions.value = res.paymentInstructions ?? null;
-    quote.value = quotes.value[m] ?? null;
-    if (quote.value) await syncIntent(m);
+    connect.value = res.connectAccountId ? { accountId: res.connectAccountId, livemode: res.livemode === true } : null;
+    // A saved method that is gone is not offered; a new bank account takes its place.
+    const missing = savedMethods.value.filter((m) => !quotes.value[m.id]).map((m) => m.id);
+    if (missing.length) gone.value = new Set([...gone.value, ...missing]);
+    if (missing.includes(key)) {
+      choice.value = "us_bank_account";
+      return;
+    }
+    quote.value = quotes.value[key] ?? null;
+    if (quote.value && !chosenSaved.value) await syncIntent(method.value);
   } catch (err: any) {
     if (mine !== latest) return;
     const reason = err?.data?.data?.reason;
@@ -241,7 +282,8 @@ async function run(mine: number) {
 }
 
 watch(() => chargeIds.value.join(","), () => reprice());
-watch(method, () => reprice());
+watch(choice, () => reprice());
+watch(saveMethod, () => reprice());
 watch(amountText, () => reprice(400));
 onMounted(() => reprice());
 onBeforeUnmount(() => clearTimeout(timer));
@@ -260,19 +302,99 @@ async function repriceForCard(paymentMethodId: string): Promise<number> {
   return res.intentAmountCents ?? res.quote.totalCents;
 }
 
+// --- Paying with a saved method (§3.3) -------------------------------------
+const paying = ref(false);
+// Part of the idempotency key: kept while an attempt's outcome is unknown, new
+// after a refusal (or the refusal would be answered again from Stripe's cache).
+let attempt = props.sheetId;
+const returnUrlFull = () => (props.returnUrl ? new URL(props.returnUrl, window.location.origin).toString() : undefined);
+
+async function paySaved() {
+  const m = chosenSaved.value;
+  const q = quote.value;
+  if (!m || !q || paying.value || busy.value) return;
+  paying.value = true;
+  error.value = null;
+  try {
+    const res = await $fetch<{ id: string; status: string; clientSecret: string; livemode?: boolean; connectAccountId: string }>("/api/stripe/paymentintent", {
+      method: "POST",
+      body: {
+        ...baseBody(),
+        sheetId: attempt,
+        method: m.type,
+        savedMethodId: m.id,
+        email: props.email,
+        quoteTotalCents: q.totalCents,
+        description: description(),
+        ...(returnUrlFull() ? { returnUrl: returnUrlFull() } : {}),
+      },
+    });
+    let status = res.status;
+    if (status === "requires_action") {
+      // 3D Secure: the bank asks the owner to confirm.
+      const stripe = await loadStripe(stripePublicKeyFor(res.livemode === false), { stripeAccount: res.connectAccountId });
+      if (!stripe) throw new Error("Failed to load Stripe");
+      const next = await stripe.handleNextAction({ clientSecret: res.clientSecret });
+      if (next.error) throw next.error;
+      status = next.paymentIntent?.status ?? status;
+    }
+    if (status !== "succeeded" && status !== "processing") throw Object.assign(new Error("The payment did not go through. Nothing was charged."), { type: "not_completed" });
+    handleSuccess(res.id, status);
+  } catch (err: any) {
+    const data = err?.data?.data;
+    if (err?.statusCode === 409 && data?.reason === "quote_changed" && data.quote) {
+      quotes.value = { ...quotes.value, [m.id]: data.quote as Quote };
+      showChanged(data.quote as Quote);
+    } else {
+      error.value = reasonOf(err);
+      if (err?.statusCode || err?.type) attempt = crypto.randomUUID();
+      emit("error", err instanceof Error ? err : new Error(reasonOf(err)));
+    }
+  } finally {
+    paying.value = false;
+  }
+}
+
+// --- A wallet (§3.4) --------------------------------------------------------
+let walletQuote: Quote | null = null;
+const walletError = (message: string | null) => (error.value = message);
+
+/** The wallet's intent: a card payment, re-priced by the card's funding (D-A). */
+async function prepareWallet(paymentMethodId: string) {
+  const shown = quotes.value.card!;
+  const made = await $fetch<{ id: string; clientSecret: string }>("/api/stripe/paymentintent", {
+    method: "POST",
+    body: { ...baseBody(), sheetId: crypto.randomUUID(), method: "card", email: props.email, quoteTotalCents: shown.totalCents, saveMethod: false, description: description() },
+  });
+  const priced = await $fetch<{ quote: Quote; intentAmountCents?: number }>("/api/org/money/quote", {
+    method: "POST",
+    body: { ...baseBody(), method: "card", paymentMethodId, paymentIntentId: made.id },
+  });
+  const total = priced.intentAmountCents ?? priced.quote.totalCents;
+  if (total > shown.totalCents) throw new Error(`The amount changed to ${money(total)}. Check it and pay again.`);
+  walletQuote = priced.quote;
+  return { clientSecret: made.clientSecret };
+}
+
 // --- Words ----------------------------------------------------------------
-const methodMeta = (m: PayMethod): string => {
-  const q = quotes.value[m];
+/** The fee of one way to pay: a new method's kind, or a saved method's id. */
+const methodMeta = (key: string, m: PayMethod): string => {
+  const q = quotes.value[key];
   if (!q) return "";
-  if (q.feeCents <= 0) return "No fee";
+  if (q.feeCents <= 0) {
+    const funding = fundings.value[key];
+    return (funding === "debit" || funding === "prepaid") && q.feeReason !== "community_pays" ? "No fee on this card" : "No fee";
+  }
   if (m === "us_bank_account") {
-    const card = quotes.value.card;
-    return `${money(q.feeCents)} fee${!card || q.feeCents <= card.feeCents ? " · Lowest fee" : ""}`;
+    const cardFee = quotes.value.card?.feeCents;
+    return `${money(q.feeCents)} fee${cardFee == null || q.feeCents <= cardFee ? " · Lowest fee" : ""}`;
   }
   const exact = q.feeCents === Math.round((q.subtotalCents * cardPercentBps.value) / 10000);
   return exact ? `${cardPercentBps.value / 100}% fee (${money(q.feeCents)})` : `${money(q.feeCents)} fee`;
 };
-const feeLabel = computed(() => (method.value === "us_bank_account" ? "Bank fee" : "Card fee"));
+const savedMeta = (m: MyMethod) => [m.type === "card" ? "Card" : "Bank", methodMeta(m.id, m.type)].filter(Boolean).join(" · ");
+const feeName = (m: PayMethod) => (m === "us_bank_account" ? "Bank fee" : "Card fee");
+const feeLabel = computed(() => feeName(method.value));
 
 const covers = (q: Quote, paid: boolean) => {
   const reached = new Set(q.lines.map((l) => l.chargeId));
@@ -295,18 +417,19 @@ const doneLines = computed(() =>
   }),
 );
 
-function handleSuccess(paymentIntentId: string, status: string) {
-  const q = quote.value!;
-  done.value = { status, quote: q, sentence: covers(q, true).sentence };
+function handleSuccess(paymentIntentId: string, status: string, q: Quote = quote.value!, paidWith: PayMethod = method.value) {
+  done.value = { status, quote: q, method: paidWith, sentence: covers(q, true).sentence };
   emit("success", paymentIntentId);
 }
 
 const foot = computed<PayFoot | null>(() => {
-  if (done.value) return null;
+  if (done.value || verifyUrl.value != null) return null;
   const q = quote.value;
+  const submitting = chosenSaved.value ? paying.value : element.value.submitting;
+  const notReady = chosenSaved.value ? false : !intent.value || intent.value.method !== method.value || !element.value.ready;
   return {
-    label: element.value.submitting ? "Processing Payment..." : q ? `Pay ${money(q.totalCents)}` : "Pay",
-    disabled: busy.value || !q || !intent.value || intent.value.method !== method.value || !element.value.ready || element.value.submitting,
+    label: submitting ? "Processing Payment..." : q ? `Pay ${money(q.totalCents)}` : "Pay",
+    disabled: busy.value || !q || notReady || submitting,
   };
 });
 watch(foot, (f) => emit("foot", f), { immediate: true });
@@ -326,9 +449,21 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
       </div>
       <AppGroupedList as="dl">
         <AppGroupedField v-for="l in doneLines" :key="l.id" :label="l.name" :value="money(l.cents)" data-testid="pay-done-line" />
-        <AppGroupedField v-if="done.quote.feeCents > 0" :label="feeLabel" :value="money(done.quote.feeCents)" />
+        <AppGroupedField v-if="done.quote.feeCents > 0" :label="feeName(done.method)" :value="money(done.quote.feeCents)" />
       </AppGroupedList>
       <AppButton type="button" class="w-full" @click="emit('done')">Done</AppButton>
+    </div>
+
+    <!-- A bank typed in by hand: two small deposits first (§3.6). -->
+    <div v-else-if="verifyUrl != null" class="space-y-4 py-4 text-center" data-testid="pay-verify">
+      <Icon name="lucide:landmark" class="h-12 w-12 mx-auto t-text-muted" />
+      <h2 class="type-section">Check your bank</h2>
+      <p class="text-sm t-text-secondary" role="status">
+        Check your bank in 1–2 business days for a small deposit from Stripe. We'll email you a link to finish.
+      </p>
+      <p class="text-sm t-text-secondary">Your bills stay unpaid until the account is verified.</p>
+      <AppButton v-if="verifyUrl" as="a" :href="verifyUrl" target="_blank" rel="noopener" class="w-full" data-testid="pay-verify-link">Open Verification Page</AppButton>
+      <AppButton type="button" variant="outline" class="w-full" @click="emit('done')">Done</AppButton>
     </div>
 
     <template v-else>
@@ -405,19 +540,48 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         <AppGroupedList role="radiogroup" aria-labelledby="pay-with">
           <!-- allow-raw-button: a whole method row as one 44px radio -->
           <button
+            v-for="m in savedMethods"
+            :key="m.id"
+            type="button"
+            role="radio"
+            :aria-checked="choice === m.id"
+            class="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
+            data-testid="pay-method-saved"
+            @click="choice = m.id"
+          >
+            <Icon :name="choice === m.id ? 'lucide:circle-dot' : 'lucide:circle'" class="h-5 w-5 shrink-0" :class="choice === m.id ? 't-text-accent' : 't-text-muted'" />
+            <span class="min-w-0 flex-1">
+              <span class="type-card block">{{ savedMethodName(m) }}</span>
+              <span class="type-meta block">{{ savedMeta(m) }}</span>
+            </span>
+          </button>
+          <PaymentWalletButtons
+            v-if="connect && quotes.card"
+            v-show="chargeIds.length && !amountError"
+            :quote="quotes.card"
+            :stripe-account="connect.accountId"
+            :livemode="connect.livemode"
+            :return-url="returnUrl"
+            :busy="busy"
+            :prepare="prepareWallet"
+            @success="(id: string, status: string) => handleSuccess(id, status, walletQuote!, 'card')"
+            @error="walletError"
+          />
+          <!-- allow-raw-button: a whole method row as one 44px radio -->
+          <button
             v-for="o in METHODS"
             :key="o.method"
             type="button"
             role="radio"
-            :aria-checked="method === o.method"
+            :aria-checked="choice === o.method"
             class="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
             :data-testid="`pay-method-${o.method}`"
-            @click="method = o.method"
+            @click="choice = o.method"
           >
-            <Icon :name="method === o.method ? 'lucide:circle-dot' : 'lucide:circle'" class="h-5 w-5 shrink-0" :class="method === o.method ? 't-text-accent' : 't-text-muted'" />
+            <Icon :name="choice === o.method ? 'lucide:circle-dot' : 'lucide:circle'" class="h-5 w-5 shrink-0" :class="choice === o.method ? 't-text-accent' : 't-text-muted'" />
             <span class="min-w-0 flex-1">
               <span class="type-card block">{{ o.label }}</span>
-              <span v-if="methodMeta(o.method)" class="type-meta block">{{ methodMeta(o.method) }}</span>
+              <span v-if="methodMeta(o.method, o.method)" class="type-meta block">{{ methodMeta(o.method, o.method) }}</span>
             </span>
           </button>
         </AppGroupedList>
@@ -427,27 +591,37 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         <p class="text-sm t-text-secondary">{{ error }}</p>
       </div>
 
-      <!-- Stripe's fields: one intent for the sheet, updated as the choices change. -->
       <div v-if="!chargeIds.length" class="px-1 text-sm t-text-muted" data-testid="pay-nothing-ticked">Tick a bill to pay it.</div>
-      <div v-else-if="busy && intent?.method !== method" class="flex justify-center py-8"><div class="spinner-ios" /></div>
-      <PaymentStripeCard
-        v-if="intent && intent.method === method"
-        v-show="chargeIds.length"
-        :key="`${intent.id}-${method}`"
-        :payment-type="method"
-        :amount="quote?.totalCents || tickedCents || 1"
-        :email="email"
-        :client-secret="intent.clientSecret"
-        :livemode="intent.livemode"
-        :stripe-account="intent.connectAccountId"
-        in-place
-        external-submit
-        :return-url="returnUrl"
-        :reprice="method === 'card' ? repriceForCard : undefined"
-        @state="(s: { ready: boolean; submitting: boolean }) => (element = s)"
-        @success="handleSuccess"
-        @error="(e: Error) => emit('error', e)"
-      />
+      <!-- A saved method: no fields. The sheet's Pay confirms it. -->
+      <form v-else-if="chosenSaved" id="payment-form" @submit.prevent="paySaved" />
+      <template v-else>
+        <!-- Stripe's fields: one intent for the sheet, updated as the choices change. -->
+        <div v-if="busy && intent?.method !== method" class="flex justify-center py-8"><div class="spinner-ios" /></div>
+        <template v-if="intent && intent.method === method">
+          <PaymentStripeCard
+            ref="card"
+            :key="`${intent.id}-${method}`"
+            :payment-type="method"
+            :amount="quote?.totalCents || tickedCents || 1"
+            :email="email"
+            :client-secret="intent.clientSecret"
+            :livemode="intent.livemode"
+            :stripe-account="intent.connectAccountId"
+            in-place
+            external-submit
+            :return-url="returnUrl"
+            :reprice="method === 'card' ? repriceForCard : undefined"
+            @state="(s: { ready: boolean; submitting: boolean }) => (element = s)"
+            @success="(id: string, status: string) => handleSuccess(id, status)"
+            @verify="(url: string) => (verifyUrl = url)"
+            @error="(e: Error) => emit('error', e)"
+          />
+          <div class="flex min-h-11 items-center justify-between gap-3 px-1" data-testid="pay-save">
+            <span id="pay-save-label" class="text-sm t-text">Use this next time</span>
+            <AppSwitch v-model="saveMethod" aria-labelledby="pay-save-label" />
+          </div>
+        </template>
+      </template>
 
       <AppGroupedList v-if="quote" as="dl" data-testid="pay-quote">
         <AppGroupedField v-if="amountCents == null" label="Bills" :value="money(quote.subtotalCents + quote.creditUsedCents)" />

@@ -7,6 +7,7 @@
  * asks the caller to read again shortly.
  */
 import { allBills, localDay, payerBooks, tickedOwesCents, type MyChargesResponse } from "#core/shared/billing/bills";
+import type { MyMethod } from "#core/shared/billing/saved-methods";
 import type { PayFoot } from "../Payment/Methods.vue";
 
 const props = defineProps<{
@@ -23,6 +24,8 @@ const { user } = useDirectusAuth();
 const orgId = useState<string | null>("selectedOrgId");
 const data = ref<MyChargesResponse | null>(null);
 const failed = ref(false);
+/** The caller's saved methods: offered first in "Pay with". */
+const saved = ref<MyMethod[]>([]);
 const payer = ref("self");
 const sheetId = ref("");
 const today = ref(localDay());
@@ -42,7 +45,11 @@ watch(
     today.value = localDay();
     try {
       if (!orgId.value) throw new Error("No community selected");
-      const res = await $fetch<MyChargesResponse>("/api/org/money/my-charges", { query: { orgId: orgId.value } });
+      const [res, mine] = await Promise.all([
+        $fetch<MyChargesResponse>("/api/org/money/my-charges", { query: { orgId: orgId.value } }),
+        // Without them the sheet still pays by a new bank or card.
+        $fetch<{ methods: MyMethod[] }>("/api/org/money/my-methods", { query: { orgId: orgId.value } }).catch(() => ({ methods: [] as MyMethod[] })),
+      ]);
       // A sheet closed and opened again while reading: the later read wins.
       if (sheetId.value !== sheet) return;
       const books = payerBooks(res, today.value);
@@ -50,6 +57,7 @@ watch(
       const wanted = focused?.payerKey ?? props.payerKey ?? "self";
       // With nothing of their own, a representative starts on the owner who has.
       payer.value = books.find((b) => b.payerKey === wanted && allBills(b.book).length)?.payerKey ?? books.find((b) => allBills(b.book).length)?.payerKey ?? "self";
+      saved.value = mine.methods ?? [];
       data.value = res;
     } catch {
       if (sheetId.value === sheet) failed.value = true;
@@ -163,6 +171,7 @@ const returnUrl = computed(() => {
           :focus-bill-key="focusBillKey"
           :today="today"
           :sheet-id="sheetId"
+          :saved="saved"
           @foot="(f: PayFoot | null) => (foot = f)"
           @success="onPaid"
           @done="emit('close')"

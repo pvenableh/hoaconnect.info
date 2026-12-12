@@ -646,6 +646,21 @@ describe("one intent per sheet: the method changes, the intent is updated", () =
     expect(res.id).toBe("pi_1");
   });
 
+  it("save switched on: the customer is added to the same intent; off: it stays and saving is cleared", async () => {
+    body.paymentIntentId = "pi_1";
+    body.saveMethod = true;
+    await handler(event);
+    expect(paymentIntentsUpdate.mock.calls[0]![1]).toMatchObject({ customer: "cus_new", setup_future_usage: "off_session" });
+
+    paymentIntentsRetrieve.mockResolvedValue(existing({ customer: "cus_new", setup_future_usage: "off_session" }));
+    body.saveMethod = false;
+    await handler(event);
+    const patch = paymentIntentsUpdate.mock.calls[1]![1];
+    expect(patch.setup_future_usage).toBe("");
+    expect(patch.customer).toBeUndefined();
+    expect(paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
   it("another member's intent is 404, and nothing is updated", async () => {
     paymentIntentsRetrieve.mockResolvedValue(existing({ metadata: { organization_id: ORG, member_id: OWNER, charge_ids: DUES } }));
     body.paymentIntentId = "pi_1";
