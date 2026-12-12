@@ -54,6 +54,10 @@ const total = computed(() => filtered.value.filter(isCountedExpense).reduce((s, 
 
 // --- Form (create / edit) ----------------------------------------------
 const showForm = ref(false);
+const formOpen = computed({
+  get: () => showForm.value && canEnter.value,
+  set: (v: boolean) => (showForm.value = v),
+});
 const editing = ref<ExpenseRow | null>(null);
 const saving = ref(false);
 const receiptFile = ref<File | null>(null);
@@ -251,25 +255,45 @@ const approvalLine = (row: ExpenseRow): string | null => {
 
 const asRow = (r: unknown) => r as ExpenseRow;
 
-// What the expense was stays on the phone; category, date and status are the
-// kind of context you only read on a wide screen.
 const expenseColumns = [
   { key: "title", label: "Expense", sortable: true },
-  { key: "category", label: "Category", sortable: true, hideOnMobile: true },
-  { key: "expense_date", label: "Date", sortable: true, hideOnMobile: true },
+  { key: "category", label: "Category", sortable: true },
+  { key: "expense_date", label: "Date", sortable: true },
   { key: "amount", label: "Amount", align: "right" as const, sortable: true, class: "tabular-nums" },
   { key: "status", label: "Status", sortable: true },
   { key: "actions", label: "Actions", align: "right" as const },
 ];
 
-// On a phone an expense is two lines (what and its status, then how much, when
-// and its actions) instead of a labelled card: 132-149 px an expense at 375.
+// The phone contract (W5.3, W10.4): what it was and how much, then its status
+// dot, date and category. Project, description, notes, who entered and paid
+// it, the receipt and every action move into the record (a row opens it) and
+// the row's ⋯. The desk keeps every column. Never a swipe: money rows don't.
+const expensePhone = { primary: "title", trailing: "amount", status: "status", meta: ["expense_date", "category"] };
+// The same width the table switches its rows at (below 640 px). Rows load on
+// the client only (server: false), so the server never renders a row to mismatch.
 const { isCompact: phone } = useWidthClass();
-const expenseStack = computed(() =>
-  phone.value
-    ? { primary: "title", end: "status", meta: ["amount", "expense_date", "actions"], bare: ["amount", "expense_date", "actions"] }
-    : undefined,
-);
+
+const STATUS_TONE: Record<string, "neutral" | "good" | "warn" | "bad" | "info"> = {
+  draft: "neutral",
+  submitted: "info",
+  approved: "info",
+  rejected: "bad",
+  paid: "good",
+  void: "neutral",
+};
+
+// --- The record (a phone row opens it) ----------------------------------
+const record = ref<ExpenseRow | null>(null);
+const openRecord = (r: unknown) => (record.value = asRow(r));
+
+/** A verb from the record or a row's ⋯: the same handlers, and confirms, as the desk's buttons. */
+const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRow) => {
+  if (verb === "submit") return submitRow(row);
+  if (verb === "pay") return (paying.value = row);
+  if (verb === "edit") return openEdit(row);
+  if (verb === "void") return voidRow(row);
+  if (verb === "delete") return deleteRow(row);
+};
 </script>
 
 <template>
@@ -277,7 +301,7 @@ const expenseStack = computed(() =>
     <PageContainer class="space-y-6">
       <AppPageHeader
         title="Expenses"
-        :primary="canEnter ? { label: 'Add expense', icon: 'lucide:plus', onSelect: openCreate } : undefined"
+        :primary="canEnter ? { label: 'New expense', icon: 'lucide:plus', onSelect: openCreate } : undefined"
       />
 
       <div class="ios-card p-5">
@@ -288,9 +312,122 @@ const expenseStack = computed(() =>
         <p class="text-xs t-text-muted mt-1">Submitted, approved and paid. Drafts, rejections and voids are left out.</p>
       </div>
 
-      <!-- Form -->
-      <div v-if="showForm && canEnter" class="ios-card p-6 space-y-4">
-        <h2 class="font-semibold t-text">{{ editing ? "Edit expense" : "Add expense" }}</h2>
+      <!-- Category filter: a Select, as plan §2.3 asks of any filter but the one status filter -->
+      <div>
+        <Select v-model="categoryFilter">
+          <AppSelectTrigger class="w-44 rounded-md" aria-label="Category">
+            <SelectValue />
+          </AppSelectTrigger>
+          <AppSelectContent>
+            <SelectItem v-for="opt in [{ value: 'all', label: 'All categories' }, ...EXPENSE_CATEGORIES]" :key="opt.value" :value="opt.value">
+              {{ opt.label }}
+            </SelectItem>
+          </AppSelectContent>
+        </Select>
+      </div>
+
+      <!-- Table -->
+      <div class="ios-card overflow-hidden px-2 pb-2">
+        <AppDataTable
+          :columns="expenseColumns"
+          :phone="expensePhone"
+          :rows="filtered"
+          :loading="pending"
+          :filtered="categoryFilter !== 'all'"
+          empty-title="No expenses yet"
+          empty-description="Record what the association spends. The board approves it, and it shows up here and in Reports."
+          empty-icon="lucide:receipt"
+          v-on="phone ? { rowClick: openRecord } : {}"
+        >
+          <template #cell-title="{ row }">
+            <span class="t-text">{{ row.title }}</span>
+            <span v-if="row.vendor" class="t-text-muted text-xs ml-2">{{ row.vendor }}</span>
+            <template v-if="!phone">
+            <span
+              v-if="projectName(idOf(row.project))"
+              class="inline-flex items-center gap-1 t-bg-subtle rounded-md px-1.5 py-0.5 type-micro t-text-accent ml-2 align-middle"
+            >
+              <Icon name="lucide:rocket" class="w-2.5 h-2.5" />{{ projectName(idOf(row.project)) }}
+            </span>
+            <span v-if="row.paid_without_approval" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-md px-2 py-0.5 text-xs font-medium ml-2 align-middle">
+              <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
+            </span>
+            </template>
+          </template>
+          <template #cell-category="{ value }">
+            <span class="t-text-muted">{{ CAT_LABEL[value as string] }}</span>
+          </template>
+          <template #cell-expense_date="{ value }">
+            <span class="t-text-muted">{{ fdate(value as string) }}</span>
+          </template>
+          <template #cell-amount="{ value, row }">
+            <span class="font-medium t-text">{{ currency(value as number) }}</span>
+            <ExpensesRowMore
+              v-if="phone"
+              class="ml-1 align-middle"
+              :row="asRow(row)"
+              :receipt-url="receiptUrl(asRow(row))"
+              :busy="busy === row.id"
+              @act="(v) => act(v, asRow(row))"
+            />
+          </template>
+          <template #cell-status="{ row }">
+            <AppStatusDot
+              v-if="phone"
+              :tone="STATUS_TONE[row.status as string] ?? 'neutral'"
+              :label="STATUS_LABEL[row.status as string] ?? String(row.status)"
+            />
+            <div v-else class="flex flex-col items-start gap-0.5">
+              <span class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="STATUS_CLASS[row.status as string]">
+                {{ STATUS_LABEL[row.status as string] ?? row.status }}
+              </span>
+              <span v-if="approvalLine(asRow(row))" class="text-xs t-text-muted">{{ approvalLine(asRow(row)) }}</span>
+              <span v-if="asRow(row).void_pending" class="text-xs t-text-muted">Void awaiting approval</span>
+            </div>
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <AppButton v-if="can(asRow(row), 'submit')" size="sm" variant="outline" :disabled="busy === row.id" @click="submitRow(asRow(row))">Submit</AppButton>
+              <AppButton v-if="can(asRow(row), 'pay')" size="sm" variant="outline" :disabled="busy === row.id" @click="paying = asRow(row)">Record paid</AppButton>
+              <AppButton
+                v-if="receiptUrl(asRow(row))"
+                as="a"
+                variant="outline"
+                size="icon-sm"
+                :href="receiptUrl(asRow(row))!"
+                target="_blank"
+                rel="noopener"
+                aria-label="View receipt"
+                title="View receipt"
+              >
+                <Icon name="lucide:paperclip" />
+              </AppButton>
+              <AppButton v-if="can(asRow(row), 'edit')" variant="outline" size="icon-sm" aria-label="Edit expense" title="Edit" @click="openEdit(asRow(row))">
+                <Icon name="lucide:pencil" />
+              </AppButton>
+              <AppButton
+                v-if="can(asRow(row), 'void') || can(asRow(row), 'ask_void')"
+                variant="outline"
+                size="icon-sm"
+                :aria-label="can(asRow(row), 'void') ? 'Void expense' : 'Ask to void'"
+                :title="can(asRow(row), 'void') ? 'Void' : 'Ask to void'"
+                :disabled="busy === row.id"
+                @click="voidRow(asRow(row))"
+              >
+                <Icon name="lucide:ban" />
+              </AppButton>
+              <AppButton v-if="can(asRow(row), 'delete')" variant="destructive" size="icon-sm" aria-label="Delete draft" title="Delete draft" :disabled="busy === row.id" @click="deleteRow(asRow(row))">
+                <Icon name="lucide:trash-2" />
+              </AppButton>
+            </div>
+          </template>
+        </AppDataTable>
+      </div>
+    </PageContainer>
+
+    <!-- New / edit: a sheet (a bottom sheet on a phone, a form sheet at the desk). -->
+    <AppBottomSheet v-model:open="formOpen" :title="editing ? 'Edit expense' : 'New expense'" size="md">
+      <form id="expense-form" class="space-y-4 py-4" @submit.prevent="save(false)">
         <p v-if="withBoard" class="text-sm t-text-muted">
           Changing the amount, vendor or title sends it back to the board for a new round of approval, and you can't
           approve that round.
@@ -341,124 +478,61 @@ const expenseStack = computed(() =>
             <AppInput id="expense-notes" v-model="form.notes" placeholder="Invoice number, anything the board should know" />
           </div>
           <div class="space-y-1.5 md:col-span-2">
-            <Label>Receipt / invoice</Label>
-            <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" class="block w-full text-sm t-text-muted" @change="onFile" />
-            <p v-if="form.receipt && !receiptFile" class="text-xs t-text-muted">A receipt is already attached. Choosing a new file replaces it.</p>
+            <Label for="expense-receipt">Receipt / invoice</Label>
+            <!-- On a phone: the camera, straight to a photo of the receipt. The
+                 same upload as the file below (POST /api/org/expenses/receipt,
+                 or /[id]/receipt once saved): a photo of 4 MB at most. -->
+            <AppButton as="label" variant="outline" class="md:hidden w-full min-h-[44px] cursor-pointer">
+              <Icon name="lucide:camera" class="size-4" />
+              Take a photo
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                class="sr-only"
+                data-testid="expense-receipt-camera"
+                @change="onFile"
+              />
+            </AppButton>
+            <input
+              id="expense-receipt"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              class="block w-full text-sm t-text-muted"
+              data-testid="expense-receipt-file"
+              @change="onFile"
+            />
+            <p v-if="receiptFile" class="text-xs t-text-muted" data-testid="expense-receipt-chosen">{{ receiptFile.name }}</p>
+            <p v-else-if="form.receipt" class="text-xs t-text-muted">A receipt is already attached. Choosing a new file replaces it.</p>
           </div>
         </div>
-        <div class="flex flex-wrap justify-end gap-2">
-          <AppButton variant="outline" class="rounded-md" @click="showForm = false">Cancel</AppButton>
-          <template v-if="isDraft">
-            <AppButton variant="outline" class="rounded-md" :disabled="!canSave || saving" @click="save(false)">Save Draft</AppButton>
-            <AppButton class="rounded-md" :disabled="!canSave || saving" @click="save(true)">
-              <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-              Submit for Approval
-            </AppButton>
-          </template>
-          <AppButton v-else class="rounded-md" :disabled="!canSave || saving" @click="save(false)">
+      </form>
+      <template #footer>
+        <AppButton type="button" variant="outline" @click="formOpen = false">Cancel</AppButton>
+        <template v-if="isDraft">
+          <AppButton type="submit" form="expense-form" variant="outline" :disabled="!canSave || saving">Save Draft</AppButton>
+          <AppButton type="button" :disabled="!canSave || saving" data-testid="expense-submit" @click="save(true)">
             <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-            Save Changes
+            Submit for Approval
           </AppButton>
-        </div>
-      </div>
-
-      <!-- Category filter: a Select, as plan §2.3 asks of any filter but the one status filter -->
-      <div>
-        <Select v-model="categoryFilter">
-          <AppSelectTrigger class="w-44 rounded-md" aria-label="Category">
-            <SelectValue />
-          </AppSelectTrigger>
-          <AppSelectContent>
-            <SelectItem v-for="opt in [{ value: 'all', label: 'All categories' }, ...EXPENSE_CATEGORIES]" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </SelectItem>
-          </AppSelectContent>
-        </Select>
-      </div>
-
-      <!-- Table -->
-      <div class="ios-card overflow-hidden px-2 pb-2">
-        <AppDataTable
-          :columns="expenseColumns"
-          :stack="expenseStack"
-          :rows="filtered"
-          :loading="pending"
-          :filtered="categoryFilter !== 'all'"
-          empty-title="No expenses yet"
-          empty-description="Record what the association spends. The board approves it, and it shows up here and in Reports."
-          empty-icon="lucide:receipt"
-        >
-          <template #cell-title="{ row }">
-            <span class="t-text">{{ row.title }}</span>
-            <span v-if="row.vendor" class="t-text-muted text-xs ml-2">{{ row.vendor }}</span>
-            <span
-              v-if="projectName(idOf(row.project))"
-              class="inline-flex items-center gap-1 t-bg-subtle rounded-md px-1.5 py-0.5 type-micro t-text-accent ml-2 align-middle"
-            >
-              <Icon name="lucide:rocket" class="w-2.5 h-2.5" />{{ projectName(idOf(row.project)) }}
-            </span>
-            <span v-if="row.paid_without_approval" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-md px-2 py-0.5 text-xs font-medium ml-2 align-middle">
-              <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
-            </span>
-          </template>
-          <template #cell-category="{ value }">
-            <span class="t-text-muted">{{ CAT_LABEL[value as string] }}</span>
-          </template>
-          <template #cell-expense_date="{ value }">
-            <span class="t-text-muted">{{ fdate(value as string) }}</span>
-          </template>
-          <template #cell-amount="{ value }">
-            <span class="font-medium t-text">{{ currency(value as number) }}</span>
-          </template>
-          <template #cell-status="{ row }">
-            <div class="flex flex-col items-start gap-0.5">
-              <span class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="STATUS_CLASS[row.status as string]">
-                {{ STATUS_LABEL[row.status as string] ?? row.status }}
-              </span>
-              <span v-if="approvalLine(asRow(row))" class="text-xs t-text-muted">{{ approvalLine(asRow(row)) }}</span>
-              <span v-if="asRow(row).void_pending" class="text-xs t-text-muted">Void awaiting approval</span>
-            </div>
-          </template>
-          <template #cell-actions="{ row }">
-            <div class="flex flex-wrap items-center justify-end gap-2">
-              <AppButton v-if="can(asRow(row), 'submit')" size="sm" variant="outline" :disabled="busy === row.id" @click="submitRow(asRow(row))">Submit</AppButton>
-              <AppButton v-if="can(asRow(row), 'pay')" size="sm" variant="outline" :disabled="busy === row.id" @click="paying = asRow(row)">Record paid</AppButton>
-              <AppButton
-                v-if="receiptUrl(asRow(row))"
-                as="a"
-                variant="outline"
-                size="icon-sm"
-                :href="receiptUrl(asRow(row))!"
-                target="_blank"
-                rel="noopener"
-                aria-label="View receipt"
-                title="View receipt"
-              >
-                <Icon name="lucide:paperclip" />
-              </AppButton>
-              <AppButton v-if="can(asRow(row), 'edit')" variant="outline" size="icon-sm" aria-label="Edit expense" title="Edit" @click="openEdit(asRow(row))">
-                <Icon name="lucide:pencil" />
-              </AppButton>
-              <AppButton
-                v-if="can(asRow(row), 'void') || can(asRow(row), 'ask_void')"
-                variant="outline"
-                size="icon-sm"
-                :aria-label="can(asRow(row), 'void') ? 'Void expense' : 'Ask to void'"
-                :title="can(asRow(row), 'void') ? 'Void' : 'Ask to void'"
-                :disabled="busy === row.id"
-                @click="voidRow(asRow(row))"
-              >
-                <Icon name="lucide:ban" />
-              </AppButton>
-              <AppButton v-if="can(asRow(row), 'delete')" variant="destructive" size="icon-sm" aria-label="Delete draft" title="Delete draft" :disabled="busy === row.id" @click="deleteRow(asRow(row))">
-                <Icon name="lucide:trash-2" />
-              </AppButton>
-            </div>
-          </template>
-        </AppDataTable>
-      </div>
-    </PageContainer>
-
+        </template>
+        <AppButton v-else type="submit" form="expense-form" :disabled="!canSave || saving">
+          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+          Save Changes
+        </AppButton>
+      </template>
+    </AppBottomSheet>
+    <ExpensesRecordSheet
+      v-model:expense="record"
+      :status-label="record ? (STATUS_LABEL[record.status as string] ?? String(record.status)) : undefined"
+      :tone="record ? STATUS_TONE[record.status as string] : undefined"
+      :category-label="record ? CAT_LABEL[record.category as string] : undefined"
+      :project-name="record ? projectName(idOf(record.project)) : null"
+      :approval="record ? approvalLine(record) : null"
+      :receipt-url="record ? receiptUrl(record) : null"
+      :busy="!!record && busy === record.id"
+      @act="act"
+    />
     <ExpensesPaySheet v-if="selectedOrgId" v-model:expense="paying" :org-id="selectedOrgId" @saved="refresh()" />
   </div>
 </template>

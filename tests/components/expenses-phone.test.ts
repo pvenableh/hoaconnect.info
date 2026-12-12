@@ -1,0 +1,278 @@
+/**
+ * Admin Expenses on a phone (docs/plan-ux-rollout.md W10.4, 2.9 "Tables" and
+ * "Money"): a row is the title and amount, then the status dot, date and
+ * category (the W5.3 phone contract). Everything else moves into the record a
+ * row opens, and the row's ⋯. Both offer exactly the server's `row.actions`,
+ * and Delete and Void go through the page's existing confirms, writing nothing
+ * on Cancel. New expense is a sheet with a camera input for the receipt, sent
+ * through the existing receipt upload. No money verb is on a swipe.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { defineComponent, getCurrentInstance, h, onMounted, ref, resolveComponent, Suspense } from "vue";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+
+const confirmMock = vi.fn(async (_o: { title: string }) => false);
+const promptMock = vi.fn(async (_o: { title: string }) => null as string | null);
+const api = {
+  create: vi.fn(async () => ({ id: "new" })),
+  update: vi.fn(async () => ({})),
+  remove: vi.fn(async () => {}),
+  submit: vi.fn(async () => {}),
+  voidExpense: vi.fn(async () => {}),
+  uploadReceipt: vi.fn(async () => "file-1"),
+  attachReceipt: vi.fn(async () => "file-2"),
+};
+let createIntent: (() => void) | null = null;
+const compact = ref(true);
+
+const row = (id: string, status: string, actions: string[], extra: Record<string, unknown> = {}) => ({
+  id, title: `Expense ${id}`, vendor: `Vendor ${id}`, category: "landscaping", amount: 125.5,
+  expense_date: "2026-11-03T00:00:00Z", status, actions, approval_summary: null, void_pending: false,
+  entered_by_name: "Pat Treasurer", paid_by_name: null, receipt: null, project: null,
+  description: "Mowing", notes: "Invoice 88", ...extra,
+});
+const expenses = [
+  row("e1", "draft", ["edit", "submit", "delete"]),
+  row("e2", "paid", ["ask_void"], { paid_date: "2026-11-05T00:00:00Z", paid_reference: "Check 1042", receipt: "f9" }),
+  row("e3", "submitted", []),
+];
+
+vi.stubGlobal("resolveComponent", resolveComponent);
+vi.stubGlobal("onMounted", onMounted);
+vi.stubGlobal("definePageMeta", () => {});
+vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
+vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock, prompt: promptMock }));
+vi.stubGlobal("useCreateIntent", (_k: string, fn: () => void) => (createIntent = fn));
+vi.stubGlobal("useWidthClass", () => ({ isCompact: compact }));
+vi.stubGlobal("useProjects", () => ({ list: vi.fn(async () => []) }));
+vi.stubGlobal("useExpenses", () => ({
+  listWithViewer: vi.fn(),
+  ...api,
+  pay: vi.fn(),
+  receiptHref: (id: string) => `/api/org/expenses/${id}/receipt?orgId=org1`,
+  EXPENSE_CATEGORIES: [{ value: "landscaping", label: "Landscaping" }, { value: "other", label: "Other" }],
+  EXPENSE_STATUSES: [
+    { value: "draft", label: "Draft" }, { value: "submitted", label: "Submitted" }, { value: "paid", label: "Paid" },
+  ],
+}));
+const refresh = vi.fn(async () => {});
+vi.stubGlobal("useAsyncData", async (key: string) =>
+  key.startsWith("expense-projects")
+    ? { data: ref([]) }
+    : { data: ref({ expenses, canEnter: true }), status: ref("success"), refresh },
+);
+
+const { default: ExpensesPage } = await import("../../app/pages/[slug]/admin/expenses/index.vue");
+const { default: ExpensesRowMore, expenseVerbs } = await import("../../app/components/Expenses/RowMore.vue");
+const { default: ExpensesRecordSheet } = await import("../../app/components/Expenses/RecordSheet.vue");
+const { default: AppStatusDot } = await import("../../app/components/App/StatusDot.vue");
+
+const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
+const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
+const field = defineComponent({
+  inheritAttrs: false,
+  props: ["modelValue"],
+  emits: ["update:modelValue"],
+  setup: (p, { attrs, emit }) => () =>
+    h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
+});
+const AppBottomSheet = defineComponent({
+  props: ["open", "title", "size", "confirmDiscard", "description"],
+  emits: ["update:open"],
+  setup: (p, { slots }) => () =>
+    p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), h("footer", slots.footer?.())]) : null,
+});
+const AppPageHeader = defineComponent({
+  props: ["title", "primary"],
+  setup: (p) => () => h("header", [h("h1", p.title), p.primary ? h("button", { "data-testid": "primary", onClick: p.primary.onSelect }, p.primary.label) : null]),
+});
+const DropdownMenuItem = defineComponent({
+  inheritAttrs: false,
+  props: ["asChild"],
+  emits: ["select"],
+  setup: (p, { slots, attrs, emit }) => () =>
+    p.asChild ? slots.default?.() : h("button", { ...attrs, role: "menuitem", onClick: () => emit("select") }, slots.default?.()),
+});
+// The table as the page drives it: the phone contract's cells below 640 px,
+// every column's cell at the desk. Records the `phone` prop it was handed.
+const tableProps: { phone?: any } = {};
+const AppDataTable = defineComponent({
+  props: ["columns", "rows", "phone", "loading", "filtered", "emptyTitle", "emptyDescription", "emptyIcon"],
+  emits: ["row-click"],
+  setup: (p, { slots }) => {
+    // As AppDataTable decides a row is clickable: a bound onRowClick.
+    const self = getCurrentInstance()!;
+    return () => {
+    tableProps.phone = p.phone;
+    const keys: string[] = compact.value && p.phone
+      ? [p.phone.primary, p.phone.trailing, p.phone.status, ...(p.phone.meta ?? [])].filter(Boolean)
+      : p.columns.map((c: any) => c.key);
+    return h("div", { class: "table" }, p.rows.map((r: any) =>
+      h("div", {
+        class: "row", "data-id": r.id,
+        onClick: () => (self.vnode.props as any)?.onRowClick?.(r),
+      }, keys.map((k) => h("div", { "data-cell": k }, slots[`cell-${k}`]?.({ row: r, value: r[k] }))))));
+    };
+  },
+});
+
+async function mountPage() {
+  const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(ExpensesPage) }) }), {
+    attachTo: document.body,
+    global: {
+      components: {
+        PageContainer: pass(), AppPageHeader, AppDataTable, AppButton, AppBottomSheet, AppStatusDot,
+        ExpensesRowMore, ExpensesRecordSheet, ExpensesPaySheet: pass(),
+        Select: pass(), AppSelectTrigger: pass(), SelectValue: pass(), AppSelectContent: pass(), SelectItem: pass(),
+        DropdownMenu: pass(), DropdownMenuTrigger: pass(), AppDropdownMenuContent: pass(), DropdownMenuItem,
+        Label: pass("label"), AppInput: field, DateInput: field, Icon: pass("i"),
+      },
+    },
+  });
+  await flushPromises();
+  return w;
+}
+
+const rowEl = (w: any, id: string) => w.get(`.row[data-id=${id}]`);
+const menuLabels = (el: any) => el.findAll("[data-verb]").map((b: any) => b.text());
+
+beforeEach(() => {
+  compact.value = true;
+  confirmMock.mockReset().mockResolvedValue(false);
+  promptMock.mockReset().mockResolvedValue(null);
+  Object.values(api).forEach((f) => f.mockClear());
+  createIntent = null;
+});
+
+describe("expenses on a phone: the row", () => {
+  it("is on the phone contract: title and amount, then the status dot, date and category", async () => {
+    const w = await mountPage();
+    expect(tableProps.phone).toEqual({ primary: "title", trailing: "amount", status: "status", meta: ["expense_date", "category"] });
+    expect(tableProps.phone.meta.length).toBeLessThanOrEqual(2);
+    const r = rowEl(w, "e1");
+    expect(r.get("[data-cell=title]").text()).toContain("Expense e1");
+    expect(r.get("[data-cell=title]").text()).toContain("Vendor e1");
+    expect(r.get("[data-cell=amount]").text()).toContain("$125.50");
+    expect(r.get("[data-cell=status] .app-status-dot").attributes("data-tone")).toBe("neutral");
+    expect(r.get("[data-cell=status]").text()).toBe("Draft");
+    expect(r.get("[data-cell=category]").text()).toBe("Landscaping");
+    expect(r.find("[data-cell=actions]").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("the ⋯ offers exactly the server's row.actions (and the receipt when there is one)", async () => {
+    const w = await mountPage();
+    expect(menuLabels(rowEl(w, "e1").get("[data-testid=expense-row-more]"))).toEqual(["Submit for approval", "Edit", "Delete draft"]);
+    expect(menuLabels(rowEl(w, "e2").get("[data-testid=expense-row-more]"))).toEqual(["Ask to void", "View receipt"]);
+    expect(rowEl(w, "e3").find("[data-testid=expense-row-more]").exists()).toBe(false);
+    expect(expenseVerbs({ actions: ["void", "ask_void", "pay"] } as any).map((v) => v.label)).toEqual(["Record paid", "Void"]);
+    w.unmount();
+  });
+
+  it("Delete and Void from the ⋯ go through the confirm and write nothing on Cancel", async () => {
+    const w = await mountPage();
+    await rowEl(w, "e1").get("[data-verb=delete]").trigger("click");
+    await flushPromises();
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(api.remove).not.toHaveBeenCalled();
+
+    await rowEl(w, "e2").get("[data-verb=void]").trigger("click");
+    await flushPromises();
+    expect(promptMock).toHaveBeenCalledTimes(1);
+    expect(api.voidExpense).not.toHaveBeenCalled();
+
+    confirmMock.mockResolvedValueOnce(true);
+    await rowEl(w, "e1").get("[data-verb=delete]").trigger("click");
+    await flushPromises();
+    expect(api.remove).toHaveBeenCalledWith("e1", "org1");
+    w.unmount();
+  });
+});
+
+describe("expenses on a phone: the record", () => {
+  it("a row opens the record: the moved facts and the row's actions", async () => {
+    const w = await mountPage();
+    await rowEl(w, "e2").trigger("click");
+    await flushPromises();
+    const rec = w.get("[data-testid=expense-record]");
+    expect(rec.get("[data-fact=Category]").text()).toContain("Landscaping");
+    expect(rec.get("[data-fact=Notes]").text()).toContain("Invoice 88");
+    expect(rec.get("[data-fact='Entered by']").text()).toContain("Pat Treasurer");
+    expect(rec.get("[data-fact=Reference]").text()).toContain("Check 1042");
+    expect(rec.get(".app-status-dot").attributes("data-tone")).toBe("good");
+    const footer = w.get("section.sheet footer");
+    expect(menuLabels(footer)).toEqual(["Ask to void"]);
+    await footer.get("[data-verb=void]").trigger("click");
+    await flushPromises();
+    expect(promptMock).toHaveBeenCalledTimes(1);
+    expect(api.voidExpense).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("a row with no actions opens a record with none", async () => {
+    const w = await mountPage();
+    await rowEl(w, "e3").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-testid=expense-record]").exists()).toBe(true);
+    expect(w.get("section.sheet footer").findAll("[data-verb]")).toHaveLength(0);
+    w.unmount();
+  });
+});
+
+describe("New expense", () => {
+  it("opens a sheet with a camera input, sent through the existing receipt upload", async () => {
+    const w = await mountPage();
+    await w.get("[data-testid=primary]").trigger("click");
+    await flushPromises();
+    const sheet = w.get("section.sheet");
+    expect(sheet.attributes("data-title")).toBe("New expense");
+    const cam = sheet.get("[data-testid=expense-receipt-camera]");
+    expect(cam.attributes("accept")).toBe("image/*");
+    expect(cam.attributes("capture")).toBe("environment");
+    expect(cam.attributes("type")).toBe("file");
+
+    await sheet.get("#expense-title").setValue("Gate repair");
+    await sheet.get("#expense-amount").setValue("80");
+    const photo = new File(["x"], "receipt.jpg", { type: "image/jpeg" });
+    Object.defineProperty(cam.element, "files", { value: [photo] });
+    await cam.trigger("change");
+    expect(sheet.get("[data-testid=expense-receipt-chosen]").text()).toBe("receipt.jpg");
+
+    await sheet.get("form#expense-form").trigger("submit");
+    await flushPromises();
+    expect(api.uploadReceipt).toHaveBeenCalledWith(photo);
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect((api.create.mock.calls[0] as any)[0]).toMatchObject({ title: "Gate repair", receipt: "file-1" });
+    expect((api.create.mock.calls[0] as any)[1]).toMatchObject({ submit: false });
+    w.unmount();
+  });
+});
+
+describe("at the desk", () => {
+  it("keeps every column and the Actions buttons, and rows do not open a record", async () => {
+    compact.value = false;
+    const w = await mountPage();
+    const r = rowEl(w, "e1");
+    expect(r.findAll("[data-cell]").map((c: any) => c.attributes("data-cell"))).toEqual(["title", "category", "expense_date", "amount", "status", "actions"]);
+    expect(r.find("[data-testid=expense-row-more]").exists()).toBe(false);
+    expect(r.find(".app-status-dot").exists()).toBe(false);
+    expect(r.get("[data-cell=actions]").text()).toContain("Submit");
+    await r.trigger("click");
+    await flushPromises();
+    expect(w.find("[data-testid=expense-record]").exists()).toBe(false);
+    w.unmount();
+  });
+});
+
+describe("no swipe", () => {
+  it("money rows never swipe", () => {
+    for (const f of ["app/pages/[slug]/admin/expenses/index.vue", "app/components/Expenses/RowMore.vue", "app/components/Expenses/RecordSheet.vue"]) {
+      const src = readFileSync(resolve(__dirname, "../..", f), "utf8");
+      expect(src).not.toMatch(/AppSwipeRow|useSwipe|swipe-actions/);
+    }
+  });
+});
