@@ -443,6 +443,13 @@ const alignClass = (col: DataTableColumn<Row>) =>
 .data-table__scroll :deep(th) {
   color: var(--theme-text-muted);
 }
+/* The header row is not a row you can act on: no hover fill. The Table
+   primitive gives every <tr> `hover:bg-muted/50`, and inside the padded
+   `ios-card px-2` wrappers that strip stopped short of the card's rounded
+   edges, so the header looked like a misfit band. */
+.data-table__scroll :deep(thead tr:hover) {
+  background-color: transparent;
+}
 /* Grouped rows: the header of each group sticks under the chrome (the top bar
    and the section capsule, `--app-chrome-h` in theme-app.css) while its
    rows scroll past. A sticky cell sticks to its nearest scrolling ancestor,
