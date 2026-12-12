@@ -1,0 +1,1379 @@
+# Spec — The owner's money screen (Phase 2 of plan-payments-easy)
+
+> Package 2.0. Written 2026-12-12 from the code on `main` at `b0cf5a1c` (wave 11
+> of the UX site update committed; W12.1 `14047d24` landed while this was
+> written and touches no file named here). Line numbers are as read that day.
+> Builds on [spec-payments-exact.md](spec-payments-exact.md) (Phase 1, built),
+> the plan's §3 rules, §10 decisions and §12 R1/R2, and the UX rollout's
+> primitives ([plan-ux-rollout.md](plan-ux-rollout.md), [ux-standards.md](ux-standards.md)).
+> Workers: read §0, §1 and the section your package names; §13 is the build
+> order and replaces the plan's Phase 2 table (plan §7 rule 3).
+>
+> **Building is held until wave 12 of the UX rollout is committed** (§12 lists
+> what this spec takes from it). Stripe stays in test mode throughout.
+
+---
+
+## 0. What the code does today (facts this spec builds on)
+
+| Area | Fact | Where |
+|---|---|---|
+| Owner page | `/[slug]/payments`: `AppPageHeader` with the balance as `facts` ("$650.00 due now · $400.00 upcoming · $40.00 credit"), one primary `Pay` that opens the pay sheet on the **first payable charge only**, statement behind ⋯. Below: one `ios-card` per open charge (grouped by fund when more than one), each with its own `Pay Now`; payment history (months on a phone, table at the desk); community funds | `app/pages/[slug]/payments/index.vue` |
+| Pay sheet | `HomePaySheet` takes **one** `chargeId`, reads `my-charges`, finds the charge, and mounts `PaymentMethods` with `chargeIds=[id]`. Says why it can't pay (QuickBooks, on its way, credit covers, demo) | `app/components/Home/PaySheet.vue` |
+| Opened from | the payments page header and charge cards, the charge page, and the home (`Home/Page.vue:426`, a need card's Pay) | `payments/index.vue`, `payments/[id].vue`, `Home/Page.vue` |
+| Methods | `PaymentMethods`: shows the quote's lines, fee line and total; two underline tabs **Bank Account / Credit Card**; one intent per sheet, updated on tab change; D-A card re-price before confirm; done state in place. No saved methods, no amount entry, no wallets. Tab colour is a hex literal | `app/components/Payment/Methods.vue` |
+| Stripe Element | `PaymentStripeCard`: Payment Element with a **hard-coded light appearance** (`colorBackground: #ffffff`, `#502989`); dark mode is wrong. Test-mode fills. `requires_action` after confirm (microdeposits) throws "Additional verification required" and the owner sees only a red box | `app/components/Payment/StripeCard.vue:211-259,330-333` |
+| Quote | `quote()` prices ticked charges, held credit first, `amountCents` partial (filled in apply order: every `ApplyOrder` is due date first, so "oldest first" holds), fee by method/funding/state/payer, total, application fee | `core/shared/billing/quote.ts` |
+| Quote route | `POST /api/org/money/quote` `{ organizationId, chargeIds, method, amountCents?, memberId?, paymentMethodId?, paymentIntentId? }` → `{ quote, cardFunding, intentAmountCents?, paymentInstructions }` | `core/server/api/org/money/quote.post.ts`, `core/server/utils/pay-quote.ts` |
+| Intent | Dues: **destination charge** from the platform (`transfer_data.destination`, no `on_behalf_of`), `application_fee_amount` = the quote's. Idempotency key `pay:<org>:<member>:<sha1(ids|total|method|extra)>:<10-min bucket>` — an identical partial payment within 10 minutes returns the earlier (paid) intent (1.9 listed). No connected account → falls back to a platform charge | `core/server/api/stripe/paymentintent.post.ts:110-150,355-377`; `pay-quote.ts:161-174` |
+| Saved methods | Saved only by `POST /api/stripe/connect/setup-intent`, **on the connected account** (one customer per member there), for autopay. No list, delete or "pay with this" route. No screen calls it | `core/server/api/stripe/connect/setup-intent.post.ts`; `payment_methods` in `core/types/directus.ts:3176` |
+| Autopay | Pure `planAutopay` (due date, scope, calendar-month ceiling, 10-day and 3-day notices, one retry); worker charges a **direct charge** on the connected account with the saved method. Sign-up stores `autopay_authorized_at` and `autopay_authorization_text` and emails the copy. No screen | `core/shared/billing/autopay.ts`, `scripts/lib/autopay-pass.ts`, `autopay-authorization.ts` |
+| Authorization text | Says "If **a charge** would be more than $X" — but the ceiling is a **calendar-month total** since 1.9 | `core/shared/billing/autopay-authorization.ts:24-27` |
+| Pending | `chargesOnTheirWay(txs)`; `my-charges` answers `on_its_way` per charge | `core/shared/billing/pending-payments.ts` |
+| my-charges | The caller's charges (not draft) with `fundName`, `credit_covers`, `payable`, `counted`, `on_its_way`; `credit`; `quickbooks_leads`; `demo`. Representatives also get managed owners' charges with `for_owner: { name, unit }`. **No unit on the caller's own charges** | `core/server/api/org/money/my-charges/index.get.ts` |
+| Statement | `buildStatement` (pure, cents): lines charge/payment/credit/credit_applied/refund/fee, running balance, by fund, closing. Route `GET /api/org/receivables/statement` (owner: own household only). PDF drawn **in the browser** (`buildStatementDoc` → `useReportPdf`) | `core/shared/receivables/statement.ts`, `core/server/api/org/receivables/statement.get.ts`, `core/shared/reporting/statement-pdf.ts` |
+| Waivers | A waiver lowers the charge's `amount` (`applyCut`); the approved `money_approvals` row (`kind: 'waive'`, `charge`, `amount`, `decided_at`) is the only record of what was given up. The statement shows the lowered charge, no waiver line | `core/shared/money/charge-corrections.ts:164`; `MoneyApproval` in `directus.ts` |
+| Server PDF | One precedent: `renderRegisterPdf` draws with jsPDF (lazy import) on the server | `core/server/utils/register-pdf.ts` |
+| Receipt | Stripe's hosted receipt link on card payments only; a receipt as grouped rows on `/payments/[id]` (the charge) | `payments/index.vue` history, `payments/[id].vue` |
+| Notices | `notifyUsers` writes the bell row, web push (mirrors the bell switch) and a branded email twin; per-**category** switches (`payment`, `payment_bell`) in `directus_users.notification_preferences` (JSON). Sent today: payment received (`notifyPaymentReceived`), returned/failed, disputed (board), autopay notices (worker, its own SendGrid path), reminders (worker: 7 days, due day, past grace). **No "a charge was posted" notice** | `core/server/utils/notify.ts`, `payment-notify.ts`, `core/shared/notifications/preferences.ts`, `scripts/billing-worker.ts` |
+| Owner prefs UI | `Profile/EmailPreferences.vue` and `Notification/Panel.vue` via `useNotificationPreferences` | `app/components/Profile/`, `core/app/composables/` |
+| Phone primitives | `AppBottomSheet` (detents, recede), `AppGroupedList`/`AppGroupedRow`/`AppGroupedField`, `AppFactsLine`, `AppPageHeader` (`primary`, `more`, `facts`; slots read once — give every slot always, `v-if` inside), `AppStatusDot`, `AppSwitch`, `AppEmptyState`, `AppPhoneFold`, `PaymentHistoryMonths`, `usePhoneLayout` (after mount), undo toast pattern (6 s late commit), `useConfirm()` | `app/components/App/`, `core/app/composables/` |
+
+### Phase 1 items listed for Phase 2 (plan §5, "1.9 findings")
+
+| Listed | Taken by |
+|---|---|
+| An identical partial payment within 10 minutes returns the earlier intent | 2.1 (§2.6: a sheet nonce in the key) |
+| Re-pricing trusts the client's `paymentMethodId` for card funding | 2.2a (§3.3: saved methods priced server-side; new cards checked in the webhook) |
+| Manual bank entry (microdeposits) leaves the sheet on "Pay" with a console error | 2.2b (§3.6) |
+| The Reg E "amount changed" check compares subtotals, not fee-inclusive totals | 2.3 (§4.6) |
+| An autopay notice that can't be emailed is never stamped; nobody is told | 2.5 (§6.5) |
+| "Income vs expenses (all time)", the Charges tab's Paid bar, `returned_payment_fee` setting | **Not Phase 2** (admin screens: Phase 4) |
+
+---
+
+## 1. Rules for every Phase 2 package
+
+1. Plan §3 rules hold, in particular: the server prices every payment (the
+   quote is the only source of an amount); a fee is never dues; one bill; the
+   owner never picks a fund or an account; every number opens its rows; plain
+   words; phone first, one primary action, 44 px targets, nothing hover-only.
+2. Owner words: "Reserve savings", "Roof assessment", "On its way", "Covered
+   by your credit", "Processing fee" (receipt and statement), "Bank fee" /
+   "Card fee" (the sheet). Never "allocation", "AR", "ledger entry",
+   "transaction", "intent", "convenience fee".
+3. Buttons are `AppButton` in Title Case ("Pay $653.00", "Turn On Autopay",
+   "Set Up Autopay", "Not Now", "View Receipt", "Download Statement"); row
+   labels and help are sentence case (docs/button-type-case-system.md).
+4. Theme tokens only (`t-text-*`, `t-bg-subtle`, `text-destructive`,
+   `text-warning`, `bg-success/15`). The colours that are today literals in
+   `Methods.vue` (`#502989`) and `StripeCard.vue` (appearance, red error box)
+   leave with this phase; `color-literals` falls, never rises.
+5. Money is integer cents in every new module and route; dollars only at the
+   edges (`Intl.NumberFormat`). Directus decimals arrive as strings: `num()`.
+6. Every new route: `requireMembership` → `requireModule(payments)` → (money
+   writes) `requireNoAccountingLead`; demo refused for anything that would
+   reach Stripe; one batched read (`readItemsBatch`), never a read per row.
+7. Nothing an owner sees comes from another household. A representative
+   reaches only what `managed.ts` allows (never the owner's saved methods).
+8. While QuickBooks leads, nothing is payable online and no autopay or saved
+   method is offered; the page says "Pay as your QuickBooks invoice says".
+9. Test mode: `PaymentTestModeBand` stays at the top of the page and in every
+   sheet; receipts, statements and notices carry `TEST_MODE_NOTICE`.
+
+---
+
+## 2. One bill, one Pay (package 2.1)
+
+### 2.1 What a bill is
+
+A **bill** is the open charges of one household for **one unit** due on **one
+day** (plan §3 rule 3). Each charge is a **line**, titled by its fund for
+dues ("Operating", "Reserve savings") and by its title otherwise ("Roof
+assessment", "Late fee"). A charge still belongs to exactly one fund.
+
+Pure module `core/shared/billing/bills.ts` (Vitest):
+
+```ts
+export type BillState = "overdue" | "due" | "upcoming" | "on_its_way" | "covered" | "not_online";
+
+export interface BillCharge {            // one row of my-charges, normalised to cents
+  id: string; title: string; requestType: string | null;
+  fundId: string | null; fundName: string;
+  unitId: string | null; unitLabel: string | null;   // after the home-unit rule (§2.2)
+  dueDate: string | null;                 // calendar day
+  remainingCents: number; creditCoversCents: number;
+  status: string; payable: boolean; onItsWay: boolean;
+  forOwner?: { memberId: string; name: string; unit: string | null } | null;
+}
+export interface BillLine { chargeId: string; label: string; owesCents: number; creditCents: number }
+export interface Bill {
+  key: string;                            // `${payerKey}|${unitId ?? "-"}|${dueDate ?? "-"}`
+  payerKey: string;                       // "self" or the managed owner's member id (§2.5)
+  unitId: string | null; unitLabel: string | null;
+  dueDate: string | null;
+  title: string;                          // "December dues", "Roof assessment", "December dues and roof assessment"
+  state: BillState;
+  lines: BillLine[];                      // apply order (applyOrderCompare)
+  owesCents: number;                      // Σ lines.owesCents (after credit)
+  chargeIds: string[];                    // payable lines only
+}
+export interface BillGroup { unitId: string | null; unitLabel: string | null; bills: Bill[] }
+export interface BillBook {
+  groups: BillGroup[];                    // one per unit; a single group when the household has one unit
+  byUnit: boolean;                        // groups.length > 1 → show unit headings
+  dueNowCents: number; upcomingCents: number; creditCents: number;
+  defaultTicked: string[];                // bill keys: every bill with state overdue|due
+}
+export function billsOf(charges: BillCharge[], opts: { today: string; payerKey: string; order: ApplyOrder; creditCents: number }): BillBook;
+export function billTitle(lines: BillCharge[], dueDate: string | null): string;
+export function tickedChargeIds(book: BillBook, ticked: Iterable<string>): string[];
+```
+
+Rules:
+
+1. Group by unit, then by due day. A charge with no due date is its own bill,
+   last in its unit.
+2. `state`: `on_its_way` if any line has a bank payment clearing (the whole
+   bill is not payable and not ticked); `not_online` if no line is payable
+   (QuickBooks); `covered` if credit covers every line; else `overdue` if any
+   line's status is `overdue` or the due day is before today, `due` on the
+   due day, `upcoming` after it.
+3. Order within a unit: overdue, due, upcoming (each oldest first), then on
+   its way, covered, not online. Units: the home unit first, then by label.
+4. `defaultTicked` = every `overdue` and `due` bill. Upcoming bills are shown,
+   unticked, and may be ticked (paying early is allowed: D-3).
+5. `billTitle`: monthly dues → "<Month> dues" from the due day; one other
+   charge → its title; several kinds → "<Month> dues and <title>" or
+   "<n> charges" past two.
+6. Line labels: dues lines by fund name; other lines by their title; a late
+   fee "Late fee on <Month> dues".
+7. Never sums money as strings; every figure is whole cents.
+
+### 2.2 Data (my-charges, extended)
+
+`GET /api/org/money/my-charges` gains, in the **same batch**:
+
+- Charge fields `unit.id`, `unit.unit_number` (own charges; the managed path
+  already reads `unit`).
+- The caller's unit links (`hoa_member_units`: `unit_id.id`,
+  `unit_id.unit_number`, `is_primary_unit`, `end_date`, current only) as
+  `units: [{ id, label, home }]`. A charge with no unit is placed on the home
+  unit (the same rule as `chargeHome` in `managed.ts`; no home → "Your
+  account", `unitId: null`).
+- Per charge: `unit: { id, label } | null` (after that rule).
+- `autopay: { on: boolean }` (one `payment_methods` read for the member: any
+  row `is_autopay` and `status = active`) — the page's autopay card reads its
+  detail from §4; this only keeps the offer (§4.5) honest without a second request.
+
+Response shape after 2.1 (additions marked +):
+
+```ts
+{
+  charges: Array<PaymentRequest & {
+    fundName: string; credit_covers: number; payable: boolean; counted: boolean;
+    on_its_way: boolean; for_owner?: ChargeForOwner;
+    unit: { id: string; label: string } | null;          // +
+  }>;
+  credit: number;
+  quickbooks_leads: boolean;
+  demo: boolean;
+  units: Array<{ id: string; label: string; home: boolean }>;   // +
+  autopay: { on: boolean };                                      // +
+}
+```
+
+`unit.label` is "Unit 4B" (from `unit_number`; a number alone gets "Unit ").
+
+### 2.3 The page (`/[slug]/payments`), phone first
+
+Header (`AppPageHeader`, title "Payments", description unchanged):
+
+- `facts`: as today ("$650.00 due now · $400.00 upcoming · $40.00 credit"),
+  from `BillBook` (not `dueSplit`), tone bad when any bill is overdue.
+- `primary`: **"Pay $610.00"** (the default-ticked bills less held credit, before the fee) opens
+  the pay sheet with the default ticks. No payable bill → no primary.
+- `more`: Download Statement (as today), **My Account** (→ §5), **Autopay**
+  (scrolls to the card on a phone, focuses it at the desk).
+
+Body, in this order:
+
+1. `PaymentTestModeBand`.
+2. **What's due**: one `AppGroupedList` per unit (heading "Unit 4B" only when
+   `byUnit`), one `AppGroupedRow` per bill: status dot (`AppStatusDot`:
+   overdue = bad, due = warn, upcoming = muted, on its way = info, covered =
+   ok), title, meta "Due Dec 1 · 12 days late" / "Due Jan 1" / "On its way",
+   amount right. The lines show under the title as a second meta line
+   ("Operating $320.00 · Reserve savings $80.00") when the bill has more than
+   one line. Tapping a bill opens the pay sheet **with only that bill
+   ticked**. A bill's own detail page stays `/payments/[id]` (the first
+   charge's record), reached from the sheet's line ⋯ and from history.
+   - Representatives: managed owners' bills follow as their own group, headed
+     "For Jane Smith · Unit 4B" (§2.5).
+3. **Autopay card** (§4) — only when the member is eligible (§4.1).
+4. **My account** row: "My account", meta "Balance $650.00 · Statements and
+   receipts", chevron → `/[slug]/payments/account` (§5).
+5. **Payment history**: unchanged in 2.1 (months on a phone, table at the
+   desk); each row gains "View Receipt" in 2.4.
+6. **Community funds**: unchanged.
+
+The per-charge `ios-card` with `Pay Now` goes; the bill rows replace it (one
+primary action: plan §3 rule 7). The partial-progress bar goes (its
+`bg-blue-600` literal with it); a partly paid line says "$120.00 of $400.00
+left" in its meta.
+
+**Desk (≥ 1024 px):** two columns, `lg:grid-cols-[minmax(0,1fr)_22rem]`.
+Left: What's due, Payment history (table). Right, sticky under the header:
+Autopay card, Saved methods (§3.5, read-only list with Manage), My account
+row, Community funds. Between 768 and 1024 one column, desk tables.
+
+### 2.4 The pay sheet
+
+`HomePaySheet` keeps its name and file (the home and the charge page open
+it). Props change:
+
+```ts
+defineProps<{
+  open: boolean;
+  /** Tick only the bill holding this charge; null = the default ticks. */
+  focusChargeId?: string | null;
+  /** Representatives: whose bills (§2.5); "self" by default. */
+  payerKey?: string;
+}>();
+emit: close, paid
+```
+
+Callers: `payments/index.vue` (header and bill rows), `payments/[id].vue`
+(the charge's Pay → `focusChargeId`), `Home/Page.vue:426` (a need card's Pay
+→ `focusChargeId`). The old `chargeId` prop is removed in the same commit.
+
+`AppBottomSheet`, large detent, title "Pay", description "3 bills · $650.00
+due" (or "Covered by your credit"). Content, top to bottom:
+
+1. `PaymentTestModeBand`.
+2. **Bills** — `AppGroupedList` with a tick per bill (`AppSwitch` is wrong
+   here; a 44 px checkbox row, `role="checkbox"`, the whole row toggles). Row:
+   title, "Due Dec 1", amount; lines indented beneath in `t-text-secondary`
+   with their amounts. Unit headings when `byUnit`. Upcoming bills after a
+   "Coming up" subheading, unticked. Bills that cannot be paid (on its way,
+   covered, not online) are not listed here; one line under the list says why
+   when any exist ("Your Dec 1 bank payment is on its way.").
+3. **Pay a different amount** — a row; tapping reveals `AppInput`
+   (`inputmode="decimal"`, prefix "$", 44 px) and, under it, the sentence
+   from the quote's lines (§2.6): "This pays December dues in full and $50.00
+   of the roof assessment." Clearing it returns to the ticked total. Over the
+   ticked total: "That is more than these bills come to." Under $0.50: "The
+   least you can pay online is $0.50."
+4. **Pay with** — 2.1 keeps today's two choices as **rows** (bank first),
+   each with its fee in the meta: "Bank account · $3.00 fee · Lowest fee" and
+   "Card · 3% fee ($19.50)". When the community absorbs: "No fee" on both.
+   The fee per method comes from one quote call (§2.6 `options`). 2.2
+   replaces this block with saved methods and wallets (§3).
+5. **Summary** — grouped fields: "Bills $650.00", "Covered by your credit
+   −$40.00" (only when credit is used), "Bank fee $3.00" (or "Card fee",
+   "Card fee covered by your community"), **"Total $653.00"**. Then "Other
+   ways to pay" (a row that expands the community's `payment_instructions`:
+   "To pay with no fee: mail a cheque to …"), shown only when a fee applies
+   and instructions exist.
+6. The Stripe Element for the chosen method (as today, one intent per sheet).
+7. Primary, pinned to the sheet's foot above the safe area: **"Pay
+   $653.00"** — the quote's `totalCents`. Disabled while quoting, with
+   nothing ticked, or while the Element is not ready.
+
+After paying: the done state (as today: "Payment received" / "Payment on its
+way" with the amount and the plain wait sentence), then its lines ("December
+dues · Operating $320.00 …", "Bank fee $3.00"), **View Receipt** (2.4; until
+then the link is absent) and **Done**; in 2.3 the autopay offer joins it
+(§4.5).
+
+States: loading (three skeleton rows, the button disabled "Pay"), error
+loading ("Your bills could not be loaded. Close and try again." + Close),
+nothing due ("You're all caught up" `AppEmptyState`, Done), demo (today's
+sentence, now with the total), QuickBooks leads (today's sentence), quote
+refused (`nothing_due`, `below_minimum`, `over_balance`: the server's message
+under the amount field), quote changed (409: "The amount changed to $X." in a
+`role="status"` line; the button follows the new total).
+
+### 2.5 Multi-unit owners and representatives
+
+- An owner of two units sees two unit groups on the page and in the sheet and
+  pays both in **one** payment; every line on the receipt names its unit
+  when `byUnit` ("Unit 4B · December dues · Operating").
+- A representative (`for_owner` charges) pays **one owner at a time**, because
+  a payment books to one member (quote and webhook are per member). The sheet
+  shows a "Paying for" row at the top when the caller has bills of more than
+  one payer: "You" / "Jane Smith · Unit 4B"; choosing one re-reads the ticks
+  for that payer (`payerKey`). The page's header Pay is the caller's own
+  bills; managed owners' bills open the sheet with their `payerKey`. (D-4)
+
+### 2.6 Server changes in 2.1
+
+- `POST /api/org/money/quote`: accepts `options?: Array<{ method: PayMethod;
+  savedMethodId?: string }>` (max 6) instead of `method` and answers
+  `{ quotes: Array<{ method, savedMethodId?, quote }>, cardFunding?,
+  paymentInstructions }`; one batched read for all options. The single
+  `method` form stays for `PaymentMethods`' re-price path. `savedMethodId` is
+  accepted from 2.2a on.
+- `pay-quote.ts` `payIdempotencyKey`: `extra` gains a **sheet nonce**
+  (`crypto.randomUUID()` made when the sheet opens, sent as `sheetId` to
+  `paymentintent` and `quote`). Two sheets, or one sheet reopened after a
+  payment, never share a key; a retry from the same sheet does. Closes the
+  1.9 listing.
+- `paymentintent.post.ts`: `chargeIds` up to 100 across units (already);
+  rejects ids of two payers (`foreign_charge`: the quote reads one member).
+- Intent `description`: "HOA dues: <bill titles>" (≤ 200 chars, Stripe's
+  statement descriptor stays the community's).
+
+### 2.7 Tests (2.1)
+
+- `tests/shared/billing-bills.test.ts` (new): one unit one bill; dues split
+  over two funds as one bill with two lines; an assessment on another day as
+  a second bill; a late fee joins the bill of the charge it is on; two units
+  → two groups, home first; a no-unit charge goes to the home unit; on its
+  way, covered, not online states and their order; default ticks (overdue and
+  due, not upcoming); a partly paid line; credit covering one bill; titles;
+  a representative's owner as its own `payerKey`.
+- `tests/server/my-charges*.test.ts`: `unit`, `units`, `autopay.on`, the
+  read count unchanged (one batch).
+- `tests/server/money-quote-route.test.ts`: `options` with two methods in one
+  read; `sheetId` in the key; two payers refused.
+- `tests/components/resident-payments.test.ts` (extend): bills grouped by
+  unit; header "Pay $610.00" (credit netted) opens the sheet with default ticks; a bill row
+  opens it with only that bill.
+- `tests/components/pay-sheet.test.ts` (new): ticks drive "Pay $X" from the
+  quote; "Pay a different amount" shows the quote's sentence and refuses over
+  and under; on-its-way bills not offered; 409 quote changed; representative
+  "Paying for".
+- **Done when** (plan): an owner with dues (Operating + Reserve savings) and
+  an assessment pays all three in one test payment on the test community and
+  the receipt (Stripe metadata `charge_ids`, the transaction's allocations
+  and the notice) shows three lines; `check:books` green.
+
+---
+
+## 3. Saved methods, wallets, the fee choice (packages 2.2a and 2.2b)
+
+### 3.1 One kind of charge for owners: direct charges on the connected account (D-1)
+
+Today the sheet makes **destination** charges from the platform while saved
+methods and autopay live on the **connected** account (a payment method can
+only be reused by the account it was saved to). So "Use this next time" on a
+destination charge could never feed autopay, and a method saved for autopay
+could never pay on the sheet. 2.2a moves the owner's dues payments to
+**direct charges on the connected account**, as autopay already is:
+
+- `paymentintent.post.ts` dues path: create (or update) the intent with
+  `{ stripeAccount: org.stripe_connect_account_id }`, no `transfer_data`,
+  `application_fee_amount = directChargeApplicationFeeCents(quote)` (the same
+  association net and platform share as today: spec-payments-exact §1.4).
+  The metadata is unchanged. The quote's `applicationFeeCents` stays the
+  destination-charge figure; the route uses the direct one.
+- No active connected account (`stripe_connect_account_id` empty or
+  `connect_charges_enabled` false) → **409 `not_collecting`**, "Your
+  community is not set up to take payments online yet." No platform-charge
+  fallback for dues (D-2).
+- The answer adds `connectAccountId`; `PaymentStripeCard` loads Stripe.js
+  with `loadStripe(key, { stripeAccount })`.
+- Webhook: direct-charge events arrive on the Connect endpoint with
+  `event.account`; booking, fees (`stripe_fee` from the connected account's
+  balance transaction, already done for autopay at `webhook.post.ts:872-880`),
+  pending, failure, return and dispute handling must accept either source.
+  Replay tests for each with `account` set.
+- Books check rule 8 already caps `platform_fee` by `max(convenience_fee,
+  absorbed_fee, stripe_fee)`; no change. Phase 6 routing reads the connected
+  balance, which both kinds feed (R2 item 2).
+- The member's **connected customer**: one per member per connected account.
+  Extract `ensureConnectedCustomer(stripe, org, member)` from
+  `setup-intent.post.ts` into `core/server/utils/connected-customer.ts`: the
+  `payment_methods` row that remembers it, else a Stripe customer search on
+  the connected account by `metadata['member_id']` and
+  `metadata['organization_id']`, else create. `setup-intent` uses it too.
+
+### 3.2 Saving a method ("Use this next time")
+
+- The sheet's new-method form carries an `AppSwitch` **"Use this next time"**,
+  **on** by default (plan). On → the intent is created with `customer` and
+  `setup_future_usage: 'off_session'` (so autopay can use it later; for bank
+  the Payment Element collects the mandate). Off → no customer, nothing saved.
+- The webhook, on `payment_intent.succeeded` **or** `processing` with
+  `setup_future_usage` and a `payment_method`, upserts `payment_methods`
+  (keyed by `stripe_payment_method_id`; `organization`, `member`,
+  `stripe_customer_id`, `type`, `last4`, `brand` = card brand or bank name,
+  `status: active`, `is_autopay: false`, `sort` = next). Idempotent on the
+  Stripe payment method id. One write: no author is shown on a method.
+- At most **5** active methods per member; a sixth save disables the oldest
+  unused (not the autopay one).
+- A representative saves to **their own** customer; managed owners' saved
+  methods are never listed to them.
+
+### 3.3 Paying with a saved method
+
+- Quote: `options[].savedMethodId` = our `payment_methods.id`. The route reads
+  the row (member, org, `status = active`), retrieves the Stripe payment
+  method on the connected account, and prices with its real `type` and
+  `card.funding` — no trust in the browser (closes the 1.9 listing for saved
+  methods).
+- Intent: `paymentintent` with `savedMethodId` creates the intent with
+  `customer`, `payment_method`, `confirm: true`, `return_url`, and for bank
+  the saved mandate (`mandate` from the method's last use, else
+  `mandate_data` with the customer-acceptance the Payment Element recorded —
+  2.2a reads Stripe's docs and picks; a saved `us_bank_account` method
+  confirmed on-session needs either). Answer: `{ status, clientSecret }`.
+  `succeeded` / `processing` → done; `requires_action` (3DS) → the sheet calls
+  `stripe.handleNextAction({ clientSecret })`, then shows the result.
+- **New card, unknown funding until confirm** (D-A stays): the webhook, on
+  `charge.succeeded`, reads `payment_method_details.card.funding`; when it is
+  `debit` or `prepaid` and the transaction carries a `convenience_fee`, it
+  writes `metadata.fee_on_debit = "1"` on the transaction and tells the
+  treasurer ("A card fee was charged on a debit card: refund $19.50 to …").
+  Nothing is refunded without a person (plan §3 rule 8). Books check gains
+  **rule 9**: no succeeded transaction with `fee_on_debit` left unrefunded
+  for more than 7 days.
+
+### 3.4 Wallets: Apple Pay and Google Pay (R2 item 5)
+
+- On direct charges the domain must be registered **on each connected
+  account** (`POST /v1/payment_method_domains` with `Stripe-Account`). Every
+  host the pay sheet is served on: the app host and each community's own
+  subdomain or custom domain.
+- 2.2a adds `core/server/utils/wallet-domains.ts` `registerWalletDomains(stripe,
+  accountId, hosts)` (idempotent: list, create the missing ones), called when
+  `account.updated` first reports `charges_enabled` and when a community adds
+  a domain; and `scripts/register-wallet-domains.ts` (dry run by default,
+  `--apply`, **test mode only**: refuses a live key) for the existing test
+  accounts.
+- The sheet shows the **Express Checkout Element** (Apple Pay / Google Pay
+  buttons) above the methods, only when Stripe says a wallet is available
+  (`ready` event's `availablePaymentMethods`). A wallet is a card: priced as
+  card (3%), re-priced by its funding before confirm (D-A; the Express
+  Checkout Element supports `paymentMethodCreation: 'manual'`). The wallet's
+  sheet shows the fee as its own line item ("Card fee").
+- Test mode: Google Pay is walked in Chrome with a test card; Apple Pay is
+  checked by the domain's `apple_pay.status = active` only (it needs a real
+  device and card). (D-6)
+
+### 3.5 The "Pay with" block (2.2b replaces §2.4 item 4)
+
+`AppGroupedList` "Pay with", radio rows, **bank first**, then cards, then the
+wallets' Express Checkout Element (when available), then "Add a bank account"
+and "Add a card" (each opens the Payment Element in place for that method,
+with "Use this next time"):
+
+- Saved bank: "Chase ••6789", meta "Bank · $3.00 fee · Lowest fee".
+- Saved card: "Visa ••4242", meta "Card · $19.50 fee" (the quote for that
+  card: a debit card says "No fee on this card").
+- The community absorbs: every row's meta says "No fee".
+- The last method used is pre-selected (the most recent `payment_methods`
+  row by `date_updated`, set on each use); none saved → "Add a bank account"
+  pre-selected.
+- ACH is the cheapest **online** choice, not a free one: §10 item 2 puts $3.00
+  on a bank payment. "Lowest fee" marks it; the free way is "Other ways to
+  pay" (the community's cheque instructions). (D-5)
+
+With a saved method selected there is no Element on screen: the sheet is the
+bills, the method row and **Pay $653.00** — the plan §9 target of two taps
+(the page's Pay, then the sheet's Pay).
+
+**Manage saved methods**: on the page's right column at the desk and as
+"Saved payment methods" in the page's ⋯ on a phone, a sheet listing the
+methods with ⋯ per row: "Remove" (confirm: "Remove Visa ••4242? Autopay
+does not use it." / "Autopay uses this account. Turn autopay off or choose
+another method first." — refused while it is the autopay method). Removing
+detaches the method on Stripe and sets `status: disabled`. Routes:
+`GET /api/org/money/my-methods` → `{ methods: Array<{ id, type, last4, brand,
+isAutopay, lastUsedAt }> }`; `DELETE /api/org/money/my-methods/[id]`.
+
+### 3.6 Microdeposits (closes the 1.9 listing)
+
+A bank entered by hand (no instant verification) comes back from confirm as
+`requires_action` with `next_action.type = 'verify_with_microdeposits'`. The
+sheet shows, instead of an error: "Check your bank in 1–2 business days for
+a small deposit from Stripe. We'll email you a link to finish." with **Open
+Verification Page** (`next_action.verify_with_microdeposits.hosted_verification_url`,
+new tab) and **Done**. The bills stay unpaid until it is verified and paid;
+the webhook's `processing` then marks them on their way. The email: 2.5's
+`payment_verify_bank` notice (essential).
+
+### 3.7 The Stripe Element in light and dark
+
+`StripeCard.vue` builds `appearance` from the theme at mount: `theme: 'stripe'`
+or `'night'` (from `html.dark`), `variables` from computed
+`--theme-text-primary`, `--theme-bg-primary`, `--theme-border-primary`,
+`--primary`, `--destructive`, the radius 8 px, the app font. It re-mounts the
+Element when the theme flips while open. The red error box becomes the
+one-line warning pattern (`text-destructive`, its fix as a link). No literal
+colour stays in either file.
+
+### 3.8 Tests (2.2a, 2.2b)
+
+- `tests/server/paymentintent*.test.ts`: dues intent is direct
+  (`stripeAccount` set, no `transfer_data`, application fee =
+  `directChargeApplicationFeeCents`); no connected account → 409
+  `not_collecting`; saved method of another member → 404; saved method
+  confirmed server-side; save on → `customer` + `setup_future_usage`.
+- `tests/server/connected-customer.test.ts` (new): row, then search, then
+  create; never a second customer for one member.
+- `tests/server/stripe-webhook-replay.test.ts`: each event with `account`
+  (succeeded, processing, failed, ACH return as dispute, dispute closed);
+  method saved once on succeeded replayed twice; `fee_on_debit` written and
+  treasurer told.
+- `tests/shared/books-check.test.ts`: rule 9, a seeded bad row.
+- `tests/server/wallet-domains.test.ts` (new): registers missing hosts only;
+  the script refuses a live key.
+- `tests/server/my-methods.test.ts` (new): own only; the autopay method can't
+  be removed; detach called.
+- `tests/components/pay-sheet.test.ts`: bank first; fee per row from
+  `options`; saved method → no Element, Pay is the second tap; "Use this next
+  time" on by default; microdeposit state; dark appearance passes `night`.
+- **Done when** (plan): on the test community, a second payment with the
+  method saved by the first takes two taps (page Pay, sheet Pay), by bank and
+  by card; Google Pay pays in Chrome test mode; `check:books` green.
+
+---
+
+## 4. Autopay on the owner's screen (package 2.3)
+
+### 4.1 Who sees it
+
+Owners (and tenants who are billed) with at least one charge in the last 12
+months or an active `payment_schedules` row naming them; never in the demo,
+while QuickBooks leads, or to a representative for a managed owner (the owner
+signs the authorization). (D-8)
+
+### 4.2 Route
+
+`GET /api/org/money/autopay?orgId=` (own member only) →
+
+```ts
+{
+  eligible: boolean;
+  on: boolean;
+  method: { id: string; type: "card" | "us_bank_account"; label: string } | null;  // "Chase ••6789"
+  scope: "dues" | "all";
+  ceilingCents: number | null;
+  authorizedAt: string | null;
+  authorizationText: string | null;
+  next: { runOn: string; subtotalCents: number; feeCents: number; totalCents: number; chargeIds: string[] } | null;
+  held: "over_ceiling" | "waiting_notice" | null;    // why the next run is not as shown
+  lastRun: { date: string; status: "succeeded" | "processing" | "failed"; totalCents: number } | null;
+}
+```
+
+`next` comes from a pure `nextAutopayRun(methods, charges, history, today,
+quoteFor)` added to `core/shared/billing/autopay.ts`: the earliest due day ≥
+today among open in-scope charges, its charges, priced through `quote()` with
+the method's type and funding; with no such charge, the next occurrence of
+the member's active schedules in scope (amount from the schedule; "about"
+in the copy). `lastRun` from the worker's history (Stripe PaymentIntent search
+by `metadata.autopay=true` and the member, as the worker reads it).
+
+`POST /api/org/money/autopay` `{ orgId, methodId, scope, ceilingCents? }`:
+turns autopay on with a saved method (no new SetupIntent): checks the method
+is the member's, active, on this account; writes `is_autopay` (and clears it
+on the member's other methods), `autopay_scope`, `autopay_ceiling`,
+`autopay_authorized_at`, `autopay_authorization_text` (from
+`autopayAuthorizationText`), the authorization record (§4.7), and emails the
+copy (the existing `emailAuthorizationCopy`, moved to
+`core/server/utils/autopay-authorization.ts`). A new method is added first
+through the sheet's Element (the setup-intent route, unchanged) and then
+turned on with this route.
+
+`DELETE /api/org/money/autopay?orgId=`: `is_autopay = false` on the member's
+methods, the authorization record ended (§4.7), the owner emailed "Autopay
+is off" (essential: they should know a debit will not happen). Money writes:
+role check (own member), `requireModule`, `requireNoAccountingLead`.
+
+### 4.3 The card (page)
+
+Off: grouped list "Autopay", row "Off", meta "Pay your dues on their due date
+without thinking about it.", **Set Up Autopay** (T2 outline).
+
+On: grouped fields —
+- "Pays with" — "Chase ••6789"
+- "Pays" — "Monthly dues and their late fees" / "Everything you owe"
+- "Monthly limit" — "$500.00" / "No limit"
+- "Next payment" — "Jan 1 · $403.00" (subtotal + fee; "about $403.00" when
+  from a schedule); held: "Waiting: we'll email you the new amount 10 days
+  before it's charged" / "Over your $500.00 monthly limit: not charged"
+- "Last payment" — "Dec 1 · $403.00 · Received" (or "On its way", "Failed —
+  we'll try again Dec 4")
+- a row **Change** (opens the sheet on the current settings) and a row
+  **Turn Off Autopay** (`text-destructive`). Turn off is one tap: the card
+  shows "Autopay is off" at once with a 6 s **Undo** toast; the DELETE is sent
+  when the toast ends (late commit, the app's undo pattern). (D-9)
+
+### 4.4 The sheet (`PaymentAutopaySheet`, new, `app/components/Payment/AutopaySheet.vue`)
+
+`AppBottomSheet`, large detent, title "Autopay". Three groups and the
+agreement:
+
+1. **Pay with** — the member's saved methods (bank first) and "Add a bank
+   account" / "Add a card" (the Payment Element in a SetupIntent, as
+   setup-intent's step 1/2). Fee meta per row as in §3.5.
+2. **What it pays** — radio rows "Monthly dues and their late fees" (default)
+   and "Everything, including assessments".
+3. **Monthly limit** — `AppSwitch` "Set a monthly limit", then `AppInput`
+   ("$", `inputmode="decimal"`); help "If autopay in a month would pass this,
+   nothing is charged and we tell you."
+4. **What you agree to** — the exact `autopayAuthorizationText` for the
+   choices, live, in `t-text-secondary`, and "We'll email you a copy."
+5. Primary **Turn On Autopay** (the authentication of the writing, Reg E
+   1005.10(b)). Success → toast "Autopay is on. We emailed you a copy." and
+   the card shows the on state.
+
+### 4.5 The one-time offer after a payment
+
+In the pay sheet's done state, below the receipt lines, when the member is
+eligible, autopay is off, the payer is "self" and the offer was not dismissed:
+a grouped block "Pay automatically next time?", meta "We'll charge Chase
+••6789 on each due date. You can turn it off any time.", **Turn On Autopay**
+(opens the autopay sheet nested, method pre-selected to the one just used and
+saved) and **Not Now**. Shown once: dismissal and success are remembered in
+`localStorage` key `autopay-offer:<orgId>:<memberId>` (D-10). Plan §9 target:
+two taps (Turn On Autopay, then the sheet's Turn On Autopay).
+
+### 4.6 Fixes on the autopay path (2.3)
+
+- `autopayAuthorizationText`: the ceiling sentence becomes "If autopay in a
+  calendar month would be more than $X, {org} will not charge it and will tell
+  me." (the ceiling is a monthly total since 1.9). Text version stored with
+  the record.
+- `planAutopay`'s "amount changed" (10-day notice) compares the **fee-inclusive
+  total** of the run with the previous run's total, not subtotals (1.9 listed).
+  The worker passes the priced total; `AutopayAttempt.amountCents` is the
+  total already. Tests for a fee change alone triggering a notice.
+- Every run, sign-up and turn-off shows in **My account** (§5) as an
+  information line ("Autopay turned on · Chase ••6789 · Monthly dues"),
+  from the authorization records and the runs (transactions with
+  `metadata.autopay = "true"`).
+
+### 4.7 The authorization record (schema, D-7)
+
+Reg E 1005.13 asks the association to keep evidence of compliance for two
+years; turning autopay off and on again today overwrites the only copy
+(`payment_methods.autopay_authorization_text`). 2.3 writes the script
+`scripts/add-autopay-authorizations.ts` (idempotent, dry run default,
+`--apply`), **stop for Peter to apply**:
+
+New collection `autopay_authorizations` (no Directus policy; server token
+only; joins `core/shared/export/collections.ts`):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | uuid | |
+| `organization` | M2O `hoa_organizations`, required | |
+| `member` | M2O `hoa_members`, required | the owner who agreed |
+| `payment_method` | M2O `payment_methods` | the method at sign-up |
+| `method_label` | string | "Chase bank account ending 6789" (survives a removed method) |
+| `scope` | string `dues` / `all` | |
+| `ceiling` | decimal(10,2), null | monthly |
+| `text` | text | the exact words agreed |
+| `text_version` | string | "2" from 2.3 |
+| `authorized_at` | timestamp | |
+| `ended_at` | timestamp, null | |
+| `ended_by` | string `owner` / `method_removed` / `staff` / `member_left`, null | |
+| `livemode` | boolean | as `payment_transactions` |
+
+`payment_methods.is_autopay` and its fields stay the live state the worker
+reads (no worker change). Reads that name the collection are gated
+(`AUTOPAY_AUTHORIZATIONS=1` until the apply, then the gate goes, as
+`PAYMENT_FEE_FIELDS` did). Hand-written types; `pnpm generate:types` matches
+after the apply. If Peter declines the collection, 2.3 builds without it and
+My account shows only the current authorization.
+
+### 4.8 Tests (2.3)
+
+- `tests/shared/billing-autopay.test.ts`: `nextAutopayRun` (charge due later
+  this month, none due → schedule, scope dues skips an assessment, over the
+  monthly ceiling → held, a notice wait → held); the total-not-subtotal
+  notice.
+- `tests/shared/autopay-authorization.test.ts`: monthly ceiling wording.
+- `tests/server/autopay-route.test.ts` (new): eligible rules; on with a saved
+  method writes the method fields, one record, the email; another member's
+  method 404; off ends the record and emails; demo and QuickBooks refused;
+  read count one batch.
+- `tests/components/autopay-card.test.ts` (new): off/on states, Turn Off then
+  Undo sends no DELETE, Turn Off then 6 s sends one; the offer shows once.
+- **Done when** (plan): on the test community, sign up from the offer after a
+  payment, run the worker in test mode on the due day (`--apply`, test key)
+  and see the run on the card and in My account, turn off; the authorization
+  email and the 3-day reminder arrive in the test inbox.
+
+---
+
+## 5. My account (package 2.4)
+
+### 5.1 Route
+
+`GET /api/org/money/my-account?orgId=&year=&unitId=&fundId=&payer=` (own
+household; a representative may pass `payer=<managed owner member id>` and
+gets only the managed unit's lines, as `managed.ts` allows) →
+
+```ts
+{
+  year: number;                                // default: this year
+  years: number[];                             // years with any line, newest first
+  units: Array<{ id: string; label: string }>; // filter choices (≥ 2 → shown)
+  funds: Array<{ id: string; name: string }>;  // filter choices (≥ 2 → shown)
+  openingCents: number;                        // owed on Jan 1 (or the filter's)
+  lines: Array<{
+    date: string;
+    kind: "charge" | "payment" | "credit" | "credit_applied" | "refund" | "fee" | "waived" | "autopay";
+    label: string;                             // "December dues · Reserve savings", "Payment · Chase ••6789", "Late fee waived"
+    unitLabel: string | null;
+    fundName: string;
+    amountCents: number;                       // + owed, − paid; 0 for fee and autopay lines
+    feeCents?: number;                         // fee lines
+    balanceCents: number;                      // running, after this line
+    chargeId: string | null;
+    transactionId: string | null;              // payment lines → receipt
+    status?: "on_its_way" | "returned";        // pending and returned payments
+  }>;
+  closingCents: number;
+  creditCents: number;
+  byFund: Array<{ fundId: string; name: string; owedCents: number }>;
+}
+```
+
+Built by `buildStatement` (one builder: the ledger, the statement PDF and the
+books check's rule 3 cannot drift — plan §8 "three numbers agree"), with two
+additions to `core/shared/receivables/statement.ts`:
+
+- `waivers?: Array<{ chargeId, amount, date }>` (approved `money_approvals`
+  of kind `waive` for the household's charges): the charge line shows its
+  original amount (current + waived) and a `waived` line subtracts it on the
+  approval's day. The closing is unchanged. The statement PDF gets the same
+  lines (`KIND_LABEL.waived = "Waived"`).
+- `pending?: Array<{ transactionId, date, amount, chargeIds }>`: a bank
+  payment on its way is a line with `status: "on_its_way"` and
+  `amountCents: 0` (it does not move the balance until it succeeds: D-D).
+
+Autopay lines (`autopay`, 0 cents) come from the authorization records (§4.7)
+and are added by the route, not the builder. Filters apply after the build
+(fund and unit filter lines and `byFund`; the opening and running balance are
+recomputed over the filtered lines so a fund's ledger closes on that fund's
+`owedCents`). One batched read: the statement's specs plus waivers, pending
+transactions and authorization records.
+
+Module: `payments` (not `receivables`, so an owner always has it while their
+community takes payments).
+
+### 5.2 The page `/[slug]/payments/account`
+
+`AppPageHeader` title "My account", `facts` "Balance $650.00 · $40.00 credit",
+`more`: "Statement for a Period…", "Year-End Statement <year>" (when a past
+year exists). Back to Payments.
+
+- Filters: one **Filter** button (a sheet: Year, Unit when ≥ 2, Fund when
+  ≥ 2); applied filters as chips (ux-standards "Shapes").
+- Lines: `AppGroupedList` grouped by month (`groupByMonth`), newest first; a
+  row: label, meta "Dec 1 · Unit 4B" (unit only when ≥ 2), amount right
+  ("+$400.00" owed in `t-text-primary`, "−$403.00" paid in `text-success`,
+  fee "$3.00 fee" in `t-text-muted`), the running balance under the amount
+  in `t-text-muted`. A charge row → `/payments/[chargeId]`; a payment row →
+  the receipt (§5.3); on its way: `AppStatusDot` info "On its way".
+- Foot: "Opening balance Jan 1 $0.00" and "Balance $650.00" as grouped fields.
+- Desk: the same list as `AppDataTable` (Date, What, Unit, Fund, Amount,
+  Balance), sortable by date only (a running balance has one order).
+- Empty: `AppEmptyState` "Nothing in <year>", "Charges and payments for this
+  year will show here."; loading: six skeleton rows; error: "Your account
+  could not be loaded." with Try Again.
+
+### 5.3 Receipt PDF (server-made)
+
+`GET /api/org/money/receipts/[transactionId].pdf?orgId=` → `application/pdf`
+(`Content-Disposition: inline; filename="receipt-<community>-<yyyy-mm-dd>.pdf"`).
+Own transactions (member or `paid_by`), or a managed owner's for their
+representative; succeeded or pending (a pending receipt says "On its way —
+not yet received"); failed → 404.
+
+Pure `core/shared/reporting/receipt-pdf.ts` `buildReceiptDoc(input)` → a doc
+model; `core/server/utils/money-pdf.ts` `renderMoneyPdf(doc)` draws it with
+jsPDF (lazy import, the look of `register-pdf.ts`, letter portrait). Content:
+the community's name and address; "Receipt"; receipt number (`R-` + the first
+8 of the transaction id, upper case); date paid; paid by (and "for Jane
+Smith" when a representative paid); method ("Visa ending 4242", "Chase bank
+account ending 6789", "Cheque 1042"); a table of lines (unit when ≥ 2, what,
+fund, amount); "Processing fee $3.00" as its own line; total; "Covered by
+your credit $40.00" when credit was applied the same day; the
+`TEST_MODE_NOTICE` band in test mode. Linked from: the pay sheet's done state
+(View Receipt), history rows, My account payment rows, `/payments/[id]`'s
+payments, the "Payment received" notice (2.5).
+
+### 5.4 Statements
+
+- **Statement for a period**: a sheet with From / To (`DateInput`), Unit and
+  Fund (when ≥ 2), **Download Statement**: the existing browser-drawn PDF
+  (`useStatementPdf`), now through `my-account`'s lines so waivers and
+  pending appear. (D-11: stays browser-drawn this phase.)
+- **Year-end statement**: server-made, same renderer as the receipt:
+  `GET /api/org/money/statements/year-end.pdf?orgId=&year=` — the year's
+  lines, a table per fund, and a summary "Paid in <year>" per fund and in
+  total (owners who rent out ask for it at tax time), fees paid as their own
+  total, opening and closing. Offered for any past year with lines; from
+  January 1 a row on My account "Your <year> year-end statement is ready".
+
+### 5.5 Books check
+
+`core/shared/money/books-check.ts` rule 3 already compares the statement's
+closing with aging per household. 2.4 adds **rule 10**: per household,
+`my-account`'s closing (all units, all funds, this year to today) equals the
+statement's closing for the same household and period (both from
+`buildStatement`, but the route adds waivers and pending: this proves they
+leave the closing alone).
+
+### 5.6 Tests (2.4)
+
+- `tests/shared/receivables-statement.test.ts`: waiver lines (partial, full,
+  waived after a partial payment) leave the closing unchanged; a pending line
+  moves nothing; a returned payment.
+- `tests/server/my-account-route.test.ts` (new): own only; representative
+  only the managed unit; filters recompute opening and running balance; one
+  batch.
+- `tests/shared/receipt-pdf.test.ts` (new): the doc model for card, bank,
+  cheque, representative, credit applied, test mode.
+- `tests/server/receipt-route.test.ts` (new): another member's transaction
+  403; failed 404; returns a PDF buffer (`%PDF-`).
+- `tests/shared/books-check.test.ts`: rule 10 with a seeded mismatch.
+- `tests/components/my-account.test.ts` (new): months, filters as chips,
+  empty and error states.
+- **Done when** (plan): for the test owner (two units), My account's closing
+  for this year equals the statement PDF's closing and `check:books` rules 3
+  and 10, the receipt PDF of the 2.1 payment shows three lines and the fee,
+  and the year-end statement for the prior year downloads.
+
+---
+
+## 6. Owner notices (package 2.5)
+
+### 6.1 The notices
+
+All go through `notifyUsers` (bell row, push, branded email twin in the
+community's branding) or, from the worker, its own SendGrid path with the
+same template. Every email's button opens the page named.
+
+| Kind (preference key) | When | Subject / bell | Email body (plain) | Button | Owner can turn off |
+|---|---|---|---|---|---|
+| `payment_posted` | A charge is posted: the worker's schedule run, an assessment published, a manual or bulk charge, a late fee | "New bill: December dues, $400.00 due Dec 1" | One per **bill** (member, unit, due day) per run: the lines ("Operating $320.00, Reserve savings $80.00"), due date, "Autopay will pay this on Dec 1." when it will | **Pay $400.00** → `/payments` (Phase 3 adds the pay link) | Yes |
+| `payment_received` | Payment succeeded (today's `notifyPaymentReceived`) | "Payment received: $653.00" | The split per line and fund, the fee line, "View your receipt" | **View Receipt** → the receipt PDF | Yes |
+| `payment_on_its_way` | `payment_intent.processing` (bank) | "Your $653.00 bank payment is on its way" | "It usually takes 3–5 business days. Your balance updates when it clears." | **See Payments** | Yes |
+| `payment_failed` | Card decline after the sheet closed, a bank payment failed or returned (today's returned notice) | "Your $653.00 payment did not go through" | Why in plain words (Stripe's decline reason mapped: "Your bank returned it: insufficient funds"), what is still owed, a returned-payment fee if posted | **Pay Again** | **No** |
+| `autopay_ten_day` | Reg E notice of a changed or first amount (worker) | "Autopay will charge $403.00 on Jan 1" | Amount, date, method, what changed ("Your dues went up $20.00") | **See Autopay** | **No** (Reg E 1005.10(d)) |
+| `autopay_three_day` | 3 days before every run (worker) | "Autopay charges $403.00 in 3 days" | Amount, date, method | **See Autopay** | **No** (promised in the authorization) |
+| `autopay_failed` | First failure (retry in 3 days) and the stop (today's `failed_retry`, `failed_stop`) | "Autopay could not charge $403.00" | When it retries, or that it stopped | **Pay Now** | **No** |
+| `autopay_over_ceiling` | Run held by the monthly limit | "Autopay did not charge $650.00: over your $500.00 limit" | | **Pay Now** | **No** |
+| `autopay_changed` | Turned on (the authorization copy) or off | "Autopay is on" / "Autopay is off" | The authorization text, or "Nothing more will be charged automatically." | **See Autopay** | **No** |
+| `payment_verify_bank` | Microdeposits sent (§3.6) | "Finish adding your bank account" | | **Verify Account** (hosted link) | **No** |
+| `statement_year_end` | January 2, a household with lines last year | "Your 2026 year-end statement" | | **Download Statement** | Yes |
+
+Push carries the subject and one line; it never carries an amount on the
+lock screen for `payment_failed` (privacy): "A payment did not go through."
+
+### 6.2 Preferences (no schema)
+
+`notification_preferences` is a JSON column, so the switches are new keys:
+`payment_posted`, `payment_received`, `payment_on_its_way`,
+`statement_year_end` (missing = on, as every key). Semantics (D-12): a
+per-notice switch turns off that notice's **email and push**; the bell row is
+still written (the bell is the record; the bell's own `payment_bell` switch
+still mutes the bell and push together, as today). The non-optional kinds are
+sent as `essential: true` (`essentialEmailAllowed`): they go even when the
+member muted payment emails or all email, because the law or the owner's
+signed authorization requires them, or money is at stake.
+
+- `core/shared/notifications/preferences.ts`: `PAYMENT_NOTICES` (key, label,
+  optional) and `paymentNoticeAllowed(prefs, kind, channel)`; pure, tested.
+- `notifyUsers` gains an optional `notice?: PaymentNoticeKind`; when set,
+  email and push also need `paymentNoticeAllowed`.
+- UI: `Profile/EmailPreferences.vue` (account › Notifications), under
+  "Payments & dues", grouped rows with an `AppSwitch` each for the optional
+  four, and one muted line "Failed payments and autopay notices are always
+  sent." **Check W12 first** (§12).
+
+### 6.3 Charge-posted notices: where they are sent
+
+A pure `chargePostedNotices(charges, members, today)` in
+`core/shared/billing/posted-notices.ts` groups new charges into one notice
+per bill (§2.1's key) and words them. Callers, each after its writes:
+
+- `scripts/billing-worker.ts`: after the schedule pass and the late-fee pass,
+  one notice per bill posted in that run (the charges it created in the run,
+  not a re-read). Stamped on the charges as `metadata.posted_notice_at` so a
+  re-run sends nothing (the worker's existing stamp style).
+- Assessment publish (`core/server/utils/fund-assessments.ts`), manual charge
+  (`core/server/api/org/money/charges/index.post.ts`), and Phase 4's bulk
+  charge when it lands: the same function, the same stamp.
+- Draft and QuickBooks-mirrored charges never notify. A charge whose bill
+  already notified today joins nothing: the next day's bill is a new notice.
+
+### 6.4 Wording
+
+Every notice follows docs/button-type-case-system.md: Title Case buttons,
+sentence-case bodies, amounts with cents, dates as "Dec 1" (this year) or
+"Dec 1, 2027". Test mode: subject suffix " (test mode)" and
+`TEST_MODE_NOTICE` first in the body (as `notifyPaymentReceived` does).
+
+### 6.5 A notice that cannot be emailed (closes the 1.9 listing)
+
+An autopay notice the worker cannot email (no address, bounced, no SendGrid
+key) is not stamped, so the run waits. From 2.5: when a run has waited 3 days
+past its due day for that reason, the worker tells the treasurer (bell + email,
+fallback admins) once: "Autopay for Unit 4B is waiting: we could not email
+the owner the notice the law requires." Stamped as `metadata.notice_blocked_told`.
+
+### 6.6 Tests (2.5)
+
+- `tests/shared/notification-preferences.test.ts`: `paymentNoticeAllowed` per
+  kind and channel; essential kinds ignore every switch.
+- `tests/shared/posted-notices.test.ts` (new): one notice per bill; two funds
+  one notice; two units two notices; drafts and mirrored skipped; wording.
+- `tests/server/notify*.test.ts`: `notice` switch silences email and push but
+  not the bell.
+- Worker tests (`tests/scripts/billing-worker*.test.ts`): posted notices once
+  per run and not on re-run; the blocked-notice staff alert after 3 days.
+- `tests/server/stripe-webhook-replay.test.ts`: on-its-way and failed notices
+  once per event.
+- **Done when** (plan): each notice in §6.1 arrives in the test inbox from the
+  test community (worker `--apply` in test mode for the worker's; real test
+  payments for the rest), push arrives in a subscribed browser for
+  `payment_posted` and `payment_received`, the optional four switch off in
+  the account and the next one does not arrive by email or push.
+
+---
+
+## 7. What representatives and tenants see
+
+| | Owner | Representative (billing on for a unit) | Tenant |
+|---|---|---|---|
+| What's due | Own bills by unit | Own bills, then "For Jane Smith · Unit 4B" bills | Own bills, if any (most have none: "You're all caught up", funds lead, as today) |
+| Pay | Any own bills, one payment | One payer per payment ("Paying for") | Own bills |
+| Saved methods | Own | Own only; never the owner's | Own |
+| Autopay | Yes (§4.1) | Not for the owner; for own charges only | Only when billed (§4.1) |
+| My account | Own household, unit and fund filters | Own; the managed unit's ledger under "Paying for" | Own, if any charge ever; else the row is hidden |
+| Receipts | Own payments | Payments they made, and the managed owner's for that unit | Own |
+| Notices | All of §6.1 | `payment_received` for payments they made for the owner (today's behaviour); the owner gets theirs | As an owner, for their own charges |
+
+---
+
+## 8. Mockups (375 px, light; dark is the same layout on the dark tokens)
+
+Figures (today is Dec 13): December dues $400.00 (Operating $320.00,
+Reserve savings $80.00) due Dec 1, 12 days late; Roof assessment $250.00 due
+today; January dues upcoming; $40.00 credit held (a cheque that overpaid).
+Bank fee $3.00; card 3%.
+
+### 8.1 The payments page
+
+```
+┌───────────────────────────────────────┐
+│ ‹ Home                           ⋯    │  ⋯ : My Account · Autopay ·
+│                                       │      Saved Payment Methods ·
+│ Payments                              │      Download Statement
+│ $610.00 due now · $400.00 upcoming ·  │
+│ $40.00 credit                         │
+│ ┌───────────────────────────────────┐ │
+│ │          Pay $610.00              │ │  primary (default ticks, credit
+│ └───────────────────────────────────┘ │  netted, before fee)
+│ ▌TEST MODE — no real money moves      │
+│                                       │
+│ WHAT'S DUE                            │
+│ ┌───────────────────────────────────┐ │
+│ │● December dues            $400.00 │ │  ● bad (late)
+│ │  Due Dec 1 · 12 days late       › │ │
+│ │  Operating $320 · Reserve $80     │ │
+│ ├───────────────────────────────────┤ │
+│ │● Roof assessment          $250.00 │ │  ● warn (due today)
+│ │  Due today · Covered $40 by credit│ │
+│ ├───────────────────────────────────┤ │
+│ │○ January dues             $400.00 │ │  ○ muted (upcoming)
+│ │  Due Jan 1                        │ │
+│ └───────────────────────────────────┘ │
+│                                       │
+│ AUTOPAY                               │
+│ ┌───────────────────────────────────┐ │
+│ │ Off                               │ │
+│ │ Pay your dues on their due date   │ │
+│ │ without thinking about it.        │ │
+│ │ [ Set Up Autopay ]                │ │
+│ └───────────────────────────────────┘ │
+│ ┌───────────────────────────────────┐ │
+│ │ My account                      › │ │
+│ │ Balance $610.00 · Statements and  │ │
+│ │ receipts                          │ │
+│ └───────────────────────────────────┘ │
+│                                       │
+│ PAYMENT HISTORY                       │
+│ November                              │
+│ ┌───────────────────────────────────┐ │
+│ │ November dues            $403.00  │ │
+│ │ Nov 1 · Chase ••6789   Receipt  › │ │
+│ └───────────────────────────────────┘ │
+│                                       │
+│ COMMUNITY FUNDS                       │
+│ …                                     │
+├───────────────────────────────────────┤
+│  Home   Requests  Payments  More      │  tab bar
+└───────────────────────────────────────┘
+```
+
+Multi-unit owner: "WHAT'S DUE" then a subheading per unit ("UNIT 4B",
+"UNIT 12") each with its own grouped list. Representative: after the own
+lists, "FOR JANE SMITH · UNIT 4B".
+
+### 8.2 The pay sheet — first payment, nothing saved
+
+```
+┌───────────────────────────────────────┐
+│               ───                     │  grabber; page recedes behind
+│ Pay                               ✕   │
+│ 2 bills · $610.00 due                 │
+│                                       │
+│ ┌───────────────────────────────────┐ │
+│ │☑ December dues            $400.00 │ │  whole row toggles, 44 px
+│ │  Due Dec 1                        │ │
+│ │    Operating              $320.00 │ │
+│ │    Reserve savings         $80.00 │ │
+│ ├───────────────────────────────────┤ │
+│ │☑ Roof assessment          $250.00 │ │
+│ │  Due today                        │ │
+│ └───────────────────────────────────┘ │
+│ COMING UP                             │
+│ ┌───────────────────────────────────┐ │
+│ │☐ January dues             $400.00 │ │
+│ │  Due Jan 1                        │ │
+│ └───────────────────────────────────┘ │
+│ ┌───────────────────────────────────┐ │
+│ │ Pay a different amount          › │ │
+│ └───────────────────────────────────┘ │
+│                                       │
+│ PAY WITH                              │
+│ ┌───────────────────────────────────┐ │
+│ │ [  Apple Pay  ]  [ G Pay ]        │ │  only when available
+│ ├───────────────────────────────────┤ │
+│ │◉ Bank account                     │ │
+│ │  $3.00 fee · Lowest fee           │ │
+│ ├───────────────────────────────────┤ │
+│ │○ Card                             │ │
+│ │  3% fee ($18.30)                  │ │
+│ └───────────────────────────────────┘ │
+│ ┌───────────────────────────────────┐ │
+│ │ [ Stripe bank element:            │ │
+│ │   Search for your bank … ]        │ │
+│ │ Use this next time         [●──]  │ │  on by default
+│ └───────────────────────────────────┘ │
+│                                       │
+│ Bills                         $650.00 │
+│ Covered by your credit        −$40.00 │
+│ Bank fee                        $3.00 │
+│ Total                         $613.00 │
+│ Other ways to pay                   › │  expands: "To pay with no fee:
+│                                       │   mail a cheque to …"
+│ ┌───────────────────────────────────┐ │
+│ │          Pay $613.00              │ │  pinned to the foot
+│ └───────────────────────────────────┘ │
+└───────────────────────────────────────┘
+```
+
+"Pay a different amount" open:
+
+```
+│ ┌───────────────────────────────────┐ │
+│ │ Pay a different amount            │ │
+│ │ ┌───────────────────────────────┐ │ │
+│ │ │ $ 450.00                      │ │ │  AppInput, decimal keypad
+│ │ └───────────────────────────────┘ │ │
+│ │ This pays December dues in full   │ │  from the quote's lines,
+│ │ and $50.00 of the roof assessment.│ │  oldest first
+│ └───────────────────────────────────┘ │
+```
+
+### 8.3 The pay sheet — second payment, saved bank (two taps)
+
+```
+┌───────────────────────────────────────┐
+│               ───                     │
+│ Pay                               ✕   │
+│ 1 bill · $400.00 due                  │
+│ ┌───────────────────────────────────┐ │
+│ │☑ January dues             $400.00 │ │
+│ │  Due Jan 1                        │ │
+│ │    Operating              $320.00 │ │
+│ │    Reserve savings         $80.00 │ │
+│ └───────────────────────────────────┘ │
+│ Pay a different amount              › │
+│ PAY WITH                              │
+│ ┌───────────────────────────────────┐ │
+│ │◉ Chase ••6789                     │ │  last used, pre-selected
+│ │  Bank · $3.00 fee · Lowest fee    │ │
+│ ├───────────────────────────────────┤ │
+│ │○ Visa ••4242                      │ │
+│ │  Card · $12.00 fee                │ │
+│ ├───────────────────────────────────┤ │
+│ │  Add a bank account             › │ │
+│ │  Add a card                     › │ │
+│ └───────────────────────────────────┘ │
+│ Bills                         $400.00 │
+│ Bank fee                        $3.00 │
+│ Total                         $403.00 │
+│ ┌───────────────────────────────────┐ │
+│ │          Pay $403.00              │ │
+│ └───────────────────────────────────┘ │
+└───────────────────────────────────────┘
+```
+
+### 8.4 Done, with the one-time autopay offer
+
+```
+┌───────────────────────────────────────┐
+│               ───                     │
+│                 ✓                     │
+│        Payment on its way             │
+│ $403.00 is being processed by your    │
+│ bank. It can take a few days; your    │
+│ balance updates when it clears.       │
+│ ┌───────────────────────────────────┐ │
+│ │ January dues · Operating  $320.00 │ │
+│ │ January dues · Reserve     $80.00 │ │
+│ │ Bank fee                    $3.00 │ │
+│ │ View Receipt                    › │ │
+│ └───────────────────────────────────┘ │
+│ ┌───────────────────────────────────┐ │
+│ │ Pay automatically next time?      │ │
+│ │ We'll charge Chase ••6789 on each │ │
+│ │ due date. You can turn it off any │ │
+│ │ time.                             │ │
+│ │ [ Turn On Autopay ]  [ Not Now ]  │ │
+│ └───────────────────────────────────┘ │
+│ ┌───────────────────────────────────┐ │
+│ │              Done                 │ │
+│ └───────────────────────────────────┘ │
+└───────────────────────────────────────┘
+```
+
+### 8.5 Autopay on (page card) and the autopay sheet
+
+```
+│ AUTOPAY                               │
+│ ┌───────────────────────────────────┐ │
+│ │ Pays with          Chase ••6789   │ │
+│ │ Pays          Monthly dues and    │ │
+│ │               their late fees     │ │
+│ │ Monthly limit         $500.00     │ │
+│ │ Next payment  Jan 1 · $403.00     │ │
+│ │ Last payment  Dec 1 · $403.00 ·   │ │
+│ │               Received            │ │
+│ ├───────────────────────────────────┤ │
+│ │ Change                          › │ │
+│ │ Turn Off Autopay                  │ │  text-destructive; one tap,
+│ └───────────────────────────────────┘ │  6 s Undo toast
+
+┌───────────────────────────────────────┐
+│ Autopay                           ✕   │
+│ PAY WITH                              │
+│  ◉ Chase ••6789   Bank · $3.00 fee    │
+│  ○ Visa ••4242    Card · 3% fee       │
+│    Add a bank account               › │
+│ WHAT IT PAYS                          │
+│  ◉ Monthly dues and their late fees   │
+│  ○ Everything, including assessments  │
+│ MONTHLY LIMIT                         │
+│  Set a monthly limit          [●──]   │
+│  $ 500.00                             │
+│ WHAT YOU AGREE TO                     │
+│  I authorize Maple Court HOA to       │
+│  charge my Chase bank account ending  │
+│  6789 for my monthly dues and the     │
+│  late fees on them on each charge's   │
+│  due date. … I can turn autopay off   │
+│  at any time.                         │
+│  We'll email you a copy.              │
+│ ┌───────────────────────────────────┐ │
+│ │        Turn On Autopay            │ │
+│ └───────────────────────────────────┘ │
+└───────────────────────────────────────┘
+```
+
+### 8.6 My account
+
+```
+┌───────────────────────────────────────┐
+│ ‹ Payments                       ⋯    │  ⋯ : Statement for a Period… ·
+│ My account                            │      Year-End Statement 2025
+│ Balance $610.00 · includes $40.00     │
+│ credit                                │
+│ [ Filter ]  2026 ✕                    │  chip = applied filter
+│ DECEMBER                              │
+│ ┌───────────────────────────────────┐ │
+│ │ Roof assessment         +$250.00  │ │
+│ │ Dec 13 · Roof assessment  $610.00 │ │  balance after, muted
+│ ├───────────────────────────────────┤ │
+│ │ Late fee waived          −$25.00  │ │
+│ │ Dec 10 · Operating        $360.00 │ │
+│ ├───────────────────────────────────┤ │
+│ │ Late fee on December dues +$25.00 │ │
+│ │ Dec 6 · Operating         $385.00 │ │
+│ ├───────────────────────────────────┤ │
+│ │ December dues           +$400.00  │ │
+│ │ Dec 1 · Operating, Reserve $360.00│ │
+│ └───────────────────────────────────┘ │
+│ NOVEMBER                              │
+│ ┌───────────────────────────────────┐ │
+│ │ Cheque 1042 · credit     −$40.00  │ │
+│ │ Nov 20                    −$40.00 │ │
+│ ├───────────────────────────────────┤ │
+│ │ Autopay turned on · Chase ••6789  │ │  information line, no amount
+│ │ Nov 1                             │ │
+│ ├───────────────────────────────────┤ │
+│ │ Payment · Chase ••6789  −$400.00  │ │  → receipt PDF
+│ │ Nov 1 · $3.00 fee           $0.00 │ │
+│ ├───────────────────────────────────┤ │
+│ │ November dues           +$400.00  │ │
+│ │ Nov 1 · Operating, Reserve $400.00│ │
+│ └───────────────────────────────────┘ │
+│ Opening balance Jan 1          $0.00  │
+│ Balance                      $610.00  │
+└───────────────────────────────────────┘
+```
+
+### 8.7 The desk (1280 px)
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Rail │ Payments                                     [ Pay $610.00 ]  ⋯        │
+│      │ $610.00 due now · $400.00 upcoming · $40.00 credit                    │
+│      │ ┌─────────────────────────────────────────┐ ┌──────────────────────┐ │
+│      │ │ WHAT'S DUE                              │ │ AUTOPAY              │ │
+│      │ │ ● December dues   Dec 1 · 12 days late  │ │ Off                  │ │
+│      │ │   Operating $320 · Reserve $80  $400.00 │ │ [ Set Up Autopay ]   │ │
+│      │ │ ● Roof assessment  Due today    $250.00 │ ├──────────────────────┤ │
+│      │ │ ○ January dues     Due Jan 1    $400.00 │ │ SAVED METHODS        │ │
+│      │ ├─────────────────────────────────────────┤ │ Chase ••6789         │ │
+│      │ │ PAYMENT HISTORY   (sortable table)      │ │ Visa ••4242   Manage │ │
+│      │ │ Description      Date     Amount  Rcpt  │ ├──────────────────────┤ │
+│      │ │ November dues    Nov 1    $403.00   ↗   │ │ My account         › │ │
+│      │ └─────────────────────────────────────────┘ ├──────────────────────┤ │
+│      │                                             │ COMMUNITY FUNDS …    │ │
+│      │                                             └──────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+The pay sheet at the desk is `AppBottomSheet`'s centred dialog, 32 rem wide,
+same content; Enter on a bill row toggles its tick; Escape closes and returns
+focus to the opener.
+
+---
+
+## 9. Light and dark, 375 and 1280
+
+- Every surface uses tokens; the Stripe Element follows the theme (§3.7);
+  `AppStatusDot` tones carry the bill state (never colour alone: the meta
+  says "12 days late").
+- Amounts `tabular-nums`; paid amounts `text-success`, which passes
+  `contrast-pairs` in both themes (check the token, do not add one).
+- At 375: one column, the sheet's Pay pinned above the safe area, no
+  horizontal scroll at 320; the Element's iframe fits (`min-height` only).
+- At 1280: §8.7; history and My account as tables; keyboard: Tab order bills
+  → amount → methods → Pay.
+- Reduced motion and `html.lite`: the sheet's recede and the Element's slide
+  are off; nothing else animates.
+- 2.6 walks every screen in this spec at 375 and 1280 in light and dark.
+
+---
+
+## 10. Decisions (adopted on these recommendations unless Peter objects)
+
+Numbered D-1 onward; spec-payments-exact's D-A to D-G stand.
+
+| Id | Question | Recommendation |
+|---|---|---|
+| D-1 | Saved methods live on the connected account; the sheet charges from the platform. Which way do owner payments go? | **Direct charges on the connected account** for every owner payment (as autopay is), one Stripe customer per member there. Same fee split via `directChargeApplicationFeeCents`; wallets registered per connected account (R2 says yes). The alternative, saving on the platform and cloning to the connected account for autopay, needs cloning that is not proven for bank accounts. The server part is **2.2a on Opus** (money path, plan §7 Models) |
+| D-2 | A community with no active connected account | Refuse online pay (409 "not set up to take payments online yet"); no platform-charge fallback, which would put dues in the platform's balance |
+| D-3 | Ticks per bill or per line; upcoming bills | Per bill (a bill is the unit of "what I owe on Dec 1"); partial payment is "Pay a different amount". Upcoming bills listed unticked and tickable |
+| D-4 | A representative paying for an owner and for themselves | One payer per payment, a "Paying for" row in the sheet. A payment books to one member; mixing would need a split payment |
+| D-5 | "ACH as the no-fee choice" (plan) vs §10 item 2 ($3.00 bank fee) | Bank is labelled "Lowest fee"; "No fee" appears only when the community absorbs. The free way is "Other ways to pay" (the community's cheque instructions) |
+| D-6 | Wallets | Express Checkout Element above the methods when available, priced as card and re-priced by funding (D-A). Walk Google Pay in Chrome test mode; Apple Pay by domain status only |
+| D-7 | Where the autopay authorization history lives | New collection `autopay_authorizations` (§4.7), one schema script in 2.3, **stop for Peter to apply**. Reg E 1005.13 retention; today a re-authorization overwrites the only copy. If declined, 2.3 builds on `payment_methods` alone |
+| D-8 | Who may turn on autopay | The member for their own charges (owners, and tenants who are billed); never a representative for an owner |
+| D-9 | Turning autopay off | One tap with a 6 s Undo (late commit), then an email "Autopay is off". No confirm dialog: turning it back on needs a fresh authorization anyway |
+| D-10 | "Offered once" after a payment | Remembered in `localStorage` per community and member; not offered while autopay is on, to representatives, or when not eligible. No schema |
+| D-11 | Which PDFs are server-made | The receipt and the year-end statement (emailable, linked from notices); the period statement stays browser-drawn this phase, fed by the same lines |
+| D-12 | Notice switches | A per-notice switch silences that notice's email and push; the bell row is always written. Failure, autopay (10-day, 3-day, failed, over limit, on/off), and verify-bank are essential and cannot be turned off |
+| D-13 | Charge-posted notice granularity | One per bill (member, unit, due day) per posting run, late fees included; drafts and QuickBooks copies never |
+| D-14 | My account as a page or a tab | Its own page `/[slug]/payments/account` (a URL worth returning to, longer than a screen: ux-standards "Sheet or page") |
+| D-15 | Ledger and waivers | `buildStatement` takes approved waivers: the charge at its original amount and a "Waived" line, so ledger, statement and books check show the same lines and close the same |
+| D-16 | A card fee charged on a debit card (new card, funding learned at confirm) | Webhook flags it and tells the treasurer; books check rule 9; no automatic refund (plan §3 rule 8) |
+| D-17 | Saved-method cap | 5 active per member; the sixth save retires the oldest not used by autopay |
+
+---
+
+## 11. Data and API summary
+
+| Route | Package | Change |
+|---|---|---|
+| `GET /api/org/money/my-charges` | 2.1 | + `unit` per charge, `units`, `autopay.on` (same batch) |
+| `POST /api/org/money/quote` | 2.1, 2.2a | + `options[]` (method, `savedMethodId`), `sheetId`; answers `quotes[]` |
+| `POST /api/stripe/paymentintent` | 2.1, 2.2a | + `sheetId` in the key; direct charge; `savedMethodId` confirms server-side; `save` → customer + `setup_future_usage`; 409 `not_collecting` |
+| `GET/DELETE /api/org/money/my-methods[/id]` | 2.2a | new |
+| `POST /api/stripe/connect/setup-intent` | 2.2a | uses `ensureConnectedCustomer` |
+| `GET/POST/DELETE /api/org/money/autopay` | 2.3 | new |
+| `GET /api/org/money/my-account` | 2.4 | new |
+| `GET /api/org/money/receipts/[id].pdf` | 2.4 | new |
+| `GET /api/org/money/statements/year-end.pdf` | 2.4 | new |
+| `webhook.post.ts` | 2.2a, 2.5 | connected-account events for on-session payments; save method; `fee_on_debit`; on-its-way and failed notices |
+| `scripts/billing-worker.ts` | 2.3, 2.5 | total-based notice compare; posted notices; blocked-notice staff alert |
+
+New pure modules: `core/shared/billing/bills.ts` (2.1),
+`core/shared/billing/posted-notices.ts` (2.5),
+`core/shared/reporting/receipt-pdf.ts` (2.4); additions to `autopay.ts`
+(`nextAutopayRun`), `autopay-authorization.ts`, `receivables/statement.ts`
+(`waivers`, `pending`), `money/books-check.ts` (rules 9, 10),
+`notifications/preferences.ts`.
+
+New server utils: `connected-customer.ts`, `wallet-domains.ts` (2.2a),
+`autopay-authorization.ts` (2.3), `money-pdf.ts` (2.4).
+
+Schema: **one script**, 2.3's `scripts/add-autopay-authorizations.ts`
+(D-7). Everything else uses existing fields or JSON keys.
+
+---
+
+## 12. Wave 12 of the UX rollout: what this spec depends on
+
+Wave 12 is running on `main` (W12.1 `14047d24` landed 2026-12-12; W12.2,
+W12.3 and W12.5 to come; W12.4 is not built). Phase 2 starts only after the
+W12.5 run log is committed.
+
+| Wave 12 step | What Phase 2 takes from it, or must not collide with |
+|---|---|
+| W12.1 settings as grouped rows (landed) | Touched none of this spec's files. 2.5's notice switches go in `Profile/EmailPreferences.vue` (account › Notifications, reshaped in W4.6): 2.5 re-reads it after wave 12 and follows the grouped-row settings shape W12.1 set (a switch row saves as it flips) |
+| W12.2 `AppDeskOnly` | **No owner money screen is on the 2.8 exception list**: every screen here is fully usable on a phone, so none uses `AppDeskOnly`. If W12.2 adds Reports' "Set up on a computer" to anything under `payments/`, 2.1 removes it there |
+| W12.3 `page-h1` sweep | The new `/[slug]/payments/account` page must be on `AppPageHeader` from its first commit (the gate is a ratchet). `payments/index.vue` and `payments/[id].vue` are already on it; if W12.3 touches either, 2.1 and 2.4 start from W12.3's version |
+| W12.5 final check | Baselines after wave 12 are 2.x's starting counts (`color-literals`, `pill-budget`, `settings-boxes`, `page-h1`); 2.6 reuses its `check:phone --role` run for owner and tenant (and adds a representative) |
+| Not in wave 12 | `Home/PaySheet.vue`, `Home/Page.vue`, `Payment/*`, `payments/*`: no wave 12 step names them, so Phase 2 owns them. `Home/Page.vue` changes only its `HomePaySheet` props (§2.4) |
+
+Before each package: merge `main`, re-read every file in scope, and stop
+(tell the conductor) if a wave 12 commit rewrote one since this spec.
+
+---
+
+## 13. Build order
+
+One writer at a time. Each package: its own tests, lint on touched files,
+`pnpm audit:all` (pre-commit); full suite and typecheck in 2.6. Browser walks
+as the seeded test users on the test community with real test payments
+(plan §7 rule 10).
+
+| # | Id | Model | Spec | Files in scope | Tests | Done when |
+|---|---|---|---|---|---|---|
+| 1 | 2.1 | Sonnet | §2 | `core/shared/billing/bills.ts` (new); `my-charges/index.get.ts`; `quote.post.ts`, `pay-quote.ts`, `paymentintent.post.ts` (`options`, `sheetId`, one payer); `Home/PaySheet.vue`; `Payment/Methods.vue` (bills, amount, method rows; tabs go); `payments/index.vue`, `payments/[id].vue`, `Home/Page.vue` (props) | §2.7 | One test payment pays dues (two funds) and an assessment; the transaction's allocations and the receipt notice show three lines; `check:books` green; walked at 375 and 1280 |
+| 2 | 2.2a | **Opus** | §3.1–3.4, 3.6 (server) | `paymentintent.post.ts` (direct charge, saved method, save), `quote.post.ts` (`savedMethodId`), `connected-customer.ts`, `wallet-domains.ts` (new), `scripts/register-wallet-domains.ts` (new), `setup-intent.post.ts`, `webhook.post.ts`, `my-methods` routes (new), `books-check.ts` (rule 9) | §3.8 server rows | Replay suite green with `account`; a card and a bank test payment book as direct charges; `check:books` green on the test community; wallet domains registered on its test account (script dry run shown, then applied: test mode only) |
+| 3 | 2.2b | Sonnet | §3.5–3.7 (screen) | `Payment/Methods.vue`, `Payment/StripeCard.vue` (Express Checkout, `stripeAccount`, appearance, `handleNextAction`, microdeposits), `Payment/SavedMethodsSheet.vue` (new), `payments/index.vue` (right column, ⋯) | §3.8 component rows | Second payment in two taps by saved bank and saved card; Google Pay in Chrome test mode; light and dark Element |
+| 4 | 2.3 | Sonnet | §4 | `autopay.ts`, `autopay-authorization.ts`, `scripts/add-autopay-authorizations.ts` (new, **dry run only**), types, `export/collections.ts`, autopay routes (new), `core/server/utils/autopay-authorization.ts` (new), `Payment/AutopayCard.vue`, `Payment/AutopaySheet.vue` (new), `Methods.vue` (offer), `scripts/lib/autopay-pass.ts` (total compare) | §4.8 | **Stop for Peter to apply the script.** Then: sign up from the offer, a worker run in test mode, turn off; emails in the test inbox |
+| 5 | 2.4 | Sonnet | §5 | `my-account` route, `receipts/[id].pdf`, `statements/year-end.pdf` (new), `receipt-pdf.ts`, `money-pdf.ts` (new), `statement.ts` (`waivers`, `pending`), `statement-pdf.ts` (`waived`), `books-check.ts` (rule 10), `payments/account.vue` (new), `useStatementPdf`, history rows (View Receipt) | §5.6 | My account closing = statement PDF = books rules 3 and 10 for the two-unit test owner; receipt and year-end PDFs open |
+| 6 | 2.5 | Sonnet | §6 | `preferences.ts`, `notify.ts`, `payment-notify.ts`, `posted-notices.ts` (new), `billing-worker.ts`, `fund-assessments.ts`, `charges/index.post.ts`, `webhook.post.ts` (on its way, failed), `Profile/EmailPreferences.vue` | §6.6 | Each §6.1 notice arrives in the test inbox; push for posted and received; the optional four switch off |
+| 7 | 2.6 | Opus | all | Review of every Phase 2 path; the security review skill over the diff of 2.2a, 2.3 and 2.4 routes | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role` owner, tenant at 375/768/1024/1440, light and dark | Browser walk as owner, two-unit owner, representative and tenant at 375 and 1280, light and dark; plan §9 tap counts recorded (pay everything with a saved bank: 2; turn on autopay after paying: 2); findings fixed or listed in the plan |
+
+Order notes: 2.4 depends only on 2.0 and may run before 2.2 if the conductor
+prefers (it touches `statement.ts` and `books-check.ts`, which 2.2a's rule 9
+also touches: never at the same time). 2.5 after 2.3 (its autopay notices
+name the card). 2.3's apply stop does not block 2.4 or 2.5.
