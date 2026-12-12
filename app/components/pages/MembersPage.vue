@@ -2,7 +2,8 @@
 import { useDirectusAuth, useDirectusItems } from "#imports";
 import { toast } from "vue-sonner";
 import { normalizeActsAs, normalizeUnitLinkType, REPRESENTATIVE, residencyFor, residencyLabel } from "#core/shared/members/residency";
-import { ROSTER_SORTS, sortRoster, type RosterSortKey } from "#core/shared/members/roster-sort";
+import type { RosterSortKey } from "#core/shared/members/roster-sort";
+import { DEFAULT_ROSTER_FILTER, rosterView, type PortalFilter, type StatusFilter } from "#core/shared/members/roster-filters";
 import { navEntry } from "#core/shared/nav/registry";
 import { isCurrentBoardTerm } from "#core/shared/roles/role-context";
 import { endReasonLabel, officeLabel } from "#core/shared/responsibilities/config";
@@ -12,10 +13,8 @@ import type { BoardTermAction, BoardTermForSheet } from "~/components/Members/Bo
 import {
   ONBOARDING_INVITATION_FIELDS,
   isOutstandingInvitation,
-  onboardingCounts,
   onboardingIndexFor,
   type MemberOnboarding,
-  type OnboardingState,
 } from "#core/shared/members/onboarding";
 
 const { confirm } = useConfirm();
@@ -98,18 +97,8 @@ const { data: pausedOpen, refresh: refreshPaused } = await useAsyncData(
 );
 const isPostingPaused = (memberId: string) => (pausedOpen.value ?? []).some((r) => r.member === memberId);
 
-// Phase 3a: a bounced / unsubscribed chip beside the name, with Clear.
+// Phase 3a: a bounced / unsubscribed chip beside the name (cleared in the roster).
 const emailStatus = useMemberEmailStatus(orgId);
-const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") => {
-  try {
-    const res = await emailStatus.clear(memberId, what);
-    if (res.recordError) toast.warning(`Cleared, but not recorded in the ledger: ${res.recordError}`);
-    else toast.success(what === "bounced" ? "Email to this member resumes" : "Back on community email");
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.statusMessage || "Couldn't clear that");
-  }
-};
-
 // Fetch members list
 // Role configuration
 const config = useRuntimeConfig();
@@ -351,124 +340,32 @@ const { user: me } = useDirectusAuth();
 const canMessage = (row: any) =>
   moduleEnabled("channels") && !!row?.user?.id && row.user.id !== me.value?.id;
 
-const MEMBER_STATUSES = ["active", "inactive", "pending", "archived"] as const;
+// The roster's filters (core/shared/members/roster-filters): Show (membership
+// status) and Portal (onboarding) are two independent axes; see the comment at
+// the top of that file. The state lives here so the tab count reads the same rows.
+const statusFilter = ref<StatusFilter>(DEFAULT_ROSTER_FILTER.status);
+const onboardingFilter = ref<PortalFilter>(DEFAULT_ROSTER_FILTER.portal);
+// The roster is a grouped list, so its column headers became this control.
+const rosterSort = ref<RosterSortKey>("name");
+const rosterDir = ref<"asc" | "desc">("asc");
+// The no-unit alert's "Show them": the roster narrowed to exactly the members it counted.
+const unlinkedOnly = ref(DEFAULT_ROSTER_FILTER.unlinkedOnly);
 
-// "Current" is the default because it is what this page showed before there was
-// a control at all — the filter adds reach, it does not change what an admin
-// sees on arrival.
-const CURRENT_STATUSES = ["active", "inactive", "pending"];
-
-const statusFilter = ref<"current" | "all" | (typeof MEMBER_STATUSES)[number]>("current");
-
-const statusFilterOptions = [
-  { value: "current", label: "Current" },
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Inactive" },
-  { value: "pending", label: "Pending" },
-  { value: "archived", label: "Archived" },
-  { value: "all", label: "All" },
-];
-
-const statusFilteredMembers = computed(() => {
-  const rows = allMembers.value || [];
-  if (statusFilter.value === "all") return rows;
-  if (statusFilter.value === "current") {
-    return rows.filter((m: any) => CURRENT_STATUSES.includes(m.status));
-  }
-  return rows.filter((m: any) => m.status === statusFilter.value);
-});
-
-// How many people sit behind each option, so an admin can see that there ARE
-// archived records without first switching to them.
-const statusCounts = computed(() => {
-  const rows = allMembers.value || [];
-  const counts: Record<string, number> = {
-    all: rows.length,
-    current: rows.filter((m: any) => CURRENT_STATUSES.includes(m.status)).length,
-  };
-  for (const st of MEMBER_STATUSES) {
-    counts[st] = rows.filter((m: any) => m.status === st).length;
-  }
-  return counts;
-});
-
-// ── Portal onboarding: the OTHER axis ──────────────────────────────────────
-//
-// ⚠️ Read the comment on MEMBER_STATUSES above first. This block answers a
-// completely different question from `status`, and the whole point of keeping
-// them side by side is that neither is ever expressed as the other. Nothing
-// here reads or writes `hoa_members.status`; the filter below narrows what is
-// SHOWN and never what anyone IS.
-//
-// It replaces a column that answered only "does a user row exist" with Yes/No.
-// The missing middle was the expensive one: with the 58-invitation batch about
-// to go out at 1033 Lenox, "we asked and they have not joined" and "we never
-// asked" are the two states an admin has to be able to tell apart.
 const onboarding = computed<Map<string, MemberOnboarding>>(() =>
   onboardingIndexFor(allMembers.value || [], allInvitations.value || [])
 );
 
-const onboardingFilter = ref<"all" | OnboardingState>("all");
-
-const onboardingFilterOptions: Array<{ value: "all" | OnboardingState; label: string }> = [
-  { value: "all", label: "Any" },
-  { value: "account", label: "Has account" },
-  { value: "invited", label: "Invited" },
-  { value: "not_invited", label: "Not invited" },
-];
-
-// Counted over the status-filtered rows, so with Show set to Current the
-// answer reads as "of my current members, N are not on the portal" — which is
-// the question management actually asks.
-const onboardingStateCounts = computed(() =>
-  onboardingCounts(statusFilteredMembers.value, allInvitations.value || [])
+const members = computed(() =>
+  rosterView(
+    (allMembers.value || []) as any[],
+    { status: statusFilter.value, portal: onboardingFilter.value, unlinkedOnly: unlinkedOnly.value },
+    { key: rosterSort.value, dir: rosterDir.value },
+    {
+      stateOf: (m) => onboarding.value.get(String(m?.id))?.state,
+      typeOf: (m) => residencyLabel(m)?.toLowerCase() || "",
+    },
+  )
 );
-
-const memberOnboarding = (member: any): MemberOnboarding | null =>
-  onboarding.value.get(String(member?.id)) ?? null;
-
-const onboardingTone = (state: OnboardingState | undefined) =>
-  state === "account" ? "good" : state === "invited" ? "info" : "neutral";
-
-// The badge says the state; the tooltip says how it was reached. Worth having
-// for one case in particular: someone whose invitation was CANCELED reads as
-// "Not invited", which is the correct next action but a confusing thing to be
-// told about a person you remember inviting.
-const onboardingHint = (member: any): string => {
-  const state = memberOnboarding(member);
-  if (!state) return "";
-  if (state.state === "account") return "Has signed up and can log in.";
-  if (state.state === "invited") {
-    const when = state.invitedAt ? ` Sent ${formatDate(state.invitedAt)}.` : "";
-    return state.expired
-      ? `Invited, and the invitation has expired — resend it from the Pending tab.${when}`
-      : `Invited, not accepted yet.${when}`;
-  }
-  if (state.lastInvitationStatus === "canceled") {
-    return "Never joined. Their last invitation was canceled, so nothing is outstanding.";
-  }
-  if (state.lastInvitationStatus === "accepted") {
-    return "An invitation was accepted, but no account is linked to this member record.";
-  }
-  return "No account and no invitation outstanding.";
-};
-
-// The roster is a grouped list, so its column headers became this control.
-const rosterSort = ref<RosterSortKey>("name");
-const rosterDir = ref<"asc" | "desc">("asc");
-
-// The no-unit alert's "Show them": the roster narrowed to exactly the members it counted.
-const unlinkedOnly = ref(false);
-
-const members = computed(() => {
-  const rows = statusFilteredMembers.value;
-  let filtered =
-    onboardingFilter.value === "all"
-      ? rows
-      : rows.filter((m: any) => memberOnboarding(m)?.state === onboardingFilter.value);
-  if (unlinkedOnly.value) filtered = filtered.filter((m: any) => isUnlinked(m));
-  return sortRoster(filtered as any[], rosterSort.value, rosterDir.value, (m) => residencyLabel(m)?.toLowerCase() || "");
-});
 
 // The board dropdown picks from ACTIVE members only. It used to read the same
 // list as the table, which was safe only because the query hid archived people;
@@ -477,38 +374,6 @@ const members = computed(() => {
 const activeMembers = computed(() =>
   (allMembers.value || []).filter((m: any) => m.status === "active")
 );
-
-// ── Unlinked members ───────────────────────────────────────────────────────
-//
-// An ACTIVE member with no hoa_member_units row has no unit, which means
-// residencyFor() has nothing to resolve from and falls back to the member's own
-// member_type. That fallback is a transition mechanism with a visible end state,
-// and this alert is what makes the end state visible: 605 Lincoln Road has 33
-// active members and ZERO links, 1033 Lenox has 4.
-const unlinkedActiveMembers = computed(() =>
-  (allMembers.value || []).filter(
-    (m: any) => m.status === "active" && !(m.units || []).length
-  )
-);
-
-const isUnlinked = (member: any) =>
-  member.status === "active" && !(member.units || []).length;
-
-// The row shows the residency the REST of the app resolves (residencyFor: link
-// first, member second), so it cannot disagree with the mail audiences about who
-// is a tenant; an unknown one is left out rather than shown as "—".
-
-const showUnlinkedOnly = () => {
-  statusFilter.value = "active";
-  // Otherwise the portal filter could hide the very rows the alert just
-  // offered to show.
-  onboardingFilter.value = "all";
-  unlinkedOnly.value = true;
-};
-// Picking another filter means the admin has moved on from the alert's list.
-watch([statusFilter, onboardingFilter], () => {
-  if (statusFilter.value !== "active" || onboardingFilter.value !== "all") unlinkedOnly.value = false;
-});
 
 const setMemberStatus = async (member: any, status: string, message: string) => {
   try {
@@ -533,12 +398,6 @@ const handleArchive = async (member: any) => {
 const handleRestore = (member: any) => {
   return setMemberStatus(member, "active", "Member restored");
 };
-
-// Name, email and role identify a member; everything else is context, so it
-// drops away on a phone rather than forcing the table sideways.
-
-const statusTone = (status: string) =>
-  status === "active" ? "good" : status === "archived" ? "neutral" : "warn";
 
 // Counts ride on the tabs so the page says how much is behind each one without
 // making anyone open it. A zero count renders as no badge rather than "(0)".
@@ -857,44 +716,6 @@ const handleInviteRestore = async (target: {
   );
 };
 
-// Cancel invitation
-const cancellingInvitation = ref<string | null>(null);
-const handleCancelInvitation = async (invitationId: string) => {
-  if (!(await confirm({ title: "Cancel this invitation?", confirmLabel: "Cancel Invitation", cancelLabel: "Keep", destructive: true }))) return;
-
-  cancellingInvitation.value = invitationId;
-  try {
-    await $fetch("/api/hoa/cancel-invitation", {
-      method: "POST",
-      body: { invitationId },
-    });
-    toast.success("Invitation canceled");
-    await refreshInvitations();
-  } catch (error: any) {
-    toast.error(error.data?.message || "Failed to cancel invitation");
-  } finally {
-    cancellingInvitation.value = null;
-  }
-};
-
-// Resend invitation
-const resendingInvitation = ref<string | null>(null);
-const handleResendInvitation = async (invitationId: string) => {
-  resendingInvitation.value = invitationId;
-  try {
-    await $fetch("/api/hoa/resend-invitation", {
-      method: "POST",
-      body: { invitationId },
-    });
-    toast.success("Invitation resent successfully");
-    await refreshInvitations();
-  } catch (error: any) {
-    toast.error(error.data?.message || "Failed to resend invitation");
-  } finally {
-    resendingInvitation.value = null;
-  }
-};
-
 // Add a board position. Edit, end and change office are the sheets above
 // (components/Members/BoardTermSheets.vue); Delete is below.
 const showBoardModal = ref(false);
@@ -992,38 +813,11 @@ const getBoardTitleColor = (title: string | null): string => {
   return colors[title || ""] || "t-bg-subtle t-text-secondary";
 };
 
-const getPrimaryUnit = (member: any) => {
-  if (!member.units || member.units.length === 0) return null;
-  const primary = member.units.find((u: any) => u.is_primary_unit);
-  return primary?.unit_id || member.units[0]?.unit_id;
-};
-
-const formatUnits = (member: any) => {
-  if (!member.units || member.units.length === 0) return "N/A";
-  if (member.units.length === 1) {
-    return member.units[0].unit_id?.unit_number || "N/A";
-  }
-  const primary = getPrimaryUnit(member);
-  return `${primary?.unit_number || "N/A"} (+${member.units.length - 1} more)`;
-};
-
 // A date-only value (a term's start or end, the As of day) is a day, not a
 // moment: reading "2025-01-01" as midnight UTC shows it as Dec 31 west of UTC.
 const formatDay = (date: string) => {
   const [y, m, d] = String(date).slice(0, 10).split("-").map(Number);
   return new Date(y!, m! - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-};
-
-const formatDate = (date: string) => {
-  return new Date(date).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-};
-
-const isExpired = (expiresAt: string) => {
-  return new Date(expiresAt) < new Date();
 };
 
 useSeoMeta({
@@ -1066,261 +860,32 @@ useSeoMeta({
         <AppTabLine v-model="activeTab" :items="tabItems" label="Members views" />
 
         <AppTabPanels :value="activeTab" :items="tabItems">
-          <!-- Members Tab -->
-          <div v-if="activeTab === 'members'" class="space-y-4">
-            <!--
-              People is where the dock now lands, so the first thing on it should
-              be the community rather than a table. Counts + the two splits
-              (people by type, homes by occupancy — different questions, see the
-              component) before the list.
-            -->
-            <AdminPeopleGlance />
-
-            <!-- Members: filters, then one grouped list -->
-            <div class="space-y-4">
-                <!--
-                  Archived used to be unreachable from this page entirely. The
-                  counts sit on the options so an admin can see that former
-                  residents EXIST without having to go looking for them.
-                -->
-                <!--
-                  The roster gap, stated rather than left to be discovered. It
-                  disappears on its own as links get filled in — that is the
-                  point of it being a count and not a permanent banner.
-                -->
-                <Alert v-if="unlinkedActiveMembers.length" class="t-bg-accent/10 t-border-accent">
-                  <Icon name="lucide:alert-triangle" class="w-4 h-4" />
-                  <AlertTitle>
-                    {{ unlinkedActiveMembers.length }}
-                    active
-                    {{ unlinkedActiveMembers.length === 1 ? "member has" : "members have" }}
-                    no unit
-                  </AlertTitle>
-                  <AppButton
-                    variant="link"
-                    class="sm:hidden col-start-2 justify-self-start min-h-11 px-0 text-sm"
-                    @click="showUnlinkedOnly"
-                  >
-                    Show them
-                  </AppButton>
-                  <AlertDescription class="max-sm:hidden">
-                    Until a member is linked to a unit, their owner/tenant status
-                    falls back to the value on their own record. Edit a member to
-                    link them, or
-                    <NuxtLink :to="buildOrgPath('/admin/units')" class="text-primary underline"
-                      >add units first</NuxtLink
-                    >.
-                    <button
-                      type="button"
-                      class="underline underline-offset-2 ml-1"
-                      @click="showUnlinkedOnly"
-                    >
-                      Show them
-                    </button>
-                  </AlertDescription>
-                </Alert>
-
-                <div class="flex flex-wrap items-center gap-2">
-                  <Label for="member-status-filter" class="text-sm t-text-secondary max-sm:sr-only">Show</Label>
-                  <select
-                    id="member-status-filter"
-                    v-model="statusFilter"
-                    class="p-2 border rounded text-sm max-sm:min-w-0 max-sm:flex-1"
-                  >
-                    <option
-                      v-for="option in statusFilterOptions"
-                      :key="option.value"
-                      :value="option.value"
-                    >
-                      {{ option.label }} ({{ statusCounts[option.value] ?? 0 }})
-                    </option>
-                  </select>
-                  <!--
-                    A SECOND, independent filter. It narrows the same rows by
-                    where they stand on the portal, and it never touches
-                    membership status — "Not invited" is a to-do list, not a
-                    demotion.
-                  -->
-                  <Label for="member-portal-filter" class="text-sm t-text-secondary ml-2 max-sm:sr-only">
-                    Portal
-                  </Label>
-                  <select
-                    id="member-portal-filter"
-                    v-model="onboardingFilter"
-                    class="p-2 border rounded text-sm max-sm:min-w-0 max-sm:flex-1"
-                  >
-                    <option
-                      v-for="option in onboardingFilterOptions"
-                      :key="option.value"
-                      :value="option.value"
-                    >
-                      {{ option.label }} ({{ onboardingStateCounts[option.value] ?? 0 }})
-                    </option>
-                  </select>
-                  <Label for="member-sort" class="text-sm t-text-secondary ml-2 max-sm:sr-only">Sort</Label>
-                  <div class="flex items-center gap-1 max-sm:min-w-0 max-sm:flex-1">
-                    <select
-                      id="member-sort"
-                      v-model="rosterSort"
-                      class="p-2 border rounded text-sm max-sm:min-w-0 max-sm:flex-1"
-                    >
-                      <option v-for="o in ROSTER_SORTS" :key="o.value" :value="o.value">{{ o.label }}</option>
-                    </select>
-                    <AppButton
-                      variant="outline"
-                      size="icon"
-                      :aria-label="rosterDir === 'asc' ? 'Ascending, switch to descending' : 'Descending, switch to ascending'"
-                      @click="rosterDir = rosterDir === 'asc' ? 'desc' : 'asc'"
-                    >
-                      <Icon :name="rosterDir === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down'" />
-                    </AppButton>
-                  </div>
-                  <p v-if="unlinkedOnly" class="text-xs t-text-muted flex items-center gap-1">
-                    Showing the active members with no unit.
-                    <AppButton variant="link" size="sm" class="h-auto px-1 py-0" @click="unlinkedOnly = false">Show all</AppButton>
-                  </p>
-                  <p v-else-if="statusFilter === 'archived'" class="text-xs t-text-muted">
-                    Former residents. Restore anyone who has moved back.
-                  </p>
-                  <p
-                    v-else-if="onboardingFilter === 'not_invited'"
-                    class="text-xs t-text-muted"
-                  >
-                    On the roster, not on the portal yet — these are who an invitation is for.
-                  </p>
-                </div>
-
-                <AppGroupedList
-                  :empty="!(members || []).length"
-                  empty-icon="lucide:users"
-                  :empty-title="!allMembers?.length ? 'No members yet' : 'No members match these filters'"
-                  :empty-description="
-                    !allMembers?.length
-                      ? 'Add members directly, or invite them to create their own login.'
-                      : 'Try a different Show or portal setting.'
-                  "
-                >
-                  <template #empty-actions>
-                    <!-- First run = no members at all; a filter that excludes
-                         everyone is a different event and says so. -->
-                    <template v-if="!allMembers?.length">
-                      <AppButton @click="handleAddMember">
-                        <Icon name="lucide:user-plus" />
-                        Add Member
-                      </AppButton>
-                      <AppButton variant="outline" @click="activeTab = 'invite'">
-                        <Icon name="lucide:mail" />
-                        Invite Member
-                      </AppButton>
-                      <AppButton variant="outline" @click="showImport = true">
-                        <Icon name="lucide:file-up" />
-                        Import
-                      </AppButton>
-                    </template>
-                  </template>
-                  <div
-                    v-for="row in members || []"
-                    :key="row.id"
-                    data-record-row
-                    class="flex items-center gap-2 pr-2"
-                  >
-                    <div class="min-w-0 flex-1 px-4 py-3">
-                      <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span class="type-card">{{ row.first_name }} {{ row.last_name }}</span>
-                        <MembersEmailStatusChip
-                          v-if="emailStatus.available.value"
-                          :status="emailStatus.statusFor(row.id)"
-                          :member-name="`${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email || 'this member'"
-                          @clear="(what) => clearEmailStatus(row.id, what)"
-                        />
-                      </span>
-                      <p class="type-meta truncate">
-                        <!-- Each part with a " · " only after something: no "— · No unit" when residency is unknown. -->
-                        <span v-if="residencyLabel(row)">{{ residencyLabel(row) }}</span>
-                        <template v-if="isUnlinked(row)">
-                          <template v-if="residencyLabel(row)"> · </template>
-                          <span class="inline-flex items-center gap-1 t-text-accent">
-                            <Icon name="lucide:alert-triangle" class="w-3.5 h-3.5" />
-                            <!-- allow-raw-button: an inline link-styled action inside a row's meta line -->
-                            <button
-                              type="button"
-                              class="underline underline-offset-2"
-                              title="This active member has no unit. Edit them to link one."
-                              @click="handleEdit(row)"
-                            >
-                              No unit
-                            </button>
-                          </span>
-                        </template>
-                        <template v-else-if="formatUnits(row)"><template v-if="residencyLabel(row)"> · </template>{{ formatUnits(row) }}</template>
-                        <template v-if="row.email"><template v-if="residencyLabel(row) || isUnlinked(row) || formatUnits(row)"> · </template>{{ row.email }}</template>
-                      </p>
-                      <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 type-meta">
-                        <span class="font-medium t-text-secondary">{{ getRoleDisplay(row.role) }}</span>
-                        <span
-                          v-if="helperAreasOf(row.id).length"
-                          class="t-text-secondary"
-                          :title="`Helps with ${helperAreasOf(row.id).join(', ')}`"
-                          data-helper-chip
-                        >
-                          Helps · {{ helperAreasOf(row.id).join(", ") }}
-                        </span>
-                        <AppStatusDot v-if="isPostingPaused(row.id)" tone="warn" label="Posting paused" data-posting-paused-chip />
-                        <AppStatusDot :tone="statusTone(row.status)" :label="row.status" class="capitalize" />
-                        <!--
-                          Three states, never two: "has an account", "invited, not
-                          accepted" and "not yet invited" are different situations
-                          with different next actions.
-                        -->
-                        <AppStatusDot
-                          :tone="onboardingTone(memberOnboarding(row)?.state)"
-                          :label="(memberOnboarding(row)?.label || '—') + (memberOnboarding(row)?.expired ? ' · expired' : '')"
-                          :title="onboardingHint(row)"
-                        />
-                      </p>
-                    </div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger as-child>
-                        <AppButton
-                          variant="ghost"
-                          size="icon-sm"
-                          :aria-label="`More actions for ${row.first_name} ${row.last_name}`"
-                        >
-                          <Icon name="lucide:ellipsis" />
-                        </AppButton>
-                      </DropdownMenuTrigger>
-                      <AppDropdownMenuContent align="end">
-                        <!-- A direct message (Phase 7.3): members with a login, not yourself. -->
-                        <DropdownMenuItem
-                          v-if="canMessage(row)"
-                          data-testid="member-message"
-                          @select="startDirectMessage(row.user.id)"
-                        >
-                          <Icon name="lucide:message-circle" class="w-4 h-4 mr-2" /> Message
-                        </DropdownMenuItem>
-                        <DropdownMenuItem @select="handleEdit(row)">
-                          <Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit
-                        </DropdownMenuItem>
-                        <!--
-                          Archive is the reversible answer and Delete is not, so an
-                          archived row offers Restore where the others offer Archive.
-                        -->
-                        <DropdownMenuItem v-if="row.status === 'archived'" @select="handleRestore(row)">
-                          <Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Restore
-                        </DropdownMenuItem>
-                        <DropdownMenuItem v-else @select="handleArchive(row)">
-                          <Icon name="lucide:archive" class="w-4 h-4 mr-2" /> Archive
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem class="text-destructive" @select="handleDelete(row.id)">
-                          <Icon name="lucide:trash-2" class="w-4 h-4 mr-2" /> Delete
-                        </DropdownMenuItem>
-                      </AppDropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </AppGroupedList>
-            </div>
-          </div>
+          <!-- Members Tab: the roster (components/Members/Roster.vue) -->
+          <MembersRoster
+            v-if="activeTab === 'members'"
+            v-model:status="statusFilter"
+            v-model:portal="onboardingFilter"
+            v-model:sort="rosterSort"
+            v-model:dir="rosterDir"
+            v-model:unlinked-only="unlinkedOnly"
+            :members="members"
+            :all-members="(allMembers || []) as any[]"
+            :invitations="(allInvitations || []) as any[]"
+            :onboarding="onboarding"
+            :email-status="emailStatus"
+            :helper-areas-of="helperAreasOf"
+            :is-posting-paused="isPostingPaused"
+            :can-message="canMessage"
+            :role-label="getRoleDisplay"
+            @add="handleAddMember"
+            @invite="activeTab = 'invite'"
+            @import="showImport = true"
+            @edit="handleEdit"
+            @archive="handleArchive"
+            @restore="handleRestore"
+            @delete="(row) => handleDelete(row.id)"
+            @message="(row) => startDirectMessage(row.user.id)"
+          />
 
           <!-- Invite Tab -->
           <div v-if="activeTab === 'invite'">
@@ -1332,109 +897,14 @@ useSeoMeta({
             />
           </div>
 
-          <!-- Pending Invitations Tab -->
-          <div v-if="activeTab === 'pending'" class="space-y-4">
-            <AppCard>
-              <div class="p-6 space-y-1.5">
-                <CardTitle>Pending Invitations</CardTitle>
-                <CardDescription>
-                  Track invitations that haven't been accepted yet
-                </CardDescription>
-              </div>
-              <CardContent>
-                <div class="space-y-3">
-                  <div
-                    v-for="invitation in invitations"
-                    :key="invitation.id"
-                    class="flex items-center justify-between p-4 border rounded-lg"
-                    :class="{
-                      't-bg-subtle t-border': isExpired(
-                        invitation.expires_at
-                      ),
-                    }"
-                  >
-                    <div class="flex-1">
-                      <div class="flex items-center gap-3">
-                        <div>
-                          <p class="font-medium">{{ invitation.email }}</p>
-                          <p class="text-sm t-text-secondary">
-                            Role: {{ getRoleDisplay(invitation.role) }}
-                          </p>
-                          <p class="text-xs t-text-muted mt-1">
-                            Invited by
-                            {{ invitation.invited_by?.first_name }}
-                            {{ invitation.invited_by?.last_name }} on
-                            {{ formatDate(invitation.date_created) }}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-4">
-                      <div class="text-right">
-                        <div
-                          v-if="isExpired(invitation.expires_at)"
-                          class="text-xs bg-destructive/15 text-destructive px-2 py-1 rounded"
-                        >
-                          Expired
-                        </div>
-                        <div
-                          v-else
-                          class="text-xs bg-warning/15 text-warning px-2 py-1 rounded"
-                        >
-                          Pending
-                        </div>
-                        <p class="text-xs t-text-muted mt-1">
-                          Expires {{ formatDate(invitation.expires_at) }}
-                        </p>
-                      </div>
-                      <div class="flex gap-2">
-                        <AppButton
-                          @click="handleResendInvitation(invitation.id)"
-                          variant="outline"
-                          size="sm"
-                          :disabled="resendingInvitation === invitation.id"
-                        >
-                          <Icon
-                            v-if="resendingInvitation === invitation.id"
-                            name="lucide:loader-2"
-                            class="w-4 h-4 animate-spin"
-                          />
-                          <Icon v-else name="lucide:send" class="w-4 h-4" />
-                          <span class="ml-1 hidden sm:inline">Resend</span>
-                        </AppButton>
-                        <AppButton
-                          @click="handleCancelInvitation(invitation.id)"
-                          variant="destructive"
-                          size="sm"
-                          :disabled="cancellingInvitation === invitation.id"
-                        >
-                          <Icon
-                            v-if="cancellingInvitation === invitation.id"
-                            name="lucide:loader-2"
-                            class="w-4 h-4 animate-spin"
-                          />
-                          <Icon v-else name="lucide:x" class="w-4 h-4" />
-                          <span class="ml-1 hidden sm:inline">Cancel</span>
-                        </AppButton>
-                      </div>
-                    </div>
-                  </div>
-
-                  <AppEmptyState
-                    v-if="!invitations?.length"
-                    icon="lucide:mail-check"
-                    title="No pending invitations"
-                    description="Everything sent has been accepted or has expired."
-                  >
-                    <AppButton variant="outline" @click="activeTab = 'invite'">
-                      <Icon name="lucide:user-plus" />
-                      Invite someone
-                    </AppButton>
-                  </AppEmptyState>
-                </div>
-              </CardContent>
-            </AppCard>
-          </div>
+          <!-- Pending Invitations Tab (components/Members/PendingInvites.vue) -->
+          <MembersPendingInvites
+            v-if="activeTab === 'pending'"
+            :invitations="invitations"
+            :role-label="getRoleDisplay"
+            @invite="activeTab = 'invite'"
+            @changed="refreshInvitations()"
+          />
 
           <!-- Board Tab -->
           <div v-if="activeTab === 'board'" class="space-y-6">
