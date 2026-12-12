@@ -74,11 +74,13 @@ const { data: fundsData } = await useAsyncData(
   `member-funds-${selectedOrgId.value}`,
   async () => {
     if (!selectedOrgId.value) return { funds: [] as CommunityFund[] };
-    return await $fetch<{ funds: CommunityFund[] }>("/api/org/funds", { query: { orgId: selectedOrgId.value } }).catch(() => ({ funds: [] as CommunityFund[] }));
+    return await $fetch<{ funds: CommunityFund[]; underReviewSentence?: string | null }>("/api/org/funds", { query: { orgId: selectedOrgId.value } }).catch(() => ({ funds: [] as CommunityFund[] }));
   },
   { watch: [selectedOrgId], server: false }
 );
 const communityFunds = computed(() => (fundsData.value?.funds ?? []).filter((f) => (f as any).status !== "closed"));
+// Opening cash not yet in a fund: said, never added to a figure (D-78).
+const underReview = computed(() => fundsData.value?.underReviewSentence ?? null);
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
@@ -470,6 +472,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
             </div>
           </div>
         </div>
+        <p v-if="underReview" class="type-meta px-1" data-testid="funds-under-review">{{ underReview }}</p>
         <BankOwnerBalances v-if="selectedOrgId" :org-id="selectedOrgId" />
       </section>
       </div>
