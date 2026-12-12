@@ -7,6 +7,9 @@
  */
 import type { AutopayScope } from "./autopay";
 
+/** Stored with each authorization; moves whenever the words below change. */
+export const AUTHORIZATION_TEXT_VERSION = "2";
+
 export interface AuthorizationInput {
   orgName: string;
   scope: AutopayScope;
@@ -16,13 +19,25 @@ export interface AuthorizationInput {
   methodLabel: string;
 }
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
+const usd = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+
+const CARD_BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay" };
+
+/** The method as the agreement names it: "Visa card ending 4242", "Chase bank account ending 6789". */
+export function authorizationMethodLabel(m: { type?: string | null; brand?: string | null; last4?: string | null }): string {
+  const brand = (m.brand ?? "").trim();
+  let what: string;
+  if (m.type === "us_bank_account") what = !brand ? "bank account" : /bank/i.test(brand) ? `${brand} account` : `${brand} bank account`;
+  else what = CARD_BRANDS[brand.toLowerCase()] ? `${CARD_BRANDS[brand.toLowerCase()]} card` : "card";
+  return `${what} ending ${m.last4 ?? "????"}`;
+}
 
 export function autopayAuthorizationText(i: AuthorizationInput): string {
-  const what = i.scope === "all" ? "everything I owe, including assessments and fees," : "my monthly dues and the late fees on them";
+  // "any interest": dues autopay takes the interest on those dues once a community charges it (desk spec §19).
+  const what = i.scope === "all" ? "everything I owe, including assessments, fees and any interest," : "my monthly dues, with any late fees and interest on them,";
   const ceiling =
     i.ceiling && i.ceiling > 0
-      ? ` If a charge would be more than ${usd(i.ceiling)}, ${i.orgName} will not charge it and will tell me.`
+      ? ` If autopay in a calendar month would be more than ${usd(i.ceiling)}, ${i.orgName} will not charge it and will tell me.`
       : "";
   return [
     `I authorize ${i.orgName} to charge my ${i.methodLabel} for ${what} on each charge's due date.`,

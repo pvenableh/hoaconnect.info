@@ -12,7 +12,8 @@
  *   the run's day (or the failed run's day for a retry).
  */
 import type Stripe from "stripe";
-import { planAutopay, type AutopayHistory, type AutopayNotice, type AutopayRun } from "../../core/shared/billing/autopay";
+import { planAutopay, type AutopayHistory, type AutopayNotice, type AutopayRun, type PriceAutopay } from "../../core/shared/billing/autopay";
+import { chargeIdsMetadata } from "../../core/shared/billing/charge-detail";
 import type { ChargeLike, MethodLike } from "../../core/shared/billing/engine";
 import { feeSettingsOf } from "../../core/shared/billing/fee-settings";
 import { QUOTE_VERSION, directChargeApplicationFeeCents, type Quote } from "../../core/shared/billing/quote";
@@ -54,6 +55,8 @@ type IntentOpts = { stripeAccount: string; idempotencyKey: string };
 export interface AutopayPassDeps {
   /** The quote for a run or a notice's run; null when it cannot be priced. */
   price(m: AutopayMethod, run: { member: string; charges: string[] }): Promise<Quote | null>;
+  /** The same price with nothing to await, so the plan compares totals (fee included). */
+  totals?: PriceAutopay;
   /** Email one notice. True when the owner's copy went out. */
   send(n: AutopayNotice, member: AutopayMember | undefined, m: AutopayMethod, q: Quote | null): Promise<boolean>;
   /** Record a sent notice on its charges. */
@@ -144,12 +147,13 @@ export function autopayIntent(org: AutopayOrg, m: AutopayMethod, run: AutopayRun
         app: "hoaconnect", // Hue's shared Stripe account — see core/shared/billing/stripe-app.ts
         organization_id: org.id,
         member_id: run.member,
-        charge_ids: run.charges.join(","),
+        // Split across keys: one value holds about 13 ids (charge-detail.ts).
+        ...chargeIdsMetadata(run.charges),
         payment_method_row: m.id,
         autopay: "true",
         autopay_date: run.runOn,
         ...(run.retryOf ? { autopay_retry_of: run.retryOf } : {}),
-        autopay_subtotal_cents: String(run.totalCents),
+        autopay_subtotal_cents: String(q.subtotalCents),
         ...(m.autopay_authorized_at ? { autopay_authorized_at: String(m.autopay_authorized_at) } : {}),
         connect_account_id: org.stripe_connect_account_id!,
         subtotal_cents: String(q.subtotalCents),
@@ -170,7 +174,7 @@ export function autopayIntent(org: AutopayOrg, m: AutopayMethod, run: AutopayRun
 /** One community's autopay for the day: notices first, then the runs the plan allows today. */
 export async function runAutopayPass(input: AutopayPassInput, deps: AutopayPassDeps, counts: AutopayCounts): Promise<void> {
   const { org, methods, history, charges, members } = input;
-  const plan = planAutopay(input.asOf, methods, charges, history, { onTheirWay: input.onTheirWay });
+  const plan = planAutopay(input.asOf, methods, charges, history, { onTheirWay: input.onTheirWay, price: deps.totals });
   const only = (who: string) => !input.onlyMember || who === input.onlyMember;
   const runs = plan.runs.filter((r) => only(r.member));
   const notices = plan.notices.filter((n) => only(n.member));

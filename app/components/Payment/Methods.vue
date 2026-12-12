@@ -157,7 +157,7 @@ const refused = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const element = ref({ ready: false, submitting: false });
 const card = ref<{ refresh?: () => unknown } | null>(null);
-const done = ref<{ status: string; quote: Quote; method: PayMethod; sentence: string } | null>(null);
+const done = ref<{ status: string; quote: Quote; method: PayMethod; sentence: string; savedId: string | null } | null>(null);
 /** A bank entered by hand: Stripe's page to finish verifying it (§3.6). */
 const verifyUrl = ref<string | null>(null);
 
@@ -418,7 +418,7 @@ const doneLines = computed(() =>
 );
 
 function handleSuccess(paymentIntentId: string, status: string, q: Quote = quote.value!, paidWith: PayMethod = method.value) {
-  done.value = { status, quote: q, method: paidWith, sentence: covers(q, true).sentence };
+  done.value = { status, quote: q, method: paidWith, sentence: covers(q, true).sentence, savedId: chosenSaved.value?.id ?? null };
   emit("success", paymentIntentId);
 }
 
@@ -451,6 +451,8 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         <AppGroupedField v-for="l in doneLines" :key="l.id" :label="l.name" :value="money(l.cents)" data-testid="pay-done-line" />
         <AppGroupedField v-if="done.quote.feeCents > 0" :label="feeName(done.method)" :value="money(done.quote.feeCents)" />
       </AppGroupedList>
+      <!-- Offered once, to the owner paying their own bills (spec §4.5). -->
+      <PaymentAutopayOffer v-if="!memberId" :org-id="organizationId" :paid-with="done.savedId" :method="done.method" />
       <AppButton type="button" class="w-full" @click="emit('done')">Done</AppButton>
     </div>
 

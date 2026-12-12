@@ -429,6 +429,10 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // hoa_organizations — a successor manager gets their own Stripe
   // integration, not this org's saved cards.
   direct("payment_methods", "Saved payment methods", FULL_ONLY),
+  // What each owner agreed to when turning autopay on (Reg E 1005.13,
+  // spec-payments-owner §4.7). It names the household's bank or card, so it
+  // stays with the board's own copy, as the saved methods do.
+  direct("autopay_authorizations", "Autopay authorizations", FULL_ONLY),
 
   // ── Communications ────────────────────────────────────────────────────────
   direct("hoa_emails", "Sent email", BOTH),

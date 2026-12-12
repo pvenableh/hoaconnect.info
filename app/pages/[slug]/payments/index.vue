@@ -106,6 +106,10 @@ const { data: methodsData, refresh: refreshMethods } = await useAsyncData(
 );
 const methods = computed(() => methodsData.value?.methods ?? []);
 const methodsOpen = ref(false);
+const autopay = ref<{ open: () => void; reload: () => Promise<void> } | null>(null);
+// Turned on or off (here or in the pay sheet): the saved list marks its method.
+const autopayChanged = useState<number>("autopay-changed", () => 0);
+watch(autopayChanged, () => refreshMethods());
 const isPhone = usePhoneLayout();
 const hasAside = computed(() => communityFunds.value.length > 0 || methods.value.length > 0);
 const onMethodRemoved = (id: string) => {
@@ -242,7 +246,7 @@ const headerMore = computed<HeaderMoreItem[]>(() => [
 // Stripe confirms async via webhook, which books one line at a time: one early
 // read can show a paid charge as still due, so read again after it has finished.
 // The same webhook saves the method, so the list is read again with them.
-const handlePaymentSuccess = () => [1500, 5000, 12000].forEach((ms) => setTimeout(() => { refresh(); refreshMethods(); }, ms));
+const handlePaymentSuccess = () => [1500, 5000, 12000].forEach((ms) => setTimeout(() => { refresh(); refreshMethods(); void autopay.value?.reload(); }, ms));
 
 // Back from a Stripe redirect (3DS, a bank sign-in): say how it went, then clear
 // Stripe's query so a reload does not say it again.
@@ -341,6 +345,9 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
             </AppGroupedList>
           </div>
         </section>
+
+        <!-- Autopay (spec-payments-owner §4.3): nothing for those who cannot have it. -->
+        <PaymentAutopayCard ref="autopay" :org-id="selectedOrgId" @changed="refreshMethods()" />
 
         <!-- Payment history (transactions with receipts) -->
         <section v-if="history.length" class="space-y-3">
