@@ -89,7 +89,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
       filter: mine,
       fields: [
         "id", "kind", "payment_request", "fund", "member", "amount", "date", "refund_ref",
-        ...["id", "stripe_payment_method", "stripe_payment_method_id", "last4", "convenience_fee", ...(receivablesFieldsOn() ? ["method", "reference"] : [])].map((f) => `transaction.${f}`),
+        ...["id", "stripe_payment_method", "stripe_payment_method_id", "last4", "convenience_fee", "metadata", ...(receivablesFieldsOn() ? ["method", "reference"] : [])].map((f) => `transaction.${f}`),
       ],
       sort: ["date"],
       limit: -1,

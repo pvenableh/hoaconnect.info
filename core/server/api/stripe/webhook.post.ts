@@ -1010,6 +1010,11 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 			const md = (transaction.metadata && typeof transaction.metadata === 'object' ? transaction.metadata : {}) as Record<string, string>;
 			const funding = charge.payment_method_details?.card?.funding;
 			const feeOnDebit = (funding === 'debit' || funding === 'prepaid') && Number(transaction.convenience_fee) > 0 && md.fee_on_debit !== '1';
+			// The card brand or bank name, so the receipt and My account say "Visa
+			// ••4242" for a method that was not saved (2.6).
+			const methodBrand = charge.payment_method_details?.card?.brand || charge.payment_method_details?.us_bank_account?.bank_name || null;
+			const newBrand = !!methodBrand && md.method_brand !== methodBrand;
+			const nextMd = { ...md, ...(feeOnDebit ? { fee_on_debit: '1' } : {}), ...(newBrand ? { method_brand: methodBrand } : {}) };
 			await directus.request(
 				updateItem('payment_transactions', transaction.id, {
 					stripe_charge_id: charge.id,
@@ -1023,7 +1028,7 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 					platform_fee: (charge.application_fee_amount ?? 0) / 100,
 					...(stripeFee != null ? { stripe_fee: stripeFee } : {}),
 					...(netAlreadySet ? {} : { net_amount: charge.amount_captured / 100 }),
-					...(feeOnDebit ? { metadata: { ...md, fee_on_debit: '1' } as unknown as PaymentTransaction['metadata'] } : {}),
+					...(feeOnDebit || newBrand ? { metadata: nextMd as unknown as PaymentTransaction['metadata'] } : {}),
 				})
 			);
 			if (feeOnDebit) await notifyFeeOnDebit(directus, transaction, funding!);

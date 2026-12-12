@@ -824,7 +824,8 @@ describe("direct charges: every event with `account` set (D-1)", () => {
         c.payment_method_details.card.funding = "debit";
       }),
     );
-    expect(tx().metadata).toMatchObject({ fee_on_debit: "1" });
+    // The brand is kept for the receipt when the card was not saved (2.6).
+    expect(tx().metadata).toMatchObject({ fee_on_debit: "1", method_brand: "visa" });
     expect(told).toHaveLength(1);
     expect(told[0]).toMatchObject({ recipientUserIds: ["user-treasurer"], subject: "Refund a card fee" });
     expect(told[0].message).toContain("refund $7.50 to Dana Reyes");

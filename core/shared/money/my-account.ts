@@ -105,6 +105,8 @@ export interface AccountTx {
   stripe_payment_method_id?: string | null;
   last4?: string | null;
   convenience_fee?: unknown;
+  /** `method_brand`: the card brand or bank name the webhook kept from the charge. */
+  metadata?: unknown;
 }
 
 /** "Chase ••6789", "Visa ••4242", "Check 1042". Empty when the row says nothing. */
@@ -113,7 +115,8 @@ export function methodWords(tx: AccountTx | null | undefined, brandOf: (stripeMe
   if (isOfflineMethod(tx.method)) return [METHOD_LABELS[tx.method], tx.reference?.trim()].filter(Boolean).join(" ");
   const type = tx.stripe_payment_method;
   if (type !== "card" && type !== "us_bank_account") return "";
-  const brand = tx.stripe_payment_method_id ? (brandOf(tx.stripe_payment_method_id) ?? null) : null;
+  const kept = tx.metadata && typeof tx.metadata === "object" ? (tx.metadata as Record<string, unknown>).method_brand : null;
+  const brand = (tx.stripe_payment_method_id ? brandOf(tx.stripe_payment_method_id) : null) || (typeof kept === "string" ? kept : null);
   return savedMethodName({ type, brand, last4: tx.last4 ?? null });
 }
 
